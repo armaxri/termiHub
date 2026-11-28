@@ -102,6 +102,25 @@ class NativeSshd:
     def client_key(self) -> Optional[Path]:
         return Path(self.target.key) if self.target.key else None
 
+    def trust_in_session_home(self, host: str) -> Path:
+        """Record this sshd's host key in the session home's ``known_hosts``.
+
+        An agent deployed on this host runs with that ``HOME``, and a headless
+        agent trusts only keys already in its own ``known_hosts`` (#1969): a
+        tunnel it hosts to this sshd is refused without the entry. Idempotent.
+        Returns the file. Only the fixture's scratch home is written.
+        """
+        if self.session_home is None or self.host_pubkey is None:
+            raise HostUnavailable("the native sshd fixture exported no session home or host key")
+        algorithm, key = self.host_pubkey.read_text(encoding="utf-8").split()[:2]
+        token = f"[{host}]:{self.target.port}"
+        path = self.session_home / ".ssh" / "known_hosts"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+        kept = [ln for ln in lines if (ln.split(maxsplit=1) or [""])[0] != token]
+        path.write_text("\n".join([*kept, f"{token} {algorithm} {key}"]) + "\n", encoding="utf-8")
+        return path
+
 
 def _fixture(action: str, state_dir: Path, *extra: str) -> str:
     try:

@@ -267,18 +267,29 @@ function clickBlocker(el: Element): string | null {
     (el as HTMLElement).scrollIntoView?.({ block: "nearest", inline: "nearest" });
     ({ x, y } = centerOf(el));
   }
-  const hit = doc.elementFromPoint(x, y);
-  // Outside the viewport even after scrolling: nothing to hit-test against.
-  if (!hit) return null;
-  if (hit === el || el.contains(hit)) return null;
-  const labels = (el as HTMLInputElement).labels;
-  if (
-    hit instanceof HTMLLabelElement &&
-    (hit.contains(el) || (labels && [...labels].includes(hit)))
-  ) {
-    return null;
+  let hit = doc.elementFromPoint(x, y);
+  if (hit && !hitsTarget(el, hit)) {
+    // Clipped by a scroll container (a form below its visible part reads as
+    // covered by the action bar under its edge): a user scrolls to it first,
+    // so scroll it into its container and look again (#6218). A real cover
+    // (a scrim, a dialog) is still there after the scroll.
+    (el as HTMLElement).scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    ({ x, y } = centerOf(el));
+    hit = doc.elementFromPoint(x, y);
   }
+  // Outside the viewport even after scrolling: nothing to hit-test against.
+  if (!hit || hitsTarget(el, hit)) return null;
   return `it is covered at its centre by ${describeElement(hit)}`;
+}
+
+/** Whether a click at `hit` reaches `el`: itself, inside it, or its label. */
+function hitsTarget(el: Element, hit: Element): boolean {
+  if (hit === el || el.contains(hit)) return true;
+  const labels = (el as HTMLInputElement).labels;
+  return (
+    hit instanceof HTMLLabelElement &&
+    (hit.contains(el) || (labels !== null && labels !== undefined && [...labels].includes(hit)))
+  );
 }
 
 /**
