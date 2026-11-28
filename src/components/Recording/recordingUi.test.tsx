@@ -12,11 +12,12 @@ vi.mock("@/services/automationApi", () => ({
   saveAutomation: vi.fn((a: unknown) => Promise.resolve(a)),
 }));
 
-import { toast } from "@/components/ui";
+import { toast, Tooltip } from "@/components/ui";
 import { useAutomationSections } from "@/components/AutomationSidebar/automationSections";
 import { useAppStore } from "@/store/appStore";
 import { __emitSessionViewForTest, type ProjectedSessionLifecycle } from "@/store/sessionBridge";
 import { click, query } from "@/test/automationEditorHarness";
+import { pressEscape } from "@/test/dirtyDismiss";
 import { flushAsync } from "@/test/flushAsync";
 import { seedLayoutState } from "@/test/layoutState";
 import { withTooltip } from "@/test/tooltip";
@@ -183,6 +184,36 @@ describe("the bar", () => {
       "Discarded the recording in prod-web",
       expect.objectContaining({ testId: "recording-discarded" })
     );
+  });
+  it("closes on Escape while a tooltip still shows (#6219)", async () => {
+    // Live, a tooltip was showing when Stop opened the dialog (the pointer
+    // rested on a button). Escape must close the dialog, not only that tip.
+    const trigger = (
+      <Tooltip content="More actions" open>
+        <button type="button" data-testid="tip-trigger">
+          …
+        </button>
+      </Tooltip>
+    );
+    await act(async () =>
+      root.render(
+        withTooltip(
+          <>
+            {trigger}
+            <RecordingBar />
+            <RecordingHost />
+          </>
+        )
+      )
+    );
+    expect(document.querySelector("[role=tooltip]")).not.toBeNull();
+    start();
+    act(() => store().stopRecording());
+    expect(query("recording-save-dialog")).not.toBeNull();
+    pressEscape("recording-save-name");
+    await flushAsync();
+    expect(query("recording-save-dialog")).toBeNull();
+    expect(query("recording-bar-unsaved")).not.toBeNull();
   });
 });
 
