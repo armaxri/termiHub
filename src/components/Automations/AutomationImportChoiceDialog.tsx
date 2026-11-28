@@ -59,9 +59,9 @@ export function AutomationImportChoiceDialog({
   }, [conflicts]);
   const rows = conflicts ?? shown;
   const choiceOf = (name: string): ExistingChoice => choices[name] ?? "copy";
-  const all = rows.every(({ name }) => choiceOf(name) === choiceOf(rows[0]?.name ?? ""))
-    ? choiceOf(rows[0]?.name ?? "")
-    : undefined;
+  // The row for all of them shows a choice only while every row has it.
+  const picked = new Set(rows.map(({ name }) => choiceOf(name)));
+  const all = picked.size === 1 ? [...picked][0] : "";
   const replaced = rows.filter(({ name }) => choiceOf(name) === "replace").map((c) => c.name);
   const note = replaceNote(replaced);
   const title =
