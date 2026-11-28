@@ -369,6 +369,7 @@ describe("live lane path filters (#4618)", () => {
       "agent/tests/common/**",
       // The Git Bash DefaultShell leg (#5015).
       "core/tests/ssh_native.rs",
+      "core/tests/resize_input_repro.rs",
       "core/tests/common/**",
       // The recipe and fixture.
       "scripts/internal/run-windows-ssh-host-suite.sh",

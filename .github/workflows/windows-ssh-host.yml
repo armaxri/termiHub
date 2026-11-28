@@ -86,6 +86,8 @@ on:
       - "agent/src/daemon/**"
       - "agent/src/session/**"
       - "core/tests/ssh_native.rs"
+      # The #6078 resize-then-type repro the bash leg runs.
+      - "core/tests/resize_input_repro.rs"
       - "core/tests/common/**"
       - "scripts/internal/run-windows-ssh-host-suite.sh"
       - "scripts/internal/native-sshd-fixture.*"
