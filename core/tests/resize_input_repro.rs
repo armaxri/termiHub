@@ -250,7 +250,10 @@ mod local {
         }
 
         pub(super) fn measure_variants(bash: &Bash, rounds: usize) -> Vec<Report> {
-            let conpty_dir = std::env::var_os(CONPTY_DIR_ENV).map(PathBuf::from);
+            // Empty when the lane could not stage it.
+            let conpty_dir = std::env::var_os(CONPTY_DIR_ENV)
+                .filter(|dir| !dir.is_empty())
+                .map(PathBuf::from);
             let mut reports = Vec::new();
             for (host, flags) in variants() {
                 let label = format!(
