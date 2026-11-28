@@ -1,8 +1,9 @@
 /**
  * Regression test for #5814: stopping, pausing or resuming an HTTP monitor
  * from its panel must update the shared `httpMonitors` slice the Network Tools
- * sidebar renders, so the sidebar row flips to "Stopped" / "Paused" at once
- * instead of keeping the last running state (red "Down") until a remount.
+ * sidebar renders, so the sidebar row flips to its stopped / "Paused" state at
+ * once instead of keeping the last running state (red "Down") until a remount.
+ * A stopped monitor whose last check failed says "Last check failed" (#6215).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -79,7 +80,7 @@ describe("HttpMonitorPanel — keeps the sidebar slice in sync (#5814)", () => {
     vi.clearAllMocks();
   });
 
-  it("stopping from the panel flips the sidebar row to Stopped", async () => {
+  it("stopping from the panel flips the sidebar row to its stopped state", async () => {
     vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor()]);
     await act(async () => {
       root.render(
@@ -109,7 +110,9 @@ describe("HttpMonitorPanel — keeps the sidebar slice in sync (#5814)", () => {
 
     expect(networkHttpMonitorStop).toHaveBeenCalledWith("mon-2");
     expect(useAppStore.getState().httpMonitors[0]?.running).toBe(false);
-    expect(container.textContent).toContain("Stopped");
+    // Its last check failed, so the row says that rather than "Stopped" (#6215).
+    const marker = container.querySelector('[data-testid="monitor-marker-mon-2"]');
+    expect(marker?.textContent).toBe("Last check failed");
   });
 
   it("pausing from the panel updates the shared slice", async () => {

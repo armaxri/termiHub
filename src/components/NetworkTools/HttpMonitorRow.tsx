@@ -55,7 +55,11 @@ export function HttpMonitorRow({
     ? tf("monitor.row.onAgent", { machine: runsOn })
     : t(whereUnknown ? "monitor.row.whereUnknown" : "monitor.row.here");
   // A failed check says why, as a reason line; a good one is in the meta line.
-  const reason = m.reason ?? (marker.kind === "down" && last ? capitalize(last) : undefined);
+  const reason =
+    m.reason ??
+    ((marker.kind === "down" || marker.kind === "lastCheckFailed") && last
+      ? capitalize(last)
+      : undefined);
   return (
     <div className="http-monitor-row" data-testid={`monitor-row-${id}`}>
       <div className="http-monitor-row__head">

@@ -44,6 +44,22 @@ def disclosure_problems(shown: Sequence[str], keys_row: str, recorded: bool) -> 
     return problems
 
 
+#: How a key must not read on a collapsed step (#6212): a glyph, a caret token or
+#: an escape. Keys read as named chips: ``ls Enter``, ``Ctrl+C``.
+RAW_KEY_MARKS = ("⏎", "⌃", "⇥", "⎋", "\\x", "\\r", "\\t", "\\e")
+
+
+def key_chip_problems(keys_row: str, want: Sequence[str]) -> list[str]:
+    """The collapsed keys row names each key in ``want`` and writes none raw."""
+    problems = [
+        f"the keys row writes {mark!r}: {keys_row!r}" for mark in RAW_KEY_MARKS if mark in keys_row
+    ]
+    problems += [
+        f"the keys row does not name {name!r}: {keys_row!r}" for name in want if name not in keys_row
+    ]
+    return problems
+
+
 def footer_problems(labels: Sequence[str], run_in: Optional[str] = None) -> list[str]:
     """The footer's buttons, Cancel first and Save last; Save and run names its target."""
     run = "Save and run…" if run_in is None else f"Save and run in {run_in}"

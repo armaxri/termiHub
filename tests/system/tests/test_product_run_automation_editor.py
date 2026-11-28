@@ -40,6 +40,7 @@ from termihub_harness.product_run.automation_editor_grades import (
     ON_REQUEST,
     disclosure_problems,
     footer_problems,
+    key_chip_problems,
     layout_problems,
     speed_problems,
     stored_keys_problems,
@@ -79,8 +80,17 @@ def _automation(**over: Any) -> dict[str, Any]:
 
 
 def test_grade_plain_keys_pass():
-    assert disclosure_problems([], "Type keys ls⏎ Recorded", recorded=True) == []
-    assert disclosure_problems([], "Type keys ls⏎", recorded=False) == []
+    assert disclosure_problems([], "Type keys ls Enter Recorded", recorded=True) == []
+    assert disclosure_problems([], "Type keys ls Enter", recorded=False) == []
+
+
+def test_grade_key_chips():
+    assert key_chip_problems("Type keys ls Enter  Ctrl+C", ["Enter", "Ctrl+C"]) == []
+    assert key_chip_problems("Type keys ls⏎\\x03", ["Enter"]) == [
+        "the keys row writes '⏎': 'Type keys ls⏎\\\\x03'",
+        "the keys row writes '\\\\x': 'Type keys ls⏎\\\\x03'",
+        "the keys row does not name 'Enter': 'Type keys ls⏎\\\\x03'",
+    ]
 
 
 def test_grade_unasked_options_fail():
@@ -253,6 +263,7 @@ class TestProductRunAutomationEditor(
             shown = [i for i in ON_REQUEST if self.driver.exists(i)]
             row = self.driver.get_text("automation-editor-step-0")
             problems = disclosure_problems(shown, row, recorded=False)
+            problems += key_chip_problems(row, ["Enter"])
             problems += footer_problems(self._footer(), f"pr-editor-{self.tag}")
             self.shot(label="stored")
             self.save_editor()

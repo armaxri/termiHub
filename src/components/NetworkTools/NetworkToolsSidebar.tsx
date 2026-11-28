@@ -109,7 +109,12 @@ function monitorStatus(
     const dot = serviceStateDot(state);
     return { tone: dot.tone, label: dot.label, pulse: dot.pulse };
   }
-  if (!running) return { tone: "neutral", label: "Stopped" };
+  if (!running) {
+    // Stopped after a failed check says so, in the error colour (#6215).
+    return lastResult && !lastResult.ok
+      ? { tone: "error", label: t("monitor.state.lastCheckFailed") }
+      : { tone: "neutral", label: t("monitor.marker.stopped") };
+  }
   if (paused) return { tone: "neutral", label: "Paused" };
   if (!lastResult) return { tone: "neutral", label: "Checking", pulse: true };
   if (stale) return { tone: "warning", label: "Overdue" };
@@ -179,7 +184,11 @@ function MonitorRow({
     ) : (
       <span
         id={markerId}
-        className={marker.kind === "down" ? "network-sidebar__monitor-down" : undefined}
+        className={
+          marker.kind === "down" || marker.kind === "lastCheckFailed"
+            ? "network-sidebar__monitor-down"
+            : undefined
+        }
         data-testid={`monitor-marker-${config.id}`}
       >
         {marker.label}

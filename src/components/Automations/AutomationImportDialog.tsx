@@ -80,6 +80,20 @@ export function importEntryNotes(entry: ImportedEntry, switches: LocalProgramSwi
 }
 
 /**
+ * How many imported automations already existed and so came in as "(imported)"
+ * copies, and why; `null` when every name was free (#6213).
+ */
+export function importCopiesSummary(entries: readonly ImportedEntry[]): string | null {
+  const copies = entries.filter((e) => e.renamedFrom !== undefined).length;
+  if (copies === 0) return null;
+  const how =
+    copies === 1
+      ? "it was added as a copy with “(imported)” in its name"
+      : "they were added as copies with “(imported)” in their names";
+  return `${copies} already existed, so ${how}. Your automations were not changed.`;
+}
+
+/**
  * What an import of automations brought in (#5818, slice 11): how many of how
  * many, and for each what was imported, left out, switched off or refused.
  */
@@ -113,6 +127,7 @@ export function AutomationImportDialog({ result, onClose, onShow }: AutomationIm
       {settingPage === "general" ? "Open general settings" : "Open security settings"}
     </Button>
   );
+  const copiesSummary = importCopiesSummary(entries);
   const refused = current?.refused ?? [];
   const count = entries.length;
   const total = count + refused.length;
@@ -150,6 +165,11 @@ export function AutomationImportDialog({ result, onClose, onShow }: AutomationIm
         )
       }
     >
+      {copiesSummary && (
+        <p className="automation-import__summary" data-testid="automation-import-copies">
+          {copiesSummary}
+        </p>
+      )}
       {total === 0 ? (
         <p data-testid="automation-import-names">The file holds no automations.</p>
       ) : (

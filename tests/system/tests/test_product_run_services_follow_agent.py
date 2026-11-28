@@ -49,6 +49,8 @@ from termihub_harness.product_run.agent_deploy import AgentDeployUi, reap_agents
 from termihub_harness.product_run.ssh_steps import SshPhaseUi
 
 INSTALL_DIR = "services-follow-agent"
+#: The deployed binary's name while the agent is held away.
+HELD_NAME = "termihub-agent.held"
 #: What happened, oldest first, as Activity names the states.
 FOLLOWED = ["Running", "Not reachable", "Stopping", "Stopped"]
 
@@ -260,6 +262,9 @@ class TestProductRunServicesFollowAgent(
         """An SSH connection to the run's sshd, for tunnels hosted on the agent."""
         if "ssh" not in self.state:
             native = self.need_native()
+            # The agent connects to this sshd itself and trusts only its own
+            # known_hosts (#1969): without the entry the tunnel never starts.
+            native.trust_in_session_home(SSH_HOST)
             name = unique_name("pr-follow-ssh")
             self.switch_to_connections_sidebar()
             self.create_ssh_connection(
@@ -280,6 +285,38 @@ class TestProductRunServicesFollowAgent(
             self.connect_agent(self.name)
             self.wait_agent_connected(self.name, timeout=90.0)
         return agent
+
+    def _install(self) -> Path:
+        return self.need_native().session_home / INSTALL_DIR
+
+    def _hold_agent_away(self) -> list[int]:
+        """Kill the run's agent and keep it from being started again.
+
+        The app reconnects a lost agent at once, over the same SSH login, and
+        runs the installed binary again (back in ~1.5 s in run 20261128T122721Z,
+        before Stop could be pressed). Moving the binary aside keeps the agent
+        gone until :meth:`_bring_agent_back`. Returns the killed processes.
+        """
+        binary = self._install() / "termihub-agent"
+        held = binary.with_name(HELD_NAME)
+        if binary.exists():
+            binary.rename(held)
+        elif not held.exists():
+            raise AssertionError(f"no deployed agent at {binary}")
+        return reap_agents_under(self._install())
+
+    def _bring_agent_back(self) -> None:
+        """Put the binary back and connect the agent (it may reconnect by itself)."""
+        held = self._install() / HELD_NAME
+        if held.exists():
+            held.rename(held.with_name("termihub-agent"))
+        self.switch_to_connections_sidebar()
+        if self.agent_connection_state(self.name) != "connected":
+            try:
+                self.connect_agent(self.name)
+            except Exception:  # noqa: BLE001 - its own retry may have got there first
+                pass
+        self.wait_agent_connected(self.name, timeout=90.0)
 
     def _tunnel_on_agent(self, agent_id: str, *, auto_start: bool = False) -> tuple[str, int]:
         """Save a local tunnel hosted on the agent; return its id and port."""
@@ -331,13 +368,13 @@ class TestProductRunServicesFollowAgent(
             "then 'Stopped'; the server's Activity tab with Stopped, Stopping, Not reachable "
             "and Running, newest first",
         ):
-            native = self.need_native()
+            self.need_native()
             agent = self._agent()
             server_id, _ = self._server_on_agent(agent["id"])
             self.start_server(server_id)
             states = ["running"]
 
-            stopped = reap_agents_under(native.session_home / INSTALL_DIR)
+            stopped = self._hold_agent_away()
             self.evidence(f"killed agent processes {stopped}")
             states.append(
                 self.wait(lambda: self._status(server_id, "notReachable"), timeout=60.0,
@@ -353,9 +390,7 @@ class TestProductRunServicesFollowAgent(
             )
             self.shot(label="stopping")
 
-            self.switch_to_connections_sidebar()
-            self.connect_agent(self.name)
-            self.wait_agent_connected(self.name, timeout=90.0)
+            self._bring_agent_back()
             self.open_services_sidebar()
             states.append(
                 self.wait(lambda: self._status(server_id, "stopped"), timeout=60.0,
@@ -385,7 +420,7 @@ class TestProductRunServicesFollowAgent(
             expect="the tunnel row 'Not reachable' with 'Its agent is offline…', then "
             "'Stopped' (or 'Running') after the agent is connected again",
         ):
-            native = self.need_native()
+            self.need_native()
             agent = self._agent()
             tunnel_id, _ = self._tunnel_on_agent(agent["id"])
             self.driver.click(f"tunnel-start-{tunnel_id}")
@@ -395,7 +430,7 @@ class TestProductRunServicesFollowAgent(
                           what="the tunnel to run on the agent")
             ]
             self.shot(label="tunnel-running")
-            stopped = reap_agents_under(native.session_home / INSTALL_DIR)
+            stopped = self._hold_agent_away()
             self.evidence(f"killed agent processes {stopped}")
             states.append(
                 self.wait(lambda: self._tunnel_is(tunnel_id, "notReachable"), timeout=60.0,
@@ -403,9 +438,7 @@ class TestProductRunServicesFollowAgent(
             )
             reason = self.driver.get_text(f"tunnel-reason-{tunnel_id}").strip()
             self.shot(label="tunnel-not-reachable")
-            self.switch_to_connections_sidebar()
-            self.connect_agent(self.name)
-            self.wait_agent_connected(self.name, timeout=90.0)
+            self._bring_agent_back()
             self.open_services_sidebar()
             states.append(
                 self.wait(lambda: self._tunnel_is(tunnel_id, *TUNNEL_AFTER), timeout=60.0,
@@ -434,7 +467,7 @@ class TestProductRunServicesFollowAgent(
             install = native.session_home / INSTALL_DIR
 
             # The app starts again while the agent is gone: the auto-starts wait.
-            self.restart_app(lambda: reap_agents_under(install))
+            self.restart_app(self._hold_agent_away)
             self.open_services_sidebar()
             waiting = {
                 "server": self.wait(lambda: self._status(server_id, "waiting"), timeout=60.0,
@@ -444,10 +477,7 @@ class TestProductRunServicesFollowAgent(
             }
             self.shot(label="auto-start-waiting")
 
-            self.switch_to_connections_sidebar()
-            self.connect_agent(self.name)
-            self.accept_all_hostkeys(timeout=15.0)
-            self.wait_agent_connected(self.name, timeout=90.0)
+            self._bring_agent_back()
             self.open_services_sidebar()
             running = {
                 "server": self.wait(lambda: self._status(server_id, "running"), timeout=60.0,
