@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   escapeMacroStepData,
   formatMacroStepData,
+  keyTokens,
   parseMacroStepText,
   macroPreviewLines,
 } from "./keysFormat";
@@ -141,5 +142,34 @@ describe("parseMacroStepText", () => {
     for (const data of samples) {
       expect(parseMacroStepText(escapeMacroStepData(data))).toEqual({ ok: true, data });
     }
+  });
+});
+
+describe("keyTokens (#6212)", () => {
+  const names = (data: string) =>
+    keyTokens(data).map((t) => (t.kind === "key" ? `[${t.name}]` : t.text));
+
+  it("names every key without a letter, never as a glyph or an escape", () => {
+    expect(names("ls -la\r")).toEqual(["ls -la", "[Enter]"]);
+    expect(names("\x03\t\x1b\x7f\n")).toEqual([
+      "[Ctrl+C]",
+      "[Tab]",
+      "[Esc]",
+      "[Backspace]",
+      "[Line feed]",
+    ]);
+    expect(names("\x00\x1d")).toEqual(["[Ctrl+@]", "[Ctrl+]]"]);
+  });
+
+  it("reads a key sequence as one key, the longest first", () => {
+    expect(names("\x1b[Aq\x1b[15~\x1b[3~")).toEqual(["[↑]", "q", "[F5]", "[Delete]"]);
+    expect(keyTokens("\x1b[A")[0]).toEqual({ kind: "key", name: "↑", spoken: "Arrow up" });
+    // An ESC that starts no known key is Esc, then its text.
+    expect(names("\x1b[Z")).toEqual(["[Esc]", "[Z"]);
+  });
+
+  it("keeps printable text as it is, glyphs included", () => {
+    expect(names("echo ⏎ ✓")).toEqual(["echo ⏎ ✓"]);
+    expect(keyTokens("")).toEqual([]);
   });
 });

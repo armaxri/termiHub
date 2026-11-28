@@ -13,6 +13,7 @@ from typing import Any, Mapping, Optional, Sequence
 IMPORT_BUTTON = "import-migration-automations-import-btn"
 EXPORT_BUTTON = "import-migration-automations-export-btn"
 IMPORT_DIALOG = "automation-import-dialog"
+IMPORT_COPIES = "automation-import-copies"
 #: Stamped or chosen by the import, so never compared.
 IMPORT_OWNED = ("id", "name", "createdAt", "updatedAt", "triggersEnabled", "legacy")
 
@@ -66,6 +67,19 @@ def disarmed_problems(automation: Optional[Mapping[str, Any]], marker: Optional[
         problems.append("its row shows no marker")
     elif not marker.strip().startswith("Triggers off"):
         problems.append(f"its row reads {marker!r}, not 'Triggers off …'")
+    return problems
+
+
+def copies_summary_problems(summary: Optional[str], copies: int) -> list[str]:
+    """The import result says how many already existed and came in as "(imported)" copies."""
+    if summary is None:
+        return ["the import result does not say that copies were made"]
+    want = f"{copies} already existed"
+    problems = []
+    if want not in summary:
+        problems.append(f"its summary reads {summary!r}, not {want!r}")
+    if "(imported)" not in summary:
+        problems.append("its summary does not name the “(imported)” copies")
     return problems
 
 

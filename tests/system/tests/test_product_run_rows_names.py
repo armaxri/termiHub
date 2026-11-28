@@ -27,9 +27,10 @@ name and the description muted under it, and the search must find it by the
 description.
 
 #5789 adds the Network Tools monitor row (its name and description; the URL,
-method and interval in the tooltip; the Stopped marker once stopped) and the
-Plugins sidebar row of a seeded fixture plugin (its name and the plugin's own
-description; version, author and id in the tooltip). The plugin is seeded
+method and interval in the tooltip; "Last check failed" once stopped after a
+failed check, #6215) and the Plugins sidebar row of a seeded fixture plugin
+(its name and the plugin's own description; version, author and id in the
+tooltip). The plugin is seeded
 last: it restarts the app.
 """
 
@@ -62,6 +63,10 @@ from termihub_harness.product_run.editor_layout import TUNNEL_ACTIONS, measure_e
 from termihub_harness.product_run.grades import row_leftover_text, tunnel_editor_primary_problems
 from termihub_harness.product_run.ssh_steps import SshPhaseUi
 from termihub_harness.ui.embedded_services import served_folder
+
+#: The startup "Restore previous session?" prompt, and its ConfirmDialog test-id base.
+SESSION_RESTORE = "session-restore-dialog"
+SESSION_RESTORE_BASE = "session-restore"
 
 pytestmark = [
     pytest.mark.product_run,
@@ -471,11 +476,12 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.monitor",
-            "A monitor row shows its name, description and Stopped marker; the URL, method "
-            "and interval are in the tooltip",
-            expect="the Network Tools sidebar: 'Rows monitor …' with a grey dot, 'Shop health' "
-            "muted under it and 'Stopped'; no '127.0.0.1:…' URL, no status code, latency or "
-            "'checked … ago' on the row (#5789)",
+            "A monitor row shows its name, description and, stopped after its check failed, "
+            "'Last check failed' in red, not a grey 'Stopped'; the URL, method, interval, the "
+            "reason and that it is stopped are in the tooltip",
+            expect="the Network Tools sidebar: 'Rows monitor …' with a red dot, 'Shop health' "
+            "muted under it and 'Last check failed' in red; no '127.0.0.1:…' URL, no status "
+            "code, latency or 'checked … ago' on the row (#5789, #6215)",
         ):
             self.require("rows-names.items")
             name = f"Rows monitor {t}"
@@ -484,31 +490,44 @@ class TestProductRunRowsNames(
                 url, allow_private_network=True, name=name, description="Shop health"
             )
             self.wait(lambda: self.driver.exists("http-monitor-stop"), what="the monitor to start")
-            self.stop_http_monitor()
-            self.open_network_tools_sidebar()
-            monitor = self.wait(
-                lambda: next(
+
+            def find(pred):
+                return next(
                     (
                         m
                         for m in self.driver.get_state("httpMonitors") or []
-                        if (m.get("config") or {}).get("name") == name and not m.get("running")
+                        if (m.get("config") or {}).get("name") == name and pred(m)
                     ),
                     None,
-                ),
+                )
+
+            # Its first check, to a closed port, fails; then the user stops it.
+            self.wait(
+                lambda: find(lambda m: m.get("lastResult")), what="the monitor's first check"
+            )
+            self.stop_http_monitor()
+            self.open_network_tools_sidebar()
+            monitor = self.wait(
+                lambda: find(lambda m: not m.get("running")),
                 what="the stopped monitor in the store",
             )
+            assert not monitor["lastResult"]["ok"], f"the check to a closed port passed: {monitor}"
             mid = monitor["config"]["id"]
             row = f"monitor-row-{mid}"
             self.wait(
-                lambda: self.driver.exists(f"monitor-marker-{mid}"), what="the Stopped marker"
+                lambda: self.driver.exists(f"monitor-marker-{mid}"), what="the row's marker"
             )
             marker = self.driver.get_text(f"monitor-marker-{mid}").strip()
-            assert marker == "Stopped", f"the marker reads {marker!r}"
+            assert marker == "Last check failed", f"the marker reads {marker!r}"
             # Every monitor row says where it runs (monitors on agents, #6052).
             self._grade_row(
                 row,
                 [name, "Shop health", "This computer", marker],
-                [url, "GET every 30s · expects 200"],
+                [
+                    url,
+                    "Stopped. It checks again once you start it.",
+                    "GET every 30s · expects 200",
+                ],
             )
             desc = self.driver.get_text(f"monitor-description-{mid}").strip()
             assert desc == "Shop health", f"the monitor description reads {desc!r}"
@@ -523,10 +542,19 @@ class TestProductRunRowsNames(
             "description muted under it; no 'v1.0.0' on the row (#5789)",
         ):
             self.require("rows-names.items")
+            # Seeding restarts the app: with tabs open it relaunches into
+            # "Restore previous session?", whose overlay covers the activity bar.
+            self.close_all_tabs()
             self.seed_sandbox_plugin()
             self.wait(
                 lambda: self.sandbox_plugin_state() is not None, what="the seeded plugin"
             )
+            if self.driver.exists(SESSION_RESTORE):
+                self.driver.click(f"{SESSION_RESTORE_BASE}-cancel")  # Start fresh
+                self.wait(
+                    lambda: not self.driver.exists(SESSION_RESTORE),
+                    what="the restore prompt to close",
+                )
             self._ensure_sidebar("plugins", "activity-bar-plugins")
             pid = self.SANDBOX_PLUGIN_ID
             row = f"plugin-row-{pid}"
