@@ -68,6 +68,14 @@ describe("a monitor on an agent reads like a service (#6052)", () => {
     );
   });
 
+  it("its tooltip gives the reason and that it is stopped (#6215)", () => {
+    const failed = { monitorId: "m", ok: false, error: "connection refused", timestampMs: NOW };
+    const lines = monitorRowTooltip(monitor({ running: false, lastResult: failed }), NOW);
+    expect(lines).toContain("Stopped. It checks again once you start it.");
+    expect(lines).toContain("Last check failed just now: connection refused");
+    expect(monitorRowTooltip(monitor({ running: false }), NOW).join(" ")).not.toContain("Stopped.");
+  });
+
   it("an older backend without a status reads from its running flag", () => {
     expect(monitorServiceState({ running: true })).toBe("running");
     expect(monitorServiceState({ running: false })).toBe("stopped");
