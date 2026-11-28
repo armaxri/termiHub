@@ -1,14 +1,11 @@
 /**
- * Radix layers share one stack (#6219): a tooltip that still shows when a
- * dialog opens sits below the dialog, so Escape closes the dialog.
+ * A tooltip still showing when a dialog opens must not take its Escape (#6219).
  *
- * Radix keeps its stack of dismissable layers in module state. With two copies
- * of `@radix-ui/react-dismissable-layer` installed, a tooltip and a dialog sit
- * in separate stacks: each thinks it is the top layer, the tooltip's handler
- * runs first and marks the Escape handled, and the dialog stays open.
+ * The tooltip's Escape listener was registered first. It closed the tooltip and
+ * marked the Escape handled, so the dialog stayed open until a second Escape.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Modal } from "./Modal";
 import { Tooltip, TooltipProvider } from "./Tooltip";
@@ -26,14 +23,22 @@ afterEach(() => {
   container.remove();
 });
 
+/** A tooltip that shows until Radix asks it to close, as one under the pointer does. */
+function ShownTooltip() {
+  const [open, setOpen] = useState(true);
+  return (
+    <Tooltip content="More actions" open={open} onOpenChange={setOpen}>
+      <button type="button">…</button>
+    </Tooltip>
+  );
+}
+
 describe("Modal among other Radix layers", () => {
   it("closes on Escape while a tooltip opened before it still shows", () => {
     const onOpenChange = vi.fn();
     const ui = (open: boolean) => (
       <TooltipProvider delayDuration={0}>
-        <Tooltip content="More actions" open>
-          <button type="button">…</button>
-        </Tooltip>
+        <ShownTooltip />
         <Modal open={open} onOpenChange={onOpenChange} title="Save recording">
           <input data-testid="name" />
         </Modal>

@@ -3,7 +3,7 @@
  * above the terminals, the tab's badge, and the host that follows the terminal.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 vi.mock("@/themes", () => ({ applyTheme: vi.fn(), onThemeChange: vi.fn() }));
@@ -51,6 +51,16 @@ function emitSessions(sessions: Record<string, Partial<ProjectedSessionLifecycle
   __emitSessionViewForTest(
     { sessions: sessions as Record<string, ProjectedSessionLifecycle> },
     version
+  );
+}
+
+/** A tooltip that shows until Radix asks it to close, as one under the pointer does. */
+function ShownTooltip() {
+  const [open, setOpen] = useState(true);
+  return (
+    <Tooltip content="More actions" open={open} onOpenChange={setOpen}>
+      <button type="button">…</button>
+    </Tooltip>
   );
 }
 
@@ -188,18 +198,11 @@ describe("the bar", () => {
   it("closes on Escape while a tooltip still shows (#6219)", async () => {
     // Live, a tooltip was showing when Stop opened the dialog (the pointer
     // rested on a button). Escape must close the dialog, not only that tip.
-    const trigger = (
-      <Tooltip content="More actions" open>
-        <button type="button" data-testid="tip-trigger">
-          …
-        </button>
-      </Tooltip>
-    );
     await act(async () =>
       root.render(
         withTooltip(
           <>
-            {trigger}
+            <ShownTooltip />
             <RecordingBar />
             <RecordingHost />
           </>
