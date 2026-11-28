@@ -188,6 +188,9 @@ export function KeyPathInput({
               return (
                 <li
                   key={file.path}
+                  // Spelled out so the a11y lint sees the option the hook spreads.
+                  role="option"
+                  aria-selected={i === nav.activeIndex}
                   {...optionProps}
                   className={`key-path-input__option${i === nav.activeIndex ? " key-path-input__option--highlighted" : ""}`}
                   onMouseDown={(e) => {

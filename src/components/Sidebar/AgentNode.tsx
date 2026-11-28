@@ -1014,6 +1014,7 @@ function AgentRootDropZone({
     active?.data.current?.agentId === agentId;
 
   return (
+    // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys; a click on empty space clears the selection, as Escape on a row does
     <div
       ref={setNodeRef}
       className={`connection-list__tree connection-list__tree--agent${isAgentConnectionOver ? " connection-tree__root-drop--over" : ""}`}
@@ -1843,6 +1844,7 @@ export function AgentNode({
     >
       <ContextMenuRoot>
         <ContextMenuTrigger asChild>
+          {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- dnd-kit's spread attributes make this a focusable role="button" drag handle; the handler serves it and its toggle */}
           <div
             className="connection-list__group-header connection-list__group-header--agent"
             data-testid={`agent-header-${agent.id}`}

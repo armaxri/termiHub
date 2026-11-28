@@ -877,6 +877,9 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
       // from another panel, the sidebar or a dialog.
       data-overlay-host
       data-testid={`panel-content-${panel.id}`}
+      // Not a control: a click anywhere in the panel makes it the active one.
+      // Keyboard users switch panels through its tabs or the panel shortcuts.
+      role="presentation"
       onClick={() => setActivePanel(panel.id)}
     >
       <TabBar panelId={panel.id} tabs={panel.tabs} />

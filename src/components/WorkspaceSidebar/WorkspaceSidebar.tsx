@@ -250,6 +250,7 @@ export function WorkspaceSidebar() {
           data-testid="workspace-empty-message"
         />
       ) : (
+        // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
         <div
           className="workspace-sidebar__list"
           data-testid="workspace-list"

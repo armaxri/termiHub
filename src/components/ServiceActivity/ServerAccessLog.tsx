@@ -177,6 +177,8 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
     <div
       className="server-activity"
       data-testid={`server-activity-${serverId}`}
+      // Not a control: it keeps clicks inside the panel from reaching the row.
+      role="presentation"
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
     >

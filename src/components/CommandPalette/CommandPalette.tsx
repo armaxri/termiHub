@@ -568,6 +568,9 @@ export function CommandPalette(): React.ReactElement {
               return (
                 <li
                   key={entry.key}
+                  // Spelled out so the a11y lint sees the option the hook spreads.
+                  role="option"
+                  aria-selected={index === nav.activeIndex}
                   {...nav.getOptionProps(index)}
                   aria-disabled={disabled || undefined}
                   className={`command-palette__item${

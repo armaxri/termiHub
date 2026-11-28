@@ -153,6 +153,9 @@ export function QuickConnectBar({ history, defaultUser, onConnect }: QuickConnec
             return (
               <li
                 key={entry.dedupKey}
+                // Spelled out so the a11y lint sees the option the hook spreads.
+                role="option"
+                aria-selected={index === nav.activeIndex}
                 {...optionProps}
                 className={`recent-sessions__autocomplete-item${
                   index === nav.activeIndex ? " recent-sessions__autocomplete-item--active" : ""

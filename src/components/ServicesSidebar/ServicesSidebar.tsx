@@ -333,6 +333,7 @@ export function ServicesSidebar() {
               data-testid="services-none"
             />
           ) : (
+            // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
             <div
               className="services-sidebar__list"
               data-testid="services-list"

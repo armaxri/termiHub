@@ -182,6 +182,7 @@ export function RecentSessionsSidebar() {
           data-testid="recent-sessions-no-results"
         />
       ) : (
+        // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
         <div
           className="recent-sessions__list"
           data-testid="recent-sessions-list"
