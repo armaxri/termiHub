@@ -518,17 +518,28 @@ fn run_probe(cfg: &ProbeConfig, bridge: &PluginHostBridge, output: &PluginOutput
                     let mut echoed = [0u8; 4];
                     // On a failure, say which step failed and how (#6122):
                     // the write, or the read after how many bytes; an end of
-                    // stream reads as such, not as an error.
-                    match stream.write_all(b"ping") {
-                        Err(e) => format!("NETECHO_IO write: {e}").into_bytes(),
-                        Ok(()) => match read_up_to(&mut stream, &mut echoed) {
-                            Ok(()) => {
-                                let mut line = b"NETECHO:".to_vec();
-                                line.extend_from_slice(&echoed);
-                                line
-                            }
-                            Err((got, e)) => format!("NETECHO_IO read {got}/4: {e}").into_bytes(),
-                        },
+                    // stream reads as such, not as an error. The ABI reports
+                    // every socket error as a bare `Io`, so the line also
+                    // carries the OS error the failed call left behind (read
+                    // before anything else can overwrite it) and the state of
+                    // the socket itself.
+                    let outcome = write_all_noting_errno(&mut stream, b"ping")
+                        .map_err(|(e, os)| (format!("write: {e}"), os))
+                        .and_then(|()| {
+                            read_up_to(&mut stream, &mut echoed)
+                                .map_err(|(got, e, os)| (format!("read {got}/4: {e}"), os))
+                        });
+                    match outcome {
+                        Ok(()) => {
+                            let mut line = b"NETECHO:".to_vec();
+                            line.extend_from_slice(&echoed);
+                            line
+                        }
+                        Err((step, os)) => {
+                            let os = os.map_or_else(|| "none".to_owned(), |os| os.to_string());
+                            let socket = netecho_socket(cfg.probe_port);
+                            format!("NETECHO_IO {step} (OS error: {os}); {socket}").into_bytes()
+                        }
                     }
                 }
                 Err(PluginError::PermissionDenied) => b"NETWORK_DENIED".to_vec(),
@@ -766,16 +777,145 @@ fn session_services(_config: *const PluginSessionConfig) -> Option<PluginHostSer
 #[no_mangle]
 pub extern "C" fn termihub_plugin_shutdown() {}
 
-/// Fill `buf` from `stream`; on a failure, how many bytes arrived and why
-/// (`end of stream` when the peer closed it).
-fn read_up_to(stream: &mut impl Read, buf: &mut [u8]) -> Result<(), (usize, String)> {
+/// Fill `buf` from `stream`; on a failure, how many bytes arrived, why (`end
+/// of stream` when the peer closed it) and the OS error the failed call left
+/// (`None` for an end of stream).
+fn read_up_to(
+    stream: &mut impl Read,
+    buf: &mut [u8],
+) -> Result<(), (usize, String, Option<std::io::Error>)> {
     let mut got = 0;
     while got < buf.len() {
         match stream.read(&mut buf[got..]) {
-            Ok(0) => return Err((got, "end of stream".to_owned())),
+            Ok(0) => return Err((got, "end of stream".to_owned(), None)),
             Ok(n) => got += n,
-            Err(e) => return Err((got, e.to_string())),
+            Err(e) => {
+                let os = std::io::Error::last_os_error();
+                return Err((got, e.to_string(), Some(os)));
+            }
         }
     }
     Ok(())
+}
+
+/// `write_all` that also returns the OS error a failed write left behind.
+fn write_all_noting_errno(
+    stream: &mut impl Write,
+    mut data: &[u8],
+) -> Result<(), (String, Option<std::io::Error>)> {
+    while !data.is_empty() {
+        match stream.write(data) {
+            Ok(0) => return Err(("wrote 0 bytes".to_owned(), None)),
+            Ok(n) => data = &data[n..],
+            Err(e) => {
+                let os = std::io::Error::last_os_error();
+                return Err((e.to_string(), Some(os)));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Describe this process's socket connected to `127.0.0.1:port`, for a failed
+/// `netecho` (#6122): its descriptor, local address (the echo server logs the
+/// peer it accepted, so the two can be matched), pending socket error and
+/// whether it is non-blocking. Says so when no such socket is open: the
+/// passed descriptor was closed or never arrived.
+#[cfg(unix)]
+fn netecho_socket(port: u16) -> String {
+    use std::os::raw::{c_int, c_void};
+    extern "C" {
+        fn getpeername(fd: c_int, addr: *mut c_void, len: *mut u32) -> c_int;
+        fn getsockname(fd: c_int, addr: *mut c_void, len: *mut u32) -> c_int;
+        fn getsockopt(
+            fd: c_int,
+            level: c_int,
+            name: c_int,
+            val: *mut c_void,
+            len: *mut u32,
+        ) -> c_int;
+        fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int;
+    }
+    #[cfg(target_os = "linux")]
+    const SOL_SOCKET: c_int = 1;
+    #[cfg(target_os = "linux")]
+    const SO_ERROR: c_int = 4;
+    #[cfg(target_os = "linux")]
+    const O_NONBLOCK: c_int = 0o4000;
+    #[cfg(not(target_os = "linux"))]
+    const SOL_SOCKET: c_int = 0xffff;
+    #[cfg(not(target_os = "linux"))]
+    const SO_ERROR: c_int = 0x1007;
+    #[cfg(not(target_os = "linux"))]
+    const O_NONBLOCK: c_int = 0x4;
+    const F_GETFL: c_int = 3;
+    const AF_INET: u16 = 2;
+
+    /// `(family, port, IPv4 address)` of a `sockaddr` buffer: BSD puts a
+    /// length byte before a one-byte family, Linux has a two-byte family.
+    fn parse(buf: &[u8; 128]) -> (u16, u16, [u8; 4]) {
+        let family = if cfg!(target_os = "linux") {
+            u16::from_ne_bytes([buf[0], buf[1]])
+        } else {
+            u16::from(buf[1])
+        };
+        let port = u16::from_be_bytes([buf[2], buf[3]]);
+        (family, port, [buf[4], buf[5], buf[6], buf[7]])
+    }
+
+    for fd in 0..1024 {
+        let mut peer = [0u8; 128];
+        let mut len = 128u32;
+        // SAFETY: a writable buffer of `len` bytes.
+        if unsafe { getpeername(fd, peer.as_mut_ptr().cast(), &mut len) } != 0 {
+            continue;
+        }
+        let (family, peer_port, peer_ip) = parse(&peer);
+        if family != AF_INET || peer_port != port || peer_ip != [127, 0, 0, 1] {
+            continue;
+        }
+        let mut local = [0u8; 128];
+        let mut len = 128u32;
+        // SAFETY: as above.
+        let local = if unsafe { getsockname(fd, local.as_mut_ptr().cast(), &mut len) } == 0 {
+            let (_, port, [a, b, c, d]) = parse(&local);
+            format!("{a}.{b}.{c}.{d}:{port}")
+        } else {
+            format!("unknown ({})", std::io::Error::last_os_error())
+        };
+        let mut error: c_int = 0;
+        let mut len = 4u32;
+        // SAFETY: an `int` out-parameter of `len` bytes.
+        let pending =
+            if unsafe { getsockopt(fd, SOL_SOCKET, SO_ERROR, (&raw mut error).cast(), &mut len) }
+                == 0
+            {
+                if error == 0 {
+                    "none".to_owned()
+                } else {
+                    std::io::Error::from_raw_os_error(error).to_string()
+                }
+            } else {
+                format!("unknown ({})", std::io::Error::last_os_error())
+            };
+        // SAFETY: `F_GETFL` takes no argument.
+        let flags = unsafe { fcntl(fd, F_GETFL) };
+        let nonblocking = if flags < 0 {
+            "unknown".to_owned()
+        } else {
+            (flags & O_NONBLOCK != 0).to_string()
+        };
+        return format!(
+            "socket: fd {fd}, {local} -> 127.0.0.1:{port}, pending error: {pending}, \
+             non-blocking {nonblocking}"
+        );
+    }
+    format!("socket: none connected to 127.0.0.1:{port} is open in this process")
+}
+
+/// Windows: the passed socket is driven without Winsock (#4219); nothing to
+/// inspect here.
+#[cfg(not(unix))]
+fn netecho_socket(_port: u16) -> String {
+    "socket: not inspected on this platform".to_owned()
 }
