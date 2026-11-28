@@ -110,10 +110,15 @@
   white-space: nowrap;
 }
 
+/* The outcome wraps rather than running under the time when the sidebar is
+   narrow (#6214): "Completed · 1 failed" may take two lines, never overlap. */
 .automation-history__outcome {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--text-primary);
   font-size: var(--font-size-xs);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* A completed run is the usual case: its word is there but quiet (#6214). */
