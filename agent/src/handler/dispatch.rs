@@ -2743,6 +2743,13 @@ fn register_embedded_server_clear_activity(
 // `tunnel.stop` tears it down; `tunnel.status` reports live stats. Endpoint
 // semantics: `docs/concepts/future/stateless-ui-agent-tunnel-endpoints.html`.
 
+/// A failed `tunnel.start`, with what failed under the agent's own words
+/// ("agent SSH connect for tunnel failed: Authentication failed"), so the desktop
+/// can say it in its row (#6217).
+fn tunnel_start_err(error: &anyhow::Error) -> ErrorObjectOwned {
+    rpc_err(errors::TUNNEL_START_FAILED, format!("{error:#}"))
+}
+
 fn register_tunnel_start(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<()> {
     module.register_async_method(pm::TUNNEL_START, |params, ctx, _ext| async move {
         let registry = get_tunnel_registry(&ctx).await?;
@@ -2754,15 +2761,15 @@ fn register_tunnel_start(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow:
             TunnelForwardSpec::Local(forward) => registry
                 .start_local(&p.tunnel_id, &p.ssh_config, forward)
                 .await
-                .map_err(|e| rpc_err(errors::TUNNEL_START_FAILED, e.to_string()))?,
+                .map_err(|e| tunnel_start_err(&e))?,
             TunnelForwardSpec::Remote(forward) => registry
                 .start_remote(&p.tunnel_id, &p.ssh_config, forward)
                 .await
-                .map_err(|e| rpc_err(errors::TUNNEL_START_FAILED, e.to_string()))?,
+                .map_err(|e| tunnel_start_err(&e))?,
             TunnelForwardSpec::Dynamic(forward) => registry
                 .start_dynamic(&p.tunnel_id, &p.ssh_config, forward)
                 .await
-                .map_err(|e| rpc_err(errors::TUNNEL_START_FAILED, e.to_string()))?,
+                .map_err(|e| tunnel_start_err(&e))?,
         };
 
         to_result_value(&TunnelStartResult {

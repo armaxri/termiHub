@@ -133,7 +133,8 @@ impl AutomationManager {
     }
 
     /// [`Self::save`] of an automation that came from a file or is a copy (#6019).
-    /// Neither overwrites an automation that exists.
+    /// Neither overwrites an automation that exists, except an import the user chose
+    /// to replace one with ([`SaveOrigin::ImportReplace`], #6224), which must.
     pub fn save_from(
         &self,
         mut automation: Automation,
@@ -159,30 +160,48 @@ impl AutomationManager {
             .iter()
             .find(|a| a.id == automation.id)
             .cloned();
-        if before.is_some() && origin != SaveOrigin::User {
-            return Err(TerminalError::AutomationError(format!(
-                "An automation with the id {} exists already",
-                automation.id
-            )));
+        match (&before, origin) {
+            (Some(_), SaveOrigin::Import | SaveOrigin::CopyOf(_)) => {
+                return Err(TerminalError::AutomationError(format!(
+                    "An automation with the id {} exists already",
+                    automation.id
+                )));
+            }
+            (None, SaveOrigin::ImportReplace) => {
+                return Err(TerminalError::AutomationError(format!(
+                    "The automation to replace ({}) no longer exists",
+                    automation.id
+                )));
+            }
+            _ => {}
         }
-        if let Some(existing) = next.automations.iter_mut().find(|a| a.id == automation.id) {
-            automation.created_at = existing.created_at.clone();
-            if automation.legacy.is_none() {
-                automation.legacy = existing.legacy.clone();
+        match next.automations.iter_mut().find(|a| a.id == automation.id) {
+            // The file's automation takes its place whole (#6224): only the id and
+            // when it was first made stay.
+            Some(existing) if origin == SaveOrigin::ImportReplace => {
+                automation.created_at = existing.created_at.clone();
+                *existing = automation.clone();
             }
-            // Nothing in this build can remove a field it does not know, so one
-            // that a caller did not send back was lost on the way (#6009).
-            for (key, value) in &existing.extra {
-                if !automation.extra.contains_key(key) {
-                    automation.extra.insert(key.clone(), value.clone());
+            Some(existing) => {
+                automation.created_at = existing.created_at.clone();
+                if automation.legacy.is_none() {
+                    automation.legacy = existing.legacy.clone();
                 }
+                // Nothing in this build can remove a field it does not know, so one
+                // that a caller did not send back was lost on the way (#6009).
+                for (key, value) in &existing.extra {
+                    if !automation.extra.contains_key(key) {
+                        automation.extra.insert(key.clone(), value.clone());
+                    }
+                }
+                *existing = automation.clone();
             }
-            *existing = automation.clone();
-        } else {
-            if automation.created_at.is_empty() {
-                automation.created_at = now;
+            None => {
+                if automation.created_at.is_empty() {
+                    automation.created_at = now;
+                }
+                next.automations.push(automation.clone());
             }
-            next.automations.push(automation.clone());
         }
         self.persist(&next)?;
         self.lock_trust()?

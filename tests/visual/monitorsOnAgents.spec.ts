@@ -84,14 +84,14 @@ const MONITORS = [
     running: false,
     paused: false,
     status: "notReachable",
-    reason: "Its agent is offline. It may still run there; termiHub cannot tell.",
+    reason: "Its agent is not connected. It may still run there; termiHub cannot tell.",
   },
   {
     config: config("owed", "https://printer.edge/", EDGE),
     running: false,
     paused: false,
     status: "stopping",
-    reason: "Its agent is offline. It will be stopped when the agent is back.",
+    reason: "Its agent is not connected. It will be stopped when the agent is back.",
   },
   {
     config: config("cloud", "https://status.cloud/", { kind: "cloud", region: "eu" }),
@@ -225,7 +225,7 @@ for (const viewport of WINDOWS) {
           expect.soft(height, monitorId).toBeLessThan(button * 1.5);
         }
         await expect(page.locator(`.network-panel ${id("monitor-reason-edge")}`)).toContainText(
-          "offline"
+          "not connected"
         );
         await page.locator(`.network-panel ${id("monitor-reason-cloud")}`).scrollIntoViewIfNeeded();
         await shot(page, "panel", ".network-panel");

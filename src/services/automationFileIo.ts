@@ -227,6 +227,42 @@ export interface ImportedEntry {
   outside: (string | null)[];
   /** The name in the file, when that was taken and it was imported as a copy. */
   renamedFrom?: string;
+  /** It took the place of the automation of this library with its name (#6224). */
+  replaced?: true;
+  /**
+   * The automations of the file it runs that were skipped: it runs the one of
+   * this library with that name instead (#6224).
+   */
+  runsKept?: string[];
+}
+
+/**
+ * What to do with an automation of a file whose name is already in the library
+ * (#6224): add it as a copy with "(imported)" in its name (the default, which
+ * changes nothing), leave it out, or put it in the place of the one there.
+ */
+export type ExistingChoice = "copy" | "skip" | "replace";
+
+/** A name of a file that is already in the library. */
+export interface ImportConflict {
+  name: string;
+  /** The automation of the library with that name; the one a replace overwrites. */
+  existingId: string;
+}
+
+/** The names of a file that are already in `library`, each once, in file order. */
+export function importConflicts(
+  file: ParsedAutomationFile,
+  library: readonly Automation[]
+): ImportConflict[] {
+  const conflicts = new Map<string, ImportConflict>();
+  for (const { automation } of LIST_KEYS.flatMap((key) => file.entries[key])) {
+    const existing = library.find((a) => a.name === automation.name);
+    if (existing && !conflicts.has(automation.name)) {
+      conflicts.set(automation.name, { name: automation.name, existingId: existing.id });
+    }
+  }
+  return [...conflicts.values()];
 }
 
 /** What an import brought in. */
@@ -237,6 +273,8 @@ export interface AutomationImport {
   entries: ImportedEntry[];
   /** Entries of a newer build that were not imported, and the kind not known. */
   refused: { name: string; kind: string }[];
+  /** The names the user chose to skip because they exist already (#6224). */
+  skipped: string[];
 }
 
 /** A trigger in the dialog's words: "Hotkey F9", "On connect". */
@@ -281,10 +319,14 @@ function hasLocalProcess(steps: readonly AutomationStep[]): boolean {
 /**
  * Make a file's automations part of `library`:
  *
- * - a fresh id, so nothing is overwritten; a name that is taken becomes "… (imported)";
- * - steps that run an automation of the file run its imported copy. A step that
- *   runs one the file does not hold keeps its id and is reported: it is never
- *   matched by name;
+ * - a fresh id, so nothing is overwritten; a name that is taken becomes "… (imported)".
+ *   `choices` may say otherwise per taken name (#6224): "skip" leaves the entry out,
+ *   "replace" puts it in the place of the library's automation of that name, under
+ *   that one's id, so what runs it or is bound to it keeps working. One automation
+ *   is replaced once: a second entry of that name is a copy;
+ * - steps that run an automation of the file run its imported copy, or the
+ *   library's one of a replaced or skipped entry. A step that runs one the file
+ *   does not hold keeps its id and is reported: it is never matched by name;
  * - triggers, hotkeys included, are switched off (#5818): a file never decides
  *   what starts by itself;
  * - a script file to read from disk is removed (#4310, FEC2-001): a file never
@@ -294,27 +336,57 @@ function hasLocalProcess(steps: readonly AutomationStep[]): boolean {
 export function prepareAutomationImport(
   file: ParsedAutomationFile,
   library: readonly Automation[],
-  generateId: () => string = () => newId("automation")
+  generateId: () => string = () => newId("automation"),
+  choices: Readonly<Record<string, ExistingChoice>> = {}
 ): AutomationImport {
   const entries = LIST_KEYS.flatMap((key) => file.entries[key]);
-  const ids = entries.map(() => generateId());
+  const existing = new Map(importConflicts(file, library).map((c) => [c.name, c.existingId]));
+  const replacedIds = new Set<string>();
+  /** Where each entry goes: a fresh id, the id it replaces, or the one it was skipped for. */
+  const targets = entries.map(({ automation: { name } }) => {
+    const id = generateId();
+    const there = existing.get(name);
+    const choice = there === undefined ? "copy" : (choices[name] ?? "copy");
+    if (there !== undefined && choice === "skip") return { kind: "skip" as const, id: there };
+    if (there !== undefined && choice === "replace" && !replacedIds.has(there)) {
+      replacedIds.add(there);
+      return { kind: "replace" as const, id: there };
+    }
+    return { kind: "copy" as const, id };
+  });
   // The first entry with an id keeps it, as in the migration (concept 4.1).
-  const copies = new Map<string, string>();
-  entries.forEach(({ automation: { id } }, i) => {
-    if (id !== "" && !copies.has(id)) copies.set(id, ids[i]);
+  const copies = new Map<string, { id: string; skipped?: string }>();
+  entries.forEach(({ automation: { id, name } }, i) => {
+    if (id === "" || copies.has(id)) return;
+    const target = targets[i];
+    copies.set(id, target.kind === "skip" ? { id: target.id, skipped: name } : { id: target.id });
   });
 
   const names = new Set(library.map((a) => a.name));
-  const result: AutomationImport = { automations: [], entries: [], refused: file.refused };
+  const result: AutomationImport = {
+    automations: [],
+    entries: [],
+    refused: file.refused,
+    skipped: [],
+  };
   entries.forEach(({ automation: entry, leftOut }, i) => {
-    const name = importedName(entry.name, names);
+    const target = targets[i];
+    if (target.kind === "skip") {
+      if (!result.skipped.includes(entry.name)) result.skipped.push(entry.name);
+      return;
+    }
+    const name = target.kind === "replace" ? entry.name : importedName(entry.name, names);
     names.add(name);
     const outside = new Set<string | null>();
+    const runsKept = new Set<string>();
     const removedScriptPaths: string[] = [];
     const steps = mapSteps(entry.steps, (step) => {
       if (step.kind === "run-automation") {
         const copy = copies.get(step.automationId);
-        if (copy) return { ...step, automationId: copy };
+        if (copy) {
+          if (copy.skipped !== undefined) runsKept.add(copy.skipped);
+          return { ...step, automationId: copy.id };
+        }
         if (step.automationId !== "") {
           outside.add(library.find((a) => a.id === step.automationId)?.name ?? null);
         }
@@ -330,7 +402,7 @@ export function prepareAutomationImport(
     const { triggersEnabled: _armed, ...kept } = entry;
     const automation: Automation = {
       ...kept,
-      id: ids[i],
+      id: target.id,
       name,
       steps,
       createdAt: "",
@@ -347,6 +419,8 @@ export function prepareAutomationImport(
       localProcess: hasLocalProcess(steps),
       // Its name was taken: it is a copy under another name (live review files-1).
       ...(name !== entry.name ? { renamedFrom: entry.name } : {}),
+      ...(target.kind === "replace" ? { replaced: true as const } : {}),
+      ...(runsKept.size > 0 ? { runsKept: [...runsKept] } : {}),
       removedScriptPaths,
       outside: [...outside],
     });

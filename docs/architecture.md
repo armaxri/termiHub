@@ -2238,6 +2238,12 @@ every write:
   object with an id) is removed by the salvage.
 - A connection rename also follows the `connectionIds` of unknown triggers and unreadable automations.
 - Duplicate copies unknown keys. An **import** strips them on purpose: the file is untrusted.
+- An **import** asks before it saves when names of the file are already in the library (#6224,
+  `AutomationImportChoiceDialog`): Add as copy (chosen, "… (imported)" under a fresh id), Skip, or
+  Replace, per name or for all. Replace sends `import_automation` with `replace`
+  (`SaveOrigin::ImportReplace`): the file's automation takes the stored one's place under its id, so
+  what runs it keeps working. It keeps only `createdAt`, arrives with its triggers off, is never the
+  user's own and drops the commands confirmed for the one it replaced.
 
 #### Scheduled automations
 

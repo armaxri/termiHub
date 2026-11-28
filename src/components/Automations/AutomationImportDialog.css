@@ -45,3 +45,20 @@
 .automation-import__summary {
   margin: 0 0 var(--spacing-md);
 }
+
+.automation-import-choice__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+}
+
+.automation-import-choice__note {
+  margin: var(--spacing-md) 0 0;
+  color: var(--color-warning);
+}
+
+.automation-import__entry[data-state="skipped"] > svg {
+  color: var(--text-secondary);
+}

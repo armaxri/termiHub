@@ -6,6 +6,7 @@
 //! shell for the Windows path: `pwd -W`, else `cygpath -m "$PWD"`, else
 //! `$PWD` as before.
 
+#[cfg(unix)]
 use std::process::Command;
 
 use super::*;

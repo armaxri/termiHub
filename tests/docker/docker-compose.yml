@@ -638,7 +638,7 @@ services:
   # FTP Server (profile: ftp)
   # ============================================================
 
-  # External vsftpd server (NOT the embedded libunftp) with a deterministic
+  # External ProFTPD server (NOT the embedded libunftp) with a deterministic
   # seeded /srv/ftp tree. One container, three endpoints over one tree:
   #   * plain FTP + explicit FTPS (AUTH TLS) on the control port  -> :21
   #   * implicit FTPS (TLS from the first byte)                    -> :990
@@ -646,21 +646,22 @@ services:
   #
   # Passive ports must be advertised as the SAME number the host publishes, so
   # the whole passive range is mapped 1:1 and offset per checkout via env (the
-  # entrypoint templates vsftpd's pasv_min/max_port from these same values).
+  # entrypoint templates ProFTPD's PassivePorts from these same values). The
+  # plain range is 50 ports wide: 10 filled up and ProFTPD answered 425 (#6232).
   ftp-server:
     build: ./ftp-server
     container_name: ${TERMIHUB_TEST_PROJECT:-termihub}-ftp-server
     environment:
       PASV_ADDRESS: "127.0.0.1"
       MAIN_PASV_MIN: "${TERMIHUB_TEST_FTP_PASV_MIN:-30000}"
-      MAIN_PASV_MAX: "${TERMIHUB_TEST_FTP_PASV_MAX:-30009}"
-      IMPLICIT_PASV_MIN: "${TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MIN:-30010}"
-      IMPLICIT_PASV_MAX: "${TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MAX:-30019}"
+      MAIN_PASV_MAX: "${TERMIHUB_TEST_FTP_PASV_MAX:-30049}"
+      IMPLICIT_PASV_MIN: "${TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MIN:-30050}"
+      IMPLICIT_PASV_MAX: "${TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MAX:-30069}"
     ports:
       - "127.0.0.1:${TERMIHUB_TEST_FTP_PORT:-2401}:21"
       - "127.0.0.1:${TERMIHUB_TEST_FTPS_IMPLICIT_PORT:-2402}:990"
-      - "127.0.0.1:${TERMIHUB_TEST_FTP_PASV_MIN:-30000}-${TERMIHUB_TEST_FTP_PASV_MAX:-30009}:${TERMIHUB_TEST_FTP_PASV_MIN:-30000}-${TERMIHUB_TEST_FTP_PASV_MAX:-30009}"
-      - "127.0.0.1:${TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MIN:-30010}-${TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MAX:-30019}:${TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MIN:-30010}-${TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MAX:-30019}"
+      - "127.0.0.1:${TERMIHUB_TEST_FTP_PASV_MIN:-30000}-${TERMIHUB_TEST_FTP_PASV_MAX:-30049}:${TERMIHUB_TEST_FTP_PASV_MIN:-30000}-${TERMIHUB_TEST_FTP_PASV_MAX:-30049}"
+      - "127.0.0.1:${TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MIN:-30050}-${TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MAX:-30069}:${TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MIN:-30050}-${TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MAX:-30069}"
     networks:
       - test-net
     profiles:

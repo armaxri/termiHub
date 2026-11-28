@@ -154,12 +154,12 @@ const WHY = {
   agent: "Starts when its agent connects, until 14:32. After that, start it yourself.",
   store: "Starts when you unlock the credential store, until 14:32. After that, start it yourself.",
   stopping:
-    "Its agent is offline. It may still run there; it will be stopped when the agent is back.",
+    "Its agent is not connected. It may still run there; it will be stopped when the agent is back.",
   expired:
     "Not started: its agent was not connected within 30 minutes. Connect it, then start it again.",
   port: (port: number) => `Port ${port} is already in use on this computer.`,
   ssh: "Build Box refused the connection. Is its SSH server running?",
-  away: "Its agent is offline. It may still run there; termiHub cannot tell.",
+  away: "Its agent is not connected. It may still run there; termiHub cannot tell.",
   silent: "Its agent did not answer the start. It may run there; termiHub keeps asking.",
   reconnecting: "Connection lost. Try 3 of 10 at 14:32:08.",
   last: "Connection lost. Try 10 of 10 at 14:32:08, then start it yourself.",

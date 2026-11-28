@@ -41,7 +41,7 @@ describe("a monitor on an agent reads like a service (#6052)", () => {
   });
 
   it("the marker is the state word; the reason has its own line (F-009)", () => {
-    const why = "Its agent is offline. It may still run there; termiHub cannot tell.";
+    const why = "Its agent is not connected. It may still run there; termiHub cannot tell.";
     expect(monitorRowMarker(monitor({ status: "notReachable", reason: why }), NOW).label).toBe(
       "Agent offline"
     );
@@ -87,7 +87,7 @@ describe("where it checks from (#6039)", () => {
   it("names the agent in the tooltip, and nothing for this computer", () => {
     expect(monitorRowTooltip(monitor(), NOW, "Edge box")).toContain("Checks from Edge box");
     expect(monitorRowTooltip(monitor(), NOW).join(" ")).not.toContain("Checks from");
-    const why = "Its agent is offline.";
+    const why = "Its agent is not connected.";
     expect(monitorRowTooltip(monitor({ reason: why }), NOW, "Edge box")).toContain(why);
   });
 });

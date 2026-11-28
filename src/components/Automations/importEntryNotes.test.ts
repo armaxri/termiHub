@@ -73,3 +73,21 @@ describe("importCopiesSummary: automations that already existed (#6213)", () => 
     );
   });
 });
+
+describe("what became of the names that exist (#6224)", () => {
+  const off = { experimental: true, localPrograms: true };
+
+  it("says that a step runs the library's automation in place of a skipped one", () => {
+    const notes = importEntryNotes(entry({ localProcess: false, runsKept: ["Backup"] }), off);
+    expect(notes).toEqual(["Runs “Backup” of your library: the one in the file was skipped."]);
+  });
+
+  it("counts replaced and skipped ones, and says the library changed", () => {
+    expect(importCopiesSummary([entry({ replaced: true }), entry({ replaced: true })], ["X"])).toBe(
+      "2 replaced the automations of those names in your library. 1 was skipped."
+    );
+    expect(importCopiesSummary([], ["X", "Y"])).toBe(
+      "2 were skipped. Your automations were not changed."
+    );
+  });
+});

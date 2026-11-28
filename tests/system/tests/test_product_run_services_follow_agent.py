@@ -124,7 +124,7 @@ def auto_start_problems(
 
 
 # ── app-free grade tests ──────────────────────────────────────────────────
-WHY = "Its agent is offline. It may still run there; termiHub cannot tell."
+WHY = "Its agent is not connected. It may still run there; termiHub cannot tell."
 
 
 def test_grade_followed_passes():
@@ -364,7 +364,7 @@ class TestProductRunServicesFollowAgent(
             "A file server on an agent whose process is killed reads 'Not reachable' with "
             "why; Stop then reads 'Stopping' and, once the agent is back, 'Stopped'. Its "
             "Activity lists those states in order (#6053, #6028 slice 9)",
-            expect="the row 'Not reachable' with 'Its agent is offline…', then 'Stopping', "
+            expect="the row 'Not reachable' with 'Its agent is not connected…', then 'Stopping', "
             "then 'Stopped'; the server's Activity tab with Stopped, Stopping, Not reachable "
             "and Running, newest first",
         ):
@@ -417,7 +417,7 @@ class TestProductRunServicesFollowAgent(
             "A tunnel on an agent whose process is killed reads 'Not reachable' with why; "
             "once the agent is back it follows what the agent says: stopped for an agent "
             "started over SSH, running for one that kept it (#6053)",
-            expect="the tunnel row 'Not reachable' with 'Its agent is offline…', then "
+            expect="the tunnel row 'Not reachable' with 'Its agent is not connected…', then "
             "'Stopped' (or 'Running') after the agent is connected again",
         ):
             self.need_native()

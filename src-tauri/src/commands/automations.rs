@@ -44,14 +44,22 @@ pub fn save_automation(
     }
 }
 
-/// Save a new automation that came from a file. It asks before it first runs a
-/// local program (#6019).
+/// Save an automation that came from a file. It asks before it first runs a
+/// local program (#6019). With `replace` it takes the place of the stored
+/// automation with its id, which the user chose to replace (#6224); without, an
+/// automation with its id must not exist.
 #[tauri::command]
 pub fn import_automation(
     automation: Automation,
+    replace: Option<bool>,
     manager: State<'_, AutomationManager>,
 ) -> Result<Automation, TerminalError> {
-    manager.save_from(automation, SaveOrigin::Import)
+    let origin = if replace == Some(true) {
+        SaveOrigin::ImportReplace
+    } else {
+        SaveOrigin::Import
+    };
+    manager.save_from(automation, origin)
 }
 
 /// Delete an automation by id.

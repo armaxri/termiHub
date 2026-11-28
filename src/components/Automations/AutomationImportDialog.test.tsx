@@ -19,7 +19,7 @@ function result(localProcess: boolean): AutomationImport {
     removedScriptPaths: [],
     outside: [],
   };
-  return { automations: [entry.automation], entries: [entry], refused: [] };
+  return { automations: [entry.automation], entries: [entry], refused: [], skipped: [] };
 }
 
 let container: HTMLDivElement;

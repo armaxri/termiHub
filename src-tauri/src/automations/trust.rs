@@ -135,6 +135,10 @@ pub enum SaveOrigin<'a> {
     User,
     /// It came from a file.
     Import,
+    /// It came from a file and replaces the automation with its id, which the user
+    /// chose to replace (#6224). It is never the user's own, and what was
+    /// confirmed for the one it replaces is not confirmed for it.
+    ImportReplace,
     /// A copy of the automation with this id.
     CopyOf(&'a str),
 }
@@ -349,6 +353,8 @@ impl TrustBook {
         library: &AutomationStore,
     ) {
         let own = match (before, origin) {
+            // What a file brings is never one's own, whatever it replaces.
+            (_, SaveOrigin::ImportReplace) => false,
             // An edit makes nothing one's own.
             (Some(before), _) => self.is_own(before),
             (None, SaveOrigin::User) => !self.trust.deleted.contains(&saved.id),
@@ -363,6 +369,9 @@ impl TrustBook {
             }
         };
         let was = self.trust.clone();
+        if origin == SaveOrigin::ImportReplace {
+            self.trust.confirmed.remove(&saved.id);
+        }
         if own {
             self.trust.own.insert(saved.id.clone(), fingerprint(saved));
         } else {

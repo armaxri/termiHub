@@ -21,7 +21,6 @@ import {
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
 import { serviceCountLabel } from "@/utils/serviceModel";
 import { needsLook } from "@/utils/serviceRows";
-import { t, tf } from "@/i18n/catalog";
 import { showServicesView } from "@/components/ServicesSidebar/servicesView";
 import { useAppStore, getActiveTab, monitorKeyForTab } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -415,6 +414,9 @@ function counted(count: number, one: string): string {
   return `${count} ${one}${count === 1 ? "" : "s"}`;
 }
 
+/** The kinds of what needs a look, in the order the list counts them. */
+const ATTENTION = ["error", "notKnown", "waiting"] as const;
+
 /**
  * How many services run, tunnels and file servers alike (#6063). Opens the
  * Services view, and leaves it open.
@@ -424,20 +426,16 @@ function ServicesIndicator() {
   // Counted as the sidebar counts them (#6076).
   const models = entries.map((entry) => entry.model);
   const running = models.filter((model) => model.health === "running");
-  // What needs the user (#6028, slice 6): errors by that word, else in one.
+  // What needs the user (#6028, slice 6), each part by the word its rows and the
+  // list's counts use: "1 error · 2 not reachable" (#6217).
   const attention = models.filter(needsLook);
-  const errors =
-    attention.length === 0
-      ? undefined
-      : attention.every((model) => model.health === "error")
-        ? serviceCountLabel("error", models)
-        : attention.length === 1
-          ? t("service.counts.attention.one")
-          : tf("service.counts.attention", { count: String(attention.length) });
+  const looks = ATTENTION.filter((id) => attention.some((model) => model.health === id)).map((id) =>
+    serviceCountLabel(id, attention)
+  );
   // A tunnel that lost its connection and tries again is down for now: the bar
   // says so, not nothing (#6117, F-005).
   const reconnecting = models.filter((model) => model.health === "reconnecting");
-  if (running.length === 0 && !errors && reconnecting.length === 0) return null;
+  if (running.length === 0 && looks.length === 0 && reconnecting.length === 0) return null;
 
   const tunnels = running.filter((model) => model.kind === "tunnel").length;
   const servers = running.length - tunnels;
@@ -449,12 +447,14 @@ function ServicesIndicator() {
     reconnecting.length === 1
       ? [reconnecting[0].name, reconnecting[0].reason].filter(Boolean).join(": ")
       : reconnecting.length > 1 && `${reconnecting.length} reconnecting`;
-  const says = [kinds.length > 0 && `${kinds.join(" and ")} running`, lost, errors].filter(Boolean);
+  const says = [kinds.length > 0 && `${kinds.join(" and ")} running`, lost, ...looks].filter(
+    Boolean
+  );
   const label = `${says.join(", ")} — click to open Services`;
   const text = [
     running.length > 0 && `${running.length} running`,
     reconnecting.length > 0 && `${reconnecting.length} reconnecting`,
-    errors,
+    ...looks,
   ].filter(Boolean);
 
   return (
