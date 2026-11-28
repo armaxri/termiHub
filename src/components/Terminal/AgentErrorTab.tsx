@@ -7,7 +7,9 @@ import { AgentErrorMeta } from "@/types/terminal";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
 import { errorMessage } from "@/utils/errorMessage";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./AgentErrorTab.css";
+import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
 
 interface AgentErrorTabProps {
   tabId: string;
@@ -71,7 +73,7 @@ export function AgentErrorTab({ tabId: _tabId, meta, isVisible }: AgentErrorTabP
   // A failure the user must act on (#4514): the reason lives in the details rows,
   // and a failed manual reconnect changes the announcement so it is spoken too.
   const announcement = reconnectError
-    ? `Reconnect failed. ${reconnectError}`
+    ? `${connectionStateHeading("failed")}. ${reconnectError}`
     : `Agent connection unavailable. ${meta.agentName}, ${meta.definitionName}: ${meta.error}`;
 
   return (
@@ -80,7 +82,7 @@ export function AgentErrorTab({ tabId: _tabId, meta, isVisible }: AgentErrorTabP
       data-testid="agent-error-tab"
     >
       <ContentOverlay
-        icon={<WifiOff size={32} className="agent-error-tab__icon" />}
+        icon={<WifiOff size={ICON_SIZE.hero} className="agent-error-tab__icon" />}
         heading="Agent connection unavailable"
         announce="assertive"
         announcement={announcement}
@@ -93,16 +95,18 @@ export function AgentErrorTab({ tabId: _tabId, meta, isVisible }: AgentErrorTabP
               size="sm"
               icon={
                 isReconnecting ? (
-                  <Spinner icon={RefreshCw} size={14} label={null} />
+                  <Spinner icon={RefreshCw} size={ICON_SIZE.sm} label={null} />
                 ) : (
-                  <RefreshCw size={14} />
+                  <RefreshCw size={ICON_SIZE.sm} />
                 )
               }
               onClick={() => void handleReconnect()}
               disabled={isReconnecting}
               data-testid="agent-error-reconnect-btn"
             >
-              {isReconnecting ? "Reconnecting…" : "Reconnect"}
+              {isReconnecting
+                ? connectionStateHeading("reconnecting")
+                : connectionVerb("reconnect")}
             </Button>
             {reconnectError && (
               <span id={reconnectErrorId} className="agent-error-tab__reconnect-error">

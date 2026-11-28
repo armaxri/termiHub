@@ -14,7 +14,13 @@ import {
 } from "./dropCopy";
 import { serialDeviceName } from "@/utils/serialDeviceName";
 import { useTopNoticeInset } from "./topNoticeInset";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalReconnectStrip.css";
+import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
+
+/** The one reconnect wording (#6159). */
+const RECONNECTING = connectionStateHeading("reconnecting");
+const STOP_RECONNECTING = connectionVerb("stopReconnecting");
 
 interface TerminalReconnectStripProps {
   tabId: string;
@@ -150,7 +156,7 @@ export function TerminalReconnectStrip({
     reasonNews.speak && lastAttemptError ? `${LAST_ATTEMPT_PREFIX} ${lastAttemptError}` : null;
 
   const cause = disconnectCauseOf({ transport, endCause });
-  const heading = inLoop ? reconnectHeadingFor(transport, cause) : "Reconnecting…";
+  const heading = inLoop ? reconnectHeadingFor(transport, cause) : RECONNECTING;
   // Retry now (#5831, R-164): only while a backoff window is open and the
   // desktop times the loop — an agent reopening its own port runs its attempts
   // itself.
@@ -165,7 +171,7 @@ export function TerminalReconnectStrip({
     ? reconnectStatusFor(transport)
     : waiting && secondsLeft > 0
       ? `Retrying in ${secondsLeft}s · ${attemptLabel}`
-      : `Reconnecting… · ${attemptLabel}`;
+      : `${RECONNECTING} · ${attemptLabel}`;
 
   // Announce the state and each attempt change — never the per-second countdown.
   // A plain reconnect has no ticking text, so its status line is announced too.
@@ -192,9 +198,13 @@ export function TerminalReconnectStrip({
     >
       <LiveRegion message={announcement} data-testid="terminal-reconnect-strip-announcement" />
       {waiting ? (
-        <WifiOff size={12} className="terminal-reconnect-strip__icon" aria-hidden="true" />
+        <WifiOff
+          size={ICON_SIZE.xs}
+          className="terminal-reconnect-strip__icon"
+          aria-hidden="true"
+        />
       ) : (
-        <Spinner size={12} label={null} className="terminal-reconnect-strip__icon" />
+        <Spinner size={ICON_SIZE.xs} label={null} className="terminal-reconnect-strip__icon" />
       )}
       <div className="terminal-reconnect-strip__text">
         <div className="terminal-reconnect-strip__line">
@@ -265,7 +275,7 @@ export function TerminalReconnectStrip({
             onClick={handleCancel}
             data-testid="terminal-auto-reconnect-cancel-btn"
           >
-            Cancel
+            {STOP_RECONNECTING}
           </Button>
           {canRetryNow && (
             <Button
@@ -285,7 +295,7 @@ export function TerminalReconnectStrip({
           onClick={handleCancel}
           data-testid="terminal-disconnect-stop-btn"
         >
-          Stop
+          {STOP_RECONNECTING}
         </Button>
       )}
     </div>

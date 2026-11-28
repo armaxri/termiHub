@@ -36,7 +36,9 @@ import {
   restingConnectHeading,
   restingConnectPhase,
 } from "./ConnectFailure";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./FileBrowserTab.css";
+import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
 
 interface FileBrowserTabProps {
   tabId: string;
@@ -254,7 +256,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
 
   const connectingTarget = title || "the connection";
   const typeLabel = connectTypeLabel(identity.sessionType);
-  const typeIcon = <FolderOpen size={20} aria-hidden />;
+  const typeIcon = <FolderOpen size={ICON_SIZE.lg} aria-hidden />;
   const target = identity.target || connectingTarget;
 
   return (
@@ -266,25 +268,25 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
         // The shared connect surface (#5068); file-only types report no stages.
         <ConnectProgress
           phase="connecting"
-          heading="Connecting…"
+          heading={connectionStateHeading("connecting")}
           target={target}
           typeLabel={typeLabel}
           typeIcon={typeIcon}
           details={identity.details}
           stages={buildStages(stepsFor(identity.sessionType), undefined)}
           status={`Opening ${connectingTarget}.`}
-          announcement={`Connecting… Opening ${connectingTarget}.`}
+          announcement={`${connectionStateHeading("connecting")} Opening ${connectingTarget}.`}
           startedAt={startedAt}
           deadlineAt={startedAt + CONNECTING_TIMEOUT_MS}
           actions={
             <Button
               size="sm"
               variant="secondary"
-              icon={<Ban size={14} />}
+              icon={<Ban size={ICON_SIZE.sm} />}
               onClick={handleAbort}
               data-testid="file-browser-tab-abort"
             >
-              Abort
+              {connectionVerb("abort")}
             </Button>
           }
           data-testid="file-browser-tab-connecting"
@@ -293,7 +295,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
 
       {phase === "connected" && (
         <ContentOverlay
-          icon={<FolderOpen size={32} className="file-browser-tab__icon" aria-hidden />}
+          icon={<FolderOpen size={ICON_SIZE.hero} className="file-browser-tab__icon" aria-hidden />}
           heading="No terminal for this connection"
           subheading={
             <>

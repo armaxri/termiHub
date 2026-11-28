@@ -7,6 +7,7 @@ import {
   monitorUnsupportedTooltip,
 } from "@/utils/monitorStatusReason";
 
+import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Props for {@link MonitoringStopped}. */
 export interface MonitoringStoppedProps {
   /** Restart monitoring for the active tab. */
@@ -29,7 +30,7 @@ export function MonitoringStopped({ onStart }: MonitoringStoppedProps) {
           data-testid="monitoring-start-btn"
           onClick={onStart}
         >
-          <Activity size={12} />
+          <Activity size={ICON_SIZE.xs} />
           Monitoring off
           <span className="monitoring-status__action">· Start monitoring</span>
         </button>
@@ -74,14 +75,19 @@ function UnavailableChip({
       <span className="status-bar__item monitoring-status__muted">
         {tone === "warning" ? (
           <TriangleAlert
-            size={12}
+            size={ICON_SIZE.xs}
             className="monitoring-status__warn-icon"
             data-tone="warning"
             data-testid={`${testId}-icon`}
             aria-hidden="true"
           />
         ) : (
-          <Info size={12} data-tone="muted" data-testid={`${testId}-icon`} aria-hidden="true" />
+          <Info
+            size={ICON_SIZE.xs}
+            data-tone="muted"
+            data-testid={`${testId}-icon`}
+            aria-hidden="true"
+          />
         )}
         Monitoring unavailable · {short}
       </span>
@@ -91,7 +97,7 @@ function UnavailableChip({
         data-testid={`${testId}-retry`}
         onClick={onRetry}
       >
-        <RotateCw size={12} />
+        <RotateCw size={ICON_SIZE.xs} />
         Retry
       </button>
     </span>

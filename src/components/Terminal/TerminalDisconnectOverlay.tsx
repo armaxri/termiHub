@@ -25,7 +25,9 @@ import { markTerminalRefocusPending } from "./terminalRefocus";
 import { TerminalPluginExitOverlay } from "./TerminalPluginExitOverlay";
 import { TerminalReconnectStrip } from "./TerminalReconnectStrip";
 import { SESSION_END_ICONS } from "./sessionEndIcons";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalDisconnectOverlay.css";
+import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
 
 interface TerminalDisconnectOverlayProps {
   tabId: string;
@@ -119,7 +121,7 @@ export function sessionEndNoticeForTab(
  *   - "reconnecting"   — non-blocking top strip, not an overlay (#5179): the
  *                        agentless countdown + attempt n/N + Cancel (#1962), or
  *                        a spinner + Stop ({@link TerminalReconnectStrip})
- *   - "error"          — error box, "Reconnect failed" heading, retry button
+ *   - "error"          — error box, "Connection failed" heading, Retry button
  *   - "disconnected"   — the session ended: "Process exited (code N)" + Restart
  *                        for a process, "Session disconnected" + Reconnect for
  *                        a dropped link (#5910), with a "Press Enter to …" hint
@@ -201,7 +203,7 @@ export function TerminalDisconnectOverlay({
           data-testid="terminal-session-lost"
           icon={
             <Unplug
-              size={16}
+              size={ICON_SIZE.md}
               className="terminal-disconnect-overlay__icon terminal-disconnect-overlay__icon--error"
             />
           }
@@ -216,7 +218,7 @@ export function TerminalDisconnectOverlay({
             <Button
               variant="primary"
               size="sm"
-              icon={<Plus size={14} />}
+              icon={<Plus size={ICON_SIZE.sm} />}
               onClick={handleStartNewShell}
               data-testid="terminal-session-lost-new-shell-btn"
             >
@@ -258,14 +260,16 @@ export function TerminalDisconnectOverlay({
   }
 
   if (disconnectError) {
-    const errorHeading = isAuthFailed ? "Authentication failed" : "Reconnect failed";
+    // Every reconnect attempt failed (#6159): the connection failed, and
+    // Retry tries it again.
+    const errorHeading = isAuthFailed ? "Authentication failed" : connectionStateHeading("failed");
     return (
       <DisconnectStrip variant="failed" cause={cause} tone="error" onDismiss={handleDismiss}>
         <ContentOverlay
           className="terminal-disconnect-overlay__body"
           icon={
             <AlertTriangle
-              size={16}
+              size={ICON_SIZE.md}
               className="terminal-disconnect-overlay__icon terminal-disconnect-overlay__icon--error"
             />
           }
@@ -289,11 +293,11 @@ export function TerminalDisconnectOverlay({
             <Button
               variant="primary"
               size="sm"
-              icon={<RefreshCw size={14} />}
+              icon={<RefreshCw size={ICON_SIZE.sm} />}
               onClick={handleReconnect}
               data-testid="terminal-disconnect-reconnect-btn"
             >
-              Try again
+              {connectionVerb("retry")}
             </Button>
           }
         >
@@ -337,7 +341,7 @@ export function TerminalDisconnectOverlay({
         className="terminal-disconnect-overlay__body"
         icon={
           <EndIcon
-            size={16}
+            size={ICON_SIZE.md}
             className={`terminal-disconnect-overlay__icon terminal-disconnect-overlay__icon--${notice.kind}`}
             data-testid={`terminal-disconnect-icon-${notice.kind}`}
           />
@@ -350,7 +354,13 @@ export function TerminalDisconnectOverlay({
           <Button
             variant="primary"
             size="sm"
-            icon={notice.action === "restart" ? <RotateCcw size={14} /> : <RefreshCw size={14} />}
+            icon={
+              notice.action === "restart" ? (
+                <RotateCcw size={ICON_SIZE.sm} />
+              ) : (
+                <RefreshCw size={ICON_SIZE.sm} />
+              )
+            }
             onClick={handleReconnect}
             data-testid="terminal-disconnect-reconnect-btn"
             data-action={notice.action}

@@ -8,6 +8,7 @@ import { useRevealWhenOpened } from "./useRevealWhenOpened";
 import { HistoryRunDetails } from "./HistoryRunDetails";
 import { automationRunStatusLabel, automationRunTargets, automationRunTone } from "./historyFormat";
 
+import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Props of {@link HistoryRunRow}. */
 export interface HistoryRunRowProps {
   /** The run record to show. */
@@ -93,7 +94,7 @@ export function HistoryRunRow({
         onClick={() => onToggle(run.id)}
       >
         <ChevronRight
-          size={12}
+          size={ICON_SIZE.xs}
           aria-hidden="true"
           className={
             expanded
