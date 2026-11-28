@@ -4,40 +4,11 @@
  * A {@link MacroStep} holds raw terminal input — the exact bytes a user typed,
  * including control characters (Enter is `\r`, ESC starts escape sequences).
  * Rendering that verbatim would be invisible or corrupt the layout, so the
- * manager shows a human-readable, single-line preview using caret notation
- * (`^M` for carriage return, `^[` for ESC, …) with a few friendly labels.
+ * manager shows a human-readable, single-line preview that names each key as
+ * the editor's chips do (`Enter`, `Ctrl+C`, `Esc`, `↑`).
  */
 import type { MacroStep } from "@/types/macro";
 import { KEY_GROUPS, SPOKEN } from "./keyNames";
-
-/** Friendly labels for the most common control characters typed in a terminal. */
-const NAMED_CONTROLS: Record<string, string> = {
-  "\r": "⏎",
-  "\n": "⏎",
-  "\t": "⇥",
-  "\x1b": "⎋",
-  "\x7f": "⌫",
-};
-
-/**
- * Render a single control/non-printable character as a readable token. Named
- * controls (Enter, Tab, ESC, Backspace) use a glyph; every other control byte
- * uses caret notation (`^A` … `^_`), and anything else falls back to a hex
- * escape so the preview is always printable and unambiguous.
- */
-function formatControlChar(ch: string): string {
-  const named = NAMED_CONTROLS[ch];
-  if (named) return named;
-  const ctrl = ctrlLetter(ch);
-  if (ctrl) return ctrl;
-  const code = ch.codePointAt(0) ?? 0;
-  if (code < 0x20) {
-    // Caret notation: control char + 0x40 (e.g. 0x03 → "^C").
-    return `^${String.fromCharCode(code + 0x40)}`;
-  }
-  if (code === 0x7f) return "^?";
-  return `\\x${code.toString(16).padStart(2, "0")}`;
-}
 
 /** The Control key glyph, as on the key itself. */
 const CTRL = "⌃";
@@ -54,9 +25,11 @@ function ctrlLetter(ch: string): string | null {
 }
 
 /**
- * Produce a readable, single-line preview of a step's recorded input. Printable
- * characters pass through; control and non-printable characters are replaced
- * with a caret/glyph token. The result is truncated with an ellipsis when it
+ * Produce a readable, single-line preview of a step's recorded input, naming
+ * keys the way the editor's chips do (#6226): printable characters pass
+ * through and each key without a letter is its name — `ls Enter`, `Ctrl+C`,
+ * `Esc`, `↑` — set apart by a space. No glyph (`⏎`, `⌃`, `⇥`, `⎋`) and no
+ * escape is ever shown. The result is truncated with an ellipsis when it
  * exceeds {@link maxLength} so long steps never blow out the row width.
  *
  * @param data      The step's raw recorded input.
@@ -64,9 +37,14 @@ function ctrlLetter(ch: string): string | null {
  */
 export function formatMacroStepData(data: string, maxLength = 80): string {
   let out = "";
-  for (const ch of data) {
-    const code = ch.codePointAt(0) ?? 0;
-    out += code < 0x20 || code === 0x7f ? formatControlChar(ch) : ch;
+  let afterKey = false;
+  for (const token of keyTokens(data)) {
+    const isKey = token.kind === "key";
+    const part = isKey ? token.name : token.text;
+    // A key is a word of its own: a space parts it from the text or key beside it.
+    const gap = out !== "" && (isKey || afterKey) && !/\s$/.test(out) && !/^\s/.test(part);
+    out += gap ? ` ${part}` : part;
+    afterKey = isKey;
   }
   if (out.length > maxLength) {
     return `${out.slice(0, maxLength - 1)}…`;
@@ -82,8 +60,8 @@ export const MAX_PREVIEW_LINES = 12;
  * steps' data is joined and cut at each Enter / line feed, so a keystroke-by-
  * keystroke recording and a hand-authored one-line-per-step macro both read
  * as the commands they send. Each line is made printable with
- * {@link formatMacroStepData} (control keys other than Enter keep their
- * glyph / caret token); blank lines are dropped.
+ * {@link formatMacroStepData} (keys other than Enter are named, as the
+ * chips name them); blank lines are dropped.
  *
  * The macro row shows the first line; its tooltip lists the rest.
  *
