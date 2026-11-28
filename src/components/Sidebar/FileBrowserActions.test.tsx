@@ -80,6 +80,7 @@ function menuLabels(): string[] {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   width.value = null;
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -90,6 +91,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   document.body.innerHTML = "";
+  vi.useRealTimers();
 });
 
 describe("fitInlineActions", () => {
@@ -283,7 +285,7 @@ describe("file browser menu state and grouping (#5832)", () => {
   /** Let a menu close and a deferred entry (`opensField`) run. */
   const settle = () =>
     act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
+      await vi.advanceTimersByTimeAsync(10);
     });
   const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 

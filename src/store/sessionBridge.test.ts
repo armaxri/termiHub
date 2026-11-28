@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   FrameHandler,
@@ -112,6 +112,7 @@ class FakeTransport implements Transport {
 let transport: FakeTransport;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   transport = new FakeTransport();
   setSessionTransportForTest(transport);
 });
@@ -119,12 +120,13 @@ beforeEach(() => {
 afterEach(() => {
   stopSessionSubscription();
   setSessionTransportForTest(null);
+  vi.useRealTimers();
 });
 
 describe("mirrorSessionLive (#5645)", () => {
   it("registers a tab the region does not list: connect, then connected", async () => {
     mirrorSessionLive("tab-new");
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.advanceTimersByTimeAsync(0);
     expect(transport.dispatched.map((i) => i.kind)).toEqual([
       "session.connect",
       "session.connected",
@@ -137,7 +139,7 @@ describe("mirrorSessionLive (#5645)", () => {
       status: "reconnecting",
     } as unknown as ProjectedSessionLifecycle);
     mirrorSessionLive("tab-known");
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.advanceTimersByTimeAsync(0);
     expect(transport.dispatched.map((i) => i.kind)).toEqual(["session.connected"]);
   });
 });
@@ -145,7 +147,7 @@ describe("mirrorSessionLive (#5645)", () => {
 describe("mirrorSessionAlreadyConnected (#5608)", () => {
   it("registers a tab opened on a live session: connect, then connected, in order", async () => {
     mirrorSessionAlreadyConnected("tab-live");
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.advanceTimersByTimeAsync(0);
     expect(transport.dispatched.map((i) => [i.kind, i.payload])).toEqual([
       ["session.connect", { sessionId: "tab-live" }],
       ["session.connected", { sessionId: "tab-live" }],
@@ -157,7 +159,7 @@ describe("mirrorSessionAlreadyConnected (#5608)", () => {
       throw new Error("boom");
     };
     expect(() => mirrorSessionAlreadyConnected("tab-x")).not.toThrow();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.advanceTimersByTimeAsync(0);
   });
 });
 
@@ -408,7 +410,7 @@ describe("optimistic client-side folding (#2533)", () => {
   };
 
   /** Let the dispatch + reconcile microtasks settle. */
-  const flush = () => new Promise<void>((r) => setTimeout(r, 0));
+  const flush = () => vi.advanceTimersByTimeAsync(0);
 
   it("applies session.connect optimistically so the connecting state is gap-free — synchronously, before any await", () => {
     // The backend also records the connect (realistic path), but the assertion
@@ -594,7 +596,7 @@ describe("authFailed — terminal non-retryable auth rejection (SM-005)", () => 
 });
 
 describe("exit folds — synchronous mount-gate (#2621)", () => {
-  const flush = () => new Promise<void>((r) => setTimeout(r, 0));
+  const flush = () => vi.advanceTimersByTimeAsync(0);
 
   it("folds session.disconnect (killed) to disconnected synchronously, preserving a prior exit", () => {
     // A killed exit fires `session.exited` (metadata) then `session.disconnect`;

@@ -127,6 +127,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   mockCreateTerminal.mockClear();
   mockCreateTerminal.mockResolvedValue("fresh-session");
@@ -140,6 +141,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
 });
 
 const LOCAL_CONFIG = {
@@ -147,7 +149,7 @@ const LOCAL_CONFIG = {
   config: { shell: "/bin/bash" },
 };
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 describe("Terminal — scrollback survives reconnect (#1126)", () => {
   it("replays the prior xterm scrollback into the fresh instance on reconnect", async () => {

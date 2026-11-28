@@ -193,7 +193,7 @@ async function settle() {
     cbs.forEach((cb) => cb());
   });
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.advanceTimersByTimeAsync(0);
   });
 }
 
@@ -206,7 +206,7 @@ async function mountConnected() {
     );
   });
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 50));
+    await vi.advanceTimersByTimeAsync(50);
   });
   await settle();
 }
@@ -240,6 +240,7 @@ async function toggle(on: boolean) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   rafCallbacks = [];
   let rafId = 0;
   globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
@@ -287,6 +288,7 @@ afterEach(() => {
   }
   delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
   if (clientHeightDesc) Object.defineProperty(Element.prototype, "clientHeight", clientHeightDesc);
+  vi.useRealTimers();
 });
 
 describe("Terminal re-fits after a horizontal-scroll toggle lands (#5121)", () => {

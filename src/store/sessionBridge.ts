@@ -55,6 +55,7 @@ import {
 import { frontendLog } from "@/utils/frontendLog";
 import { makeVersionGuard } from "./bridgeVersionGuard";
 import { errorMessage } from "@/utils/errorMessage";
+import { clock } from "@/utils/clock";
 
 /** The projection region id for the session-lifecycle domain (twin of the Rust
  * `SESSION_LIFECYCLE_REGION` const). Shared (Open Design Decision #4). */
@@ -720,13 +721,13 @@ export function stopSessionSubscription(): void {
 function awaitVersion(client: ProjectionClient, version: number, timeoutMs = 4000): Promise<void> {
   if (client.state.version >= version) return Promise.resolve();
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
+    const timer = clock.setTimeout(() => {
       unsubscribe();
       reject(new Error(`session region did not reach version ${version} in time`));
     }, timeoutMs);
     const unsubscribe = client.onChange((state) => {
       if (state.version >= version) {
-        clearTimeout(timer);
+        clock.clearTimeout(timer);
         unsubscribe();
         resolve();
       }

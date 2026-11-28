@@ -22,6 +22,7 @@ import type { FileChannelUnavailable } from "@/types/generated/FileChannelUnavai
 import type { FileSideChannel } from "@/types/generated/FileSideChannel";
 import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktopUploadStarted";
 import { getBasename } from "@/utils/paths";
+import { clock } from "@/utils/clock";
 
 /** `1 file` / `3 files`. */
 export function countLabel(count: number, noun = "file"): string {
@@ -162,7 +163,7 @@ async function watchSettlement(signal?: AbortSignal): Promise<{
       const settle = () => {
         if (settled) return;
         settled = true;
-        if (timer !== null) clearTimeout(timer);
+        if (timer !== null) clock.clearTimeout(timer);
         signal?.removeEventListener("abort", settle);
         stop();
         const phases = ids.map((id) => outcome.get(id));
@@ -175,8 +176,8 @@ async function watchSettlement(signal?: AbortSignal): Promise<{
       };
       finish = settle;
       idle = () => {
-        if (timer !== null) clearTimeout(timer);
-        timer = setTimeout(settle, SETTLEMENT_IDLE_MS);
+        if (timer !== null) clock.clearTimeout(timer);
+        timer = clock.setTimeout(settle, SETTLEMENT_IDLE_MS);
       };
       if (ids.every((id) => outcome.has(id)) || signal?.aborted) {
         settle();

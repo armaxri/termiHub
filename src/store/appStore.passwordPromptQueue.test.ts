@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -40,11 +40,16 @@ function track<T>(p: Promise<T>) {
 }
 
 /** Let pending promise callbacks run. */
-const flush = () => new Promise<void>((r) => setTimeout(r, 0));
+const flush = () => vi.advanceTimersByTimeAsync(0);
 
 describe("appStore password prompt queue (#4312)", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     useAppStore.setState(useAppStore.getInitialState());
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("queues a second prompt behind the first instead of replacing it", () => {

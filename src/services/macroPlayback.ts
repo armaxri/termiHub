@@ -15,6 +15,7 @@
  * reach it without holding a React ref.
  */
 import type { MacroStep } from "@/types/macro";
+import { clock } from "@/utils/clock";
 
 /** How inter-step delays are derived during playback. */
 export type MacroTimingMode = "real-time" | "fixed" | "instant";
@@ -125,7 +126,7 @@ export function runMacroPlayback(
   const cancel = (): void => {
     cancelled = true;
     if (activeTimer !== null) {
-      clearTimeout(activeTimer);
+      clock.clearTimeout(activeTimer);
       activeTimer = null;
     }
     if (wake) {
@@ -149,7 +150,7 @@ export function runMacroPlayback(
         });
         return;
       }
-      activeTimer = setTimeout(() => {
+      activeTimer = clock.setTimeout(() => {
         activeTimer = null;
         wake = null;
         resolve();

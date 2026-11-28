@@ -15,6 +15,7 @@ function render(ui: React.ReactElement) {
 
 describe("Modal", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -24,6 +25,7 @@ describe("Modal", () => {
     act(() => root.unmount());
     container.remove();
     vi.clearAllMocks();
+    vi.useRealTimers();
   });
 
   it("does not render content when closed", () => {
@@ -286,7 +288,7 @@ describe("Modal", () => {
       act(() => (document.querySelector('[data-testid="modal-close"]') as HTMLElement).click());
       expect(document.querySelector('[data-testid="modal"]')).toBeNull();
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await vi.advanceTimersByTimeAsync(0);
       });
       expect(document.activeElement).toBe(trigger);
     });
@@ -312,7 +314,7 @@ describe("Modal", () => {
       act(() => (document.querySelector('[data-testid="modal-close"]') as HTMLElement).click());
       expect(document.querySelector('[data-testid="modal"]')).toBeNull();
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await vi.advanceTimersByTimeAsync(0);
       });
       expect(document.activeElement).toBe(trigger);
     });
@@ -325,7 +327,7 @@ describe("Modal", () => {
         act(() => (document.querySelector('[data-testid="modal-close"]') as HTMLElement).click());
         act(() => elsewhere.focus());
         await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 0));
+          await vi.advanceTimersByTimeAsync(0);
         });
         expect(document.activeElement).toBe(elsewhere);
       } finally {

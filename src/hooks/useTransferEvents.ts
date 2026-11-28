@@ -8,6 +8,7 @@ import { subscribeGuarded } from "@/hooks/useTauriListener";
 import { isTransferSummaryShown } from "@/components/TransferQueue/transferSummaryVisibility";
 import { revealDownload, revealDownloadLabel } from "@/components/TransferQueue/revealDownload";
 import { currentTransfersView } from "@/store/transfersBridge";
+import { clock } from "@/utils/clock";
 
 /**
  * Raise the single terminal-phase toast for a settled transfer (#1286).
@@ -79,7 +80,7 @@ let ownersRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 const OWNERS_REFRESH_DEBOUNCE_MS = 150;
 function scheduleOwnersRefresh(refresh: () => void): void {
   if (ownersRefreshTimer !== null) return;
-  ownersRefreshTimer = setTimeout(() => {
+  ownersRefreshTimer = clock.setTimeout(() => {
     ownersRefreshTimer = null;
     refresh();
   }, OWNERS_REFRESH_DEBOUNCE_MS);
@@ -95,7 +96,7 @@ function scheduleOwnersRefresh(refresh: () => void): void {
  */
 function cancelOwnersRefresh(): void {
   if (ownersRefreshTimer !== null) {
-    clearTimeout(ownersRefreshTimer);
+    clock.clearTimeout(ownersRefreshTimer);
     ownersRefreshTimer = null;
   }
 }

@@ -11,6 +11,7 @@
  */
 import type { AutomationRunOrigin } from "@/types/generated/AutomationRunOrigin";
 import { tf, t, type MessageId } from "@/i18n/catalog";
+import { clock } from "@/utils/clock";
 
 /** Which run typed a line, and when it started that line. */
 export interface AutomationTyping {
@@ -52,7 +53,7 @@ const endsLine = (data: string): boolean => /[\r\n]$/.test(data);
 export function markAutomationInput<R>(
   inject: (tabId: string, data: string) => R,
   run: Omit<AutomationTyping, "at">,
-  now: () => number = Date.now
+  now: () => number = clock.now
 ): (tabId: string, data: string) => R {
   const midLine = new Set<string>();
   return (tabId, data) => {

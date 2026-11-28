@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { LogEntry } from "@/types/terminal";
 import { errorMessage } from "@/utils/errorMessage";
+import { clock } from "@/utils/clock";
 
 type LogCallback = (entry: LogEntry) => void;
 
@@ -143,7 +144,7 @@ function emitFrontendLog(
   message: string,
   durable = false
 ): void {
-  const now = Date.now();
+  const now = clock.now();
   const entry: LogEntry = {
     timestamp: new Date(now).toISOString(),
     timestampMs: now,

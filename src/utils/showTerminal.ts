@@ -1,6 +1,7 @@
 import { useAppStore } from "@/store/appStore";
 import { getLayoutTabGroups } from "@/store/layoutSelectors";
 import { getAllLeaves } from "@/utils/panelTree";
+import { clock } from "@/utils/clock";
 
 /** Bring a terminal tab to the front, in whichever group and panel it is, and focus it. */
 export function showTerminal(tabId: string): void {
@@ -13,7 +14,7 @@ export function showTerminal(tabId: string): void {
     break;
   }
   // After a closing dialog gave the focus back to what opened it.
-  setTimeout(() => {
+  clock.setTimeout(() => {
     window.dispatchEvent(new CustomEvent("termihub:focus-terminal", { detail: { tabId } }));
   });
 }

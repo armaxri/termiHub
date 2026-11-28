@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findTypeAheadIndex } from "@/utils/fileBrowserNav";
+import { clock } from "@/utils/clock";
 
 /** How long (ms) a type-ahead buffer stays "hot" before the next keystroke resets it. */
 const TYPE_AHEAD_RESET_MS = 700;
@@ -233,7 +234,7 @@ export function useRovingListNav<T, E extends HTMLElement = HTMLElement>(
       }
       // Type-ahead: a printable character with no command modifiers.
       if (key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const now = Date.now();
+        const now = clock.now();
         const ta = typeAhead.current;
         const fresh = now - ta.ts > TYPE_AHEAD_RESET_MS;
         ta.buffer = fresh ? key : ta.buffer + key;

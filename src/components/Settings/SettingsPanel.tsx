@@ -93,6 +93,7 @@ import { TrustedPublishersSettings } from "./TrustedPublishersSettings";
 import { UpdateSettings } from "./UpdateSettings";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import "./SettingsPanel.css";
+import { clock } from "@/utils/clock";
 
 /**
  * The Editor settings category (file types, language packages, custom grammars)
@@ -219,8 +220,8 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     setSavedFieldId(fieldShown ? fieldId : null);
     setAckTop(content?.scrollTop ?? 0);
     setShowSavedAck(true);
-    if (ackTimerRef.current) clearTimeout(ackTimerRef.current);
-    ackTimerRef.current = setTimeout(() => {
+    if (ackTimerRef.current) clock.clearTimeout(ackTimerRef.current);
+    ackTimerRef.current = clock.setTimeout(() => {
       ackTimerRef.current = null;
       setShowSavedAck(false);
       setSavedFieldId(null);
@@ -432,7 +433,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   useEffect(() => {
     return () => {
       if (ackTimerRef.current) {
-        clearTimeout(ackTimerRef.current);
+        clock.clearTimeout(ackTimerRef.current);
         ackTimerRef.current = null;
       }
     };

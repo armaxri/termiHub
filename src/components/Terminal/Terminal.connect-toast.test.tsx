@@ -109,6 +109,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   mockCreateTerminal.mockClear();
   mockCreateTerminal.mockResolvedValue("live-session");
@@ -121,6 +122,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
 });
 
 const LOCAL_CONFIG = {
@@ -133,7 +135,7 @@ const SSH_CONFIG = {
   config: { host: "example.test", port: 22, username: "me", authMethod: "password" },
 };
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 describe("Terminal — connect confirmation", () => {
   it("fires no success toast once a remote connect resolves (#5859)", async () => {

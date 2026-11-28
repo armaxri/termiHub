@@ -31,6 +31,7 @@ import { RemoteDesktopFirstFrameOverlay } from "./RemoteDesktopFirstFrameOverlay
 import { sshTunnelVia } from "./graphicalStages";
 import { viewportsFor } from "./monitorLayout";
 import "./RemoteDesktopTab.css";
+import { clock } from "@/utils/clock";
 
 /**
  * Whether the connection type has no side-channel file transfer at all
@@ -239,8 +240,8 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
   useEffect(() => {
     const id = session.sessionId;
     if (!awaitingFrame || !id) return;
-    const timer = setTimeout(() => setFrameTimedOutFor(id), FIRST_FRAME_TIMEOUT_MS);
-    return () => clearTimeout(timer);
+    const timer = clock.setTimeout(() => setFrameTimedOutFor(id), FIRST_FRAME_TIMEOUT_MS);
+    return () => clock.clearTimeout(timer);
   }, [awaitingFrame, session.sessionId]);
 
   const handleDimensions = (width: number, height: number) => {
@@ -266,8 +267,8 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
   const [revealedFor, setRevealedFor] = useState<string | null>(null);
   useEffect(() => {
     if (!revealedFor) return;
-    const timer = setTimeout(() => setRevealedFor(null), TOOLBAR_REVEAL_MS);
-    return () => clearTimeout(timer);
+    const timer = clock.setTimeout(() => setRevealedFor(null), TOOLBAR_REVEAL_MS);
+    return () => clock.clearTimeout(timer);
   }, [revealedFor]);
 
   const handleFirstFrame = () => {

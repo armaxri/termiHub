@@ -139,7 +139,7 @@ async function flush() {
     for (let i = 0; i < 6; i++) {
       await Promise.resolve();
     }
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.advanceTimersByTimeAsync(0);
     await Promise.resolve();
   });
 }
@@ -162,6 +162,7 @@ function editContent(value: string): void {
 
 describe("FileEditor — load identity churn / dirty guard (FEC-011)", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -182,6 +183,7 @@ describe("FileEditor — load identity churn / dirty guard (FEC-011)", () => {
     act(() => root.unmount());
     container.remove();
     vi.clearAllMocks();
+    vi.useRealTimers();
   });
 
   // (a) The core FEC-011 case: the SAME file's meta-object identity churns (a

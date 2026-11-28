@@ -22,6 +22,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -38,6 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
 });
 
 function render(isVisible: boolean): void {
@@ -103,7 +105,7 @@ describe("TerminalConnectionOverlay — failed state a11y (#4331)", () => {
     render(true);
     render(true);
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
+      await vi.advanceTimersByTimeAsync(0);
     });
     observer.disconnect();
     expect(mutations).toHaveLength(0);

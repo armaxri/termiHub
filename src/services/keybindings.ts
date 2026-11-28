@@ -6,6 +6,7 @@ import {
   ShortcutScope,
 } from "@/types/keybindings";
 import { isMac } from "@/utils/platform";
+import { clock } from "@/utils/clock";
 
 /**
  * All default keybindings for the application.
@@ -1200,7 +1201,7 @@ export function onChordStateChange(cb: (pending: string | null) => void): void {
 /** Cancel any pending chord sequence. */
 export function cancelChord(): void {
   if (chordTimerId !== null) {
-    clearTimeout(chordTimerId);
+    clock.clearTimeout(chordTimerId);
     chordTimerId = null;
   }
   pendingChordCombo = null;
@@ -1244,7 +1245,7 @@ export function processKeyEvent(event: KeyboardEvent): string | null {
       pendingChordCombo = combo[0];
       chordStateCallback?.(formatComboForDisplay(combo[0]));
 
-      chordTimerId = setTimeout(() => {
+      chordTimerId = clock.setTimeout(() => {
         cancelChord();
       }, CHORD_TIMEOUT_MS);
 

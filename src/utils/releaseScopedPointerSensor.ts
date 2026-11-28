@@ -1,4 +1,5 @@
 import { PointerSensor, type PointerSensorProps } from "@dnd-kit/core";
+import { clock } from "@/utils/clock";
 
 /**
  * The parts of dnd-kit's `AbstractPointerSensor` this subclass reaches into.
@@ -43,7 +44,7 @@ export class ReleaseScopedPointerSensor extends PointerSensor {
       };
       doc.addEventListener("pointerdown", unblock, true);
       // The stock teardown has removed the blocker by then; stop listening too.
-      setTimeout(() => doc.removeEventListener("pointerdown", unblock, true), 100);
+      clock.setTimeout(() => doc.removeEventListener("pointerdown", unblock, true), 100);
     };
   }
 }

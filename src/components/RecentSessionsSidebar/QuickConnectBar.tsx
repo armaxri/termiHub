@@ -8,6 +8,7 @@ import { sessionHistoryTitle } from "@/utils/sessionHistoryTitle";
 import { formatRelativeTime } from "@/utils/formatters";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { useComboboxListNav } from "@/hooks/useComboboxListNav";
+import { clock, type TimerHandle } from "@/utils/clock";
 
 /** Maximum autocomplete suggestions shown below the quick-connect input. */
 const MAX_SUGGESTIONS = 6;
@@ -38,14 +39,14 @@ export function QuickConnectBar({ history, defaultUser, onConnect }: QuickConnec
   const listId = `${useId()}-suggestions`;
   const inputRef = useRef<HTMLInputElement>(null);
   // Tracks the pending blur timer so it can be cancelled on re-blur or unmount.
-  const blurTimerRef = useRef<number | null>(null);
+  const blurTimerRef = useRef<TimerHandle | null>(null);
 
   // Cancel any pending blur timer on unmount so it never fires setState after
   // the component is gone (which reds test teardown — see #3109).
   useEffect(
     () => () => {
       if (blurTimerRef.current !== null) {
-        window.clearTimeout(blurTimerRef.current);
+        clock.clearTimeout(blurTimerRef.current);
         blurTimerRef.current = null;
       }
     },
@@ -114,9 +115,9 @@ export function QuickConnectBar({ history, defaultUser, onConnect }: QuickConnec
           // Delay so a suggestion mousedown can register before the list unmounts.
           onBlur={() => {
             if (blurTimerRef.current !== null) {
-              window.clearTimeout(blurTimerRef.current);
+              clock.clearTimeout(blurTimerRef.current);
             }
-            blurTimerRef.current = window.setTimeout(() => {
+            blurTimerRef.current = clock.setTimeout(() => {
               blurTimerRef.current = null;
               setFocused(false);
             }, 120);

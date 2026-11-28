@@ -210,7 +210,7 @@ function renderTerminal(isVisible: boolean, isOnScreen: boolean = isVisible) {
 async function settle() {
   act(() => flushRaf());
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.advanceTimersByTimeAsync(0);
   });
 }
 
@@ -218,13 +218,14 @@ async function settle() {
 async function mountConnected() {
   renderTerminal(true);
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 50));
+    await vi.advanceTimersByTimeAsync(50);
   });
   await settle();
   mockResizeTerminal.mockClear();
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   rafCallbacks = [];
   let rafId = 0;
   globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
@@ -267,6 +268,7 @@ afterEach(() => {
   if (offsetHeightDesc) {
     Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeightDesc);
   }
+  vi.useRealTimers();
 });
 
 /** Change the window's device pixel ratio the way a monitor move does. */

@@ -158,6 +158,7 @@ function seedDependents(connectionId: string): void {
 }
 
 beforeEach(async () => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   vi.clearAllMocks();
   transport = new ConnectionsBackendDouble();
@@ -170,6 +171,7 @@ afterEach(() => {
   stopConnectionsSubscription();
   setConnectionTransportForTest(null);
   backend.current = null;
+  vi.useRealTimers();
 });
 
 describe("connection delete sweeps dependent state (FES-009)", () => {
@@ -214,7 +216,7 @@ describe("connection delete sweeps dependent state (FES-009)", () => {
 
     await vi.waitFor(() => expect(ids()).toEqual(["ssh-1"]));
     // Give any (wrongly-fired) sweep a chance to run, then assert nothing was swept.
-    await new Promise((r) => setTimeout(r, 10));
+    await vi.advanceTimersByTimeAsync(10);
     expect(mockStopPersistentSession).not.toHaveBeenCalled();
     expect(useAppStore.getState().persistentSessions["ssh-1"]).toBeDefined();
     expect(useAppStore.getState().tabContent["tab-from-conn"].connectionId).toBe("ssh-1");
@@ -289,7 +291,7 @@ describe("connection delete sweeps dependent state (FES-009)", () => {
 
     // "ssh-2" reappears (its persist failed) and keeps its session; "ssh-1" is swept.
     await vi.waitFor(() => expect(ids()).toEqual(["ssh-2"]));
-    await new Promise((r) => setTimeout(r, 10));
+    await vi.advanceTimersByTimeAsync(10);
     expect(useAppStore.getState().persistentSessions["ssh-1"]).toBeUndefined();
     expect(useAppStore.getState().persistentSessions["ssh-2"]).toBeDefined();
     expect(mockStopPersistentSession).toHaveBeenCalledWith("ssh-1");
@@ -315,7 +317,7 @@ describe("connection delete sweeps dependent state (FES-009)", () => {
     vi.mocked(removeConnection).mockRejectedValueOnce(new Error("disk read-only"));
     useAppStore.getState().deleteConnection("ssh-2");
     await vi.waitFor(() => expect(ids()).toEqual(["ssh-1", "ssh-2"]));
-    await new Promise((r) => setTimeout(r, 10));
+    await vi.advanceTimersByTimeAsync(10);
     expect(useFileBookmarksStore.getState().bookmarks).toHaveLength(3);
 
     useAppStore.getState().deleteConnection("ssh-1");

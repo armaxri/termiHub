@@ -118,6 +118,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   capturedOnResize = null;
   initialDims = { cols: 80, rows: 24 };
   mockResizeTerminal.mockClear();
@@ -129,6 +130,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
 });
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -144,7 +146,7 @@ describe("Terminal — resize deduplication", () => {
     });
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
 
     expect(capturedOnResize).not.toBeNull();
@@ -171,7 +173,7 @@ describe("Terminal — resize deduplication", () => {
     });
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
 
     expect(capturedOnResize).not.toBeNull();
@@ -196,7 +198,7 @@ describe("Terminal — resize deduplication", () => {
     });
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
 
     // The startup sequence (fitAddon.fit() → onResize → explicit resize)
@@ -226,7 +228,7 @@ describe("Terminal — resize deduplication", () => {
     });
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
 
     const syncs = mockResizeTerminal.mock.calls.filter(

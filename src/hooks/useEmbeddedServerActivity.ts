@@ -5,6 +5,7 @@ import {
 } from "@/services/embeddedServerApi";
 import type { AccessLogEntry, DetailedServerStats, ServerActivity } from "@/types/embeddedServer";
 import { errorMessage } from "@/utils/errorMessage";
+import { clock } from "@/utils/clock";
 
 /** How often the access log is polled while the server is running. */
 const ACTIVITY_POLL_INTERVAL_MS = 1500;
@@ -104,8 +105,8 @@ export function useEmbeddedServerActivity(
   useEffect(() => {
     void refresh();
     if (!live) return;
-    const interval = window.setInterval(() => void refresh(), ACTIVITY_POLL_INTERVAL_MS);
-    return () => window.clearInterval(interval);
+    const interval = clock.setInterval(() => void refresh(), ACTIVITY_POLL_INTERVAL_MS);
+    return () => clock.clearInterval(interval);
   }, [live, refresh]);
 
   const clear = useCallback(async () => {

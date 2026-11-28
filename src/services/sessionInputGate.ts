@@ -26,6 +26,7 @@
  */
 
 import { frontendLog } from "@/utils/frontendLog";
+import { clock } from "@/utils/clock";
 
 /** Upper bound (ms) on any single hold; after it the hold lifts on its own. */
 export const INPUT_HOLD_MAX_MS = 1000;
@@ -122,11 +123,11 @@ export function holdSessionInput(
   const release = (): void => {
     if (released) return;
     released = true;
-    clearTimeout(timer);
+    clock.clearTimeout(timer);
     held.holds -= 1;
     drain(sessionId, held);
   };
-  const timer = setTimeout(() => {
+  const timer = clock.setTimeout(() => {
     if (released) return;
     frontendLog(
       "terminal",
@@ -176,14 +177,14 @@ export function reserveSessionInputSlot(
   const settle = (): void => {
     if (settled) return;
     settled = true;
-    clearTimeout(timer);
+    clock.clearTimeout(timer);
     const at = gate.queue.indexOf(slot);
     if (at >= 0) gate.queue.splice(at, 1);
     drain(sessionId, gate);
   };
   const arm = (ms: number): void => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
+    clock.clearTimeout(timer);
+    timer = clock.setTimeout(() => {
       if (settled) return;
       frontendLog(
         "terminal",
@@ -229,7 +230,7 @@ export function isSessionInputHeld(sessionId: string): boolean {
 export function whenSessionInputOpen<T>(sessionId: string, send: () => Promise<T>): Promise<T> {
   const sendNow = (): Promise<T> => {
     const run = (): Promise<T> => {
-      lastSentAt.set(sessionId, Date.now());
+      lastSentAt.set(sessionId, clock.now());
       return send();
     };
     const previous = sendTails.get(sessionId);

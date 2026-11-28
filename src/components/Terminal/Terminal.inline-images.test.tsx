@@ -133,6 +133,7 @@ function unmountOnce(): void {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   xtermInstances.length = 0;
   h.imageInstances.length = 0;
@@ -148,10 +149,11 @@ beforeEach(() => {
 afterEach(() => {
   unmountOnce();
   container.remove();
+  vi.useRealTimers();
 });
 
 const LOCAL_CONFIG = { type: "local" as const, config: {} };
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 function renderTerminal(): void {
   act(() => {

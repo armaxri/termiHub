@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { listSerialPorts } from "@/services/api";
 import { sortSerialPorts } from "@/utils/serialPorts";
+import { clock } from "@/utils/clock";
 
 /** How often the port list is re-enumerated while it is visible (#5066). */
 export const SERIAL_PORT_RESCAN_INTERVAL_MS = 1500;
@@ -127,7 +128,7 @@ export function useSerialPortRescan({
 
     const apply = (raw: string[]) => {
       const next = sortSerialPorts(raw);
-      const now = Date.now();
+      const now = clock.now();
       const appearedAt = appearedAtRef.current;
       const previous = previousRef.current;
       if (previous !== null) {
@@ -164,14 +165,14 @@ export function useSerialPortRescan({
           setLoaded(true);
         })
         .finally(() => {
-          if (!cancelled) timer = setTimeout(scan, serialPortRescanDelay(failures));
+          if (!cancelled) timer = clock.setTimeout(scan, serialPortRescanDelay(failures));
         });
     };
 
     scan();
     return () => {
       cancelled = true;
-      clearTimeout(timer);
+      clock.clearTimeout(timer);
     };
   }, [active]);
 
