@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Ban, Check, TriangleAlert } from "lucide-react";
+import { Ban, Check, SkipForward, TriangleAlert } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import {
   describeLeftOut,
@@ -69,6 +69,9 @@ export function importEntryNotes(entry: ImportedEntry, switches: LocalProgramSwi
       `Read its script from ${path}: the path was removed, the script text in the step is used.`
     );
   }
+  for (const kept of entry.runsKept ?? []) {
+    notes.push(`Runs “${kept}” of your library: the one in the file was skipped.`);
+  }
   for (const runs of entry.outside) {
     notes.push(
       runs === null
@@ -80,17 +83,37 @@ export function importEntryNotes(entry: ImportedEntry, switches: LocalProgramSwi
 }
 
 /**
- * How many imported automations already existed and so came in as "(imported)"
- * copies, and why; `null` when every name was free (#6213).
+ * What became of the automations of the file that already existed (#6213, #6224):
+ * how many came in as "(imported)" copies, replaced the one there, or were
+ * skipped; `null` when every name was free.
  */
-export function importCopiesSummary(entries: readonly ImportedEntry[]): string | null {
+export function importCopiesSummary(
+  entries: readonly ImportedEntry[],
+  skipped: readonly string[] = []
+): string | null {
   const copies = entries.filter((e) => e.renamedFrom !== undefined).length;
-  if (copies === 0) return null;
-  const how =
-    copies === 1
-      ? "it was added as a copy with “(imported)” in its name"
-      : "they were added as copies with “(imported)” in their names";
-  return `${copies} already existed, so ${how}. Your automations were not changed.`;
+  const replaced = entries.filter((e) => e.replaced).length;
+  if (copies + replaced + skipped.length === 0) return null;
+  const parts: string[] = [];
+  if (copies > 0) {
+    const how =
+      copies === 1
+        ? "it was added as a copy with “(imported)” in its name"
+        : "they were added as copies with “(imported)” in their names";
+    parts.push(`${copies} already existed, so ${how}.`);
+  }
+  if (replaced > 0) {
+    parts.push(
+      replaced === 1
+        ? "1 replaced the automation of that name in your library."
+        : `${replaced} replaced the automations of those names in your library.`
+    );
+  }
+  if (skipped.length > 0) {
+    parts.push(`${skipped.length} ${skipped.length === 1 ? "was" : "were"} skipped.`);
+  }
+  if (replaced === 0) parts.push("Your automations were not changed.");
+  return parts.join(" ");
 }
 
 /**
@@ -127,8 +150,9 @@ export function AutomationImportDialog({ result, onClose, onShow }: AutomationIm
       {settingPage === "general" ? "Open general settings" : "Open security settings"}
     </Button>
   );
-  const copiesSummary = importCopiesSummary(entries);
   const refused = current?.refused ?? [];
+  const skipped = current?.skipped ?? [];
+  const copiesSummary = importCopiesSummary(entries, skipped);
   const count = entries.length;
   const total = count + refused.length;
   const title =
@@ -170,7 +194,7 @@ export function AutomationImportDialog({ result, onClose, onShow }: AutomationIm
           {copiesSummary}
         </p>
       )}
-      {total === 0 ? (
+      {total + skipped.length === 0 ? (
         <p data-testid="automation-import-names">The file holds no automations.</p>
       ) : (
         // One block per automation, what came in first (A-051).
@@ -196,6 +220,7 @@ export function AutomationImportDialog({ result, onClose, onShow }: AutomationIm
                     {partly ? "imported in part" : "imported"}
                     {entry.renamedFrom !== undefined &&
                       ` as a copy, because “${entry.renamedFrom}” is already in your library`}
+                    {entry.replaced && ", in place of the one in your library"}
                   </p>
                   {notes.length > 0 && (
                     <ul className="automation-import__notes">
@@ -208,6 +233,21 @@ export function AutomationImportDialog({ result, onClose, onShow }: AutomationIm
               </li>
             );
           })}
+          {skipped.map((name) => (
+            <li
+              key={`skipped-${name}`}
+              className="automation-import__entry"
+              data-testid={`automation-import-skipped-${name}`}
+              data-state="skipped"
+            >
+              <SkipForward size={14} aria-hidden="true" />
+              <div>
+                <p>
+                  <strong>{name}</strong>: skipped, the one in your library was kept
+                </p>
+              </div>
+            </li>
+          ))}
           {refused.map(({ name, kind }, i) => (
             <li
               key={`refused-${i}`}

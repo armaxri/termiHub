@@ -5,6 +5,8 @@ import {
   serializeAutomations,
   withCalledAutomations,
   type AutomationImport,
+  type ExistingChoice,
+  type ImportConflict,
 } from "@/services/automationFileIo";
 import { slugify } from "@/utils/slugify";
 
@@ -14,14 +16,24 @@ export interface AutomationFiles {
   exportAll: () => void;
   /** Export one automation, and the ones it runs, to a file. */
   exportOne: (automationId: string) => void;
-  /** Import a file of this or an older build, and report what came in. */
-  importFile: (onImported: (result: AutomationImport) => void) => void;
+  /**
+   * Import a file of this or an older build, and report what came in. When names
+   * of the file are already in the library, `ask` chooses for them before anything
+   * is saved (#6224); it resolves `null` to import nothing.
+   */
+  importFile: (onImported: (result: AutomationImport) => void, ask?: AskExisting) => void;
 }
+
+/** What to do with the names of a file that exist; `null` imports nothing. */
+export type AskExisting = (
+  conflicts: ImportConflict[]
+) => Promise<Record<string, ExistingChoice> | null>;
 
 /** Import and export of automations (#5818, slice 11). */
 export function useAutomationFiles(): AutomationFiles {
   const automations = useAppStore((s) => s.automations);
   const importAutomations = useAppStore((s) => s.importAutomations);
+  const automationImportConflicts = useAppStore((s) => s.automationImportConflicts);
   const exportToFile = useJsonFileExport("automations");
   const importFromFile = useJsonFileImport("automations");
 
@@ -54,10 +66,15 @@ export function useAutomationFiles(): AutomationFiles {
   );
 
   const importFile = useCallback(
-    (onImported: (result: AutomationImport) => void) => {
-      void importFromFile(async (json) => onImported(await importAutomations(json)));
+    (onImported: (result: AutomationImport) => void, ask?: AskExisting) => {
+      void importFromFile(async (json) => {
+        const conflicts = automationImportConflicts(json);
+        const choices = conflicts.length > 0 && ask ? await ask(conflicts) : {};
+        if (choices === null) return;
+        onImported(await importAutomations(json, choices));
+      });
     },
-    [importFromFile, importAutomations]
+    [importFromFile, importAutomations, automationImportConflicts]
   );
 
   return { exportAll, exportOne, importFile };
