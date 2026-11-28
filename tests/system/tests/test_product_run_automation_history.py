@@ -43,6 +43,7 @@ from termihub_harness.product_run.automation_history import (
     filtered_problems,
     new_runs,
     origin_problems,
+    outcome_word_problems,
     record_problems,
     row_problems,
 )
@@ -96,8 +97,8 @@ def test_grade_row_at_rest_says_outcome_time_and_terminal():
 
 
 def test_grade_row_punctuation_is_not_settings_text():
-    # A completed run says its outcome to assistive tech only, as ", Completed"
-    # in a visually hidden span; its comma is not settings text (2026-11-28).
+    # A ", " before the outcome (as an older row said it to assistive tech
+    # only) is not settings text (2026-11-28).
     row = "History macro, Completedpr-hist-local today 13:23"
     assert row_problems(row, "History macro", "completed", "today 13:23", "pr-hist-local") == []
     assert row_problems(
@@ -117,6 +118,15 @@ def test_grade_row_with_settings_fails():
     assert row_problems("Other just now", "Deploy", "completed", "just now")[0].startswith(
         "the row does not name"
     )
+
+
+def test_grade_outcome_is_a_visible_word():
+    assert outcome_word_problems("Completed", "completed") == []
+    assert outcome_word_problems("Completed · 2 failed", "completed") == []
+    assert outcome_word_problems("Stopped", "cancelled") == []
+    assert outcome_word_problems("", "completed") == [
+        "the row's visible outcome reads '', want 'Completed'"
+    ]
 
 
 def test_grade_origin_label_when_opened():
@@ -247,7 +257,8 @@ class TestProductRunAutomationHistory(
             "automation-history.panel",
             "One history lists macro and workflow runs; rows say name, outcome, time and terminal",
             expect="the Automations sidebar's History: the four new runs, newest first, each row "
-            "the automation's name, 'Completed', 'today HH:MM' and the terminal; the nested run opened, "
+            "the automation's name, 'Completed' beside a check icon, 'today HH:MM' (with seconds "
+            "when two runs share a minute) and the terminal; the nested run opened, "
             "showing 'Started by: Another automation', its steps and the terminal",
         ):
             self.require("automation-history.records")
@@ -262,6 +273,11 @@ class TestProductRunAutomationHistory(
                 when = self.driver.get_text(f"automation-run-time-{rid}").strip()
                 target = run.get("targetLabel") or ""
                 problems = row_problems(text, run["automationName"], run["status"], when, target)
+                outcome_id = f"automation-run-outcome-{rid}"
+                shown_outcome = (
+                    self.driver.get_text(outcome_id) if self.driver.exists(outcome_id) else ""
+                )
+                problems += outcome_word_problems(shown_outcome, run["status"])
                 self.evidence(f"{rid} row {' '.join(text.split())!r}: {problems or 'ok'}")
                 assert not problems, problems
             for run in self.runs:

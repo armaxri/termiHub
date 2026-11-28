@@ -77,4 +77,56 @@ describe("TruncatedText", () => {
     });
     expect(tooltipText()).toContain("a-very-long-workspace-name");
   });
+
+  describe("keepEnd: middle truncation (#6214)", () => {
+    function renderMiddle(text: string): HTMLSpanElement {
+      act(() =>
+        root.render(
+          withTooltip(
+            <TruncatedText data-testid="txt" keepEnd={8}>
+              {text}
+            </TruncatedText>
+          )
+        )
+      );
+      return container.querySelector('[data-testid="txt"]') as HTMLSpanElement;
+    }
+
+    it("keeps the end whole and lets only the head ellipsize", () => {
+      const el = renderMiddle("History macro be18cb12");
+      expect(el.textContent).toBe("History macro be18cb12");
+      expect(el.classList.contains("ui-truncate--middle")).toBe(true);
+      expect(el.querySelector(".ui-truncate__head")!.textContent).toBe("History macro ");
+      expect(el.querySelector(".ui-truncate__tail")!.textContent).toBe("be18cb12");
+    });
+
+    it("leaves a short label whole", () => {
+      const el = renderMiddle("Deploy");
+      expect(el.textContent).toBe("Deploy");
+      expect(el.classList.contains("ui-truncate--middle")).toBe(false);
+      expect(el.querySelector(".ui-truncate__tail")).toBeNull();
+    });
+
+    it("shows the full text in a tooltip when the head is clipped", () => {
+      const head = () => {
+        const h = container.querySelector(".ui-truncate__head") as HTMLElement;
+        setLayout(h, 300, 40);
+        return h;
+      };
+      renderMiddle("History macro be18cb12");
+      hover(head());
+      act(() => {
+        head().dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      });
+      expect(tooltipText()).toContain("History macro be18cb12");
+    });
+
+    it("shows no tooltip when the head fits", () => {
+      renderMiddle("History macro be18cb12");
+      const h = container.querySelector(".ui-truncate__head") as HTMLElement;
+      setLayout(h, 100, 100);
+      hover(h);
+      expect(tooltipText()).toBeNull();
+    });
+  });
 });

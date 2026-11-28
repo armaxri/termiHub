@@ -118,8 +118,11 @@ describe("HistorySection (#5818, slice 9)", () => {
   });
 
   it("a row says in words how it ended, when and where (A-038)", () => {
-    const endedAt = new Date(new Date().setHours(2, 5, 0, 0)).toISOString();
-    render(RUNS.map((r) => ({ ...r, endedAt })));
+    // A minute apart each, so no row needs seconds.
+    const at = (minute: number) => new Date(new Date().setHours(2, minute, 0, 0)).toISOString();
+    const endedAt = at(5);
+    render(RUNS.map((r, i) => ({ ...r, endedAt: at(4 + i) })));
+    expect(query("automation-run-outcome-run-1")!.textContent).toBe("Completed");
     const row = query("automation-run-toggle-run-2")!;
     expect(row.querySelector(".automation-history__name")!.textContent).toBe("Rotate logs");
     expect(query("automation-run-outcome-run-2")!.textContent).toBe("Failed");
@@ -135,7 +138,7 @@ describe("HistorySection (#5818, slice 9)", () => {
   });
 
   describe("one line per run (#6183, macro-2, macro-3, automations-3)", () => {
-    it("puts dot, name, terminal and time on one line; says trouble in words", () => {
+    it("puts outcome, name, terminal and time on one line", () => {
       render(RUNS);
       const ok = query("automation-run-toggle-run-1")!;
       // No second line: name, terminal and time share the row.
@@ -143,11 +146,72 @@ describe("HistorySection (#5818, slice 9)", () => {
       expect(ok.querySelector(".automation-history__name")!.textContent).toBe("Deploy");
       expect(ok.querySelector(".automation-history__target")!.textContent).toBe("prod-1");
       expect(query("automation-run-time-run-1")).not.toBeNull();
-      // A completed run needs no word next to its dot; trouble is said (A-038)…
-      expect(query("automation-run-outcome-run-1")).toBeNull();
-      expect(query("automation-run-outcome-run-2")!.textContent).toBe("Failed");
-      // …and the row's name for assistive tech still says how it ended.
-      expect(ok.textContent).toContain("Completed");
+      expect(query("automation-run-outcome-run-1")!.textContent).toBe("Completed");
+    });
+
+    it("says every outcome in words beside an icon of its own shape (#6214)", () => {
+      render([...RUNS, run({ id: "run-4", continuedFailures: 2 })]);
+      const said = (id: string) => query(`automation-run-outcome-${id}`)!.textContent;
+      expect(said("run-1")).toBe("Completed");
+      expect(said("run-2")).toBe("Failed");
+      expect(said("run-3")).toBe("Stopped");
+      expect(said("run-4")).toBe("Completed · 2 failed");
+      // No coloured dot alone: each outcome has its own icon, and tones differ.
+      expect(query("automation-run-run-1")!.querySelector(".status-dot")).toBeNull();
+      const icon = (id: string) => query(`automation-run-outcome-icon-${id}`)!;
+      const shapes = ["run-1", "run-2", "run-3"].map((id) => icon(id).getAttribute("class"));
+      expect(new Set(shapes).size).toBe(3);
+      expect(["run-1", "run-2", "run-3"].map((id) => icon(id).dataset.tone)).toEqual([
+        "success",
+        "error",
+        "warning",
+      ]);
+      expect(icon("run-1").getAttribute("aria-hidden")).toBe("true");
+    });
+
+    it("shows seconds only on runs that end in the same minute (#6214)", () => {
+      const at = (minute: number, second: number) =>
+        new Date(new Date().setHours(9, minute, second, 0)).toISOString();
+      render([
+        run({ id: "a", endedAt: at(30, 41) }),
+        run({ id: "b", endedAt: at(30, 7) }),
+        run({ id: "c", endedAt: at(29, 59) }),
+      ]);
+      const when = (id: string) => query(`automation-run-time-${id}`)!.textContent;
+      expect(when("a")).toBe("today 09:30:41");
+      expect(when("b")).toBe("today 09:30:07");
+      expect(when("c")).toBe("today 09:29");
+    });
+
+    it("cuts a long name in its middle, keeping the end that tells it apart (#6214)", () => {
+      render([run({ id: "long", automationName: "History macro be18cb12" })]);
+      const name = query("automation-run-name-long")!;
+      expect(name.textContent).toBe("History macro be18cb12");
+      expect(name.classList.contains("ui-truncate--middle")).toBe(true);
+      expect(name.querySelector(".ui-truncate__head")!.textContent).toBe("History macro ");
+      expect(name.querySelector(".ui-truncate__tail")!.textContent).toBe("be18cb12");
+    });
+
+    it("shows a cut name in full in a tooltip (#6214)", () => {
+      render([run({ id: "long", automationName: "History macro be18cb12" })]);
+      const clippedHead = () => {
+        const head = query("automation-run-name-long")!.querySelector<HTMLElement>(
+          ".ui-truncate__head"
+        )!;
+        Object.defineProperty(head, "scrollWidth", { configurable: true, value: 200 });
+        Object.defineProperty(head, "clientWidth", { configurable: true, value: 40 });
+        return head;
+      };
+      act(() => {
+        clippedHead().dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+      });
+      // The tooltip root mounts on the first clipped hover; measure the new head.
+      act(() => {
+        clippedHead().dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      });
+      expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
+        "History macro be18cb12"
+      );
     });
 
     it("marks a run a schedule, a trigger or another automation started", () => {

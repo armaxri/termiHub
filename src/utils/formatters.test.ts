@@ -338,6 +338,13 @@ describe("UI-locale date helpers (#4374, I18N2-004)", () => {
       expect(of(2025, 11, 24, 2, 0)).toBe("Dec 24, 2025 02:00");
     });
 
+    it("adds seconds when asked, for times that share a minute (#6214)", () => {
+      setLocale("en-US");
+      const at = new Date(2026, 5, 1, 9, 30, 7);
+      expect(formatDayTime(at, now, { seconds: true })).toBe("today 09:30:07");
+      expect(formatDayTime(at, now)).toBe("today 09:30");
+    });
+
     it("counts days, not 24 hours", () => {
       setLocale("en-US");
       const late = new Date(2026, 5, 1, 23, 59);
