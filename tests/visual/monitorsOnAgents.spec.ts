@@ -225,7 +225,7 @@ for (const viewport of WINDOWS) {
           expect.soft(height, monitorId).toBeLessThan(button * 1.5);
         }
         await expect(page.locator(`.network-panel ${id("monitor-reason-edge")}`)).toContainText(
-          "offline"
+          "not connected"
         );
         await page.locator(`.network-panel ${id("monitor-reason-cloud")}`).scrollIntoViewIfNeeded();
         await shot(page, "panel", ".network-panel");
