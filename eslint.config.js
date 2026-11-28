@@ -377,8 +377,8 @@ export default tseslint.config(
   },
   {
     // Accessibility (#6155): jsx-a11y's recommended rules on the app's components.
-    // Findings that predate it are recorded in eslint-suppressions.json (ESLint bulk
-    // suppressions) and burned down in #6190; anything new fails.
+    // The findings that predated it were burned down in #6190/#6239, so there is no
+    // eslint-suppressions.json any more: every finding fails.
     files: ["src/**/*.tsx"],
     ignores: ["src/**/*.test.tsx", "src/test/**"],
     ...jsxA11y.flatConfigs.recommended,

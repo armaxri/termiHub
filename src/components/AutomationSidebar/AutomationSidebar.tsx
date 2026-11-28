@@ -394,6 +394,7 @@ export function AutomationSidebar() {
           />
         </div>
       ) : (
+        // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
         <div
           ref={listRef}
           className="automation-sidebar__list"
