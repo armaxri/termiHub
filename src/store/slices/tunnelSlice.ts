@@ -54,13 +54,69 @@ const _tunnelStopInFlight = new Set<string>();
 // per-client (module-local), so only the initiating client resolves the toast —
 // a mid-session death or another client's start (which this client never
 // dispatched) surfaces only as the Error status badge, never a toast here.
+//
+// The watch is set BEFORE the intent is dispatched (#6216): the backend starts
+// on its own thread, so a start that fails at once can push its `error` diff
+// ahead of the ack. And it is armed only once the row has left the state it
+// had when the attempt began, so a Retry from `error` is not answered by the
+// old error, while a Retry that fails the same way again still is.
 interface FirstConnectWatch {
   /** The verb for the failure message ("Failed to start …" / "Failed to reconnect …"). */
   verb: "start" | "reconnect";
   /** The pending loading-toast id to resolve in place into success/error. */
   toastId: string | number;
+  /** Whether the row has moved since the attempt began, so what it says now answers it. */
+  armed: boolean;
+  /** Ends a start the row never shows (it changed nothing there), see {@link UNSEEN_START_MS}. */
+  timer?: ReturnType<typeof setTimeout>;
 }
 const _awaitingFirstConnect = new Map<string, FirstConnectWatch>();
+
+/**
+ * How long after its ack a start may leave the row as it was before the toast
+ * goes (#6216). A start the backend refuses before it begins (a waiting tunnel
+ * that still cannot start) changes nothing; the row already says why.
+ */
+const UNSEEN_START_MS = 10_000;
+
+/** Stop watching `tunnelId`'s attempt; the caller resolves its toast. */
+function unwatch(tunnelId: string): void {
+  const watch = _awaitingFirstConnect.get(tunnelId);
+  if (watch?.timer) clearTimeout(watch.timer);
+  _awaitingFirstConnect.delete(tunnelId);
+}
+
+/**
+ * Show the pending toast of a start/reconnect attempt and watch the row for its
+ * end (#6216). An attempt still being watched (a Retry before the last one
+ * ended) keeps its toast: one toast per tunnel, never one left behind.
+ */
+function watchAttempt(
+  tunnelId: string,
+  verb: FirstConnectWatch["verb"],
+  title: string,
+  status: TunnelStatus | undefined
+): string | number {
+  const previous = _awaitingFirstConnect.get(tunnelId);
+  if (previous?.timer) clearTimeout(previous.timer);
+  const toastId = previous ? toast.loading(title, { id: previous.toastId }) : toast.loading(title);
+  // From a resting state the next settled status answers it; from one that
+  // already says how an attempt ended, only one after the row moved does.
+  const armed = status === undefined || !(status === "error" || SETTLED_STATUSES.has(status));
+  _awaitingFirstConnect.set(tunnelId, { verb, toastId: previous?.toastId ?? toastId, armed });
+  return previous?.toastId ?? toastId;
+}
+
+/** After the ack: end the toast of an attempt the row does not show, in a while. */
+function expireUnseen(tunnelId: string): void {
+  const watch = _awaitingFirstConnect.get(tunnelId);
+  if (!watch || watch.armed) return;
+  watch.timer = setTimeout(() => {
+    if (_awaitingFirstConnect.get(tunnelId) !== watch || watch.armed) return;
+    toast.dismiss(watch.toastId);
+    _awaitingFirstConnect.delete(tunnelId);
+  }, UNSEEN_START_MS);
+}
 
 // The projection transport + `tunnels` region client, shared across the slice.
 // Both are created lazily on first use (`loadTunnels` / the first intent) so the
@@ -115,8 +171,9 @@ const SETTLED_STATUSES: ReadonlySet<TunnelStatus> = new Set<TunnelStatus>([
  *   toast; the tunnel's status dot now shows it connected (#5859). Then stop
  *   watching, so a later mid-session drop to `error` is a badge, not a toast.
  * - `→ error`: the handshake failed — resolve the loading toast to a failure
- *   toast (#2169). Gated on `prev !== error` so a repeated/coalesced `error` diff
- *   cannot re-toast and a stale pre-dispatch `error` is not mistaken for it.
+ *   toast (#2169). A watch begun on a row that already showed an end is armed
+ *   only once the row moves (#6216), so that stale `error` is not mistaken for
+ *   this attempt's; after it resolves the watch is gone, so nothing re-toasts.
  */
 function resolveFirstConnectToasts(
   prevStates: Record<string, TunnelState>,
@@ -124,16 +181,23 @@ function resolveFirstConnectToasts(
   tunnels: TunnelConfig[]
 ): void {
   if (_awaitingFirstConnect.size === 0) return;
-  for (const [id, { verb, toastId }] of _awaitingFirstConnect) {
+  for (const [id, watch] of _awaitingFirstConnect) {
+    const { verb, toastId } = watch;
     const nextStatus = nextStates[id]?.status;
     const name = tunnels.find((t) => t.id === id)?.name ?? "tunnel";
-    if (nextStatus === "error" && prevStates[id]?.status !== "error") {
+    if (!watch.armed) {
+      // Until the row moves, what it says is the last attempt's end. Once it
+      // has, what it says answers this one, a move straight to an end included.
+      if (nextStatus === undefined || nextStatus === prevStates[id]?.status) continue;
+      watch.armed = true;
+    }
+    if (nextStatus === "error") {
       const detail = nextStates[id]?.error ?? "connection failed";
       toast.error(`Failed to ${verb} ${name}: ${detail}`, { id: toastId });
-      _awaitingFirstConnect.delete(id);
+      unwatch(id);
     } else if (nextStatus && SETTLED_STATUSES.has(nextStatus)) {
       toast.dismiss(toastId);
-      _awaitingFirstConnect.delete(id);
+      unwatch(id);
     }
   }
 }
@@ -210,8 +274,10 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
       // session's dispatches). Dismiss their still-pending loading toasts so they
       // do not hang forever once their session is gone.
       _client?.stop();
-      for (const { toastId } of _awaitingFirstConnect.values()) toast.dismiss(toastId);
-      _awaitingFirstConnect.clear();
+      for (const [id, { toastId }] of _awaitingFirstConnect) {
+        toast.dismiss(toastId);
+        unwatch(id);
+      }
       const client = new ProjectionClient(transport(), TUNNELS_REGION);
       client.onChange((state) => {
         const view = (state.view ?? {}) as Partial<TunnelsView>;
@@ -272,18 +338,21 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     if (_tunnelStartInFlight.has(tunnelId)) return;
     _tunnelStartInFlight.add(tunnelId);
     const name = get().tunnels.find((t) => t.id === tunnelId)?.name ?? "tunnel";
-    const toastId = toast.loading(`Starting ${name}…`);
+    // Watched from before the dispatch (#6216): the row may answer before the ack.
+    const status = get().tunnelStates[tunnelId]?.status;
+    const toastId = watchAttempt(tunnelId, "start", `Starting ${name}…`, status);
     try {
       // Fire-and-forget backend intent: the ack confirms the start was accepted;
       // the connecting → connected / error transitions arrive as status diffs
       // and render on the tunnel row.
       const ack = await dispatchTunnelIntent("tunnel.start", { id: tunnelId });
       throwIfRejected(ack, "start tunnel");
-      // Accepted, but NOT yet connected (UX-023): keep the toast pending
-      // ("Starting …") and let the projected `connected`/`error` transition
-      // resolve it to success/failure via `resolveFirstConnectToasts` (#2169).
-      _awaitingFirstConnect.set(tunnelId, { verb: "start", toastId });
+      // Accepted, but NOT yet connected (UX-023): the toast stays pending
+      // ("Starting …") until the projected `connected`/`error` transition
+      // resolves it via `resolveFirstConnectToasts` (#2169).
+      expireUnseen(tunnelId);
     } catch (err) {
+      unwatch(tunnelId);
       frontendLog("app_store", `Failed to start tunnel: ${errorMessage(err)}`);
       toast.error(`Failed to start ${name}: ${errorMessage(err)}`, { id: toastId });
       throw err;
@@ -321,15 +390,17 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     _tunnelStopInFlight.add(tunnelId);
     _tunnelStartInFlight.add(tunnelId);
     const name = get().tunnels.find((t) => t.id === tunnelId)?.name ?? "tunnel";
-    const toastId = toast.loading(`Restarting ${name}…`);
+    const status = get().tunnelStates[tunnelId]?.status;
+    const toastId = watchAttempt(tunnelId, "reconnect", `Restarting ${name}…`, status);
     try {
       const ack = await dispatchTunnelIntent("tunnel.reconnect", { id: tunnelId });
       throwIfRejected(ack, "reconnect tunnel");
       // Accepted, but the fresh handshake is not done (UX-023): hold the toast
       // pending until the projected `connected`/`error` transition resolves it
       // via `resolveFirstConnectToasts` (#2169).
-      _awaitingFirstConnect.set(tunnelId, { verb: "reconnect", toastId });
+      expireUnseen(tunnelId);
     } catch (err) {
+      unwatch(tunnelId);
       frontendLog("app_store", `Failed to reconnect tunnel: ${errorMessage(err)}`);
       toast.error(`Failed to reconnect ${name}: ${errorMessage(err)}`, { id: toastId });
       throw err;

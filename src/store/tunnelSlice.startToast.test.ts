@@ -112,6 +112,7 @@ describe("tunnelSlice — start/reconnect toast resolves on connected, not on ac
     useAppStore.setState(useAppStore.getInitialState());
     clientHooks.listener = null;
     vi.clearAllMocks();
+    toastMock.loading.mockImplementation(() => "toast-id");
     dispatchMock.mockResolvedValue(accepted);
   });
 
@@ -206,6 +207,107 @@ describe("tunnelSlice — start/reconnect toast resolves on connected, not on ac
     expect(toastMock.dismiss).toHaveBeenCalledTimes(1);
     expect(toastMock.success).not.toHaveBeenCalled();
     expect(toastMock.error).not.toHaveBeenCalled();
+  });
+
+  // #6216: every loading toast a start shows is resolved, however the attempt ends.
+  function loadingIds(): unknown[] {
+    return toastMock.loading.mock.results.map((r) => r.value);
+  }
+  function resolvedIds(): unknown[] {
+    return [
+      ...toastMock.dismiss.mock.calls.map((c) => c[0]),
+      ...toastMock.error.mock.calls.map((c) => (c[1] as { id?: unknown } | undefined)?.id),
+    ];
+  }
+
+  it("resolves the toast when the start fails before its ack arrives (#6216)", async () => {
+    let n = 0;
+    toastMock.loading.mockImplementation(() => `toast-${++n}`);
+    const t1 = makeTunnel("t1", "db");
+    await useAppStore.getState().loadTunnels();
+    pushView({ t1: makeState("t1", "disconnected") }, [t1]);
+    dispatchMock.mockImplementationOnce(async () => {
+      pushView({ t1: makeState("t1", "connecting") }, [t1]);
+      pushView({ t1: makeState("t1", "error", "agent offline") }, [t1]);
+      return accepted;
+    });
+
+    await useAppStore.getState().startTunnel("t1");
+
+    expect(toastMock.error).toHaveBeenCalledWith("Failed to start db: agent offline", {
+      id: "toast-1",
+    });
+  });
+
+  it("resolves the first toast and the Retry's when the row goes Error then Running (#6216)", async () => {
+    let n = 0;
+    toastMock.loading.mockImplementation(() => `toast-${++n}`);
+    const t1 = makeTunnel("t1", "db");
+    await useAppStore.getState().loadTunnels();
+    pushView({ t1: makeState("t1", "error", "earlier") }, [t1]);
+    // The first attempt fails at once: its diffs land before the ack.
+    dispatchMock.mockImplementationOnce(async () => {
+      pushView({ t1: makeState("t1", "connecting") }, [t1]);
+      pushView({ t1: makeState("t1", "error", "refused") }, [t1]);
+      return accepted;
+    });
+    await useAppStore.getState().startTunnel("t1");
+
+    // Retry: this one gets in.
+    await useAppStore.getState().startTunnel("t1");
+    pushView({ t1: makeState("t1", "connecting") }, [t1]);
+    pushView({ t1: makeState("t1", "connected") }, [t1]);
+
+    expect(loadingIds().length).toBeGreaterThan(0);
+    for (const id of loadingIds()) expect(resolvedIds()).toContain(id);
+  });
+
+  it("resolves a Retry that fails at once with the same error (#6216)", async () => {
+    let n = 0;
+    toastMock.loading.mockImplementation(() => `toast-${++n}`);
+    const t1 = makeTunnel("t1", "db");
+    await useAppStore.getState().loadTunnels();
+    pushView({ t1: makeState("t1", "error", "refused") }, [t1]);
+
+    await useAppStore.getState().startTunnel("t1");
+    pushView({ t1: makeState("t1", "connecting") }, [t1]);
+    pushView({ t1: makeState("t1", "error", "refused") }, [t1]);
+
+    expect(toastMock.error).toHaveBeenCalledWith("Failed to start db: refused", { id: "toast-1" });
+  });
+
+  it("dismisses the toast of a start that changes nothing on the row (#6216)", async () => {
+    vi.useFakeTimers();
+    try {
+      const t1 = makeTunnel("t1", "db");
+      await useAppStore.getState().loadTunnels();
+      pushView({ t1: makeState("t1", "waiting", "until 10:00") }, [t1]);
+
+      await useAppStore.getState().startTunnel("t1");
+      expect(toastMock.dismiss).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(toastMock.dismiss).toHaveBeenCalledWith("toast-id");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the toast while the start is connecting, however long (#6216)", async () => {
+    vi.useFakeTimers();
+    try {
+      const t1 = makeTunnel("t1", "db");
+      await useAppStore.getState().loadTunnels();
+      pushView({ t1: makeState("t1", "disconnected") }, [t1]);
+      toastMock.dismiss.mockClear();
+      await useAppStore.getState().startTunnel("t1");
+      pushView({ t1: makeState("t1", "connecting") }, [t1]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(toastMock.dismiss).not.toHaveBeenCalled();
+      pushView({ t1: makeState("t1", "connected") }, [t1]);
+      expect(toastMock.dismiss).toHaveBeenCalledWith("toast-id");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("dismisses a still-pending toast when the session re-subscribes", async () => {

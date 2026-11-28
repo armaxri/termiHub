@@ -227,7 +227,7 @@ pub fn not_reachable_reason<R: Runtime>(app: &AppHandle<R>, agent_id: &str, why:
     }
     let (what, then, cause) = match why {
         Away::Offline => (
-            "is offline. It may still run there",
+            "is not connected. It may still run there",
             "termiHub cannot tell",
             ServiceCause::AgentOffline,
         ),
@@ -259,7 +259,7 @@ pub fn stopping_reason<R: Runtime>(app: &AppHandle<R>, agent_id: &str) -> Reason
         "Waiting for its agent to stop it.".into()
     } else {
         Reason::new(
-            "Its agent is offline. It may still run there; it will be stopped when the agent is back.",
+            "Its agent is not connected. It may still run there; it will be stopped when the agent is back.",
             Some(ServiceCause::AgentOffline),
         )
     }

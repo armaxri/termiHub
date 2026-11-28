@@ -60,7 +60,7 @@ describe("tunnelSummary", () => {
       { away: state("away", "notReachable") },
       "away"
     );
-    expect(message).toContain("may still run on its agent, which is offline");
+    expect(message).toContain("may still run on its agent, which is not connected");
     expect(message).not.toContain("It is running");
     const waiting = { away: state("away", "waiting") };
     expect(tunnelDeleteConfirmMessage([tunnel("away")], waiting, "away")).toBeNull();

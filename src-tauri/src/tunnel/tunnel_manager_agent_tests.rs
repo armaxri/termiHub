@@ -261,7 +261,7 @@ async fn an_agent_that_is_gone_means_not_reachable_and_back_means_running() {
     run.tick();
     run.assert_row(
         TunnelStatus::NotReachable,
-        "Its agent is offline. It may still run there; termiHub cannot tell.",
+        "Its agent is not connected. It may still run there; termiHub cannot tell.",
     );
     assert!(run.manager.live_stats().is_empty());
     assert!(!run.manager.is_tunnel_connected("db"));
@@ -428,7 +428,7 @@ async fn a_stop_while_the_agent_is_gone_wins_when_it_is_back() {
     run.manager.stop_tunnel("db").unwrap();
     run.assert_row(
         TunnelStatus::Stopping,
-        "Its agent is offline. It may still run there; it will be stopped when",
+        "Its agent is not connected. It may still run there; it will be stopped when",
     );
     run.manager.start_connection_tunnels("ssh");
     run.manager.start_auto_tunnels();
@@ -603,9 +603,9 @@ async fn a_pending_stop_can_be_taken_back() {
     run.manager.start_tunnel("db").unwrap();
     run.online(false);
     run.manager.stop_tunnel("db").unwrap();
-    run.assert_row(TunnelStatus::Stopping, "Its agent is offline");
+    run.assert_row(TunnelStatus::Stopping, "Its agent is not connected");
     run.manager.keep_running("db").unwrap();
-    run.assert_row(TunnelStatus::NotReachable, "Its agent is offline");
+    run.assert_row(TunnelStatus::NotReachable, "Its agent is not connected");
     run.online(true);
     run.tick();
     run.assert_row(TunnelStatus::Connected, "");

@@ -78,7 +78,7 @@ describe("HttpMonitorRow", () => {
   });
 
   it("says why it does not check now", () => {
-    const why = "Its agent is offline. It may still run there; termiHub cannot tell.";
+    const why = "Its agent is not connected. It may still run there; termiHub cannot tell.";
     render(monitor({ running: false, status: "notReachable", reason: why }), "Edge box");
     expect(text("monitor-state-m")).toBe("Agent offline");
     expect(text("monitor-reason-m")).toBe(why);
