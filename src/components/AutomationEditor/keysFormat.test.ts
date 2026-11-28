@@ -12,18 +12,22 @@ describe("formatMacroStepData", () => {
     expect(formatMacroStepData("ls -la")).toBe("ls -la");
   });
 
-  it("renders Enter, Tab and ESC as friendly glyphs", () => {
-    expect(formatMacroStepData("ls\r")).toBe("ls⏎");
-    expect(formatMacroStepData("\t")).toBe("⇥");
-    expect(formatMacroStepData("\x1b")).toBe("⎋");
+  it("names Enter, Tab and Esc as the editor's chips do (#6226)", () => {
+    expect(formatMacroStepData("ls\r")).toBe("ls Enter");
+    expect(formatMacroStepData("\t")).toBe("Tab");
+    expect(formatMacroStepData("\x1b")).toBe("Esc");
+    expect(formatMacroStepData("ls \r")).toBe("ls Enter");
+    expect(formatMacroStepData("\x1b[Aecho\r")).toBe("↑ echo Enter");
   });
 
-  it("shows a Ctrl+letter key as the editor shows it, other controls in caret notation", () => {
-    // Ctrl-C is 0x03 → "⌃C", as in the open step (live review editor-1).
-    expect(formatMacroStepData("\x03")).toBe("⌃C");
-    expect(formatMacroStepData("\x1c")).toBe("^\\");
-    // Backspace (0x7f) → "⌫" (a named control), not caret.
-    expect(formatMacroStepData("\x7f")).toBe("⌫");
+  it("names every other control key, never with a glyph or caret token", () => {
+    expect(formatMacroStepData("\x03")).toBe("Ctrl+C");
+    expect(formatMacroStepData("\x1c")).toBe("Ctrl+\\");
+    expect(formatMacroStepData("\x7f")).toBe("Backspace");
+    expect(formatMacroStepData("q\x03\r")).toBe("q Ctrl+C Enter");
+    for (const glyph of ["⏎", "⌃", "⇥", "⎋", "^"]) {
+      expect(formatMacroStepData("a\r\t\x1b\x03\x01\x1c\n")).not.toContain(glyph);
+    }
   });
 
   it("truncates long input with an ellipsis", () => {
@@ -56,8 +60,8 @@ describe("macroPreviewLines", () => {
     ).toEqual(["echo one", "echo two"]);
   });
 
-  it("keeps non-Enter control keys as readable tokens", () => {
-    expect(macroPreviewLines([{ data: "top\rq\x03", delayMs: 0 }])).toEqual(["top", "q⌃C"]);
+  it("names non-Enter control keys as the chips do", () => {
+    expect(macroPreviewLines([{ data: "top\rq\x03", delayMs: 0 }])).toEqual(["top", "q Ctrl+C"]);
   });
 
   it("returns no lines for no steps", () => {

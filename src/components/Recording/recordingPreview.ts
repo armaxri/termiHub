@@ -14,7 +14,7 @@ export function recordingPreview(
   for (const part of recordedParts(take)) {
     if (part.kind === "keys") lines.push(...macroPreviewLines(part.chunks));
     else if (lines.length === 0) lines.push(mark);
-    else lines[lines.length - 1] += `⏎  ${mark}`;
+    else lines[lines.length - 1] += ` Enter  ${mark}`;
   }
   return lines;
 }
