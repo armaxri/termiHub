@@ -151,6 +151,7 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
                     </span>
                     {awaitingRestart ? (
                       <Tooltip content={`${pkg.name} is uninstalled and unloads after a restart`}>
+                        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable so a keyboard user can open its tooltip (WCAG 1.4.13); the tooltip becomes its description */}
                         <span className="settings-panel__badge" tabIndex={0}>
                           restart required
                         </span>

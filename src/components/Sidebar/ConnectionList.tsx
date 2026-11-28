@@ -2082,6 +2082,7 @@ function RootDropZone({
   return (
     <ContextMenuRoot>
       <ContextMenuTrigger asChild>
+        {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus, jsx-a11y/click-events-have-key-events -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG); a click on empty space clears the selection, as Escape on a row does */}
         <div
           ref={setNodeRef}
           className={`connection-list__tree${isConnectionOver ? " connection-tree__root-drop--over" : ""}`}

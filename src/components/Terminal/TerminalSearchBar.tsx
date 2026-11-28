@@ -100,7 +100,8 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
   if (!visible) return null;
 
   return (
-    <div className="terminal-search-bar" onKeyDown={handleKeyDown}>
+    // Not a control: it catches Enter / Escape bubbling up from its field and buttons.
+    <div className="terminal-search-bar" role="presentation" onKeyDown={handleKeyDown}>
       <Input
         ref={inputRef}
         className="terminal-search-bar__input"

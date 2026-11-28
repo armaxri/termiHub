@@ -32,6 +32,8 @@ export interface CheckboxProps {
   "aria-label"?: string;
   /** Id of an element that describes the checkbox (a hint line). */
   "aria-describedby"?: string;
+  /** Marks the checkbox invalid for assistive tech (e.g. a group's error). */
+  "aria-invalid"?: boolean;
   /** Associates the checkbox with a `<label htmlFor>`. */
   id?: string;
   /** Test hook forwarded to the checkbox root. */

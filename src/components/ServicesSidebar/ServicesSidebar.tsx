@@ -334,6 +334,7 @@ export function ServicesSidebar() {
               data-testid="services-none"
             />
           ) : (
+            // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
             <div
               className="services-sidebar__list"
               data-testid="services-list"
@@ -481,6 +482,7 @@ function GroupHeader({ row, onToggle, rowRef, rowProps }: GroupHeaderProps) {
   const problems = serviceProblems(row.models);
   return (
     <Tooltip content={[running, ...problems.map(({ label }) => label)].join(" · ")} side="right">
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- rowProps (the roving nav) make this a focusable treeitem; the lint cannot see through the spread */}
       <div
         ref={rowRef}
         {...rowProps}

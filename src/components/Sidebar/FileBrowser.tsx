@@ -2009,6 +2009,8 @@ export function FileBrowser() {
     <div
       className={`file-browser${isDragOver ? " file-browser--drag-over" : ""}`}
       ref={setContainerRef}
+      // Not a control: it catches Cmd/Ctrl+L bubbling up from inside the browser.
+      role="presentation"
       onKeyDown={handleEditPathShortcut}
     >
       <FileBrowserDndProvider onDrop={requestTransfer} onDragOut={handleDragOut}>
@@ -2162,6 +2164,9 @@ export function FileBrowser() {
                 ref={listRef}
                 className="file-browser__list"
                 data-testid="file-browser-list"
+                // Not a control: the listbox inside is. This catches its rows' keys
+                // and a click on empty space (Escape clears the selection too).
+                role="presentation"
                 onKeyDown={handleListKeyDown}
                 onClick={(e) => {
                   // Clicking empty space (the list itself or the virtual spacer,

@@ -402,6 +402,7 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
                   the active group is a Tab stop, Arrow/Home/End move focus,
                   Enter/Space/click activate, F2 (or Enter on the active tab)
                   renames and Delete removes. */}
+              {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tablist: focus lives on its tabs (WAI-ARIA APG), and this catches their keys */}
               <div
                 className="workspace-group-strip__tabs"
                 role="tablist"
@@ -416,6 +417,9 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
                   <div
                     key={index}
                     className={`workspace-group-chip${index === activeGroupIndex ? " workspace-group-chip--active" : ""}`}
+                    // Not a control: the tab inside is (so the tablist owns only
+                    // tabs). A click on the chip's padding activates it too.
+                    role="presentation"
                     onClick={() => setActiveGroupIndex(index)}
                     data-testid={`workspace-group-chip-${index}`}
                   >

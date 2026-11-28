@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -8,6 +8,7 @@ import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connection
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { resetRuntimeCache } from "@/hooks/useAvailableRuntimes";
 import { ConnectionEditor } from "./ConnectionEditor";
+import { resolveBundledEmojiData } from "@/utils/emojiPickerData";
 import { TooltipProvider } from "@/components/ui";
 import type { ConnectionTypeInfo } from "@/types/connection";
 import type { SavedConnection, RemoteAgentDefinition } from "@/types/connection";
@@ -196,6 +197,13 @@ beforeEach(() => {
     if (cmd === "resolve_credential") return Promise.resolve(null);
     return Promise.resolve(undefined);
   });
+});
+
+// The picker's emoji data is a dynamic import of a large JSON file: real I/O
+// that fake time cannot advance, so a loaded CI runner outlasted the picker
+// wait. Load it once, on real timers, before any test runs.
+beforeAll(async () => {
+  await resolveBundledEmojiData("en", {});
 });
 
 afterEach(() => {

@@ -85,6 +85,7 @@ function PaneRow({
   // input, so drop dnd-kit's own focus / role attributes.
   const { role: _role, tabIndex: _tabIndex, ...dragAttributes } = attributes;
   return (
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- an aria-activedescendant option: the listbox owns focus and the keys (arrows, Space, Enter)
     <div
       ref={setNodeRef}
       {...dragAttributes}
@@ -229,6 +230,7 @@ export function TransferPane({
     selected.has(entry.path) ? entries.filter((x) => selected.has(x.path)) : [entry];
 
   return (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the pane's region catches Cmd/Ctrl+L bubbling up from its controls to edit the path; it is not a control itself
     <section
       ref={setDropRef}
       className={`transfer-pane${isOver ? " transfer-pane--drop-target" : ""}`}

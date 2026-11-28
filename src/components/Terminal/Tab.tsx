@@ -468,6 +468,7 @@ export function Tab({
           {/* Not a nested button (A11Y2-011): a labelled image inside the tab,
               clickable with the pointer; keyboard users reach "Focus <window>"
               through the tab's context menu. */}
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- a pointer shortcut on a labelled image inside role="tab" (no nested control, A11Y2-011); keyboard users use the tab's context menu (Focus the window) */}
           <span
             className="tab__controlled-badge"
             role="img"

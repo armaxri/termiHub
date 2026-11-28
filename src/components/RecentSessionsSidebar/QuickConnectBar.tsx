@@ -154,11 +154,19 @@ export function QuickConnectBar({ history, defaultUser, onConnect }: QuickConnec
         >
           {suggestions.map((entry, index) => {
             // Connecting happens on mousedown (before the input's blur handler),
-            // so the hook's click handler is not used here.
-            const { onClick: _onClick, ...optionProps } = nav.getOptionProps(index);
+            // so the hook's click handler is not used here. The option's role and
+            // state are spelled out so the a11y lint sees them.
+            const {
+              onClick: _onClick,
+              role: _role,
+              "aria-selected": selected,
+              ...optionProps
+            } = nav.getOptionProps(index);
             return (
               <li
                 key={entry.dedupKey}
+                role="option"
+                aria-selected={selected}
                 {...optionProps}
                 className={`recent-sessions__autocomplete-item${
                   index === nav.activeIndex ? " recent-sessions__autocomplete-item--active" : ""

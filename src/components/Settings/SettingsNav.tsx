@@ -90,6 +90,8 @@ export function SettingsNav<T extends string = string>({
         aria-selected={isActive}
         className={`settings-nav__item ${showsActive ? "settings-nav__item--active" : ""} ${!isHighlighted ? "settings-nav__item--dimmed" : ""}`}
         onClick={() => onCategoryChange(cat.id as T)}
+        // The arrows live on the tabs, which hold the focus (roving tabindex).
+        onKeyDown={handleKeyDown}
         tabIndex={isActive ? 0 : -1}
         data-testid={`settings-nav-${cat.id}`}
         // Lets a test harness find and open a folded group before clicking (#5561).
@@ -109,16 +111,15 @@ export function SettingsNav<T extends string = string>({
 
   if (!grouped) {
     return (
-      <nav
+      <div
         className={`settings-nav ${isCompact ? "settings-nav--compact" : ""}`}
         role="tablist"
         aria-label="Settings categories"
-        onKeyDown={handleKeyDown}
-        ref={navRef}
+        ref={navRef as React.RefObject<HTMLDivElement>}
         data-testid="settings-category-nav"
       >
         {categories.map((cat) => renderItem(cat))}
-      </nav>
+      </div>
     );
   }
 
@@ -135,7 +136,6 @@ export function SettingsNav<T extends string = string>({
     <nav
       className="settings-nav settings-nav--grouped"
       aria-label="Settings categories"
-      onKeyDown={handleKeyDown}
       ref={navRef}
       data-testid="settings-category-nav"
     >

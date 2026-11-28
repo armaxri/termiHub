@@ -179,15 +179,20 @@ export function KeyPathInput({
           >
             {filtered.map((file, i) => {
               // Picking happens on mousedown (before the input blurs), so the
-              // hook's click / mousemove handlers are not used here.
+              // hook's click / mousemove handlers are not used here. The option's
+              // role and state are spelled out so the a11y lint sees them.
               const {
                 onClick: _onClick,
                 onMouseMove: _onMouseMove,
+                role: _role,
+                "aria-selected": selected,
                 ...optionProps
               } = nav.getOptionProps(i);
               return (
                 <li
                   key={file.path}
+                  role="option"
+                  aria-selected={selected}
                   {...optionProps}
                   className={`key-path-input__option${i === nav.activeIndex ? " key-path-input__option--highlighted" : ""}`}
                   onMouseDown={(e) => {

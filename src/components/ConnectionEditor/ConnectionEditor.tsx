@@ -2367,6 +2367,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       ref={containerRef}
       className="connection-editor"
       style={{ display: isVisible ? undefined : "none" }}
+      // Not a control: it catches the editor's shortcuts bubbling up from its fields.
+      role="presentation"
       onKeyDown={handleKeyDown}
     >
       <div className="connection-editor__header">

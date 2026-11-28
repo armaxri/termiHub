@@ -244,6 +244,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   return (
     <div className={`tab-bar${isFocused ? " tab-bar--focused" : ""}`} data-testid="tab-bar">
       <SortableContext items={tabs.map((t) => t.id)} strategy={horizontalListSortingStrategy}>
+        {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tablist: focus lives on its tabs (WAI-ARIA APG), and this catches their keys */}
         <div
           className="tab-bar__tabs"
           role="tablist"

@@ -113,6 +113,7 @@ export function RemoteDesktopFiles({
   const ready = files.status === "ready";
 
   return (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape closes the dialog from anywhere inside it; the lint allows this on <dialog> but cannot see role="dialog"
     <div
       className="rd-files"
       role="dialog"

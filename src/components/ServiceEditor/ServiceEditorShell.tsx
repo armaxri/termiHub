@@ -65,6 +65,8 @@ export function ServiceEditorShell({
     <div
       className={`service-editor ${isVisible ? "" : "service-editor--hidden"}`}
       data-testid={testId}
+      // Not a control: it catches the editor's shortcuts bubbling up from its fields.
+      role="presentation"
       onKeyDown={onKeyDown}
     >
       <div className="service-editor__header">
@@ -88,6 +90,7 @@ export function ServiceEditorShell({
           )}
         </p>
         {activity !== undefined && (
+          // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tablist: focus lives on its tabs (WAI-ARIA APG), and this catches their keys
           <div
             className="service-editor__views"
             role="tablist"

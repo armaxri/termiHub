@@ -193,6 +193,7 @@ export function NativePluginRow({
   );
 
   return (
+    // eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-description is an ARIA 1.3 global attribute the lint does not know yet; it carries the tooltip lines like every sidebar row (rowTooltipDescription)
     <li
       className="settings-panel__file-item native-plugin-row"
       data-testid={`native-plugin-row-${id}`}
