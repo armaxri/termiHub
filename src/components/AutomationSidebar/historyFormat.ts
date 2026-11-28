@@ -13,7 +13,7 @@ import type { Automation } from "@/types/generated/Automation";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { AutomationRunOrigin } from "@/types/generated/AutomationRunOrigin";
 import type { AutomationRunStatus } from "@/types/generated/AutomationRunStatus";
-import { formatElapsed } from "@/utils/formatters";
+import { formatDayTime, formatElapsed } from "@/utils/formatters";
 import { compareNames } from "@/utils/locale";
 import { typedProgress } from "@/utils/runProgress";
 
@@ -79,6 +79,23 @@ export function automationRunStatusLabel(status: AutomationRunStatus): string {
     case "cancelled":
       return "Stopped";
   }
+}
+
+/**
+ * The runs whose end reads the same to the minute as another run's (#6214):
+ * their rows show seconds too, so two runs of one minute can be told apart.
+ */
+export function runsSharingAMinute(
+  runs: readonly Pick<AutomationRun, "id" | "endedAt">[],
+  now?: Date
+): ReadonlySet<string> {
+  const byMinute = new Map<string, string[]>();
+  for (const run of runs) {
+    const minute = formatDayTime(run.endedAt, now);
+    if (!minute) continue;
+    byMinute.set(minute, [...(byMinute.get(minute) ?? []), run.id]);
+  }
+  return new Set([...byMinute.values()].filter((ids) => ids.length > 1).flat());
 }
 
 /** The run's duration as a compact string (`2s`, `1m 5s`); empty when unknown. */

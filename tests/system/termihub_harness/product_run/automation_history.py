@@ -89,6 +89,15 @@ def row_problems(
     return problems
 
 
+def outcome_word_problems(shown: str, status: str) -> list[str]:
+    """Every row says its outcome in visible words, not only by colour (#6214)."""
+    want = STATUS_LABELS.get(status, status)
+    text = " ".join(shown.split())
+    if not text.startswith(want):
+        return [f"the row's visible outcome reads {text!r}, want {want!r}"]
+    return []
+
+
 def origin_problems(shown: str, origin: str) -> list[str]:
     """A disclosed run names who started it with the unified label."""
     want = ORIGIN_LABELS.get(origin)

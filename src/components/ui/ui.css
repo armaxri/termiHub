@@ -2215,6 +2215,25 @@
   white-space: nowrap;
 }
 
+/* Middle truncation (#6214): the head ellipsizes, the tail stays whole. */
+.ui-truncate--middle {
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.ui-truncate__head {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.ui-truncate__tail {
+  flex: 0 0 auto;
+  white-space: pre;
+}
+
 /* === ConnectProgress (#5068 phase-1 prototype) ===
    The one shared connecting surface (src/components/ui/ConnectProgress.tsx):
    a progress ring that tracks the connect timeout, a stage stepper, a live

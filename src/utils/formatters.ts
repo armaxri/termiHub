@@ -256,12 +256,16 @@ export function formatServiceClock(value: DateInput): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
-/** The time of day of `value` as `HH:MM`, as {@link formatDayTime} writes it. */
-export function formatTimeOfDay(value: DateInput): string {
+/**
+ * The time of day of `value` as `HH:MM`, as {@link formatDayTime} writes it;
+ * `HH:MM:SS` with `seconds`.
+ */
+export function formatTimeOfDay(value: DateInput, seconds = false): string {
   const date = toValidDate(value);
   if (!date) return "";
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const minute = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return seconds ? `${minute}:${pad(date.getSeconds())}` : minute;
 }
 
 /**
@@ -341,8 +345,13 @@ export function formatRelativeDay(days: number): string {
  * `tomorrow 02:00`, else `Thu, Oct 1 02:00`, with the year when it is not this
  * one. Days and dates are rendered in the UI locale (#4374), the time as `HH:MM`
  * like the time a schedule is set to. Empty for an unparseable input.
+ * `seconds` adds them (`today 02:00:41`), for times that share a minute (#6214).
  */
-export function formatDayTime(value: DateInput, now: Date = new Date()): string {
+export function formatDayTime(
+  value: DateInput,
+  now: Date = new Date(),
+  { seconds = false }: { seconds?: boolean } = {}
+): string {
   const date = toValidDate(value);
   if (!date) return "";
   const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -357,7 +366,7 @@ export function formatDayTime(value: DateInput, now: Date = new Date()): string 
             month: "short",
             day: "numeric",
           });
-  return `${day} ${formatTimeOfDay(date)}`;
+  return `${day} ${formatTimeOfDay(date, seconds)}`;
 }
 
 /** Truncate string with ellipsis (default max length 60). */

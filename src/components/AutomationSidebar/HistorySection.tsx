@@ -9,7 +9,7 @@ import { t } from "@/i18n/catalog";
 import { HistoryGapRow } from "./HistoryGapRow";
 import { HistoryRunRow } from "./HistoryRunRow";
 import { mergeHistory, scheduleGaps, schedulesOfRuns } from "./historyEntries";
-import { automationFilterOptions, runsOfAutomation } from "./historyFormat";
+import { automationFilterOptions, runsOfAutomation, runsSharingAMinute } from "./historyFormat";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./HistorySection.css";
 
@@ -69,6 +69,8 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
     () => mergeHistory(runs, gaps, schedulesOfRuns(schedules)),
     [runs, gaps, schedules]
   );
+  // Runs of one minute show seconds, so their rows can be told apart (#6214).
+  const sameMinute = useMemo(() => runsSharingAMinute(runs), [runs]);
   const filterName = automationId
     ? (names.get(automationId) ??
       options.find((o) => o.value === automationId)?.label ??
@@ -254,6 +256,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                 expanded={expanded.has(entry.run.id)}
                 onToggle={handleToggle}
                 oneAutomation={automationId !== null}
+                showSeconds={sameMinute.has(entry.run.id)}
                 onShowRun={
                   entry.run.startedByRunId && shownRunIds.has(entry.run.startedByRunId)
                     ? handleShowRun

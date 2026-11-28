@@ -3,6 +3,7 @@ import type { Automation } from "@/types/generated/Automation";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { AutomationRunOrigin } from "@/types/generated/AutomationRunOrigin";
 import {
+  runsSharingAMinute,
   automationFilterOptions,
   automationRunDuration,
   automationRunOriginDetail,
@@ -173,5 +174,25 @@ describe("automation history format (#5818, slice 9)", () => {
       { value: "gone", label: "Deleted one" },
       { value: "a2", label: "Zeta" },
     ]);
+  });
+});
+
+describe("runsSharingAMinute (#6214)", () => {
+  const now = new Date(2026, 5, 1, 12, 0);
+  const at = (minute: number, second: number) =>
+    ({ endedAt: new Date(2026, 5, 1, 9, minute, second).toISOString() }) as const;
+
+  it("names the runs whose end reads the same to the minute", () => {
+    const runs = [
+      { id: "a", ...at(30, 41) },
+      { id: "b", ...at(30, 7) },
+      { id: "c", ...at(29, 59) },
+      { id: "d", endedAt: "garbage" },
+    ];
+    expect([...runsSharingAMinute(runs, now)].sort()).toEqual(["a", "b"]);
+  });
+
+  it("is empty when every run has its own minute", () => {
+    expect(runsSharingAMinute([{ id: "a", ...at(1, 0) }], now).size).toBe(0);
   });
 });
