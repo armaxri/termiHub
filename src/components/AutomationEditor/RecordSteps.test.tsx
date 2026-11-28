@@ -141,7 +141,7 @@ describe("Record steps", () => {
     await stop();
     expect(valueOf("automation-editor-name")).toBe("Deploy everything");
     expect(kinds()).toEqual(["send-command", "wait", "type-keys"]);
-    expect(query("automation-editor-step-summary-2")?.textContent).toBe("git pull⏎Recorded");
+    expect(query("automation-editor-step-summary-2")?.textContent).toBe("git pull Enter Recorded");
     expect(query("automation-editor-recorded")?.textContent).toMatch(
       /^Recorded in prod-web, \d+\.\d s\.$/
     );
@@ -176,7 +176,7 @@ describe("Record steps", () => {
     type(["ls\r"]);
     await stop();
     expect(kinds()).toEqual(["type-keys"]);
-    expect(query("automation-editor-step-summary-0")?.textContent).toContain("ls⏎");
+    expect(query("automation-editor-step-summary-0")?.textContent).toContain("ls Enter");
   });
 
   it("inserts nothing when nothing was typed, and says so", async () => {

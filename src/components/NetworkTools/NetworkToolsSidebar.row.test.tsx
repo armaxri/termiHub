@@ -136,6 +136,11 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
   it.each([
     ["paused", monitor("a", { paused: true }), "Paused"],
     ["stopped", monitor("a", { running: false }), "Stopped"],
+    [
+      "stopped, last check failed",
+      monitor("a", { running: false, lastResult: { ...monitor("a").lastResult!, ok: false } }),
+      "Last check failed",
+    ],
   ])("marks a %s monitor on the row", async (_name, m, label) => {
     await render([m]);
     expect(q('[data-testid="monitor-marker-a"]')?.textContent).toBe(label);
@@ -156,6 +161,13 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
     ],
     ["paused", monitor("a", { paused: true }), "neutral", "Paused"],
     ["stopped", monitor("a", { running: false }), "neutral", "Stopped"],
+    // A stopped one whose last check failed is not a grey Stopped (#6215).
+    [
+      "stopped, last check failed",
+      monitor("a", { running: false, lastResult: { ...monitor("a").lastResult!, ok: false } }),
+      "error",
+      "Last check failed",
+    ],
     ["checking", monitor("a", { lastResult: undefined }), "neutral", "Checking"],
     // On an agent, the states of a service (#6052).
     [
