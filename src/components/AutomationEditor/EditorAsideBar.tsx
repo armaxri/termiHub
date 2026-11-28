@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Zap } from "lucide-react";
 import { Button } from "@/components/ui";
 import { useAutomationEditor } from "./automationEditorStore";
+import { clock } from "@/utils/clock";
 
 /** The way back to the automation editor while it has stepped aside (A-031). */
 export function EditorAsideBar() {
@@ -14,8 +15,8 @@ export function EditorAsideBar() {
   // covers Run (B-021).
   useEffect(() => {
     if (!shown) return;
-    const timer = window.setTimeout(() => back.current?.focus());
-    return () => window.clearTimeout(timer);
+    const timer = clock.setTimeout(() => back.current?.focus());
+    return () => clock.clearTimeout(timer);
   }, [shown]);
   if (!editing || !aside) return null;
   const name = editing.automation.name;

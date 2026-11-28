@@ -1,8 +1,5 @@
 {
-  "rawTimers": [
-    "src/components/AutomationEditor/EditorAsideBar.tsx",
-    "src/components/AutomationSidebar/AutomationSidebar.tsx"
-  ],
+  "rawTimers": [],
   "testSleeps": [
     "src/components/Automations/WaitingRunBar.test.tsx",
     "src/components/ConnectionEditor/EmojiPickerDialog.test.tsx",
