@@ -1,5 +1,6 @@
 import type { IDisposable, Terminal } from "@xterm/xterm";
 import { automationTypingLabel, type AutomationTyping } from "@/services/automationTypingMarks";
+import { clock, type TimerHandle } from "@/utils/clock";
 
 /** The tint under a line an automation typed (styled in Terminal.css). */
 export const AUTOMATION_MARK_CLASS = "terminal-automation-mark";
@@ -117,16 +118,16 @@ export function placeAutomationMark(
     return true;
   };
   if (tryPlace()) return { dispose: () => mark?.dispose() };
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  let timer: TimerHandle | null = null;
   const writes = term.onWriteParsed(() => {
     if (tryPlace()) stop();
   });
   const stop = () => {
     writes.dispose();
-    if (timer !== null) clearTimeout(timer);
+    if (timer !== null) clock.clearTimeout(timer);
     timer = null;
   };
-  timer = setTimeout(stop, ECHO_WAIT_MS);
+  timer = clock.setTimeout(stop, ECHO_WAIT_MS);
   return {
     dispose: () => {
       stop();
