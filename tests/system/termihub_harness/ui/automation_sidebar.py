@@ -93,11 +93,22 @@ class AutomationSidebarUi(HarnessMixin):
         self.driver.click(start)
 
     def edit_automation(self, automation_id: str) -> None:
-        """Open an automation's editor from its row."""
+        """Open an automation's editor from its row.
+
+        Edit shows only on the selected, hovered or focused row; on any other
+        row it is in the DOM with no size. Hover the row first, as a user does,
+        so the click never depends on which row is selected or where the OS
+        pointer rests (product run 2026-11-28, automation-editor.schedule).
+        """
         self.show_automations()
+        row = f"automation-item-{automation_id}"
         button = f"automation-edit-{automation_id}"
         self.wait(lambda: self.driver.exists(button), what="the automation's Edit button")
-        self.driver.click(button)
+        self.driver.force_hover(row)
+        try:
+            self.driver.click(button)
+        finally:
+            self.driver.force_hover(None)
         self.wait(lambda: self.driver.exists(EDITOR), what="the automation editor")
 
     def automation_menu(self, automation_id: str, entry: str) -> None:

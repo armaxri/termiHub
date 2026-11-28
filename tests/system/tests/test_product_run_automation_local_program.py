@@ -45,6 +45,8 @@ from termihub_harness.product_run.automation_steps import RUN_TARGETS, Automatio
 from termihub_harness.product_run.ssh_steps import SshPhaseUi
 
 DIALOG = "local-process-auth-dialog"
+#: The Security switch "Allow automations to run local programs".
+LOCAL_PROGRAMS_KEY = "workflowLocalProcessEnabled"
 PROGRAM = "/usr/bin/touch"
 #: What `confirmed_keys` names one command by.
 KEY = "7b8428be9b6a25de82332d1d5a207a70f354f723b285036c7116ee0eca811ab0"
@@ -141,7 +143,13 @@ class TestProductRunAutomationLocalProgram(
         # asking about the program.
         self.switch_to_tab(self.ids["tab"])
         self.show_automations()
-        self.driver.click(f"automation-start-{self.ids['automation']}")
+        aid = self.ids["automation"]
+        # A blocked row has no Run, only its reason: name it, not a missing element.
+        blocked = f"automation-blocked-{aid}"
+        if not self.driver.exists(f"automation-start-{aid}") and self.driver.exists(blocked):
+            reason = self.driver.get_attribute(blocked, "aria-label") or ""
+            raise AssertionError(f"the automation cannot run: {reason!r}")
+        self.driver.click(f"automation-start-{aid}")
         time.sleep(0.5)  # the picker, if any, mounts on the click's next render
         if self.driver.exists(RUN_TARGETS):
             self.run_picker_on([self.ids["tab"]])
@@ -174,12 +182,12 @@ class TestProductRunAutomationLocalProgram(
             expect="the import dialog, which says that it runs a program on this computer",
         ):
             self.enable_experimental_features()
-            self.open_settings_category("security")
-            self.wait(
-                lambda: self.driver.exists("workflow-local-process-toggle"),
-                what="the local-programs switch",
+            # Wait until the switch is saved on: a lost click left it off in two
+            # runs, and the import then (rightly) said the program cannot run.
+            self.set_setting_toggle(
+                "security", "workflow-local-process-toggle", key=LOCAL_PROGRAMS_KEY, on=True
             )
-            self.driver.click("workflow-local-process-toggle")
+            self.evidence("local programs: on, in the settings region and settings.json")
             name = f"pr-program-{t}"
             self.switch_to_connections_sidebar()
             self.create_local_connection(name, connect=True)

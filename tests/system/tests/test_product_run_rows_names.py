@@ -63,6 +63,10 @@ from termihub_harness.product_run.grades import row_leftover_text, tunnel_editor
 from termihub_harness.product_run.ssh_steps import SshPhaseUi
 from termihub_harness.ui.embedded_services import served_folder
 
+#: The startup "Restore previous session?" prompt, and its ConfirmDialog test-id base.
+SESSION_RESTORE = "session-restore-dialog"
+SESSION_RESTORE_BASE = "session-restore"
+
 pytestmark = [
     pytest.mark.product_run,
     pytest.mark.integration,
@@ -523,10 +527,19 @@ class TestProductRunRowsNames(
             "description muted under it; no 'v1.0.0' on the row (#5789)",
         ):
             self.require("rows-names.items")
+            # Seeding restarts the app: with tabs open it relaunches into
+            # "Restore previous session?", whose overlay covers the activity bar.
+            self.close_all_tabs()
             self.seed_sandbox_plugin()
             self.wait(
                 lambda: self.sandbox_plugin_state() is not None, what="the seeded plugin"
             )
+            if self.driver.exists(SESSION_RESTORE):
+                self.driver.click(f"{SESSION_RESTORE_BASE}-cancel")  # Start fresh
+                self.wait(
+                    lambda: not self.driver.exists(SESSION_RESTORE),
+                    what="the restore prompt to close",
+                )
             self._ensure_sidebar("plugins", "activity-bar-plugins")
             pid = self.SANDBOX_PLUGIN_ID
             row = f"plugin-row-{pid}"

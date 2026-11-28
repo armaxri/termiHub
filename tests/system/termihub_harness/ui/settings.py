@@ -158,3 +158,26 @@ class SettingsUi(HarnessMixin):
             lambda: self.persisted_settings().get(key) == expected,
             what=f"{key}={expected!r} saved to settings.json",
         )
+
+    def set_setting_toggle(self, category: str, test_id: str, *, key: str, on: bool) -> None:
+        """Switch a Settings toggle to ``on`` like a user does and wait until it is saved.
+
+        Idempotent: a toggle already in that state is not clicked (a click would
+        turn it back). Waits for the settings region and ``settings.json`` to hold
+        the value, so a click that was lost or overwritten by an earlier save still
+        in flight fails here, naming the switch, instead of as a later step that
+        silently finds the feature off (product run 2026-11-28, imported-program).
+        """
+        self.open_settings_category(category)
+        self.wait(lambda: self.driver.exists(test_id), what=f"the {test_id} toggle")
+
+        def saved() -> bool:
+            return self.projection_region_cache(SETTINGS_REGION).get(key) is on
+
+        if not saved():
+            self.driver.click(test_id)
+        self.wait(saved, what=f"{key}={on!r} in the settings region")
+        self.wait(
+            lambda: self.persisted_settings().get(key) is on,
+            what=f"{key}={on!r} saved to settings.json",
+        )

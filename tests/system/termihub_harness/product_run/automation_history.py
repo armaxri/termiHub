@@ -82,7 +82,9 @@ def row_problems(
     if target and target not in shown:
         problems.append(f"the row does not name {target!r}: {shown!r}")
     left = row_leftover_text(shown, [outcome, name, time_text, target])
-    if left:
+    # Separators (", " before an outcome said only to assistive tech, " · ")
+    # are not settings text: only words or numbers are.
+    if any(ch.isalnum() for ch in left):
         problems.append(f"settings text on the row: {left!r}")
     return problems
 
