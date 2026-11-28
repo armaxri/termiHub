@@ -16,12 +16,16 @@ portable mode works. A *portable* launch instead:
 To check that "nothing goes to the system profile", :func:`profile_config_dir`
 names the installed-mode config directory and :func:`snapshot` /
 :func:`changed_paths` diff it around a run. On Linux the profile is redirected
-into a throwaway ``XDG_CONFIG_HOME`` / ``XDG_DATA_HOME`` (see
+into a throwaway ``XDG_CONFIG_HOME`` / ``XDG_DATA_HOME`` / ``XDG_CACHE_HOME`` (see
 :func:`profile_env`), so a broken detection rule can never touch the real
 profile. On macOS and Windows the real profile directory is snapshotted instead.
 Redirecting ``HOME`` on macOS would also move the WKWebView and keychain state.
 Windows resolves the profile through the Known Folder API, which ignores
 environment variables.
+
+For the full host-profile check (#5766), :func:`profile_roots` names every
+per-user folder an installed termiHub writes into and :func:`profile_footprint`
+lists only the termiHub entries in them, read-only.
 
 Everything here is pure path / file work, so it is unit-tested in the normal
 (non-integration) lane by ``tests/test_portable_staging.py``.
@@ -33,7 +37,7 @@ import os
 import platform
 import shutil
 from pathlib import Path
-from typing import Mapping, Optional
+from typing import Mapping, Optional, Sequence
 
 #: Flavor: activate portable mode with an empty ``portable.marker`` file.
 MARKER = "marker"
@@ -50,6 +54,11 @@ DATA_DIR_NAME = "data"
 APP_IDENTIFIER = "com.termihub.app"
 #: The OS lock file the app keeps inside ``data/`` while it runs (#3100).
 LOCK_FILE_NAME = ".termihub.lock"
+#: Portable subdirectory for the web view's data on Windows and Linux (#5764,
+#: mirrors ``utils/app_dirs.rs``).
+WEBVIEW_SUBDIR = "webview"
+#: Portable subdirectory for temporary files, emptied at start and exit (#5764).
+TEMP_SUBDIR = "tmp"
 #: Files a Windows build ships next to the executable that a portable copy
 #: needs too: the sideloaded ConPTY host portable-pty loads from the exe's
 #: directory (#4121). Copied when present; without them the app falls back to
@@ -138,6 +147,8 @@ def profile_env(home: Path, system: Optional[str] = None) -> dict[str, str]:
     return {
         "XDG_CONFIG_HOME": str(home / ".config"),
         "XDG_DATA_HOME": str(home / ".local" / "share"),
+        # Caches too (#5766): ``dirs::cache_dir()`` and Tauri's cache dir.
+        "XDG_CACHE_HOME": str(home / ".cache"),
     }
 
 
@@ -187,3 +198,138 @@ def changed_paths(
 ) -> list[str]:
     """Paths that were created or modified between two :func:`snapshot` calls."""
     return sorted(path for path, stamp in after.items() if before.get(path) != stamp)
+
+
+# ── Host-profile footprint (#5766) ───────────────────────────────────────────
+#: Entry names an installed termiHub uses directly under a per-user profile
+#: folder: the bundle id (Tauri's dirs) and ``termihub`` (the agent binary
+#: cache under ``dirs::cache_dir()``). Compared case-insensitively.
+PROFILE_ENTRY_NAMES = (APP_IDENTIFIER, "termihub")
+
+#: What macOS itself may keep for any app under ``~/Library``, relative to
+#: ``HOME``: AppKit's defaults and saved window state. docs/privacy.md lists
+#: these as unavoidable for a portable copy, so they are reported, not failed.
+UNAVOIDABLE_PROFILE_PATHS: dict[str, tuple[str, ...]] = {
+    "Darwin": (
+        f"Library/Preferences/{APP_IDENTIFIER}.plist",
+        f"Library/Saved Application State/{APP_IDENTIFIER}.savedState",
+    ),
+}
+
+
+def is_termihub_entry(name: str) -> bool:
+    """True if a profile entry named ``name`` belongs to termiHub.
+
+    Matches :data:`PROFILE_ENTRY_NAMES` and anything named after the bundle id
+    plus a suffix (``com.termihub.app.plist``, ``com.termihub.app.savedState``).
+    """
+    folded = name.casefold()
+    return folded in PROFILE_ENTRY_NAMES or folded.startswith(f"{APP_IDENTIFIER}.")
+
+
+def profile_roots(env: Mapping[str, str], system: Optional[str] = None) -> list[Path]:
+    """The per-user folders an installed termiHub (or its web view) writes into.
+
+    For a launch with environment ``env``: on Linux the XDG config, data, cache
+    and state homes (falling back to ``~/.config`` and friends), on Windows
+    ``%APPDATA%`` and ``%LOCALAPPDATA%``, on macOS the ``~/Library`` folders
+    that hold app support, caches, logs, WebKit data and per-app OS state.
+    Folders whose base cannot be determined are left out.
+    """
+    system = system or platform.system()
+    home = env.get("HOME")
+    roots: list[Optional[Path]]
+    if system == "Darwin":
+        library = Path(home) / "Library" if home else None
+        names = (
+            "Application Support",
+            "Caches",
+            "Logs",
+            "WebKit",
+            "HTTPStorages",
+            "Preferences",
+            "Saved Application State",
+        )
+        roots = [library / name if library else None for name in names]
+    elif system == "Windows":
+        roots = [Path(env[k]) if env.get(k) else None for k in ("APPDATA", "LOCALAPPDATA")]
+    else:
+        defaults = (
+            ("XDG_CONFIG_HOME", (".config",)),
+            ("XDG_DATA_HOME", (".local", "share")),
+            ("XDG_CACHE_HOME", (".cache",)),
+            ("XDG_STATE_HOME", (".local", "state")),
+        )
+        roots = []
+        for var, fallback in defaults:
+            if env.get(var):
+                roots.append(Path(env[var]))
+            elif home:
+                roots.append(Path(home).joinpath(*fallback))
+            else:
+                roots.append(None)
+    unique: list[Path] = []
+    for root in roots:
+        if root is not None and root not in unique:
+            unique.append(root)
+    return unique
+
+
+#: Stamp :func:`profile_footprint` gives a directory (only its existence counts).
+DIR_STAMP = (-1, 0)
+
+
+def profile_footprint(roots: Sequence[Path]) -> dict[str, tuple[int, int]]:
+    """``{absolute path: (size, mtime_ns)}`` of every termiHub entry in ``roots``.
+
+    Only entries directly inside a root whose name passes
+    :func:`is_termihub_entry` are walked, so the rest of the profile (other
+    apps' data) is never read. A directory is listed with :data:`DIR_STAMP`, so a
+    new, empty ``com.termihub.app`` folder counts as a change too. Read-only:
+    nothing is created, changed or deleted, and symlinks are not followed.
+    """
+    files: dict[str, tuple[int, int]] = {}
+    for root in roots:
+        try:
+            entries = list(os.scandir(root))
+        except OSError:
+            continue
+        for entry in entries:
+            if is_termihub_entry(entry.name):
+                _record_entry(entry, files)
+    return files
+
+
+def _record_entry(entry: os.DirEntry, files: dict[str, tuple[int, int]]) -> None:
+    """Add ``entry`` (and, for a directory, everything below it) to ``files``."""
+    try:
+        if entry.is_dir(follow_symlinks=False):
+            files[entry.path] = DIR_STAMP
+            for child in os.scandir(entry.path):
+                _record_entry(child, files)
+        else:
+            stat = entry.stat(follow_symlinks=False)
+            files[entry.path] = (stat.st_size, stat.st_mtime_ns)
+    except OSError:
+        return
+
+
+def split_unavoidable(
+    paths: Sequence[str], home: Optional[str], system: Optional[str] = None
+) -> tuple[list[str], list[str]]:
+    """Split changed profile ``paths`` into (violations, unavoidable).
+
+    A path is unavoidable if it is, or lies below, one of the
+    :data:`UNAVOIDABLE_PROFILE_PATHS` of ``system`` under ``home``.
+    """
+    allowed = UNAVOIDABLE_PROFILE_PATHS.get(system or platform.system(), ())
+    bases = [Path(home, rel) for rel in allowed] if home else []
+    violations: list[str] = []
+    unavoidable: list[str] = []
+    for path in paths:
+        candidate = Path(path)
+        if any(candidate == base or base in candidate.parents for base in bases):
+            unavoidable.append(path)
+        else:
+            violations.append(path)
+    return violations, unavoidable
