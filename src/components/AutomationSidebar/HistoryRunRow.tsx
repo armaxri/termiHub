@@ -105,7 +105,7 @@ export function HistoryRunRow({
         <StatusDot tone={automationRunTone(run.status)} size="sm" ariaHidden />
         {mark ? (
           <mark.Icon
-            size={12}
+            size={ICON_SIZE.xs}
             className="automation-history__origin"
             role="img"
             aria-label={mark.label}
