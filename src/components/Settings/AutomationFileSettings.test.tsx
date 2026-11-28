@@ -93,6 +93,28 @@ describe("import", () => {
     );
   });
 
+  it("says in its summary how many already existed and were added as copies (#6213)", async () => {
+    act(() =>
+      useAppStore.setState(
+        automationLibraryState([automation({ id: "old" }), automation({ id: "o2", name: "B" })])
+      )
+    );
+    await importJson({
+      version: 1,
+      automations: [automation({}), automation({ name: "B" }), automation({ name: "C" })],
+    });
+    expect(title()).toBe("Imported 3 automations");
+    expect(query("automation-import-copies")?.textContent).toBe(
+      "2 already existed, so they were added as copies with “(imported)” in their names. " +
+        "Your automations were not changed."
+    );
+  });
+
+  it("shows no copies summary when no name was taken (#6213)", async () => {
+    await importJson({ version: 1, automations: [automation({})] });
+    expect(query("automation-import-copies")).toBeNull();
+  });
+
   it("says per automation what is off, runs programs, was removed and is missing (A-049)", async () => {
     await importJson({
       version: 1,

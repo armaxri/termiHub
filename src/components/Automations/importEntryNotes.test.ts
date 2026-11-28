@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ImportedEntry } from "@/services/automationFileIo";
 import type { Automation } from "@/types/generated/Automation";
-import { importEntryNotes } from "./AutomationImportDialog";
+import { importCopiesSummary, importEntryNotes } from "./AutomationImportDialog";
 
 function entry(over: Partial<ImportedEntry> = {}): ImportedEntry {
   return {
@@ -44,5 +44,32 @@ describe("importEntryNotes: a local program (live product run, #5518)", () => {
         localPrograms: false,
       })
     ).toEqual([]);
+  });
+});
+
+describe("importCopiesSummary: automations that already existed (#6213)", () => {
+  const copy = (name: string) =>
+    entry({
+      automation: { id: name, name: `${name} (imported)` } as Automation,
+      localProcess: false,
+      renamedFrom: name,
+    });
+
+  it("says nothing when every name was free", () => {
+    expect(importCopiesSummary([entry({ localProcess: false })])).toBeNull();
+  });
+
+  it("counts the copies and says why, one", () => {
+    expect(importCopiesSummary([copy("Deploy"), entry({ localProcess: false })])).toBe(
+      "1 already existed, so it was added as a copy with “(imported)” in its name. " +
+        "Your automations were not changed."
+    );
+  });
+
+  it("counts the copies and says why, several", () => {
+    expect(importCopiesSummary([copy("Deploy"), copy("Login")])).toBe(
+      "2 already existed, so they were added as copies with “(imported)” in their names. " +
+        "Your automations were not changed."
+    );
   });
 });
