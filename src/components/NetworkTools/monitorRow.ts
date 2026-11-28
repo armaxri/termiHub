@@ -25,6 +25,7 @@ export type MonitorStateKind =
   | "overdue"
   | "paused"
   | "stopped"
+  | "lastCheckFailed"
   | "agentOffline"
   | "stopping"
   | "starting"
@@ -37,6 +38,7 @@ const WORDS: Record<MonitorStateKind, MessageId> = {
   overdue: "monitor.marker.overdue",
   paused: "monitor.marker.paused",
   stopped: "monitor.marker.stopped",
+  lastCheckFailed: "monitor.state.lastCheckFailed",
   agentOffline: "monitor.state.agentOffline",
   stopping: "service.state.stopping",
   starting: "service.state.starting",
@@ -71,7 +73,9 @@ function monitorStateKind(monitor: HttpMonitorState, now: number): MonitorStateK
     default:
       break;
   }
-  if (!running) return "stopped";
+  // Stopped after a failed check: the failure is what needs attention, so the
+  // row says so rather than a grey Stopped (#6215).
+  if (!running) return lastResult && !lastResult.ok ? "lastCheckFailed" : "stopped";
   if (paused) return "paused";
   if (!lastResult) return "checking";
   if (isMonitorStale(lastResult.timestampMs, config.intervalMs, now)) return "overdue";
@@ -166,6 +170,8 @@ export function monitorRowTooltip(
   if (runsOn) out.push(tf("monitor.tooltip.runsOn", { machine: runsOn }));
   // Why it does not check now, in full (#6052).
   if (monitor.reason) out.push(monitor.reason);
+  // The row says the failed check; that it is stopped is here (#6215).
+  if (monitorStateKind(monitor, now) === "lastCheckFailed") out.push(t("monitor.tooltip.stopped"));
   out.push(
     tf("monitor.tooltip.check", {
       method: config.method,
