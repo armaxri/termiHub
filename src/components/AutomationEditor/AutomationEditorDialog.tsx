@@ -448,6 +448,8 @@ export function AutomationEditorDialog({
       {/* One scroll container: the Modal body (#5637). */}
       <div
         className="automation-editor"
+        // Not a control: it catches the editor's shortcuts bubbling up from its fields.
+        role="presentation"
         data-testid="automation-editor-form"
         onKeyDown={handleKeyDown}
         {...rootProps}
