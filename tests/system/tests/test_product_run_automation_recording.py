@@ -273,7 +273,7 @@ class TestProductRunAutomationRecording(
             summary = self.driver.get_text("recording-save-summary")
             # "Keep for later" is the dialog's own close (A-009). Escape is
             # pinned by RecordingSaveDialog.test.tsx; a bridge Escape did not
-            # close it in two live runs (follow-up filed), which hid this step.
+            # close it in two live runs (#6219), which hid this step.
             self.driver.click("recording-save-keep")
             deadline = time.monotonic() + 5.0
             while self.driver.exists(SAVE_DIALOG) and time.monotonic() < deadline:
