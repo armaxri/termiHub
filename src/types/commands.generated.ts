@@ -402,7 +402,7 @@ export interface Commands {
   get_ssh_algorithms: { args: { sessionId: string }; result: null | SshNegotiatedAlgorithms };
   get_third_party_notices: { args: undefined; result: null | string };
   get_workspaces: { args: undefined; result: Array<WorkspaceSummary> };
-  import_automation: { args: { automation: Automation }; result: Automation };
+  import_automation: { args: { automation: Automation; replace: boolean }; result: Automation };
   import_config_from_portable: {
     args: { srcDir: string; files: Array<string> };
     result: ConfigMigrationResult;

@@ -14,6 +14,9 @@ IMPORT_BUTTON = "import-migration-automations-import-btn"
 EXPORT_BUTTON = "import-migration-automations-export-btn"
 IMPORT_DIALOG = "automation-import-dialog"
 IMPORT_COPIES = "automation-import-copies"
+CHOICE_DIALOG = "automation-import-choice-dialog"
+CHOICE_CONFIRM = "automation-import-choice-confirm"
+CHOICE_REPLACE_NOTE = "automation-import-choice-replace-note"
 #: Stamped or chosen by the import, so never compared.
 IMPORT_OWNED = ("id", "name", "createdAt", "updatedAt", "triggersEnabled", "legacy")
 
@@ -80,6 +83,68 @@ def copies_summary_problems(summary: Optional[str], copies: int) -> list[str]:
         problems.append(f"its summary reads {summary!r}, not {want!r}")
     if "(imported)" not in summary:
         problems.append("its summary does not name the “(imported)” copies")
+    return problems
+
+
+def choice_problems(
+    asked: bool, checked: Mapping[str, Optional[str]], saved_before_answer: bool
+) -> list[str]:
+    """An import of names that exist asks first, saves nothing yet, and chose "Add as copy".
+
+    ``checked`` maps each name to its checked choice (``copy``/``skip``/``replace``).
+    """
+    if not asked:
+        return ["the import did not ask what to do with the automations that exist"]
+    problems = []
+    if saved_before_answer:
+        problems.append("it saved before the question was answered")
+    for name, choice in checked.items():
+        if choice != "copy":
+            problems.append(f"{name!r} starts as {choice!r}, not 'copy'")
+    return problems
+
+
+def replace_note_problems(note: Optional[str], names: Sequence[str]) -> list[str]:
+    """Choosing Replace says, before it saves, which automations it overwrites."""
+    if note is None:
+        return ["choosing Replace does not say what it overwrites"]
+    problems = [f"its note does not name {n!r}" for n in names if f"“{n}”" not in note]
+    if "overwrites" not in note:
+        problems.append(f"its note reads {note!r}, without 'overwrites'")
+    return problems
+
+
+def replaced_problems(
+    before: Optional[Mapping[str, Any]],
+    after: Optional[Mapping[str, Any]],
+    file_entry: Mapping[str, Any],
+) -> list[str]:
+    """The replaced automation keeps its id and name, holds the file's steps, triggers off."""
+    if before is None or after is None:
+        return ["the automation to replace is not in the library"]
+    problems = []
+    if after.get("id") != before.get("id"):
+        problems.append(f"its id changed from {before.get('id')!r} to {after.get('id')!r}")
+    if after.get("name") != before.get("name"):
+        problems.append(f"its name changed to {after.get('name')!r}")
+    if _clean(after.get("steps")) != _clean(file_entry.get("steps")):
+        problems.append("its steps are not the file's")
+    if after.get("triggers") and after.get("triggersEnabled") is not False:
+        problems.append("it is stored armed")
+    return problems
+
+
+def skipped_problems(
+    before: Optional[Mapping[str, Any]], after: Optional[Mapping[str, Any]], copies: int
+) -> list[str]:
+    """A skipped automation is left as it was, and no copy of it is added."""
+    problems = []
+    if before is None or after is None:
+        problems.append("the skipped automation is not in the library")
+    elif _clean(after) != _clean(before):
+        problems.append("the skipped automation changed")
+    if copies:
+        problems.append(f"{copies} copies of the skipped automation were added")
     return problems
 
 

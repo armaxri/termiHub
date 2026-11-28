@@ -69,7 +69,15 @@ describe("automationApi (#5818, slice 4)", () => {
       copyOf: "a-0",
     });
     expect(await importAutomation(automation)).toEqual(automation);
-    expect(mockedInvoke).toHaveBeenLastCalledWith("import_automation", { automation });
+    expect(mockedInvoke).toHaveBeenLastCalledWith("import_automation", {
+      automation,
+      replace: false,
+    });
+    await importAutomation(automation, true);
+    expect(mockedInvoke).toHaveBeenLastCalledWith("import_automation", {
+      automation,
+      replace: true,
+    });
 
     mockedInvoke.mockResolvedValue(undefined);
     await deleteAutomation("a-1");
