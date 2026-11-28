@@ -405,7 +405,13 @@ class AppInstance:
                 self._profile_home = self._scratch_dir / "profile-home"
         #: Per-instance WebView2 user-data folder (Windows), pinned via env so
         #: teardown can reap only this instance's msedgewebview2.exe children.
-        self._webview2_data_dir = self._scratch_dir / "webview2-user-data"
+        #: A portable copy is not pinned: the app itself must put its web view
+        #: data in ``data/webview/`` (#5764), and the env var would override
+        #: that. Teardown still finds its hosts by that folder (#5766).
+        if portable is not None:
+            self._webview2_data_dir = self._config_dir / portable_staging.WEBVIEW_SUBDIR
+        else:
+            self._webview2_data_dir = self._scratch_dir / "webview2-user-data"
         self._process: Optional[subprocess.Popen] = None
         #: The process the app started when it restarted itself (#4127), once
         #: :meth:`adopt_self_restart` found it; ``None`` otherwise.
@@ -656,7 +662,8 @@ class AppInstance:
         # Pin WebView2 to a per-instance user-data folder so teardown can reap
         # only this instance's msedgewebview2.exe hosts (issue #1022). The app
         # (Tauri) sets no data_directory, so WebView2 honours this env var.
-        if platform.system() == "Windows":
+        # Not for a portable copy, which must use its own `data/webview/`.
+        if platform.system() == "Windows" and self._portable is None:
             env["WEBVIEW2_USER_DATA_FOLDER"] = str(self._webview2_data_dir)
         # Append so the log survives a restart() (same config dir, same file).
         self._log_file = open(self._log_path, "a", encoding="utf-8", errors="replace")
