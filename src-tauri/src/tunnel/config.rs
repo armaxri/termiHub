@@ -139,7 +139,7 @@ pub enum TunnelStatus {
     /// Stopped by the user; its agent has not confirmed it yet (#6028).
     Stopping,
     Error,
-    /// Its agent is offline or does not answer: it may still run there (#6028).
+    /// Its agent is not connected or does not answer: it may still run there (#6028).
     NotReachable,
     /// Its SSH connection was deleted (#2850): the tunnel is kept but cannot
     /// start until it is edited to use another SSH connection.
