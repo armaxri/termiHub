@@ -226,7 +226,7 @@ describe("a new one", () => {
     expect(document.activeElement).toBe(field("root"));
     type("root", "/srv/fw");
     await press("bind-network");
-    expect(note()).toBe("");
+    expect(note()).toBe("Starts only when you start it.");
     type("port", "");
     expect(note()).toBe("Still needed: the port");
     expect((field("port") as HTMLInputElement).value).toBe("");
@@ -245,7 +245,7 @@ describe("a new one", () => {
     openFolder.mockResolvedValueOnce(null);
     await press("root-choose");
     expect((field("root") as HTMLInputElement).value).toBe("/srv/other");
-    expect(note()).toBe("");
+    expect(note()).toBe("Starts only when you start it.");
     expect(toastError).not.toHaveBeenCalled();
   });
 
@@ -554,7 +554,7 @@ describe("the sign-in", () => {
     await render({ serverId: "srv-1" });
     expect(checked("signin")).toBe("true");
     expect((field("password") as HTMLInputElement).placeholder).toBe("Saved, leave blank to keep");
-    expect(note()).toBe("");
+    expect(note()).toBe("Starts only when you start it.");
     type("name", "Docs 2");
     await press("save");
     expect(saved().httpAuth).toEqual({ username: "team", password: "" });
@@ -617,7 +617,7 @@ describe("a saved one", () => {
       "Running. Changes apply when it restarts."
     );
     type("port", "8090");
-    expect(note()).toBe("");
+    expect(note()).toBe("Starts only when you start it.");
     expect(field("save")?.textContent).toBe("Save, apply later");
     // Closing without saving keeps it as it runs (F-014).
     await act(async () => byTestId("server-dialog-cancel")!.click());
@@ -638,7 +638,7 @@ describe("a saved one", () => {
     expect(hint()).not.toContain("Saving stops it");
     await act(async () => byTestId("pick-agent")!.click());
     expect(hint()).toContain("It is running. Saving stops it");
-    expect(note()).toBe("");
+    expect(note()).toBe("Starts only when you start it.");
     await press("save");
     expect(saved().host).toEqual({ kind: "agent", agentId: "a1" });
   });
@@ -822,4 +822,30 @@ it("has no accessibility violations, also with a warning and an error", async ()
   await press("save-start");
   await act(async () => byTestId("server-editor-change-type")!.click());
   expect(await checkA11y()).toHaveNoViolations();
+});
+
+describe("the start mode beside Save (#6221)", () => {
+  it("of a saved one that starts only by hand", async () => {
+    seed([DOCS]);
+    await render({ serverId: "srv-1" });
+    expect(note()).toBe("Starts only when you start it.");
+  });
+
+  it("of a saved one that starts with termiHub", async () => {
+    seed([{ ...DOCS, autoStart: true }]);
+    await render({ serverId: "srv-1" });
+    expect(note()).toBe("Starts when termiHub starts.");
+  });
+
+  it("follows the option, and a temporary one never starts by itself", async () => {
+    seed([DOCS]);
+    await render({ serverId: "srv-1" });
+    await press("autostart");
+    expect(note()).toBe("Starts when termiHub starts.");
+    await press("autostart");
+    expect(note()).toBe("Starts only when you start it.");
+    seed([{ ...DOCS, id: "srv-2", temporary: true, autoStart: true }]);
+    await render({ serverId: "srv-2" }, "tab-2");
+    expect(note()).toBe("Starts only when you start it.");
+  });
 });

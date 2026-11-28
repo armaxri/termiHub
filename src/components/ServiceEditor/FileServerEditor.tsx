@@ -52,7 +52,12 @@ import {
   withType,
   type FileServerForm,
 } from "./fileServerForm";
-import { editorSubtitle, ServiceEditorShell, ServiceEditorWarning } from "./ServiceEditorShell";
+import {
+  editorSubtitle,
+  ServiceEditorShell,
+  ServiceEditorWarning,
+  startModeNote,
+} from "./ServiceEditorShell";
 import { freePort, portTaken, PortTakenNote, tftpPortNote } from "./PortNote";
 import { WhoCanOpen } from "./WhoCanOpen";
 import { useAgentAddresses } from "./useAgentAddresses";
@@ -340,7 +345,7 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
       onChangeType={choosing ? undefined : () => setChoosing(true)}
       rootProps={rootProps}
       onKeyDown={onKeyDown}
-      note={canSave ? undefined : missingText(allErrors)}
+      note={canSave ? startModeNote(form.autoStart && !form.temporary) : missingText(allErrors)}
       actions={
         <>
           <Button variant="secondary" onClick={tab.cancel} data-testid="server-dialog-cancel">

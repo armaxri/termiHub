@@ -1139,6 +1139,11 @@ const en = {
   // While it runs, Save keeps it running as it is (#6117, F-013).
   "service.editor.saveLater": "Save, apply later",
   "service.editor.unsavedRunning": "It keeps running unchanged.",
+  // The start mode beside Save, so one saved at once is not a surprise (#6221).
+  "service.editor.startsWithTermiHub": "Starts when termiHub starts.",
+  "service.editor.startsWithSession": "Starts when a session to {server} opens.",
+  "service.editor.startsWithBoth": "Starts when termiHub starts or a session to {server} opens.",
+  "service.editor.startsByHand": "Starts only when you start it.",
   "service.editor.running": "{technical} · Running. Changes apply when it restarts.",
 
   "service.editor.saveAndStart": "Save and start",
