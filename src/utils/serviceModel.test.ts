@@ -468,7 +468,7 @@ describe("state, reason and next step", () => {
         at("error"),
         at("missingConnection")
       )
-    ).toEqual(["0 of 6 running", "2 errors", "2 not known", "1 reconnecting", "1 waiting"]);
+    ).toEqual(["0 of 6 running", "2 errors", "2 not reachable", "1 reconnecting", "1 waiting"]);
     expect(list(at("error"))).toEqual(["0 of 1 running", "1 error"]);
     // Not errors of their own when all of them only need a connection.
     const bare = at("missingConnection");
@@ -538,7 +538,7 @@ describe("state, reason and next step", () => {
   it("under its agent's line a pending stop says what will happen (#6076)", () => {
     const pending = tunnelModel(
       tunnel({ host: EDGE }),
-      tunnelIn("stopping", { cause: "agentOffline", error: "Its agent is offline. Long." }),
+      tunnelIn("stopping", { cause: "agentOffline", error: "Its agent is not connected. Long." }),
       CONTEXT
     );
     const short = withoutAgent(pending);

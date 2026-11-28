@@ -16,5 +16,5 @@ it.each([
 });
 
 it("what may still run on an offline agent is not said to stop now", () => {
-  expect(serviceDeleteEffect("notReachable", 1)).toContain("offline");
+  expect(serviceDeleteEffect("notReachable", 1)).toContain("not connected");
 });
