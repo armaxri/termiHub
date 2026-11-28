@@ -3,7 +3,7 @@
  * above the terminals, the tab's badge, and the host that follows the terminal.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 vi.mock("@/themes", () => ({ applyTheme: vi.fn(), onThemeChange: vi.fn() }));
@@ -12,11 +12,12 @@ vi.mock("@/services/automationApi", () => ({
   saveAutomation: vi.fn((a: unknown) => Promise.resolve(a)),
 }));
 
-import { toast } from "@/components/ui";
+import { toast, Tooltip } from "@/components/ui";
 import { useAutomationSections } from "@/components/AutomationSidebar/automationSections";
 import { useAppStore } from "@/store/appStore";
 import { __emitSessionViewForTest, type ProjectedSessionLifecycle } from "@/store/sessionBridge";
 import { click, query } from "@/test/automationEditorHarness";
+import { pressEscape } from "@/test/dirtyDismiss";
 import { flushAsync } from "@/test/flushAsync";
 import { seedLayoutState } from "@/test/layoutState";
 import { withTooltip } from "@/test/tooltip";
@@ -50,6 +51,16 @@ function emitSessions(sessions: Record<string, Partial<ProjectedSessionLifecycle
   __emitSessionViewForTest(
     { sessions: sessions as Record<string, ProjectedSessionLifecycle> },
     version
+  );
+}
+
+/** A tooltip that shows until Radix asks it to close, as one under the pointer does. */
+function ShownTooltip() {
+  const [open, setOpen] = useState(true);
+  return (
+    <Tooltip content="More actions" open={open} onOpenChange={setOpen}>
+      <button type="button">…</button>
+    </Tooltip>
   );
 }
 
@@ -183,6 +194,29 @@ describe("the bar", () => {
       "Discarded the recording in prod-web",
       expect.objectContaining({ testId: "recording-discarded" })
     );
+  });
+  it("closes on Escape while a tooltip still shows (#6219)", async () => {
+    // Live, a tooltip was showing when Stop opened the dialog (the pointer
+    // rested on a button). Escape must close the dialog, not only that tip.
+    await act(async () =>
+      root.render(
+        withTooltip(
+          <>
+            <ShownTooltip />
+            <RecordingBar />
+            <RecordingHost />
+          </>
+        )
+      )
+    );
+    expect(document.querySelector("[role=tooltip]")).not.toBeNull();
+    start();
+    act(() => store().stopRecording());
+    expect(query("recording-save-dialog")).not.toBeNull();
+    pressEscape("recording-save-name");
+    await flushAsync();
+    expect(query("recording-save-dialog")).toBeNull();
+    expect(query("recording-bar-unsaved")).not.toBeNull();
   });
 });
 

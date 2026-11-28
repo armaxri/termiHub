@@ -271,15 +271,15 @@ class TestProductRunAutomationRecording(
             self.require("automation-recording.toolbar")
             self._record("pwd\r")
             summary = self.driver.get_text("recording-save-summary")
-            # "Keep for later" is the dialog's own close (A-009). Escape is
-            # pinned by RecordingSaveDialog.test.tsx; a bridge Escape did not
-            # close it in two live runs (#6219), which hid this step.
-            self.driver.click("recording-save-keep")
+            # Escape closes it as the X does. A tooltip left open under the
+            # dialog (the "…" button's, after its menu gave focus back) took the
+            # first Escape until #6219; "Keep for later" is pinned in unit tests.
+            self.driver.press_key("Escape", "recording-save-name")
             deadline = time.monotonic() + 5.0
             while self.driver.exists(SAVE_DIALOG) and time.monotonic() < deadline:
                 time.sleep(0.25)
             # Which half failed, if the bar does not come: the close or the bar.
-            self.evidence(f"save dialog open after Keep for later: {self.driver.exists(SAVE_DIALOG)}")
+            self.evidence(f"save dialog open after Escape: {self.driver.exists(SAVE_DIALOG)}")
             self.wait(lambda: self.driver.exists(KEPT_BAR), what="the bar of the kept recording")
             self.shot(label="kept")
             problems = []

@@ -3,6 +3,24 @@ import * as RadixTooltip from "@radix-ui/react-tooltip";
 import "./ui.css";
 
 /**
+ * The event every open Radix tooltip closes on: Radix fires it when another
+ * tooltip opens, so only one ever shows (`TOOLTIP_OPEN` in
+ * `@radix-ui/react-tooltip`).
+ */
+const RADIX_TOOLTIP_OPEN_EVENT = "tooltip.open";
+
+/**
+ * Close every tooltip that shows now, e.g. because a dialog opens over it.
+ *
+ * A tooltip left open under a dialog keeps its own Escape listener, which was
+ * registered before the dialog's and so runs first: it closes the tooltip and
+ * marks the Escape handled, and the dialog stays open (#6219).
+ */
+export function closeOpenTooltips(): void {
+  document.dispatchEvent(new CustomEvent(RADIX_TOOLTIP_OPEN_EVENT));
+}
+
+/**
  * Props for the shared {@link TooltipProvider} — a thin wrapper over Radix
  * `Tooltip.Provider`. Mount once at the app root so every {@link Tooltip} shares
  * one delay group (the first tooltip waits `delayDuration`; subsequent ones in
