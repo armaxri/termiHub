@@ -64,4 +64,42 @@ describe("importAutomations", () => {
     ).rejects.toThrow('"B" could not be saved (disk full). Imported 1 of 3.');
     expect(listAutomations).toHaveBeenCalledTimes(1);
   });
+
+  it("replaces under the stored id when the user chose it, and tells the backend (#6224)", async () => {
+    useAppStore.setState(automationLibraryState([stored]));
+    const result = await useAppStore
+      .getState()
+      .importAutomations(macroFile("Deploy", "Login"), { Deploy: "replace" });
+    const calls = vi.mocked(importAutomation).mock.calls;
+    expect(calls.map(([a, replace]) => [a.id === "s", a.name, replace])).toEqual([
+      [true, "Deploy", true],
+      [false, "Login", false],
+    ]);
+    expect(result.entries[0].replaced).toBe(true);
+  });
+
+  it("saves nothing for the ones the user skips (#6224)", async () => {
+    useAppStore.setState(automationLibraryState([stored]));
+    const result = await useAppStore
+      .getState()
+      .importAutomations(macroFile("Deploy", "Login"), { Deploy: "skip" });
+    expect(vi.mocked(importAutomation).mock.calls.map(([a]) => a.name)).toEqual(["Login"]);
+    expect(result.skipped).toEqual(["Deploy"]);
+  });
+});
+
+describe("automationImportConflicts (#6224)", () => {
+  it("names the automations of a file that exist, and saves nothing", () => {
+    useAppStore.setState(automationLibraryState([stored]));
+    expect(useAppStore.getState().automationImportConflicts(macroFile("Deploy", "Login"))).toEqual([
+      { name: "Deploy", existingId: "s" },
+    ]);
+    expect(importAutomation).not.toHaveBeenCalled();
+  });
+
+  it("rejects a malformed file as the import does", () => {
+    expect(() => useAppStore.getState().automationImportConflicts("{}")).toThrow(
+      "holds no automations"
+    );
+  });
 });

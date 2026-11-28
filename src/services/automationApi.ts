@@ -29,11 +29,16 @@ export async function saveAutomation(automation: Automation, copyOf?: string): P
 }
 
 /**
- * Save a new automation that came from a file. It asks before it first runs a local
- * program (#6019); the backend keeps the mark, so nothing in the file can.
+ * Save an automation that came from a file. It asks before it first runs a local
+ * program (#6019); the backend keeps the mark, so nothing in the file can. With
+ * `replace` it takes the place of the stored automation with its id, which the user
+ * chose to replace (#6224); without, that id must be free.
  */
-export async function importAutomation(automation: Automation): Promise<Automation> {
-  return await invoke<Automation>("import_automation", { automation });
+export async function importAutomation(
+  automation: Automation,
+  replace = false
+): Promise<Automation> {
+  return await invoke<Automation>("import_automation", { automation, replace });
 }
 
 /** Delete an automation by id. */
