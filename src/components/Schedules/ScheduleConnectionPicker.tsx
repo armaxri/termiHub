@@ -9,7 +9,10 @@ export interface ScheduleConnectionPickerProps {
   /** The chosen ids, deleted connections included. */
   selected: readonly string[];
   onChange: (connectionIds: string[]) => void;
-  /** Injected by the field: marks the group invalid. */
+  /**
+   * Injected by the field: marks the group invalid. A `group` takes no
+   * `aria-invalid`, so it goes on each checkbox; the group names the error.
+   */
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
 }
@@ -35,7 +38,6 @@ export function ScheduleConnectionPicker({
       aria-label="Connections"
       aria-describedby={aria["aria-describedby"]}
       data-invalid={aria["aria-invalid"]}
-      aria-invalid={aria["aria-invalid"]}
       data-testid="schedule-editor-connections"
     >
       <DeletedConnections
@@ -51,6 +53,7 @@ export function ScheduleConnectionPicker({
               onChange(checked ? [...selected, conn.id] : selected.filter((id) => id !== conn.id))
             }
             aria-label={conn.name}
+            aria-invalid={aria["aria-invalid"] || undefined}
             data-testid={`schedule-editor-connection-${conn.id}`}
           />
           <span>{conn.name}</span>

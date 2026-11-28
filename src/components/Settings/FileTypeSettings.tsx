@@ -210,7 +210,6 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
                   setNewLanguage(id);
                   setAddError(null);
                 }}
-                aria-invalid={addError ? true : undefined}
                 aria-describedby={addError ? addErrorId : undefined}
               />
               <Button

@@ -396,6 +396,9 @@ describe("ScheduleEditorDialog (PROD-043)", () => {
       await act(async () => save.click());
       expect(onSave).not.toHaveBeenCalled();
       expect(document.activeElement).toBe(query("schedule-editor-connections"));
+      // A group takes no aria-invalid, so each checkbox carries it (#6190).
+      expect(query("schedule-editor-connections")!.hasAttribute("aria-invalid")).toBe(false);
+      expect(query("schedule-editor-connection-c1")!.getAttribute("aria-invalid")).toBe("true");
     });
   });
 

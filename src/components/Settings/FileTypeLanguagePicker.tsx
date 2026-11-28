@@ -38,9 +38,10 @@ export interface FileTypeLanguagePickerProps {
   languages: readonly LanguageInfo[];
   /** Called with the picked language id. */
   onChange: (languageId: string) => void;
-  /** Marks the trigger invalid for assistive tech. */
-  "aria-invalid"?: boolean;
-  /** Space-separated ids describing the trigger (e.g. the add error). */
+  /**
+   * Space-separated ids describing the trigger (e.g. the add error). A menu
+   * button takes no `aria-invalid`, so the error reaches it as its description.
+   */
   "aria-describedby"?: string;
 }
 
@@ -52,13 +53,7 @@ export interface FileTypeLanguagePickerProps {
  */
 export const FileTypeLanguagePicker = forwardRef<HTMLButtonElement, FileTypeLanguagePickerProps>(
   function FileTypeLanguagePicker(
-    {
-      value,
-      languages,
-      onChange,
-      "aria-invalid": ariaInvalid,
-      "aria-describedby": ariaDescribedBy,
-    },
+    { value, languages, onChange, "aria-describedby": ariaDescribedBy },
     ref
   ) {
     const [open, setOpen] = useState(false);
@@ -87,7 +82,6 @@ export const FileTypeLanguagePicker = forwardRef<HTMLButtonElement, FileTypeLang
             type="button"
             className="ui-select__trigger settings-panel__create-input file-type-settings__language-trigger"
             aria-label={selected ? `Language: ${selected.name}` : "Language"}
-            aria-invalid={ariaInvalid || undefined}
             aria-describedby={ariaDescribedBy}
             data-placeholder={value ? undefined : ""}
             data-value={value}

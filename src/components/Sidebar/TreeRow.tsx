@@ -163,6 +163,8 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
         style={{ paddingLeft: indentPx }}
         data-testid={testId}
         role="treeitem"
+        // A folder opens and closes; it never joins the selection.
+        aria-selected={false}
         aria-expanded={expanded}
         aria-level={ariaLevel}
         tabIndex={tabIndex}

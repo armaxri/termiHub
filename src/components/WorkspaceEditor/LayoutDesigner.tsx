@@ -365,7 +365,17 @@ function LeafPanel({
     .join(" ");
 
   return (
-    <div className={className} onClick={onSelect} data-testid={`layout-leaf-${idx}`}>
+    // A named group of the panel's controls. Focus entering it selects the
+    // panel (the keyboard path); a click anywhere on it does the same.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- the click is the pointer twin of onFocus
+    <div
+      className={className}
+      role="group"
+      aria-label={`Panel ${idx + 1}`}
+      onFocus={onSelect}
+      onClick={onSelect}
+      data-testid={`layout-leaf-${idx}`}
+    >
       <div className="layout-leaf__header">
         <div className="layout-leaf__actions">
           <Tooltip content="Split horizontal" side="top">

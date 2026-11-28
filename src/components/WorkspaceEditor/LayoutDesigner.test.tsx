@@ -133,6 +133,20 @@ describe("LayoutDesigner", () => {
     expect(leaf1?.classList.contains("layout-leaf--selected")).toBe(true);
   });
 
+  it("selects a panel when the keyboard focus enters it (#6190)", () => {
+    const layout = hsplit(leaf(tab("a")), leaf(tab("b")));
+    act(() => {
+      root.render(withTooltip(<LayoutDesigner layout={layout} onChange={vi.fn()} />));
+    });
+    const leaf1 = query("layout-leaf-1")!;
+    expect(leaf1.getAttribute("role")).toBe("group");
+    expect(leaf1.getAttribute("aria-label")).toBe("Panel 2");
+    expect(leaf1.classList.contains("layout-leaf--selected")).toBe(false);
+    act(() => (query("layout-leaf-split-h-1") as HTMLElement).focus());
+    expect(leaf1.classList.contains("layout-leaf--selected")).toBe(true);
+    expect(query("layout-leaf-0")!.classList.contains("layout-leaf--selected")).toBe(false);
+  });
+
   it("splits the correct panel when using inline button", () => {
     let lastLayout: WorkspaceLayoutNode | null = null;
     const onChange = vi.fn((l: WorkspaceLayoutNode) => {

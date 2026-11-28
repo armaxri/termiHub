@@ -73,6 +73,8 @@ describe("TreeFolderRow", () => {
     expect(btn.classList.contains("connection-tree__folder--drop-over")).toBe(false);
     expect(btn.getAttribute("aria-expanded")).toBe("false");
     expect(btn.getAttribute("aria-level")).toBe("2");
+    // A folder never joins the selection, and says so (#6190).
+    expect(btn.getAttribute("aria-selected")).toBe("false");
     expect(btn.tabIndex).toBe(-1);
     expect(btn.style.paddingLeft).toBe("24px");
     expect(btn.getAttribute("data-testid")).toBe("folder-toggle-f1");

@@ -95,15 +95,24 @@ describe("SettingsNav", () => {
     expect(query("settings-nav-terminal")?.className).not.toContain("settings-nav__item--dimmed");
   });
 
-  it("adds the compact modifier class when compact", () => {
-    render("general", vi.fn(), { isCompact: true });
-    expect(container.querySelector("nav")?.className).toContain("settings-nav--compact");
+  it("is a tablist div, not a nav landmark playing a tablist (#6190)", () => {
+    render("general");
+    const list = query("settings-category-nav")!;
+    expect(list.tagName).toBe("DIV");
+    expect(list.getAttribute("role")).toBe("tablist");
+    expect(container.querySelector("nav")).toBeNull();
   });
 
+  it("adds the compact modifier class when compact", () => {
+    render("general", vi.fn(), { isCompact: true });
+    expect(query("settings-category-nav")?.className).toContain("settings-nav--compact");
+  });
+
+  /** Presses `key` on the focused (active) tab, where the arrows live (#6190). */
   function pressKey(key: string) {
-    const nav = container.querySelector("nav");
+    const tab = container.querySelector('[role="tab"][aria-selected="true"]');
     act(() => {
-      nav?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      tab?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     });
   }
 
