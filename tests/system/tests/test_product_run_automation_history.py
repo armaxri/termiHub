@@ -95,6 +95,16 @@ def test_grade_row_at_rest_says_outcome_time_and_terminal():
     assert row_problems("Deploy Stopped today 02:00", "Deploy", "cancelled", "today 02:00") == []
 
 
+def test_grade_row_punctuation_is_not_settings_text():
+    # A completed run says its outcome to assistive tech only, as ", Completed"
+    # in a visually hidden span; its comma is not settings text (2026-11-28).
+    row = "History macro, Completedpr-hist-local today 13:23"
+    assert row_problems(row, "History macro", "completed", "today 13:23", "pr-hist-local") == []
+    assert row_problems(
+        "Deploy · Completed today 02:00", "Deploy", "completed", "today 02:00"
+    ) == []
+
+
 def test_grade_row_with_settings_fails():
     problems = row_problems(
         "Completed Deploy just now 3/3 · prod-web", "Deploy", "completed", "just now"

@@ -509,11 +509,45 @@
   text-align: right;
 }
 
+/* The row's text, with its keys as chips over it while it is not edited (#6212). */
+.type-keys__field {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
 .type-keys__row .type-keys__text {
   flex: 1;
   min-width: 0;
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
+}
+
+/* The chips show the text; the field under them keeps its border and value. */
+.type-keys__row .type-keys__text--chips {
+  color: transparent;
+}
+
+.type-keys__field .type-keys__chips {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--spacing-xs);
+  overflow: hidden;
+  white-space: pre;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  pointer-events: none;
+}
+
+/* A reorder arrow that cannot act reads as unavailable, not as a boxed button. */
+.type-keys__row-actions .ui-btn[disabled] {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
 }
 
 .type-keys__delay {
@@ -711,4 +745,25 @@
   color: var(--text-link);
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* ── Key chips (#6212) ───────────────────────────────────────────────── */
+/* A key without a letter, named as on the keyboard: Enter, Ctrl+C, ↑. */
+.key-chips {
+  display: inline;
+  white-space: pre;
+}
+
+.key-chip {
+  display: inline-block;
+  margin: 0 var(--spacing-xxs);
+  padding: 0 var(--spacing-xs);
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  vertical-align: baseline;
 }

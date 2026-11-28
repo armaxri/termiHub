@@ -191,6 +191,9 @@ class TestProductRunAutomationRecording(
         for button in ("recording-save-discard", "recording-bar-discard"):
             if self.driver.exists(button):
                 self.driver.click(button)
+        # Its overlay covers the tab strip until it is gone: a step that left
+        # it open must not fail the next one on a covered tab (2026-11-28).
+        self.wait(lambda: not self.driver.exists(SAVE_DIALOG), what="the save dialog to close")
 
     def _save(self) -> None:
         self.driver.click("recording-save-confirm")
@@ -268,6 +271,9 @@ class TestProductRunAutomationRecording(
             self.require("automation-recording.toolbar")
             self._record("pwd\r")
             summary = self.driver.get_text("recording-save-summary")
+            # Escape closes it as the X does. A tooltip left open under the
+            # dialog (the "…" button's, after its menu gave focus back) took the
+            # first Escape until #6219; "Keep for later" is pinned in unit tests.
             self.driver.press_key("Escape", "recording-save-name")
             deadline = time.monotonic() + 5.0
             while self.driver.exists(SAVE_DIALOG) and time.monotonic() < deadline:
@@ -332,6 +338,7 @@ class TestProductRunAutomationRecording(
         ):
             self.require("automation-recording.toolbar")
             tab, secret = self.ids["tab"], f"secret{t}"
+            self._discard()  # a recording an earlier step left open
             self.switch_to_tab(tab)
             self.run_command(
                 "stty -echo; printf 'Password: '; IFS= read -r PW; stty echo; "
@@ -386,6 +393,7 @@ class TestProductRunAutomationRecording(
         ):
             self.require("automation-recording.toolbar")
             tab, secret = self.ids["tab"], f"code{t}"
+            self._discard()  # a recording an earlier step left open
             self.switch_to_tab(tab)
             self.run_command(
                 "stty -echo; printf 'Enter code: '; IFS= read -r CODE; stty echo; "

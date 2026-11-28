@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { CheckCircle2, Info, X } from "lucide-react";
 import { isImeComposing } from "@/utils/imeComposition";
 import { Button } from "./Button";
+import { closeOpenTooltips } from "./Tooltip";
 import { registerInlineStatusSink, toast, type InlineStatus } from "./Toast/toast";
 import { TOAST_AVOID_PROPS } from "./Toast/toastAvoid";
 import "./ui.css";
@@ -298,6 +299,11 @@ export function Modal({
   if (opener.open !== open) {
     setOpener({ open, element: open ? document.activeElement : opener.element });
   }
+
+  // A tooltip still showing under the dialog would take its Escape (#6219).
+  React.useEffect(() => {
+    if (open) closeOpenTooltips();
+  }, [open]);
 
   // Clear stale confirmations once per open (#5618), not on every re-render.
   React.useEffect(() => {

@@ -284,8 +284,16 @@ The row is `ServiceListItem`, its words are in `serviceModel.ts`. Rules for them
   needs.
 - **Delete is undone, not warned about**: the same dialog and the same Undo for both kinds. It says what
   breaks ("1 open connection") and, of a file server, that the folder and its files stay.
-- A **list says in numbers** what its rows say: running, error, not known, reconnecting, waiting.
-  Pressing a number shows only its rows, and says so ("Only errors.") with Show all. "Not known" is what may run: it is never counted as off.
+- A **list says in numbers** what its rows say: running, error, not reachable, reconnecting, waiting.
+  Pressing a number shows only its rows, and says so ("Only errors.") with Show all. "Not reachable"
+  is what may run: it is never counted as off.
+- **One word for a service whose agent is gone** (#6217): its row, the list's count and the status
+  bar all say **Not reachable** ("1 not reachable"), never "not known" or "needs attention". The
+  agent itself is **Not connected**, as in [Connection states](#connection-states): its line in
+  the Services view starts with it and offers **Connect agent**.
+- **A tunnel whose agent could not reach the SSH server** names the server in plain words, like one
+  on this computer, and offers **Edit connection** ("Its agent could not connect to Build Box: no
+  route to host"). The agent's own error text never reaches the row.
 - **Stop and Restart ask only when someone is connected** right now, and say how many. So do Stop all
   and quitting, which names each service that stops and its agent.
 - An **empty list** says what its things are for and what they need.

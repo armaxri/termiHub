@@ -169,11 +169,14 @@ BASE_PORTS: dict[str, int] = {
     "TERMIHUB_TEST_FTPS_IMPLICIT_PORT": 2402,
     # ftp-server passive-port ranges (#4094). Advertised 1:1 by ProFTPD, so both
     # ends of each range shift with the offset, in lockstep with the control
-    # ports; a range is 20 ports wide, well inside the 1000-per-slot step.
+    # ports. 70 ports in all (50 plain/explicit + 20 implicit), well inside the
+    # 1000-per-slot step. The plain range was 10 ports until #6232: concurrent
+    # transfers plus ports still held from the previous tests filled it and
+    # ProFTPD answered `425 EPSV: Address already in use`.
     "TERMIHUB_TEST_FTP_PASV_MIN": 30000,
-    "TERMIHUB_TEST_FTP_PASV_MAX": 30009,
-    "TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MIN": 30010,
-    "TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MAX": 30019,
+    "TERMIHUB_TEST_FTP_PASV_MAX": 30049,
+    "TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MIN": 30050,
+    "TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MAX": 30069,
     "TERMIHUB_TEST_RDP_PORT": 2601,
     "TERMIHUB_TEST_RDP_NLA_PORT": 2602,
     "TERMIHUB_TEST_RDP_SLOWPATH_PORT": 2603,

@@ -195,6 +195,7 @@ class TestProductRunMonitoringStates(
             ) if hostname is not None else False
             self.evidence(f"chip {chip!r}; heading {heading!r}; hostname {hostname!r} muted={muted}")
             problems += menu_heading_problems(chip, heading, hostname, muted)
+            self.close_monitoring_dropdown()
             assert not problems, problems
         self.close_all_tabs()
 
@@ -204,6 +205,7 @@ class TestProductRunMonitoringStates(
             "A host that cannot report shows a monitoring state chip, never a bare host chip",
             expect="the SSH tab with a muted 'Monitoring unavailable' state and its reason",
         ):
+            self.close_monitoring_dropdown()  # an earlier step's menu makes the app inert
             native = self.need_native()
             port = _free_port(native.target.port + 40)
             out = subprocess.run(

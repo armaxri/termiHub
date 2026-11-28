@@ -8,6 +8,7 @@ import { useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import { localProcessSwitchOff } from "@/utils/localProcessGate";
 import { fromStepDraft, type StepDraft } from "./automationDraft";
 import { FailureOptions } from "./FailureOptions";
+import { KeyChips } from "./KeyChips";
 import { useStepEditor } from "./stepEditorContext";
 import { StepFields } from "./StepFields";
 import {
@@ -153,7 +154,12 @@ export function StepRow({
           >
             {!open && (
               <span className="automation-step__summary-value">
-                {stepSummary(step, automations)}
+                {/* Keys as named chips, as the rows show them (#6212). */}
+                {step.kind === "type-keys" && step.chunks.some((c) => c.data !== "") ? (
+                  <KeyChips data={step.chunks.map((c) => c.data).join("")} />
+                ) : (
+                  stepSummary(step, automations)
+                )}
               </span>
             )}
             {!open && notes.length > 0 && (

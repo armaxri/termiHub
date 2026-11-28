@@ -135,7 +135,7 @@ export function combinedPairStatus(
   hasCompanion: boolean
 ): PairStatus {
   if (!hasCompanion) return "none";
-  // Its agent is offline: the pair may work or not, and the parent's row says so
+  // Its agent is not connected: the pair may work or not, and the parent's row says so
   // (#6028). Nothing to add on a guess.
   if (parentStatus === "notReachable") return "none";
   // The parent must be connected for the companion to carry traffic; otherwise

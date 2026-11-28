@@ -298,8 +298,11 @@ class TestProductRunAutomations(
             self.automation_menu(self.ids['macro'], "history")
             self.wait(lambda: self.driver.exists("automation-history-list"), what="the history")
             shown = self.driver.get_text("automation-history-list")
-            self.evidence(f"macro history text: {shown[:200]!r}")
-            assert "Release check" in shown, "the history does not name the macro"
+            # The filter names the automation; its rows may name it too, or be
+            # titled by their terminal instead (#6183, automations-3).
+            filtered = self.driver.get_attribute("automation-history-show-all", "aria-label") or ""
+            self.evidence(f"macro history text: {shown[:200]!r}; filter {filtered!r}")
+            assert "Release check" in shown + filtered, "the history does not name the macro"
             self.shot(label="filtered")
             self.driver.click("automation-history-show-all")
             self.wait(

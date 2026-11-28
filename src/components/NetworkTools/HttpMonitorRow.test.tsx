@@ -78,7 +78,7 @@ describe("HttpMonitorRow", () => {
   });
 
   it("says why it does not check now", () => {
-    const why = "Its agent is offline. It may still run there; termiHub cannot tell.";
+    const why = "Its agent is not connected. It may still run there; termiHub cannot tell.";
     render(monitor({ running: false, status: "notReachable", reason: why }), "Edge box");
     expect(text("monitor-state-m")).toBe("Agent offline");
     expect(text("monitor-reason-m")).toBe(why);
@@ -134,6 +134,18 @@ describe("HttpMonitorRow", () => {
     expect(text("monitor-reason-m")).toBe("Last check HTTP 503, expected 200, just now");
     // Said once: not again in the meta line.
     expect(container.textContent!.split("HTTP 503")).toHaveLength(2);
+  });
+
+  it("a stopped one whose last check failed says so, with the reason (#6215)", () => {
+    render(
+      monitor({
+        status: "stopped",
+        running: false,
+        lastResult: { monitorId: "m", ok: false, error: "refused", timestampMs: Date.now() },
+      })
+    );
+    expect(text("monitor-state-m")).toBe("Last check failed");
+    expect(text("monitor-reason-m")).toBe("Last check failed: refused, just now");
   });
 
   it("one whose machine cannot be read says so where the machine would be", () => {

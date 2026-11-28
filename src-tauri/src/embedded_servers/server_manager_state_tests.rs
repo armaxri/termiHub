@@ -174,7 +174,7 @@ fn an_agent_that_is_gone_means_not_reachable_and_back_means_running() {
         h,
         "web",
         ServerStatus::NotReachable,
-        "Its agent is offline. It may still run there; termiHub cannot tell.",
+        "Its agent is not connected. It may still run there; termiHub cannot tell.",
     );
     online(agent, true);
     tick(h);
@@ -218,7 +218,12 @@ fn a_start_while_it_may_run_there_is_not_sent() {
     tick(h);
     h.manager.start_server("web").expect_err("may run there");
     h.manager.start_auto_servers();
-    assert_row(h, "web", ServerStatus::NotReachable, "Its agent is offline");
+    assert_row(
+        h,
+        "web",
+        ServerStatus::NotReachable,
+        "Its agent is not connected",
+    );
     assert_eq!(sent(agent, SERVICE_START), 1);
 }
 
@@ -528,9 +533,19 @@ fn a_pending_stop_can_be_taken_back() {
     h.manager.start_server("web").unwrap();
     online(agent, false);
     h.manager.stop_server("web").unwrap();
-    assert_row(h, "web", ServerStatus::Stopping, "Its agent is offline");
+    assert_row(
+        h,
+        "web",
+        ServerStatus::Stopping,
+        "Its agent is not connected",
+    );
     h.manager.keep_running("web").unwrap();
-    assert_row(h, "web", ServerStatus::NotReachable, "Its agent is offline");
+    assert_row(
+        h,
+        "web",
+        ServerStatus::NotReachable,
+        "Its agent is not connected",
+    );
     online(agent, true);
     tick(h);
     assert_row(h, "web", ServerStatus::Running, "");
@@ -556,7 +571,7 @@ fn a_stop_while_the_agent_is_gone_wins_when_it_is_back() {
         h,
         "web",
         ServerStatus::Stopping,
-        "Its agent is offline. It may still run there; it will be stopped when",
+        "Its agent is not connected. It may still run there; it will be stopped when",
     );
     // Nothing that starts by itself undoes it.
     h.manager.start_auto_servers();
