@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import eslint from "@eslint/js";
 import tseslint from "typescript-eslint";
@@ -5,6 +6,75 @@ import reactHooks from "eslint-plugin-react-hooks";
 import { importX } from "eslint-plugin-import-x";
 import { createTypeScriptImportResolver } from "eslint-import-resolver-typescript";
 import { copyStylePlugin } from "./scripts/internal/eslint-copy-style.mjs";
+
+/** Navigator properties the app must not use (#4327, #4374). */
+const NAVIGATOR_PROPERTIES = [
+  {
+    object: "navigator",
+    property: "clipboard",
+    message:
+      'Use readText/writeText from "@tauri-apps/plugin-clipboard-manager" — navigator.clipboard fails in an unfocused WKWebView (#4327).',
+  },
+  {
+    // Deprecated, and its value differs per webview; use isMac() /
+    // getPlatform() from @/utils/platform (#4374).
+    object: "navigator",
+    property: "platform",
+    message: "Use isMac() / getPlatform() from @/utils/platform (#4374).",
+  },
+];
+
+/**
+ * Clock policy (#6150, audit TST-013): app code reads the time through the one
+ * seam in src/utils/clock.ts, so tests can pin or fake it. The seam itself is
+ * the only reader of the raw clock.
+ */
+const CLOCK_PROPERTIES = [
+  {
+    object: "Date",
+    property: "now",
+    message: 'Use clock.now() from "@/utils/clock" (#6150).',
+  },
+  {
+    object: "performance",
+    property: "now",
+    message: 'Use clock.monotonic() from "@/utils/clock" (#6150).',
+  },
+];
+
+const RAW_TIMER_MESSAGE =
+  'Schedule through clock.setTimeout / clock.setInterval from "@/utils/clock" (#6150).';
+
+/** `window.setTimeout(...)` and friends: the same raw timers, reached as properties. */
+const RAW_TIMER_PROPERTIES = ["window", "globalThis", "self"].flatMap((object) =>
+  ["setTimeout", "setInterval"].map((property) => ({
+    object,
+    property,
+    message: RAW_TIMER_MESSAGE,
+  }))
+);
+
+/** Bare `setTimeout(...)` / `setInterval(...)`. */
+const RAW_TIMER_GLOBALS = ["setTimeout", "setInterval"].map((name) => ({
+  name,
+  message: RAW_TIMER_MESSAGE,
+}));
+
+/** The grandfathered raw-timer files and real-sleep tests (#6150); only ever shrink it. */
+const CLOCK_BASELINE = JSON.parse(
+  readFileSync(new URL("./scripts/internal/clock-baseline.json", import.meta.url), "utf8")
+);
+
+/** `new Promise((r) => setTimeout(r, n))`, with or without a block body or `window.`. */
+const REAL_SLEEP_SYNTAX = [
+  "NewExpression[callee.name='Promise'] > ArrowFunctionExpression CallExpression[callee.name='setTimeout']",
+  "NewExpression[callee.name='Promise'] > ArrowFunctionExpression CallExpression[callee.property.name='setTimeout']",
+].map((selector) => ({
+  selector,
+  message:
+    "Real-time sleep in a test (#6150): use vi.useFakeTimers() + vi.advanceTimersByTimeAsync(ms), " +
+    "or flushAsync() from src/test/flushAsync.ts to let pending work settle.",
+}));
 
 /**
  * Silent value-fallback policy (#4520): `.catch(() => null)` (or `undefined`,
@@ -257,25 +327,43 @@ export default tseslint.config(
     // Clipboard policy (#4327, LIBFE2-004): navigator.clipboard rejects on
     // macOS/WKWebView when the window is not focused and silently drops the copy.
     // Use the Tauri clipboard plugin, which every copy action in the app shares.
+    // Clock policy (#6150): time and timers go through the seam in @/utils/clock.
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/**/*.test.{ts,tsx}", "src/test/**"],
     rules: {
       "no-restricted-properties": [
         "error",
-        {
-          object: "navigator",
-          property: "clipboard",
-          message:
-            'Use readText/writeText from "@tauri-apps/plugin-clipboard-manager" — navigator.clipboard fails in an unfocused WKWebView (#4327).',
-        },
-        {
-          // Deprecated, and its value differs per webview; use isMac() /
-          // getPlatform() from @/utils/platform (#4374).
-          object: "navigator",
-          property: "platform",
-          message: "Use isMac() / getPlatform() from @/utils/platform (#4374).",
-        },
+        ...NAVIGATOR_PROPERTIES,
+        ...CLOCK_PROPERTIES,
+        ...RAW_TIMER_PROPERTIES,
       ],
+      "no-restricted-globals": ["error", ...RAW_TIMER_GLOBALS],
+    },
+  },
+  // Raw-timer ratchet (#6150): files that still call setTimeout/setInterval
+  // directly. Only ever delete entries; src/test/clockLint.test.ts fails when
+  // a listed file no longer needs its entry. The other policies still apply.
+  // (ESLint rejects an empty `files`, hence the guard once the list is empty.)
+  ...(CLOCK_BASELINE.rawTimers.length > 0
+    ? [
+        {
+          files: CLOCK_BASELINE.rawTimers,
+          rules: {
+            "no-restricted-properties": ["error", ...NAVIGATOR_PROPERTIES, ...CLOCK_PROPERTIES],
+            "no-restricted-globals": "off",
+          },
+        },
+      ]
+    : []),
+  {
+    // Real-sleep ratchet for tests (#6150): `await new Promise(r => setTimeout(r, n))`
+    // waits on the wall clock, which a starved CI runner stretches into a flake.
+    // Use fake timers (`vi.advanceTimersByTimeAsync`) or `flushAsync()` from
+    // src/test/flushAsync.ts. Files in the baseline still sleep; only shrink it.
+    files: ["src/**/*.test.{ts,tsx}", "src/test/**"],
+    ignores: CLOCK_BASELINE.testSleeps,
+    rules: {
+      "no-restricted-syntax": ["error", ...REAL_SLEEP_SYNTAX],
     },
   },
   {

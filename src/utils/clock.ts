@@ -34,7 +34,7 @@ export interface Clock {
   clearInterval(handle: TimerHandle | undefined): void;
 }
 
-/* eslint-disable no-restricted-properties, no-restricted-globals -- the seam itself */
+/* eslint-disable no-restricted-properties -- the seam itself */
 const systemClock: Clock = {
   now: () => Date.now(),
   monotonic: () => performance.now(),
@@ -43,7 +43,7 @@ const systemClock: Clock = {
   setInterval: (callback, ms) => globalThis.setInterval(callback, ms),
   clearInterval: (handle) => globalThis.clearInterval(handle),
 };
-/* eslint-enable no-restricted-properties, no-restricted-globals */
+/* eslint-enable no-restricted-properties */
 
 let current: Clock = systemClock;
 
