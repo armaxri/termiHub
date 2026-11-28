@@ -40,8 +40,10 @@ from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.automation_files_grades import (
     EXPORT_BUTTON,
     IMPORT_BUTTON,
+    IMPORT_COPIES,
     IMPORT_DIALOG,
     called_problems,
+    copies_summary_problems,
     disarmed_problems,
     export_problems,
     palette_problems,
@@ -105,6 +107,14 @@ def test_grade_called():
     assert called_problems(_automation(), _automation(id="old")) != []
     assert called_problems(_automation(), None) != []
     assert called_problems(_automation(steps=[]), _automation(id="b")) != []
+
+
+def test_grade_copies_summary():
+    said = "2 already existed, so they were added as copies with “(imported)” in their names."
+    assert copies_summary_problems(said, 2) == []
+    assert copies_summary_problems(None, 2) == ["the import result does not say that copies were made"]
+    assert len(copies_summary_problems("Imported 2 automations", 2)) == 2
+    assert copies_summary_problems(said, 1) != []
 
 
 def test_grade_palette():
@@ -189,7 +199,8 @@ class TestProductRunAutomationFiles(
             "automation-files.round-trip",
             "Export all and import again: nothing is lost, references follow, triggers are off",
             expect="Settings ▸ Import & migration with Import / export automations; then the "
-            "dialog 'Imported 2 automations' with what is switched off",
+            "dialog 'Imported 2 automations' with what is switched off; importing the export again "
+            "says '2 already existed', added as '(imported)' copies",
             screenshot=False,
         ):
             name = f"pr-files-{t}"
@@ -250,6 +261,11 @@ class TestProductRunAutomationFiles(
             self.shot(label="settings")
             self._import(exported)
             self.wait(lambda: self.driver.exists(IMPORT_DIALOG), what="the import dialog")
+            summary = (
+                self.driver.get_text(IMPORT_COPIES) if self.driver.exists(IMPORT_COPIES) else None
+            )
+            self.evidence(f"copies {summary!r}")
+            problems += copies_summary_problems(summary, 2)
             self._close_import()
             copies = {n: self._named(f"{n} {t} (imported)") for n in ("Callee", "Caller")}
             assert originals["Callee"] and originals["Caller"], originals
