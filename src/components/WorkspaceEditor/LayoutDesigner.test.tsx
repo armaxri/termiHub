@@ -49,6 +49,7 @@ function setValue(el: HTMLInputElement, value: string) {
 
 describe("LayoutDesigner", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -58,6 +59,7 @@ describe("LayoutDesigner", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    vi.useRealTimers();
   });
 
   it("renders with a single leaf", () => {
@@ -318,7 +320,7 @@ describe("LayoutDesigner", () => {
       expect(picker()).toBeNull();
       // Radix restores focus on the next task once the focus scope unmounts.
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await vi.advanceTimersByTimeAsync(0);
       });
       expect(document.activeElement).toBe(trigger);
     });

@@ -106,6 +106,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   mockCreateTerminal.mockClear();
   mockCreateTerminal.mockResolvedValue("fresh-session");
@@ -128,6 +129,7 @@ afterEach(async () => {
     await Promise.resolve();
   });
   container.remove();
+  vi.useRealTimers();
 });
 
 const LOCAL_CONFIG = { type: "local" as const, config: {} };
@@ -143,7 +145,7 @@ async function flushMicrotasks() {
 /** Let the async setupTerminal settle. */
 async function settle() {
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 20));
+    await vi.advanceTimersByTimeAsync(20);
   });
 }
 

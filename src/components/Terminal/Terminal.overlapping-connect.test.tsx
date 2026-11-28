@@ -117,6 +117,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   // This suite exercises the client create loop's per-attempt connect ids
   // (initial connect / user-initiated reconnect with a fresh connect id).
@@ -131,6 +132,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
 });
 
 // Direct (non-agent) local shell connection so setupTerminal takes the
@@ -140,7 +142,7 @@ const DIRECT_CONFIG = {
   config: {},
 };
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 describe("Terminal — overlapping connect cancellation race (#1125)", () => {
   it("uses a unique connect id per attempt so a reconnect-in-flight does not cancel the fresh attempt", async () => {

@@ -108,6 +108,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   mockCreateTerminal.mockClear();
   mockCreateTerminal.mockResolvedValue("live-session");
@@ -120,6 +121,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
 });
 
 const SSH_CONFIG = {
@@ -127,7 +129,7 @@ const SSH_CONFIG = {
   config: { host: "unreachable.example", username: "ops", authMethod: "password", password: "pw" },
 };
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 function renderTab(tabId: string): void {
   act(() => {

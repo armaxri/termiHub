@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 // Explicit user "Disconnect" (UX-015): drop a tab's live backend connection while
 // keeping the tab open in a reconnectable state — distinct from closing the tab,
@@ -65,9 +65,14 @@ function makeLiveTerminalTab(sessionId: string, persistentConnectionId?: string)
 
 describe("disconnectTerminal (UX-015)", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     useAppStore.setState(useAppStore.getInitialState());
     closeTerminalMock.mockClear();
     detachPersistentTabMock.mockClear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("drops the backend session but keeps the tab open", () => {
@@ -115,7 +120,7 @@ describe("disconnectTerminal (UX-015)", () => {
 
     useAppStore.getState().disconnectTerminal(tabId);
     expect(useAppStore.getState().intentionallyKilledSessions["sess-1"]).toBe(true);
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.advanceTimersByTimeAsync(0);
 
     // The session is still live, so the marker must not linger: a later genuine
     // drop would otherwise consume it and be folded as a user kill, silently
@@ -129,7 +134,7 @@ describe("disconnectTerminal (UX-015)", () => {
     const tabId = makeLiveTerminalTab("sess-1", "persist-1");
 
     useAppStore.getState().disconnectTerminal(tabId);
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(useAppStore.getState().intentionallyKilledSessions["sess-1"]).toBeUndefined();
   });
@@ -138,7 +143,7 @@ describe("disconnectTerminal (UX-015)", () => {
     const tabId = makeLiveTerminalTab("sess-1");
 
     useAppStore.getState().disconnectTerminal(tabId);
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.advanceTimersByTimeAsync(0);
 
     // The exit handler consumes it when the session actually exits.
     expect(useAppStore.getState().intentionallyKilledSessions["sess-1"]).toBe(true);

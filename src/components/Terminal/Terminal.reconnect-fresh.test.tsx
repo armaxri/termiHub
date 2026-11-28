@@ -100,6 +100,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   // This suite exercises a user-initiated reconnect (region not `reconnecting`),
   // which mints a fresh session via `create_connection` rather than re-attaching
@@ -115,6 +116,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
 });
 
 const AGENT_CONFIG = {
@@ -122,7 +124,7 @@ const AGENT_CONFIG = {
   config: { agentId: "agent-1", sessionType: "shell" },
 };
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 setupAgentsRegion();
 
