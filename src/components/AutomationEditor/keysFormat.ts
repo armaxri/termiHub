@@ -8,6 +8,7 @@
  * (`^M` for carriage return, `^[` for ESC, …) with a few friendly labels.
  */
 import type { MacroStep } from "@/types/macro";
+import { KEY_GROUPS, SPOKEN } from "./keyNames";
 
 /** Friendly labels for the most common control characters typed in a terminal. */
 const NAMED_CONTROLS: Record<string, string> = {
@@ -218,4 +219,78 @@ export function parseMacroStepText(text: string): MacroStepParseResult {
     i += 1;
   }
   return { ok: true, data: out };
+}
+
+/*
+ * ── Key chips (#6212) ──────────────────────────────────────────────────────
+ *
+ * Where keys are shown rather than edited — a collapsed Type keys step, a row
+ * of keys not being edited — every key without a letter is one named chip
+ * (Enter, Ctrl+C, Tab, Esc, ↑, F5 …): never a glyph, a caret token or an
+ * escape like `\x03`.
+ */
+
+/** A run of printable text, or one key shown as a chip. */
+export type KeyToken =
+  | { kind: "text"; text: string }
+  | {
+      kind: "key";
+      /** What the chip shows: `Enter`, `Ctrl+C`, `↑`. */
+      name: string;
+      /** What a screen reader says: `Arrow up` for `↑`, else the name. */
+      spoken: string;
+    };
+
+/** The multi-byte keys of the palette, longest first so `⎋[15~` beats `⎋`. */
+const SEQUENCES: readonly { data: string; name: string }[] = KEY_GROUPS.flatMap((g) => g.keys)
+  .filter((k) => k.data.length > 1)
+  .sort((a, b) => b.data.length - a.data.length);
+
+/** Names of the single control characters that have one of their own. */
+const CONTROL_NAMES: Record<string, string> = {
+  "\r": "Enter",
+  "\n": "Line feed",
+  "\t": "Tab",
+  "\x1b": "Esc",
+  "\x7f": "Backspace",
+};
+
+/** The chip name of one control character (0x00–0x1f, 0x7f). */
+function controlName(ch: string): string {
+  const named = CONTROL_NAMES[ch];
+  if (named) return named;
+  // Every other C0 byte is Ctrl and the character 0x40 above it: Ctrl+C, Ctrl+@, Ctrl+].
+  return `Ctrl+${String.fromCharCode((ch.codePointAt(0) ?? 0) + 0x40)}`;
+}
+
+const isControl = (ch: string): boolean => {
+  const code = ch.codePointAt(0) ?? 0;
+  return code < 0x20 || code === 0x7f;
+};
+
+/**
+ * Split a step's raw input into printable text and named keys. A known key
+ * sequence (an arrow, F5, Delete) is one key; any other control character is a
+ * key of its own; printable characters run together as text.
+ */
+export function keyTokens(data: string): KeyToken[] {
+  const tokens: KeyToken[] = [];
+  const key = (name: string) => tokens.push({ kind: "key", name, spoken: SPOKEN[name] ?? name });
+  let text = "";
+  let i = 0;
+  while (i < data.length) {
+    const seq = data[i] === "\x1b" ? SEQUENCES.find((s) => data.startsWith(s.data, i)) : undefined;
+    const ch = String.fromCodePoint(data.codePointAt(i) ?? 0);
+    if (seq || isControl(ch)) {
+      if (text) tokens.push({ kind: "text", text });
+      text = "";
+      key(seq ? seq.name : controlName(ch));
+      i += seq ? seq.data.length : 1;
+      continue;
+    }
+    text += ch;
+    i += ch.length;
+  }
+  if (text) tokens.push({ kind: "text", text });
+  return tokens;
 }
