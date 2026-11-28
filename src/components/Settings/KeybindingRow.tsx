@@ -16,6 +16,7 @@ import { recordedKeyFromEvent } from "./keybindingRecorder";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { clock } from "@/utils/clock";
 
+import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Why a recording was refused: a modifier-only rule (#4524) or a dead key (#5842). */
 export type RecordRejection = ModifierOnlyRejection | "dead-key";
 
@@ -327,7 +328,7 @@ export function KeybindingRow({
                     variant="ghost"
                     size="sm"
                     iconOnly
-                    icon={<X size={12} />}
+                    icon={<X size={ICON_SIZE.xs} />}
                     onClick={handleUnbind}
                     aria-label={`Clear shortcut for ${binding.label}`}
                     data-testid={`keybinding-unbind-${binding.action}`}
