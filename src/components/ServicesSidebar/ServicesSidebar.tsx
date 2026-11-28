@@ -481,6 +481,7 @@ function GroupHeader({ row, onToggle, rowRef, rowProps }: GroupHeaderProps) {
   const problems = serviceProblems(row.models);
   return (
     <Tooltip content={[running, ...problems.map(({ label }) => label)].join(" · ")} side="right">
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- rowProps (the roving nav) make this a focusable treeitem; the lint cannot see through the spread */}
       <div
         ref={rowRef}
         {...rowProps}

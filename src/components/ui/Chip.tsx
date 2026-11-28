@@ -74,6 +74,7 @@ export function Chip({
     <span
       className={`ui-chip${denied ? " ui-chip--denied" : ""}`}
       aria-label={denied ? `${label} (not allowed)` : undefined}
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable so a keyboard user can open its tooltip (WCAG 1.4.13); the tooltip becomes its description
       tabIndex={tooltip ? 0 : undefined}
       data-testid={testId}
     >

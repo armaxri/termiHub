@@ -100,6 +100,7 @@ function Crumb({
   const { setNodeRef, highlight } = useFileDropTarget(dropId, path, undefined, !dropTargets);
   const editsPath = isLeaf && !!onEdit;
   return (
+    // eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-description is an ARIA 1.3 global attribute the lint does not know yet; a hidden describedby node would split the crumb, and the text is a fixed hint
     <button
       ref={setNodeRef}
       type="button"

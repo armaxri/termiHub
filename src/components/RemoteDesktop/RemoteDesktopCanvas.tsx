@@ -578,6 +578,7 @@ export function RemoteDesktopCanvas({
         ref={canvasRef}
         className={`rd-canvas__surface${captured ? " rd-canvas__surface--captured" : ""}`}
         tabIndex={0}
+        // eslint-disable-next-line jsx-a11y/no-interactive-element-to-noninteractive-role -- the remote desktop takes every key, so role="application" is what tells a screen reader to pass them through
         role="application"
         aria-label={label ? `Remote desktop: ${label}` : "Remote desktop"}
         aria-describedby={descriptionId}

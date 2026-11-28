@@ -16,6 +16,7 @@ export interface TabRecordingBadgeProps {
 export function TabRecordingBadge({ tabId, onStop }: TabRecordingBadgeProps) {
   return (
     <Tooltip content="Recording what you type here. Click to stop." side="bottom">
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- a pointer shortcut on a labelled image inside role="tab" (no nested control, A11Y2-011); keyboard users use the tab's context menu (Stop recording) */}
       <span
         className="tab__recording-badge"
         role="img"

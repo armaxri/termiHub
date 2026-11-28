@@ -23,6 +23,7 @@ export function TabAutomationBadge({ tabId, info, onStop }: TabAutomationBadgePr
   const label = runningAutomationLabel(info);
   return (
     <Tooltip content={onStop ? `${label}. Click to stop it here.` : label} side="bottom">
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- a pointer shortcut on a labelled image inside role="tab" (no nested control, A11Y2-011); keyboard users use the tab's context menu (Stop automation) */}
       <span
         className="tab__automation-badge"
         role="img"
