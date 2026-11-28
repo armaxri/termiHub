@@ -165,14 +165,14 @@ export function useSerialPortRescan({
           setLoaded(true);
         })
         .finally(() => {
-          if (!cancelled) timer = setTimeout(scan, serialPortRescanDelay(failures));
+          if (!cancelled) timer = clock.setTimeout(scan, serialPortRescanDelay(failures));
         });
     };
 
     scan();
     return () => {
       cancelled = true;
-      clearTimeout(timer);
+      clock.clearTimeout(timer);
     };
   }, [active]);
 

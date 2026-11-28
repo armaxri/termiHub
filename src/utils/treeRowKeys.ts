@@ -202,7 +202,7 @@ export function rescueFocusAfterRemoval(
   function stop() {
     if (done) return;
     done = true;
-    clearTimeout(timer);
+    clock.clearTimeout(timer);
     doc.removeEventListener("focusin", onFocusIn, true);
     if (activeRescue === rescue) activeRescue = null;
   }
@@ -219,7 +219,7 @@ export function rescueFocusAfterRemoval(
     }
     if (!row.isConnected && doc.activeElement && scope.contains(doc.activeElement)) return stop();
     if (clock.now() >= deadline) return stop();
-    timer = setTimeout(check, FOCUS_RESCUE_POLL_MS);
+    timer = clock.setTimeout(check, FOCUS_RESCUE_POLL_MS);
   }
 
   doc.addEventListener("focusin", onFocusIn, true);
@@ -231,6 +231,6 @@ export function rescueFocusAfterRemoval(
     };
     settled.then(onSettled, onSettled);
   }
-  timer = setTimeout(check, 0);
+  timer = clock.setTimeout(check, 0);
   return rescue;
 }

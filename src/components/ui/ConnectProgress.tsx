@@ -108,8 +108,8 @@ function useNow(active: boolean, fixed?: number): number {
   useEffect(() => {
     if (fixed !== undefined || !active) return;
     setNow(clock.now());
-    const id = setInterval(() => setNow(clock.now()), 1000);
-    return () => clearInterval(id);
+    const id = clock.setInterval(() => setNow(clock.now()), 1000);
+    return () => clock.clearInterval(id);
   }, [active, fixed]);
   return fixed ?? now;
 }

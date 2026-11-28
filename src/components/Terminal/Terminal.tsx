@@ -1073,7 +1073,7 @@ export function Terminal({
             rafId = null;
           }
           if (flushTimer !== null) {
-            clearTimeout(flushTimer);
+            clock.clearTimeout(flushTimer);
             flushTimer = null;
           }
           // A repaint is about to replace the screen: see `offWindowReclaim`.
@@ -1084,7 +1084,7 @@ export function Terminal({
           const now = clock.now();
           if (shouldHoldOutputForInlineImages(inlineImagesRef.current, imageHoldSince, now)) {
             imageHoldSince ??= now;
-            flushTimer = setTimeout(flushOutput, 16);
+            flushTimer = clock.setTimeout(flushOutput, 16);
             return;
           }
           if (imageHoldSince !== null) {
@@ -1174,7 +1174,7 @@ export function Terminal({
               "terminal",
               `xterm write deferred tab=${tabId}: ${errorMessage(rest.error)}`
             );
-            flushTimer = setTimeout(flushOutput, 16);
+            flushTimer = clock.setTimeout(flushOutput, 16);
           }
         };
 
@@ -1191,7 +1191,7 @@ export function Terminal({
             rafId = requestAnimationFrame(flushOutput);
           }
           if (flushTimer === null) {
-            flushTimer = setTimeout(flushOutput, 16);
+            flushTimer = clock.setTimeout(flushOutput, 16);
           }
         };
 
@@ -1212,7 +1212,7 @@ export function Terminal({
           if (initialCommandText === null || initialCommandSent) return;
           initialCommandSent = true;
           if (initialCommandTimer !== null) {
-            clearTimeout(initialCommandTimer);
+            clock.clearTimeout(initialCommandTimer);
             initialCommandTimer = null;
           }
           void sendInputDetached(sessionId, initialCommandText + "\n", "initial command");
@@ -1544,7 +1544,7 @@ export function Terminal({
         // is sent anyway so it is never silently dropped (FEC-003). Cleared in
         // cleanupRef and by sendInitialCommand once the first chunk fires.
         if (initialCommandText !== null) {
-          initialCommandTimer = setTimeout(sendInitialCommand, INITIAL_COMMAND_FALLBACK_MS);
+          initialCommandTimer = clock.setTimeout(sendInitialCommand, INITIAL_COMMAND_FALLBACK_MS);
         }
 
         cleanupRef.current = () => {
@@ -1559,7 +1559,7 @@ export function Terminal({
           // output above already stops the first-output path.
           initialCommandSent = true;
           if (initialCommandTimer !== null) {
-            clearTimeout(initialCommandTimer);
+            clock.clearTimeout(initialCommandTimer);
             initialCommandTimer = null;
           }
           // Cancel pending RAF and flush remaining buffered output
@@ -2450,7 +2450,7 @@ export function Terminal({
       isGridSettled(terminalElRef.current, xtermRef.current, fitAddonRef.current);
     const settleShowHold = () => {
       if (showHoldRafId !== null) cancelAnimationFrame(showHoldRafId);
-      if (showFitStallTimer !== null) clearTimeout(showFitStallTimer);
+      if (showFitStallTimer !== null) clock.clearTimeout(showFitStallTimer);
       showHoldRafId = null;
       showFitStallTimer = null;
       releaseShowHold?.();
@@ -2485,7 +2485,7 @@ export function Terminal({
     };
     if (releaseShowHold) {
       showHoldRafId = requestAnimationFrame(releaseWhenSettled);
-      showFitStallTimer = setTimeout(fitIfStalled, SHOW_FIT_STALL_MS);
+      showFitStallTimer = clock.setTimeout(fitIfStalled, SHOW_FIT_STALL_MS);
     }
     return () => {
       if (fitRafId !== null) {
@@ -2571,7 +2571,7 @@ export function Terminal({
       // Periodically update scroll width when keyboard is idle
       const KEYBOARD_IDLE_MS = 800;
       const CHECK_INTERVAL_MS = 500;
-      const intervalId = setInterval(() => {
+      const intervalId = clock.setInterval(() => {
         if (contentDirtyRef.current && clock.now() - lastInputTimeRef.current >= KEYBOARD_IDLE_MS) {
           contentDirtyRef.current = false;
           try {
@@ -2586,7 +2586,7 @@ export function Terminal({
 
       return () => {
         writeParsedDisposable.dispose();
-        clearInterval(intervalId);
+        clock.clearInterval(intervalId);
         contentDirtyRef.current = false;
       };
     } else {

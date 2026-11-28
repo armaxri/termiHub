@@ -52,9 +52,9 @@ export function useByteRate(
       setRate(estimate.rate);
     };
     tick();
-    const id = setInterval(tick, BYTE_RATE_SAMPLE_MS);
+    const id = clock.setInterval(tick, BYTE_RATE_SAMPLE_MS);
     return () => {
-      clearInterval(id);
+      clock.clearInterval(id);
     };
   }, [enabled]);
 

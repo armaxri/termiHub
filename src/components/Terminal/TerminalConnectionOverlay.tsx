@@ -143,11 +143,11 @@ export function TerminalConnectionOverlay({
 
   useEffect(() => {
     if (firesAt === undefined || !deadlineKind) return;
-    const id = setTimeout(
+    const id = clock.setTimeout(
       () => failTerminalConnectTimeout(tabId, deadlineKind),
       Math.max(0, firesAt - clock.now())
     );
-    return () => clearTimeout(id);
+    return () => clock.clearTimeout(id);
   }, [tabId, firesAt, deadlineKind, failTerminalConnectTimeout]);
 
   // The ring's start: derived from the stored deadline so it survives a

@@ -161,9 +161,9 @@ function readPrompt(tabId: string, slow: () => void, then: (looked: Looked) => v
       finish(null);
     }
   };
-  timers.push(setTimeout(slow, PROMPT_CHECK_SHOWS_MS));
+  timers.push(clock.setTimeout(slow, PROMPT_CHECK_SHOWS_MS));
   timers.push(
-    setTimeout(
+    clock.setTimeout(
       () => finish(seen, seen === null, seen === null ? null : seenHidden),
       PROMPT_CHECK_LIMIT_MS
     )
@@ -216,11 +216,11 @@ export const createAutomationWaitSlice: StateCreator<AppState, [], [], Automatio
           if (pending.get(runId)?.end !== end) return;
           pending.delete(runId);
           forgetPin(runId);
-          clearTimeout(timer);
+          clock.clearTimeout(timer);
           set({ automationWaits: get().automationWaits.filter((w) => w.runId !== runId) });
           resolve(result);
         };
-        const timer = setTimeout(() => end("timed-out"), WAIT_FOR_USER_LIMIT_MS);
+        const timer = clock.setTimeout(() => end("timed-out"), WAIT_FOR_USER_LIMIT_MS);
         pending.set(runId, { sessionId, end });
         void signal?.whenCancelled?.then(() => end("cancelled"));
         set({

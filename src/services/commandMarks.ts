@@ -767,13 +767,13 @@ export class CommandMarkTracker implements IDisposable {
     const decoration = this.term.registerDecoration({ marker, width: this.term.cols });
     if (!decoration) return;
     decoration.onRender((el) => el.classList.add(PROMPT_FLASH_CLASS));
-    const timer = setTimeout(() => this.clearFlash(), PROMPT_FLASH_MS);
+    const timer = clock.setTimeout(() => this.clearFlash(), PROMPT_FLASH_MS);
     this.flash = { decoration, timer };
   }
 
   private clearFlash(): void {
     if (!this.flash) return;
-    clearTimeout(this.flash.timer);
+    clock.clearTimeout(this.flash.timer);
     this.flash.decoration.dispose();
     this.flash = null;
   }

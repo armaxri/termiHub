@@ -38,11 +38,11 @@ export function PluginDenialToasts() {
     limiter.current.observe(sandbox, clock.now(), nameOf).forEach(show);
     // Surface denials folded into a window once it closes.
     const next = limiter.current.nextFlushAt();
-    if (flushTimer.current) clearTimeout(flushTimer.current);
+    if (flushTimer.current) clock.clearTimeout(flushTimer.current);
     flushTimer.current =
       next === undefined
         ? null
-        : setTimeout(
+        : clock.setTimeout(
             () => limiter.current.flush(clock.now(), nameOf).forEach(show),
             Math.max(0, next - clock.now())
           );
@@ -50,7 +50,7 @@ export function PluginDenialToasts() {
 
   useEffect(
     () => () => {
-      if (flushTimer.current) clearTimeout(flushTimer.current);
+      if (flushTimer.current) clock.clearTimeout(flushTimer.current);
     },
     []
   );

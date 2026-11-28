@@ -15,6 +15,7 @@ import {
 import { formatElapsed } from "@/utils/formatters";
 import { TransferEntryRow } from "./TransferEntry";
 import "./TransferQueue.css";
+import { clock } from "@/utils/clock";
 
 /** Build the header summary (`2 active · 1 queued · 1 done · 1 failed`). */
 function summarize(entries: TransferEntry[]): string {
@@ -82,12 +83,12 @@ function useAutoCollapse(
       return;
     }
     if (handledSignature.current === signature) return;
-    const timer = setTimeout(() => {
+    const timer = clock.setTimeout(() => {
       handledSignature.current = signature;
       autoCollapsed.current = true;
       setMinimized(true);
     }, TRANSFER_PANEL_AUTO_COLLAPSE_MS);
-    return () => clearTimeout(timer);
+    return () => clock.clearTimeout(timer);
   }, [signature, minimized, setMinimized]);
 }
 

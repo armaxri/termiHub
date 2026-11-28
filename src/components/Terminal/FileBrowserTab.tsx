@@ -38,7 +38,7 @@ import {
 } from "./ConnectFailure";
 import "./FileBrowserTab.css";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
-import { clock } from "@/utils/clock";
+import { clock, type TimerHandle } from "@/utils/clock";
 
 interface FileBrowserTabProps {
   tabId: string;
@@ -82,7 +82,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
   const [retryNonce, setRetryNonce] = useState(0);
 
   const sessionIdRef = useRef<string | null>(null);
-  const pendingCloseRef = useRef<number | null>(null);
+  const pendingCloseRef = useRef<TimerHandle | null>(null);
   const attemptRef = useRef<ConnectAttempt | null>(null);
 
   const setTabSessionId = useAppStore((s) => s.setTabSessionId);
@@ -117,7 +117,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
     // A pending close from a StrictMode unmount would destroy the session we are
     // about to reuse — cancel it so the remount adopts the same session.
     if (pendingCloseRef.current !== null) {
-      clearTimeout(pendingCloseRef.current);
+      clock.clearTimeout(pendingCloseRef.current);
       pendingCloseRef.current = null;
     }
 
@@ -200,7 +200,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
         // Defer the close so a StrictMode remount can cancel it (above) before
         // the backend session is destroyed. On a real tab close the timer fires.
         sessionIdRef.current = null;
-        pendingCloseRef.current = window.setTimeout(() => {
+        pendingCloseRef.current = clock.setTimeout(() => {
           pendingCloseRef.current = null;
           fireAndForget(closeTerminal(sid), `close file-browser session ${sid} on tab close`);
           setTabSessionId(tabId, null);
@@ -213,7 +213,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
   // that never answers cannot park the tab on the spinner forever.
   useEffect(() => {
     if (phase !== "connecting") return;
-    const id = setTimeout(
+    const id = clock.setTimeout(
       () =>
         abandonAttempt({
           kind: "timeout",
@@ -222,7 +222,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
         }),
       Math.max(0, startedAt + CONNECTING_TIMEOUT_MS - clock.now())
     );
-    return () => clearTimeout(id);
+    return () => clock.clearTimeout(id);
   }, [phase, startedAt, abandonAttempt]);
 
   const handleAbort = useCallback(() => {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
 import { folderRenameError } from "@/utils/folderRename";
 import type { InlineFolderCancelReason } from "./InlineFolderInput";
+import { clock } from "@/utils/clock";
 
 /** How long a finished rename keeps putting focus back on its row, in ms. */
 const RENAME_FOCUS_WINDOW_MS = 2000;
@@ -110,8 +111,8 @@ export function useConnectionFolderRename({
   // focus from a later, unrelated change.
   useEffect(() => {
     if (!focusIntent) return;
-    const timer = setTimeout(() => setFocusIntent(null), RENAME_FOCUS_WINDOW_MS);
-    return () => clearTimeout(timer);
+    const timer = clock.setTimeout(() => setFocusIntent(null), RENAME_FOCUS_WINDOW_MS);
+    return () => clock.clearTimeout(timer);
   }, [focusIntent]);
 
   useEffect(() => {

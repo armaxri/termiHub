@@ -29,13 +29,13 @@ function nextFrameOrTimeout(fallbackMs: number): Promise<void> {
     const finish = (): void => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      clock.clearTimeout(timer);
       if (rafId !== undefined && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(rafId);
       }
       resolve();
     };
-    const timer = setTimeout(finish, fallbackMs);
+    const timer = clock.setTimeout(finish, fallbackMs);
     if (typeof requestAnimationFrame === "function") {
       rafId = requestAnimationFrame(() => finish());
     }

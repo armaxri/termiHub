@@ -123,7 +123,7 @@ export async function awaitRunCoverage(
 
 /** Resolve after `ms`. */
 function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise((resolve) => clock.setTimeout(resolve, ms));
 }
 
 /** Wait until `tabId` can take input, or the timeout passes. */

@@ -123,11 +123,11 @@ export function holdSessionInput(
   const release = (): void => {
     if (released) return;
     released = true;
-    clearTimeout(timer);
+    clock.clearTimeout(timer);
     held.holds -= 1;
     drain(sessionId, held);
   };
-  const timer = setTimeout(() => {
+  const timer = clock.setTimeout(() => {
     if (released) return;
     frontendLog(
       "terminal",
@@ -177,14 +177,14 @@ export function reserveSessionInputSlot(
   const settle = (): void => {
     if (settled) return;
     settled = true;
-    clearTimeout(timer);
+    clock.clearTimeout(timer);
     const at = gate.queue.indexOf(slot);
     if (at >= 0) gate.queue.splice(at, 1);
     drain(sessionId, gate);
   };
   const arm = (ms: number): void => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
+    clock.clearTimeout(timer);
+    timer = clock.setTimeout(() => {
       if (settled) return;
       frontendLog(
         "terminal",

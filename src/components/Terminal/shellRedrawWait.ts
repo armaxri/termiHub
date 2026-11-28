@@ -58,10 +58,10 @@ export function createShellRedrawWait(): ShellRedrawWait {
     const finish = (): void => {
       if (!pending.has(finish)) return;
       pending.delete(finish);
-      clearTimeout(bound);
+      clock.clearTimeout(bound);
       onDone();
     };
-    const bound = setTimeout(finish, ms);
+    const bound = clock.setTimeout(finish, ms);
     pending.set(finish, () => onOutput(finish));
   };
 
@@ -81,10 +81,10 @@ export function createShellRedrawWait(): ShellRedrawWait {
       nextOutputOr(
         maxMs,
         (finish) => {
-          quiet ??= setTimeout(finish, quietMs);
+          quiet ??= clock.setTimeout(finish, quietMs);
         },
         () => {
-          if (quiet !== null) clearTimeout(quiet);
+          if (quiet !== null) clock.clearTimeout(quiet);
           release();
         }
       );

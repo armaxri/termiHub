@@ -97,8 +97,8 @@ export function TerminalReconnectStrip({
     if (!nextAttemptAt) return;
     const tick = () => setNow(clock.now());
     tick();
-    const id = setInterval(tick, 500);
-    return () => clearInterval(id);
+    const id = clock.setInterval(tick, 500);
+    return () => clock.clearInterval(id);
   }, [nextAttemptAt]);
 
   const handleCancel = useCallback(() => {

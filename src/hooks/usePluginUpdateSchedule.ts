@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { usePluginUpdateStore } from "@/plugins/pluginUpdateStore";
+import { clock } from "@/utils/clock";
 
 /** Delay before the first background check after startup / enabling. */
 export const FIRST_PLUGIN_UPDATE_CHECK_DELAY_MS = 60_000;
@@ -27,13 +28,13 @@ export function usePluginUpdateSchedule(): void {
     if (!enabled || !anyInstalled) return;
     const run = () => void usePluginUpdateStore.getState().checkForUpdates();
     let interval: ReturnType<typeof setInterval> | null = null;
-    const first = setTimeout(() => {
+    const first = clock.setTimeout(() => {
       run();
-      interval = setInterval(run, PLUGIN_UPDATE_CHECK_INTERVAL_MS);
+      interval = clock.setInterval(run, PLUGIN_UPDATE_CHECK_INTERVAL_MS);
     }, FIRST_PLUGIN_UPDATE_CHECK_DELAY_MS);
     return () => {
-      clearTimeout(first);
-      if (interval !== null) clearInterval(interval);
+      clock.clearTimeout(first);
+      if (interval !== null) clock.clearInterval(interval);
     };
   }, [enabled, anyInstalled]);
 }

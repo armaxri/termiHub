@@ -250,7 +250,7 @@ export class OutputTriggerEngine {
       entry.chars -= entry.chunks.shift()!.length;
     }
     if (this.timer === null) {
-      this.timer = setTimeout(() => {
+      this.timer = clock.setTimeout(() => {
         this.timer = null;
         this.flush();
       }, OUTPUT_TRIGGER_LIMITS.batchMs);
@@ -274,7 +274,7 @@ export class OutputTriggerEngine {
 
   /** Drop all state and any scheduled batch. */
   reset(): void {
-    if (this.timer !== null) clearTimeout(this.timer);
+    if (this.timer !== null) clock.clearTimeout(this.timer);
     this.timer = null;
     this.pending.clear();
     this.sessions.clear();

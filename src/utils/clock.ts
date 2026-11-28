@@ -18,6 +18,12 @@
 /** A timer handle as returned by {@link Clock.setTimeout} / {@link Clock.setInterval}. */
 export type TimerHandle = ReturnType<typeof globalThis.setTimeout>;
 
+/**
+ * A timer callback. Called with no arguments; typed loosely so a promise's
+ * `resolve` can be passed straight in (`new Promise((r) => clock.setTimeout(r, ms))`).
+ */
+export type TimerCallback = (...args: never[]) => void;
+
 /** Everything app code needs from "time". */
 export interface Clock {
   /** Wall-clock milliseconds since the epoch (the `Date.now()` value). */
@@ -25,11 +31,11 @@ export interface Clock {
   /** Monotonic milliseconds for measuring durations (the `performance.now()` value). */
   monotonic(): number;
   /** Run `callback` once after `ms` milliseconds. */
-  setTimeout(callback: () => void, ms?: number): TimerHandle;
+  setTimeout(callback: TimerCallback, ms?: number): TimerHandle;
   /** Cancel a pending {@link Clock.setTimeout}; `undefined` is a no-op. */
   clearTimeout(handle: TimerHandle | undefined): void;
   /** Run `callback` every `ms` milliseconds. */
-  setInterval(callback: () => void, ms?: number): TimerHandle;
+  setInterval(callback: TimerCallback, ms?: number): TimerHandle;
   /** Cancel a {@link Clock.setInterval}; `undefined` is a no-op. */
   clearInterval(handle: TimerHandle | undefined): void;
 }
@@ -38,9 +44,9 @@ export interface Clock {
 const systemClock: Clock = {
   now: () => Date.now(),
   monotonic: () => performance.now(),
-  setTimeout: (callback, ms) => globalThis.setTimeout(callback, ms),
+  setTimeout: (callback, ms) => globalThis.setTimeout(callback as () => void, ms),
   clearTimeout: (handle) => globalThis.clearTimeout(handle),
-  setInterval: (callback, ms) => globalThis.setInterval(callback, ms),
+  setInterval: (callback, ms) => globalThis.setInterval(callback as () => void, ms),
   clearInterval: (handle) => globalThis.clearInterval(handle),
 };
 /* eslint-enable no-restricted-properties */

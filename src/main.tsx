@@ -16,6 +16,7 @@ import App from "./App";
 import "./styles/global.css";
 import { installCspViolationReporter } from "./security/cspViolationReporter";
 import { installGlobalErrorHandlers } from "./utils/globalErrorHandlers";
+import { clock } from "@/utils/clock";
 
 // Surface any Content-Security-Policy violation (LogViewer + a bridge-readable
 // DOM sink) so a real-build boot/render check can assert the shipped CSP does
@@ -43,7 +44,7 @@ if (typeof requestIdleCallback === "function") {
   requestIdleCallback(preloadEditorGrammars);
 } else {
   // WKWebView on older macOS lacks requestIdleCallback; defer past first paint.
-  setTimeout(preloadEditorGrammars, 0);
+  clock.setTimeout(preloadEditorGrammars, 0);
 }
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

@@ -385,8 +385,8 @@ export function NetworkToolsSidebar() {
   // Advance "now" on a fixed cadence so ages age and overdue monitors surface
   // without needing a check event to arrive.
   useEffect(() => {
-    const id = setInterval(() => setNow(clock.now()), STALENESS_TICK_MS);
-    return () => clearInterval(id);
+    const id = clock.setInterval(() => setNow(clock.now()), STALENESS_TICK_MS);
+    return () => clock.clearInterval(id);
   }, []);
 
   const handleStopMonitor = useCallback(

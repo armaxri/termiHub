@@ -114,7 +114,7 @@ function cancelRedismiss(id: string | number | undefined): void {
   if (id === undefined) return;
   const timer = pendingRedismiss.get(id);
   if (timer === undefined) return;
-  clearTimeout(timer);
+  clock.clearTimeout(timer);
   pendingRedismiss.delete(id);
 }
 
@@ -168,7 +168,7 @@ function dismissById(id: string | number): void {
   sonnerToast.dismiss(sonnerId);
   pendingRedismiss.set(
     id,
-    setTimeout(() => {
+    clock.setTimeout(() => {
       pendingRedismiss.delete(id);
       sonnerToast.dismiss(sonnerId);
     }, 0)
@@ -309,7 +309,7 @@ export const INLINE_STATUS_DURATION = 6000;
 function clearInline(id?: string | number): void {
   if (!inlineShown || (id !== undefined && inlineShown.id !== id)) return;
   const { sink, timer } = inlineShown;
-  if (timer !== undefined) clearTimeout(timer);
+  if (timer !== undefined) clock.clearTimeout(timer);
   inlineShown = null;
   sink(null);
 }
@@ -354,7 +354,9 @@ function showInline(spec: TransientSpec): boolean {
   dismissById(id);
   clearInline();
   const duration = spec.opts.duration ?? INLINE_STATUS_DURATION;
-  const timer = Number.isFinite(duration) ? setTimeout(() => clearInline(id), duration) : undefined;
+  const timer = Number.isFinite(duration)
+    ? clock.setTimeout(() => clearInline(id), duration)
+    : undefined;
   inlineShown = { id, sink, timer };
   sink({ id, kind: spec.kind, message: spec.message, description: spec.opts.description });
   return true;

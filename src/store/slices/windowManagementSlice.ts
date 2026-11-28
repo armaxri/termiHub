@@ -375,7 +375,7 @@ function startingTabIds(state: AppState): Set<string> {
 async function waitForStartingConnects(get: () => AppState, timeoutMs: number): Promise<void> {
   const deadline = clock.now() + timeoutMs;
   while (Object.keys(get().startingConnects).length > 0 && clock.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => clock.setTimeout(resolve, 50));
   }
 }
 

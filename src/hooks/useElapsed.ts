@@ -25,11 +25,11 @@ export function useElapsed(active: boolean): number {
     startRef.current = clock.now();
     setElapsed(0);
 
-    const id = setInterval(() => {
+    const id = clock.setInterval(() => {
       setElapsed(Math.floor((clock.now() - startRef.current) / 1000));
     }, 1000);
 
-    return () => clearInterval(id);
+    return () => clock.clearInterval(id);
   }, [active]);
 
   return elapsed;

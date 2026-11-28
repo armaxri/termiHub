@@ -66,7 +66,7 @@ function rememberStaging(
   paths: string[]
 ): void {
   stagedDragOutCache.add(sessionId, entries, dir, paths, clock.now());
-  setTimeout(discardExpiredStaging, STAGED_DRAG_OUT_TTL_MS + 1000);
+  clock.setTimeout(discardExpiredStaging, STAGED_DRAG_OUT_TTL_MS + 1000);
 }
 
 /** Surface a staging failure (quiet on a cancelled transfer). */

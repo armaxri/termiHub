@@ -8,6 +8,7 @@ import type {
   ScenarioResult,
 } from "./scenario";
 import { errorMessage } from "@/utils/errorMessage";
+import { clock } from "@/utils/clock";
 
 /** Tunables for {@link runScenario}. */
 export interface RunOptions {
@@ -25,7 +26,8 @@ export interface RunOptions {
 const DEFAULT_WAIT_TIMEOUT_MS = 5000;
 const DEFAULT_WAIT_INTERVAL_MS = 100;
 
-const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const realSleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => clock.setTimeout(resolve, ms));
 
 /** Structural deep-equality good enough for state values (primitives, ids, small objects). */
 function deepEqual(a: unknown, b: unknown): boolean {

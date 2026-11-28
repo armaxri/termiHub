@@ -175,7 +175,7 @@ export function createInlineImagesController(
       opts.onReady?.(clock.now() - startedAt, !sixelDecoderPending(instance));
       return;
     }
-    setTimeout(() => awaitDecoder(instance, since), DECODER_POLL_MS);
+    clock.setTimeout(() => awaitDecoder(instance, since), DECODER_POLL_MS);
   };
 
   const load = () => {
