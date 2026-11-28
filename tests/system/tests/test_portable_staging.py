@@ -98,6 +98,7 @@ def test_profile_env_redirects_xdg_on_linux_only(tmp_path):
     env = portable.profile_env(tmp_path, system="Linux")
     assert env["XDG_CONFIG_HOME"] == str(tmp_path / ".config")
     assert env["XDG_DATA_HOME"] == str(tmp_path / ".local" / "share")
+    assert env["XDG_CACHE_HOME"] == str(tmp_path / ".cache")
     assert portable.profile_env(tmp_path, system="Darwin") == {}
     assert portable.profile_env(tmp_path, system="Windows") == {}
 
@@ -233,3 +234,168 @@ def test_linux_staging_hard_links_when_possible(tmp_path, monkeypatch):
     binary = _fake_binary(tmp_path)
     staged = portable.stage_portable_app(binary, tmp_path / "root", portable.MARKER)
     assert staged.stat().st_ino == binary.stat().st_ino
+
+
+# ── WebView2 data folder of a portable launch (#5766) ────────────────────────
+def test_portable_launch_on_windows_does_not_pin_webview2(tmp_path, monkeypatch):
+    # The app must put its web view data in data/webview/ itself; the env var
+    # would override that.
+    binary = _fake_binary(tmp_path)
+    monkeypatch.setattr(orchestrator, "app_binary_path", lambda: binary)
+    monkeypatch.setattr(orchestrator.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(orchestrator, "_terminate_tree", lambda *_a, **_k: None)
+    monkeypatch.delenv("WEBVIEW2_USER_DATA_FOLDER", raising=False)
+    captured: dict = {}
+
+    def _fake_popen(argv, *, env, **_kwargs):
+        captured["env"] = env
+        return _FakePopen()
+
+    monkeypatch.setattr(orchestrator.subprocess, "Popen", _fake_popen)
+    instance = orchestrator.AppInstance(portable=portable.MARKER)
+    try:
+        instance.start(9999)
+        assert "WEBVIEW2_USER_DATA_FOLDER" not in captured["env"]
+        # Teardown still reaps this copy's hosts, found by data/webview/.
+        assert instance._webview2_data_dir == instance.config_dir / "webview"
+    finally:
+        instance.cleanup()
+
+
+# ── Host-profile footprint (#5766) ───────────────────────────────────────────
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("com.termihub.app", True),
+        ("COM.TERMIHUB.APP", True),
+        ("termihub", True),
+        ("termiHub", True),
+        ("com.termihub.app.plist", True),
+        ("com.termihub.app.savedState", True),
+        ("termihub-portable-abc", False),
+        ("com.termihub.application", False),
+        ("com.other.app", False),
+    ],
+)
+def test_is_termihub_entry(name, expected):
+    assert portable.is_termihub_entry(name) is expected
+
+
+def test_profile_roots_linux_prefers_xdg_and_falls_back_to_home():
+    env = {"HOME": "/h", "XDG_CACHE_HOME": "/c"}
+    assert portable.profile_roots(env, system="Linux") == [
+        Path("/h/.config"),
+        Path("/h/.local/share"),
+        Path("/c"),
+        Path("/h/.local/state"),
+    ]
+
+
+def test_profile_roots_windows_and_macos():
+    win = {"APPDATA": r"C:\U\Roaming", "LOCALAPPDATA": r"C:\U\Local"}
+    assert portable.profile_roots(win, system="Windows") == [
+        Path(r"C:\U\Roaming"),
+        Path(r"C:\U\Local"),
+    ]
+    mac = portable.profile_roots({"HOME": "/Users/x"}, system="Darwin")
+    assert Path("/Users/x/Library/WebKit") in mac
+    assert Path("/Users/x/Library/Caches") in mac
+    assert portable.profile_roots({}, system="Windows") == []
+
+
+def test_profile_roots_drop_duplicates():
+    env = {"HOME": "/h", "XDG_DATA_HOME": "/h/.config", "XDG_CONFIG_HOME": "/h/.config"}
+    roots = portable.profile_roots(env, system="Linux")
+    assert roots.count(Path("/h/.config")) == 1
+
+
+def test_footprint_lists_only_termihub_entries(tmp_path):
+    root = tmp_path / "cache"
+    (root / "com.termihub.app" / "plugin-downloads").mkdir(parents=True)
+    (root / "com.termihub.app" / "plugin-downloads" / "p.zip").write_bytes(b"zip")
+    (root / "termihub" / "agent-binaries").mkdir(parents=True)
+    (root / "other-app").mkdir()
+    (root / "other-app" / "secret").write_text("not ours", encoding="utf-8")
+
+    footprint = portable.profile_footprint([root, tmp_path / "missing"])
+
+    assert set(footprint) == {
+        str(root / "com.termihub.app"),
+        str(root / "com.termihub.app" / "plugin-downloads"),
+        str(root / "com.termihub.app" / "plugin-downloads" / "p.zip"),
+        str(root / "termihub"),
+        str(root / "termihub" / "agent-binaries"),
+    }
+    assert footprint[str(root / "termihub")] == portable.DIR_STAMP
+    assert footprint[str(root / "com.termihub.app" / "plugin-downloads" / "p.zip")][0] == 3
+
+
+def test_footprint_diff_flags_a_new_empty_app_folder(tmp_path):
+    root = tmp_path / "local"
+    root.mkdir()
+    before = portable.profile_footprint([root])
+    (root / "com.termihub.app").mkdir()
+    changed = portable.changed_paths(before, portable.profile_footprint([root]))
+    assert changed == [str(root / "com.termihub.app")]
+
+
+def test_footprint_diff_flags_new_and_modified_files_only(tmp_path):
+    root = tmp_path / "local"
+    app = root / "com.termihub.app"
+    app.mkdir(parents=True)
+    (app / "old.txt").write_text("a", encoding="utf-8")
+    (app / "same.txt").write_text("s", encoding="utf-8")
+    before = portable.profile_footprint([root])
+    (app / "old.txt").write_text("changed", encoding="utf-8")
+    (app / "new.txt").write_text("n", encoding="utf-8")
+
+    changed = portable.changed_paths(before, portable.profile_footprint([root]))
+
+    assert changed == [str(app / "new.txt"), str(app / "old.txt")]
+
+
+def test_footprint_is_read_only(tmp_path):
+    root = tmp_path / "Library" / "WebKit"
+    data = root / "com.termihub.app" / "WebsiteData"
+    data.mkdir(parents=True)
+    (data / "db").write_bytes(b"x")
+    listing = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
+    stamp = (data / "db").stat().st_mtime_ns
+
+    portable.profile_footprint([root])
+
+    assert sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*")) == listing
+    assert (data / "db").stat().st_mtime_ns == stamp
+
+
+def test_footprint_does_not_follow_symlinks(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "f").write_text("x", encoding="utf-8")
+    root = tmp_path / "root"
+    root.mkdir()
+    try:
+        (root / "termihub").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    footprint = portable.profile_footprint([root])
+    assert str(root / "termihub" / "f") not in footprint
+    assert str(root / "termihub") in footprint
+
+
+def test_split_unavoidable_tolerates_macos_os_state_only():
+    home = "/Users/x"
+    prefs = "/Users/x/Library/Preferences/com.termihub.app.plist"
+    state = "/Users/x/Library/Saved Application State/com.termihub.app.savedState/windows.plist"
+    webkit = "/Users/x/Library/WebKit/com.termihub.app/WebsiteData/db"
+    violations, unavoidable = portable.split_unavoidable(
+        [prefs, state, webkit], home, system="Darwin"
+    )
+    assert violations == [webkit]
+    assert unavoidable == [prefs, state]
+
+
+def test_split_unavoidable_tolerates_nothing_on_linux_and_windows():
+    path = "/h/.cache/com.termihub.app/x"
+    assert portable.split_unavoidable([path], "/h", system="Linux") == ([path], [])
+    assert portable.split_unavoidable([path], None, system="Windows") == ([path], [])
