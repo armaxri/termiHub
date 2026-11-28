@@ -565,13 +565,18 @@ export function CommandPalette(): React.ReactElement {
           >
             {results.map((entry, index) => {
               const disabled = isDisabled(entry);
+              // The option's role and state are spelled out so the a11y lint sees them.
+              const {
+                role: _role,
+                "aria-selected": selected,
+                ...optionProps
+              } = nav.getOptionProps(index);
               return (
                 <li
                   key={entry.key}
-                  // Spelled out so the a11y lint sees the option the hook spreads.
                   role="option"
-                  aria-selected={index === nav.activeIndex}
-                  {...nav.getOptionProps(index)}
+                  aria-selected={selected}
+                  {...optionProps}
                   aria-disabled={disabled || undefined}
                   className={`command-palette__item${
                     index === nav.activeIndex ? " command-palette__item--active" : ""
