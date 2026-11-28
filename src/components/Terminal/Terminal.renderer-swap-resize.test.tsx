@@ -223,7 +223,7 @@ function renderTerminal(isVisible: boolean, isOnScreen: boolean = isVisible) {
 async function settle() {
   act(() => flushRaf());
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.advanceTimersByTimeAsync(0);
   });
 }
 
@@ -231,7 +231,7 @@ async function settle() {
 async function mountConnected() {
   renderTerminal(true);
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 50));
+    await vi.advanceTimersByTimeAsync(50);
   });
   await settle();
   mockResizeTerminal.mockClear();
@@ -267,6 +267,7 @@ function adoptIntoResizedSlot(width: number, height: number) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   registry = null;
   rafCallbacks = [];
   let rafId = 0;
@@ -308,6 +309,7 @@ afterEach(() => {
   if (offsetHeightDesc) {
     Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeightDesc);
   }
+  vi.useRealTimers();
 });
 
 describe("Terminal renderer swap keeps the PTY grid (#4858)", () => {

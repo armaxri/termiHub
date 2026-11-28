@@ -72,7 +72,7 @@ function render(meta: ConnectionEditorMeta) {
 async function settle() {
   for (let i = 0; i < 5; i++) {
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
+      await vi.advanceTimersByTimeAsync(20);
     });
   }
 }
@@ -83,6 +83,7 @@ const field = (key: string) =>
 setupConnectionsRegion();
 
 beforeEach(() => {
+  vi.useFakeTimers();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -101,6 +102,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 describe("ConnectionEditor — focus request (#5183)", () => {

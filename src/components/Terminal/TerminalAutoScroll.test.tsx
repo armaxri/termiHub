@@ -107,6 +107,7 @@ const originalRAF = globalThis.requestAnimationFrame;
 const originalCAF = globalThis.cancelAnimationFrame;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   rafCallbacks = [];
   let rafId = 0;
   globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
@@ -144,6 +145,7 @@ afterEach(() => {
   container.remove();
   globalThis.requestAnimationFrame = originalRAF;
   globalThis.cancelAnimationFrame = originalCAF;
+  vi.useRealTimers();
 });
 
 function renderTerminal() {
@@ -162,7 +164,7 @@ describe("Terminal auto-scroll behavior", () => {
 
     // Wait for async setupTerminal
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
 
     // Simulate output arriving
@@ -190,7 +192,7 @@ describe("Terminal auto-scroll behavior", () => {
     renderTerminal();
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
 
     // Simulate user scrolling up: viewportY < baseY
@@ -232,7 +234,7 @@ describe("Terminal auto-scroll behavior", () => {
     renderTerminal();
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
 
     // Buffer is genuinely scrolled up, but the onScroll handler is deliberately
@@ -268,7 +270,7 @@ describe("Terminal auto-scroll behavior", () => {
     renderTerminal();
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
 
     mockScrollToBottom.mockClear();
@@ -298,7 +300,7 @@ describe("Terminal auto-scroll behavior", () => {
     renderTerminal();
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
 
     // Simulate scrolling up

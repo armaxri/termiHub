@@ -14,6 +14,7 @@ import { Button, Tooltip } from "@/components/ui";
 import { recordModifierOnlyChord, type ModifierOnlyRejection } from "./modifierOnlyRecorder";
 import { recordedKeyFromEvent } from "./keybindingRecorder";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
+import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Why a recording was refused: a modifier-only rule (#4524) or a dead key (#5842). */
@@ -72,7 +73,7 @@ function recordComboChord(cb: ComboRecorderCallbacks): () => void {
   const combos: KeyCombo[] = [];
   let finishTimer: ReturnType<typeof setTimeout> | null = null;
   const clearFinishTimer = () => {
-    if (finishTimer !== null) clearTimeout(finishTimer);
+    if (finishTimer !== null) clock.clearTimeout(finishTimer);
     finishTimer = null;
   };
   const finish = () => {
@@ -122,7 +123,7 @@ function recordComboChord(cb: ComboRecorderCallbacks): () => void {
     }
     // First combo: wait briefly for a possible second combo (chord).
     clearFinishTimer();
-    finishTimer = setTimeout(finish, RECORD_CHORD_WINDOW_MS);
+    finishTimer = clock.setTimeout(finish, RECORD_CHORD_WINDOW_MS);
   };
 
   window.addEventListener("keydown", handleKeyDown, true);

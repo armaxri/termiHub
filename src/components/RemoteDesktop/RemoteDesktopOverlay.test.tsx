@@ -55,6 +55,7 @@ function render(
 
 describe("RemoteDesktopOverlay", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -64,6 +65,7 @@ describe("RemoteDesktopOverlay", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    vi.useRealTimers();
   });
 
   it("renders nothing while the session is active or resizing", () => {
@@ -351,7 +353,7 @@ describe("RemoteDesktopOverlay", () => {
       render("reconnecting", { reconnectAttempt: 2 });
       render("reconnecting", { reconnectAttempt: 2 });
       await act(async () => {
-        await new Promise((r) => setTimeout(r, 0));
+        await vi.advanceTimersByTimeAsync(0);
       });
       observer.disconnect();
       expect(mutations).toHaveLength(0);

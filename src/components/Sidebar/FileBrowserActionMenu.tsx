@@ -14,6 +14,7 @@ import {
   Tooltip,
 } from "@/components/ui";
 import type { FileBrowserAction } from "./FileBrowserActions";
+import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Whether the entry just chosen opens a field that must keep the focus. */
@@ -31,7 +32,7 @@ function entrySelect(action: FileBrowserAction): (() => void) | undefined {
   if (!run || !action.opensField) return run;
   return () => {
     fieldOpening = true;
-    window.setTimeout(run, 0);
+    clock.setTimeout(run, 0);
   };
 }
 

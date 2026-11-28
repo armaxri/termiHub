@@ -37,6 +37,7 @@ import { reconnectAttemptLabel } from "@/utils/reconnectStatus";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalConnectionOverlay.css";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
+import { clock } from "@/utils/clock";
 
 interface TerminalConnectionOverlayProps {
   tabId: string;
@@ -143,16 +144,16 @@ export function TerminalConnectionOverlay({
 
   useEffect(() => {
     if (firesAt === undefined || !deadlineKind) return;
-    const id = setTimeout(
+    const id = clock.setTimeout(
       () => failTerminalConnectTimeout(tabId, deadlineKind),
-      Math.max(0, firesAt - Date.now())
+      Math.max(0, firesAt - clock.now())
     );
-    return () => clearTimeout(id);
+    return () => clock.clearTimeout(id);
   }, [tabId, firesAt, deadlineKind, failTerminalConnectTimeout]);
 
   // The ring's start: derived from the stored deadline so it survives a
   // remount; without one (auto-retry, reattach) from when this overlay mounted.
-  const mountedAt = useRef(Date.now()).current;
+  const mountedAt = useRef(clock.now()).current;
   const startedAt =
     connectDeadline !== undefined && deadlineKind
       ? connectDeadline.at - connectTimeoutMs(deadlineKind)
@@ -180,7 +181,7 @@ export function TerminalConnectionOverlay({
     if (!connectionId) return;
     openConnectionEditorTab(connectionId, undefined, {
       field: errorKind === "refused" ? "port" : "host",
-      nonce: Date.now(),
+      nonce: clock.now(),
     });
   }, [connectionId, errorKind, openConnectionEditorTab]);
 
@@ -295,7 +296,7 @@ export function TerminalConnectionOverlay({
     // "Attempt n of N · Ns elapsed" while the attempt runs. The overlay
     // re-renders every second while retrying (`useElapsed`), so the countdown
     // stays live; only the attempt label is announced, never the ticks.
-    const nextInMs = autoRetryNextAt !== undefined ? autoRetryNextAt - Date.now() : 0;
+    const nextInMs = autoRetryNextAt !== undefined ? autoRetryNextAt - clock.now() : 0;
     const attemptLabel = reconnectAttemptLabel(autoRetryCount, MAX_AGENT_SPAWN_ATTEMPTS);
     // The store keeps the spawn error as display text already.
     const lastAttemptError = error;

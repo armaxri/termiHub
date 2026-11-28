@@ -66,7 +66,7 @@ const DISK = { folders: [] as ConnectionFolder[], connections: [] as SavedConnec
 let double: ConnectionsBackendDouble;
 
 async function settle(): Promise<void> {
-  for (let i = 0; i < 8; i += 1) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 8; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 function conn(id: string, name: string, folderId: string | null): SavedConnection {
@@ -82,6 +82,7 @@ const SWITCHES: ConnectionFolder = {
 };
 
 beforeEach(async () => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   vi.clearAllMocks();
   double = new ConnectionsBackendDouble(DISK);
@@ -94,6 +95,7 @@ afterEach(() => {
   stopConnectionsSubscription();
   setConnectionTransportForTest(null);
   backend.current = null;
+  vi.useRealTimers();
 });
 
 describe("importConnectionTree", () => {

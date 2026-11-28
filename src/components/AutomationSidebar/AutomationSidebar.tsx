@@ -31,6 +31,7 @@ import { useAutomationFiles } from "@/components/Automations/useAutomationFiles"
 import { useRunningAutomations } from "./useRunningAutomations";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./AutomationSidebar.css";
+import { clock } from "@/utils/clock";
 
 /**
  * Sidebar content width (px) below which the rows' markers drop their words and
@@ -213,8 +214,8 @@ export function AutomationSidebar() {
   // Unmark the saved row once its highlight has played out (#5687).
   useEffect(() => {
     if (!justSaved) return;
-    const timer = window.setTimeout(() => setUnmarkedSeq(justSaved.seq), AUTOMATION_JUST_SAVED_MS);
-    return () => window.clearTimeout(timer);
+    const timer = clock.setTimeout(() => setUnmarkedSeq(justSaved.seq), AUTOMATION_JUST_SAVED_MS);
+    return () => clock.clearTimeout(timer);
   }, [justSaved]);
 
   // Bring the saved row into view once it renders (a new automation's row may

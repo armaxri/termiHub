@@ -93,7 +93,7 @@ let double: ConnectionsBackendDouble;
 
 /** Let every in-flight persist settle and every fold frame land. */
 async function settle(): Promise<void> {
-  for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 5; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 /** Start from this tree on disk (and in the region). */
@@ -125,6 +125,7 @@ async function expectSettledParity(): Promise<void> {
 const ids = () => currentConnectionsView().connections.map((c) => c.id);
 
 beforeEach(async () => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   vi.clearAllMocks();
   await startWith({});
@@ -134,6 +135,7 @@ afterEach(() => {
   stopConnectionsSubscription();
   setConnectionTransportForTest(null);
   backend.current = null;
+  vi.useRealTimers();
 });
 
 describe("connections lifecycle — every action lands through its persist command", () => {

@@ -10,6 +10,7 @@ import type { ServiceContext } from "@/utils/serviceModel";
 import { hostChoice } from "@/utils/hostChoice";
 import { isWideBind } from "@/utils/serviceAddress";
 import { isLoopbackBind } from "@/utils/tunnelHost";
+import { clock } from "@/utils/clock";
 
 /** Whether a service stored with `host` runs on this computer. */
 const isHere = (host: Parameters<typeof hostChoice>[0]) => hostChoice(host).kind === "thisComputer";
@@ -49,12 +50,12 @@ export function useServiceContext(needsNetwork: boolean): ServiceContext {
     // The row says that it appears once this computer is connected.
     window.addEventListener("online", read);
     window.addEventListener("focus", read);
-    const timer = waiting ? window.setInterval(read, NETWORK_RETRY_MS) : undefined;
+    const timer = waiting ? clock.setInterval(read, NETWORK_RETRY_MS) : undefined;
     return () => {
       current = false;
       window.removeEventListener("online", read);
       window.removeEventListener("focus", read);
-      window.clearInterval(timer);
+      clock.clearInterval(timer);
     };
   }, [needsNetwork, waiting]);
 

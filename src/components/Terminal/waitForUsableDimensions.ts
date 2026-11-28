@@ -1,6 +1,7 @@
 import type { Terminal as XTerm } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
 import { isProposedFitSafe, MIN_SAFE_FIT_COLS } from "./safeFit";
+import { clock } from "@/utils/clock";
 
 /** Columns xterm must reach before a reattach treats its dimensions as usable. */
 export const MIN_REATTACH_COLS = MIN_SAFE_FIT_COLS;
@@ -28,13 +29,13 @@ function nextFrameOrTimeout(fallbackMs: number): Promise<void> {
     const finish = (): void => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      clock.clearTimeout(timer);
       if (rafId !== undefined && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(rafId);
       }
       resolve();
     };
-    const timer = setTimeout(finish, fallbackMs);
+    const timer = clock.setTimeout(finish, fallbackMs);
     if (typeof requestAnimationFrame === "function") {
       rafId = requestAnimationFrame(() => finish());
     }
@@ -69,7 +70,7 @@ export async function waitForUsableDimensions(
   isCanceled: () => boolean,
   timeBoundMs: number = REATTACH_FIT_TIME_BOUND_MS
 ): Promise<void> {
-  const start = Date.now();
+  const start = clock.now();
   for (;;) {
     if (isProposedFitSafe(fitAddon)) {
       try {
@@ -81,7 +82,7 @@ export async function waitForUsableDimensions(
       if (xterm.cols >= MIN_REATTACH_COLS) return;
     }
     if (isCanceled()) return;
-    if (Date.now() - start >= timeBoundMs) return;
+    if (clock.now() - start >= timeBoundMs) return;
     await nextFrameOrTimeout(REATTACH_FRAME_FALLBACK_MS);
   }
 }

@@ -9,6 +9,7 @@
  */
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
+import { clock } from "@/utils/clock";
 
 type Write = () => void | Promise<unknown>;
 
@@ -26,7 +27,7 @@ async function run(key: string, write: Write): Promise<void> {
 /** Write `write` under `key` in `ms`, unless another write of `key` comes first. */
 export function debounceWrite(key: string, ms: number, write: Write): void {
   cancelDebouncedWrite(key);
-  const timer = setTimeout(() => {
+  const timer = clock.setTimeout(() => {
     waiting.delete(key);
     void run(key, write);
   }, ms);
@@ -37,7 +38,7 @@ export function debounceWrite(key: string, ms: number, write: Write): void {
 export function cancelDebouncedWrite(key: string): void {
   const entry = waiting.get(key);
   if (!entry) return;
-  clearTimeout(entry.timer);
+  clock.clearTimeout(entry.timer);
   waiting.delete(key);
 }
 

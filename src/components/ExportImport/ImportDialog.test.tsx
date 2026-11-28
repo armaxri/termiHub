@@ -41,6 +41,7 @@ async function open(content: string) {
 
 describe("ImportDialog", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -51,6 +52,7 @@ describe("ImportDialog", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    vi.useRealTimers();
   });
 
   it("does not render when closed", () => {
@@ -181,7 +183,7 @@ describe("ImportDialog", () => {
     const submit = query("import-with-credentials") as HTMLButtonElement;
     await act(async () => {
       submit.click();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     expect(document.body.textContent).toContain("Wrong password. Please try again.");
@@ -205,7 +207,7 @@ describe("ImportDialog", () => {
     const submit = query("import-submit") as HTMLButtonElement;
     await act(async () => {
       submit.click();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     expect(document.body.textContent).toContain("Failed to parse import data");

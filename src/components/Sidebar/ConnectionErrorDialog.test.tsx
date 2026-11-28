@@ -28,6 +28,7 @@ function makeError(
 
 describe("ConnectionErrorDialog", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -37,6 +38,7 @@ describe("ConnectionErrorDialog", () => {
     act(() => root.unmount());
     container.remove();
     vi.clearAllMocks();
+    vi.useRealTimers();
   });
 
   describe("Force Reconnect button", () => {
@@ -240,7 +242,7 @@ describe("ConnectionErrorDialog", () => {
       );
       // The modal moves focus once its focus scope mounts.
       await act(async () => {
-        await new Promise((r) => setTimeout(r, 0));
+        await vi.advanceTimersByTimeAsync(0);
       });
     }
 

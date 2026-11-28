@@ -29,14 +29,16 @@ let transport: FakeTransferTransport;
 let teardown: () => void;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   ({ transport, teardown } = installTransferHarness());
 });
 
 afterEach(() => {
   teardown();
+  vi.useRealTimers();
 });
 
-const flush = () => new Promise((r) => setTimeout(r, 0));
+const flush = () => vi.advanceTimersByTimeAsync(0);
 
 describe("subscription + fan-out", () => {
   it("fans the seeded region view out to listeners and caches it", async () => {

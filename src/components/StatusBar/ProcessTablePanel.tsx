@@ -24,6 +24,7 @@ import {
 } from "./killSignals";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./StatusBar.css";
+import { clock } from "@/utils/clock";
 
 /** Props for {@link ProcessTablePanel}. */
 export interface ProcessTablePanelProps {
@@ -127,8 +128,8 @@ export function ProcessTablePanel({
   }, [open, refresh]);
   useEffect(() => {
     if (!open || agentOutdated) return;
-    const id = window.setInterval(() => void refresh(false), PROCESS_REFRESH_INTERVAL_MS);
-    return () => window.clearInterval(id);
+    const id = clock.setInterval(() => void refresh(false), PROCESS_REFRESH_INTERVAL_MS);
+    return () => clock.clearInterval(id);
   }, [open, agentOutdated, refresh]);
 
   const sorted = useMemo(() => {

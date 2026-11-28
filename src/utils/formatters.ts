@@ -1,4 +1,5 @@
 import { resolveUiLocale } from "@/utils/locale";
+import { clock } from "@/utils/clock";
 
 /**
  * Format a number for display using the app's resolved UI locale
@@ -182,7 +183,7 @@ export function formatRelativeAgo(elapsedMs: number, options: RelativeTimeOption
  */
 export function formatRelativeTime(dateString: string, options: RelativeTimeOptions = {}): string {
   const date = new Date(dateString);
-  const diffMs = Date.now() - date.getTime();
+  const diffMs = clock.now() - date.getTime();
   const diffDays = Math.floor(diffMs / (24 * 60 * 60 * 1000));
   if (diffDays >= 7) return date.toLocaleDateString(resolveUiLocale());
   return formatRelativeAgo(diffMs, options);
@@ -195,7 +196,7 @@ export function formatRelativeTime(dateString: string, options: RelativeTimeOpti
  * {@link formatAbsoluteTime} as the tooltip. Returns an empty string for a
  * missing or unparseable input; a future time (clock skew) reads `"now"`.
  */
-export function formatCompactAge(dateString: string, now: number = Date.now()): string {
+export function formatCompactAge(dateString: string, now: number = clock.now()): string {
   if (!dateString) return "";
   const date = new Date(dateString);
   if (Number.isNaN(date.getTime())) return "";

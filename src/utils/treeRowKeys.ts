@@ -1,5 +1,6 @@
 import type React from "react";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "./contextMenuKey";
+import { clock } from "@/utils/clock";
 
 /**
  * Keyboard access to a sidebar tree row's context actions (#5181).
@@ -186,7 +187,7 @@ export function rescueFocusAfterRemoval(
   activeRescue?.cancel();
   const { row } = target;
   const doc = row.ownerDocument;
-  let deadline = Date.now() + windowMs;
+  let deadline = clock.now() + windowMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let done = false;
 
@@ -201,7 +202,7 @@ export function rescueFocusAfterRemoval(
   function stop() {
     if (done) return;
     done = true;
-    clearTimeout(timer);
+    clock.clearTimeout(timer);
     doc.removeEventListener("focusin", onFocusIn, true);
     if (activeRescue === rescue) activeRescue = null;
   }
@@ -217,18 +218,19 @@ export function rescueFocusAfterRemoval(
       if (el?.isConnected) el.focus();
     }
     if (!row.isConnected && doc.activeElement && scope.contains(doc.activeElement)) return stop();
-    if (Date.now() >= deadline) return stop();
-    timer = setTimeout(check, FOCUS_RESCUE_POLL_MS);
+    if (clock.now() >= deadline) return stop();
+    timer = clock.setTimeout(check, FOCUS_RESCUE_POLL_MS);
   }
 
   doc.addEventListener("focusin", onFocusIn, true);
   activeRescue = rescue;
   if (settled && typeof settled.then === "function") {
     const onSettled = () => {
-      if (row.isConnected) deadline = Math.min(deadline, Date.now() + FOCUS_RESCUE_SETTLE_GRACE_MS);
+      if (row.isConnected)
+        deadline = Math.min(deadline, clock.now() + FOCUS_RESCUE_SETTLE_GRACE_MS);
     };
     settled.then(onSettled, onSettled);
   }
-  timer = setTimeout(check, 0);
+  timer = clock.setTimeout(check, 0);
   return rescue;
 }

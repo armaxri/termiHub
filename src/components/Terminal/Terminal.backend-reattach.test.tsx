@@ -118,6 +118,7 @@ let root: Root;
 let transport: FakeSessionTransport;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   mockCreateTerminal.mockClear();
   mockCreateTerminal.mockResolvedValue("fresh-session");
@@ -136,6 +137,7 @@ afterEach(() => {
   container.remove();
   stopSessionSubscription();
   setSessionTransportForTest(null);
+  vi.useRealTimers();
 });
 
 // A direct (non-persistent, non-agent) connection.
@@ -144,7 +146,7 @@ const DIRECT_CONFIG = {
   config: { host: "example.test", port: 22, username: "u" },
 };
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 describe("Terminal — backend-driven direct reconnect re-attach (#2457)", () => {
   it("re-attaches to the backend-published session id (region reconnecting) without create_connection", async () => {

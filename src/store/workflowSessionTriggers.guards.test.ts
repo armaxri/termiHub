@@ -122,7 +122,7 @@ function deferredRun(): { resolve: () => void; reject: (err: unknown) => void } 
   return { resolve: () => resolve(), reject: (err) => reject(err) };
 }
 
-const settle = () => new Promise((r) => setTimeout(r, 0));
+const settle = () => vi.advanceTimersByTimeAsync(0);
 
 let logs: LogEntry[] = [];
 let offLog: (() => void) | null = null;
@@ -132,6 +132,7 @@ describe("workflowSessionTriggers launch guards", () => {
   installSessionLifecycleHarness();
 
   beforeEach(() => {
+    vi.useFakeTimers();
     useAppStore.setState(useAppStore.getInitialState());
     resetOnDisconnectDispatchState();
     resetWorkflowSessionTriggers();
@@ -146,6 +147,7 @@ describe("workflowSessionTriggers launch guards", () => {
     offLog?.();
     resetWorkflowSessionTriggers();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it("launches an unattended, sessionless run on a drop", () => {

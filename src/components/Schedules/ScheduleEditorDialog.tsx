@@ -56,6 +56,7 @@ import { localProcessBlockedReason } from "@/utils/localProcessGate";
 import { remapConnectionIdList } from "@/utils/connectionIdChanges";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./Schedules.css";
+import { clock } from "@/utils/clock";
 
 export interface ScheduleEditorDialogProps {
   /** Whether the dialog is open. */
@@ -175,12 +176,12 @@ export function ScheduleEditorDialog({
   // After the dialog has put the focus on the name.
   useEffect(() => {
     if (!open || !startAtConnections) return;
-    const timer = window.setTimeout(() => {
+    const timer = clock.setTimeout(() => {
       const box = document.getElementById("schedule-editor-connections");
       box?.scrollIntoView?.({ block: "nearest" });
       box?.focus();
     });
-    return () => window.clearTimeout(timer);
+    return () => clock.clearTimeout(timer);
   }, [open, startAtConnections, scheduleId]);
 
   const isDirty = baselineKey !== null && draftKey(watched) !== baselineKey;

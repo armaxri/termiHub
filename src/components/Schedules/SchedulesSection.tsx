@@ -20,6 +20,7 @@ import { concernText, lastRunAttention } from "./scheduleStatus";
 import { useScheduleLabels } from "./useScheduleLabels";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./Schedules.css";
+import { clock } from "@/utils/clock";
 
 /**
  * Header content width (px) below which the "Pause all" text label is dropped
@@ -113,8 +114,8 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
     Array.from(listRef.current?.children ?? [])
       .find((row) => row.getAttribute("data-testid") === rowTestId)
       ?.scrollIntoView?.({ block: "nearest" });
-    const timer = window.setTimeout(() => setUnmarkedSeq(justSaved.seq), AUTOMATION_JUST_SAVED_MS);
-    return () => window.clearTimeout(timer);
+    const timer = clock.setTimeout(() => setUnmarkedSeq(justSaved.seq), AUTOMATION_JUST_SAVED_MS);
+    return () => clock.clearTimeout(timer);
   }, [justSaved, rowExists, open]);
 
   // Opened from Settings or the status bar: the section takes the focus and is
@@ -127,8 +128,8 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
     if (!revealing || !open) return;
     sectionRef.current?.scrollIntoView?.({ block: "nearest" });
     sectionRef.current?.focus({ preventScroll: true });
-    const timer = window.setTimeout(() => setShownReveal(revealed), AUTOMATION_JUST_SAVED_MS);
-    return () => window.clearTimeout(timer);
+    const timer = clock.setTimeout(() => setShownReveal(revealed), AUTOMATION_JUST_SAVED_MS);
+    return () => clock.clearTimeout(timer);
   }, [revealing, open, revealed]);
 
   // Neither a closed section nor the fold hides a schedule that needs attention.

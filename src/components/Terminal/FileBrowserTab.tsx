@@ -39,6 +39,7 @@ import {
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./FileBrowserTab.css";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
+import { clock, type TimerHandle } from "@/utils/clock";
 
 interface FileBrowserTabProps {
   tabId: string;
@@ -82,7 +83,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
   const [retryNonce, setRetryNonce] = useState(0);
 
   const sessionIdRef = useRef<string | null>(null);
-  const pendingCloseRef = useRef<number | null>(null);
+  const pendingCloseRef = useRef<TimerHandle | null>(null);
   const attemptRef = useRef<ConnectAttempt | null>(null);
 
   const setTabSessionId = useAppStore((s) => s.setTabSessionId);
@@ -95,7 +96,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
   );
   const identity = connectOverlayIdentity(config ?? { type: "" });
   // The connect ring's elapsed readout counts from the attempt's start.
-  const [startedAt, setStartedAt] = useState(() => Date.now());
+  const [startedAt, setStartedAt] = useState(() => clock.now());
 
   /** Give up the in-flight attempt (abort or deadline) and rest on `next`. */
   const abandonAttempt = useCallback((next: ConnectFailure) => {
@@ -117,7 +118,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
     // A pending close from a StrictMode unmount would destroy the session we are
     // about to reuse — cancel it so the remount adopts the same session.
     if (pendingCloseRef.current !== null) {
-      clearTimeout(pendingCloseRef.current);
+      clock.clearTimeout(pendingCloseRef.current);
       pendingCloseRef.current = null;
     }
 
@@ -139,7 +140,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
       };
       attemptRef.current = attempt;
       setPhase("connecting");
-      setStartedAt(Date.now());
+      setStartedAt(clock.now());
       setFailure(null);
       try {
         // Name the saved connection (#3876) so a transfer on this session can
@@ -200,7 +201,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
         // Defer the close so a StrictMode remount can cancel it (above) before
         // the backend session is destroyed. On a real tab close the timer fires.
         sessionIdRef.current = null;
-        pendingCloseRef.current = window.setTimeout(() => {
+        pendingCloseRef.current = clock.setTimeout(() => {
           pendingCloseRef.current = null;
           fireAndForget(closeTerminal(sid), `close file-browser session ${sid} on tab close`);
           setTabSessionId(tabId, null);
@@ -213,16 +214,16 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
   // that never answers cannot park the tab on the spinner forever.
   useEffect(() => {
     if (phase !== "connecting") return;
-    const id = setTimeout(
+    const id = clock.setTimeout(
       () =>
         abandonAttempt({
           kind: "timeout",
           message: connectTimeoutMessage("connecting"),
           aborted: false,
         }),
-      Math.max(0, startedAt + CONNECTING_TIMEOUT_MS - Date.now())
+      Math.max(0, startedAt + CONNECTING_TIMEOUT_MS - clock.now())
     );
-    return () => clearTimeout(id);
+    return () => clock.clearTimeout(id);
   }, [phase, startedAt, abandonAttempt]);
 
   const handleAbort = useCallback(() => {

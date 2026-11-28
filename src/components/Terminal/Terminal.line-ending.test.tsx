@@ -98,6 +98,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   mockCreateTerminal.mockClear();
   mockCreateTerminal.mockResolvedValue("session-1");
@@ -110,6 +111,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
 });
 
 const TAB_ID = "tab-1";
@@ -117,7 +119,7 @@ const SSH_CONFIG = {
   type: "ssh" as const,
   config: { host: "example.test", port: 22, username: "user", authMethod: "password" },
 };
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 /** Set (or clear, with `undefined`) this tab's per-connection line-ending override. */
 function setOverride(lineEnding: LineEnding | undefined): void {

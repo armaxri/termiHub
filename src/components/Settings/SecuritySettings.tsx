@@ -36,6 +36,7 @@ import {
 import { EXPERIMENTAL_SETTING_PATH } from "@/utils/experimentalSetting";
 import { LOCAL_PROGRAMS_SETTING_LABEL } from "@/utils/localProcessGate";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { clock } from "@/utils/clock";
 
 interface SecuritySettingsProps {
   visibleFields?: Set<string>;
@@ -142,14 +143,14 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
   useEffect(() => {
     setResultFading(false);
     if (migrationResult?.status !== "success") return;
-    const fade = window.setTimeout(() => setResultFading(true), SWITCH_RESULT_VISIBLE_MS);
-    const clear = window.setTimeout(
+    const fade = clock.setTimeout(() => setResultFading(true), SWITCH_RESULT_VISIBLE_MS);
+    const clear = clock.setTimeout(
       () => setMigrationResult(null),
       SWITCH_RESULT_VISIBLE_MS + SWITCH_RESULT_FADE_MS
     );
     return () => {
-      window.clearTimeout(fade);
-      window.clearTimeout(clear);
+      clock.clearTimeout(fade);
+      clock.clearTimeout(clear);
     };
   }, [migrationResult]);
 

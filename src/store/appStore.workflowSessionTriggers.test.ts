@@ -140,6 +140,9 @@ describe("appStore — session-driven workflow triggers (#3791)", () => {
   installSessionLifecycleHarness();
 
   beforeEach(() => {
+    // Fake timers (#6150): the "nothing ran" checks advance virtual time
+    // instead of sleeping, and vi.waitFor advances it while it polls.
+    vi.useFakeTimers();
     useAppStore.setState(useAppStore.getInitialState());
     resetOnDisconnectDispatchState();
     resetWorkflowSessionTriggers();
@@ -156,6 +159,7 @@ describe("appStore — session-driven workflow triggers (#3791)", () => {
     registerTerminalInputInjector(null);
     resetWorkflowSessionTriggers();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   describe("on-disconnect", () => {
@@ -206,7 +210,7 @@ describe("appStore — session-driven workflow triggers (#3791)", () => {
 
       useAppStore.getState().setTerminalExited("tab-1", { code: null, reason: "killed" });
 
-      await new Promise((r) => setTimeout(r, 20));
+      await vi.advanceTimersByTimeAsync(20);
       expect(recorded()).toEqual([]);
     });
 
@@ -227,7 +231,7 @@ describe("appStore — session-driven workflow triggers (#3791)", () => {
       useAppStore.getState().setTerminalExited("tab-1", { code: 0, reason: "clean" });
 
       await vi.waitFor(() => expect(recorded()).toHaveLength(1));
-      await new Promise((r) => setTimeout(r, 20));
+      await vi.advanceTimersByTimeAsync(20);
       expect(recorded()).toEqual([{ triggeredBy: "on-disconnect", status: "completed" }]);
     });
 
@@ -241,7 +245,7 @@ describe("appStore — session-driven workflow triggers (#3791)", () => {
 
       useAppStore.getState().closeTab("tab-1", "leaf-1");
 
-      await new Promise((r) => setTimeout(r, 20));
+      await vi.advanceTimersByTimeAsync(20);
       expect(recorded()).toEqual([]);
     });
   });
@@ -283,7 +287,7 @@ describe("appStore — session-driven workflow triggers (#3791)", () => {
 
       tap!("sess-1", encode("nothing to see\r\n"));
 
-      await new Promise((r) => setTimeout(r, OUTPUT_TRIGGER_LIMITS.batchMs * 3));
+      await vi.advanceTimersByTimeAsync(OUTPUT_TRIGGER_LIMITS.batchMs * 3);
       expect(injected).toEqual([]);
     });
 
@@ -400,7 +404,7 @@ describe("appStore — session-driven workflow triggers (#3791)", () => {
       expect(saved.triggers).toEqual([{ kind: "manual" }, outputMatch]);
       // With only a disarmed trigger left, the output tap is removed entirely.
       expect(lastTap(setTap)).toBeNull();
-      await new Promise((r) => setTimeout(r, OUTPUT_TRIGGER_LIMITS.batchMs * 3));
+      await vi.advanceTimersByTimeAsync(OUTPUT_TRIGGER_LIMITS.batchMs * 3);
       expect(injected).toEqual([]);
       expect(recorded()).toEqual([]);
     });
@@ -441,7 +445,7 @@ describe("appStore — session-driven workflow triggers (#3791)", () => {
 
       tap!("sess-1", btoa("load average: 0.10\r\n"));
 
-      await new Promise((r) => setTimeout(r, OUTPUT_TRIGGER_LIMITS.batchMs * 3));
+      await vi.advanceTimersByTimeAsync(OUTPUT_TRIGGER_LIMITS.batchMs * 3);
       expect(injected).toEqual([]);
       expect(recorded()).toEqual([]);
     });
@@ -463,7 +467,7 @@ describe("appStore — session-driven workflow triggers (#3791)", () => {
 
       useAppStore.getState().setTerminalExited("tab-1", { code: null, reason: "dropped" });
 
-      await new Promise((r) => setTimeout(r, 20));
+      await vi.advanceTimersByTimeAsync(20);
       expect(recorded()).toEqual([]);
     });
 

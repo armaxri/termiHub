@@ -27,6 +27,7 @@ import type { AppState } from "../appStore";
 import { collectLiveTabs, getActiveTab } from "../layoutHelpers";
 import { currentSessionView } from "../sessionBridge";
 import { filterConnectedTerminalTabIds } from "../tabQueries";
+import { clock } from "@/utils/clock";
 
 /** A recording in progress. Its chunks live in the recorder, not in the store. */
 export interface RecordingState {
@@ -292,7 +293,7 @@ export const createRecordingSlice: StateCreator<AppState, [], [], RecordingSlice
           toast.error("Nothing is recorded: the new terminal did not connect");
           return false;
         }
-        await new Promise((resolve) => setTimeout(resolve, NEW_TERMINAL_POLL_MS));
+        await new Promise((resolve) => clock.setTimeout(resolve, NEW_TERMINAL_POLL_MS));
       }
       // The user may have gone elsewhere meanwhile: what they type there is theirs.
       return getActiveTab(get())?.id === tabId && get().startRecording({ ...options, tabId });

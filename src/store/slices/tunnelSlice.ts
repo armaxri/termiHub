@@ -15,6 +15,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { showUndoToast } from "@/utils/undoableDelete";
+import { clock } from "@/utils/clock";
 
 /** The projection region id for the SSH-tunnels domain (twin of the Rust const). */
 const TUNNELS_REGION = "tunnels";
@@ -82,7 +83,7 @@ const UNSEEN_START_MS = 10_000;
 /** Stop watching `tunnelId`'s attempt; the caller resolves its toast. */
 function unwatch(tunnelId: string): void {
   const watch = _awaitingFirstConnect.get(tunnelId);
-  if (watch?.timer) clearTimeout(watch.timer);
+  if (watch?.timer) clock.clearTimeout(watch.timer);
   _awaitingFirstConnect.delete(tunnelId);
 }
 
@@ -98,7 +99,7 @@ function watchAttempt(
   status: TunnelStatus | undefined
 ): string | number {
   const previous = _awaitingFirstConnect.get(tunnelId);
-  if (previous?.timer) clearTimeout(previous.timer);
+  if (previous?.timer) clock.clearTimeout(previous.timer);
   const toastId = previous ? toast.loading(title, { id: previous.toastId }) : toast.loading(title);
   // From a resting state the next settled status answers it; from one that
   // already says how an attempt ended, only one after the row moved does.
@@ -111,7 +112,7 @@ function watchAttempt(
 function expireUnseen(tunnelId: string): void {
   const watch = _awaitingFirstConnect.get(tunnelId);
   if (!watch || watch.armed) return;
-  watch.timer = setTimeout(() => {
+  watch.timer = clock.setTimeout(() => {
     if (_awaitingFirstConnect.get(tunnelId) !== watch || watch.armed) return;
     toast.dismiss(watch.toastId);
     _awaitingFirstConnect.delete(tunnelId);

@@ -16,6 +16,7 @@
 
 import type { ConnectionTypeInfo, InventoryHost, SavedConnection } from "@/types/connection";
 import { uniqueConnectionName } from "@/services/sshConfigImport";
+import { clock } from "@/utils/clock";
 
 /** The result of building templated connections from inventory rows. */
 export interface FleetBuildResult {
@@ -87,7 +88,7 @@ export function buildTemplatedConnections(
 
   const connections: SavedConnection[] = [];
   const skipped: InventoryHost[] = [];
-  const now = Date.now();
+  const now = clock.now();
   let created = 0;
 
   rows.forEach((row) => {

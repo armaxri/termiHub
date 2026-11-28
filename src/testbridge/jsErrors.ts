@@ -12,6 +12,7 @@
  * none of it, and the capture is installed only when test mode is on.
  */
 import type { JsErrorRecord, JsErrorsResult } from "./protocol";
+import { clock } from "@/utils/clock";
 
 /** Most records kept; older ones are dropped and counted in `dropped`. */
 export const JS_ERROR_BUFFER_LIMIT = 500;
@@ -62,7 +63,7 @@ function describeValue(value: unknown): Described {
 /** A page-unique id, so a reader can tell a reloaded page's buffer apart. */
 function newPageId(): string {
   const random = Math.random().toString(36).slice(2, 10);
-  return `${Date.now().toString(36)}-${random}`;
+  return `${clock.now().toString(36)}-${random}`;
 }
 
 /**
@@ -78,7 +79,7 @@ export class JsErrorBuffer {
   private dropped = 0;
 
   constructor(
-    private readonly now: () => number = () => Date.now(),
+    private readonly now: () => number = () => clock.now(),
     pageId: string = newPageId()
   ) {
     this.pageId = pageId;

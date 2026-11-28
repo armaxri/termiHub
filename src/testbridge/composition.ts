@@ -24,6 +24,8 @@
  * started (the caret, usually), exactly where a real IME inserts it.
  */
 
+import { clock } from "@/utils/clock";
+
 /** IME "composition character" key code a browser reports while composing. */
 const IME_KEY_CODE = 229;
 /** Macrotasks to yield after `compositionend` so deferred commit handlers run. */
@@ -80,7 +82,7 @@ function dispatchCompositionInput(el: ComposableControl, data: string, isComposi
 /** Resolve after `ticks` macrotasks. */
 async function settle(ticks: number): Promise<void> {
   for (let i = 0; i < ticks; i++) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => clock.setTimeout(resolve, 0));
   }
 }
 

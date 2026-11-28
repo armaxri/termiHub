@@ -4,6 +4,7 @@ import { toast } from "./Toast";
 import "./ui.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import { clock } from "@/utils/clock";
 
 /** Visual variant of the button. */
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
@@ -163,7 +164,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     mounted.current = true;
     return () => {
       mounted.current = false;
-      if (successTimer.current) clearTimeout(successTimer.current);
+      if (successTimer.current) clock.clearTimeout(successTimer.current);
     };
   }, []);
 
@@ -232,7 +233,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
             return;
           }
           setAsyncState("success");
-          successTimer.current = setTimeout(() => {
+          successTimer.current = clock.setTimeout(() => {
             if (mounted.current) setAsyncState("idle");
           }, SUCCESS_MS);
         },

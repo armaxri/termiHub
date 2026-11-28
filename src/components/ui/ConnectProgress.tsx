@@ -6,6 +6,7 @@ import { formatElapsed } from "@/utils/formatters";
 import { ICON_SIZE } from "./iconSize";
 import "./ui.css";
 import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
+import { clock } from "@/utils/clock";
 
 /** Where one connect stage stands. */
 export type ConnectStageState = "pending" | "active" | "done" | "failed";
@@ -104,12 +105,12 @@ const RESTING_HEADING: Record<"failed" | "timeout" | "aborted", string> = {
 
 /** Wall-clock "now", ticking once per second while `active` (unless fixed). */
 function useNow(active: boolean, fixed?: number): number {
-  const [now, setNow] = useState(() => fixed ?? Date.now());
+  const [now, setNow] = useState(() => fixed ?? clock.now());
   useEffect(() => {
     if (fixed !== undefined || !active) return;
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
+    setNow(clock.now());
+    const id = clock.setInterval(() => setNow(clock.now()), 1000);
+    return () => clock.clearInterval(id);
   }, [active, fixed]);
   return fixed ?? now;
 }

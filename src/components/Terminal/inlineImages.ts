@@ -26,6 +26,7 @@
  */
 import type { Terminal as XTerm } from "@xterm/xterm";
 import type { IImageAddonOptions, ImageAddon } from "@xterm/addon-image";
+import { clock } from "@/utils/clock";
 
 /**
  * Conservative per-terminal limits for inline images. Chosen so that the worst
@@ -160,7 +161,7 @@ export function createInlineImagesController(
   // (see {@link sixelDecoderPending}); cleared once it is ready or the bounded
   // wait gives up.
   let decoderPending = false;
-  const startedAt = Date.now();
+  const startedAt = clock.now();
 
   // Poll (bounded) until the addon's asynchronously created SIXEL decoder is
   // ready. Until then the addon's handler silently drops every SIXEL sequence.
@@ -169,12 +170,12 @@ export function createInlineImagesController(
       decoderPending = false;
       return;
     }
-    if (!sixelDecoderPending(instance) || Date.now() - since >= INLINE_IMAGE_LOAD_HOLD_MS) {
+    if (!sixelDecoderPending(instance) || clock.now() - since >= INLINE_IMAGE_LOAD_HOLD_MS) {
       decoderPending = false;
-      opts.onReady?.(Date.now() - startedAt, !sixelDecoderPending(instance));
+      opts.onReady?.(clock.now() - startedAt, !sixelDecoderPending(instance));
       return;
     }
-    setTimeout(() => awaitDecoder(instance, since), DECODER_POLL_MS);
+    clock.setTimeout(() => awaitDecoder(instance, since), DECODER_POLL_MS);
   };
 
   const load = () => {
@@ -188,7 +189,7 @@ export function createInlineImagesController(
         xterm.loadAddon(instance);
         addon = instance;
         decoderPending = true;
-        awaitDecoder(instance, Date.now());
+        awaitDecoder(instance, clock.now());
       })
       .catch((err: unknown) => {
         loading = false;

@@ -10,14 +10,16 @@
  * on the next microtask without starting a timer). Never rejects, so callers
  * keep their existing `if (signal.aborted) return;` guard after the await.
  */
+
+import { clock } from "@/utils/clock";
 export function abortableDelay(ms: number, signal?: AbortSignal): Promise<boolean> {
   if (signal?.aborted) return Promise.resolve(false);
   return new Promise<boolean>((resolve) => {
     const onAbort = (): void => {
-      clearTimeout(timer);
+      clock.clearTimeout(timer);
       resolve(false);
     };
-    const timer = setTimeout(() => {
+    const timer = clock.setTimeout(() => {
       signal?.removeEventListener("abort", onAbort);
       resolve(true);
     }, ms);

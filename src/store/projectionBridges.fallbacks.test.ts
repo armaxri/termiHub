@@ -19,7 +19,7 @@
  * normalized into a complete view, and the reliable `seed*Region` mirrors' error
  * mapping.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   FrameHandler,
@@ -223,15 +223,17 @@ let logs: LogEntry[] = [];
 let offLog: (() => void) | null = null;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   logs = [];
   offLog = onFrontendLog((entry) => logs.push(entry));
 });
 
 afterEach(() => {
   offLog?.();
+  vi.useRealTimers();
 });
 
-const flush = () => new Promise((r) => setTimeout(r, 0));
+const flush = () => vi.advanceTimersByTimeAsync(0);
 
 describe.each(CASES)("$name failure paths", (c) => {
   let transport: ScriptedTransport;

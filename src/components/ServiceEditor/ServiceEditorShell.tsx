@@ -155,6 +155,20 @@ export function editorSubtitle(isNew: boolean, technical: string, running = fals
   return running ? tf("service.editor.running", { technical }) : technical;
 }
 
+/**
+ * When a service starts, said beside Save while it can save (#6221): the start
+ * options are below the fields, so one saved at once must not start by surprise.
+ * `session` names the SSH server whose sessions start it, for a tunnel that does.
+ */
+export function startModeNote(autoStart: boolean, session?: string): string {
+  if (session !== undefined) {
+    return tf(autoStart ? "service.editor.startsWithBoth" : "service.editor.startsWithSession", {
+      server: session,
+    });
+  }
+  return t(autoStart ? "service.editor.startsWithTermiHub" : "service.editor.startsByHand");
+}
+
 /** What the user should know before saving, beside the field it is about. */
 export function ServiceEditorWarning({
   testId,

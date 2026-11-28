@@ -27,8 +27,8 @@ function notAllowed(): Error {
 
 /** Let pending promise callbacks and unhandled-rejection detection run. */
 async function flush(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(0);
 }
 
 const unhandled: unknown[] = [];
@@ -37,6 +37,7 @@ const onUnhandled = (reason: unknown): void => {
 };
 
 beforeEach(() => {
+  vi.useFakeTimers();
   unhandled.length = 0;
   process.on("unhandledRejection", onUnhandled);
   vi.stubGlobal("ClipboardItem", FakeClipboardItem);
@@ -45,6 +46,7 @@ beforeEach(() => {
 afterEach(() => {
   process.off("unhandledRejection", onUnhandled);
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("PendingClipboardText", () => {

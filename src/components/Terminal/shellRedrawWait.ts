@@ -20,6 +20,8 @@
  * answered the most recent input with output — its echo.
  */
 
+import { clock } from "@/utils/clock";
+
 /** Longest wait (ms) for a redraw after a resize before input is released anyway. */
 export const RESIZE_REDRAW_WAIT_MS = 250;
 
@@ -56,21 +58,21 @@ export function createShellRedrawWait(): ShellRedrawWait {
     const finish = (): void => {
       if (!pending.has(finish)) return;
       pending.delete(finish);
-      clearTimeout(bound);
+      clock.clearTimeout(bound);
       onDone();
     };
-    const bound = setTimeout(finish, ms);
+    const bound = clock.setTimeout(finish, ms);
     pending.set(finish, () => onOutput(finish));
   };
 
   return {
     notifyOutput() {
-      lastOutputAt = Date.now();
+      lastOutputAt = clock.now();
       for (const onOutput of [...pending.values()]) onOutput();
     },
     waitForInputEcho(inputAt, maxMs = RESIZE_REDRAW_WAIT_MS) {
       if (inputAt === undefined || lastOutputAt > inputAt) return null;
-      const remaining = inputAt + maxMs - Date.now();
+      const remaining = inputAt + maxMs - clock.now();
       if (remaining <= 0) return null;
       return new Promise<void>((resolve) => nextOutputOr(remaining, (finish) => finish(), resolve));
     },
@@ -79,10 +81,10 @@ export function createShellRedrawWait(): ShellRedrawWait {
       nextOutputOr(
         maxMs,
         (finish) => {
-          quiet ??= setTimeout(finish, quietMs);
+          quiet ??= clock.setTimeout(finish, quietMs);
         },
         () => {
-          if (quiet !== null) clearTimeout(quiet);
+          if (quiet !== null) clock.clearTimeout(quiet);
           release();
         }
       );

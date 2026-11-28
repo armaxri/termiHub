@@ -1,4 +1,5 @@
 import { formatRelativeAgo } from "@/utils/formatters";
+import { clock } from "@/utils/clock";
 
 /**
  * Staleness helpers for HTTP monitors (audit gap #11).
@@ -23,7 +24,7 @@ import { formatRelativeAgo } from "@/utils/formatters";
 export function isMonitorStale(
   timestampMs: number | undefined,
   intervalMs: number,
-  now: number = Date.now()
+  now: number = clock.now()
 ): boolean {
   if (timestampMs === undefined) return false;
   if (intervalMs <= 0) return false;
@@ -40,7 +41,7 @@ export function isMonitorStale(
  * @param timestampMs - epoch millis of the last check
  * @param now - current epoch millis (defaults to `Date.now()`)
  */
-export function formatCheckedAgo(timestampMs: number, now: number = Date.now()): string {
+export function formatCheckedAgo(timestampMs: number, now: number = clock.now()): string {
   // Delegates to the shared relative-time helper with second granularity
   // (LIBFE-002). Unlike `formatRelativeTime`, monitors keep the compact
   // "Nd ago" form indefinitely rather than falling back to an absolute date.

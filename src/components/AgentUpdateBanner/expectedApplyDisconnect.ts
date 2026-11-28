@@ -1,5 +1,6 @@
 import { currentAgentsView, onAgentsView } from "@/store/agentsBridge";
 import { isAgentReportedError, isAgentTransportClosed } from "@/utils/backendErrorCode";
+import { clock } from "@/utils/clock";
 
 /**
  * How long, after an immediate agent-update apply request fails, we wait for the
@@ -51,7 +52,7 @@ export function awaitExpectedApplyDisconnect(
     const finish = (dropped: boolean) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      clock.clearTimeout(timer);
       unsubscribe();
       resolve(dropped);
     };
@@ -59,7 +60,7 @@ export function awaitExpectedApplyDisconnect(
     const unsubscribe = onAgentsView((view) => {
       if (hasDropped(agentId, view.remoteAgents)) finish(true);
     });
-    const timer = setTimeout(() => finish(false), windowMs);
+    const timer = clock.setTimeout(() => finish(false), windowMs);
   });
 }
 

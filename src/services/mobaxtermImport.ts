@@ -11,6 +11,7 @@
 
 import type { ConnectionFolder, MobaxtermSession, SavedConnection } from "@/types/connection";
 import { uniqueConnectionName } from "@/services/sshConfigImport";
+import { clock } from "@/utils/clock";
 
 /** The folders and connections an import creates, parents before children. */
 export interface MobaxtermImportPlan {
@@ -85,7 +86,7 @@ export function buildMobaxtermImportPlan(
     return parent;
   };
 
-  const now = Date.now();
+  const now = clock.now();
   const connections = sessions.filter(isImportable).map((session, i) => {
     const folderId = resolveFolder(session.folderPath);
     const taken = takenIn(folderId);

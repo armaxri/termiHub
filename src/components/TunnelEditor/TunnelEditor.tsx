@@ -31,6 +31,7 @@ import {
   editorSubtitle,
   ServiceEditorShell,
   ServiceEditorWarning,
+  startModeNote,
 } from "@/components/ServiceEditor/ServiceEditorShell";
 import { useEditorTab } from "@/components/ServiceEditor/useEditorTab";
 import { WhoCanOpen } from "@/components/ServiceEditor/WhoCanOpen";
@@ -724,7 +725,14 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       onChangeType={choosing ? undefined : () => setChoosing(true)}
       rootProps={rootProps}
       onKeyDown={handleKeyDown}
-      note={canSave ? undefined : missingText(tunnelType, allFormErrors)}
+      note={
+        canSave
+          ? startModeNote(
+              form.autoStart,
+              form.startWithConnection ? (sshLabel ?? t("service.what.unknownServer")) : undefined
+            )
+          : missingText(tunnelType, allFormErrors)
+      }
       actions={
         <>
           <Button variant="secondary" onClick={tab.cancel} data-testid="tunnel-editor-cancel">

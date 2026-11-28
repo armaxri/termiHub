@@ -15,6 +15,7 @@ import type {
   SshConfigImportConnection,
 } from "@/types/connection";
 import { compareNames } from "@/utils/locale";
+import { clock } from "@/utils/clock";
 
 /**
  * Build the SSH settings record for a {@link SavedConnection} from an imported
@@ -67,7 +68,7 @@ export function buildBulkSshConnections(
   const taken = new Set(
     existingConnections.filter((c) => (c.folderId ?? null) === target).map((c) => c.name)
   );
-  const now = Date.now();
+  const now = clock.now();
   return imported.map((conn, i) => {
     const name = uniqueConnectionName(conn.name, taken);
     taken.add(name);
