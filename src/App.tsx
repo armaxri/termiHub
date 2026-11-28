@@ -77,6 +77,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { flushDebouncedWrites } from "@/utils/debouncedWrites";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
+import { clock } from "@/utils/clock";
 
 function App() {
   useKeyboardShortcuts();
@@ -331,11 +332,11 @@ function App() {
     if (!settings.updates?.autoCheck && settings.updates?.autoCheck !== undefined) return;
     const STARTUP_DELAY_MS = 5000;
     const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
-    const startupTimer = setTimeout(() => checkForUpdates(false), STARTUP_DELAY_MS);
-    const periodicTimer = setInterval(() => checkForUpdates(false), CHECK_INTERVAL_MS);
+    const startupTimer = clock.setTimeout(() => checkForUpdates(false), STARTUP_DELAY_MS);
+    const periodicTimer = clock.setInterval(() => checkForUpdates(false), CHECK_INTERVAL_MS);
     return () => {
-      clearTimeout(startupTimer);
-      clearInterval(periodicTimer);
+      clock.clearTimeout(startupTimer);
+      clock.clearInterval(periodicTimer);
     };
     // Run-once on mount: schedules the initial + periodic update checks. The
     // `settings.updates.autoCheck` snapshot and `checkForUpdates` identity are

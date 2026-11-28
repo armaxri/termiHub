@@ -131,7 +131,7 @@ class FakeSessionTransport implements Transport {
   }
 }
 
-const flush = () => new Promise((r) => setTimeout(r, 0));
+const flush = () => vi.advanceTimersByTimeAsync(0);
 
 /** Create a plain-SSH terminal tab; `resilient` sets the per-connection `autoReconnect`. */
 function makeSshTab(resilient: boolean, sessionId: string | null = "sess-1"): string {
@@ -155,6 +155,7 @@ setupRestoreCohortRegion();
 let fake: FakeSessionTransport;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   vi.clearAllMocks();
   fake = new FakeSessionTransport();
@@ -164,6 +165,7 @@ beforeEach(() => {
 afterEach(() => {
   stopSessionSubscription();
   setSessionTransportForTest(null);
+  vi.useRealTimers();
 });
 
 describe("appStore — consumeSessionKilled", () => {

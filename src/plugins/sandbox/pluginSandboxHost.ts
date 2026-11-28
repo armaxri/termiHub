@@ -51,6 +51,7 @@ import {
   upsertStatusBarWidget,
 } from "./statusBarWidgetStore";
 import { errorMessage } from "@/utils/errorMessage";
+import { clock } from "@/utils/clock";
 
 /** Emit a chunk to the terminal, in order. */
 type OutputSink = (bytes: Uint8Array) => void;
@@ -269,7 +270,7 @@ function teardownFaultyWorker(): void {
   faultAttribution = [];
   clearStableTimer();
   if (headTimer) {
-    clearTimeout(headTimer);
+    clock.clearTimeout(headTimer);
     headTimer = null;
   }
   // The dead worker's widgets are stale; the reloaded plugins re-upsert theirs.
@@ -331,7 +332,7 @@ function scheduleRebuild(attribution: (string | null)[]): void {
     `Rebuilding the sandbox worker in ${delay} ms (attempt ${rebuildAttempts + 1}/` +
       `${MAX_REBUILDS}) and reloading ${active.length} plugin(s).`
   );
-  rebuildTimer = setTimeout(rebuildWorker, delay);
+  rebuildTimer = clock.setTimeout(rebuildWorker, delay);
 }
 
 /** Backoff elapsed: build a fresh worker and re-load every active plugin. */
@@ -350,14 +351,14 @@ function rebuildWorker(): void {
 
 function cancelRebuild(): void {
   if (rebuildTimer) {
-    clearTimeout(rebuildTimer);
+    clock.clearTimeout(rebuildTimer);
     rebuildTimer = null;
   }
 }
 
 function armStableTimer(): void {
   clearStableTimer();
-  stableTimer = setTimeout(() => {
+  stableTimer = clock.setTimeout(() => {
     stableTimer = null;
     rebuildAttempts = 0; // the rebuilt worker stayed up → the sandbox healed
   }, REBUILD_STABLE_MS);
@@ -365,7 +366,7 @@ function armStableTimer(): void {
 
 function clearStableTimer(): void {
   if (stableTimer) {
-    clearTimeout(stableTimer);
+    clock.clearTimeout(stableTimer);
     stableTimer = null;
   }
 }
@@ -387,7 +388,7 @@ function disposeWorkerIfIdle(): void {
   workerErrorCount = 0;
   faultAttribution = [];
   if (headTimer) {
-    clearTimeout(headTimer);
+    clock.clearTimeout(headTimer);
     headTimer = null;
   }
   sessions.clear();
@@ -459,11 +460,11 @@ function drain(sessionId: string): void {
  */
 function rearmWatchdog(): void {
   if (headTimer) {
-    clearTimeout(headTimer);
+    clock.clearTimeout(headTimer);
     headTimer = null;
   }
   if (pending.size === 0) return;
-  headTimer = setTimeout(onWatchdog, HEAD_WATCHDOG_MS);
+  headTimer = clock.setTimeout(onWatchdog, HEAD_WATCHDOG_MS);
 }
 
 function onWatchdog(): void {
@@ -669,7 +670,7 @@ export function __resetSandboxHost(): void {
   cancelRebuild();
   clearStableTimer();
   if (headTimer) {
-    clearTimeout(headTimer);
+    clock.clearTimeout(headTimer);
     headTimer = null;
   }
   sessions.clear();

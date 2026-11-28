@@ -126,6 +126,7 @@ setupAgentsRegion();
 
 describe("AgentUpdateBanner", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -143,6 +144,7 @@ describe("AgentUpdateBanner", () => {
     act(() => root.unmount());
     container.remove();
     vi.clearAllMocks();
+    vi.useRealTimers();
   });
 
   it("renders when a staged update exists", async () => {
@@ -410,7 +412,7 @@ describe("AgentUpdateBanner", () => {
       await act(async () => {
         byTestId(applyId)?.click();
         // Let the (shortened) connection-state fallback window elapse.
-        await new Promise((r) => setTimeout(r, 60));
+        await vi.advanceTimersByTimeAsync(60);
       });
       expect(toastMocks.info).not.toHaveBeenCalled();
       expect(useAppStore.getState().agentUpdatesDismissed[AGENT_ID]).not.toBe(true);

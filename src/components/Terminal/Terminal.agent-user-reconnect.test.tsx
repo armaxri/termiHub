@@ -150,6 +150,7 @@ let root: Root;
 let transport: FakeSessionTransport;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   mockCreateTerminal.mockClear();
   mockCreateTerminal.mockResolvedValue("fresh-session");
@@ -177,6 +178,7 @@ afterEach(() => {
   container.remove();
   stopSessionSubscription();
   setSessionTransportForTest(null);
+  vi.useRealTimers();
 });
 
 const AGENT_CONFIG = {
@@ -203,7 +205,7 @@ const mount = (tabId: string, existingSessionId: string) => {
     );
   });
 };
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 /** The user's agent Disconnect ends the tab; its Reconnect connects again. */
 async function disconnectAndReconnect(tabId: string) {

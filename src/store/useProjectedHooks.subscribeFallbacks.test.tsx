@@ -19,7 +19,7 @@
  */
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   FrameHandler,
@@ -276,9 +276,10 @@ function unmount(): void {
   root = null;
 }
 
-const flush = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
+const flush = () => act(async () => await vi.advanceTimersByTimeAsync(0));
 
 beforeEach(() => {
+  vi.useFakeTimers();
   logs = [];
   offLog = onFrontendLog((entry) => logs.push(entry));
 });
@@ -286,6 +287,7 @@ beforeEach(() => {
 afterEach(() => {
   unmount();
   offLog?.();
+  vi.useRealTimers();
 });
 
 describe.each(CASES)("$name subscribe fallbacks", (c) => {
@@ -335,7 +337,7 @@ describe.each(CASES)("$name subscribe fallbacks", (c) => {
     // The subscription lands (and a later diff arrives) only after unmount.
     await act(async () => {
       transport.release(undefined);
-      await new Promise((r) => setTimeout(r, 0));
+      await vi.advanceTimersByTimeAsync(0);
       transport.push(undefined, 2);
     });
 

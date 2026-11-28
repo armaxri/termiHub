@@ -22,6 +22,7 @@ import {
   onSessionView,
   type ProjectedSessionLifecycle,
 } from "@/store/sessionBridge";
+import { clock } from "@/utils/clock";
 
 /**
  * How long a typed secret waits for its connect before it is discarded. Long
@@ -102,7 +103,7 @@ export function persistSecretOnceConnected(
       if (settled) return;
       settled = true;
       unsubscribe();
-      clearTimeout(timer);
+      clock.clearTimeout(timer);
       if (!established) {
         resolve("discarded");
         return;
@@ -119,7 +120,7 @@ export function persistSecretOnceConnected(
       const outcome = classify(next[tabId]);
       if (outcome !== null) finish(outcome);
     });
-    const timer = setTimeout(() => finish(false), timeoutMs);
+    const timer = clock.setTimeout(() => finish(false), timeoutMs);
 
     // A subscribe failure is logged by the bridge; keep waiting — the timeout
     // bounds the wait, and an unsaved secret is the safe outcome.

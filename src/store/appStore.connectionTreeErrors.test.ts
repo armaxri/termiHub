@@ -13,7 +13,7 @@
  * feedback (`toast.error` / `toast.info`) and the logged diagnostic.
  */
 
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 const { toastMock } = vi.hoisted(() => ({
   toastMock: {
@@ -131,12 +131,17 @@ function makeTunnel(id: string, sshConnectionId: string): TunnelConfig {
  * waits for a region catch-up before the caller's toast runs, #2831).
  */
 async function flush() {
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await vi.advanceTimersByTimeAsync(0);
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   vi.clearAllMocks();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("connectionTree — reloadExternalConnections error branch", () => {

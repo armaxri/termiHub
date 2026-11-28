@@ -66,6 +66,7 @@ import "./FileEditor.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename } from "@/utils/paths";
 import { modKeyAccelerator } from "@/services/keybindings";
+import { clock } from "@/utils/clock";
 
 /** Maximum number of sudo-password attempts before falling back to the error banner. */
 const MAX_SUDO_ATTEMPTS = 3;
@@ -1104,7 +1105,7 @@ export function FileEditor({
     // Seed immediately so the first real detection latency is one interval, then
     // poll, and re-check the moment the window regains focus.
     void tick();
-    const interval = setInterval(() => {
+    const interval = clock.setInterval(() => {
       void tick();
     }, REMOTE_POLL_INTERVAL_MS);
     const onFocus = () => {
@@ -1114,7 +1115,7 @@ export function FileEditor({
 
     return () => {
       disposed = true;
-      clearInterval(interval);
+      clock.clearInterval(interval);
       window.removeEventListener("focus", onFocus);
     };
   }, [

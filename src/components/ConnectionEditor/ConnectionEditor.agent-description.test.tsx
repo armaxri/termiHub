@@ -54,6 +54,7 @@ describe("ConnectionEditor — remote agent description (#5770)", () => {
   let root: Root;
 
   beforeEach(() => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -72,12 +73,13 @@ describe("ConnectionEditor — remote agent description (#5770)", () => {
     });
     container.remove();
     vi.clearAllMocks();
+    vi.useRealTimers();
   });
 
   async function flush() {
     for (let i = 0; i < 5; i++) {
       await act(async () => {
-        await new Promise((r) => setTimeout(r, 0));
+        await vi.advanceTimersByTimeAsync(0);
       });
     }
   }

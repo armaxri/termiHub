@@ -10,6 +10,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { ScheduleEditorDialog } from "./ScheduleEditorDialog";
 import { ScheduleSwitchOn } from "./ScheduleSwitchOn";
 import { useScheduleLabels } from "./useScheduleLabels";
+import { clock } from "@/utils/clock";
 
 /** The "saved, switched off" message of one schedule: one at a time, and taken back by id. */
 function savedOffToastId(scheduleId: string): string {
@@ -89,7 +90,7 @@ export function ScheduleEditorHost() {
         } else if (!saved.enabled) {
           // After the editor closed: its own status line would take the message
           // with it.
-          window.setTimeout(() => {
+          clock.setTimeout(() => {
             offMessages.current.add(saved.id);
             // toast-policy: explains-outcome — the schedule was saved but will not run yet
             toast.info(tf("schedule.saved.off", { name: saved.name }), {

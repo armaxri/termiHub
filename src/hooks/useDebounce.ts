@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { clock } from "@/utils/clock";
 
 /**
  * A stable debounced function with imperative controls.
@@ -167,7 +168,7 @@ export function useKeyedDebouncedCallback<K, A extends unknown[]>(
     const taken: Array<[K, A]> = [];
     for (const k of keys) {
       const entry = pending.get(k)!;
-      clearTimeout(entry.timer);
+      clock.clearTimeout(entry.timer);
       pending.delete(k);
       taken.push([k, entry.args]);
     }
@@ -193,8 +194,8 @@ export function useKeyedDebouncedCallback<K, A extends unknown[]>(
   const debounced = useCallback((key: K, ...args: A) => {
     const pending = pendingRef.current;
     const existing = pending.get(key);
-    if (existing) clearTimeout(existing.timer);
-    const timer = setTimeout(() => {
+    if (existing) clock.clearTimeout(existing.timer);
+    const timer = clock.setTimeout(() => {
       const entry = pending.get(key);
       if (!entry || entry.timer !== timer) return;
       pending.delete(key);

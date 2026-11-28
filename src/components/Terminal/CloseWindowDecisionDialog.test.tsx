@@ -53,6 +53,7 @@ function request(overrides: Partial<WindowCloseRequest> = {}): WindowCloseReques
 
 describe("CloseWindowDecisionDialog (#1903)", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     useAppStore.setState(useAppStore.getInitialState());
     useAppStore.setState({ endWindowSessions, moveWindowSessionsToWindow, endStartingConnects });
     container = document.createElement("div");
@@ -64,6 +65,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
     act(() => root.unmount());
     container.remove();
     vi.clearAllMocks();
+    vi.useRealTimers();
   });
 
   it("renders nothing when no close is pending", () => {
@@ -119,7 +121,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
     act(() => useAppStore.getState().setPendingWindowClose(request()));
     // Radix moves the focus on open in a later task.
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(document.activeElement).toBe(q("close-window-decision-move"));
   });
@@ -128,7 +130,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
     render();
     act(() => useAppStore.getState().setPendingWindowClose(request({ otherWindows: [] })));
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(document.activeElement).toBe(q("close-window-decision-cancel"));
   });

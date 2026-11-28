@@ -92,6 +92,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   mockCreateTerminal.mockClear();
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -101,6 +102,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
 });
 
 // Stable config reference — in the real app, tab.config is stored in Zustand
@@ -121,7 +123,7 @@ describe("Terminal — session stability after store update", () => {
 
     // Wait for async setupTerminal to complete (createTerminal resolves).
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
 
     expect(mockCreateTerminal).toHaveBeenCalledTimes(1);
@@ -145,7 +147,7 @@ describe("Terminal — session stability after store update", () => {
     });
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
 
     // createTerminal must still have been called exactly once — the prop
@@ -169,7 +171,7 @@ describe("Terminal — session stability after store update", () => {
     });
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
 
     // Should connect to the existing session, not create a new one.

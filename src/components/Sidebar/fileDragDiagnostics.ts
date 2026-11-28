@@ -1,6 +1,7 @@
 import type { UniqueIdentifier } from "@dnd-kit/core";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendDurableInfo } from "@/utils/frontendLog";
+import { clock } from "@/utils/clock";
 
 /**
  * Durable diagnostics for file-browser drag-to-move (#4110).
@@ -95,7 +96,7 @@ export class CancelSignalRecorder {
   private last: CancelSignal | null = null;
   private detachFns: Array<() => void> = [];
 
-  constructor(private readonly now: () => number = () => performance.now()) {}
+  constructor(private readonly now: () => number = () => clock.monotonic()) {}
 
   private onSignal: ((kind: string) => void) | null = null;
 

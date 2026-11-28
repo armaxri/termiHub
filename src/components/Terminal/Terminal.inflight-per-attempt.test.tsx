@@ -127,6 +127,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   // This suite exercises the client create loop's per-attempt `create_connection`
   // in-flight tracking (initial connect / user-initiated reconnect).
@@ -141,6 +142,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
 });
 
 // Direct (non-agent) local shell connection so setupTerminal takes the
@@ -150,7 +152,7 @@ const DIRECT_CONFIG = {
   config: {},
 };
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 describe("Terminal — per-attempt connect in-flight tracking (#1214)", () => {
   it("still cancels the live attempt on teardown after a stale attempt settled late", async () => {

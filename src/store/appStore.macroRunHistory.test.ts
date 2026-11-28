@@ -100,6 +100,7 @@ describe("appStore — macro run history (#3543)", () => {
   installSessionLifecycleHarness();
 
   beforeEach(() => {
+    vi.useFakeTimers();
     useAppStore.setState(useAppStore.getInitialState());
     recorded.length = 0;
     vi.mocked(apiRecordMacroRun).mockClear();
@@ -110,6 +111,7 @@ describe("appStore — macro run history (#3543)", () => {
   afterEach(() => {
     registerTerminalInputInjector(null);
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it("records a completed manual playback as metadata only", async () => {
@@ -209,7 +211,7 @@ describe("appStore — macro run history (#3543)", () => {
     await useAppStore.getState().playMacro("missing");
     await useAppStore.getState().playMacro("e");
     await useAppStore.getState().playMacro("m1", { targetTabId: "c" });
-    await new Promise((r) => setTimeout(r, 10));
+    await vi.advanceTimersByTimeAsync(10);
 
     expect(apiRecordMacroRun).not.toHaveBeenCalled();
   });

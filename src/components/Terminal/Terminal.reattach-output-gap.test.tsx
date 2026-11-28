@@ -112,7 +112,7 @@ globalThis.ResizeObserver = class {
 const SID = "sess-1";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 let container: HTMLDivElement;
 let root: Root;
@@ -142,6 +142,7 @@ function snapshot(text: string, endOffset = streamed) {
 }
 
 beforeEach(async () => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   mockGetAgentSessionBuffer.mockReset();
   mockReplayScrollback.mockReset();
@@ -171,6 +172,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   terminalDispatcher.destroy();
+  vi.useRealTimers();
 });
 
 async function settle(): Promise<void> {

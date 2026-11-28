@@ -112,7 +112,7 @@ function lifecycle(status: "connecting" | "connected"): ProjectedSessionLifecycl
 
 let transport: LifecycleTransport;
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+const flush = () => vi.advanceTimersByTimeAsync(0);
 
 function allTabs() {
   return getAllLeaves(layoutState().rootPanel).flatMap((l) => l.tabs);
@@ -130,6 +130,7 @@ async function bindLikeTerminal(tabId: string, sessionId: string): Promise<void>
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   transport = new LifecycleTransport();
   setSessionTransportForTest(transport);
@@ -138,6 +139,7 @@ beforeEach(() => {
 afterEach(() => {
   stopSessionSubscription();
   setSessionTransportForTest(null);
+  vi.useRealTimers();
 });
 
 describe("tabs opened on an already-live session register in the region (#5645)", () => {

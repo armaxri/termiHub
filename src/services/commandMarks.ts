@@ -27,6 +27,7 @@ import type { IDecoration, IDisposable, IMarker, Terminal } from "@xterm/xterm";
 import { errorMessage } from "@/utils/errorMessage";
 import { formatElapsed } from "@/utils/formatters";
 import { frontendWarn } from "@/utils/frontendLog";
+import { clock } from "@/utils/clock";
 
 /** The OSC identifier xterm hands the payload for. */
 export const OSC_133 = 133;
@@ -222,7 +223,7 @@ export class CommandMarkTracker implements IDisposable {
     this.term = term;
     this.decorationsEnabled = options.decorations ?? true;
     this.maxRecords = Math.max(1, Math.floor(options.maxRecords ?? DEFAULT_MAX_COMMAND_RECORDS));
-    this.now = options.now ?? Date.now;
+    this.now = options.now ?? clock.now;
   }
 
   /**
@@ -766,13 +767,13 @@ export class CommandMarkTracker implements IDisposable {
     const decoration = this.term.registerDecoration({ marker, width: this.term.cols });
     if (!decoration) return;
     decoration.onRender((el) => el.classList.add(PROMPT_FLASH_CLASS));
-    const timer = setTimeout(() => this.clearFlash(), PROMPT_FLASH_MS);
+    const timer = clock.setTimeout(() => this.clearFlash(), PROMPT_FLASH_MS);
     this.flash = { decoration, timer };
   }
 
   private clearFlash(): void {
     if (!this.flash) return;
-    clearTimeout(this.flash.timer);
+    clock.clearTimeout(this.flash.timer);
     this.flash.decoration.dispose();
     this.flash = null;
   }

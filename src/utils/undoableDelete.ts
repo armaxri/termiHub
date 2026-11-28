@@ -1,4 +1,5 @@
 import { toast } from "@/components/ui";
+import { clock } from "@/utils/clock";
 
 /**
  * How long a delete stays undoable: the Undo toast's lifetime, and for a
@@ -84,7 +85,7 @@ export function deferDelete(commit: () => Promise<void>): DeferredDelete {
   const run = () => {
     if (settled) return;
     settled = true;
-    clearTimeout(timer);
+    clock.clearTimeout(timer);
     pending.delete(run);
     let committed: Promise<void>;
     try {
@@ -94,13 +95,13 @@ export function deferDelete(commit: () => Promise<void>): DeferredDelete {
     }
     committed.then(resolveFn, rejectFn);
   };
-  const timer = setTimeout(run, UNDO_WINDOW_MS);
+  const timer = clock.setTimeout(run, UNDO_WINDOW_MS);
   pending.add(run);
 
   const cancel = () => {
     if (settled) return false;
     settled = true;
-    clearTimeout(timer);
+    clock.clearTimeout(timer);
     pending.delete(run);
     rejectFn(new DeleteUndoneError());
     return true;

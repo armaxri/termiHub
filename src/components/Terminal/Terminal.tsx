@@ -134,6 +134,7 @@ import {
 import { callWaiter } from "@/utils/callWaiter";
 import { errorMessage } from "@/utils/errorMessage";
 import { DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, DEFAULT_SCROLLBACK } from "./terminalDefaults";
+import { clock } from "@/utils/clock";
 
 /** Encodes the scrollback lines termiHub writes itself (the exit line, #5955). */
 const textEncoder = new TextEncoder();
@@ -912,7 +913,7 @@ export function Terminal({
                 const delayMs = agentSpawnRetryDelayMs(attempt);
                 useAppStore
                   .getState()
-                  .setTerminalAutoRetrying(tabId, attempt, Date.now() + delayMs);
+                  .setTerminalAutoRetrying(tabId, attempt, clock.now() + delayMs);
 
                 // Cancels promptly off the signal's `abort` event (tab close /
                 // user retry) — no polling (#4381).
@@ -1072,7 +1073,7 @@ export function Terminal({
             rafId = null;
           }
           if (flushTimer !== null) {
-            clearTimeout(flushTimer);
+            clock.clearTimeout(flushTimer);
             flushTimer = null;
           }
           // A repaint is about to replace the screen: see `offWindowReclaim`.
@@ -1080,10 +1081,10 @@ export function Terminal({
 
           // Hold the output (bounded) while the inline-image addon is still
           // loading: bytes parsed before it attaches lose their images (#4017).
-          const now = Date.now();
+          const now = clock.now();
           if (shouldHoldOutputForInlineImages(inlineImagesRef.current, imageHoldSince, now)) {
             imageHoldSince ??= now;
-            flushTimer = setTimeout(flushOutput, 16);
+            flushTimer = clock.setTimeout(flushOutput, 16);
             return;
           }
           if (imageHoldSince !== null) {
@@ -1173,7 +1174,7 @@ export function Terminal({
               "terminal",
               `xterm write deferred tab=${tabId}: ${errorMessage(rest.error)}`
             );
-            flushTimer = setTimeout(flushOutput, 16);
+            flushTimer = clock.setTimeout(flushOutput, 16);
           }
         };
 
@@ -1190,7 +1191,7 @@ export function Terminal({
             rafId = requestAnimationFrame(flushOutput);
           }
           if (flushTimer === null) {
-            flushTimer = setTimeout(flushOutput, 16);
+            flushTimer = clock.setTimeout(flushOutput, 16);
           }
         };
 
@@ -1211,7 +1212,7 @@ export function Terminal({
           if (initialCommandText === null || initialCommandSent) return;
           initialCommandSent = true;
           if (initialCommandTimer !== null) {
-            clearTimeout(initialCommandTimer);
+            clock.clearTimeout(initialCommandTimer);
             initialCommandTimer = null;
           }
           void sendInputDetached(sessionId, initialCommandText + "\n", "initial command");
@@ -1396,7 +1397,7 @@ export function Terminal({
           // #3368: another *window* took this session over — same rule, window-
           // local. The backend drops it too; this keeps the evicted view inert.
           if (useAppStore.getState().isSessionWindowEvicted(sessionIdRef.current)) return;
-          lastInputTimeRef.current = Date.now();
+          lastInputTimeRef.current = clock.now();
           const store = useAppStore.getState();
           // Broadcast fan-out (#1955): when this terminal is the active
           // broadcast source, mirror typed input to every connected target
@@ -1543,7 +1544,7 @@ export function Terminal({
         // is sent anyway so it is never silently dropped (FEC-003). Cleared in
         // cleanupRef and by sendInitialCommand once the first chunk fires.
         if (initialCommandText !== null) {
-          initialCommandTimer = setTimeout(sendInitialCommand, INITIAL_COMMAND_FALLBACK_MS);
+          initialCommandTimer = clock.setTimeout(sendInitialCommand, INITIAL_COMMAND_FALLBACK_MS);
         }
 
         cleanupRef.current = () => {
@@ -1558,7 +1559,7 @@ export function Terminal({
           // output above already stops the first-output path.
           initialCommandSent = true;
           if (initialCommandTimer !== null) {
-            clearTimeout(initialCommandTimer);
+            clock.clearTimeout(initialCommandTimer);
             initialCommandTimer = null;
           }
           // Cancel pending RAF and flush remaining buffered output
@@ -2449,7 +2450,7 @@ export function Terminal({
       isGridSettled(terminalElRef.current, xtermRef.current, fitAddonRef.current);
     const settleShowHold = () => {
       if (showHoldRafId !== null) cancelAnimationFrame(showHoldRafId);
-      if (showFitStallTimer !== null) clearTimeout(showFitStallTimer);
+      if (showFitStallTimer !== null) clock.clearTimeout(showFitStallTimer);
       showHoldRafId = null;
       showFitStallTimer = null;
       releaseShowHold?.();
@@ -2484,7 +2485,7 @@ export function Terminal({
     };
     if (releaseShowHold) {
       showHoldRafId = requestAnimationFrame(releaseWhenSettled);
-      showFitStallTimer = setTimeout(fitIfStalled, SHOW_FIT_STALL_MS);
+      showFitStallTimer = clock.setTimeout(fitIfStalled, SHOW_FIT_STALL_MS);
     }
     return () => {
       if (fitRafId !== null) {
@@ -2570,8 +2571,8 @@ export function Terminal({
       // Periodically update scroll width when keyboard is idle
       const KEYBOARD_IDLE_MS = 800;
       const CHECK_INTERVAL_MS = 500;
-      const intervalId = setInterval(() => {
-        if (contentDirtyRef.current && Date.now() - lastInputTimeRef.current >= KEYBOARD_IDLE_MS) {
+      const intervalId = clock.setInterval(() => {
+        if (contentDirtyRef.current && clock.now() - lastInputTimeRef.current >= KEYBOARD_IDLE_MS) {
           contentDirtyRef.current = false;
           try {
             updateHorizontalScrollWidth(xterm, fitAddon, el);
@@ -2585,7 +2586,7 @@ export function Terminal({
 
       return () => {
         writeParsedDisposable.dispose();
-        clearInterval(intervalId);
+        clock.clearInterval(intervalId);
         contentDirtyRef.current = false;
       };
     } else {

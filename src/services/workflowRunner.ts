@@ -54,6 +54,7 @@ import type { AutomationStep } from "@/types/generated/AutomationStep";
 import type { WorkflowCondition, WorkflowStepRetry } from "@/types/workflow";
 import { frontendWarn } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
+import { clock } from "@/utils/clock";
 
 /**
  * Maximum nesting depth of `conditional` steps the runner will descend into
@@ -631,8 +632,8 @@ function clampWaitTimeout(ms: number | undefined): number {
 function defaultWait(ms: number, whenCancelled?: Promise<void>): Promise<void> {
   if (ms <= 0) return Promise.resolve();
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    void whenCancelled?.then(() => clearTimeout(timer));
+    const timer = clock.setTimeout(resolve, ms);
+    void whenCancelled?.then(() => clock.clearTimeout(timer));
   });
 }
 

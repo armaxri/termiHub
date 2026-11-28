@@ -19,7 +19,7 @@ let dialogs: HTMLElement[] = [];
 
 async function tick(ms = 25) {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await vi.advanceTimersByTimeAsync(ms);
   });
 }
 
@@ -55,6 +55,7 @@ afterAll(drainSonnerRemovalTimers);
 
 describe("undo offers survive a dialog opening (#5914)", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -67,6 +68,7 @@ describe("undo offers survive a dialog opening (#5914)", () => {
     container.remove();
     for (const dialog of dialogs) dialog.remove();
     dialogs = [];
+    vi.useRealTimers();
   });
 
   it("hides the offer while the dialog is open and brings it back, still clickable", async () => {

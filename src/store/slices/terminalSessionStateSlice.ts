@@ -33,6 +33,7 @@ import {
   mirrorSessionIntent,
 } from "@/store/sessionBridge";
 import { currentMonitorsView } from "@/store/systemMonitorBridge";
+import { clock } from "@/utils/clock";
 
 /**
  * A per-tab wall-clock deadline for a timed pre-connect state. Stored so the
@@ -77,7 +78,7 @@ function armConnectDeadline(
 ): Record<string, ConnectDeadline> {
   const current = deadlines[tabId];
   if (current && current.kind === kind) return deadlines;
-  return { ...deadlines, [tabId]: { kind, at: Date.now() + connectTimeoutMs(kind) } };
+  return { ...deadlines, [tabId]: { kind, at: clock.now() + connectTimeoutMs(kind) } };
 }
 
 /**
@@ -417,7 +418,7 @@ export const createTerminalSessionStateSlice: StateCreator<
       }
       // A connect waiting on its own prompt only times out once the prompt's
       // own bound is spent (#5243); an earlier, stale timer is a no-op.
-      if (deadline?.pausedAt !== undefined && Date.now() < connectDeadlineFiresAt(deadline)) {
+      if (deadline?.pausedAt !== undefined && clock.now() < connectDeadlineFiresAt(deadline)) {
         return {};
       }
       frontendLog(
@@ -487,7 +488,7 @@ export const createTerminalSessionStateSlice: StateCreator<
           ...state.terminalConnectDeadline,
           [tabId]: {
             ...deadline,
-            pausedAt: deadline.pausedAt ?? Date.now(),
+            pausedAt: deadline.pausedAt ?? clock.now(),
             pausedBy: [...pausedBy, promptId],
           },
         },
@@ -506,7 +507,7 @@ export const createTerminalSessionStateSlice: StateCreator<
           ? { ...deadline, pausedBy }
           : {
               kind: deadline.kind,
-              at: deadline.at + Math.max(0, Date.now() - (deadline.pausedAt ?? Date.now())),
+              at: deadline.at + Math.max(0, clock.now() - (deadline.pausedAt ?? clock.now())),
             };
       return {
         terminalConnectDeadline: { ...state.terminalConnectDeadline, [tabId]: next },
@@ -757,7 +758,7 @@ export const createTerminalSessionStateSlice: StateCreator<
               ...state.terminalConnectDeadline,
               [tabId]: {
                 kind: "connecting" as const,
-                at: Date.now() + connectTimeoutMs("connecting"),
+                at: clock.now() + connectTimeoutMs("connecting"),
               },
             },
         terminalRetryCounters: {

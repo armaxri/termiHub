@@ -22,6 +22,7 @@ import type { IBufferCell, IBufferLine, IDisposable, IMarker, Terminal } from "@
 import type { HighlightRule, HighlightStyle } from "../types/syntaxHighlighting";
 import { frontendLog } from "../utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
+import { clock } from "@/utils/clock";
 
 /** Lines longer than this (whole logical line) are skipped to avoid ReDoS/backtracking cost. */
 const MAX_LINE_LENGTH = 10_000;
@@ -859,9 +860,7 @@ export class SyntaxHighlightingEngine {
   }
 }
 
-/** Monotonic-ish timestamp; falls back to Date.now when performance is absent. */
+/** Monotonic timestamp for time-slicing the highlight queue. */
 function now(): number {
-  return typeof performance !== "undefined" && typeof performance.now === "function"
-    ? performance.now()
-    : Date.now();
+  return clock.monotonic();
 }

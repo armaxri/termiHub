@@ -25,6 +25,7 @@ import {
   describePointerEvent,
   logFileDrag,
 } from "./fileDragDiagnostics";
+import { clock } from "@/utils/clock";
 
 interface FileBrowserDndProviderProps {
   /**
@@ -141,7 +142,7 @@ export function FileBrowserDndProvider({
     recorder?.attach(window, (kind) => {
       const entries = draggingRef.current;
       if (!entries) return;
-      const timer = setTimeout(() => {
+      const timer = clock.setTimeout(() => {
         timers.delete(timer);
         if (draggingRef.current !== entries) return;
         logFileDrag(
@@ -156,7 +157,7 @@ export function FileBrowserDndProvider({
     });
     return () => {
       recorder?.detach();
-      for (const timer of timers) clearTimeout(timer);
+      for (const timer of timers) clock.clearTimeout(timer);
     };
   }, [setActiveDrag]);
 

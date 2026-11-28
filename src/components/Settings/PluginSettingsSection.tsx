@@ -12,6 +12,7 @@ import { pluginSettingsDefaults, pluginSettingsToSchema } from "./pluginSettings
 import "./PluginSettingsSection.css";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { clock } from "@/utils/clock";
 
 /** Debounce before a plugin's edited settings are persisted. */
 const SAVE_DEBOUNCE_MS = 300;
@@ -79,8 +80,8 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
       updatePluginSettings(pluginId, typed)
         .then(() => {
           setSavedAckId(pluginId);
-          if (ackTimer.current) clearTimeout(ackTimer.current);
-          ackTimer.current = setTimeout(() => setSavedAckId(null), SAVED_ACK_MS);
+          if (ackTimer.current) clock.clearTimeout(ackTimer.current);
+          ackTimer.current = clock.setTimeout(() => setSavedAckId(null), SAVED_ACK_MS);
         })
         .catch((err: unknown) => {
           // The store already surfaced a recoverable error toast; only keep a trace.
@@ -93,7 +94,7 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
   // Clear the ack timer on unmount.
   useEffect(() => {
     return () => {
-      if (ackTimer.current) clearTimeout(ackTimer.current);
+      if (ackTimer.current) clock.clearTimeout(ackTimer.current);
     };
   }, []);
 
