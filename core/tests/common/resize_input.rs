@@ -7,8 +7,8 @@
 //! `write_all` of the whole line, so what is left is ConPTY and the MSYS2
 //! (Cygwin) console.
 //!
-//! [`run_rounds`] measures it: for each kind of resize (rows only, columns
-//! only) and each wait between the resize and the input (0, 100, 300 and
+//! [`run_rounds`] measures it: for each kind of resize (none, as the control;
+//! rows only; columns only) and each wait between the resize and the input (0, 100, 300 and
 //! 1000 ms), `rounds` times: resize, wait, type `echo QX<marker>` with Enter,
 //! and read what the shell did with it. A line the shell ran prints its
 //! marker; a line that lost bytes runs a command bash does not know
@@ -21,7 +21,8 @@
 //! - losses only right after a resize, and fewer the longer the wait: the
 //!   shell's console loses input around a resize (ConPTY or the Cygwin
 //!   console; compare the local and the SSH session and the two bashes);
-//! - losses whatever the wait: not about the resize;
+//! - losses whatever the wait, or in the no-resize control too: not about the
+//!   resize;
 //! - no losses here but in the app: the app's own ordering (the frontend's
 //!   hold after a resize, `shellRedrawWait.ts`), not the PTY.
 //!
@@ -36,6 +37,9 @@ use std::time::{Duration, Instant};
 pub const ENABLE_ENV: &str = "TERMIHUB_RESIZE_INPUT_REPRO";
 /// The env var that sets the rounds per kind and wait.
 pub const ROUNDS_ENV: &str = "TERMIHUB_RESIZE_INPUT_ROUNDS";
+
+/// Every kind, the control first.
+pub const KINDS: [ResizeKind; 3] = [ResizeKind::None, ResizeKind::Rows, ResizeKind::Cols];
 
 /// The waits between the resize and the input, in ms.
 pub const WAITS_MS: [u64; 4] = [0, 100, 300, 1000];
@@ -96,6 +100,8 @@ impl Output {
 /// What a resize changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResizeKind {
+    /// No resize at all: the control. The line is typed after the same wait.
+    None,
     Rows,
     Cols,
 }
@@ -234,7 +240,7 @@ impl Report {
                 let _ = writeln!(s, "      output: {:?}", r.output);
             }
         }
-        for kind in [ResizeKind::Rows, ResizeKind::Cols] {
+        for kind in KINDS {
             for wait in WAITS_MS {
                 let of: Vec<&Round> = self
                     .rounds
@@ -297,20 +303,25 @@ pub fn run_rounds(label: &str, session: &Session<'_>, rounds: usize) -> Report {
         ..Report::default()
     };
     let (mut cols, mut rows) = (120u16, 30u16);
-    for kind in [ResizeKind::Rows, ResizeKind::Cols] {
+    for kind in KINDS {
         for wait_ms in WAITS_MS {
             for round in 0..rounds {
                 match kind {
+                    ResizeKind::None => {}
                     ResizeKind::Rows => rows = if rows == 30 { 31 } else { 30 },
                     ResizeKind::Cols => cols = if cols == 120 { 121 } else { 120 },
                 }
-                let marker = format!(
-                    "{}{wait_ms}x{round}",
-                    if kind == ResizeKind::Rows { "r" } else { "c" }
-                );
+                let prefix = match kind {
+                    ResizeKind::None => "n",
+                    ResizeKind::Rows => "r",
+                    ResizeKind::Cols => "c",
+                };
+                let marker = format!("{prefix}{wait_ms}x{round}");
                 let from = session.output.len();
                 let t0 = Instant::now();
-                (session.resize)(cols, rows);
+                if kind != ResizeKind::None {
+                    (session.resize)(cols, rows);
+                }
                 let t1 = Instant::now();
                 std::thread::sleep(Duration::from_millis(wait_ms));
                 let t2 = Instant::now();
@@ -408,8 +419,10 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         let output = Output::default();
         let sink = output.clone();
-        let resized_at = Mutex::new(Instant::now());
         let window = Duration::from_millis(50);
+        // Long before the run: the no-resize control rounds lose nothing.
+        let start = Instant::now();
+        let resized_at = Mutex::new(start.checked_sub(window * 100).unwrap_or(start));
         let lost = AtomicU64::new(0);
         let write = |data: &[u8]| {
             let line = String::from_utf8_lossy(data).trim_end().to_owned();
@@ -452,6 +465,10 @@ mod tests {
         );
         assert!(
             rendered.contains("summary Rows wait 1000 ms: 0 lost, 0 silent of 1"),
+            "{rendered}"
+        );
+        assert!(
+            rendered.contains("summary None wait 0 ms: 0 lost, 0 silent of 1"),
             "{rendered}"
         );
         assert!(
