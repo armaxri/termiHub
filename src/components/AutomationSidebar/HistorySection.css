@@ -89,6 +89,7 @@
   flex-shrink: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
+  white-space: nowrap;
 }
 
 /* A cut name or terminal keeps a readable stub; when the sidebar is too
