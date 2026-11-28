@@ -68,6 +68,7 @@ function render() {
 
 describe("PluginManagerView (#1997)", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -106,6 +107,7 @@ describe("PluginManagerView (#1997)", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    vi.useRealTimers();
   });
 
   it("renders each installed plugin with its state dot, description and markers", () => {
@@ -344,7 +346,7 @@ describe("PluginManagerView (#1997)", () => {
     async function settle() {
       for (let i = 0; i < 12; i++) {
         await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 25));
+          await vi.advanceTimersByTimeAsync(25);
         });
       }
     }
