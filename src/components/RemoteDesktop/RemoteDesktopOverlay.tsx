@@ -23,6 +23,7 @@ import {
 } from "@/components/Terminal/ConnectFailure";
 import { graphicalStages } from "./graphicalStages";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
+import { clock } from "@/utils/clock";
 
 interface RemoteDesktopOverlayProps {
   state: GraphicalSessionState;
@@ -109,7 +110,7 @@ export function RemoteDesktopOverlay({
 }: RemoteDesktopOverlayProps) {
   const messageId = useId();
   // The ring's elapsed readout counts from when this overlay first showed.
-  const startedAt = useRef(Date.now()).current;
+  const startedAt = useRef(clock.now()).current;
   if (state === "active" || state === "resizing") return null;
 
   const common = {

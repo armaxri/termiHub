@@ -25,6 +25,7 @@ import type { AppState } from "../appStore";
 import { getActiveTab } from "../layoutHelpers";
 import { isTabEvicted } from "../sessionBridge";
 import { resolveConnectedTargets } from "./workflowFanout";
+import { clock } from "@/utils/clock";
 
 /** A run that waits for the user. */
 export interface AutomationWait {
@@ -186,7 +187,7 @@ export const createAutomationWaitSlice: StateCreator<AppState, [], [], Automatio
   const continuable = (runId: string): AutomationWait | null => {
     const wait = waitOf(runId);
     if (!wait) return null;
-    if (Date.now() >= wait.until) {
+    if (clock.now() >= wait.until) {
       // The timer sleeps while the computer does: too late is too late.
       pending.get(runId)?.end("timed-out");
       return null;
@@ -225,7 +226,7 @@ export const createAutomationWaitSlice: StateCreator<AppState, [], [], Automatio
         set({
           automationWaits: [
             ...get().automationWaits,
-            { ...request, until: Date.now() + WAIT_FOR_USER_LIMIT_MS, stillAsking: false },
+            { ...request, until: clock.now() + WAIT_FOR_USER_LIMIT_MS, stillAsking: false },
           ],
         });
         // The bar above the terminals says it, wherever the user is (C-009). One who is

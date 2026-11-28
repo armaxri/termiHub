@@ -45,6 +45,7 @@ import {
 } from "./sessionFolderPaste";
 import { downloadToLocal, uploadLocalFile } from "@/services/paneTransfer";
 import { getBasename, joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
+import { clock } from "@/utils/clock";
 
 /** No attribute op offered — before the capability probe resolves, or on error. */
 const NO_ATTRIBUTE_OPS: FileAttributeOps = { permissions: false, owner: false, symlink: false };
@@ -425,7 +426,7 @@ export function useSessionFileSystem() {
           "session_file_browser",
           `rename onto ${newPath} failed (${errorMessage(err)}); replacing the existing file`
         );
-        const aside = `${newPath}.termihub-replaced-${Date.now()}`;
+        const aside = `${newPath}.termihub-replaced-${clock.now()}`;
         await sessionRenameFile(sessionId, newPath, aside);
         try {
           await sessionRenameFile(sessionId, oldPath, newPath);

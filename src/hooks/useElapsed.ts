@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { clock } from "@/utils/clock";
 
 /**
  * Tracks the whole seconds elapsed since `active` last became `true`.
@@ -21,11 +22,11 @@ export function useElapsed(active: boolean): number {
       return;
     }
 
-    startRef.current = Date.now();
+    startRef.current = clock.now();
     setElapsed(0);
 
     const id = setInterval(() => {
-      setElapsed(Math.floor((Date.now() - startRef.current) / 1000));
+      setElapsed(Math.floor((clock.now() - startRef.current) / 1000));
     }, 1000);
 
     return () => clearInterval(id);

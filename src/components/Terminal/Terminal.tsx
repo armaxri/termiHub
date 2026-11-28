@@ -134,6 +134,7 @@ import {
 import { callWaiter } from "@/utils/callWaiter";
 import { errorMessage } from "@/utils/errorMessage";
 import { DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, DEFAULT_SCROLLBACK } from "./terminalDefaults";
+import { clock } from "@/utils/clock";
 
 /** Encodes the scrollback lines termiHub writes itself (the exit line, #5955). */
 const textEncoder = new TextEncoder();
@@ -912,7 +913,7 @@ export function Terminal({
                 const delayMs = agentSpawnRetryDelayMs(attempt);
                 useAppStore
                   .getState()
-                  .setTerminalAutoRetrying(tabId, attempt, Date.now() + delayMs);
+                  .setTerminalAutoRetrying(tabId, attempt, clock.now() + delayMs);
 
                 // Cancels promptly off the signal's `abort` event (tab close /
                 // user retry) — no polling (#4381).
@@ -1080,7 +1081,7 @@ export function Terminal({
 
           // Hold the output (bounded) while the inline-image addon is still
           // loading: bytes parsed before it attaches lose their images (#4017).
-          const now = Date.now();
+          const now = clock.now();
           if (shouldHoldOutputForInlineImages(inlineImagesRef.current, imageHoldSince, now)) {
             imageHoldSince ??= now;
             flushTimer = setTimeout(flushOutput, 16);
@@ -1396,7 +1397,7 @@ export function Terminal({
           // #3368: another *window* took this session over — same rule, window-
           // local. The backend drops it too; this keeps the evicted view inert.
           if (useAppStore.getState().isSessionWindowEvicted(sessionIdRef.current)) return;
-          lastInputTimeRef.current = Date.now();
+          lastInputTimeRef.current = clock.now();
           const store = useAppStore.getState();
           // Broadcast fan-out (#1955): when this terminal is the active
           // broadcast source, mirror typed input to every connected target
@@ -2571,7 +2572,7 @@ export function Terminal({
       const KEYBOARD_IDLE_MS = 800;
       const CHECK_INTERVAL_MS = 500;
       const intervalId = setInterval(() => {
-        if (contentDirtyRef.current && Date.now() - lastInputTimeRef.current >= KEYBOARD_IDLE_MS) {
+        if (contentDirtyRef.current && clock.now() - lastInputTimeRef.current >= KEYBOARD_IDLE_MS) {
           contentDirtyRef.current = false;
           try {
             updateHorizontalScrollWidth(xterm, fitAddon, el);

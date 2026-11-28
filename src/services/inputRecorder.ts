@@ -6,6 +6,7 @@
  */
 import type { TypeKeysChunk } from "@/types/generated/TypeKeysChunk";
 import { isSecretPrompt, type PromptReader } from "./passwordPrompt";
+import { clock } from "@/utils/clock";
 
 /**
  * Chunks `start`..`end` (exclusive) were typed at the password prompt `prompt`, or
@@ -102,7 +103,7 @@ export class InputRecorder {
 
   /** `onJudged` is called when a chunk was judged later than it was typed. */
   constructor(
-    private readonly now: () => number = () => performance.now(),
+    private readonly now: () => number = () => clock.monotonic(),
     private readonly onJudged: () => void = () => {}
   ) {}
 

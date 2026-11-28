@@ -1,5 +1,6 @@
 import type { FileEntry } from "@/types/connection";
 import type { DragOutStagingEntry } from "@/services/api";
+import { clock } from "@/utils/clock";
 
 /**
  * Pure planning helpers for dragging file-browser rows out of the window onto
@@ -253,7 +254,7 @@ export function beginDragOut(paths: string[]): void {
 }
 
 /** The native drag-out ended; keep ignoring its own drop for a short grace period. */
-export function endDragOut(now: number = Date.now()): void {
+export function endDragOut(now: number = clock.now()): void {
   if (activeDragOut) activeDragOut.until = now + SELF_DROP_GRACE_MS;
 }
 
@@ -262,7 +263,7 @@ export function endDragOut(now: number = Date.now()): void {
  * row dragged out and released over termiHub itself must not re-upload / copy
  * the file into the browser it came from.
  */
-export function isOwnDragOut(paths: string[], now: number = Date.now()): boolean {
+export function isOwnDragOut(paths: string[], now: number = clock.now()): boolean {
   if (!activeDragOut || now > activeDragOut.until || paths.length === 0) return false;
   const own = activeDragOut.paths;
   return paths.every((p) => own.has(pathKey(p)));

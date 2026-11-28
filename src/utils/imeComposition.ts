@@ -25,6 +25,7 @@
  * `if (isImeComposing(e)) return;` instead of re-implementing the check.
  */
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { clock } from "@/utils/clock";
 
 /**
  * How long after `compositionend` the next keydown still counts as part of the
@@ -42,7 +43,7 @@ let compositionKeydowns = new WeakSet<Event>();
 let installed = false;
 
 function now(): number {
-  return typeof performance !== "undefined" ? performance.now() : Date.now();
+  return clock.monotonic();
 }
 
 function onCompositionStart(e: Event): void {

@@ -48,6 +48,7 @@ import { currentConnectionsView } from "@/store/connectionsBridge";
 import { toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendError, frontendLog, frontendWarn } from "@/utils/frontendLog";
+import { clock } from "@/utils/clock";
 
 /** Debounce timer for reporting a secondary window's layout slice (#1925). */
 
@@ -372,8 +373,8 @@ function startingTabIds(state: AppState): Set<string> {
  * Polls the store: a create settles when its {@link Terminal} clears it.
  */
 async function waitForStartingConnects(get: () => AppState, timeoutMs: number): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Object.keys(get().startingConnects).length > 0 && Date.now() < deadline) {
+  const deadline = clock.now() + timeoutMs;
+  while (Object.keys(get().startingConnects).length > 0 && clock.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }

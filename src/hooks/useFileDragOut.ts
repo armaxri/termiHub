@@ -26,10 +26,11 @@ import {
 import { errorMessage } from "@/utils/errorMessage";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
 import { startQueuedDownload } from "@/services/paneTransfer";
+import { clock } from "@/utils/clock";
 
 /** Discard staged copies whose reuse window has lapsed (best-effort). */
 function discardExpiredStaging(): void {
-  for (const dir of stagedDragOutCache.takeExpired(Date.now())) {
+  for (const dir of stagedDragOutCache.takeExpired(clock.now())) {
     dragOutDiscardStaging(dir).catch((err) =>
       frontendLog("file_drag_out", `Could not discard ${dir}: ${errorMessage(err)}`)
     );
@@ -64,7 +65,7 @@ function rememberStaging(
   dir: string,
   paths: string[]
 ): void {
-  stagedDragOutCache.add(sessionId, entries, dir, paths, Date.now());
+  stagedDragOutCache.add(sessionId, entries, dir, paths, clock.now());
   setTimeout(discardExpiredStaging, STAGED_DRAG_OUT_TTL_MS + 1000);
 }
 
@@ -176,7 +177,7 @@ export function useFileDragOut(
     }
     const { sessionId } = plan;
     discardExpiredStaging();
-    const cached = stagedDragOutCache.lookup(sessionId, plan.entries, Date.now());
+    const cached = stagedDragOutCache.lookup(sessionId, plan.entries, clock.now());
     if (cached) {
       void startNativeDrag(cached, control);
       return;

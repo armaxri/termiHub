@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { sampleRate, type RateEstimate } from "@/utils/byteRate";
+import { clock } from "@/utils/clock";
 
 /** How often the cumulative counter is sampled, in ms. */
 const BYTE_RATE_SAMPLE_MS = 1000;
 
 /** Monotonic clock used for rate sampling (never jumps with wall-clock changes). */
 function monotonicNow(): number {
-  return performance.now();
+  return clock.monotonic();
 }
 
 /**

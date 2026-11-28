@@ -27,6 +27,7 @@ import { frontendDurableInfo } from "@/utils/frontendLog";
 import { armInputProbe, hitTest, inputProbeEvents } from "./inputProbe";
 import { clearForcedHover, forceHover } from "./forcedHover";
 import { renderSettled } from "./renderSettled";
+import { clock } from "@/utils/clock";
 
 /**
  * The subset of {@link import("./projectionRecorder").ProjectionRecorder} the
@@ -291,12 +292,12 @@ async function actionableTarget(
   testId: string,
   force: boolean | undefined
 ): Promise<{ el: Element } | { error: string }> {
-  const deadline = Date.now() + (deps.actionTimeoutMs ?? ACTION_TIMEOUT_MS);
+  const deadline = clock.now() + (deps.actionTimeoutMs ?? ACTION_TIMEOUT_MS);
   for (;;) {
     const el = findByTestId(deps.root, testId);
     const reason = el ? (force ? null : clickBlocker(el)) : null;
     if (el && reason === null) return { el };
-    if (Date.now() >= deadline) {
+    if (clock.now() >= deadline) {
       return {
         error: el
           ? `element data-testid="${testId}" cannot be clicked: ${reason} ` +

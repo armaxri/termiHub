@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { toast as sonnerToast } from "sonner";
+import { clock } from "@/utils/clock";
 
 /**
  * A single inline action button rendered on a toast (a token-styled skin over
@@ -396,7 +397,7 @@ function showTransient(spec: TransientSpec): string | number {
     dismissById(id);
     return id;
   }
-  const shown: TransientSpec = { ...spec, shownAt: Date.now() };
+  const shown: TransientSpec = { ...spec, shownAt: clock.now() };
   shownTransient.set(id, shown);
   const forget = () => {
     if (shownTransient.get(id) === shown) shownTransient.delete(id);
@@ -459,7 +460,7 @@ function lifetimeOf(spec: TransientSpec): number {
 function remainingLifetime(spec: TransientSpec): number {
   const lifetime = lifetimeOf(spec);
   if (!Number.isFinite(lifetime)) return lifetime;
-  return lifetime - (Date.now() - (spec.shownAt ?? Date.now()));
+  return lifetime - (clock.now() - (spec.shownAt ?? clock.now()));
 }
 
 /**

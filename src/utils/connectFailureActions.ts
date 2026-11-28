@@ -6,6 +6,7 @@ import { useAppStore } from "@/store/appStore";
 import { getLayoutRenderTree } from "@/store/layoutSelectors";
 import type { ConnectionErrorKind } from "@/utils/connectionErrorHints";
 import { findLeafByTab } from "@/utils/panelTree";
+import { clock } from "@/utils/clock";
 
 /** Close `tabId` in whichever panel of the active group holds it. */
 export function closeTabById(tabId: string): void {
@@ -20,6 +21,6 @@ export function closeTabById(tabId: string): void {
 export function editConnectionForFailure(connectionId: string, kind: ConnectionErrorKind): void {
   useAppStore.getState().openConnectionEditorTab(connectionId, undefined, {
     field: kind === "refused" ? "port" : "host",
-    nonce: Date.now(),
+    nonce: clock.now(),
   });
 }

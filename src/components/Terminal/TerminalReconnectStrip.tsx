@@ -16,6 +16,7 @@ import { serialDeviceName } from "@/utils/serialDeviceName";
 import { useTopNoticeInset } from "./topNoticeInset";
 import "./TerminalReconnectStrip.css";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
+import { clock } from "@/utils/clock";
 
 /** The one reconnect wording (#6159). */
 const RECONNECTING = connectionStateHeading("reconnecting");
@@ -91,10 +92,10 @@ export function TerminalReconnectStrip({
   // window (the strip stays mounted across attempts) re-reads the clock at once,
   // so the first frame never shows a countdown computed from a stale `now`.
   const nextAttemptAt = waiting ? auto.nextAttemptAt : 0;
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => clock.now());
   useEffect(() => {
     if (!nextAttemptAt) return;
-    const tick = () => setNow(Date.now());
+    const tick = () => setNow(clock.now());
     tick();
     const id = setInterval(tick, 500);
     return () => clearInterval(id);

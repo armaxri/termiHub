@@ -38,6 +38,7 @@ import {
 } from "./ConnectFailure";
 import "./FileBrowserTab.css";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
+import { clock } from "@/utils/clock";
 
 interface FileBrowserTabProps {
   tabId: string;
@@ -94,7 +95,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
   );
   const identity = connectOverlayIdentity(config ?? { type: "" });
   // The connect ring's elapsed readout counts from the attempt's start.
-  const [startedAt, setStartedAt] = useState(() => Date.now());
+  const [startedAt, setStartedAt] = useState(() => clock.now());
 
   /** Give up the in-flight attempt (abort or deadline) and rest on `next`. */
   const abandonAttempt = useCallback((next: ConnectFailure) => {
@@ -138,7 +139,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
       };
       attemptRef.current = attempt;
       setPhase("connecting");
-      setStartedAt(Date.now());
+      setStartedAt(clock.now());
       setFailure(null);
       try {
         // Name the saved connection (#3876) so a transfer on this session can
@@ -219,7 +220,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
           message: connectTimeoutMessage("connecting"),
           aborted: false,
         }),
-      Math.max(0, startedAt + CONNECTING_TIMEOUT_MS - Date.now())
+      Math.max(0, startedAt + CONNECTING_TIMEOUT_MS - clock.now())
     );
     return () => clearTimeout(id);
   }, [phase, startedAt, abandonAttempt]);

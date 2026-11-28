@@ -26,6 +26,7 @@
  */
 
 import { frontendLog } from "@/utils/frontendLog";
+import { clock } from "@/utils/clock";
 
 /** Upper bound (ms) on any single hold; after it the hold lifts on its own. */
 export const INPUT_HOLD_MAX_MS = 1000;
@@ -229,7 +230,7 @@ export function isSessionInputHeld(sessionId: string): boolean {
 export function whenSessionInputOpen<T>(sessionId: string, send: () => Promise<T>): Promise<T> {
   const sendNow = (): Promise<T> => {
     const run = (): Promise<T> => {
-      lastSentAt.set(sessionId, Date.now());
+      lastSentAt.set(sessionId, clock.now());
       return send();
     };
     const previous = sendTails.get(sessionId);

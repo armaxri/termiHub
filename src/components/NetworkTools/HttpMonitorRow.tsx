@@ -5,6 +5,7 @@ import { t, tf } from "@/i18n/catalog";
 import { monitorLastResult, monitorRowMarker } from "./monitorRow";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import type { MonitorNextStep, MonitorRunActions } from "./monitorRow";
+import { clock } from "@/utils/clock";
 
 interface HttpMonitorRowProps {
   monitor: HttpMonitorState;
@@ -36,7 +37,7 @@ export function HttpMonitorRow({
   monitor: m,
   runsOn,
   whereUnknown = false,
-  now = Date.now(),
+  now = clock.now(),
   runs,
   nextSteps,
   onNextStep,

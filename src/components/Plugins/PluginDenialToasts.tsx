@@ -4,6 +4,7 @@ import { useAppStore } from "@/store/appStore";
 import { usePluginSandbox } from "@/store/usePluginSandbox";
 import { EMPTY_SANDBOX_VIEW } from "@/store/pluginSandboxBridge";
 import { DenialToastLimiter, type DenialToast } from "./denialToastLimiter";
+import { clock } from "@/utils/clock";
 
 function show(t: DenialToast): void {
   // toast-policy: background — a plugin was denied something while running
@@ -34,7 +35,7 @@ export function PluginDenialToasts() {
     // baseline, so denials from before this window subscribed are not replayed.
     if (sandbox === EMPTY_SANDBOX_VIEW) return;
     const nameOf = (id: string) => names.current.get(id) ?? id;
-    limiter.current.observe(sandbox, Date.now(), nameOf).forEach(show);
+    limiter.current.observe(sandbox, clock.now(), nameOf).forEach(show);
     // Surface denials folded into a window once it closes.
     const next = limiter.current.nextFlushAt();
     if (flushTimer.current) clearTimeout(flushTimer.current);
@@ -42,8 +43,8 @@ export function PluginDenialToasts() {
       next === undefined
         ? null
         : setTimeout(
-            () => limiter.current.flush(Date.now(), nameOf).forEach(show),
-            Math.max(0, next - Date.now())
+            () => limiter.current.flush(clock.now(), nameOf).forEach(show),
+            Math.max(0, next - clock.now())
           );
   }, [sandbox]);
 

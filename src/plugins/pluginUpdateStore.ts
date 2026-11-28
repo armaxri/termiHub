@@ -29,6 +29,7 @@ import type {
 } from "@/types/plugin";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
+import { clock } from "@/utils/clock";
 
 /** One plugin's update-check state. */
 export type PluginUpdateEntry =
@@ -136,7 +137,7 @@ export const usePluginUpdateStore = create<PluginUpdateState>((set, get) => ({
     set((s) => ({
       entries: { ...s.entries, ...next },
       checkingAll: all ? false : s.checkingAll,
-      lastCheckedAt: all ? Date.now() : s.lastCheckedAt,
+      lastCheckedAt: all ? clock.now() : s.lastCheckedAt,
     }));
   },
 }));
