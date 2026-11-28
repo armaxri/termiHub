@@ -247,6 +247,16 @@ describe("the others", () => {
     expect(actions.openConnectionEditorTab).toHaveBeenCalledWith("conn");
   });
 
+  it("a tunnel on an agent that could not reach its SSH server offers Edit connection (#6217)", async () => {
+    const why = "Its agent could not connect to Build Box: no route to host";
+    await tunnel({ host: EDGE }, { status: "error", error: why, cause: "connection" });
+    const row = q("tunnel-item-t") ?? document.body;
+    expect(row.textContent).toContain(why);
+    expect(row.textContent).not.toContain("Remote agent error");
+    await press("tunnel-edit-connection-t");
+    expect(actions.openConnectionEditorTab).toHaveBeenCalledWith("conn");
+  });
+
   it("Choose connection opens the tunnel's editor", async () => {
     await tunnel({}, { status: "missingConnection" });
     await press("tunnel-choose-connection-t");

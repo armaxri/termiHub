@@ -63,6 +63,14 @@ async function importJson(file: unknown): Promise<void> {
 const entry = (name: string) => query(`automation-import-entry-${name}`);
 const refused = (name: string) => query(`automation-import-refused-${name}`);
 const title = () => query("automation-import-dialog")?.querySelector("h2")?.textContent;
+const choiceTitle = () =>
+  query("automation-import-choice-dialog")?.querySelector("h2")?.textContent;
+async function confirmChoices(): Promise<void> {
+  click("automation-import-choice-confirm");
+  await flushAsync();
+}
+const savedCalls = () =>
+  vi.mocked(importAutomation).mock.calls.map(([a, replace]) => [a.id, a.name, replace]);
 
 describe("import", () => {
   it("says what came in, and no more when there is nothing to look at", async () => {
@@ -88,9 +96,33 @@ describe("import", () => {
   it("says that a copy was made, under which name, when the name is taken (files-1)", async () => {
     act(() => useAppStore.setState(automationLibraryState([automation({ id: "old" })])));
     await importJson({ version: 1, automations: [automation({})] });
+    await confirmChoices();
     expect(entry("Deploy (imported)")?.textContent).toBe(
       "Deploy (imported): imported as a copy, because “Deploy” is already in your library"
     );
+  });
+
+  it("says in its summary how many already existed and were added as copies (#6213)", async () => {
+    act(() =>
+      useAppStore.setState(
+        automationLibraryState([automation({ id: "old" }), automation({ id: "o2", name: "B" })])
+      )
+    );
+    await importJson({
+      version: 1,
+      automations: [automation({}), automation({ name: "B" }), automation({ name: "C" })],
+    });
+    await confirmChoices();
+    expect(title()).toBe("Imported 3 automations");
+    expect(query("automation-import-copies")?.textContent).toBe(
+      "2 already existed, so they were added as copies with “(imported)” in their names. " +
+        "Your automations were not changed."
+    );
+  });
+
+  it("shows no copies summary when no name was taken (#6213)", async () => {
+    await importJson({ version: 1, automations: [automation({})] });
+    expect(query("automation-import-copies")).toBeNull();
   });
 
   it("says per automation what is off, runs programs, was removed and is missing (A-049)", async () => {
@@ -194,6 +226,120 @@ describe("import", () => {
     await flushAsync();
     expect(readTextFile).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("automations that already exist (#6224)", () => {
+  beforeEach(() => {
+    act(() =>
+      useAppStore.setState(
+        automationLibraryState([
+          automation({ id: "old" }),
+          automation({ id: "old-b", name: "Backup" }),
+        ])
+      )
+    );
+  });
+  const file = {
+    version: 1,
+    automations: [automation({}), automation({ name: "Backup" }), automation({ name: "New" })],
+  };
+  const radio = (name: string, choice: string) =>
+    query(`automation-import-choice-${name}-${choice}`);
+
+  it("asks before anything is saved, with Add as copy chosen", async () => {
+    await importJson(file);
+    expect(importAutomation).not.toHaveBeenCalled();
+    expect(query("automation-import-dialog")).toBeNull();
+    expect(choiceTitle()).toBe("2 automations are already in your library");
+    expect(radio("Deploy", "copy")?.getAttribute("aria-checked")).toBe("true");
+    expect(radio("Backup", "copy")?.getAttribute("aria-checked")).toBe("true");
+    expect(query("automation-import-choice-replace-note")).toBeNull();
+    expect(query("automation-import-choice-confirm")?.textContent).toBe("Import");
+    await checkA11y(query("automation-import-choice-dialog")!);
+    await confirmChoices();
+    expect(savedCalls().map(([, name]) => name)).toEqual([
+      "Deploy (imported)",
+      "Backup (imported)",
+      "New",
+    ]);
+    expect(query("automation-import-choice-dialog")).toBeNull();
+    expect(title()).toBe("Imported 3 automations");
+  });
+
+  it("names the one automation that exists in its title", async () => {
+    await importJson({ version: 1, automations: [automation({})] });
+    expect(choiceTitle()).toBe("“Deploy” is already in your library");
+    expect(query("automation-import-choice-all-copy")).toBeNull();
+  });
+
+  it("skips the ones the user keeps, and says so", async () => {
+    await importJson(file);
+    click("automation-import-choice-Deploy-skip");
+    await confirmChoices();
+    expect(savedCalls().map(([, name]) => name)).toEqual(["Backup (imported)", "New"]);
+    expect(query("automation-import-skipped-Deploy")?.textContent).toBe(
+      "Deploy: skipped, the one in your library was kept"
+    );
+    expect(query("automation-import-copies")?.textContent).toBe(
+      "1 already existed, so it was added as a copy with “(imported)” in its name. " +
+        "1 was skipped. Your automations were not changed."
+    );
+  });
+
+  it("replaces only when chosen, and says first what it overwrites", async () => {
+    await importJson(file);
+    click("automation-import-choice-Deploy-replace");
+    expect(query("automation-import-choice-replace-note")?.textContent).toBe(
+      "Replace overwrites “Deploy” in your library with the one in the file. " +
+        "This cannot be undone. Its triggers are off until you turn them on."
+    );
+    expect(query("automation-import-choice-confirm")?.textContent).toBe("Import and replace");
+    expect(importAutomation).not.toHaveBeenCalled();
+    await confirmChoices();
+    expect(savedCalls()).toEqual([
+      ["old", "Deploy", true],
+      [expect.any(String), "Backup (imported)", false],
+      [expect.any(String), "New", false],
+    ]);
+    expect(entry("Deploy")?.textContent).toBe(
+      "Deploy: imported, in place of the one in your library"
+    );
+    expect(query("automation-import-copies")?.textContent).toBe(
+      "1 already existed, so it was added as a copy with “(imported)” in its name. " +
+        "1 replaced the automation of that name in your library."
+    );
+  });
+
+  it("chooses for all of them at once", async () => {
+    await importJson(file);
+    click("automation-import-choice-all-replace");
+    expect(radio("Deploy", "replace")?.getAttribute("aria-checked")).toBe("true");
+    expect(radio("Backup", "replace")?.getAttribute("aria-checked")).toBe("true");
+    expect(query("automation-import-choice-replace-note")?.textContent).toContain(
+      "“Deploy” and “Backup”"
+    );
+    click("automation-import-choice-all-skip");
+    await confirmChoices();
+    expect(savedCalls().map(([, name]) => name)).toEqual(["New"]);
+  });
+
+  it("says that nothing was imported when every one was skipped", async () => {
+    await importJson({ version: 1, automations: [automation({})] });
+    click("automation-import-choice-Deploy-skip");
+    await confirmChoices();
+    expect(importAutomation).not.toHaveBeenCalled();
+    expect(title()).toBe("Nothing was imported");
+    expect(query("automation-import-skipped-Deploy")).not.toBeNull();
+  });
+
+  it("saves nothing when canceled", async () => {
+    await importJson(file);
+    click("automation-import-choice-cancel");
+    await flushAsync();
+    expect(importAutomation).not.toHaveBeenCalled();
+    expect(query("automation-import-choice-dialog")).toBeNull();
+    expect(query("automation-import-dialog")).toBeNull();
   });
 });
 

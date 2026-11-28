@@ -8,6 +8,7 @@ import { DEFAULT_FIXED_DELAY_MS, MAX_STEP_DELAY_MS } from "@/services/macroPlayb
 import type { TypingSpeed } from "@/types/generated/TypingSpeed";
 import { isImeComposing } from "@/utils/imeComposition";
 import { newKeyDraft, type KeyDraft, type StepDraft, type TypeKeysStep } from "./automationDraft";
+import { KeyChips } from "./KeyChips";
 import { MoreKeys } from "./MoreKeys";
 import { useStepEditor } from "./stepEditorContext";
 import { TYPING_SPEEDS, typingSpeedLabel } from "./stepMeta";
@@ -100,7 +101,8 @@ export function TypeKeysFields({ draft, step, path, stepNumber, onChange }: Type
         id={`automation-step-keys-hint-${path}`}
         data-testid={`automation-editor-keys-hint-${path}`}
       >
-        Typed exactly as written; press Enter to add <code>⏎</code>.{" "}
+        Typed exactly as written. Press Enter in a row to add an Enter key; while you edit a row it
+        shows as <code>⏎</code>.{" "}
         <Button
           variant="ghost"
           size="sm"
@@ -246,6 +248,7 @@ function KeyRow({
   onDelete,
 }: KeyRowProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [editing, setEditing] = useState(false);
   const errorId = `automation-step-keys-error-${id}`;
   const label = `keys ${number} of step ${stepNumber}`;
 
@@ -260,11 +263,40 @@ function KeyRow({
   // once the row is left: Enter and Ctrl keys have one notation (live review
   // editor-2). A row that does not parse keeps what was typed, with its error.
   const handleBlur = () => {
+    setEditing(false);
     const parsed = parseMacroStepText(draft.text);
     if (!parsed.ok) return;
     const canonical = escapeMacroStepData(parsed.data);
     if (canonical !== draft.text) onChange({ text: canonical });
   };
+
+  // A complete escape becomes the key as it is typed (`\x03` → `⌃C`), the caret
+  // staying behind it (#6212): an escape never stays on screen as raw text.
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    const at = e.target.selectionStart ?? value.length;
+    const whole = parseMacroStepText(value);
+    const before = parseMacroStepText(value.slice(0, at));
+    const composing = (e.nativeEvent as InputEvent).isComposing === true;
+    if (!composing && whole.ok && before.ok) {
+      const canonical = escapeMacroStepData(whole.data);
+      if (canonical !== value) {
+        const caretAt = Math.min(escapeMacroStepData(before.data).length, canonical.length);
+        flushSync(() => onChange({ text: canonical }));
+        inputRef.current?.setSelectionRange(caretAt, caretAt);
+        return;
+      }
+    }
+    onChange({ text: value });
+  };
+
+  // Not being edited, the row shows its keys as named chips (#6212).
+  const parsedText = parseMacroStepText(draft.text);
+  const chips = !editing && draft.text !== "" && parsedText.ok ? parsedText.data : null;
+  const chipsId = `automation-step-keys-chips-${id}`;
+  const describedBy = [hintId, chips !== null ? chipsId : null, error ? errorId : null]
+    .filter(Boolean)
+    .join(" ");
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter" || isImeComposing(e)) return;
@@ -281,23 +313,38 @@ function KeyRow({
         <span className="type-keys__index" aria-hidden="true">
           {number}
         </span>
-        <Input
-          ref={inputRef}
-          className="type-keys__text"
-          size="sm"
-          value={draft.text}
-          onChange={(e) => onChange({ text: e.target.value })}
-          onKeyDown={handleKeyDown}
-          onBlur={handleBlur}
-          onSelect={(e) => onCaret(e.currentTarget.selectionStart ?? draft.text.length)}
-          placeholder="e.g. ls -la⏎"
-          spellCheck={false}
-          autoComplete="off"
-          aria-label={`Keys ${number} of step ${stepNumber}`}
-          error={textInvalid}
-          aria-describedby={error ? `${hintId} ${errorId}` : hintId}
-          data-testid={`automation-editor-keys-text-${id}`}
-        />
+        <span className="type-keys__field">
+          <Input
+            ref={inputRef}
+            className={
+              chips !== null ? "type-keys__text type-keys__text--chips" : "type-keys__text"
+            }
+            size="sm"
+            value={draft.text}
+            onChange={handleChange}
+            onKeyDown={handleKeyDown}
+            onFocus={() => setEditing(true)}
+            onBlur={handleBlur}
+            onSelect={(e) => onCaret(e.currentTarget.selectionStart ?? draft.text.length)}
+            placeholder="e.g. ls -la"
+            spellCheck={false}
+            autoComplete="off"
+            aria-label={`Keys ${number} of step ${stepNumber}`}
+            error={textInvalid}
+            aria-describedby={describedBy}
+            data-testid={`automation-editor-keys-text-${id}`}
+          />
+          {chips !== null && (
+            <KeyChips
+              id={chipsId}
+              className="type-keys__chips"
+              data={chips}
+              maxLength={200}
+              aria-hidden
+              data-testid={`automation-editor-keys-chips-${id}`}
+            />
+          )}
+        </span>
         <Button
           variant="ghost"
           size="sm"
@@ -306,7 +353,7 @@ function KeyRow({
           onClick={() => insertEnter(draft.text.length, draft.text.length)}
           data-testid={`automation-editor-keys-enter-${id}`}
         >
-          Add ⏎
+          Add Enter
         </Button>
         {showDelay && (
           <span className="type-keys__delay">
@@ -331,6 +378,7 @@ function KeyRow({
               iconOnly
               aria-label={`Move ${label} up`}
               disabled={number === 1}
+              aria-disabled={number === 1 || undefined}
               icon={<ArrowUp size={ICON_SIZE.xs} />}
               onClick={() => onMove(-1)}
               data-testid={`automation-editor-keys-up-${id}`}
@@ -341,6 +389,7 @@ function KeyRow({
               iconOnly
               aria-label={`Move ${label} down`}
               disabled={last}
+              aria-disabled={last || undefined}
               icon={<ArrowDown size={ICON_SIZE.xs} />}
               onClick={() => onMove(1)}
               data-testid={`automation-editor-keys-down-${id}`}

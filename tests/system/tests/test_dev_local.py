@@ -253,14 +253,24 @@ def test_shell_resolver_slots_never_share_a_host_port():
 
 def test_compose_env_offsets_ftp_passive_ranges(tmp_path):
     """Regression for #4094: ``compose_env`` must offset the ftp-server passive
-    ranges, or every checkout publishes 30000-30019 and the second ``compose up``
+    ranges, or every checkout publishes 30000-30069 and the second ``compose up``
     fails to bind."""
     _write(tmp_path, {"compose_project": "termihub-test-7", "test_port_offset": 7000})
     env = dev_local.compose_env(tmp_path)
     assert env["TERMIHUB_TEST_FTP_PASV_MIN"] == "37000"
-    assert env["TERMIHUB_TEST_FTP_PASV_MAX"] == "37009"
-    assert env["TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MIN"] == "37010"
-    assert env["TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MAX"] == "37019"
+    assert env["TERMIHUB_TEST_FTP_PASV_MAX"] == "37049"
+    assert env["TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MIN"] == "37050"
+    assert env["TERMIHUB_TEST_FTPS_IMPLICIT_PASV_MAX"] == "37069"
+
+
+def test_ftp_plain_passive_range_has_room_for_concurrent_transfers():
+    """Regression for #6232: with 10 passive ports, concurrent transfers plus the
+    ports still held from earlier tests left ProFTPD none free, and it answered
+    ``425 EPSV: Address already in use``. Keep the plain range at least 50 wide."""
+    for bases in (dev_local.BASE_PORTS, _shell_port_bases(), _compose_port_defaults()):
+        low = bases["TERMIHUB_TEST_FTP_PASV_MIN"]
+        high = bases["TERMIHUB_TEST_FTP_PASV_MAX"]
+        assert high - low + 1 >= 50, f"plain FTP passive range {low}-{high} is too narrow"
 
 
 def test_python_and_shell_resolvers_agree_on_every_base():

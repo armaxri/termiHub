@@ -241,7 +241,9 @@ describe("tunnelSlice — residual branch coverage (TFE-006)", () => {
 
   it("reconnectTunnel falls back to the 'tunnel' label for an unknown id", async () => {
     await useAppStore.getState().reconnectTunnel("ghost");
-    expect(toastMock.loading).toHaveBeenCalledWith("Restarting tunnel…");
+    // A start of "ghost" earlier in this file may still hold its toast (#6216).
+    const calls = toastMock.loading.mock.calls as unknown as unknown[][];
+    expect(calls[0]?.[0]).toBe("Restarting tunnel…");
   });
 
   it("throwIfRejected uses the generic message when the ack carries no error", async () => {

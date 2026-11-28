@@ -246,6 +246,23 @@ def test_fixture_exports_parse_into_a_target_without_password():
     assert native.client_key == Path("/s/client key")
 
 
+def test_the_session_home_trusts_the_run_sshd_for_an_agent(tmp_path):
+    # An agent on the run's host checks SSH keys against its own known_hosts
+    # only (#1969): a tunnel it hosts to this sshd needs its key there.
+    pub = tmp_path / "host.pub"
+    pub.write_text("ssh-ed25519 AAAAKEY host@fixture\n", encoding="utf-8")
+    home = tmp_path / "home"
+    exports = parse_exports(_FIXTURE_OUT)
+    exports["TERMIHUB_NATIVE_SSHD_HOME"] = str(home)
+    exports["TERMIHUB_NATIVE_SSHD_HOST_PUBKEY"] = str(pub)
+    native = NativeSshd(target=target_from_exports(exports), exports=exports)
+    path = native.trust_in_session_home("127.0.0.1")
+    assert path == home / ".ssh" / "known_hosts"
+    assert path.read_text(encoding="utf-8") == "[127.0.0.1]:22400 ssh-ed25519 AAAAKEY\n"
+    native.trust_in_session_home("127.0.0.1")  # idempotent
+    assert path.read_text(encoding="utf-8").count("[127.0.0.1]:22400") == 1
+
+
 def test_fixture_exports_missing_the_port_are_refused():
     with pytest.raises(HostUnavailable, match="TERMIHUB_NATIVE_SSHD_PORT"):
         target_from_exports({"TERMIHUB_NATIVE_SSHD_USER": "u", "TERMIHUB_NATIVE_SSHD_DIR": "/s"})

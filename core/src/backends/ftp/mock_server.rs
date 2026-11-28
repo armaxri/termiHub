@@ -82,6 +82,9 @@ struct State {
     dirs: HashMap<String, String>,
     /// Control connections accepted so far.
     connections: usize,
+    /// How many more `EPSV`/`PASV` requests to refuse with `425`, the way a
+    /// server answers when every port in its passive range is taken (#6232).
+    passive_refusals: usize,
 }
 
 /// A running mock server. Dropping it leaves the accept loop running until the
@@ -137,6 +140,13 @@ impl MockFtpServer {
         self.lock().dirs.insert(path.to_string(), real.to_string());
     }
 
+    /// Refuse the next `count` `EPSV`/`PASV` requests with
+    /// `425 EPSV: Address already in use`, as ProFTPD does when its whole
+    /// passive-port range is busy (#6232).
+    pub(crate) fn refuse_passive(&self, count: usize) {
+        self.lock().passive_refusals = count;
+    }
+
     /// How many control connections the server accepted.
     pub(crate) fn connections(&self) -> usize {
         self.lock().connections
@@ -164,6 +174,16 @@ impl MockFtpServer {
 
 async fn reply(w: &mut tokio::net::tcp::OwnedWriteHalf, line: &str) -> std::io::Result<()> {
     w.write_all(format!("{line}\r\n").as_bytes()).await
+}
+
+/// Consume one pending passive refusal; `true` when this request is refused.
+fn take_passive_refusal(state: &Mutex<State>) -> bool {
+    let mut st = state.lock().expect("mock state");
+    if st.passive_refusals == 0 {
+        return false;
+    }
+    st.passive_refusals -= 1;
+    true
 }
 
 /// Serve one control connection until `QUIT` or EOF.
@@ -260,6 +280,9 @@ async fn serve(
                     _ => reply(&mut w, "502 REST not implemented").await?,
                 }
             }
+            "EPSV" if take_passive_refusal(&state) => {
+                reply(&mut w, "425 EPSV: Address already in use").await?;
+            }
             "EPSV" => {
                 let listener = TcpListener::bind("127.0.0.1:0").await?;
                 let port = listener.local_addr()?.port();
@@ -269,6 +292,9 @@ async fn serve(
                     &format!("229 Entering Extended Passive Mode (|||{port}|)"),
                 )
                 .await?;
+            }
+            "PASV" if take_passive_refusal(&state) => {
+                reply(&mut w, "425 PASV: Address already in use").await?;
             }
             "PASV" => {
                 let listener = TcpListener::bind("127.0.0.1:0").await?;

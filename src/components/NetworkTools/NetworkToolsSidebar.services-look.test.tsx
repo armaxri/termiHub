@@ -29,7 +29,7 @@ vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 setupAgentsRegion();
 
 const OFFLINE =
-  "Its agent is offline. It may still run there; termiHub cannot tell whether it checks.";
+  "Its agent is not connected. It may still run there; termiHub cannot tell whether it checks.";
 const UNREADABLE = "Not started: termiHub cannot read where it runs.";
 
 function monitor(id: string, over: Partial<HttpMonitorState> = {}): HttpMonitorState {

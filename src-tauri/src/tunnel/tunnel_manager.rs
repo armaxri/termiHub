@@ -1014,13 +1014,17 @@ impl<R: Runtime> TunnelManager<R> {
         TerminalError::TunnelError(reason.text)
     }
 
-    /// Why `config` did not start on this computer, as its row says it (#6063).
-    fn local_start_reason(&self, config: &TunnelConfig, error: &TerminalError) -> Reason {
-        let server = self
-            .app_handle
+    /// The name of `config`'s SSH server, as the user saved it.
+    fn ssh_server_name(&self, config: &TunnelConfig) -> String {
+        self.app_handle
             .try_state::<ConnectionManager>()
             .and_then(|connections| connections.saved_connection_name(&config.ssh_connection_id))
-            .unwrap_or_else(|| "The SSH server".to_string());
+            .unwrap_or_else(|| "The SSH server".to_string())
+    }
+
+    /// Why `config` did not start on this computer, as its row says it (#6063).
+    fn local_start_reason(&self, config: &TunnelConfig, error: &TerminalError) -> Reason {
+        let server = self.ssh_server_name(config);
         // Behind a jump host it may be that one that refused.
         let direct = self
             .resolve_ssh_config(&config.ssh_connection_id)
@@ -1275,7 +1279,8 @@ impl<R: Runtime> TunnelManager<R> {
                 self.emit_status(tunnel_id, TunnelStatus::NotReachable);
             }
             Err(e) => {
-                let reason = agent_start_error(&e);
+                let server = self.ssh_server_name(config);
+                let reason = agent_tunnel_start_reason(&e, &server);
                 return failed(ticket, reason);
             }
         }
@@ -2364,6 +2369,43 @@ fn start_reason(tunnel: &TunnelType, server: &str, direct: bool, error: &Termina
     }
 }
 
+/// What an agent says first when its SSH connect for a tunnel failed
+/// (`agent/src/tunnel/mod.rs`). Newer agents add what failed after a colon.
+const AGENT_SSH_CONNECT_FAILED: &str = "agent SSH connect for tunnel failed";
+
+/// Why a tunnel did not start on its agent (#6217). When the agent could not
+/// reach the SSH server, the row names `server` in words and offers Edit
+/// connection, as for a tunnel on this computer; else what the agent said.
+fn agent_tunnel_start_reason(error: &TerminalError, server: &str) -> Reason {
+    let text = error.display_message();
+    let Some(at) = text.find(AGENT_SSH_CONNECT_FAILED) else {
+        return agent_start_error(error);
+    };
+    let detail = text[at + AGENT_SSH_CONNECT_FAILED.len()..]
+        .trim_start_matches(':')
+        .trim();
+    let detail = detail.strip_prefix("Session error: ").unwrap_or(detail);
+    let detail = detail.strip_prefix("Connection failed: ").unwrap_or(detail);
+    let said = |text: String, cause| Reason::new(text, Some(cause));
+    if detail.starts_with("Authentication failed") || detail.starts_with("Verification code") {
+        return said(
+            format!("{server} refused the sign-in."),
+            ServiceCause::SignInRefused,
+        );
+    }
+    if detail.is_empty() {
+        said(
+            format!("Its agent could not connect to {server}."),
+            ServiceCause::Connection,
+        )
+    } else {
+        said(
+            format!("Its agent could not connect to {server}: {detail}"),
+            ServiceCause::Connection,
+        )
+    }
+}
+
 /// Whether an agent refused a start because the tunnel already runs there, as an
 /// agent that outlived the app says (#6051).
 fn already_runs_there(error: &TerminalError) -> bool {
@@ -2531,9 +2573,9 @@ mod tests {
 
     use super::super::connecting::{ConnectingTracker, FinishOutcome};
     use super::{
-        clear_last_error, companion_action, connection_bound_tunnel_ids, find_companion,
-        gone_tunnel, has_active_tunnels, last_error_for, reconnecting_reason, record_last_error,
-        resolve_managed_arc, resting_status, run_reconnect_loop, start_reason,
+        agent_tunnel_start_reason, clear_last_error, companion_action, connection_bound_tunnel_ids,
+        find_companion, gone_tunnel, has_active_tunnels, last_error_for, reconnecting_reason,
+        record_last_error, resolve_managed_arc, resting_status, run_reconnect_loop, start_reason,
         tunnel_host_ssh_config, type_supports_tunneling, wait_forwarder_death, wait_session_death,
         ActiveTunnel, CompanionAction, GoneTunnel, Reason, ReconnectOutcome, ServiceCause,
         TUNNEL_RECONNECT_POLICY,
@@ -3262,6 +3304,52 @@ mod tests {
         assert_eq!(
             start_reason(&local_on(port), "Build Box", true, &bind),
             "Failed to start local forwarder: x".into()
+        );
+    }
+
+    /// A tunnel its agent could not take to the SSH server names the server and
+    /// offers Edit connection, like one on this computer (#6217).
+    #[test]
+    fn a_failed_agent_start_names_the_ssh_server() {
+        let old_agent = TerminalError::RemoteError("agent SSH connect for tunnel failed".into());
+        assert_eq!(
+            agent_tunnel_start_reason(&old_agent, "Build Box"),
+            Reason::new(
+                "Its agent could not connect to Build Box.",
+                Some(ServiceCause::Connection)
+            )
+        );
+        let new_agent = TerminalError::RemoteError(
+            "agent SSH connect for tunnel failed: Connection failed: no route to host".into(),
+        );
+        assert_eq!(
+            agent_tunnel_start_reason(&new_agent, "Build Box"),
+            Reason::new(
+                "Its agent could not connect to Build Box: no route to host",
+                Some(ServiceCause::Connection)
+            )
+        );
+        let auth = TerminalError::RemoteError(
+            "agent SSH connect for tunnel failed: Authentication failed".into(),
+        );
+        assert_eq!(
+            agent_tunnel_start_reason(&auth, "Build Box"),
+            Reason::new(
+                "Build Box refused the sign-in.",
+                Some(ServiceCause::SignInRefused)
+            )
+        );
+        // Nothing internal reaches the row.
+        for error in [old_agent, new_agent, auth] {
+            let text = agent_tunnel_start_reason(&error, "Build Box").text;
+            assert!(!text.contains("Remote agent error"), "{text}");
+            assert!(!text.contains("agent SSH connect"), "{text}");
+        }
+        // Anything else is what the agent said, as before.
+        let other = TerminalError::RemoteError("disk full".into());
+        assert_eq!(
+            agent_tunnel_start_reason(&other, "Build Box"),
+            super::agent_start_error(&other)
         );
     }
 

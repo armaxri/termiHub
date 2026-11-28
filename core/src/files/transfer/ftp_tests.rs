@@ -15,7 +15,9 @@ use std::sync::Mutex;
 use super::*;
 use crate::backends::ftp::mock_server::{MockFtpOptions, MockFtpServer, MockTransfer};
 use crate::backends::ftp::FtpServerCaps;
-use crate::files::transfer::{TransferDirection, TransferProgress, TransferStateTag, CHUNK_SIZE};
+use crate::files::transfer::{
+    TransferDirection, TransferProgress, TransferState, TransferStateTag, CHUNK_SIZE,
+};
 
 const REMOTE: &str = "/pub/data.bin";
 /// `MDTM` timestamp of the source, and the same instant in Unix seconds.
@@ -656,4 +658,103 @@ async fn cancel_during_a_parked_probe_settles_promptly() {
         Some(TransferPhase::Cancelled)
     );
     assert!(reg.get("ftp-parked").is_none(), "registry entry dropped");
+}
+
+// --- A busy passive range (#6232) ---
+
+/// Download `REMOTE` fresh from `server` and return how it settled, the
+/// landed bytes and the recorded progress messages. A failed attempt with
+/// retries left is `Failed { retryable: true }` during its backoff, so only
+/// `Completed` or a spent retry budget counts as settled. A permanent failure
+/// waits for a manual retry, so the run is cancelled once it has settled.
+async fn download_until_settled(
+    server: &MockFtpServer,
+) -> (TransferStateTag, Vec<u8>, Vec<String>) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let local = dir.path().join("data.bin");
+    let reg = TransferRegistry::new();
+    let handle = reg.enqueue(
+        "ftp-busy",
+        "ftp-session",
+        TransferDirection::Download,
+        "data.bin",
+        REMOTE,
+        0,
+    );
+    let (sink, events) = recording_sink();
+    let run = tokio::spawn(run_ftp_transfer(
+        server.config(),
+        FtpDirection::Download,
+        REMOTE.to_string(),
+        s(&local),
+        handle.clone(),
+        reg.clone(),
+        sink,
+        0,
+    ));
+    let settled = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        loop {
+            let state = handle.state();
+            let settled = matches!(
+                state,
+                TransferState::Completed
+                    | TransferState::Failed {
+                        retryable: false,
+                        ..
+                    }
+            );
+            if settled {
+                return state.tag();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the download completes or fails within its retry budget");
+    reg.cancel("ftp-busy");
+    tokio::time::timeout(std::time::Duration::from_secs(5), run)
+        .await
+        .expect("the executor ends")
+        .expect("executor task");
+    let landed = std::fs::read(&local).unwrap_or_default();
+    (settled, landed, messages(&events))
+}
+
+/// A server whose passive range is briefly full answers the data-connection
+/// request with `425`. That is transient: the queue retries the attempt (after
+/// its 1 s backoff) and the download completes.
+#[tokio::test]
+async fn a_busy_passive_range_is_retried_and_the_download_completes() {
+    let server = MockFtpServer::start(MockFtpOptions::default()).await;
+    let data = content(4096);
+    server.put(REMOTE, &data, MTIME);
+    server.refuse_passive(1);
+
+    let (tag, landed, messages) = download_until_settled(&server).await;
+
+    assert_eq!(tag, TransferStateTag::Completed);
+    assert_eq!(landed, data, "the retried attempt lands every byte");
+    assert!(
+        messages.iter().any(|m| m.contains("425")),
+        "the failed attempt is reported with the server's 425: {messages:?}"
+    );
+}
+
+/// A passive range that stays full is not retried forever: after the retry
+/// budget the transfer fails, and the last message names the server's `425`.
+#[tokio::test]
+async fn a_passive_range_that_stays_busy_fails_and_names_the_425() {
+    let server = MockFtpServer::start(MockFtpOptions::default()).await;
+    server.put(REMOTE, &content(4096), MTIME);
+    server.refuse_passive(usize::MAX);
+
+    let (tag, _landed, messages) = download_until_settled(&server).await;
+
+    assert_eq!(tag, TransferStateTag::Failed);
+    let last = messages.last().cloned().unwrap_or_default();
+    assert!(
+        last.contains("425") && last.contains("Address already in use"),
+        "the give-up message carries the server's reason: {last:?}"
+    );
+    assert!(server.transfers().is_empty(), "no data was ever streamed");
 }

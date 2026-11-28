@@ -313,6 +313,45 @@ fn an_import_never_replaces_an_automation() {
     assert_eq!(standing(&m, &["mine"], "make", &[]), Standing::Own);
 }
 
+#[test]
+fn an_import_that_replaces_keeps_the_id_and_is_never_ones_own() {
+    let dir = TempDir::new().unwrap();
+    let m = manager(&dir);
+    let mine = m.save(runs("mine", "make", &[])).unwrap();
+    let replaced = m
+        .save_from(runs("mine", "rm", &[]), SaveOrigin::ImportReplace)
+        .unwrap();
+    assert_eq!(replaced.id, "mine");
+    assert_eq!(replaced.created_at, mine.created_at);
+    assert_eq!(m.list().unwrap().len(), 1);
+    assert!(asks(&m, &["mine"], "rm", &[]));
+    // Survives a restart.
+    let m = manager(&dir);
+    assert!(asks(&m, &["mine"], "rm", &[]));
+}
+
+#[test]
+fn a_replacement_drops_the_confirmations_of_the_automation_it_replaces() {
+    let dir = TempDir::new().unwrap();
+    let m = manager(&dir);
+    import(&m, runs("theirs", "make", &[]));
+    confirm(&m, &["theirs"], "make", &[]);
+    assert_eq!(standing(&m, &["theirs"], "make", &[]), Standing::Confirmed);
+    m.save_from(runs("theirs", "make", &[]), SaveOrigin::ImportReplace)
+        .unwrap();
+    assert!(asks(&m, &["theirs"], "make", &[]));
+}
+
+#[test]
+fn a_replacement_needs_the_automation_it_replaces() {
+    let dir = TempDir::new().unwrap();
+    let m = manager(&dir);
+    assert!(m
+        .save_from(runs("gone", "make", &[]), SaveOrigin::ImportReplace)
+        .is_err());
+    assert!(m.list().unwrap().is_empty());
+}
+
 /// Replace the stored library, as a restore does.
 fn restore(dir: &TempDir, automations: &[Automation]) {
     let doc = json!({ "version": "1", "automations": automations });

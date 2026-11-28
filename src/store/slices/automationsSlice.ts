@@ -11,9 +11,12 @@ import {
   saveAutomation as apiSaveAutomation,
 } from "@/services/automationApi";
 import {
+  importConflicts,
   parseAutomationFile,
   prepareAutomationImport,
   type AutomationImport,
+  type ExistingChoice,
+  type ImportConflict,
 } from "@/services/automationFileIo";
 import type { Automation } from "@/types/generated/Automation";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
@@ -71,8 +74,18 @@ export interface AutomationsSlice {
    * Import the automations of a file (see {@link parseAutomationFile} and
    * {@link prepareAutomationImport}). A malformed file rejects before anything
    * is saved. Resolves with what was imported and what to tell the user.
+   * `choices` says per name that already exists whether to add a copy (the
+   * default), skip it or replace the stored one (#6224).
    */
-  importAutomations: (json: string) => Promise<AutomationImport>;
+  importAutomations: (
+    json: string,
+    choices?: Readonly<Record<string, ExistingChoice>>
+  ) => Promise<AutomationImport>;
+  /**
+   * The names of a file's automations that already exist (#6224), so the user can
+   * choose before anything is saved. Throws for a malformed file, as the import does.
+   */
+  automationImportConflicts: (json: string) => ImportConflict[];
   /**
    * Run an automation by hand (#5818, slice 6). The one entry point of the
    * Automations sidebar, the run picker, the command palette and hotkeys: an automation that only types keystrokes plays through
@@ -152,13 +165,16 @@ export const createAutomationsSlice: StateCreator<AppState, [], [], AutomationsS
       }
     },
 
-    importAutomations: async (json) => {
+    automationImportConflicts: (json) =>
+      importConflicts(parseAutomationFile(json), get().automations),
+
+    importAutomations: async (json, choices = {}) => {
       const file = parseAutomationFile(json);
-      const prepared = prepareAutomationImport(file, get().automations);
+      const prepared = prepareAutomationImport(file, get().automations, undefined, choices);
       let saved = 0;
       try {
-        for (const automation of prepared.automations) {
-          await apiImportAutomation(automation);
+        for (const entry of prepared.entries) {
+          await apiImportAutomation(entry.automation, entry.replaced === true);
           saved += 1;
         }
       } catch (err) {

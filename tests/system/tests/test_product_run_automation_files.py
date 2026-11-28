@@ -5,7 +5,8 @@ deselected without ``--product-run``).
 
 Steps: the sidebar's "Import or export…" leads to Settings; Export all writes one
 list; importing it again loses nothing, runs the imported copies and arrives
-switched off, which the dialog and the row say; a hotkey that came from a file
+switched off, which the dialog and the row say; importing names that exist asks
+first, and Replace keeps the id while Skip keeps the user's own; a hotkey that came from a file
 does nothing until its automation is turned on; macro and workflow files of older
 versions import; a file of a newer version imports nothing; the command palette
 lists each automation once, finds it by its old names and runs it.
@@ -38,14 +39,23 @@ from termihub_harness import (
 )
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.automation_files_grades import (
+    CHOICE_CONFIRM,
+    CHOICE_DIALOG,
+    CHOICE_REPLACE_NOTE,
     EXPORT_BUTTON,
     IMPORT_BUTTON,
+    IMPORT_COPIES,
     IMPORT_DIALOG,
     called_problems,
+    choice_problems,
+    copies_summary_problems,
     disarmed_problems,
     export_problems,
     palette_problems,
+    replace_note_problems,
+    replaced_problems,
     round_trip_problems,
+    skipped_problems,
 )
 from termihub_harness.product_run.automation_steps import AutomationPhaseUi
 from termihub_harness.product_run.automation_store import AUTOMATIONS_FILE, fingerprint
@@ -107,6 +117,46 @@ def test_grade_called():
     assert called_problems(_automation(steps=[]), _automation(id="b")) != []
 
 
+def test_grade_copies_summary():
+    said = "2 already existed, so they were added as copies with “(imported)” in their names."
+    assert copies_summary_problems(said, 2) == []
+    assert copies_summary_problems(None, 2) == ["the import result does not say that copies were made"]
+    assert len(copies_summary_problems("Imported 2 automations", 2)) == 2
+    assert copies_summary_problems(said, 1) != []
+
+
+def test_grade_choice():
+    assert choice_problems(True, {"A": "copy", "B": "copy"}, False) == []
+    assert choice_problems(False, {}, False) != []
+    assert len(choice_problems(True, {"A": "replace"}, True)) == 2
+
+
+def test_grade_replace_note():
+    note = "Replace overwrites “A” and “B” in your library with the ones in the file."
+    assert replace_note_problems(note, ["A", "B"]) == []
+    assert replace_note_problems(None, ["A"]) != []
+    assert replace_note_problems("Replace “A”.", ["A", "C"]) == [
+        "its note does not name 'C'",
+        "its note reads 'Replace “A”.', without 'overwrites'",
+    ]
+
+
+def test_grade_replaced_and_skipped():
+    before = _automation()
+    new_steps = [{"kind": "wait", "delayMs": 5}]
+    after = _automation(steps=new_steps, updatedAt="y")
+    assert replaced_problems(before, after, {"steps": new_steps}) == []
+    assert len(replaced_problems(before, _automation(id="n", name="X"), {"steps": new_steps})) == 3
+    armed = _automation(steps=new_steps, triggers=[{"kind": "hotkey"}], triggersEnabled=True)
+    assert replaced_problems(before, armed, {"steps": new_steps}) == ["it is stored armed"]
+    assert replaced_problems(None, after, {}) != []
+    assert skipped_problems(before, _automation(), 0) == []
+    assert skipped_problems(before, _automation(steps=[]), 1) == [
+        "the skipped automation changed",
+        "1 copies of the skipped automation were added",
+    ]
+
+
 def test_grade_palette():
     assert palette_problems("Run Deploytypes into prod-web, 1 step", "Deploy", "prod-web") == []
     assert palette_problems(None, "Deploy", "t") == ["'Deploy' is not found"]
@@ -138,7 +188,7 @@ class TestProductRunAutomationFiles(
     ids: dict[str, str] = {}
 
     def reset_before_rerun(self) -> None:
-        self.dismiss_modals(IMPORT_DIALOG)
+        self.dismiss_modals(CHOICE_DIALOG, IMPORT_DIALOG)
         if self.driver.exists(PALETTE_INPUT):
             self.driver.press_key("Escape", PALETTE_INPUT)
 
@@ -172,6 +222,20 @@ class TestProductRunAutomationFiles(
         testid = f"automation-import-entry-{name}"
         return self.driver.get_text(testid) if self.driver.exists(testid) else None
 
+    @staticmethod
+    def _choice(name: str, choice: str) -> str:
+        return f"automation-import-choice-{name}-{choice}"
+
+    def _checked(self, name: str) -> Optional[str]:
+        """The choice of the question that is checked for ``name``."""
+        for choice in ("copy", "skip", "replace"):
+            testid = self._choice(name, choice)
+            if self.driver.exists(testid) and (
+                self.driver.get_attribute(testid, "aria-checked") == "true"
+            ):
+                return choice
+        return None
+
     def _palette(self, query: str) -> None:
         if not self.driver.exists(PALETTE_INPUT):
             mac = sys.platform == "darwin"
@@ -189,7 +253,9 @@ class TestProductRunAutomationFiles(
             "automation-files.round-trip",
             "Export all and import again: nothing is lost, references follow, triggers are off",
             expect="Settings ▸ Import & migration with Import / export automations; then the "
-            "dialog 'Imported 2 automations' with what is switched off",
+            "dialog 'Imported 2 automations' with what is switched off; importing the export again "
+            "asks first with Add as copy chosen, then says '2 already existed', added as "
+            "'(imported)' copies",
             screenshot=False,
         ):
             name = f"pr-files-{t}"
@@ -249,7 +315,20 @@ class TestProductRunAutomationFiles(
             )
             self.shot(label="settings")
             self._import(exported)
+            self.wait(lambda: self.driver.exists(CHOICE_DIALOG), what="the question (#6224)")
+            problems += choice_problems(
+                True,
+                {n: self._checked(f"{n} {t}") for n in ("Callee", "Caller")},
+                self._named(f"Callee {t} (imported)") is not None,
+            )
+            self.shot(label="asked")
+            self.driver.click(CHOICE_CONFIRM)
             self.wait(lambda: self.driver.exists(IMPORT_DIALOG), what="the import dialog")
+            summary = (
+                self.driver.get_text(IMPORT_COPIES) if self.driver.exists(IMPORT_COPIES) else None
+            )
+            self.evidence(f"copies {summary!r}")
+            problems += copies_summary_problems(summary, 2)
             self._close_import()
             copies = {n: self._named(f"{n} {t} (imported)") for n in ("Callee", "Caller")}
             assert originals["Callee"] and originals["Caller"], originals
@@ -257,6 +336,53 @@ class TestProductRunAutomationFiles(
             problems += called_problems(copies["Caller"], copies["Callee"])
             assert copies["Caller"], copies
             self.ids["caller"] = copies["Caller"]["id"]
+            assert not problems, problems
+
+    def test_05_existing(self):
+        t = self.tag
+        with self.step(
+            "automation-files.existing",
+            "Importing names that exist asks first: Replace keeps the id, Skip keeps yours",
+            expect="the question '2 automations are already in your library' with Add as copy "
+            "chosen; Replace on 'Callee' says what it overwrites; the result says 1 replaced, "
+            "1 skipped",
+            screenshot=False,
+        ):
+            callee, caller = self._named(f"Callee {t}"), self._named(f"Caller {t}")
+            assert callee and caller, (callee, caller)
+            steps = [{"kind": "wait", "delayMs": 15}, *callee["steps"]]
+            entries = [{**callee, "steps": steps}, caller]
+            changed = self._file("changed")
+            changed.write_text(
+                json.dumps({"version": 1, "automations": entries}), encoding="utf-8"
+            )
+            count = len(self.driver.get_state("automations") or [])
+            self._import(changed)
+            self.wait(lambda: self.driver.exists(CHOICE_DIALOG), what="the question")
+            self.driver.click(self._choice(f"Callee {t}", "replace"))
+            self.driver.click(self._choice(f"Caller {t}", "skip"))
+            note = (
+                self.driver.get_text(CHOICE_REPLACE_NOTE)
+                if self.driver.exists(CHOICE_REPLACE_NOTE)
+                else None
+            )
+            self.evidence(f"replace note {note!r}")
+            problems = replace_note_problems(note, [f"Callee {t}"])
+            self.shot(label="replace")
+            self.driver.click(CHOICE_CONFIRM)
+            self.wait(lambda: self.driver.exists(IMPORT_DIALOG), what="the import dialog")
+            summary = (
+                self.driver.get_text(IMPORT_COPIES) if self.driver.exists(IMPORT_COPIES) else None
+            )
+            self.evidence(f"summary {summary!r}")
+            if "1 replaced" not in (summary or "") or "1 was skipped" not in (summary or ""):
+                problems.append(f"the result reads {summary!r}")
+            self._close_import()
+            problems += replaced_problems(callee, self._named(f"Callee {t}"), {"steps": steps})
+            added = len(self.driver.get_state("automations") or []) - count
+            problems += skipped_problems(caller, self._named(f"Caller {t}"), added)
+            # The caller still runs the replaced callee: it kept its id.
+            problems += called_problems(self._named(f"Caller {t}"), self._named(f"Callee {t}"))
             assert not problems, problems
 
     def test_10_switched_off(self):

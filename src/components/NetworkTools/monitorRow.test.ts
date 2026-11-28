@@ -41,7 +41,7 @@ describe("a monitor on an agent reads like a service (#6052)", () => {
   });
 
   it("the marker is the state word; the reason has its own line (F-009)", () => {
-    const why = "Its agent is offline. It may still run there; termiHub cannot tell.";
+    const why = "Its agent is not connected. It may still run there; termiHub cannot tell.";
     expect(monitorRowMarker(monitor({ status: "notReachable", reason: why }), NOW).label).toBe(
       "Agent offline"
     );
@@ -52,6 +52,28 @@ describe("a monitor on an agent reads like a service (#6052)", () => {
     expect(monitorRowMarker(monitor({ status: "stopped", running: false }), NOW)?.kind).toBe(
       "stopped"
     );
+  });
+
+  it("a stopped one whose last check failed says so, not Stopped (#6215)", () => {
+    const failed = { monitorId: "m", ok: false, error: "connection refused", timestampMs: NOW };
+    const row = monitorRowMarker(
+      monitor({ status: "stopped", running: false, lastResult: failed }),
+      NOW
+    );
+    expect(row).toEqual({ kind: "lastCheckFailed", label: "Last check failed" });
+    // Stopped stays for one that was stopped after a good check, or before any.
+    expect(monitorRowMarker(monitor({ running: false }), NOW).kind).toBe("stopped");
+    expect(monitorRowMarker(monitor({ running: false, lastResult: null }), NOW).kind).toBe(
+      "stopped"
+    );
+  });
+
+  it("its tooltip gives the reason and that it is stopped (#6215)", () => {
+    const failed = { monitorId: "m", ok: false, error: "connection refused", timestampMs: NOW };
+    const lines = monitorRowTooltip(monitor({ running: false, lastResult: failed }), NOW);
+    expect(lines).toContain("Stopped. It checks again once you start it.");
+    expect(lines).toContain("Last check failed just now: connection refused");
+    expect(monitorRowTooltip(monitor({ running: false }), NOW).join(" ")).not.toContain("Stopped.");
   });
 
   it("an older backend without a status reads from its running flag", () => {
@@ -65,7 +87,7 @@ describe("where it checks from (#6039)", () => {
   it("names the agent in the tooltip, and nothing for this computer", () => {
     expect(monitorRowTooltip(monitor(), NOW, "Edge box")).toContain("Checks from Edge box");
     expect(monitorRowTooltip(monitor(), NOW).join(" ")).not.toContain("Checks from");
-    const why = "Its agent is offline.";
+    const why = "Its agent is not connected.";
     expect(monitorRowTooltip(monitor({ reason: why }), NOW, "Edge box")).toContain(why);
   });
 });

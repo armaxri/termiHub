@@ -70,7 +70,11 @@ afterEach(() => editor.unmount());
 describe("an automation that only types recorded keys", () => {
   it("shows a name, a description and one line for the keys", async () => {
     await open(keys);
-    expect(query("automation-editor-step-summary-0")?.textContent).toBe("ls⏎Recorded");
+    // Enter as a named key chip, never a glyph (#6212).
+    expect(query("automation-editor-step-summary-0")?.textContent).toBe("ls Enter Recorded");
+    expect(
+      document.querySelector('[data-testid="automation-editor-step-summary-0"] kbd')?.textContent
+    ).toBe(" Enter ");
     expect(query("automation-editor-step-body-0")).toBeNull();
     expect(expandedOf("automation-editor-when-toggle")).toBe("false");
     expect(query("automation-editor-when-toggle")?.textContent).toContain("Only when you run it");

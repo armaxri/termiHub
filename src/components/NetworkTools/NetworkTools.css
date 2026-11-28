@@ -307,8 +307,10 @@
 
 .http-monitor-row__state[data-state="notStarted"],
 .http-monitor-row__state[data-state="down"],
+.http-monitor-row__state[data-state="lastCheckFailed"],
 .http-monitor-row__reason[data-state="notStarted"],
-.http-monitor-row__reason[data-state="down"] {
+.http-monitor-row__reason[data-state="down"],
+.http-monitor-row__reason[data-state="lastCheckFailed"] {
   color: var(--color-error);
 }
 

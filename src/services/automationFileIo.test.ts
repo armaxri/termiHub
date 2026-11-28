@@ -6,11 +6,13 @@ import type { AutomationStep } from "@/types/generated/AutomationStep";
 import {
   describeLeftOut,
   AUTOMATION_FILE_VERSION,
+  importConflicts,
   parseAutomationFile,
   prepareAutomationImport,
   serializeAutomations,
   withCalledAutomations,
   type AutomationImport,
+  type ExistingChoice,
 } from "./automationFileIo";
 import { MACRO_EXPORT_VERSION } from "./macroIo";
 
@@ -36,10 +38,14 @@ function automation(over: Partial<Automation> = {}): Automation {
 const runs = (automationId: string): AutomationStep => ({ kind: "run-automation", automationId });
 
 /** Import a file's text into `library`, with ids n1, n2, … */
-function importInto(library: Automation[], file: unknown): AutomationImport {
+function importInto(
+  library: Automation[],
+  file: unknown,
+  choices: Record<string, ExistingChoice> = {}
+): AutomationImport {
   let n = 0;
   const json = typeof file === "string" ? file : JSON.stringify(file);
-  return prepareAutomationImport(parseAutomationFile(json), library, () => `n${++n}`);
+  return prepareAutomationImport(parseAutomationFile(json), library, () => `n${++n}`, choices);
 }
 const importFile = (file: unknown) => importInto([], file);
 const exported = (...automations: Automation[]) => serializeAutomations(automations);
@@ -595,5 +601,87 @@ describe("describeLeftOut (#6178)", () => {
 
   it("keeps a part it does not recognise as written", () => {
     expect(describeLeftOut(["something odd"])).toBe("something odd");
+  });
+});
+
+describe("automations that already exist (#6224)", () => {
+  const library = [
+    automation({ id: "lib", name: "Deploy", createdAt: "2025-01-01T00:00:00Z" }),
+    automation({ id: "lib-b", name: "Backup" }),
+  ];
+
+  it("names each one once, with the automation of the library it meets", () => {
+    const file = exported(
+      automation({ id: "a" }),
+      automation({ id: "b" }),
+      automation({ id: "c", name: "X" })
+    );
+    expect(importConflicts(parseAutomationFile(file), library)).toEqual([
+      { name: "Deploy", existingId: "lib" },
+    ]);
+    expect(importConflicts(parseAutomationFile(file), [])).toEqual([]);
+  });
+
+  it("adds a copy by default, and changes nothing of the library", () => {
+    const result = importInto(library, exported(automation({ id: "a" })));
+    expect(result.automations.map((a) => [a.id, a.name])).toEqual([["n1", "Deploy (imported)"]]);
+    expect(result.skipped).toEqual([]);
+    expect(result.entries[0].replaced).toBeUndefined();
+  });
+
+  it("skips the ones the user keeps", () => {
+    const result = importInto(
+      library,
+      exported(automation({ id: "a" }), automation({ id: "c", name: "X" })),
+      { Deploy: "skip" }
+    );
+    expect(result.automations.map((a) => a.name)).toEqual(["X"]);
+    expect(result.skipped).toEqual(["Deploy"]);
+  });
+
+  it("replaces under the library's id and name, with its triggers off", () => {
+    const result = importInto(
+      library,
+      exported(
+        automation({
+          id: "a",
+          steps: [{ kind: "send-command", command: "make release" }],
+          triggers: [{ kind: "hotkey", binding: "F9" }],
+          triggersEnabled: true,
+        })
+      ),
+      { Deploy: "replace" }
+    );
+    const [replaced] = result.automations;
+    expect([replaced.id, replaced.name]).toEqual(["lib", "Deploy"]);
+    expect(replaced.steps).toEqual([{ kind: "send-command", command: "make release" }]);
+    expect(replaced.triggersEnabled).toBe(false);
+    expect(result.entries[0].replaced).toBe(true);
+    expect(result.entries[0].renamedFrom).toBeUndefined();
+  });
+
+  it("replaces one automation once: a second of that name is a copy", () => {
+    const result = importInto(library, exported(automation({ id: "a" }), automation({ id: "b" })), {
+      Deploy: "replace",
+    });
+    expect(result.automations.map((a) => [a.id, a.name])).toEqual([
+      ["lib", "Deploy"],
+      ["n2", "Deploy (imported)"],
+    ]);
+    expect(result.entries.map((e) => e.replaced)).toEqual([true, undefined]);
+  });
+
+  it("runs the replaced one, and the library's one in place of a skipped one", () => {
+    const file = exported(
+      automation({ id: "a" }),
+      automation({ id: "b", name: "Backup" }),
+      automation({ id: "c", name: "Caller", steps: [runs("a"), runs("b")] })
+    );
+    const result = importInto(library, file, { Deploy: "replace", Backup: "skip" });
+    const caller = result.automations.find((a) => a.name === "Caller")!;
+    expect(caller.steps).toEqual([runs("lib"), runs("lib-b")]);
+    const entry = result.entries.find((e) => e.automation.name === "Caller")!;
+    expect(entry.runsKept).toEqual(["Backup"]);
+    expect(entry.outside).toEqual([]);
   });
 });

@@ -113,10 +113,62 @@ describe("the keys", () => {
     expect(valueOf(text(1))).toBe("⎋[A⏎");
   });
 
-  it("says Enter one way: the button adds the ⏎ the row shows (editor-2)", async () => {
+  it("names the Enter button plainly (#6212)", async () => {
     await open();
     const button = query("automation-editor-keys-enter-0-1")!;
-    expect(button.textContent?.trim()).toBe("Add ⏎");
+    expect(button.textContent?.trim()).toBe("Add Enter");
+    expect(button.getAttribute("aria-label")).toBe("Add Enter to keys 2 of step 1");
+  });
+
+  it("shows a row's keys as named chips while it is not edited (#6212)", async () => {
+    await open();
+    const chips = (row: number) => query(`automation-editor-keys-chips-0-${row}`);
+    const names = (row: number) =>
+      Array.from(chips(row)?.querySelectorAll("kbd") ?? []).map((k) => k.dataset.key);
+    expect(chips(0)?.textContent).toBe("sudo -v Enter ");
+    expect(names(0)).toEqual(["Enter"]);
+    expect(names(1)).toEqual(["↑"]);
+    expect(chips(1)?.textContent).toContain("Arrow up");
+    expect(names(2)).toEqual(["Ctrl+C"]);
+    for (const row of [0, 1, 2]) {
+      expect(chips(row)?.textContent).not.toMatch(/[⏎⌃⎋\\]/);
+      // The field says what the chips show.
+      expect(query(text(row))?.getAttribute("aria-describedby")).toContain(
+        `automation-step-keys-chips-0-${row}`
+      );
+    }
+    // Edited, the row shows its text; left, its chips again.
+    act(() => query(text(2))!.focus());
+    expect(chips(2)).toBeNull();
+    expect(valueOf(text(2))).toBe("⌃C");
+    leaveField(query(text(2)));
+    expect(names(2)).toEqual(["Ctrl+C"]);
+  });
+
+  it("turns an escape into its key as it is typed (#6212)", async () => {
+    await open({ kind: "type-keys", chunks: [{ data: "abc", delayMs: 0 }], timing: "recorded" });
+    typeText(text(0), "ls\\x03");
+    expect(valueOf(text(0))).toBe("ls⌃C");
+    typeText(text(0), "ls\\r");
+    expect(valueOf(text(0))).toBe("ls⏎");
+    // Half an escape stays as typed until it is whole.
+    typeText(text(0), "ls\\x0");
+    expect(valueOf(text(0))).toBe("ls\\x0");
+  });
+
+  it("shows reorder arrows that cannot act as unavailable (#6212)", async () => {
+    await open();
+    const state = (id: string) => {
+      const b = query(id) as HTMLButtonElement;
+      return [b.disabled, b.getAttribute("aria-disabled")];
+    };
+    expect(state("automation-editor-keys-up-0-0")).toEqual([true, "true"]);
+    expect(state("automation-editor-keys-down-0-0")).toEqual([false, null]);
+    expect(state("automation-editor-keys-up-0-2")).toEqual([false, null]);
+    expect(state("automation-editor-keys-down-0-2")).toEqual([true, "true"]);
+    expect(query("automation-editor-keys-up-0-0")?.getAttribute("aria-label")).toBe(
+      "Move keys 1 of step 1 up"
+    );
   });
 
   it("writes keys typed as escapes as the row shows them, once the row is left (editor-2)", async () => {
