@@ -54,6 +54,20 @@ describe("a monitor on an agent reads like a service (#6052)", () => {
     );
   });
 
+  it("a stopped one whose last check failed says so, not Stopped (#6215)", () => {
+    const failed = { monitorId: "m", ok: false, error: "connection refused", timestampMs: NOW };
+    const row = monitorRowMarker(
+      monitor({ status: "stopped", running: false, lastResult: failed }),
+      NOW
+    );
+    expect(row).toEqual({ kind: "lastCheckFailed", label: "Last check failed" });
+    // Stopped stays for one that was stopped after a good check, or before any.
+    expect(monitorRowMarker(monitor({ running: false }), NOW).kind).toBe("stopped");
+    expect(monitorRowMarker(monitor({ running: false, lastResult: null }), NOW).kind).toBe(
+      "stopped"
+    );
+  });
+
   it("an older backend without a status reads from its running flag", () => {
     expect(monitorServiceState({ running: true })).toBe("running");
     expect(monitorServiceState({ running: false })).toBe("stopped");
