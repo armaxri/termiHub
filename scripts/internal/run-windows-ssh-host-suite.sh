@@ -323,10 +323,21 @@ fi
 # DefaultShell over SSH (core/tests/resize_input_repro.rs): every round, which
 # bytes arrived and the timing between our resize, our write and the output.
 # Reported, not gating: the lane keeps grading the deploy while #6078 is open;
-# a loss shows as a warning with its summary.
+# a loss shows as a warning with its summary. Every kind and wait also runs
+# without a resize (the control), and each local bash also runs in bare
+# pseudoconsoles that change one flag or the host at a time; the sideloaded
+# OpenConsole host is staged for those, and a failed fetch only drops them.
 if [ "$DEFAULT_SHELL" = bash ]; then
   repro_log="$(mktemp)"
+  conpty_dir="$(mktemp -d)/conpty-test-host"
+  conpty_win=""
+  if "$SCRIPT_DIR/fetch-conpty.sh" --arch x64 --dest "$conpty_dir"; then
+    conpty_win="$(cygpath -w "$conpty_dir")"
+  else
+    echo "::warning::#6078: could not stage OpenConsole; its repro variants are not measured"
+  fi
   if TERMIHUB_RESIZE_INPUT_REPRO=1 TERMIHUB_NATIVE_SSHD_LOGIN_SHELL=gitbash \
+    TERMIHUB_TEST_CONPTY_DIR="$conpty_win" \
     cargo test -p termihub-core --features ssh,local-shell --test resize_input_repro -- \
     --test-threads=1 --show-output 2>&1 | tee "$repro_log"; then
     echo "#6078: no byte lost after a resize ($(grep -c '^summary' "$repro_log") kind/wait cells)"
