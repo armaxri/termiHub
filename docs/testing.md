@@ -2656,6 +2656,31 @@ those tests enough to trip the 5s default (originally seen in
 without masking genuine hangs. If a test legitimately needs to run longer, prefer
 a per-`it` override (`it("…", async () => { … }, 30000)`) over lowering the global.
 
+### 7. Time and timers: the clock seam and fake timers (#6150)
+
+Frontend code reads the time and schedules timers through one seam,
+`clock` from `src/utils/clock.ts`: `clock.now()` instead of `Date.now()`,
+`clock.monotonic()` instead of `performance.now()`, and
+`clock.setTimeout` / `clock.setInterval` (with the matching `clear*`) instead
+of the raw timers. The default clock looks the globals up at call time, so
+`vi.useFakeTimers()`, `vi.setSystemTime()` and `vi.spyOn(Date, "now")` keep
+working. A test that needs a scripted clock installs one with
+`installClock({ now: () => 1_000 })` and calls the returned restore function
+in `afterEach`.
+
+Tests do not wait on the wall clock. Instead of
+`await new Promise((r) => setTimeout(r, 50))`, turn on `vi.useFakeTimers()` in
+`beforeEach` (and `vi.useRealTimers()` in `afterEach`) and advance virtual time
+with `await vi.advanceTimersByTimeAsync(ms)`; `vi.waitFor` advances fake timers
+while it polls. To let pending promises settle without any timer, use
+`flushAsync()` / `flushMacrotask()` from `src/test/flushAsync.ts`.
+
+ESLint enforces both: it rejects the raw clock and timers in production code
+and the `new Promise(… setTimeout …)` sleep in tests. Files that still do
+either are grandfathered in `scripts/internal/clock-baseline.json`. The list
+only shrinks: `src/test/clockLint.test.ts` fails when a listed file no longer
+needs its entry, so delete the entry in the same change that migrates the file.
+
 ## Test Scripts for package.json
 
 ```json
