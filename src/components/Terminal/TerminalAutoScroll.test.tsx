@@ -49,6 +49,14 @@ vi.mock("@xterm/addon-unicode11", () => {
   return { Unicode11Addon: MockUnicode11Addon };
 });
 
+// Never hold output for the inline-image addon here. Its lazy load is a real
+// dynamic import that fake timers cannot drive: on a slow runner the first test
+// writes before it resolves, and the held flush waits on a fake timer forever.
+vi.mock("./inlineImages", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  shouldHoldOutputForInlineImages: () => false,
+}));
+
 vi.mock("@xterm/addon-search", () => {
   class MockSearchAddon {
     onDidChangeResults = vi.fn(() => ({ dispose: vi.fn() }));
