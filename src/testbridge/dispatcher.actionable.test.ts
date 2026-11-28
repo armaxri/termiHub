@@ -92,6 +92,41 @@ describe("bridge click refuses what a user could not click (#6149)", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it("scrolls a control hidden under a scroll container's edge into view, then clicks it (#6218)", async () => {
+    const { deps, container } = setup(
+      `<div class="form"><button data-testid="go">Go</button></div>` +
+        `<div data-testid="actions" class="actions"></div>`
+    );
+    const btn = container.querySelector("button")!;
+    const actions = container.querySelector(".actions")!;
+    const handler = vi.fn();
+    btn.addEventListener("click", handler);
+    // Below the form's visible part, the action bar is what is at its centre…
+    let scrolled = false;
+    layout(btn, () => (scrolled ? btn : actions));
+    // …until the form scrolls it into view, as a user would.
+    btn.scrollIntoView = vi.fn(() => {
+      scrolled = true;
+    });
+    const res = await dispatchCommand(clickOf("go"), deps);
+    expect(res).toEqual({ ok: true, action: "click" });
+    expect(btn.scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it("still refuses a control a scroll does not uncover", async () => {
+    const { deps, container } = setup(
+      `<button data-testid="go">Go</button><div data-testid="scrim" class="scrim"></div>`
+    );
+    const btn = container.querySelector("button")!;
+    const scrim = container.querySelector(".scrim")!;
+    layout(btn, () => scrim);
+    btn.scrollIntoView = vi.fn();
+    const res = await dispatchCommand(clickOf("go"), deps);
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain('covered at its centre by data-testid="scrim"');
+  });
+
   it("accepts a hit on the target's own content or its label", async () => {
     const { deps, container } = setup(
       `<button data-testid="go"><svg class="icon"></svg>Go</button>` +
