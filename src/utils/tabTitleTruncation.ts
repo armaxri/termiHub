@@ -10,6 +10,7 @@
 import type { ConnectionConfig } from "@/types/terminal";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { AGENT_TAB_SEPARATOR } from "@/utils/defaultTabTitle";
+import { splitForMiddleTruncation } from "@/utils/middleTruncation";
 
 /** How many characters of the base name stay visible at the end of a narrow tab. */
 export const TAB_TITLE_TAIL_CHARS = 8;
@@ -68,16 +69,9 @@ export function splitTabTitle(title: string): TabTitleParts {
   if (agent) return { head: agent.name, tail: agent.shell + counter };
   // A setup tab follows the agent tab's rule (#5980): the name is cut from its end.
   if (base.startsWith(SETUP_TAB_PREFIX)) return { head: base, tail: counter };
-  const chars = Array.from(base);
-  // Only split a base that leaves a meaningful head before the tail.
-  if (chars.length <= TAB_TITLE_TAIL_CHARS * 2) {
-    return { head: base, tail: counter };
-  }
-  const cut = chars.length - TAB_TITLE_TAIL_CHARS;
-  return {
-    head: chars.slice(0, cut).join(""),
-    tail: chars.slice(cut).join("") + counter,
-  };
+  // Only a base that leaves a meaningful head before the tail is split.
+  const parts = splitForMiddleTruncation(base, TAB_TITLE_TAIL_CHARS);
+  return { head: parts.head, tail: parts.tail + counter };
 }
 
 /**

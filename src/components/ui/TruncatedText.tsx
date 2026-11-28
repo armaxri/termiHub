@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from "react";
 import { Tooltip } from "./Tooltip";
+import { splitForMiddleTruncation } from "@/utils/middleTruncation";
 import "./ui.css";
 
 /** Props for {@link TruncatedText}. */
@@ -14,6 +15,12 @@ export interface TruncatedTextProps {
   className?: string;
   /** Test hook for the text element. */
   "data-testid"?: string;
+  /**
+   * Cut a string label in its middle (#6214): its last `keepEnd` characters
+   * always stay visible, only the part before them is ellipsized. For names
+   * that differ at their end. Off (`0`) by default.
+   */
+  keepEnd?: number;
 }
 
 /**
@@ -24,6 +31,10 @@ export interface TruncatedTextProps {
  *
  * The tooltip is only mounted once a hover has found the text clipped, so a
  * plain label costs no Radix tooltip root (and needs no provider) until then.
+ *
+ * With `keepEnd`, a string label is cut in its middle instead: the head
+ * ellipsizes and the tail stays whole, so `History macro be18cb12` narrows to
+ * `History ma…be18cb12` rather than to `History macro be1…`.
  */
 export function TruncatedText({
   children,
@@ -31,8 +42,14 @@ export function TruncatedText({
   side = "top",
   className,
   "data-testid": testId,
+  keepEnd = 0,
 }: TruncatedTextProps): React.ReactElement {
   const ref = useRef<HTMLSpanElement | null>(null);
+  const parts =
+    keepEnd > 0 && typeof children === "string"
+      ? splitForMiddleTruncation(children, keepEnd)
+      : null;
+  const middle = parts !== null && parts.tail !== "";
   const [armed, setArmed] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -50,7 +67,19 @@ export function TruncatedText({
     [isClipped]
   );
 
-  const text = (
+  const text = middle ? (
+    <span
+      className={["ui-truncate", "ui-truncate--middle", className ?? ""].filter(Boolean).join(" ")}
+      data-testid={testId}
+      onPointerEnter={handlePointerEnter}
+    >
+      {/* Only the head is clipped, so it is what the tooltip measures. */}
+      <span ref={ref} className="ui-truncate__head">
+        {parts.head}
+      </span>
+      <span className="ui-truncate__tail">{parts.tail}</span>
+    </span>
+  ) : (
     <span
       ref={ref}
       className={["ui-truncate", className ?? ""].filter(Boolean).join(" ")}

@@ -68,8 +68,8 @@
   transform: rotate(90deg);
 }
 
-/* One line per run (#6183, macro-2): name, outcome when it did not complete,
-   the terminal muted and cut; the time sits right of it. */
+/* One line per run (#6183, macro-2): name, outcome in words (#6214), the
+   terminal muted and cut; the time sits right of it. */
 .automation-history__main {
   display: flex;
   flex: 1;
@@ -114,6 +114,29 @@
   flex-shrink: 0;
   color: var(--text-primary);
   font-size: var(--font-size-xs);
+}
+
+/* A completed run is the usual case: its word is there but quiet (#6214). */
+.automation-history__outcome[data-status="completed"] {
+  color: var(--text-secondary);
+}
+
+/* The outcome's icon: a shape per outcome, coloured by its tone (#6214). */
+.automation-history__outcome-icon {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.automation-history__outcome-icon[data-tone="success"] {
+  color: var(--color-success);
+}
+
+.automation-history__outcome-icon[data-tone="error"] {
+  color: var(--color-error);
+}
+
+.automation-history__outcome-icon[data-tone="warning"] {
+  color: var(--color-warning);
 }
 
 .automation-history__target {

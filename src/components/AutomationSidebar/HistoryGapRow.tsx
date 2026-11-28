@@ -56,7 +56,9 @@ export function HistoryGapRow({ gap, expanded, onToggle }: HistoryGapRowProps) {
           }
         />
         <span className="automation-history__main">
-          <TruncatedText className="automation-history__name">{gap.automationName}</TruncatedText>
+          <TruncatedText className="automation-history__name" keepEnd={8}>
+            {gap.automationName}
+          </TruncatedText>
           <span className="automation-history__line">
             <StatusDot tone={attemptTone(summary.kind)} size="sm" ariaHidden />
             <span className="automation-history__outcome">{label}</span>
