@@ -29,6 +29,7 @@
 import type { Workflow, WorkflowTrigger } from "@/types/workflow";
 import { AnsiStreamStripper } from "@/utils/stripAnsi";
 import { workflowTriggersEnabled } from "./workflowTriggers";
+import { clock } from "@/utils/clock";
 
 /** Safety limits of the on-output-match trigger. */
 export const OUTPUT_TRIGGER_LIMITS = {
@@ -215,7 +216,7 @@ export class OutputTriggerEngine {
   private readonly decode: (chunk: string, decoder: TextDecoder) => string;
 
   constructor(private readonly deps: OutputTriggerDeps) {
-    this.now = deps.now ?? Date.now;
+    this.now = deps.now ?? clock.now;
     this.decode = deps.decode ?? decodeBase64Chunk;
   }
 
@@ -249,7 +250,7 @@ export class OutputTriggerEngine {
       entry.chars -= entry.chunks.shift()!.length;
     }
     if (this.timer === null) {
-      this.timer = setTimeout(() => {
+      this.timer = clock.setTimeout(() => {
         this.timer = null;
         this.flush();
       }, OUTPUT_TRIGGER_LIMITS.batchMs);
@@ -273,7 +274,7 @@ export class OutputTriggerEngine {
 
   /** Drop all state and any scheduled batch. */
   reset(): void {
-    if (this.timer !== null) clearTimeout(this.timer);
+    if (this.timer !== null) clock.clearTimeout(this.timer);
     this.timer = null;
     this.pending.clear();
     this.sessions.clear();

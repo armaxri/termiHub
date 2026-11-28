@@ -128,7 +128,7 @@ async function flush() {
     for (let i = 0; i < 6; i++) {
       await Promise.resolve();
     }
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.advanceTimersByTimeAsync(0);
     await Promise.resolve();
   });
 }
@@ -151,6 +151,7 @@ function editContent(value: string): void {
 
 describe("FileEditor — buffers that move between windows (#4412)", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -172,6 +173,7 @@ describe("FileEditor — buffers that move between windows (#4412)", () => {
     act(() => root.unmount());
     container.remove();
     vi.clearAllMocks();
+    vi.useRealTimers();
   });
 
   it("registers its live buffer so a window move can carry it", async () => {

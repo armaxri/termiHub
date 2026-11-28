@@ -98,6 +98,7 @@ let root: Root;
 let transport: FakeSessionTransport;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   mockCreateTerminal.mockClear();
   mockSubscribeOutput.mockClear();
@@ -113,6 +114,7 @@ afterEach(() => {
   container.remove();
   stopSessionSubscription();
   setSessionTransportForTest(null);
+  vi.useRealTimers();
 });
 
 const AGENT_CONFIG = {
@@ -139,7 +141,7 @@ const mount = (tabId: string, existingSessionId: string) => {
     );
   });
 };
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 describe("Terminal — backend-driven agent reconnect RESUME via reconcile (#2476)", () => {
   it("re-attaches to the redrive's fresh session id, driven only by region diffs", async () => {

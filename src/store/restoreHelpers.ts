@@ -24,6 +24,7 @@ import type { AppState } from "./appStore";
 import { collectWindowTabs, type LayoutViewState } from "./layoutHelpers";
 import { bestEffortOwnership } from "./windowHelpers";
 import { errorMessage } from "@/utils/errorMessage";
+import { clock } from "@/utils/clock";
 
 export const LAST_SESSION_SAVE_DEBOUNCE_MS = 500;
 /**
@@ -48,7 +49,7 @@ function lowerRestoreGuard(reason: "settled" | "timeout"): void {
   if (!setState) return;
   raisedGuardSetState = null;
   if (restoreSafetyTimer) {
-    clearTimeout(restoreSafetyTimer);
+    clock.clearTimeout(restoreSafetyTimer);
     restoreSafetyTimer = null;
   }
   setState({ restoreInProgress: false });
@@ -78,8 +79,8 @@ export function beginRestoreGuard(setState: (partial: Partial<AppState>) => void
   }
   raisedGuardSetState = setState;
   setState({ restoreInProgress: true });
-  if (restoreSafetyTimer) clearTimeout(restoreSafetyTimer);
-  restoreSafetyTimer = setTimeout(() => {
+  if (restoreSafetyTimer) clock.clearTimeout(restoreSafetyTimer);
+  restoreSafetyTimer = clock.setTimeout(() => {
     restoreSafetyTimer = null;
     lowerRestoreGuard("timeout");
   }, RESTORE_GUARD_SAFETY_TIMEOUT_MS);

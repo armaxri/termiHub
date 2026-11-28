@@ -45,6 +45,7 @@ import {
   type PluginSessionExit,
 } from "@/store/sessionBridge";
 import type { TerminalAutoReconnectState, TerminalExitInfo } from "@/types/terminal";
+import { clock } from "@/utils/clock";
 
 /**
  * The auto-reconnect display record for one tab, sourced from the authoritative
@@ -93,12 +94,12 @@ export function useSessionAutoReconnect(tabId: string): TerminalAutoReconnectSta
   if (projected?.reconnect.phase === "waiting") {
     const key = `${projected.reconnect.attempt}:${projected.reconnect.delayMs}`;
     if (anchorRef.current?.key !== key) {
-      anchorRef.current = { key, now0: Date.now() };
+      anchorRef.current = { key, now0: clock.now() };
     }
     return effectiveAutoReconnect(projected, anchorRef.current.now0, onReconnectCommand);
   }
   anchorRef.current = null;
-  return effectiveAutoReconnect(projected, Date.now(), onReconnectCommand);
+  return effectiveAutoReconnect(projected, clock.now(), onReconnectCommand);
 }
 
 /**

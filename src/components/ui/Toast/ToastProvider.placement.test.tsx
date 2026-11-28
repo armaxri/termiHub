@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, afterAll } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from "vitest";
 import { drainSonnerRemovalTimers } from "@/test/sonnerTimers";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -30,7 +30,7 @@ function render(ui: React.ReactElement) {
 
 async function tick(ms = 25) {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await vi.advanceTimersByTimeAsync(ms);
   });
 }
 
@@ -74,6 +74,7 @@ const inToasts = (text: string) =>
 const modalStatus = () => document.querySelector('[data-testid="modal-status"]');
 
 beforeEach(() => {
+  vi.useFakeTimers();
   Object.defineProperty(window, "innerWidth", { value: 800, configurable: true });
   Object.defineProperty(window, "innerHeight", { value: 600, configurable: true });
   container = document.createElement("div");
@@ -88,6 +89,7 @@ afterEach(() => {
   for (const el of extras.splice(0)) el.remove();
   Object.defineProperty(window, "innerWidth", { value: original.width, configurable: true });
   Object.defineProperty(window, "innerHeight", { value: original.height, configurable: true });
+  vi.useRealTimers();
 });
 
 // A toast dismissed by the last test must not outlive jsdom (see the helper).

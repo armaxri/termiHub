@@ -12,6 +12,7 @@ import { useProjectedSessionLifecycleMaps } from "@/store/useSessionLifecycle";
 import { formatTimeOfDay } from "@/utils/formatters";
 import { showTerminal } from "@/utils/showTerminal";
 import "./WaitingRunBar.css";
+import { clock } from "@/utils/clock";
 
 /** What to do now: in the terminal, or first to see it. */
 function waitText(wait: AutomationWait, hidden: boolean): string {
@@ -57,8 +58,8 @@ export function WaitingRunBar() {
   // Once the password is typed, Continue is the way on, and the bar says so.
   useEffect(() => {
     if (!waiting) return;
-    const timer = window.setInterval(recheck, 500);
-    return () => window.clearInterval(timer);
+    const timer = clock.setInterval(recheck, 500);
+    return () => clock.clearInterval(timer);
   }, [waiting, recheck]);
 
   useEffect(() => {

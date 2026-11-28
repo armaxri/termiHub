@@ -104,6 +104,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   xtermInstances.length = 0;
   mockCreateTerminal.mockClear();
@@ -116,10 +117,11 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
 });
 
 const LOCAL_CONFIG = { type: "local" as const, config: {} };
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 function renderTerminal(): void {
   act(() => {

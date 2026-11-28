@@ -4,6 +4,8 @@
  * that group, so the tab can be dropped into a split of its layout.
  */
 
+import { clock } from "@/utils/clock";
+
 /** How long the pointer rests on a chip before its group is shown. */
 export const GROUP_DWELL_MS = 500;
 
@@ -24,7 +26,7 @@ export function createDwellTimer(delayMs: number, onDwell: (target: string) => v
   let current: string | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const stop = () => {
-    if (timer !== null) clearTimeout(timer);
+    if (timer !== null) clock.clearTimeout(timer);
     timer = null;
   };
   return {
@@ -33,7 +35,7 @@ export function createDwellTimer(delayMs: number, onDwell: (target: string) => v
       stop();
       current = target;
       if (target === null) return;
-      timer = setTimeout(() => {
+      timer = clock.setTimeout(() => {
         timer = null;
         onDwell(target);
       }, delayMs);

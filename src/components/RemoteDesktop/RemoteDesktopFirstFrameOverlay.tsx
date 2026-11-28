@@ -5,6 +5,7 @@ import { ConnectProgress } from "@/components/ui/ConnectProgress";
 import { connectTypeLabel } from "@/utils/connectStages";
 import { ConnectFailureActions } from "@/components/Terminal/ConnectFailure";
 import { graphicalStages } from "./graphicalStages";
+import { clock } from "@/utils/clock";
 
 interface RemoteDesktopFirstFrameOverlayProps {
   host: string;
@@ -58,7 +59,7 @@ export function RemoteDesktopFirstFrameOverlay({
   onAbort,
   isActive = false,
 }: RemoteDesktopFirstFrameOverlayProps) {
-  const startedAt = useRef(Date.now()).current;
+  const startedAt = useRef(clock.now()).current;
   const common = {
     target: host,
     typeLabel: connectTypeLabel(protocol),

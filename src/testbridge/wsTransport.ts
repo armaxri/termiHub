@@ -5,6 +5,7 @@ import {
   type BridgeRequestEnvelope,
   type BridgeResponseEnvelope,
 } from "./wsProtocol";
+import { clock } from "@/utils/clock";
 
 /**
  * The runner's view of a single bidirectional message channel to the app.
@@ -82,7 +83,7 @@ export class WebSocketBridgeTransport {
     return new Promise<BridgeResponse>((resolve, reject) => {
       const entry: PendingRequest = { resolve, reject };
       if (this.requestTimeoutMs > 0) {
-        entry.timer = setTimeout(() => {
+        entry.timer = clock.setTimeout(() => {
           this.pending.delete(id);
           reject(
             new Error(
@@ -119,13 +120,13 @@ export class WebSocketBridgeTransport {
     const entry = this.pending.get(id);
     if (!entry) return; // unknown / already-settled id
     this.pending.delete(id);
-    if (entry.timer) clearTimeout(entry.timer);
+    if (entry.timer) clock.clearTimeout(entry.timer);
     entry.resolve(response);
   }
 
   private failAll(error: Error): void {
     for (const entry of this.pending.values()) {
-      if (entry.timer) clearTimeout(entry.timer);
+      if (entry.timer) clock.clearTimeout(entry.timer);
       entry.reject(error);
     }
     this.pending.clear();

@@ -27,6 +27,7 @@ import { frontendDurableInfo } from "@/utils/frontendLog";
 import { armInputProbe, hitTest, inputProbeEvents } from "./inputProbe";
 import { clearForcedHover, forceHover } from "./forcedHover";
 import { renderSettled } from "./renderSettled";
+import { clock } from "@/utils/clock";
 
 /**
  * The subset of {@link import("./projectionRecorder").ProjectionRecorder} the
@@ -302,12 +303,12 @@ async function actionableTarget(
   testId: string,
   force: boolean | undefined
 ): Promise<{ el: Element } | { error: string }> {
-  const deadline = Date.now() + (deps.actionTimeoutMs ?? ACTION_TIMEOUT_MS);
+  const deadline = clock.now() + (deps.actionTimeoutMs ?? ACTION_TIMEOUT_MS);
   for (;;) {
     const el = findByTestId(deps.root, testId);
     const reason = el ? (force ? null : clickBlocker(el)) : null;
     if (el && reason === null) return { el };
-    if (Date.now() >= deadline) {
+    if (clock.now() >= deadline) {
       return {
         error: el
           ? `element data-testid="${testId}" cannot be clicked: ${reason} ` +
@@ -315,7 +316,7 @@ async function actionableTarget(
           : `no element with data-testid="${testId}"`,
       };
     }
-    await new Promise((resolve) => setTimeout(resolve, ACTION_POLL_MS));
+    await new Promise((resolve) => clock.setTimeout(resolve, ACTION_POLL_MS));
   }
 }
 
@@ -652,7 +653,9 @@ const FRAME_YIELD_FALLBACK_MS = 100;
  * no rAF at all (falls back to the timer alone).
  */
 function nextFrame(): Promise<void> {
-  const viaTimer = new Promise<void>((resolve) => setTimeout(resolve, FRAME_YIELD_FALLBACK_MS));
+  const viaTimer = new Promise<void>((resolve) =>
+    clock.setTimeout(resolve, FRAME_YIELD_FALLBACK_MS)
+  );
   if (typeof requestAnimationFrame !== "function") return viaTimer;
   const viaFrames = new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
@@ -674,7 +677,7 @@ function nextFrame(): Promise<void> {
  */
 const DRAG_END_SETTLE_MS = 80;
 function settleAfterDrag(): Promise<void> {
-  return new Promise<void>((resolve) => setTimeout(resolve, DRAG_END_SETTLE_MS));
+  return new Promise<void>((resolve) => clock.setTimeout(resolve, DRAG_END_SETTLE_MS));
 }
 
 /** Walk a dot-path into a plain object, returning a sentinel when unresolvable. */

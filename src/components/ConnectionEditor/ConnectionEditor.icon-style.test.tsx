@@ -179,6 +179,7 @@ function seedExisting(overrides: Partial<SavedConnection> = {}): SavedConnection
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -201,6 +202,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 /** Search the open emoji picker and click `emoji` once it renders. */
@@ -210,7 +212,7 @@ async function pickFromEmojiPicker(query: string, emoji: string): Promise<void> 
   const until = async (check: () => boolean) => {
     for (let i = 0; i < 150 && !check(); i++) {
       await act(async () => {
-        await new Promise((r) => setTimeout(r, 20));
+        await vi.advanceTimersByTimeAsync(20);
       });
     }
     expect(check()).toBe(true);

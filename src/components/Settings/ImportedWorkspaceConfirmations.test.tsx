@@ -51,7 +51,7 @@ async function until(assertion: () => void, timeoutMs = 5000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 5));
+      await vi.advanceTimersByTimeAsync(5);
     });
     try {
       assertion();
@@ -70,6 +70,7 @@ describe("ImportedWorkspaceConfirmations (#4445)", () => {
   const staleKey = "cmd:" + "ab".repeat(32);
 
   beforeEach(async () => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -86,6 +87,7 @@ describe("ImportedWorkspaceConfirmations (#4445)", () => {
     act(() => root.unmount());
     container.remove();
     vi.clearAllMocks();
+    vi.useRealTimers();
   });
 
   const byTestId = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);

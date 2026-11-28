@@ -149,6 +149,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   rafCallbacks = [];
   let rafId = 0;
   globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
@@ -176,6 +177,7 @@ afterEach(() => {
   container.remove();
   globalThis.requestAnimationFrame = originalRAF;
   globalThis.cancelAnimationFrame = originalCAF;
+  vi.useRealTimers();
 });
 
 // Stable across renders: a fresh config object would re-run the xterm creation
@@ -206,7 +208,7 @@ const liveWebglCount = () =>
 // per-flush full-viewport refresh (#1849) fires exactly as it would in the app.
 async function pushOutputAndFlush() {
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 50));
+    await vi.advanceTimersByTimeAsync(50);
   });
   if (outputCallback) {
     act(() => outputCallback!(new Uint8Array([65, 66, 67])));
@@ -252,7 +254,7 @@ describe("Terminal WebGL renderer (#2078)", () => {
   it("re-fits the terminal once the DOM renderer has taken over (#4017)", async () => {
     renderTerminal();
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
     act(() => flushRaf());
 
@@ -276,7 +278,7 @@ describe("Terminal WebGL renderer (#2078)", () => {
     // The terminal is fully functional on the DOM path: output still flushes and
     // forces the full-viewport repaint (#1849) after a write.
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
     if (outputCallback) {
       act(() => outputCallback!(new Uint8Array([65, 66, 67])));

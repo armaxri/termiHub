@@ -28,6 +28,7 @@ import {
 import { useAppStore } from "./appStoreHandle";
 import { collectLiveTabs, currentLayoutSnapshot, getComposedLayout } from "./layoutHelpers";
 import { raiseRestoreSummary } from "./restoreHelpers";
+import { clock } from "@/utils/clock";
 
 // The region reconnect observer is wired exactly once (it reads the live store,
 // so one listener serves every tab). Wired eagerly at store init so the backend
@@ -163,7 +164,7 @@ let danglingReconcileScheduled = false;
 function scheduleDanglingLayoutReconcile(): void {
   if (danglingReconcileScheduled) return;
   danglingReconcileScheduled = true;
-  setTimeout(() => {
+  clock.setTimeout(() => {
     danglingReconcileScheduled = false;
     reconcileDanglingLayout();
   }, 0);

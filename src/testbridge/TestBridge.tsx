@@ -25,6 +25,7 @@ import { isTestBridgeEnabled, getTestBridgePort } from "./testMode";
 import { runBridgeWebSocketClient, type BridgeWebSocketClient } from "./wsClient";
 import { bridgeRunnerUrl } from "./wsProtocol";
 import { errorMessage } from "@/utils/errorMessage";
+import { clock } from "@/utils/clock";
 
 /**
  * Protocol revision exposed via `window.__termihubTestBridge.version`.
@@ -205,7 +206,7 @@ export function TestBridge() {
       // past the DOM.
       closeWindow: async () => {
         if (!isTestBridgeEnabled()) throw new Error("test bridge is not enabled");
-        setTimeout(() => {
+        clock.setTimeout(() => {
           getCurrentWindow()
             .close()
             .catch((err: unknown) =>
@@ -222,7 +223,7 @@ export function TestBridge() {
       // Tauri command also refuses unless the test bridge is enabled.
       exitApp: async () => {
         if (!isTestBridgeEnabled()) throw new Error("test bridge is not enabled");
-        setTimeout(() => {
+        clock.setTimeout(() => {
           invoke("test_exit_app").catch((err: unknown) =>
             frontendLog("test_bridge", `exitApp failed: ${errorMessage(err)}`)
           );

@@ -115,6 +115,7 @@ let connectRemoteAgent: ReturnType<typeof vi.fn>;
 let setTerminalDisconnectWithError: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   mockCreateTerminal.mockReset();
   mockSubscribeOutput.mockClear();
@@ -136,6 +137,7 @@ afterEach(() => {
   container.remove();
   stopSessionSubscription();
   setSessionTransportForTest(null);
+  vi.useRealTimers();
 });
 
 const AGENT_ID = "agent-1";
@@ -174,7 +176,7 @@ function mountFreshAgentTab(): string {
   return tabId;
 }
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 async function settle(): Promise<void> {
   await act(async () => {

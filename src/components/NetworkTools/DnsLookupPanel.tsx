@@ -11,6 +11,7 @@ import { validateHost } from "@/utils/fieldValidation";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
+import { clock } from "@/utils/clock";
 
 const RECORD_TYPES: DnsRecordType[] = [
   "A",
@@ -66,24 +67,24 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
       // Race the lookup against a bounded timeout and a user Cancel so a hung
       // resolver can never leave the panel spinning forever.
       const result = await new Promise<DnsResult>((resolve, reject) => {
-        const timer = setTimeout(() => {
+        const timer = clock.setTimeout(() => {
           cancelRef.current = null;
           reject(new Error(`DNS lookup timed out after ${DNS_TIMEOUT_MS / 1000}s`));
         }, DNS_TIMEOUT_MS);
         cancelRef.current = () => {
           canceled = true;
-          clearTimeout(timer);
+          clock.clearTimeout(timer);
           cancelRef.current = null;
           reject(new Error("DNS lookup canceled"));
         };
         networkDnsLookup(hostname, recordType, server.trim() || undefined)
           .then((r) => {
-            clearTimeout(timer);
+            clock.clearTimeout(timer);
             cancelRef.current = null;
             resolve(r);
           })
           .catch((e) => {
-            clearTimeout(timer);
+            clock.clearTimeout(timer);
             cancelRef.current = null;
             reject(e instanceof Error ? e : new Error(errorMessage(e)));
           });

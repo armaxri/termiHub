@@ -39,6 +39,7 @@ import { fireAndForget, frontendError, frontendLog } from "@/utils/frontendLog";
 import { backendErrorMessage } from "@/utils/backendErrorCode";
 import { errorMessage } from "@/utils/errorMessage";
 import { agentBookmarkScopePrefix } from "@/utils/fileBookmarkScope";
+import { clock } from "@/utils/clock";
 
 /**
  * Remote-agents domain slice (ARCH-001/FES-011, appStore god-module split via
@@ -233,7 +234,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
     set((s) => ({
       agentUpdatePending: {
         ...s.agentUpdatePending,
-        [agentId]: { requestedByVersion, estimatedRestartSecs, since: Date.now() },
+        [agentId]: { requestedByVersion, estimatedRestartSecs, since: clock.now() },
       },
     }));
 

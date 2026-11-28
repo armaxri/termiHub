@@ -188,7 +188,7 @@ function renderTerminal(isVisible: boolean, isOnScreen: boolean = isVisible) {
 async function settle() {
   for (let i = 0; i < 3; i++) {
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
+      await vi.advanceTimersByTimeAsync(20);
     });
     act(() => {
       const cbs = [...rafCallbacks];
@@ -208,6 +208,7 @@ async function layOut(width: number, height: number) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   rafCallbacks = [];
   let rafId = 0;
   globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
@@ -258,6 +259,7 @@ afterEach(() => {
   }
   if (fontsDesc) Object.defineProperty(document, "fonts", fontsDesc);
   else delete (document as { fonts?: unknown }).fonts;
+  vi.useRealTimers();
 });
 
 const degenerate = (grid: string) => Number(grid.split("x")[0]) < 20;

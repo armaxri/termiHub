@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const sendInput = vi.fn();
 vi.mock("@/services/api", () => ({
@@ -25,9 +25,14 @@ const WRITE_FAILED = {
 
 describe("sendInputDetached (#5384)", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     sendInput.mockReset();
     vi.mocked(frontendLog).mockReset();
     vi.mocked(frontendError).mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("delivers input to a live session", async () => {
@@ -66,7 +71,7 @@ describe("sendInputDetached (#5384)", () => {
       sendInput.mockRejectedValue(WRITE_FAILED);
       void sendInputDetached("gone", "b", "broadcast input");
       // Let the rejections settle and the unhandled-rejection hook run.
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(0);
       expect(unhandled).not.toHaveBeenCalled();
     } finally {
       process.off("unhandledRejection", unhandled);

@@ -107,6 +107,7 @@ let refreshAgentSessions: ReturnType<typeof vi.fn>;
 const AGENT_ID = "agent-1";
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   mockCreateTerminal.mockReset();
   mockCloseTerminal.mockClear();
@@ -135,9 +136,10 @@ afterEach(() => {
   container.remove();
   stopSessionSubscription();
   setSessionTransportForTest(null);
+  vi.useRealTimers();
 });
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 async function settle(): Promise<void> {
   await act(async () => {

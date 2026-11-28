@@ -113,7 +113,7 @@ function render() {
 
 async function flush() {
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.advanceTimersByTimeAsync(0);
   });
 }
 
@@ -135,6 +135,7 @@ function type(testId: string, value: string) {
 
 describe("PluginCatalogSettings", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -152,6 +153,7 @@ describe("PluginCatalogSettings", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    vi.useRealTimers();
   });
 
   it("does not fetch the index until the user asks", async () => {

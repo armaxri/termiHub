@@ -38,6 +38,7 @@ import { bufferToLogicalLines } from "@/utils/terminalBuffer";
 import { getXtermTheme } from "@/themes";
 import { isFitReady, isProposedFitSafe } from "./safeFit";
 import { errorMessage } from "@/utils/errorMessage";
+import { clock } from "@/utils/clock";
 
 const LARGE_PASTE_THRESHOLD = 5000;
 
@@ -624,7 +625,7 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
       // window; keyed per tab so quick pastes into different tabs both apply
       // (#2595). All paste paths (right-click quick action, context-menu Paste,
       // Cmd/Ctrl+V) funnel through here, so guarding here covers every trigger.
-      const now = Date.now();
+      const now = clock.now();
       const lastPasteAt = lastPasteAtRef.current.get(tabId);
       const delta = lastPasteAt === undefined ? Infinity : now - lastPasteAt;
       if (lastPasteAt !== undefined && delta < PASTE_DEBOUNCE_MS) {

@@ -18,6 +18,7 @@
  * register observer, so a production bundle never contains it.
  */
 import type { TerminalOutputTap } from "./protocol";
+import { clock } from "@/utils/clock";
 
 /** Characters of the start of each tab's output stream that are retained. */
 export const OUTPUT_TAP_HEAD_LIMIT = 64 * 1024;
@@ -89,7 +90,7 @@ function capture(tabId: string, data: string | Uint8Array, now: number): void {
 export function tapTerminalOutput(
   tabId: string,
   xterm: WritableTerminal,
-  now: () => number = () => performance.now()
+  now: () => number = () => clock.monotonic()
 ): void {
   if (wrapped.has(xterm)) return;
   wrapped.add(xterm);
@@ -108,7 +109,7 @@ export function tapTerminalOutput(
 /** The tab's recorded stream, or `undefined` when it was never tapped. */
 export function readTerminalOutput(
   tabId: string,
-  now: () => number = () => performance.now()
+  now: () => number = () => clock.monotonic()
 ): TerminalOutputTap | undefined {
   const record = records.get(tabId);
   if (!record) return undefined;

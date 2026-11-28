@@ -134,6 +134,7 @@ const originalRAF = globalThis.requestAnimationFrame;
 const originalCAF = globalThis.cancelAnimationFrame;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   rafCallbacks = [];
   let rafId = 0;
   globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
@@ -174,6 +175,7 @@ afterEach(() => {
   container.remove();
   globalThis.requestAnimationFrame = originalRAF;
   globalThis.cancelAnimationFrame = originalCAF;
+  vi.useRealTimers();
 });
 
 function renderTerminal() {
@@ -188,7 +190,7 @@ function renderTerminal() {
 
 async function pushOutputAndFlush() {
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 50));
+    await vi.advanceTimersByTimeAsync(50);
   });
 
   if (outputCallback) {
@@ -221,7 +223,7 @@ describe("Terminal output repaint (#1849)", () => {
     renderTerminal();
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
 
     // Simulate the user scrolling away from the bottom: onScroll marks the
@@ -253,7 +255,7 @@ describe("Terminal output repaint (#1849)", () => {
   it("writes a flood in slices and repaints once, after the last (#6074)", async () => {
     renderTerminal();
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
     expect(outputCallback).not.toBeNull();
     act(() => outputCallback!(new Uint8Array(2 * WRITE_SLICE_BYTES + 1)));
@@ -273,7 +275,7 @@ describe("Terminal output repaint (#1849)", () => {
   it("writes what xterm refused once it has room, also behind a full backlog (#6074)", async () => {
     renderTerminal();
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
     // The slices before the refused one fill the backlog, so the retry right
     // after the refusal cannot write anything.
@@ -283,7 +285,7 @@ describe("Terminal output repaint (#1849)", () => {
     act(() => flushRaf());
     expect(outputWrites).toHaveLength(full);
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 60));
+      await vi.advanceTimersByTimeAsync(60);
     });
     act(() => flushRaf());
     expect(outputWrites).toHaveLength(full);
@@ -299,7 +301,7 @@ describe("Terminal output repaint (#1849)", () => {
     // uncaught "reading 'dimensions'" TypeError.
     renderTerminal();
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
     if (outputCallback) {
       act(() => {

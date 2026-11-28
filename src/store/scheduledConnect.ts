@@ -29,6 +29,7 @@ import { currentConnectionsView } from "./connectionsBridge";
 import { collectLiveTabs, getComposedLayout } from "./layoutHelpers";
 import { filterConnectedTerminalTabIds } from "./tabQueries";
 import { runWithConcurrency, WORKFLOW_FANOUT_CONCURRENCY } from "./slices/workflowFanout";
+import { clock } from "@/utils/clock";
 
 /** How long an opened tab may take to attach before the run gives up on it. */
 const TERMINAL_READY_TIMEOUT_MS = 10_000;
@@ -102,11 +103,11 @@ export async function awaitRunCoverage(
   fetchCoverage: () => Promise<RunCoverage>,
   { timeoutMs = COVERAGE_TIMEOUT_MS, pollMs = COVERAGE_POLL_MS } = {}
 ): Promise<string[]> {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = clock.now() + timeoutMs;
   try {
     for (;;) {
       const coverage = await fetchCoverage();
-      if (coverage.settled || Date.now() >= deadline) {
+      if (coverage.settled || clock.now() >= deadline) {
         if (!coverage.settled) {
           frontendLog("schedules", "not every window acknowledged the run; connecting anyway");
         }
@@ -122,14 +123,14 @@ export async function awaitRunCoverage(
 
 /** Resolve after `ms`. */
 function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise((resolve) => clock.setTimeout(resolve, ms));
 }
 
 /** Wait until `tabId` can take input, or the timeout passes. */
 async function waitUntilReady(tabId: string, timeoutMs: number): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = clock.now() + timeoutMs;
   while (!isTerminalReady(tabId)) {
-    if (Date.now() >= deadline) return false;
+    if (clock.now() >= deadline) return false;
     await delay(TERMINAL_READY_POLL_MS);
   }
   return true;

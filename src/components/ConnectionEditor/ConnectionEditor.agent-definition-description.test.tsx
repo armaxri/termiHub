@@ -54,7 +54,7 @@ function setInput(el: HTMLInputElement, value: string): void {
 async function flush(): Promise<void> {
   for (let i = 0; i < 5; i++) {
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
+      await vi.advanceTimersByTimeAsync(0);
     });
   }
 }
@@ -124,6 +124,7 @@ setupConnectionsRegion();
 setupAgentsRegion();
 
 beforeEach(() => {
+  vi.useFakeTimers();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -145,6 +146,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 describe("ConnectionEditor description for agent definitions (#5769)", () => {

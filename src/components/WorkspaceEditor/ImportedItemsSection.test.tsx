@@ -27,7 +27,7 @@ async function until(assertion: () => void, timeoutMs = 5000): Promise<void> {
   for (;;) {
     // Each turn runs inside act() so the key-resolution re-render is flushed.
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 5));
+      await vi.advanceTimersByTimeAsync(5);
     });
     try {
       assertion();
@@ -44,6 +44,7 @@ describe("ImportedItemsSection (#4434)", () => {
   const updateSettings = vi.fn(() => Promise.resolve());
 
   beforeEach(() => {
+    vi.useFakeTimers();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -55,6 +56,7 @@ describe("ImportedItemsSection (#4434)", () => {
     container.remove();
     useAppStore.setState(useAppStore.getInitialState());
     vi.clearAllMocks();
+    vi.useRealTimers();
   });
 
   const byTestId = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);

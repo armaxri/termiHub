@@ -83,6 +83,7 @@ import { collectNestedRun, nestedRunRecord, workflowToAutomation } from "./autom
 import type { LocalProcessAuthDecision, WorkflowRunOutputLine } from "./workflowsSlice";
 import { notRunBecause, stepProgress } from "@/utils/runProgress";
 import { activeWorkflowRunCount, forgetWorkflowRun, holdWorkflowRun } from "./workflowRunRegistry";
+import { clock } from "@/utils/clock";
 
 /**
  * Default timeout (ms) applied to a `run-local-process` step from the frontend.
@@ -606,7 +607,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
       const finish = (result: WaitForOutputResult): void => {
         if (settled) return;
         settled = true;
-        window.clearTimeout(timer);
+        clock.clearTimeout(timer);
         unlisten?.();
         resolve(result);
       };
@@ -621,7 +622,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
         }
       };
 
-      const timer = window.setTimeout(
+      const timer = clock.setTimeout(
         () => finish({ matched: false, timedOut: true, cancelled: false }),
         timeoutMs
       );

@@ -19,6 +19,7 @@
  */
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
+import { clock } from "@/utils/clock";
 
 /** How long a held write waits for its connect (as for terminal tabs). */
 export const GRAPHICAL_SECRET_TIMEOUT_MS = 10 * 60_000;
@@ -39,7 +40,7 @@ function take(tabId: string): HeldWrite | undefined {
   const entry = held.get(tabId);
   if (!entry) return undefined;
   held.delete(tabId);
-  clearTimeout(entry.timer);
+  clock.clearTimeout(entry.timer);
   return entry;
 }
 
@@ -61,7 +62,7 @@ export function holdGraphicalSecretUntilConnected(
 ): Promise<GraphicalSecretOutcome> {
   take(tabId)?.resolve("discarded");
   return new Promise<GraphicalSecretOutcome>((resolve) => {
-    const timer = setTimeout(() => {
+    const timer = clock.setTimeout(() => {
       if (held.get(tabId)?.timer === timer) take(tabId)?.resolve("discarded");
     }, options.timeoutMs ?? GRAPHICAL_SECRET_TIMEOUT_MS);
     held.set(tabId, { persist, timer, resolve });

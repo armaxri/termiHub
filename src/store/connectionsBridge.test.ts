@@ -6,7 +6,7 @@
  * persist-confirmed optimistic overlay ({@link persistWithOverlay}, #2831) over
  * the authoritative view without ever writing the region itself.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   FrameHandler,
@@ -112,6 +112,7 @@ class FakeTransport implements Transport {
 let transport: FakeTransport;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   transport = new FakeTransport();
   setConnectionTransportForTest(transport);
 });
@@ -119,9 +120,10 @@ beforeEach(() => {
 afterEach(() => {
   stopConnectionsSubscription();
   setConnectionTransportForTest(null);
+  vi.useRealTimers();
 });
 
-const flush = () => new Promise((r) => setTimeout(r, 0));
+const flush = () => vi.advanceTimersByTimeAsync(0);
 
 describe("subscription + fan-out", () => {
   it("fans the server-fed region view out to listeners and caches it", async () => {

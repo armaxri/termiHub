@@ -110,6 +110,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   mockCreateTerminal.mockReset();
   mockCloseTerminal.mockClear();
@@ -121,6 +122,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
 });
 
 const LOCAL_CONFIG = {
@@ -128,7 +130,7 @@ const LOCAL_CONFIG = {
   config: { shell: "/bin/bash" },
 };
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 /** A createTerminal that resolves only when the test says so. */
 function deferredCreate(): (sessionId: string) => void {

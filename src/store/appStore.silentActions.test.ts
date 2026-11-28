@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 /**
  * Regression suite for #1472 — no user-initiated mutating action dispatched
@@ -146,7 +146,7 @@ function makeAgent(overrides: Partial<RemoteAgentDefinition> = {}): RemoteAgentD
  * waits for a region catch-up before the caller's toast runs, #2831).
  */
 async function flush() {
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await vi.advanceTimersByTimeAsync(0);
 }
 
 const AGENT_ID = "agent-test-1";
@@ -155,8 +155,13 @@ setupConnectionsRegion();
 setupAgentsRegion();
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useAppStore.setState(useAppStore.getInitialState());
   vi.clearAllMocks();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("#1472 — connection mutating actions surface errors", () => {

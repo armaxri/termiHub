@@ -175,6 +175,7 @@ setupConnectionsRegion();
 setupAgentsRegion();
 
 beforeEach(() => {
+  vi.useFakeTimers();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -195,6 +196,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
 describe("ConnectionEditor top-level fields — edit-mode defaults", () => {
@@ -330,7 +332,7 @@ describe("ConnectionEditor top-level fields — blank-name validation (#5284)", 
   /** Wait out the requestAnimationFrame the focus-first-invalid step defers to. */
   async function settleFrame(): Promise<void> {
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await vi.advanceTimersByTimeAsync(50);
     });
   }
 

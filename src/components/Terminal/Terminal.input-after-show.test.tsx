@@ -243,7 +243,7 @@ function renderTerminal(isVisible: boolean, isOnScreen: boolean = isVisible) {
 /** Let promise continuations (the gate's queued sends, the resize pump) run. */
 async function drainMicrotasks() {
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.advanceTimersByTimeAsync(0);
   });
 }
 
@@ -260,7 +260,7 @@ async function applyResizesOnly() {
 async function shellRedraws() {
   act(() => ipc.emitOutput?.(new TextEncoder().encode("\r$ ")));
   await act(async () => {
-    await new Promise((r) => setTimeout(r, RESIZE_REDRAW_QUIET_MS + 10));
+    await vi.advanceTimersByTimeAsync(RESIZE_REDRAW_QUIET_MS + 10);
   });
 }
 
@@ -282,7 +282,7 @@ async function settle() {
 async function mountConnected() {
   renderTerminal(true);
   await act(async () => {
-    await new Promise((r) => setTimeout(r, 50));
+    await vi.advanceTimersByTimeAsync(50);
   });
   await settle();
   ipc.log.length = 0;
@@ -306,6 +306,7 @@ async function hideAndResizeWhileHidden() {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   rafCallbacks = [];
   let rafId = 0;
   globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
@@ -350,6 +351,7 @@ afterEach(() => {
   if (offsetHeightDesc) {
     Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeightDesc);
   }
+  vi.useRealTimers();
 });
 
 describe("input typed right after a tab is shown (#4942)", () => {
@@ -526,7 +528,7 @@ describe("input typed right after a tab is shown (#4942)", () => {
     expect(ipc.log).toEqual(["resize 100x30", "resized 100x30"]);
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, RESIZE_REDRAW_WAIT_MS + 20));
+      await vi.advanceTimersByTimeAsync(RESIZE_REDRAW_WAIT_MS + 20);
     });
     expect(ipc.log).toEqual(["resize 100x30", "resized 100x30", 'input "quiet\\n"']);
   });
@@ -558,7 +560,7 @@ describe("input typed right after a tab is shown (#4942)", () => {
     renderTerminal(true, true);
     void sendInput("session-swap", "echo PERF05-05\n");
     await act(async () => {
-      await new Promise((r) => setTimeout(r, SHOW_FIT_STALL_MS + 20));
+      await vi.advanceTimersByTimeAsync(SHOW_FIT_STALL_MS + 20);
     });
     // The terminal fitted itself: the resize goes out first, input still waits.
     expect(ipc.log).toEqual(["resize 100x30"]);
@@ -582,7 +584,7 @@ describe("input typed right after a tab is shown (#4942)", () => {
     // concurrently, so input released now could be applied before the resize
     // and bash would echo it at the old width.
     await act(async () => {
-      await new Promise((r) => setTimeout(r, INPUT_HOLD_MAX_MS + 100));
+      await vi.advanceTimersByTimeAsync(INPUT_HOLD_MAX_MS + 100);
     });
     expect(ipc.log).toEqual(["resize 100x30"]);
 

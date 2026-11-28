@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 // Mock the toast hub so we can assert feedback without real DOM toasts.
 const toastSuccess = vi.fn((_message: unknown, _opts?: unknown) => undefined);
@@ -70,15 +70,20 @@ function makeConnection(overrides: Partial<SavedConnection> = {}): SavedConnecti
  * waits for a region catch-up before the caller's toast runs, #2831).
  */
 async function flush() {
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await vi.advanceTimersByTimeAsync(0);
 }
 
 describe("appStore — CRUD feedback wiring", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     useAppStore.setState(useAppStore.getInitialState());
     vi.clearAllMocks();
     vi.mocked(persistConnection).mockResolvedValue("persisted-id");
     vi.mocked(removeConnection).mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("addConnection raises no success toast: the row shows it (#5859)", async () => {

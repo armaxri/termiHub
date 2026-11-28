@@ -6,6 +6,7 @@
  */
 import type { TypeKeysChunk } from "@/types/generated/TypeKeysChunk";
 import { isSecretPrompt, type PromptReader } from "./passwordPrompt";
+import { clock } from "@/utils/clock";
 
 /**
  * Chunks `start`..`end` (exclusive) were typed at the password prompt `prompt`, or
@@ -102,7 +103,7 @@ export class InputRecorder {
 
   /** `onJudged` is called when a chunk was judged later than it was typed. */
   constructor(
-    private readonly now: () => number = () => performance.now(),
+    private readonly now: () => number = () => clock.monotonic(),
     private readonly onJudged: () => void = () => {}
   ) {}
 
@@ -170,7 +171,7 @@ export class InputRecorder {
 
   /** Forget everything: keys typed at a prompt must not stay in memory. */
   dispose(): void {
-    for (const { timer } of this.asked.splice(0)) clearTimeout(timer);
+    for (const { timer } of this.asked.splice(0)) clock.clearTimeout(timer);
     this.entries = [];
     this.open = null;
     this.unknown = null;
@@ -199,14 +200,14 @@ export class InputRecorder {
     if (apart !== undefined || !readPrompt) know(null);
     else readSafely(readPrompt, know);
     typing = false;
-    if (!asked.known) asked.timer = setTimeout(() => know(null), PROMPT_READ_LIMIT_MS);
+    if (!asked.known) asked.timer = clock.setTimeout(() => know(null), PROMPT_READ_LIMIT_MS);
   }
 
   /** Judge what is known, in the order it was typed. */
   private drain(): void {
     while (this.asked[0]?.known) {
       const { entry, readPrompt, apart, before, hidden, timer } = this.asked.shift()!;
-      clearTimeout(timer);
+      clock.clearTimeout(timer);
       this.readPrompt = readPrompt ?? null;
       entry.secret = this.judge(before, apart, readPrompt !== undefined, hidden);
       entry.judged = true;
