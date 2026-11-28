@@ -674,8 +674,10 @@ const en = {
   "automation.stop.allLabel": "Stop {name} on every terminal",
   "automation.stop.all": "Stop all {count}",
   "automation.stop.target": "Stop on {target}",
-  "automation.triggers.on": "Triggers on: {triggers}",
-  "automation.triggers.off": "Triggers off: {triggers} does not start it. You can still run it.",
+  "automation.triggers.on": "Triggers on · {triggers}",
+  "automation.triggers.off": "Triggers off · {triggers}",
+  "automation.triggers.switchHint":
+    "Switches its triggers on or off. You can still run it yourself.",
   "automation.triggers.onState": "Triggers on",
   "automation.triggers.offState": "Triggers off",
   "automation.triggers.editorOn":
@@ -702,7 +704,6 @@ const en = {
   "automation.triggerHint.onDisconnect": "When a connection closes",
   "automation.triggerHint.onOutputMatch": "When a terminal shows a text",
   "automation.triggerHint.schedule": "At a time, again and again",
-  "automation.triggers.offMany": "Triggers off: {triggers} do not start it. You can still run it.",
   "automation.deletedConnection": "a deleted connection",
   "automation.program.refused": "You did not allow “{program}”. Nothing of it was started.",
   "automation.program.stops": "Don't allow: the step fails and the run stops.",
@@ -1139,6 +1140,11 @@ const en = {
   // While it runs, Save keeps it running as it is (#6117, F-013).
   "service.editor.saveLater": "Save, apply later",
   "service.editor.unsavedRunning": "It keeps running unchanged.",
+  // The start mode beside Save, so one saved at once is not a surprise (#6221).
+  "service.editor.startsWithTermiHub": "Starts when termiHub starts.",
+  "service.editor.startsWithSession": "Starts when a session to {server} opens.",
+  "service.editor.startsWithBoth": "Starts when termiHub starts or a session to {server} opens.",
+  "service.editor.startsByHand": "Starts only when you start it.",
   "service.editor.running": "{technical} · Running. Changes apply when it restarts.",
 
   "service.editor.saveAndStart": "Save and start",

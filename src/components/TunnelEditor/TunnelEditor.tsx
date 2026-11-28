@@ -31,6 +31,7 @@ import {
   editorSubtitle,
   ServiceEditorShell,
   ServiceEditorWarning,
+  startModeNote,
 } from "@/components/ServiceEditor/ServiceEditorShell";
 import { useEditorTab } from "@/components/ServiceEditor/useEditorTab";
 import { WhoCanOpen } from "@/components/ServiceEditor/WhoCanOpen";
@@ -69,6 +70,7 @@ import { t, tf } from "@/i18n/catalog";
 import { useConnectionIdChanges } from "@/hooks/useFollowConnectionIdChanges";
 import { errorMessage } from "@/utils/errorMessage";
 import { draftKey } from "@/utils/draftKey";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TunnelEditor.css";
 
 interface TunnelEditorProps {
@@ -723,7 +725,14 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       onChangeType={choosing ? undefined : () => setChoosing(true)}
       rootProps={rootProps}
       onKeyDown={handleKeyDown}
-      note={canSave ? undefined : missingText(tunnelType, allFormErrors)}
+      note={
+        canSave
+          ? startModeNote(
+              form.autoStart,
+              form.startWithConnection ? (sshLabel ?? t("service.what.unknownServer")) : undefined
+            )
+          : missingText(tunnelType, allFormErrors)
+      }
       actions={
         <>
           <Button variant="secondary" onClick={tab.cancel} data-testid="tunnel-editor-cancel">
@@ -956,7 +965,11 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
             />
             <div className="tunnel-editor__endpoints" data-testid="tunnel-editor-endpoints">
               <div className="tunnel-editor__endpoints-host">
-                {isAgentHost(host) ? <Server size={13} /> : <Monitor size={13} />}
+                {isAgentHost(host) ? (
+                  <Server size={ICON_SIZE.xs} />
+                ) : (
+                  <Monitor size={ICON_SIZE.xs} />
+                )}
                 <span>
                   {t("tunnel.editor.runsOn")}{" "}
                   <strong>{tunnelHostMachine(host, hostAgentName)}</strong>

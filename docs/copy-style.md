@@ -275,7 +275,8 @@ The row is `ServiceListItem`, its words are in `serviceModel.ts`. Rules for them
   step, and "tunnel", never "port forward". A reason names what failed and the step fixes that:
   "Edit connection" after a refused sign-in, "Review key", "Open a terminal on …", "Choose folder".
 - An **editor is a tab** (`ServiceEditorShell`): titled by what the user wants to do, the fields one came
-  for first, Save always on screen with the reason beside it while it cannot save. Who can open it is
+  for first, Save always on screen with the reason beside it while it cannot save, and when it can, when it
+  starts ("Starts when termiHub starts.", "Starts only when you start it.", #6221). Who can open it is
   said in words, with the address that comes out of it. A **new file server is for this computer only and
   to download**, and whenever others can reach one, an amber warning says who and what they can do.
 - **A port is preset free**: an editor never presets a port that another service of this computer is set
@@ -321,9 +322,9 @@ whole reason. Those lines wrap and are never cut. Its switch shows on and off; a
 always means an outcome. A schedule is **On**, **Off** or **Paused**, never "enabled" or "armed".
 
 **An automation's row is the other exception** (#6026): one decides there whether something may
-type by itself. Under its name it says, in sentences, which hotkeys and triggers start it
-("Triggers on: hotkey F8, connecting to prod"), or what does not while they are off and that it
-can still be run, with their switch; when a schedule runs it next; in which terminal it runs and
+type by itself. Under its name it says, in one line, which hotkeys and triggers start it
+("Triggers on · Hotkey F8, connecting to prod") or which do not while they are off ("Triggers off ·
+Hotkey F8"), with their switch, whose tooltip says it can still be run (#6183); when a schedule runs it next; in which terminal it runs and
 at which step; and why it cannot run. An automation is never "off" or "armed": its **triggers** are
 **on** or **off**. Progress is the step it is at ("step 2 of 3", "2/3" on a tab) or the share of the keys
 ("50 % typed"), never the steps that are done. The verbs are **Run**, **Record** and **Stop** (a stopped run is "Stopped", not

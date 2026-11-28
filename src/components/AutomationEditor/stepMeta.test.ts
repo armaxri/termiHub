@@ -147,7 +147,7 @@ describe("stepSummary (#5637)", () => {
           { data: "\r", delayMs: 10 },
         ],
       })
-    ).toBe("git pull⏎");
+    ).toBe("git pull Enter");
     expect(stepSummary({ kind: "type-keys", chunks: [] })).toBe(EMPTY_STEP_SUMMARY);
     expect(stepSummary({ kind: "send-command", command: " make deploy " })).toBe("make deploy");
     expect(stepSummary({ kind: "send-command", command: "" })).toBe(EMPTY_STEP_SUMMARY);

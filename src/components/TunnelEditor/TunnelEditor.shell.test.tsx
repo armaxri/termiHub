@@ -158,7 +158,7 @@ describe("what one came for (U-008)", () => {
     type("remote-host", "other");
     leaveField(field("remote-host"));
     expect(field("name").value).toBe("db.internal");
-    expect(text("note")).toBe("");
+    expect(text("note")).toBe("Starts only when you start it.");
   });
 
   it("asks for a connection when there is none, with a way to make one", async () => {
@@ -310,7 +310,7 @@ describe("a running tunnel", () => {
     const subtitle = () => document.querySelector("[data-testid='tunnel-editor-subtitle']");
     expect(subtitle()?.textContent).toContain("Running. Changes apply when it restarts.");
     type("local-port", "15433");
-    expect(text("note")).toBe("");
+    expect(text("note")).toBe("Starts only when you start it.");
     expect(text("save")).toBe("Save, apply later");
     expect(text("save-start")).toBe("Save and restart");
     await press("save-start");
@@ -323,7 +323,7 @@ describe("a running tunnel", () => {
     seed(DB);
     await render({ tunnelId: "db" });
     type("local-port", "15433");
-    expect(text("note")).toBe("");
+    expect(text("note")).toBe("Starts only when you start it.");
     expect(text("save-start")).toBe("Save and start");
     await press("save-start");
     expect(actions.startTunnel).toHaveBeenCalledWith("db");
@@ -342,6 +342,39 @@ it("starts as chosen", async () => {
     autoStart: true,
     startWithConnection: false,
     reconnectOnDisconnect: true,
+  });
+});
+
+describe("the start mode beside Save (#6221)", () => {
+  it("of a saved one that starts only by hand", async () => {
+    seed(DB);
+    await render({ tunnelId: "db" });
+    expect(text("note")).toBe("Starts only when you start it.");
+  });
+
+  it("of a saved one that starts with termiHub", async () => {
+    seed({ ...DB, autoStart: true });
+    await render({ tunnelId: "db" });
+    expect(text("note")).toBe("Starts when termiHub starts.");
+  });
+
+  it("follows the start options as they change", async () => {
+    seed(DB);
+    await render({ tunnelId: "db" });
+    await press("start-with-connection");
+    expect(text("note")).toBe("Starts when a session to Build Box opens.");
+    await press("auto-start");
+    expect(text("note")).toBe("Starts when termiHub starts or a session to Build Box opens.");
+    await press("start-with-connection");
+    expect(text("note")).toBe("Starts when termiHub starts.");
+    await press("auto-start");
+    expect(text("note")).toBe("Starts only when you start it.");
+  });
+
+  it("gives way to what is missing while it cannot save", async () => {
+    await render({ tunnelType: "local" });
+    type("remote-host", "");
+    expect(text("note")).toContain("Still needed");
   });
 });
 

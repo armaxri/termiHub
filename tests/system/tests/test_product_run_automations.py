@@ -327,7 +327,7 @@ class TestProductRunAutomations(
             "Workflow rows show names and the armed state; trigger and target are in the "
             "tooltip; history names each run's terminal",
             expect="the Automations sidebar: 'Deploy smoke' shows only its name (and its "
-            "description once edited); 'Answer on match' shows its name and 'Triggers on: …' "
+            "description once edited); 'Answer on match' shows its name and 'Triggers on · …' "
             "with its switch, no 'On output match' text on the row; the two Deploy smoke "
             "history rows name different terminals (#5635, #5757)",
         ):
@@ -617,7 +617,9 @@ class TestProductRunAutomations(
         assert not self.driver.exists(f"macro-preview-{mid}"), "the step preview is on the row"
         assert not self.driver.exists(f"macro-last-run-{mid}"), "the last-run line is on the row"
         assert lines and lines[0][:80].rstrip() in tip, f"the tooltip lacks {lines[:1]!r}: {tip!r}"
-        assert "⏎" not in tip, f"the tooltip joins steps with ⏎: {tip!r}"
+        # Keys are named as the editor's chips name them (#6226), never as a glyph.
+        glyphs = [g for g in ("⏎", "⌃", "⇥", "⎋") if g in tip]
+        assert not glyphs, f"the tooltip writes a key as {glyphs}: {tip!r}"
         self.wait(lambda: "Last run:" in self.row_tooltip(row_id), what="the tooltip's last run")
         tip = self.row_tooltip(row_id)
         assert re.search(r"Last run: .+ on (pr-auto-|\d+ terminals)", tip), (

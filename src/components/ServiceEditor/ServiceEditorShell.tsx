@@ -4,6 +4,7 @@ import { TOAST_AVOID_FORM_PROPS, TOAST_AVOID_PROPS } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { focusRovingTab, rovingTabIndexFromKey } from "@/utils/rovingTablist";
 import type { EditorView } from "./editorView";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./ServiceEditor.css";
 
 interface ServiceEditorShellProps {
@@ -157,6 +158,20 @@ export function editorSubtitle(isNew: boolean, technical: string, running = fals
   return running ? tf("service.editor.running", { technical }) : technical;
 }
 
+/**
+ * When a service starts, said beside Save while it can save (#6221): the start
+ * options are below the fields, so one saved at once must not start by surprise.
+ * `session` names the SSH server whose sessions start it, for a tunnel that does.
+ */
+export function startModeNote(autoStart: boolean, session?: string): string {
+  if (session !== undefined) {
+    return tf(autoStart ? "service.editor.startsWithBoth" : "service.editor.startsWithSession", {
+      server: session,
+    });
+  }
+  return t(autoStart ? "service.editor.startsWithTermiHub" : "service.editor.startsByHand");
+}
+
 /** What the user should know before saving, beside the field it is about. */
 export function ServiceEditorWarning({
   testId,
@@ -167,7 +182,11 @@ export function ServiceEditorWarning({
 }) {
   return (
     <div className="service-editor__warning" role="status" data-testid={testId}>
-      <AlertTriangle size={14} aria-hidden="true" className="service-editor__warning-icon" />
+      <AlertTriangle
+        size={ICON_SIZE.sm}
+        aria-hidden="true"
+        className="service-editor__warning-icon"
+      />
       <span>{children}</span>
     </div>
   );

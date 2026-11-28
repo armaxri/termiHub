@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { History, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { Button, ConfirmDialog, EmptyState, Select, Tooltip, toast } from "@/components/ui";
@@ -9,6 +10,7 @@ import { HistoryGapRow } from "./HistoryGapRow";
 import { HistoryRunRow } from "./HistoryRunRow";
 import { mergeHistory, scheduleGaps, schedulesOfRuns } from "./historyEntries";
 import { automationFilterOptions, runsOfAutomation } from "./historyFormat";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./HistorySection.css";
 
 /** The select value that shows every automation's runs. */
@@ -85,6 +87,21 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
     });
   }, []);
 
+  // The run that started another one (#6183, history-2): opened and focused.
+  // Only a run the list shows is a link: a filtered-out caller stays a name.
+  const shownRunIds = useMemo(
+    () => new Set(entries.flatMap((e) => (e.kind === "run" ? [e.run.id] : []))),
+    [entries]
+  );
+  const handleShowRun = useCallback((runId: string) => {
+    flushSync(() => setExpanded((prev) => new Set(prev).add(runId)));
+    const toggle = document.querySelector<HTMLElement>(
+      `[data-testid="automation-run-toggle-${runId.replace(/["\\]/g, "\\$&")}"]`
+    );
+    toggle?.scrollIntoView?.({ block: "nearest" });
+    toggle?.focus();
+  }, []);
+
   const clear = useCallback(
     async (of: { runIds?: string[]; automationId: string | null }) => {
       setConfirmClear(false);
@@ -130,7 +147,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
       <SidebarSectionHeader
         title="History"
         data-testid="automation-history-header"
-        icon={<History size={12} aria-hidden="true" />}
+        icon={<History size={ICON_SIZE.xs} aria-hidden="true" />}
         collapse={
           collapse
             ? {
@@ -158,7 +175,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                 className="automation-history__clear"
                 aria-label="Clear history"
                 data-testid="automation-history-clear"
-                icon={<Trash2 size={12} />}
+                icon={<Trash2 size={ICON_SIZE.xs} />}
                 disabled={clearDisabled}
                 onClick={() => setConfirmClear(true)}
               >
@@ -185,7 +202,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                 iconOnly
                 aria-label={`Clear filter: ${filterName}`}
                 data-testid="automation-history-show-all"
-                icon={<X size={12} />}
+                icon={<X size={ICON_SIZE.xs} />}
                 onClick={() => onFilterChange(null)}
               />
             </Tooltip>
@@ -236,6 +253,12 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                 schedule={entry.schedule}
                 expanded={expanded.has(entry.run.id)}
                 onToggle={handleToggle}
+                oneAutomation={automationId !== null}
+                onShowRun={
+                  entry.run.startedByRunId && shownRunIds.has(entry.run.startedByRunId)
+                    ? handleShowRun
+                    : undefined
+                }
               />
             ) : (
               <HistoryGapRow
