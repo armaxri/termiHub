@@ -191,6 +191,9 @@ class TestProductRunAutomationRecording(
         for button in ("recording-save-discard", "recording-bar-discard"):
             if self.driver.exists(button):
                 self.driver.click(button)
+        # Its overlay covers the tab strip until it is gone: a step that left
+        # it open must not fail the next one on a covered tab (2026-11-28).
+        self.wait(lambda: not self.driver.exists(SAVE_DIALOG), what="the save dialog to close")
 
     def _save(self) -> None:
         self.driver.click("recording-save-confirm")
@@ -268,12 +271,15 @@ class TestProductRunAutomationRecording(
             self.require("automation-recording.toolbar")
             self._record("pwd\r")
             summary = self.driver.get_text("recording-save-summary")
-            self.driver.press_key("Escape", "recording-save-name")
+            # "Keep for later" is the dialog's own close (A-009). Escape is
+            # pinned by RecordingSaveDialog.test.tsx; a bridge Escape did not
+            # close it in two live runs (#6219), which hid this step.
+            self.driver.click("recording-save-keep")
             deadline = time.monotonic() + 5.0
             while self.driver.exists(SAVE_DIALOG) and time.monotonic() < deadline:
                 time.sleep(0.25)
             # Which half failed, if the bar does not come: the close or the bar.
-            self.evidence(f"save dialog open after Escape: {self.driver.exists(SAVE_DIALOG)}")
+            self.evidence(f"save dialog open after Keep for later: {self.driver.exists(SAVE_DIALOG)}")
             self.wait(lambda: self.driver.exists(KEPT_BAR), what="the bar of the kept recording")
             self.shot(label="kept")
             problems = []
@@ -332,6 +338,7 @@ class TestProductRunAutomationRecording(
         ):
             self.require("automation-recording.toolbar")
             tab, secret = self.ids["tab"], f"secret{t}"
+            self._discard()  # a recording an earlier step left open
             self.switch_to_tab(tab)
             self.run_command(
                 "stty -echo; printf 'Password: '; IFS= read -r PW; stty echo; "
@@ -386,6 +393,7 @@ class TestProductRunAutomationRecording(
         ):
             self.require("automation-recording.toolbar")
             tab, secret = self.ids["tab"], f"code{t}"
+            self._discard()  # a recording an earlier step left open
             self.switch_to_tab(tab)
             self.run_command(
                 "stty -echo; printf 'Enter code: '; IFS= read -r CODE; stty echo; "

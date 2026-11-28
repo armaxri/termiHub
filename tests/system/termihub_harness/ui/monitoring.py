@@ -72,6 +72,21 @@ class MonitoringUi(HarnessMixin):
             what="the monitoring dropdown",
         )
 
+    def close_monitoring_dropdown(self) -> None:
+        """Close the host menu if it is open (idempotent).
+
+        An open Radix menu makes the rest of the app inert (``pointer-events:
+        none`` on the body), so a step that leaves it open fails the next click
+        anywhere, e.g. a tab's close button "covered by <html>" (2026-11-28).
+        """
+        if not self.driver.exists("monitoring-stop"):
+            return
+        self.driver.press_key("Escape", "monitoring-stop")
+        self.wait(
+            lambda: not self.driver.exists("monitoring-stop"),
+            what="the monitoring dropdown to close",
+        )
+
     def monitoring_stop(self) -> None:
         """Open the monitoring dropdown and click "Stop monitoring" (#5750)."""
         self.open_monitoring_dropdown()
