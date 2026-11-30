@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { escapeMacroStepData, parseMacroStepText } from "./keysFormat";
 import type React from "react";
 import { flushSync } from "react-dom";
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Keyboard, Plus, Trash2 } from "lucide-react";
 import { Button, Field, Input, NumberInput, Select } from "@/components/ui";
 import { DEFAULT_FIXED_DELAY_MS, MAX_STEP_DELAY_MS } from "@/services/macroPlayback";
 import type { TypingSpeed } from "@/types/generated/TypingSpeed";
@@ -103,15 +103,22 @@ export function TypeKeysFields({ draft, step, path, stepNumber, onChange }: Type
       >
         Typed exactly as written. Press Enter in a row to add an Enter key; while you edit a row it
         shows as <code>⏎</code>.{" "}
+        {/* A button that looks like one, with what it opens (#6249, R-009). */}
         <Button
-          variant="ghost"
-          size="sm"
+          variant="secondary"
+          size="xs"
           className="type-keys__more"
+          icon={<Keyboard size={ICON_SIZE.xs} />}
           aria-expanded={moreKeys}
           onClick={() => setMoreKeys((v) => !v)}
           data-testid={`automation-editor-keys-more-${path}`}
         >
           Special keys
+          {moreKeys ? (
+            <ChevronUp size={ICON_SIZE.xs} aria-hidden="true" />
+          ) : (
+            <ChevronDown size={ICON_SIZE.xs} aria-hidden="true" />
+          )}
         </Button>
       </p>
       {moreKeys && <MoreKeys path={path} onInsert={insertAtCaret} />}
@@ -294,6 +301,8 @@ function KeyRow({
   const parsedText = parseMacroStepText(draft.text);
   const chips = !editing && draft.text !== "" && parsedText.ok ? parsedText.data : null;
   const chipsId = `automation-step-keys-chips-${id}`;
+  // A row that is only Enter keys is offered no other (#6249, editor-2).
+  const onlyEnter = parsedText.ok && parsedText.data !== "" && /^[\r\n]+$/.test(parsedText.data);
   const describedBy = [hintId, chips !== null ? chipsId : null, error ? errorId : null]
     .filter(Boolean)
     .join(" ");
@@ -348,6 +357,10 @@ function KeyRow({
         <Button
           variant="ghost"
           size="sm"
+          className={onlyEnter ? "type-keys__enter type-keys__enter--none" : "type-keys__enter"}
+          // Kept in the layout, so the columns of the rows stay aligned.
+          aria-hidden={onlyEnter || undefined}
+          tabIndex={onlyEnter ? -1 : undefined}
           aria-label={`Add Enter to ${label}`}
           icon={<Plus size={ICON_SIZE.xs} />}
           onClick={() => insertEnter(draft.text.length, draft.text.length)}

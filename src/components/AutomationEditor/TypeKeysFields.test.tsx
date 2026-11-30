@@ -120,6 +120,35 @@ describe("the keys", () => {
     expect(button.getAttribute("aria-label")).toBe("Add Enter to keys 2 of step 1");
   });
 
+  it("offers no Enter on a row that is only Enter (#6249, editor-2)", async () => {
+    await open({
+      kind: "type-keys",
+      chunks: [
+        { data: "ls", delayMs: 0 },
+        { data: "\r", delayMs: 0 },
+      ],
+      timing: "recorded",
+    });
+    const enter = (row: number) => query(`automation-editor-keys-enter-0-${row}`)!;
+    expect(enter(0).getAttribute("aria-hidden")).toBeNull();
+    expect(enter(1).getAttribute("aria-hidden")).toBe("true");
+    expect(enter(1).tabIndex).toBe(-1);
+    expect(enter(1).classList).toContain("type-keys__enter--none");
+    // Typed into, the row is no longer only Enter: the button comes back.
+    typeText(text(1), "pwd⏎");
+    expect(enter(1).getAttribute("aria-hidden")).toBeNull();
+  });
+
+  it("shows Special keys as a button that says it opens (#6249, R-009)", async () => {
+    await open();
+    const more = query("automation-editor-keys-more-0")!;
+    expect(more.classList).toContain("ui-btn--secondary");
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(more.querySelectorAll("svg").length).toBe(2);
+    click("automation-editor-keys-more-0");
+    expect(query("automation-editor-keys-more-0")?.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("shows a row's keys as named chips while it is not edited (#6212)", async () => {
     await open();
     const chips = (row: number) => query(`automation-editor-keys-chips-0-${row}`);
