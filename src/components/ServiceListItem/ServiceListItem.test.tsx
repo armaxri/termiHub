@@ -143,11 +143,11 @@ describe("what the row says", () => {
     expect(q(`${kind}-kind-${model.id}`)?.textContent).toBe(line);
   });
 
-  it("the technical name, running or not", () => {
+  it("a file server's protocol, running or not; no type on a tunnel (#5770)", () => {
     render(serverIn("stopped"));
     expect(q("server-technical-s")?.textContent).toBe("HTTP");
     render(tunnelIn("connected"));
-    expect(q("tunnel-technical-t")?.textContent).toBe("Local");
+    expect(q("tunnel-technical-t")).toBeNull();
   });
 
   it("the machine in one place, and only when it is another one", () => {

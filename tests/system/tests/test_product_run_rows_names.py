@@ -270,7 +270,7 @@ class TestProductRunRowsNames(
             expect="the Tunnels sidebar: 'Rows tunnel …' with a grey dot and 'Reaches the DB' "
             "muted under the name; no "
             "'Local' badge, no '127.0.0.1:…' mapping, no 'via …' and no 'this computer' on "
-            "the row (#5770)",
+            "the row (#5770); the running count once, above the list",
         ):
             self.require("rows-names.items")
             ssh = f"pr-rows-ssh-{t}"
@@ -310,7 +310,6 @@ class TestProductRunRowsNames(
                 f"tunnel-item-{tunnel['id']}",
                 [
                     name,
-                    "Local",
                     # Its state, and what it is for in the user's words (#6063).
                     "Stopped · Reaches the DB",
                 ],
@@ -323,6 +322,11 @@ class TestProductRunRowsNames(
             )
             desc = self.driver.get_text(f"tunnel-description-{tunnel['id']}").strip()
             assert desc == "Reaches the DB", f"the tunnel description reads {desc!r}"
+            # How many run is said once, not by the counts and the group line (R-030).
+            counts = self.driver.get_text("services-counts").strip()
+            group = self.driver.get_text("service-group-tunnels").strip()
+            self.evidence(f"counts {counts!r}; group {group!r}")
+            assert not counts or counts not in group, f"the running count is said twice: {group!r}"
             self.shot(label="tunnel")
 
     def test_60_service_row(self):

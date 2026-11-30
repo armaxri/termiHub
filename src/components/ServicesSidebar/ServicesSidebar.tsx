@@ -352,6 +352,7 @@ export function ServicesSidebar() {
                       <GroupHeader
                         key={key}
                         row={row}
+                        countsAbove={!searching && row.models.length === models.length}
                         onToggle={() => toggleGroup(row.id)}
                         rowRef={ref}
                         rowProps={item}
@@ -458,6 +459,11 @@ function useHeldOrder() {
 interface GroupHeaderProps extends RowProps {
   row: GroupRow;
   onToggle: () => void;
+  /**
+   * The counts above the list say how many of this group run: it holds every
+   * service, so the line does not say it twice (R-030).
+   */
+  countsAbove?: boolean;
 }
 
 /** How many problems the line of a group names; the rest is in its tooltip. */
@@ -465,9 +471,10 @@ const NAMED_PROBLEMS = 2;
 
 /**
  * The line of a group: its name, and what is wrong in it, also while it is
- * closed (#6076). How many run is said when nothing is wrong, else in the tooltip.
+ * closed (#6076). How many run is said when nothing is wrong, else in the tooltip;
+ * not when the counts above the list already say it for the same services.
  */
-function GroupHeader({ row, onToggle, rowRef, rowProps }: GroupHeaderProps) {
+function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: GroupHeaderProps) {
   const Chevron = row.open ? ChevronDown : ChevronRight;
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const toggles =
@@ -501,7 +508,7 @@ function GroupHeader({ row, onToggle, rowRef, rowProps }: GroupHeaderProps) {
                 total: String(row.models.length),
               })
             : problems.length === 0
-              ? running
+              ? !countsAbove && running
               : problems.slice(0, NAMED_PROBLEMS).map(({ id, label }, index) => (
                   <Fragment key={id}>
                     {index > 0 && " · "}
