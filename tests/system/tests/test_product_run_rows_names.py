@@ -445,7 +445,8 @@ class TestProductRunRowsNames(
             "search finds it by the description",
             expect="the Connections sidebar, Remote Agents: under the connected 'Rows live "
             "agent …', the 'Bench shell …' row with 'Lab bench console' muted under it, "
-            "nothing else (#5769)",
+            "nothing else (#5769); one filter above both sections, no 'No connections match' "
+            "while it shows a match, and the agent's name in full (#6249)",
         ):
             self.require("rows-names.items")
             agent = self.deploy_and_connect_agent(
@@ -471,8 +472,20 @@ class TestProductRunRowsNames(
             assert left == "", f"the agent definition row shows more: {left!r}"
             desc = self.driver.get_text(f"agent-definition-description-{definition['id']}")
             assert desc.strip() == "Lab bench console", f"the description reads {desc!r}"
+            # The connected agent's + and … show on hover only: at rest its
+            # name has the whole row (R-033).
+            box = self.driver.measure_element(f"agent-name-{agent['id']}")
+            self.evidence(f"agent name {box.get('clientWidth')}px of {box.get('scrollWidth')}px")
+            assert (box.get("scrollWidth") or 0) <= (box.get("clientWidth") or 0) + 1, (
+                f"the agent's name is cut: {box}"
+            )
             self.driver.type("connection-filter-input", "bench console")
             self.wait(lambda: self.driver.exists(row), what="the row found by its description")
+            # One filter for saved and agent connections: no "No connections
+            # match" above a match (R-035).
+            assert not self.driver.exists("connections-filter-empty"), (
+                "the filter says nothing matches above the agent's match"
+            )
             self.shot(label="agent-definition")
             self.driver.type("connection-filter-input", "")
 

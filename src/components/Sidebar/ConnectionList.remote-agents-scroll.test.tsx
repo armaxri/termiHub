@@ -134,7 +134,8 @@ describe("ConnectionList – Remote Agents scroll (#2106)", () => {
     render();
     const scroll = container.querySelector('[data-testid="remote-agents-scroll"]');
     const header = container.querySelector('[data-testid="sidebar-group-header-remote-agents"]');
-    const filter = container.querySelector('[data-testid="agent-filter-input"]');
+    // The view's one filter (R-035), above both sections.
+    const filter = container.querySelector('[data-testid="connection-filter-input"]');
 
     expect(header).toBeTruthy();
     expect(filter).toBeTruthy();
