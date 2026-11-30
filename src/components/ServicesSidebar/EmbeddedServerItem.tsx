@@ -76,17 +76,19 @@ export function EmbeddedServerItem({
 
   const onNextStep = useServiceNextStep(model, { edit: onEdit, listenOn: onUsePort });
   const tell = (what: string, work: void | Promise<void>) => told(what, config.name, work);
+  // A start's failure toast is keyed to the server (#6248).
+  const service = { kind: "fileServer" as const, id: config.id };
 
   const onAction = (action: ServiceRowAction): void | Promise<void> => {
     switch (action) {
       case "start":
       case "retry":
-        return tell("start", onStart(config.id));
+        return told("start", config.name, onStart(config.id), service);
       case "stop":
       case "stopWaiting":
         return tell("stop", onStop(config.id));
       case "restart":
-        return tell("restart", onRestart(config.id));
+        return told("restart", config.name, onRestart(config.id), service);
       case "activity":
         return onActivity?.(config.id);
       case "edit":

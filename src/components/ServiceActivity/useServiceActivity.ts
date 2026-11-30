@@ -65,13 +65,15 @@ export function useServiceActivity(kind: ServiceKind, id: string, onEdit: () => 
     switch (action) {
       case "start":
       case "retry":
-        return server ? told("start", name, serverActions.start(id)) : tunnelActions.start(id);
+        return server
+          ? told("start", name, serverActions.start(id), { kind, id })
+          : tunnelActions.start(id);
       case "stop":
       case "stopWaiting":
         return server ? told("stop", name, serverActions.stop(id)) : tunnelActions.stop(id);
       case "restart":
         return server
-          ? told("restart", name, serverActions.restart(id))
+          ? told("restart", name, serverActions.restart(id), { kind, id })
           : tunnelActions.restart(id);
       case "edit":
         return onEdit();

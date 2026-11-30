@@ -5,7 +5,8 @@ deselected without ``--product-run``). A local tunnel goes through the run's
 bastion sshd. The bastion is stopped: Start fails and the row says that the
 server refused the connection, with "Edit connection" beside it; the tunnel's
 Activity marks the SSH server as the part of the path that fails. The bastion
-is started again and Retry brings the tunnel up.
+is started again and Retry brings the tunnel up, with no failure left on
+screen and the tab named by the tunnel alone (#6248).
 
 The ``test_grade_*`` functions grade fixed observations without an app and run
 in the normal lane.
@@ -14,6 +15,7 @@ in the normal lane.
 from __future__ import annotations
 
 import sys
+import time
 from typing import Any
 
 import pytest
@@ -34,10 +36,23 @@ from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.ssh_steps import SshPhaseUi
 
 REFUSED = "refused the connection. Is its SSH server running?"
+TOAST_REGION = "toast-region"
 
 
-def why_problems(*, reason: str, steps: list[str], failing: str | None, after_retry: str) -> list[str]:
-    """What is wrong with what the row said while the server was down, and after Retry."""
+def why_problems(
+    *,
+    reason: str,
+    steps: list[str],
+    failing: str | None,
+    after_retry: str,
+    toasts: str = "",
+    tab_title: str = "",
+) -> list[str]:
+    """What is wrong with what the row said while the server was down, and after Retry.
+
+    ``toasts`` is the toast region's text after Retry, ``tab_title`` the title
+    of the tunnel's tab while it shows Activity.
+    """
     problems: list[str] = []
     if REFUSED not in reason:
         problems.append(f"the row does not say who refused: {reason!r}")
@@ -47,6 +62,10 @@ def why_problems(*, reason: str, steps: list[str], failing: str | None, after_re
         problems.append(f"Activity marks {failing!r} as failing, not the SSH server")
     if after_retry != "connected":
         problems.append(f"Retry left the tunnel {after_retry!r}")
+    if "Failed to start" in toasts:
+        problems.append(f"a failure toast stays after Retry: {toasts!r}")
+    if tab_title.startswith("Edit:"):
+        problems.append(f"the tab says it edits while it shows Activity: {tab_title!r}")
     return problems
 
 
@@ -60,9 +79,26 @@ def test_grade_told_and_retried_passes():
 
 def test_grade_a_bare_error_fails():
     problems = why_problems(
-        reason="SSH error: Connection failed", steps=[], failing=None, after_retry="error"
+        reason="SSH error: Connection failed",
+        steps=[],
+        failing=None,
+        after_retry="error",
+        toasts="Failed to start db: refused",
+        tab_title="Edit: db",
     )
-    assert len(problems) == 4, problems
+    assert len(problems) == 6, problems
+
+
+def test_grade_a_failure_toast_left_after_retry_fails():
+    problems = why_problems(
+        reason=f"Bastion {REFUSED}",
+        steps=["editConnection"],
+        failing="server",
+        after_retry="connected",
+        toasts=f"Failed to start db: Bastion {REFUSED}",
+        tab_title="db",
+    )
+    assert problems == [f"a failure toast stays after Retry: 'Failed to start db: Bastion {REFUSED}'"]
 
 
 # ── live grade ────────────────────────────────────────────────────────────
@@ -156,6 +192,8 @@ class TestProductRunServicesWhy(
                     text = self.driver.get_text("tunnel-diagram")
                     failing = "server" if "SSH SERVER" in text.upper() else "other"
                 self.shot(label="activity")
+                tab = self.active_tab() or {}
+                tab_title = str(tab.get("title") or "")
             finally:
                 bastion.restore()
             self.driver.click("service-activity-action-retry")
@@ -163,8 +201,18 @@ class TestProductRunServicesWhy(
             after = self.wait(lambda: self._status(tid) if self._status(tid) in
                               ("connected", "error") else None, timeout=60.0,
                               what="the retry to finish")
+            time.sleep(1.0)  # let a dismissed toast leave
+            toasts = self.driver.get_text(TOAST_REGION) if self.driver.exists(TOAST_REGION) else ""
             self.shot(label="after-retry")
             self.evidence(f"reason {reason!r}; steps {steps}; failing {failing}; after {after}")
-            problems = why_problems(reason=reason, steps=steps, failing=failing, after_retry=after)
+            self.evidence(f"tab {tab_title!r}; toasts after Retry {toasts!r}")
+            problems = why_problems(
+                reason=reason,
+                steps=steps,
+                failing=failing,
+                after_retry=after,
+                toasts=toasts,
+                tab_title=tab_title,
+            )
             assert not problems, problems
         self.close_all_tabs()

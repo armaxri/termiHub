@@ -10,10 +10,10 @@ import {
   Input,
   NumberInput,
   RadioGroup,
-  toast,
   UnsavedChangesDialog,
 } from "@/components/ui";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
+import { told } from "@/hooks/useServiceNextStep";
 import { useCarriedFormDraft, useFormDraftProvider } from "@/hooks/useFormDraftHandoff";
 import { useRevealOnSave } from "@/hooks/useRevealedErrors";
 import { useServiceContext } from "@/hooks/useServiceContext";
@@ -248,11 +248,14 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
       throw err instanceof Error ? err : new Error(t("server.editor.saveFailed"));
     }
     if (then === "run") {
-      // Its row says why it did not start; the toast is for a closed sidebar.
-      (active ? restartEmbeddedServer : startEmbeddedServer)(config.id).catch((err: unknown) => {
-        frontendLog("embedded_server", `Failed to start after save: ${errorMessage(err)}`);
-        toast.error(tf("server.editor.startFailed", { name: config.name }));
-      });
+      // Its row says why it did not start; the toast is for a closed sidebar,
+      // keyed to the server so it ends once the server runs (#6248).
+      const start = (active ? restartEmbeddedServer : startEmbeddedServer)(config.id);
+      told("start", config.name, start, { kind: "fileServer", id: config.id }).catch(
+        (err: unknown) => {
+          frontendLog("embedded_server", `Failed to start after save: ${errorMessage(err)}`);
+        }
+      );
     }
     tab.close();
   };

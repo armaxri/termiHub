@@ -15,6 +15,7 @@ import { frontendLog } from "@/utils/frontendLog";
 
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
+import { clearFailuresOfRunning } from "../serviceFailureToasts";
 
 /** The projection region id of the file servers (twin of the Rust const). */
 const SERVICES_REGION = "services";
@@ -63,7 +64,10 @@ export const createEmbeddedServersSlice: StateCreator<AppState, [], [], Embedded
       const client = new ProjectionClient(createTransport(), SERVICES_REGION);
       client.onChange((state) => {
         const view = (state.view ?? {}) as Partial<ServicesView>;
-        set({ embeddedServers: view.servers ?? [], embeddedServerStates: view.states ?? {} });
+        const states = view.states ?? {};
+        set({ embeddedServers: view.servers ?? [], embeddedServerStates: states });
+        // A failure toast ends once its server runs, or is gone (#6248).
+        clearFailuresOfRunning("fileServer", states, "running");
       });
       await client.start();
       _client = client;
