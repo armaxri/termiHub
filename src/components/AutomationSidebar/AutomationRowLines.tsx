@@ -157,11 +157,27 @@ export function RowLines({
             <ZapOff size={ICON_SIZE.xs} aria-hidden="true" />
           )}
           <span
-            className="automation-item__line-text"
+            className={
+              triggers.triggersLength === undefined
+                ? "automation-item__line-text"
+                : "automation-item__line-text automation-item__line-text--one-line"
+            }
             data-testid={`automation-armed-${id}`}
             data-armed={triggers.on ? "true" : "false"}
           >
-            {triggers.text}
+            {triggers.triggersLength === undefined ? (
+              triggers.text
+            ) : (
+              // One line: the head gives way before the triggers (a hotkey) do (R-012).
+              <>
+                <span className="automation-item__triggers-head">
+                  {triggers.text.slice(0, triggers.text.length - triggers.triggersLength)}
+                </span>
+                <span className="automation-item__triggers-list">
+                  {triggers.text.slice(triggers.text.length - triggers.triggersLength)}
+                </span>
+              </>
+            )}
           </span>
           {/* The span is the tooltip's anchor: Toggle forwards no ref. */}
           <Tooltip content={t("automation.triggers.switchHint")} side="top">
