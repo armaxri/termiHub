@@ -168,6 +168,11 @@ export interface ModalProps {
    */
   dirty?: boolean;
   /**
+   * A sentence the {@link ModalProps.dirty | dirty} guard's prompt adds after its
+   * question, e.g. that the form cannot be saved yet and why (#6249, R-010).
+   */
+  dirtyNote?: string;
+  /**
    * The element to focus when the modal opens, instead of Radix's default (the
    * first tabbable, usually the X). Use it for a search or name field rather
    * than `autoFocus`: `autoFocus` moves focus before the focus scope mounts, so
@@ -258,6 +263,7 @@ export function Modal({
   onEscapeKeyDown,
   onKeyDown,
   dirty = false,
+  dirtyNote,
   initialFocusRef,
   dismissTransientToasts = false,
   inlineStatus,
@@ -448,6 +454,7 @@ export function Modal({
             <UnsavedChangesDialog
               open
               subject="form"
+              note={dirtyNote}
               onCancel={() => setConfirmDiscard(false)}
               onJustClose={() => {
                 setConfirmDiscard(false);

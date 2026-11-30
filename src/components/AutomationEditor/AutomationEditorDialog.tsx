@@ -31,6 +31,7 @@ import {
   missingSummary,
   NAME_FIX_PHRASE,
   stepFixPhrase,
+  unsavedNote,
   stepsWithErrors,
   STEP_LIST_ERROR,
 } from "./draftValidation";
@@ -387,6 +388,7 @@ export function AutomationEditorDialog({
         if (!open) onClose();
       }}
       dirty={dirty}
+      dirtyNote={unsavedNote(missing) ?? undefined}
       title={isNew ? "New automation" : "Edit automation"}
       description="Name the automation and list what it does, step by step"
       size="lg"

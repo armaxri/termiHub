@@ -237,3 +237,13 @@ export function missingSummary(
       : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
   return `To save: ${list}.`;
 }
+
+/**
+ * What the unsaved-changes prompt adds when the draft cannot be saved: closing
+ * then means losing it, so it names what to fix first (#6249, R-010). `null`
+ * when nothing is missing.
+ */
+export function unsavedNote(missing: string | null): string | null {
+  if (missing === null) return null;
+  return `It cannot be saved yet: ${missing.replace(/^To save: /, "")}`;
+}
