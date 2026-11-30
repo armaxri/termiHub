@@ -12,6 +12,13 @@
  * then paints and computes exactly the hover rules the app ships — transitions
  * included — so `getComputedStyle` and a screenshot both show the hovered state.
  *
+ * A `:hover` inside `:not(...)` (a "hide unless hovered" rule such as
+ * `.item:not(:hover, :focus-within) .edit { display: none }`) still matches
+ * without a real pointer, so a clone alone cannot undo it (#6246). While a hover
+ * is forced, such an original rule's selector is rewritten in place so the
+ * negated `:hover` becomes `:is(:hover, [data-testbridge-hover])`, and the
+ * original selector is restored when the hover is cleared.
+ *
  * Only ever runs in a test-bridge build. Cross-origin sheets (unreadable
  * `cssRules`) are skipped.
  */
@@ -27,6 +34,46 @@ const HOVER_RE = /:hover(?![\w-])/g;
 export function forcedHoverSelector(selector: string): string {
   return selector.replace(HOVER_RE, `[${FORCED_HOVER_ATTR}]`);
 }
+
+/**
+ * `selector` with every `:hover` that sits inside a `:not(...)` replaced by
+ * `:is(:hover, [attr])`, so the negation also excludes a forced-hovered element;
+ * `null` when the selector has no negated `:hover`.
+ */
+export function negatedHoverSelector(selector: string): string | null {
+  // Stack of open parentheses: true when that group belongs to a `:not(`.
+  const stack: boolean[] = [];
+  let out = "";
+  let changed = false;
+  let i = 0;
+  while (i < selector.length) {
+    const ch = selector[i];
+    if (ch === "(") {
+      stack.push(/:not$/i.test(out));
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === ")") {
+      stack.pop();
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === ":" && /^:hover(?![\w-])/.test(selector.slice(i)) && stack.includes(true)) {
+      out += `:is(:hover, [${FORCED_HOVER_ATTR}])`;
+      changed = true;
+      i += ":hover".length;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return changed ? out : null;
+}
+
+/** Original rules rewritten in place by {@link forceHover}, restored on clear. */
+const rewrittenRules: { rule: CSSStyleRule; selector: string }[] = [];
 
 function readRules(sheet: CSSStyleSheet): CSSRuleList | null {
   try {
@@ -44,6 +91,11 @@ function cloneHoverRules(rules: CSSRuleList): string[] {
     if (typeof style.selectorText === "string") {
       if (HOVER_RE.test(style.selectorText)) {
         out.push(`${forcedHoverSelector(style.selectorText)} { ${style.style.cssText} }`);
+        const negated = negatedHoverSelector(style.selectorText);
+        if (negated !== null) {
+          rewrittenRules.push({ rule: style, selector: style.selectorText });
+          style.selectorText = negated;
+        }
       }
       HOVER_RE.lastIndex = 0;
       continue;
@@ -73,6 +125,9 @@ export function clearForcedHover(doc: Document): void {
     node.removeAttribute(FORCED_HOVER_ATTR);
   }
   doc.getElementById(FORCED_HOVER_STYLE_ID)?.remove();
+  for (const { rule, selector } of rewrittenRules.splice(0).reverse()) {
+    rule.selectorText = selector;
+  }
 }
 
 /**
