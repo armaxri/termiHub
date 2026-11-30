@@ -94,6 +94,6 @@ describe("save and start (F-009 round 2)", () => {
       "The provider's page"
     );
     expect(remove).toHaveBeenCalledWith("odd");
-    expect(q("http-monitor-title")?.textContent).toBe("HTTP Monitor");
+    expect(q("http-monitor-title")?.textContent).toBe("HTTP monitor");
   });
 });

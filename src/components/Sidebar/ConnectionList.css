@@ -140,10 +140,13 @@
   gap: var(--spacing-xxs);
 }
 
-/* The agent name is user data (#5621), shown exactly as entered; it keeps
-   the stronger weight that sets an agent apart from the section titles. */
+/* The agent name is user data (#5621), shown exactly as entered, in the text
+   of a connection row: the section titles' small, spaced label style made an
+   agent read as a group header (rows-2). */
 .connection-list__group-header--agent .connection-list__group-toggle {
-  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
 }
 
 /* Row 2: indent the buttons to sit under the agent name (past chevron + state
@@ -209,6 +212,30 @@
   padding-left: 0;
   flex-wrap: nowrap;
   flex-shrink: 0;
+}
+
+/* A connected agent's "+" and "…" (R-033): over the row's end on hover and
+   focus, as a list row's actions are, so at rest they take no width from the
+   name. They stay in the DOM and focusable; an open menu keeps them shown. */
+.connection-list__group-row {
+  position: relative;
+}
+
+.connection-list__group-header--agent .connection-list__group-actions--reveal {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding-left: var(--spacing-xs);
+  background: var(--sidebar-bg);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.connection-list__group-header--agent:hover .connection-list__group-actions--reveal,
+.connection-list__group-header--agent:focus-within .connection-list__group-actions--reveal,
+.connection-list__group-actions--reveal:has([data-state="open"]) {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 /* A state word in place of the row action, e.g. "Installing…" (#5906). */

@@ -111,10 +111,14 @@ function monitorStatus(
     return { tone: dot.tone, label: dot.label, pulse: dot.pulse };
   }
   if (!running) {
-    // Stopped after a failed check says so, in the error colour (#6215).
-    return lastResult && !lastResult.ok
-      ? { tone: "error", label: t("monitor.state.lastCheckFailed") }
-      : { tone: "neutral", label: t("monitor.marker.stopped") };
+    // Stopped: grey, as nothing checks; a red dot is for one that runs and
+    // fails. A failed last check is said in words beside it (#6215, rows-1).
+    return {
+      tone: "neutral",
+      label: t(
+        lastResult && !lastResult.ok ? "monitor.state.lastCheckFailed" : "monitor.marker.stopped"
+      ),
+    };
   }
   if (paused) return { tone: "neutral", label: "Paused" };
   if (!lastResult) return { tone: "neutral", label: "Checking", pulse: true };
@@ -126,9 +130,9 @@ function monitorStatus(
  * One HTTP monitor in the sidebar, built on the shared {@link SidebarListItem}
  * like the tunnel and service rows (#5193). Per the list-row rule (#5789,
  * docs/copy-style.md -> "List rows"): the status dot, the monitor's name (its
- * URL when it has none) and its description; a marker only when the state
- * needs attention (stopped, paused, overdue, down). The URL, method, interval
- * and the latest reading are in the row's tooltip.
+ * URL when it has none), and its state with its description on one line, as a
+ * Services row says them. The URL, method, interval and the latest reading are
+ * in the row's tooltip.
  */
 function MonitorRow({
   monitor,
@@ -154,6 +158,7 @@ function MonitorRow({
   const status = monitorStatus(monitor, stale);
   const marker = monitorRowMarker(monitor, now);
   const label = config.name?.trim() || config.url;
+  const description = config.description?.trim();
   // The marker reads as the Open button's description, its name being the
   // monitor's name or full URL (#4349).
   const idBase = useId();
@@ -202,8 +207,6 @@ function MonitorRow({
       nameTestId={`monitor-url-${config.id}`}
       name={monitorRowName(monitor)}
       nameTooltip={label}
-      description={config.description}
-      descriptionTestId={`monitor-description-${config.id}`}
       tooltip={monitorRowTooltip(monitor, now, runsOn)}
       tooltipTestId={`monitor-tooltip-${config.id}`}
       onClick={() => onOpen(config.id)}
@@ -294,8 +297,17 @@ function MonitorRow({
               </span>
             </Tooltip>
           )}
+          {/* Its state, then what it is for, on one line as on a Services row (R-031). */}
           <span className="network-sidebar__monitor-meta" data-testid={`monitor-meta-${config.id}`}>
             {markerEl}
+            {description && (
+              <span
+                className="network-sidebar__monitor-description"
+                data-testid={`monitor-description-${config.id}`}
+              >
+                {description}
+              </span>
+            )}
           </span>
           {(monitor.reason || nextSteps.length > 0) && (
             <span

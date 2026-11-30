@@ -3,7 +3,7 @@
  * from its panel must update the shared `httpMonitors` slice the Network Tools
  * sidebar renders, so the sidebar row flips to its stopped / "Paused" state at
  * once instead of keeping the last running state (red "Down") until a remount.
- * A stopped monitor whose last check failed says "Last check failed" (#6215).
+ * A stopped monitor whose last check failed says "Stopped, last check failed" (#6215).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -112,7 +112,7 @@ describe("HttpMonitorPanel — keeps the sidebar slice in sync (#5814)", () => {
     expect(useAppStore.getState().httpMonitors[0]?.running).toBe(false);
     // Its last check failed, so the row says that rather than "Stopped" (#6215).
     const marker = container.querySelector('[data-testid="monitor-marker-mon-2"]');
-    expect(marker?.textContent).toBe("Last check failed");
+    expect(marker?.textContent).toBe("Stopped, last check failed");
   });
 
   it("pausing from the panel updates the shared slice", async () => {

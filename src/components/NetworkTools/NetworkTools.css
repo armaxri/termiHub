@@ -299,6 +299,11 @@
   white-space: nowrap;
 }
 
+/* A name the user gave it reads as text, not as an address. */
+.http-monitor-row__url--name {
+  font-family: inherit;
+}
+
 .http-monitor-row__state {
   flex-shrink: 0;
   font-size: var(--font-size-sm);
@@ -390,6 +395,13 @@
 .sidebar-list-item:hover .network-sidebar__monitor-meta,
 .sidebar-list-item:hover .network-sidebar__monitor-meta > * + *::before {
   color: var(--text-muted-on-selection);
+}
+
+/* The user's description wraps rather than leaving the row (R-031). */
+.network-sidebar__monitor-description {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* A long machine name is cut at its end, whole in the tooltip (F-009 round 2). */

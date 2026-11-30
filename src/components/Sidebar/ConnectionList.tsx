@@ -135,6 +135,11 @@ interface ConnectionMoveActions {
   moveToFolder: (connectionId: string, folderId: string | null) => void;
 }
 
+/** Whether the saved connections hold a match for `filter`. */
+function savedMatch(filter: ConnectionTreeFilter): boolean {
+  return filter.matchingConnectionIds.size > 0;
+}
+
 /**
  * Shared keyboard-navigation / filter plumbing threaded through the tree so
  * every row participates in roving-tabindex focus and search filtering (#1356).
@@ -879,7 +884,6 @@ export function ConnectionList() {
   // The folder whose Appearance dialog is open (#5020).
   const [appearanceFolderId, setAppearanceFolderId] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState("");
-  const [agentFilterQuery, setAgentFilterQuery] = useState("");
   const [draggingConnection, setDraggingConnection] = useState<SavedConnection | null>(null);
   const [draggingAgentName, setDraggingAgentName] = useState<string | null>(null);
   const [draggingAgentDef, setDraggingAgentDef] = useState<AgentDefinitionInfo | null>(null);
@@ -1669,13 +1673,14 @@ export function ConnectionList() {
       : {};
   const isOuterResizable = "onMouseDown" in outerResizeProps;
 
-  // Remote Agents search (#2485): the query narrows *which* agents render, not
+  // One filter for saved and agent connections (R-035). Remote Agents search
+  // (#2485): the query narrows *which* agents render, not
   // only each agent's contents. An agent is surfaced when its own name/label
   // matches (e.g. `dev0` → "Dev Agent (dev0)") OR it holds a matching saved
   // connection. A name-matched agent is shown with its full tree (its content
   // filter is cleared), while an agent surfaced only by a child match keeps the
   // content filter so just the matching connections show.
-  const normalizedAgentQuery = agentFilterQuery.trim().toLowerCase();
+  const normalizedAgentQuery = filterQuery.trim().toLowerCase();
   const agentNameMatches = useCallback(
     (agent: (typeof remoteAgents)[number]) =>
       agentNameMatchesQuery(agent.name, normalizedAgentQuery, agent.description),
@@ -1712,8 +1717,32 @@ export function ConnectionList() {
     [visibleAgents, remoteAgents, reorderRemoteAgents]
   );
 
+  // Whether the agents' section shows a match, so the saved tree does not say
+  // that nothing matches above it (R-035).
+  const agentsMatch = experimental && normalizedAgentQuery !== "" && visibleAgents.length > 0;
+  const nothingMatches = filter !== null && !savedMatch(filter) && !agentsMatch;
+
   return (
     <div className="connection-list">
+      {/* One filter for the saved and the agents' connections (R-035). */}
+      <div className="connection-list__filter">
+        <SearchInput
+          value={filterQuery}
+          onValueChange={setFilterQuery}
+          onKeyDown={handleFilterKeyDown}
+          placeholder="Filter connections…"
+          aria-label="Filter connections"
+          data-testid="connection-filter-input"
+          clearLabel="Clear filter"
+          clearTestId="connection-filter-clear"
+        />
+      </div>
+      {nothingMatches && (
+        <EmptyState
+          title={`No connections match “${filterQuery.trim()}”.`}
+          data-testid="connections-filter-empty"
+        />
+      )}
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}
@@ -1745,20 +1774,6 @@ export function ConnectionList() {
               />
             }
           />
-          {!localCollapsed && (
-            <div className="connection-list__filter">
-              <SearchInput
-                value={filterQuery}
-                onValueChange={setFilterQuery}
-                onKeyDown={handleFilterKeyDown}
-                placeholder="Filter connections…"
-                aria-label="Filter connections"
-                data-testid="connection-filter-input"
-                clearLabel="Clear filter"
-                clearTestId="connection-filter-clear"
-              />
-            </div>
-          )}
           {!localCollapsed && (
             <RootDropZone
               isCreatingFolder={creatingFolder}
@@ -1834,26 +1849,6 @@ export function ConnectionList() {
                 }
               />
               {!remoteAgentsCollapsed && (
-                <div className="connection-list__filter">
-                  <SearchInput
-                    value={agentFilterQuery}
-                    onValueChange={setAgentFilterQuery}
-                    onKeyDown={(e) => {
-                      if (isImeComposing(e)) return;
-                      if (e.key === "Escape") {
-                        e.preventDefault();
-                        setAgentFilterQuery("");
-                      }
-                    }}
-                    placeholder="Filter agent connections…"
-                    aria-label="Filter agent connections"
-                    data-testid="agent-filter-input"
-                    clearLabel="Clear agent filter"
-                    clearTestId="agent-filter-clear"
-                  />
-                </div>
-              )}
-              {!remoteAgentsCollapsed && (
                 <SortableContext
                   items={visibleAgents.map((a) => a.id)}
                   strategy={verticalListSortingStrategy}
@@ -1878,7 +1873,7 @@ export function ConnectionList() {
                         // A name-matched agent shows its full tree (no content
                         // filter); one surfaced only by a child match keeps the
                         // query so just the matching connections show (#2485).
-                        filterQuery={agentNameMatches(agent) ? "" : agentFilterQuery}
+                        filterQuery={agentNameMatches(agent) ? "" : filterQuery}
                         canMoveBy={canMoveAgentBy}
                         onMoveBy={moveAgentBy}
                       />
@@ -1902,12 +1897,6 @@ export function ConnectionList() {
                             </button>
                           </>
                         }
-                      />
-                    )}
-                    {normalizedAgentQuery && visibleAgents.length === 0 && (
-                      <EmptyState
-                        title={`No agents match “${agentFilterQuery.trim()}”.`}
-                        data-testid="remote-agents-empty"
                       />
                     )}
                   </div>
@@ -2096,9 +2085,6 @@ function RootDropZone({
               onConfirm={onCreateFolder}
               onCancel={onCancelCreateFolder}
             />
-          )}
-          {filter && !hasVisibleResults && (
-            <EmptyState title={`No connections match “${filter.query}”.`} />
           )}
           {!filter && !isCreatingFolder && !hasVisibleResults && (
             <ConnectionsEmptyState onNewConnection={onNewConnection} compact={compactEmptyState} />

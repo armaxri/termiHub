@@ -133,7 +133,9 @@ describe("ConnectionList — reorder agents without dragging (#4641)", () => {
   });
 
   it("swaps with the visible neighbour while the agent search hides some", () => {
-    const input = container.querySelector('[data-testid="agent-filter-input"]') as HTMLInputElement;
+    const input = container.querySelector(
+      '[data-testid="connection-filter-input"]'
+    ) as HTMLInputElement;
     const setter = Object.getOwnPropertyDescriptor(
       window.HTMLInputElement.prototype,
       "value"

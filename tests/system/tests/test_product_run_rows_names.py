@@ -27,8 +27,8 @@ name and the description muted under it, and the search must find it by the
 description.
 
 #5789 adds the Network Tools monitor row (its name and description; the URL,
-method and interval in the tooltip; "Last check failed" once stopped after a
-failed check, #6215) and the Plugins sidebar row of a seeded fixture plugin
+method and interval in the tooltip; "Stopped, last check failed" with a grey
+dot once stopped after a failed check, #6215, #6249) and the Plugins sidebar row of a seeded fixture plugin
 (its name and the plugin's own description; version, author and id in the
 tooltip). The plugin is seeded
 last: it restarts the app.
@@ -270,7 +270,7 @@ class TestProductRunRowsNames(
             expect="the Tunnels sidebar: 'Rows tunnel …' with a grey dot and 'Reaches the DB' "
             "muted under the name; no "
             "'Local' badge, no '127.0.0.1:…' mapping, no 'via …' and no 'this computer' on "
-            "the row (#5770)",
+            "the row (#5770); the running count once, above the list",
         ):
             self.require("rows-names.items")
             ssh = f"pr-rows-ssh-{t}"
@@ -310,7 +310,6 @@ class TestProductRunRowsNames(
                 f"tunnel-item-{tunnel['id']}",
                 [
                     name,
-                    "Local",
                     # Its state, and what it is for in the user's words (#6063).
                     "Stopped · Reaches the DB",
                 ],
@@ -323,6 +322,11 @@ class TestProductRunRowsNames(
             )
             desc = self.driver.get_text(f"tunnel-description-{tunnel['id']}").strip()
             assert desc == "Reaches the DB", f"the tunnel description reads {desc!r}"
+            # How many run is said once, not by the counts and the group line (R-030).
+            counts = self.driver.get_text("services-counts").strip()
+            group = self.driver.get_text("service-group-tunnels").strip()
+            self.evidence(f"counts {counts!r}; group {group!r}")
+            assert not counts or counts not in group, f"the running count is said twice: {group!r}"
             self.shot(label="tunnel")
 
     def test_60_service_row(self):
@@ -441,7 +445,8 @@ class TestProductRunRowsNames(
             "search finds it by the description",
             expect="the Connections sidebar, Remote Agents: under the connected 'Rows live "
             "agent …', the 'Bench shell …' row with 'Lab bench console' muted under it, "
-            "nothing else (#5769)",
+            "nothing else (#5769); one filter above both sections, no 'No connections match' "
+            "while it shows a match, and the agent's name in full (#6249)",
         ):
             self.require("rows-names.items")
             agent = self.deploy_and_connect_agent(
@@ -467,8 +472,20 @@ class TestProductRunRowsNames(
             assert left == "", f"the agent definition row shows more: {left!r}"
             desc = self.driver.get_text(f"agent-definition-description-{definition['id']}")
             assert desc.strip() == "Lab bench console", f"the description reads {desc!r}"
+            # The connected agent's + and … show on hover only: at rest its
+            # name has the whole row (R-033).
+            box = self.driver.measure_element(f"agent-name-{agent['id']}")
+            self.evidence(f"agent name {box.get('clientWidth')}px of {box.get('scrollWidth')}px")
+            assert (box.get("scrollWidth") or 0) <= (box.get("clientWidth") or 0) + 1, (
+                f"the agent's name is cut: {box}"
+            )
             self.driver.type("connection-filter-input", "bench console")
             self.wait(lambda: self.driver.exists(row), what="the row found by its description")
+            # One filter for saved and agent connections: no "No connections
+            # match" above a match (R-035).
+            assert not self.driver.exists("connections-filter-empty"), (
+                "the filter says nothing matches above the agent's match"
+            )
             self.shot(label="agent-definition")
             self.driver.type("connection-filter-input", "")
 
@@ -476,12 +493,13 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.monitor",
-            "A monitor row shows its name, description and, stopped after its check failed, "
-            "'Last check failed' in red, not a grey 'Stopped'; the URL, method, interval, the "
-            "reason and that it is stopped are in the tooltip",
-            expect="the Network Tools sidebar: 'Rows monitor …' with a red dot, 'Shop health' "
-            "muted under it and 'Last check failed' in red; no '127.0.0.1:…' URL, no status "
-            "code, latency or 'checked … ago' on the row (#5789, #6215)",
+            "A monitor row shows its name and, stopped after its check failed, 'Stopped, last "
+            "check failed' and its description on one line; the URL, method, interval and the "
+            "reason are in the tooltip",
+            expect="the Network Tools sidebar: 'Rows monitor …' with a grey dot and 'Stopped, "
+            "last check failed · Shop health' on one line under it; the page titled 'HTTP "
+            "monitor' lists it by its name and says the failed check once; no '127.0.0.1:…' "
+            "URL, no status code, latency or 'checked … ago' on the row (#5789, #6215, #6249)",
         ):
             self.require("rows-names.items")
             name = f"Rows monitor {t}"
@@ -518,7 +536,7 @@ class TestProductRunRowsNames(
                 lambda: self.driver.exists(f"monitor-marker-{mid}"), what="the row's marker"
             )
             marker = self.driver.get_text(f"monitor-marker-{mid}").strip()
-            assert marker == "Last check failed", f"the marker reads {marker!r}"
+            assert marker == "Stopped, last check failed", f"the marker reads {marker!r}"
             # Every monitor row says where it runs (monitors on agents, #6052).
             self._grade_row(
                 row,
@@ -531,6 +549,18 @@ class TestProductRunRowsNames(
             )
             desc = self.driver.get_text(f"monitor-description-{mid}").strip()
             assert desc == "Shop health", f"the monitor description reads {desc!r}"
+            # State and description on one line (R-031).
+            meta = self.driver.get_text(f"monitor-meta-{mid}")
+            assert "Shop health" in meta, f"the description is not beside the state: {meta!r}"
+            # The page: sentence-case title, the monitor by its name, the failure once.
+            if self.driver.exists(f"monitor-title-{mid}"):
+                page = self.driver.get_text("http-monitor-title").strip()
+                title = self.driver.get_text(f"monitor-title-{mid}").strip()
+                state = self.driver.get_text(f"monitor-state-{mid}").strip()
+                self.evidence(f"page {page!r}; entry {title!r}; state {state!r}")
+                assert page == "HTTP monitor", f"the page title reads {page!r}"
+                assert title == name, f"the page lists the monitor as {title!r}"
+                assert state == "Stopped", f"the page's state word reads {state!r}"
             self.shot(label="monitor")
 
     def test_95_plugin_row(self):

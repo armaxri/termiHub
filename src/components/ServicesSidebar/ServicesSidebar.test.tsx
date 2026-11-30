@@ -136,6 +136,13 @@ afterEach(() => {
 });
 
 describe("both kinds in one list", () => {
+  it("says how many run once when one group holds every service (R-030)", async () => {
+    seed([[tunnel("a"), "disconnected"]], []);
+    await render();
+    expect(q("services-counts")?.textContent).toBe("0 of 1 running");
+    expect(q("service-group-tunnels")?.textContent).toBe("SSH tunnels");
+  });
+
   it("in two groups with their numbers", async () => {
     seed(
       [

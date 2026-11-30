@@ -106,8 +106,9 @@ function typeInto(input: HTMLInputElement, value: string) {
   });
 }
 
+/** The one filter of the view: saved and agent connections alike (R-035). */
 function agentFilterInput(): HTMLInputElement {
-  return container.querySelector('[data-testid="agent-filter-input"]') as HTMLInputElement;
+  return container.querySelector('[data-testid="connection-filter-input"]') as HTMLInputElement;
 }
 
 setupSettingsRegion();
@@ -206,7 +207,36 @@ describe("ConnectionList — Remote Agents search by agent name (#2485)", () => 
 
     expect(container.querySelector('[data-testid="agent-node-agent-dev0"]')).toBeNull();
     expect(container.querySelector('[data-testid="agent-node-agent-prod"]')).toBeNull();
-    expect(container.querySelector('[data-testid="remote-agents-empty"]')).not.toBeNull();
+    // Said once, for the whole view.
+    expect(container.querySelector('[data-testid="connections-filter-empty"]')?.textContent).toBe(
+      "No connections match “zzz-nothing”."
+    );
+  });
+
+  it("does not say nothing matches while an agent's connection matches (R-035)", async () => {
+    seedAgentsRegion({
+      remoteAgents: [makeAgent({ id: "agent-a", name: "Alpha" })],
+      agentDefinitions: {
+        "agent-a": [
+          makeDef({ id: "def-a", name: "Bench shell", description: "Lab bench console" }),
+        ],
+      },
+    });
+    await render();
+
+    typeInto(agentFilterInput(), "bench console");
+
+    expect(container.querySelector('[data-testid="agent-node-agent-a"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="connections-filter-empty"]')).toBeNull();
+    expect(container.textContent).not.toContain("No connections match");
+  });
+
+  it("has one filter for saved and agent connections (R-035)", async () => {
+    seedAgentsRegion({ remoteAgents: [makeAgent()] });
+    await render();
+
+    expect(container.querySelectorAll('input[type="search"], input').length).toBe(1);
+    expect(container.querySelector('[data-testid="agent-filter-input"]')).toBeNull();
   });
 
   it("renders all agents when the query is empty", async () => {

@@ -374,10 +374,14 @@ export function ServiceListItem({
               model.name
             )
           }
+          // A file server's protocol names it ("HTTP"); a tunnel's type is a
+          // setting, in its tooltip (#5770).
           nameSuffix={
-            <span className="service-row__technical" data-testid={ids.technicalTestId}>
-              {model.technical}
-            </span>
+            model.kind === "fileServer" && (
+              <span className="service-row__technical" data-testid={ids.technicalTestId}>
+                {model.technical}
+              </span>
+            )
           }
           onDoubleClick={() => performQuietly("edit")}
           status={<StatusDot {...model.dot} testId={ids.statusTestId} />}

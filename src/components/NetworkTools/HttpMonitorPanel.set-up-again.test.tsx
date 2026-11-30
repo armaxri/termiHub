@@ -93,7 +93,7 @@ describe("set it up again (F-009)", () => {
     expect(save.textContent).toContain("Save and start");
     expect(save.disabled).toBe(true);
     await act(async () => q("http-monitor-repair-cancel")!.click());
-    expect(q("http-monitor-title")?.textContent).toBe("HTTP Monitor");
+    expect(q("http-monitor-title")?.textContent).toBe("HTTP monitor");
     expect(value("http-monitor-url")).toBe("https://");
     expect(q("http-monitor-run-location")?.getAttribute("data-value")).toBe("this");
   });

@@ -118,17 +118,16 @@ describe("ConnectionList – Remote Agents collapse (#1822)", () => {
     await render();
 
     expect(container.querySelector('[data-testid="agent-node-agent-1"]')).toBeTruthy();
-    expect(container.querySelector('[data-testid="agent-filter-input"]')).toBeTruthy();
     const toggle = container.querySelector('[data-testid="connection-list-remote-agents-toggle"]');
     expect(toggle?.getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("collapsing hides the agent children and the agent filter", async () => {
+  it("collapsing hides the agent children; the view's filter stays (R-035)", async () => {
     await render();
     clickRemoteAgentsToggle();
 
     expect(container.querySelector('[data-testid="agent-node-agent-1"]')).toBeNull();
-    expect(container.querySelector('[data-testid="agent-filter-input"]')).toBeNull();
+    expect(container.querySelector('[data-testid="connection-filter-input"]')).toBeTruthy();
     const toggle = container.querySelector('[data-testid="connection-list-remote-agents-toggle"]');
     expect(toggle?.getAttribute("aria-expanded")).toBe("false");
   });
@@ -177,7 +176,6 @@ describe("ConnectionList – empty Remote Agents section starts collapsed (#5010
     await render();
 
     expect(toggleExpanded()).toBe("false");
-    expect(container.querySelector('[data-testid="agent-filter-input"]')).toBeNull();
     expect(container.querySelector('[data-testid="connection-list-new-agent"]')).toBeTruthy();
   });
 
@@ -197,7 +195,7 @@ describe("ConnectionList – empty Remote Agents section starts collapsed (#5010
     clickRemoteAgentsToggle();
 
     expect(toggleExpanded()).toBe("true");
-    expect(container.querySelector('[data-testid="agent-filter-input"]')).toBeTruthy();
+    expect(container.querySelector('[data-testid="remote-agents-none"]')).toBeTruthy();
   });
 
   it("re-collapses when the last agent is removed", async () => {
