@@ -29,6 +29,7 @@ import {
   draftValues,
   firstStepProblem,
   missingSummary,
+  NAME_FIX_PHRASE,
   stepFixPhrase,
   stepsWithErrors,
   STEP_LIST_ERROR,
@@ -37,6 +38,7 @@ import { EditorSection } from "./EditorSection";
 import { ParametersEditor } from "./ParametersEditor";
 import { insertRecording, recordedNote, withRecordedSecrets } from "./recordedSteps";
 import { RecordStepsButton } from "./RecordStepsButton";
+import { SaveHint } from "./SaveHint";
 import { StepEditorProvider, type StepEditorContextValue } from "./stepEditorContext";
 import { StepList } from "./StepList";
 import { hotkeyConflict } from "./HotkeyField";
@@ -242,6 +244,14 @@ export function AutomationEditorDialog({
     revealAndFocus(`[data-step-uid="${uid}"]`);
   };
 
+  /** Scroll to the Name field and focus it, showing its error (R-008). */
+  const revealName = () => {
+    if (revealAndFocus(".automation-editor__head")) return;
+    const name = document.getElementById("automation-editor-name");
+    name?.scrollIntoView?.({ block: "center" });
+    name?.focus();
+  };
+
   // Save stays reachable while invalid (aria-disabled, not disabled): using it
   // then points at the problem instead of saving (#5917).
   const handleSave = (run: boolean) => {
@@ -384,31 +394,29 @@ export function AutomationEditorDialog({
       footer={
         <>
           {footerNote !== null && (
-            <span
-              className="automation-editor__footer-note"
-              data-testid="automation-editor-footer-note"
-            >
-              {stepProblem && footerNote === missing
-                ? (() => {
-                    const phrase = stepFixPhrase(stepProblem);
-                    const [before, after] = footerNote.split(phrase);
-                    return (
-                      <>
-                        {before}
-                        <button
-                          type="button"
-                          className="automation-editor__footer-fix"
-                          onClick={() => revealStep(stepProblem.uid)}
-                          data-testid="automation-editor-footer-fix"
-                        >
-                          {phrase}
-                        </button>
-                        {after}
-                      </>
-                    );
-                  })()
-                : footerNote}
-            </span>
+            <SaveHint
+              note={footerNote}
+              links={
+                footerNote === missing
+                  ? [
+                      {
+                        phrase: NAME_FIX_PHRASE,
+                        onActivate: revealName,
+                        testId: "automation-editor-footer-name",
+                      },
+                      ...(stepProblem
+                        ? [
+                            {
+                              phrase: stepFixPhrase(stepProblem),
+                              onActivate: () => revealStep(stepProblem.uid),
+                              testId: "automation-editor-footer-fix",
+                            },
+                          ]
+                        : []),
+                    ]
+                  : []
+              }
+            />
           )}
           {/* Routed through the Modal so a dirty form asks first (UX2-004). */}
           <ModalClose>

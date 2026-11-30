@@ -383,6 +383,17 @@ describe("validation timing (#5917)", () => {
     expect(field?.getAttribute("aria-invalid")).toBe("true");
   });
 
+  it("links the missing name; the link focuses the Name field (#6249, R-008)", async () => {
+    await open(automationWith([{ kind: "send-command", command: "ls" }], { name: "" }), true);
+    expect(missing()).toBe("To save: give it a name.");
+    expect(query("automation-editor-footer-name")?.textContent).toBe("give it a name");
+    click("automation-editor-footer-name");
+    await flushAsync();
+    const field = query("automation-editor-name");
+    expect(document.activeElement).toBe(field);
+    expect(field?.getAttribute("aria-invalid")).toBe("true");
+  });
+
   it("makes Save available once nothing is missing (editor-3)", async () => {
     await open(automationWith([{ kind: "send-command", command: "ls" }], { name: "List" }));
     expect(saveButton().getAttribute("aria-disabled")).not.toBe("true");
