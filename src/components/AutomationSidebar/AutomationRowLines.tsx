@@ -156,29 +156,32 @@ export function RowLines({
           ) : (
             <ZapOff size={ICON_SIZE.xs} aria-hidden="true" />
           )}
-          <span
-            className={
-              triggers.triggersLength === undefined
-                ? "automation-item__line-text"
-                : "automation-item__line-text automation-item__line-text--one-line"
-            }
-            data-testid={`automation-armed-${id}`}
-            data-armed={triggers.on ? "true" : "false"}
-          >
-            {triggers.triggersLength === undefined ? (
-              triggers.text
-            ) : (
-              // One line: the head gives way before the triggers (a hotkey) do (R-012).
-              <>
+          {triggers.triggersLength === undefined ? (
+            <span
+              className="automation-item__line-text"
+              data-testid={`automation-armed-${id}`}
+              data-armed={triggers.on ? "true" : "false"}
+            >
+              {triggers.text}
+            </span>
+          ) : (
+            // One line: the head gives way before the triggers (a hotkey) do; the
+            // whole line is its tooltip, for when it is cut (R-012).
+            <Tooltip content={triggers.text} side="top">
+              <span
+                className="automation-item__line-text automation-item__line-text--one-line"
+                data-testid={`automation-armed-${id}`}
+                data-armed={triggers.on ? "true" : "false"}
+              >
                 <span className="automation-item__triggers-head">
                   {triggers.text.slice(0, triggers.text.length - triggers.triggersLength)}
                 </span>
                 <span className="automation-item__triggers-list">
                   {triggers.text.slice(triggers.text.length - triggers.triggersLength)}
                 </span>
-              </>
-            )}
-          </span>
+              </span>
+            </Tooltip>
+          )}
           {/* The span is the tooltip's anchor: Toggle forwards no ref. */}
           <Tooltip content={t("automation.triggers.switchHint")} side="top">
             <span className="automation-item__arm-toggle" {...keepOffRow}>
