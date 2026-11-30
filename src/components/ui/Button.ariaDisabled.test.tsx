@@ -27,7 +27,7 @@ import { solarizedDarkTheme } from "@/themes/solarized-dark";
 import { solarizedLightTheme } from "@/themes/solarized-light";
 
 const UI_CSS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ui.css"), "utf8");
-const VARIANTS: ButtonVariant[] = ["primary", "secondary", "ghost", "danger"];
+const VARIANTS: ButtonVariant[] = ["primary", "secondary", "ghost", "danger", "danger-filled"];
 const ARIA_DISABLED = '[aria-disabled="true"]:not([disabled])';
 /** WCAG 1.4.11 non-text contrast minimum for the focus indicator. */
 const NON_TEXT_MIN_CONTRAST = 3;
@@ -137,7 +137,14 @@ describe("Button aria-disabled look (#5286)", () => {
           expect(dimmed.has(prop), `${prop} needs no dimming`).toBe(false);
           continue;
         }
-        expect(dimmed.get(prop)).toBe(`color-mix(in srgb, ${value} 50%, transparent)`);
+        // The filled danger label is inactive text (exempt from SC 1.4.3): a
+        // half-strength label on a half-strength red would read as a live
+        // status tint to the #5740 guard, so it takes --text-disabled (#6247).
+        const want =
+          variant === "danger-filled" && prop === "color"
+            ? "var(--text-disabled)"
+            : `color-mix(in srgb, ${value} 50%, transparent)`;
+        expect(dimmed.get(prop)).toBe(want);
       }
     }
   );

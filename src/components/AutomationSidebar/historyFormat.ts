@@ -16,6 +16,7 @@ import type { AutomationRunStatus } from "@/types/generated/AutomationRunStatus"
 import { formatDayTime, formatElapsed } from "@/utils/formatters";
 import { compareNames } from "@/utils/locale";
 import { typedProgress } from "@/utils/runProgress";
+import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 
 /** Who or what started a run; a schedule by its name (A-039). */
 export function automationRunStarter(origin: AutomationRunOrigin, schedule?: string): string {
@@ -229,4 +230,87 @@ export function automationFilterOptions(
   return [...seen]
     .map(([value, label]) => ({ value, label }))
     .sort((a, b) => compareNames(a.label, b.label));
+}
+
+/**
+ * How a run started, as its title while the history shows one automation
+ * (#6247, history-2): the automation's name is in the filter then, so the rows
+ * are told apart by who or what started them instead.
+ */
+export function automationRunStartTitle(
+  run: Pick<AutomationRun, "origin" | "startedByName">,
+  schedule?: string
+): string {
+  switch (run.origin) {
+    case "manual":
+      return t("automationHistory.title.you");
+    case "palette":
+      return t("automationHistory.via.palette");
+    case "hotkey":
+      return t("automationHistory.title.hotkey");
+    case "on-connect":
+    case "on-disconnect":
+    case "on-output-match":
+      return automationRunOriginDetail(run.origin) ?? t("automationHistory.origin.trigger");
+    case "scheduled":
+      return schedule === undefined
+        ? t("automationHistory.title.schedule")
+        : tf("automationHistory.title.scheduleNamed", { name: schedule });
+    case "run-by-automation":
+      return run.startedByName
+        ? tf("automationHistory.title.automationNamed", { name: run.startedByName })
+        : t("automationHistory.title.automation");
+  }
+}
+
+/** How many characters, from the start or the end, tell `name` apart from all `others`. */
+function uniqueAffixLength(name: string[], others: string[][], fromEnd: boolean): number {
+  const affix = (chars: string[], k: number) =>
+    (fromEnd ? chars.slice(Math.max(0, chars.length - k)) : chars.slice(0, k)).join("\u0000");
+  for (let k = 1; k <= name.length; k++) {
+    const mine = affix(name, k);
+    if (others.every((o) => o.length < k || affix(o, k) !== mine)) return k;
+  }
+  return Number.POSITIVE_INFINITY;
+}
+
+/**
+ * How many end characters of each name stay visible when it is cut (#6247,
+ * history-2): the part that tells it apart from the other names in the list
+ * must survive the cut. Names that differ at their end (`History macro
+ * be18cb12`, `History macro 4f0a77c3`) keep their last `tail` characters;
+ * names that share their end but differ sooner from the start (`History
+ * macro 7a71e1b1`, `History caller 7a71e1b1`) are cut at their end (`0`), so
+ * the word that differs stays; and a name that differs only deeper inside keeps
+ * enough of its end to reach that difference.
+ */
+export function distinguishingTailLengths(
+  names: readonly string[],
+  tail: number = MIDDLE_TRUNCATION_TAIL_CHARS
+): ReadonlyMap<string, number> {
+  const distinct = [...new Set(names)];
+  const chars = distinct.map((n) => Array.from(n));
+  const result = new Map<string, number>();
+  distinct.forEach((name, i) => {
+    const others = chars.filter((_, j) => j !== i);
+    const fromEnd = uniqueAffixLength(chars[i], others, true);
+    if (fromEnd <= tail) {
+      result.set(name, tail);
+      return;
+    }
+    const fromStart = uniqueAffixLength(chars[i], others, false);
+    if (fromStart <= fromEnd) result.set(name, 0);
+    else result.set(name, Number.isFinite(fromEnd) ? fromEnd : 0);
+  });
+  return result;
+}
+
+/**
+ * How long the run took, said as such (#6247, history-3): `took 5s`, `took
+ * under 1s`; empty when unknown.
+ */
+export function automationRunTook(run: Pick<AutomationRun, "startedAt" | "endedAt">): string {
+  const ms = Date.parse(run.endedAt) - Date.parse(run.startedAt);
+  if (!Number.isFinite(ms) || ms < 0) return "";
+  return ms < 1000 ? "took under 1s" : `took ${formatElapsed(Math.round(ms / 1000))}`;
 }

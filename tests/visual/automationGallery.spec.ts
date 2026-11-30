@@ -107,6 +107,7 @@ const STATES = {
   "run--values": "The automation asks for a value before it runs.",
   "run--failed": "A run failed: see which step and why, and what to do.",
   "run--history": "Find out what ran, when, where and how it ended.",
+  "run--history-filtered": "One automation's runs: tell each run apart without opening it.",
   "editor--triggers-deleted": "The connection a trigger watched was deleted: see and fix it.",
   "schedules--list": "See what runs by itself and when; turn one off.",
   "schedules--list-room":
@@ -1140,7 +1141,25 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-history-toggle")).click();
         await page.locator(id("automation-run-toggle-r1")).click();
         await page.locator(id("automation-run-error-r1")).waitFor();
+        // The name has its own line, so it is not cut at the sidebar's width (#6247).
+        await expect(page.locator(id("automation-run-name-r5"))).toHaveText("Deploy staging");
+        await expect(page.locator(id("automation-run-toggle-r5"))).not.toContainText("prod-web");
         await shot(page, "run--history", SIDEBAR);
+      });
+
+      test("history, filtered", async ({ page }) => {
+        await boot(page, theme);
+        await page.locator(id("automation-history-toggle")).click();
+        await page.locator(id("automation-history-filter")).click();
+        await page.getByRole("option", { name: "Release" }).click();
+        await page.locator(id("automation-history-show-all")).waitFor();
+        // Each run is titled by how it started (#6247, history-2).
+        await expect(page.locator(id("automation-run-name-r2"))).toHaveText(
+          "From the command palette"
+        );
+        await expect(page.locator(id("automation-run-name-r3"))).toHaveText("By hotkey");
+        await expect(page.locator(id("automation-history-clear"))).toHaveText("Clear these runs…");
+        await shot(page, "run--history-filtered", SIDEBAR);
       });
 
       /** Boot with these schedules and open their section. */

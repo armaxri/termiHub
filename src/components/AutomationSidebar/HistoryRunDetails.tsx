@@ -9,12 +9,13 @@ import { formatDayTime } from "@/utils/formatters";
 import { showTerminal } from "@/utils/showTerminal";
 import type { RunSchedule } from "./historyEntries";
 import {
-  automationRunDuration,
   automationRunOriginDetail,
   automationRunOutcome,
   automationRunProgress,
   automationRunStarter,
+  automationRunStatusLabel,
   automationRunTargets,
+  automationRunTook,
   nextStepAfter,
 } from "./historyFormat";
 
@@ -37,8 +38,10 @@ function sentence(reason: string): string {
 
 /**
  * What a run says when its row is open (#5818, #6026): how it ended and at which
- * step of what kind, why, what to do next, who started it, how long it took, and
- * the ways on: its automation, its terminal, another run (which asks where).
+ * step of what kind (only when that says more than the row's outcome word,
+ * #6247), why, what to do next, who started it, when to the second and how long
+ * it took, its terminal, and the ways on: its automation, its terminal, another
+ * run (which asks where).
  */
 export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDetailsProps) {
   const automation = useAppStore((s) => s.automations.find((a) => a.id === run.automationId));
@@ -51,17 +54,22 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
       collectLiveTabs(s).some((x) => x.id === run.tabId)
   );
   const via = automationRunOriginDetail(run.origin);
-  const duration = automationRunDuration(run);
+  const took = automationRunTook(run);
+  const outcome = automationRunOutcome(run, automation);
+  // The row already says the plain outcome word; repeat it only with more to say.
+  const outcomeSaysMore = outcome !== automationRunStatusLabel(run.status);
   const targets = automationRunTargets(run);
   const next = nextStepAfter(run);
 
   return (
     <div className="automation-history__details" id={id} data-testid={id}>
       <dl className="automation-history__facts">
-        <dt>Outcome</dt>
-        <dd data-testid={`automation-run-status-${run.id}`}>
-          {automationRunOutcome(run, automation)}
-        </dd>
+        {outcomeSaysMore ? (
+          <>
+            <dt>Outcome</dt>
+            <dd data-testid={`automation-run-status-${run.id}`}>{outcome}</dd>
+          </>
+        ) : null}
         {run.error ? (
           <>
             <dt>Why</dt>
@@ -111,10 +119,10 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
             </dd>
           </>
         ) : null}
-        <dt>When</dt>
-        <dd>
-          {formatDayTime(run.startedAt)}
-          {duration ? ` · ${duration}` : ""}
+        <dt>Started</dt>
+        <dd data-testid={`automation-run-when-${run.id}`}>
+          {formatDayTime(run.startedAt, undefined, { seconds: true })}
+          {took ? ` · ${took}` : ""}
         </dd>
         {targets.length > 0 ? (
           <>

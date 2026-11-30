@@ -784,6 +784,15 @@ const en = {
   "automationHistory.via.onDisconnect": "When the connection closed",
   "automationHistory.via.onOutputMatch": "When the terminal output matched",
   "automationHistory.filter.all": "All automations",
+  // A run's title while the history shows one automation (#6247): how it started.
+  "automationHistory.title.you": "Run by you",
+  "automationHistory.title.hotkey": "By hotkey",
+  "automationHistory.title.schedule": "By a schedule",
+  "automationHistory.title.scheduleNamed": "By schedule “{name}”",
+  "automationHistory.title.automation": "Started by another automation",
+  "automationHistory.title.automationNamed": "Started by {name}",
+  "automationHistory.clear.filtered": "Clear these runs…",
+  "automationHistory.clear.all": "Clear all…",
   // The mark of a line an automation typed into a terminal (#6021).
   "automation.mark.title":
     "Typed by the automation “{name}”, {how}, at {time}. Click to see its runs in History.",

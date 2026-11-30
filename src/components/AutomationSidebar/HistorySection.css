@@ -68,14 +68,14 @@
   transform: rotate(90deg);
 }
 
-/* One line per run (#6183, macro-2): name, outcome in words (#6214), the
-   terminal muted and cut; the time sits right of it. */
+/* Two lines per run (#6247, history-1): the name on the row's full width, so
+   two automations' runs never read the same; under it the outcome in words
+   (#6214) and the time. The terminal is in the details. */
 .automation-history__main {
   display: flex;
   flex: 1;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--spacing-xs);
+  flex-direction: column;
+  align-items: stretch;
   min-width: 0;
   white-space: nowrap;
 }
@@ -85,18 +85,18 @@
   color: var(--text-secondary);
 }
 
-.automation-history__time {
+.automation-history__time,
+.automation-history__sep {
   flex-shrink: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
   white-space: nowrap;
 }
 
-/* A cut name or terminal keeps a readable stub; when the sidebar is too
-   narrow for both on one line, the terminal goes under the name. */
+/* The name takes the whole first line; a cut keeps the part that differs. */
 .automation-history__name {
-  flex: 0 1 auto;
-  min-width: 5em;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .automation-history__line {
@@ -110,7 +110,7 @@
   white-space: nowrap;
 }
 
-/* The outcome wraps rather than running under the time when the sidebar is
+/* The outcome wraps rather than running into the time when the sidebar is
    narrow (#6214): "Completed · 1 failed" may take two lines, never overlap. */
 .automation-history__outcome {
   flex: 0 1 auto;
@@ -142,13 +142,6 @@
 
 .automation-history__outcome-icon[data-tone="warning"] {
   color: var(--color-warning);
-}
-
-.automation-history__target {
-  flex: 1 1 5em;
-  min-width: 5em;
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
 }
 
 .automation-history__details {

@@ -468,7 +468,8 @@ class TestProductRunAutomations(
             "separates its actions",
             expect="the Automations sidebar at rest: the macro row's Play button visible after its "
             "name; the History filtered to the macro, the filter select and its × on their own "
-            "row below the header, and a labelled 'Clear…' action in the header (#5636, #5818)",
+            "row below the header, and a labelled 'Clear these runs…' action in the header "
+            "(#5636, #5818, #6247)",
             screenshot=False,
         ):
             self.require("automations.macro.create")
@@ -672,7 +673,7 @@ class TestProductRunAutomations(
             expect="the Automations sidebar with a danger confirmation open: 'Clear automation "
             "history?' with 'This removes the recorded runs of every automation. It cannot be "
             "undone.' and a red 'Clear history' button; the History header's action reads "
-            "'Clear…' (#5719, #5818)",
+            "'Clear all…' (#5719, #5818, #6247)",
             screenshot=False,
         ):
             self.require("automations.workflow.run-on")
