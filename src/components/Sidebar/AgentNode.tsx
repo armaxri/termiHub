@@ -28,6 +28,7 @@ import {
   Link,
   XCircle,
   Unplug,
+  Plug,
   Power,
   ArrowUpCircle,
   ArrowUp,
@@ -1862,7 +1863,7 @@ export function AgentNode({
               className={`connection-list__group-row${agent.description ? " connection-list__group-row--described" : ""}`}
             >
               <button
-                className={`ui-section-label ${AGENT_TOGGLE_CLASS}`}
+                className={AGENT_TOGGLE_CLASS}
                 onClick={() => toggleRemoteAgent(agent.id)}
                 aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
               >
@@ -1949,12 +1950,13 @@ export function AgentNode({
                 // Nothing has failed yet (never connected, or the user ended the
                 // last connection): a plain Connect, not a Reconnect (#5621). An
                 // icon with a tooltip, so it never cuts the name short (#5851).
+                // A plug, as Connect is elsewhere: a triangle reads as Run (R-034).
                 <div className="connection-list__group-actions connection-list__group-actions--inline">
                   <Button
                     variant="ghost"
                     size="sm"
                     iconOnly
-                    icon={<Play size={ICON_SIZE.sm} />}
+                    icon={<Plug size={ICON_SIZE.sm} />}
                     onClick={handleConnect}
                     aria-label="Connect"
                     title="Connect"
@@ -1990,8 +1992,9 @@ export function AgentNode({
               {isConnected && (
                 // A connected agent's actions: "+" and one "…" menu, on the
                 // name row, so four bare icons no longer take a row of their
-                // own (R-013, #5851).
-                <div className="connection-list__group-actions connection-list__group-actions--inline">
+                // own (R-013, #5851). They show on hover and focus, over the
+                // row's end, so at rest the name has the whole row (R-033).
+                <div className="connection-list__group-actions connection-list__group-actions--inline connection-list__group-actions--reveal">
                   <Tooltip content="New connection" side="top">
                     <Button
                       variant="ghost"
@@ -2043,7 +2046,7 @@ export function AgentNode({
                 disabled={setupPhase === "installing"}
                 data-testid="context-agent-connect"
               >
-                <Play size={ICON_SIZE.sm} />
+                <Plug size={ICON_SIZE.sm} />
                 Connect
               </MenuItem>
               <MenuItem onSelect={() => setSetupDialogOpen(true)} data-testid="context-agent-setup">

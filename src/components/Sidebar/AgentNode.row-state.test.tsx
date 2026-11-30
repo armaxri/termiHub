@@ -184,6 +184,29 @@ describe("AgentNode — row state + name presentation (#5621)", () => {
     }
   });
 
+  it("names an agent in row text, not the section-header label style (rows-2)", () => {
+    renderAgent(makeAgent());
+    const toggle = byTestId(`agent-name-${AGENT_ID}`)!.closest("button")!;
+    expect(toggle.classList.contains("ui-section-label")).toBe(false);
+  });
+
+  it("connects with a plug, not a Run triangle (R-034)", () => {
+    renderAgent(makeAgent());
+    const connect = byTestId(`agent-connect-${AGENT_ID}`)!;
+    expect(connect.querySelector("svg.lucide-plug")).not.toBeNull();
+    expect(connect.querySelector("svg.lucide-play")).toBeNull();
+  });
+
+  it("reveals a connected agent's + and … on hover, so they never cut the name (R-033)", () => {
+    renderAgent(makeAgent({ connectionState: "connected" }));
+    const plus = byTestId(`agent-new-connection-${AGENT_ID}`)!;
+    expect(
+      plus
+        .closest(".connection-list__group-actions")
+        ?.classList.contains("connection-list__group-actions--reveal")
+    ).toBe(true);
+  });
+
   it("shows a never-connected agent as neutral with a Connect action", () => {
     renderAgent(makeAgent());
     expectNeutral();
