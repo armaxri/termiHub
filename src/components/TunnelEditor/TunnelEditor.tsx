@@ -400,7 +400,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       if (andStart) {
         (active ? reconnectTunnel : startTunnel)(config.id).catch((err) => {
           frontendLog("tunnel_editor", `Failed to start tunnel after save: ${errorMessage(err)}`);
-          toast.error("Failed to start tunnel");
+          // The start tells its own failure, keyed to the tunnel (#6248).
         });
       }
       // A plain save closes the editor and the tunnel's row shows in the
@@ -506,7 +506,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       if (chainStartNow) {
         startTunnel(parent.id).catch((err) => {
           frontendLog("tunnel_editor", `Failed to start chained pair: ${errorMessage(err)}`);
-          toast.error("Failed to start chained pair");
+          // The start tells its own failure, keyed to the tunnel (#6248).
         });
       }
       setChainOpen(false);

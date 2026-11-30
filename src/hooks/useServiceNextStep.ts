@@ -6,7 +6,8 @@ import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { checkEmbeddedServers, keepEmbeddedServerRunning } from "@/services/embeddedServerApi";
 import { useAppStore } from "@/store/appStore";
 import { errorMessage } from "@/utils/errorMessage";
-import type { ServiceModel, ServiceNextStep } from "@/utils/serviceModel";
+import type { ServiceKind, ServiceModel, ServiceNextStep } from "@/utils/serviceModel";
+import { clearServiceFailure, showServiceFailure } from "@/store/serviceFailureToasts";
 
 /** What a next step needs that only the place showing it knows. */
 export interface NextStepTargets {
@@ -18,12 +19,36 @@ export interface NextStepTargets {
   sshConnectionId?: string;
 }
 
-/** Tell the user what failed, and keep it failed for the button. */
-export async function told(what: string, name: string, work: void | Promise<void>) {
+/** The service a start is of, so its failure toast is keyed to it (#6248). */
+export interface ToldService {
+  kind: ServiceKind;
+  id: string;
+}
+
+/**
+ * Tell the user what failed, and keep it failed for the button. A start of
+ * `service` replaces that service's last failure toast; its failure is not
+ * toasted while its row or Activity shows it, and its toast ends once it runs.
+ */
+export async function told(
+  what: string,
+  name: string,
+  work: void | Promise<void>,
+  service?: ToldService
+) {
+  if (service) clearServiceFailure(service.kind, service.id);
   try {
     await work;
   } catch (err) {
-    toast.error(`Failed to ${what} ${name}`, { description: errorMessage(err) });
+    const message = `Failed to ${what} ${name}`;
+    const description = errorMessage(err);
+    if (service) {
+      showServiceFailure(useAppStore.getState(), service.kind, service.id, message, {
+        description,
+      });
+    } else {
+      toast.error(message, { description });
+    }
     throw err;
   }
 }
@@ -54,7 +79,9 @@ export function useServiceNextStep(
       switch (step.id) {
         case "usePort":
           if (step.port === undefined) return;
-          return server ? told("start", name, listenOn(id, step.port)) : listenOn(id, step.port);
+          return server
+            ? told("start", name, listenOn(id, step.port), { kind, id })
+            : listenOn(id, step.port);
         case "connectAgent":
           return agentId === undefined ? undefined : connectAgent(agentId);
         case "unlock":

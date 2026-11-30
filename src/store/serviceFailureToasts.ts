@@ -1,0 +1,127 @@
+import { toast } from "@/components/ui";
+import { useEditorViews } from "@/components/ServiceEditor/editorView";
+import type { LayoutConfig } from "@/types/connection";
+import { getAllLeaves } from "@/utils/panelTree";
+import type { ServiceKind } from "@/utils/serviceModel";
+import { getComposedLayout, type LayoutViewState } from "./layoutHelpers";
+
+/**
+ * The red "Failed to start …" toasts of the services (#6248), one per service.
+ *
+ * A failure toast belongs to its service: a new start of it takes the toast
+ * over (the "Starting …" toast replaces it in place), and the service reaching
+ * Running ends it, so after a Retry that worked no failure is left on screen.
+ * While the service's row or Activity is on screen, that already says why it
+ * failed, so no toast repeats it (#5859: feedback in place, a toast only when
+ * it is not visible). Tunnels and file servers behave the same.
+ */
+
+/** What decides whether a service's failure is on screen already. */
+export type ServiceScreen = LayoutViewState & {
+  sidebarView: string;
+  sidebarCollapsed: boolean;
+  layoutConfig: Pick<LayoutConfig, "sidebarVisible">;
+};
+
+/** The toast id of each service's failure toast, by `kind:id`. */
+const _failures = new Map<string, string | number>();
+
+function keyOf(kind: ServiceKind, id: string): string {
+  return `${kind}:${id}`;
+}
+
+/** Whether the window is hidden (minimised, another space): nothing in it is seen. */
+function windowHidden(): boolean {
+  return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
+
+/** Whether a panel shows the Activity of the service `kind`/`id`. */
+function activityShown(screen: ServiceScreen, kind: ServiceKind, id: string): boolean {
+  if (useEditorViews.getState().views[id] !== "activity") return false;
+  return getAllLeaves(getComposedLayout(screen).rootPanel).some((leaf) => {
+    const tab = leaf.tabs.find((t) => t.id === leaf.activeTabId);
+    if (!tab) return false;
+    return kind === "tunnel"
+      ? tab.contentType === "tunnel-editor" && tab.tunnelEditorMeta?.tunnelId === id
+      : tab.contentType === "server-editor" && tab.serverEditorMeta?.serverId === id;
+  });
+}
+
+/**
+ * Whether the failure of service `kind`/`id` is on screen in place: the
+ * Services sidebar (its row) or its Activity is showing.
+ */
+export function failureShownInPlace(screen: ServiceScreen, kind: ServiceKind, id: string): boolean {
+  if (windowHidden()) return false;
+  const sidebar =
+    screen.layoutConfig.sidebarVisible &&
+    !screen.sidebarCollapsed &&
+    screen.sidebarView === "services";
+  return sidebar || activityShown(screen, kind, id);
+}
+
+/**
+ * Tell that service `kind`/`id` failed to start. `toastId` is the attempt's
+ * pending toast, resolved in place into the failure (or dismissed when the
+ * failure is on screen already).
+ */
+export function showServiceFailure(
+  screen: ServiceScreen,
+  kind: ServiceKind,
+  id: string,
+  message: string,
+  options: { toastId?: string | number; description?: string } = {}
+): void {
+  const key = keyOf(kind, id);
+  const toastId = options.toastId ?? _failures.get(key);
+  if (failureShownInPlace(screen, kind, id)) {
+    if (toastId !== undefined) toast.dismiss(toastId);
+    _failures.delete(key);
+    return;
+  }
+  const shown = toast.error(message, {
+    ...(toastId !== undefined ? { id: toastId } : {}),
+    ...(options.description !== undefined ? { description: options.description } : {}),
+  });
+  _failures.set(key, shown);
+}
+
+/**
+ * Take over the failure toast of service `kind`/`id` for a new attempt: the
+ * caller shows its pending toast under the returned id, replacing the failure.
+ */
+export function takeServiceFailure(kind: ServiceKind, id: string): string | number | undefined {
+  const key = keyOf(kind, id);
+  const toastId = _failures.get(key);
+  _failures.delete(key);
+  return toastId;
+}
+
+/** End the failure toast of service `kind`/`id`, if one is showing. */
+export function clearServiceFailure(kind: ServiceKind, id: string): void {
+  const toastId = takeServiceFailure(kind, id);
+  if (toastId !== undefined) toast.dismiss(toastId);
+}
+
+/**
+ * End the failure toasts of the services of `kind` that now run, or are gone:
+ * what they said is no longer true.
+ */
+export function clearFailuresOfRunning(
+  kind: ServiceKind,
+  states: Record<string, { status: string } | undefined>,
+  running: string
+): void {
+  const prefix = `${kind}:`;
+  for (const key of [..._failures.keys()]) {
+    if (!key.startsWith(prefix)) continue;
+    const id = key.slice(prefix.length);
+    const status = states[id]?.status;
+    if (status === undefined || status === running) clearServiceFailure(kind, id);
+  }
+}
+
+/** Forget every failure toast (tests). */
+export function resetServiceFailures(): void {
+  _failures.clear();
+}

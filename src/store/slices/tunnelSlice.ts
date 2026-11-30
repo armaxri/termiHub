@@ -16,6 +16,12 @@ import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { clock } from "@/utils/clock";
+import {
+  clearFailuresOfRunning,
+  showServiceFailure,
+  takeServiceFailure,
+  type ServiceScreen,
+} from "../serviceFailureToasts";
 
 /** The projection region id for the SSH-tunnels domain (twin of the Rust const). */
 const TUNNELS_REGION = "tunnels";
@@ -100,12 +106,16 @@ function watchAttempt(
 ): string | number {
   const previous = _awaitingFirstConnect.get(tunnelId);
   if (previous?.timer) clock.clearTimeout(previous.timer);
-  const toastId = previous ? toast.loading(title, { id: previous.toastId }) : toast.loading(title);
+  // A Retry takes over the last attempt's failure toast (#6248): "Starting …"
+  // replaces "Failed to start …" in place, so the old failure does not stay.
+  const failed = takeServiceFailure("tunnel", tunnelId);
+  const reuse = previous?.toastId ?? failed;
+  const toastId = reuse !== undefined ? toast.loading(title, { id: reuse }) : toast.loading(title);
   // From a resting state the next settled status answers it; from one that
   // already says how an attempt ended, only one after the row moved does.
   const armed = status === undefined || !(status === "error" || SETTLED_STATUSES.has(status));
-  _awaitingFirstConnect.set(tunnelId, { verb, toastId: previous?.toastId ?? toastId, armed });
-  return previous?.toastId ?? toastId;
+  _awaitingFirstConnect.set(tunnelId, { verb, toastId: reuse ?? toastId, armed });
+  return reuse ?? toastId;
 }
 
 /** After the ack: end the toast of an attempt the row does not show, in a while. */
@@ -175,11 +185,14 @@ const SETTLED_STATUSES: ReadonlySet<TunnelStatus> = new Set<TunnelStatus>([
  *   toast (#2169). A watch begun on a row that already showed an end is armed
  *   only once the row moves (#6216), so that stale `error` is not mistaken for
  *   this attempt's; after it resolves the watch is gone, so nothing re-toasts.
+ *   The failure toast is keyed to the tunnel (#6248) and left out while its
+ *   row or Activity shows the error already.
  */
 function resolveFirstConnectToasts(
   prevStates: Record<string, TunnelState>,
   nextStates: Record<string, TunnelState>,
-  tunnels: TunnelConfig[]
+  tunnels: TunnelConfig[],
+  screen: ServiceScreen
 ): void {
   if (_awaitingFirstConnect.size === 0) return;
   for (const [id, watch] of _awaitingFirstConnect) {
@@ -194,8 +207,8 @@ function resolveFirstConnectToasts(
     }
     if (nextStatus === "error") {
       const detail = nextStates[id]?.error ?? "connection failed";
-      toast.error(`Failed to ${verb} ${name}: ${detail}`, { id: toastId });
       unwatch(id);
+      showServiceFailure(screen, "tunnel", id, `Failed to ${verb} ${name}: ${detail}`, { toastId });
     } else if (nextStatus && SETTLED_STATUSES.has(nextStatus)) {
       toast.dismiss(toastId);
       unwatch(id);
@@ -285,7 +298,9 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
         const nextStates = view.states ?? {};
         // Resolve pending first-connect toasts against the previously cached
         // states BEFORE overwriting them (#2169, UX-023).
-        resolveFirstConnectToasts(get().tunnelStates, nextStates, view.tunnels ?? []);
+        resolveFirstConnectToasts(get().tunnelStates, nextStates, view.tunnels ?? [], get());
+        // A failure toast ends once its tunnel runs, or is gone (#6248).
+        clearFailuresOfRunning("tunnel", nextStates, "connected");
         set({ tunnels: view.tunnels ?? [], tunnelStates: nextStates });
       });
       await client.start();
@@ -355,7 +370,8 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     } catch (err) {
       unwatch(tunnelId);
       frontendLog("app_store", `Failed to start tunnel: ${errorMessage(err)}`);
-      toast.error(`Failed to start ${name}: ${errorMessage(err)}`, { id: toastId });
+      const message = `Failed to start ${name}: ${errorMessage(err)}`;
+      showServiceFailure(get(), "tunnel", tunnelId, message, { toastId });
       throw err;
     } finally {
       _tunnelStartInFlight.delete(tunnelId);
@@ -403,7 +419,8 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     } catch (err) {
       unwatch(tunnelId);
       frontendLog("app_store", `Failed to reconnect tunnel: ${errorMessage(err)}`);
-      toast.error(`Failed to reconnect ${name}: ${errorMessage(err)}`, { id: toastId });
+      const message = `Failed to reconnect ${name}: ${errorMessage(err)}`;
+      showServiceFailure(get(), "tunnel", tunnelId, message, { toastId });
       throw err;
     } finally {
       _tunnelStopInFlight.delete(tunnelId);

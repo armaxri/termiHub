@@ -1163,7 +1163,6 @@ const en = {
   "server.editor.missing": "Still needed: {fields}",
   "server.editor.copyName": "Copy of {name}",
   "server.editor.saveFailed": "Failed to save the file server",
-  "server.editor.startFailed": "Failed to start {name}",
   "server.editor.port": "Port",
   "server.editor.tftp.other":
     "Devices usually ask on port 69. Set the device to port {port}, or use 69 here.",
