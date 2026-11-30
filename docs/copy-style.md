@@ -254,7 +254,8 @@ The row is `ServiceListItem`, its words are in `serviceModel.ts`. Rules for them
 
 - The **state comes first**. What it is for names the ends ("Reach db through Build Box")
   and what others may really do ("Download only", "Download and upload"). The user's description
-  takes its place. The technical name is at the end of the name's line ("Local", "FTP").
+  takes its place. A file server's protocol is at the end of the name's line ("HTTP", "FTP");
+  a tunnel's type ("Local") is a setting, in its tooltip (#5770).
 - The **machine is named once**, under the name, on every row that runs elsewhere and on no other.
   Reasons say "its agent".
 - The address says **who reaches it**: "only this computer", "anyone on your network with the
@@ -269,7 +270,8 @@ The row is `ServiceListItem`, its words are in `serviceModel.ts`. Rules for them
 - The **New menu asks what it is for** ("Reach something through a server"), with an example and the
   technical name under it. The search finds all of these words.
 - An **offline agent** with several services is said once, with all of them, whatever kind they are.
-- A **group's line says its problems**, also while it is closed; only without any it says how many run.
+- A **group's line says its problems**, also while it is closed; only without any it says how many run,
+  and not when the list's counts already say it for the same services.
 - **One set of words in every place a service shows**: Services, Open connections and the SSH
   connection's editor (its **SSH tunnels** section) use the same row, the same reason with its next
   step, and "tunnel", never "port forward". A reason names what failed and the step fixes that:
@@ -298,6 +300,12 @@ The row is `ServiceListItem`, its words are in `serviceModel.ts`. Rules for them
 - **Stop and Restart ask only when someone is connected** right now, and say how many. So do Stop all
   and quitting, which names each service that stops and its agent.
 - An **empty list** says what its things are for and what they need.
+
+An **HTTP monitor's row** says its state and description on one line, as a service's does
+("Stopped, last check failed · Shop health"); its dot is red only while it runs and fails. A
+**remote agent's row** uses the row text of a connection, not the section-header style; its
+Connect is a plug, and its other actions show on hover. One filter finds saved and agent
+connections alike, and says "No connections match" only when neither shows a match.
 
 Everything else is configuration or history and goes in the row's **tooltip**, the editor or a
 detail view, never on the row: host, user and port, the trigger and its target, step or command
