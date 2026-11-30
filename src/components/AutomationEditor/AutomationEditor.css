@@ -780,3 +780,10 @@
   border-radius: var(--radius-sm);
   vertical-align: baseline;
 }
+
+/* The Add step menu's "More" group reads in sentence case, like the rest of the
+   editor (#6249, editor-3). Two classes outrank the shared `.ui-menu__label`. */
+.ui-menu__label.automation-add-step__label {
+  text-transform: none;
+  letter-spacing: var(--letter-spacing-ui);
+}

@@ -87,6 +87,13 @@ describe("triggers", () => {
     expect(query("automation-editor-triggers")).toBeNull();
   });
 
+  it("marks the run-by-hand line as a note, not a Run button (#6249, R-011)", async () => {
+    await open();
+    const line = query("automation-editor-when-manual")!;
+    expect(line.querySelector(".lucide-play")).toBeNull();
+    expect(line.querySelector(".lucide-info")).not.toBeNull();
+  });
+
   it("adds a hotkey, focused", async () => {
     await open();
     await add("hotkey");

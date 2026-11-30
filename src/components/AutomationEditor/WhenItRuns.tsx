@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { CalendarClock, Play, Plus } from "lucide-react";
+import { CalendarClock, Info, Plus } from "lucide-react";
 import {
   Button,
   DropdownMenuContent,
@@ -129,7 +129,8 @@ export function WhenItRuns({
   return (
     <div ref={rootRef} className="automation-triggers" data-testid="automation-editor-when">
       <p className="automation-triggers__manual" data-testid="automation-editor-when-manual">
-        <Play size={ICON_SIZE.sm} aria-hidden="true" /> When you run it: from the sidebar, the
+        {/* A note, not a Run button (#6249, R-011). */}
+        <Info size={ICON_SIZE.sm} aria-hidden="true" /> When you run it: from the sidebar, the
         command palette or a terminal.
       </p>
       {triggers.length > 0 && (

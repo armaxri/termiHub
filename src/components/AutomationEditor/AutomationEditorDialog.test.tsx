@@ -145,6 +145,14 @@ describe("fields and steps", () => {
     ).toBe(true);
   });
 
+  it("labels the More group in sentence case (#6249, editor-3)", async () => {
+    await open(stored);
+    openMenu("automation-editor-add-step");
+    const label = document.querySelector(".automation-add-step__label");
+    expect(label?.textContent).toBe("More");
+    expect(label?.classList).toContain("ui-menu__label");
+  });
+
   it("adds a step between two others, and right below one (A-029)", async () => {
     await open(stored);
     await chooseFrom("automation-editor-insert-step-1", "automation-editor-add-step-wait");

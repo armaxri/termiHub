@@ -60,7 +60,8 @@ export function AddStepItems({ onAdd, nestedIn, below }: AddStepItemsProps) {
       <MenuGroup>{offered.basic.map(item)}</MenuGroup>
       <MenuSeparator />
       <MenuGroup>
-        <MenuLabel>More</MenuLabel>
+        {/* Sentence case, like the rest of the editor (#6249, editor-3). */}
+        <MenuLabel className="automation-add-step__label">More</MenuLabel>
         {offered.more.map(item)}
       </MenuGroup>
     </>
