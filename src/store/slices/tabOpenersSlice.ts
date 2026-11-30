@@ -691,7 +691,9 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         const targetPanelId = state.activePanelId ?? allLeaves[0]?.id;
         if (!targetPanelId) return state;
         const server = state.embeddedServers.find(({ id }) => id === serverId);
-        const title = server ? `Edit: ${server.name}` : "New file server";
+        // A saved service's tab shows its Settings or its Activity: the name
+        // alone says which service, without claiming it is edited (#6248).
+        const title = server ? server.name : "New file server";
         const dummyConfig: ConnectionConfig = { type: "local", config: { shell: "zsh" } };
         const newTab = createTab(title, "local", dummyConfig, targetPanelId, "server-editor");
         newTab.serverEditorMeta = meta;
@@ -741,8 +743,9 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         let title = "New tunnel";
         if (tunnelId) {
           const tunnel = state.tunnels.find((t) => t.id === tunnelId);
+          // Settings or Activity: the name alone, as for a file server (#6248).
           if (tunnel) {
-            title = `Edit: ${tunnel.name}`;
+            title = tunnel.name;
           }
         }
 

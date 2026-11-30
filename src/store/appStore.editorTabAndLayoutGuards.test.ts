@@ -65,7 +65,7 @@ beforeEach(() => {
 });
 
 describe("appStore — openTunnelEditorTab focus-existing / title branches", () => {
-  it("titles the tab 'Edit: <name>' when the referenced tunnel exists", () => {
+  it("titles the tab by the tunnel's name alone, Settings or Activity (#6248)", () => {
     useAppStore.setState({ tunnels: [makeTunnel("tun-1", "My Tunnel")] });
 
     useAppStore.getState().openTunnelEditorTab("tun-1");
@@ -74,7 +74,7 @@ describe("appStore — openTunnelEditorTab focus-existing / title branches", () 
       (t) => t.contentType === "tunnel-editor" && t.tunnelEditorMeta?.tunnelId === "tun-1"
     );
     expect(editors).toHaveLength(1);
-    expect(editors[0].title).toBe("Edit: My Tunnel");
+    expect(editors[0].title).toBe("My Tunnel");
   });
 
   it("focuses the already-open editor instead of opening a second tab", () => {
@@ -110,7 +110,7 @@ describe("appStore — openServerEditorTab (#6028)", () => {
     open(null, { serverType: "tftp" });
     open(null, { copyOf: "srv-1" });
     expect(editors().map((t) => [t.title, t.serverEditorMeta])).toEqual([
-      ["Edit: Docs", { serverId: "srv-1" }],
+      ["Docs", { serverId: "srv-1" }],
       ["New file server", { serverId: null, serverType: "ftp" }],
       ["New file server", { serverId: null, serverType: "tftp" }],
       ["New file server", { serverId: null, copyOf: "srv-1" }],
