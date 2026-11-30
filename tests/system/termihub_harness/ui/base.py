@@ -282,4 +282,22 @@ class HarnessMixin:
             self.driver.context_menu(trigger)
             return self.driver.exists(sentinel)
 
-        self.wait(menu_open, what=what)
+        try:
+            self.wait(menu_open, what=what)
+        except Exception:
+            # A menu did open, only not the expected variant (e.g. the connected
+            # agent menu while waiting for "Connect"): left open, it covers the
+            # whole window and every later click hits <html> (#6246).
+            self.dismiss_context_menu()
+            raise
+
+    def dismiss_context_menu(self) -> None:
+        """Press Escape on the focused element to close an open context menu.
+
+        Best effort: a failure to press (no app, nothing focused) is ignored so
+        it never hides the error that made the caller dismiss the menu.
+        """
+        try:
+            self.driver.press_key("Escape")
+        except Exception:  # noqa: BLE001 - cleanup must not mask the real failure
+            pass

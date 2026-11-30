@@ -98,9 +98,20 @@ def outcome_word_problems(shown: str, status: str) -> list[str]:
     return []
 
 
-def origin_problems(shown: str, origin: str) -> list[str]:
-    """A disclosed run names who started it with the unified label."""
-    want = ORIGIN_LABELS.get(origin)
+def origin_label(origin: str, started_by_name: str = "") -> str | None:
+    """What "Started by" reads for ``origin``; ``None`` for an unknown origin.
+
+    Since #6211 a run another automation started names that automation
+    (``startedByName``) instead of "Another automation", when it was recorded.
+    """
+    if origin == "run-by-automation" and started_by_name:
+        return started_by_name
+    return ORIGIN_LABELS.get(origin)
+
+
+def origin_problems(shown: str, origin: str, started_by_name: str = "") -> list[str]:
+    """A disclosed run names who started it: the calling automation, else the unified label."""
+    want = origin_label(origin, started_by_name)
     if want is None:
         return [f"unknown origin {origin!r}"]
     text = " ".join(shown.split())
@@ -108,6 +119,28 @@ def origin_problems(shown: str, origin: str) -> list[str]:
         return [f"origin reads {text!r}, want {want!r}"]
     if origin == "palette" and "command palette" not in text:
         return [f"a palette run does not say so: {text!r}"]
+    return []
+
+
+def caller_link_problems(
+    run: Mapping[str, Any], has_link: bool, listed_ids: Iterable[str]
+) -> list[str]:
+    """A nested run links to the run that started it while that run is listed (#6211).
+
+    The ``automation-run-caller-{id}`` link is there exactly when the run names its
+    caller (``startedByName``) and the caller's run (``startedByRunId``) is in the list.
+    """
+    caller = run.get("startedByRunId")
+    want = bool(
+        run.get("origin") == "run-by-automation"
+        and run.get("startedByName")
+        and caller
+        and caller in set(listed_ids)
+    )
+    if want and not has_link:
+        return [f"{run.get('id')} names its caller without a link to run {caller}"]
+    if has_link and not want:
+        return [f"{run.get('id')} links to a caller run that is not listed"]
     return []
 
 

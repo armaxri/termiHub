@@ -351,7 +351,8 @@ class AgentUi(HarnessMixin):
         The menu renders a *different* item set by connection state, so the
         readiness ``sentinel`` differs too: the default ``context-agent-connect``
         exists only while **disconnected**; pass ``CTX_DISCONNECT`` to wait on the
-        **connected** menu.
+        **connected** menu. If the sentinel never appears, the open menu is
+        dismissed with Escape before the timeout is raised (#6246).
         """
         self.open_named_context_menu(
             resolve=lambda: self.find_agent(name),
@@ -370,7 +371,13 @@ class AgentUi(HarnessMixin):
         one state (e.g. Disconnect / New Shell Session on a connected agent).
         """
         self.open_agent_menu(name, sentinel=sentinel or action_test_id)
-        self.driver.click(action_test_id)
+        try:
+            self.driver.click(action_test_id)
+        except Exception:
+            # Never leave the menu open over the window (#6246); the failed
+            # sentinel wait is dismissed in ``open_named_context_menu``.
+            self.dismiss_context_menu()
+            raise
 
     def connect_agent(self, name: str) -> None:
         """Trigger a connect on an agent via its context menu."""

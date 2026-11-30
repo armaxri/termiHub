@@ -41,6 +41,7 @@ from termihub_harness import (
     unique_name,
 )
 from termihub_harness.product_run import ProductRunUi
+from termihub_harness.product_run.automation_history import origin_label
 from termihub_harness.product_run.automation_schedules import schedule_row_problems
 from termihub_harness.product_run.automation_steps import AutomationPhaseUi
 from termihub_harness.product_run.grades import row_leftover_text
@@ -643,8 +644,6 @@ class TestProductRunAutomations(
         runs = self.automation_runs(mid)
         assert runs, "no macro runs recorded to grade the history with"
         self.wait(lambda: self.driver.exists("automation-history-list"), what="the history")
-        labels = {"manual": "You", "palette": "You", "scheduled": "Schedule",
-                  "run-by-automation": "Another automation"}
         graded = 0
         for run in runs[:5]:
             toggle = f"automation-run-toggle-{run['id']}"
@@ -656,7 +655,7 @@ class TestProductRunAutomations(
             self.wait(lambda oid=origin_id: self.driver.exists(oid), what=f"{origin_id}")
             shown = self.driver.get_text(origin_id).strip()
             self.driver.click(toggle)
-            want = labels.get(run.get("origin", ""), "")
+            want = origin_label(run.get("origin", ""), run.get("startedByName") or "") or ""
             self.evidence(f"{origin_id}: {shown!r} (time white-space {wrap}; "
                           f"origin {run.get('origin')})")
             assert want and shown.startswith(want), f"origin label: {shown!r}, want {want!r}"
