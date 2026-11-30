@@ -27,7 +27,8 @@
   color: var(--color-success);
 }
 
-.automation-import__entry[data-state="partly"] > svg {
+.automation-import__entry[data-state="partly"] > svg,
+.automation-import__entry[data-state="fix"] > svg {
   color: var(--color-warning);
 }
 

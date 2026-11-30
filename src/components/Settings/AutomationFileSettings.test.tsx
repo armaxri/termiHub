@@ -159,6 +159,26 @@ describe("import", () => {
     await checkA11y(query("automation-import-dialog")!);
   });
 
+  it("marks a workflow whose step will fail, and lists it first (#6249, files-1)", async () => {
+    await importJson({
+      version: 1,
+      automations: [
+        automation({ name: "Fine" }),
+        automation({ name: "Caller", steps: [{ kind: "run-automation", automationId: "gone" }] }),
+      ],
+    });
+    const caller = entry("Caller")!;
+    expect(caller.dataset.state).toBe("fix");
+    expect(caller.querySelector("svg")?.classList).toContain("lucide-triangle-alert");
+    expect(caller.textContent).toContain("Caller: imported, with a step to fix");
+    expect(entry("Fine")?.dataset.state).toBe("imported");
+    expect(entry("Fine")?.querySelector("svg")?.classList).toContain("lucide-check");
+    // What needs the user comes first.
+    expect(
+      caller.compareDocumentPosition(entry("Fine")!) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
   it("counts what it did not take from a newer build, and names each part (A-050)", async () => {
     await importJson({
       version: 1,
