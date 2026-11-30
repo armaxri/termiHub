@@ -14,7 +14,12 @@ import type { AutomationRun } from "@/types/generated/AutomationRun";
 import { formatAbsoluteTime, formatDayTime } from "@/utils/formatters";
 import { useRevealWhenOpened } from "./useRevealWhenOpened";
 import { HistoryRunDetails } from "./HistoryRunDetails";
-import { automationRunStatusLabel, automationRunTargets, automationRunTone } from "./historyFormat";
+import {
+  automationRunStartTitle,
+  automationRunStatusLabel,
+  automationRunTone,
+} from "./historyFormat";
+import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Props of {@link HistoryRunRow}. */
@@ -31,9 +36,15 @@ export interface HistoryRunRowProps {
   onShowRun?: (runId: string) => void;
   /**
    * The list shows one automation's runs: its name is in the filter, so the
-   * row is titled by its terminal instead (#6183, automations-3).
+   * row is titled by how the run started instead (#6247, history-2).
    */
   oneAutomation?: boolean;
+  /**
+   * How many end characters of the name stay visible when it is cut: the
+   * part that tells it apart from the other names in the list (#6247). `0`
+   * cuts at the end, keeping the start.
+   */
+  nameKeepEnd?: number;
   /**
    * Another run of the list ended in the same minute: the time shows seconds,
    * so the two rows can be told apart (#6214).
@@ -47,9 +58,6 @@ const OUTCOME_ICON: Record<AutomationRun["status"], typeof Zap> = {
   failed: XCircle,
   cancelled: CircleStop,
 };
-
-/** How many characters at the end of a run's name always stay visible (#6214). */
-const NAME_TAIL_CHARS = 8;
 
 /** The mark of who started a run, beside its dot; `null` for you (#6183, macro-3). */
 function originMark(origin: AutomationRun["origin"]): {
@@ -72,14 +80,15 @@ function originMark(origin: AutomationRun["origin"]): {
 }
 
 /**
- * One row of the Automation history (#5818, slice 9), on one line (#6183): its
- * outcome icon, who started it, the automation's name, its outcome in words,
- * its terminal and when it ended, so two runs of one automation can be told
- * apart and more of them fit. Every outcome is a word with an icon of its own
- * shape, so colour is never the only signal (A-038, #6214). A long name is cut
- * in its middle, keeping the end that tells two names apart, and shows in full
- * in a tooltip; runs of one minute show seconds. Activating the row discloses
- * the rest.
+ * One row of the Automation history (#5818, slice 9): its outcome icon, who
+ * started it, and on two lines the automation's name, then its outcome in
+ * words and when it ended (#6247). The name has the row's full width; a long
+ * one is cut so the part that tells it apart from the other names stays
+ * (`nameKeepEnd`), and shows in full in a tooltip. Filtered to one automation,
+ * the row is titled by how the run started. Every outcome is a word with an
+ * icon of its own shape, so colour is never the only signal (A-038, #6214);
+ * runs of one minute show seconds. The terminal and the rest are in the
+ * details the row discloses.
  */
 export function HistoryRunRow({
   run,
@@ -89,13 +98,12 @@ export function HistoryRunRow({
   onShowRun,
   oneAutomation = false,
   showSeconds = false,
+  nameKeepEnd = MIDDLE_TRUNCATION_TAIL_CHARS,
 }: HistoryRunRowProps) {
   const detailsId = `automation-run-details-${run.id}`;
-  const targets = automationRunTargets(run);
   const row = useRef<HTMLDivElement>(null);
   useRevealWhenOpened(row, expanded);
-  const where = targets.length > 1 ? `${targets.length} terminals` : (targets[0] ?? null);
-  const title = oneAutomation && where !== null ? where : run.automationName;
+  const title = oneAutomation ? automationRunStartTitle(run, schedule?.name) : run.automationName;
   const mark = originMark(run.origin);
   const OutcomeIcon = OUTCOME_ICON[run.status];
   const outcome = `${automationRunStatusLabel(run.status)}${
@@ -150,30 +158,33 @@ export function HistoryRunRow({
           <TruncatedText
             className="automation-history__name"
             data-testid={`automation-run-name-${run.id}`}
-            keepEnd={NAME_TAIL_CHARS}
+            keepEnd={oneAutomation ? MIDDLE_TRUNCATION_TAIL_CHARS : nameKeepEnd}
           >
             {title}
           </TruncatedText>
-          {/* Always in words: an icon's colour alone says nothing to many (A-038, #6214). */}
-          <span
-            className="automation-history__outcome"
-            data-status={run.status}
-            data-testid={`automation-run-outcome-${run.id}`}
-          >
-            {outcome}
+          {/* The second line: outcome and time, so the name keeps the width (#6247). */}
+          <span className="automation-history__line">
+            {/* Always in words: an icon's colour alone says nothing to many (A-038, #6214). */}
+            <span
+              className="automation-history__outcome"
+              data-status={run.status}
+              data-testid={`automation-run-outcome-${run.id}`}
+            >
+              {outcome}
+            </span>
+            <span className="automation-history__sep" aria-hidden="true">
+              ·
+            </span>
+            <time
+              className="automation-history__time"
+              dateTime={run.endedAt}
+              title={formatAbsoluteTime(run.endedAt)}
+              data-testid={`automation-run-time-${run.id}`}
+            >
+              {formatDayTime(run.endedAt, undefined, { seconds: showSeconds })}
+            </time>
           </span>
-          {!oneAutomation && where !== null ? (
-            <TruncatedText className="automation-history__target">{where}</TruncatedText>
-          ) : null}
         </span>
-        <time
-          className="automation-history__time"
-          dateTime={run.endedAt}
-          title={formatAbsoluteTime(run.endedAt)}
-          data-testid={`automation-run-time-${run.id}`}
-        >
-          {formatDayTime(run.endedAt, undefined, { seconds: showSeconds })}
-        </time>
       </button>
       {expanded ? (
         <HistoryRunDetails run={run} schedule={schedule} id={detailsId} onShowRun={onShowRun} />

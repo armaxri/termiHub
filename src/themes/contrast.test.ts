@@ -1306,3 +1306,16 @@ describe("unencrypted badge contrast (WCAG 2.2 AA, #5749)", () => {
     });
   }
 });
+
+/**
+ * The filled danger button (#6247): its label is `--bg-primary` on
+ * `--color-error`, 13px/500, so SC 1.4.3's 4.5:1 applies on every built-in theme.
+ */
+describe("text on the filled danger button (WCAG 2.2 AA, #6247)", () => {
+  for (const theme of BUILT_IN_THEMES) {
+    const { bgPrimary, colorError } = theme.colors;
+    it(`${theme.id} bgPrimary (${bgPrimary}) meets AA on colorError (${colorError})`, () => {
+      expect(contrastRatio(bgPrimary, colorError)).toBeGreaterThanOrEqual(AA_NORMAL_TEXT);
+    });
+  }
+});

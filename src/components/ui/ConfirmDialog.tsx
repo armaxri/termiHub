@@ -195,7 +195,8 @@ export function ConfirmDialog({
   const messageId = useId();
   // A danger confirm (a delete, a reset) is an alert dialog whose message is its
   // description, so a screen reader announces the consequence with it (#6155).
-  const isDanger = variant === "danger" || confirmVariant === "danger";
+  const isDanger =
+    variant === "danger" || confirmVariant === "danger" || confirmVariant === "danger-filled";
   const alternateBtnRef = useRef<HTMLButtonElement>(null);
 
   // Resolve the title accent icon: a caller-supplied `icon` wins, otherwise the

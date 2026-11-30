@@ -9,7 +9,12 @@ import { t } from "@/i18n/catalog";
 import { HistoryGapRow } from "./HistoryGapRow";
 import { HistoryRunRow } from "./HistoryRunRow";
 import { mergeHistory, scheduleGaps, schedulesOfRuns } from "./historyEntries";
-import { automationFilterOptions, runsOfAutomation, runsSharingAMinute } from "./historyFormat";
+import {
+  automationFilterOptions,
+  distinguishingTailLengths,
+  runsOfAutomation,
+  runsSharingAMinute,
+} from "./historyFormat";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./HistorySection.css";
 
@@ -71,6 +76,11 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
   );
   // Runs of one minute show seconds, so their rows can be told apart (#6214).
   const sameMinute = useMemo(() => runsSharingAMinute(runs), [runs]);
+  // Each name keeps the part that tells it from the others when cut (#6247).
+  const keepEnds = useMemo(
+    () => distinguishingTailLengths(runs.map((r) => r.automationName)),
+    [runs]
+  );
   const filterName = automationId
     ? (names.get(automationId) ??
       options.find((o) => o.value === automationId)?.label ??
@@ -78,7 +88,10 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
     : null;
 
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
-  const [confirmClear, setConfirmClear] = useState(false);
+  // Which clear is being confirmed: the shown runs, or (asked again from the
+  // filtered dialog, #6247) every automation's.
+  const [confirmClear, setConfirmClear] = useState<false | "shown" | "all">(false);
+  const clearScope = confirmClear === "all" ? null : automationId;
 
   const handleToggle = useCallback((runId: string) => {
     setExpanded((prev) => {
@@ -122,10 +135,13 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
   );
 
   const handleConfirm = useCallback(
-    () => clear({ runIds: automationId ? runs.map((r) => r.id) : undefined, automationId }),
-    [clear, automationId, runs]
+    () =>
+      clear({
+        runIds: clearScope ? runs.map((r) => r.id) : undefined,
+        automationId: clearScope,
+      }),
+    [clear, clearScope, runs]
   );
-  const handleClearAll = useCallback(() => clear({ automationId: null }), [clear]);
 
   const selectOptions = useMemo(() => {
     const list = [{ value: ALL, label: t("automationHistory.filter.all") }, ...options];
@@ -175,13 +191,19 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                 variant="ghost"
                 size="sm"
                 className="automation-history__clear"
-                aria-label="Clear history"
+                aria-label={
+                  automationId ? `Clear the history of “${filterName}”` : "Clear all history"
+                }
                 data-testid="automation-history-clear"
+                data-scope={automationId ? "filtered" : "all"}
                 icon={<Trash2 size={ICON_SIZE.xs} />}
                 disabled={clearDisabled}
-                onClick={() => setConfirmClear(true)}
+                onClick={() => setConfirmClear("shown")}
               >
-                Clear…
+                {/* It names what it clears (#6247, R-016): the shown runs, or all. */}
+                {automationId
+                  ? t("automationHistory.clear.filtered")
+                  : t("automationHistory.clear.all")}
               </Button>
             </Tooltip>
           )
@@ -212,21 +234,26 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
         </div>
       ) : null}
       <ConfirmDialog
-        open={confirmClear}
-        title={automationId ? `Clear the history of “${filterName}”?` : "Clear automation history?"}
+        open={confirmClear !== false}
+        title={clearScope ? `Clear the history of “${filterName}”?` : "Clear automation history?"}
         variant="danger"
         message={
-          automationId
+          clearScope
             ? `This removes the recorded runs of “${filterName}”. It cannot be undone.`
             : "This removes the recorded runs of every automation. It cannot be undone."
         }
-        confirmLabel={automationId ? "Clear this history" : "Clear history"}
-        confirmVariant="danger"
-        // Both clear for good, so both look so, and each names its scope (live
-        // review history-1): the wider one must not look like the safe choice.
+        confirmLabel={clearScope ? "Clear this history" : "Clear history"}
+        // The clear the dialog is titled for is its one filled danger action
+        // (#6247, R-015). The wider "Clear all history…" stays reachable but
+        // quiet, and asks again in its own words before it clears anything.
+        confirmVariant="danger-filled"
         alternateAction={
-          automationId && total > entries.length
-            ? { label: "Clear all history", variant: "danger", onClick: handleClearAll }
+          clearScope && total > entries.length
+            ? {
+                label: "Clear all history…",
+                variant: "ghost",
+                onClick: () => setConfirmClear("all"),
+              }
             : undefined
         }
         testIdBase="automation-history-clear-confirm"
@@ -257,6 +284,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                 onToggle={handleToggle}
                 oneAutomation={automationId !== null}
                 showSeconds={sameMinute.has(entry.run.id)}
+                nameKeepEnd={keepEnds.get(entry.run.automationName)}
                 onShowRun={
                   entry.run.startedByRunId && shownRunIds.has(entry.run.startedByRunId)
                     ? handleShowRun
