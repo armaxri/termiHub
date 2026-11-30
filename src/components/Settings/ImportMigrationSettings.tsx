@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Archive, Download, FileDown, FileInput, FileSpreadsheet, Upload } from "lucide-react";
+import { Archive, FileDown, FileInput, FileSpreadsheet } from "lucide-react";
+import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { Button, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
@@ -159,7 +160,7 @@ export function ImportMigrationSettings() {
           <Button
             variant="secondary"
             size="sm"
-            icon={<Upload size={ICON_SIZE.sm} />}
+            icon={<ImportIcon size={ICON_SIZE.sm} />}
             onClick={() => void handleImportJson()}
             data-testid="import-migration-json-import-btn"
           >
@@ -168,7 +169,7 @@ export function ImportMigrationSettings() {
           <Button
             variant="secondary"
             size="sm"
-            icon={<Download size={ICON_SIZE.sm} />}
+            icon={<ExportIcon size={ICON_SIZE.sm} />}
             onClick={() => setExportDialogOpen(true)}
             data-testid="import-migration-json-export-btn"
           >

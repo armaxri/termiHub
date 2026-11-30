@@ -1,7 +1,6 @@
 import {
   CalendarClock,
   Copy,
-  Download,
   History,
   ListChecks,
   Pencil,
@@ -10,6 +9,7 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
+import { ExportIcon } from "@/components/ui/transferIcons";
 import { MenuItem, MenuSeparator } from "@/components/ui";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -125,7 +125,7 @@ export function AutomationRowMenu({
         </MenuItem>
       ) : null}
       <MenuItem
-        icon={<Download size={ICON_SIZE.sm} />}
+        icon={<ExportIcon size={ICON_SIZE.sm} />}
         onSelect={() => actions.onExport(id)}
         data-testid={`automation-menu-export-${id}`}
       >

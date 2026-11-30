@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
-import { AppWindow, Plus, Network, Upload } from "lucide-react";
+import { AppWindow, Plus, Network } from "lucide-react";
+import { ImportIcon } from "@/components/ui/transferIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useWindowInfo } from "@/hooks/useWindowInfo";
@@ -130,7 +131,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                   <Button
                     variant="secondary"
                     size="sm"
-                    icon={<Upload size={ICON_SIZE.sm} />}
+                    icon={<ImportIcon size={ICON_SIZE.sm} />}
                     onClick={() => setRestoreOpen(true)}
                     data-testid="empty-window-restore"
                   >

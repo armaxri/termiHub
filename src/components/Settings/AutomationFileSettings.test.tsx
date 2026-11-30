@@ -72,6 +72,14 @@ async function confirmChoices(): Promise<void> {
 const savedCalls = () =>
   vi.mocked(importAutomation).mock.calls.map(([a, replace]) => [a.id, a.name, replace]);
 
+describe("buttons", () => {
+  it("shows import as data coming in and export as data going out (#6249, files-2)", () => {
+    const glyph = (id: string) => query(id)?.querySelector("svg")?.classList;
+    expect(glyph("import-migration-automations-import-btn")).toContain("lucide-download");
+    expect(glyph("import-migration-automations-export-btn")).toContain("lucide-upload");
+  });
+});
+
 describe("import", () => {
   it("says what came in, and no more when there is nothing to look at", async () => {
     await importJson({ version: 1, automations: [automation({}), automation({ name: "B" })] });

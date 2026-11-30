@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef } from "react";
-import { Download, Play, StopCircle } from "lucide-react";
+import { Play, StopCircle } from "lucide-react";
+import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, Field, Input, Select } from "@/components/ui";
 import { dnsRecordsTable, dnsRecordsToCsv, exportNetworkResults } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -159,7 +160,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
           <Button
             variant="secondary"
             size="sm"
-            icon={<Download size={ICON_SIZE.sm} />}
+            icon={<ExportIcon size={ICON_SIZE.sm} />}
             disabled={records.length === 0}
             onClick={handleExport}
             data-testid="dns-export"

@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
-import { RotateCcw, Download, Upload, FileDown } from "lucide-react";
+import { RotateCcw, Download } from "lucide-react";
+import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import {
@@ -486,7 +487,7 @@ export function KeyboardSettings({ visibleFields }: KeyboardSettingsProps) {
         <Button
           variant="secondary"
           size="sm"
-          icon={<FileDown size={ICON_SIZE.sm} />}
+          icon={<ExportIcon size={ICON_SIZE.sm} />}
           onClick={handleExportJson}
           data-testid="keyboard-settings-export-json"
           title="Export your custom keyboard shortcuts to a JSON file"
@@ -496,7 +497,7 @@ export function KeyboardSettings({ visibleFields }: KeyboardSettingsProps) {
         <Button
           variant="secondary"
           size="sm"
-          icon={<Upload size={ICON_SIZE.sm} />}
+          icon={<ImportIcon size={ICON_SIZE.sm} />}
           onClick={handleImportJson}
           data-testid="keyboard-settings-import-json"
           title="Import keyboard shortcuts from a JSON file, replacing your custom bindings"

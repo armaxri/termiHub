@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Download, Play, StopCircle } from "lucide-react";
+import { Play, StopCircle } from "lucide-react";
+import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, Field, Input, NumberInput } from "@/components/ui";
 import { exportNetworkResults, pingResultsTable, pingResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -227,7 +228,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
           <Button
             variant="secondary"
             size="sm"
-            icon={<Download size={ICON_SIZE.sm} />}
+            icon={<ExportIcon size={ICON_SIZE.sm} />}
             disabled={results.length === 0}
             onClick={handleExport}
             data-testid="ping-export"
