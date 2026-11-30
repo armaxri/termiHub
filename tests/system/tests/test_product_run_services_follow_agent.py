@@ -50,6 +50,8 @@ from termihub_harness.product_run.ssh_steps import SshPhaseUi
 
 INSTALL_DIR = "services-follow-agent"
 #: The deployed binary's name while the agent is held away.
+#: How long the app's own agent reconnect gets before the harness connects by hand.
+SELF_RECONNECT_WAIT = 20.0
 HELD_NAME = "termihub-agent.held"
 #: What happened, oldest first, as Activity names the states.
 FOLLOWED = ["Running", "Not reachable", "Stopping", "Stopped"]
@@ -306,16 +308,27 @@ class TestProductRunServicesFollowAgent(
         return reap_agents_under(self._install())
 
     def _bring_agent_back(self) -> None:
-        """Put the binary back and connect the agent (it may reconnect by itself)."""
+        """Put the binary back and connect the agent, letting the app's own reconnect win.
+
+        The app retries a lost agent by itself; a context-menu Connect racing it
+        found the connected menu instead (no "Connect"), and the menu stayed open
+        over the window (run 20261130T092104Z, #6246). So wait for the
+        self-reconnect first and connect by hand only when it does not come.
+        """
         held = self._install() / HELD_NAME
         if held.exists():
             held.rename(held.with_name("termihub-agent"))
         self.switch_to_connections_sidebar()
+        try:
+            self.wait_agent_connected(self.name, timeout=SELF_RECONNECT_WAIT)
+            return
+        except Exception:  # noqa: BLE001 - not back by itself: connect by hand
+            pass
         if self.agent_connection_state(self.name) != "connected":
             try:
                 self.connect_agent(self.name)
             except Exception:  # noqa: BLE001 - its own retry may have got there first
-                pass
+                pass  # the menu was dismissed; the wait below decides
         self.wait_agent_connected(self.name, timeout=90.0)
 
     def _tunnel_on_agent(self, agent_id: str, *, auto_start: bool = False) -> tuple[str, int]:

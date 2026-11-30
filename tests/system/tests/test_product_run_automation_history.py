@@ -5,14 +5,15 @@ deselected without ``--product-run``). Since slice 9 the Macros and Workflows
 sidebars show one history panel: every run, macro playbacks and workflow runs
 alike, newest first. A row shows the name, a status dot and the time; the run's
 origin, outcome, steps and terminals open behind the row. Who started a run
-reads "You", "Hotkey", "Trigger", "Schedule" or
-"Another automation".
+reads "You", "Hotkey", "Trigger", "Schedule" or, for a run another automation
+started, that automation's name as a link to its run (#6211; "Another
+automation" when no name was recorded).
 
 Steps: a local-shell terminal; a macro and a workflow whose second step runs
 that macro; the macro played from its row (one "You" record) and from
 the command palette (one "You" record that says so), the workflow run
-from its row (one record for the workflow, one "Another automation"
-record for the macro); each new row graded at rest and opened; the history
+from its row (one record for the workflow, one record for the macro
+that names the workflow); each new row graded at rest and opened; the history
 narrowed to the macro from its row and shown in the Automations sidebar too; the
 macro's history cleared after a confirmation while the workflow's run stays.
 
@@ -40,8 +41,10 @@ from termihub_harness import (
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.automation_history import (
     ORIGIN_LABELS,
+    caller_link_problems,
     filtered_problems,
     new_runs,
+    origin_label,
     origin_problems,
     outcome_word_problems,
     record_problems,
@@ -138,6 +141,36 @@ def test_grade_origin_label_when_opened():
         "origin reads 'Workflow step', want 'Another automation'"
     ]
     assert origin_problems("x", "bogus") == ["unknown origin 'bogus'"]
+
+
+def test_grade_origin_names_the_calling_automation():
+    # #6211: a nested run names the automation that started it, when recorded.
+    name = "History caller 7a71e1b1"
+    assert origin_problems(name, "run-by-automation", name) == []
+    assert origin_problems("Another automation", "run-by-automation", "History caller") == [
+        "origin reads 'Another automation', want 'History caller'"
+    ]
+    assert origin_label("run-by-automation") == "Another automation"
+    assert origin_label("manual", "ignored") == "You"
+
+
+def test_grade_caller_link():
+    nested = {
+        "id": "n",
+        "origin": "run-by-automation",
+        "startedByName": "Caller",
+        "startedByRunId": "c",
+    }
+    assert caller_link_problems(nested, True, ["n", "c"]) == []
+    assert caller_link_problems(nested, False, ["n", "c"]) == [
+        "n names its caller without a link to run c"
+    ]
+    # The caller's run is not listed (filtered out): plain name, no link.
+    assert caller_link_problems(nested, False, ["n"]) == []
+    assert caller_link_problems(nested, True, ["n"]) == [
+        "n links to a caller run that is not listed"
+    ]
+    assert caller_link_problems({"id": "m", "origin": "manual"}, False, ["m"]) == []
 
 
 def test_grade_filtered_list():
@@ -259,8 +292,8 @@ class TestProductRunAutomationHistory(
             expect="the Automations sidebar's History: the four new runs, newest first, each row "
             "the automation's name in full on its own line, and under it 'Completed' beside a "
             "check icon and 'today HH:MM' (with seconds when two runs share a minute); the nested "
-            "run opened, showing 'Started by' the calling automation, its steps and the terminal "
-            "(#6247)",
+            "run opened, showing 'Started by:' the workflow's name as a link to its run, its "
+            "steps and the terminal (#6247)",
         ):
             self.require("automation-history.records")
             self.open_automation_history()
@@ -287,7 +320,11 @@ class TestProductRunAutomationHistory(
                 origin_id = f"automation-run-origin-{rid}"
                 self.wait(lambda oid=origin_id: self.driver.exists(oid), what=f"{rid} details")
                 shown = self.driver.get_text(origin_id)
-                problems = origin_problems(shown, run["origin"])
+                problems = origin_problems(shown, run["origin"], run.get("startedByName") or "")
+                caller_link = f"automation-run-caller-{rid}"
+                problems += caller_link_problems(
+                    run, self.driver.exists(caller_link), [r["id"] for r in self.runs]
+                )
                 self.evidence(f"{rid} ({run['origin']}): {shown!r}")
                 assert not problems, problems
                 target = self.driver.get_text(f"automation-run-target-{rid}").strip()
