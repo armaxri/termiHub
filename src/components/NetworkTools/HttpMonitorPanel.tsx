@@ -58,7 +58,7 @@ const HTTP_METHOD_OPTIONS = [
 ];
 
 /**
- * HTTP Monitor diagnostic tab content.
+ * HTTP monitor diagnostic tab content.
  *
  * Unlike the Traceroute and Port Scanner panels (which share the
  * `useNetworkTask` hook), the monitor keeps its own listener wiring: monitors
@@ -437,7 +437,7 @@ export function HttpMonitorPanel() {
         <span className="network-panel__title" data-testid="http-monitor-title">
           {repairing
             ? tf("monitor.repair.title", { name: monitorRowName(repairing).replace(/\/$/, "") })
-            : "HTTP Monitor"}
+            : "HTTP monitor"}
         </span>
         <div className="network-panel__actions">
           <Tooltip content="Refresh monitor list" side="bottom">

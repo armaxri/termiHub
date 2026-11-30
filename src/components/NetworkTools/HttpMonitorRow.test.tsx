@@ -144,8 +144,25 @@ describe("HttpMonitorRow", () => {
         lastResult: { monitorId: "m", ok: false, error: "refused", timestampMs: Date.now() },
       })
     );
-    expect(text("monitor-state-m")).toBe("Last check failed");
+    // The failed check is said once, in the reason line (rows-3).
+    expect(text("monitor-state-m")).toBe("Stopped");
     expect(text("monitor-reason-m")).toBe("Last check failed: refused, just now");
+    expect(container.textContent!.split(/last check failed/i)).toHaveLength(2);
+  });
+
+  it("is titled by its name, with its URL in the meta line (R-032)", () => {
+    render(
+      monitor({
+        config: { ...monitor().config, name: "Shop health" },
+      })
+    );
+    expect(text("monitor-title-m")).toBe("Shop health");
+    expect(container.textContent).toContain(monitor().config.url);
+  });
+
+  it("is titled by its URL without a name", () => {
+    render(monitor());
+    expect(text("monitor-title-m")).toBe(monitor().config.url);
   });
 
   it("one whose machine cannot be read says so where the machine would be", () => {

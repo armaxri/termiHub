@@ -27,8 +27,8 @@ name and the description muted under it, and the search must find it by the
 description.
 
 #5789 adds the Network Tools monitor row (its name and description; the URL,
-method and interval in the tooltip; "Last check failed" once stopped after a
-failed check, #6215) and the Plugins sidebar row of a seeded fixture plugin
+method and interval in the tooltip; "Stopped, last check failed" with a grey
+dot once stopped after a failed check, #6215, #6249) and the Plugins sidebar row of a seeded fixture plugin
 (its name and the plugin's own description; version, author and id in the
 tooltip). The plugin is seeded
 last: it restarts the app.
@@ -480,12 +480,13 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.monitor",
-            "A monitor row shows its name, description and, stopped after its check failed, "
-            "'Last check failed' in red, not a grey 'Stopped'; the URL, method, interval, the "
-            "reason and that it is stopped are in the tooltip",
-            expect="the Network Tools sidebar: 'Rows monitor …' with a red dot, 'Shop health' "
-            "muted under it and 'Last check failed' in red; no '127.0.0.1:…' URL, no status "
-            "code, latency or 'checked … ago' on the row (#5789, #6215)",
+            "A monitor row shows its name and, stopped after its check failed, 'Stopped, last "
+            "check failed' and its description on one line; the URL, method, interval and the "
+            "reason are in the tooltip",
+            expect="the Network Tools sidebar: 'Rows monitor …' with a grey dot and 'Stopped, "
+            "last check failed · Shop health' on one line under it; the page titled 'HTTP "
+            "monitor' lists it by its name and says the failed check once; no '127.0.0.1:…' "
+            "URL, no status code, latency or 'checked … ago' on the row (#5789, #6215, #6249)",
         ):
             self.require("rows-names.items")
             name = f"Rows monitor {t}"
@@ -522,7 +523,7 @@ class TestProductRunRowsNames(
                 lambda: self.driver.exists(f"monitor-marker-{mid}"), what="the row's marker"
             )
             marker = self.driver.get_text(f"monitor-marker-{mid}").strip()
-            assert marker == "Last check failed", f"the marker reads {marker!r}"
+            assert marker == "Stopped, last check failed", f"the marker reads {marker!r}"
             # Every monitor row says where it runs (monitors on agents, #6052).
             self._grade_row(
                 row,
@@ -535,6 +536,18 @@ class TestProductRunRowsNames(
             )
             desc = self.driver.get_text(f"monitor-description-{mid}").strip()
             assert desc == "Shop health", f"the monitor description reads {desc!r}"
+            # State and description on one line (R-031).
+            meta = self.driver.get_text(f"monitor-meta-{mid}")
+            assert "Shop health" in meta, f"the description is not beside the state: {meta!r}"
+            # The page: sentence-case title, the monitor by its name, the failure once.
+            if self.driver.exists(f"monitor-title-{mid}"):
+                page = self.driver.get_text("http-monitor-title").strip()
+                title = self.driver.get_text(f"monitor-title-{mid}").strip()
+                state = self.driver.get_text(f"monitor-state-{mid}").strip()
+                self.evidence(f"page {page!r}; entry {title!r}; state {state!r}")
+                assert page == "HTTP monitor", f"the page title reads {page!r}"
+                assert title == name, f"the page lists the monitor as {title!r}"
+                assert state == "Stopped", f"the page's state word reads {state!r}"
             self.shot(label="monitor")
 
     def test_95_plugin_row(self):

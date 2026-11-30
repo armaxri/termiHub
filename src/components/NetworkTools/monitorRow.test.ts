@@ -60,7 +60,7 @@ describe("a monitor on an agent reads like a service (#6052)", () => {
       monitor({ status: "stopped", running: false, lastResult: failed }),
       NOW
     );
-    expect(row).toEqual({ kind: "lastCheckFailed", label: "Last check failed" });
+    expect(row).toEqual({ kind: "lastCheckFailed", label: "Stopped, last check failed" });
     // Stopped stays for one that was stopped after a good check, or before any.
     expect(monitorRowMarker(monitor({ running: false }), NOW).kind).toBe("stopped");
     expect(monitorRowMarker(monitor({ running: false, lastResult: null }), NOW).kind).toBe(

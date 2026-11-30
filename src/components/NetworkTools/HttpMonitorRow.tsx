@@ -49,8 +49,18 @@ export function HttpMonitorRow({
   onRemove,
 }: HttpMonitorRowProps) {
   const id = m.config.id;
+  // Titled by the name the user gave it, as in the sidebar; its URL is then
+  // said in the meta line (R-032).
+  const name = m.config.name?.trim();
+  const label = name || m.config.url;
   // One word for the state of the monitor, about its site (F-009 round 2).
   const marker = monitorRowMarker(m, now);
+  // Stopped after a failed check: the reason line says the failed check, so
+  // the state word says only that it is stopped, not the failure twice (rows-3).
+  const state =
+    marker.kind === "lastCheckFailed"
+      ? { kind: "stopped" as const, label: t("monitor.marker.stopped") }
+      : marker;
   const last = monitorLastResult(m, now);
   const where = runsOn
     ? tf("monitor.row.onAgent", { machine: runsOn })
@@ -64,18 +74,23 @@ export function HttpMonitorRow({
   return (
     <div className="http-monitor-row" data-testid={`monitor-row-${id}`}>
       <div className="http-monitor-row__head">
-        <span className="http-monitor-row__url" title={m.config.url}>
-          {m.config.url}
+        <span
+          className={`http-monitor-row__url${name ? " http-monitor-row__url--name" : ""}`}
+          title={m.config.url}
+          data-testid={`monitor-title-${id}`}
+        >
+          {label}
         </span>
         <span
           className="http-monitor-row__state"
-          data-state={marker.kind}
+          data-state={state.kind}
           data-testid={`monitor-state-${id}`}
         >
-          {marker.label}
+          {state.label}
         </span>
       </div>
       <span className="http-monitor-row__meta">
+        {name ? `${m.config.url} · ` : ""}
         {m.config.method} · every {m.config.intervalMs / 1000}s · {where}
         {marker.kind === "up" && last ? ` · ${last}` : ""}
       </span>
@@ -103,7 +118,7 @@ export function HttpMonitorRow({
           size="sm"
           icon={<LineChart size={ICON_SIZE.xs} />}
           onClick={() => onShow(id)}
-          aria-label={`Show checks for ${m.config.url}`}
+          aria-label={`Show checks for ${label}`}
           data-testid={`monitor-show-${id}`}
         >
           Show checks
@@ -114,7 +129,7 @@ export function HttpMonitorRow({
             size="sm"
             icon={<Pause size={ICON_SIZE.xs} />}
             onClick={() => onPause(id)}
-            aria-label={`Pause monitoring ${m.config.url}`}
+            aria-label={`Pause monitoring ${label}`}
           >
             Pause
           </Button>
@@ -125,7 +140,7 @@ export function HttpMonitorRow({
             size="sm"
             icon={<Play size={ICON_SIZE.xs} />}
             onClick={() => onResume(id)}
-            aria-label={`Resume monitoring ${m.config.url}`}
+            aria-label={`Resume monitoring ${label}`}
             data-testid={`monitor-resume-${id}`}
           >
             {m.paused ? "Resume" : "Start"}
@@ -137,7 +152,7 @@ export function HttpMonitorRow({
             size="sm"
             icon={<StopCircle size={ICON_SIZE.xs} />}
             onClick={() => onStop(id)}
-            aria-label={`Stop monitoring ${m.config.url}`}
+            aria-label={`Stop monitoring ${label}`}
           >
             Stop
           </Button>
@@ -147,7 +162,7 @@ export function HttpMonitorRow({
           size="sm"
           icon={<Trash2 size={ICON_SIZE.xs} />}
           onClick={() => onRemove(id)}
-          aria-label={`Delete monitor ${m.config.url}`}
+          aria-label={`Delete monitor ${label}`}
           data-testid={`monitor-remove-${id}`}
         >
           Delete

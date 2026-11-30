@@ -925,7 +925,7 @@ const en = {
   "monitor.state.checking": "Checking",
   "monitor.state.agentOffline": "Agent offline",
   "monitor.state.notStarted": "Not started",
-  "monitor.state.lastCheckFailed": "Last check failed",
+  "monitor.state.lastCheckFailed": "Stopped, last check failed",
   "monitor.last.status": "last check HTTP {status}, {age}",
   "monitor.last.unexpected": "last check HTTP {status}, expected {expected}, {age}",
   "monitor.last.error": "last check failed: {error}, {age}",

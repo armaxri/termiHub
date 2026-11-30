@@ -133,13 +133,28 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
     );
   });
 
+  it("says its state and description on one line, as a Services row (R-031)", async () => {
+    await render([
+      monitor("shop", {
+        running: false,
+        lastResult: { ...monitor("shop").lastResult!, ok: false },
+        config: { ...monitor("shop").config, name: "Shop front", description: "Shop health" },
+      }),
+    ]);
+    const meta = q('[data-testid="monitor-meta-shop"]')!;
+    expect(meta.textContent).toBe("Stopped, last check failedShop health");
+    expect(meta.querySelector('[data-testid="monitor-description-shop"]')).not.toBeNull();
+    // No description line of its own under the name.
+    expect(q(".sidebar-list-item__description")).toBeNull();
+  });
+
   it.each([
     ["paused", monitor("a", { paused: true }), "Paused"],
     ["stopped", monitor("a", { running: false }), "Stopped"],
     [
       "stopped, last check failed",
       monitor("a", { running: false, lastResult: { ...monitor("a").lastResult!, ok: false } }),
-      "Last check failed",
+      "Stopped, last check failed",
     ],
   ])("marks a %s monitor on the row", async (_name, m, label) => {
     await render([m]);
@@ -161,12 +176,13 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
     ],
     ["paused", monitor("a", { paused: true }), "neutral", "Paused"],
     ["stopped", monitor("a", { running: false }), "neutral", "Stopped"],
-    // A stopped one whose last check failed is not a grey Stopped (#6215).
+    // A stopped one whose last check failed says both; its dot is grey, as
+    // a red dot is for one that runs and fails (#6215, rows-1).
     [
       "stopped, last check failed",
       monitor("a", { running: false, lastResult: { ...monitor("a").lastResult!, ok: false } }),
-      "error",
-      "Last check failed",
+      "neutral",
+      "Stopped, last check failed",
     ],
     ["checking", monitor("a", { lastResult: undefined }), "neutral", "Checking"],
     // On an agent, the states of a service (#6052).
