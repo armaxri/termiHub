@@ -7,6 +7,7 @@ import {
   clearForcedHover,
   forceHover,
   forcedHoverSelector,
+  negatedHoverSelector,
 } from "./forcedHover";
 import type { ForceHoverResult } from "./protocol";
 
@@ -54,6 +55,35 @@ describe("forcedHover", () => {
     expect(getComputedStyle(row).backgroundColor).toBe("rgb(1, 2, 3)");
     expect(document.getElementById(FORCED_HOVER_STYLE_ID)).toBeNull();
     expect(document.querySelector(`[${FORCED_HOVER_ATTR}]`)).toBeNull();
+  });
+
+  it("rewrites only a :hover that sits inside :not(...)", () => {
+    expect(negatedHoverSelector(".a:hover .b")).toBeNull();
+    expect(negatedHoverSelector(".a:not(.b) .c:hover")).toBeNull();
+    expect(negatedHoverSelector(".item:not(:hover, :focus-within) .edit")).toBe(
+      `.item:not(:is(:hover, [${FORCED_HOVER_ATTR}]), :focus-within) .edit`
+    );
+    expect(negatedHoverSelector(".a:not(:is(.x:hover)) .b:hover")).toBe(
+      `.a:not(:is(.x:is(:hover, [${FORCED_HOVER_ATTR}]))) .b:hover`
+    );
+  });
+
+  it("undoes a negated hover rule while forced and restores it on clear (#6246)", () => {
+    const sheet = addSheet(
+      ".item:not(:hover, :focus-within) .edit { display: none; } .edit { display: inline; }"
+    );
+    document.body.innerHTML = `<div class="item" data-testid="item"><button class="edit" data-testid="edit"></button></div>`;
+    const item = document.querySelector<HTMLElement>("[data-testid=item]")!;
+    const edit = document.querySelector<HTMLElement>("[data-testid=edit]")!;
+    const original = (sheet.sheet!.cssRules[0] as CSSStyleRule).selectorText;
+    expect(getComputedStyle(edit).display).toBe("none");
+
+    forceHover(item);
+    expect(getComputedStyle(edit).display).toBe("inline");
+
+    clearForcedHover(document);
+    expect((sheet.sheet!.cssRules[0] as CSSStyleRule).selectorText).toBe(original);
+    expect(getComputedStyle(edit).display).toBe("none");
   });
 
   it("keeps the condition of a hover rule inside @media", () => {
