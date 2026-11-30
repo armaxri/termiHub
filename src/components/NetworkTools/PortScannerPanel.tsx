@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo } from "react";
-import { Download, Play, StopCircle } from "lucide-react";
+import { Play, StopCircle } from "lucide-react";
+import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, ConfirmDialog, Field, Input, NumberInput } from "@/components/ui";
 import { exportNetworkResults, portScanResultsTable, portScanResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -218,7 +219,7 @@ export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
           <Button
             variant="secondary"
             size="sm"
-            icon={<Download size={ICON_SIZE.sm} />}
+            icon={<ExportIcon size={ICON_SIZE.sm} />}
             disabled={results.length === 0}
             onClick={handleExport}
             data-testid="port-scanner-export"

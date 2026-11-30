@@ -170,6 +170,9 @@ export interface StepProblem {
   message: string;
 }
 
+/** The phrase of the save hint that asks for a name, also the text of its link (R-008). */
+export const NAME_FIX_PHRASE = "give it a name";
+
 /** The phrase of the save hint that names a step, also the text of its link. */
 export function stepFixPhrase(problem: StepProblem): string {
   return `fix step ${problem.number} (${problem.kind})`;
@@ -216,7 +219,7 @@ export function missingSummary(
   const paths = Object.keys(errors);
   if (paths.length === 0) return null;
   const parts: string[] = [];
-  if (errors.name) parts.push("give it a name");
+  if (errors.name) parts.push(NAME_FIX_PHRASE);
   if (errors[STEP_LIST_ERROR]) parts.push("add at least one step");
   const steps = paths.some((path) => path.startsWith("steps."));
   const triggers = paths.some((path) => path.startsWith("triggers."));
@@ -233,4 +236,14 @@ export function missingSummary(
       ? parts[0]
       : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
   return `To save: ${list}.`;
+}
+
+/**
+ * What the unsaved-changes prompt adds when the draft cannot be saved: closing
+ * then means losing it, so it names what to fix first (#6249, R-010). `null`
+ * when nothing is missing.
+ */
+export function unsavedNote(missing: string | null): string | null {
+  if (missing === null) return null;
+  return `It cannot be saved yet: ${missing.replace(/^To save: /, "")}`;
 }

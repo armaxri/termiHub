@@ -96,6 +96,26 @@ describe("AutomationEditorDialog — dirty dismiss (UX2-004)", () => {
     expect(unsavedPromptOpen()).toBe(false);
   });
 
+  it("says on the prompt that a draft with an invalid step cannot be saved (#6249, R-010)", async () => {
+    await open();
+    click("automation-editor-step-toggle-0");
+    typeInto("automation-editor-keys-text-0-0", "\\q");
+    pressEscape("automation-editor-name");
+    const message = document.querySelector('[data-testid="unsaved-changes-message"]');
+    expect(message?.textContent).toBe(
+      "You have unsaved changes. What would you like to do? " +
+        'It cannot be saved yet: fix step 1 (Type keys): unknown escape "\\q".'
+    );
+  });
+
+  it("a prompt for a draft that can be saved adds nothing", async () => {
+    await open();
+    typeInto("automation-editor-name", "Prod login v2");
+    pressEscape("automation-editor-name");
+    const message = document.querySelector('[data-testid="unsaved-changes-message"]');
+    expect(message?.textContent).toBe("You have unsaved changes. What would you like to do?");
+  });
+
   it("Discard on the prompt closes the editor", async () => {
     await open();
     typeInto("automation-editor-name", "Prod login v2");

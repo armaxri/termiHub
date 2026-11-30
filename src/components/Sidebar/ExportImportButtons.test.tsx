@@ -61,6 +61,9 @@ describe("exportImportActions", () => {
     expect(exportBtn.getAttribute("aria-label")).toBe("Export All Macros");
     expect(importBtn.getAttribute("aria-label")).toBe("Import Macros");
     expect(exportBtn.disabled).toBe(true);
+    // Import brings data in (arrow into the tray), export sends it out (#6249, files-2).
+    expect(exportBtn.querySelector("svg")?.classList).toContain("lucide-upload");
+    expect(importBtn.querySelector("svg")?.classList).toContain("lucide-download");
     // Export precedes import in document order.
     expect(
       exportBtn.compareDocumentPosition(importBtn) & Node.DOCUMENT_POSITION_FOLLOWING

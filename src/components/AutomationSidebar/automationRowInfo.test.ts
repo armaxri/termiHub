@@ -92,7 +92,18 @@ describe("triggers", () => {
         text:
           "Triggers on · Hotkey Ctrl+Alt+D, matching output in prod, connecting to db, " +
           "disconnecting from prod, db +1",
+        triggersLength: 92,
       });
+    });
+
+    it("says how much of its one line names the triggers (#6249, R-012)", () => {
+      const hot = automation({
+        triggers: [{ kind: "hotkey", binding: "Ctrl+Alt+Shift+F9" }],
+        triggersEnabled: false,
+      });
+      const off = triggerState(hot, context)!;
+      expect(off.text).toBe("Triggers off · Hotkey Ctrl+Alt+Shift+F9");
+      expect(off.text.slice(-off.triggersLength!)).toBe("Hotkey Ctrl+Alt+Shift+F9");
     });
 
     it("says what does not start it while they are off, and that it still runs", () => {

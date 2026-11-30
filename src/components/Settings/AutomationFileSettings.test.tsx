@@ -72,6 +72,14 @@ async function confirmChoices(): Promise<void> {
 const savedCalls = () =>
   vi.mocked(importAutomation).mock.calls.map(([a, replace]) => [a.id, a.name, replace]);
 
+describe("buttons", () => {
+  it("shows import as data coming in and export as data going out (#6249, files-2)", () => {
+    const glyph = (id: string) => query(id)?.querySelector("svg")?.classList;
+    expect(glyph("import-migration-automations-import-btn")).toContain("lucide-download");
+    expect(glyph("import-migration-automations-export-btn")).toContain("lucide-upload");
+  });
+});
+
 describe("import", () => {
   it("says what came in, and no more when there is nothing to look at", async () => {
     await importJson({ version: 1, automations: [automation({}), automation({ name: "B" })] });
@@ -149,6 +157,26 @@ describe("import", () => {
       expect(entry(other)?.textContent).not.toContain("Triggers off");
     expect(vi.mocked(importAutomation).mock.calls[0][0].triggersEnabled).toBe(false);
     await checkA11y(query("automation-import-dialog")!);
+  });
+
+  it("marks a workflow whose step will fail, and lists it first (#6249, files-1)", async () => {
+    await importJson({
+      version: 1,
+      automations: [
+        automation({ name: "Fine" }),
+        automation({ name: "Caller", steps: [{ kind: "run-automation", automationId: "gone" }] }),
+      ],
+    });
+    const caller = entry("Caller")!;
+    expect(caller.dataset.state).toBe("fix");
+    expect(caller.querySelector("svg")?.classList).toContain("lucide-triangle-alert");
+    expect(caller.textContent).toContain("Caller: imported, with a step to fix");
+    expect(entry("Fine")?.dataset.state).toBe("imported");
+    expect(entry("Fine")?.querySelector("svg")?.classList).toContain("lucide-check");
+    // What needs the user comes first.
+    expect(
+      caller.compareDocumentPosition(entry("Fine")!) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
   it("counts what it did not take from a newer build, and names each part (A-050)", async () => {

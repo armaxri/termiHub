@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button } from "@/components/ui";
 import type { HttpCheckResult } from "@/types/network";
 import { resolveUiLocale } from "@/utils/locale";
@@ -60,7 +60,7 @@ export function HttpMonitorChecks({ history, intervalMs, onExport }: HttpMonitor
         <Button
           variant="secondary"
           size="sm"
-          icon={<Download size={ICON_SIZE.sm} />}
+          icon={<ExportIcon size={ICON_SIZE.sm} />}
           onClick={onExport}
           data-testid="http-monitor-export"
         >

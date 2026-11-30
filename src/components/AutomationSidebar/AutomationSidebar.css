@@ -233,6 +233,33 @@
   white-space: normal;
 }
 
+/* The trigger line stays one line: the row keeps its height, and the hotkey
+   stays beside its label (#6249, R-012). Short of room, "Triggers off · "
+   ellipsizes first (its far larger shrink weight) down to a stub, the
+   triggers only after. */
+.automation-item__line-text--one-line {
+  display: flex;
+  overflow: hidden;
+}
+
+.automation-item__triggers-head,
+.automation-item__triggers-list {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* Never below a readable stub ("Triggers…"): the switch beside it says on or off too. */
+.automation-item__triggers-head {
+  flex: 0 1000 auto;
+  min-width: 4em;
+}
+
+.automation-item__triggers-list {
+  flex: 0 1 auto;
+}
+
 .automation-item__link {
   padding: 0;
   border: none;

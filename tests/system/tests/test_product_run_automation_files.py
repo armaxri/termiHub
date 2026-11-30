@@ -448,12 +448,18 @@ class TestProductRunAutomationFiles(
             self._import(old)
             self.wait(lambda: self.driver.exists(IMPORT_DIALOG), what="the import dialog")
             outside = self._entry(f"Old workflow {t}")
-            self.evidence(f"outside {outside!r}")
+            outside_state = self.driver.get_attribute(
+                f"automation-import-entry-Old workflow {t}", "data-state"
+            )
+            self.evidence(f"outside {outside!r} ({outside_state})")
             self.shot(label="old")
             self._close_import()
             problems = []
             if "an automation that" not in (outside or ""):
                 problems.append("the missing automation is not mentioned")
+            if outside_state != "fix":
+                # A step that fails is not a clean import (#6249, files-1).
+                problems.append(f"the workflow with a failing step is marked {outside_state!r}")
             macro = self._named(f"Old macro {t}") or {}
             kinds = [s.get("kind") for s in macro.get("steps") or []]
             if kinds != ["type-keys"]:

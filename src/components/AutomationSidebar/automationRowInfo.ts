@@ -110,6 +110,12 @@ export interface TriggerState {
   effective: boolean;
   /** The whole sentence. */
   text: string;
+  /**
+   * Set when the text is the one-line form ("Triggers off · Hotkey F9"): how
+   * many characters at its end name the triggers. The row keeps those whole and
+   * the line on one line (#6249, R-012).
+   */
+  triggersLength?: number;
 }
 
 /** What can start it by itself, in words: "hotkey F8", "connecting to prod". */
@@ -170,7 +176,10 @@ export function triggerState(
   const text = on
     ? tf("automation.triggers.on", { triggers: named(working.join(", ")) })
     : tf("automation.triggers.off", { triggers: named(joinWords(working)) });
-  if (!on || broken.size === 0) return { on, effective: on, text };
+  const list = named(on ? working.join(", ") : joinWords(working));
+  if (!on || broken.size === 0) {
+    return { on, effective: on, text, triggersLength: text.endsWith(list) ? list.length : 0 };
+  }
   const notes = [...broken].map(([trigger, reason]) =>
     tf("automation.startBlocked.row", { trigger: triggerKindLabel(trigger.kind), reason })
   );

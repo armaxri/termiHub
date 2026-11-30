@@ -1,4 +1,5 @@
-import { Braces, Download, RotateCcw } from "lucide-react";
+import { Braces, RotateCcw } from "lucide-react";
+import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, Modal } from "@/components/ui";
 import type { NetworkToolRun } from "@/types/network";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
@@ -51,7 +52,7 @@ export function NetworkRunDetailDialog({
           <Button
             variant="secondary"
             size="sm"
-            icon={<Download size={ICON_SIZE.sm} />}
+            icon={<ExportIcon size={ICON_SIZE.sm} />}
             disabled={!result}
             onClick={() => exportNetworkResults(baseName, runToCsv(run))}
             data-testid="network-run-detail-export-csv"

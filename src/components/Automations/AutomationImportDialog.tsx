@@ -22,6 +22,13 @@ export interface AutomationImportDialogProps {
   onShow: () => void;
 }
 
+/** What the summary says came in, by {@link importEntryState}. */
+const IMPORTED_AS = {
+  partly: "imported in part",
+  fix: "imported, with a step to fix",
+  imported: "imported",
+} as const;
+
 /** The switches a local program of an imported automation waits for. */
 export interface LocalProgramSwitches {
   /** Settings ▸ General ▸ Allow experimental features. */
@@ -81,6 +88,22 @@ export function importEntryNotes(entry: ImportedEntry, switches: LocalProgramSwi
     );
   }
   return notes;
+}
+
+/**
+ * How an imported automation came in: in part (something was left out), with a
+ * step that fails until the user chooses its automation (#6249, files-1), or
+ * whole and ready.
+ */
+export function importEntryState(entry: ImportedEntry): "partly" | "fix" | "imported" {
+  if (entry.leftOut.length > 0) return "partly";
+  return entry.outside.includes(null) ? "fix" : "imported";
+}
+
+/** The entries with something to fix first, each group in the file's order. */
+export function attentionFirst(entries: readonly ImportedEntry[]): ImportedEntry[] {
+  const fine = (e: ImportedEntry) => (importEntryState(e) === "imported" ? 1 : 0);
+  return [...entries].sort((a, b) => fine(a) - fine(b));
 }
 
 /**
@@ -200,25 +223,25 @@ export function AutomationImportDialog({ result, onClose, onShow }: AutomationIm
       ) : (
         // One block per automation, what came in first (A-051).
         <ul className="automation-import" data-testid="automation-import-names">
-          {entries.map((entry) => {
+          {/* What needs the user first, then what came in ready (files-1). */}
+          {attentionFirst(entries).map((entry) => {
             const notes = importEntryNotes(entry, switches);
-            const partly = entry.leftOut.length > 0;
+            const state = importEntryState(entry);
             return (
               <li
                 key={entry.automation.id}
                 className="automation-import__entry"
                 data-testid={`automation-import-entry-${entry.automation.name}`}
-                data-state={partly ? "partly" : "imported"}
+                data-state={state}
               >
-                {partly ? (
-                  <TriangleAlert size={ICON_SIZE.sm} aria-hidden="true" />
-                ) : (
+                {state === "imported" ? (
                   <Check size={ICON_SIZE.sm} aria-hidden="true" />
+                ) : (
+                  <TriangleAlert size={ICON_SIZE.sm} aria-hidden="true" />
                 )}
                 <div>
                   <p>
-                    <strong>{entry.automation.name}</strong>:{" "}
-                    {partly ? "imported in part" : "imported"}
+                    <strong>{entry.automation.name}</strong>: {IMPORTED_AS[state]}
                     {entry.renamedFrom !== undefined &&
                       ` as a copy, because “${entry.renamedFrom}” is already in your library`}
                     {entry.replaced && ", in place of the one in your library"}

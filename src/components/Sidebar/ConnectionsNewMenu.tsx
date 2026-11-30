@@ -1,4 +1,5 @@
-import { ChevronDown, FileInput, FolderPlus, Plus } from "lucide-react";
+import { ChevronDown, FolderPlus, Plus } from "lucide-react";
+import { ImportIcon } from "@/components/ui/transferIcons";
 import {
   Button,
   DropdownMenuContent,
@@ -76,7 +77,7 @@ export function ConnectionsNewMenu({
         </MenuItem>
         <MenuSeparator />
         <MenuItem
-          icon={<FileInput size={ICON_SIZE.sm} />}
+          icon={<ImportIcon size={ICON_SIZE.sm} />}
           onSelect={onImport}
           data-testid="connection-list-open-import-settings"
         >

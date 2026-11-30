@@ -550,6 +550,15 @@ describe("markers", () => {
       "Triggers on · Hotkey Ctrl+Alt+D"
     );
     expect(document.activeElement).toBe(query("automation-arm-toggle-workflow-2"));
+    // One line, the hotkey kept whole beside its label (#6249, R-012).
+    const line = query("automation-armed-workflow-2")!;
+    expect(line.classList).toContain("automation-item__line-text--one-line");
+    expect(line.querySelector(".automation-item__triggers-head")?.textContent).toBe(
+      "Triggers on · "
+    );
+    expect(line.querySelector(".automation-item__triggers-list")?.textContent).toBe(
+      "Hotkey Ctrl+Alt+D"
+    );
   });
 
   it("keeps a mark on a row whose step runs an automation that is not there (files-2)", async () => {

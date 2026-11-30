@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download, Upload } from "lucide-react";
+import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { Button } from "@/components/ui";
 import { RestoredOffDialog } from "@/components/RestoredOff/RestoredOffDialog";
 import { useRestoredOff } from "@/components/RestoredOff/useRestoredOff";
@@ -42,7 +42,7 @@ export function BackupRestoreSettings() {
         <Button
           variant="secondary"
           size="sm"
-          icon={<Download size={ICON_SIZE.sm} />}
+          icon={<ExportIcon size={ICON_SIZE.sm} />}
           onClick={() => setExportOpen(true)}
           data-testid="backup-export-btn"
         >
@@ -51,7 +51,7 @@ export function BackupRestoreSettings() {
         <Button
           variant="secondary"
           size="sm"
-          icon={<Upload size={ICON_SIZE.sm} />}
+          icon={<ImportIcon size={ICON_SIZE.sm} />}
           onClick={() => setRestoreOpen(true)}
           data-testid="backup-restore-btn"
         >

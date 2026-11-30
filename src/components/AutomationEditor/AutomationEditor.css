@@ -543,11 +543,24 @@
   pointer-events: none;
 }
 
-/* A reorder arrow that cannot act reads as unavailable, not as a boxed button. */
+/*
+ * A reorder arrow that cannot act (Up on the first row, Down on the last) is not
+ * shown: dimmed, it looked like the ones that can (#6249, editor-1). It keeps its
+ * place, so the arrows of all rows line up.
+ */
 .type-keys__row-actions .ui-btn[disabled] {
-  background: transparent;
-  border-color: transparent;
-  color: var(--text-muted);
+  visibility: hidden;
+}
+
+/* A row that is only Enter keys offers no "Add Enter" (#6249, editor-2). */
+.type-keys__enter--none {
+  visibility: hidden;
+}
+
+/* "Special keys" opens the key palette; the chevron says so (#6249, R-009). */
+.type-keys__more {
+  margin-left: var(--spacing-xs);
+  vertical-align: middle;
 }
 
 .type-keys__delay {
@@ -766,4 +779,11 @@
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-sm);
   vertical-align: baseline;
+}
+
+/* The Add step menu's "More" group reads in sentence case, like the rest of the
+   editor (#6249, editor-3). Two classes outrank the shared `.ui-menu__label`. */
+.ui-menu__label.automation-add-step__label {
+  text-transform: none;
+  letter-spacing: var(--letter-spacing-ui);
 }
