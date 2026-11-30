@@ -255,11 +255,12 @@ class TestProductRunAutomationHistory(
     def test_20_one_panel(self):
         with self.step(
             "automation-history.panel",
-            "One history lists macro and workflow runs; rows say name, outcome, time and terminal",
+            "One history lists macro and workflow runs; rows say name, outcome and time",
             expect="the Automations sidebar's History: the four new runs, newest first, each row "
-            "the automation's name, 'Completed' beside a check icon, 'today HH:MM' (with seconds "
-            "when two runs share a minute) and the terminal; the nested run opened, "
-            "showing 'Started by: Another automation', its steps and the terminal",
+            "the automation's name in full on its own line, and under it 'Completed' beside a "
+            "check icon and 'today HH:MM' (with seconds when two runs share a minute); the nested "
+            "run opened, showing 'Started by' the calling automation, its steps and the terminal "
+            "(#6247)",
         ):
             self.require("automation-history.records")
             self.open_automation_history()
@@ -271,8 +272,8 @@ class TestProductRunAutomationHistory(
                 self.wait(lambda tid=toggle: self.driver.exists(tid), what=f"the row of {rid}")
                 text = self.driver.get_text(toggle)
                 when = self.driver.get_text(f"automation-run-time-{rid}").strip()
-                target = run.get("targetLabel") or ""
-                problems = row_problems(text, run["automationName"], run["status"], when, target)
+                # The terminal is in the details, not on the row (#6247).
+                problems = row_problems(text, run["automationName"], run["status"], when)
                 outcome_id = f"automation-run-outcome-{rid}"
                 shown_outcome = (
                     self.driver.get_text(outcome_id) if self.driver.exists(outcome_id) else ""
@@ -326,7 +327,8 @@ class TestProductRunAutomationHistory(
             "automation-history.clear",
             "Clearing the filtered history asks first and removes only that automation's runs",
             expect="a danger confirmation 'Clear the history of \"History macro …\"?' with "
-            "Cancel, 'Clear all history' and a red 'Clear history'",
+            "Cancel, a quiet 'Clear all history…' and a filled red 'Clear this history'; the "
+            "header action reads 'Clear these runs…' (#6247)",
             screenshot=False,
         ):
             self.require("automation-history.filter")
