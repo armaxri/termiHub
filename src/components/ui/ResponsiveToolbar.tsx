@@ -17,7 +17,7 @@ import {
 import { Tooltip } from "./Tooltip";
 import { toast } from "./Toast";
 import { ICON_SIZE } from "./iconSize";
-import { useRunAfterMenuClose } from "./useRunAfterMenuClose";
+import { useKeepFocusFromMenuItem } from "./useKeepFocusFromMenuItem";
 import "./ui.css";
 
 /**
@@ -176,7 +176,7 @@ function runFromMenu(action: ToolbarAction): void {
 
 /**
  * Render a drop-down action's entries with the shared Menu parts. `select`
- * defers an entry's action until the menu has closed ({@link useRunAfterMenuClose}).
+ * keeps the focus an entry's action moves ({@link useKeepFocusFromMenuItem}).
  */
 function renderEntries(
   entries: ToolbarMenuEntry[],
@@ -251,7 +251,7 @@ export function ResponsiveToolbar({
   // The measuring copy's own width changes when web fonts finish loading (or
   // the theme's font changes), which changes every labelled width — re-measure.
   const [observeMeasure, measureWidth] = useElementWidth<HTMLDivElement>();
-  const overflowMenu = useRunAfterMenuClose();
+  const overflowMenu = useKeepFocusFromMenuItem();
   const setMeasureRef = useCallback(
     (node: HTMLDivElement | null) => {
       measureRef.current = node;
@@ -429,7 +429,7 @@ interface InlineActionProps {
 
 /** One action rendered inline — labelled (or `iconOnly`), button or drop-down. */
 function InlineAction({ action, showLabel, tooltipSide }: InlineActionProps) {
-  const menu = useRunAfterMenuClose();
+  const menu = useKeepFocusFromMenuItem();
   const button = (
     <Button
       variant="ghost"
