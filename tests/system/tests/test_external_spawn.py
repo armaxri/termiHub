@@ -365,7 +365,10 @@ class TestSpawnPicker(SpawnUi, ConnectionsUi, SystemTest):
     def test_scrim_click_closes_the_picker(self, spawn_dir: Path):
         before = self.spawned_ids()
         self.open_picker(spawn_dir)
-        self.driver.click("spawn-picker-overlay")
+        # The scrim's centre lies under the picker; a user clicks the scrim beside
+        # it. The forced click lands on the scrim itself, which is what Radix's
+        # outside-press dismiss sees either way (#6256).
+        self.driver.click("spawn-picker-overlay", force=True)
         self.wait(self.picker_closed, what="the picker to close on a scrim click")
         assert self.spawned_ids() == before
 

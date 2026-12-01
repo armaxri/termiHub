@@ -73,7 +73,8 @@ class TestWorkflowEditor(WorkflowUi, SettingsUi, SidebarUi, SystemTest):
         assert self.driver.get_text("automation-editor-footer-note") == (
             "To save: give it a name and add at least one step."
         )
-        self.driver.click("automation-editor-save")
+        # Aria-disabled on purpose: the click must still point at what is missing.
+        self.driver.click("automation-editor-save", force=True)
         self.wait(
             lambda: self.driver.get_text("automation-editor-no-steps")
             == "Add at least one step.",

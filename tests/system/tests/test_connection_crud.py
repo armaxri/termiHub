@@ -225,7 +225,8 @@ class TestConnectionCrud(TabsUi, SidebarUi, SettingsUi, ConnectionsUi, SystemTes
         self.open_new_connection_editor()
         self.driver.type(self.EDITOR_NAME, name)
         self.wait(lambda: self.driver.exists(self.EDITOR_NAME_ERROR), what="the duplicate-name error")
-        self.driver.click(self.EDITOR_SAVE)
+        # Save is aria-disabled but still answers a click with its reasons (#5917).
+        self.driver.click(self.EDITOR_SAVE, force=True)
         # Save is blocked: the editor stays open and the error remains.
         assert self.editor_open()
         assert self.driver.exists(self.EDITOR_NAME_ERROR)

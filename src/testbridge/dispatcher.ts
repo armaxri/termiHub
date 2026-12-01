@@ -616,6 +616,13 @@ async function selectRadixOption(
     option = findOption();
   }
   if (!option) {
+    // Close the listbox again, as a user who did not find the option presses
+    // Escape. Left open, Radix keeps the page under it inert (`pointer-events:
+    // none` on <body>), so every later click reads as covered by <html> (#6256).
+    const doc = ownerDocument(root);
+    (doc.activeElement ?? trigger).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true })
+    );
     return `option "${value}" not found in the open Radix listbox`;
   }
   const optAnchor = centerOf(option);

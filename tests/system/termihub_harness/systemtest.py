@@ -109,6 +109,19 @@ def unique_name(purpose: str) -> str:
     return f"sys-{purpose}-{uuid.uuid4().hex[:8]}"
 
 
+#: App-wide prompts a test can leave open for the next test of its suite, and
+#: the button that answers each (#6256): ``(marker testid, answer testid)``.
+#: A connect that never answered the host-key prompt, a relaunch into the
+#: restore question, a dirty editor's discard prompt, an unanswered password
+#: prompt. Each is answered the way that ends it without side effects.
+LEAKED_PROMPTS: tuple[tuple[str, str], ...] = (
+    ("ssh-hostkey-prompt", "ssh-hostkey-reject"),
+    ("session-restore-dialog", "session-restore-cancel"),
+    ("unsaved-changes-dialog", "unsaved-changes-just-close"),
+    ("password-prompt-cancel", "password-prompt-cancel"),
+)
+
+
 class SystemTest:
     """Per-suite app lifecycle + the ``wait`` polling primitive (one app per class).
 
@@ -150,6 +163,11 @@ class SystemTest:
     #: offer as already shown, so its persistent toast stays out of every
     #: screenshot and toast grade. Only a suite that grades the offer sets it.
     file_manager_offer: ClassVar[bool] = False
+
+    #: Answer :data:`LEAKED_PROMPTS` an earlier test left open before each test
+    #: starts (#6256). A suite that grades one of them across two tests (opened
+    #: in one, answered in the next) turns it off.
+    sweep_leaked_prompts: ClassVar[bool] = True
 
     #: Environment variables the suite's app must not inherit from the harness
     #: (see ``AppInstance``'s ``unset_env``), e.g. ``SSH_AUTH_SOCK`` for a suite
@@ -326,6 +344,8 @@ class SystemTest:
         attempt's error, rather than masking it with a precondition failure.
         """
         attempt = int(getattr(request.node, "execution_count", 1) or 1)
+        if type(self).sweep_leaked_prompts:
+            self._answer_leaked_prompts(request.node.nodeid)
         if attempt > 1:
             try:
                 self._recover_dead_driver()
@@ -338,6 +358,30 @@ class SystemTest:
                     "or in attempt-1-failure.txt in the failure bundle."
                 ) from exc
         yield
+
+    def _answer_leaked_prompts(self, nodeid: str) -> None:
+        """Answer an app-wide prompt an earlier test left open (#6256).
+
+        Its overlay would cover every click of this test, which would then fail
+        on the leftover instead of on its own steps. Each answer is printed, so
+        the test that leaked the prompt can still be found and fixed. Best
+        effort: a dead or busy driver is left to the test (and the rerun reset).
+        """
+        driver = getattr(type(self), "driver", None)
+        if driver is None or not getattr(driver, "is_connected", True):
+            return
+        for marker, answer in LEAKED_PROMPTS:
+            try:
+                if not driver.exists(marker):
+                    continue
+                print(
+                    f"\n[leaked-prompt] {nodeid} starts with {marker!r} open, left by an "
+                    f"earlier test; answering it with {answer!r}"
+                )
+                driver.click(answer)
+            except BridgeError:
+                # Closed between the check and the click, or the driver is gone.
+                continue
 
     def _recover_dead_driver(self) -> None:
         """Before a rerun, replace a suite driver whose bridge socket closed (#4861).
