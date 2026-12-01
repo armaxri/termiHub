@@ -103,19 +103,39 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
   }, []);
 
   // The run that started another one (#6183, history-2): opened and focused.
-  // Only a run the list shows is a link: a filtered-out caller stays a name.
+  // A caller the filter hides is a link too (#6259): it clears the filter first,
+  // and the run is focused once the list shows it.
   const shownRunIds = useMemo(
     () => new Set(entries.flatMap((e) => (e.kind === "run" ? [e.run.id] : []))),
     [entries]
   );
-  const handleShowRun = useCallback((runId: string) => {
-    flushSync(() => setExpanded((prev) => new Set(prev).add(runId)));
+  const knownRunIds = useMemo(() => new Set(automationRuns.map((r) => r.id)), [automationRuns]);
+  const [reveal, setReveal] = useState<string | null>(null);
+  const focusRun = useCallback((runId: string) => {
     const toggle = document.querySelector<HTMLElement>(
       `[data-testid="automation-run-toggle-${runId.replace(/["\\]/g, "\\$&")}"]`
     );
     toggle?.scrollIntoView?.({ block: "nearest" });
     toggle?.focus();
   }, []);
+  const handleShowRun = useCallback(
+    (runId: string) => {
+      if (!shownRunIds.has(runId)) {
+        setExpanded((prev) => new Set(prev).add(runId));
+        setReveal(runId);
+        onFilterChange(null);
+        return;
+      }
+      flushSync(() => setExpanded((prev) => new Set(prev).add(runId)));
+      focusRun(runId);
+    },
+    [shownRunIds, onFilterChange, focusRun]
+  );
+  useEffect(() => {
+    if (reveal === null || !shownRunIds.has(reveal)) return;
+    focusRun(reveal);
+    setReveal(null);
+  }, [reveal, shownRunIds, focusRun]);
 
   const clear = useCallback(
     async (of: { runIds?: string[]; automationId: string | null }) => {
@@ -286,7 +306,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                 showSeconds={sameMinute.has(entry.run.id)}
                 nameKeepEnd={keepEnds.get(entry.run.automationName)}
                 onShowRun={
-                  entry.run.startedByRunId && shownRunIds.has(entry.run.startedByRunId)
+                  entry.run.startedByRunId && knownRunIds.has(entry.run.startedByRunId)
                     ? handleShowRun
                     : undefined
                 }

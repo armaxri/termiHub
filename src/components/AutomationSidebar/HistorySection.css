@@ -86,6 +86,7 @@
 }
 
 .automation-history__time,
+.automation-history__tag,
 .automation-history__sep {
   flex-shrink: 0;
   color: var(--text-secondary);

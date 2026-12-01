@@ -130,9 +130,7 @@ export function counters(model: Pick<ServiceModel, "counters">): Counter[] {
 
 /** What the list of events says about where they come from. */
 export function eventsNote(model: Pick<ServiceModel, "where">): string {
-  return t(
-    model.where.agentId === undefined
-      ? "service.activity.events.note"
-      : "service.activity.events.agent"
-  );
+  // The same sentence for every kind; one on an agent adds that it knows more (#6259).
+  const note = t("service.activity.events.note");
+  return model.where.agentId === undefined ? note : `${note} ${t("service.activity.events.agent")}`;
 }

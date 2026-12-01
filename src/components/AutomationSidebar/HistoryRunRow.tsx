@@ -15,6 +15,7 @@ import { formatAbsoluteTime, formatDayTime } from "@/utils/formatters";
 import { useRevealWhenOpened } from "./useRevealWhenOpened";
 import { HistoryRunDetails } from "./HistoryRunDetails";
 import {
+  automationRunOriginTag,
   automationRunStartTitle,
   automationRunStatusLabel,
   automationRunTone,
@@ -85,7 +86,8 @@ function originMark(origin: AutomationRun["origin"]): {
  * words and when it ended (#6247). The name has the row's full width; a long
  * one is cut so the part that tells it apart from the other names stays
  * (`nameKeepEnd`), and shows in full in a tooltip. Filtered to one automation,
- * the row is titled by how the run started. Every outcome is a word with an
+ * the row is titled by how the run started, else a palette or hotkey run says
+ * so after its time (#6259). Every outcome is a word with an
  * icon of its own shape, so colour is never the only signal (A-038, #6214);
  * runs of one minute show seconds. The terminal and the rest are in the
  * details the row discloses.
@@ -105,6 +107,8 @@ export function HistoryRunRow({
   useRevealWhenOpened(row, expanded);
   const title = oneAutomation ? automationRunStartTitle(run, schedule?.name) : run.automationName;
   const mark = originMark(run.origin);
+  // Filtered, the title says how it started already (#6259).
+  const tag = oneAutomation ? null : automationRunOriginTag(run.origin);
   const OutcomeIcon = OUTCOME_ICON[run.status];
   const outcome = `${automationRunStatusLabel(run.status)}${
     // Short on the row, which shares a line; the details say the rest.
@@ -158,7 +162,9 @@ export function HistoryRunRow({
           <TruncatedText
             className="automation-history__name"
             data-testid={`automation-run-name-${run.id}`}
-            keepEnd={oneAutomation ? MIDDLE_TRUNCATION_TAIL_CHARS : nameKeepEnd}
+            // A title of how it started keeps its words and cuts its end, the
+            // caller's id, not "caller" in "Started by History caller 3fbc…" (#6259).
+            keepEnd={oneAutomation ? 0 : nameKeepEnd}
           >
             {title}
           </TruncatedText>
@@ -183,6 +189,19 @@ export function HistoryRunRow({
             >
               {formatDayTime(run.endedAt, undefined, { seconds: showSeconds })}
             </time>
+            {tag ? (
+              <>
+                <span className="automation-history__sep" aria-hidden="true">
+                  ·
+                </span>
+                <span
+                  className="automation-history__tag"
+                  data-testid={`automation-run-tag-${run.id}`}
+                >
+                  {tag}
+                </span>
+              </>
+            ) : null}
           </span>
         </span>
       </button>

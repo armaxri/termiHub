@@ -784,6 +784,9 @@ const en = {
   "automationHistory.via.onDisconnect": "When the connection closed",
   "automationHistory.via.onOutputMatch": "When the terminal output matched",
   "automationHistory.filter.all": "All automations",
+  // How a run you started was started, on its row in the full list (#6259).
+  "automationHistory.tag.palette": "from palette",
+  "automationHistory.tag.hotkey": "by hotkey",
   // A run's title while the history shows one automation (#6247): how it started.
   "automationHistory.title.you": "Run by you",
   "automationHistory.title.hotkey": "By hotkey",
@@ -837,8 +840,6 @@ const en = {
   "service.state.error": "Error",
   "service.state.needsConnection": "Needs a connection",
   "service.state.notReachable": "Not reachable",
-  // A stop that waits for its agent; "Stopping" is the moment in which it closes.
-  "service.state.stopPending": "Stop pending",
   // What a file server is for (#6028, #6036), in the same words everywhere.
   "share.type.label": "What it is for",
   "share.type.http.label": "Web server",
@@ -885,7 +886,6 @@ const en = {
   "service.reach.network.password": "anyone on your network with the password",
   "service.reach.networkUnknown":
     "Open to your network. This computer has no network address now; it appears here once you are connected. Port {port}.",
-  "service.reach.onlyThere": "only on that machine",
   "service.reach.anyoneThere": "anyone who reaches that machine",
   "service.reach.anyoneThere.password": "anyone who reaches that machine, with the password",
   "service.reach.thereUnknown":
@@ -1085,10 +1085,10 @@ const en = {
   "service.activity.reachOn": "It opens on {machine}. Who reaches it: {reach}.",
   "service.activity.events": "What happened",
   "service.activity.events.none": "Nothing happened to it since termiHub started.",
+  // One sentence for every service, naming what 200 counts (#6259).
   "service.activity.events.note":
-    "Since termiHub started, the last 200. Nothing is written to disk.",
-  "service.activity.events.agent":
-    "What this computer saw since termiHub started, the last 200. The agent may know more.",
+    "The last 200 events this computer saw since termiHub started, not saved to disk.",
+  "service.activity.events.agent": "The agent may know more.",
   "service.activity.requests": "Requests",
   "service.activity.use.local":
     "Point your program at this address instead of the target. termiHub carries it through the SSH server.",
