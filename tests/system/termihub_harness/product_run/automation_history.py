@@ -125,10 +125,12 @@ def origin_problems(shown: str, origin: str, started_by_name: str = "") -> list[
 def caller_link_problems(
     run: Mapping[str, Any], has_link: bool, listed_ids: Iterable[str]
 ) -> list[str]:
-    """A nested run links to the run that started it while that run is listed (#6211).
+    """A nested run links to the run that started it while that run is recorded (#6211).
 
     The ``automation-run-caller-{id}`` link is there exactly when the run names its
-    caller (``startedByName``) and the caller's run (``startedByRunId``) is in the list.
+    caller (``startedByName``) and the caller's run (``startedByRunId``) is in
+    ``listed_ids``: the whole history, since a filter that hides the caller no longer
+    drops the link but clears itself when it is followed (#6259).
     """
     caller = run.get("startedByRunId")
     want = bool(
@@ -140,7 +142,7 @@ def caller_link_problems(
     if want and not has_link:
         return [f"{run.get('id')} names its caller without a link to run {caller}"]
     if has_link and not want:
-        return [f"{run.get('id')} links to a caller run that is not listed"]
+        return [f"{run.get('id')} links to a caller run that is not recorded"]
     return []
 
 

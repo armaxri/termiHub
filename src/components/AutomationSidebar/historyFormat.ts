@@ -58,6 +58,22 @@ export function automationRunOriginDetail(origin: AutomationRunOrigin): string |
   }
 }
 
+/**
+ * A short tag of how a run you started was started, for its row in the full
+ * list (#6259): a palette or hotkey run reads apart from one run by hand. The
+ * other origins have an icon of their own; `null` for those and for manual.
+ */
+export function automationRunOriginTag(origin: AutomationRunOrigin): string | null {
+  switch (origin) {
+    case "palette":
+      return t("automationHistory.tag.palette");
+    case "hotkey":
+      return t("automationHistory.tag.hotkey");
+    default:
+      return null;
+  }
+}
+
 /** The {@link StatusTone} of a run's outcome. */
 export function automationRunTone(status: AutomationRunStatus): StatusTone {
   switch (status) {

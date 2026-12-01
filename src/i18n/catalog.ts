@@ -784,6 +784,9 @@ const en = {
   "automationHistory.via.onDisconnect": "When the connection closed",
   "automationHistory.via.onOutputMatch": "When the terminal output matched",
   "automationHistory.filter.all": "All automations",
+  // How a run you started was started, on its row in the full list (#6259).
+  "automationHistory.tag.palette": "from palette",
+  "automationHistory.tag.hotkey": "by hotkey",
   // A run's title while the history shows one automation (#6247): how it started.
   "automationHistory.title.you": "Run by you",
   "automationHistory.title.hotkey": "By hotkey",

@@ -279,6 +279,9 @@ describe("HistorySection (#5818, slice 9)", () => {
       expect(title("r1")).toBe("Run by you");
       expect(title("r2")).toBe("From the command palette");
       expect(title("r3")).toBe("Started by History caller");
+      // Cut at its end, so "caller" stays and the id goes (#6259).
+      const r3 = query("automation-run-name-r3")!;
+      expect(r3.classList.contains("ui-truncate--middle")).toBe(false);
       expect(title("r4")).toBe("When the connection opened");
       expect(title("r5")).toBe("By hotkey");
       // The filter names the automation already; the row repeats neither it nor the terminal.
@@ -304,6 +307,55 @@ describe("HistorySection (#5818, slice 9)", () => {
     // The caller's run opens, and takes the focus.
     expect(query("automation-run-toggle-run-caller")!.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(query("automation-run-toggle-run-caller"));
+  });
+
+  it("links to the caller's run when the filter hides it, clearing the filter (#6259)", () => {
+    const caller = run({
+      id: "run-caller",
+      automationId: "a-caller",
+      automationName: "History caller",
+      origin: "manual",
+    });
+    const nested = run({
+      id: "run-nested",
+      automationId: "a-callee",
+      automationName: "Callee",
+      origin: "run-by-automation",
+      startedByRunId: "run-caller",
+      startedByName: "History caller",
+    });
+    render([nested, caller], "a-callee");
+    expect(query("automation-run-toggle-run-caller")).toBeNull();
+    act(() => query("automation-run-toggle-run-nested")!.click());
+    // A link in the filtered list too, not plain text.
+    act(() => query("automation-run-caller-run-nested")!.click());
+    expect(onFilterChange).toHaveBeenCalledWith(null);
+    // The parent clears the filter: the caller's run shows, opened and focused.
+    render([nested, caller], null);
+    expect(query("automation-run-toggle-run-caller")!.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(query("automation-run-toggle-run-caller"));
+  });
+
+  it("tells a palette or hotkey run from one run by hand in the full list (#6259)", () => {
+    render([
+      run({ id: "r-you", origin: "manual" }),
+      run({ id: "r-pal", origin: "palette" }),
+      run({ id: "r-key", origin: "hotkey" }),
+      run({ id: "r-sched", origin: "scheduled" }),
+    ]);
+    expect(query("automation-run-tag-r-you")).toBeNull();
+    expect(query("automation-run-tag-r-pal")!.textContent).toBe("from palette");
+    expect(query("automation-run-tag-r-key")!.textContent).toBe("by hotkey");
+    // A schedule has its icon already.
+    expect(query("automation-run-tag-r-sched")).toBeNull();
+    // On the second line, after the time.
+    const line = query("automation-run-time-r-pal")!.parentElement!;
+    expect(line.contains(query("automation-run-tag-r-pal"))).toBe(true);
+  });
+
+  it("does not repeat the tag when the title says how it started (#6259)", () => {
+    render([run({ id: "r-pal", origin: "palette" })], "a1");
+    expect(query("automation-run-tag-r-pal")).toBeNull();
   });
 
   it("still says another automation started a run without its caller", () => {

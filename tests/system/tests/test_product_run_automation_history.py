@@ -165,10 +165,10 @@ def test_grade_caller_link():
     assert caller_link_problems(nested, False, ["n", "c"]) == [
         "n names its caller without a link to run c"
     ]
-    # The caller's run is not listed (filtered out): plain name, no link.
+    # The caller's run is not recorded (cleared): plain name, no link.
     assert caller_link_problems(nested, False, ["n"]) == []
     assert caller_link_problems(nested, True, ["n"]) == [
-        "n links to a caller run that is not listed"
+        "n links to a caller run that is not recorded"
     ]
     assert caller_link_problems({"id": "m", "origin": "manual"}, False, ["m"]) == []
 
