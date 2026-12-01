@@ -17,6 +17,7 @@ import {
 import { Tooltip } from "./Tooltip";
 import { toast } from "./Toast";
 import { ICON_SIZE } from "./iconSize";
+import { useRunAfterMenuClose } from "./useRunAfterMenuClose";
 import "./ui.css";
 
 /**
@@ -173,8 +174,14 @@ function runFromMenu(action: ToolbarAction): void {
   }
 }
 
-/** Render a drop-down action's entries with the shared Menu parts. */
-function renderEntries(entries: ToolbarMenuEntry[]): React.ReactNode {
+/**
+ * Render a drop-down action's entries with the shared Menu parts. `select`
+ * defers an entry's action until the menu has closed ({@link useRunAfterMenuClose}).
+ */
+function renderEntries(
+  entries: ToolbarMenuEntry[],
+  select: (run: () => void) => () => void
+): React.ReactNode {
   return entries.map((entry) => {
     if (entry.type === "separator") return <MenuSeparator key={entry.id} />;
     if (entry.type === "label") return <MenuLabel key={entry.id}>{entry.label}</MenuLabel>;
@@ -183,7 +190,7 @@ function renderEntries(entries: ToolbarMenuEntry[]): React.ReactNode {
         key={entry.id}
         icon={entry.icon}
         disabled={entry.disabled}
-        onSelect={entry.onSelect}
+        onSelect={select(entry.onSelect)}
         data-testid={entry.testId}
       >
         {entry.label}
@@ -244,6 +251,7 @@ export function ResponsiveToolbar({
   // The measuring copy's own width changes when web fonts finish loading (or
   // the theme's font changes), which changes every labelled width — re-measure.
   const [observeMeasure, measureWidth] = useElementWidth<HTMLDivElement>();
+  const overflowMenu = useRunAfterMenuClose();
   const setMeasureRef = useCallback(
     (node: HTMLDivElement | null) => {
       measureRef.current = node;
@@ -347,7 +355,11 @@ export function ResponsiveToolbar({
               />
             </DropdownMenuTrigger>
           </Tooltip>
-          <DropdownMenuContent align="end" sideOffset={4}>
+          <DropdownMenuContent
+            align="end"
+            sideOffset={4}
+            onCloseAutoFocus={overflowMenu.onCloseAutoFocus}
+          >
             {overflow.map((action) =>
               action.menu ? (
                 <MenuSub key={action.id}>
@@ -358,14 +370,16 @@ export function ResponsiveToolbar({
                   >
                     {action.label}
                   </MenuSubTrigger>
-                  <MenuSubContent sideOffset={4}>{renderEntries(action.menu)}</MenuSubContent>
+                  <MenuSubContent sideOffset={4}>
+                    {renderEntries(action.menu, overflowMenu.select)}
+                  </MenuSubContent>
                 </MenuSub>
               ) : (
                 <MenuItem
                   key={action.id}
                   icon={action.icon}
                   disabled={action.disabled}
-                  onSelect={() => runFromMenu(action)}
+                  onSelect={overflowMenu.select(() => runFromMenu(action))}
                   data-testid={action.testId}
                 >
                   {action.label}
@@ -415,6 +429,7 @@ interface InlineActionProps {
 
 /** One action rendered inline — labelled (or `iconOnly`), button or drop-down. */
 function InlineAction({ action, showLabel, tooltipSide }: InlineActionProps) {
+  const menu = useRunAfterMenuClose();
   const button = (
     <Button
       variant="ghost"
@@ -448,8 +463,8 @@ function InlineAction({ action, showLabel, tooltipSide }: InlineActionProps) {
       <Tooltip content={action.tooltip ?? action.label} side={tooltipSide}>
         <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
       </Tooltip>
-      <DropdownMenuContent align="start" sideOffset={4}>
-        {renderEntries(action.menu)}
+      <DropdownMenuContent align="start" sideOffset={4} onCloseAutoFocus={menu.onCloseAutoFocus}>
+        {renderEntries(action.menu, menu.select)}
       </DropdownMenuContent>
     </DropdownMenuRoot>
   );
