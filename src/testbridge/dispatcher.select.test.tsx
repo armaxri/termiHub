@@ -77,6 +77,25 @@ describe("dispatchCommand select against the Select primitive", () => {
     expect(onChange).toHaveBeenCalledWith("serial");
   });
 
+  it("closes the listbox again when the option is missing (#6256)", async () => {
+    const trigger = document.createElement("button");
+    trigger.setAttribute("data-testid", "sel");
+    trigger.className = "ui-select__trigger";
+    document.body.appendChild(trigger);
+    const keys: string[] = [];
+    const record = (e: KeyboardEvent) => keys.push(e.key);
+    document.addEventListener("keydown", record);
+    try {
+      const res = await dispatchCommand({ action: "select", testId: "sel", value: "nope" }, deps());
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain('option "nope" not found');
+      expect(keys).toEqual(["Enter", "Escape"]);
+    } finally {
+      document.removeEventListener("keydown", record);
+      trigger.remove();
+    }
+  });
+
   it("waits for a late-mounting listbox option (single call, no retry)", async () => {
     // Regression for the guided-manual harness (issue: guided-manual Radix
     // select): the Python bridge's `select` fires exactly one call with no

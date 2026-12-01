@@ -484,6 +484,8 @@ class ConnectionsUi(HarnessMixin):
                 lambda: self.driver.exists("field-autoReconnect"),
                 what="the Auto-Reconnect toggle",
             )
+            # Auto-reconnect lives in SSH's collapsed Advanced group (#6256).
+            self.expand_form_group("advanced")
             self.driver.click("field-autoReconnect")
 
     def _type_form_password(self, password: str) -> None:

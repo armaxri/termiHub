@@ -44,6 +44,7 @@ def hermetic_defaults(*, file_manager_offer: bool = False) -> dict[str, Any]:
     defaults: dict[str, Any] = {
         "updates": {"autoCheck": False},
         "pluginUpdateCheckEnabled": False,
+        "restoreLastSessionMode": "never",
     }
     if not file_manager_offer:
         defaults["shellIntegration"] = {"firstLaunchBannerDismissed": True}

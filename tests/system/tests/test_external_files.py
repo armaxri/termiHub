@@ -35,6 +35,13 @@ class TestExternalFiles(ConnectionsUi, SettingsUi, SidebarUi, TabsUi, SystemTest
         self.driver.type(key_input, "/home/user/.ssh/id_rsa")
         assert ".ssh/id_rsa" in self.driver.get_value(key_input)
         self.driver.click(self.EDITOR_CANCEL)
+        # The typed path makes the editor dirty: discard it, or the prompt stays
+        # over the next test's clicks (#6256).
+        self.wait(
+            lambda: self.driver.exists("unsaved-changes-just-close"),
+            what="the unsaved-changes prompt",
+        )
+        self.driver.click("unsaved-changes-just-close")
 
     # ── MT-CONN-22 / MT-CONN-31: External Connection Files settings ─────────
     def test_settings_shows_the_external_files_section(self):

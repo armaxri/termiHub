@@ -124,7 +124,80 @@ describe("bridge click refuses what a user could not click (#6149)", () => {
     btn.scrollIntoView = vi.fn();
     const res = await dispatchCommand(clickOf("go"), deps);
     expect(res.ok).toBe(false);
-    expect(res.error).toContain('covered at its centre by data-testid="scrim"');
+    expect(res.error).toMatch(/covered at its centre \(50,20\) by data-testid="scrim"/);
+  });
+
+  it("reveals a control shown only while its row is hovered, then clears the hover (#6256)", async () => {
+    const { deps, container } = setup(
+      `<div class="row"><span class="name">Row</span>` +
+        `<button data-testid="edit">Edit</button></div>`
+    );
+    const btn = container.querySelector("button")!;
+    const name = container.querySelector(".name")!;
+    const handler = vi.fn();
+    btn.addEventListener("click", handler);
+    // `pointer-events: none` until the row is hovered: the name is what is hit…
+    layout(btn, () => (btn.closest("[data-testbridge-hover]") ? btn : name));
+    const res = await dispatchCommand(clickOf("edit"), deps);
+    // …and a forced hover of the row, like the pointer moving onto it, uncovers it.
+    expect(res).toEqual({ ok: true, action: "click" });
+    expect(handler).toHaveBeenCalledOnce();
+    expect(document.querySelector("[data-testbridge-hover]")).toBeNull();
+    expect(document.getElementById("testbridge-forced-hover")).toBeNull();
+  });
+
+  it("reveals a control that has no size until its row is hovered (#6256)", async () => {
+    const { deps, container } = setup(
+      `<div class="row"><button data-testid="go">Go</button></div>`
+    );
+    const btn = container.querySelector("button")!;
+    const handler = vi.fn();
+    btn.addEventListener("click", handler);
+    btn.getBoundingClientRect = () => {
+      const r = btn.closest("[data-testbridge-hover]") ? RECT : { ...RECT, width: 0, height: 0 };
+      return { ...r, toJSON: () => r } as DOMRect;
+    };
+    document.elementFromPoint = vi.fn(() => btn);
+    const res = await dispatchCommand(clickOf("go"), deps);
+    expect(res).toEqual({ ok: true, action: "click" });
+    expect(handler).toHaveBeenCalledOnce();
+    expect(document.querySelector("[data-testbridge-hover]")).toBeNull();
+  });
+
+  it("leaves a hover the test forced itself in place", async () => {
+    const { deps, container } = setup(
+      `<button data-testid="go">Go</button><div data-testid="scrim" class="scrim"></div>`
+    );
+    const btn = container.querySelector("button")!;
+    layout(btn, () => container.querySelector(".scrim"));
+    const own = document.createElement("style");
+    own.id = "testbridge-forced-hover";
+    document.head.append(own);
+    try {
+      const res = await dispatchCommand(clickOf("go"), deps);
+      expect(res.ok).toBe(false);
+      expect(document.getElementById("testbridge-forced-hover")).toBe(own);
+    } finally {
+      own.remove();
+    }
+  });
+
+  it("closes a toast lying over the control, then clicks it (#6256)", async () => {
+    const { deps, container } = setup(
+      `<button data-testid="go">Go</button>` +
+        `<ol><li data-sonner-toast><span class="msg">Closed 1 tab</span>` +
+        `<button data-close-button>x</button></li></ol>`
+    );
+    const btn = container.querySelector<HTMLButtonElement>('[data-testid="go"]')!;
+    const toast = container.querySelector("li")!;
+    const handler = vi.fn();
+    btn.addEventListener("click", handler);
+    toast.querySelector("[data-close-button]")!.addEventListener("click", () => toast.remove());
+    layout(btn, () => (toast.isConnected ? toast.querySelector(".msg") : btn));
+    const res = await dispatchCommand(clickOf("go"), { ...deps, actionTimeoutMs: 1000 });
+    expect(res).toEqual({ ok: true, action: "click" });
+    expect(toast.isConnected).toBe(false);
+    expect(handler).toHaveBeenCalledOnce();
   });
 
   it("accepts a hit on the target's own content or its label", async () => {

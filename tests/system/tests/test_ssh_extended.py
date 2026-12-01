@@ -34,6 +34,9 @@ class TestSshExtended(TerminalUi, TabsUi, ConnectionsUi, PasswordPromptUi, Syste
             name, host=HOST, port=SSH_PASSWORD_PORT, username=SSH_USERNAME, connect=True
         )
         self.handle_password_prompt()
+        # Answer the fresh app's host-key prompt (#1959): left open it hangs the
+        # connect and covers the next test's clicks (#6256).
+        self.accept_host_key_prompt()
         self.wait(self.has_terminal, what="the SSH terminal session")
         assert self.find_tab(name) is not None
 

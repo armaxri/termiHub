@@ -192,8 +192,13 @@ class EditorUi(HarnessMixin):
 
     # -- keyboard (drives Monaco via the tagged hidden input) --------------------
     def focus_editor(self) -> None:
-        """Focus Monaco's hidden input so subsequent key presses reach the editor."""
-        self.driver.click(self.INPUT)
+        """Focus Monaco's hidden input so subsequent key presses reach the editor.
+
+        The input is hidden under Monaco's rendered lines by design (a user clicks
+        a line, which focuses it), so the click is forced past the bridge's cover
+        check (#6149, #6256).
+        """
+        self.driver.click(self.INPUT, force=True)
 
     #: Arrow-key name → Monaco cursor direction for :meth:`move_cursor`.
     _ARROW_DIRECTION = {

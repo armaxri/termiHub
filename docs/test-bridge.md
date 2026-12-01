@@ -310,7 +310,20 @@ mount and become clickable, then fails with the reason when it is still:
 - without a size (hidden), or covered at its centre by another element. A hit
   on the target's own content, or on the `<label>` that activates it, counts as
   the target. Size and cover are checked only where there is a layout, so not
-  under jsdom.
+  under jsdom. The cover message names the point and the rects of the target
+  and of what covers it.
+
+Two covers a user gets past on the way are handled as the user would (#6256):
+
+- A control shown only while its row is hovered (`display: none` or
+  `pointer-events: none` until `:hover`, like sidebar row actions or the
+  remote-desktop toolbar) is revealed with a forced hover of the target and its
+  ancestors (as `forceHover` does), clicked, and the hover is cleared. A hover
+  the test forced itself is left alone.
+- A toast over the control is closed with its close button.
+
+A `select` on a Radix `Select` whose option is missing presses Escape to close
+the listbox again; left open, it would keep the page under it inert.
 
 `{ action: "click", testId, force: true }` (Python: `driver.click(id, force=True)`)
 skips the wait and the checks. Use it only to click such a control on purpose,
