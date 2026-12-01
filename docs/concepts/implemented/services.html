@@ -592,10 +592,10 @@
       <header class="concept-header">
         <h1>Services: one view for SSH tunnels and file servers</h1>
         <div class="concept-meta">
-          <span class="concept-status">Backlog · slices 1 to 13 of 14 implemented</span
+          <span class="concept-status">Implemented · all 14 slices</span
           ><span
             >GitHub Issue: <a href="https://github.com/armaxri/termiHub/issues/6028">#6028</a></span
-          ><span><code>docs/concepts/backlog/services.html</code></span>
+          ><span><code>docs/concepts/implemented/services.html</code></span>
         </div>
       </header>
       <nav class="concept-toc">
@@ -1093,7 +1093,10 @@
                 <td>
                   stays at the last state: a failed <code>service.status</code> adds no sample
                 </td>
-                <td>"Not reachable: agent X is offline", and back when it reconnects (slice 2)</td>
+                <td>
+                  Not reachable, "Its agent is not connected. It may still run there; termiHub
+                  cannot tell.", and back when it reconnects (slice 2)
+                </td>
               </tr>
               <tr>
                 <td>Chained hop</td>
@@ -1125,7 +1128,9 @@
               </tr>
               <tr>
                 <td>With the app</td>
-                <td>500 ms after launch; an offline agent or locked store fails once</td>
+                <td>
+                  500 ms after launch; an agent that is not connected or a locked store fails once
+                </td>
                 <td>same</td>
                 <td>
                   "Waiting for agent X" / "Waiting for the credential store", started when that
@@ -1786,7 +1791,10 @@
               <tr>
                 <td>Stopping</td>
                 <td>yellow</td>
-                <td>Closing; an agent that is offline has not confirmed it yet</td>
+                <td>
+                  Closing; an agent that is not connected has not confirmed it yet: "Its agent is
+                  not connected. It may still run there; it will be stopped when the agent is back."
+                </td>
                 <td>Stop</td>
                 <td></td>
               </tr>
@@ -1808,8 +1816,10 @@
                 <td>Not reachable</td>
                 <td>yellow, hollow</td>
                 <td>
-                  Its agent is offline or silent, or never answered the start: it may still run
-                  there, termiHub cannot tell
+                  Its agent is gone, or never answered the start; the reason says which: "Its agent
+                  is not connected. It may still run there; termiHub cannot tell.", "Its agent does
+                  not answer. It may still run there; termiHub keeps asking.", "Its agent did not
+                  answer the start. It may run there; termiHub keeps asking."
                 </td>
                 <td>Stop (kept until the agent is back)</td>
                 <td>Connect agent</td>
@@ -1834,7 +1844,7 @@ stateDiagram-v2
   Running --> Error: SSH lost, reconnect off
   Reconnecting --> Running: signed in again
   Reconnecting --> Error: 10 tries
-  Running --> NotReachable: agent offline
+  Running --> NotReachable: agent not connected
   NotReachable --> Running: agent back, still runs
   NotReachable --> Stopped: agent back, gone
   NotReachable --> Stopping: Stop
@@ -1908,8 +1918,8 @@ stateDiagram-v2
                 <td>Unlock</td>
               </tr>
               <tr>
-                <td>Agent offline</td>
-                <td>Agent build-box is not connected.</td>
+                <td>Agent not connected</td>
+                <td>Its agent is not connected. It may still run there; termiHub cannot tell.</td>
                 <td>Connect agent</td>
               </tr>
               <tr>
@@ -3910,7 +3920,12 @@ stateDiagram-v2
                 <td><b>Out</b></td>
                 <td>
                   It watches something; it opens no port and has no address. It lives with ping and
-                  port scan in Network tools.
+                  port scan in Network tools. On an agent it shares the states of section 3.5,
+                  except one word: a monitor whose agent is gone says "Agent offline", never "Not
+                  reachable", which would read as the site being down (maintainer, 2026-11-26;
+                  <a href="https://github.com/armaxri/termiHub/issues/6114">#6114</a>). Its reason
+                  is the same: "Its agent is not connected. It may still run there; termiHub cannot
+                  tell."
                 </td>
               </tr>
               <tr>
@@ -4421,12 +4436,12 @@ flowchart LR
             >#6063</a
           >) changed the rows before slice 5: who reaches an address, uploads, a chained pair in
           plain words, until when a wait lasts, the machine once, denser rows with a count, and from
-          slice 10 the remedy beside the reason for a taken port, an offline agent, a locked store,
-          an SSH connection that failed and a reconnect ("Use 8081", "Edit", "Connect agent",
-          "Unlock", "Edit connection", "Retry now"). What remains of slice 10: the path with its
-          failing hop, causes of a start that failed on an agent, a taken port on an agent or on the
-          SSH server, a deleted folder, and the same remedies in Activity and Open connections. The
-          dialog got the words and the order of slice 7's form, not its tab; until slice 5 the
+          slice 10 the remedy beside the reason for a taken port, an agent that is not connected, a
+          locked store, an SSH connection that failed and a reconnect ("Use 8081", "Edit", "Connect
+          agent", "Unlock", "Edit connection", "Retry now"). What remains of slice 10: the path with
+          its failing hop, causes of a start that failed on an agent, a taken port on an agent or on
+          the SSH server, a deleted folder, and the same remedies in Activity and Open connections.
+          The dialog got the words and the order of slice 7's form, not its tab; until slice 5 the
           second sidebar is called File servers. A second round (<a
             href="https://github.com/armaxri/termiHub/issues/6068"
             >#6068</a
@@ -4436,11 +4451,10 @@ flowchart LR
           Services view with two groups, search, numbers that filter and the New menu by intent,
           settings v5, and the palette entries of slice 6 that show the view and make a service.
           Beyond section 3.2, problem rows come first in their group, except while the pointer or
-          the focus is in the list, and the services of an offline agent stand under one line of it.
-          The sidebar's "…" with Stop all and Open connections comes with slice 6. A third round (<a
-            href="https://github.com/armaxri/termiHub/issues/6076"
-            >#6076</a
-          >) put each offline agent with the services of both kinds above the groups, made a group
+          the focus is in the list, and the services of an agent that is not connected stand under
+          one line of it. The sidebar's "…" with Stop all and Open connections comes with slice 6. A
+          third round (<a href="https://github.com/armaxri/termiHub/issues/6076">#6076</a>) put each
+          agent that is not connected with the services of both kinds above the groups, made a group
           say its problems also while it is closed, brought Undo for file servers (from slice 11)
           and "Keep running", and presets nobody for a TFTP server (from slice 7). Slice 7 (file
           server tab) is implemented: <code>server-editor</code> on a shared shell, the safer
@@ -4460,40 +4474,44 @@ flowchart LR
             href="https://github.com/armaxri/termiHub/issues/6088"
             >#6088</a
           >) brought free ports in both editors, the note on TFTP's port 69, tunnels that reconnect
-          by default (as connections do), one line for an offline agent's pending stops and the
-          stylesheet check. Slice 11 (stop, delete, quit) is implemented: Stop all in the sidebar's
-          "…", and quitting (on Windows and Linux also closing the last window) asks only when a
-          service has connections open, in the quit dialog, with each service and its agent; the
-          main window asks, once. Stop and delete came with the rounds before. Slice 12 (share via)
-          is implemented: the file browser's "Share this folder…" entries open the file server tab
-          with the folder, the safer defaults and the same warning, for this session only ("Until
-          termiHub closes", forgotten with its password at the next start); unticking it keeps it.
-          The share's failure is the editor's. Slice 6 (around it) is implemented: the status bar
-          says what needs attention (errors by that word), Open connections has one "Services"
-          section, the palette starts and stops each service and has "Show services" and "Stop all
-          services" as actions that ship unbound, and the sidebar's "…" holds Stop all services and
-          Open connections. Slice 9 (Activity) is implemented: the editor of a saved service has the
-          sub-tabs Settings and Activity, and the row's Activity opens it there, for tunnels too.
-          Activity shows the state and since when, Start/Stop/Retry/Restart, the address with Copy
-          and a "how to use it" line per type, four counters, what happened (a ring of 200 events
-          per service in memory, noted from the views every window gets, so an agent-hosted service
-          shows what this computer saw) and, for a file server, its access log, which left the row.
-          "Started by" and "stopped by whom" are not recorded yet: the events carry the state and
-          its reason. Slice 10 (errors with a next step) is implemented: a tunnel's failed start
-          names what failed (sign-in refused, host key not trusted, no answer in time, remote port
-          not allowed, refused) with its remedy (Edit connection, Review key, Open a terminal on the
-          server, Edit); the forwarders count refused targets, and a running tunnel says
-          "db.internal:5432 refused the connection. Last: 14:20, 3 times." with Edit; a file
-          server's gone folder says so with Choose folder, here and on an agent; an agent's refusal
-          to start is read for its cause; Show path and Activity mark the failing part; Open
+          by default (as connections do), one line for the pending stops of an agent that is not
+          connected and the stylesheet check. Slice 11 (stop, delete, quit) is implemented: Stop all
+          in the sidebar's "…", and quitting (on Windows and Linux also closing the last window)
+          asks only when a service has connections open, in the quit dialog, with each service and
+          its agent; the main window asks, once. Stop and delete came with the rounds before. Slice
+          12 (share via) is implemented: the file browser's "Share this folder…" entries open the
+          file server tab with the folder, the safer defaults and the same warning, for this session
+          only ("Until termiHub closes", forgotten with its password at the next start); unticking
+          it keeps it. The share's failure is the editor's. Slice 6 (around it) is implemented: the
+          status bar says what needs attention (errors by that word), Open connections has one
+          "Services" section, the palette starts and stops each service and has "Show services" and
+          "Stop all services" as actions that ship unbound, and the sidebar's "…" holds Stop all
+          services and Open connections. Slice 9 (Activity) is implemented: the editor of a saved
+          service has the sub-tabs Settings and Activity, and the row's Activity opens it there, for
+          tunnels too. Activity shows the state and since when, Start/Stop/Retry/Restart, the
+          address with Copy and a "how to use it" line per type, four counters, what happened (a
+          ring of 200 events per service in memory, noted from the views every window gets, so an
+          agent-hosted service shows what this computer saw) and, for a file server, its access log,
+          which left the row. "Started by" and "stopped by whom" are not recorded yet: the events
+          carry the state and its reason. Slice 10 (errors with a next step) is implemented: a
+          tunnel's failed start names what failed (sign-in refused, host key not trusted, no answer
+          in time, remote port not allowed, refused) with its remedy (Edit connection, Review key,
+          Open a terminal on the server, Edit); the forwarders count refused targets, and a running
+          tunnel says "db.internal:5432 refused the connection. Last: 14:20, 3 times." with Edit; a
+          file server's gone folder says so with Choose folder, here and on an agent; an agent's
+          refusal to start is read for its cause; Show path and Activity mark the failing part; Open
           connections offers the same steps and Activity. "Review key" starts again, which shows the
           host key prompt with the key to compare. Slice 13 (port forwarding and cleanup) is
           implemented: the SSH connection editor's section, now titled "SSH tunnels", lists the
           tunnels through the connection on the Services rows with their actions and dialogs; only
           "Start when a session opens" is its own; New tunnel opens the editor with the connection
           chosen and Show in Services opens the view. The old panel, its classes and exports are
-          gone, and README, copy-style and comments use the new words. Slice 14 is not started. Step
-          0 of <a href="https://github.com/armaxri/termiHub/issues/6028">#6028</a>.
+          gone, and README, copy-style and comments use the new words. Slice 14 (final review) is
+          done: the product-run re-checks of 2026-11-30 and 2026-12-01 drove the real app and a
+          fresh reviewer graded every surface 4 of 5, so this concept moved to implemented when
+          <a href="https://github.com/armaxri/termiHub/issues/6028">#6028</a> closed. Open polish:
+          <a href="https://github.com/armaxri/termiHub/issues/6259">#6259</a> and the focus bug
+          <a href="https://github.com/armaxri/termiHub/issues/6258">#6258</a>.
         </p>
         <p>
           The maintainer followed the three recommendations of section 8 (comment on
@@ -4505,9 +4523,99 @@ flowchart LR
       <section>
         <h2 id="sync">Sync Ledger <a class="anchor" href="#sync">#</a></h2>
         <p>
-          <strong>Last synced:</strong> never (not implemented) · <strong>Status:</strong> concept
-          only
+          <strong>Last synced:</strong> 2026-12-01 at commit <code>d4caefee5</code> (#6264) ·
+          <strong>Status:</strong> diverged: three dot and button details of section 3.5 for the
+          maintainer; the words for a gone agent are synced
         </p>
+        <h3>Open divergences</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Artifact claim</th>
+                <th>Code reality</th>
+                <th>Type</th>
+                <th>Recommendation</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1</td>
+                <td>Waiting: yellow dot</td>
+                <td>
+                  Grey, hollow (<code>serviceState.ts</code>: "Grey, so that amber means look")
+                </td>
+                <td>Design reality</td>
+                <td>Edit concept to grey, hollow, if the maintainer agrees</td>
+              </tr>
+              <tr>
+                <td>2</td>
+                <td>Stopping: yellow dot, run button Stop</td>
+                <td>Yellow and pulsing; no run button ("Pressed already")</td>
+                <td>Design reality</td>
+                <td>Edit concept, if the maintainer agrees</td>
+              </tr>
+              <tr>
+                <td>3</td>
+                <td>Needs a connection: yellow dot</td>
+                <td>Red: it can never start by itself</td>
+                <td>Design reality</td>
+                <td>Edit concept, if the maintainer agrees</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Resolved</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Artifact claim</th>
+                <th>Code reality</th>
+                <th>Type</th>
+                <th>Resolution</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>4</td>
+                <td>
+                  A service whose agent is gone: "agent X is offline", "Agent build-box is not
+                  connected."
+                </td>
+                <td>
+                  "Its agent is not connected. It may still run there; termiHub cannot tell." (<code
+                    >not_reachable_reason</code
+                  >
+                  in <code>src-tauri/src/agent_service.rs</code>), from the services usability
+                  review
+                </td>
+                <td>Design reality</td>
+                <td>Concept edited to the shipped words (sections 2, 3.5, 3.6, status)</td>
+              </tr>
+              <tr>
+                <td>5</td>
+                <td>HTTP monitor: out of Services, no state words given for one on an agent</td>
+                <td>
+                  On an agent it uses the service states; its gone-agent state says "Agent offline"
+                  (<code>monitorRow.ts</code>, <code>monitor.state.agentOffline</code>), maintainer
+                  decision 2026-11-26
+                </td>
+                <td>Undocumented</td>
+                <td>Concept edited (section 5)</td>
+              </tr>
+              <tr>
+                <td>6</td>
+                <td>Slice 14: after the final review this concept moves to implemented</td>
+                <td>#6028 closed after the product-run re-checks graded every surface 4 of 5</td>
+                <td>Match</td>
+                <td>Moved from <code>backlog/</code> to <code>implemented/</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
     <script src="../_assets/mermaid.min.js"></script>

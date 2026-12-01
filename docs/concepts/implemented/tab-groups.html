@@ -403,8 +403,8 @@ interface WorkspaceTabGroupDef {
         </blockquote>
         <p>
           <strong>Last synced:</strong> 2026-11-28 at commit <code>695e6bb04</code> (#6164) ·
-          <strong>Status:</strong> diverged — one product question (Duplicate) and one missing
-          interaction filed (#6201)
+          <strong>Status:</strong> diverged — one product question (Duplicate). Row 2 (hover-switch)
+          resolved 2026-12-01 at <code>d4caefee5</code> (#6264)
         </p>
         <h3>Open divergences</h3>
         <div class="table-wrap">
@@ -420,13 +420,6 @@ interface WorkspaceTabGroupDef {
                 <td>Missing (needs a product call)</td>
                 <td>Question in #6164's PR. Recommendation: drop Duplicate from the concept; a saved workspace already reopens a group's layout with fresh sessions.</td>
               </tr>
-              <tr>
-                <td>2</td>
-                <td>Hovering a dragged tab over a chip for 500 ms switches to that group</td>
-                <td>A drop on a chip moves the tab (<code>moveTabToGroup</code>); nothing switches on a hover</td>
-                <td>Missing</td>
-                <td>Fix code: #6201</td>
-              </tr>
             </tbody>
           </table>
         </div>
@@ -437,6 +430,13 @@ interface WorkspaceTabGroupDef {
               <tr><th>#</th><th>Artifact claim</th><th>Code reality</th><th>Type</th><th>Resolution</th></tr>
             </thead>
             <tbody>
+              <tr>
+                <td>2</td>
+                <td>Hovering a dragged tab over a chip for 500 ms switches to that group</td>
+                <td>A drop on a chip moved the tab (<code>moveTabToGroup</code>); nothing switched on a hover</td>
+                <td>Missing</td>
+                <td>Code fixed (#6201, PR #6205): <code>dwellTimer.ts</code> (<code>GROUP_DWELL_MS</code> = 500) wired in <code>SplitView.tsx</code>; a drop after the switch lands in the shown group's split (<code>resolveTabDrop.ts</code>, <code>crossGroupMove.ts</code>). Tests: <code>dwellTimer.test.ts</code>, <code>SplitView.wiring.test.tsx</code> (switch after 500 ms, leave early, drop before the dwell, own chip), <code>crossGroupMove.test.ts</code></td>
+              </tr>
               <tr>
                 <td>3</td>
                 <td><code>Ctrl/Cmd+Shift+W</code> closes the group</td>
