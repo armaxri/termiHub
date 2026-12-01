@@ -112,6 +112,9 @@ class TestSshKeyAuthUi(
             key_path=str(key_path),
             connect=True,
         )
+        # Answer the fresh app's host-key prompt (#1959): left open it hangs the
+        # connect and covers the next test's clicks (#6256).
+        self.accept_host_key_prompt()
         tab = self.wait(lambda: self.find_tab(name), what="the SSH key tab")
         assert tab is not None
         assert not self.password_prompt_open()

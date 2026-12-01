@@ -105,10 +105,27 @@ class TestNativeDialogs(
             "shared-credential-dialog-title",
             "open-saved-file-cancel",
             "diagnostics-export-dialog",
+            "import-dialog-success",
         )
         self.reset_tabs()
 
     # ── Helpers ──────────────────────────────────────────────────────────────
+    def _close_import_result(self) -> None:
+        """Close the import dialog's result view, as a user does after reading it.
+
+        The dialog stays open on its success message until closed. Left open, its
+        overlay covers the next test's clicks (#6256).
+        """
+        self.wait(
+            lambda: self.driver.exists("import-dialog-success"),
+            what="the import success message",
+        )
+        self.driver.press_key("Escape", "import-dialog-success")
+        self.wait(
+            lambda: not self.driver.exists("import-dialog-success"),
+            what="the import dialog to close",
+        )
+
     def _scratch(self, prefix: str, name: str) -> Path:
         """A fresh temp path a stubbed dialog saves to / picks."""
         return Path(tempfile.mkdtemp(prefix=f"thub-{prefix}-")) / name
@@ -247,6 +264,7 @@ class TestNativeDialogs(
         else:
             self.driver.click("import-submit")
 
+        self._close_import_result()
         self.switch_to_connections_sidebar()
         self.wait(
             lambda: self.find_connection(name),
@@ -387,6 +405,7 @@ class TestNativeDialogs(
             lambda: self.find_connection(conn_name) is not None,
             what="the deleted connection to be imported back",
         )
+        self._close_import_result()
 
     # ── Open in editor → Save As + unsaved warning (MT-TAB-17/18/19) ──────────
     def test_open_in_editor_save_as_and_unsaved_warning(self):

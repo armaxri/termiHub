@@ -25,7 +25,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { isComposableControl, replayComposition } from "./composition";
 import { frontendDurableInfo } from "@/utils/frontendLog";
 import { armInputProbe, hitTest, inputProbeEvents } from "./inputProbe";
-import { clearForcedHover, forceHover } from "./forcedHover";
+import { FORCED_HOVER_STYLE_ID, clearForcedHover, forceHover } from "./forcedHover";
 import { renderSettled } from "./renderSettled";
 import { clock } from "@/utils/clock";
 
@@ -234,6 +234,8 @@ function findByTestId(root: ParentNode, testId: string): Element | null {
 export const ACTION_TIMEOUT_MS = 2000;
 /** The interval of that wait. */
 const ACTION_POLL_MS = 25;
+/** How often that wait retries revealing a hover-only control (cloning rules is not free). */
+const HOVER_RETRY_MS = 250;
 
 /** A short description of an element for an error: its testid, or tag and class. */
 function describeElement(el: Element): string {
@@ -280,7 +282,30 @@ function clickBlocker(el: Element): string | null {
   }
   // Outside the viewport even after scrolling: nothing to hit-test against.
   if (!hit || hitsTarget(el, hit)) return null;
-  return `it is covered at its centre by ${describeElement(hit)}`;
+  return (
+    `it is covered at its centre (${Math.round(x)},${Math.round(y)}) by ` +
+    `${describeElement(hit)} [${describeRect(hit)}]; the target is at [${describeRect(el)}]`
+  );
+}
+
+/** Whether a {@link clickBlocker} reason could be a control shown only on hover. */
+function mayBeHoverReveal(reason: string): boolean {
+  return reason.startsWith("it has no size") || reason.startsWith("it is covered");
+}
+
+/**
+ * The close button of a toast lying over `el`'s centre, or `null` (#6256).
+ *
+ * A toast is transient: a user waits for it, or closes it, and then clicks the
+ * control underneath. The reopen-tab offer after a close lasts six seconds and an
+ * error toast stays until closed, both longer than the click's wait.
+ */
+function coveringToastClose(el: Element): HTMLElement | null {
+  const doc = el.ownerDocument;
+  if (typeof doc?.elementFromPoint !== "function" || !hasLayout(el)) return null;
+  const { x, y } = centerOf(el);
+  const toast = doc.elementFromPoint(x, y)?.closest("[data-sonner-toast]");
+  return toast?.querySelector<HTMLElement>("[data-close-button]") ?? null;
 }
 
 /** Whether a click at `hit` reaches `el`: itself, inside it, or its label. */
@@ -297,17 +322,45 @@ function hitsTarget(el: Element, hit: Element): boolean {
  * Resolve the click target, waiting up to `timeoutMs` for it to mount and
  * become clickable (#6149). `force` takes the element as it is. Fails with the
  * last reason when the wait runs out.
+ *
+ * Two covers a user gets past on the way to the control are handled as the user
+ * would (#6256):
+ * - A control shown only while its row is hovered (`display: none` or
+ *   `pointer-events: none` until `:hover`) is revealed with a forced hover of
+ *   the target and its ancestors, like moving the pointer onto it. `hovered`
+ *   tells the caller to clear that hover after the click. A hover a test forced
+ *   itself is left alone.
+ * - A toast over the control is closed with its close button.
  */
 async function actionableTarget(
   deps: BridgeDeps,
   testId: string,
   force: boolean | undefined
-): Promise<{ el: Element } | { error: string }> {
+): Promise<{ el: Element; hovered: boolean } | { error: string }> {
   const deadline = clock.now() + (deps.actionTimeoutMs ?? ACTION_TIMEOUT_MS);
+  let nextHoverTry = 0;
   for (;;) {
     const el = findByTestId(deps.root, testId);
-    const reason = el ? (force ? null : clickBlocker(el)) : null;
-    if (el && reason === null) return { el };
+    let reason = el ? (force ? null : clickBlocker(el)) : null;
+    if (el && reason === null) return { el, hovered: false };
+    if (el && reason !== null) {
+      const toastClose = coveringToastClose(el);
+      if (toastClose) toastClose.click();
+      const doc = el.ownerDocument;
+      if (
+        !toastClose &&
+        mayBeHoverReveal(reason) &&
+        clock.now() >= nextHoverTry &&
+        !doc.getElementById(FORCED_HOVER_STYLE_ID)
+      ) {
+        nextHoverTry = clock.now() + HOVER_RETRY_MS;
+        forceHover(el);
+        const hoveredReason = clickBlocker(el);
+        if (hoveredReason === null) return { el, hovered: true };
+        clearForcedHover(doc);
+        reason = hoveredReason;
+      }
+    }
     if (clock.now() >= deadline) {
       return {
         error: el
@@ -1018,7 +1071,11 @@ export async function dispatchCommand(
       if ("error" in target) return fail("click", target.error);
       const { el } = target;
       const { x, y } = centerOf(el);
-      clickSequence(el, x, y);
+      try {
+        clickSequence(el, x, y);
+      } finally {
+        if (target.hovered) clearForcedHover(el.ownerDocument);
+      }
       return ok("click");
     }
 
@@ -1030,9 +1087,13 @@ export async function dispatchCommand(
       // A real double-click fires two full click rounds, then a `dblclick` — the
       // event React's `onDoubleClick` listens for (e.g. sidebar connect, which is
       // the only path that raises the SSH key-passphrase prompt).
-      clickSequence(el, x, y);
-      clickSequence(el, x, y);
-      dispatchMouse(el, "dblclick", x, y);
+      try {
+        clickSequence(el, x, y);
+        clickSequence(el, x, y);
+        dispatchMouse(el, "dblclick", x, y);
+      } finally {
+        if (target.hovered) clearForcedHover(el.ownerDocument);
+      }
       return ok("doubleClick");
     }
 
