@@ -31,8 +31,8 @@ describe("serviceAddress (#6028)", () => {
     ["", SERVER, "localhost:80", "Build Box", "only on Build Box"],
     ["0.0.0.0", SERVER, "build.example:80", undefined, "anyone who reaches Build Box"],
     ["10.0.0.4", SERVER, "10.0.0.4:80", undefined, "anyone who reaches 10.0.0.4"],
-    // The row names its agent anyway.
-    ["127.0.0.1", AGENT, "localhost:80", "Edge box", "only on that machine"],
+    // The row names its agent anyway; a localhost there names it too (#6259).
+    ["127.0.0.1", AGENT, "localhost:80", "Edge box", "only on Edge box"],
     ["0.0.0.0", AGENT, "edge.example:80", undefined, "anyone who reaches that machine"],
     ["10.0.0.4", AGENT, "10.0.0.4:80", undefined, "anyone who reaches 10.0.0.4"],
     [
@@ -74,7 +74,7 @@ describe("serviceAddress (#6028)", () => {
       copy: "http://localhost:8080",
       on: "Edge box",
       open: false,
-      reach: "only on that machine",
+      reach: "only on Edge box",
     });
   });
 

@@ -155,7 +155,10 @@ describe("what the row says", () => {
     for (const status of ["stopped", "running", "notReachable"] as const) {
       render(serverIn(status, { host: edge }));
       expect(q("server-machine-s")?.textContent).toBe("Edge box");
-      expect(rowOf(serverIn(status)).textContent!.split("Edge box")).toHaveLength(2);
+      // Besides the chip, only a localhost address names it: where it works (#6259).
+      const address = q("server-address-s")?.textContent ?? "";
+      const row = rowOf(serverIn(status)).textContent!.replace(address, "");
+      expect(row.split("Edge box")).toHaveLength(2);
     }
     render(serverIn("running"));
     expect(q("server-machine-s")).toBeNull();
@@ -220,7 +223,7 @@ describe("what the row says", () => {
 
   it("who reaches it, and says so when a copied address works only there", async () => {
     render(serverIn("running", { host: { kind: "agent", agentId: "edge" } }));
-    expect(q("server-address-s")?.textContent).toBe("http://localhost:8080only on that machine");
+    expect(q("server-address-s")?.textContent).toBe("http://localhost:8080only on Edge box");
     await act(async () => q("server-copy-address-s")!.click());
     expect(writeText).toHaveBeenCalledWith("http://localhost:8080");
     const warned = ["Copied. Works only on Edge box"];

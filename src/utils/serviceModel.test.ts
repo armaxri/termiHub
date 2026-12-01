@@ -361,8 +361,9 @@ describe("state, reason and next step", () => {
       tunnelIn("stopping", { cause: "agentOffline" }),
       CONTEXT
     );
-    expect(owed.stateLabel).toBe("Stop pending");
-    expect(owed.dot).toMatchObject({ label: "Stop pending", title: "Stop pending", pulse: false });
+    // One word for the state on the row and in Activity (#6259).
+    expect(owed.stateLabel).toBe("Stopping");
+    expect(owed.dot).toMatchObject({ label: "Stopping", title: "Stopping", pulse: false });
     const closing = tunnelModel(tunnel(), tunnelIn("stopping"), CONTEXT);
     expect(closing.stateLabel).toBe("Stopping");
     expect(closing.dot).toMatchObject({ label: "Stopping", pulse: true });
@@ -544,7 +545,7 @@ describe("state, reason and next step", () => {
     const short = withoutAgent(pending);
     // Its state and the agent's line say it (V-004).
     expect(short.reason).toBeUndefined();
-    expect(short.stateLabel).toBe("Stop pending");
+    expect(short.stateLabel).toBe("Stopping");
     expect(steps(short)).toEqual(["Keep running"]);
   });
 
@@ -656,7 +657,7 @@ describe("the address, only while it runs", () => {
     expect(of(LOCAL, { host: EDGE })).toMatchObject({
       copy: "localhost:5432",
       on: "Edge box",
-      reach: "only on that machine",
+      reach: "only on Edge box",
     });
     expect(of(LOCAL, { host: EDGE }, { boundAddress: "127.0.0.1:40001" })?.copy).toBe(
       "localhost:40001"

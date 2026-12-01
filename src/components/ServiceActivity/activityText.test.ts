@@ -93,13 +93,15 @@ describe("what happened (#6028, slice 9)", () => {
   });
 
   it("says where the events come from", () => {
-    expect(eventsNote(running)).toContain("Since termiHub started, the last 200.");
+    // One sentence, naming what 200 counts (#6259).
+    const note = "The last 200 events this computer saw since termiHub started, not saved to disk.";
+    expect(eventsNote(running)).toBe(note);
     const there = tunnelModel(
       tunnel(LOCAL, { host: { kind: "agent", agentId: "edge" } }),
       undefined,
       CONTEXT
     );
-    expect(eventsNote(there)).toContain("What this computer saw");
+    expect(eventsNote(there)).toBe(`${note} The agent may know more.`);
   });
 });
 

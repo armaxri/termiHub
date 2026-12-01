@@ -58,9 +58,8 @@ function reachOf(listener: Listener, open: boolean): string {
   if (listener.on === "here") {
     return t(open ? "service.reach.network" : "service.reach.here");
   }
-  if (listener.shown) {
-    return t(open ? "service.reach.anyoneThere" : "service.reach.onlyThere");
-  }
+  // A localhost there is named by its machine, so nobody tries it here (#6259).
+  if (listener.shown && open) return t("service.reach.anyoneThere");
   return tf(open ? "service.reach.anyoneOn" : "service.reach.onlyOn", { machine: listener.name });
 }
 

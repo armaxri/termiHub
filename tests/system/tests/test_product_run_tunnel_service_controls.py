@@ -76,7 +76,7 @@ def test_grade_wrong_control_for_state_fails():
 
 
 def test_grade_stopping_offers_no_second_stop():
-    for word in ("Stopping", "Stop pending"):
+    for word in ("Stopping",):
         assert _grade("tunnel", word, [], row_class="sidebar-list-item") == []
         assert _grade("server", word, ["Stop"]) == [
             f"row: a {word!r} row offers ['Stop'], not nothing"

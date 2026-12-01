@@ -309,6 +309,11 @@ describe("a running tunnel", () => {
     // Said always while it runs, not only once something changed (#6117, F-013).
     const subtitle = () => document.querySelector("[data-testid='tunnel-editor-subtitle']");
     expect(subtitle()?.textContent).toContain("Running. Changes apply when it restarts.");
+    // Activity is not where changes are made: the hint stays on Settings (#6259).
+    act(() => useEditorViews.getState().show("db", "activity"));
+    expect(subtitle()?.textContent).not.toContain("Changes apply");
+    act(() => useEditorViews.getState().show("db", "settings"));
+    expect(subtitle()?.textContent).toContain("Running. Changes apply when it restarts.");
     type("local-port", "15433");
     expect(text("note")).toBe("Starts only when you start it.");
     expect(text("save")).toBe("Save, apply later");

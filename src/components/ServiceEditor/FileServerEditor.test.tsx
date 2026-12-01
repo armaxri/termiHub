@@ -52,6 +52,7 @@ import { withTooltip } from "@/test/tooltip";
 import type { EmbeddedServerConfig, ServerStatus } from "@/types/embeddedServer";
 import type { ServerEditorMeta, TerminalTab } from "@/types/terminal";
 import { clearEditorBuffers, readFormDraft } from "@/utils/editorBufferRegistry";
+import { useEditorViews } from "./editorView";
 import { FileServerEditor } from "./FileServerEditor";
 
 const TAB = "tab-1";
@@ -616,6 +617,10 @@ describe("a saved one", () => {
     expect(byTestId("server-editor-subtitle")?.textContent).toContain(
       "Running. Changes apply when it restarts."
     );
+    // Activity is not where changes are made: the hint stays on Settings (#6259).
+    act(() => useEditorViews.getState().show("srv-1", "activity"));
+    expect(byTestId("server-editor-subtitle")?.textContent).not.toContain("Changes apply");
+    act(() => useEditorViews.getState().show("srv-1", "settings"));
     type("port", "8090");
     expect(note()).toBe("Starts only when you start it.");
     expect(field("save")?.textContent).toBe("Save, apply later");

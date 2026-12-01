@@ -342,9 +342,10 @@ function stateParts(
   // Nobody can say that it runs on a machine termiHub no longer talks to.
   const lost = where.removed && reportedState === "running";
   const state = lost ? "notReachable" : reportedState;
-  // The stop is owed, not under way: it may still run for a long time.
+  // The stop is owed, not under way: it may still run for a long time. It reads
+  // "Stopping" as in the Activity log (#6259); only its dot stops pulsing.
   const pending = state === "stopping" && reported?.cause === "agentOffline";
-  const stateLabel = pending ? t("service.state.stopPending") : serviceStateLabel(state);
+  const stateLabel = serviceStateLabel(state);
   const dot = serviceStateDot(state);
   const holder =
     reported?.cause === "portInUse" && port !== undefined
@@ -403,7 +404,7 @@ export function withoutAgent(model: ServiceModel): ServiceModel {
     reason:
       model.state === "notReachable"
         ? undefined
-        : // Its state, Stop pending, and the agent's line say it.
+        : // Its state, Stopping, and the agent's line say it.
           model.state === "stopping"
           ? undefined
           : model.reason,

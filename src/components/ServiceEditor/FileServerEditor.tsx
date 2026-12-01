@@ -343,7 +343,8 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
       subtitle={editorSubtitle(
         !existing,
         t(`service.new.${form.serverType}.technical`),
-        active && !moves
+        // The hint is about the fields: Settings only, never Activity (#6259).
+        active && !moves && view === "settings"
       )}
       onChangeType={choosing ? undefined : () => setChoosing(true)}
       rootProps={rootProps}

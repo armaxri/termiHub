@@ -720,7 +720,8 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       subtitle={editorSubtitle(
         !existingTunnel,
         t(`service.new.${tunnelType.type}.technical`),
-        active && !movesRunning
+        // The hint is about the fields: Settings only, never Activity (#6259).
+        active && !movesRunning && view === "settings"
       )}
       onChangeType={choosing ? undefined : () => setChoosing(true)}
       rootProps={rootProps}
