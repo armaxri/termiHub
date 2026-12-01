@@ -12,7 +12,7 @@ import {
   type ServiceState,
 } from "./serviceState";
 
-/** The table of docs/concepts/backlog/services.html, "States and actions". */
+/** The table of docs/concepts/implemented/services.html, "States and actions". */
 const TABLE: [ServiceState, string, string, "hollow" | "pulse" | "", string | null, boolean][] = [
   // state, word, tone, dot, run, may hold a port
   ["stopped", "Stopped", "neutral", "", "start", false],

@@ -1,7 +1,7 @@
 /**
  * The nine states of a service (#6028): one set of words, dots and run buttons
  * for tunnels and file servers, so a state reads the same wherever it is shown.
- * See docs/concepts/backlog/services.html, "States and actions".
+ * See docs/concepts/implemented/services.html, "States and actions".
  *
  * The row says what the service *is*, not what termiHub hopes: an agent-hosted
  * service whose agent is gone is "Not reachable", never "Running".
