@@ -272,9 +272,12 @@ pub fn signing_payload(key_id: &str, files: &BTreeMap<String, String>) -> Vec<u8
 /// operating-system CSPRNG.
 #[must_use]
 pub fn generate_keypair(label: &str) -> SigningKeyFile {
-    // `rand::rngs::OsRng` implements the `rand_core` traits `ed25519-dalek`'s
-    // `rand_core` feature expects.
-    let signing_key = SigningKey::generate(&mut rand::rngs::OsRng);
+    // An Ed25519 secret key is a uniformly random 32-byte seed; draw it from
+    // the OS CSPRNG (`rand`'s `OsRng`) rather than tying `ed25519-dalek` to a
+    // particular `rand_core` version.
+    let mut seed = [0u8; 32];
+    rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut seed);
+    let signing_key = SigningKey::from_bytes(&seed);
     let public = signing_key.verifying_key();
     let public_bytes = public.to_bytes();
     SigningKeyFile {
