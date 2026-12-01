@@ -30,6 +30,19 @@ def test_seed_creates_settings_with_the_network_checks_off(tmp_path):
     assert data["version"] == pd.SEED_VERSION
 
 
+def test_seed_starts_a_relaunch_fresh(tmp_path):
+    """No "Restore previous session?" modal after a harness restart (#6256)."""
+    pd.seed(tmp_path)
+    assert _read(tmp_path / "settings.json")["restoreLastSessionMode"] == "never"
+
+
+def test_seed_keeps_a_restore_mode_a_suite_chose(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"restoreLastSessionMode": "always"}), encoding="utf-8")
+    pd.seed(tmp_path)
+    assert _read(path)["restoreLastSessionMode"] == "always"
+
+
 def test_seed_counts_the_file_manager_offer_as_shown(tmp_path):
     """The one-time offer is a persistent toast; it stays out of fresh profiles (#5753)."""
     pd.seed(tmp_path)
