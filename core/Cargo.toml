@@ -198,10 +198,11 @@ libunftp = { version = "0.24", optional = true }
 unftp-core = { version = "0.1.1", optional = true }
 unftp-sbe-fs = { version = "0.4.1", optional = true }
 # Ed25519 plugin package signing / verification (#2036). Mature, misuse-resistant
-# Ed25519 implementation (library-first over hand-rolled curve code). The
-# `rand_core` feature enables `SigningKey::generate` for the keygen tool; the
-# CSPRNG itself is `rand`'s `OsRng` (already a core dependency). Behind `plugin`.
-ed25519-dalek = { version = "2", features = ["rand_core"], optional = true }
+# Ed25519 implementation (library-first over hand-rolled curve code). The keygen
+# tool draws its 32-byte seed from `rand`'s `OsRng` (already a core dependency),
+# so no `rand_core` feature is needed. Behind `plugin`. 3.x pulls
+# curve25519-dalek >= 5.1 (RUSTSEC-2026-0620 fixed; 2.x is stuck on 4.1.3).
+ed25519-dalek = { version = "3", optional = true }
 # Base64 codec used by the `plugin` feature for the 32-byte public key and
 # 64-byte signature in `signature.json` (#2036), and by the `docker` feature to
 # move file content across the `docker exec` boundary (LIBBE-001).
