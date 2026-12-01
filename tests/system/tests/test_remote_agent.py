@@ -5,8 +5,8 @@ agent: creating a remote-agent definition, the connection-error feedback dialog
 a failed connect raises (unreachable host, wrong password, host with no agent
 binary), and the agent-setup wizard (context menu + arch-detection reaching the
 setup form). Drives the real UI through the bridge against the existing
-password-SSH container (port 2201) and an unreachable local port. On macOS the
-tests marked ``native_sshd`` run against the native sshd fixture instead (#5424).
+password-SSH container (port 2201) and an unreachable local port. On macOS
+(#5424) and Windows (#5449) they run against the native sshd fixture instead.
 
 The original WebdriverIO suite asserted with ``if (await x.isExisting())`` guards,
 so its checks passed vacuously when the dialog/menu never appeared; this port
@@ -35,7 +35,12 @@ Divergences from the original, by design:
   are covered here by :meth:`test_setup_wizard_opens_and_detects`.
 * **Cancel an in-progress setup** (MT-AGENT-29, #3686) uploads a large local
   file to the password container, cancels while the setup runs, and asserts the
-  partial upload is rolled back (no ``/tmp/termihub-agent-upload`` left behind).
+  partial upload is rolled back: no new ``upload.*/termihub-agent`` in the
+  agent's config dir on a POSIX host (the private upload dir of #4287), no
+  ``termihub-agent-upload.exe`` in the profile on Windows (#5449).
+* **The missing-agent connect** on the native sshd (#5449): its login user is
+  also the deployed-agent host there, with an agent at the default path, so
+  the agent definition names an absent binary instead.
 * **A successful agent connect + child sessions** (old pending describes) needs a
   remote host with the agent binary deployed and is out of scope here — tracked in
   #995 (a deployed-agent Docker fixture).
@@ -44,10 +49,12 @@ Divergences from the original, by design:
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 
 from termihub_harness import (
+    NATIVE_SSH_TARGET,
     AgentUi,
     PasswordPromptUi,
     SettingsUi,
@@ -65,9 +72,18 @@ from termihub_harness import (
 
 pytestmark = pytest.mark.integration
 
-#: Where the setup uploads the binary before installing it (twin of the Rust
-#: ``agent_install::POSIX_UPLOAD_PATH``).
-UPLOAD_PATH = "/tmp/termihub-agent-upload"
+#: The host the suite logs in to is a Windows one: the native sshd fixture is
+#: the only SSH target of the Windows lanes (#5449).
+WINDOWS_HOST = sys.platform == "win32"
+
+#: The Windows setup form's fixed, read-only install path (``WINDOWS_INSTALL_PATH``
+#: in ``src/components/Sidebar/AgentSetupDialog.tsx``): detection recognised
+#: the Git Bash login as a Windows host.
+WINDOWS_INSTALL_PATH = "%LOCALAPPDATA%\\termiHub\\agent\\termihub-agent.exe"
+
+#: An agent path no host has a binary at: the native sshd's user has one at the
+#: default path (#5424, #5511), so the missing-agent test names this instead.
+ABSENT_AGENT_PATH = "~/.local/bin/termihub-agent-absent"
 
 #: Size of the throwaway "binary" the cancel test uploads — large enough that the
 #: SFTP upload is still running when Cancel Setup lands.
@@ -99,7 +115,7 @@ class TestRemoteAgent(
         self.switch_to_connections_sidebar()
 
     # ── creation ────────────────────────────────────────────────────────────────
-    @pytest.mark.native_sshd(platforms=("darwin",))
+    @pytest.mark.native_sshd
     def test_create_remote_agent(self):
         name = unique_name("agent-create")
         agent = self.create_remote_agent(
@@ -113,7 +129,7 @@ class TestRemoteAgent(
         )
 
     # ── a failed connect: the reason row, Details opens the error (#6184) ──────
-    @pytest.mark.native_sshd(platforms=("darwin",))
+    @pytest.mark.native_sshd
     def test_unreachable_host_shows_error_dialog(self):
         name = unique_name("agent-unreachable")
         self.create_remote_agent(
@@ -128,7 +144,7 @@ class TestRemoteAgent(
         assert self.open_connect_failure_details(name).strip()
         self.dismiss_connection_error()
 
-    @pytest.mark.native_sshd(platforms=("darwin",))
+    @pytest.mark.native_sshd
     def test_wrong_password_shows_error_dialog(self):
         name = unique_name("agent-auth")
         self.create_remote_agent(
@@ -144,16 +160,21 @@ class TestRemoteAgent(
         assert title.strip() == "Authentication failed", self.connection_error_message()
         self.dismiss_connection_error()
 
-    # Not on the macOS native sshd (no native_sshd marker): its user is also the
-    # deployed-agent host there, with an agent installed (#5424), so "no agent
-    # binary" does not hold.
+    @pytest.mark.native_sshd
     def test_missing_agent_errors_and_close_keeps_agent(self):
         # The password container accepts SSH but has no agent binary, so the
         # connect fails after auth; the reason row appears, its Details opens the
         # error, Close dismisses it, and the agent stays in the list (disconnected).
+        # The native sshd's user is also the deployed-agent host, with an agent
+        # at the default path (#5424, #5511): there the definition names an
+        # absent binary, so "no agent binary" holds the same way (#5449).
         name = unique_name("agent-missing")
         self.create_remote_agent(
-            name, host=SSH_HOST, port=SSH_PASSWORD_PORT, username=SSH_USERNAME
+            name,
+            host=SSH_HOST,
+            port=SSH_PASSWORD_PORT,
+            username=SSH_USERNAME,
+            agent_path=ABSENT_AGENT_PATH if NATIVE_SSH_TARGET is not None else None,
         )
         self.connect_agent(name)
         self.handle_password_prompt(SSH_PASSWORD)
@@ -168,7 +189,7 @@ class TestRemoteAgent(
         assert self.find_agent(name) is not None
 
     # ── setup wizard ────────────────────────────────────────────────────────────
-    @pytest.mark.native_sshd(platforms=("darwin",))
+    @pytest.mark.native_sshd
     def test_setup_wizard_opens_and_detects(self):
         # The setup wizard appears in the agent context menu; opening it connects
         # over SSH to detect the remote architecture, then shows the setup form
@@ -185,18 +206,26 @@ class TestRemoteAgent(
         self.wait_setup_ready()
         assert self.driver.exists(self.SETUP_REMOTE_PATH)
         assert self.driver.exists(self.SETUP_ARCH)
+        if WINDOWS_HOST:
+            # The Git Bash login was detected as a Windows host: the form shows
+            # the fixed %LOCALAPPDATA% install path, not the POSIX default.
+            assert self.driver.get_value(self.SETUP_REMOTE_PATH) == WINDOWS_INSTALL_PATH
         self.cancel_agent_setup()
 
-    @pytest.mark.native_sshd(platforms=("darwin",))
+    @pytest.mark.native_sshd
     def test_cancel_setup_leaves_no_partial_upload(self, tmp_path):
         # MT-AGENT-29 (#3686): cancelling a running setup aborts it and rolls the
         # partial upload back. The throwaway file is random (incompressible) and
         # not an ELF binary, so the arch check is skipped and the upload proceeds.
+        # POSIX hosts upload into a fresh private dir per setup (#4287), so only
+        # an upload that was not there before counts; Windows hosts upload to
+        # one fixed name in the profile (#5449), which must not exist yet.
         server = ssh_server_control()
         if not server.available:
             pytest.skip("no container runtime to inspect the SSH container")
-        if server.path_exists(UPLOAD_PATH):
-            pytest.skip(f"{UPLOAD_PATH} already exists in the container (stale run)")
+        before = server.agent_setup_uploads()
+        if WINDOWS_HOST and before:
+            pytest.skip(f"{sorted(before)} already exists on the SSH host (stale run)")
 
         binary = tmp_path / "termihub-agent"
         with binary.open("wb") as fh:
@@ -219,7 +248,7 @@ class TestRemoteAgent(
         self.wait_for_output("Agent setup cancelled.", timeout=120.0)
         # ... and the partial upload has been rolled back.
         self.wait(
-            lambda: not server.path_exists(UPLOAD_PATH),
-            what=f"the partial upload {UPLOAD_PATH} to be rolled back",
+            lambda: not (server.agent_setup_uploads() - before),
+            what="the partial agent upload to be rolled back",
             timeout=30.0,
         )

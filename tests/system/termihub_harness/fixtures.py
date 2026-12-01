@@ -1563,6 +1563,23 @@ class SshServerControl:
         out = self._exec(["sh", "-c", 'if [ -e "$1" ]; then echo yes; else echo no; fi', "sh", path])
         return out.strip() == "yes"
 
+    def agent_setup_uploads(self) -> set[str]:
+        """The agent setup's partial uploads left in the test user's config dir.
+
+        Every ``upload.*/termihub-agent`` under ``~/.config/termihub-agent/updates``
+        (``native_ssh.POSIX_SETUP_UPLOADS_SCRIPT``, #5449), read as root.
+        """
+        out = self._exec(
+            [
+                "sh",
+                "-c",
+                native_ssh.POSIX_SETUP_UPLOADS_SCRIPT,
+                "sh",
+                f"{CONTAINER_SSH_HOME}/.config",
+            ]
+        )
+        return native_ssh.setup_upload_paths(out)
+
     def file_size(self, path: str) -> int | None:
         """The size of ``path`` in bytes inside the container, ``None`` if absent."""
         out = self._exec(

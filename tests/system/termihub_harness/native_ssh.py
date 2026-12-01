@@ -455,6 +455,38 @@ WINDOWS_AGENT_INSTALL_SCRIPT = (
     '&& mv -f "$2" "$1" && { rm -f "$o" 2>/dev/null || true; }'
 )
 
+#: Lists the agent setup's partial uploads on a POSIX host, one per line
+#: (#5449). The setup uploads into a fresh ``upload.XXXXXX`` dir under the
+#: agent's ``<config>/termihub-agent/updates`` (``POSIX_PREPARE_UPLOAD_DIR_COMMAND``
+#: in ``src-tauri/src/terminal/agent_install.rs``, #4287), so ``<config>``
+#: mirrors that command: ``$XDG_CONFIG_HOME``, else ``~/Library/Application
+#: Support`` on macOS, else ``~/.config``. ``$1``, when given, is ``<config>``.
+POSIX_SETUP_UPLOADS_SCRIPT = (
+    'b="${1:-${XDG_CONFIG_HOME:-}}"; '
+    'if [ -z "$b" ]; then '
+    'if [ "$(uname -s)" = Darwin ]; then b="$HOME/Library/Application Support"; '
+    'else b="$HOME/.config"; fi; fi; '
+    'for f in "$b"/termihub-agent/updates/upload.*/termihub-agent; do '
+    '[ -e "$f" ] && printf "%s\\n" "$f"; done; true'
+)
+
+#: The agent setup's upload name on a Windows host (``WINDOWS_UPLOAD_NAME`` in
+#: ``agent_install.rs``): relative to the SFTP start dir, the user's profile.
+WINDOWS_SETUP_UPLOAD_NAME = "termihub-agent-upload.exe"
+
+#: Lists the agent setup's partial upload on the Windows fixture (#5449): the
+#: exec starts in the profile dir the app's SFTP upload is relative to.
+WINDOWS_SETUP_UPLOADS_SCRIPT = (
+    f'f="$(pwd -P)/{WINDOWS_SETUP_UPLOAD_NAME}"; '
+    'if [ -e "$f" ]; then cygpath -m "$f"; fi; true'
+)
+
+
+def setup_upload_paths(output: str) -> set[str]:
+    """The paths a setup-uploads script printed, one per non-empty line."""
+    return {line.strip() for line in output.splitlines() if line.strip()}
+
+
 #: A path the raw upload command may name unquoted: no space, quote,
 #: backslash or shell metacharacter (Win32-OpenSSH mangles quotes, #5511).
 _UPLOAD_PATH = re.compile(r"[A-Za-z0-9:/._+@-]+")
@@ -771,6 +803,16 @@ class NativeSshServerControl:
     def path_exists(self, path: str) -> bool:
         out = self._run('if [ -e "$1" ]; then echo yes; else echo no; fi', path)
         return out.strip() == "yes"
+
+    def agent_setup_uploads(self) -> set[str]:
+        """The agent setup's partial uploads left on the login user's host (#5449).
+
+        POSIX: every ``upload.*/termihub-agent`` in the agent's config dir
+        (:data:`POSIX_SETUP_UPLOADS_SCRIPT`). Windows: the profile's
+        ``termihub-agent-upload.exe``, as a ``C:/…`` path.
+        """
+        script = WINDOWS_SETUP_UPLOADS_SCRIPT if self._windows else POSIX_SETUP_UPLOADS_SCRIPT
+        return setup_upload_paths(self._run(script))
 
     def file_size(self, path: str) -> int | None:
         """The size of ``path`` in bytes, ``None`` if absent (``wc -c``, not GNU ``stat``)."""

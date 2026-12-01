@@ -24,6 +24,7 @@ from typing import Iterator
 import pytest
 
 from termihub_harness import (
+    NATIVE_SSH_TARGET,
     AgentUi,
     NetworkToolsUi,
     PasswordPromptUi,
@@ -40,6 +41,14 @@ from termihub_harness import (
 
 pytestmark = pytest.mark.integration
 
+#: Why the suite cannot run on the native sshd fixture (#5449). Its own reason,
+#: not the generic not-ported one: no port can close this gap, since the
+#: assertion is "the agent host's sockets, not this computer's".
+SAME_HOST_REASON = (
+    "the native sshd's agent host is this computer: the desktop-only probe listener "
+    "shows on both sides of Run on"
+)
+
 
 @pytest.fixture
 def desktop_probe_port() -> Iterator[int]:
@@ -54,8 +63,10 @@ def desktop_probe_port() -> Iterator[int]:
         sock.close()
 
 
-# Not marked native_sshd: on the macOS native target the agent host IS this
-# computer, so the desktop probe listener would show on both sides (#5424).
+# Not marked native_sshd: on the macOS and Windows native target the agent host
+# IS this computer, so the desktop probe listener would show on both sides
+# (#5424, #5449). The skipif wins over the native target's not-ported skip.
+@pytest.mark.skipif(NATIVE_SSH_TARGET is not None, reason=SAME_HOST_REASON)
 @pytest.mark.usefixtures("remote_agent_fixtures")
 class TestNetworkToolsAgentLive(
     NetworkToolsUi,
