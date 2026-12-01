@@ -1,0 +1,10 @@
+{
+  "reason": "^the native sshd's agent host is this computer: the desktop-only probe listener shows on both sides of Run on$",
+  "nodeid": "test_network_tools_agent_live\\.py",
+  "lanes": ["bulk-macos", "bulk-windows"],
+  "why": "MT-NET-19 asserts that Open Ports run on an agent lists the agent host's sockets and not this computer's. On the macOS and Windows lanes the deployed agent runs on the native sshd fixture, which is this computer, so no port can tell the two apart; the Linux lane runs it against the agent container (#5449).",
+  "max_skips": {
+    "bulk-macos": 1,
+    "bulk-windows": 1
+  }
+}
