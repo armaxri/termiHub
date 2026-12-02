@@ -134,8 +134,8 @@ does today rather than the development history.
 - RDP and VNC sessions in tabs, with a toolbar for Ctrl+Alt+Del, clipboard, scaling and
   fullscreen. Both can run through an SSH tunnel or a remote agent.
 - RDP: certificate trust prompt, clipboard text, images and files in both directions, a
-  shared drive, dynamic or fixed resolution, multiple monitors, audio redirection (macOS
-  and Windows) and guarded server redirection.
+  shared drive, dynamic or fixed resolution, multiple monitors, audio redirection on
+  macOS, Windows and Linux, and guarded server redirection.
 - VNC: VeNCrypt TLS, Tight/JPEG encoding, quality and colour-depth options, Unicode
   clipboard and file transfer over the SSH tunnel or agent.
 
@@ -238,8 +238,7 @@ does today rather than the development history.
 - **Experimental features** are hidden until you turn on **Settings → General → Allow
   experimental features**: remote desktop (RDP and VNC) and the automations **Run local
   process** step. JavaScript (frontend) plugins are also experimental and off by default.
-- **Remote desktop**: RDP audio redirection is not available on Linux; the option is
-  turned off there. VNC has no audio and always uses 32-bit colour, and some servers do
+- **Remote desktop**: VNC has no audio and always uses 32-bit colour, and some servers do
   not resize with the tab.
 - **Unencrypted protocols**: telnet, plain FTP and TFTP are unencrypted by design. TFTP
   has no authentication.

@@ -481,11 +481,31 @@ enum AudioCommand {
 /// The thread owns the `!Send` output stream and sink; this handle keeps only the
 /// `Send` command sender, so the RDP session future stays `Send`-agnostic and no
 /// audio object migrates across worker threads.
+///
+/// The thread is started on the first buffer and stopped by [`close`](Self::close).
+/// `ironrdp-rdpsnd` closes the handler at the start of every format negotiation
+/// and on a server Close PDU and then keeps streaming, so the next buffer after a
+/// close starts a fresh thread (#6293). The last server volume is kept across
+/// restarts.
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 #[derive(Debug)]
 struct AudioSink {
     tx: Option<std::sync::mpsc::Sender<AudioCommand>>,
-    thread: Option<std::thread::JoinHandle<()>>,
+    thread: Option<std::thread::JoinHandle<PlaybackReport>>,
+    /// Last gain the server set, re-applied when the thread restarts.
+    gain: Option<f32>,
+}
+
+/// What the playback thread did over its lifetime, returned when it stops.
+/// Logged at shutdown, and asserted by the headless Linux ALSA test (#6293) to
+/// prove decoded `wave` buffers really reached an opened output device.
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct PlaybackReport {
+    /// Whether a host output device and sink were opened.
+    device_opened: bool,
+    /// Buffers handed to the device's sink (after the jitter buffer).
+    buffers_played: u64,
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -493,18 +513,37 @@ impl AudioSink {
     const SUPPORTED: bool = true;
 
     fn new() -> Self {
-        let (tx, rx) = std::sync::mpsc::channel::<AudioCommand>();
-        let thread = std::thread::Builder::new()
-            .name("rdp-audio".to_string())
-            .spawn(move || playback_loop(&rx))
-            .ok();
         Self {
-            tx: Some(tx),
-            thread,
+            tx: None,
+            thread: None,
+            gain: None,
         }
     }
 
-    fn play(&self, buffer: PcmBuffer) {
+    /// Start the playback thread unless it is running. On a spawn failure the
+    /// sink stays stopped and the buffer is dropped; the next one retries.
+    fn ensure_started(&mut self) {
+        if self.tx.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel::<AudioCommand>();
+        if let Some(gain) = self.gain {
+            let _ = tx.send(AudioCommand::Volume(gain));
+        }
+        match std::thread::Builder::new()
+            .name("rdp-audio".to_string())
+            .spawn(move || playback_loop(&rx))
+        {
+            Ok(thread) => {
+                self.tx = Some(tx);
+                self.thread = Some(thread);
+            }
+            Err(e) => tracing::warn!(error = %e, "rdpsnd: failed to start audio playback thread"),
+        }
+    }
+
+    fn play(&mut self, buffer: PcmBuffer) {
+        self.ensure_started();
         if let Some(tx) = &self.tx {
             // A send error means the playback thread has exited (no device); drop
             // the buffer silently rather than crashing the session.
@@ -512,19 +551,30 @@ impl AudioSink {
         }
     }
 
-    fn set_volume(&self, volume: &VolumePdu) {
+    fn set_volume(&mut self, volume: &VolumePdu) {
+        let gain = volume_to_gain(volume);
+        self.gain = Some(gain);
         if let Some(tx) = &self.tx {
-            let _ = tx.send(AudioCommand::Volume(volume_to_gain(volume)));
+            let _ = tx.send(AudioCommand::Volume(gain));
         }
     }
 
     fn close(&mut self) {
-        // Dropping the sender ends the playback loop; then join so the output
-        // stream is torn down before we return.
+        self.shutdown();
+    }
+
+    /// Stop the playback thread and return what it did, or `None` when it
+    /// never started or panicked. Dropping the sender ends the playback loop;
+    /// the join makes sure the output stream is torn down before we return.
+    fn shutdown(&mut self) -> Option<PlaybackReport> {
         self.tx = None;
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+        let report = self.thread.take()?.join().ok()?;
+        tracing::debug!(
+            device_opened = report.device_opened,
+            buffers_played = report.buffers_played,
+            "rdpsnd: audio playback thread joined"
+        );
+        Some(report)
     }
 }
 
@@ -540,13 +590,14 @@ impl Drop for AudioSink {
 /// device can fail (headless host, no audio hardware); on failure the loop simply
 /// drains and discards commands so the session keeps running without sound.
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-fn playback_loop(rx: &std::sync::mpsc::Receiver<AudioCommand>) {
+fn playback_loop(rx: &std::sync::mpsc::Receiver<AudioCommand>) -> PlaybackReport {
+    let mut report = PlaybackReport::default();
     let (_stream, handle) = match rodio::OutputStream::try_default() {
         Ok(pair) => pair,
         Err(e) => {
             tracing::warn!(error = %e, "rdpsnd: no audio output device; audio disabled");
             for _ in rx.iter() {}
-            return;
+            return report;
         }
     };
     let sink = match rodio::Sink::try_new(&handle) {
@@ -554,9 +605,10 @@ fn playback_loop(rx: &std::sync::mpsc::Receiver<AudioCommand>) {
         Err(e) => {
             tracing::warn!(error = %e, "rdpsnd: failed to create audio sink; audio disabled");
             for _ in rx.iter() {}
-            return;
+            return report;
         }
     };
+    report.device_opened = true;
     tracing::debug!("rdpsnd: audio playback thread started");
     let mut jitter = JitterBuffer::new();
     for cmd in rx.iter() {
@@ -573,6 +625,7 @@ fn playback_loop(rx: &std::sync::mpsc::Receiver<AudioCommand>) {
                         buf.sample_rate,
                         buf.samples,
                     ));
+                    report.buffers_played += 1;
                 }
             }
             AudioCommand::Volume(gain) => sink.set_volume(gain),
@@ -580,6 +633,7 @@ fn playback_loop(rx: &std::sync::mpsc::Receiver<AudioCommand>) {
     }
     // `_stream` drops here, stopping the device.
     tracing::debug!("rdpsnd: audio playback thread stopped");
+    report
 }
 
 /// No-op sink for platforms without a compiled audio backend (any target other
@@ -597,9 +651,9 @@ impl AudioSink {
         AudioSink
     }
 
-    fn play(&self, _buffer: PcmBuffer) {}
+    fn play(&mut self, _buffer: PcmBuffer) {}
 
-    fn set_volume(&self, _volume: &VolumePdu) {}
+    fn set_volume(&mut self, _volume: &VolumePdu) {}
 
     fn close(&mut self) {}
 }
@@ -636,6 +690,23 @@ mod tests {
             bits_per_sample: 4,
             data: Some(data),
         }
+    }
+
+    /// `ironrdp-rdpsnd` calls the handler's `close` at the start of every format
+    /// negotiation (including the first) and on a server Close PDU, then keeps
+    /// streaming. A closed sink must therefore come back on the next buffer;
+    /// before #6293 it stayed shut, so no audio ever played.
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[test]
+    fn sink_restarts_playback_after_close() {
+        let mut sink = AudioSink::new();
+        sink.close();
+        assert!(sink.tx.is_none(), "close stops the playback thread");
+        sink.play(PcmBuffer::new(vec![0; 96], 2, 48_000));
+        assert!(sink.tx.is_some(), "the next buffer restarts playback");
+        assert!(sink.thread.is_some());
+        sink.close();
+        assert!(sink.tx.is_none());
     }
 
     /// The advertised list is the server's playable formats, in the server's
@@ -924,3 +995,8 @@ mod jitter_tests {
         assert!((appended + 1) as u32 * 20 <= MAX_LATENCY.as_millis() as u32 + 20);
     }
 }
+
+// Headless Linux ALSA playback through the real rdpsnd channel (#6293).
+#[cfg(all(test, target_os = "linux"))]
+#[path = "linux_alsa_audio_tests.rs"]
+mod linux_alsa_tests;

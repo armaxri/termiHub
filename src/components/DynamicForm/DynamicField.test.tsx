@@ -4,10 +4,17 @@ import { listSerialPorts } from "@/services/api";
 import { createRoot, Root } from "react-dom/client";
 import type { SettingsField } from "@/types/schema";
 import { DynamicField } from "./DynamicField";
+import { fieldPlatformLimitation } from "@/utils/platformFieldSupport";
 
 // Mock Tauri dialog
 vi.mock("@tauri-apps/plugin-dialog", () => ({
   open: vi.fn().mockResolvedValue(null),
+}));
+
+// Wrap the platform-limitation lookup so the PROD-019 tests can stub a limited
+// field; by default it returns no limitation, like the real (empty) table.
+vi.mock("@/utils/platformFieldSupport", () => ({
+  fieldPlatformLimitation: vi.fn(() => null),
 }));
 
 // Mock serial port listing
@@ -783,9 +790,11 @@ describe("DynamicField", () => {
   });
 
   // PROD-019: a schema boolean whose backend feature is unavailable on the
-  // current platform (RDP audio output on Linux) is disabled and annotated, so
-  // the user cannot flip a control that does nothing. On other platforms it is a
-  // normal, enabled toggle with no extra note.
+  // current platform is disabled and annotated, so the user cannot flip a
+  // control that does nothing. RDP audio output used to be the one such field
+  // (Linux); the sidecar plays it on Linux too now (#6293), so it is a normal,
+  // enabled toggle everywhere. The disable-and-annotate path itself is covered
+  // with a stubbed limitation.
   describe("platform-unavailable boolean field (PROD-019)", () => {
     const originalUserAgent = navigator.userAgent;
 
@@ -795,6 +804,7 @@ describe("DynamicField", () => {
 
     afterEach(() => {
       setUserAgent(originalUserAgent);
+      vi.mocked(fieldPlatformLimitation).mockReset();
     });
 
     function booleanField(key: string): SettingsField {
@@ -807,18 +817,36 @@ describe("DynamicField", () => {
       };
     }
 
-    it("disables the RDP audio toggle and shows a Linux note on Linux", () => {
+    it("disables a limited toggle and shows its platform note", () => {
+      vi.mocked(fieldPlatformLimitation).mockImplementation((key) =>
+        key === "someFeature" ? "Not available on this platform." : null
+      );
+      renderField(booleanField("someFeature"), false, vi.fn());
+      const toggle = query("field-someFeature") as HTMLButtonElement;
+      expect(toggle).toBeTruthy();
+      expect(toggle.disabled).toBe(true);
+      const note = query("field-someFeature-platform-note");
+      expect(note).toBeTruthy();
+      expect(note?.textContent).toContain("Not available on this platform.");
+    });
+
+    it("leaves the RDP audio toggle enabled with no note on Linux", async () => {
+      const actual = await vi.importActual<typeof import("@/utils/platformFieldSupport")>(
+        "@/utils/platformFieldSupport"
+      );
+      vi.mocked(fieldPlatformLimitation).mockImplementation(actual.fieldPlatformLimitation);
       setUserAgent("Mozilla/5.0 (X11; Linux x86_64) jsdom");
       renderField(booleanField("audioRedirection"), false, vi.fn());
       const toggle = query("field-audioRedirection") as HTMLButtonElement;
-      expect(toggle).toBeTruthy();
-      expect(toggle.disabled).toBe(true);
-      const note = query("field-audioRedirection-platform-note");
-      expect(note).toBeTruthy();
-      expect(note?.textContent).toContain("Not available on Linux");
+      expect(toggle.disabled).toBe(false);
+      expect(query("field-audioRedirection-platform-note")).toBeNull();
     });
 
-    it("leaves the RDP audio toggle enabled with no note on macOS", () => {
+    it("leaves the RDP audio toggle enabled with no note on macOS", async () => {
+      const actual = await vi.importActual<typeof import("@/utils/platformFieldSupport")>(
+        "@/utils/platformFieldSupport"
+      );
+      vi.mocked(fieldPlatformLimitation).mockImplementation(actual.fieldPlatformLimitation);
       setUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X) jsdom");
       renderField(booleanField("audioRedirection"), false, vi.fn());
       const toggle = query("field-audioRedirection") as HTMLButtonElement;
