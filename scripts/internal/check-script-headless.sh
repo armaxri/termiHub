@@ -377,34 +377,74 @@ else
   echo "skip  signing lifecycle: updater bundle signing needs the Tauri CLI (pnpm install)"
 fi
 
-# --- In-app update rehearsal staging (#6275) ---
-# update-rehearsal.yml builds two AppImages and then runs keygen + stage: a
+# --- In-app update rehearsal staging (#6275, #6285) ---
+# update-rehearsal.yml builds two bundles and then runs keygen + stage: a
 # throw-away key signs N+1 through updater-signing.sh, latest.json is written
 # with updater-manifest.mjs, the tampered manifest must be refused by the
 # checker, and the private key must be gone afterwards. Here the two "builds"
 # are dummy files and the repo's Tauri CLI stands in for the pinned signer.
+# Both rehearsed targets are staged on any host: the AppImage (Linux leg) and
+# the macOS .app, which stage packs into the .app.tar.gz the updater unpacks.
 UR_SCRIPT="scripts/internal/update-rehearsal.sh"
+ur_dummy_app() { # <dir> <version>: a minimal .app the stage step can pack and install
+  mkdir -p "$1/termiHub.app/Contents/MacOS"
+  cat >"$1/termiHub.app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>termiHub</string>
+<key>CFBundleShortVersionString</key><string>$2</string>
+</dict></plist>
+PLIST
+  printf 'binary %s\n' "$2" >"$1/termiHub.app/Contents/MacOS/termiHub"
+  chmod 755 "$1/termiHub.app/Contents/MacOS/termiHub"
+}
+ur_case() { # <label> <target>: keygen + stage + checks in $UR (prepared by the caller)
+  lc_step "update rehearsal ($1): throw-away key" bash "$UR_SCRIPT" keygen \
+    --signer node_modules/.bin/tauri --work "$UR"
+  lc_step "update rehearsal ($1): stage the signed feed and the tampered manifest" \
+    bash "$UR_SCRIPT" stage --signer node_modules/.bin/tauri --work "$UR" \
+    --from 0.0.1 --to 0.0.2 --port 18947 --target "$2"
+  lc_step "update rehearsal ($1): latest.json passes the checker" node \
+    scripts/internal/updater-manifest.mjs check --version 0.0.2 --dir "$UR/feed" \
+    --config "$UR/config-0.0.2.json" --platforms "$UR/platforms.json"
+  if [ ! -e "$UR/key/rehearsal.key" ] && [ -s "$UR/feed/latest-tampered.json" ]; then
+    echo "ok    signing lifecycle: update rehearsal ($1) deleted its private key"
+  else
+    echo "::error::signing lifecycle: update rehearsal ($1) kept its private key or wrote no tampered manifest"
+    failures=$((failures + 1))
+  fi
+  lc_refuse "update rehearsal ($1): stage again without a key" bash "$UR_SCRIPT" stage \
+    --signer node_modules/.bin/tauri --work "$UR" --from 0.0.1 --to 0.0.2 --port 18947 \
+    --target "$2"
+}
 if [ -x node_modules/.bin/tauri ]; then
   UR="$LC/ur"
   mkdir -p "$UR/build"
   printf 'old\n' >"$UR/build/termiHub-0.0.1-linux-x64.AppImage"
   printf 'new\n' >"$UR/build/termiHub-0.0.2-linux-x64.AppImage"
-  lc_step "update rehearsal: throw-away key" bash "$UR_SCRIPT" keygen \
-    --signer node_modules/.bin/tauri --work "$UR"
-  lc_step "update rehearsal: stage the signed feed and the tampered manifest" \
-    bash "$UR_SCRIPT" stage --signer node_modules/.bin/tauri --work "$UR" \
-    --from 0.0.1 --to 0.0.2 --port 18947
-  lc_step "update rehearsal: latest.json passes the checker" node \
-    scripts/internal/updater-manifest.mjs check --version 0.0.2 --dir "$UR/feed" \
-    --config "$UR/config-0.0.2.json" --platforms "$UR/platforms.json"
-  if [ ! -e "$UR/key/rehearsal.key" ] && [ -s "$UR/feed/latest-tampered.json" ]; then
-    echo "ok    signing lifecycle: update rehearsal deleted its private key"
+  ur_case AppImage linux-x86_64-appimage
+
+  UR="$LC/ur-app"
+  ur_dummy_app "$UR/build/app-0.0.1" 0.0.1
+  ur_dummy_app "$UR/build/app-0.0.2" 0.0.2
+  ur_case .app darwin-aarch64-app
+  # The archive holds exactly one top-level .app (the updater drops that first
+  # path component), N is installed, and the env names N's executable and the
+  # hash N+1's executable has.
+  ur_env="$UR/rehearsal.env"
+  ur_listing="$(tar -tzf "$UR/feed/termiHub-0.0.2-macos-arm64.app.tar.gz" 2>/dev/null |
+    cut -d/ -f1 | sort -u)"
+  if [ "$ur_listing" = "termiHub.app" ] &&
+    grep -qx "TERMIHUB_TEST_APP_BINARY=$UR/install/termiHub.app/Contents/MacOS/termiHub" "$ur_env" &&
+    grep -q "binary 0.0.1" "$UR/install/termiHub.app/Contents/MacOS/termiHub" &&
+    grep -qx "TERMIHUB_UPDATE_REHEARSAL_TARGET=darwin-aarch64-app" "$ur_env" &&
+    grep -q "^TERMIHUB_UPDATE_REHEARSAL_EXPECTED_SHA256=[0-9a-f]\{64\}$" "$ur_env"; then
+    echo "ok    signing lifecycle: update rehearsal (.app) packed N+1 and installed N"
   else
-    echo "::error::signing lifecycle: update rehearsal kept its private key or wrote no tampered manifest"
+    echo "::error::signing lifecycle: update rehearsal (.app) archive, install or env is wrong"
     failures=$((failures + 1))
   fi
-  lc_refuse "update rehearsal: stage again without a key" bash "$UR_SCRIPT" stage \
-    --signer node_modules/.bin/tauri --work "$UR" --from 0.0.1 --to 0.0.2 --port 18947
 else
   echo "skip  signing lifecycle: the update rehearsal needs the Tauri CLI (pnpm install)"
 fi

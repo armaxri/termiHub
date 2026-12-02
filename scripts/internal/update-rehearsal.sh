@@ -14,17 +14,32 @@
 #   keygen --signer BIN --work DIR
 #       Generate the throw-away key pair in WORK/key (random password beside it).
 #   build --work DIR --version V --port P
-#       Linux: build the test app at version V as an AppImage, its updater
-#       pointed at http://127.0.0.1:P/latest.json and the WORK/key public key,
-#       and copy it to WORK/build/termiHub-V-linux-x64.AppImage.
-#   stage --signer BIN --work DIR --from N --to M --port P [--github-env]
+#       Build the test app at version V, its updater pointed at
+#       http://127.0.0.1:P/latest.json and the WORK/key public key.
+#       Linux: as an AppImage, copied to WORK/build/termiHub-V-linux-x64.AppImage.
+#       macOS (#6285): as a .app, ad hoc signed (codesign -s -: no identity, no
+#       secret) and copied to WORK/build/app-V/termiHub.app.
+#   stage --signer BIN --work DIR --from N --to M --port P [--target T]
+#         [--github-env]
 #       Sign N+1 (=M) with the throw-away key through updater-signing.sh, write
 #       WORK/feed/latest.json with updater-manifest.mjs, write a tampered
 #       WORK/feed/latest-tampered.json (signature of another bundle; the
-#       manifest checker must refuse it), delete the private key, install N at
-#       WORK/install/termiHub.AppImage and write WORK/rehearsal.env (the
+#       manifest checker must refuse it), delete the private key, install N
+#       under WORK/install and write WORK/rehearsal.env (the
 #       TERMIHUB_UPDATE_REHEARSAL_* variables the system test reads; also
 #       appended to $GITHUB_ENV with --github-env).
+#       T is the updater target (default: this host's): linux-x86_64-appimage
+#       installs WORK/install/termiHub.AppImage; darwin-aarch64-app and
+#       darwin-x86_64-app pack each WORK/build/app-V/termiHub.app into the
+#       termiHub-V-macos-<arch>.app.tar.gz the updater unpacks (one top-level
+#       .app, as tauri-bundler writes it) and install N's bundle at
+#       WORK/install/termiHub.app.
+#
+# Windows MSI is not rehearsed (#6285): a Windows instance with any TERMIHUB_*
+# variable (the harness needs the bridge port and the loopback HTTP base) is
+# refused the in-place install by design (ReleasePageReason::IsolatedInstance),
+# because the MSI restarts the app without this process's environment. See
+# update-rehearsal.yml.
 #
 # BIN is a Tauri CLI that has `signer sign --app-version`: the workflow installs
 # the pinned release signer (updater-signing.sh install-signer), a local run
@@ -39,7 +54,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 REHEARSAL="$SCRIPT_DIR/update-rehearsal.mjs"
 MANIFEST_TOOL="$SCRIPT_DIR/updater-manifest.mjs"
 SIGNING="$SCRIPT_DIR/updater-signing.sh"
-TARGET="linux-x86_64-appimage"
+APP_DIR_NAME="termiHub.app"
 
 die() {
     echo "update-rehearsal: $*" >&2
@@ -53,8 +68,50 @@ usage_error() {
     exit 2
 }
 
-asset_of() { # <version>
-    echo "termiHub-$1-linux-x64.AppImage"
+# The updater target of this host (the one the built app asks for).
+host_target() {
+    case "$(uname -s)/$(uname -m)" in
+    Linux/x86_64) echo linux-x86_64-appimage ;;
+    Darwin/arm64) echo darwin-aarch64-app ;;
+    Darwin/x86_64) echo darwin-x86_64-app ;;
+    *) die "no rehearsed updater target for $(uname -s)/$(uname -m)" ;;
+    esac
+}
+
+asset_of() { # <target> <version>; the names of scripts/internal/updater-platforms.json
+    case "$1" in
+    linux-x86_64-appimage) echo "termiHub-$2-linux-x64.AppImage" ;;
+    darwin-aarch64-app) echo "termiHub-$2-macos-arm64.app.tar.gz" ;;
+    darwin-x86_64-app) echo "termiHub-$2-macos-x64.app.tar.gz" ;;
+    *) usage_error "unsupported --target $1 (linux-x86_64-appimage, darwin-aarch64-app, darwin-x86_64-app)" ;;
+    esac
+}
+
+sha256_of() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | cut -d' ' -f1
+    else
+        shasum -a 256 "$1" | cut -d' ' -f1
+    fi
+}
+
+# The main executable of the .app at <app> (CFBundleExecutable of its Info.plist).
+app_executable() { # <app>
+    local name
+    name="$(python3 -c 'import plistlib, sys
+with open(sys.argv[1], "rb") as f:
+    print(plistlib.load(f)["CFBundleExecutable"])' "$1/Contents/Info.plist")" ||
+        die "cannot read CFBundleExecutable from $1/Contents/Info.plist"
+    [ -f "$1/Contents/MacOS/$name" ] || die "$1 has no Contents/MacOS/$name"
+    echo "$1/Contents/MacOS/$name"
+}
+
+# Pack the .app at <app> as the updater archive <out>: a gzipped tar with the
+# .app as its one top-level entry (the updater drops that first component).
+# COPYFILE_DISABLE keeps macOS tar from adding AppleDouble ._ entries.
+pack_app() { # <app> <out>
+    COPYFILE_DISABLE=1 tar -C "$(dirname "$1")" -czf "$2" "$(basename "$1")" ||
+        die "packing $1 failed"
 }
 
 # Parse `--key value` pairs into the variables named in the allow-list.
@@ -106,60 +163,100 @@ cmd_build() {
     local opt_work="" opt_version="" opt_port=""
     parse_opts "work version port" "$@"
     require work version port
-    [ "$(uname -s)" = "Linux" ] || die "build makes the Linux AppImage; run it on Linux"
+    local bundle bundle_dir
+    case "$(uname -s)" in
+    Linux) bundle=appimage bundle_dir="$REPO_ROOT/target/debug/bundle/appimage" ;;
+    Darwin) bundle=app bundle_dir="$REPO_ROOT/target/debug/bundle/macos" ;;
+    *) die "build makes the Linux AppImage or the macOS .app; run it on Linux or macOS" ;;
+    esac
     local pub="$opt_work/key/rehearsal.key.pub"
     [ -s "$pub" ] || die "no public key at $pub; run keygen first"
     local config="$opt_work/config-$opt_version.json"
     node "$REHEARSAL" config --version "$opt_version" --pubkey-file "$pub" \
         --port "$opt_port" --out "$config"
-    local bundle_dir="$REPO_ROOT/target/debug/bundle/appimage"
-    rm -f "$bundle_dir"/*.AppImage
+    rm -rf "${bundle_dir:?}"/*.AppImage "${bundle_dir:?}/$APP_DIR_NAME"
     # A test build: the bridge lets the system test drive Check, Download and
     # Restart. No TERMIHUB_DEV_BUILD, so the build checks the stable channel
     # like a release does.
     (
         cd "$REPO_ROOT"
         env -u TERMIHUB_DEV_BUILD VITE_TEST_BRIDGE=1 pnpm tauri build --debug \
-            --bundles appimage --features test-bridge --config "$config"
+            --bundles "$bundle" --features test-bridge --config "$config"
     )
+    mkdir -p "$opt_work/build"
+    if [ "$bundle" = app ]; then
+        local app="$bundle_dir/$APP_DIR_NAME" dest="$opt_work/build/app-$opt_version"
+        [ -d "$app" ] || die "no $APP_DIR_NAME in $bundle_dir"
+        # Ad hoc signature (no identity, no secret): Apple silicon runs only
+        # signed code, and a sealed bundle is what the updater swaps in. Never
+        # notarised, never quarantined (built here, not downloaded by a browser).
+        codesign --force --deep --sign - "$app" || die "ad hoc signing $app failed"
+        codesign --verify --deep --strict "$app" || die "$app fails codesign --verify"
+        rm -rf "$dest"
+        mkdir -p "$dest"
+        ditto "$app" "$dest/$APP_DIR_NAME"
+        echo "Built $dest/$APP_DIR_NAME ($opt_version, ad hoc signed)."
+        return
+    fi
     local built
     built="$(find "$bundle_dir" -maxdepth 1 -name "*_${opt_version}_*.AppImage" | head -n 1)"
     [ -n "$built" ] || die "no AppImage for $opt_version in $bundle_dir"
-    mkdir -p "$opt_work/build"
-    cp "$built" "$opt_work/build/$(asset_of "$opt_version")"
-    echo "Built $(asset_of "$opt_version")."
+    local asset
+    asset="$(asset_of linux-x86_64-appimage "$opt_version")"
+    cp "$built" "$opt_work/build/$asset"
+    echo "Built $asset."
 }
 
 cmd_stage() {
-    local opt_signer="" opt_work="" opt_from="" opt_to="" opt_port="" opt_github_env=""
-    parse_opts "signer work from to port github_env" "$@"
+    local opt_signer="" opt_work="" opt_from="" opt_to="" opt_port="" opt_target=""
+    local opt_github_env=""
+    parse_opts "signer work from to port target github_env" "$@"
     require signer work from to port
     local work="$opt_work" from="$opt_from" to="$opt_to"
-    local key="$work/key/rehearsal.key" from_bundle to_bundle
-    from_bundle="$work/build/$(asset_of "$from")"
-    to_bundle="$work/build/$(asset_of "$to")"
+    local target="${opt_target:-$(host_target)}"
+    local from_asset to_asset
+    from_asset="$(asset_of "$target" "$from")"
+    to_asset="$(asset_of "$target" "$to")"
+    local key="$work/key/rehearsal.key"
     [ -s "$key" ] || die "no throw-away key at $key; run keygen first"
-    [ -f "$from_bundle" ] && [ -f "$to_bundle" ] || die "build $from and $to first"
     local config="$work/config-$to.json"
     [ -f "$config" ] || node "$REHEARSAL" config --version "$to" \
         --pubkey-file "$key.pub" --port "$opt_port" --out "$config"
     local platforms="$work/platforms.json"
-    node "$REHEARSAL" platforms --port "$opt_port" --target "$TARGET" --out "$platforms"
+    node "$REHEARSAL" platforms --port "$opt_port" --target "$target" --out "$platforms"
 
     local feed="$work/feed"
     rm -rf "$feed" "$work/tamper"
     mkdir -p "$feed" "$work/tamper"
-    cp "$to_bundle" "$feed/"
-    # The decoy: N's bundle signed for version M with the same key. Its .sig is
-    # valid for its own bytes only, so a manifest carrying it is a tampered one.
-    cp "$from_bundle" "$work/tamper/decoy.AppImage"
+    # What N's installed executable must be byte-for-byte after the update.
+    local expected_sha
+    case "$target" in
+    darwin-*)
+        local from_app="$work/build/app-$from/$APP_DIR_NAME"
+        local to_app="$work/build/app-$to/$APP_DIR_NAME"
+        [ -d "$from_app" ] && [ -d "$to_app" ] || die "build $from and $to first"
+        pack_app "$to_app" "$feed/$to_asset"
+        # The decoy: N's bundle, packed the same way.
+        pack_app "$from_app" "$work/tamper/decoy.bundle"
+        expected_sha="$(sha256_of "$(app_executable "$to_app")")"
+        ;;
+    *)
+        local from_bundle="$work/build/$from_asset" to_bundle="$work/build/$to_asset"
+        [ -f "$from_bundle" ] && [ -f "$to_bundle" ] || die "build $from and $to first"
+        cp "$to_bundle" "$feed/"
+        cp "$from_bundle" "$work/tamper/decoy.bundle"
+        expected_sha="$(sha256_of "$to_bundle")"
+        ;;
+    esac
+    # The decoy is N's bundle signed for version M with the same key. Its .sig
+    # is valid for its own bytes only, so a manifest carrying it is a tampered one.
     (
         export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
         TAURI_SIGNING_PRIVATE_KEY="$(cat "$key")"
         TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "$work/key/password")"
         bash "$SIGNING" sign --signer "$opt_signer" --version "$to" --app-version "$to" \
             --dir "$feed" --config "$config" --platforms "$platforms"
-        "$opt_signer" signer sign --app-version "$to" "$work/tamper/decoy.AppImage" >/dev/null ||
+        "$opt_signer" signer sign --app-version "$to" "$work/tamper/decoy.bundle" >/dev/null ||
             die "signing the decoy failed"
     )
     # The throw-away private key has done its job.
@@ -168,10 +265,10 @@ cmd_stage() {
     node "$MANIFEST_TOOL" write --version "$to" --dir "$feed" --config "$config" \
         --platforms "$platforms"
     node "$REHEARSAL" tamper --manifest "$feed/latest.json" \
-        --signature-file "$work/tamper/decoy.AppImage.sig" --out "$feed/latest-tampered.json"
+        --signature-file "$work/tamper/decoy.bundle.sig" --out "$feed/latest-tampered.json"
     # The release checker must refuse the tampered manifest too.
     mkdir -p "$work/tamper/check"
-    cp "$feed/$(asset_of "$to")" "$feed/$(asset_of "$to").sig" "$work/tamper/check/"
+    cp "$feed/$to_asset" "$feed/$to_asset.sig" "$work/tamper/check/"
     cp "$feed/latest-tampered.json" "$work/tamper/check/latest.json"
     if node "$MANIFEST_TOOL" check --version "$to" --dir "$work/tamper/check" \
         --config "$config" --platforms "$platforms" >/dev/null 2>&1; then
@@ -179,9 +276,22 @@ cmd_stage() {
     fi
     echo "The tampered manifest is refused by updater-manifest.mjs check."
 
+    rm -rf "$work/install"
     mkdir -p "$work/install"
-    cp "$from_bundle" "$work/install/termiHub.AppImage"
-    chmod 755 "$work/install/termiHub.AppImage"
+    local binary
+    case "$target" in
+    darwin-*)
+        # A scratch folder the runner user owns: the updater swaps the bundle
+        # there without asking for an administrator password.
+        cp -pR "$from_app" "$work/install/$APP_DIR_NAME"
+        binary="$(app_executable "$work/install/$APP_DIR_NAME")"
+        ;;
+    *)
+        cp "$from_bundle" "$work/install/termiHub.AppImage"
+        chmod 755 "$work/install/termiHub.AppImage"
+        binary="$work/install/termiHub.AppImage"
+        ;;
+    esac
 
     local env_file="$work/rehearsal.env"
     {
@@ -189,14 +299,16 @@ cmd_stage() {
         echo "TERMIHUB_UPDATE_REHEARSAL_PORT=$opt_port"
         echo "TERMIHUB_UPDATE_REHEARSAL_FROM=$from"
         echo "TERMIHUB_UPDATE_REHEARSAL_TO=$to"
-        echo "TERMIHUB_UPDATE_REHEARSAL_ASSET=$(asset_of "$to")"
-        echo "TERMIHUB_TEST_APP_BINARY=$work/install/termiHub.AppImage"
+        echo "TERMIHUB_UPDATE_REHEARSAL_ASSET=$to_asset"
+        echo "TERMIHUB_UPDATE_REHEARSAL_TARGET=$target"
+        echo "TERMIHUB_UPDATE_REHEARSAL_EXPECTED_SHA256=$expected_sha"
+        echo "TERMIHUB_TEST_APP_BINARY=$binary"
     } >"$env_file"
     if [ -n "$opt_github_env" ]; then
         [ -n "${GITHUB_ENV:-}" ] || die "--github-env needs GITHUB_ENV"
         cat "$env_file" >>"$GITHUB_ENV"
     fi
-    echo "Feed staged in $feed: $from installed, $to offered; see $env_file."
+    echo "Feed staged in $feed ($target): $from installed, $to offered; see $env_file."
 }
 
 case "${1:-}" in
@@ -213,7 +325,7 @@ stage)
     cmd_stage "$@"
     ;;
 --help | -h)
-    sed -n '3,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '3,48p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     ;;
 *) usage_error "command must be keygen, build or stage" ;;
 esac
