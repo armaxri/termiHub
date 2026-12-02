@@ -15,7 +15,8 @@ refused unless the frontmost window is the test instance or a partner) drags:
 Grades MT-NIN-06 (a row dragged out lands in the OS folder; dragged back it is
 not re-imported) and MT-FB-31 for local rows (a file and a file+folder
 selection drag out as copies) on macOS and Windows, plus a real drop onto the
-terminal and the file browser (MT-NIN-01 / MT-NIN-05 natively). The SFTP half
+terminal and the file browser (MT-NIN-01 / MT-NIN-05 natively) and a real drop
+onto either pane of a split (MT-NIN-02 natively, #6269). The SFTP half
 of MT-FB-31 needs the Docker fixtures, which the hosted macOS/Windows runners do
 not have; it stays graded on Linux by the XDND suite.
 
@@ -49,6 +50,9 @@ from termihub_harness.os_input import ScreenMapper, native_dnd, primary_modifier
 from termihub_harness.os_input.native_dnd import NativeSource, NativeTarget
 from termihub_harness.os_input.xdnd import free_region, native_drag
 from termihub_harness.ui.files import file_row_testid
+from termihub_harness.ui.os_drop import check_device_pixel_ratio
+from termihub_harness.ui.terminal import NEW_TERMINAL
+from termihub_harness.ui.windows import window_tabs
 
 pytestmark = [
     pytest.mark.integration,
@@ -61,6 +65,7 @@ pytestmark = [
 FB_LIST = "file-browser-list"
 FB_OVERLAY = "file-browser-drag-overlay"
 FB_FILTER = "file-browser-filter"
+SPLIT_H = "terminal-view-split-horizontal"
 PARTNER_SIZE = (240, 200)
 #: The largest app window the suite uses; on a small screen (the hosted macOS
 #: runner's is 1024x768) it shrinks so a partner window still fits beside it.
@@ -188,6 +193,116 @@ class TestNativeFileDrag(
                 self.wait(lambda c=copied: c.exists(), what=f"{copied} to be copied")
                 assert copied.read_text(encoding="utf-8") == PAYLOAD
                 assert path.exists(), "the drop moved the source"
+        self.os_activate()
+
+    # ── MT-NIN-02: a native drop hits the pane under the cursor ─────────────
+    def _split_shells(self) -> tuple[dict, dict]:
+        """Two local shells side by side; returns ``(left, right)``."""
+        self.close_all_tabs()
+        self.ensure_terminal()
+        self.driver.click(SPLIT_H)
+        self.wait(lambda: self.leaf_count() == 2, what="two panes")
+        self.driver.click(NEW_TERMINAL)
+        first = self.wait(lambda: (window_tabs(self.driver) or [None])[0], what="the first tab")
+        first_panel = self.panel_of_tab(first["id"])
+        second = self.wait(
+            lambda: next(
+                (t for t in window_tabs(self.driver) if self.panel_of_tab(t["id"]) != first_panel),
+                None,
+            ),
+            what="a shell in the second pane",
+        )
+        for tab in (first, second):
+            self.wait(lambda t=tab: self.driver.read_terminal(t["id"]).strip(), what="a prompt")
+
+        def left_edge(tab: dict) -> float:
+            return self.driver.os_input_probe(f"terminal-renderer-{tab['id']}")["rect"]["left"]
+
+        left, right = sorted((first, second), key=left_edge)
+        assert left_edge(left) < left_edge(right), "the split did not put the panes side by side"
+        return left, right
+
+    def _settled_buffer(self, tab_id: str) -> str:
+        """``tab_id``'s buffer once it stopped changing (a prompt redraw is async)."""
+        last = [self.driver.read_terminal(tab_id)]
+
+        def still() -> bool:
+            time.sleep(0.5)
+            now = self.driver.read_terminal(tab_id)
+            same = now == last[0]
+            last[0] = now
+            return same
+
+        self.wait(still, timeout=10.0, what=f"{tab_id}'s buffer to settle")
+        return last[0]
+
+    def _drop_onto_pane(
+        self, path: Path, target: tuple[str, dict], other: tuple[str, dict], dpr: float
+    ) -> None:
+        """Drag ``path`` from a native source, release it over ``target``'s pane and
+        assert it lands there only, ``other``'s pane untouched."""
+        osi = self.os_input()
+        (target_name, target_tab), (other_name, other_tab) = target, other
+        before_other = self._settled_buffer(other_tab["id"])
+        screen = self.os_activate()
+        with NativeSource([path], self._partner_geometry(screen)) as source:
+            start = self._partner_center(source.pid)
+            # Past the pane's middle, away from the window origin: a position
+            # divided by the scale twice (or device pixels read as CSS) moves
+            # across the split, so a mis-scale shows as a drop in the wrong pane.
+            release = screen.point(f"terminal-renderer-{target_tab['id']}", fx=0.6, fy=0.6)
+            native_drag(osi, start, [release])
+            self._wait_dropped(source, 1)
+            expected = squash(quote_path(str(path)))
+            panes = ((target_name, target_tab), (other_name, other_tab))
+
+            def landed() -> list[str]:
+                return [
+                    name
+                    for name, tab in panes
+                    if expected in squash(self.driver.read_terminal(tab["id"]))
+                ]
+
+            self.wait(landed, what=f"the natively dropped {path.name!r} in a pane")
+            time.sleep(1.5)
+            where = landed()
+            assert where == [target_name], (
+                f"the native drop released over the {target_name} pane landed in {where} "
+                f"(devicePixelRatio {dpr}, screen scale {screen.scale}): "
+                "the drop position is mis-scaled"
+            )
+            assert self.driver.read_terminal(other_tab["id"]) == before_other, (
+                f"the native drop onto the {target_name} pane also changed the {other_name} pane"
+            )
+            self.driver.press_key("c", f"terminal-input-{target_tab['id']}", ctrl=True)
+
+    def test_real_drop_lands_in_the_pane_under_the_cursor(self):
+        """MT-NIN-02 natively on macOS and Windows (#6269): with two shell panes
+        side by side, a file whose name contains a space, dragged from another
+        app and released over the right pane, is inserted quoted there and the
+        left pane is untouched; released over the left pane, the reverse.
+
+        The drop position is real (AppKit / OLE → WKWebView / WebView2 → Tauri):
+        AppKit reports CSS points, Win32 device pixels that ``dropPositionToCss``
+        divides by ``devicePixelRatio`` (#4997), so a wrong conversion lands the
+        drop in the other pane. The ratio is printed with the result. On a
+        scaled display (ratio > 1) this is the scaled case; on the hosted
+        runners' unscaled displays the Retina case is the Linux ``GDK_SCALE=2``
+        grade in ``test_os_file_drop_xdnd.py`` plus this unscaled native grade.
+        ``TERMIHUB_EXPECT_DEVICE_PIXEL_RATIO`` fails it if a lane meant to run
+        scaled is not."""
+        self._require_partners()
+        dpr = check_device_pixel_ratio(self.driver.os_input_probe())
+        case = "scaled" if dpr > 1.01 else "unscaled"
+        print(f"MT-NIN-02 native drop on {sys.platform}: devicePixelRatio {dpr} ({case} case)")
+        folder = self._scratch("ndnd-nin02")
+        right_file, left_file = folder / "right drop.txt", folder / "left drop.txt"
+        for path in (right_file, left_file):
+            path.write_text("nin02\n", encoding="utf-8")
+        left, right = self._split_shells()
+        self._stage()
+        self._drop_onto_pane(right_file, ("right", right), ("left", left), dpr)
+        self._drop_onto_pane(left_file, ("left", left), ("right", right), dpr)
         self.os_activate()
 
     # ── Drag out: file-browser rows → native target, and back ───────────────

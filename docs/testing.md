@@ -2124,7 +2124,7 @@ suites grade the two halves:
 | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`test_os_file_drop.py`](../tests/system/tests/test_os_file_drop.py)                 | MT-NIN-01 (three awkward names quoted per platform; the shell receives exactly those paths), MT-UI-34 (the highlight follows the cursor between two panes and the drop lands only in the pane under it; nothing on the tab bar), MT-NIN-05 (drop onto the file browser copies), MT-FB-30 (5000 entries stay virtualised and accept a drop)                                                                                                                  |
 | [`test_os_file_drop_xdnd.py`](../tests/system/tests/test_os_file_drop_xdnd.py)       | real XDND drops onto the terminal and the file browser (MT-NIN-01/05 natively, the X11 half of MT-NIN-04), MT-NIN-02 (a real drop over the far one of two split panes lands only there, at devicePixelRatio 2 in the display-grades job), MT-NIN-06 (a row dragged out lands in the other app's folder; dragged back over termiHub it neither highlights nor inserts), MT-FB-31 (a file, a file+folder selection and an SFTP folder with its tree drag out) |
-| [`test_os_input_native_drag.py`](../tests/system/tests/test_os_input_native_drag.py) | the same native grades on macOS and Windows: real drops onto the terminal and the file browser (MT-NIN-01/05), MT-NIN-06, MT-FB-31 for local rows (a file and a file+folder selection); the SFTP drag-out needs the Docker fixtures and stays on Linux                                                                                                                                                                                                      |
+| [`test_os_input_native_drag.py`](../tests/system/tests/test_os_input_native_drag.py) | the same native grades on macOS and Windows: real drops onto the terminal and the file browser (MT-NIN-01/05), MT-NIN-02 (a real drop released over the right, then the left, of two split panes lands only there; the devicePixelRatio is printed, #6269), MT-NIN-06, MT-FB-31 for local rows (a file and a file+folder selection); the SFTP drag-out needs the Docker fixtures and stays on Linux                                                         |
 | [`test_vnc_file_transfer.py`](../tests/system/tests/test_vnc_file_transfer.py)       | MT-RD-10 (two files and a folder dropped on a tunnelled VNC session: the overlay names the folder and SSH host, the tree uploads, a second drop keeps both)                                                                                                                                                                                                                                                                                                 |
 
 MT-NIN-02 (a drop hits the pane under the cursor on a scaled display) runs in
@@ -2137,6 +2137,14 @@ device pixels only on Windows; on Linux (GTK) and macOS (AppKit) it is already
 CSS pixels. So `useOsFileDrop` divides by `devicePixelRatio` on Windows alone
 (`dropPositionToCss`, unit-tested per platform), and the synthetic drops emit
 the same per-platform units.
+
+On macOS and Windows the same split-pane drop runs natively in the OS-input
+step (`test_os_input_native_drag.py`, #6269): an AppKit / OLE partner drags a
+file onto the right pane and then the left, so the AppKit-points and
+Win32-device-pixel paths through `dropPositionToCss` are graded end to end. The
+hosted runners' displays are unscaled, so there it is the unscaled case; the
+Retina case is the `GDK_SCALE=2` Linux grade plus this one, and a lane that
+sets `TERMIHUB_EXPECT_DEVICE_PIXEL_RATIO` fails it if the scale did not take.
 
 Still guided: MT-NIN-03 (two displays with
 different scale factors) and MT-NIN-04 under Wayland (XTEST cannot drive a
