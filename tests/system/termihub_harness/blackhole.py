@@ -20,8 +20,8 @@ the test itself, and need no Docker, no privileges and no firewall rule.
     kernel then drops every further SYN without an answer. On Windows a full
     queue is *refused* instead, so the listener sets ``SO_CONDITIONAL_ACCEPT``:
     the stack then acknowledges no SYN until the application accepts it, which
-    this one never does. macOS completes loopback handshakes past the backlog,
-    so it has no unprivileged SYN drop at all. The endpoint therefore proves
+    this one never does. macOS answers loopback SYNs past the backlog (it
+    completes or resets them), so it has no unprivileged SYN drop at all. The endpoint therefore proves
     itself on start with a probe connect that must still be pending after
     :data:`PROBE_SECONDS`; when the OS answers instead,
     :class:`BlackholeUnavailable` says why and the caller skips.
