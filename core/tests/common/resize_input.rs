@@ -272,6 +272,214 @@ impl Report {
     }
 }
 
+/// The lost and silent rounds of a report, with and without a resize.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Tally {
+    /// Rounds after a resize (rows or columns) that lost bytes.
+    pub lost_after_resize: usize,
+    /// Rounds after a resize that got no answer.
+    pub silent_after_resize: usize,
+    pub resize_rounds: usize,
+    /// No-resize control rounds that lost bytes or got no answer.
+    pub failed_without_resize: usize,
+    pub no_resize_rounds: usize,
+}
+
+impl Tally {
+    /// Add `other`'s rounds to this one.
+    pub fn add(self, other: Tally) -> Tally {
+        Tally {
+            lost_after_resize: self.lost_after_resize + other.lost_after_resize,
+            silent_after_resize: self.silent_after_resize + other.silent_after_resize,
+            resize_rounds: self.resize_rounds + other.resize_rounds,
+            failed_without_resize: self.failed_without_resize + other.failed_without_resize,
+            no_resize_rounds: self.no_resize_rounds + other.no_resize_rounds,
+        }
+    }
+
+    fn after_resize(&self) -> String {
+        let mut s = format!(
+            "{} lost of {} after a resize",
+            self.lost_after_resize, self.resize_rounds
+        );
+        if self.silent_after_resize > 0 {
+            let _ = write!(s, " ({} silent)", self.silent_after_resize);
+        }
+        s
+    }
+}
+
+impl Report {
+    /// The lost and silent rounds, with and without a resize.
+    pub fn tally(&self) -> Tally {
+        let mut t = Tally::default();
+        for r in &self.rounds {
+            if r.kind == ResizeKind::None {
+                t.no_resize_rounds += 1;
+                if r.verdict != Verdict::Ran {
+                    t.failed_without_resize += 1;
+                }
+                continue;
+            }
+            t.resize_rounds += 1;
+            match r.verdict {
+                Verdict::Ran => {}
+                Verdict::Lost { .. } => t.lost_after_resize += 1,
+                Verdict::Silent => t.silent_after_resize += 1,
+            }
+        }
+        t
+    }
+
+    /// Lost (and silent) rounds of one kind, as `lost/rounds`.
+    fn cell(&self, kind: ResizeKind) -> String {
+        let of: Vec<&Round> = self.rounds.iter().filter(|r| r.kind == kind).collect();
+        let lost = of
+            .iter()
+            .filter(|r| matches!(r.verdict, Verdict::Lost { .. }))
+            .count();
+        let silent = of.iter().filter(|r| r.verdict == Verdict::Silent).count();
+        let mut s = format!("{lost}/{}", of.len());
+        if silent > 0 {
+            let _ = write!(s, " (+{silent} silent)");
+        }
+        s
+    }
+}
+
+/// The line that starts the one-table summary (the lane copies it out).
+pub const TABLE_BEGIN: &str = "#6078 table begin";
+/// The line that ends it.
+pub const TABLE_END: &str = "#6078 table end";
+/// The prefix of the conclusion line (the lane copies it out).
+pub const CONCLUSION_PREFIX: &str = "#6078 conclusion:";
+
+/// One row of the summary table: a session, what reads its input, and its
+/// report.
+pub struct Row<'a> {
+    /// What reads the input: an MSYS runtime and its version, or a native
+    /// console program.
+    pub reader: String,
+    pub report: &'a Report,
+}
+
+/// Every session in one Markdown table, lost first bytes per resize kind,
+/// between [`TABLE_BEGIN`] and [`TABLE_END`].
+pub fn summary_table(rows: &[Row<'_>]) -> String {
+    let mut s = format!("{TABLE_BEGIN}\n");
+    s.push_str("| Session | Reads the input | No resize | Rows | Cols |\n");
+    s.push_str("|---|---|---|---|---|\n");
+    for row in rows {
+        let _ = writeln!(
+            s,
+            "| {} | {} | {} | {} | {} |",
+            row.report.label,
+            row.reader,
+            row.report.cell(ResizeKind::None),
+            row.report.cell(ResizeKind::Rows),
+            row.report.cell(ResizeKind::Cols)
+        );
+    }
+    s.push_str(TABLE_END);
+    s.push('\n');
+    s
+}
+
+/// The rounds of one group of sessions, for [`conclusion`].
+#[derive(Debug, Clone)]
+pub struct Group {
+    pub tally: Tally,
+    /// The MSYS runtime versions in the group (`uname -r`), if any.
+    pub runtimes: Vec<String>,
+}
+
+/// What one run of the grid settles (#6078), as one line after
+/// [`CONCLUSION_PREFIX`]:
+///
+/// - `msys`: the MSYS bashes the runner image has (Git Bash, MSYS2 UCRT64);
+/// - `control`: the programs that read the console without MSYS (cmd.exe,
+///   pwsh) in the same pseudoconsoles;
+/// - `updated`: MSYS2 bash with an up-to-date runtime, installed beside the
+///   image's.
+pub fn conclusion(
+    msys: Option<&Group>,
+    control: Option<&Group>,
+    updated: Option<&Group>,
+) -> String {
+    let body = conclude(msys, control, updated);
+    format!("{CONCLUSION_PREFIX} {body}")
+}
+
+fn conclude(msys: Option<&Group>, control: Option<&Group>, updated: Option<&Group>) -> String {
+    let Some(msys) = msys else {
+        return "inconclusive: no MSYS bash was measured.".to_owned();
+    };
+    let Some(control) = control else {
+        return "inconclusive: no non-MSYS control (cmd.exe, pwsh) was measured.".to_owned();
+    };
+    let failed_controls = msys.tally.failed_without_resize + control.tally.failed_without_resize;
+    let mut notes = String::new();
+    if failed_controls > 0 {
+        let _ = write!(
+            notes,
+            " Note: {failed_controls} no-resize round(s) failed too, so not every loss is about \
+             the resize."
+        );
+    }
+    if control.tally.lost_after_resize > 0 {
+        return format!(
+            "it is ConPTY: the non-MSYS control lost bytes too ({}; MSYS: {}). Look at the \
+             resize-then-input ordering in core::backends::local_shell again.{notes}",
+            control.tally.after_resize(),
+            msys.tally.after_resize()
+        );
+    }
+    if msys.tally.lost_after_resize == 0 {
+        return format!(
+            "inconclusive: no session lost a byte this run (MSYS: {}; control: {}). Run it \
+             again.{notes}",
+            msys.tally.after_resize(),
+            control.tally.after_resize()
+        );
+    }
+    let only_msys = format!(
+        "only MSYS loses bytes (MSYS {}: {}; non-MSYS control: {})",
+        msys.runtimes.join(", "),
+        msys.tally.after_resize(),
+        control.tally.after_resize()
+    );
+    let Some(updated) = updated else {
+        return format!("{only_msys}; no up-to-date MSYS2 runtime was measured.{notes}");
+    };
+    let newer: Vec<&String> = updated
+        .runtimes
+        .iter()
+        .filter(|v| !msys.runtimes.contains(v))
+        .collect();
+    if newer.is_empty() {
+        return format!(
+            "{only_msys}; the up-to-date MSYS2 has the same runtime as the image ({}), so \
+             no newer runtime was tried. It loses {}.{notes}",
+            updated.runtimes.join(", "),
+            updated.tally.after_resize()
+        );
+    }
+    if updated.tally.lost_after_resize == 0 && updated.tally.silent_after_resize == 0 {
+        return format!(
+            "{only_msys}, and the newer runtime {} fixes it ({}). Document it as the minimum \
+             runtime and warn in the shell picker when Git Bash's is older.{notes}",
+            updated.runtimes.join(", "),
+            updated.tally.after_resize()
+        );
+    }
+    format!(
+        "{only_msys}, and the newer runtime {} does not fix it ({}). An external MSYS/Cygwin \
+         bug: document it as a known limitation; the maintainer reports it upstream.{notes}",
+        updated.runtimes.join(", "),
+        updated.tally.after_resize()
+    )
+}
+
 /// A session to measure: how to write to it and how to resize it.
 pub struct Session<'a> {
     pub write: &'a dyn Fn(&[u8]),
@@ -475,6 +683,94 @@ mod tests {
             rendered.contains("bash: cho: command not found"),
             "{rendered}"
         );
+    }
+
+    fn round(kind: ResizeKind, verdict: Verdict) -> Round {
+        Round {
+            kind,
+            wait_ms: 0,
+            round: 0,
+            resize_ms: 0.0,
+            resize_to_write_ms: 0.0,
+            write_ms: 0.0,
+            first_output_ms: None,
+            verdict,
+            output: String::new(),
+        }
+    }
+
+    fn lost() -> Verdict {
+        Verdict::Lost { word: "cho".into() }
+    }
+
+    #[test]
+    fn a_tally_counts_resize_rounds_apart_from_the_control() {
+        let report = Report {
+            label: "s".into(),
+            rounds: vec![
+                round(ResizeKind::None, Verdict::Ran),
+                round(ResizeKind::None, Verdict::Silent),
+                round(ResizeKind::Rows, lost()),
+                round(ResizeKind::Rows, Verdict::Ran),
+                round(ResizeKind::Cols, Verdict::Silent),
+                round(ResizeKind::Cols, lost()),
+            ],
+        };
+        assert_eq!(
+            report.tally(),
+            Tally {
+                lost_after_resize: 2,
+                silent_after_resize: 1,
+                resize_rounds: 4,
+                failed_without_resize: 1,
+                no_resize_rounds: 2,
+            }
+        );
+        let table = summary_table(&[Row {
+            reader: "msys-2.0.dll 3.5.4".into(),
+            report: &report,
+        }]);
+        assert!(table.starts_with(TABLE_BEGIN), "{table}");
+        assert!(table.trim_end().ends_with(TABLE_END), "{table}");
+        assert!(
+            table.contains("| s | msys-2.0.dll 3.5.4 | 0/2 (+1 silent) | 1/2 | 1/2 (+1 silent) |"),
+            "{table}"
+        );
+    }
+
+    fn group(lost: usize, runtimes: &[&str]) -> Group {
+        Group {
+            tally: Tally {
+                lost_after_resize: lost,
+                resize_rounds: 80,
+                no_resize_rounds: 40,
+                ..Tally::default()
+            },
+            runtimes: runtimes.iter().map(|v| (*v).to_owned()).collect(),
+        }
+    }
+
+    /// Each outcome of the #6078 next step names what to do.
+    #[test]
+    fn the_conclusion_names_each_outcome() {
+        let msys = group(11, &["3.5.4"]);
+        let clean = group(0, &[]);
+        let it = conclusion;
+        let both_lose = it(Some(&msys), Some(&group(3, &[])), None);
+        assert!(both_lose.starts_with(CONCLUSION_PREFIX), "{both_lose}");
+        assert!(both_lose.contains("it is ConPTY"), "{both_lose}");
+        let fixed = it(Some(&msys), Some(&clean), Some(&group(0, &["3.6.5"])));
+        assert!(fixed.contains("newer runtime 3.6.5 fixes it"), "{fixed}");
+        let not_fixed = it(Some(&msys), Some(&clean), Some(&group(4, &["3.6.5"])));
+        assert!(not_fixed.contains("does not fix it"), "{not_fixed}");
+        let same = it(Some(&msys), Some(&clean), Some(&group(0, &["3.5.4"])));
+        assert!(same.contains("no newer runtime was tried"), "{same}");
+        let no_update = it(Some(&msys), Some(&clean), None);
+        assert!(no_update.contains("no up-to-date MSYS2"), "{no_update}");
+        let quiet = it(Some(&clean), Some(&clean), None);
+        assert!(quiet.contains("inconclusive: no session lost"), "{quiet}");
+        let no_control = it(Some(&msys), None, None);
+        assert!(no_control.contains("no non-MSYS control"), "{no_control}");
     }
 
     #[test]
