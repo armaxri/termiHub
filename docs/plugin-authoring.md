@@ -526,7 +526,7 @@ session and nothing else:
 | System monitoring (status-bar CPU/memory/disk)     | No                    | The monitoring widget stays hidden for a plugin connection.           |
 | Graphical / remote-desktop canvas                  | No                    | Plugin tabs always open as terminal tabs.                             |
 | Auto-reconnect after a drop                        | No                    | A dropped plugin session ends; the user can reconnect it manually.    |
-| Persistent sessions (reattach across app restarts) | No                    | Plugin sessions are not persistent.                                   |
+| Background sessions (reattach across app restarts) | No                    | Plugin sessions cannot run in the background.                         |
 | Port forwarding / tunnels                          | No                    | A plugin connection cannot be used as a tunnel's transport.           |
 | Hosting on a remote agent                          | No                    | Plugins load only in the desktop app; agents do not run plugin types. |
 

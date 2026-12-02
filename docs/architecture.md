@@ -42,7 +42,7 @@
 - **Schema-driven connection settings** — Connection types declare their configuration as schemas; the UI renders forms dynamically without hardcoded knowledge of any backend
 - **Cross-platform** — Windows, Linux, macOS
 
-**Example use case:** A developer uses local shells for builds, serial connections to interface with hardware, remote agents on headless servers for persistent sessions, SSH tunnels to expose remote services, and SFTP for seamless file transfer — all from a single window.
+**Example use case:** A developer uses local shells for builds, serial connections to interface with hardware, remote agents on headless servers for background sessions, SSH tunnels to expose remote services, and SFTP for seamless file transfer — all from a single window.
 
 ### Quality Goals
 
@@ -115,7 +115,7 @@ graph TB
     TELNET_HOST[Telnet Servers<br/>Network equipment]
     DOCKER[Docker Containers<br/>Isolated environments]
     FS[File Systems<br/>Local and remote via SFTP]
-    AGENT[Remote Agents<br/>Persistent sessions on<br/>remote hosts]
+    AGENT[Remote Agents<br/>Background sessions on<br/>remote hosts]
     X11[X11 Server<br/>Remote GUI apps]
 
     DEV -->|Keyboard / Mouse| APP
@@ -140,7 +140,7 @@ graph TB
 | **Telnet Servers**    | Legacy network equipment accessed via Telnet                                                                                                  |
 | **Docker Containers** | Isolated container environments for development, testing, and CI workflows                                                                    |
 | **File Systems**      | Local and remote file systems for browsing and transfer                                                                                       |
-| **Remote Agents**     | Remote machines running `termihub-agent` for persistent shell sessions, serial proxy, Docker containers, file browsing, and system monitoring |
+| **Remote Agents**     | Remote machines running `termihub-agent` for background shell sessions, serial proxy, Docker containers, file browsing, and system monitoring |
 | **X11 Server**        | Local X display server (XQuartz on macOS, VcXsrv via winget on Windows, native on Linux) for remote GUI application forwarding                |
 
 ### Technical Context
@@ -257,7 +257,7 @@ graph TB
 | **Credential Store**            | Optional encrypted credential storage via master password (Argon2id + AES-256-GCM), with auto-lock timeout                                                                                                                                                                                                                                                               |
 | **RemoteBackend**               | Proxy to remote agent instances — forwards I/O as JSON-RPC over SSH                                                                                                                                                                                                                                                                                                      |
 | **Shared Core (termihub-core)** | Shared Rust library containing the `ConnectionType` trait, `ConnectionTypeRegistry`, settings schema system, concrete backend implementations (local shell, SSH, serial, telnet, Docker, WSL), config types, error types, protocol types, session helpers, file operations, monitoring parsers, transport traits, and output processing — used by both desktop and agent |
-| **Remote Agent**                | Standalone binary (`termihub-agent`) for persistent remote sessions, file browsing, and system monitoring. Dispatches JSON-RPC requests via [`jsonrpsee`](https://crates.io/crates/jsonrpsee) `RpcModule`, delegating to the core `ConnectionType` registry. See [Remote Protocol](remote-protocol.md) for the protocol specification.                                   |
+| **Remote Agent**                | Standalone binary (`termihub-agent`) for background sessions, file browsing, and system monitoring. Dispatches JSON-RPC requests via [`jsonrpsee`](https://crates.io/crates/jsonrpsee) `RpcModule`, delegating to the core `ConnectionType` registry. See [Remote Protocol](remote-protocol.md) for the protocol specification.                                          |
 
 ### Level 2: Frontend Components
 
@@ -354,7 +354,7 @@ The table lists the top-level modules of `src-tauri/src/` (regenerated from the 
 | **Commands**             | `src-tauri/src/commands/`                         | Tauri IPC command handlers, one file per area (session, connection, agent, files, transfer, tunnel, credential, plugin, projection, remote desktop, workspace, logs, …)                                                                                                                                                                                                                                                                                 |
 | **Projection substrate** | `src-tauri/src/projection/`                       | Transport-neutral, server-authoritative, versioned per-region diff channels with multi-subscriber fan-out and intent routing (ADR-14, #2149)                                                                                                                                                                                                                                                                                                            |
 | **Projection regions**   | `src-tauri/src/*_projection/`, `layout/`          | One authority per UI domain: `session_projection` (lifecycle + backend reconnect redrive), `connections_projection`, `agents_projection`, `settings_projection`, `system_monitor_projection`, `transfers_projection`, `file_browser_projection`, `broadcast_projection`, `restore_cohort_projection`, `workflow_projection`, `plugin_sandbox_projection` (read-only) and `layout` (`LayoutStore`); the `tunnels` region lives in `tunnel/projection.rs` |
-| **Session**              | `src-tauri/src/session/`                          | Desktop `SessionManager` — wraps core `ConnectionType` instances via the registry; remote (agent) proxy, persistent sessions, graphical (VNC/RDP) sessions, host-key trust stores                                                                                                                                                                                                                                                                       |
+| **Session**              | `src-tauri/src/session/`                          | Desktop `SessionManager` — wraps core `ConnectionType` instances via the registry; remote (agent) proxy, background sessions, graphical (VNC/RDP) sessions, host-key trust stores                                                                                                                                                                                                                                                                       |
 | **Terminal**             | `src-tauri/src/terminal/`                         | Agent manager (deploy, version check, setup, update, reconnect), JSON-RPC client, X11 forwarding, cross-platform X server provisioning orchestrator (`xserver/`)                                                                                                                                                                                                                                                                                        |
 | **Connection**           | `src-tauri/src/connection/`                       | Connection config persistence, CRUD, jump-host resolution, credential scoping and migration                                                                                                                                                                                                                                                                                                                                                             |
 | **Credential**           | `src-tauri/src/credential/`                       | Credential store abstraction — OS keychain, master password (Argon2id + AES-256-GCM), named credentials, vault, biometric/OS-auth unlock, auto-lock                                                                                                                                                                                                                                                                                                     |
@@ -1357,7 +1357,7 @@ graph TB
     SD2 --- IPC
 ```
 
-The remote agent is a standalone Rust binary (`termihub-agent`) that runs on remote hosts — build servers, NAS devices, ARM boards, or any Linux, macOS, or Windows machine. It maintains persistent terminal sessions that survive desktop disconnects and agent restarts. Communication uses JSON-RPC 2.0 over NDJSON through an SSH stdio channel.
+The remote agent is a standalone Rust binary (`termihub-agent`) that runs on remote hosts — build servers, NAS devices, ARM boards, or any Linux, macOS, or Windows machine. It maintains background terminal sessions that survive desktop disconnects and agent restarts. Communication uses JSON-RPC 2.0 over NDJSON through an SSH stdio channel.
 
 **Auto-deployment:** When the desktop connects to a host via SSH, it checks for `termihub-agent --version`. If the agent is missing or version-incompatible, the desktop detects the remote OS and architecture (`uname -s`/`uname -m`, falling back to `%PROCESSOR_ARCHITECTURE%` on a cmd.exe/PowerShell-only Windows host), downloads the matching binary from GitHub Releases (or uses a bundled binary in development), uploads it via SFTP, and starts it. On Linux/macOS the binary is installed to `~/.local/bin/termihub-agent` (`mkdir`/`mv`/`chmod`), or — when the agent's saved agent path is a custom one — at that path, so the next connect runs the binary just installed and verified; a file there that is not a termiHub agent (its `--version` does not print `termihub-agent <version>`), or a path with spaces or shell characters, is refused with nothing changed on the host (#5532). A custom path chosen in the setup wizard is saved as the agent path; on Windows the desktop detects the default OpenSSH shell (cmd.exe vs PowerShell) and issues shell-appropriate commands to install to `%LOCALAPPDATA%\termiHub\agent\termihub-agent.exe` — no POSIX-only commands are sent to a Windows remote.
 
@@ -1529,7 +1529,7 @@ after `create`.
 
 ### Scrollback replay and live output
 
-A tab that shows a session it did not create itself (a re-opened persistent session, a resumed
+A tab that shows a session it did not create itself (a re-opened background session, a resumed
 agent session, a tab moved to another window, a window that regains a session) repaints the
 session's scrollback and then goes on with live output. The two are joined by **position**, never
 by comparing text, because output may repeat (#5990):
@@ -1557,7 +1557,7 @@ sequenceDiagram
 - `terminal-exit` names the stream that ended by its `epoch` too (#6032). An exit of an older
   stream that arrives after the tab attached to a newer one ends nothing, and the dispatcher drops a
   buffered one once a newer stream showed output.
-- A persistent session is re-created once at a time (#6033): a second attach waits for the first,
+- A background session is re-created once at a time (#6033): a second attach waits for the first,
   then finds the session alive, so its entry and its output route belong to the same stream.
 - Every attach of a daemon-backed session makes the agent send the whole buffer again. Its first
   chunk names the replay (`replay_id`, see [`connection.output`](remote-protocol.md#connectionoutput));
@@ -3936,7 +3936,7 @@ the graceful "incompatible, auto-disabled" path — could not see that skew at a
 
 - **Decision.** A plugin connection type offers an interactive terminal (input, output, resize) and
   nothing else in 0.1: no file browser, no monitoring, no graphical/remote-desktop surface, no
-  auto-reconnect, no persistent sessions, no tunneling, and no hosting on a remote agent (agents do
+  auto-reconnect, no background sessions, no tunneling, and no hosting on a remote agent (agents do
   not run a `PluginHost`).
 - **Enforced by the host, not trusted from the plugin.** `PluginConnectionType::capabilities()`
   (`core/src/plugin/connection.rs`) hard-codes `terminal` + `resize` and every other flag off, and
@@ -4349,7 +4349,7 @@ graph TD
 | **Session limit**                                | Hard cap at 50 concurrent terminals (desktop), 20 concurrent sessions (agent)                                                                                                                           | Sufficient for target use case; can be raised if needed                                                                                                                                                                                                                          |
 | **No automated cross-platform tests for serial** | Serial tests require physical hardware                                                                                                                                                                  | Docker-based virtual serial via socat in `examples/`                                                                                                                                                                                                                             |
 | **macOS: Docker fixtures + WKWebView rendering** | The cross-platform bridge suite runs natively on macOS (no `tauri-driver`), but the Docker SSH/telnet/serial fixtures need a Linux daemon and the smoke test's WKWebView UI checks have no macOS driver | Bridge app-launch/UI integration runs on the macOS CI leg; Docker-fixture suites self-skip and low-level macOS rendering stays manual (see ADR-5)                                                                                                                                |
-| **Agent daemon IPC transport abstraction**       | The session daemon's IPC channel is abstracted behind `DaemonTransport` — a Unix domain socket (`0o700`) on unix, a Windows named pipe (per-user DACL) on windows                                       | Named pipes are the direct security analog of `0o700` Unix sockets (no exposed TCP port). The launcher spawns a detached daemon on both platforms (orphaned child on unix; `DETACHED_PROCESS`/`CREATE_NEW_PROCESS_GROUP` on windows), so persistent sessions work cross-platform |
+| **Agent daemon IPC transport abstraction**       | The session daemon's IPC channel is abstracted behind `DaemonTransport` — a Unix domain socket (`0o700`) on unix, a Windows named pipe (per-user DACL) on windows                                       | Named pipes are the direct security analog of `0o700` Unix sockets (no exposed TCP port). The launcher spawns a detached daemon on both platforms (orphaned child on unix; `DETACHED_PROCESS`/`CREATE_NEW_PROCESS_GROUP` on windows), so background sessions work cross-platform |
 | **Agent state.json not crash-safe**              | Agent state is persisted as plain JSON; a crash mid-write could corrupt the file                                                                                                                        | Acceptable trade-off — daemon sockets provide independent recovery path even if state.json is lost                                                                                                                                                                               |
 | **Schema-driven forms less flexible**            | Schema-driven `DynamicField` cannot handle truly custom UI layouts (e.g., interactive previews, connection test buttons embedded in the form)                                                           | Sufficient for all current connection types; extension points can be added if a future type requires custom UI                                                                                                                                                                   |
 | **Plain FTP is unencrypted**                     | A plain-FTP (non-FTPS) control channel sends credentials and data in cleartext                                                                                                                          | Insecure-connection warning modal before the control channel opens (`src/utils/ftpSecurity.ts`), with FTPS explicit/implicit offered; credentials still resolve through the credential store, never persisted to `connections.json`/logs                                         |
