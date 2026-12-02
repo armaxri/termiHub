@@ -223,6 +223,8 @@ export function TerminalConnectionOverlay({
     details: viaAgent ? [...details, "via agent"] : details,
     startedAt,
     deadlineAt,
+    // The live grade reads the phase (`data-phase`) off this (#6268).
+    "data-testid": "terminal-connection-progress",
   };
   const abortBtn = (
     <Button

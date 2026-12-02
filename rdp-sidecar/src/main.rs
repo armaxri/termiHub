@@ -48,6 +48,8 @@ mod rdpsnd_fork_tests;
 mod redirect;
 mod resize_gate;
 mod sandbox;
+#[cfg(test)]
+mod session_fork_tests;
 
 use anyhow::{bail, Context, Result};
 use termihub_core::backends::rdp_sidecar::protocol::SidecarMessage;

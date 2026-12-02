@@ -48,11 +48,11 @@ each commit is applied as is (`src/rdp/headers.rs`); tests are in the sidecar's
   `ShareControlHeader::decode` now accepts exactly 24 when a Color or New pointer shape fills the
   rest of the payload (plus at most the optional pad byte); every other under-declared length is
   still refused. Tests: `vrdp_under_declared_pointer_shape_decodes`,
-  `other_under_declared_pointer_pdus_are_refused`. **The commit's other half is in
-  `ironrdp-session`'s `x224::Processor`, which the sidecar takes from crates.io (0.13.0) and
-  does not fork:** 0.13.0 splits the frame at byte 24 as concatenated PDUs before this decoder
-  sees the whole update, so a VirtualBox session still fails on its first pointer shape until
-  an `ironrdp-session` release carries that half ([#6284](https://github.com/armaxri/termiHub/issues/6284)).
+  `other_under_declared_pointer_pdus_are_refused`. The commit's other half, in
+  `ironrdp-session`'s `x224::Processor`, is ported into the vendored
+  `rdp-sidecar/vendor/ironrdp-session` fork
+  ([#6284](https://github.com/armaxri/termiHub/issues/6284)): 0.13.0 split the frame at byte 24
+  as concatenated PDUs before this decoder saw the whole update. Both forks retire together.
 - [`8fa6bdea`](https://github.com/Devolutions/IronRDP/commit/8fa6bdea82f28b27dd39e86d5cd6d80a99685077)
   ("fix(pdu): accept server redirections with PDU version 1", IronRDP#2495): FreeRDP-based
   servers such as gnome-remote-desktop send the Enhanced Security Server Redirection PDU with

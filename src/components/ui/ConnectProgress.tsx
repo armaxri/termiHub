@@ -155,7 +155,7 @@ function ProgressRing({
     .filter(Boolean)
     .join(" ");
   return (
-    <div className={cls} style={style} aria-hidden>
+    <div className={cls} style={style} aria-hidden data-testid="connect-progress-ring">
       <svg viewBox="0 0 64 64" className="ui-connect-progress__ring-svg">
         <circle className="ui-connect-progress__ring-track" cx="32" cy="32" r={RING_R} />
         {determinate && (

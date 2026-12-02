@@ -116,6 +116,15 @@ describe("ConnectProgress", () => {
     expect(second.style.getPropertyValue("--cp-progress")).toBe(String(1 / 90));
   });
 
+  it("exposes the ring to the live grade only while busy (#6268)", () => {
+    render(base());
+    const ring = q("[data-testid=connect-progress-ring]");
+    expect(ring).not.toBeNull();
+    expect(ring?.style.getPropertyValue("--cp-progress")).toBe(String(4 / 90));
+    render(base({ phase: "aborted" }));
+    expect(q("[data-testid=connect-progress-ring]")).toBeNull();
+  });
+
   it("is indeterminate when there is no deadline", () => {
     render(base({ deadlineAt: undefined }));
     expect(q(".ui-connect-progress__ring--indeterminate")).not.toBeNull();
