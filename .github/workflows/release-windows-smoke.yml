@@ -163,13 +163,18 @@ jobs:
         # verify-conpty-bundle.ps1 with its pins (#4121), the MSI version
         # mapping + asserts (msi-version.mjs, msi-product-version.ps1,
         # assert-msi-display-version.ps1, #4441) and the repository icon the
-        # executable's is compared with (#4933).
+        # executable's is compared with (#4933), plus the real-input scenario's
+        # setup-uv action with its pin file (.github) and uv project
+        # (tests/system, #6152, #6303). workflow-local-actions.test.mjs
+        # checks this list covers every path the job uses.
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           sparse-checkout: |
+            .github
             scripts/internal
             src-tauri/packaging/windows
             src-tauri/icons
+            tests/system
           persist-credentials: false
 
       # Artifact mode (#6271): the dry run's own MSI and agent binary.
