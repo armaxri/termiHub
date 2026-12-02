@@ -1,5 +1,5 @@
 {
-  "$comment": "The updater signer (#5761): the standalone Tauri CLI release binary the sign-updater job of release.yml signs the in-app updater bundles with, so that job installs no project dependencies and compiles nothing. updater-signing.sh install-signer downloads the asset for the host and refuses it unless its SHA-256 matches. Bump version and every sha256 together (gh api repos/tauri-apps/tauri/releases/tags/tauri-cli-v<version> --jq '.assets[] | [.name, .digest]'); the version must support `signer sign --app-version`.",
+  "$comment": "The updater signer (#5761): the standalone Tauri CLI release binary the sign-updater job of release.yml signs the in-app updater bundles with, so that job installs no project dependencies and compiles nothing. updater-signing.sh install-signer downloads the asset for the host and refuses it unless its SHA-256 matches. Bump version and every sha256 together (gh api repos/tauri-apps/tauri/releases/tags/tauri-cli-v<version> --jq '.assets[] | [.name, .digest]'); the version must support `signer sign --app-version`. An asset's optional `binary` overrides the top-level one (the Windows .exe, used by the update rehearsal's MSI leg, #6298).",
   "repo": "tauri-apps/tauri",
   "version": "2.12.1",
   "tag": "tauri-cli-v{version}",
@@ -16,6 +16,11 @@
     "darwin-x86_64": {
       "name": "cargo-tauri-x86_64-apple-darwin.zip",
       "sha256": "e5386ba6dadc3fbbdcf46c1f95b700f28caf03db979de50a29adb872022b4a57"
+    },
+    "windows-x86_64": {
+      "name": "cargo-tauri-x86_64-pc-windows-msvc.zip",
+      "sha256": "d3919ebe0bf7013dd98293862784dd37b8f76db2d650e13a3ec11c5dd799c519",
+      "binary": "cargo-tauri.exe"
     }
   }
 }

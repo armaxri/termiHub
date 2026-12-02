@@ -19,6 +19,8 @@
 #       Linux: as an AppImage, copied to WORK/build/termiHub-V-linux-x64.AppImage.
 #       macOS (#6285): as a .app, ad hoc signed (codesign -s -: no identity, no
 #       secret) and copied to WORK/build/app-V/termiHub.app.
+#       Windows (#6298, Git Bash): as an MSI, copied to
+#       WORK/build/termiHub-V-windows-x64.msi.
 #   stage --signer BIN --work DIR --from N --to M --port P [--target T]
 #         [--github-env]
 #       Sign N+1 (=M) with the throw-away key through updater-signing.sh, write
@@ -33,13 +35,15 @@
 #       darwin-x86_64-app pack each WORK/build/app-V/termiHub.app into the
 #       termiHub-V-macos-<arch>.app.tar.gz the updater unpacks (one top-level
 #       .app, as tauri-bundler writes it) and install N's bundle at
-#       WORK/install/termiHub.app.
+#       WORK/install/termiHub.app. windows-x86_64-msi installs N's MSI per
+#       machine (update-rehearsal-msi.ps1, under Program Files) and takes the
+#       expected termihub.exe from an administrative extract of N+1's MSI.
 #
-# Windows MSI is not rehearsed (#6285): a Windows instance with any TERMIHUB_*
-# variable (the harness needs the bridge port and the loopback HTTP base) is
-# refused the in-place install by design (ReleasePageReason::IsolatedInstance),
-# because the MSI restarts the app without this process's environment. See
-# update-rehearsal.yml.
+# Windows (#6298): the test build carries the instance's TERMIHUB_* variables
+# across the Windows Installer restart (a test-bridge-only seam,
+# src-tauri/src/utils/installer_identity.rs); release builds keep refusing the
+# in-place update to an isolated instance. Paths written to WORK/rehearsal.env
+# are Windows paths there, for the native Python the system test runs on.
 #
 # BIN is a Tauri CLI that has `signer sign --app-version`: the workflow installs
 # the pinned release signer (updater-signing.sh install-signer), a local run
@@ -74,6 +78,7 @@ host_target() {
     Linux/x86_64) echo linux-x86_64-appimage ;;
     Darwin/arm64) echo darwin-aarch64-app ;;
     Darwin/x86_64) echo darwin-x86_64-app ;;
+    MINGW*/x86_64 | MSYS*/x86_64 | CYGWIN*/x86_64) echo windows-x86_64-msi ;;
     *) die "no rehearsed updater target for $(uname -s)/$(uname -m)" ;;
     esac
 }
@@ -83,8 +88,34 @@ asset_of() { # <target> <version>; the names of scripts/internal/updater-platfor
     linux-x86_64-appimage) echo "termiHub-$2-linux-x64.AppImage" ;;
     darwin-aarch64-app) echo "termiHub-$2-macos-arm64.app.tar.gz" ;;
     darwin-x86_64-app) echo "termiHub-$2-macos-x64.app.tar.gz" ;;
-    *) usage_error "unsupported --target $1 (linux-x86_64-appimage, darwin-aarch64-app, darwin-x86_64-app)" ;;
+    windows-x86_64-msi) echo "termiHub-$2-windows-x64.msi" ;;
+    *) usage_error "unsupported --target $1 (linux-x86_64-appimage, darwin-aarch64-app, darwin-x86_64-app, windows-x86_64-msi)" ;;
     esac
+}
+
+# Whether this is Git Bash (or another MSYS/Cygwin shell) on Windows.
+on_windows() {
+    case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) return 0 ;;
+    *) return 1 ;;
+    esac
+}
+
+# <path> as the native tools of this host spell it: a Windows path under Git
+# Bash (for pwsh and the Python harness), unchanged elsewhere.
+native_path() {
+    if on_windows; then cygpath -w "$1"; else echo "$1"; fi
+}
+
+# Run update-rehearsal-msi.ps1 with <args> and print the termihub.exe path it
+# prints last; its ::error:: line is shown on a failure.
+msi_tool() {
+    local out
+    if ! out="$(pwsh -NoProfile -NonInteractive -File "$(native_path "$SCRIPT_DIR/update-rehearsal-msi.ps1")" "$@")"; then
+        echo "$out" >&2
+        die "update-rehearsal-msi.ps1 $1 failed"
+    fi
+    printf '%s\n' "$out" | tail -n 1 | tr -d '\r'
 }
 
 sha256_of() {
@@ -167,14 +198,15 @@ cmd_build() {
     case "$(uname -s)" in
     Linux) bundle=appimage bundle_dir="$REPO_ROOT/target/debug/bundle/appimage" ;;
     Darwin) bundle=app bundle_dir="$REPO_ROOT/target/debug/bundle/macos" ;;
-    *) die "build makes the Linux AppImage or the macOS .app; run it on Linux or macOS" ;;
+    MINGW* | MSYS* | CYGWIN*) bundle=msi bundle_dir="$REPO_ROOT/target/debug/bundle/msi" ;;
+    *) die "build makes the Linux AppImage, the macOS .app or the Windows MSI" ;;
     esac
     local pub="$opt_work/key/rehearsal.key.pub"
     [ -s "$pub" ] || die "no public key at $pub; run keygen first"
     local config="$opt_work/config-$opt_version.json"
     node "$REHEARSAL" config --version "$opt_version" --pubkey-file "$pub" \
         --port "$opt_port" --out "$config"
-    rm -rf "${bundle_dir:?}"/*.AppImage "${bundle_dir:?}/$APP_DIR_NAME"
+    rm -rf "${bundle_dir:?}"/*.AppImage "${bundle_dir:?}"/*.msi "${bundle_dir:?}/$APP_DIR_NAME"
     # A test build: the bridge lets the system test drive Check, Download and
     # Restart. No TERMIHUB_DEV_BUILD, so the build checks the stable channel
     # like a release does.
@@ -198,11 +230,12 @@ cmd_build() {
         echo "Built $dest/$APP_DIR_NAME ($opt_version, ad hoc signed)."
         return
     fi
-    local built
-    built="$(find "$bundle_dir" -maxdepth 1 -name "*_${opt_version}_*.AppImage" | head -n 1)"
-    [ -n "$built" ] || die "no AppImage for $opt_version in $bundle_dir"
+    local built ext=AppImage target=linux-x86_64-appimage
+    [ "$bundle" = msi ] && ext=msi target=windows-x86_64-msi
+    built="$(find "$bundle_dir" -maxdepth 1 -name "*_${opt_version}_*.$ext" | head -n 1)"
+    [ -n "$built" ] || die "no $ext for $opt_version in $bundle_dir"
     local asset
-    asset="$(asset_of linux-x86_64-appimage "$opt_version")"
+    asset="$(asset_of "$target" "$opt_version")"
     cp "$built" "$opt_work/build/$asset"
     echo "Built $asset."
 }
@@ -230,6 +263,7 @@ cmd_stage() {
     mkdir -p "$feed" "$work/tamper"
     # What N's installed executable must be byte-for-byte after the update.
     local expected_sha
+    local from_bundle to_bundle
     case "$target" in
     darwin-*)
         local from_app="$work/build/app-$from/$APP_DIR_NAME"
@@ -240,8 +274,22 @@ cmd_stage() {
         pack_app "$from_app" "$work/tamper/decoy.bundle"
         expected_sha="$(sha256_of "$(app_executable "$to_app")")"
         ;;
+    windows-*)
+        from_bundle="$work/build/$from_asset" to_bundle="$work/build/$to_asset"
+        [ -f "$from_bundle" ] && [ -f "$to_bundle" ] || die "build $from and $to first"
+        cp "$to_bundle" "$feed/"
+        cp "$from_bundle" "$work/tamper/decoy.bundle"
+        # The MSI installs termihub.exe; N+1's comes from an administrative
+        # extract (nothing installed).
+        mkdir -p "$work/logs"
+        rm -rf "$work/extract"
+        local to_exe
+        to_exe="$(msi_tool -Extract -Msi "$(native_path "$to_bundle")" \
+            -Out "$(native_path "$work/extract")" -Log "$(native_path "$work/logs/extract.log")")"
+        expected_sha="$(sha256_of "$(cygpath -u "$to_exe")")"
+        ;;
     *)
-        local from_bundle="$work/build/$from_asset" to_bundle="$work/build/$to_asset"
+        from_bundle="$work/build/$from_asset" to_bundle="$work/build/$to_asset"
         [ -f "$from_bundle" ] && [ -f "$to_bundle" ] || die "build $from and $to first"
         cp "$to_bundle" "$feed/"
         cp "$from_bundle" "$work/tamper/decoy.bundle"
@@ -286,6 +334,12 @@ cmd_stage() {
         cp -pR "$from_app" "$work/install/$APP_DIR_NAME"
         binary="$(app_executable "$work/install/$APP_DIR_NAME")"
         ;;
+    windows-*)
+        # Per machine, under Program Files: where the updater's msiexec puts
+        # N+1. WORK/install stays empty.
+        binary="$(msi_tool -Install -Msi "$(native_path "$from_bundle")" \
+            -Log "$(native_path "$work/logs/install.log")")"
+        ;;
     *)
         cp "$from_bundle" "$work/install/termiHub.AppImage"
         chmod 755 "$work/install/termiHub.AppImage"
@@ -295,7 +349,7 @@ cmd_stage() {
 
     local env_file="$work/rehearsal.env"
     {
-        echo "TERMIHUB_UPDATE_REHEARSAL_FEED=$feed"
+        echo "TERMIHUB_UPDATE_REHEARSAL_FEED=$(native_path "$feed")"
         echo "TERMIHUB_UPDATE_REHEARSAL_PORT=$opt_port"
         echo "TERMIHUB_UPDATE_REHEARSAL_FROM=$from"
         echo "TERMIHUB_UPDATE_REHEARSAL_TO=$to"
@@ -325,7 +379,7 @@ stage)
     cmd_stage "$@"
     ;;
 --help | -h)
-    sed -n '3,48p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '3,52p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     ;;
 *) usage_error "command must be keygen, build or stage" ;;
 esac

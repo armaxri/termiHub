@@ -2489,9 +2489,10 @@ GitHub's latest. Until the key exists, every step skips with a `::notice::` and 
 ships as before.
 
 **Rehearsal.** [`update-rehearsal.yml`](../.github/workflows/update-rehearsal.yml) rehearses
-the whole path on CI with a throw-away key and a loopback feed: an AppImage and a macOS `.app`
-update from `N` to `N+1` in place and a tampered `latest.json` is refused (the Windows MSI is
-not rehearsed: isolated instances never update in place there) (see
+the whole path on CI with a throw-away key and a loopback feed: an AppImage, a macOS `.app` and
+a Windows MSI update from `N` to `N+1` in place and a tampered `latest.json` is refused (the MSI
+leg relies on a test-bridge-only seam that carries the test identity across the installer
+restart; release builds keep refusing isolated instances, #6298) (see
 [Testing → In-app update rehearsal](testing.md#in-app-update-rehearsal-6275)). Dispatch it after
 changing anything on the updater path.
 

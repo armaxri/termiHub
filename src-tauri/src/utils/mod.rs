@@ -22,6 +22,11 @@ pub mod file_log;
 #[cfg(unix)]
 pub mod file_uri;
 pub mod fs;
+/// Carries a test instance's `TERMIHUB_*` identity across the Windows
+/// Installer restart of an in-app update (#6298). Test-bridge-only, like the
+/// bridge itself: a release build never reads its environment from arguments.
+#[cfg(feature = "test-bridge")]
+pub mod installer_identity;
 /// Efficient byte transport across the Tauri IPC boundary via base64 (PERF-009).
 pub mod ipc_bytes;
 pub mod log_capture;

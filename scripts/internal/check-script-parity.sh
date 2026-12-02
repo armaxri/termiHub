@@ -80,8 +80,8 @@ ALLOWLIST=(
   # Ubuntu (the only job holding the updater key); no Windows caller exists.
   "scripts/internal/updater-signing.sh"  # CI-only install-signer/sign helper
   # In-app update rehearsal (#6275, #6285): CI-only, run by update-rehearsal.yml
-  # on Ubuntu (AppImage) and macOS (.app). No Windows caller: the MSI is not
-  # rehearsed (isolated instances never update in place on Windows, #6285).
+  # on Ubuntu (AppImage), macOS (.app) and Windows (MSI, under Git Bash; its
+  # msiexec steps are update-rehearsal-msi.ps1, #6298). No .cmd caller exists.
   "scripts/internal/update-rehearsal.sh"  # CI-only throw-away-key update rehearsal
   # macOS signing identity (#5545): macOS-only by nature (security, codesign);
   # a one-time maintainer tool plus the release-CI keychain and codesign helpers.
