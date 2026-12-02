@@ -29,21 +29,16 @@ name: Update Rehearsal
 #             Gatekeeper dialog of a real notarised update stays a live #5760
 #             observation.
 #
-# Windows MSI is deliberately NOT a leg. Not a runner limitation: the install
-# route refuses the in-place update on Windows to any instance that carries a
-# TERMIHUB_* variable (ReleasePageReason::IsolatedInstance in
-# src-tauri/src/commands/update_install.rs), because the MSI restarts the app
-# from the Windows Installer, without this process's environment, so an
-# isolated instance would come back on the real profile. The harness cannot
-# drive an instance without them: TERMIHUB_TEST_BRIDGE_PORT is how it reaches
-# the UI and TERMIHUB_TEST_HTTP_BASE is how the check reads the loopback
-# release instead of api.github.com. download_app_update checks the route
-# before it reads any manifest, so not even the tampered-manifest grade runs.
-# The installer's own steps would work on windows-latest (runneradmin, UAC
-# off: the passive msiexec elevates silently, per-machine install under
-# Program Files). Rehearsing the MSI needs a product decision first (a
-# test-only way to carry the identity across the installer restart); tracked
-# from #6285.
+#   msi       windows-latest on its own desktop (#6298): N's MSI is installed
+#             per machine under Program Files (runneradmin, UAC off: the
+#             passive msiexec the updater starts elevates silently) and the
+#             Windows Installer restarts the app after N+1's MSI. The installer
+#             does not pass the app's environment on, so the test build carries
+#             its TERMIHUB_* variables as --termihub-env= arguments in
+#             LAUNCHAPPARGS (src-tauri/src/utils/installer_identity.rs, compiled
+#             into test-bridge builds only); the harness follows the restarted
+#             process by them. Release builds keep refusing the in-place update
+#             to an isolated instance (ReleasePageReason::IsolatedInstance).
 #
 # Not part of per-PR CI: dispatched by hand, and run after a push to develop
 # that touches the updater path.
@@ -56,6 +51,7 @@ on:
       - "src-tauri/src/commands/update_install.rs"
       - "src-tauri/src/commands/update.rs"
       - "src-tauri/src/utils/relaunch.rs"
+      - "src-tauri/src/utils/installer_identity.rs"
       - "src-tauri/tauri.updater.conf.json"
       - "src/components/UpdateNotification/**"
       - "src/components/Settings/UpdateSettings.tsx"
@@ -297,6 +293,119 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: update-rehearsal-artifacts-macos
+          path: tests/system/artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  msi:
+    name: Windows MSI update N -> N+1 (throw-away key, loopback feed)
+    # The runner's own desktop drives WebView2, as for the Windows display
+    # grades in system-integration.yml.
+    runs-on: windows-latest
+    timeout-minutes: 120
+
+    defaults:
+      run:
+        # update-rehearsal.sh and pytest.sh run under Git Bash, as the Windows
+        # system-integration leg runs pytest.sh.
+        shell: bash
+
+    env:
+      FROM_VERSION: "0.0.1"
+      TO_VERSION: "0.0.2"
+      FEED_PORT: "18947"
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+        with:
+          cache: "true"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+
+      - name: Setup Rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
+
+      - name: Setup uv
+        uses: ./.github/actions/setup-uv
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: tests/system/uv.lock
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Work directory
+        # A POSIX spelling of RUNNER_TEMP for the bash steps; the script hands
+        # Windows paths to pwsh and the harness itself.
+        run: echo "WORK=$(cygpath -u "$RUNNER_TEMP")/rehearsal" >> "$GITHUB_ENV"
+
+      - name: Install the pinned updater signer
+        id: signer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bin="$(scripts/internal/updater-signing.sh install-signer --out "$(cygpath -u "$RUNNER_TEMP")/signer")"
+          echo "bin=$bin" >> "$GITHUB_OUTPUT"
+
+      - name: Generate the throw-away updater key
+        env:
+          SIGNER: ${{ steps.signer.outputs.bin }}
+        run: scripts/internal/update-rehearsal.sh keygen --signer "$SIGNER" --work "$WORK"
+
+      - name: Build N (MSI)
+        run: >-
+          scripts/internal/update-rehearsal.sh build --work "$WORK"
+          --version "$FROM_VERSION" --port "$FEED_PORT"
+
+      - name: Build N+1 (MSI)
+        run: >-
+          scripts/internal/update-rehearsal.sh build --work "$WORK"
+          --version "$TO_VERSION" --port "$FEED_PORT"
+
+      - name: Sign N+1, stage the feed, install N (key deleted afterwards)
+        env:
+          SIGNER: ${{ steps.signer.outputs.bin }}
+        run: >-
+          scripts/internal/update-rehearsal.sh stage --signer "$SIGNER"
+          --work "$WORK" --from "$FROM_VERSION" --to "$TO_VERSION"
+          --port "$FEED_PORT" --github-env
+
+      - name: Rehearse the update (native display)
+        run: >-
+          ./tests/system/pytest.sh --update-rehearsal
+          -m integration tests/test_update_rehearsal.py -v -n 1 --dist loadscope
+          --reruns 0 -r aR
+
+      - name: Collect the msiexec logs
+        if: always()
+        run: |
+          mkdir -p tests/system/artifacts/msiexec
+          cp "$WORK"/logs/*.log tests/system/artifacts/msiexec/ 2>/dev/null || true
+          # The updater's own msiexec run logs nowhere; its temp MSI folder says
+          # whether it ran.
+          ls -la "$(cygpath -u "$TEMP")" > tests/system/artifacts/msiexec/temp-listing.txt 2>&1 || true
+
+      - name: Upload failure artifacts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: update-rehearsal-artifacts-windows
           path: tests/system/artifacts/
           if-no-files-found: ignore
           retention-days: 14

@@ -11,8 +11,9 @@ everything before pytest starts:
 * the feed: ``N+1`` signed with the key, its ``latest.json`` written by the real
   ``updater-manifest.mjs``, and ``latest-tampered.json`` whose signature belongs
   to another bundle;
-* ``N`` installed as ``TERMIHUB_TEST_APP_BINARY``: the Linux AppImage, or the
-  executable of the ad hoc signed macOS ``.app`` in a scratch folder (#6285).
+* ``N`` installed as ``TERMIHUB_TEST_APP_BINARY``: the Linux AppImage, the
+  executable of the ad hoc signed macOS ``.app`` in a scratch folder (#6285), or
+  the ``termihub.exe`` N's MSI installed per machine under Program Files (#6298).
 
 This suite serves that feed on the fixed port and the GitHub release that
 announces ``N+1`` through ``TERMIHUB_TEST_HTTP_BASE``, then drives the real UI:
@@ -23,12 +24,11 @@ Settings > Updates > Check Now > Download and install > Restart to update.
 2. The signed manifest installs in place: the app restarts itself on ``N+1``
    from the same path, with the same profile. On macOS the updater swaps the
    whole ``.app`` (the path the harness launched now holds N+1's executable,
-   the bundle's Info.plist says N+1 and nothing quarantined it).
-
-Windows MSI is not rehearsed: an instance carrying any ``TERMIHUB_*`` variable
-(this suite needs the bridge port and the loopback HTTP base) is refused the
-in-place install by design (``ReleasePageReason::IsolatedInstance``), see
-``update-rehearsal.yml``.
+   the bundle's Info.plist says N+1 and nothing quarantined it). On Windows the
+   app starts N+1's MSI and exits, and the Windows Installer starts the app
+   again. It does not pass the environment on: the test build carries its
+   ``TERMIHUB_*`` variables as ``--termihub-env=`` arguments (a test-bridge-only
+   seam, #6298), and the harness finds the restarted app by them.
 """
 
 from __future__ import annotations
@@ -54,7 +54,8 @@ GOOD_MANIFEST = "latest.json"
 TAMPERED_MANIFEST = "latest-tampered.json"
 #: Downloading and verifying a debug AppImage on a busy runner.
 DOWNLOAD_TIMEOUT = 180.0
-#: The restart replaces the file, then the AppImage runtime unpacks the new one.
+#: The restart replaces the file, then the AppImage runtime unpacks the new one;
+#: on Windows a passive msiexec upgrade runs in between.
 RESTART_TIMEOUT = 180.0
 _ENV = (
     "TERMIHUB_UPDATE_REHEARSAL_FEED",
