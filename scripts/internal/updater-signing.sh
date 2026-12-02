@@ -15,9 +15,10 @@
 #       GITHUB_TOKEN for the download when set (fetch-github-release-asset.sh).
 #
 #   sign --signer BIN --version V --app-version S --dir DIR [--digests DIR2]
-#        [--config FILE]
+#        [--config FILE] [--platforms FILE]
 #       Sign every updater bundle of release V in DIR (the names come from
-#       updater-platforms.json via `updater-manifest.mjs assets`). With
+#       updater-platforms.json, or --platforms FILE, via `updater-manifest.mjs
+#       assets`; the update rehearsal (#6275) passes a one-target file). With
 #       --digests, every bundle must first match a `<sha256>  <name>` line of a
 #       *.sha256 file in DIR2 (the digests build-app wrote when it staged it).
 #       Each <bundle>.sig is bound to app version S (minisign trusted comment
@@ -45,7 +46,7 @@ die() {
 
 usage_error() {
     echo "updater-signing: $*" >&2
-    echo "usage: $0 install-signer --out DIR | sign --signer BIN --version V --app-version S --dir DIR [--digests DIR] [--config FILE]" >&2
+    echo "usage: $0 install-signer --out DIR | sign --signer BIN --version V --app-version S --dir DIR [--digests DIR] [--config FILE] [--platforms FILE]" >&2
     exit 2
 }
 
@@ -122,7 +123,7 @@ cmd_install_signer() {
 }
 
 cmd_sign() {
-    local signer="" version="" app_version="" dir="" digests="" config=""
+    local signer="" version="" app_version="" dir="" digests="" config="" platforms=""
     while [ "$#" -gt 0 ]; do
         [ "$#" -ge 2 ] || usage_error "$1 needs a value"
         case "$1" in
@@ -132,6 +133,7 @@ cmd_sign() {
         --dir) dir="$2" ;;
         --digests) digests="$2" ;;
         --config) config="$2" ;;
+        --platforms) platforms="$2" ;;
         *) usage_error "unknown option: $1" ;;
         esac
         shift 2
@@ -142,12 +144,14 @@ cmd_sign() {
     [ -d "$dir" ] || die "$dir is not a directory"
     [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || die "TAURI_SIGNING_PRIVATE_KEY is not set"
     config="${config:-$REPO_ROOT/src-tauri/tauri.updater.conf.json}"
+    local platform_args=()
+    [ -z "$platforms" ] || platform_args=(--platforms "$platforms")
 
     local assets=()
     local line
     while IFS= read -r line; do
         assets+=("$line")
-    done < <(node "$MANIFEST_TOOL" assets --version "$version")
+    done < <(node "$MANIFEST_TOOL" assets --version "$version" ${platform_args[@]+"${platform_args[@]}"})
     [ "${#assets[@]}" -gt 0 ] || die "no updater bundles defined for $version"
 
     local asset
@@ -177,7 +181,7 @@ cmd_sign() {
     done
 
     node "$MANIFEST_TOOL" verify --version "$version" --signed-version "$app_version" \
-        --dir "$dir" --config "$config"
+        --dir "$dir" --config "$config" ${platform_args[@]+"${platform_args[@]}"}
 }
 
 case "${1:-}" in
@@ -190,7 +194,7 @@ sign)
     cmd_sign "$@"
     ;;
 --help | -h)
-    sed -n '3,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '3,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     ;;
 *) usage_error "command must be install-signer or sign" ;;
 esac
