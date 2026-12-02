@@ -396,3 +396,114 @@ describe("release-candidate.yml runs the linux-arm64 install smoke (#5178)", () 
     expect(body).toMatch(/if \[ "\$target" = "\$SHA" \]/);
   });
 });
+
+/** The `- name:` of every step in `text`, in order. */
+function stepNames(text) {
+  return [...text.matchAll(/^ {6}- name: (.+)$/gm)].map((m) => m[1].trim());
+}
+
+/** The smokes that install the desktop app (Windows arm64 smokes the agent only). */
+const APP_SMOKES = {
+  "release-linux-smoke.yml": { requireInput: true },
+  "release-linux-arm64-smoke.yml": { requireInput: true },
+  "release-windows-smoke.yml": { requireInput: true },
+  // A runner without the Accessibility grant skips with a ::notice:: (#6152).
+  "release-macos-smoke.yml": { requireInput: false },
+};
+
+describe.each(Object.keys(APP_SMOKES))(
+  "%s runs the real-input scenario on the installed app (#6152)",
+  (file) => {
+    const text = read(`${WORKFLOWS}/${file}`);
+    const scenarioSteps = stepsContaining(text, "scripts/internal/release-smoke-scenario.py");
+
+    it("has exactly one scenario step, in the tag and the dry-run path alike", () => {
+      expect(scenarioSteps).toHaveLength(1);
+      // No step-level `if:`: artifact mode changes where the files come from,
+      // never which checks run.
+      expect(scenarioSteps[0]).not.toMatch(/\n {8}if: /);
+      expect(scenarioSteps[0]).toContain("--scratch ");
+    });
+
+    it("requires real input where the runner is set up for it", () => {
+      if (APP_SMOKES[file].requireInput) {
+        expect(scenarioSteps[0]).toContain("--require-input");
+      } else {
+        expect(scenarioSteps[0]).not.toContain("--require-input");
+      }
+    });
+
+    it("runs after the lifecycle smoke", () => {
+      const names = stepNames(text);
+      const lifecycle = names.findIndex((n) => /single-instance/i.test(n));
+      const scenario = names.findIndex((n) => /real-input scenario/i.test(n));
+      expect(lifecycle).toBeGreaterThan(-1);
+      expect(scenario).toBeGreaterThan(lifecycle);
+    });
+  }
+);
+
+describe("the Windows arm64 smoke installs no app (#6152)", () => {
+  it("so it has no real-input scenario", () => {
+    const text = read(`${WORKFLOWS}/release-windows-arm64-smoke.yml`);
+    expect(text).not.toContain("release-smoke-scenario.py");
+    expect(text).not.toMatch(/msiexec/);
+    expect(Object.keys(APP_SMOKES).sort()).toEqual(
+      SMOKE_FILES.filter((f) => f !== "release-windows-arm64-smoke.yml")
+    );
+  });
+});
+
+describe.each(["release-linux-smoke.yml", "release-linux-arm64-smoke.yml"])(
+  "%s uninstalls the .deb and keeps user data (#6276)",
+  (file) => {
+    const text = read(`${WORKFLOWS}/${file}`);
+    const [uninstall] = stepsContaining(text, "scripts/internal/release-smoke-deb-uninstall.sh");
+    const [enforce] = stepsContaining(text, "- name: Enforce smoke results");
+
+    it("removes the downloaded .deb with the uninstall script", () => {
+      expect(uninstall).toBeDefined();
+      expect(uninstall).toContain("DEB: ${{ steps.download.outputs.deb }}");
+      expect(uninstall).toMatch(/release-smoke-deb-uninstall\.sh --deb "\$DEB"/);
+      expect(uninstall).not.toMatch(/\n {8}if: /);
+    });
+
+    it("uninstalls last, after everything that launches the installed binary", () => {
+      const names = stepNames(text);
+      const at = names.indexOf("Uninstall .deb and keep user data");
+      expect(at).toBeGreaterThan(-1);
+      expect(names[at + 1]).toBe("Enforce smoke results");
+      for (const later of names.slice(at + 1)) {
+        expect(stepsContaining(text, `- name: ${later}\n`).join("")).not.toContain(
+          "steps.deb.outputs.bin"
+        );
+      }
+    });
+
+    it("enforces the scenario and the uninstall outcomes", () => {
+      expect(enforce).toMatch(/\n {8}if: always\(\)\n/);
+      for (const [id, env] of [
+        ["scenario_deb", "DEB_SCENARIO"],
+        ["uninstall_deb", "DEB_UNINSTALL"],
+      ]) {
+        const [step] = stepsContaining(text, `id: ${id}\n`);
+        expect(step, id).toMatch(/\n {8}continue-on-error: true\n/);
+        expect(enforce).toContain(`${env}: \${{ steps.${id}.outcome }}`);
+        expect(enforce).toMatch(new RegExp(`for outcome in [^;]*"\\$${env}"`));
+      }
+    });
+
+    it("uploads the scenario and uninstall logs", () => {
+      const [upload] = stepsContaining(text, "uses: actions/upload-artifact@");
+      for (const path of [
+        "deb-scenario.log",
+        "scenario-deb/",
+        "deb-uninstall.log",
+        "uninstall-deb/",
+      ]) {
+        expect(upload).toContain(path);
+      }
+      expect(upload).toMatch(/\n {8}if: always\(\)\n/);
+    });
+  }
+);

@@ -1988,6 +1988,21 @@ artifacts, checks that used to be guided-manual release steps:
   `xattr -dr com.apple.quarantine`, then starts it through LaunchServices.
 - **Uninstall (Windows).** The Start menu shortcut points at the installed exe and is
   gone after the silent uninstall, with the uninstall entry and the binaries.
+- **Real input (#6152).** [`release-smoke-scenario.py`](../scripts/internal/release-smoke-scenario.py)
+  launches the installed app (the `.deb` on both Linux arches, the MSI's exe, the DMG's
+  app) with a scratch profile and drives it with real OS input aimed at its pid
+  (`os_input`: xdotool under Xvfb + openbox, SendInput, CGEventPostToPid). It opens a
+  local terminal by its shortcut, types an `echo` of a nonce into a file and reads the
+  file back, opens Settings by its shortcut (seen through the
+  `[settings] settings view shown` log line), and closes the app. Any `[csp] violation:`
+  or `[unhandled]` frontend-error line in the run's log fails it. A macOS runner without
+  the Accessibility grant skips with a `::notice::` that names the reason. Linux and
+  Windows always require the scenario to run.
+- **Uninstall (Linux `.deb`, #6276).** [`release-smoke-deb-uninstall.sh`](../scripts/internal/release-smoke-deb-uninstall.sh)
+  removes and then purges the `.deb`. Every file `dpkg -L` listed must be gone,
+  `termihub` must be off `PATH`, and dpkg must no longer know the package. Sentinels
+  seeded in the user's config and data directories, and the app log, must survive. The
+  arm64 `.rpm` is only extracted, never installed, so there is nothing to remove.
 
 The new checks act only on processes the smoke launched (by pid or window handle), never
 on an app by name. The smokes still belong on CI runners: on a machine where termiHub is

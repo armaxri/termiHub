@@ -12,6 +12,9 @@ name: Release Linux arm64 Smoke
 #     same GUI launch smoke as x64 under xvfb-run + dbus-run-session
 #     (scripts/smoke-test.sh) plus the app-log / single-instance lifecycle
 #     (scripts/internal/release-smoke-app-lifecycle.sh, #4011).
+#     Then the real-input scenario on the installed app (#6152,
+#     scripts/internal/release-smoke-scenario.py), and last the .deb is removed
+#     and purged with no file left behind and user data kept (#6276).
 #   * .rpm (#4934): its payload is extracted (bsdtar; the runner is Debian-based)
 #     and must hold an aarch64 `termihub` whose sidecars match its digests and
 #     whose `--version` prints the same line as the .deb's.
@@ -151,6 +154,9 @@ jobs:
             libgl1-mesa-dri \
             dbus-x11 \
             python3-xlib \
+            xdotool \
+            openbox \
+            x11-utils \
             xvfb \
             libarchive-tools \
             file
@@ -318,22 +324,59 @@ jobs:
             --version "$VERSION" --close x11 --clear-log --out lifecycle-deb \
             2>&1 | tee deb-lifecycle.log
 
+      # A short real-input scenario on the installed .deb (#6152): real keys by
+      # PID (xdotool on the Xvfb display, openbox as its window manager) open a
+      # local terminal, type an echo whose output file is read back, open
+      # Settings, and close the window. Any CSP violation or unhandled frontend
+      # error in the app log fails it. Scratch HOME/XDG profile for the launch.
+      - name: Real-input scenario, .deb (headless)
+        id: scenario_deb
+        continue-on-error: true
+        env:
+          BIN: ${{ steps.deb.outputs.bin }}
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- \
+            python3 scripts/internal/release-smoke-scenario.py --exe "$BIN" \
+            --scratch "$RUNNER_TEMP/scenario-deb" --out scenario-deb --require-input \
+            2>&1 | tee deb-scenario.log
+
+      # Last: remove, then purge the .deb (#6276). Every file dpkg -L listed is
+      # gone and dpkg forgets the package, while user data (sentinels seeded in
+      # the config and data dirs, and the earlier runs' app log) survives. The
+      # .rpm is only extracted, never installed, so there is nothing to remove.
+      - name: Uninstall .deb and keep user data
+        id: uninstall_deb
+        continue-on-error: true
+        env:
+          DEB: ${{ steps.download.outputs.deb }}
+        run: |
+          set -euo pipefail
+          ./scripts/internal/release-smoke-deb-uninstall.sh --deb "$DEB" --out uninstall-deb \
+            2>&1 | tee deb-uninstall.log
+
       - name: Enforce smoke results
         if: always()
         env:
           DEB_SMOKE: ${{ steps.smoke_deb.outcome }}
           DEB_LIFECYCLE: ${{ steps.lifecycle_deb.outcome }}
+          DEB_SCENARIO: ${{ steps.scenario_deb.outcome }}
+          DEB_UNINSTALL: ${{ steps.uninstall_deb.outcome }}
         run: |
           set -euo pipefail
           echo ".deb GUI smoke outcome:     $DEB_SMOKE"
           echo ".deb lifecycle outcome:     $DEB_LIFECYCLE"
+          echo ".deb real-input outcome:    $DEB_SCENARIO"
+          echo ".deb uninstall outcome:     $DEB_UNINSTALL"
           {
             echo "### Linux arm64 install-smoke"
             echo ""
             echo "- .deb GUI launch smoke: \`$DEB_SMOKE\`"
             echo "- .deb app log + single instance: \`$DEB_LIFECYCLE\`"
+            echo "- .deb real-input scenario: \`$DEB_SCENARIO\`"
+            echo "- .deb uninstall, user data kept: \`$DEB_UNINSTALL\`"
           } >> "$GITHUB_STEP_SUMMARY"
-          for outcome in "$DEB_SMOKE" "$DEB_LIFECYCLE"; do
+          for outcome in "$DEB_SMOKE" "$DEB_LIFECYCLE" "$DEB_SCENARIO" "$DEB_UNINSTALL"; do
             if [ "$outcome" != "success" ]; then
               echo "::error::Linux arm64 install-smoke failed"
               exit 1
@@ -352,5 +395,9 @@ jobs:
             deb-smoke.log
             deb-lifecycle.log
             lifecycle-deb/
+            deb-scenario.log
+            scenario-deb/
+            deb-uninstall.log
+            uninstall-deb/
           if-no-files-found: ignore
           retention-days: 14
