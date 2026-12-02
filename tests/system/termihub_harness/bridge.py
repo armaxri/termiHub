@@ -425,6 +425,25 @@ class Driver:
         """Choose ``value`` on the native ``<select>`` with ``test_id``."""
         self._call({"action": "select", "testId": test_id, "value": value})
 
+    def select_options(self, test_id: str) -> list[str]:
+        """The option values the select ``test_id`` offers, choosing none (#6277).
+
+        Works on a native ``<select>`` and on the design-system ``Select``, whose
+        listbox is opened, read and closed again. Unlike probing with
+        :meth:`select`, this never changes the form, so an editor stays clean.
+        """
+        return self._call({"action": "selectOptions", "testId": test_id})
+
+    def close_menus(self) -> list[str]:
+        """Close every open Radix menu and listbox with Escape; say what was open.
+
+        An open menu leaves the page inert (``pointer-events: none`` on the body),
+        so a menu an earlier step left open fails every later click as "covered
+        by <html>" (#6277). Returns one entry per menu closed, plus
+        ``"body pointer-events: none"`` when the page is still inert afterwards.
+        """
+        return self._call({"action": "closeMenus"})
+
     def context_menu(self, test_id: str) -> None:
         """Open the right-click context menu of the element with ``test_id``."""
         self._call({"action": "contextMenu", "testId": test_id})
@@ -727,18 +746,20 @@ class Driver:
         return self._call({"action": "getTerminalViewport", "tabId": tab_id})
 
     def inspect_terminal(self, tab_id: Optional[str] = None) -> dict[str, Any]:
-        """Read a terminal's OSC 133 marks and inline-image store (#4013).
+        """Read a terminal's OSC 133 marks, inline-image store and selection.
 
-        Both are invisible in the reconstructed text. Returns::
+        All three are invisible in the reconstructed text (#4013, #6267). Returns::
 
             {"commandMarks": {"commands": [{"state", "exitCode"}, ...],
                               "lastCommandOutput": str | None} | None,
-             "inlineImages": {"active": bool, "storageUsage": float} | None}
+             "inlineImages": {"active": bool, "storageUsage": float} | None,
+             "selection": str | None}
 
         ``commands`` lists the tracked prompts oldest first (empty when the shell
         emits no OSC 133); ``lastCommandOutput`` is exactly what "Copy Last
         Command Output" copies; ``storageUsage`` is above 0 once the image addon
-        stored an image. Active tab unless ``tab_id`` is given.
+        stored an image; ``selection`` is xterm's selected text (``None`` when
+        nothing is selected). Active tab unless ``tab_id`` is given.
         """
         return self._call({"action": "inspectTerminal", "tabId": tab_id})
 

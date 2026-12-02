@@ -28,6 +28,7 @@ import { armInputProbe, hitTest, inputProbeEvents } from "./inputProbe";
 import { FORCED_HOVER_STYLE_ID, clearForcedHover, forceHover } from "./forcedHover";
 import { renderSettled } from "./renderSettled";
 import { clock } from "@/utils/clock";
+import { closeOpenTooltips } from "@/components/ui/Tooltip";
 
 /**
  * The subset of {@link import("./projectionRecorder").ProjectionRecorder} the
@@ -219,6 +220,11 @@ export interface BridgeDeps {
    * rather than throw.
    */
   projection?: ProjectionApi;
+  /**
+   * Dismiss every toast through the toast hub (#6277). A click whose target
+   * lies under a toast without a close button (a loading toast) uses it.
+   */
+  dismissToasts?: () => void;
 }
 
 /** Resolve an element by its `data-testid`, escaping the value for the selector. */
@@ -282,10 +288,67 @@ function clickBlocker(el: Element): string | null {
   }
   // Outside the viewport even after scrolling: nothing to hit-test against.
   if (!hit || hitsTarget(el, hit)) return null;
+  // The hit is the target's own scroll container (#6260): WebKitGTK answers
+  // `elementFromPoint` with the scroller for points in the hit area of its
+  // overlay scrollbar, which lies over the lower edge of a tab in the
+  // overflowing tab strip. Probe the target's upper middle, where a user's
+  // click lands on it, before calling it covered.
+  const ownScroller = hit.contains(el) && isScroller(hit);
+  if (ownScroller) {
+    const r = (el as HTMLElement).getBoundingClientRect();
+    const probe = doc.elementFromPoint(x, r.top + r.height / 4);
+    if (probe && hitsTarget(el, probe)) return null;
+  }
   return (
     `it is covered at its centre (${Math.round(x)},${Math.round(y)}) by ` +
-    `${describeElement(hit)} [${describeRect(hit)}]; the target is at [${describeRect(el)}]`
+    `${describeElement(hit)} [${describeRect(hit)}]` +
+    (ownScroller ? " (it hit its own scroll container)" : "") +
+    `; the target is at [${describeRect(el)}]` +
+    coverContext(el)
   );
+}
+
+/** Whether `el` scrolls its content (it overflows on either axis). */
+function isScroller(el: Element): boolean {
+  return el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight;
+}
+
+/**
+ * Extra evidence for a cover error (#6260): why the target itself may not take
+ * the hit (hidden or not hit-testable) and which dialogs and menus are open.
+ * A dialog's footer hides while another modal is open over it (#6183), so the
+ * open modals and their `data-covered` say which one is in the way.
+ */
+function coverContext(el: Element): string {
+  const parts: string[] = [];
+  const view = el.ownerDocument.defaultView;
+  if (view) {
+    const style = view.getComputedStyle(el);
+    if (style.visibility !== "visible") parts.push(`target visibility: ${style.visibility}`);
+    if (style.pointerEvents === "none") parts.push("target pointer-events: none");
+  }
+  const modals = [...el.ownerDocument.querySelectorAll(".ui-modal")].map(
+    (m) =>
+      `${describeElement(m)}${m.hasAttribute("data-covered") ? " data-covered" : ""} [${describeRect(m)}]`
+  );
+  if (modals.length > 0) parts.push(`open modals (oldest first): ${modals.join(", ")}`);
+  const menus = openMenus(el.ownerDocument).map((m) => describeElement(m));
+  if (menus.length > 0) parts.push(`open menus: ${menus.join(", ")}`);
+  return parts.length > 0 ? `; ${parts.join("; ")}` : "";
+}
+
+/**
+ * Open Radix menus (dropdown, context, submenu) and `Select` listboxes. A
+ * modal one makes the page under it inert (`pointer-events: none` on the
+ * body). The panes' own `role="listbox"` file lists are not popups, so match
+ * the Radix markers, not the role alone.
+ */
+const OPEN_MENU_SELECTOR =
+  '[data-radix-menu-content][data-state="open"], [role="listbox"].ui-select__content[data-state="open"]';
+
+/** The open Radix menus and `Select` listboxes, in document order. */
+function openMenus(doc: Document): Element[] {
+  return [...doc.querySelectorAll(OPEN_MENU_SELECTOR)];
 }
 
 /** Whether a {@link clickBlocker} reason could be a control shown only on hover. */
@@ -293,20 +356,42 @@ function mayBeHoverReveal(reason: string): boolean {
   return reason.startsWith("it has no size") || reason.startsWith("it is covered");
 }
 
-/**
- * The close button of a toast lying over `el`'s centre, or `null` (#6256).
- *
- * A toast is transient: a user waits for it, or closes it, and then clicks the
- * control underneath. The reopen-tab offer after a close lasts six seconds and an
- * error toast stays until closed, both longer than the click's wait.
- */
-function coveringToastClose(el: Element): HTMLElement | null {
+/** The element matching `selector` that lies over `el`'s centre, or `null`. */
+function coveringElement(el: Element, selector: string): Element | null {
   const doc = el.ownerDocument;
   if (typeof doc?.elementFromPoint !== "function" || !hasLayout(el)) return null;
   const { x, y } = centerOf(el);
-  const toast = doc.elementFromPoint(x, y)?.closest("[data-sonner-toast]");
-  return toast?.querySelector<HTMLElement>("[data-close-button]") ?? null;
+  return doc.elementFromPoint(x, y)?.closest(selector) ?? null;
 }
+
+/**
+ * Take a transient cover off `el` the way a user gets past it (#6256, #6260),
+ * and say whether there was one. A toast is transient: a user waits for it or
+ * closes it, then clicks the control underneath; the reopen-tab offer lasts six
+ * seconds and an error toast stays until closed, both longer than the click's
+ * wait. So:
+ * - a toast: its close button, or, for a toast without one (a loading toast
+ *   that lasts as long as its transfer), the toast hub's dismiss;
+ * - a tooltip left open by an earlier click on a neighbouring control: a
+ *   user's pointer leaving that control closes it.
+ */
+function dismissTransientCover(el: Element, deps: BridgeDeps): boolean {
+  const toast = coveringElement(el, "[data-sonner-toast]");
+  if (toast) {
+    const close = toast.querySelector<HTMLElement>("[data-close-button]");
+    if (close) close.click();
+    else deps.dismissToasts?.();
+    return true;
+  }
+  if (coveringElement(el, TOOLTIP_SELECTOR)) {
+    closeOpenTooltips();
+    return true;
+  }
+  return false;
+}
+
+/** The visible content box of a shown design-system tooltip. */
+const TOOLTIP_SELECTOR = ".ui-tooltip__content";
 
 /** Whether a click at `hit` reaches `el`: itself, inside it, or its label. */
 function hitsTarget(el: Element, hit: Element): boolean {
@@ -330,7 +415,8 @@ function hitsTarget(el: Element, hit: Element): boolean {
  *   the target and its ancestors, like moving the pointer onto it. `hovered`
  *   tells the caller to clear that hover after the click. A hover a test forced
  *   itself is left alone.
- * - A toast over the control is closed with its close button.
+ * - A toast or a tooltip over the control is dismissed
+ *   ({@link dismissTransientCover}).
  */
 async function actionableTarget(
   deps: BridgeDeps,
@@ -344,11 +430,10 @@ async function actionableTarget(
     let reason = el ? (force ? null : clickBlocker(el)) : null;
     if (el && reason === null) return { el, hovered: false };
     if (el && reason !== null) {
-      const toastClose = coveringToastClose(el);
-      if (toastClose) toastClose.click();
+      const dismissed = dismissTransientCover(el, deps);
       const doc = el.ownerDocument;
       if (
-        !toastClose &&
+        !dismissed &&
         mayBeHoverReveal(reason) &&
         clock.now() >= nextHoverTry &&
         !doc.getElementById(FORCED_HOVER_STYLE_ID)
@@ -573,6 +658,85 @@ function clickSequence(el: Element, x: number, y: number): void {
 }
 
 /**
+ * Open the design-system {@link Select} behind `trigger`; a trigger whose
+ * listbox is already open is left alone.
+ *
+ * Radix Select opens reliably on keyboard activation across both a real WebView
+ * and jsdom (its pointerdown-to-open path depends on pointer-capture APIs that
+ * behave inconsistently), so focus + Enter.
+ */
+function openRadixListbox(trigger: Element): void {
+  if (trigger.getAttribute("data-state") === "open") return;
+  (trigger as HTMLElement).focus();
+  trigger.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
+  );
+}
+
+/** The open design-system `Select` listbox in `doc`, or `null`. */
+function openListbox(doc: Document): Element | null {
+  return doc.querySelector('[role="listbox"].ui-select__content[data-state="open"]');
+}
+
+/**
+ * Close an open `Select` listbox with Escape aimed at the listbox itself, and
+ * only when one is open (#6277). Radix dismisses it from a document-level
+ * listener and marks the Escape handled, so an editor around the trigger does
+ * not also take it as "cancel". With no listbox open there is nothing to close,
+ * and an Escape on the focused element would cancel that editor instead.
+ */
+function closeOpenListbox(doc: Document): boolean {
+  const listbox = openListbox(doc);
+  if (!listbox) return false;
+  listbox.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "Escape",
+      code: "Escape",
+      keyCode: 27,
+      bubbles: true,
+      cancelable: true,
+    })
+  );
+  return true;
+}
+
+/**
+ * Poll `find` across up to `frames` animation frames. Radix portals listbox
+ * content asynchronously (open-state re-render + portal mount + position
+ * effect), so it is usually not in the DOM on the same tick. The live Python
+ * bridge issues a single command with no retry, so waiting here is what makes
+ * one call sufficient (30 frames × ~2 rAF ≈ up to ~1s).
+ */
+async function waitForElement<T>(find: () => T | null, frames: number): Promise<T | null> {
+  let found = find();
+  for (let i = 0; i < frames && !found; i++) {
+    await nextFrame();
+    found = find();
+  }
+  return found;
+}
+
+/**
+ * Every option value the design-system {@link Select} behind `trigger` offers
+ * (#6277), read without choosing one: open the listbox, read its items, close
+ * it again. A probe that selected each candidate instead changed the form and
+ * made an editor dirty.
+ */
+async function radixOptionValues(root: ParentNode, trigger: Element): Promise<string[] | null> {
+  const doc = ownerDocument(root);
+  openRadixListbox(trigger);
+  const listbox = await waitForElement(() => openListbox(doc), SELECT_MOUNT_FRAMES);
+  if (!listbox) return null;
+  // The items mount with the listbox; give them one more frame to render.
+  await nextFrame();
+  const values = [...listbox.querySelectorAll(".ui-select__item[data-value]")].map(
+    (item) => item.getAttribute("data-value") ?? ""
+  );
+  closeOpenListbox(doc);
+  return values;
+}
+
+/**
  * Drive the design-system {@link Select} (a Radix `Select` skin) from the bridge.
  *
  * The visible testid sits on the button trigger, so a native `.value` set is not
@@ -597,38 +761,22 @@ async function selectRadixOption(
   const findOption = (): Element | null =>
     root.querySelector(optionSelector) ?? ownerDocument(root).querySelector(optionSelector);
 
-  // Open the listbox. Radix Select opens reliably on keyboard activation across
-  // both a real WebView and jsdom (its pointerdown-to-open path depends on
-  // pointer-capture APIs that behave inconsistently), so focus + Enter.
-  (trigger as HTMLElement).focus();
-  trigger.dispatchEvent(
-    new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
-  );
-
-  // Radix portals the listbox content asynchronously (open-state re-render +
-  // portal mount + position effect), so the option is usually not in the DOM on
-  // the same tick. Poll across a bounded number of frames before giving up — the
-  // live Python bridge issues a single `select` with no retry, so waiting here is
-  // what makes one call sufficient (SELECT_MOUNT_FRAMES × ~2 rAF ≈ up to ~1s).
-  let option = findOption();
-  for (let i = 0; i < SELECT_MOUNT_FRAMES && !option; i++) {
-    await nextFrame();
-    option = findOption();
-  }
+  openRadixListbox(trigger);
+  const option = await waitForElement(findOption, SELECT_MOUNT_FRAMES);
   if (!option) {
     // Close the listbox again, as a user who did not find the option presses
     // Escape. Left open, Radix keeps the page under it inert (`pointer-events:
     // none` on <body>), so every later click reads as covered by <html> (#6256).
-    const doc = ownerDocument(root);
-    (doc.activeElement ?? trigger).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true })
-    );
+    closeOpenListbox(ownerDocument(root));
     return `option "${value}" not found in the open Radix listbox`;
   }
   const optAnchor = centerOf(option);
   clickSequence(option, optAnchor.x, optAnchor.y);
   return null;
 }
+
+/** How many open menus `closeMenus` closes one Escape at a time before giving up. */
+const MAX_MENU_CLOSE_ROUNDS = 8;
 
 /** Frames to wait for a Radix listbox option to portal-mount before failing. */
 const SELECT_MOUNT_FRAMES = 30;
@@ -1451,6 +1599,51 @@ export async function dispatchCommand(
       setter?.call(el, command.value);
       el.dispatchEvent(new Event("change", { bubbles: true }));
       return ok("select");
+    }
+
+    case "selectOptions": {
+      const el = findByTestId(deps.root, command.testId);
+      if (!el) return fail("selectOptions", `no element with data-testid="${command.testId}"`);
+      if (el instanceof HTMLSelectElement) {
+        return ok(
+          "selectOptions",
+          Array.from(el.options).map((option) => option.value)
+        );
+      }
+      if (!el.classList.contains("ui-select__trigger")) {
+        return fail("selectOptions", `element data-testid="${command.testId}" is not a select`);
+      }
+      const values = await radixOptionValues(deps.root, el);
+      return values
+        ? ok("selectOptions", values)
+        : fail("selectOptions", `the listbox of data-testid="${command.testId}" did not open`);
+    }
+
+    case "closeMenus": {
+      const doc = ownerDocument(deps.root);
+      const closed: string[] = [];
+      // One Escape closes the top-most layer only (a submenu before its menu),
+      // so close from the newest and look again, a bounded number of times.
+      for (let round = 0; round < MAX_MENU_CLOSE_ROUNDS; round++) {
+        const menus = openMenus(doc);
+        const top = menus[menus.length - 1];
+        if (!top) break;
+        closed.push(describeElement(top));
+        top.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            code: "Escape",
+            keyCode: 27,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+        await nextFrame();
+      }
+      if (doc.body && doc.body.style.pointerEvents === "none") {
+        closed.push("body pointer-events: none");
+      }
+      return ok("closeMenus", closed);
     }
 
     case "terminalInput": {

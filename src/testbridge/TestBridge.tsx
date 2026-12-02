@@ -6,6 +6,7 @@ import {
   setTerminalRegisterObserver,
   useTerminalRegistry,
 } from "@/components/Terminal/TerminalRegistry";
+import { toast } from "@/components/ui/Toast/toast";
 import { listWindows } from "@/services/api";
 import { setNativeDialogStub } from "@/services/nativeDialog";
 import { getActiveTab, getComposedLayout, useAppStore } from "@/store/appStore";
@@ -117,7 +118,7 @@ export function TestBridge() {
       readTerminal: (tabId, joinFullWidthRows) => getTerminalContent(tabId, joinFullWidthRows),
       scrollTerminal: (tabId, lines, toBottom) => scrollTerminal(tabId, lines, toBottom),
       getTerminalViewport: (tabId) => getTerminalViewport(tabId),
-      inspectTerminal,
+      inspectTerminal: (tabId) => inspectTerminal(tabId, getTerminalHandles(tabId)?.xterm),
       // Real render-path measurements (#2988): FitAddon proposal, measured cell
       // size, live renderer, painted DOM rows, gutter thumb geometry.
       measureTerminal: (tabId) => {
@@ -158,6 +159,8 @@ export function TestBridge() {
       // The page's JS error buffer, read with a since-cursor (#5364).
       readJsErrors: (since) => ensureJsErrorCapture().read(since),
       getActiveTabId: () => getActiveTab(useAppStore.getState())?.id ?? undefined,
+      // A loading toast has no close button; a covered click dismisses it here.
+      dismissToasts: () => toast.dismiss(),
       // Augment the raw store state with the composed layout (#2562): the layout
       // is no longer stored as `rootPanel` / `tabGroups` / `activePanelId` /
       // `activeTabGroupId` fields, but external bridge consumers (the Python

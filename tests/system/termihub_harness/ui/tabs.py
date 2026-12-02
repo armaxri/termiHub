@@ -105,7 +105,23 @@ class TabsUi(HarnessMixin):
         Dismissing the unsaved-changes dialog can in turn surface the
         live-session dialog (``finishCloseTab`` runs only after the unsaved gate
         clears), so the live-session dialog is checked last.
+
+        An unsaved-changes prompt that is already open (an Escape cancelled a
+        dirty editor, #6277) is answered with discard first: its overlay would
+        cover the close button. Discarding is what closing the tab does anyway.
         """
+        if self.driver.exists("unsaved-changes-just-close"):
+            self.driver.click("unsaved-changes-just-close")
+            self.wait(
+                lambda: not self.driver.exists("unsaved-changes-dialog"),
+                what="the open unsaved-changes prompt to close",
+            )
+            # The prompt was this tab's own when the tab now goes away.
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline:
+                if tab_id not in self.tab_ids():
+                    return
+                time.sleep(0.1)
         self.driver.click(f"tab-close-{tab_id}")
         time.sleep(0.3)
         if self.driver.exists("confirm-close-tab-confirm"):

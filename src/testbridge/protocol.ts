@@ -224,6 +224,28 @@ export interface ScrollIntoViewCommand {
   testId: string;
 }
 
+/**
+ * List the option values of a select without choosing one (#6277): the values
+ * of a native `<select>`, or of the design-system `Select` (its Radix listbox is
+ * opened, read and closed again). Selecting each candidate to probe for it
+ * changed the form and left an editor dirty.
+ */
+export interface SelectOptionsCommand {
+  action: "selectOptions";
+  testId: string;
+}
+
+/**
+ * Close every open Radix menu and `Select` listbox with Escape (#6277), the way
+ * a user leaves one. An open menu makes the page under it inert, so one an
+ * earlier test left open fails every later click as "covered by <html>". The
+ * `value` names what was closed (empty when nothing was open), plus
+ * `"body pointer-events: none"` when the page stays inert afterwards.
+ */
+export interface CloseMenusCommand {
+  action: "closeMenus";
+}
+
 /** One box in a {@link MeasureElementCommand} result (CSS pixels, viewport-relative). */
 export interface MeasuredBox {
   x: number;
@@ -541,9 +563,10 @@ export interface ComposeCommand {
 
 /**
  * Read a terminal's non-text state that the canvas hides (#4013): its OSC 133
- * command marks (#3415) and its inline-image store (PROD-057). Returns a
- * {@link TerminalInspection}. `commandMarks` / `inlineImages` are `null` when
- * the tab has no tracker / image controller mounted. When `tabId` is omitted
+ * command marks (#3415), its inline-image store (PROD-057) and its xterm
+ * selection (#6267). Returns a {@link TerminalInspection}. `commandMarks` /
+ * `inlineImages` are `null` when the tab has no tracker / image controller
+ * mounted, `selection` when nothing is selected. When `tabId` is omitted
  * the active tab is used.
  */
 export interface InspectTerminalCommand {
@@ -920,6 +943,11 @@ export interface TerminalInspection {
     /** MB of decoded image data stored — above 0 once an image was stored. */
     storageUsage: number;
   } | null;
+  /**
+   * The text xterm has selected (what Copy would copy, #6267); `null` when
+   * nothing is selected.
+   */
+  selection: string | null;
 }
 
 /** One xterm buffer cell, as {@link ReadTerminalCellsCommand} reports it. */
@@ -1260,6 +1288,8 @@ export type BridgeCommand =
   | GetComputedStyleCommand
   | MeasureElementCommand
   | ScrollIntoViewCommand
+  | SelectOptionsCommand
+  | CloseMenusCommand
   | RenderSettledCommand
   | SampleCanvasCommand
   | DragCommand

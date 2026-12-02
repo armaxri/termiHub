@@ -31,6 +31,7 @@ UNHANDLED_ACTIONS: frozenset[str] = frozenset(
         "getAttribute",
         "measureElement",
         "scrollIntoView",
+        "selectOptions",
         "renderSettled",
         "sampleCanvas",
         "editorCursor",
@@ -132,7 +133,7 @@ def dispatcher_like(
     ``getComputedStyle`` (with or without a ``testId``) can be answered.
     ``values`` is keyed by ``testId`` → live control value for ``getValue``.
     ``viewport`` is the ``{viewportY, baseY}`` returned by ``getTerminalViewport``.
-    ``inspection`` is the value ``inspectTerminal`` returns (no marks, no images
+    ``inspection`` is the value ``inspectTerminal`` returns (no marks, no images, no selection
     by default); the inspected tab ids are recorded under ``inspections``.
     ``measurement`` is the value ``measureTerminal`` returns and ``webgl_lost``
     what ``loseTerminalWebglContext`` answers; their tab ids are recorded under
@@ -155,7 +156,7 @@ def dispatcher_like(
     computed_styles = computed_styles or {}
     values = values or {}
     viewport = viewport or {"viewportY": 0, "baseY": 0}
-    inspection = inspection or {"commandMarks": None, "inlineImages": None}
+    inspection = inspection or {"commandMarks": None, "inlineImages": None, "selection": None}
     measurement = measurement or {"grid": {"cols": 80, "rows": 24}, "proposed": None}
     recorded: dict[str, list] = {
         "clicks": [],
@@ -200,6 +201,9 @@ def dispatcher_like(
         if action == "contextMenu":
             recorded["contextMenus"].append(command["testId"])
             return {"ok": True, "action": "contextMenu"}
+        if action == "closeMenus":
+            # The fake page never has a menu open.
+            return {"ok": True, "action": "closeMenus", "value": []}
         if action == "pressKey":
             recorded["pressedKeys"].append(command["key"])
             return {"ok": True, "action": "pressKey"}

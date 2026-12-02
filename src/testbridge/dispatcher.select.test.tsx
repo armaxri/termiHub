@@ -77,7 +77,7 @@ describe("dispatchCommand select against the Select primitive", () => {
     expect(onChange).toHaveBeenCalledWith("serial");
   });
 
-  it("closes the listbox again when the option is missing (#6256)", async () => {
+  it("sends no Escape when the listbox never opened (#6277)", async () => {
     const trigger = document.createElement("button");
     trigger.setAttribute("data-testid", "sel");
     trigger.className = "ui-select__trigger";
@@ -89,11 +89,39 @@ describe("dispatchCommand select against the Select primitive", () => {
       const res = await dispatchCommand({ action: "select", testId: "sel", value: "nope" }, deps());
       expect(res.ok).toBe(false);
       expect(res.error).toContain('option "nope" not found');
-      expect(keys).toEqual(["Enter", "Escape"]);
+      // An Escape on the focused trigger would reach an editor around it and
+      // cancel the editor (#6277); with no listbox open there is nothing to close.
+      expect(keys).toEqual(["Enter"]);
     } finally {
       document.removeEventListener("keydown", record);
       trigger.remove();
     }
+  });
+
+  it("closes the open listbox on a missing option without cancelling the editor (#6277)", async () => {
+    const onEditorKey = vi.fn();
+    act(() => {
+      root.render(
+        <div
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !e.defaultPrevented) onEditorKey();
+          }}
+        >
+          <Select data-testid="sel" value="local" onChange={() => {}} options={OPTIONS} />
+        </div>
+      );
+    });
+    // React flushes the open listbox only when `act` ends, so the first call
+    // opens it and the second finds it open (a real WebView needs one call).
+    let res: Awaited<ReturnType<typeof dispatchCommand>> | undefined;
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        res = await dispatchCommand({ action: "select", testId: "sel", value: "telnet" }, deps());
+      });
+    }
+    expect(res?.ok).toBe(false);
+    expect(document.querySelector('[role="listbox"][data-state="open"]')).toBeNull();
+    expect(onEditorKey).not.toHaveBeenCalled();
   });
 
   it("waits for a late-mounting listbox option (single call, no retry)", async () => {
@@ -184,5 +212,57 @@ describe("dispatchCommand select against the Select primitive", () => {
       res = await dispatchCommand({ action: "select", testId: "sel", value: "telnet" }, deps());
     });
     expect(res?.ok).toBe(false);
+  });
+});
+
+describe("dispatchCommand selectOptions (#6277)", () => {
+  it("lists the Select's values, then closes the listbox without changing it", async () => {
+    const onChange = vi.fn();
+    const onEditorKey = vi.fn();
+    act(() => {
+      root.render(
+        <div
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !e.defaultPrevented) onEditorKey();
+          }}
+        >
+          <Select data-testid="sel" value="local" onChange={onChange} options={OPTIONS} />
+        </div>
+      );
+    });
+    // As above: the first call opens the listbox, which React shows when `act`
+    // ends; the next one reads it.
+    let res: Awaited<ReturnType<typeof dispatchCommand>> | undefined;
+    for (let i = 0; i < 3 && !res?.ok; i++) {
+      await act(async () => {
+        res = await dispatchCommand({ action: "selectOptions", testId: "sel" }, deps());
+      });
+    }
+    expect(res).toEqual({ ok: true, action: "selectOptions", value: ["local", "ssh", "serial"] });
+    expect(document.querySelector('[role="listbox"][data-state="open"]')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onEditorKey).not.toHaveBeenCalled();
+  });
+
+  it("lists a native select's values", async () => {
+    act(() => {
+      root.render(
+        <select data-testid="native" defaultValue="b">
+          <option value="a">A</option>
+          <option value="b">B</option>
+        </select>
+      );
+    });
+    const res = await dispatchCommand({ action: "selectOptions", testId: "native" }, deps());
+    expect(res).toEqual({ ok: true, action: "selectOptions", value: ["a", "b"] });
+  });
+
+  it("refuses an element that is not a select", async () => {
+    act(() => {
+      root.render(<button data-testid="btn">Go</button>);
+    });
+    const res = await dispatchCommand({ action: "selectOptions", testId: "btn" }, deps());
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain("is not a select");
   });
 });

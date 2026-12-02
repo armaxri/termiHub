@@ -220,7 +220,9 @@ unmount.
 | `doubleClick`              | Double-click to "activate" (open connection / dir / file)      |
 | `type`                     | Set an input/textarea value (native setter + `input` event)    |
 | `select`                   | Choose a native `<select>` option (native setter + `change`)   |
+| `selectOptions`            | List a select's option values without choosing one             |
 | `contextMenu`              | Open an element's right-click menu (`contextmenu` event)       |
+| `closeMenus`               | Close every open Radix menu / listbox with Escape              |
 | `resizeWindow`             | Resize the app window (Tauri `setSize` → xterm fit → PTY size) |
 | `pressKey`                 | Dispatch a key + optional modifiers (`Ctrl+S`, `ArrowDown`)    |
 | `terminalKey`              | Press a key in a terminal through xterm's input (see below)    |
@@ -239,7 +241,7 @@ unmount.
 | `renderSettled`            | Whether the screen finished rendering (no spinner, idle DOM)   |
 | `readTerminal`             | Read a terminal's reconstructed logical-line text              |
 | `getTerminalViewport`      | Read a terminal's `{ viewportY, baseY }` scroll position       |
-| `inspectTerminal`          | Read a terminal's OSC 133 marks and inline-image store         |
+| `inspectTerminal`          | Read a terminal's OSC 133 marks, inline images and selection   |
 | `measureTerminal`          | Read a terminal's real fit, cell size, renderer and thumb      |
 | `readTerminalCells`        | Read xterm's buffer cells: characters and column width         |
 | `readTerminalOutput`       | Read the raw stream a terminal was handed (flash grades)       |
@@ -380,13 +382,14 @@ await driver.scrollTerminal({ toBottom: true }); // re-arm auto-scroll
 The scenario runner (#800) exposes these as the `scrollTerminal` step and the
 `terminalAtBottom` check (`{ assert: "terminalAtBottom", atBottom?, tolerance? }`).
 
-### Command marks and inline images (`inspectTerminal`)
+### Command marks, inline images and selection (`inspectTerminal`)
 
 Two pieces of terminal state never reach the reconstructed text: the **OSC 133
 command marks** (#3415) a shell with termiHub's shell integration emits around
 every command, and the **inline images** (SIXEL / iTerm2, PROD-057) the image
-addon stores beside the text buffer. `{ action: "inspectTerminal", tabId? }`
-returns both (#4013):
+addon stores beside the text buffer. Nor does xterm's **selection**, which the
+canvas paints. `{ action: "inspectTerminal", tabId? }` returns all three
+(#4013, #6267):
 
 ```jsonc
 {
@@ -395,13 +398,15 @@ returns both (#4013):
     "lastCommandOutput": "1\n2\n3", // what "Copy last command output" copies
   },
   "inlineImages": { "active": true, "storageUsage": 0.0001 }, // MB stored
+  "selection": "SELA\nSELB", // what Copy would copy; null when none
 }
 ```
 
 `commands` is empty when the shell emits no marks (e.g. `sh`); `exitCode` is
 `null` when unknown or still running. `inlineImages.active` is `false` with the
 Inline Images setting off, and `storageUsage` is above `0` once an image was
-stored. Either part is `null` when the tab has no tracker / image controller.
+stored. Either part is `null` when the tab has no tracker / image controller,
+and `selection` is `null` when nothing is selected.
 It defaults to the active terminal tab and fails when no terminal is registered
 for the tab. Python: `driver.inspect_terminal(tab_id=None)`.
 

@@ -120,6 +120,36 @@ def test_writes_screenshot_when_driver_supports_it(tmp_path: Path):
     assert png.startswith(_PNG_SIGNATURE)
 
 
+class _MultiWindowDriver(_ScreenshotDriver):
+    """A main-window driver that can reach other windows (#6260)."""
+
+    def __init__(self, labels, *, broken=(), **kwargs):
+        super().__init__(**kwargs)
+        self.window_label = "main"
+        self._labels = labels
+        self._broken = set(broken)
+
+    def windows(self):
+        return ["main", *self._labels]
+
+    def window(self, label, *, timeout=None):
+        if label in self._broken:
+            raise RuntimeError(f"window {label} gone")
+        return _ScreenshotDriver(data_url=f"data:image/png;base64,{_PNG_1X1}")
+
+
+def test_screenshots_every_other_open_window(tmp_path: Path):
+    driver = _MultiWindowDriver(
+        ["win-1", "win-2"], broken={"win-2"}, data_url=f"data:image/png;base64,{_PNG_1X1}"
+    )
+    dest = write_failure_artifacts(tmp_path / "multi", driver, None)
+    assert (dest / "screenshot.png").read_bytes().startswith(_PNG_SIGNATURE)
+    assert (dest / "screenshot-win-1.png").read_bytes().startswith(_PNG_SIGNATURE)
+    assert not (dest / "screenshot-win-2.png").exists()
+    assert "window win-2 gone" in (dest / "screenshot-win-2.png.error.txt").read_text()
+    assert "screenshot-win-1.png" in (dest / "probe-diagnostics.txt").read_text()
+
+
 def test_screenshot_capture_error_is_recorded_not_raised(tmp_path: Path):
     driver = _ScreenshotDriver(
         terminal="$ ls\n", screenshot_exc=RuntimeError("capture gone")
