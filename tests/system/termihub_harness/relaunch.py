@@ -25,6 +25,12 @@ import psutil
 #: The launch variable that names the instance's bridge port (set by ``start``).
 BRIDGE_PORT_ENV = "TERMIHUB_TEST_BRIDGE_PORT"
 
+#: The variable the AppImage runtime sets to the AppImage file a process runs
+#: from. A mounted AppImage runs its binary from a FUSE mount, never from the
+#: file the harness launched, so a relaunched AppImage app is recognised by it
+#: (the in-app update rehearsal, #6275).
+APPIMAGE_ENV = "APPIMAGE"
+
 #: Slack on the creation-time filter: process start times are rounded and the
 #: harness clock and the process table can disagree by a little.
 _CREATE_TIME_SLACK = 2.0
@@ -101,8 +107,8 @@ def find_relaunched_app(
 ) -> Optional[psutil.Process]:
     """The app process the instance on ``bridge_port`` relaunched, or ``None``.
 
-    A match runs ``binary``, is not ``exclude_pid`` (the process that restarted
-    itself), started no earlier than ``not_before`` (epoch seconds), and carries
+    A match runs ``binary`` (or, for an AppImage, carries ``APPIMAGE=<binary>``),
+    is not ``exclude_pid`` (the process that restarted itself), started no earlier than ``not_before`` (epoch seconds), and carries
     ``TERMIHUB_TEST_BRIDGE_PORT=<bridge_port>`` in its environment. Processes
     that vanish or deny access while being inspected are skipped.
 
@@ -115,11 +121,14 @@ def find_relaunched_app(
         try:
             if proc.pid == exclude_pid:
                 continue
-            if not _same_file(proc.exe(), binary):
-                continue
             if proc.create_time() < not_before - _CREATE_TIME_SLACK:
                 continue
-            if proc.environ().get(BRIDGE_PORT_ENV) != wanted:
+            env = proc.environ()
+            if env.get(BRIDGE_PORT_ENV) != wanted:
+                continue
+            if not (
+                _same_file(proc.exe(), binary) or _same_file(env.get(APPIMAGE_ENV), binary)
+            ):
                 continue
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             continue
