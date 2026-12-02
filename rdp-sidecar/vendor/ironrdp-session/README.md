@@ -46,6 +46,10 @@ Only `6cdd9cc2` was ported, so the delta stays minimal; the register's `reviewed
 fork base. The other upstream `crates/ironrdp-session` commits after 0.13.0 (among them the RFX
 geometry fix `56d691e3`) are reviewed in [#6289].
 
+The registry-normalized `Cargo.toml` also gains a header comment and a
+`[package.metadata.cargo-machete]` entry that ignores `qoicoubeh`: its library is named `qoi`,
+so machete's name scan cannot see the `qoi::` uses behind the `qoi` feature.
+
 Everything else is byte-for-byte upstream 0.13.0.
 
 [#6284]: https://github.com/armaxri/termiHub/issues/6284
