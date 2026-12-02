@@ -340,9 +340,10 @@ quit_via_appleevent() {
     >"$OUT/osascript-quit.log" 2>&1
 }
 
-# x11_delete_windows <pid>: send WM_DELETE_WINDOW to every top-level X11
-# window of that pid (by _NET_WM_PID). No WM runs under xvfb, so this talks to
-# the X server directly. Fails when the pid has no such window.
+# x11_delete_windows <pid>: send WM_DELETE_WINDOW to every X11 client window
+# of that pid (by _NET_WM_PID), searched in the whole window tree so a window
+# manager's frames cannot hide it (#6303). Talks to the X server directly.
+# Fails when the pid has no such window.
 x11_delete_windows() {
   python3 - "$1" <<'PY'
 import sys
@@ -355,12 +356,29 @@ root = d.screen().root
 NET_WM_PID = d.intern_atom("_NET_WM_PID")
 WM_PROTOCOLS = d.intern_atom("WM_PROTOCOLS")
 WM_DELETE_WINDOW = d.intern_atom("WM_DELETE_WINDOW")
+
+
+def walk(parent):
+    # The whole tree: a window manager reparents client windows into frames,
+    # so they are not the root's children (#6303).
+    try:
+        children = parent.query_tree().children
+    except Exception:  # BadWindow: destroyed during the walk
+        return
+    for child in children:
+        yield child
+        yield from walk(child)
+
+
 sent = 0
-for win in root.query_tree().children:
-    prop = win.get_full_property(NET_WM_PID, X.AnyPropertyType)
-    if not prop or int(prop.value[0]) != pid:
-        continue
-    if WM_DELETE_WINDOW not in (win.get_wm_protocols() or []):
+for win in walk(root):
+    try:
+        prop = win.get_full_property(NET_WM_PID, X.AnyPropertyType)
+        if not prop or int(prop.value[0]) != pid:
+            continue
+        if WM_DELETE_WINDOW not in (win.get_wm_protocols() or []):
+            continue
+    except Exception:  # BadWindow
         continue
     ev = protocol.event.ClientMessage(
         window=win, client_type=WM_PROTOCOLS, data=(32, [WM_DELETE_WINDOW, X.CurrentTime, 0, 0, 0])
@@ -387,12 +405,28 @@ d = display.Display()
 root = d.screen().root
 NET_WM_PID = d.intern_atom("_NET_WM_PID")
 NET_WM_ICON = d.intern_atom("_NET_WM_ICON")
+
+
+def walk(parent):
+    # The whole tree, as in x11_delete_windows (#6303).
+    try:
+        children = parent.query_tree().children
+    except Exception:  # BadWindow: destroyed during the walk
+        return
+    for child in children:
+        yield child
+        yield from walk(child)
+
+
 best = None
-for win in root.query_tree().children:
-    prop = win.get_full_property(NET_WM_PID, X.AnyPropertyType)
-    if not prop or int(prop.value[0]) != pid:
+for win in walk(root):
+    try:
+        prop = win.get_full_property(NET_WM_PID, X.AnyPropertyType)
+        if not prop or int(prop.value[0]) != pid:
+            continue
+        icon = win.get_full_property(NET_WM_ICON, X.AnyPropertyType)
+    except Exception:  # BadWindow
         continue
-    icon = win.get_full_property(NET_WM_ICON, X.AnyPropertyType)
     if icon and len(icon.value) > 2 and icon.value[0] * icon.value[1] > 0:
         best = (int(icon.value[0]), int(icon.value[1]))
         break

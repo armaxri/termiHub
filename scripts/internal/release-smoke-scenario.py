@@ -60,7 +60,7 @@ import sys
 import time
 from pathlib import Path
 from types import ModuleType
-from typing import Callable, Iterable, Mapping, Optional
+from typing import Callable, Iterable, Iterator, Mapping, Optional
 
 REPO = Path(__file__).resolve().parents[2]
 OS_INPUT_DIR = REPO / "tests" / "system" / "termihub_harness" / "os_input"
@@ -274,9 +274,32 @@ def load_os_input() -> ModuleType:
     return module
 
 
+def walk_windows(root) -> Iterator:
+    """Every window under ``root``, depth first (``root`` itself excluded).
+
+    A window manager reparents each client window into a frame of its own, so
+    the app's windows are grandchildren of the root, not children: the
+    scenario runs openbox (focus needs one), and a root-children-only search
+    found only GTK's unmapped helper window, never the main window (#6303).
+    """
+    stack = list(reversed(root.query_tree().children))
+    while stack:
+        win = stack.pop()
+        yield win
+        try:
+            children = win.query_tree().children
+        except Exception:  # noqa: BLE001 — Xlib's BadWindow: destroyed during the walk
+            continue
+        stack.extend(reversed(children))
+
+
 def x11_delete_windows(pid: int) -> int:
-    """Send WM_DELETE_WINDOW to every top-level X11 window of ``pid`` (python3-xlib)."""
-    from Xlib import X, display, protocol  # noqa: PLC0415 — Linux-only dependency
+    """Send WM_DELETE_WINDOW to every X11 client window of ``pid`` (python3-xlib).
+
+    The windows are searched in the whole tree (see ``walk_windows``), not only
+    among the root's children.
+    """
+    from Xlib import X, display, error, protocol  # noqa: PLC0415 — Linux-only dependency
 
     d = display.Display()
     root = d.screen().root
@@ -284,12 +307,15 @@ def x11_delete_windows(pid: int) -> int:
     wm_protocols = d.intern_atom("WM_PROTOCOLS")
     wm_delete = d.intern_atom("WM_DELETE_WINDOW")
     sent = 0
-    for win in root.query_tree().children:
-        prop = win.get_full_property(net_wm_pid, X.AnyPropertyType)
-        if not prop or int(prop.value[0]) != pid:
-            continue
-        if wm_delete not in (win.get_wm_protocols() or []):
-            continue
+    for win in walk_windows(root):
+        try:
+            prop = win.get_full_property(net_wm_pid, X.AnyPropertyType)
+            if not prop or int(prop.value[0]) != pid:
+                continue
+            if wm_delete not in (win.get_wm_protocols() or []):
+                continue
+        except error.BadWindow:
+            continue  # destroyed while the tree was walked
         event = protocol.event.ClientMessage(
             window=win, client_type=wm_protocols, data=(32, [wm_delete, X.CurrentTime, 0, 0, 0])
         )
