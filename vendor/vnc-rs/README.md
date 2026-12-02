@@ -138,6 +138,18 @@ applies each layout in wire order before the next rectangle is checked, so the b
 existed here: `an_accepted_layout_resizes_the_framebuffer_for_later_rects`
 (`desktop_size_tests.rs`) covers that order. Nothing was ported.
 
+Reviewed again up to
+[`74c3887`](https://github.com/HsuJv/vnc-rs/commit/74c388745b9ca22099277480c3c6f34522b2f1d4)
+(2026-12-02, #5809), which matches the **0.6.1** crates.io release (its `src/` is identical).
+Everything after `45f6d36` comes from the Apple Remote Desktop pull request (#23): the ARD
+authentication module and connector negotiation (RFB security type 30, `b882651`, `6b48ad2`),
+an `ard_probe` example, `ARD-VERIFICATION.md`, `afb6d6b` ("fix": refuse to raise a client
+limited below RFB 3.8 for ARD, new `VncError::ArdVersionConflict`) and `6bccb19` ("build fix":
+`as_chunks_mut` in the ARD credential cipher). All of it is ARD code that the fork does not
+carry (no `security/ard`); none of it touches the framebuffer decoders, the RFB message parsers
+or the VNC/VeNCrypt authentication the fork uses. Nothing was ported. ARD support itself is a
+feature, not a fix; adopting it would be its own issue.
+
 ## Spec-conformant TRLE decoder (#3478)
 
 Upstream decoded TRLE (encoding 15) as ZRLE without the zlib layer: it read a

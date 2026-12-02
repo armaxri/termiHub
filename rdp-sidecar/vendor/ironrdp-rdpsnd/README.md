@@ -60,8 +60,10 @@ the server's timestamp.
 ### Upstream review
 
 Reviewed upstream `crates/ironrdp-rdpsnd` up to IronRDP
-[`d5e70f02`](https://github.com/Devolutions/IronRDP/commit/d5e70f02b670dbe79ad7ef47203bfa82d32c16f4)
-(2026-11-09): `f86e3c49` is the only commit after 0.11.0.
+[`90d07834`](https://github.com/Devolutions/IronRDP/commit/90d07834c674981cb35b50ad3e8634cf978825cb)
+(2026-12-01, [#5809]). Besides `f86e3c49`, the only commit after 0.11.0 is `e05f890d`
+(bound dynamic channel messages and report RDPSND backpressure, IronRDP#2441): it changes
+`src/server.rs`, the server side of the channel, and the sidecar is a client. Not ported.
 
 Everything else is byte-for-byte upstream 0.11.0.
 
@@ -71,9 +73,9 @@ Everything else is byte-for-byte upstream 0.11.0.
 [#3510]: https://github.com/armaxri/termiHub/issues/3510
 [#4923]: https://github.com/armaxri/termiHub/issues/4923
 [#5117]: https://github.com/armaxri/termiHub/issues/5117
+[#5809]: https://github.com/armaxri/termiHub/issues/5809
 
 ---
-
 
 Audio output channels implemented as described in [MS-RDPEA]: the static `RDPSND` channel, and the
 `AUDIO_PLAYBACK_DVC` and `AUDIO_PLAYBACK_LOSSY_DVC` dynamic channels that Windows 8 and later

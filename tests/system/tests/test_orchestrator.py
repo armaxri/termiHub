@@ -9,6 +9,7 @@ root and platform, so they need no build and run anywhere.
 from __future__ import annotations
 
 import io
+import sys
 import threading
 from pathlib import Path
 
@@ -401,6 +402,32 @@ def test_bridgeless_binary_fails_loudly_not_skips(
 
 def test_empty_binary_has_no_marker(tmp_path: Path):
     assert not orchestrator.binary_has_test_bridge(_binary_with(tmp_path, b""))
+
+
+#: A stand-in AppImage: ``--appimage-extract`` unpacks ``usr/bin`` like the
+#: AppImage runtime does, holding a binary with (or without) the marker.
+_FAKE_APPIMAGE = """#!/bin/sh
+[ "$1" = "--appimage-extract" ] || exit 1
+mkdir -p squashfs-root/usr/bin
+printf '%s' "{payload}" > squashfs-root/usr/bin/termihub
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="an AppImage runs on Linux (POSIX sh here)")
+@pytest.mark.parametrize("payload, expected", [("bridge", True), ("plain", False)])
+def test_appimage_is_scanned_inside_its_squashfs(tmp_path: Path, payload, expected):
+    """The marker sits in the compressed squashfs, not in the AppImage bytes (#6275)."""
+    content = orchestrator.TEST_BRIDGE_BUILD_MARKER.decode() if payload == "bridge" else "no"
+    appimage = tmp_path / "termiHub.AppImage"
+    appimage.write_text(_FAKE_APPIMAGE.format(payload=content))
+    appimage.chmod(0o755)
+    assert orchestrator.binary_has_test_bridge(appimage) is expected
+
+
+def test_an_appimage_that_cannot_run_has_no_marker(tmp_path: Path):
+    appimage = tmp_path / "broken.AppImage"
+    appimage.write_bytes(orchestrator.TEST_BRIDGE_BUILD_MARKER)  # not executable
+    assert not orchestrator.binary_has_test_bridge(appimage)
 
 
 def test_bridge_check_is_cached_per_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

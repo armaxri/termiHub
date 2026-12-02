@@ -62,8 +62,9 @@ does today rather than the development history.
 - **Remote agent**: an optional `termihub-agent` that termiHub can set up on Linux
   (x86_64, ARM64, ARMv7), macOS and Windows hosts. Agent sessions (shell, SSH, serial,
   telnet, Docker, WSL, FTP) keep running when the desktop disconnects or closes. You can
-  re-attach later, and the scrollback is replayed. Agent installs and updates are signed
-  and checksum-verified.
+  re-attach later, and the scrollback is replayed. When a connected agent is older than
+  the desktop, the agent is marked, the status bar counts it, and its context menu offers
+  **Update Agent…**. Agent installs and updates are signed and checksum-verified.
 - **Persistent sessions**: SSH, serial, Docker and WSL sessions can keep running in the
   background after their tab closes, marked with a ∞ badge.
 
@@ -76,7 +77,10 @@ does today rather than the development history.
 - Find in terminal with a match count and a whole-word option.
 - Shell integration for bash, zsh, fish and PowerShell (OSC 7 / OSC 133): the file
   browser follows the shell's directory, you can jump between prompts, copy the last
-  command's output, and see an exit-status mark next to each command.
+  command's output, and see a green or red mark next to each finished command. Command
+  marks are shown by default, but the shell hook that reports commands is off by default.
+  Turn it on per connection, or for all new local, SSH and WSL connections under
+  **Settings → Terminal → Command marks**.
 - Large or multi-line pastes ask for confirmation first, and bracketed paste is supported.
   Dropping files onto a terminal inserts their quoted paths.
 - Session output logging to a file. You can also save the scrollback or open it in the
@@ -99,7 +103,9 @@ does today rather than the development history.
   over SSH, and a warning when an open file changes on disk. Files can also be opened in
   VS Code.
 - A transfer queue with progress, speed, time remaining, pause, resume, retry and cancel.
-  Unfinished transfers resume after a restart.
+  SFTP, FTP, Docker and agent transfers can be paused and resumed. A resumed transfer
+  checks the bytes already copied and continues from there, or starts again from zero when
+  it cannot. Unfinished transfers resume after a restart.
 
 #### Tunnels, services and file servers
 
@@ -238,8 +244,10 @@ does today rather than the development history.
   has no authentication.
 - **Serial** ports need platform-specific drivers. Resizing a serial tab does not tell the
   device about the new size.
-- **Remote agents**: some agent features need an up-to-date agent. Older agents lose
-  network tools, file browsing or process management until they are updated.
+- **Remote agents**: agents do not update themselves. termiHub offers the update and
+  installs it only when you confirm. Some agent features need an up-to-date agent. Older
+  agents lose network tools, file browsing, pausable transfers or process management
+  until they are updated.
 - **Limits**: at most 50 terminal sessions can be open at once. A restored multi-window
   session opens every tab in the main window.
 - **Platform specifics**: on Windows, local sessions offer only SIGTERM and SIGKILL. On

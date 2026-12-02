@@ -20,7 +20,7 @@ import psutil
 import pytest
 
 from termihub_harness import orchestrator
-from termihub_harness.relaunch import BRIDGE_PORT_ENV, find_relaunched_app
+from termihub_harness.relaunch import APPIMAGE_ENV, BRIDGE_PORT_ENV, find_relaunched_app
 
 
 class _Proc:
@@ -88,6 +88,18 @@ def test_matches_the_binary_through_a_symlink(tmp_path: Path):
         pytest.skip("symlinks are not available here")
     relaunched = _Proc(3, str(binary), 1001.0, {BRIDGE_PORT_ENV: "5555"})
     assert _find(link, [relaunched]) is relaunched
+
+
+def test_matches_a_relaunched_appimage_by_its_appimage_variable(tmp_path: Path):
+    """A mounted AppImage runs from its FUSE mount; ``APPIMAGE`` names the file (#6275)."""
+    appimage = tmp_path / "termiHub.AppImage"
+    appimage.write_text("")
+    mounted = str(tmp_path / "mount" / "usr" / "bin" / "termihub")
+    other_port = _Proc(2, mounted, 1001.0, {BRIDGE_PORT_ENV: "6666", APPIMAGE_ENV: str(appimage)})
+    other_file = _Proc(3, mounted, 1001.0, {BRIDGE_PORT_ENV: "5555", APPIMAGE_ENV: "/x.AppImage"})
+    relaunched = _Proc(4, mounted, 1001.0, {BRIDGE_PORT_ENV: "5555", APPIMAGE_ENV: str(appimage)})
+    assert _find(appimage, [other_port, other_file]) is None
+    assert _find(appimage, [other_port, other_file, relaunched]) is relaunched
 
 
 #: A stand-in "app" that restarts itself like ``request_restart``: it spawns its

@@ -79,6 +79,9 @@ ALLOWLIST=(
   # Its CI-only signing half (#5761): run by release.yml's sign-updater job on
   # Ubuntu (the only job holding the updater key); no Windows caller exists.
   "scripts/internal/updater-signing.sh"  # CI-only install-signer/sign helper
+  # In-app update rehearsal (#6275): CI-only, run by update-rehearsal.yml on
+  # Ubuntu (the AppImage leg); its build step is Linux-only by design.
+  "scripts/internal/update-rehearsal.sh"  # CI-only throw-away-key update rehearsal
   # macOS signing identity (#5545): macOS-only by nature (security, codesign);
   # a one-time maintainer tool plus the release-CI keychain and codesign helpers.
   "scripts/internal/setup-macos-signing-identity.sh"  # one-time maintainer identity setup
@@ -91,6 +94,8 @@ ALLOWLIST=(
   # Branch protection as code (CI-017, #3675): admin-only maintainer tool around
   # `gh api`; Git Bash works on Windows.
   "scripts/internal/apply-branch-protection.sh"  # maintainer applies .github/branch-protection.json
+  # Release driver (#6274): maintainer tool around git + gh; Git Bash works on Windows.
+  "scripts/internal/release-cut.sh"  # prepare / gate / watch a release cut
   # Native loopback sshd fixture (CI-020, TIN-007): bash on every runner; on
   # Windows it hands over to its PowerShell twin (native-sshd-fixture.ps1),
   # since Win32-OpenSSH provisioning needs PowerShell, not a .cmd.

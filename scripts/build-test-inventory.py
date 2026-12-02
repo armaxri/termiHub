@@ -389,7 +389,8 @@ def lane_for(marks: "list[Mark]") -> str:
 
     * ``manual`` — an operator-guided test (``@pytest.mark.manual``); skipped
       unless ``--manual`` + a TTY. Never runs in CI. The hand-triggered product
-      run (``@pytest.mark.product_run``, #5518) counts here too.
+      run (``@pytest.mark.product_run``, #5518) and the dispatched in-app update
+      rehearsal (``@pytest.mark.update_rehearsal``, #6275) count here too.
     * ``integration`` — launches the real built app/agent
       (``@pytest.mark.integration``). **Excluded from the per-PR gate**, which
       runs ``pytest -m "not integration"``; it runs only in the dedicated
@@ -403,7 +404,7 @@ def lane_for(marks: "list[Mark]") -> str:
     names = {m.name for m in marks}
     # The on-demand product run (#5518) is hand-triggered like a guided-manual
     # test and never runs in a CI lane (deselected without --product-run).
-    if "manual" in names or "product_run" in names:
+    if names & {"manual", "product_run", "update_rehearsal"}:
         return "manual"
     if "integration" in names:
         return "integration"

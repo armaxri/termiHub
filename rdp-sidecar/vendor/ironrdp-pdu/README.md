@@ -17,7 +17,7 @@ a weekly CI job reports upstream releases, commits and advisories that the fork 
 yet. See `docs/supply-chain.md` → "Vendored forks". Update both when re-basing or reviewing
 upstream again.
 
-### The one change: licensing secrets withheld from `Debug` ([#4923])
+### Change 1: licensing secrets withheld from `Debug` ([#4923])
 
 A port of upstream
 [`5c4dcfa7`](https://github.com/Devolutions/IronRDP/commit/5c4dcfa7b1160a64ec0578f71c947b3bce5982ef)
@@ -33,7 +33,31 @@ sidecar lockfile does not carry); the `ironrdp-connector` logging part is not ne
 `termiHub fork (#5117)` at the `Withheld` helper. Test:
 `licensing_secrets_are_withheld_from_debug` in the sidecar's `src/pdu_fork_tests.rs`.
 
-Drop the fork once an `ironrdp-pdu` release containing `5c4dcfa7` is adopted.
+Drop the fork once an `ironrdp-pdu` release containing `5c4dcfa7`, `6cdd9cc2` and `8fa6bdea` is
+adopted.
+
+### Change 2: two parsing fixes from upstream master ([#5809])
+
+Both landed on master after 0.11.0 and are not released yet. The `crates/ironrdp-pdu` part of
+each commit is applied as is (`src/rdp/headers.rs`); tests are in the sidecar's
+`src/pdu_fork_tests.rs`.
+
+- [`6cdd9cc2`](https://github.com/Devolutions/IronRDP/commit/6cdd9cc206e8753b8462e0d045639215cc1bfb91)
+  ("fix(pdu): tolerate under-declared VRDP pointer PDU", IronRDP#1536): VirtualBox's VRDP
+  server declares `totalLength` as 24 on a complete slow-path pointer shape update.
+  `ShareControlHeader::decode` now accepts exactly 24 when a Color or New pointer shape fills the
+  rest of the payload (plus at most the optional pad byte); every other under-declared length is
+  still refused. Tests: `vrdp_under_declared_pointer_shape_decodes`,
+  `other_under_declared_pointer_pdus_are_refused`. The commit's other half, in
+  `ironrdp-session`'s `x224::Processor`, is ported into the vendored
+  `rdp-sidecar/vendor/ironrdp-session` fork
+  ([#6284](https://github.com/armaxri/termiHub/issues/6284)): 0.13.0 split the frame at byte 24
+  as concatenated PDUs before this decoder saw the whole update. Both forks retire together.
+- [`8fa6bdea`](https://github.com/Devolutions/IronRDP/commit/8fa6bdea82f28b27dd39e86d5cd6d80a99685077)
+  ("fix(pdu): accept server redirections with PDU version 1", IronRDP#2495): FreeRDP-based
+  servers such as gnome-remote-desktop send the Enhanced Security Server Redirection PDU with
+  PDU version 1, which 0.11.0 refused; the sidecar follows redirections since #5137. Every other
+  Share Control PDU still needs version 1. Test: `server_redirection_with_pdu_version_one_decodes`.
 
 ### Re-base onto 0.11.0 ([#5117])
 
@@ -47,8 +71,9 @@ behaviour.
 ### Upstream review
 
 Reviewed upstream `crates/ironrdp-pdu` up to IronRDP
-[`d5e70f02`](https://github.com/Devolutions/IronRDP/commit/d5e70f02b670dbe79ad7ef47203bfa82d32c16f4)
-(2026-11-09). Besides `5c4dcfa7`, the commits after 0.11.0 are not ported:
+[`90d07834`](https://github.com/Devolutions/IronRDP/commit/90d07834c674981cb35b50ad3e8634cf978825cb)
+(2026-12-01, [#5809]). Besides `5c4dcfa7`, `6cdd9cc2` and `8fa6bdea`, the commits after 0.11.0
+are not ported:
 
 - `0f4f0026` (write the Client License Information's EncryptedHWID as `BB_DATA_BLOB`): only a
   client sending a stored license writes that PDU, and the sidecar configures no license cache,
@@ -57,6 +82,13 @@ Reviewed upstream `crates/ironrdp-pdu` up to IronRDP
   structure and the sidecar only decodes it.
 - `43d75cd4` (Progressive DWT variant): only reached through `ironrdp-egfx`, which the sidecar
   does not register.
+- `0eb2d9d6` (session replay web components): its `ironrdp-pdu` part bounds the Fast-Path
+  _input_ header length, which only a server decodes; the sidecar only encodes input.
+- `24abb00f` (web client name and keyboard layout): its `ironrdp-pdu` part stops a client name
+  cut to 15 UTF-16 units from ending in an unpaired high surrogate; the sidecar's client name is
+  the ASCII constant `termiHub`.
+- `90d07834` (follow server redirections through RDSTLS): a new `rdp::rdstls` module that only
+  the upstream connector and client use; the sidecar does not negotiate RDSTLS.
 
 Everything else is byte-for-byte upstream 0.11.0.
 
@@ -64,9 +96,9 @@ Everything else is byte-for-byte upstream 0.11.0.
 [#4461]: https://github.com/armaxri/termiHub/issues/4461
 [#4923]: https://github.com/armaxri/termiHub/issues/4923
 [#5117]: https://github.com/armaxri/termiHub/issues/5117
+[#5809]: https://github.com/armaxri/termiHub/issues/5809
 
 ---
-
 
 RDP PDU encoding and decoding library.
 
@@ -263,6 +295,7 @@ construction or destruction time. The story is not the same for objects with bus
 are mostly not part of `ironrdp-pdu`)
 
 When hiding some fields is really required, one of the following approach is suggested:
+
 - a "[Builder Lite][3]" pattern,
 - a "[Init Struct][4]" pattern, or
 - a standard handcrafted Builder Pattern
@@ -481,10 +514,10 @@ MUST always be rejected. In such cases, an `enum` is deemed appropriate.
 The **TL;DR** is:
 
 - Use **both** `from_bits_retain` and `const _ = !0` when resilient parsing is required.
-    - `const _ = !0` ensures we don’t accidentally have non resilient or destructive parsing. In
-      addition to that, generated methods such as `complement` (`!`) will consider additional bits
-      and follow the principle of least surprise (`!!flags == flags`).
-    - `from_bits_retain` makes it clear at the call site that preserving all the bits is intentional.
+  - `const _ = !0` ensures we don’t accidentally have non resilient or destructive parsing. In
+    addition to that, generated methods such as `complement` (`!`) will consider additional bits
+    and follow the principle of least surprise (`!!flags == flags`).
+  - `from_bits_retain` makes it clear at the call site that preserving all the bits is intentional.
 - Use `from_bits` WITHOUT `const _ = !0` when strictness is required (almost never in IronRDP), and
   document why with an in-source comment.
 

@@ -42,6 +42,17 @@ be retired (termiHub #4125).
   submitted). `for_drive`, `0f9154d2` and `d1c63ecd7b` are in 0.9.0 and no longer fork deltas.
   The rest of this file, from here to "The patch", is the 0.7.0-era record.
 
+- **Update 2026-12-02 (#5809): non-ASCII names as UTF-8.** Upstream
+  [`16866d127`](https://github.com/Devolutions/IronRDP/commit/16866d127221faa28605fd8e95592beea4e68cb7)
+  (IronRDP#2383, unreleased) changed `4cd9d4506`'s encoding for characters outside ASCII from
+  `_` to their UTF-8 bytes. The evidence is consistent and points one way: FreeRDP writes the
+  UTF-8 name and Windows Server 2025 lists it intact (the commit's test against Windows Server
+  2019/2025), IronRDP#2075 reported that UTF-8 restored the full name where UTF-16 showed one
+  letter, and this fork's own 0.7.0 base sent UTF-8 (the "Complication" below). The fork had
+  taken `_` only because it ported `4cd9d4506` as it was, not from a Windows test of its own.
+  The fork follows master: change 1 now sends UTF-8, and matches master for drive announces
+  again.
+
 - **Base:** upstream `ironrdp-rdpdr` `0.9.0`, tag `ironrdp-rdpdr-v0.9.0`, commit
   `b13befa0db86f48f523a0b2b007e399f9811e0ec` (until #5117: `0.7.0`, tag
   `ironrdp-rdpdr-v0.7.0`, commit `11a0810cfbbabd8b8023875a05e3041216d4b01b`).
@@ -182,7 +193,8 @@ package are packaging only and are **not** part of the submission (see `README.m
 
 ## Retiring the fork
 
-Once an `ironrdp-rdpdr` release contains `4cd9d4506` (8-bit `DeviceData`):
+Once an `ironrdp-rdpdr` release contains `4cd9d4506` and `16866d127` (8-bit `DeviceData`, UTF-8
+outside ASCII):
 
 1. Check that the release completes a Device I/O Request with an unknown MajorFunction instead
    of failing to decode it (`unknown_major_function_irp_is_completed_and_the_channel_keeps_serving`

@@ -1,15 +1,18 @@
 //! Regression tests for the upstream IronRDP fixes the vendored `ironrdp-pdu`
 //! fork carried on 0.9.0 (#4461, #4923) and that are upstream since 0.11.0, plus
-//! the one delta the 0.11.0 fork still carries (licensing secrets withheld from
-//! `Debug`, #4923 / #5117). The vendored crate's own unit tests need
+//! the deltas the 0.11.0 fork still carries (licensing secrets withheld from
+//! `Debug`, #4923 / #5117; the VRDP pointer and version-1 redirection fixes,
+//! #5809). The vendored crate's own unit tests need
 //! dev-dependencies the excluded sidecar graph does not lock, so the behaviour
 //! is exercised here through the `ironrdp_pdu` crate the sidecar actually links.
 
-use ironrdp_core::{decode, encode_vec};
+use ironrdp_core::{decode, encode_vec, ReadCursor};
 use ironrdp_pdu::gcc::{
     ServerCoreData, ServerCoreOptionalData, ServerGccBlocks, ServerNetworkData, ServerSecurityData,
 };
+use ironrdp_pdu::pointer::{ColorPointerAttribute, Point16, PointerAttribute, PointerUpdateData};
 use ironrdp_pdu::rdp::headers::{BasicSecurityHeader, BasicSecurityHeaderFlags};
+use ironrdp_pdu::rdp::headers::{ServerDeactivateAll, VRDP_POINTER_DECLARED_LENGTH};
 use ironrdp_pdu::rdp::headers::{
     ShareControlHeader, ShareControlPdu, ShareDataHeader, ShareDataPdu,
 };
@@ -23,7 +26,9 @@ use ironrdp_pdu::rdp::server_license::{
     ClientLicenseInfo, ClientNewLicenseRequest, LicenseHeader, PreambleFlags, PreambleType,
     PreambleVersion, ProductInfo, ServerCertificate, ServerLicenseRequest,
 };
+use ironrdp_pdu::rdp::server_redirection::ServerRedirectionPdu;
 use ironrdp_pdu::rdp::session_info::ServerAutoReconnect;
+use ironrdp_pdu::slow_path::decode_slow_path_pointer;
 
 /// A Data PDU (Share Control + Share Data headers, 18 bytes) with the given
 /// `pduType2` and a zero `totalLength`, which the tests then patch.
@@ -297,4 +302,100 @@ fn licensing_secrets_are_withheld_from_debug() {
         !rendered.contains("34,"),
         "leaked the premaster secret: {rendered}"
     );
+}
+
+/// A slow-path `New` pointer update (32 bpp, 2x1) in a Data PDU declaring
+/// `total_length`, followed by `trailing` extra bytes.
+fn pointer_pdu_declaring(total_length: u16, trailing: &[u8]) -> Vec<u8> {
+    let pointer = PointerAttribute {
+        xor_bpp: 32,
+        color_pointer: ColorPointerAttribute {
+            cache_index: 0,
+            hot_spot: Point16 { x: 1, y: 0 },
+            width: 2,
+            height: 1,
+            xor_mask: &[0x10, 0x20, 0x30, 0xFF, 0x40, 0x50, 0x60, 0xFF],
+            and_mask: &[0x00, 0x00],
+        },
+    };
+    let mut bytes = data_pdu(0x1B).to_vec();
+    bytes[..2].copy_from_slice(&total_length.to_le_bytes());
+    bytes[6..10].copy_from_slice(&[0x01, 0x00, 0x00, 0x00]);
+    bytes.extend_from_slice(&[0x08, 0x00, 0x00, 0x00]); // TS_PTRMSGTYPE_POINTER + pad2Octets
+    bytes.extend(encode_vec(&pointer).unwrap());
+    bytes.extend_from_slice(trailing);
+    bytes
+}
+
+/// Upstream 6cdd9cc2 (IronRDP#1536, #5809): VirtualBox VRDP declares a complete
+/// slow-path pointer shape update as 24 bytes. It decodes when the shape
+/// consumes the whole payload (plus at most the optional pad byte).
+#[test]
+fn vrdp_under_declared_pointer_shape_decodes() {
+    let declared = u16::try_from(VRDP_POINTER_DECLARED_LENGTH).unwrap();
+    assert_eq!(declared, 24);
+    for trailing in [&[][..], &[0x00][..]] {
+        let decoded: ShareControlHeader =
+            decode(&pointer_pdu_declaring(declared, trailing)).expect("VRDP pointer shape");
+        let ShareControlPdu::Data(ShareDataHeader {
+            share_data_pdu: ShareDataPdu::Pointer(data),
+            ..
+        }) = decoded.share_control_pdu
+        else {
+            panic!("expected a Pointer Share Data PDU");
+        };
+        let mut cursor = ReadCursor::new(&data);
+        let pointer = decode_slow_path_pointer(&mut cursor).expect("complete pointer");
+        assert!(matches!(pointer, PointerUpdateData::New(attr) if attr.color_pointer.width == 2));
+    }
+}
+
+/// The pointer carve-out needs exactly 24 and a complete shape: more than one
+/// trailing byte, or any other under-declared length, is still refused.
+#[test]
+fn other_under_declared_pointer_pdus_are_refused() {
+    let declared = u16::try_from(VRDP_POINTER_DECLARED_LENGTH).unwrap();
+    assert!(decode::<ShareControlHeader>(&pointer_pdu_declaring(declared, &[0, 0])).is_err());
+    for total_length in [18u16, 23, 25] {
+        assert!(
+            decode::<ShareControlHeader>(&pointer_pdu_declaring(total_length, &[])).is_err(),
+            "{total_length}"
+        );
+    }
+}
+
+/// Upstream 8fa6bdea (IronRDP#2495, #5809): FreeRDP-based servers such as
+/// gnome-remote-desktop send the Server Redirection PDU with PDU version 1;
+/// every other Share Control PDU still needs version 1.
+#[test]
+fn server_redirection_with_pdu_version_one_decodes() {
+    let redirection = ServerRedirectionPdu {
+        session_id: 7,
+        target_net_address: Some("192.0.2.10".to_string()),
+        ..ServerRedirectionPdu::default()
+    };
+    let mut bytes = encode_vec(&ShareControlHeader {
+        share_control_pdu: ShareControlPdu::ServerRedirect(redirection.clone()),
+        pdu_source: 1002,
+        share_id: 0,
+    })
+    .unwrap();
+    assert_eq!(bytes[2], 0x0A, "IronRDP still sends version 0");
+    bytes[2] = 0x1A;
+    let decoded: ShareControlHeader = decode(&bytes).expect("version 1 redirection");
+    let ShareControlPdu::ServerRedirect(decoded) = decoded.share_control_pdu else {
+        panic!("expected a Server Redirection PDU");
+    };
+    assert_eq!(decoded.session_id, redirection.session_id);
+    assert_eq!(decoded.target_net_address, redirection.target_net_address);
+
+    let mut deactivate_all = encode_vec(&ShareControlHeader {
+        share_control_pdu: ShareControlPdu::ServerDeactivateAll(ServerDeactivateAll),
+        pdu_source: 1002,
+        share_id: 0x0001_0000,
+    })
+    .unwrap();
+    assert_eq!(deactivate_all[2], 0x16);
+    deactivate_all[2] = 0x06;
+    assert!(decode::<ShareControlHeader>(&deactivate_all).is_err());
 }
