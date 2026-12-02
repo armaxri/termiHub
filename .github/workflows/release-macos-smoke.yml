@@ -68,6 +68,21 @@ on:
         description: "Release tag to smoke-test (e.g. v0.1.0)"
         required: true
         type: string
+      # Artifact mode (#6271): release.yml's dispatched dry run passes
+      # artifacts: true with tag v0.0.0-dryrun, and the smoke takes its files
+      # from the calling run's release-app-* / release-agent-* workflow
+      # artifacts instead of a published release. Only `gh attestation verify`
+      # is skipped (a dry run attests nothing). Refused for any other tag.
+      artifacts:
+        description: "Take the assets from the calling run's workflow artifacts (dry run only)"
+        required: false
+        type: boolean
+        default: false
+      app_version:
+        description: "Artifact mode: the version the binaries report (the in-repo version)"
+        required: false
+        type: string
+        default: ""
   # Manual re-run against any already-published release, for verification without
   # cutting a new release.
   workflow_dispatch:
@@ -106,15 +121,41 @@ jobs:
         id: tag
         env:
           TAG: ${{ inputs.tag }}
+          ARTIFACTS: ${{ inputs.artifacts == true }}
+          APP_VERSION: ${{ inputs.app_version }}
         run: |
           set -euo pipefail
           case "$TAG" in
             v*.*.*) ;;
             *) echo "::error::not a version tag: '$TAG'"; exit 1 ;;
           esac
-          echo "Resolved release tag: $TAG"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          # Artifact mode (#6271) is the release dry run's alone: it skips the
+          # attestation check, so it must never grade a real tag.
+          if [ "$ARTIFACTS" = true ]; then
+            if [ "$TAG" != v0.0.0-dryrun ]; then
+              echo "::error::artifact mode is for the release dry run (v0.0.0-dryrun) only, not '$TAG'"
+              exit 1
+            fi
+            if [ -z "$APP_VERSION" ]; then
+              echo "::error::artifact mode needs app_version (the version the binaries report)"
+              exit 1
+            fi
+            version="$APP_VERSION"
+            echo "Dry run: smoke-testing the calling run's artifacts, not a published release"
+          else
+            if [ -n "$APP_VERSION" ]; then
+              echo "::error::app_version is for artifact mode only; a release reports its tag's version"
+              exit 1
+            fi
+            version="${TAG#v}"
+          fi
+          echo "Resolved release tag: $TAG (app version ${version})"
+          {
+            echo "tag=$TAG"
+            echo "asset_version=${TAG#v}"
+            echo "version=$version"
+            echo "artifacts=$ARTIFACTS"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Checkout code
         # Only for scripts/internal/release-smoke-*.sh (#4011, #4933),
@@ -136,23 +177,44 @@ jobs:
           echo "runner architecture: $HAVE (want $WANT)"
           [ "$HAVE" = "$WANT" ] || { echo "::error::runner is $HAVE, not $WANT"; exit 1; }
 
+      # Artifact mode (#6271): the dry run's own signed DMGs (sign-macos-app)
+      # and this architecture's agent binary.
+      - name: Download the DMG from the calling run (dry run)
+        if: steps.tag.outputs.artifacts == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-app-macos
+          path: ${{ runner.temp }}/dist
+
+      - name: Download the agent binary from the calling run (dry run)
+        if: steps.tag.outputs.artifacts == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-agent-termihub-agent-${{ matrix.platform }}
+          path: ${{ runner.temp }}/dist
+
       - name: Download DMG and agent binary
         id: download
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
-          VERSION: ${{ steps.tag.outputs.version }}
+          ASSET_VERSION: ${{ steps.tag.outputs.asset_version }}
+          ARTIFACTS: ${{ steps.tag.outputs.artifacts }}
           PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
           dist="$RUNNER_TEMP/dist"
           mkdir -p "$dist"
-          DMG_NAME="termiHub-${VERSION}-${PLATFORM}.dmg"
+          DMG_NAME="termiHub-${ASSET_VERSION}-${PLATFORM}.dmg"
           AGENT_NAME="termihub-agent-${PLATFORM}"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dist" \
-            --pattern "$DMG_NAME" \
-            --pattern "$AGENT_NAME" \
-            --pattern "${AGENT_NAME}.sha256"
+          if [ "$ARTIFACTS" = true ]; then
+            echo "Dry run: using the calling run's release-app-macos and agent artifacts"
+          else
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dist" \
+              --pattern "$DMG_NAME" \
+              --pattern "$AGENT_NAME" \
+              --pattern "${AGENT_NAME}.sha256"
+          fi
           ls -la "$dist"
           for f in "$DMG_NAME" "$AGENT_NAME" "${AGENT_NAME}.sha256"; do
             [ -f "$dist/$f" ] || { echo "::error::release asset $f not found for $TAG"; exit 1; }
@@ -164,13 +226,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
+          ARTIFACTS: ${{ steps.tag.outputs.artifacts }}
           DMG: ${{ steps.download.outputs.dmg }}
           AGENT: ${{ steps.download.outputs.agent }}
         run: |
           set -euo pipefail
           # Same attestation check as release.yml's verify-release job: signed by
-          # release.yml at exactly this tag.
+          # release.yml at exactly this tag. A dry run attests nothing (#6271).
           for f in "$DMG" "$AGENT"; do
+            if [ "$ARTIFACTS" = true ]; then
+              echo "::notice::Dry run: skipped gh attestation verify for $(basename "$f") (a dry run attests nothing)"
+              continue
+            fi
             gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release.yml" \
               --source-ref "refs/tags/${TAG}" >/dev/null
