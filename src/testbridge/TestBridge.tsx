@@ -117,7 +117,7 @@ export function TestBridge() {
       readTerminal: (tabId, joinFullWidthRows) => getTerminalContent(tabId, joinFullWidthRows),
       scrollTerminal: (tabId, lines, toBottom) => scrollTerminal(tabId, lines, toBottom),
       getTerminalViewport: (tabId) => getTerminalViewport(tabId),
-      inspectTerminal,
+      inspectTerminal: (tabId) => inspectTerminal(tabId, getTerminalHandles(tabId)?.xterm),
       // Real render-path measurements (#2988): FitAddon proposal, measured cell
       // size, live renderer, painted DOM rows, gutter thumb geometry.
       measureTerminal: (tabId) => {

@@ -541,9 +541,10 @@ export interface ComposeCommand {
 
 /**
  * Read a terminal's non-text state that the canvas hides (#4013): its OSC 133
- * command marks (#3415) and its inline-image store (PROD-057). Returns a
- * {@link TerminalInspection}. `commandMarks` / `inlineImages` are `null` when
- * the tab has no tracker / image controller mounted. When `tabId` is omitted
+ * command marks (#3415), its inline-image store (PROD-057) and its xterm
+ * selection (#6267). Returns a {@link TerminalInspection}. `commandMarks` /
+ * `inlineImages` are `null` when the tab has no tracker / image controller
+ * mounted, `selection` when nothing is selected. When `tabId` is omitted
  * the active tab is used.
  */
 export interface InspectTerminalCommand {
@@ -920,6 +921,11 @@ export interface TerminalInspection {
     /** MB of decoded image data stored — above 0 once an image was stored. */
     storageUsage: number;
   } | null;
+  /**
+   * The text xterm has selected (what Copy would copy, #6267); `null` when
+   * nothing is selected.
+   */
+  selection: string | null;
 }
 
 /** One xterm buffer cell, as {@link ReadTerminalCellsCommand} reports it. */
