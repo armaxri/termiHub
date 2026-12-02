@@ -481,11 +481,19 @@ enum AudioCommand {
 /// The thread owns the `!Send` output stream and sink; this handle keeps only the
 /// `Send` command sender, so the RDP session future stays `Send`-agnostic and no
 /// audio object migrates across worker threads.
+///
+/// The thread is started on the first buffer and stopped by [`close`](Self::close).
+/// `ironrdp-rdpsnd` closes the handler at the start of every format negotiation
+/// and on a server Close PDU and then keeps streaming, so the next buffer after a
+/// close starts a fresh thread (#6293). The last server volume is kept across
+/// restarts.
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 #[derive(Debug)]
 struct AudioSink {
     tx: Option<std::sync::mpsc::Sender<AudioCommand>>,
     thread: Option<std::thread::JoinHandle<PlaybackReport>>,
+    /// Last gain the server set, re-applied when the thread restarts.
+    gain: Option<f32>,
 }
 
 /// What the playback thread did over its lifetime, returned when it stops.
@@ -505,18 +513,37 @@ impl AudioSink {
     const SUPPORTED: bool = true;
 
     fn new() -> Self {
-        let (tx, rx) = std::sync::mpsc::channel::<AudioCommand>();
-        let thread = std::thread::Builder::new()
-            .name("rdp-audio".to_string())
-            .spawn(move || playback_loop(&rx))
-            .ok();
         Self {
-            tx: Some(tx),
-            thread,
+            tx: None,
+            thread: None,
+            gain: None,
         }
     }
 
-    fn play(&self, buffer: PcmBuffer) {
+    /// Start the playback thread unless it is running. On a spawn failure the
+    /// sink stays stopped and the buffer is dropped; the next one retries.
+    fn ensure_started(&mut self) {
+        if self.tx.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel::<AudioCommand>();
+        if let Some(gain) = self.gain {
+            let _ = tx.send(AudioCommand::Volume(gain));
+        }
+        match std::thread::Builder::new()
+            .name("rdp-audio".to_string())
+            .spawn(move || playback_loop(&rx))
+        {
+            Ok(thread) => {
+                self.tx = Some(tx);
+                self.thread = Some(thread);
+            }
+            Err(e) => tracing::warn!(error = %e, "rdpsnd: failed to start audio playback thread"),
+        }
+    }
+
+    fn play(&mut self, buffer: PcmBuffer) {
+        self.ensure_started();
         if let Some(tx) = &self.tx {
             // A send error means the playback thread has exited (no device); drop
             // the buffer silently rather than crashing the session.
@@ -524,9 +551,11 @@ impl AudioSink {
         }
     }
 
-    fn set_volume(&self, volume: &VolumePdu) {
+    fn set_volume(&mut self, volume: &VolumePdu) {
+        let gain = volume_to_gain(volume);
+        self.gain = Some(gain);
         if let Some(tx) = &self.tx {
-            let _ = tx.send(AudioCommand::Volume(volume_to_gain(volume)));
+            let _ = tx.send(AudioCommand::Volume(gain));
         }
     }
 
@@ -622,9 +651,9 @@ impl AudioSink {
         AudioSink
     }
 
-    fn play(&self, _buffer: PcmBuffer) {}
+    fn play(&mut self, _buffer: PcmBuffer) {}
 
-    fn set_volume(&self, _volume: &VolumePdu) {}
+    fn set_volume(&mut self, _volume: &VolumePdu) {}
 
     fn close(&mut self) {}
 }
