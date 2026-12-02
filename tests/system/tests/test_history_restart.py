@@ -36,6 +36,7 @@ import pytest
 
 from termihub_harness import (
     AutomationSidebarUi,
+    BridgeError,
     SETTINGS_REGION,
     LocalThreadingHTTPServer,
     NetworkToolsUi,
@@ -101,10 +102,24 @@ class TestHistoryRestart(
     @pytest.fixture(autouse=True)
     def _cleanup_between_tests(self):
         yield
+        self._clear_macro_history_filter()
         self.stop_ping()
         self.stop_http_monitor()
         self.close_all_tabs()
         self.switch_to_connections_sidebar()
+
+    def _clear_macro_history_filter(self) -> None:
+        """Drop the History panel's per-macro filter if one is set (#6260).
+
+        The filter outlives a failed attempt: the rerun's new playback row is
+        then filtered out ("No runs of this automation yet"). Best effort, as
+        the panel may be hidden behind another sidebar view.
+        """
+        try:
+            if self.driver.exists("automation-history-show-all"):
+                self.driver.click("automation-history-show-all")
+        except BridgeError:
+            pass
 
     # ── on-disk stores ───────────────────────────────────────────────────────
     def _read_store(self, file_name: str) -> dict[str, Any]:
@@ -242,6 +257,7 @@ class TestHistoryRestart(
     def test_macro_run_history_survives_restart(self):
         self.ensure_terminal()
         self.open_automation_history()
+        self._clear_macro_history_filter()
         played_id = self.create_typed_automation(
             unique_name("hist-macro"), ["echo macro-history\\r"]
         )

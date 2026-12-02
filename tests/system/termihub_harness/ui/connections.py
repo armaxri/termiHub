@@ -319,11 +319,16 @@ class ConnectionsUi(HarnessMixin):
         return name
 
     def set_command_marks(self, on: bool) -> None:
-        """Set the open editor's "Command Marks (Shell Hook)" toggle to ``on``."""
+        """Set the open editor's "Command Marks (Shell Hook)" toggle to ``on``.
+
+        SSH keeps the toggle in its collapsed Advanced group, where it is mounted
+        but hidden; open that group first (#6277).
+        """
         self.wait(
             lambda: self.driver.exists("field-shellIntegration"),
             what="the Command Marks toggle",
         )
+        self.expand_form_group("advanced")
         want = "true" if on else "false"
 
         def marks_set() -> bool:

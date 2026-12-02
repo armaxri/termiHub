@@ -10,7 +10,10 @@ on:
   # only. A dispatched run is ALWAYS a dry run: create-release is gated on the
   # tag push, and every write-scoped job needs create-release, so none of them
   # can start. verify-integration's gate and coverage-summary are skipped too
-  # (no release commit to grade). workflow-token-hygiene.test.mjs pins this.
+  # (no release commit to grade). After check-release-assets, the dry-run-smoke-*
+  # jobs install and launch this run's own artifacts through all five install
+  # smokes in artifact mode (#6271); mark-latest stays tag-only.
+  # workflow-token-hygiene.test.mjs and release-smoke-gate.test.mjs pin this.
   workflow_dispatch:
     inputs:
       dry_run:
@@ -42,6 +45,11 @@ jobs:
   verify-version:
     name: Verify Version
     runs-on: ubuntu-latest
+    outputs:
+      # The version the app and agent report (#6271): on a dry run the assets
+      # are named 0.0.0-dryrun, but the binaries keep the in-repo version, which
+      # the dry-run install smokes check --version and the MSI version against.
+      app_version: ${{ steps.app_version.outputs.version }}
 
     steps:
       # A dispatched run can never publish (#4746); refuse a dispatch that asks
@@ -84,6 +92,11 @@ jobs:
       - name: Check version sources agree (dry run)
         if: github.event_name != 'push'
         run: scripts/release-check.sh --versions-only
+
+      # The sources agree (checked above), so tauri.conf.json speaks for all.
+      - name: Resolve the in-repo version
+        id: app_version
+        run: echo "version=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
 
       # The Windows leg builds an MSI, whose version must be numeric
       # (major.minor.patch.revision); Tauri's WiX bundler rejects a semver
@@ -2952,6 +2965,83 @@ jobs:
     uses: ./.github/workflows/release-windows-arm64-smoke.yml
     with:
       tag: v${{ needs.create-release.outputs.version }}
+
+  # The same five install smokes on a dispatched dry run (#6271), against this
+  # run's own build artifacts instead of a published release. Each smoke runs in
+  # artifact mode (`artifacts: true`): it downloads the release-app-* and
+  # release-agent-* workflow artifacts check-release-assets just checked, and
+  # skips only `gh attestation verify` (a dry run attests nothing), with a
+  # ::notice:: naming it. Artifact mode accepts only the dry-run tag
+  # v0.0.0-dryrun, so a tag run can never use it. These jobs run only when
+  # release-version resolved a dry run, hold read-only tokens (attestations:
+  # read only because the called workflows declare it), and nothing needs them:
+  # mark-latest and every write-scoped job stay tag-only. The binaries report
+  # the in-repo version (app_version); the asset names carry 0.0.0-dryrun.
+  dry-run-smoke-linux:
+    name: Install smoke - Linux x64 (dry run)
+    needs: [verify-version, release-version, check-release-assets]
+    if: needs.release-version.outputs.dry_run == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-linux-smoke.yml
+    with:
+      tag: v${{ needs.release-version.outputs.version }}
+      artifacts: true
+      app_version: ${{ needs.verify-version.outputs.app_version }}
+
+  dry-run-smoke-linux-arm64:
+    name: Install smoke - Linux arm64 (dry run)
+    needs: [verify-version, release-version, check-release-assets]
+    if: needs.release-version.outputs.dry_run == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-linux-arm64-smoke.yml
+    with:
+      tag: v${{ needs.release-version.outputs.version }}
+      artifacts: true
+      app_version: ${{ needs.verify-version.outputs.app_version }}
+
+  dry-run-smoke-macos:
+    name: Install smoke - macOS (dry run)
+    needs: [verify-version, release-version, check-release-assets]
+    if: needs.release-version.outputs.dry_run == 'true'
+    permissions:
+      contents: read
+      # Declared by the called workflow; artifact mode skips the verify itself.
+      attestations: read
+    uses: ./.github/workflows/release-macos-smoke.yml
+    with:
+      tag: v${{ needs.release-version.outputs.version }}
+      artifacts: true
+      app_version: ${{ needs.verify-version.outputs.app_version }}
+
+  dry-run-smoke-windows:
+    name: Install smoke - Windows x64 (dry run)
+    needs: [verify-version, release-version, check-release-assets]
+    if: needs.release-version.outputs.dry_run == 'true'
+    permissions:
+      contents: read
+      # Declared by the called workflow; artifact mode skips the verify itself.
+      attestations: read
+    uses: ./.github/workflows/release-windows-smoke.yml
+    with:
+      tag: v${{ needs.release-version.outputs.version }}
+      artifacts: true
+      app_version: ${{ needs.verify-version.outputs.app_version }}
+
+  dry-run-smoke-windows-arm64:
+    name: Install smoke - Windows arm64 agent (dry run)
+    needs: [verify-version, release-version, check-release-assets]
+    if: needs.release-version.outputs.dry_run == 'true'
+    permissions:
+      contents: read
+      # Declared by the called workflow; artifact mode skips the verify itself.
+      attestations: read
+    uses: ./.github/workflows/release-windows-arm64-smoke.yml
+    with:
+      tag: v${{ needs.release-version.outputs.version }}
+      artifacts: true
+      app_version: ${{ needs.verify-version.outputs.app_version }}
 
   # Promote a verified, install-smoked stable release to GitHub's "Latest
   # release" (PKG-014). Replaces the old force-moved `latest` git tag: the

@@ -898,6 +898,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         </span>
       }
       initialFocusRef={closeRef}
+      data-testid="open-connections-dialog"
       footer={
         <>
           <Tooltip

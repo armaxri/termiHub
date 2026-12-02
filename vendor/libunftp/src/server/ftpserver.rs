@@ -65,6 +65,7 @@ where
 {
     storage: Arc<dyn (Fn() -> Storage) + Send + Sync>,
     greeting: &'static str,
+    help_text: Option<Arc<[String]>>,
     authenticator: Arc<dyn Authenticator>,
     user_detail_provider: Arc<dyn UserDetailProvider<User = User> + Send + Sync>,
     data_listener: Arc<dyn DataListener>,
@@ -100,6 +101,7 @@ where
 {
     storage: Arc<dyn (Fn() -> Storage) + Send + Sync>,
     greeting: &'static str,
+    help_text: Option<Arc<[String]>>,
     authenticator: Arc<dyn Authenticator>,
     user_detail_provider: Arc<dyn UserDetailProvider<User = User> + Send + Sync>,
     data_listener: Arc<dyn DataListener>,
@@ -154,6 +156,7 @@ where
         ServerBuilder {
             storage: Arc::from(sbe_generator),
             greeting: DEFAULT_GREETING,
+            help_text: None,
             authenticator,
             user_detail_provider: Arc::new(DefaultUserDetailProvider {}),
             data_listener: Arc::new(NopListener {}),
@@ -230,6 +233,7 @@ where
         ServerBuilder {
             storage: self.storage,
             greeting: self.greeting,
+            help_text: self.help_text,
             authenticator: self.authenticator,
             user_detail_provider: provider,
             data_listener: self.data_listener,
@@ -289,6 +293,7 @@ where
         ServerBuilder {
             storage: Arc::from(sbe_generator),
             greeting: DEFAULT_GREETING,
+            help_text: None,
             authenticator: Arc::new(AnonymousAuthenticator {}),
             user_detail_provider: provider,
             data_listener: Arc::new(NopListener {}),
@@ -376,6 +381,7 @@ where
         Ok(Server {
             storage: self.storage,
             greeting: self.greeting,
+            help_text: self.help_text,
             authenticator: self.authenticator,
             user_detail_provider: self.user_detail_provider,
             data_listener: self.data_listener,
@@ -537,6 +543,40 @@ where
     /// ```
     pub fn greeting(mut self, greeting: &'static str) -> Self {
         self.greeting = greeting;
+        self
+    }
+
+    /// Set the text of the reply to the `HELP` command, one item per line.
+    ///
+    /// By default the reply names the library and its version, which lets any client, even before
+    /// logging in, know which server software it talks to. Use this to send something else.
+    ///
+    /// Each item is sent as one line of the reply, so it must not contain a carriage return (`\r`)
+    /// or a line feed (`\n`). If one does, [`build`](Self::build) returns an error.
+    ///
+    /// # Example
+    ///
+    /// ```rust
+    /// use libunftp::ServerBuilder;
+    /// use unftp_sbe_fs::Filesystem;
+    ///
+    /// let server = ServerBuilder::new(Box::new(|| Filesystem::new("/tmp").unwrap()))
+    ///     .help_text(["The following commands are recognized.", "Help OK."])
+    ///     .build();
+    /// ```
+    pub fn help_text<I>(mut self, lines: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: Into<String>,
+    {
+        let lines: Arc<[String]> = lines.into_iter().map(Into::into).collect();
+        // A line break inside an item would end the 214 reply early and leave the rest for the
+        // next command.
+        if let Some(line) = lines.iter().find(|line| line.contains(['\r', '\n'])) {
+            self.configuration_error
+                .get_or_insert_with(|| format!("HELP text line contains a line break: {line:?}"));
+        }
+        self.help_text = Some(lines);
         self
     }
 
@@ -829,7 +869,7 @@ where
     ///
     /// Clients send `SITE <NAME> [arguments]` and the server will call `handler.handle()` with a
     /// [`SiteCommandContext`](options::SiteCommandContext) containing the arguments, the current
-    /// username, and access to the storage back-end. The `name` is case-insensitive; it is
+    /// username and working directory, and access to the storage back-end. The `name` is case-insensitive; it is
     /// normalised to uppercase internally.
     ///
     /// Names must contain only ASCII letters, digits, `-`, or `_`. Subcommands cannot be
@@ -1155,6 +1195,7 @@ where
             ftps_config: server.ftps_mode.clone(),
             collect_metrics: server.collect_metrics,
             greeting: server.greeting,
+            help_text: server.help_text.clone(),
             idle_session_timeout: server.idle_session_timeout,
             passive_ports: server.passive_ports.clone(),
             passive_host: server.passive_host.clone(),
@@ -1183,6 +1224,7 @@ where
             .field("collect_metrics", &self.collect_metrics)
             .field("active_passive_mode", &self.active_passive_mode)
             .field("greeting", &self.greeting)
+            .field("help_text", &self.help_text)
             .field("logger", &self.logger)
             .field("metrics", &self.collect_metrics)
             .field("passive_ports", &self.passive_ports)
@@ -1212,6 +1254,7 @@ where
             .field("collect_metrics", &self.collect_metrics)
             .field("active_passive_mode", &self.active_passive_mode)
             .field("greeting", &self.greeting)
+            .field("help_text", &self.help_text)
             .field("logger", &self.logger)
             .field("metrics", &self.collect_metrics)
             .field("passive_ports", &self.passive_ports)

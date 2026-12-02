@@ -78,3 +78,37 @@ describe("dispatchCommand click against a Radix dropdown", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("dispatchCommand closeMenus (#6277)", () => {
+  it("closes an open dropdown and says what it closed", async () => {
+    act(() => {
+      root.render(
+        <DropdownMenuRoot>
+          <DropdownMenuTrigger asChild>
+            <button data-testid="menu-host">Host</button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent data-testid="host-menu">
+            <MenuItem data-testid="menu-stop">Stop</MenuItem>
+          </DropdownMenuContent>
+        </DropdownMenuRoot>
+      );
+    });
+    await act(async () => {
+      await dispatchCommand({ action: "click", testId: "menu-host" }, deps());
+    });
+    expect(document.querySelector('[data-testid="menu-stop"]')).not.toBeNull();
+
+    let res: Awaited<ReturnType<typeof dispatchCommand>> | undefined;
+    await act(async () => {
+      res = await dispatchCommand({ action: "closeMenus" }, deps());
+    });
+    expect(res?.ok).toBe(true);
+    expect(res?.value).toContain('data-testid="host-menu"');
+    expect(document.querySelector('[data-testid="menu-stop"]')).toBeNull();
+  });
+
+  it("reports nothing when no menu is open", async () => {
+    const res = await dispatchCommand({ action: "closeMenus" }, deps());
+    expect(res).toEqual({ ok: true, action: "closeMenus", value: [] });
+  });
+});

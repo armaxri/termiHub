@@ -18,7 +18,7 @@ yet. See `docs/supply-chain.md` → "Vendored forks". Update both when re-basing
 upstream again. The status, prepared upstream text and retirement steps are in
 [`UPSTREAM.md`](UPSTREAM.md).
 
-### Change 1: drive DeviceData as sanitised 8-bit characters ([#4923])
+### Change 1: drive DeviceData as sanitised 8-bit characters ([#4923], [#5809])
 
 A port of upstream
 [`4cd9d4506`](https://github.com/Devolutions/IronRDP/commit/4cd9d45060df01c731f5d814537ecd86d425190d)
@@ -27,8 +27,17 @@ IronRDP#2075 on master after the 0.9.0 release (unreleased). 0.9.0 announces a d
 name in `DeviceData` as UTF-16LE, as MS-RDPEFS 2.2.3.1 asks, but Windows reads the field as
 8-bit characters, so a Windows host shows the drive under its first letter only (IronRDP#2075).
 `DeviceAnnounceHeader::new_drive` (`src/pdu/efs.rs`) now writes the name null-terminated as
-8-bit characters, with the characters MS-RDPEFS 2.2.1.3 forbids, a colon before the end, a NUL
-and every non-ASCII character replaced by `_`; a trailing colon stays. `PreferredDosName`
+8-bit characters, with the characters MS-RDPEFS 2.2.1.3 forbids, a colon before the end and a
+NUL replaced by `_`; a trailing colon stays. A character outside ASCII goes as its UTF-8 bytes:
+upstream
+[`16866d127`](https://github.com/Devolutions/IronRDP/commit/16866d127221faa28605fd8e95592beea4e68cb7)
+("fix(rdpdr): announce drive names outside ASCII as UTF-8", IronRDP#2383, unreleased), ported
+for [#5809], replaced `4cd9d4506`'s `_` for such characters, which made `їжачок` reach the
+server as `______` and made names differing only outside ASCII collide. FreeRDP fills
+DeviceData with the UTF-8 bytes of the name, and Windows Server 2025 lists such a drive under
+its full name (the same name as UTF-16 is refused with `STATUS_UNSUCCESSFUL`); this fork's own
+0.7.0 base sent UTF-8 too, which kept full names on Windows (see `UPSTREAM.md`). A server that
+decodes DeviceData in another code page shows mojibake instead of underscores. `PreferredDosName`
 (0.9.0's `PreferredDosName::for_drive`, the upstream form of this fork's former change 1,
 [#4125]) is unchanged, so xrdp keeps mounting the drive under its name. The
 `crates/ironrdp-rdpdr` part of the commit is applied as is. Tests: `termihub_fork_tests` at the
@@ -75,10 +84,21 @@ initialization sequence first (`rdp::tests::announced_drive_rdpdr`).
 ### Upstream review
 
 Reviewed upstream `crates/ironrdp-rdpdr` up to IronRDP
-[`d5e70f02`](https://github.com/Devolutions/IronRDP/commit/d5e70f02b670dbe79ad7ef47203bfa82d32c16f4)
-(2026-11-09): `4cd9d4506` (change 1) is the only commit after 0.9.0.
+[`90d07834`](https://github.com/Devolutions/IronRDP/commit/90d07834c674981cb35b50ad3e8634cf978825cb)
+(2026-12-01, [#5809]). Besides `4cd9d4506` and `16866d127` (change 1), the commits after 0.9.0
+are not ported:
 
-Retire the fork once an `ironrdp-rdpdr` release contains `4cd9d4506` **and** completes an
+- `2e65d0818` (send UserLoggedOn, propagate server device-removal errors): the behaviour is in
+  `server.rs`, the server side of the channel; its `efs.rs` part only makes accessors public.
+  The sidecar is a client.
+- `e62f01c82` (native audio playback in the FFI): its `ironrdp-rdpdr` part sends an empty
+  initial device list when no device is ready (MS-RDPEFS 3.1.3). The sidecar registers the
+  channel only with a drive to announce, so its list is never empty.
+- `681beda4d` (expose the announced drive name): moves change 1's sanitising into a public
+  `announced_drive_name` with the same output; an API refactor, nothing to port.
+- No later commit completes an unknown MajorFunction, so change 2 stays fork-only.
+
+Retire the fork once an `ironrdp-rdpdr` release contains `4cd9d4506` and `16866d127` **and** completes an
 unknown MajorFunction instead of failing to decode it (or carry change 2 alone until then).
 Apart from changes 1 and 2, everything is byte-for-byte upstream 0.9.0.
 
@@ -87,9 +107,9 @@ Apart from changes 1 and 2, everything is byte-for-byte upstream 0.9.0.
 [#5117]: https://github.com/armaxri/termiHub/issues/5117
 [#5118]: https://github.com/armaxri/termiHub/issues/5118
 [#5124]: https://github.com/armaxri/termiHub/issues/5124
+[#5809]: https://github.com/armaxri/termiHub/issues/5809
 
 ---
-
 
 Implements the RDPDR static virtual channel as described in
 [\[MS-RDPEFS\]: Remote Desktop Protocol: File System Virtual Channel Extension][spec]

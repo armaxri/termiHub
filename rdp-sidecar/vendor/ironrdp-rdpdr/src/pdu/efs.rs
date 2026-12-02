@@ -1330,24 +1330,23 @@ impl DeviceAnnounceHeader {
     fn new_drive(device_id: u32, name: String) -> Self {
         // MS-RDPEFS 2.2.3.1 asks for the name in DeviceData as a Unicode string with DRIVE_CAPABILITY_VERSION_02,
         // which this client advertises, but Windows 11 and Windows Server 2022 and 2025 read the field as 8-bit
-        // characters: a UTF-16 name shows as its first letter. FreeRDP's client writes the name as 8-bit characters too.
-        let device_data = {
-            let char_count = name.chars().count();
-            let mut out: Vec<u8> = name
-                .chars()
-                .enumerate()
-                .map(|(i, c)| match c {
-                    // Windows refuses an 8-bit name with a character MS-RDPEFS 2.2.1.3 forbids in a device name, or
-                    // a colon before its end; FreeRDP replaces them too. A NUL would end the name early.
-                    '<' | '>' | '"' | '/' | '\\' | '|' | '\0' => b'_',
-                    ':' if i + 1 != char_count => b'_',
-                    // A character outside ASCII has no 8-bit form here.
-                    _ => u8::try_from(c).ok().filter(u8::is_ascii).unwrap_or(b'_'),
-                })
-                .collect();
-            out.push(0 /* NUL terminator */);
-            out
-        };
+        // characters: a UTF-16 name shows as its first letter. FreeRDP's client writes the name as 8-bit characters too:
+        // the bytes of its UTF-8 name, which Windows Server 2025 shows with the characters outside ASCII intact.
+        // INVARIANT: every byte of a UTF-8 character outside ASCII is 0x80 or above, so a byte that matches an ASCII
+        // character below is that whole character; the bytes of other characters pass through unchanged, and the
+        // name stays null-terminated and gains no character MS-RDPEFS 2.2.1.3 forbids.
+        let mut device_data: Vec<u8> = name
+            .bytes()
+            .enumerate()
+            .map(|(i, b)| match b {
+                // Windows refuses an 8-bit name with a character MS-RDPEFS 2.2.1.3 forbids in a device name, or a
+                // colon before its end; FreeRDP replaces them too. A NUL would end the name early.
+                b'<' | b'>' | b'"' | b'/' | b'\\' | b'|' | 0 => b'_',
+                b':' if i + 1 != name.len() => b'_',
+                _ => b,
+            })
+            .collect();
+        device_data.push(0 /* NUL terminator */);
 
         Self {
             device_type: DeviceType::Filesystem,
@@ -1565,7 +1564,8 @@ impl DeviceAnnounceHeader {
     /// For [`DeviceType::Filesystem`], the full drive name, null-terminated, as 8-bit characters.
     /// [2.2.3.1] Client Device List Announce (DR_DEVICELIST_ANNOUNCE) asks for a null-terminated Unicode string, but
     /// Windows reads the field as 8-bit characters, so a UTF-16 name shows as its first letter.
-    /// Characters outside ASCII, a NUL, and the characters a device name may not contain become `_`.
+    /// Characters outside ASCII go as their UTF-8 bytes; a NUL, and the characters a device name may not contain,
+    /// become `_`.
     ///
     /// [2.2.3.1]: https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpefs/d8b2bc1c-0207-4c15-abe3-62eaa2afcaf1
     pub fn device_data(&self) -> &[u8] {
@@ -6386,8 +6386,9 @@ mod tests {
     }
 }
 
-// termiHub fork delta (#5117, upstream 4cd9d4506): the drive DeviceData is announced as 8-bit
-// characters. Upstream's own tests for it live in ironrdp-testsuite-core and are adapted here.
+// termiHub fork delta (#5117, upstream 4cd9d4506; #5809, upstream 16866d127): the drive DeviceData
+// is announced as 8-bit characters, a name outside ASCII as its UTF-8 bytes. Upstream's own tests
+// for it live in ironrdp-testsuite-core and are adapted here.
 #[cfg(test)]
 mod termihub_fork_tests {
     use super::*;
@@ -6417,7 +6418,7 @@ mod termihub_fork_tests {
         assert_eq!(data, b"termiHub\0", "DeviceData keeps the full name");
         let (dos_name, data) = encoded_drive_announce("Donn\u{e9}es");
         assert_eq!(&dos_name, b"Donn\0\0\0\0");
-        assert_eq!(data, b"Donn_es\0", "non-ASCII goes as `_`");
+        assert_eq!(data, b"Donn\xC3\xA9es\0", "non-ASCII goes as its UTF-8 bytes");
     }
 
     #[test]
@@ -6427,6 +6428,25 @@ mod termihub_fork_tests {
         assert_eq!(encoded_drive_announce("a\0b").1, b"a_b\0");
         assert_eq!(encoded_drive_announce("C:").1, b"C:\0", "a trailing colon stays");
         assert_eq!(encoded_drive_announce("C:x").1, b"C_x\0", "a colon before the end does not");
-        assert_eq!(encoded_drive_announce("\u{424}\u{430}").1, b"__\0");
+        assert_eq!(encoded_drive_announce("\u{424}\u{430}").1, b"\xD0\xA4\xD0\xB0\0");
+    }
+
+    /// Upstream 16866d127 (IronRDP#2383): Windows Server 2025 lists a drive announced with the
+    /// UTF-8 bytes of its name (as FreeRDP sends it) under that name, so `"\u{457}\u{436}..."`
+    /// no longer reaches the server as underscores, and two such names no longer collide.
+    #[test]
+    fn device_data_carries_a_name_outside_ascii_as_utf8() {
+        let (dos_name, data) = encoded_drive_announce("\u{457}\u{436}\u{430}\u{447}\u{43e}\u{43a}");
+        assert_eq!(
+            data,
+            [0xD1, 0x97, 0xD0, 0xB6, 0xD0, 0xB0, 0xD1, 0x87, 0xD0, 0xBE, 0xD0, 0xBA, 0x00]
+        );
+        assert_eq!(&dos_name, b"DRIVE\0\0\0", "PreferredDosName stays ASCII");
+        assert_ne!(
+            encoded_drive_announce("\u{417}\u{432}\u{456}\u{442}").1,
+            encoded_drive_announce("\u{41e}\u{43f}\u{438}\u{441}").1
+        );
+        // A forbidden ASCII character next to UTF-8 bytes is still replaced, the bytes are not.
+        assert_eq!(encoded_drive_announce("\u{e9}:x").1, b"\xC3\xA9_x\0");
     }
 }

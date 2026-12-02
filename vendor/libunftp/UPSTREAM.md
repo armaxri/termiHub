@@ -12,8 +12,8 @@ independent. Since the re-base on 0.24.0 (2026-11-09, #5119) the fork carries on
 2. [Prebound listener and PROXY peer filter](#2-prebound-listener-and-proxy-peer-filter-4100)
    (#4100): an API proposal. **Submitted 2026-10-06:** issue
    [libunftp#581](https://github.com/bolcom/libunftp/issues/581); the pull request waits for the
-   maintainers to welcome the direction. Still open on 2026-11-09 (#4923); the fork cannot retire
-   before it lands.
+   maintainers to welcome the direction. Still open, without replies, on 2026-12-02 (#5809); the
+   fork cannot retire before it lands.
 
 ## 1. PROXY header EOF fix (#4099)
 
@@ -212,15 +212,24 @@ each session's loopback libunftp server only serves connections termiHub's relay
 
 - **Base:** prepared against upstream `0.23.1`, commit
   `8d3f28c20c53acdd3c9a939957e4727e18e18af0` (tip of `master` on 2026-10-06). The fork now sits
-  on `0.24.0` (`4714769`, #5119); the listener files the patch touches are unchanged between
-  the two releases.
+  on `0.25.1` (`aacff49`, #5809); the patch still applies unchanged.
+- **Overlap with later upstream work:** `d91ddb3a` ("Pass the PROXY header client address to
+  auth", libunftp#610, after 0.25.1) and `559db61a` (the same address in `STAT`) change what
+  libunftp does with a header it has parsed: the client address it names goes to the
+  authenticator, the failed-logins policy and `STAT`. They do not decide which peers may send a
+  header, so the peer filter proposed here is still missing upstream and the two do not
+  conflict. `4eb3c57c` (0.25.0, bounded header read) also leaves the accept loop alone. Worth
+  naming in the issue as a follow-on: with #610, a forged header from a local process now also
+  picks the address the authenticator and the failed-logins policy see.
 - **Upstream search:** no issue or pull request proposes a pre-bound listener or an accept
   filter. Related: #208 and #429 (PROXY header handling in the accept loop).
 - **Verified:** the patch below applies cleanly to `libunftp-0.23.1` (`git apply --check`),
   passes `cargo clippy --lib -- -D warnings` and `cargo fmt --check` with upstream's
   `rustfmt.toml`, and `cargo test --lib` passes (71 tests, including the two new ones). On
   2026-11-09 (#5119) it also applies cleanly to `libunftp-0.24.0` and to `master` at `e9230bf`
-  (`git apply --check`), and the re-based fork's `cargo test --lib` passes (74 tests).
+  (`git apply --check`), and the re-based fork's `cargo test --lib` passes (74 tests). On
+  2026-12-02 (#5809) it applies cleanly to `libunftp-0.25.1` and to `master` at `f5b7350`, and
+  the fork re-based on 0.25.1 passes `cargo test --lib` (77 tests).
 
 ### Suggested issue
 
@@ -295,7 +304,8 @@ bool + Send + Sync>>` and passed to the proxy listener. Right after `accept`, a 
 
 ### The patch
 
-Against `libunftp-0.23.1` (applies unchanged to `libunftp-0.24.0` and to `master` at `e9230bf`).
+Against `libunftp-0.23.1` (applies unchanged to `libunftp-0.24.0`, `libunftp-0.25.1` and to
+`master` at `f5b7350`).
 It is the fork's code delta for #4100 without the termiHub-specific
 `termiHub fork delta (armaxri/termiHub#4100).` marker lines.
 

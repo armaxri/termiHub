@@ -1,15 +1,15 @@
 # libunftp (termiHub vendored fork)
 
-Vendored fork of [`libunftp`](https://github.com/Cloudinvoke/libunftp) `0.24.0`, the
+Vendored fork of [`libunftp`](https://github.com/Cloudinvoke/libunftp) `0.25.1`, the
 FTP server library behind termiHub's embedded FTP server. The upstream README is
 kept as `README.upstream.md`. Upstream moved from `bolcom/libunftp` to
 `https://github.com/Cloudinvoke/libunftp` on 2026-10-30 (libunftp#602); the old
 `bolcom` links redirect.
 
-**Fork base:** upstream `0.24.0`, commit
-[`4714769978f17a17231ae1fae02cca8d8c918cfd`](https://github.com/Cloudinvoke/libunftp/commit/4714769978f17a17231ae1fae02cca8d8c918cfd)
-(tag `libunftp-0.24.0`, the crates.io release; re-based from `0.23.1` on
-2026-11-09, #5119). The fork is registered in
+**Fork base:** upstream `0.25.1`, commit
+[`aacff4986f92e140502e7429e0dbc363cb62e55a`](https://github.com/Cloudinvoke/libunftp/commit/aacff4986f92e140502e7429e0dbc363cb62e55a)
+(tag `libunftp-0.25.1`, the crates.io release; re-based from `0.24.0` on
+2026-12-02, #5809, and from `0.23.1` on 2026-11-09, #5119). The fork is registered in
 [`vendor/vendored-forks.json`](../vendored-forks.json), and a weekly CI job
 reports upstream releases, commits and advisories that the fork does not have
 yet. See `docs/supply-chain.md` → "Vendored forks". Update both when re-basing
@@ -30,7 +30,7 @@ serves, and it always binds the address itself. The fork adds both, so the relay
 binds the listener and libunftp only serves connections the relay opened. See
 [armaxri/termiHub#4100](https://github.com/armaxri/termiHub/issues/4100).
 
-Earlier deltas that are now upstream, and so dropped at the 0.24.0 re-base:
+Earlier deltas that are now upstream, and so dropped at the 0.24.0 re-base (#5119):
 
 - The PROXY v1 header reader no longer spins on a connection closed before its
   header (#4099): merged upstream as `24e7e10a` (libunftp#582), released in
@@ -53,23 +53,44 @@ Earlier deltas that are now upstream, and so dropped at the 0.24.0 re-base:
   peer the filter allows and closes one it refuses without a byte.
 
 The delta touches only `src/server/ftpserver.rs` and `src/server/ftpserver/`;
-every other file under `src/` is byte-identical to the 0.24.0 release.
+every other file under `src/` is byte-identical to the 0.25.1 release.
 
 All fork changes are marked `termiHub fork delta (armaxri/termiHub#…)`.
 
 ## Upstream review
 
 Reviewed upstream up to
-[`e9230bf1`](https://github.com/Cloudinvoke/libunftp/commit/e9230bf129ab16290e858782711d035c9c1e13bb)
-(2026-11-08, #4923, re-checked at the re-base #5119). Everything up to the 0.24.0
-release is in the base. Of the commits after it, none is ported:
+[`f5b7350e`](https://github.com/Cloudinvoke/libunftp/commit/f5b7350eb694529f6eab71f263400a24117456cd)
+(2026-11-30, tip of `master`, #5809). Everything up to the 0.25.1 release is in
+the base; the re-base (#5809) brought these fixes for the loopback listener the
+relay feeds:
 
-- `3c02106c` (`SiteCommandContext` gets session context and becomes
-  `#[non_exhaustive]`, breaking, unreleased): termiHub registers no SITE commands.
-- `ed7c634a` / `f19fbc11` (start TLS right after the `AUTH TLS` reply): needs
-  FTPS, which termiHub's server does not enable.
-- The rest are release, project-move, author-metadata, docs and backend-crate
-  commits outside the forked crate's code.
+- `4eb3c57c` bounds the PROXY header read: a 5 s timeout, and a header whose
+  newline sits one byte past the 108-byte buffer is refused instead of read.
+  The fork's peer filter still runs first, so only relay-opened connections
+  reach the header reader at all.
+- `90c7c035` caps a buffered command line at 8 KiB (a longer one gets
+  `500 Command line too long` and the connection closes). termiHub's relay already caps control lines at
+  the same 8 KiB, so this is defence in depth behind it.
+- `70a1f917` / `15fbdee2` / `0f288bd6` reject line breaks in custom `HELP`
+  text (termiHub sets none).
+- `0456ecc4` keeps the control connection open after a `501` reply (a
+  malformed line used to end the session); covered by
+  `invalid_parameter_gets_501_and_keeps_the_session_open` in
+  `core/src/embedded_servers/ftp_server/relay_tests.rs`.
+- `ed7c634a` / `f19fbc11` (TLS starts right after the `AUTH TLS` reply) and
+  `3c02106c` (`SiteCommandContext` session context) are in 0.25.0 too;
+  termiHub enables neither FTPS nor SITE commands.
+
+Of the commits after 0.25.1, none is ported:
+
+- `d91ddb3a` (PROXY header client address passed to auth and the failed-logins
+  policy) and `559db61a` / `f5b7350e` (the same address in `STAT`): termiHub
+  sets no libunftp failed-logins policy and its authenticator already uses
+  the session's real client address (one authenticator per session, #3996),
+  not `Credentials::source_ip`. It does not overlap libunftp#581: it changes
+  what is done with a parsed header, the fork's delta decides which peers get
+  their header parsed (see `UPSTREAM.md`).
 
 The 0.24.0 breaking change `9cbe7219` / `60652e4e` (`DataEvent::Got` / `Put`
 paths now include the working directory) does not affect termiHub: its
@@ -77,8 +98,9 @@ paths now include the working directory) does not affect termiHub: its
 
 Packaging differences from the crates.io release (not code deltas):
 `Cargo.toml` is the crates.io-normalised manifest with a fork note, without the
-`[[test]]` targets of the upstream integration tests (`tests/` is not vendored)
-and with the `unftp-sbe-fs` dev-dependency restored from crates.io (the
+`[[test]]` targets of the upstream integration tests (`tests/` is not vendored,
+so neither is the `rustls` dev-dependency only `tests/ftps.rs` uses) and with
+the `unftp-sbe-fs` dev-dependency restored from crates.io (the
 normalisation strips upstream's path dependency), plus a
 `[package.metadata.cargo-machete]` ignore for `tracing` (used only through the
 `#[tracing_attributes::instrument]` expansion) and `rustls-webpki` (never named
@@ -102,5 +124,5 @@ The delta is small and upstream-compatible (additive API, no behaviour change
 for existing callers). The API proposal and patch (#4100), the history of the
 merged #4099 fix, and the retirement steps are in [`UPSTREAM.md`](UPSTREAM.md).
 
-Everything else is upstream `0.24.0`, under the original Apache-2.0 license
+Everything else is upstream `0.25.1`, under the original Apache-2.0 license
 (`LICENSE`, `COPYRIGHT`).

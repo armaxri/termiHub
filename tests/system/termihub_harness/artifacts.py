@@ -210,6 +210,34 @@ def _bridge_records(dest: Path, driver: Any) -> list[str]:
     return records
 
 
+def _other_window_screenshots(dest: Path, driver: Any, probe_timeout: float) -> list[str]:
+    """Screenshot every other open window as ``screenshot-<label>.png`` (#6260).
+
+    A failure in a secondary window (a dialog in ``win-1``) is invisible in the
+    main window's ``screenshot.png``. Best effort: a driver without windows, or
+    a window that cannot be reached, only adds a record.
+    """
+    lister = getattr(driver, "windows", None)
+    opener = getattr(driver, "window", None)
+    if not callable(lister) or not callable(opener):
+        return []
+    own = _window_label(driver)
+    try:
+        labels = [label for label in lister() if label != own]
+    except Exception as exc:  # noqa: BLE001 — capture is best-effort by design
+        return [f"other windows: FAILED to list — {type(exc).__name__}: {exc}"]
+    records: list[str] = []
+    for label in labels:
+        name = f"screenshot-{sanitize_nodeid(label)}.png"
+
+        def capture(label: str = label) -> bytes:
+            other = opener(label, timeout=probe_timeout)
+            return _capture_screenshot_png(other, timeout=probe_timeout)
+
+        records.append(_timed_probe(dest, name, capture, binary=True))
+    return records
+
+
 def _live_replacement(driver: Any) -> Optional[Any]:
     finder = getattr(driver, "live_replacement", None)
     if not callable(finder):
@@ -414,6 +442,7 @@ def write_failure_artifacts(
                     binary=True,
                 )
             )
+            records.extend(_other_window_screenshots(dest, driver, probe_timeout))
     if app is not None:
         records.append(_timed_probe(dest, "app.log", app.read_log))
         crash_record = collect_crash_reports(dest, app)

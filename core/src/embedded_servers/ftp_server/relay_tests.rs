@@ -234,6 +234,21 @@ fn control_line_under_the_cap_is_served() {
     server.stop();
 }
 
+/// A command with an invalid parameter gets `501` and the session stays
+/// usable: since libunftp 0.25 (upstream `0456ecc41`) a malformed line no
+/// longer ends the control connection (#5809).
+#[test]
+fn invalid_parameter_gets_501_and_keeps_the_session_open() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let server = RunningServer::start(dir.path(), None);
+    let mut control = Control::connect(server.addr);
+    let reply = control.cmd("REST abc");
+    assert!(reply.starts_with("501"), "{reply}");
+    let reply = control.cmd("NOOP");
+    assert!(reply.starts_with("200"), "{reply}");
+    server.stop();
+}
+
 // ── Normal traffic through the relay ──────────────────────────────────────────
 
 /// Login, store, list and retrieve over passive mode (`PASV` and `EPSV`) all
