@@ -508,22 +508,23 @@ describe.each(["release-linux-smoke.yml", "release-linux-arm64-smoke.yml"])(
   }
 );
 
-describe("Windows window-icon probe (#6303)", () => {
-  // Tauri (tao) sets only ICON_SMALL on the main window; the taskbar scales it
-  // up. Probing ICON_BIG and the class icon alone failed the first dry run on a
-  // window that does show its icon.
+describe("Windows window-icon probe (#6303, #6304)", () => {
+  // The app sets ICON_BIG on every window itself (#6304); Tauri (tao) sets
+  // only ICON_SMALL. The smoke must require the big icon, so accepting the
+  // small or class icon (#6303's interim probe) cannot hide a regression.
   const ps1 = read("scripts/internal/release-smoke-app-lifecycle.ps1");
+  const iconCheck = ps1.slice(
+    ps1.indexOf("if ($IconCheck) {"),
+    ps1.indexOf("Section 'Run 1: no ANSI escapes in the log'")
+  );
 
-  it("asks for the small icons too, not only ICON_BIG and the class icon", () => {
-    for (const probe of [
-      "WM_GETICON ICON_BIG",
-      "WM_GETICON ICON_SMALL2",
-      "WM_GETICON ICON_SMALL",
-      "GCLP_HICON",
-      "GCLP_HICONSM",
-    ]) {
-      expect(ps1).toContain(`'${probe}'`);
-    }
-    expect(ps1).toMatch(/0x007F, \[IntPtr\]0,/);
+  it("requires WM_GETICON ICON_BIG", () => {
+    expect(iconCheck).toMatch(/0x007F, \[IntPtr\]1,/);
+    expect(iconCheck).toContain("Fail 'run 1: the main window has no big icon");
+  });
+
+  it("does not fall back to the small or class icons", () => {
+    expect(iconCheck).not.toMatch(/0x007F, \[IntPtr\][02],/);
+    expect(iconCheck).not.toContain("GetClassLongPtr");
   });
 });
