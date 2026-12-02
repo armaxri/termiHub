@@ -1,21 +1,32 @@
 /**
  * Read a terminal's non-text state for the `inspectTerminal` bridge verb
- * (#4013): its OSC 133 command marks (#3415) and its inline-image store
- * (PROD-057). Both live in per-tab registries the terminal fills on mount.
+ * (#4013): its OSC 133 command marks (#3415), its inline-image store
+ * (PROD-057) and its xterm selection (#6267). Marks and images live in
+ * per-tab registries the terminal fills on mount; the selection comes from the
+ * tab's xterm, which the caller passes in.
  */
 import { getInlineImagesController } from "@/components/Terminal/inlineImages";
 import { getCommandMarkTracker } from "@/services/commandMarks";
 import type { TerminalInspection } from "./protocol";
 
+/** The part of xterm's API the selection read needs. */
+export interface SelectionSource {
+  hasSelection(): boolean;
+  getSelection(): string;
+}
+
 /**
  * The hidden state of the terminal mounted for `tabId`, or `undefined` when
- * neither a command-mark tracker nor an inline-images controller is registered
- * for it (no terminal).
+ * neither a command-mark tracker, an inline-images controller nor an `xterm`
+ * is there for it (no terminal).
  */
-export function inspectTerminal(tabId: string): TerminalInspection | undefined {
+export function inspectTerminal(
+  tabId: string,
+  xterm?: SelectionSource
+): TerminalInspection | undefined {
   const tracker = getCommandMarkTracker(tabId);
   const images = getInlineImagesController(tabId);
-  if (!tracker && !images) return undefined;
+  if (!tracker && !images && !xterm) return undefined;
   return {
     commandMarks: tracker
       ? {
@@ -28,5 +39,6 @@ export function inspectTerminal(tabId: string): TerminalInspection | undefined {
     inlineImages: images
       ? { active: images.isActive(), storageUsage: images.storageUsage() }
       : null,
+    selection: xterm?.hasSelection() ? xterm.getSelection() : null,
   };
 }
