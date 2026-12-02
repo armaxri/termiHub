@@ -119,8 +119,8 @@ pub struct RdpConfig {
     /// Opt in to audio output redirection (rdpsnd): play the remote session's
     /// audio on the local host. Off by default; the sidecar advertises PCM
     /// formats and plays received `wave` PDUs through a host output device
-    /// (#1764). Audible playback is currently macOS/Windows only — the Linux
-    /// build omits the audio backend (see the #1764 Linux follow-up).
+    /// (#1764). Playback works on macOS, Windows and Linux (ALSA, #1772); a
+    /// host without an output device plays nothing and the session continues.
     pub audio_redirection: bool,
     /// Opt in to CLIPRDR file transfer (#1765): when the remote copies files to
     /// its clipboard, download them into the shared folder ([`Self::shared_folder_path`]).
@@ -612,11 +612,7 @@ pub fn rdp_settings_schema() -> SettingsSchema {
             },
             SettingsField {
                 default: Some(serde_json::json!(false)),
-                description: Some(
-                    "Play the remote session's audio on this computer. Currently available on \
-                     macOS and Windows; Linux support is planned."
-                        .to_string(),
-                ),
+                description: Some("Play the remote session's audio on this computer.".to_string()),
                 ..field(
                     "audioRedirection",
                     "Redirect audio output",

@@ -128,8 +128,8 @@ does today rather than the development history.
 - RDP and VNC sessions in tabs, with a toolbar for Ctrl+Alt+Del, clipboard, scaling and
   fullscreen. Both can run through an SSH tunnel or a remote agent.
 - RDP: certificate trust prompt, clipboard text, images and files in both directions, a
-  shared drive, dynamic or fixed resolution, multiple monitors, audio redirection and
-  guarded server redirection.
+  shared drive, dynamic or fixed resolution, multiple monitors, audio redirection on
+  macOS, Windows and Linux, and guarded server redirection.
 - VNC: VeNCrypt TLS, Tight/JPEG encoding, quality and colour-depth options, Unicode
   clipboard and file transfer over the SSH tunnel or agent.
 

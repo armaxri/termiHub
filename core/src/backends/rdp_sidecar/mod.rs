@@ -32,7 +32,7 @@
 //! Connect (TLS/NLA) → decode frames → keyboard/pointer/wheel input → server
 //! cursor → Display-Control dynamic resize (#1755) → CLIPRDR text clipboard both
 //! ways (#1756) → RDPDR drive redirection of one opted-in folder (#1757) →
-//! rdpsnd audio output played on the host (#1764, macOS/Windows). CLIPRDR file
+//! rdpsnd audio output played on the host (#1764; macOS, Windows and Linux). CLIPRDR file
 //! transfer remains a sequenced follow-up. Every one of these is configured
 //! purely through [`config::RdpConfig`] (`driveRedirection` / `sharedFolderPath`
 //! / `driveName` / `audioRedirection`), which flows to the sidecar in
