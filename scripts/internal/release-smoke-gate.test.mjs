@@ -507,3 +507,23 @@ describe.each(["release-linux-smoke.yml", "release-linux-arm64-smoke.yml"])(
     });
   }
 );
+
+describe("Windows window-icon probe (#6303)", () => {
+  // Tauri (tao) sets only ICON_SMALL on the main window; the taskbar scales it
+  // up. Probing ICON_BIG and the class icon alone failed the first dry run on a
+  // window that does show its icon.
+  const ps1 = read("scripts/internal/release-smoke-app-lifecycle.ps1");
+
+  it("asks for the small icons too, not only ICON_BIG and the class icon", () => {
+    for (const probe of [
+      "WM_GETICON ICON_BIG",
+      "WM_GETICON ICON_SMALL2",
+      "WM_GETICON ICON_SMALL",
+      "GCLP_HICON",
+      "GCLP_HICONSM",
+    ]) {
+      expect(ps1).toContain(`'${probe}'`);
+    }
+    expect(ps1).toMatch(/0x007F, \[IntPtr\]0,/);
+  });
+});
