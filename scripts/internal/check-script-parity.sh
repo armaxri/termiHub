@@ -91,6 +91,8 @@ ALLOWLIST=(
   # Branch protection as code (CI-017, #3675): admin-only maintainer tool around
   # `gh api`; Git Bash works on Windows.
   "scripts/internal/apply-branch-protection.sh"  # maintainer applies .github/branch-protection.json
+  # Release driver (#6274): maintainer tool around git + gh; Git Bash works on Windows.
+  "scripts/internal/release-cut.sh"  # prepare / gate / watch a release cut
   # Native loopback sshd fixture (CI-020, TIN-007): bash on every runner; on
   # Windows it hands over to its PowerShell twin (native-sshd-fixture.ps1),
   # since Win32-OpenSSH provisioning needs PowerShell, not a .cmd.

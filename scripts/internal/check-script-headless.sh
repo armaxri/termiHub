@@ -106,6 +106,7 @@ SCRIPTS=(
   "scripts/internal/plugin-ipc-fuzz.sh"
   "scripts/internal/real-keychain-tests.sh"
   "scripts/internal/registry-mirror.sh"
+  "scripts/internal/release-cut.sh"
   "scripts/internal/release-draft.sh"
   "scripts/internal/release-smoke-app-lifecycle.sh"
   "scripts/internal/release-smoke-bundle-icon.sh"
