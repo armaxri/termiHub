@@ -9,7 +9,8 @@ what reached the shell, the editor file on disk and the OS clipboard.
 
 Retires the guided checks MT-NIN-15 (dead keys), MT-NIN-20 (focus after an app
 switch), MT-NIN-31 (real Caps Lock), MT-SHI-02 (external spawn raises the
-window), MT-KB-01..04 (copy and paste shortcuts) and MT-LOCAL-08 (macOS key
+window), MT-KB-01..04 (copy and paste shortcuts), terminal select-all and the
+command-palette chords (#6267) and MT-LOCAL-08 (macOS key
 repeat, autorepeat key-downs at the HID tap, #4980) and MT-NIN-23 (keys reach
 only the focused one of two windows, each raised by its OS window handle, #4979)
 and MT-NIN-21 (focus after the real native Save dialog, cancelled and confirmed,
@@ -62,6 +63,13 @@ MOD = primary_modifier()
 #: Copy / paste in a terminal: Cmd+C/V on macOS, Ctrl+Shift+C/V elsewhere.
 COPY = "cmd+c" if sys.platform == "darwin" else "ctrl+shift+c"
 PASTE = "cmd+v" if sys.platform == "darwin" else "ctrl+shift+v"
+#: Select all in a terminal: Cmd+A on macOS, Ctrl+Shift+A elsewhere (plain
+#: Ctrl+A stays readline's beginning-of-line, #6267).
+SELECT_ALL = "cmd+a" if sys.platform == "darwin" else "ctrl+shift+a"
+#: Every command-palette chord: Cmd+P and its Cmd+Shift+P alternate on macOS
+#: (#5084), Ctrl+Shift+P elsewhere (bare Ctrl+P is previous-history).
+PALETTE_CHORDS = ("cmd+p", "cmd+shift+p") if sys.platform == "darwin" else ("ctrl+shift+p",)
+PALETTE_INPUT = "command-palette-input"
 
 
 @pytest.fixture(scope="class", autouse=True)
@@ -331,6 +339,110 @@ class TestOsKeyboardGrades(
         self.wait(
             lambda: "INT_ok_" in (read_os_clipboard() or ""), what="the buffer on the clipboard"
         )
+
+    # ── Select all in the terminal, plain Ctrl+A (#6267) ─────────────────────
+    def _selection(self, tab_id: str) -> str:
+        return self.driver.inspect_terminal(tab_id).get("selection") or ""
+
+    def test_terminal_select_all_shortcut_and_plain_ctrl_a(self):
+        """#6267 (manual "Select All", #474): the platform select-all chord (Cmd+A
+        on macOS, Ctrl+Shift+A on Windows/Linux) selects the terminal buffer, the
+        printed marker lines included. On Windows/Linux a plain Ctrl+A still
+        reaches the shell (readline beginning-of-line, PSReadLine select-all)."""
+        osi = self.os_input()
+        tab_id = self._shell()
+        first, second = (f"SELALL{n}{uuid.uuid4().hex[:8]}" for n in (1, 2))
+        self.run_command(f"echo {first}")
+        self.run_command(f"echo {second}")
+        self.wait(
+            lambda: has_line(self.driver.read_terminal(tab_id), second),
+            what="the second marker's output line",
+        )
+        screen = self.os_activate()
+        self._focus_terminal(tab_id, screen)
+        assert self._selection(tab_id) == "", "the terminal had a selection before the chord"
+        osi.key(SELECT_ALL)
+        self.wait(
+            lambda: first in self._selection(tab_id) and second in self._selection(tab_id),
+            what=f"{SELECT_ALL} to select both marker lines (selection "
+            f"{self._selection(tab_id)[-120:]!r})",
+        )
+        # The chord is the app's: the line the shell holds stays empty.
+        osi.type_text("echo SA_after_\n")
+        assert self._wait_echo(tab_id, "SA") == "after", "keys after select-all were lost"
+
+        if sys.platform == "darwin":
+            return
+        # Plain Ctrl+A belongs to the shell. `_` is typed first, then Ctrl+A,
+        # then `echo CA_ok`: bash's beginning-of-line runs `echo CA_ok_`, the
+        # Windows PSReadLine's select-all replaces the `_` and runs `echo
+        # CA_ok`. Had the app kept Ctrl+A, the shell would run `_echo CA_ok`.
+        osi.type_text("_")
+        time.sleep(0.3)
+        osi.key("ctrl+a")
+        time.sleep(0.3)
+        osi.type_text("echo CA_ok\n")
+        self.wait(
+            lambda: any(
+                has_line(self.driver.read_terminal(tab_id), line) for line in ("CA_ok_", "CA_ok")
+            ),
+            what="plain Ctrl+A to reach the shell (an `echo CA_ok` output line; terminal ends "
+            f"{self.driver.read_terminal(tab_id).rstrip().splitlines()[-3:]!r})",
+        )
+
+    # ── Command palette chords (#6267) ───────────────────────────────────────
+    def _palette_opens_and_closes(self, chord: str, where: str) -> None:
+        osi = self.os_input()
+        assert not self.driver.exists(PALETTE_INPUT), f"the palette was open before {chord}"
+        osi.key(chord)
+        self.wait(
+            lambda: self.driver.exists(PALETTE_INPUT),
+            what=f"{chord} with the focus in {where} to open the command palette",
+        )
+        osi.key("escape")
+        self.wait(
+            lambda: not self.driver.exists(PALETTE_INPUT),
+            what=f"Escape to close the palette {chord} opened from {where}",
+        )
+
+    def test_command_palette_chords_from_terminal_and_editor(self):
+        """#6267 (manual "Cmd+Shift+P opens the palette", #5093): every palette
+        chord — Cmd+P and Cmd+Shift+P on macOS, Ctrl+Shift+P on Windows/Linux —
+        opens the command palette with the focus in a terminal and in the
+        editor, and Escape closes it. On Linux a bare Ctrl+P stays bash's
+        previous-history and opens no palette."""
+        osi = self.os_input()
+        folder = Path(tempfile.mkdtemp(prefix="thub-palette-"))
+        tab_id = self._shell(folder)
+        screen = self.os_activate()
+        for chord in PALETTE_CHORDS:
+            self._focus_terminal(tab_id, screen)
+            self._palette_opens_and_closes(chord, "a terminal")
+
+        if sys.platform.startswith("linux"):
+            # Bare Ctrl+P recalls the last command; Enter runs it a second time.
+            self._focus_terminal(tab_id, screen)
+            osi.type_text("echo CP_ok_\n")
+            assert self._wait_echo(tab_id, "CP") == "ok"
+            osi.key("ctrl+p")
+            time.sleep(0.5)
+            assert not self.driver.exists(PALETTE_INPUT), "bare Ctrl+P opened the palette"
+            osi.key("enter")
+            self.wait(
+                lambda: sum(
+                    row.strip() == "CP_ok_"
+                    for row in self.driver.read_terminal(tab_id).splitlines()
+                )
+                == 2,
+                what="bare Ctrl+P to recall `echo CP_ok_` (two output lines)",
+            )
+
+        self._scratch_editor(folder)
+        screen = self.os_activate()
+        for chord in PALETTE_CHORDS:
+            self.focus_editor()
+            time.sleep(0.5)  # let Monaco's input take the focus before the chord
+            self._palette_opens_and_closes(chord, "the editor")
 
     # ── MT-NIN-20: focus survives an app switch ──────────────────────────────
     def test_focus_survives_app_switch(self):
