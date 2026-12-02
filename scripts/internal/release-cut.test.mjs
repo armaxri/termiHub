@@ -302,7 +302,41 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.stderr).toContain("nothing was changed");
     });
 
-    it("refuses when origin/main is not an ancestor (#6273)", () => {
+    /** Commit the real shared #6273 guard into the fixture's develop. */
+    function addAncestryGuard() {
+      for (const f of ["release-main-ancestry.mjs", "is-main-module.mjs"]) {
+        copyFileSync(
+          path.join(ROOT, "scripts/internal", f),
+          path.join(work, "scripts/internal", f)
+        );
+      }
+      git(["add", "-A"]);
+      git(["commit", "--quiet", "-m", "chore: add ancestry guard"]);
+      git(["push", "--quiet", "origin", "develop"]);
+    }
+
+    it("uses release-main-ancestry.mjs when present and passes an up-to-date develop", () => {
+      addAncestryGuard();
+      const r = run(["prepare", "1.2.3", "--dry-run"]);
+      expect(r.status, r.out).toBe(0);
+      expect(r.stdout).toContain("preflight passed");
+    });
+
+    it("refuses via release-main-ancestry.mjs when origin/main is not an ancestor (#6273)", () => {
+      addAncestryGuard();
+      git(["switch", "--quiet", "main"]);
+      git(["commit", "--quiet", "--allow-empty", "-m", "fix: hotfix on main"]);
+      git(["push", "--quiet", "origin", "main"]);
+      git(["switch", "--quiet", "develop"]);
+      const r = run(["prepare", "1.2.3"]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("origin/main is not an ancestor of develop");
+      // The shared guard's own wording and fix hint (not the inline fallback's).
+      expect(r.stderr).toContain("so the release PR into main will conflict");
+      expect(r.calls).toEqual([]);
+    });
+
+    it("refuses when origin/main is not an ancestor, without the shared guard (#6273)", () => {
       git(["switch", "--quiet", "main"]);
       git(["commit", "--quiet", "--allow-empty", "-m", "fix: hotfix on main"]);
       git(["push", "--quiet", "origin", "main"]);
