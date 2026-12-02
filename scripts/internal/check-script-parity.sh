@@ -112,6 +112,8 @@ ALLOWLIST=(
   # and the Gatekeeper/quarantine check is inherently macOS-only.
   "scripts/internal/release-smoke-bundle-icon.sh" # release CI smoke, macOS/Linux (-> .ps1 on Windows)
   "scripts/internal/release-smoke-gatekeeper.sh"  # release CI smoke, macOS-only (Gatekeeper)
+  # The .deb uninstall check (#6276) runs on the Linux release smokes only.
+  "scripts/internal/release-smoke-deb-uninstall.sh" # release CI smoke, Linux-only (dpkg/apt)
   # Test-only signing-key guard (#4083): CI-only gate run by agent.yml on every
   # agent build (Windows leg via `shell: bash`, i.e. Git Bash) and by release.yml
   # on Ubuntu; never run by hand, so a `.cmd` twin would be dead weight.

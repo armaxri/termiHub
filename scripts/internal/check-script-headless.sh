@@ -109,6 +109,7 @@ SCRIPTS=(
   "scripts/internal/release-draft.sh"
   "scripts/internal/release-smoke-app-lifecycle.sh"
   "scripts/internal/release-smoke-bundle-icon.sh"
+  "scripts/internal/release-smoke-deb-uninstall.sh"
   "scripts/internal/release-smoke-gatekeeper.sh"
   "scripts/internal/run-native-sshd-fish3-suite.sh"
   "scripts/internal/run-native-sshd-suites.sh"
