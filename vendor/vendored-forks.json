@@ -140,7 +140,7 @@
           "upstream_status": "Fixed on upstream master (5c4dcfa7, 2026-11-01), unreleased; the fork retires on the next ironrdp-pdu release"
         },
         {
-          "summary": "Slow-path pointer shape updates that VirtualBox VRDP declares with totalLength 24 decode when the shape fills the payload, port of unreleased upstream 6cdd9cc2 (IronRDP#1536; its ironrdp-session half is not forked, #6284); the Enhanced Security Server Redirection PDU is accepted with PDU version 1 as FreeRDP-based servers (gnome-remote-desktop) send it, port of unreleased upstream 8fa6bdea (IronRDP#2495)",
+          "summary": "Slow-path pointer shape updates that VirtualBox VRDP declares with totalLength 24 decode when the shape fills the payload, port of unreleased upstream 6cdd9cc2 (IronRDP#1536; its ironrdp-session half is in the ironrdp-session fork, #6284); the Enhanced Security Server Redirection PDU is accepted with PDU version 1 as FreeRDP-based servers (gnome-remote-desktop) send it, port of unreleased upstream 8fa6bdea (IronRDP#2495)",
           "refs": [
             "https://github.com/armaxri/termiHub/issues/5809",
             "https://github.com/Devolutions/IronRDP/commit/6cdd9cc206e8753b8462e0d045639215cc1bfb91",
@@ -152,6 +152,36 @@
       ],
       "watch": {
         "crates_io": "ironrdp-pdu",
+        "osv_ecosystem": "crates.io"
+      },
+      "acknowledged_advisories": []
+    },
+    {
+      "path": "rdp-sidecar/vendor/ironrdp-session",
+      "crate": "ironrdp-session",
+      "consumed_by": "rdp-sidecar/Cargo.toml [patch.crates-io]",
+      "parses": "RDP active-session output from RDP servers (X.224/MCS Send Data Indications, concatenated Share Control PDUs, fast-path/slow-path graphics and pointer updates)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-session",
+      "base_version": "0.13.0",
+      "base_commit": "0bd400f97fe01ef417e94aab846af84474ad88fb",
+      "base_commit_note": "upstream tag ironrdp-session-v0.13.0 (forked for #6284)",
+      "reviewed_version": "0.13.0",
+      "reviewed_commit": "0bd400f97fe01ef417e94aab846af84474ad88fb",
+      "deltas": [
+        {
+          "summary": "x224::Processor keeps a slow-path pointer shape update that VirtualBox VRDP declares with totalLength 24 whole instead of splitting the MCS user data at byte 24 as concatenated PDUs, so a VirtualBox session survives its first pointer shape; port of the ironrdp-session half of unreleased upstream 6cdd9cc2 (IronRDP#1536), whose ironrdp-pdu half is in the ironrdp-pdu fork. Upstream session commits after 0.13.0 are reviewed in #6289",
+          "refs": [
+            "https://github.com/armaxri/termiHub/issues/6284",
+            "https://github.com/Devolutions/IronRDP/commit/6cdd9cc206e8753b8462e0d045639215cc1bfb91",
+            "https://github.com/armaxri/termiHub/issues/6289"
+          ],
+          "upstream_status": "Fixed on upstream master (6cdd9cc2, 2026-11-15), unreleased; the fork retires on the next ironrdp-session release"
+        }
+      ],
+      "watch": {
+        "crates_io": "ironrdp-session",
         "osv_ecosystem": "crates.io"
       },
       "acknowledged_advisories": []
