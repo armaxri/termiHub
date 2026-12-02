@@ -140,11 +140,12 @@
           "upstream_status": "Fixed on upstream master (5c4dcfa7, 2026-11-01), unreleased; the fork retires on the next ironrdp-pdu release"
         },
         {
-          "summary": "Slow-path pointer shape updates that VirtualBox VRDP declares with totalLength 24 decode when the shape fills the payload, port of unreleased upstream 6cdd9cc2 (IronRDP#1536; its ironrdp-session half is not forked, see README); the Enhanced Security Server Redirection PDU is accepted with PDU version 1 as FreeRDP-based servers (gnome-remote-desktop) send it, port of unreleased upstream 8fa6bdea (IronRDP#2495)",
+          "summary": "Slow-path pointer shape updates that VirtualBox VRDP declares with totalLength 24 decode when the shape fills the payload, port of unreleased upstream 6cdd9cc2 (IronRDP#1536; its ironrdp-session half is not forked, #6284); the Enhanced Security Server Redirection PDU is accepted with PDU version 1 as FreeRDP-based servers (gnome-remote-desktop) send it, port of unreleased upstream 8fa6bdea (IronRDP#2495)",
           "refs": [
             "https://github.com/armaxri/termiHub/issues/5809",
             "https://github.com/Devolutions/IronRDP/commit/6cdd9cc206e8753b8462e0d045639215cc1bfb91",
-            "https://github.com/Devolutions/IronRDP/commit/8fa6bdea82f28b27dd39e86d5cd6d80a99685077"
+            "https://github.com/Devolutions/IronRDP/commit/8fa6bdea82f28b27dd39e86d5cd6d80a99685077",
+            "https://github.com/armaxri/termiHub/issues/6284"
           ],
           "upstream_status": "Fixed on upstream master (6cdd9cc2, 2026-11-15; 8fa6bdea, 2026-11-30), unreleased; the fork retires on the next ironrdp-pdu release"
         }
