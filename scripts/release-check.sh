@@ -6,9 +6,9 @@
 #                                   [--expect-version <ver>] [--help]
 #
 # The full run (no flags) gates on: versions, CHANGELOG, unit tests, the coverage
-# ratchet, quality checks, a clean tree on main/release/*, green CI integration
-# lanes for HEAD (needs gh, logged in), a blocking TODO/FIXME/HACK scan with an
-# allowlist, and a real bundle build plus smoke test (needs a display). Slow.
+# ratchet, quality checks, a clean tree on main/release/* containing origin/main,
+# green CI integration lanes for HEAD (needs gh, logged in), a blocking marker scan
+# with an allowlist, and a real bundle build plus smoke test (needs a display). Slow.
 #
 #   --versions-only          Run only the version checks (7-file consistency, the
 #                            optional expected version, Tauri npm/crate drift) and
@@ -440,6 +440,20 @@ if [ -z "$(git status --porcelain)" ]; then
 else
     fail "Working tree has uncommitted changes"
     git status --short
+fi
+
+# ---------------------------------------------------------------------------
+echo ""
+echo "=== Main Ancestry ==="
+
+# origin/main must be contained in the release branch (#6273): a commit only on
+# main (a hotfix, a workflow promotion) makes the release PR into main conflict.
+# release-main-ancestry.mjs fetches origin/main first and prints the fix.
+if ANCESTRY_OUTPUT=$(node scripts/internal/release-main-ancestry.mjs --fetch 2>&1); then
+    pass "$ANCESTRY_OUTPUT"
+else
+    echo "$ANCESTRY_OUTPUT" | sed 's/^/    /'
+    fail "origin/main is not contained in HEAD — merge main back into develop first"
 fi
 
 # ---------------------------------------------------------------------------

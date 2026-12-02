@@ -1,0 +1,7 @@
+{
+  "reason": "^this OS completes or refuses a loopback TCP connect that should stay pending, so the telnet connect cannot be held open without privileges$",
+  "nodeid": "test_connect_progress_live\\.py",
+  "lanes": ["bulk-macos", "bulk-windows"],
+  "why": "#6268: the telnet connecting-screen grade needs a TCP handshake that never completes. macOS completes loopback handshakes past the listen backlog and Windows may refuse them, so no unprivileged SYN drop exists there; the probe in termihub_harness/blackhole.py decides at run time. The same screen (ring, Abort, Retry, timeout) is graded on every OS by the SSH case against a silent listener",
+  "max_skips": { "bulk-macos": 1, "bulk-windows": 1 }
+}

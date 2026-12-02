@@ -85,6 +85,10 @@ Reviewed up to upstream master
 | `1e527875` | feat: use zrip for QOIZ zstd compression and decompression      | Not needed: alternative QOIZ backend; the sidecar does not enable the `qoi`/`qoiz` features                          |
 | `950b0b10` | feat(web): add display_updates session extension (#2366)        | Not needed: new `encode_suppress_output` API for the web client; `request_full_redraw` sends the same PDUs as before |
 
+The registry-normalized `Cargo.toml` also gains a header comment and a
+`[package.metadata.cargo-machete]` entry that ignores `qoicoubeh`: its library is named `qoi`,
+so machete's name scan cannot see the `qoi::` uses behind the `qoi` feature.
+
 Everything else is byte-for-byte upstream 0.13.0.
 
 [#6284]: https://github.com/armaxri/termiHub/issues/6284

@@ -319,11 +319,16 @@ class ConnectionsUi(HarnessMixin):
         return name
 
     def set_command_marks(self, on: bool) -> None:
-        """Set the open editor's "Command Marks (Shell Hook)" toggle to ``on``."""
+        """Set the open editor's "Command Marks (Shell Hook)" toggle to ``on``.
+
+        SSH keeps the toggle in its collapsed Advanced group, where it is mounted
+        but hidden; open that group first (#6277).
+        """
         self.wait(
             lambda: self.driver.exists("field-shellIntegration"),
             what="the Command Marks toggle",
         )
+        self.expand_form_group("advanced")
         want = "true" if on else "false"
 
         def marks_set() -> bool:
@@ -541,12 +546,15 @@ class ConnectionsUi(HarnessMixin):
         host: str,
         port: int,
         connect: bool = False,
+        connect_timeout_secs: Optional[int] = None,
     ) -> None:
         """Fill the editor for a Telnet connection and save (or Save and connect).
 
         Telnet has no auth step in termiHub — login happens inside the session —
         so ``connect=True`` opens a live terminal directly with no password
         prompt. ``field-host`` / ``field-port`` are plain text inputs.
+        ``connect_timeout_secs`` fills "Connect timeout (s)" (empty = the
+        backend's default), for a grade that waits out a connect (#6268).
         """
         self.open_new_connection_editor()
         self.driver.type("connection-editor-name-input", name)
@@ -557,6 +565,8 @@ class ConnectionsUi(HarnessMixin):
         )
         self.driver.type("field-host", str(host))
         self.driver.type("field-port", str(port))
+        if connect_timeout_secs is not None:
+            self.driver.type("field-connectTimeoutSecs", str(connect_timeout_secs))
         self._click_editor_save(connect)
 
     def create_ftp_connection(

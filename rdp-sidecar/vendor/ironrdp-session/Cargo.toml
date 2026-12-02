@@ -15,7 +15,7 @@
 # master after the 0.13.0 release and not yet published. Drop this fork when an
 # ironrdp-session release that contains them is adopted. Everything else is
 # byte-for-byte the crates.io 0.13.0 package (this manifest is the
-# registry-normalized one, with this header added).
+# registry-normalized one, with this header and a cargo-machete ignore added).
 #
 # Wired into the workspace-EXCLUDED sidecar graph via `[patch.crates-io]` in
 # `rdp-sidecar/Cargo.toml`. The sidecar has its own Cargo.lock, so this fork never
@@ -61,6 +61,14 @@ categories = ["network-programming"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Devolutions/IronRDP"
 resolver = "2"
+
+# termiHub fork: cargo-machete (run over the whole tree in CI, TOOL-008) cannot
+# see `qoicoubeh` used, because the crate's library is named `qoi`: the source
+# only says `qoi::`, behind the `qoi` feature (`fast_path.rs`), which the
+# sidecar does not enable. It is upstream's optional dependency, so ignore-list
+# it rather than drop it.
+[package.metadata.cargo-machete]
+ignored = ["qoicoubeh"]
 
 [features]
 __test = ["dep:visibility"]

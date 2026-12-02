@@ -14,12 +14,11 @@ invented — those are called out below as maintainer-only follow-ups.
 
 ## What's here
 
-| File                           | Covers                                                                        | Proposed home                              |
-| ------------------------------ | ----------------------------------------------------------------------------- | ------------------------------------------ |
-| `value-proposition.md`         | Positioning: what termiHub is, who it's for, why it beats a plain terminal    | Top of `README.md` (replace intro block)   |
-| `feature-matrix.md`            | Capability matrix grouped by area, one line each, beta/experimental flagged   | `README.md` "Features" or a standalone doc |
-| `quickstart.md`                | Install → first local shell → first SSH connection, using the real UI/scripts | `README.md` "Usage" or a standalone doc    |
-| `release-notes-0.1.0-draft.md` | Curated Keep a Changelog draft for the v0.1.0 release notes                   | `CHANGELOG.md` `[0.1.0]` at release time   |
+| File                   | Covers                                                                        | Proposed home                              |
+| ---------------------- | ----------------------------------------------------------------------------- | ------------------------------------------ |
+| `value-proposition.md` | Positioning: what termiHub is, who it's for, why it beats a plain terminal    | Top of `README.md` (replace intro block)   |
+| `feature-matrix.md`    | Capability matrix grouped by area, one line each, beta/experimental flagged   | `README.md` "Features" or a standalone doc |
+| `quickstart.md`        | Install → first local shell → first SSH connection, using the real UI/scripts | `README.md` "Usage" or a standalone doc    |
 
 ## Maintainer-only follow-ups (cannot be produced automatically)
 
@@ -35,6 +34,6 @@ These need a human decision or a real asset and were deliberately **not** invent
   should confirm the competitive framing before it goes public.
 - **Numbers / metrics** — no benchmarks, user counts, or performance figures are claimed.
   Add any only if independently verifiable.
-- **Changelog curation** — `release-notes-0.1.0-draft.md` is a curated _net-change_ summary,
-  not a mechanical dump of the 1,100+ per-branch fragments in `docs/changes/**`. Final
-  wording and any omissions/additions are the maintainer's call at release time.
+
+The v0.1.0 release notes are curated directly in `CHANGELOG.md` `[0.1.0]` (#6272), which
+replaced the former `release-notes-0.1.0-draft.md` here (#6291).

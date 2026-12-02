@@ -46,6 +46,9 @@ COMMON_MODAL_MARKERS: tuple[str, ...] = (
     # App-wide prompts a relaunch or a connect raises (#6256).
     "ssh-hostkey-prompt",
     "session-restore-dialog",
+    # The Open connections dialog (gear menu ▸ Open connections), which stays
+    # open under the X server setup it launches (#6277).
+    "open-connections-dialog",
     # App-wide overlays.
     "command-palette",
     "shortcuts-overlay",

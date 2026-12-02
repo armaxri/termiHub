@@ -5,9 +5,9 @@ REM
 REM Usage: scripts\release-check.cmd [--versions-only] [--only SECTION] [--expect-version VER] [--help]
 REM
 REM The full run (no flags) gates on: versions, CHANGELOG, unit tests, the coverage
-REM ratchet, quality checks, a clean tree on main/release/*, green CI integration
-REM lanes for HEAD (needs gh, logged in), a blocking TODO/FIXME/HACK scan with an
-REM allowlist, and a real bundle build plus smoke test (needs a display). Slow.
+REM ratchet, quality checks, a clean tree on main/release/* containing origin/main,
+REM green CI integration lanes for HEAD (needs gh, logged in), a blocking marker scan
+REM with an allowlist, and a real bundle build plus smoke test (needs a display). Slow.
 REM
 REM   --versions-only         Run only the version checks (7-file consistency, the
 REM                           optional expected version, Tauri npm/crate drift) and
@@ -332,9 +332,25 @@ for /f %%i in ('git status --porcelain') do (
     echo   FAIL: Working tree has uncommitted changes
     git status --short
     set FAILED=1
-    goto :branch_check
+    goto :main_ancestry
 )
 echo   PASS: Working tree is clean
+
+REM === Main Ancestry ===
+REM origin/main must be contained in the release branch (#6273): a commit only on
+REM main (a hotfix, a workflow promotion) makes the release PR into main conflict.
+REM release-main-ancestry.mjs fetches origin/main first and prints the fix.
+:main_ancestry
+echo.
+echo === Main Ancestry ===
+
+node scripts\internal\release-main-ancestry.mjs --fetch
+if errorlevel 1 (
+    echo   FAIL: origin/main is not contained in HEAD - merge main back into develop first
+    set FAILED=1
+) else (
+    echo   PASS: origin/main is an ancestor of HEAD
+)
 
 REM === Branch Check ===
 :branch_check

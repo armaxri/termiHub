@@ -224,6 +224,28 @@ export interface ScrollIntoViewCommand {
   testId: string;
 }
 
+/**
+ * List the option values of a select without choosing one (#6277): the values
+ * of a native `<select>`, or of the design-system `Select` (its Radix listbox is
+ * opened, read and closed again). Selecting each candidate to probe for it
+ * changed the form and left an editor dirty.
+ */
+export interface SelectOptionsCommand {
+  action: "selectOptions";
+  testId: string;
+}
+
+/**
+ * Close every open Radix menu and `Select` listbox with Escape (#6277), the way
+ * a user leaves one. An open menu makes the page under it inert, so one an
+ * earlier test left open fails every later click as "covered by <html>". The
+ * `value` names what was closed (empty when nothing was open), plus
+ * `"body pointer-events: none"` when the page stays inert afterwards.
+ */
+export interface CloseMenusCommand {
+  action: "closeMenus";
+}
+
 /** One box in a {@link MeasureElementCommand} result (CSS pixels, viewport-relative). */
 export interface MeasuredBox {
   x: number;
@@ -1266,6 +1288,8 @@ export type BridgeCommand =
   | GetComputedStyleCommand
   | MeasureElementCommand
   | ScrollIntoViewCommand
+  | SelectOptionsCommand
+  | CloseMenusCommand
   | RenderSettledCommand
   | SampleCanvasCommand
   | DragCommand

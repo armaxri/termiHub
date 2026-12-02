@@ -1489,6 +1489,46 @@ The `pnpm tauri dev` harness surfaces the backend exit code as its own exit code
 
 ## Release Process
 
+### Cutting a release in three commands
+
+[`scripts/internal/release-cut.sh`](../scripts/internal/release-cut.sh) drives the cut (#6274).
+Every phase is safe to re-run, refuses with the fix when something is not ready, and prints
+the next command. Add `--dry-run` to any phase to run its read-only checks and print each
+change instead of making it.
+
+```bash
+scripts/internal/release-cut.sh prepare X.Y.Z   # preflight, date CHANGELOG, open the PR into main
+# merge the PR with a merge commit: gh pr merge <PR> --merge
+scripts/internal/release-cut.sh gate X.Y.Z      # push runs + Release Candidate + gate, prints tag commands
+# run the two printed tag commands (git tag -a vX.Y.Z <sha> ... / git push origin vX.Y.Z)
+scripts/internal/release-cut.sh watch X.Y.Z     # follow the Release run, summarise its key jobs
+```
+
+- **`prepare`** needs a clean `develop` equal to `origin/develop`. It refuses when
+  `origin/main` is not an ancestor of `develop` (merge main back first, #6273), when a
+  `docs/changes` fragment is left ([Finalize Changelog](#finalize-changelog)), when
+  `release-check.sh --versions-only --expect-version X.Y.Z` fails
+  ([Version Bump](#version-bump)) or when `CHANGELOG.md` has no `## [X.Y.Z]` section. It
+  reports every failed check at once. Then it dates the `## [X.Y.Z] - Unreleased` heading,
+  commits `chore: release vX.Y.Z` on `chore/release-X.Y.Z`, pushes it, checks the push
+  with `git ls-remote` and opens the PR into `main`. While `.github/branch-protection.json`
+  still has a `pending` block for `main`, it prints the
+  `apply-branch-protection.sh --branch main --target pending --apply` line for the admin.
+  It never runs that line itself.
+- **`gate`** needs the release PR to be `MERGED` (`--pr <N>` picks a PR by number). It waits
+  for the merge commit's Code Quality, Dev Build and Security Audit push runs, re-running a
+  `cancelled` one once. If no Release Candidate run exists on the commit, it dispatches
+  `release-candidate.yml --ref main` and waits for that run. It refuses to dispatch when
+  `main` has moved past the merge commit. Then it runs the
+  [release integration gate](#release-integration-gate) and prints the tag commands. A
+  red run stops it with the `gh run rerun <id> --failed` line.
+- **`watch`** follows the tag's Release run and summarises Verify Integration Lanes,
+  Verify Release Assets, Publish Release, the five install smokes and Mark Latest Release.
+  For a failed smoke it prints `gh run rerun <id> --failed`.
+
+The script **never** tags, merges, creates or edits a release, or changes repository
+settings. The sections below are the manual reference for what it automates.
+
 ### Pre-Release Checklist
 
 Before creating a release, run the quality scripts and verify:
@@ -1545,7 +1585,7 @@ a warning:
 | Changelog                     | A dated `## [X.Y.Z] - YYYY-MM-DD` section; stale `[Unreleased]` items and leftover `docs/changes/` fragments are warnings                                                                                                                                                                                                      |
 | Marketing drafts              | A warning when a `docs/marketing/*.md` draft's "Last verified" commit is behind `HEAD` (commits that touch only `docs/marketing/` do not count): re-verify it before folding it into `README.md` / `CHANGELOG.md`                                                                                                              |
 | Unit tests, coverage, quality | `pnpm test`, `cargo test --workspace`, the [coverage ratchet](testing.md#coverage-ratchet) and `scripts/check.sh`                                                                                                                                                                                                              |
-| Git state                     | A clean tree on `main` or `release/*`                                                                                                                                                                                                                                                                                          |
+| Git state                     | A clean tree on `main` or `release/*` that contains `origin/main` (`scripts/internal/release-main-ancestry.mjs`; otherwise the release PR into `main` conflicts, so merge `main` back into `develop` first)                                                                                                                    |
 | Integration / system tests    | The [release integration gate](#release-integration-gate), run locally: green Release Candidate, Code Quality, Dev Build and Security Audit runs on `HEAD`. Needs `gh`, logged in, and `HEAD` pushed. On failure it prints the exact `gh workflow run release-candidate.yml --ref …` command                                   |
 | TODO/FIXME/HACK markers       | No comment marker in shipped source (`src`, `src-tauri/src`, `core/src`, `agent/src`, `plugin-api/src`, `rdp-sidecar/src`) unless it is listed, with a reason, in [`scripts/release-marker-allowlist.json`](../scripts/release-marker-allowlist.json). An allowlist entry that no longer matches any marker also fails         |
 | Bundle build + smoke test     | `scripts/build.sh` (`build.cmd`) builds the real installer, which must exist, and `scripts/smoke-test.sh` (`smoke-test.cmd`) launches the built app from it. Needs a desktop session (headless Linux uses `xvfb-run` if installed), and no other termiHub instance may be running, because the smoke test refuses to share one |
@@ -1730,6 +1770,15 @@ names, sizes and SHA-256 digests in the job summary). It creates no tag or relea
 `create-release` runs only on a tag push and every job that holds a write token needs
 it, so none of them starts. The integration-lane gate and the coverage summary are
 skipped, and the Windows MSI version is mapped from the in-repo version.
+After `check-release-assets`, the dry run also installs and launches its own artifacts
+through all five [install smokes](#release-install-smokes), including the nested
+per-machine LPAC check (the `Install smoke - … (dry run)` jobs, #6271). They run in
+artifact mode: each takes its installers and agent binaries from the run's
+`release-app-*` / `release-agent-*` workflow artifacts instead of a published release,
+checks the binaries report the in-repo version (the asset names carry `0.0.0-dryrun`),
+and skips only `gh attestation verify` with a notice, since a dry run attests nothing.
+Their tokens are read-only and nothing that publishes needs them, so `mark-latest` stays
+tag-only.
 The macOS bundles go through the same four signing phases as a tag build
 ([macOS Signing Identity](#macos-signing-identity)), so `sign-macos-helpers` and `sign-macos-app`
 run in the `macos-signing` environment: a deployment-branch rule there must allow the dispatched
@@ -1903,7 +1952,11 @@ a smoke drops out of that gate. After fixing a flaky smoke, `gh run rerun <run-i
 re-runs it and then `mark-latest`; a real installer failure needs a fix and a new tag.
 Each smoke can also be run against any published release from the Actions tab
 (`workflow_dispatch` with the tag, e.g. `v0.1.0`), and each uploads its logs as a run
-artifact:
+artifact. A dispatched [release dry run](#release-dry-run) runs all five against its own
+build artifacts before any tag exists: a `workflow_call` with `artifacts: true` downloads
+the calling run's workflow artifacts instead of the release assets and skips only the
+attestation check. Artifact mode accepts only the dry-run tag `v0.0.0-dryrun`, so a tag
+run keeps every check:
 
 | Workflow                                                                            | Runner(s)                                      | What it asserts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2419,6 +2472,12 @@ target, every URL and every signature against the configured key and the app ver
 `upload-app` attests and uploads it. Installed copies read it only once the release is
 GitHub's latest. Until the key exists, every step skips with a `::notice::` and the release
 ships as before.
+
+**Rehearsal.** [`update-rehearsal.yml`](../.github/workflows/update-rehearsal.yml) rehearses
+the whole path on CI with a throw-away key and a loopback feed: an AppImage updates from `N` to
+`N+1` in place and a tampered `latest.json` is refused (see
+[Testing → In-app update rehearsal](testing.md#in-app-update-rehearsal-6275)). Dispatch it after
+changing anything on the updater path.
 
 #### Updater Signing Key
 

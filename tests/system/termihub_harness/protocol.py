@@ -33,6 +33,7 @@ Response = dict[str, Any]
 BRIDGE_ACTIONS: frozenset[str] = frozenset(
     {
         "click",
+        "closeMenus",
         "closeWindow",
         "compose",
         "contextMenu",
@@ -78,6 +79,7 @@ BRIDGE_ACTIONS: frozenset[str] = frozenset(
         "screenshot",
         "scrollTerminal",
         "select",
+        "selectOptions",
         "severAgentTransport",
         "stubNativeDialog",
         "terminalInput",

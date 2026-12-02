@@ -1,0 +1,7 @@
+{
+  "reason": "^native macOS/Windows drags; X11 runs the XDND suite$",
+  "nodeid": "test_os_input_native_drag\\.py::.*::test_real_drop_lands_in_the_pane_under_the_cursor$",
+  "lanes": ["bulk-linux", "bulk-linux-arm64"],
+  "why": "#6269: MT-NIN-02 natively on macOS/Windows uses the AppKit/OLE drag partners; Linux grades the split-pane drop with the GTK partners (test_os_file_drop_xdnd.py, GDK_SCALE=2 in display-grades)",
+  "max_skips": { "bulk-linux": 1, "bulk-linux-arm64": 1 }
+}

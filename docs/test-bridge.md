@@ -220,7 +220,9 @@ unmount.
 | `doubleClick`              | Double-click to "activate" (open connection / dir / file)      |
 | `type`                     | Set an input/textarea value (native setter + `input` event)    |
 | `select`                   | Choose a native `<select>` option (native setter + `change`)   |
+| `selectOptions`            | List a select's option values without choosing one             |
 | `contextMenu`              | Open an element's right-click menu (`contextmenu` event)       |
+| `closeMenus`               | Close every open Radix menu / listbox with Escape              |
 | `resizeWindow`             | Resize the app window (Tauri `setSize` → xterm fit → PTY size) |
 | `pressKey`                 | Dispatch a key + optional modifiers (`Ctrl+S`, `ArrowDown`)    |
 | `terminalKey`              | Press a key in a terminal through xterm's input (see below)    |

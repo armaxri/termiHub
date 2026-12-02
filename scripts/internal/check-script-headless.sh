@@ -106,6 +106,7 @@ SCRIPTS=(
   "scripts/internal/plugin-ipc-fuzz.sh"
   "scripts/internal/real-keychain-tests.sh"
   "scripts/internal/registry-mirror.sh"
+  "scripts/internal/release-cut.sh"
   "scripts/internal/release-draft.sh"
   "scripts/internal/release-smoke-app-lifecycle.sh"
   "scripts/internal/release-smoke-bundle-icon.sh"
@@ -119,6 +120,7 @@ SCRIPTS=(
   "scripts/internal/setup-updater-signing-key.sh"
   "scripts/internal/test-macos-release-signing.sh"
   "scripts/internal/updater-signing.sh"
+  "scripts/internal/update-rehearsal.sh"
   "scripts/internal/shell-integration-cli-smoke.sh"
   "scripts/internal/verify-plugin-runner-bundle.sh"
   "scripts/internal/verify-rdp-helper-bundle.sh"
@@ -372,6 +374,38 @@ if [ -x node_modules/.bin/tauri ]; then
   lc_refuse "updater: sign a bundle that differs from build-app's digest" us_sign lifecycle
 else
   echo "skip  signing lifecycle: updater bundle signing needs the Tauri CLI (pnpm install)"
+fi
+
+# --- In-app update rehearsal staging (#6275) ---
+# update-rehearsal.yml builds two AppImages and then runs keygen + stage: a
+# throw-away key signs N+1 through updater-signing.sh, latest.json is written
+# with updater-manifest.mjs, the tampered manifest must be refused by the
+# checker, and the private key must be gone afterwards. Here the two "builds"
+# are dummy files and the repo's Tauri CLI stands in for the pinned signer.
+UR_SCRIPT="scripts/internal/update-rehearsal.sh"
+if [ -x node_modules/.bin/tauri ]; then
+  UR="$LC/ur"
+  mkdir -p "$UR/build"
+  printf 'old\n' >"$UR/build/termiHub-0.0.1-linux-x64.AppImage"
+  printf 'new\n' >"$UR/build/termiHub-0.0.2-linux-x64.AppImage"
+  lc_step "update rehearsal: throw-away key" bash "$UR_SCRIPT" keygen \
+    --signer node_modules/.bin/tauri --work "$UR"
+  lc_step "update rehearsal: stage the signed feed and the tampered manifest" \
+    bash "$UR_SCRIPT" stage --signer node_modules/.bin/tauri --work "$UR" \
+    --from 0.0.1 --to 0.0.2 --port 18947
+  lc_step "update rehearsal: latest.json passes the checker" node \
+    scripts/internal/updater-manifest.mjs check --version 0.0.2 --dir "$UR/feed" \
+    --config "$UR/config-0.0.2.json" --platforms "$UR/platforms.json"
+  if [ ! -e "$UR/key/rehearsal.key" ] && [ -s "$UR/feed/latest-tampered.json" ]; then
+    echo "ok    signing lifecycle: update rehearsal deleted its private key"
+  else
+    echo "::error::signing lifecycle: update rehearsal kept its private key or wrote no tampered manifest"
+    failures=$((failures + 1))
+  fi
+  lc_refuse "update rehearsal: stage again without a key" bash "$UR_SCRIPT" stage \
+    --signer node_modules/.bin/tauri --work "$UR" --from 0.0.1 --to 0.0.2 --port 18947
+else
+  echo "skip  signing lifecycle: the update rehearsal needs the Tauri CLI (pnpm install)"
 fi
 
 # --- macOS signing identity setup, dry-run (#5545) ---

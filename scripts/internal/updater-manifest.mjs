@@ -33,6 +33,9 @@
 //       [--notes-file FILE] [--pub-date ISO] [--config tauri.updater.conf.json]
 //   node scripts/internal/updater-manifest.mjs check --version X.Y.Z --dir DIR
 //       [--config tauri.updater.conf.json]
+//   Every command but pubkey takes [--platforms FILE]: the platforms file to read
+//   instead of updater-platforms.json. The update rehearsal (#6275) passes one
+//   that lists only the target it rehearses, with a loopback downloadBase.
 //   Both take [--signed-version V]: the version the bundles were signed for
 //   (default --version). A release dry run names its assets 0.0.0-dryrun while
 //   the app inside still carries the tauri.conf.json version it was signed for.
@@ -261,6 +264,7 @@ function parseArgs(argv) {
       "--pub-date": "pubDate",
       "--config": "config",
       "--signed-version": "signedVersion",
+      "--platforms": "platforms",
     };
     if (!(flag in keys) || value === undefined) throw new Error(`unknown or incomplete ${flag}`);
     opts[keys[flag]] = value;
@@ -287,7 +291,13 @@ export function main(argv, out = console) {
     out.error(`updater-manifest: ${err.message}`);
     return 2;
   }
-  const platforms = loadPlatforms();
+  let platforms;
+  try {
+    platforms = loadPlatforms(opts.platforms);
+  } catch (err) {
+    out.error(`updater-manifest: cannot read the platforms file: ${err.message}`);
+    return 2;
+  }
   if (opts.command === "assets") {
     for (const name of assetNames(platforms, opts.version)) out.log(name);
     return 0;

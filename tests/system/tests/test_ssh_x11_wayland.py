@@ -264,5 +264,17 @@ class TestWaylandOnlyX11Hint(TerminalUi, TabsUi, ConnectionsUi, PasswordPromptUi
         assert XWAYLAND_HINT in dialog, f"no XWayland install hint: {dialog!r}"
         assert "Install XWayland" in self.driver.get_text("x-server-setup-install-dep")
         self.driver.click("x-server-setup-close")
+        # Closing the setup returns to the Open connections dialog that
+        # launched it; close that too, or its scrim covers the tab bar (#6277).
+        self.wait(
+            lambda: not self.driver.exists("x-server-setup-dialog"),
+            what="the X server setup to close",
+        )
+        if self.driver.exists("open-connections-close"):
+            self.driver.click("open-connections-close")
+        self.wait(
+            lambda: not self.driver.exists("open-connections-dialog"),
+            what="the Open connections dialog to close",
+        )
         self.dismiss_menu()
         self.close_all_tabs()

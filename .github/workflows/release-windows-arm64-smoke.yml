@@ -28,6 +28,21 @@ on:
         description: "Release tag to smoke-test (e.g. v0.1.0)"
         required: true
         type: string
+      # Artifact mode (#6271): release.yml's dispatched dry run passes
+      # artifacts: true with tag v0.0.0-dryrun, and the smoke takes its files
+      # from the calling run's release-app-* / release-agent-* workflow
+      # artifacts instead of a published release. Only `gh attestation verify`
+      # is skipped (a dry run attests nothing). Refused for any other tag.
+      artifacts:
+        description: "Take the assets from the calling run's workflow artifacts (dry run only)"
+        required: false
+        type: boolean
+        default: false
+      app_version:
+        description: "Artifact mode: the version the binaries report (the in-repo version)"
+        required: false
+        type: string
+        default: ""
   # Manual re-run against any already-published release, for verification without
   # cutting a new release.
   workflow_dispatch:
@@ -57,15 +72,49 @@ jobs:
         shell: bash
         env:
           TAG: ${{ inputs.tag }}
+          ARTIFACTS: ${{ inputs.artifacts == true }}
+          APP_VERSION: ${{ inputs.app_version }}
         run: |
           set -euo pipefail
           case "$TAG" in
             v*.*.*) ;;
             *) echo "::error::not a version tag: '$TAG'"; exit 1 ;;
           esac
-          echo "Resolved release tag: $TAG"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          # Artifact mode (#6271) is the release dry run's alone: it skips the
+          # attestation check, so it must never grade a real tag.
+          if [ "$ARTIFACTS" = true ]; then
+            if [ "$TAG" != v0.0.0-dryrun ]; then
+              echo "::error::artifact mode is for the release dry run (v0.0.0-dryrun) only, not '$TAG'"
+              exit 1
+            fi
+            if [ -z "$APP_VERSION" ]; then
+              echo "::error::artifact mode needs app_version (the version the binaries report)"
+              exit 1
+            fi
+            version="$APP_VERSION"
+            echo "Dry run: smoke-testing the calling run's artifacts, not a published release"
+          else
+            if [ -n "$APP_VERSION" ]; then
+              echo "::error::app_version is for artifact mode only; a release reports its tag's version"
+              exit 1
+            fi
+            version="${TAG#v}"
+          fi
+          echo "Resolved release tag: $TAG (app version ${version})"
+          {
+            echo "tag=$TAG"
+            echo "asset_version=${TAG#v}"
+            echo "version=$version"
+            echo "artifacts=$ARTIFACTS"
+          } >> "$GITHUB_OUTPUT"
+
+      # Artifact mode (#6271): the dry run's own cross-compiled agent binary.
+      - name: Download the agent binary from the calling run (dry run)
+        if: steps.tag.outputs.artifacts == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-agent-termihub-agent-windows-arm64.exe
+          path: ${{ runner.temp }}/dist
 
       - name: Download arm64 agent binary
         id: download
@@ -73,15 +122,20 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
+          ARTIFACTS: ${{ steps.tag.outputs.artifacts }}
         run: |
           set -euo pipefail
           # RUNNER_TEMP is a Windows path; use its POSIX form inside Git Bash.
           dist="$(cygpath -u "$RUNNER_TEMP")/dist"
           mkdir -p "$dist"
           AGENT_NAME="termihub-agent-windows-arm64.exe"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dist" \
-            --pattern "$AGENT_NAME" \
-            --pattern "${AGENT_NAME}.sha256"
+          if [ "$ARTIFACTS" = true ]; then
+            echo "Dry run: using the calling run's agent artifact"
+          else
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dist" \
+              --pattern "$AGENT_NAME" \
+              --pattern "${AGENT_NAME}.sha256"
+          fi
           ls -la "$dist"
           for f in "$AGENT_NAME" "${AGENT_NAME}.sha256"; do
             [ -f "$dist/$f" ] || { echo "::error::release asset $f not found for $TAG"; exit 1; }
@@ -94,6 +148,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
+          ARTIFACTS: ${{ steps.tag.outputs.artifacts }}
           AGENT: ${{ steps.download.outputs.agent }}
         run: |
           set -euo pipefail
@@ -102,6 +157,11 @@ jobs:
           # agent on a remote host. Git Bash provides sha256sum (#1350). A
           # mismatch makes `sha256sum -c` exit non-zero, failing the job.
           ( cd "$(dirname "$AGENT_U")" && sha256sum -c "$(basename "$AGENT_U").sha256" )
+          # A dry run attests nothing (#6271).
+          if [ "$ARTIFACTS" = true ]; then
+            echo "::notice::Dry run: skipped gh attestation verify for $(basename "$AGENT_U") (a dry run attests nothing)"
+            exit 0
+          fi
           # Same attestation check as release.yml's verify-release job: signed by
           # release.yml at exactly this tag.
           gh attestation verify "$AGENT_U" --repo "$GITHUB_REPOSITORY" \

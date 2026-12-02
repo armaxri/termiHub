@@ -152,7 +152,42 @@ _bridge_build_checked: dict[Path, bool] = {}
 
 
 def binary_has_test_bridge(path: Path) -> bool:
-    """True if the binary at ``path`` contains :data:`TEST_BRIDGE_BUILD_MARKER`."""
+    """True if the binary at ``path`` contains :data:`TEST_BRIDGE_BUILD_MARKER`.
+
+    An AppImage (the in-app update rehearsal launches one, #6275) keeps the
+    binary in a compressed squashfs, so its ``usr/bin`` is extracted and scanned.
+    """
+    if path.name.lower().endswith(".appimage"):
+        return _appimage_has_test_bridge(path)
+    return _file_has_marker(path)
+
+
+#: How long extracting an AppImage's ``usr/bin`` for the bridge scan may take.
+_APPIMAGE_EXTRACT_TIMEOUT = 180.0
+
+
+def _appimage_has_test_bridge(path: Path) -> bool:
+    """Extract ``usr/bin`` of the AppImage at ``path`` and scan what it holds."""
+    with tempfile.TemporaryDirectory(prefix="termihub-appimage-scan-") as scratch:
+        try:
+            subprocess.run(
+                [str(path), "--appimage-extract", "usr/bin/*"],
+                cwd=scratch,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=_APPIMAGE_EXTRACT_TIMEOUT,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        bin_dir = Path(scratch) / "squashfs-root" / "usr" / "bin"
+        if not bin_dir.is_dir():
+            return False
+        return any(f.is_file() and _file_has_marker(f) for f in bin_dir.iterdir())
+
+
+def _file_has_marker(path: Path) -> bool:
+    """True if the file at ``path`` contains :data:`TEST_BRIDGE_BUILD_MARKER`."""
     with open(path, "rb") as handle:
         try:
             with mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
