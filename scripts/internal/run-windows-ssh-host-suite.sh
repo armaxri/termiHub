@@ -349,9 +349,8 @@ fi
 # runtime when the workflow installed one (TERMIHUB_TEST_MSYS2_UPDATED_ROOT).
 # One table and a conclusion line then say which outcome of #6078 the run
 # shows; both also go to the job summary. Each MSYS bash also runs through the
-# production spawner with its resize hold (as the app spawns it) and with the
-# nudge but no hold; the "#6078 mitigation:" line says whether those lost a
-# byte. Only the unmitigated MSYS sessions are controls that may lose bytes;
+# production spawner as the app spawns it (a nudge record right after each
+# resize); the "#6078 mitigation:" line says whether those lost a byte. Only the unmitigated MSYS sessions are controls that may lose bytes;
 # a loss anywhere else fails the repro (still only a warning here). TERMIHUB_RESIZE_INPUT_FLAG_GRID=1
 # adds every pseudoconsole flag set and the sideloaded OpenConsole host, staged
 # here (a failed fetch only drops those).

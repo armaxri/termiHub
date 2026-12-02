@@ -483,10 +483,10 @@ fn conclude(msys: Option<&Group>, control: Option<&Group>, updated: Option<&Grou
 /// The prefix of the mitigation line (the lane copies it out).
 pub const MITIGATION_PREFIX: &str = "#6078 mitigation:";
 
-/// What one run says about the MSYS resize hold (#6078), as one line after
+/// What one run says about the MSYS resize nudge (#6078), as one line after
 /// [`MITIGATION_PREFIX`]: `control` is the MSYS bashes through the production
-/// spawner without the hold, each `(name, group)` of `variants` the same
-/// bashes with a hold. A variant works when it loses nothing after a resize
+/// spawner without the nudge, each `(name, group)` of `variants` the same
+/// bashes mitigated. A variant works when it loses nothing after a resize
 /// (nor in its no-resize rounds); the control should lose bytes, or the run
 /// proves nothing.
 pub fn mitigation(control: Option<&Group>, variants: &[(&str, Option<&Group>)]) -> String {
@@ -510,7 +510,7 @@ pub fn mitigation(control: Option<&Group>, variants: &[(&str, Option<&Group>)]) 
             format!("unmitigated control: {}", c.tally.after_resize())
         }
         Some(c) => format!(
-            "unmitigated control: {}, so this run cannot show the hold works; run it again",
+            "unmitigated control: {}, so this run cannot show the nudge works; run it again",
             c.tally.after_resize()
         ),
         None => "no unmitigated MSYS control was measured".to_owned(),
@@ -836,7 +836,7 @@ mod tests {
         assert!(line.contains("x: not measured"), "{line}");
         assert!(line.contains("unmitigated control: 5 lost"), "{line}");
         let quiet = mitigation(Some(&group(0, &[])), &[]);
-        assert!(quiet.contains("cannot show the hold works"), "{quiet}");
+        assert!(quiet.contains("cannot show the nudge works"), "{quiet}");
     }
 
     #[test]

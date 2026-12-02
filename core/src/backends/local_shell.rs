@@ -32,8 +32,8 @@ pub use super::local_shell_env::set_shell_env_override;
 use super::local_shell_exit::DRAIN_TIMEOUT;
 use super::local_shell_exit::{ExitStatusSlot, ReaderDone, SETTLE_TIMEOUT};
 use super::local_shell_ready::{ready_signal, ProbeGate, ReadySignal};
-pub use super::local_shell_resize_hold::MsysResizeHold;
-use super::local_shell_resize_hold::ResizeInputHold;
+pub use super::local_shell_resize_nudge::MsysResizeNudge;
+use super::local_shell_resize_nudge::ResizeNudge;
 use super::local_shell_setup::{GatedHandle, TypedSetup};
 
 use crate::output::early::EarlyOutput;
@@ -119,19 +119,20 @@ impl LocalShellSpawner for NativeLocalShellSpawner {
         &self,
         command: &crate::session::shell::ShellCommand,
     ) -> Result<SpawnedShell, SessionError> {
-        self.spawn_with_resize_hold(command, MsysResizeHold::Detect)
+        self.spawn_with_resize_nudge(command, MsysResizeNudge::Detect)
     }
 }
 
 impl NativeLocalShellSpawner {
-    /// [`spawn`](LocalShellSpawner::spawn) with a chosen resize hold: the
-    /// production spawn uses [`MsysResizeHold::Detect`], which holds input
-    /// after a resize only for a program on the MSYS runtime (#6078); the
-    /// #6078 grid also measures [`MsysResizeHold::Off`] as its control.
-    pub fn spawn_with_resize_hold(
+    /// [`spawn`](LocalShellSpawner::spawn) with a chosen resize nudge: the
+    /// production spawn uses [`MsysResizeNudge::Detect`], which writes a
+    /// harmless record after a resize only for a program on the MSYS runtime
+    /// (#6078); the #6078 grid also measures [`MsysResizeNudge::Off`] as its
+    /// control.
+    pub fn spawn_with_resize_nudge(
         &self,
         command: &crate::session::shell::ShellCommand,
-        resize_hold: MsysResizeHold,
+        resize_nudge: MsysResizeNudge,
     ) -> Result<SpawnedShell, SessionError> {
         use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 
@@ -279,15 +280,14 @@ impl NativeLocalShellSpawner {
         #[cfg(unix)]
         let closed_on_kill = pty_closed.clone();
 
-        // An MSYS child loses the first key after a resize unless its input
-        // waits briefly and a harmless record goes first (#6078).
+        // An MSYS child loses the first key after a resize unless a harmless
+        // record goes first (#6078).
         let writer: Box<dyn Write + Send> = Box::new(writer);
-        let (writer, hold) = match resize_hold.hold_for(&command.program) {
-            Some(hold) => {
-                let hold = ResizeInputHold::new(writer, hold);
-                (hold.writer(), Some(hold))
-            }
-            None => (writer, None),
+        let (writer, nudge) = if resize_nudge.applies_to(&command.program) {
+            let nudge = ResizeNudge::new(writer);
+            (nudge.writer(), Some(nudge))
+        } else {
+            (writer, None)
         };
 
         Ok(SpawnedShell {
@@ -309,8 +309,8 @@ impl NativeLocalShellSpawner {
                     // PTY already closed (the shell exited) — nothing to resize.
                     None => return Ok(()),
                 }
-                if let Some(hold) = &hold {
-                    hold.after_resize();
+                if let Some(nudge) = &nudge {
+                    nudge.after_resize();
                 }
                 Ok(())
             }),
