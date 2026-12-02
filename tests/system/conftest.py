@@ -140,6 +140,15 @@ def pytest_addoption(parser):
         "scripts/internal/product-run.sh, which also serves the live progress page.",
     )
     parser.addoption(
+        "--update-rehearsal",
+        action="store_true",
+        default=False,
+        help="Run the in-app update rehearsal (@pytest.mark.update_rehearsal, #6275). "
+        "Without it it is deselected, so no other lane collects it. "
+        ".github/workflows/update-rehearsal.yml builds its apps and feed first "
+        "(scripts/internal/update-rehearsal.sh).",
+    )
+    parser.addoption(
         "--manual-platform",
         action="store",
         default=None,
@@ -193,6 +202,7 @@ def pytest_collection_modifyitems(config, items):
     ``platforms`` runs it everywhere.
     """
     _deselect_product_run(config, items)
+    _deselect_unless(config, items, "update_rehearsal", "update_rehearsal")
     enabled = bool(config.getoption("manual"))
     interactive = sys.stdin.isatty()
     selected = config.getoption("manual_platform") or detect_platform()
@@ -220,13 +230,22 @@ PRODUCT_RUN_MARKER = "product_run"
 
 
 def _deselect_product_run(config, items):
-    if config.getoption("product_run"):
+    _deselect_unless(config, items, "product_run", PRODUCT_RUN_MARKER)
+
+
+def _deselect_unless(config, items, option: str, marker: str) -> None:
+    """Deselect (not skip) the ``marker`` tests unless ``--<option>`` was passed.
+
+    Deselected tests count as neither run nor skipped, so the skip guard's
+    budgets stay untouched by suites only a dedicated workflow runs.
+    """
+    if config.getoption(option):
         return
-    dropped = [item for item in items if item.get_closest_marker(PRODUCT_RUN_MARKER)]
+    dropped = [item for item in items if item.get_closest_marker(marker)]
     if not dropped:
         return
     config.hook.pytest_deselected(items=dropped)
-    items[:] = [item for item in items if not item.get_closest_marker(PRODUCT_RUN_MARKER)]
+    items[:] = [item for item in items if not item.get_closest_marker(marker)]
 
 
 def _finish_product_run(session):
