@@ -181,7 +181,7 @@ export function DynamicField({
   const descriptionId = field.description ? `${controlId}-description` : undefined;
   // Platform-honesty note (audit PROD-019): a non-null result means this field's
   // backend feature does nothing on the current platform, so it is disabled and
-  // annotated (e.g. RDP audio output on Linux).
+  // annotated (see `platformFieldSupport.ts`).
   const platformNote = fieldPlatformLimitation(field.key);
   const platformNoteId = platformNote ? `${controlId}-platform-note` : undefined;
   // Only a boolean "save" toggle has a meaningful disabled/unticked state.
