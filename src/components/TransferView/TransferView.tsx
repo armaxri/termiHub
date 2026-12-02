@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { DndContext, pointerWithin, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { Button, ConfirmDialog, Select, Tooltip } from "@/components/ui";
+import { Button, ConfirmDialog, Select, TOAST_AVOID_PROPS, Tooltip } from "@/components/ui";
 import { TransferEntryRow } from "@/components/TransferQueue";
 import { useTransferControls } from "@/hooks/useTransferControls";
 import { sessionSupportsTransferQueue } from "@/services/api";
@@ -235,7 +235,13 @@ export function TransferView({ meta, isVisible }: TransferViewProps) {
         </div>
       </DndContext>
       {transfers.length > 0 && (
-        <div className="transfer-view__transfers" data-testid="transfer-view-transfers">
+        // A toast keep-clear zone like the Transfers panel (#6277): the stack
+        // lifted above that panel otherwise lands on these rows' Cancel buttons.
+        <div
+          className="transfer-view__transfers"
+          data-testid="transfer-view-transfers"
+          {...TOAST_AVOID_PROPS}
+        >
           {transfers.map((t) => (
             <TransferEntryRow
               key={t.id}

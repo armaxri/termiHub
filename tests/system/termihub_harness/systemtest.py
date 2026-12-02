@@ -370,6 +370,7 @@ class SystemTest:
         driver = getattr(type(self), "driver", None)
         if driver is None or not getattr(driver, "is_connected", True):
             return
+        self._close_leaked_menus(driver, nodeid)
         for marker, answer in LEAKED_PROMPTS:
             try:
                 if not driver.exists(marker):
@@ -382,6 +383,28 @@ class SystemTest:
             except BridgeError:
                 # Closed between the check and the click, or the driver is gone.
                 continue
+
+    @staticmethod
+    def _close_leaked_menus(driver: Driver, nodeid: str) -> None:
+        """Close a Radix menu or listbox an earlier test left open (#6277).
+
+        An open menu makes the rest of the page inert (``pointer-events: none``
+        on the body), so the next test's first click fails as "covered by
+        <html>". Printed like a leaked prompt, so the test that leaked it can be
+        found. Best effort, like the prompt sweep.
+        """
+        closer = getattr(driver, "close_menus", None)
+        if not callable(closer):
+            return
+        try:
+            closed = closer()
+        except BridgeError:
+            return
+        if closed:
+            print(
+                f"\n[leaked-menu] {nodeid}: an earlier test left a menu open "
+                f"({'; '.join(closed)}); closed it with Escape"
+            )
 
     def _recover_dead_driver(self) -> None:
         """Before a rerun, replace a suite driver whose bridge socket closed (#4861).

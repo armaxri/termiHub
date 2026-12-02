@@ -186,6 +186,28 @@ describe("useToastAvoidInset (#5618)", () => {
     expect(html.style.getPropertyValue(TOAST_AVOID_INSET_VAR)).toBe("");
   });
 
+  it("lifts a stack already showing when a keep-clear zone mounts under it (#6277)", async () => {
+    Object.defineProperty(window, "innerWidth", { value: 1280, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(React.createElement(Probe)));
+    const html = document.documentElement;
+    expect(html.style.getPropertyValue(TOAST_AVOID_INSET_VAR)).toBe("0px");
+    // A transfer row strip appears under the stack after it is laid out.
+    const strip = document.createElement("div");
+    strip.setAttribute(TOAST_AVOID_ATTR, "");
+    strip.getBoundingClientRect = () =>
+      ({ left: 320, top: 700, right: 1280, bottom: 740, width: 960, height: 40 }) as DOMRect;
+    await act(async () => {
+      document.body.appendChild(strip);
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(html.style.getPropertyValue(TOAST_AVOID_INSET_VAR)).toBe("100px");
+    act(() => root.unmount());
+  });
+
   it("narrows the column beside a tall marked dialog and restores it on unmount", () => {
     Object.defineProperty(window, "innerWidth", { value: 1280, configurable: true });
     Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });

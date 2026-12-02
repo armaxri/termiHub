@@ -200,6 +200,102 @@ describe("bridge click refuses what a user could not click (#6149)", () => {
     expect(handler).toHaveBeenCalledOnce();
   });
 
+  it("dismisses a toast without a close button through the toast hub (#6277)", async () => {
+    const { deps, container } = setup(
+      `<button data-testid="go">Go</button>` +
+        `<ol><li data-sonner-toast><span class="msg">Copying big.bin…</span></li></ol>`
+    );
+    const btn = container.querySelector<HTMLButtonElement>('[data-testid="go"]')!;
+    const toast = container.querySelector("li")!;
+    const handler = vi.fn();
+    btn.addEventListener("click", handler);
+    const dismissToasts = vi.fn(() => toast.remove());
+    layout(btn, () => (toast.isConnected ? toast.querySelector(".msg") : btn));
+    const res = await dispatchCommand(clickOf("go"), {
+      ...deps,
+      dismissToasts,
+      actionTimeoutMs: 1000,
+    });
+    expect(res).toEqual({ ok: true, action: "click" });
+    expect(dismissToasts).toHaveBeenCalled();
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it("closes a tooltip left open over the control, then clicks it (#6260)", async () => {
+    const { deps, container } = setup(
+      `<button data-testid="go">Go</button>` +
+        `<div class="ui-tooltip__content"><span class="tip">History</span></div>`
+    );
+    const btn = container.querySelector<HTMLButtonElement>('[data-testid="go"]')!;
+    const tooltip = container.querySelector(".ui-tooltip__content")!;
+    // A Radix tooltip closes on the event `closeOpenTooltips` dispatches.
+    const onOpen = () => tooltip.remove();
+    document.addEventListener("tooltip.open", onOpen);
+    const handler = vi.fn();
+    btn.addEventListener("click", handler);
+    layout(btn, () => (tooltip.isConnected ? tooltip.querySelector(".tip") : btn));
+    try {
+      const res = await dispatchCommand(clickOf("go"), { ...deps, actionTimeoutMs: 1000 });
+      expect(res).toEqual({ ok: true, action: "click" });
+    } finally {
+      document.removeEventListener("tooltip.open", onOpen);
+    }
+    expect(tooltip.isConnected).toBe(false);
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it("probes a tab's upper half when its centre hits its own scroll container (#6260)", async () => {
+    const { deps, container } = setup(
+      `<div class="tab-bar"><button data-testid="tab">Tab</button></div>`
+    );
+    const bar = container.querySelector<HTMLElement>(".tab-bar")!;
+    const tab = container.querySelector("button")!;
+    Object.defineProperty(bar, "scrollWidth", { value: 4000, configurable: true });
+    Object.defineProperty(bar, "clientWidth", { value: 960, configurable: true });
+    tab.scrollIntoView = vi.fn();
+    const handler = vi.fn();
+    tab.addEventListener("click", handler);
+    // WebKitGTK: the overlay scrollbar's hit area covers the tab's lower half.
+    tab.getBoundingClientRect = () => ({ ...RECT, toJSON: () => RECT }) as DOMRect;
+    document.elementFromPoint = vi.fn((_x: number, y: number) => (y >= 20 ? bar : tab));
+    const res = await dispatchCommand(clickOf("tab"), deps);
+    expect(res).toEqual({ ok: true, action: "click" });
+    expect(document.elementFromPoint).toHaveBeenLastCalledWith(50, 15);
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it("names its own scroll container when the upper probe is covered too (#6260)", async () => {
+    const { deps, container } = setup(
+      `<div class="tab-bar"><button data-testid="tab">Tab</button></div>`
+    );
+    const bar = container.querySelector<HTMLElement>(".tab-bar")!;
+    const tab = container.querySelector("button")!;
+    Object.defineProperty(bar, "scrollWidth", { value: 4000, configurable: true });
+    Object.defineProperty(bar, "clientWidth", { value: 960, configurable: true });
+    tab.scrollIntoView = vi.fn();
+    layout(tab, () => bar);
+    const res = await dispatchCommand(clickOf("tab"), deps);
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain("(it hit its own scroll container)");
+  });
+
+  it("lists the open modals in a cover error (#6260)", async () => {
+    const { deps, container } = setup(
+      `<div class="ui-modal" data-testid="decision"><button data-testid="go">Go</button></div>` +
+        `<div class="ui-modal" data-testid="other" data-covered></div>` +
+        `<div data-testid="decision-overlay" class="overlay"></div>`
+    );
+    const btn = container.querySelector("button")!;
+    btn.scrollIntoView = vi.fn();
+    layout(btn, () => container.querySelector(".overlay"));
+    const res = await dispatchCommand(clickOf("go"), deps);
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain(
+      'open modals (oldest first): data-testid="decision" [0,0 0x0], ' +
+        'data-testid="other" data-covered [0,0 0x0]'
+    );
+  });
+
   it("accepts a hit on the target's own content or its label", async () => {
     const { deps, container } = setup(
       `<button data-testid="go"><svg class="icon"></svg>Go</button>` +
