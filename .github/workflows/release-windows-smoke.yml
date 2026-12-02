@@ -23,6 +23,10 @@ name: Release Windows Smoke
 #      closing the main window, append across relaunch, single-instance
 #      forwarding of --workspace / --workspace-file, no clean-exit line after a
 #      forced kill,
+#   6b. drives the installed app with real keys (SendInput by PID, #6152): a
+#      local terminal echoes a nonce into a file that is read back, Settings
+#      opens from its shortcut, the window closes cleanly, and the run's log
+#      holds no CSP violation and no unhandled frontend error,
 #   7. downloads the standalone agent binary, checks its .sha256 sidecar and
 #      attestation, and runs `termihub-agent --version`,
 #   8. uninstalls silently and asserts the uninstall entry, the binaries and
@@ -510,6 +514,40 @@ jobs:
               $_.Path -and ($_.Path.StartsWith($env:DIR, 'OrdinalIgnoreCase') -or
                 $_.Path.StartsWith($portable, 'OrdinalIgnoreCase'))
             } | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
+          exit $code
+
+      # A short real-input scenario on the installed app (#6152): real keys by
+      # PID (SendInput) open a local terminal, type an echo whose output file is
+      # read back, open Settings, and close the window; any CSP violation or
+      # unhandled frontend error in the app log fails it. uv runs the harness'
+      # os_input package with the nightly's pinned Python environment.
+      - name: Setup uv
+        uses: ./.github/actions/setup-uv
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: tests/system/uv.lock
+
+      - name: Real-input scenario (terminal, Settings, close)
+        shell: pwsh
+        env:
+          EXE: ${{ steps.install.outputs.exe }}
+          DIR: ${{ steps.install.outputs.dir }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The log stays in %LOCALAPPDATA% (the known-folder API ignores the
+          # environment); the shell's HOME and history go to the scratch profile.
+          $appLog = Join-Path $env:LOCALAPPDATA 'com.termihub.app\logs\termihub.log'
+          try {
+            uv run --frozen --project tests/system python scripts/internal/release-smoke-scenario.py `
+              --exe $env:EXE --scratch (Join-Path $env:RUNNER_TEMP 'scenario') `
+              --out (Join-Path $env:LOG_DIR 'scenario') --log $appLog --require-input
+            $code = $LASTEXITCODE
+          } finally {
+            # Anything still running out of the install dir would block uninstall.
+            Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:DIR, 'OrdinalIgnoreCase') } |
+              Stop-Process -Force -ErrorAction SilentlyContinue
           }
           exit $code
 

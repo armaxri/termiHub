@@ -11,6 +11,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { isCompactSettingsWidth } from "./settingsCompact";
+import { logSettingsShown } from "./settingsShownLog";
 import { frontendLog } from "@/utils/frontendLog";
 import {
   Settings2,
@@ -202,6 +203,11 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   useEffect(() => {
     if (!dirtyRef.current) savedSettingsRef.current = settings;
   }, [settings]);
+
+  // The durable "settings view shown" line, once per show (#6152).
+  useEffect(() => {
+    if (isVisible) logSettingsShown();
+  }, [isVisible]);
 
   /**
    * Briefly surface a transient "Saved" acknowledgment after a debounced

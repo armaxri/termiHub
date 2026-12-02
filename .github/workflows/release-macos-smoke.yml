@@ -33,7 +33,10 @@ name: Release macOS Smoke
 # log holds no CSP violation (MT-APP-02); and the Gatekeeper path of the
 # unsigned beta (scripts/internal/release-smoke-gatekeeper.sh): a quarantined
 # DMG's app is rejected by spctl, the README's `xattr -dr` clears it, and it
-# then starts through LaunchServices.
+# then starts through LaunchServices. Since #6152 a short real-input scenario
+# (scripts/internal/release-smoke-scenario.py) drives the installed app with
+# keys posted to its PID: terminal, read-back, Settings, Quit, and no CSP
+# violation or unhandled frontend error in its log.
 #
 # The Intel leg matters most: release.yml cross-compiles the macos-x64 DMG on an
 # Apple-Silicon runner, so without this leg the Intel binary is never executed on
@@ -446,6 +449,28 @@ jobs:
             --portable-exe "$portable/$(basename "$APP")/Contents/MacOS/$(basename "$EXE")" \
             2>&1 | tee lifecycle.log
 
+      # A short real-input scenario on the installed app (#6152): keys posted
+      # to the PID (CGEventPostToPid) open a local terminal and type an echo
+      # whose output file is read back, open Settings, and the app menu's Quit
+      # closes it; any CSP violation or unhandled frontend error in the app log
+      # fails it. Scratch HOME (the log follows it). uv runs the harness'
+      # os_input package with the nightly's pinned pyobjc. A runner that has not
+      # granted the Accessibility permission skips with a ::notice:: naming why.
+      - name: Setup uv
+        uses: ./.github/actions/setup-uv
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: tests/system/uv.lock
+
+      - name: Real-input scenario (terminal, Settings, Quit)
+        env:
+          EXE: ${{ steps.app.outputs.exe }}
+        run: |
+          set -euo pipefail
+          uv run --frozen --project tests/system python scripts/internal/release-smoke-scenario.py \
+            --exe "$EXE" --scratch "$RUNNER_TEMP/scenario" --out scenario 2>&1 | tee scenario.log
+
       # What a user meets after downloading the unsigned beta (#4933): the
       # quarantined app is rejected by Gatekeeper, the README's
       # `xattr -dr com.apple.quarantine` clears it, and it then starts through
@@ -504,6 +529,8 @@ jobs:
             app.log
             lifecycle.log
             lifecycle/
+            scenario.log
+            scenario/
             gatekeeper.log
             gatekeeper/
             agent-version.log

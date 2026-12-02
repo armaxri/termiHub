@@ -95,6 +95,8 @@ ALLOWLIST=(
   # Branch protection as code (CI-017, #3675): admin-only maintainer tool around
   # `gh api`; Git Bash works on Windows.
   "scripts/internal/apply-branch-protection.sh"  # maintainer applies .github/branch-protection.json
+  # Release driver (#6274): maintainer tool around git + gh; Git Bash works on Windows.
+  "scripts/internal/release-cut.sh"  # prepare / gate / watch a release cut
   # Native loopback sshd fixture (CI-020, TIN-007): bash on every runner; on
   # Windows it hands over to its PowerShell twin (native-sshd-fixture.ps1),
   # since Win32-OpenSSH provisioning needs PowerShell, not a .cmd.
@@ -116,6 +118,8 @@ ALLOWLIST=(
   # and the Gatekeeper/quarantine check is inherently macOS-only.
   "scripts/internal/release-smoke-bundle-icon.sh" # release CI smoke, macOS/Linux (-> .ps1 on Windows)
   "scripts/internal/release-smoke-gatekeeper.sh"  # release CI smoke, macOS-only (Gatekeeper)
+  # The .deb uninstall check (#6276) runs on the Linux release smokes only.
+  "scripts/internal/release-smoke-deb-uninstall.sh" # release CI smoke, Linux-only (dpkg/apt)
   # Test-only signing-key guard (#4083): CI-only gate run by agent.yml on every
   # agent build (Windows leg via `shell: bash`, i.e. Git Bash) and by release.yml
   # on Ubuntu; never run by hand, so a `.cmd` twin would be dead weight.
