@@ -162,6 +162,7 @@ class TestSshMonitoring(TerminalUi, TabsUi, SidebarUi, ConnectionsUi, PasswordPr
         assert self.driver.exists("monitoring-stop")
         # It stops the readings, not the session, so it is not "Disconnect" (#5750).
         text = self.driver.get_text("monitoring-stop")
+        self.close_monitoring_dropdown()
         assert menu_item_label(text, STOP_DESCRIPTION) == "Stop monitoring", text
 
     # ── Hide on non-SSH tab ───────────────────────────────────────────────────
