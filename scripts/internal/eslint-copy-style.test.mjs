@@ -227,7 +227,7 @@ describe("glossaryTerm (#6159)", () => {
   it("names the glossary term for an old name", () => {
     expect(glossaryTerm("Port forwarding")?.term).toBe("tunnel");
     expect(glossaryTerm("Add a port forward")?.term).toBe("tunnel");
-    expect(glossaryTerm("Stop background session?")?.term).toBe("persistent session");
+    expect(glossaryTerm("Stop persistent session?")?.term).toBe("background session");
     expect(glossaryTerm("Connection lost")?.term).toBe('"Reconnecting…" or "Session ended"');
     expect(glossaryTerm("Connection lost — reconnecting…")?.term).toBe(
       '"Reconnecting…" or "Session ended"'
@@ -240,7 +240,7 @@ describe("glossaryTerm (#6159)", () => {
     expect(glossaryTerm("X11 forwarding by default")).toBeNull();
     expect(glossaryTerm("Device disconnected — reconnecting…")).toBeNull();
     expect(glossaryTerm("The connection was lost.")).toBeNull();
-    expect(glossaryTerm("Stop persistent session?")).toBeNull();
+    expect(glossaryTerm("Stop background session?")).toBeNull();
   });
 });
 

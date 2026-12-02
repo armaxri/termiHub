@@ -153,12 +153,12 @@ export function AgentSettingsForm({ settings, onChange, capabilities }: AgentSet
       </div>
 
       <div className="settings-panel__category">
-        <h3 className="settings-panel__category-title">Persistent Sessions</h3>
+        <h3 className="settings-panel__category-title">Background sessions</h3>
 
         <SettingsField
-          label="Persistent scrollback buffer"
+          label="Background session scrollback buffer"
           htmlFor={scrollbackId}
-          hint="Size of the ring buffer kept on the agent for persistent sessions (1–64 MiB). Changes apply to newly started sessions."
+          hint="Size of the ring buffer kept on the agent for background sessions (1–64 MiB). Changes apply to newly started sessions."
         >
           <NumberInput
             id={scrollbackId}

@@ -744,20 +744,20 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   },
   {
     id: "confirmCloseAttachedTab",
-    label: "Show a one-time notice when closing a persistent-session tab",
+    label: "Show a one-time notice when closing a background session tab",
     description:
-      "Show a one-time notice that a persistent session keeps running when its tab is closed",
+      "Show a one-time notice that a background session keeps running when its tab is closed",
     category: "safety-prompts",
     keywords: [
       "confirm",
       "notice",
       "close",
       "tab",
-      "persistent",
-      "session",
-      // The glossary's old name for a persistent session (#6159).
-      "background session",
       "background",
+      "session",
+      // The glossary's old name for a background session (#6312).
+      "persistent session",
+      "persistent",
       "attached",
       "detach",
       "running",

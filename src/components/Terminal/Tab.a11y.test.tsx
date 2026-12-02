@@ -94,7 +94,7 @@ describe("Tab badges have accessible text (A11Y2-010)", () => {
     expect(
       getByRole("img", "Broadcast target: input is sent to all group members", container)
     ).toBe(container.querySelector('[data-testid="tab-broadcast-badge-t1"]'));
-    expect(getByRole("img", "Persistent session", container)).toBe(
+    expect(getByRole("img", "Background session", container)).toBe(
       container.querySelector('[data-testid="tab-persistent-badge-t1"]')
     );
   });
@@ -113,7 +113,7 @@ describe("Tab badges have accessible text (A11Y2-010)", () => {
     expect(name).toContain("Unsaved changes");
     expect(name).toContain("web-01");
     expect(name).toContain("Broadcast target");
-    expect(name).toContain("Persistent session");
+    expect(name).toContain("Background session");
     expect(name).not.toContain("∞");
     expect(name).not.toMatch(/close/i);
   });
