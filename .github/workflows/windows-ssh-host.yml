@@ -133,9 +133,27 @@ jobs:
           # Reader/writer split (#3328): PRs restore, only develop/main save.
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
 
+      # #6078: MSYS2 on an up-to-date runtime, installed beside the image's
+      # C:\msys64 (which stays as it is), so the bash leg's resize-then-type
+      # repro measures both runtimes in one run. Best effort and bounded: if it
+      # fails, the repro says the up-to-date runtime was not measured.
+      - name: Install an up-to-date MSYS2 for the #6078 repro
+        id: msys2
+        if: matrix.default_shell == 'bash'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: true
+          path-type: inherit
+
       - name: Run the live Windows SSH-host test (${{ matrix.default_shell }})
         # bash = Git Bash; the runner shell is elevated, as the fixture needs.
         shell: bash
         env:
           RUST_BACKTRACE: "1"
+          # Empty unless the step above installed it (bash leg only).
+          TERMIHUB_TEST_MSYS2_UPDATED_ROOT: ${{ steps.msys2.outputs.msys2-location }}
         run: scripts/internal/run-windows-ssh-host-suite.sh ${{ matrix.default_shell }}
