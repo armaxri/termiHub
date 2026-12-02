@@ -31,6 +31,7 @@ UNHANDLED_ACTIONS: frozenset[str] = frozenset(
         "getAttribute",
         "measureElement",
         "scrollIntoView",
+        "selectOptions",
         "renderSettled",
         "sampleCanvas",
         "editorCursor",
@@ -200,6 +201,9 @@ def dispatcher_like(
         if action == "contextMenu":
             recorded["contextMenus"].append(command["testId"])
             return {"ok": True, "action": "contextMenu"}
+        if action == "closeMenus":
+            # The fake page never has a menu open.
+            return {"ok": True, "action": "closeMenus", "value": []}
         if action == "pressKey":
             recorded["pressedKeys"].append(command["key"])
             return {"ok": True, "action": "pressKey"}
