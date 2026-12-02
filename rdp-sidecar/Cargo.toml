@@ -234,8 +234,8 @@ tempfile = "3"
 # is the provider the sidecar's own TLS client uses.
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 
-# Vendored forks of three IronRDP crates, re-based onto the current releases for
-# #5117 and patched in the same way as `vendor/vnc-rs` is patched into the main
+# Vendored forks of four IronRDP crates (three re-based onto the current releases
+# for #5117, ironrdp-session forked for #6284), patched in the same way as `vendor/vnc-rs` is patched into the main
 # app (#1714). Each carries only fixes upstream has not released yet; drop a
 # fork once a released crate carries its fix. Patching crates-io redirects every
 # `ironrdp-*` crate's dependency on the crate to the fork. This lives in the
@@ -250,6 +250,10 @@ ironrdp-rdpsnd = { path = "vendor/ironrdp-rdpsnd" }
 # ironrdp-pdu 0.11.0 + licensing secrets withheld from `Debug` (upstream
 # 5c4dcfa7, #4923), so a debug/trace sidecar log can be shared.
 ironrdp-pdu = { path = "vendor/ironrdp-pdu" }
+# ironrdp-session 0.13.0 + the VirtualBox VRDP pointer shape update kept whole
+# instead of split at its 24-byte totalLength (session half of upstream 6cdd9cc2,
+# #6284; the pdu half is in the ironrdp-pdu fork).
+ironrdp-session = { path = "vendor/ironrdp-session" }
 # ironrdp-rdpdr 0.9.0 + the drive DeviceData as 8-bit characters (upstream
 # 4cd9d4506, #4923; 0.9.0's UTF-16LE shows on Windows as the first letter only)
 # and, fork-only, Device I/O Requests with an unknown MajorFunction completed
