@@ -72,6 +72,7 @@ host_key() {
     Linux/x86_64) echo linux-x86_64 ;;
     Darwin/arm64) echo darwin-arm64 ;;
     Darwin/x86_64) echo darwin-x86_64 ;;
+    MINGW*/x86_64 | MSYS*/x86_64 | CYGWIN*/x86_64) echo windows-x86_64 ;;
     *) die "no pinned Tauri CLI asset for $os/$arch in $PIN_FILE" ;;
     esac
 }
@@ -97,7 +98,7 @@ cmd_install_signer() {
     tag="$(pin 'p.tag.replaceAll("{version}", p.version)')"
     name="$(pin "p.assets['$key']?.name")"
     want="$(pin "p.assets['$key']?.sha256")"
-    binary="$(pin 'p.binary')"
+    binary="$(pin "p.assets['$key']?.binary ?? p.binary")"
     [ -n "$name" ] && [[ "$want" =~ ^[0-9a-f]{64}$ ]] || die "bad pin for $key in $PIN_FILE"
 
     mkdir -p "$out"
