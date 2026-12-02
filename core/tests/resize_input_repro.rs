@@ -16,7 +16,13 @@
 //!   `TERMIHUB_TEST_CONPTY_DIR` holds it), which the third lane run found
 //!   all lose bytes alike. After the reports, one table lists every session,
 //!   and a conclusion line says which #6078 outcome the run shows: only MSYS
-//!   loses bytes (and whether a newer runtime fixes it), or ConPTY does;
+//!   loses bytes (and whether a newer runtime fixes it), or ConPTY does.
+//!   Each MSYS bash runs through the production spawner three times: without
+//!   the resize hold (the control, expected to lose bytes), as the app spawns
+//!   it (input held briefly after a resize, then a nudge record and the
+//!   input, `local_shell_resize_hold`), and with the nudge but no hold. A
+//!   `#6078 mitigation:` line says whether the held sessions lost a byte;
+//!   only the unmitigated MSYS sessions may lose one without failing;
 //! - `ssh_resize_then_type`: the login shell of the native sshd fixture over
 //!   the production SSH backend (the Windows SSH Host lane's `bash` leg sets
 //!   Git Bash as the OpenSSH DefaultShell).
@@ -38,10 +44,12 @@ mod raw_conpty;
 use resize_input::{enabled_rounds, run_rounds, wait_ready, Output, Report, Session};
 
 /// Print every report and then `trailer` (the summary table and the
-/// conclusion), then fail when a round of any of them did not run its line
-/// whole: one session's failure must not hide the others' tables.
-fn assert_whole(reports: &[Report], trailer: &str) {
-    for report in reports {
+/// conclusion), then fail when a round of a gating report did not run its
+/// line whole: one session's failure must not hide the others' tables. The
+/// unmitigated MSYS sessions are the controls (#6078): they are expected to
+/// lose bytes and do not gate.
+fn assert_whole(reports: &[(Report, bool)], trailer: &str) {
+    for (report, _) in reports {
         println!("{}", report.render());
     }
     if !trailer.is_empty() {
@@ -49,6 +57,8 @@ fn assert_whole(reports: &[Report], trailer: &str) {
     }
     let failed: Vec<String> = reports
         .iter()
+        .filter(|(_, gates)| *gates)
+        .map(|(r, _)| r)
         .filter(|r| !r.failures().is_empty())
         .map(|r| format!("{}: {} of {}", r.label, r.failures().len(), r.rounds.len()))
         .collect();
@@ -65,11 +75,12 @@ mod local {
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
 
-    use termihub_core::backends::local_shell::NativeLocalShellSpawner;
-    use termihub_core::session::shell::ShellCommand;
-    use termihub_core::session::traits::LocalShellSpawner;
+    use std::time::Duration;
 
-    use super::resize_input::{conclusion, summary_table, Group, Row, Tally};
+    use termihub_core::backends::local_shell::{MsysResizeHold, NativeLocalShellSpawner};
+    use termihub_core::session::shell::ShellCommand;
+
+    use super::resize_input::{conclusion, mitigation, summary_table, Group, Row, Tally};
     use super::*;
 
     /// An up-to-date MSYS2 installed beside the image's (`setup-msys2` in the
@@ -85,6 +96,51 @@ mod local {
         MsysUpdated,
         /// A program that reads the console without MSYS: the control.
         Native,
+    }
+
+    /// How a session's input is written after a resize (#6078).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Hold {
+        /// A bare pseudoconsole (`common/raw_conpty.rs`): never held.
+        Bare,
+        /// The production spawner with the hold turned off: the control.
+        Unmitigated,
+        /// The production spawner as the app spawns it
+        /// ([`MsysResizeHold::Detect`]).
+        Production,
+        /// The production spawner, the nudge written with no hold at all:
+        /// does the mitigation need its hold?
+        ZeroHold,
+    }
+
+    impl Hold {
+        fn policy(self) -> MsysResizeHold {
+            match self {
+                Self::Bare | Self::Unmitigated => MsysResizeHold::Off,
+                Self::Production => MsysResizeHold::Detect,
+                Self::ZeroHold => MsysResizeHold::Always(Duration::ZERO),
+            }
+        }
+    }
+
+    /// A measured session: its shell, how its input was held, its report.
+    struct Measured<'a> {
+        shell: &'a Shell,
+        hold: Hold,
+        report: Report,
+    }
+
+    impl Measured<'_> {
+        /// An MSYS session whose input the mitigation held.
+        fn mitigated(&self) -> bool {
+            self.shell.family != Family::Native
+                && matches!(self.hold, Hold::Production | Hold::ZeroHold)
+        }
+
+        /// Its losses fail the test: all but the unmitigated MSYS controls.
+        fn gates(&self) -> bool {
+            self.shell.family == Family::Native || self.mitigated()
+        }
     }
 
     /// A shell to measure.
@@ -270,6 +326,10 @@ mod local {
         vars.insert("TERM".into(), "xterm-256color".into());
         vars.insert("PS1".into(), "$ ".into());
         let scratch = tempfile::tempdir().unwrap();
+        // Nothing of the user's is read or written.
+        for key in ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"] {
+            vars.insert(key.into(), scratch.path().display().to_string());
+        }
         vars.insert(
             "HISTFILE".into(),
             scratch.path().join("history").display().to_string(),
@@ -287,8 +347,9 @@ mod local {
         Some(run_rounds(label, session, rounds))
     }
 
-    /// The shell through the production spawner (portable-pty).
-    fn measure(shell: &Shell, rounds: usize) -> Option<Report> {
+    /// The shell through the production spawner (portable-pty), its input
+    /// held after a resize as `hold` says.
+    fn measure(shell: &Shell, hold: Hold, rounds: usize) -> Option<Report> {
         let setup = setup(&shell.env);
         let command = ShellCommand {
             program: shell.program.clone(),
@@ -299,7 +360,7 @@ mod local {
             rows: 30,
         };
         let spawned = NativeLocalShellSpawner
-            .spawn(&command)
+            .spawn_with_resize_hold(&command, hold.policy())
             .unwrap_or_else(|e| panic!("spawn {}: {e}", shell.program));
         let output = Output::default();
         let sink = output.clone();
@@ -326,32 +387,60 @@ mod local {
             output,
             enter: "\r",
         };
-        let label = if cfg!(windows) {
-            format!("local {}, portable-pty (production spawner)", shell.label)
-        } else {
-            format!("local {}", shell.label)
+        let held = match hold.policy().hold_for(&shell.program) {
+            Some(d) => format!("input held {} ms + nudge after a resize", d.as_millis()),
+            None => "no resize hold".to_owned(),
+        };
+        let label = match hold {
+            Hold::Production => {
+                format!("local {}, production spawner ({held})", shell.label)
+            }
+            _ => format!(
+                "local {}, production spawner, {hold:?} ({held})",
+                shell.label
+            ),
         };
         let report = run(&label, &session, rounds);
         (spawned.kill)();
         report
     }
 
-    /// The tally and runtimes of every measured session of `family`.
-    fn group(measured: &[(&Shell, Report)], family: Family) -> Option<Group> {
-        let of: Vec<&(&Shell, Report)> = measured
-            .iter()
-            .filter(|(s, _)| s.family == family)
-            .collect();
+    /// The tally and runtimes of the measured sessions `pick` chooses.
+    fn group_of(measured: &[Measured<'_>], pick: impl Fn(&Measured<'_>) -> bool) -> Option<Group> {
+        let of: Vec<&Measured<'_>> = measured.iter().filter(|m| pick(m)).collect();
         if of.is_empty() {
             return None;
         }
         let tally = of
             .iter()
-            .fold(Tally::default(), |t, (_, report)| t.add(report.tally()));
-        let mut runtimes: Vec<String> = of.iter().filter_map(|(s, _)| s.runtime.clone()).collect();
+            .fold(Tally::default(), |t, m| t.add(m.report.tally()));
+        let mut runtimes: Vec<String> = of.iter().filter_map(|m| m.shell.runtime.clone()).collect();
         runtimes.sort();
         runtimes.dedup();
         Some(Group { tally, runtimes })
+    }
+
+    /// The unmitigated sessions of `family`, for the cause's conclusion.
+    fn group(measured: &[Measured<'_>], family: Family) -> Option<Group> {
+        group_of(measured, |m| m.shell.family == family && !m.mitigated())
+    }
+
+    /// The MSYS sessions through the production spawner held as `hold`.
+    fn msys_group(measured: &[Measured<'_>], hold: Hold) -> Option<Group> {
+        group_of(measured, |m| {
+            m.shell.family != Family::Native && m.hold == hold
+        })
+    }
+
+    /// How the production spawner measures `shell`: an MSYS bash without
+    /// the hold (the control), as the app spawns it, and with no hold before
+    /// the nudge; any other program as the app spawns it (no hold).
+    fn holds(shell: &Shell) -> &'static [Hold] {
+        if shell.family == Family::Native {
+            &[Hold::Production]
+        } else {
+            &[Hold::Unmitigated, Hold::Production, Hold::ZeroHold]
+        }
     }
 
     #[test]
@@ -365,34 +454,64 @@ mod local {
         // once per process, on its first spawn, and must find the inbox one
         // (no `conpty.dll` is loaded yet), as in every other core test.
         #[allow(unused_mut)]
-        let mut measured: Vec<(&Shell, Report)> = shells
+        let mut measured: Vec<Measured<'_>> = shells
             .iter()
-            .filter_map(|s| measure(s, rounds).map(|r| (s, r)))
+            .flat_map(|shell| holds(shell).iter().map(move |hold| (shell, *hold)))
+            .filter_map(|(shell, hold)| {
+                measure(shell, hold, rounds).map(|report| Measured {
+                    shell,
+                    hold,
+                    report,
+                })
+            })
             .collect();
         assert!(!measured.is_empty(), "no shell answered");
         #[cfg(windows)]
         for shell in &shells {
             for report in raw::measure_variants(shell, rounds) {
-                measured.push((shell, report));
+                measured.push(Measured {
+                    shell,
+                    hold: Hold::Bare,
+                    report,
+                });
             }
         }
         let rows: Vec<Row<'_>> = measured
             .iter()
-            .map(|(shell, report)| Row {
-                reader: shell.reader.clone(),
-                report,
+            .map(|m| Row {
+                reader: m.shell.reader.clone(),
+                report: &m.report,
             })
             .collect();
         let trailer = format!(
-            "{}{}",
+            "{}{}\n{}",
             summary_table(&rows),
             conclusion(
                 group(&measured, Family::Msys).as_ref(),
                 group(&measured, Family::Native).as_ref(),
                 group(&measured, Family::MsysUpdated).as_ref(),
+            ),
+            mitigation(
+                msys_group(&measured, Hold::Unmitigated).as_ref(),
+                &[
+                    (
+                        "production (held + nudge)",
+                        msys_group(&measured, Hold::Production).as_ref()
+                    ),
+                    (
+                        "nudge, no hold",
+                        msys_group(&measured, Hold::ZeroHold).as_ref()
+                    ),
+                ],
             )
         );
-        let reports: Vec<Report> = measured.into_iter().map(|(_, r)| r).collect();
+        let reports: Vec<(Report, bool)> = measured
+            .into_iter()
+            .map(|m| {
+                let gates = m.gates();
+                (m.report, gates)
+            })
+            .collect();
         assert_whole(&reports, &trailer);
     }
 
@@ -556,6 +675,6 @@ mod ssh {
             run_rounds("ssh login shell", &session, rounds)
         });
         ssh.disconnect().await.expect("disconnect cleanly");
-        assert_whole(std::slice::from_ref(&report), "");
+        assert_whole(&[(report, true)], "");
     }
 }
