@@ -1,0 +1,181 @@
+name: Update Rehearsal
+
+# In-app update rehearsal (#6275, part of #5760): proves the in-place update
+# path end to end with NO release and NO real key, long before two stable,
+# updater-signed releases exist.
+#
+# The job generates a THROW-AWAY minisign key (no secret is read), builds the
+# test app twice as a Linux AppImage, at N and N+1, both trusting that key and
+# checking a loopback latest.json (a --config fragment merged into these test
+# builds only, scripts/internal/update-rehearsal.mjs), signs N+1 through the
+# real updater-signing.sh with the pinned release signer, writes latest.json
+# with the real updater-manifest.mjs and deletes the key. The system test
+# tests/system/tests/test_update_rehearsal.py then installs N, serves the feed
+# on loopback and drives Settings > Updates through the test bridge:
+#   1. a manifest carrying another bundle's signature is refused, nothing is
+#      installed and the app stays on N;
+#   2. the signed manifest installs N+1 in place and the app restarts on it
+#      from the same file with the same profile.
+#
+# Windows MSI and macOS .app legs are tracked separately (see #6275).
+#
+# Not part of per-PR CI: dispatched by hand, and run after a push to develop
+# that touches the updater path.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - "src-tauri/src/commands/update_install.rs"
+      - "src-tauri/src/commands/update.rs"
+      - "src-tauri/src/utils/relaunch.rs"
+      - "src-tauri/tauri.updater.conf.json"
+      - "src/components/UpdateNotification/**"
+      - "src/components/Settings/UpdateSettings.tsx"
+      - "src/store/slices/updateCheckerSlice.ts"
+      - "scripts/internal/updater-*"
+      - "scripts/internal/update-rehearsal.*"
+      - "tests/system/tests/test_update_rehearsal.py"
+      - ".github/workflows/update-rehearsal.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  appimage:
+    name: AppImage update N -> N+1 (throw-away key, loopback feed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    env:
+      # The rehearsal versions and the loopback port compiled into both builds.
+      FROM_VERSION: "0.0.1"
+      TO_VERSION: "0.0.2"
+      FEED_PORT: "18947"
+      # WebKitGTK headless knobs, as in system-integration.yml (#2646).
+      WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+      WEBKIT_DISABLE_COMPOSITING_MODE: "1"
+      NO_AT_BRIDGE: "1"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      GALLIUM_DRIVER: "llvmpipe"
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+        with:
+          cache: "true"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+
+      - name: Setup Rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
+
+      - name: Setup uv
+        uses: ./.github/actions/setup-uv
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: tests/system/uv.lock
+
+      - name: Make apt retry downloads
+        uses: ./.github/actions/apt-retries
+
+      - name: Install system dependencies (Tauri + headless display)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libgl1-mesa-dri \
+            dbus-x11 \
+            xvfb
+
+      - name: Relax AppArmor unprivileged-userns restriction (#2646)
+        # Same WebKitGTK-2.44+/ubuntu-24.04 sandbox fix as system-integration.yml.
+        run: |
+          set -euo pipefail
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          else
+            echo "kernel.apparmor_restrict_unprivileged_userns absent; nothing to relax"
+          fi
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the pinned updater signer
+        # The same SHA-256-pinned Tauri CLI release binary release.yml signs with.
+        id: signer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bin="$(scripts/internal/updater-signing.sh install-signer --out "$RUNNER_TEMP/signer")"
+          echo "bin=$bin" >> "$GITHUB_OUTPUT"
+
+      - name: Generate the throw-away updater key
+        env:
+          SIGNER: ${{ steps.signer.outputs.bin }}
+        run: >-
+          scripts/internal/update-rehearsal.sh keygen --signer "$SIGNER"
+          --work "$RUNNER_TEMP/rehearsal"
+
+      - name: Build N (AppImage)
+        run: >-
+          scripts/internal/update-rehearsal.sh build --work "$RUNNER_TEMP/rehearsal"
+          --version "$FROM_VERSION" --port "$FEED_PORT"
+
+      - name: Build N+1 (AppImage)
+        run: >-
+          scripts/internal/update-rehearsal.sh build --work "$RUNNER_TEMP/rehearsal"
+          --version "$TO_VERSION" --port "$FEED_PORT"
+
+      - name: Sign N+1 and stage the feed (key deleted afterwards)
+        env:
+          SIGNER: ${{ steps.signer.outputs.bin }}
+        run: >-
+          scripts/internal/update-rehearsal.sh stage --signer "$SIGNER"
+          --work "$RUNNER_TEMP/rehearsal" --from "$FROM_VERSION" --to "$TO_VERSION"
+          --port "$FEED_PORT" --github-env
+
+      - name: Rehearse the update (headless via Xvfb)
+        # One xdist worker so the harness' hang guard arms; no reruns: the two
+        # grades run in order against one app and must pass first time.
+        run: >-
+          xvfb-run -a dbus-run-session -- ./tests/system/pytest.sh --update-rehearsal
+          -m integration tests/test_update_rehearsal.py -v -n 1 --dist loadscope
+          --reruns 0 -r aR
+
+      - name: Upload failure artifacts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: update-rehearsal-artifacts
+          path: tests/system/artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
