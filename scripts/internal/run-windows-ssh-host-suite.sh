@@ -262,13 +262,15 @@ require_passed() {
   fi
 }
 
-# Copy the #6078 repro's one table and its conclusion (log $1) to the log's
-# end and the job summary, so one place answers the run's question.
+# Copy the #6078 repro's one table, its conclusion and its mitigation line
+# (log $1) to the log's end and the job summary, so one place answers the
+# run's question.
 report_6078() {
   local log="$1" block
   block="$(sed -n '/^#6078 table begin$/,/^#6078 table end$/p' "$log" |
     sed '/^#6078 table /d')"
   block="${block}${block:+$'\n\n'}$(grep -m1 '^#6078 conclusion:' "$log" || true)"
+  block="${block}${block:+$'\n\n'}$(grep -m1 '^#6078 mitigation:' "$log" || true)"
   [ -n "${block//[$'\n']/}" ] || {
     echo "#6078: the repro printed no table (it failed before reporting; see above)"
     return 0
@@ -346,7 +348,11 @@ fi
 # the console without MSYS, cmd.exe and pwsh, and MSYS2 bash on an up-to-date
 # runtime when the workflow installed one (TERMIHUB_TEST_MSYS2_UPDATED_ROOT).
 # One table and a conclusion line then say which outcome of #6078 the run
-# shows; both also go to the job summary. TERMIHUB_RESIZE_INPUT_FLAG_GRID=1
+# shows; both also go to the job summary. Each MSYS bash also runs through the
+# production spawner with its resize hold (as the app spawns it) and with the
+# nudge but no hold; the "#6078 mitigation:" line says whether those lost a
+# byte. Only the unmitigated MSYS sessions are controls that may lose bytes;
+# a loss anywhere else fails the repro (still only a warning here). TERMIHUB_RESIZE_INPUT_FLAG_GRID=1
 # adds every pseudoconsole flag set and the sideloaded OpenConsole host, staged
 # here (a failed fetch only drops those).
 if [ "$DEFAULT_SHELL" = bash ]; then
@@ -367,9 +373,9 @@ if [ "$DEFAULT_SHELL" = bash ]; then
     TERMIHUB_TEST_CONPTY_DIR="$conpty_win" \
     cargo test -p termihub-core --features ssh,local-shell --test resize_input_repro -- \
     --test-threads=1 --show-output 2>&1 | tee "$repro_log"; then
-    echo "#6078: no byte lost after a resize ($(grep -c '^summary' "$repro_log") kind/wait cells)"
+    echo "#6078: no byte lost where the hold applies ($(grep -c '^summary' "$repro_log") kind/wait cells)"
   else
-    conclusion="$(grep -m1 '^#6078 conclusion:' "$repro_log" || true)"
+    conclusion="$(grep -m1 '^#6078 mitigation:' "$repro_log" || true)"
     summary="$(grep -E '^(== |summary .* [1-9][0-9]* (lost|silent))' "$repro_log" | tr '\n' ' ')"
     echo "::warning::#6078 resize-then-type lost bytes. ${conclusion:-$summary}"
   fi
