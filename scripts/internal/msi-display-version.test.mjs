@@ -129,7 +129,10 @@ describe("release-windows-smoke.yml exact DisplayVersion wiring (#4441)", () => 
 
   it("checks out the scripts the gate runs", () => {
     const checkout = step("Checkout code");
-    expect(checkout).toMatch(/sparse-checkout: \|\n\s+scripts\/internal\n/);
+    // scripts/internal anywhere in the list (a one-line value or any `|` entry).
+    expect(checkout).toMatch(
+      /sparse-checkout:(?: scripts\/internal\n| \|\n(?:[ \t]+[^\s:]+\n)*?[ \t]+scripts\/internal\n)/
+    );
   });
 });
 

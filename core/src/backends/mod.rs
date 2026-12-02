@@ -24,6 +24,9 @@ mod local_shell_ready;
 mod local_shell_setup;
 #[cfg(feature = "local-shell")]
 mod local_shell_setup_watch;
+// Holds an MSYS shell's input after a resize (#6078).
+#[cfg(feature = "local-shell")]
+pub mod local_shell_resize_hold;
 #[cfg(all(feature = "local-shell", unix))]
 mod pty_unix_io;
 // Re-sends a resize a running command got instead of the shell (#5096).
