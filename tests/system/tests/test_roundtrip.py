@@ -227,6 +227,7 @@ def test_inspect_terminal_round_trip(bridge):
             "lastCommandOutput": "1\n2\n3",
         },
         "inlineImages": {"active": True, "storageUsage": 0.01},
+        "selection": "SELA\nSELB",
     }
     handler = dispatcher_like(inspection=inspection)
     with FakeApp(bridge.port, handler):
