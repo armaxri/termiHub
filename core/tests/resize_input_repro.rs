@@ -101,7 +101,9 @@ mod local {
     /// How a session's input is written after a resize (#6078).
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum Hold {
-        /// A bare pseudoconsole (`common/raw_conpty.rs`): never held.
+        /// A bare pseudoconsole (`common/raw_conpty.rs`, Windows only):
+        /// never held.
+        #[cfg_attr(not(windows), allow(dead_code))]
         Bare,
         /// The production spawner with the hold turned off: the control.
         Unmitigated,
@@ -110,7 +112,7 @@ mod local {
         Production,
         /// The production spawner, the nudge written with no hold at all:
         /// does the mitigation need its hold?
-        ZeroHold,
+        NudgeOnly,
     }
 
     impl Hold {
@@ -118,7 +120,7 @@ mod local {
             match self {
                 Self::Bare | Self::Unmitigated => MsysResizeHold::Off,
                 Self::Production => MsysResizeHold::Detect,
-                Self::ZeroHold => MsysResizeHold::Always(Duration::ZERO),
+                Self::NudgeOnly => MsysResizeHold::Always(Duration::ZERO),
             }
         }
     }
@@ -134,7 +136,7 @@ mod local {
         /// An MSYS session whose input the mitigation held.
         fn mitigated(&self) -> bool {
             self.shell.family != Family::Native
-                && matches!(self.hold, Hold::Production | Hold::ZeroHold)
+                && matches!(self.hold, Hold::Production | Hold::NudgeOnly)
         }
 
         /// Its losses fail the test: all but the unmitigated MSYS controls.
@@ -439,7 +441,7 @@ mod local {
         if shell.family == Family::Native {
             &[Hold::Production]
         } else {
-            &[Hold::Unmitigated, Hold::Production, Hold::ZeroHold]
+            &[Hold::Unmitigated, Hold::Production, Hold::NudgeOnly]
         }
     }
 
@@ -500,7 +502,7 @@ mod local {
                     ),
                     (
                         "nudge, no hold",
-                        msys_group(&measured, Hold::ZeroHold).as_ref()
+                        msys_group(&measured, Hold::NudgeOnly).as_ref()
                     ),
                 ],
             )

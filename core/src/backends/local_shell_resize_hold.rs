@@ -16,7 +16,7 @@
 //! discard blocks until the next input record arrives and throws that one
 //! away: the first key the user types, at any time later.
 //!
-//! [`ResizeInputHold`] owes the runtime that one record. After each resize of
+//! `ResizeInputHold` owes the runtime that one record. After each resize of
 //! an MSYS session it holds the user's input for a short time (so the
 //! resize's record is surely queued first), then writes [`RESIZE_NUDGE`]
 //! (one key-up of the Shift key, which the runtime and every console program
