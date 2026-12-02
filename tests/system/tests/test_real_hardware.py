@@ -60,7 +60,15 @@ What stays here:
   GUI deploys the agent to a real Windows notebook or Raspberry Pi, opens a
   shell session (ConPTY on Windows), and a persistent session survives a
   disconnect. CI covers each mechanism against a loopback host on the runner;
-  this is the end-to-end walk on real hardware and a real network.
+  this is the end-to-end walk on real hardware and a real network. Since #6270
+  it also asserts what the Pi checklists asked a person to check: the deployed
+  binary's architecture, static linking and ``--version``, a file-browser
+  round trip and the monitoring numbers. The checks it decides from shell
+  output live in :mod:`termihub_harness.real_host` (unit-tested in
+  ``test_real_host_helpers.py``). Run it against any SSH host::
+
+      TERMIHUB_REAL_AGENT_HOST=pi@raspberrypi.local:22 \\
+        ./tests/system/pytest.sh --manual -s -k real_host_agent_deploy
 - **MT-AGENT-28** (container half): a Docker container session through a
   Windows-hosted agent. GitHub's Windows runners only run Windows containers.
 
@@ -71,7 +79,10 @@ capture since #4937 (``test_native_capture_grades.py``).
 
 from __future__ import annotations
 
+import itertools
 import os
+from pathlib import Path
+from typing import Any, Optional
 
 import pytest
 
@@ -79,7 +90,9 @@ from termihub_harness import (
     LIVE_CONNECT_REQUEST_TIMEOUT,
     AgentUi,
     ConnectionsUi,
+    FilesUi,
     ManualUi,
+    MonitoringUi,
     PasswordPromptUi,
     SettingsUi,
     SidebarUi,
@@ -97,12 +110,37 @@ from termihub_harness.guided import (
     host_from_env,
     missing_env_reason,
 )
+from termihub_harness.real_host import (
+    POSIX_DEFAULT_AGENT_PATH,
+    agent_version_problem,
+    canonical_arch,
+    elf_arch_problem,
+    expected_agent_asset,
+    is_windows_agent,
+    monitoring_chip_problems,
+    monitoring_stats_problems,
+    output_between,
+    static_link_problem,
+    workspace_agent_version,
+)
 
 pytestmark = [pytest.mark.integration, pytest.mark.manual]
 
 #: A real-host connect waits for the operator to answer the password and
 #: host-key prompts, then for the upload of the agent binary over a real link.
 _REAL_CONNECT_TIMEOUT = 300.0
+
+#: The checkout whose agent build the app under test bundles.
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+
+#: Projection region of the monitoring domain (``SYSTEM_MONITORS_REGION`` in
+#: ``src/store/systemMonitorBridge.ts``): ``statsCache[<session key>]`` holds the
+#: latest ``SystemStats`` sample of each monitored terminal session.
+_SYSTEM_MONITORS_REGION = "system-monitors"
+
+#: Distinct shell-output markers within one run (see ``_shell``).
+_MARKERS = itertools.count(1)
+
 
 
 def _require_host(var: str, example: str, purpose: str) -> HostSpec:
@@ -119,6 +157,8 @@ class TestRealHardware(
     AgentUi,
     PasswordPromptUi,
     SettingsUi,
+    FilesUi,
+    MonitoringUi,
     SidebarUi,
     ManualUi,
     SystemTest,
@@ -154,6 +194,174 @@ class TestRealHardware(
         self.wait(lambda: self.tab_count() > before, what="the agent shell tab")
         self.wait(self.has_terminal, what="the agent shell terminal")
         return self.active_tab()["id"]
+
+    def _shell(self, tab_id: str, command: str, *, timeout: float = 60.0) -> str:
+        """Run ``command`` in the agent shell ``tab_id`` and return what it printed.
+
+        The output is fenced by two marker lines (``echo`` works the same in a
+        POSIX shell and in PowerShell); :func:`output_between` matches them as
+        whole lines, so the typed command line never counts as one.
+        """
+        n = next(_MARKERS)
+        begin, end = f"RH_BEGIN_{n}", f"RH_END_{n}"
+        self.driver.terminal_input(f"echo {begin}; {command}; echo {end}", tab_id=tab_id)
+        seen: dict[str, str] = {}
+
+        def done() -> bool:
+            text = self.driver.read_terminal(tab_id, join_full_width_rows=True)
+            out = output_between(text, begin, end)
+            if out is None:
+                return False
+            seen["out"] = out
+            return True
+
+        self.wait(done, timeout=timeout, what=f"the output of {command!r}")
+        return seen["out"]
+
+    @staticmethod
+    def _posix_agent_path(agent: dict) -> str:
+        """The deployed agent's path as a double-quoted POSIX shell word.
+
+        The app installs to ``agentPath`` when the agent has one and to
+        ``~/.local/bin/termihub-agent`` otherwise; a relative or ``~/`` path is
+        relative to the login's home.
+        """
+        path = (agent.get("config") or {}).get("agentPath") or POSIX_DEFAULT_AGENT_PATH
+        if path.startswith("~/"):
+            path = path[2:]
+        if not path.startswith("/"):
+            path = f"$HOME/{path}"
+        return f'"{path}"'
+
+    def _agent_version_reported(self, name: str) -> str:
+        """The ``agentVersion`` the connected agent sent (it lands after the state)."""
+
+        def version() -> Optional[str]:
+            capabilities = (self.find_agent(name) or {}).get("capabilities") or {}
+            return capabilities.get("agentVersion")
+
+        return self.wait(version, what=f"agent {name!r} to report its agentVersion")
+
+    def _assert_deployed_binary(self, tab_id: str, agent: dict, windows: bool) -> None:
+        """Arch, static linking and ``--version`` of the deployed agent (#470)."""
+        expected_version = workspace_agent_version(_REPO_ROOT)
+        reported = self._agent_version_reported(agent["name"])
+        if windows:
+            path = (agent.get("config") or {}).get("agentPath")
+            assert path, "the Windows agent has no stored install path (agentPath)"
+            arch = self._shell(tab_id, "$env:PROCESSOR_ARCHITECTURE").strip()
+            print(f"real host: Windows {arch}, agent at {path}")
+            assert expected_agent_asset("Windows", arch), (
+                f"the app ships no Windows agent for PROCESSOR_ARCHITECTURE {arch!r}"
+            )
+            version_out = self._shell(tab_id, f"& '{path}' --version")
+        else:
+            path = self._posix_agent_path(agent)
+            uname_a = self._shell(tab_id, "uname -a")
+            uname_s = self._shell(tab_id, "uname -s").strip()
+            uname_m = self._shell(tab_id, "uname -m").strip()
+            print(f"real host: {uname_a}\nagent at {path}")
+            asset = expected_agent_asset(uname_s, uname_m)
+            assert asset, f"the app ships no agent for {uname_s} {uname_m}"
+            if uname_s.lower() == "linux":
+                header = self._shell(tab_id, f"od -An -tx1 -N20 {path} 2>&1")
+                problem = elf_arch_problem(uname_m, header)
+                assert problem is None, f"{problem} (expected the {asset} agent)"
+                ldd = self._shell(tab_id, f"ldd {path} 2>&1")
+                file_out = self._shell(tab_id, f"file -bL {path} 2>&1")
+                problem = static_link_problem(ldd, file_out)
+                assert problem is None, problem
+            else:
+                # macOS: a Mach-O binary, so only its architecture is checked.
+                file_out = self._shell(tab_id, f"file -bL {path} 2>&1")
+                arch = {"aarch64": "arm64"}.get(canonical_arch(uname_m) or "", uname_m)
+                assert arch in file_out, f"the deployed agent is not a {uname_m} binary: {file_out!r}"
+            version_out = self._shell(tab_id, f"{path} --version 2>&1")
+        problem = agent_version_problem(version_out, expected_version, reported)
+        assert problem is None, problem
+
+    def _assert_file_browser_round_trip(self, tab_id: str, windows: bool) -> None:
+        """The file browser lists the home and a scratch folder through the agent.
+
+        A file created through the browser shows up in the shell, one written by
+        the shell shows up in the browser, and a browser delete removes it from
+        the host. Only the scratch folder and its two named files are touched.
+        """
+        home = self._shell(tab_id, "echo $HOME").strip()
+        assert home and "'" not in home, f"unusable HOME on the agent host: {home!r}"
+        scratch = unique_name("rh-files")
+        created, written = f"{scratch}-created.txt", f"{scratch}-written.txt"
+        sep = "\\" if windows else "/"
+        folder = f"{home.rstrip(sep)}{sep}{scratch}"
+        if windows:
+            enter_home = f"Set-Location '{home}'"
+            enter = f"New-Item -ItemType Directory '{folder}' | Out-Null; Set-Location '{folder}'"
+            exists = "if (Test-Path '{0}') {{ 'present' }} else {{ 'absent' }}"
+            write = f"Set-Content -Path '{written}' -Value 'written by the shell'"
+            cleanup = (
+                f"Set-Location '{home}'; Remove-Item -Force -ErrorAction SilentlyContinue "
+                f"'{folder}\\{created}','{folder}\\{written}'; Remove-Item '{folder}'"
+            )
+        else:
+            enter_home = f"cd '{home}'"
+            enter = f"mkdir '{folder}' && cd '{folder}'"
+            exists = "if [ -e '{0}' ]; then echo present; else echo absent; fi"
+            write = f"echo 'written by the shell' > '{written}'"
+            cleanup = (
+                f"cd '{home}'; rm -f '{folder}/{created}' '{folder}/{written}'; rmdir '{folder}'"
+            )
+
+        self._shell(tab_id, enter_home)
+        self.switch_to_files_sidebar()
+        leaf = home.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+        self.wait_for_path_contains(leaf, timeout=30.0)
+        print(f"file browser lists the home: {self.wait_file_browser_settled(timeout=30.0)}")
+        self._shell(tab_id, enter)
+        try:
+            self.wait_for_path_contains(scratch, timeout=30.0)
+            self.wait_file_browser_settled(timeout=30.0)
+
+            self.create_file_via_browser(created)
+            assert self._shell(tab_id, exists.format(created)).strip() == "present", (
+                f"{created}, made in the file browser, is not on the host"
+            )
+            self.clear_entry_filter()
+            self._shell(tab_id, write)
+            self.wait_for_file_row(written)
+            self.clear_entry_filter()
+            self.delete_entry(created)
+            assert self._shell(tab_id, exists.format(created)).strip() == "absent", (
+                f"{created}, deleted in the file browser, is still on the host"
+            )
+        finally:
+            self._shell(tab_id, cleanup)
+
+    def _monitor_stats(self, tab_id: str) -> Optional[dict[str, Any]]:
+        """The latest monitoring sample for the agent shell tab, or ``None``."""
+        cache = self.projection_region_cache(_SYSTEM_MONITORS_REGION).get("statsCache")
+        if not isinstance(cache, dict) or not cache:
+            return None
+        key = self.terminal_session_lifecycle(tab_id).get("sessionId")
+        stats = cache.get(key) if key else None
+        if stats is None and len(cache) == 1:
+            stats = next(iter(cache.values()))
+        return stats if isinstance(stats, dict) else None
+
+    def _assert_monitoring(self, tab_id: str, agent: dict, windows: bool) -> None:
+        """The status bar shows plausible CPU, memory and disk for the real host."""
+        supported = (agent.get("capabilities") or {}).get("monitoringSupported") is not False
+        if windows and not supported:
+            print("real host: the Windows agent reports no monitoring support; not asserted")
+            return
+        assert supported, "the agent reports no monitoring support on a POSIX host"
+        self.switch_to_tab(tab_id)
+        chips = self.wait_for_monitoring_stats(timeout=60.0)
+        problems = monitoring_chip_problems(chips)
+        assert not problems, problems
+        stats = self.wait(lambda: self._monitor_stats(tab_id), what="a monitoring sample")
+        problems = monitoring_stats_problems(stats)
+        assert not problems, f"{problems} in {stats}"
+        print(f"monitoring: {chips}")
 
     # ── Physical serial adapter (MT-SER-09, physical variant) ─────────────────
     def test_physical_serial_loopback_echo_unplug_and_auto_reconnect(self):
@@ -363,7 +571,23 @@ class TestRealHardware(
 
     # ── Agent on a real host (#470/#473/#474/#477 residue) ───────────────────
     def test_real_host_agent_deploy_shell_and_persistent_reattach(self):
-        """Deploy to a real Windows notebook or Pi, run a shell, survive a drop."""
+        """Deploy to a real Windows notebook or Pi, then assert what #470/#473 checked.
+
+        Run it against any SSH host; the operator answers the password prompt::
+
+            TERMIHUB_REAL_AGENT_HOST=pi@raspberrypi.local:22 \\
+              ./tests/system/pytest.sh --manual -s -k real_host_agent_deploy
+
+        Asserted (#6270): the deployed binary is built for the host's
+        ``uname -m`` (its ELF machine), is statically linked (``ldd`` / ``file``),
+        and its ``--version`` is this checkout's agent version, which the agent
+        also reported on connect. The file browser lists the home and a scratch
+        folder through the agent, with a create, shell check and delete round
+        trip. The status bar shows plausible CPU, memory and disk numbers, and a
+        persistent session survives a disconnect. On Windows the PowerShell and
+        cmd.exe shells must both be listed. Only the redraw of a full-screen
+        program after a resize is left to the operator's eye.
+        """
         spec = _require_host(
             REAL_AGENT_HOST_ENV, "pi@raspberrypi.local:22", "a real Windows or Linux/arm64 host"
         )
@@ -371,17 +595,29 @@ class TestRealHardware(
         agent = self._connect_real_agent(spec, "real-agent")
         shells = self.agent_available_shells(agent["name"])
         assert shells, "the real agent reported no shells"
+        windows = is_windows_agent(shells)
+        if windows:
+            joined = " ".join(shells).lower()
+            assert "powershell" in joined and "cmd" in joined, (
+                f"a Windows agent must list PowerShell and cmd.exe, got {shells}"
+            )
 
         tab_id = self._open_agent_shell(agent["name"])
         marker = unique_name("real-agent-echo")
         self.run_command(f"echo {marker}")
         assert marker in self.wait_for_output(marker, tab_id=tab_id)
+
+        agent = self.find_agent(agent["name"]) or agent
+        self._assert_deployed_binary(tab_id, agent, windows)
+        self._assert_file_browser_round_trip(tab_id, windows)
+        self._assert_monitoring(tab_id, agent, windows)
+
+        self.switch_to_tab(tab_id)
         self.manual_observe(
-            f"The agent reports these shells: {', '.join(shells)}. A shell tab is "
-            "open on the real host. Resize the termiHub window and run a full-screen "
-            "program there (Windows: `Get-Process | more` in PowerShell; Linux: `top`).",
-            "The output reflows to the new size and the program draws correctly; on "
-            "Windows the PowerShell and cmd.exe shells are both listed.",
+            f"A shell tab is open on the real host ({', '.join(shells)}). Resize the "
+            "termiHub window and run a full-screen program there (Windows: "
+            "`Get-Process | more` in PowerShell; Linux: `top`).",
+            "The output reflows to the new size and the program draws correctly.",
         )
 
         definition = self.create_agent_definition(
