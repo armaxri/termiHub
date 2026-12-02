@@ -21,8 +21,8 @@
            with -MinimizeCheck the first instance's minimised main window is
            restored by it (MT-APP-04).
     after  the log holds no "[csp] violation:" line (MT-APP-02).
-    -IconCheck  the main window carries an icon (WM_GETICON / the class icon),
-           what the taskbar shows (MT-UI-19).
+    -IconCheck  the main window carries an icon (WM_GETICON big, small2 or
+           small, else the class icon), what the taskbar shows (MT-UI-19).
     -PortableExe  a portable copy (portable.marker next to it) launched twice:
            the second launch reports "termiHub is already running from this
            folder" naming the data folder, exits 1 once its error dialog is
@@ -356,11 +356,25 @@ try {
     Section 'Run 1: the main window carries the app icon (MT-UI-19)'
     $hwnd = Get-MainWindow $run1
     $icon = [IntPtr]::Zero
+    $source = ''
     if ($hwnd -ne [IntPtr]::Zero) {
-      $icon = [ThubSmoke.Win32]::SendMessage($hwnd, 0x007F, [IntPtr]1, [IntPtr]::Zero)  # WM_GETICON ICON_BIG
-      if ($icon -eq [IntPtr]::Zero) { $icon = [ThubSmoke.Win32]::GetClassLongPtr($hwnd, -14) }  # GCLP_HICON
+      # Every source the taskbar falls back through. Tauri sets only ICON_SMALL
+      # (tao's window icon; the taskbar scales it up), so asking for ICON_BIG
+      # and the class icon alone failed a window that does show its icon
+      # (#6303).
+      $probes = @(
+        @('WM_GETICON ICON_BIG', { [ThubSmoke.Win32]::SendMessage($hwnd, 0x007F, [IntPtr]1, [IntPtr]::Zero) }),
+        @('WM_GETICON ICON_SMALL2', { [ThubSmoke.Win32]::SendMessage($hwnd, 0x007F, [IntPtr]2, [IntPtr]::Zero) }),
+        @('WM_GETICON ICON_SMALL', { [ThubSmoke.Win32]::SendMessage($hwnd, 0x007F, [IntPtr]0, [IntPtr]::Zero) }),
+        @('GCLP_HICON', { [ThubSmoke.Win32]::GetClassLongPtr($hwnd, -14) }),
+        @('GCLP_HICONSM', { [ThubSmoke.Win32]::GetClassLongPtr($hwnd, -34) })
+      )
+      foreach ($probe in $probes) {
+        $icon = & $probe[1]
+        if ($icon -ne [IntPtr]::Zero) { $source = $probe[0]; break }
+      }
     }
-    if ($icon -ne [IntPtr]::Zero) { Pass "run 1: the main window carries an icon (HICON $icon)" }
+    if ($icon -ne [IntPtr]::Zero) { Pass "run 1: the main window carries an icon ($source, HICON $icon)" }
     else { Fail 'run 1: the main window carries no icon (the taskbar would show a generic one)' }
   }
 

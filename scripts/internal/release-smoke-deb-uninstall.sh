@@ -10,7 +10,9 @@
 #           installed is gone (the binary, the .desktop entry, the icons, the
 #           bundled sidecars), `termihub` is no longer on PATH, and dpkg no
 #           longer reports the package as installed;
-#   purge   `apt-get purge -y <pkg>`: `dpkg -s` and `dpkg -L` no longer know the
+#   purge   `apt-get purge -y <pkg>` when remove left config-files state (a
+#           package without conffiles leaves none, and apt cannot purge a
+#           local .deb dpkg forgot): `dpkg -s` and `dpkg -L` no longer know the
 #           package at all (no config-files state is left behind);
 #   data    the sentinels, and whatever the earlier smoke runs wrote to the
 #           user's data directory (the app log), are still there.
@@ -143,10 +145,18 @@ fi
 check_gone "remove"
 
 section "apt-get purge"
-if sudo apt-get purge -y "$PKG" 2>&1 | tee "$OUT/purge.log" >/dev/null; then
-  pass "apt-get purge $PKG succeeded"
+# A package without conffiles leaves no config-files state: `apt-get remove`
+# already made dpkg forget it, and `apt-get purge` of a locally installed .deb
+# that dpkg no longer knows fails with "Unable to locate package" (#6303).
+# Purge only what remove left behind; the dpkg checks below hold either way.
+STATE="$(dpkg-query -W -f='${db:Status-Status}' "$PKG" 2>/dev/null || true)"
+if [ -z "$STATE" ] || [ "$STATE" = not-installed ]; then
+  echo "remove left no dpkg state for $PKG; nothing to purge" >"$OUT/purge.log"
+  pass "remove left no config-files state behind (nothing to purge)"
+elif sudo apt-get purge -y "$PKG" 2>&1 | tee "$OUT/purge.log" >/dev/null; then
+  pass "apt-get purge $PKG succeeded (state after remove: $STATE)"
 else
-  fail "apt-get purge $PKG failed (see purge.log)"
+  fail "apt-get purge $PKG failed (state after remove: $STATE; see purge.log)"
   cat "$OUT/purge.log"
 fi
 if dpkg -s "$PKG" >/dev/null 2>&1; then

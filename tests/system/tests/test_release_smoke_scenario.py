@@ -284,3 +284,34 @@ def test_scenario_reports_an_unhandled_error_line(tmp_path, monkeypatch):
     line = "ERROR frontend: [unhandled] uncaught error: x is undefined"
     run = _run_stub(tmp_path, monkeypatch, extra_line=line)
     assert run.check_log() == [line]
+
+
+class _FakeWindow:
+    def __init__(self, name, children=(), broken=False):
+        self.name = name
+        self.children = list(children)
+        self.broken = broken
+
+    def query_tree(self):
+        if self.broken:
+            raise RuntimeError("BadWindow")
+        return self
+
+
+def test_walk_windows_reaches_clients_reparented_into_wm_frames():
+    # With openbox running, the app's main window is a grandchild of the root:
+    # a root-children-only search missed it and the close never arrived (#6303).
+    main = _FakeWindow("main")
+    helper = _FakeWindow("gtk-helper")
+    frame = _FakeWindow("frame", [_FakeWindow("decor", [main])])
+    root = _FakeWindow("root", [frame, helper, _FakeWindow("gone", broken=True)])
+    names = [w.name for w in scenario.walk_windows(root)]
+    assert names == ["frame", "decor", "main", "gtk-helper", "gone"]
+
+
+def test_lifecycle_smoke_also_walks_the_whole_window_tree():
+    # The lifecycle smoke carries its own copy of the X11 close: keep it on the
+    # whole tree too, so starting a window manager there cannot break it (#6303).
+    script = (REPO / "scripts" / "internal" / "release-smoke-app-lifecycle.sh").read_text()
+    assert "for win in root.query_tree().children" not in script
+    assert "def walk(" in script
