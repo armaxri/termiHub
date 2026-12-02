@@ -3904,6 +3904,13 @@ Every item is a guided-manual pytest (`@pytest.mark.manual`): the harness does a
 - [ ] `test_guided_rust_live_smokes.py` — MT-RUST-01 (macOS: Podman machine routing; start a Podman machine when asked) and MT-RUST-02 (every OS: USB identity of a plugged-in serial adapter; only lists ports, never opens one). The harness runs each ignored core test and grades its output
 - [ ] `test_real_hardware.py` — physical serial adapter (MT-SER-09 physical variant), the same adapter on an agent host (the agent reopens it in place, #5396; a second, different adapter is needed), agent deploy and sessions on a real Windows / arm64 host, MT-AGENT-28 Docker session from a Windows agent. Name the device / hosts with `TERMIHUB_SERIAL_DEVICE`, `TERMIHUB_AGENT_SERIAL_DEVICE` (the adapter's path on the `TERMIHUB_REAL_AGENT_HOST` host), `TERMIHUB_REAL_AGENT_HOST`, `TERMIHUB_WINDOWS_AGENT_HOST` and `TERMIHUB_RDP_HOST` (the RDP suite); a test whose variable is unset skips and says what to set.
 
+  The real-host agent walk asserts what the Raspberry Pi checklists (#470/#473) asked a person to check (#6270). These are: the deployed binary matches the host's `uname -m` (its ELF machine) and is statically linked (`ldd` / `file`); its `--version` is the checkout's agent version; the file browser lists the home and a scratch folder through the agent, with a create, check and delete round trip; and the status bar shows plausible CPU, memory and disk numbers. Point it at any SSH host with one command, from the repo root. You answer only the password prompt and one look at a full-screen program after a resize:
+
+  ```bash
+  TERMIHUB_REAL_AGENT_HOST=pi@raspberrypi.local:22 \
+    ./tests/system/pytest.sh --manual -s -k real_host_agent_deploy
+  ```
+
 The macOS quit paths (Dock Quit, AppleScript `quit`, Log Out) are sent as Apple events to the test instance's PID, never to termiHub by name, so an installed copy running beside it is never touched.
 
 ### E2E Automation Coverage
@@ -3947,7 +3954,7 @@ Guided-manual suites:
 | [`test_guided_look_and_feel.py`](../tests/system/tests/test_guided_look_and_feel.py)       | MT-UI-40/46/53                                                                  | judge legibility and fonts from the saved native contact sheet                                                                                      |
 | [`test_guided_shells_and_tools.py`](../tests/system/tests/test_guided_shells_and_tools.py) | MT-LOCAL-03/31, MT-SSH-51/52, MT-NET-21                                         | watch the WSL tab open, the X window, the chart                                                                                                     |
 | [`test_guided_rust_live_smokes.py`](../tests/system/tests/test_guided_rust_live_smokes.py) | MT-RUST-01/02                                                                   | start a Podman machine if none is running, plug in a USB serial adapter (harness runs and grades the ignored Rust tests)                            |
-| [`test_real_hardware.py`](../tests/system/tests/test_real_hardware.py)                     | MT-SER-09 (physical), MT-AGENT-26 (Docker half)/28, #470/#473/#474/#477 residue | provide the serial adapter or real host and unplug / look (harness asserts the echo, disconnect, shells, persistent reattach)                       |
+| [`test_real_hardware.py`](../tests/system/tests/test_real_hardware.py)                     | MT-SER-09 (physical), MT-AGENT-26 (Docker half)/28, #470/#473/#474/#477 residue | provide the serial adapter or real host and unplug / look (harness asserts echo, shells, agent binary, files, monitoring, reattach)                 |
 
 ### Output-stream flash and flood grades (#4931)
 
