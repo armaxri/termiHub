@@ -1,15 +1,19 @@
-# termiHub vendored fork of ironrdp-session 0.13.0 (#6284).
+# termiHub vendored fork of ironrdp-session 0.13.0 (#6284, #6289).
 #
 # WHAT WAS CHANGED vs upstream (see README.md): `x224::Processor` no longer splits
 # the MCS user data at the 24-byte `totalLength` VirtualBox's VRDP server declares
 # on a complete slow-path pointer shape update; the whole update is decoded as one
-# pointer PDU, so a VirtualBox session survives its first pointer shape.
+# pointer PDU, so a VirtualBox session survives its first pointer shape (#6284).
+# RemoteFX tile/clip rectangles and Surface Bits destinations no longer wrap u16
+# on server-supplied geometry (#6289).
 #
-# UPSTREAM CHANGE THIS REPRESENTS: the `crates/ironrdp-session` half of
+# UPSTREAM CHANGES THIS REPRESENTS: the `crates/ironrdp-session` half of
 # Devolutions/IronRDP 6cdd9cc2, "fix(pdu): tolerate under-declared VRDP pointer PDU
-# (#1536)", merged to master after the 0.13.0 release and not yet published. Its
-# `ironrdp-pdu` half is in `vendor/ironrdp-pdu`. Drop this fork when an
-# ironrdp-session release that contains it is adopted. Everything else is
+# (#1536)", whose `ironrdp-pdu` half is in `vendor/ironrdp-pdu`; 56d691e3,
+# "fix(session): stop RFX geometry from wrapping u16 (#2096)"; and 325dcd6e,
+# "fix(session): place surface bits by their bitmap's size (#2490)". All merged to
+# master after the 0.13.0 release and not yet published. Drop this fork when an
+# ironrdp-session release that contains them is adopted. Everything else is
 # byte-for-byte the crates.io 0.13.0 package (this manifest is the
 # registry-normalized one, with this header added).
 #
