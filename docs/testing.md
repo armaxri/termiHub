@@ -2212,20 +2212,35 @@ run them on a Windows machine with two distributions:
 path end to end without a release and without the real updater key. It runs on dispatch and
 after `develop` pushes that touch the updater path; never per PR.
 
-| Step | What runs                                                                                                                                                                                                                      |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Key  | `update-rehearsal.sh keygen`: a **throw-away** minisign key in the runner's temp dir, with the pinned release signer. No secret is read.                                                                                       |
-| N    | `update-rehearsal.sh build`: the test app (test bridge on) as a Linux AppImage at `0.0.1`, with a `--config` fragment from `update-rehearsal.mjs config`: the throw-away public key and `http://127.0.0.1:<port>/latest.json`. |
-| N+1  | The same build at `0.0.2`.                                                                                                                                                                                                     |
-| Feed | `update-rehearsal.sh stage`: signs N+1 through `updater-signing.sh`, writes `latest.json` with `updater-manifest.mjs` (one-target `--platforms` file), writes a tampered manifest the checker must refuse, deletes the key.    |
-| UI   | `tests/system/tests/test_update_rehearsal.py` (`--update-rehearsal`): a tampered manifest is refused with nothing installed, then the signed N+1 installs in place and the app restarts on it with the same profile.           |
+| Step | What runs                                                                                                                                                                                                                                                                                                                |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Key  | `update-rehearsal.sh keygen`: a **throw-away** minisign key in the runner's temp dir, with the pinned release signer. No secret is read.                                                                                                                                                                                 |
+| N    | `update-rehearsal.sh build`: the test app (test bridge on) at `0.0.1`, with a `--config` fragment from `update-rehearsal.mjs config`: the throw-away public key and `http://127.0.0.1:<port>/latest.json`. Linux: an AppImage. macOS: a `.app`, ad hoc signed (`codesign -s -`).                                         |
+| N+1  | The same build at `0.0.2`.                                                                                                                                                                                                                                                                                               |
+| Feed | `update-rehearsal.sh stage`: on macOS packs N+1 as the `.app.tar.gz` the updater unpacks, signs N+1 through `updater-signing.sh`, writes `latest.json` with `updater-manifest.mjs` (one-target `--platforms` file), writes a tampered manifest the checker must refuse, deletes the key, installs N in a scratch folder. |
+| UI   | `tests/system/tests/test_update_rehearsal.py` (`--update-rehearsal`): a tampered manifest is refused with nothing installed, then the signed N+1 installs in place and the app restarts on it with the same profile. On macOS the whole bundle is swapped and stays unquarantined.                                       |
+
+Two jobs: `appimage` (`ubuntu-latest`, Xvfb) and `app` (`macos-latest`, its own desktop). The
+macOS bundle is built on the runner and the app downloads N+1 itself, so nothing is quarantined
+and Gatekeeper is never asked; the dialog of a real notarised update stays a
+[#5760](https://github.com/armaxri/termiHub/issues/5760) observation.
+
+**No Windows MSI leg.** Windows refuses the in-place install to any instance that carries a
+`TERMIHUB_*` variable (`ReleasePageReason::IsolatedInstance`): the MSI restarts the app from the
+Windows Installer without this process's environment, so an isolated instance would come back
+on the real profile. The harness needs `TERMIHUB_TEST_BRIDGE_PORT` to drive the UI and
+`TERMIHUB_TEST_HTTP_BASE` to point the check at the loopback release, and the download refuses
+the route before it reads any manifest, so no grade can run. The runner itself would cope
+(`runneradmin` with UAC off: the passive `msiexec` elevates silently). Rehearsing the MSI needs
+a test-only way to carry the identity across the installer restart first; see
+[#6285](https://github.com/armaxri/termiHub/issues/6285).
 
 ```bash
 gh workflow run update-rehearsal.yml --ref develop
 ```
 
-The staging half runs locally and per PR in `check-script-headless.sh` on dummy bundles. The
-Windows MSI and macOS `.app` legs follow in [#6285](https://github.com/armaxri/termiHub/issues/6285).
+The staging half runs locally and per PR in `check-script-headless.sh` on dummy bundles, for
+both the AppImage and the `.app` target.
 
 ### Per-PR app-shell smoke (#2065)
 

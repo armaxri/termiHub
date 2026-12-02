@@ -11,7 +11,8 @@ everything before pytest starts:
 * the feed: ``N+1`` signed with the key, its ``latest.json`` written by the real
   ``updater-manifest.mjs``, and ``latest-tampered.json`` whose signature belongs
   to another bundle;
-* ``N`` installed as ``TERMIHUB_TEST_APP_BINARY`` (the Linux AppImage).
+* ``N`` installed as ``TERMIHUB_TEST_APP_BINARY``: the Linux AppImage, or the
+  executable of the ad hoc signed macOS ``.app`` in a scratch folder (#6285).
 
 This suite serves that feed on the fixed port and the GitHub release that
 announces ``N+1`` through ``TERMIHUB_TEST_HTTP_BASE``, then drives the real UI:
@@ -20,7 +21,14 @@ Settings > Updates > Check Now > Download and install > Restart to update.
 1. The tampered manifest is refused: an error toast, no restart offered, the
    installed bundle byte-for-byte unchanged and the app still on ``N``.
 2. The signed manifest installs in place: the app restarts itself on ``N+1``
-   from the same file, with the same profile.
+   from the same path, with the same profile. On macOS the updater swaps the
+   whole ``.app`` (the path the harness launched now holds N+1's executable,
+   the bundle's Info.plist says N+1 and nothing quarantined it).
+
+Windows MSI is not rehearsed: an instance carrying any ``TERMIHUB_*`` variable
+(this suite needs the bridge port and the loopback HTTP base) is refused the
+in-place install by design (``ReleasePageReason::IsolatedInstance``), see
+``update-rehearsal.yml``.
 """
 
 from __future__ import annotations
@@ -28,6 +36,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import plistlib
+import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler
@@ -52,6 +62,7 @@ _ENV = (
     "TERMIHUB_UPDATE_REHEARSAL_FROM",
     "TERMIHUB_UPDATE_REHEARSAL_TO",
     "TERMIHUB_UPDATE_REHEARSAL_ASSET",
+    "TERMIHUB_UPDATE_REHEARSAL_EXPECTED_SHA256",
 )
 
 
@@ -69,6 +80,32 @@ def _rehearsal() -> dict[str, str]:
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def app_bundle_of(binary: Path) -> Path | None:
+    """The ``.app`` that holds ``binary`` (``X.app/Contents/MacOS/bin``), else ``None``."""
+    parents = binary.parents
+    if len(parents) >= 3 and parents[0].name == "MacOS" and parents[1].name == "Contents":
+        if parents[2].suffix == ".app":
+            return parents[2]
+    return None
+
+
+def bundle_version(app: Path) -> str:
+    """``CFBundleShortVersionString`` of the ``.app`` at ``app``."""
+    with open(app / "Contents" / "Info.plist", "rb") as handle:
+        return str(plistlib.load(handle)["CFBundleShortVersionString"])
+
+
+def quarantined(app: Path) -> bool:
+    """Whether the ``.app`` at ``app`` carries ``com.apple.quarantine`` (macOS)."""
+    probe = subprocess.run(
+        ["xattr", "-p", "com.apple.quarantine", str(app)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    return probe.returncode == 0
 
 
 class _Feed:
@@ -163,7 +200,7 @@ class TestInAppUpdateRehearsal(SettingsUi, SystemTest):
         )
         self.wait(
             lambda: self.driver.exists("update-install-download"),
-            what="'Download and install' (this AppImage must update in place)",
+            what="'Download and install' (this install must update in place)",
         )
 
     def _toasts(self) -> str:
@@ -187,7 +224,7 @@ class TestInAppUpdateRehearsal(SettingsUi, SystemTest):
         assert "/latest.json" in self.feed.paths, f"the app never read the feed: {self.feed.paths}"
         assert not self.driver.exists("update-install-restart"), "a tampered update was offered"
         assert self.app.is_running(), "the app went away after refusing the update"
-        assert _sha256(installed) == before, "the installed AppImage changed"
+        assert _sha256(installed) == before, f"{installed} changed"
         assert self._current_version() == start
 
     def test_2_the_signed_update_installs_in_place_and_restarts(self):
@@ -208,9 +245,16 @@ class TestInAppUpdateRehearsal(SettingsUi, SystemTest):
         self.adopt_app_self_restart(timeout=RESTART_TIMEOUT)
 
         assert self._current_version() == f"v{to}"
-        assert _sha256(installed) == _sha256(self.feed.dir / self.feed.asset), (
-            "the AppImage was not replaced in place by the signed bundle"
+        assert _sha256(installed) == self.cfg["TERMIHUB_UPDATE_REHEARSAL_EXPECTED_SHA256"], (
+            f"{installed} was not replaced in place by the signed bundle"
         )
+        app = app_bundle_of(installed)
+        if app is not None:
+            # The updater swapped the whole bundle at the launched path; the
+            # restart came back from it without Gatekeeper ever being asked,
+            # because the app's own download is never quarantined.
+            assert bundle_version(app) == to, f"{app} still holds another version"
+            assert not quarantined(app), f"{app} was quarantined by the update"
         # Same profile: the restart kept TERMIHUB_CONFIG_DIR and lost nothing.
         profile_after = {p.name for p in self.config_dir.iterdir()}
         assert set(profile_before) <= profile_after, (
