@@ -33,6 +33,7 @@ function depsWith(overrides: Partial<BridgeDeps>): BridgeDeps {
 const INSPECTION: TerminalInspection = {
   commandMarks: { commands: [{ state: "finished", exitCode: 0 }], lastCommandOutput: "1" },
   inlineImages: { active: true, storageUsage: 0.5 },
+  selection: null,
 };
 
 describe("dispatchCommand inspectTerminal", () => {
@@ -133,6 +134,33 @@ describe("inspectTerminal (real registries)", () => {
     expect(inspectTerminal("tab-img")).toEqual({
       commandMarks: null,
       inlineImages: { active: true, storageUsage: 0.25 },
+      selection: null,
     });
+  });
+
+  it("reports the xterm selection after selectAll, and null once cleared (#6267)", async () => {
+    const term = new XTerm({ cols: 40, rows: 10, allowProposedApi: true });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    term.open(host);
+    cleanups.push(() => {
+      term.dispose();
+      host.remove();
+    });
+    await new Promise<void>((resolve) => term.write("SELA one\r\nSELB two\r\n", resolve));
+
+    expect(inspectTerminal("tab-sel", term)).toEqual({
+      commandMarks: null,
+      inlineImages: null,
+      selection: null,
+    });
+
+    term.selectAll();
+    const selection = inspectTerminal("tab-sel", term)?.selection ?? "";
+    expect(selection).toContain("SELA one");
+    expect(selection).toContain("SELB two");
+
+    term.clearSelection();
+    expect(inspectTerminal("tab-sel", term)?.selection).toBeNull();
   });
 });
