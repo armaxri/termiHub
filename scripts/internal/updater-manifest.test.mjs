@@ -275,6 +275,33 @@ describe("CLI", () => {
     expect(out.lines.join("\n")).toMatch(/darwin-x86_64-app: signature does not match/);
   });
 
+  it("writes, checks and lists a reduced platforms file (the update rehearsal, #6275)", () => {
+    const linux = platforms.platforms.filter((p) => p.target === "linux-x86_64-appimage");
+    const file = path.join(dir, "platforms.json");
+    const base = "http://127.0.0.1:18947/download/v{version}/";
+    writeFileSync(file, JSON.stringify({ ...platforms, downloadBase: base, platforms: linux }));
+    const asset = `termiHub-${VERSION}-linux-x64.AppImage`;
+    writeFileSync(path.join(dir, asset), "appimage");
+    writeFileSync(path.join(dir, `${asset}.sig`), signer.sign(Buffer.from("appimage"), VERSION));
+    const config = configWith(signer.pubkey);
+    const args = ["--version", VERSION, "--dir", dir, "--config", config, "--platforms", file];
+    // Without --platforms the three other targets are missing.
+    expect(main(["write", ...args.slice(0, -2)], quiet())).toBe(1);
+    expect(main(["write", ...args], quiet())).toBe(0);
+    const manifest = JSON.parse(readFileSync(path.join(dir, "latest.json"), "utf8"));
+    expect(Object.keys(manifest.platforms)).toEqual(["linux-x86_64-appimage"]);
+    expect(manifest.platforms["linux-x86_64-appimage"].url).toBe(
+      `http://127.0.0.1:18947/download/v${VERSION}/${asset}`
+    );
+    expect(main(["check", ...args], quiet())).toBe(0);
+    expect(main(["verify", ...args], quiet())).toBe(0);
+    const out = quiet();
+    expect(main(["assets", "--version", VERSION, "--platforms", file], out)).toBe(0);
+    expect(out.lines).toEqual([asset]);
+    const missing = ["assets", "--version", VERSION, "--platforms", path.join(dir, "nope.json")];
+    expect(main(missing, quiet())).toBe(2);
+  });
+
   it("prints the configured key (empty until the maintainer sets it up)", () => {
     const out = quiet();
     expect(main(["pubkey", "--config", configWith("abc")], out)).toBe(0);

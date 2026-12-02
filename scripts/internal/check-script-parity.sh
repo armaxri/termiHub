@@ -79,6 +79,9 @@ ALLOWLIST=(
   # Its CI-only signing half (#5761): run by release.yml's sign-updater job on
   # Ubuntu (the only job holding the updater key); no Windows caller exists.
   "scripts/internal/updater-signing.sh"  # CI-only install-signer/sign helper
+  # In-app update rehearsal (#6275): CI-only, run by update-rehearsal.yml on
+  # Ubuntu (the AppImage leg); its build step is Linux-only by design.
+  "scripts/internal/update-rehearsal.sh"  # CI-only throw-away-key update rehearsal
   # macOS signing identity (#5545): macOS-only by nature (security, codesign);
   # a one-time maintainer tool plus the release-CI keychain and codesign helpers.
   "scripts/internal/setup-macos-signing-identity.sh"  # one-time maintainer identity setup
