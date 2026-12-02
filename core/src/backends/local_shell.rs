@@ -32,6 +32,8 @@ pub use super::local_shell_env::set_shell_env_override;
 use super::local_shell_exit::DRAIN_TIMEOUT;
 use super::local_shell_exit::{ExitStatusSlot, ReaderDone, SETTLE_TIMEOUT};
 use super::local_shell_ready::{ready_signal, ProbeGate, ReadySignal};
+pub use super::local_shell_resize_hold::MsysResizeHold;
+use super::local_shell_resize_hold::ResizeInputHold;
 use super::local_shell_setup::{GatedHandle, TypedSetup};
 
 use crate::output::early::EarlyOutput;
@@ -116,6 +118,20 @@ impl LocalShellSpawner for NativeLocalShellSpawner {
     fn spawn(
         &self,
         command: &crate::session::shell::ShellCommand,
+    ) -> Result<SpawnedShell, SessionError> {
+        self.spawn_with_resize_hold(command, MsysResizeHold::Detect)
+    }
+}
+
+impl NativeLocalShellSpawner {
+    /// [`spawn`](LocalShellSpawner::spawn) with a chosen resize hold: the
+    /// production spawn uses [`MsysResizeHold::Detect`], which holds input
+    /// after a resize only for a program on the MSYS runtime (#6078); the
+    /// #6078 grid also measures [`MsysResizeHold::Off`] as its control.
+    pub fn spawn_with_resize_hold(
+        &self,
+        command: &crate::session::shell::ShellCommand,
+        resize_hold: MsysResizeHold,
     ) -> Result<SpawnedShell, SessionError> {
         use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 
@@ -263,8 +279,19 @@ impl LocalShellSpawner for NativeLocalShellSpawner {
         #[cfg(unix)]
         let closed_on_kill = pty_closed.clone();
 
+        // An MSYS child loses the first key after a resize unless its input
+        // waits briefly and a harmless record goes first (#6078).
+        let writer: Box<dyn Write + Send> = Box::new(writer);
+        let (writer, hold) = match resize_hold.hold_for(&command.program) {
+            Some(hold) => {
+                let hold = ResizeInputHold::new(writer, hold);
+                (hold.writer(), Some(hold))
+            }
+            None => (writer, None),
+        };
+
         Ok(SpawnedShell {
-            writer: Box::new(writer),
+            writer,
             reader: Box::new(reader),
             resize: Box::new(move |cols, rows| {
                 let guard = master_for_resize.lock().map_err(|e| {
@@ -278,10 +305,14 @@ impl LocalShellSpawner for NativeLocalShellSpawner {
                             pixel_width: 0,
                             pixel_height: 0,
                         })
-                        .map_err(|e| SessionError::Io(std::io::Error::other(e.to_string()))),
+                        .map_err(|e| SessionError::Io(std::io::Error::other(e.to_string())))?,
                     // PTY already closed (the shell exited) — nothing to resize.
-                    None => Ok(()),
+                    None => return Ok(()),
                 }
+                if let Some(hold) = &hold {
+                    hold.after_resize();
+                }
+                Ok(())
             }),
             kill: Box::new(move || {
                 // Fail a write parked on the PTY before (and regardless of
