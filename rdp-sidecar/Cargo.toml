@@ -235,8 +235,8 @@ tempfile = "3"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 
 # Vendored forks of four IronRDP crates (three re-based onto the current releases
-# for #5117, ironrdp-session forked for #6284), patched in the same way as `vendor/vnc-rs` is patched into the main
-# app (#1714). Each carries only fixes upstream has not released yet; drop a
+# for #5117, ironrdp-session forked for #6284), patched in the same way as
+# `vendor/vnc-rs` is patched into the main app (#1714). Each carries only fixes upstream has not released yet; drop a
 # fork once a released crate carries its fix. Patching crates-io redirects every
 # `ironrdp-*` crate's dependency on the crate to the fork. This lives in the
 # workspace-EXCLUDED sidecar graph with its own Cargo.lock, so it never touches
