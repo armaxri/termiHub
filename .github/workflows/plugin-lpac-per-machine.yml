@@ -38,6 +38,14 @@ on:
         description: "Git ref to build the harness from (the MSI's commit)"
         required: true
         type: string
+      # Artifact mode (#6271): release.yml's dry run has no release to download
+      # from, so the MSI comes from the calling run's release-app-windows-x64
+      # workflow artifact instead.
+      artifacts:
+        description: "Take the MSI from the calling run's workflow artifacts (dry run only)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -85,6 +93,13 @@ jobs:
           echo "harness=$(cygpath -w "$harness")" >> "$GITHUB_OUTPUT"
           echo "lib=$(cygpath -w "$(pwd)/$lib")" >> "$GITHUB_OUTPUT"
 
+      - name: Download the MSI from the calling run (dry run)
+        if: inputs.artifacts == true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-app-windows-x64
+          path: ${{ runner.temp }}/dist
+
       - name: Download the MSI
         id: download
         shell: bash
@@ -92,11 +107,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.release_tag }}
           MSI_NAME: ${{ inputs.msi_asset }}
+          ARTIFACTS: ${{ inputs.artifacts == true }}
         run: |
           set -euo pipefail
           dist="$(cygpath -u "$RUNNER_TEMP")/dist"
           mkdir -p "$dist"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dist" --pattern "$MSI_NAME"
+          if [ "$ARTIFACTS" = true ]; then
+            echo "Dry run: using the calling run's release-app-windows-x64 artifact"
+          else
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$dist" --pattern "$MSI_NAME"
+          fi
           [ -f "$dist/$MSI_NAME" ] || { echo "::error::$MSI_NAME not found in $TAG"; exit 1; }
           echo "msi=$(cygpath -w "$dist/$MSI_NAME")" >> "$GITHUB_OUTPUT"
 

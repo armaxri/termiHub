@@ -43,6 +43,21 @@ on:
         description: "Release tag to smoke-test (e.g. v0.1.0)"
         required: true
         type: string
+      # Artifact mode (#6271): release.yml's dispatched dry run passes
+      # artifacts: true with tag v0.0.0-dryrun, and the smoke takes its files
+      # from the calling run's release-app-* / release-agent-* workflow
+      # artifacts instead of a published release. Only `gh attestation verify`
+      # is skipped (a dry run attests nothing). Refused for any other tag.
+      artifacts:
+        description: "Take the assets from the calling run's workflow artifacts (dry run only)"
+        required: false
+        type: boolean
+        default: false
+      app_version:
+        description: "Artifact mode: the version the binaries report (the in-repo version)"
+        required: false
+        type: string
+        default: ""
   # Manual re-run against any already-published release, for verification without
   # cutting a new release.
   workflow_dispatch:
@@ -84,15 +99,41 @@ jobs:
         id: tag
         env:
           TAG: ${{ inputs.tag }}
+          ARTIFACTS: ${{ inputs.artifacts == true }}
+          APP_VERSION: ${{ inputs.app_version }}
         run: |
           set -euo pipefail
           case "$TAG" in
             v*.*.*) ;;
             *) echo "::error::not a version tag: '$TAG'"; exit 1 ;;
           esac
-          echo "Resolved release tag: $TAG"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          # Artifact mode (#6271) is the release dry run's alone: it skips the
+          # attestation check, so it must never grade a real tag.
+          if [ "$ARTIFACTS" = true ]; then
+            if [ "$TAG" != v0.0.0-dryrun ]; then
+              echo "::error::artifact mode is for the release dry run (v0.0.0-dryrun) only, not '$TAG'"
+              exit 1
+            fi
+            if [ -z "$APP_VERSION" ]; then
+              echo "::error::artifact mode needs app_version (the version the binaries report)"
+              exit 1
+            fi
+            version="$APP_VERSION"
+            echo "Dry run: smoke-testing the calling run's artifacts, not a published release"
+          else
+            if [ -n "$APP_VERSION" ]; then
+              echo "::error::app_version is for artifact mode only; a release reports its tag's version"
+              exit 1
+            fi
+            version="${TAG#v}"
+          fi
+          echo "Resolved release tag: $TAG (app version ${version})"
+          {
+            echo "tag=$TAG"
+            echo "asset_version=${TAG#v}"
+            echo "version=$version"
+            echo "artifacts=$ARTIFACTS"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Checkout code
         # smoke-test.sh cd's to the git top-level, so a checkout must be present.
@@ -137,19 +178,32 @@ jobs:
             echo "kernel.apparmor_restrict_unprivileged_userns absent; nothing to relax"
           fi
 
+      # Artifact mode (#6271): the dry run's own build-app output.
+      - name: Download Linux x64 assets from the calling run (dry run)
+        if: steps.tag.outputs.artifacts == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-app-linux-x64
+          path: dist
+
       - name: Download Linux x64 release assets
         id: download
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
+          ARTIFACTS: ${{ steps.tag.outputs.artifacts }}
         run: |
           set -euo pipefail
           mkdir -p "$PWD/dist"
-          gh release download "$TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern '*linux-x64.AppImage' \
-            --pattern '*linux-x64.deb' \
-            --dir "$PWD/dist"
+          if [ "$ARTIFACTS" = true ]; then
+            echo "Dry run: using the calling run's release-app-linux-x64 artifact"
+          else
+            gh release download "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern '*linux-x64.AppImage' \
+              --pattern '*linux-x64.deb' \
+              --dir "$PWD/dist"
+          fi
           ls -la "$PWD/dist"
           APPIMAGE="$(find "$PWD/dist" -name '*linux-x64.AppImage' | head -n1)"
           DEB="$(find "$PWD/dist" -name '*linux-x64.deb' | head -n1)"

@@ -34,6 +34,8 @@ import pytest
 
 from termihub_harness import SystemTest, TerminalUi, WindowsUi
 from termihub_harness.bridge import Driver
+from termihub_harness.projection import ProjectionHarness
+from termihub_harness.ui.settings import SETTINGS_REGION
 from termihub_harness.ui.terminal import NEW_TERMINAL
 from termihub_harness.ui.windows import (
     CLOSE_DIALOG,
@@ -54,7 +56,7 @@ def _marker(tag: str) -> str:
     return f"MW_{tag}_{uuid.uuid4().hex[:8]}"
 
 
-class TestMultiWindow(WindowsUi, TerminalUi, SystemTest):
+class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SystemTest):
     """Open → move a live tab → restart/restore → close-with-live-tabs, in order.
 
     Methods run in definition order against one app, but each re-establishes the
@@ -106,6 +108,22 @@ class TestMultiWindow(WindowsUi, TerminalUi, SystemTest):
                 return window, tab["sessionId"], tab["id"]
         session_id, tab_id = self._live_tab_in(window)
         return window, session_id, tab_id
+
+    def _set_live_restore_mode(self, mode: str) -> None:
+        """Switch the running app's ``restoreLastSessionMode`` (settings region).
+
+        The harness seeds ``never`` (#6261), and under ``never`` the app keeps
+        no session at all: ``saveLastSession`` skips the write. A test that waits
+        on ``last-session.json`` must opt in first.
+        """
+        self.projection_dispatch_intent(
+            "settings.patch", {"patch": {"restoreLastSessionMode": mode}}
+        )
+        self.wait(
+            lambda: self.projection_region_cache(SETTINGS_REGION).get("restoreLastSessionMode")
+            == mode,
+            what=f"restore mode {mode!r}",
+        )
 
     def _write_restore_mode(self, mode: str) -> None:
         """Persist ``restoreLastSessionMode`` (run while the app is down)."""
@@ -167,7 +185,14 @@ class TestMultiWindow(WindowsUi, TerminalUi, SystemTest):
         self.wait_for_terminal_text(second, moved_tab, after)
 
     def test_windowed_layout_is_restored_after_restart(self):
-        second, _session, _tab = self._window_with_live_tab()
+        # Opt in to session saving before the layout change the wait below
+        # needs: a tab moved while the mode was still "never" wrote no save, and
+        # switching the mode alone does not trigger one (#6277). So always move a
+        # fresh live tab in after the switch, even into a window left over from
+        # an earlier test.
+        self._set_live_restore_mode("always")
+        second = self._second_window()
+        self._live_tab_in(second)
         label = second.window_label
         # The main window aggregates every window's slice into last-session.json
         # (#1925); wait until the save spans both windows before killing the app.

@@ -48,7 +48,6 @@ import pytest
 
 from termihub_harness import (
     LIVE_CONNECT_REQUEST_TIMEOUT,
-    BridgeError,
     SSH_HOST,
     SSH_PASSWORD_PORT,
     SSH_USERNAME,
@@ -325,26 +324,19 @@ class TestSpawnPicker(SpawnUi, ConnectionsUi, SystemTest):
         """Shells the local-connection editor's ``field-shell`` offers.
 
         The option list loads asynchronously, so wait until *some* candidate is
-        selectable before probing the full set.
+        offered before reading the set. The options are read, never selected:
+        selecting one made the editor dirty, and a missed probe's Escape then
+        cancelled it into the unsaved-changes prompt (#6277).
         """
         self.open_new_connection_editor()
-        self.wait(
-            lambda: any(self._offers("field-shell", s) for s in SHELL_CANDIDATES),
+        offered = self.wait(
+            lambda: set(self.driver.select_options("field-shell")) & set(SHELL_CANDIDATES),
             what="the local editor's shell options to load",
         )
-        offered = {s for s in SHELL_CANDIDATES if self._offers("field-shell", s)}
         self.driver.click(self.EDITOR_CANCEL)
         if self.driver.exists("unsaved-changes-just-close"):
             self.driver.click("unsaved-changes-just-close")
         return offered
-
-    def _offers(self, test_id: str, value: str) -> bool:
-        """Whether the ``test_id`` select offers ``value`` (selecting it if so)."""
-        try:
-            self.driver.select(test_id, value)
-            return True
-        except BridgeError:
-            return False
 
     def test_pick_opens_the_picker_without_opening_a_session(self, spawn_dir: Path):
         before = self.spawned_ids()

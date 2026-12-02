@@ -8,6 +8,13 @@
 // which the desktop update check and the agent self-updater follow. These tests
 // pin that wiring: dropping a smoke job, a smoke from mark-latest's needs, or
 // adding an `if:` that lets mark-latest run past a failed smoke turns them red.
+//
+// A dispatched dry run (#6271) calls the same five smokes a second time, in
+// artifact mode, against the run's own build artifacts. Those dry-run callers
+// are pinned here too: they run only on a dry run, hold read-only tokens, and
+// nothing that publishes needs them. Artifact mode itself (skip the attestation
+// check, download workflow artifacts) is accepted only for the dry-run tag, so
+// a tag run keeps every check.
 
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "fs";
@@ -55,21 +62,37 @@ function releaseJobs() {
   return jobs;
 }
 
-/** release.yml job id → the smoke workflow file it calls. */
-function smokeCallers(jobs) {
+/** The `if:` of release.yml's dry-run-only jobs (release-version's output). */
+const DRY_RUN_ONLY = "needs.release-version.outputs.dry_run == 'true'";
+
+/** release.yml job id → the smoke workflow file it calls, for one of the two paths. */
+function smokeCallers(jobs, { dryRun }) {
   const callers = new Map();
-  for (const id of jobs.keys()) {
+  for (const [id, job] of jobs) {
     const uses = jobBody(RELEASE, id).match(
       /^ {4}uses: \.\/\.github\/workflows\/(release-.+-smoke\.yml)\s*$/m
     );
-    if (uses) callers.set(id, uses[1]);
+    if (uses && (job.if === DRY_RUN_ONLY) === dryRun) callers.set(id, uses[1]);
   }
   return callers;
 }
 
+/** The job-level `permissions:` map of a job body as { scope: level }. */
+function jobPermissions(body) {
+  const m = body.match(/\n {4}permissions:[ \t]*([^\n]*)\n((?: {6}[^\n]*\n)*)/);
+  if (!m) return null;
+  if (m[1].trim()) return { "*": m[1].trim() };
+  const perms = {};
+  for (const line of m[2].split("\n")) {
+    const kv = line.match(/^ {6}([a-z-]+):\s*([a-z-]+)/);
+    if (kv) perms[kv[1]] = kv[2];
+  }
+  return perms;
+}
+
 describe("release.yml install-smoke gate on mark-latest (#4281)", () => {
   const jobs = releaseJobs();
-  const callers = smokeCallers(jobs);
+  const callers = smokeCallers(jobs, { dryRun: false });
 
   it("finds the five platform install smokes", () => {
     expect(SMOKE_FILES).toEqual([
@@ -81,8 +104,16 @@ describe("release.yml install-smoke gate on mark-latest (#4281)", () => {
     ]);
   });
 
-  it("calls every smoke workflow exactly once", () => {
+  it("calls every smoke workflow exactly once for a tag", () => {
     expect([...callers.values()].sort()).toEqual(SMOKE_FILES);
+  });
+
+  it("every release.yml job that calls a smoke is a tag caller or a dry-run caller", () => {
+    const all = [...jobs.keys()].filter((id) =>
+      /^ {4}uses: \.\/\.github\/workflows\/release-.+-smoke\.yml\s*$/m.test(jobBody(RELEASE, id))
+    );
+    const dryRun = smokeCallers(jobs, { dryRun: true });
+    expect(all.sort()).toEqual([...callers.keys(), ...dryRun.keys()].sort());
   });
 
   it.each(SMOKE_FILES)("the job calling %s runs after verify-release with the tag", (file) => {
@@ -94,6 +125,8 @@ describe("release.yml install-smoke gate on mark-latest (#4281)", () => {
     expect(jobBody(RELEASE, id)).toMatch(
       /^ {4}with:\s*\n {6}tag: v\$\{\{ needs\.create-release\.outputs\.version \}\}\s*$/m
     );
+    // The tag path never runs a smoke in artifact mode (#6271).
+    expect(jobBody(RELEASE, id)).not.toMatch(/^ {6}(artifacts|app_version):/m);
   });
 
   it("mark-latest needs verify-release and every smoke job", () => {
@@ -125,6 +158,144 @@ describe("release.yml install-smoke gate on mark-latest (#4281)", () => {
     const helper = read("scripts/internal/release-draft.sh");
     expect(helper).toMatch(/--draft --latest=false/);
     expect(helper).toMatch(/-F draft=false -f make_latest=false/);
+  });
+});
+
+describe("release.yml dry run runs every install smoke on its own artifacts (#6271)", () => {
+  const jobs = releaseJobs();
+  const callers = smokeCallers(jobs, { dryRun: true });
+
+  it("calls every smoke workflow exactly once for a dry run", () => {
+    expect([...callers.values()].sort()).toEqual(SMOKE_FILES);
+  });
+
+  it("release-version resolves dry_run=true only off a tag push", () => {
+    const body = jobBody(RELEASE, "release-version");
+    expect(body).toContain("dry_run: ${{ steps.resolve.outputs.dry_run }}");
+    expect(body).toMatch(
+      /if \[ "\$EVENT_NAME" = push \]; then\n\s+version="\$\{REF_NAME#v\}"\n\s+dry_run=false/
+    );
+    expect(body).toMatch(/version=0\.0\.0-dryrun\n\s+dry_run=true/);
+  });
+
+  it.each(SMOKE_FILES)("the dry-run job calling %s smokes the checked artifacts", (file) => {
+    const [id] = [...callers].find(([, f]) => f === file);
+    const job = jobs.get(id);
+    expect(job.if).toBe(DRY_RUN_ONLY);
+    expect(job.continueOnError).toBe(false);
+    // After the asset set is checked; never after (or as) anything that publishes.
+    expect(job.needs).toEqual(
+      expect.arrayContaining(["verify-version", "release-version", "check-release-assets"])
+    );
+    for (const publisher of ["create-release", "verify-release", "publish-release"]) {
+      expect(job.needs).not.toContain(publisher);
+    }
+    const body = jobBody(RELEASE, id);
+    expect(body).not.toContain("needs.create-release");
+    expect(body).toMatch(
+      new RegExp(
+        [
+          "^ {4}with:",
+          " {6}tag: v\\$\\{\\{ needs\\.release-version\\.outputs\\.version \\}\\}",
+          " {6}artifacts: true",
+          " {6}app_version: \\$\\{\\{ needs\\.verify-version\\.outputs\\.app_version \\}\\}\\s*$",
+        ].join("\\s*\\n"),
+        "m"
+      )
+    );
+  });
+
+  it("every dry-run smoke caller holds a read-only token", () => {
+    for (const id of callers.keys()) {
+      const perms = jobPermissions(jobBody(RELEASE, id));
+      expect(perms, id).not.toBeNull();
+      expect(perms.contents, id).toBe("read");
+      for (const [scope, level] of Object.entries(perms)) {
+        expect(level, `${id} ${scope}`).toBe("read");
+      }
+    }
+  });
+
+  it("nothing needs a dry-run smoke, so mark-latest stays tag-only", () => {
+    for (const [id, job] of jobs) {
+      for (const smoke of callers.keys()) {
+        expect(job.needs, id).not.toContain(smoke);
+      }
+    }
+    // mark-latest needs create-release, which runs on a tag push only.
+    expect(jobs.get("mark-latest").needs).toContain("create-release");
+    expect(jobs.get("create-release").if).toBe("github.event_name == 'push'");
+  });
+
+  it("verify-version hands the in-repo version to the dry-run smokes", () => {
+    const body = jobBody(RELEASE, "verify-version");
+    expect(body).toContain("app_version: ${{ steps.app_version.outputs.version }}");
+    expect(body).toMatch(
+      /id: app_version\n\s+run: .*require\('\.\/src-tauri\/tauri\.conf\.json'\)\.version/
+    );
+  });
+});
+
+/** The text of every step in `text` that contains `needle`. */
+function stepsContaining(text, needle) {
+  return text
+    .split(/\n(?= {6}- )/)
+    .filter((chunk) => /^ {6}- /.test(chunk) && chunk.includes(needle));
+}
+
+describe.each(SMOKE_FILES)("%s artifact mode is the dry run's alone (#6271)", (file) => {
+  const text = read(`${WORKFLOWS}/${file}`);
+  const on = text.slice(text.indexOf("\non:\n"), text.indexOf("\npermissions:\n"));
+  const call = on.slice(on.indexOf("  workflow_call:"), on.indexOf("  workflow_dispatch:"));
+  const dispatch = on.slice(on.indexOf("  workflow_dispatch:"));
+
+  it("offers artifacts (default false) and app_version on workflow_call only", () => {
+    expect(call).toMatch(
+      /^ {6}artifacts:\s*\n(?: {8}.*\n)*? {8}type: boolean\n(?: {8}.*\n)*? {8}default: false\n/m
+    );
+    expect(call).toMatch(/^ {6}app_version:\s*\n(?: {8}.*\n)*? {8}default: ""\n/m);
+    // A manual re-run always grades a published release.
+    expect(dispatch).not.toMatch(/artifacts|app_version/);
+  });
+
+  it("refuses artifact mode for any tag but v0.0.0-dryrun", () => {
+    expect(text).toContain("ARTIFACTS: ${{ inputs.artifacts == true }}");
+    expect(text).toMatch(
+      /if \[ "\$ARTIFACTS" = true \]; then\n\s+if \[ "\$TAG" != v0\.0\.0-dryrun \]; then\n\s+echo "::error::[^\n]*"\n\s+exit 1/
+    );
+    // app_version is for artifact mode only: a release reports its tag's version.
+    expect(text).toMatch(/if \[ -n "\$APP_VERSION" \]; then\n\s+echo "::error::[^\n]*"\n\s+exit 1/);
+  });
+
+  it("downloads workflow artifacts only in artifact mode", () => {
+    for (const step of stepsContaining(text, "uses: actions/download-artifact@")) {
+      expect(step).toMatch(
+        /\n {8}if: (steps\.tag|needs\.resolve-tag)\.outputs\.artifacts == 'true'\n/
+      );
+    }
+    expect(stepsContaining(text, "uses: actions/download-artifact@").length).toBeGreaterThan(0);
+  });
+
+  it("downloads the published release in tag mode", () => {
+    const steps = stepsContaining(text, "gh release download");
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatch(
+      /if \[ "\$ARTIFACTS" = true \]; then\n[^\n]*\n\s+else\n\s+gh release download/
+    );
+  });
+
+  it("skips gh attestation verify only in artifact mode, with a notice", () => {
+    for (const step of stepsContaining(text, "gh attestation verify")) {
+      expect(step).toMatch(
+        /ARTIFACTS: \$\{\{ (steps\.tag|needs\.resolve-tag)\.outputs\.artifacts \}\}/
+      );
+      expect(step).toMatch(
+        /if \[ "\$ARTIFACTS" = true \]; then\n\s+echo "::notice::Dry run: skipped gh attestation verify for [^\n]*"\n\s+(continue|exit 0)\n\s+fi/
+      );
+      // The skip must not reach a step-level `if:` that drops the whole step,
+      // and the checksum checks run either way.
+      expect(step).not.toMatch(/\n {8}if: /);
+    }
   });
 });
 
@@ -170,6 +341,34 @@ describe("release-windows-smoke.yml keeps the per-machine LPAC check (#4264)", (
     expect(jobs.get("per-machine-plugin-lpac").if).toBeUndefined();
     expect(body).toMatch(/^ {4}uses: \.\/\.github\/workflows\/plugin-lpac-per-machine\.yml\s*$/m);
     expect(body).toContain("release_tag: ${{ needs.resolve-tag.outputs.tag }}");
+  });
+
+  it("passes artifact mode on to the LPAC check (#6271)", () => {
+    const body = jobBody(text, "per-machine-plugin-lpac");
+    expect(body).toContain("artifacts: ${{ needs.resolve-tag.outputs.artifacts == 'true' }}");
+    expect(body).toContain("ref: ${{ needs.resolve-tag.outputs.ref }}");
+    expect(body).toContain(
+      "msi_asset: termiHub-${{ needs.resolve-tag.outputs.asset_version }}-windows-x64.msi"
+    );
+    // A tag run builds the harness at the tag; a dry run (no tag) at its commit.
+    expect(jobBody(text, "resolve-tag")).toMatch(
+      /if \[ "\$ARTIFACTS" = true \]; then\n\s+echo "ref=\$SHA" >> "\$GITHUB_OUTPUT"\n\s+else\n\s+echo "ref=\$TAG" >> "\$GITHUB_OUTPUT"/
+    );
+  });
+
+  it("the LPAC check downloads the workflow artifact only in artifact mode", () => {
+    const lpac = read(`${WORKFLOWS}/plugin-lpac-per-machine.yml`);
+    expect(lpac).toMatch(
+      /^ {6}artifacts:\s*\n(?: {8}.*\n)*? {8}type: boolean\n(?: {8}.*\n)*? {8}default: false\n/m
+    );
+    for (const step of stepsContaining(lpac, "uses: actions/download-artifact@")) {
+      expect(step).toMatch(/\n {8}if: inputs\.artifacts == true\n/);
+    }
+    const [download] = stepsContaining(lpac, "gh release download");
+    expect(download).toContain("ARTIFACTS: ${{ inputs.artifacts == true }}");
+    expect(download).toMatch(
+      /if \[ "\$ARTIFACTS" = true \]; then\n[^\n]*\n\s+else\n\s+gh release download/
+    );
   });
 });
 
