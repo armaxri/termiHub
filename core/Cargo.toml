@@ -193,7 +193,7 @@ tower = { version = "0.5", features = ["util"], optional = true }
 # error plumbing (`Context`, `anyhow!`); gated behind `embedded-servers` so the
 # rest of core keeps its `thiserror`-only error surface.
 anyhow = { version = "1", optional = true }
-libunftp = { version = "0.24", optional = true }
+libunftp = { version = "0.25", optional = true }
 # The auth/storage traits `libunftp` builds on moved into `unftp-core` in 0.23.
 unftp-core = { version = "0.1.1", optional = true }
 unftp-sbe-fs = { version = "0.4.1", optional = true }
