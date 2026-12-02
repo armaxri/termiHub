@@ -35,10 +35,11 @@ pub(crate) fn build(
     log_buffer: SharedLogBuffer,
     file_reload_handle: Option<FileLogReloadHandle>,
 ) -> tauri::Builder<tauri::Wry> {
-    // `mut` is only needed when the test-bridge plugin or the macOS web content
-    // handler is added below; other builds never reassign `builder`.
+    // `mut` is only needed when the test-bridge plugin, the macOS web content
+    // handler or the Windows big-icon plugin is added below; other builds never
+    // reassign `builder`.
     #[cfg_attr(
-        not(any(feature = "test-bridge", target_os = "macos")),
+        not(any(feature = "test-bridge", target_os = "macos", windows)),
         allow(unused_mut)
     )]
     let mut builder = tauri::Builder::default()
@@ -128,6 +129,14 @@ pub(crate) fn build(
             "Test bridge WebSocket transport enabled"
         );
         builder = builder.plugin(plugin);
+    }
+
+    // Windows: set the big icon (ICON_BIG) on every window as it is created;
+    // Tauri sets only the small one, which Alt+Tab and the taskbar scale up
+    // (#6304).
+    #[cfg(windows)]
+    {
+        builder = builder.plugin(window::big_icon::plugin());
     }
 
     // macOS: reload a window whose WebKit content process died instead of
