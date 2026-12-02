@@ -17,12 +17,12 @@
 //!   all lose bytes alike. After the reports, one table lists every session,
 //!   and a conclusion line says which #6078 outcome the run shows: only MSYS
 //!   loses bytes (and whether a newer runtime fixes it), or ConPTY does.
-//!   Each MSYS bash runs through the production spawner three times: without
-//!   the resize hold (the control, expected to lose bytes), as the app spawns
-//!   it (input held briefly after a resize, then a nudge record and the
-//!   input, `local_shell_resize_hold`), and with the nudge but no hold. A
-//!   `#6078 mitigation:` line says whether the held sessions lost a byte;
-//!   only the unmitigated MSYS sessions may lose one without failing;
+//!   Each MSYS bash runs through the production spawner twice: without the
+//!   resize nudge (the control, expected to lose bytes) and as the app spawns
+//!   it (a nudge record written right after each resize, before any input,
+//!   `local_shell_resize_nudge`). A `#6078 mitigation:` line says whether the
+//!   nudged sessions lost a byte; only the unmitigated MSYS sessions may lose
+//!   one without failing;
 //! - `ssh_resize_then_type`: the login shell of the native sshd fixture over
 //!   the production SSH backend (the Windows SSH Host lane's `bash` leg sets
 //!   Git Bash as the OpenSSH DefaultShell).
@@ -75,9 +75,7 @@ mod local {
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
 
-    use std::time::Duration;
-
-    use termihub_core::backends::local_shell::{MsysResizeHold, NativeLocalShellSpawner};
+    use termihub_core::backends::local_shell::{MsysResizeNudge, NativeLocalShellSpawner};
     use termihub_core::session::shell::ShellCommand;
 
     use super::resize_input::{conclusion, mitigation, summary_table, Group, Row, Tally};
@@ -105,22 +103,18 @@ mod local {
         /// never held.
         #[cfg_attr(not(windows), allow(dead_code))]
         Bare,
-        /// The production spawner with the hold turned off: the control.
+        /// The production spawner with the nudge turned off: the control.
         Unmitigated,
         /// The production spawner as the app spawns it
-        /// ([`MsysResizeHold::Detect`]).
+        /// ([`MsysResizeNudge::Detect`]).
         Production,
-        /// The production spawner, the nudge written with no hold at all:
-        /// does the mitigation need its hold?
-        NudgeOnly,
     }
 
     impl Hold {
-        fn policy(self) -> MsysResizeHold {
+        fn policy(self) -> MsysResizeNudge {
             match self {
-                Self::Bare | Self::Unmitigated => MsysResizeHold::Off,
-                Self::Production => MsysResizeHold::Detect,
-                Self::NudgeOnly => MsysResizeHold::Always(Duration::ZERO),
+                Self::Bare | Self::Unmitigated => MsysResizeNudge::Off,
+                Self::Production => MsysResizeNudge::Detect,
             }
         }
     }
@@ -133,10 +127,9 @@ mod local {
     }
 
     impl Measured<'_> {
-        /// An MSYS session whose input the mitigation held.
+        /// An MSYS session the mitigation nudged.
         fn mitigated(&self) -> bool {
-            self.shell.family != Family::Native
-                && matches!(self.hold, Hold::Production | Hold::NudgeOnly)
+            self.shell.family != Family::Native && self.hold == Hold::Production
         }
 
         /// Its losses fail the test: all but the unmitigated MSYS controls.
@@ -349,8 +342,8 @@ mod local {
         Some(run_rounds(label, session, rounds))
     }
 
-    /// The shell through the production spawner (portable-pty), its input
-    /// held after a resize as `hold` says.
+    /// The shell through the production spawner (portable-pty), nudged
+    /// after a resize as `hold` says.
     fn measure(shell: &Shell, hold: Hold, rounds: usize) -> Option<Report> {
         let setup = setup(&shell.env);
         let command = ShellCommand {
@@ -362,7 +355,7 @@ mod local {
             rows: 30,
         };
         let spawned = NativeLocalShellSpawner
-            .spawn_with_resize_hold(&command, hold.policy())
+            .spawn_with_resize_nudge(&command, hold.policy())
             .unwrap_or_else(|e| panic!("spawn {}: {e}", shell.program));
         let output = Output::default();
         let sink = output.clone();
@@ -389,9 +382,10 @@ mod local {
             output,
             enter: "\r",
         };
-        let held = match hold.policy().hold_for(&shell.program) {
-            Some(d) => format!("input held {} ms + nudge after a resize", d.as_millis()),
-            None => "no resize hold".to_owned(),
+        let held = if hold.policy().applies_to(&shell.program) {
+            "nudge after a resize"
+        } else {
+            "no resize nudge"
         };
         let label = match hold {
             Hold::Production => {
@@ -427,7 +421,7 @@ mod local {
         group_of(measured, |m| m.shell.family == family && !m.mitigated())
     }
 
-    /// The MSYS sessions through the production spawner held as `hold`.
+    /// The MSYS sessions through the production spawner nudged as `hold`.
     fn msys_group(measured: &[Measured<'_>], hold: Hold) -> Option<Group> {
         group_of(measured, |m| {
             m.shell.family != Family::Native && m.hold == hold
@@ -435,13 +429,13 @@ mod local {
     }
 
     /// How the production spawner measures `shell`: an MSYS bash without
-    /// the hold (the control), as the app spawns it, and with no hold before
-    /// the nudge; any other program as the app spawns it (no hold).
+    /// the nudge (the control) and as the app spawns it; any other program
+    /// as the app spawns it (no nudge).
     fn holds(shell: &Shell) -> &'static [Hold] {
         if shell.family == Family::Native {
             &[Hold::Production]
         } else {
-            &[Hold::Unmitigated, Hold::Production, Hold::NudgeOnly]
+            &[Hold::Unmitigated, Hold::Production]
         }
     }
 
@@ -495,16 +489,10 @@ mod local {
             ),
             mitigation(
                 msys_group(&measured, Hold::Unmitigated).as_ref(),
-                &[
-                    (
-                        "production (held + nudge)",
-                        msys_group(&measured, Hold::Production).as_ref()
-                    ),
-                    (
-                        "nudge, no hold",
-                        msys_group(&measured, Hold::NudgeOnly).as_ref()
-                    ),
-                ],
+                &[(
+                    "production (nudge, no hold)",
+                    msys_group(&measured, Hold::Production).as_ref()
+                )],
             )
         );
         let reports: Vec<(Report, bool)> = measured
