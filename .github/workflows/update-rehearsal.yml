@@ -17,7 +17,7 @@ name: Update Rehearsal
 #   2. the signed manifest installs N+1 in place and the app restarts on it
 #      from the same file with the same profile.
 #
-# Windows MSI and macOS .app legs are tracked separately (see #6275).
+# Windows MSI and macOS .app legs follow in #6285.
 #
 # Not part of per-PR CI: dispatched by hand, and run after a push to develop
 # that touches the updater path.

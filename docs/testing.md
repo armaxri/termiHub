@@ -2198,6 +2198,27 @@ run them on a Windows machine with two distributions:
 ./tests/system/pytest.sh -m integration -k TestWslSpawnGrades -v
 ```
 
+### In-app update rehearsal (#6275)
+
+[`update-rehearsal.yml`](../.github/workflows/update-rehearsal.yml) proves the in-place update
+path end to end without a release and without the real updater key. It runs on dispatch and
+after `develop` pushes that touch the updater path; never per PR.
+
+| Step | What runs                                                                                                                                                                                                                      |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Key  | `update-rehearsal.sh keygen`: a **throw-away** minisign key in the runner's temp dir, with the pinned release signer. No secret is read.                                                                                       |
+| N    | `update-rehearsal.sh build`: the test app (test bridge on) as a Linux AppImage at `0.0.1`, with a `--config` fragment from `update-rehearsal.mjs config`: the throw-away public key and `http://127.0.0.1:<port>/latest.json`. |
+| N+1  | The same build at `0.0.2`.                                                                                                                                                                                                     |
+| Feed | `update-rehearsal.sh stage`: signs N+1 through `updater-signing.sh`, writes `latest.json` with `updater-manifest.mjs` (one-target `--platforms` file), writes a tampered manifest the checker must refuse, deletes the key.    |
+| UI   | `tests/system/tests/test_update_rehearsal.py` (`--update-rehearsal`): a tampered manifest is refused with nothing installed, then the signed N+1 installs in place and the app restarts on it with the same profile.           |
+
+```bash
+gh workflow run update-rehearsal.yml --ref develop
+```
+
+The staging half runs locally and per PR in `check-script-headless.sh` on dummy bundles. The
+Windows MSI and macOS `.app` legs follow in [#6285](https://github.com/armaxri/termiHub/issues/6285).
+
 ### Per-PR app-shell smoke (#2065)
 
 To give the merge gate _some_ app-boot coverage without the nightly lane's build

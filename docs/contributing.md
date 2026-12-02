@@ -2420,6 +2420,12 @@ target, every URL and every signature against the configured key and the app ver
 GitHub's latest. Until the key exists, every step skips with a `::notice::` and the release
 ships as before.
 
+**Rehearsal.** [`update-rehearsal.yml`](../.github/workflows/update-rehearsal.yml) rehearses
+the whole path on CI with a throw-away key and a loopback feed: an AppImage updates from `N` to
+`N+1` in place and a tampered `latest.json` is refused (see
+[Testing → In-app update rehearsal](testing.md#in-app-update-rehearsal-6275)). Dispatch it after
+changing anything on the updater path.
+
 #### Updater Signing Key
 
 The updater key is a minisign key pair in Tauri's format. The public half goes into
