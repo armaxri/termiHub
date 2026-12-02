@@ -314,6 +314,8 @@ describe("TransferView", () => {
     const footer = q("transfer-view-transfers") as HTMLElement;
     expect(footer.textContent).toContain("big.iso");
     expect(footer.textContent).not.toContain("elsewhere");
+    // The toast stack keeps clear of the rows' Cancel buttons (#6277).
+    expect(footer.hasAttribute("data-toast-avoid")).toBe(true);
     const cancel = footer.querySelector('[aria-label*="Cancel"]') as HTMLButtonElement;
     expect(cancel).not.toBeNull();
     await act(async () => {
