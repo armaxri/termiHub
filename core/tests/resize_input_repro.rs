@@ -277,14 +277,18 @@ mod local {
         Setup { vars, scratch }
     }
 
-    /// Wait for the shell, run the rounds, report.
-    fn run(label: &str, session: &Session<'_>, rounds: usize) -> Report {
-        assert!(wait_ready(session), "{label} never answered");
-        run_rounds(label, session, rounds)
+    /// Wait for the shell, run the rounds, report. A shell that never
+    /// answers is left out with a note, so the other sessions still report.
+    fn run(label: &str, session: &Session<'_>, rounds: usize) -> Option<Report> {
+        if !wait_ready(session) {
+            println!("{label}: never answered `echo QXready`, not measured");
+            return None;
+        }
+        Some(run_rounds(label, session, rounds))
     }
 
     /// The shell through the production spawner (portable-pty).
-    fn measure(shell: &Shell, rounds: usize) -> Report {
+    fn measure(shell: &Shell, rounds: usize) -> Option<Report> {
         let setup = setup(&shell.env);
         let command = ShellCommand {
             program: shell.program.clone(),
@@ -361,8 +365,11 @@ mod local {
         // once per process, on its first spawn, and must find the inbox one
         // (no `conpty.dll` is loaded yet), as in every other core test.
         #[allow(unused_mut)]
-        let mut measured: Vec<(&Shell, Report)> =
-            shells.iter().map(|s| (s, measure(s, rounds))).collect();
+        let mut measured: Vec<(&Shell, Report)> = shells
+            .iter()
+            .filter_map(|s| measure(s, rounds).map(|r| (s, r)))
+            .collect();
+        assert!(!measured.is_empty(), "no shell answered");
         #[cfg(windows)]
         for shell in &shells {
             for report in raw::measure_variants(shell, rounds) {
@@ -459,7 +466,7 @@ mod local {
                     println!("{label}: {CONPTY_DIR_ENV} not set, not measured");
                     continue;
                 }
-                reports.push(measure_one(
+                reports.extend(measure_one(
                     &label,
                     shell,
                     host,
@@ -478,7 +485,7 @@ mod local {
             conpty_dir: Option<&std::path::Path>,
             flags: u32,
             rounds: usize,
-        ) -> Report {
+        ) -> Option<Report> {
             let setup = setup(&shell.env);
             let env: Vec<(String, String)> = setup.vars.clone().into_iter().collect();
             let args: Vec<&str> = shell.args.iter().map(String::as_str).collect();

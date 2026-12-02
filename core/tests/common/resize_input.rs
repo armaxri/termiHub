@@ -726,6 +726,9 @@ mod tests {
                 no_resize_rounds: 2,
             }
         );
+        // Groups of sessions add up.
+        let twice = report.tally().add(report.tally());
+        assert_eq!((twice.lost_after_resize, twice.resize_rounds), (4, 8));
         let table = summary_table(&[Row {
             reader: "msys-2.0.dll 3.5.4".into(),
             report: &report,
