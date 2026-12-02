@@ -12,7 +12,8 @@
 //!   signature also binds the version (`requireSignedVersion`).
 //! * Where the in-place update does not apply — no updater key in this build, a
 //!   develop build, a `.deb`/`.rpm` install, a portable copy, an isolated
-//!   dev/test instance on Windows — the app keeps today's "open the downloads
+//!   dev/test instance on Windows (except in a test-bridge build, which carries
+//!   its identity through the installer restart, #6298) — the app keeps today's "open the downloads
 //!   page" behaviour, and [`UpdateInstallRoute`] says why.
 //!
 //! Two user clicks, never automatic: [`download_app_update`] downloads and
@@ -139,11 +140,21 @@ pub struct InstallContext {
     pub portable: bool,
     /// The `TERMIHUB_*` identity variables of this instance (dev/test profile).
     pub identity_vars: Vec<String>,
+    /// Whether this build carries the identity across the Windows Installer
+    /// restart ([`INSTALLER_RESTART_KEEPS_IDENTITY`]): test-bridge builds only.
+    pub installer_keeps_identity: bool,
     /// `std::env::consts::OS` (`macos`, `windows`, `linux`).
     pub os: String,
     /// `std::env::consts::ARCH` (`x86_64`, `aarch64`, …).
     pub arch: String,
 }
+
+/// Whether this build carries an isolated instance's `TERMIHUB_*` variables
+/// across the Windows Installer restart (#6298): true only in test-bridge builds,
+/// which pass them as `LAUNCHAPPARGS` and read them back at startup
+/// (`utils::installer_identity`). Release builds keep refusing the in-place
+/// update for such an instance ([`ReleasePageReason::IsolatedInstance`]).
+pub const INSTALLER_RESTART_KEEPS_IDENTITY: bool = cfg!(feature = "test-bridge");
 
 /// The decision for one install: the updater target to install in place, or
 /// the reason to open the release page instead.
@@ -177,8 +188,9 @@ pub fn install_route(ctx: &InstallContext) -> UpdateInstallRoute {
         None => return Err(ReleasePageReason::UnsupportedInstall),
     };
     // The Windows installer restarts the app itself, without this process's
-    // environment: an isolated instance would come back on the real profile.
-    if ctx.os == "windows" && !ctx.identity_vars.is_empty() {
+    // environment: an isolated instance would come back on the real profile,
+    // unless this (test-bridge) build carries its identity through the restart.
+    if ctx.os == "windows" && !ctx.identity_vars.is_empty() && !ctx.installer_keeps_identity {
         return Err(ReleasePageReason::IsolatedInstance);
     }
     let target = format!(
@@ -301,9 +313,36 @@ pub fn live_context(app: &AppHandle, channel: UpdateChannel) -> InstallContext {
             .try_state::<crate::utils::portable::AppMode>()
             .is_some_and(|m| m.is_portable()),
         identity_vars: crate::utils::relaunch::instance_identity_vars(&env),
+        installer_keeps_identity: INSTALLER_RESTART_KEEPS_IDENTITY,
         os: std::env::consts::OS.to_string(),
         arch: std::env::consts::ARCH.to_string(),
     }
+}
+
+/// The installer properties that restart an isolated test instance with its
+/// identity after the MSI (#6298), or `None` where the plugin's own restart
+/// applies: off Windows, for a non-isolated instance, or in a release build.
+fn installer_restart_properties(ctx: &InstallContext) -> Option<Vec<String>> {
+    if ctx.os != "windows" || ctx.identity_vars.is_empty() || !ctx.installer_keeps_identity {
+        return None;
+    }
+    process_msi_restart_properties()
+}
+
+/// The restart properties of this process (its environment and arguments).
+#[cfg(feature = "test-bridge")]
+fn process_msi_restart_properties() -> Option<Vec<String>> {
+    let env: Vec<_> = std::env::vars_os().collect();
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    Some(crate::utils::installer_identity::msi_restart_properties(
+        &env, &args,
+    ))
+}
+
+/// A release build has no restart properties of its own.
+#[cfg(not(feature = "test-bridge"))]
+fn process_msi_restart_properties() -> Option<Vec<String>> {
+    None
 }
 
 /// User-facing text for a release-page reason, used in command errors.
@@ -328,14 +367,21 @@ pub async fn download_app_update(
     app: AppHandle,
     pending: State<'_, PendingAppUpdate>,
 ) -> Result<(), String> {
-    let target = install_route(&live_context(&app, super::update::build_channel()))
+    let ctx = live_context(&app, super::update::build_channel());
+    let target = install_route(&ctx)
         .map_err(|r| format!("In-app update unavailable: {}", reason_text(r)))?;
     let running = app.package_info().version.to_string();
     info!(%target, %expected_version, %running, "Downloading in-app update");
 
-    let updater = app
-        .updater_builder()
-        .target(target)
+    let mut builder = app.updater_builder().target(target);
+    if let Some(properties) = installer_restart_properties(&ctx) {
+        // Our own AUTOLAUNCHAPP/LAUNCHAPPARGS; the plugin's would drop the identity.
+        info!("The installer restart carries this instance's identity (test build)");
+        builder = builder
+            .restart_after_install(false)
+            .installer_args(properties);
+    }
+    let updater = builder
         .build()
         .map_err(|e| format!("Could not prepare the update: {e}"))?;
     let update = updater
@@ -375,7 +421,8 @@ pub async fn download_app_update(
 ///
 /// macOS / Linux: the bundle is replaced in place, then the app relaunches
 /// with this instance's environment ([`crate::utils::relaunch`]). Windows: the
-/// plugin starts the installer and exits; the installer restarts the app.
+/// plugin starts the installer and exits; the installer restarts the app (a
+/// test-bridge build passes its identity along, see [`download_app_update`]).
 #[tauri::command]
 pub fn install_app_update_and_restart(
     app: AppHandle,

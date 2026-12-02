@@ -434,6 +434,10 @@ pub fn run() -> anyhow::Result<()> {
     // A process started by "Restore and restart" (#5647) refuses to start when
     // it lost the instance's isolation, and waits for the instance that
     // relaunched it to exit (releasing its locks) before anything else runs.
+    // A test-bridge build restarted by the Windows Installer after an in-app
+    // update gets its identity back from its arguments first (#6298).
+    #[cfg(feature = "test-bridge")]
+    utils::installer_identity::adopt_identity_args();
     utils::relaunch::prepare_relaunched_process();
 
     // Pre-init CLI routing: `spawn` / `(un)install-shell-integration` must be

@@ -10,6 +10,7 @@ fn ctx() -> InstallContext {
         install_kind: Some(InstallKind::App),
         portable: false,
         identity_vars: Vec::new(),
+        installer_keeps_identity: false,
         os: "macos".into(),
         arch: "aarch64".into(),
     }
@@ -144,6 +145,72 @@ fn an_isolated_instance_is_not_restarted_by_the_windows_installer() {
     // macOS / Linux relaunch through utils::relaunch, which keeps the profile.
     let mac = with(|c| c.identity_vars = isolated);
     assert!(install_route(&mac).is_ok());
+}
+
+fn isolated_windows_msi(installer_keeps_identity: bool) -> InstallContext {
+    with(|c| {
+        c.os = "windows".into();
+        c.arch = "x86_64".into();
+        c.install_kind = Some(InstallKind::Msi);
+        c.identity_vars = vec!["TERMIHUB_TEST_BRIDGE_PORT".to_string()];
+        c.installer_keeps_identity = installer_keeps_identity;
+    })
+}
+
+#[test]
+fn a_release_build_still_refuses_the_isolated_windows_instance() {
+    let c = isolated_windows_msi(false);
+    assert_eq!(install_route(&c), Err(ReleasePageReason::IsolatedInstance));
+    assert_eq!(installer_restart_properties(&c), None);
+}
+
+#[test]
+fn a_build_that_carries_the_identity_updates_the_isolated_windows_instance() {
+    let c = isolated_windows_msi(true);
+    assert_eq!(install_route(&c), Ok("windows-x86_64-msi".into()));
+}
+
+#[test]
+fn only_an_isolated_windows_instance_gets_its_own_restart_properties() {
+    // The plugin's own restart stays in charge everywhere else.
+    let plain_windows = with(|c| {
+        c.os = "windows".into();
+        c.install_kind = Some(InstallKind::Msi);
+        c.installer_keeps_identity = true;
+    });
+    assert_eq!(installer_restart_properties(&plain_windows), None);
+    let isolated_mac = with(|c| {
+        c.identity_vars = vec!["TERMIHUB_CONFIG_DIR".to_string()];
+        c.installer_keeps_identity = true;
+    });
+    assert_eq!(installer_restart_properties(&isolated_mac), None);
+}
+
+/// The seam is the test-bridge feature, nothing else: release builds keep the
+/// isolation rule (#6298).
+#[test]
+fn only_test_bridge_builds_carry_the_identity_through_the_installer() {
+    assert_eq!(
+        INSTALLER_RESTART_KEEPS_IDENTITY,
+        cfg!(feature = "test-bridge")
+    );
+}
+
+#[cfg(feature = "test-bridge")]
+#[test]
+fn a_test_bridge_build_restarts_with_this_processes_identity() {
+    let props = installer_restart_properties(&isolated_windows_msi(true))
+        .expect("restart properties for an isolated Windows instance");
+    assert_eq!(props[0], "AUTOLAUNCHAPP=True");
+    assert!(props[1].starts_with("LAUNCHAPPARGS=\""), "{props:?}");
+    // Exactly what the seam builds from this process (its content is tested in
+    // utils::installer_identity).
+    let env: Vec<_> = std::env::vars_os().collect();
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    assert_eq!(
+        props,
+        crate::utils::installer_identity::msi_restart_properties(&env, &args)
+    );
 }
 
 #[test]
