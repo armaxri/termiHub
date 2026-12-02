@@ -19,6 +19,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Iterable, Optional
+from urllib.parse import unquote
 
 import psutil
 
@@ -30,6 +31,13 @@ BRIDGE_PORT_ENV = "TERMIHUB_TEST_BRIDGE_PORT"
 #: file the harness launched, so a relaunched AppImage app is recognised by it
 #: (the in-app update rehearsal, #6275).
 APPIMAGE_ENV = "APPIMAGE"
+
+#: The argument prefix a test-bridge build restarted by the Windows Installer
+#: carries its identity in (``--termihub-env=NAME=VALUE``, value
+#: percent-encoded; ``utils::installer_identity``, #6298). The installer does not
+#: pass the app's environment on, so such a relaunch is recognised by its
+#: command line.
+CARRIED_ENV_ARG = "--termihub-env="
 
 #: Slack on the creation-time filter: process start times are rounded and the
 #: harness clock and the process table can disagree by a little.
@@ -58,6 +66,24 @@ def _same_file(a: Optional[str], b: Path) -> bool:
         return False
 
 
+def carried_bridge_port(cmdline: Iterable[str]) -> Optional[str]:
+    """The bridge port a Windows Installer restart carried in ``cmdline``, if any."""
+    prefix = f"{CARRIED_ENV_ARG}{BRIDGE_PORT_ENV}="
+    for arg in cmdline:
+        if arg.startswith(prefix):
+            return unquote(arg[len(prefix) :])
+    return None
+
+
+def _bridge_port_of(proc: psutil.Process, env: dict) -> Optional[str]:
+    """The bridge port of ``proc``: from its environment, else its command line."""
+    port = env.get(BRIDGE_PORT_ENV)
+    if port is not None:
+        return port
+    cmdline = getattr(proc, "cmdline", None)
+    return carried_bridge_port(cmdline()) if cmdline is not None else None
+
+
 def describe_candidates(
     binary: Path,
     bridge_port: int,
@@ -83,7 +109,7 @@ def describe_candidates(
         if not exe or Path(exe).name.lower() != stem:
             continue
         try:
-            port = proc.environ().get(BRIDGE_PORT_ENV)
+            port = _bridge_port_of(proc, proc.environ())
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess) as exc:
             port = f"<{type(exc).__name__}>"
         try:
@@ -108,12 +134,15 @@ def find_relaunched_app(
     """The app process the instance on ``bridge_port`` relaunched, or ``None``.
 
     A match runs ``binary`` (or, for an AppImage, carries ``APPIMAGE=<binary>``),
-    is not ``exclude_pid`` (the process that restarted itself), started no earlier than ``not_before`` (epoch seconds), and carries
-    ``TERMIHUB_TEST_BRIDGE_PORT=<bridge_port>`` in its environment. Processes
-    that vanish or deny access while being inspected are skipped.
+    is not ``exclude_pid`` (the process that restarted itself), started no
+    earlier than ``not_before`` (epoch seconds), and carries
+    ``TERMIHUB_TEST_BRIDGE_PORT=<bridge_port>`` in its environment or, after a
+    Windows Installer restart (#6298), as ``--termihub-env=`` argument.
+    Processes that vanish or deny access while being inspected are skipped.
 
     ``processes`` replaces the live process table (for tests); each entry needs
-    ``pid``, ``exe()``, ``create_time()`` and ``environ()``.
+    ``pid``, ``exe()``, ``create_time()`` and ``environ()`` (``cmdline()`` is
+    optional).
     """
     candidates = processes if processes is not None else psutil.process_iter()
     wanted = str(bridge_port)
@@ -124,7 +153,7 @@ def find_relaunched_app(
             if proc.create_time() < not_before - _CREATE_TIME_SLACK:
                 continue
             env = proc.environ()
-            if env.get(BRIDGE_PORT_ENV) != wanted:
+            if _bridge_port_of(proc, env) != wanted:
                 continue
             if not (
                 _same_file(proc.exe(), binary) or _same_file(env.get(APPIMAGE_ENV), binary)

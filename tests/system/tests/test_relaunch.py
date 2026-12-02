@@ -20,14 +20,21 @@ import psutil
 import pytest
 
 from termihub_harness import orchestrator
-from termihub_harness.relaunch import APPIMAGE_ENV, BRIDGE_PORT_ENV, find_relaunched_app
+from termihub_harness.relaunch import (
+    APPIMAGE_ENV,
+    BRIDGE_PORT_ENV,
+    carried_bridge_port,
+    find_relaunched_app,
+)
 
 
 class _Proc:
     """A psutil.Process stand-in for the finder."""
 
-    def __init__(self, pid, exe, created, env, *, denied=False):
+    def __init__(self, pid, exe, created, env, *, denied=False, cmdline=None):
         self.pid = pid
+        if cmdline is not None:
+            self.cmdline = lambda: cmdline
         self._exe = exe
         self._created = created
         self._env = env
@@ -68,6 +75,51 @@ def test_skips_the_old_pid_other_binaries_and_older_processes(tmp_path: Path):
     stale = _Proc(3, str(binary), 900.0, env)  # older than this launch
     no_exe = _Proc(4, None, 1001.0, env)
     assert _find(binary, [old, other_binary, stale, no_exe]) is None
+
+
+def test_finds_a_windows_installer_restart_by_its_carried_bridge_port(tmp_path: Path):
+    # #6298: the MSI restarts the app without the harness' environment; a
+    # test-bridge build carries its identity as --termihub-env= arguments.
+    binary = tmp_path / "termihub.exe"
+    binary.write_text("")
+    other = _Proc(2, str(binary), 1001.0, {}, cmdline=[str(binary)])
+    other_port = _Proc(
+        3,
+        str(binary),
+        1001.0,
+        {},
+        cmdline=[str(binary), f"--termihub-env={BRIDGE_PORT_ENV}=6666"],
+    )
+    restarted = _Proc(
+        4,
+        str(binary),
+        1001.0,
+        {"PATH": "C:\\Windows"},
+        cmdline=[
+            str(binary),
+            "--termihub-env=TERMIHUB_CONFIG_DIR=C%3A%5Cx",
+            f"--termihub-env={BRIDGE_PORT_ENV}=5555",
+        ],
+    )
+    assert _find(binary, [other, other_port, restarted]) is restarted
+
+
+def test_the_environment_wins_over_a_stale_carried_port(tmp_path: Path):
+    binary = tmp_path / "termihub.exe"
+    binary.write_text("")
+    proc = _Proc(
+        2,
+        str(binary),
+        1001.0,
+        {BRIDGE_PORT_ENV: "6666"},
+        cmdline=[f"--termihub-env={BRIDGE_PORT_ENV}=5555"],
+    )
+    assert _find(binary, [proc]) is None
+
+
+def test_carried_bridge_port_decodes_the_value():
+    assert carried_bridge_port([f"--termihub-env={BRIDGE_PORT_ENV}=55%355"]) == "5555"
+    assert carried_bridge_port(["--workspace", "x"]) is None
 
 
 def test_skips_processes_that_deny_access(tmp_path: Path):
