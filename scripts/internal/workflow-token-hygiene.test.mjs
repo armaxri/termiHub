@@ -12,7 +12,8 @@
 //     outputs on as workflow artifacts to small write-scoped upload jobs that
 //     check nothing out and run no package manager (#4730);
 //   - a dispatched dry run of release.yml builds and checks every asset but can
-//     never reach a write-scoped job (#4746);
+//     never reach a write-scoped job (#4746); it runs every install smoke on
+//     its own artifacts with read-only tokens (#6271);
 //   - the split debug symbols take the same path: packaged by the read-only
 //     build jobs, checked by check-release-assets, published by
 //     upload-debug-symbols (#4504).
@@ -418,6 +419,37 @@ describe("release.yml dry run never reaches a write token (#4746)", () => {
     expect(jobPermissions(jobBody(RELEASE, "check-release-assets"))).toEqual({
       contents: "read",
     });
+  });
+
+  it("a dry run installs and launches its own artifacts, read-only (#6271)", () => {
+    const smokes = [
+      "dry-run-smoke-linux",
+      "dry-run-smoke-linux-arm64",
+      "dry-run-smoke-macos",
+      "dry-run-smoke-windows",
+      "dry-run-smoke-windows-arm64",
+    ];
+    expect(dryRunJobs).toEqual(expect.arrayContaining(smokes));
+    for (const id of smokes) {
+      expect(jobs.get(id).needs, id).toContain("check-release-assets");
+      expect(writeScopes(jobBody(RELEASE, id), { contents: "read" }), id).toEqual([]);
+    }
+    // The publishing tail stays out of reach: no release, tag, upload or latest marker.
+    for (const id of [
+      "create-release",
+      "upload-app",
+      "upload-agent-binaries",
+      "verify-release",
+      "publish-release",
+      "smoke-linux",
+      "smoke-linux-arm64",
+      "smoke-macos",
+      "smoke-windows",
+      "smoke-windows-arm64",
+      "mark-latest",
+    ]) {
+      expect(dryRunJobs, id).not.toContain(id);
+    }
   });
 
   it("release-version resolves the stand-in version without a token", () => {
