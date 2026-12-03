@@ -1,4 +1,4 @@
-import { Fragment, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   CalendarClock,
   CheckCircle2,
@@ -82,8 +82,9 @@ function originMark(origin: AutomationRun["origin"]): {
  * one is cut so the part that tells it apart from the other names stays
  * (`nameKeepEnd`), and shows in full in a tooltip. Filtered or not, the row
  * reads the same (#6318): the name, then outcome · time · how it started
- * ("by you", "from palette", "by History caller"), on one line whose last
- * part is cut rather than wrapped. Every outcome is a word with an
+ * ("by you", "from palette", "by History caller"). A part that does not fit
+ * moves to the next line whole, never after a dangling "·". Every outcome is a
+ * word with an
  * icon of its own shape, so colour is never the only signal (A-038, #6214);
  * runs of one minute in the whole history show seconds. The terminal and the rest are in the
  * details the row discloses.
@@ -146,8 +147,8 @@ export function HistoryRunRow({
         key: "tag",
         text: trigger,
         node: (
-          // The part that gives way when the line is narrow: it is cut, never
-          // wrapped onto a line of its own after a dangling "·" (#6318). A
+          // When it does not fit beside the time it moves to a line of its own,
+          // whole; only a trigger longer than that line is cut (#6318). A
           // caller's name keeps its end, the part that tells callers apart.
           <TruncatedText
             className="automation-history__tag"
@@ -213,18 +214,21 @@ export function HistoryRunRow({
           >
             {run.automationName}
           </TruncatedText>
-          {/* The second line: outcome and time, so the name keeps the width (#6247). */}
+          {/* The second line: outcome · time · trigger, so the name keeps the width
+              (#6247). Each part carries its own separator and wraps with it as one
+              unit; the line clips the separator that would lead a line, so a wrap
+              never leaves a "·" dangling or leading (#6318). */}
           <span className="automation-history__line">
-            {lineParts.map((part, i) => (
-              <Fragment key={part.key}>
-                {i > 0 ? (
+            <span className="automation-history__parts">
+              {lineParts.map((part) => (
+                <span key={part.key} className="automation-history__part" data-part={part.key}>
                   <span className="automation-history__sep" aria-hidden="true">
                     ·
                   </span>
-                ) : null}
-                {part.node}
-              </Fragment>
-            ))}
+                  {part.node}
+                </span>
+              ))}
+            </span>
           </span>
         </span>
       </button>
