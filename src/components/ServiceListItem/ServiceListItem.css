@@ -131,6 +131,16 @@
   color: var(--text-primary);
 }
 
+/* The machine an address opens on, before it (#6320): it loses its middle
+   before the address does. */
+.service-row__address-on {
+  display: flex;
+  min-width: 0;
+  flex-shrink: 1;
+  color: var(--text-primary);
+  white-space: pre;
+}
+
 /* Beside the text and no taller than its line. */
 .service-row__address-text .ui-btn {
   flex-shrink: 0;
