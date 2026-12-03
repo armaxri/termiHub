@@ -141,6 +141,23 @@ describe("an offline agent", () => {
     ]);
   });
 
+  it("has its stopped services under that line too, so it is shown once (#6342)", () => {
+    const stoppedThere = (id: string, kind: ServiceKind = "tunnel") =>
+      entry(id, {
+        kind,
+        model: { where: { label: "agent x", agentId: "x", name: "Agent x" }, nextSteps: [] },
+      });
+    const entries = [
+      entry("a", { away: "x", health: "waiting" }),
+      stoppedThere("b"),
+      entry("here"),
+      stoppedThere("s", "fileServer"),
+    ];
+    expect(rows(entries)).toEqual(["agent Agent x 3", "> a", "> b", "> s", "tunnel 1", "here"]);
+    // An agent that is not offline keeps its services in their kinds.
+    expect(rows([stoppedThere("b"), stoppedThere("c")])).toEqual(["tunnel 2", "b", "c"]);
+  });
+
   it("does not take the hop, which runs on this computer", () => {
     const entries = [
       entry("p", { away: "x" }),
