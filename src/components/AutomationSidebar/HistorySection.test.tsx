@@ -257,37 +257,60 @@ describe("HistorySection (#5818, slice 9)", () => {
       );
     });
 
-    it("titles a row by how it started when the list shows one automation (#6247)", () => {
-      render(
-        [
-          run({ id: "r1", targetLabel: "pr-auto-ssh-1", origin: "manual" }),
-          run({ id: "r2", targetLabel: "pr-auto-ssh-1", origin: "palette" }),
-          run({
-            id: "r3",
-            targetLabel: "pr-auto-ssh-1",
-            origin: "run-by-automation",
-            startedByName: "History caller",
-          }),
-          run({ id: "r4", origin: "on-connect" }),
-          run({ id: "r5", origin: "hotkey" }),
-        ],
-        "a1"
-      );
-      const title = (id: string) =>
-        query(`automation-run-toggle-${id}`)!.querySelector(".automation-history__name")!
-          .textContent;
-      expect(title("r1")).toBe("Run by you");
-      expect(title("r2")).toBe("From the command palette");
-      expect(title("r3")).toBe("Started by History caller");
-      // Cut at its end, so "caller" stays and the id goes (#6259).
-      const r3 = query("automation-run-name-r3")!;
-      expect(r3.classList.contains("ui-truncate--middle")).toBe(false);
-      expect(title("r4")).toBe("When the connection opened");
-      expect(title("r5")).toBe("By hotkey");
-      // The filter names the automation already; the row repeats neither it nor the terminal.
-      const row = query("automation-run-toggle-r1")!;
-      expect(row.textContent).not.toContain("Deploy");
-      expect(row.textContent).not.toContain("pr-auto-ssh-1");
+    it("reads the same filtered or not: name, then outcome · time · trigger (#6318)", () => {
+      const runs = [
+        run({ id: "r1", targetLabel: "pr-auto-ssh-1", origin: "manual" }),
+        run({ id: "r2", targetLabel: "pr-auto-ssh-1", origin: "palette" }),
+        run({
+          id: "r3",
+          targetLabel: "pr-auto-ssh-1",
+          origin: "run-by-automation",
+          startedByName: "History caller eb87610a",
+        }),
+        run({ id: "r4", origin: "on-connect" }),
+        run({ id: "r5", origin: "hotkey" }),
+      ];
+      const want: Record<string, string> = {
+        r1: "by you",
+        r2: "from palette",
+        r3: "by History caller eb87610a",
+        r4: "on connect",
+        r5: "by hotkey",
+      };
+      const rowOf = (id: string) => ({
+        name: query(`automation-run-name-${id}`)!.textContent,
+        tag: query(`automation-run-tag-${id}`)!.textContent,
+        line: query(`automation-run-time-${id}`)!.parentElement!.textContent,
+      });
+      render(runs);
+      const full = Object.fromEntries(Object.keys(want).map((id) => [id, rowOf(id)]));
+      render(runs, "a1");
+      for (const [id, tag] of Object.entries(want)) {
+        // Line 1 is always the automation's name, line 2 always ends in the trigger.
+        expect(rowOf(id)).toEqual(full[id]);
+        expect(rowOf(id).name).toBe("Deploy");
+        expect(rowOf(id).tag).toBe(tag);
+      }
+      // A caller's name is cut in its middle, so its distinguishing end stays (#6318).
+      const r3 = query("automation-run-tag-r3")!;
+      expect(r3.classList.contains("ui-truncate--middle")).toBe(true);
+      expect(r3.querySelector(".ui-truncate__tail")!.textContent).toBe("eb87610a");
+      // The terminal is in the details, not on the row.
+      expect(query("automation-run-toggle-r1")!.textContent).not.toContain("pr-auto-ssh-1");
+    });
+
+    it("keeps the time's precision when the filter changes (#6318)", () => {
+      const at = (second: number) => new Date(new Date().setHours(9, 30, second, 0)).toISOString();
+      const runs = [
+        run({ id: "a", endedAt: at(41) }),
+        run({ id: "b", automationId: "a2", automationName: "Other", endedAt: at(7) }),
+      ];
+      render(runs);
+      expect(query("automation-run-time-a")!.textContent).toBe("today 09:30:41");
+      // Filtered, "a" no longer shares its minute with a shown run, but its time
+      // reads the same as in the full list.
+      render(runs, "a1");
+      expect(query("automation-run-time-a")!.textContent).toBe("today 09:30:41");
     });
   });
 
@@ -336,26 +359,40 @@ describe("HistorySection (#5818, slice 9)", () => {
     expect(document.activeElement).toBe(query("automation-run-toggle-run-caller"));
   });
 
-  it("tells a palette or hotkey run from one run by hand in the full list (#6259)", () => {
+  it("tells a palette, hotkey or nested run from one run by hand (#6259, #6318)", () => {
     render([
       run({ id: "r-you", origin: "manual" }),
       run({ id: "r-pal", origin: "palette" }),
       run({ id: "r-key", origin: "hotkey" }),
       run({ id: "r-sched", origin: "scheduled" }),
     ]);
-    expect(query("automation-run-tag-r-you")).toBeNull();
+    // Every row says how it started, a run by hand too (#6318).
+    expect(query("automation-run-tag-r-you")!.textContent).toBe("by you");
     expect(query("automation-run-tag-r-pal")!.textContent).toBe("from palette");
     expect(query("automation-run-tag-r-key")!.textContent).toBe("by hotkey");
-    // A schedule has its icon already.
-    expect(query("automation-run-tag-r-sched")).toBeNull();
+    expect(query("automation-run-tag-r-sched")!.textContent).toBe("by a schedule");
     // On the second line, after the time.
     const line = query("automation-run-time-r-pal")!.parentElement!;
     expect(line.contains(query("automation-run-tag-r-pal"))).toBe(true);
   });
 
-  it("does not repeat the tag when the title says how it started (#6259)", () => {
-    render([run({ id: "r-pal", origin: "palette" })], "a1");
-    expect(query("automation-run-tag-r-pal")).toBeNull();
+  it("joins the row's line with one separator per gap (#6318)", () => {
+    render([run({ id: "r-pal", origin: "palette" }), run({ id: "r-you", origin: "manual" })]);
+    for (const [id, parts] of [
+      ["r-pal", 3],
+      ["r-you", 3],
+    ] as const) {
+      const line = query(`automation-run-time-${id}`)!.parentElement!;
+      const seps = line.querySelectorAll(".automation-history__sep");
+      expect(seps).toHaveLength(parts - 1);
+      // Every separator sits between two parts, never beside another one.
+      for (const sep of seps) {
+        expect(sep.previousElementSibling?.className).not.toContain("__sep");
+        expect(sep.nextElementSibling).not.toBeNull();
+        expect(sep.nextElementSibling?.className).not.toContain("__sep");
+      }
+      expect(line.textContent).not.toMatch(/·\s*·/);
+    }
   });
 
   it("still says another automation started a run without its caller", () => {
@@ -412,7 +449,10 @@ describe("HistorySection (#5818, slice 9)", () => {
     render(RUNS);
     await openClearConfirm();
     expect(clearAutomationRuns).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain("Clear automation history?");
+    expect(document.body.textContent).toContain("Clear all 3 runs?");
+    expect(query("automation-history-clear-confirm-confirm")!.textContent?.trim()).toBe(
+      "Clear all 3 runs"
+    );
     expect(query("automation-history-clear-confirm-alternate")).toBeNull();
     await act(async () => {
       query("automation-history-clear-confirm-confirm")!.click();
@@ -420,49 +460,36 @@ describe("HistorySection (#5818, slice 9)", () => {
     expect(clearAutomationRuns).toHaveBeenCalledWith(undefined);
   });
 
-  it("clears only the filtered automation's runs, or all of them from the alternate", async () => {
+  it("clears only the filtered automation's runs, and offers nothing wider (#6318)", async () => {
     render(
       [...RUNS, run({ id: "run-4", automationId: "a2", automationName: "Rotate logs" })],
       "a2"
     );
+    expect(query("automation-history-clear")!.textContent?.trim()).toBe("Clear these runs…");
     await openClearConfirm();
-    expect(document.body.textContent).toContain("Clear the history of “Rotate logs”?");
-    // The scoped clear is the one filled danger action; the wider one is quiet
-    // and asks again in its own words (#6247, R-015).
+    // One wording at every step, with the count of what goes.
+    expect(document.body.textContent).toContain("Clear 2 runs of “Rotate logs”?");
     const confirm = query("automation-history-clear-confirm-confirm")!;
-    const all = query("automation-history-clear-confirm-alternate")!;
-    expect(confirm.textContent?.trim()).toBe("Clear this history");
-    expect(all.textContent?.trim()).toBe("Clear all history…");
+    expect(confirm.textContent?.trim()).toBe("Clear 2 runs");
     expect(confirm.className).toContain("ui-btn--danger-filled");
-    expect(all.className).toContain("ui-btn--ghost");
-    expect(all.className).not.toContain("ui-btn--danger");
+    // A scoped confirmation never offers the wider "clear all" beside it.
+    expect(query("automation-history-clear-confirm-alternate")).toBeNull();
+    expect(document.body.textContent).not.toContain("Clear all");
     await act(async () => {
       query("automation-history-clear-confirm-confirm")!.click();
     });
     expect(clearAutomationRuns).toHaveBeenCalledWith(["run-2", "run-4"]);
-
-    await openClearConfirm();
-    await act(async () => {
-      query("automation-history-clear-confirm-alternate")!.click();
-    });
-    expect(clearAutomationRuns).toHaveBeenCalledTimes(1);
-    expect(document.body.textContent).toContain("Clear automation history?");
-    expect(query("automation-history-clear-confirm-alternate")).toBeNull();
-    await act(async () => {
-      query("automation-history-clear-confirm-confirm")!.click();
-    });
-    expect(clearAutomationRuns).toHaveBeenLastCalledWith(undefined);
   });
 
   it("names the scope of the header's clear action (#6247, R-016)", () => {
     render(RUNS);
     const all = query("automation-history-clear")!;
     expect(all.textContent?.trim()).toBe("Clear all…");
-    expect(all.getAttribute("aria-label")).toBe("Clear all history");
+    expect(all.getAttribute("aria-label")).toBe("Clear all 3 runs…");
     render(RUNS, "a2");
     const shown = query("automation-history-clear")!;
     expect(shown.textContent?.trim()).toBe("Clear these runs…");
-    expect(shown.getAttribute("aria-label")).toBe("Clear the history of “Rotate logs”");
+    expect(shown.getAttribute("aria-label")).toBe("Clear the 1 run of “Rotate logs”…");
   });
 
   it("details say when to the second and how long it took, not the row's words again", () => {
@@ -554,8 +581,8 @@ describe("HistorySection (#5818, slice 9)", () => {
       await act(async () => query("automation-history-clear-confirm-confirm")!.click());
       expect(clearAutomationRuns).toHaveBeenLastCalledWith(["run-2"]);
       expect(clearScheduleHistory).toHaveBeenLastCalledWith(["s1"]);
+      render(RUNS, null);
       await openClearConfirm();
-      await act(async () => query("automation-history-clear-confirm-alternate")!.click());
       await act(async () => query("automation-history-clear-confirm-confirm")!.click());
       expect(clearScheduleHistory).toHaveBeenLastCalledWith(["s1", "s2"]);
     });

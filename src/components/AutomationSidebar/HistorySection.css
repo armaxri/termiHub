@@ -86,7 +86,6 @@
 }
 
 .automation-history__time,
-.automation-history__tag,
 .automation-history__sep {
   flex-shrink: 0;
   color: var(--text-secondary);
@@ -100,9 +99,13 @@
   max-width: 100%;
 }
 
+/* One line, filtered or not (#6318): outcome · time · how it started. The
+   trigger is the part that gives way, cut with an ellipsis, so the line never
+   wraps after a dangling "·" and every row keeps one height. */
 .automation-history__line {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow: hidden;
   align-items: center;
   gap: 0 var(--spacing-xs);
   min-width: 0;
@@ -111,15 +114,20 @@
   white-space: nowrap;
 }
 
-/* The outcome wraps rather than running into the time when the sidebar is
-   narrow (#6214): "Completed · 1 failed" may take two lines, never overlap. */
+/* The outcome and the time keep their words whole (#6214); the trigger after
+   them is what is cut when the sidebar is narrow (#6318). */
 .automation-history__outcome {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
   color: var(--text-primary);
   font-size: var(--font-size-xs);
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+}
+
+.automation-history__tag {
+  flex: 0 1 auto;
+  min-width: 2ch;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
 }
 
 /* A completed run is the usual case: its word is there but quiet (#6214). */
