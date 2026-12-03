@@ -231,6 +231,31 @@ describe("ConnectionList — Remote Agents search by agent name (#2485)", () => 
     expect(container.textContent).not.toContain("No connections match");
   });
 
+  it("shrinks Saved to a muted line while only an agent's connection matches (#6342)", async () => {
+    seedAgentsRegion({
+      remoteAgents: [makeAgent({ id: "agent-a", name: "Alpha" })],
+      agentDefinitions: {
+        "agent-a": [
+          makeDef({ id: "def-a", name: "Bench shell", description: "Lab bench console" }),
+        ],
+      },
+    });
+    await render();
+    const saved = () =>
+      container.querySelector<HTMLElement>('[data-testid="connection-list-group-connections"]')!;
+    const noMatch = () => container.querySelector('[data-testid="connection-list-saved-no-match"]');
+    expect(noMatch()).toBeNull();
+
+    typeInto(agentFilterInput(), "bench console");
+
+    expect(noMatch()?.textContent).toBe("No saved connections match.");
+    expect(saved().getAttribute("data-no-match")).toBe("true");
+    expect(saved().style.flex).toBe("0 0 auto");
+
+    typeInto(agentFilterInput(), "");
+    expect(noMatch()).toBeNull();
+  });
+
   it("has one filter for saved and agent connections (R-035)", async () => {
     seedAgentsRegion({ remoteAgents: [makeAgent()] });
     await render();

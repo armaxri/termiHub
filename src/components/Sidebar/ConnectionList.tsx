@@ -1721,6 +1721,9 @@ export function ConnectionList() {
   // that nothing matches above it (R-035).
   const agentsMatch = experimental && normalizedAgentQuery !== "" && visibleAgents.length > 0;
   const nothingMatches = filter !== null && !savedMatch(filter) && !agentsMatch;
+  // Only the agents match: Saved shrinks to its header and a muted line, so the
+  // matches move up instead of sitting under an empty, half-height section (#6342).
+  const savedNoMatch = filter !== null && !savedMatch(filter) && agentsMatch;
 
   return (
     <div className="connection-list">
@@ -1754,8 +1757,15 @@ export function ConnectionList() {
             if (outerConnIdx >= 0) outerSectionRefs.current[outerConnIdx] = el;
           }}
           className={`connection-list__group${!localCollapsed ? " connection-list__group--expanded" : ""}`}
-          style={outerConnIdx >= 0 ? { flex: outerFlexValues[outerConnIdx] } : undefined}
+          style={
+            savedNoMatch
+              ? { flex: "0 0 auto" }
+              : outerConnIdx >= 0
+                ? { flex: outerFlexValues[outerConnIdx] }
+                : undefined
+          }
           data-testid="connection-list-group-connections"
+          data-no-match={savedNoMatch || undefined}
         >
           <SidebarGroupHeader
             title="Saved"
@@ -1774,6 +1784,11 @@ export function ConnectionList() {
               />
             }
           />
+          {!localCollapsed && savedNoMatch && (
+            <p className="connection-list__no-match" data-testid="connection-list-saved-no-match">
+              No saved connections match.
+            </p>
+          )}
           {!localCollapsed && (
             <RootDropZone
               isCreatingFolder={creatingFolder}
@@ -1826,7 +1841,13 @@ export function ConnectionList() {
                 if (outerRemoteIdx >= 0) outerSectionRefs.current[outerRemoteIdx] = el;
               }}
               className="connection-list__remote-agents"
-              style={outerRemoteIdx >= 0 ? { flex: outerFlexValues[outerRemoteIdx] } : undefined}
+              style={
+                savedNoMatch
+                  ? { flex: "1 1 auto" }
+                  : outerRemoteIdx >= 0
+                    ? { flex: outerFlexValues[outerRemoteIdx] }
+                    : undefined
+              }
             >
               <SidebarGroupHeader
                 title="Remote agents"
