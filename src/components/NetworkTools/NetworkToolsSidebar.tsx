@@ -209,6 +209,8 @@ function MonitorRow({
       nameTooltip={label}
       tooltip={monitorRowTooltip(monitor, now, runsOn)}
       tooltipTestId={`monitor-tooltip-${config.id}`}
+      description={description}
+      descriptionTestId={`monitor-description-${config.id}`}
       onClick={() => onOpen(config.id)}
       status={
         <StatusDot
@@ -297,17 +299,10 @@ function MonitorRow({
               </span>
             </Tooltip>
           )}
-          {/* Its state, then what it is for, on one line as on a Services row (R-031). */}
+          {/* Its state on its own line, under the description, as on the other
+              rows: an error then never reads into what the monitor is for (#6327). */}
           <span className="network-sidebar__monitor-meta" data-testid={`monitor-meta-${config.id}`}>
             {markerEl}
-            {description && (
-              <span
-                className="network-sidebar__monitor-description"
-                data-testid={`monitor-description-${config.id}`}
-              >
-                {description}
-              </span>
-            )}
           </span>
           {(monitor.reason || nextSteps.length > 0) && (
             <span

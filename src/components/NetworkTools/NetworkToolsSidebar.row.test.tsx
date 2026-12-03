@@ -133,7 +133,7 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
     );
   });
 
-  it("says its state and description on one line, as a Services row (R-031)", async () => {
+  it("puts its description under the name and its state on a line of its own (#6327)", async () => {
     await render([
       monitor("shop", {
         running: false,
@@ -142,10 +142,13 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
       }),
     ]);
     const meta = q('[data-testid="monitor-meta-shop"]')!;
-    expect(meta.textContent).toBe("Stopped, last check failedShop health");
-    expect(meta.querySelector('[data-testid="monitor-description-shop"]')).not.toBeNull();
-    // No description line of its own under the name.
-    expect(q(".sidebar-list-item__description")).toBeNull();
+    expect(meta.textContent).toBe("Stopped, last check failed");
+    const desc = q('[data-testid="monitor-description-shop"]')!;
+    // The muted description line every row has, not a part of the state line.
+    expect(desc.classList.contains("sidebar-list-item__description")).toBe(true);
+    expect(meta.contains(desc)).toBe(false);
+    // Description first, then the state, as on a tunnel or service row.
+    expect(desc.compareDocumentPosition(meta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it.each([

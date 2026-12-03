@@ -237,14 +237,6 @@
   border-radius: var(--radius-sm);
 }
 
-.network-panel__ok {
-  color: var(--color-success);
-}
-
-.network-panel__fail {
-  color: var(--color-error);
-}
-
 /* ===================================================================
    WoL device row
    =================================================================== */
@@ -395,13 +387,6 @@
 .sidebar-list-item:hover .network-sidebar__monitor-meta,
 .sidebar-list-item:hover .network-sidebar__monitor-meta > * + *::before {
   color: var(--text-muted-on-selection);
-}
-
-/* The user's description wraps rather than leaving the row (R-031). */
-.network-sidebar__monitor-description {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 /* A long machine name is cut at its end, whole in the tooltip (F-009 round 2). */

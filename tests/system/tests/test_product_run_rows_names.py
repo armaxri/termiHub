@@ -499,13 +499,15 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.monitor",
-            "A monitor row shows its name and, stopped after its check failed, 'Stopped, last "
-            "check failed' and its description on one line; the URL, method, interval and the "
-            "reason are in the tooltip",
-            expect="the Network Tools sidebar: 'Rows monitor …' with a grey dot and 'Stopped, "
-            "last check failed · Shop health' on one line under it; the page titled 'HTTP "
-            "monitor' lists it by its name and says the failed check once; no '127.0.0.1:…' "
-            "URL, no status code, latency or 'checked … ago' on the row (#5789, #6215, #6249)",
+            "A monitor row shows its name, its description muted under it and, stopped after "
+            "its check failed, 'Stopped, last check failed' on a line of its own; the URL, "
+            "method, interval and the reason are in the tooltip",
+            expect="the Network Tools sidebar: 'Rows monitor …' with a grey dot, 'Shop health' "
+            "muted under it and 'Stopped, last check failed' on its own line below; the page "
+            "titled 'HTTP monitor' lists it by its name; its summary shows only the counts "
+            "('Checks: 1 · Success: 0 · Loss: 100.0%'), so 'Connection refused' is said by the "
+            "check's row and the monitor's entry, not a third time; no '127.0.0.1:…' URL, no "
+            "status code, latency or 'checked … ago' on the row (#5789, #6215, #6249, #6327)",
         ):
             self.require("rows-names.items")
             name = f"Rows monitor {t}"
@@ -555,9 +557,14 @@ class TestProductRunRowsNames(
             )
             desc = self.driver.get_text(f"monitor-description-{mid}").strip()
             assert desc == "Shop health", f"the monitor description reads {desc!r}"
-            # State and description on one line (R-031).
+            # The description on its own line under the name, the state below it (#6327).
             meta = self.driver.get_text(f"monitor-meta-{mid}")
-            assert "Shop health" in meta, f"the description is not beside the state: {meta!r}"
+            assert "Shop health" not in meta, f"the description reads into the state: {meta!r}"
+            desc_box = self.driver.measure_element(f"monitor-description-{mid}")["rect"]
+            meta_box = self.driver.measure_element(f"monitor-meta-{mid}")["rect"]
+            assert meta_box["y"] >= desc_box["y"] + desc_box["height"] - 1, (
+                f"the state {meta_box} is not under the description {desc_box}"
+            )
             # The page: sentence-case title, the monitor by its name, the failure once.
             if self.driver.exists(f"monitor-title-{mid}"):
                 page = self.driver.get_text("http-monitor-title").strip()
@@ -567,6 +574,10 @@ class TestProductRunRowsNames(
                 assert page == "HTTP monitor", f"the page title reads {page!r}"
                 assert title == name, f"the page lists the monitor as {title!r}"
                 assert state == "Stopped", f"the page's state word reads {state!r}"
+                # The summary says counts; the reason is the check row's (#6327, rows-4).
+                if self.driver.exists("http-monitor-stats"):
+                    stats = self.driver.get_text("http-monitor-stats")
+                    assert "refused" not in stats.lower(), f"the summary repeats it: {stats!r}"
             self.shot(label="monitor")
 
     def test_95_plugin_row(self):
