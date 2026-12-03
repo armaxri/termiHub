@@ -101,7 +101,8 @@ describe("TunnelListItem — reported reachability note (#2199)", () => {
 
   it("says on which machine a loopback bind on the agent opens (#6028)", () => {
     renderItem(AGENT_TUNNEL, stateWith("agentOnly", "connected", "127.0.0.1:8080"));
-    expect(address()).toBe("localhost:8080only on build-box");
+    // Named before it, so it is not pasted here (#6320).
+    expect(address()).toBe("build-box · localhost:8080");
     expect(rowTooltip()).toContain("Bound localhost:8080: reachable only on build-box");
   });
 
