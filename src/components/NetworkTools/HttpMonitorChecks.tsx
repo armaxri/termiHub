@@ -32,7 +32,6 @@ export function HttpMonitorChecks({ history, intervalMs, onExport }: HttpMonitor
     withLatency.length > 0
       ? withLatency.reduce((a, r) => a + (r.latencyMs ?? 0), 0) / withLatency.length
       : null;
-  const last = history[history.length - 1];
 
   return (
     <>
@@ -40,19 +39,13 @@ export function HttpMonitorChecks({ history, intervalMs, onExport }: HttpMonitor
         <span className="network-panel__chart-title">Response time</span>
         <LatencyChart points={latencyPoints} intervalMs={intervalMs} />
       </div>
-      <div className="network-panel__stats">
+      <div className="network-panel__stats" data-testid="http-monitor-stats">
         <span>
           Checks: {history.length} · Success: {successCount} · Loss: {lossPercent.toFixed(1)}%
         </span>
         {avgMs != null && <span>Avg response: {avgMs.toFixed(0)}ms</span>}
-        <span>
-          Last:{" "}
-          {last?.ok ? (
-            <span className="network-panel__ok">{last.statusCode} OK</span>
-          ) : (
-            <span className="network-panel__fail">{last?.error ?? "Failed"}</span>
-          )}
-        </span>
+        {/* Counts only: the last check is the first row of Recent checks, and
+            a failure's reason is said by the monitor's entry below (#6327). */}
       </div>
 
       <div className="ui-section-label network-panel__section-title network-panel__section-title--with-action">

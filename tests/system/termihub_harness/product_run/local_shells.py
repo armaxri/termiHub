@@ -110,6 +110,26 @@ def offered_problems(offered: Iterable[str], installed: Iterable[str]) -> list[s
     return problems
 
 
+def open_list_problems(
+    trigger_width: float, list_width: float, list_text: str, installed: dict[str, str]
+) -> list[str]:
+    """The open Shell list is as wide as its field and names each shell's binary (#6327).
+
+    ``installed`` maps each installed shell to its path (:func:`installed_shells`).
+    """
+    problems: list[str] = []
+    if list_width + 1 < trigger_width:
+        problems.append(
+            f"the shell list opens {list_width:.0f}px wide under a {trigger_width:.0f}px field"
+        )
+    problems += [
+        f"the shell list does not show {shell}'s path {path}"
+        for shell, path in installed.items()
+        if path not in list_text
+    ]
+    return problems
+
+
 #: The new connection editor's Shell select and its open list (#6321).
 SHELL_TRIGGER = "field-shell"
 SHELL_LISTBOX = "field-shell-listbox"

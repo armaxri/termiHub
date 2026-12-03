@@ -360,6 +360,7 @@ fn opt(value: &str, label: &str) -> SelectOption {
     SelectOption {
         value: value.to_string(),
         label: label.to_string(),
+        description: None,
     }
 }
 
@@ -445,10 +446,12 @@ pub fn vnc_settings_schema() -> SettingsSchema {
                             SelectOption {
                                 value: "zrle".to_string(),
                                 label: "ZRLE (compressed)".to_string(),
+                                description: None,
                             },
                             SelectOption {
                                 value: "raw".to_string(),
                                 label: "Raw (uncompressed)".to_string(),
+                                description: None,
                             },
                         ],
                     },
@@ -479,14 +482,17 @@ pub fn vnc_settings_schema() -> SettingsSchema {
                             SelectOption {
                                 value: "system".to_string(),
                                 label: "System trust store".to_string(),
+                                description: None,
                             },
                             SelectOption {
                                 value: "insecure".to_string(),
                                 label: "Accept self-signed (insecure)".to_string(),
+                                description: None,
                             },
                             SelectOption {
                                 value: "ca".to_string(),
                                 label: "Custom CA bundle".to_string(),
+                                description: None,
                             },
                         ],
                     },

@@ -455,6 +455,7 @@ pub fn monitor_fields() -> Vec<SettingsField> {
     let option = |value: &str, label: &str| SelectOption {
         value: value.to_string(),
         label: label.to_string(),
+        description: None,
     };
     vec![
         SettingsField {

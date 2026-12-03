@@ -394,14 +394,17 @@ mod tests {
                                     SelectOption {
                                         value: "key".to_string(),
                                         label: "SSH key".to_string(),
+                                        description: None,
                                     },
                                     SelectOption {
                                         value: "password".to_string(),
                                         label: "Password".to_string(),
+                                        description: None,
                                     },
                                     SelectOption {
                                         value: "agent".to_string(),
                                         label: "SSH agent".to_string(),
+                                        description: None,
                                     },
                                 ],
                             },
@@ -785,6 +788,7 @@ mod tests {
                             options: vec![SelectOption {
                                 value: "password".to_string(),
                                 label: "Password".to_string(),
+                                description: None,
                             }],
                         },
                         required: true,
@@ -873,14 +877,17 @@ mod tests {
                                 SelectOption {
                                     value: "auto".to_string(),
                                     label: "Auto".to_string(),
+                                    description: None,
                                 },
                                 SelectOption {
                                     value: "docker".to_string(),
                                     label: "Docker".to_string(),
+                                    description: None,
                                 },
                                 SelectOption {
                                     value: "podman".to_string(),
                                     label: "Podman".to_string(),
+                                    description: None,
                                 },
                             ],
                         },
@@ -1068,9 +1075,9 @@ mod prop_tests {
                         label: "Runtime".to_string(),
                         field_type: FieldType::Select {
                             options: vec![
-                                SelectOption { value: "auto".to_string(), label: "Auto".to_string() },
-                                SelectOption { value: "docker".to_string(), label: "Docker".to_string() },
-                                SelectOption { value: "podman".to_string(), label: "Podman".to_string() },
+                                SelectOption { value: "auto".to_string(), label: "Auto".to_string(), description: None },
+                                SelectOption { value: "docker".to_string(), label: "Docker".to_string(), description: None },
+                                SelectOption { value: "podman".to_string(), label: "Podman".to_string(), description: None },
                             ],
                         },
                         required: true,

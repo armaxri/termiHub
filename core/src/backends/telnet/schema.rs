@@ -149,10 +149,12 @@ fn input_mode_field() -> SettingsField {
                     SelectOption {
                         value: InputMode::CHARACTER.to_string(),
                         label: "Character (server echo)".to_string(),
+                        description: None,
                     },
                     SelectOption {
                         value: InputMode::LINE.to_string(),
                         label: "Line (local echo & editing)".to_string(),
+                        description: None,
                     },
                 ],
             },
@@ -183,10 +185,12 @@ fn login_group() -> SettingsGroup {
                             SelectOption {
                                 value: "none".to_string(),
                                 label: "Manual".to_string(),
+                                description: None,
                             },
                             SelectOption {
                                 value: AUTH_METHOD_AUTO_LOGIN.to_string(),
                                 label: "Auto-login (username & password)".to_string(),
+                                description: None,
                             },
                         ],
                     },

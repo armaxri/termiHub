@@ -11,4 +11,9 @@ value: string,
 /**
  * Human-readable label shown in the dropdown.
  */
-label: string, };
+label: string, 
+/**
+ * Secondary text shown muted under the label in the open list only,
+ * e.g. the executable a local shell resolves to (#6327).
+ */
+description?: string, };

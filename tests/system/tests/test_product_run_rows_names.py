@@ -211,14 +211,18 @@ class TestProductRunRowsNames(
             "A workflow row shows its name, description and its triggers in words; its "
             "target and the tags are in the tooltip",
             expect="the Automations sidebar: 'Answer rows …' with 'Replies on match' muted under "
-            "it and 'Triggers on · Matching output in …' with its switch; no tag "
-            "chips on the row (#5757)",
+            "it and a bolt with 'Matching output in …' and its switch; no 'Triggers on' "
+            "label on the line (screen readers and the tooltip keep it); no tag "
+            "chips on the row (#5757, #6327)",
         ):
             self.require("rows-names.items")
             self.show_automations()
             wid = self.ids["workflow"]
             marker = self.driver.get_text(f"automation-armed-{wid}").strip()
             assert marker.startswith("Triggers on · Matching output in "), f"it reads {marker!r}"
+            # The bolt says "Triggers on"; the label is not drawn (#6327, rows-2).
+            head = self.driver.measure_element(f"automation-armed-head-{wid}")["rect"]
+            assert head["width"] <= 1, f"the 'Triggers on' label is drawn: {head}"
             # The trigger marker names the terminal it listens to (it is the
             # "Triggers on · Matching output in …" line itself), so the name is on
             # the row by design; the tooltip still carries it.
@@ -236,9 +240,11 @@ class TestProductRunRowsNames(
         with self.step(
             "rows-names.schedule",
             "A schedule row shows its name and description, and answers when, what and where",
-            expect="Automations ▸ Schedules: 'Rows schedule …', 'Every minute check' muted under "
-            "the name, 'Off until you switch it on · Every minute', and 'Rows macro … on "
-            "pr-rows-local-…'; nothing is cut (#5757, the schedule exception of #6024)",
+            expect="Automations ▸ Schedules: 'Rows schedule …' in full beside only Edit and "
+            "More, 'Every minute check' muted under the name, 'Off until you switch it on · "
+            "Every minute' with the switch at that line's end, and 'Rows macro … on "
+            "pr-rows-local-…' on one line, a long connection name cut in its middle; nothing "
+            "else is cut (#5757, the schedule exception of #6024, #6327)",
         ):
             self.require("rows-names.items")
             # The one schedules list since #5860.
@@ -500,13 +506,15 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.monitor",
-            "A monitor row shows its name and, stopped after its check failed, 'Stopped, last "
-            "check failed' and its description on one line; the URL, method, interval and the "
-            "reason are in the tooltip",
-            expect="the Network Tools sidebar: 'Rows monitor …' with a grey dot and 'Stopped, "
-            "last check failed · Shop health' on one line under it; the page titled 'HTTP "
-            "monitor' lists it by its name and says the failed check once; no '127.0.0.1:…' "
-            "URL, no status code, latency or 'checked … ago' on the row (#5789, #6215, #6249)",
+            "A monitor row shows its name, its description muted under it and, stopped after "
+            "its check failed, 'Stopped, last check failed' on a line of its own; the URL, "
+            "method, interval and the reason are in the tooltip",
+            expect="the Network Tools sidebar: 'Rows monitor …' with a grey dot, 'Shop health' "
+            "muted under it and 'Stopped, last check failed' on its own line below; the page "
+            "titled 'HTTP monitor' lists it by its name; its summary shows only the counts "
+            "('Checks: 1 · Success: 0 · Loss: 100.0%'), so 'Connection refused' is said by the "
+            "check's row and the monitor's entry, not a third time; no '127.0.0.1:…' URL, no "
+            "status code, latency or 'checked … ago' on the row (#5789, #6215, #6249, #6327)",
         ):
             self.require("rows-names.items")
             name = f"Rows monitor {t}"
@@ -556,9 +564,14 @@ class TestProductRunRowsNames(
             )
             desc = self.driver.get_text(f"monitor-description-{mid}").strip()
             assert desc == "Shop health", f"the monitor description reads {desc!r}"
-            # State and description on one line (R-031).
+            # The description on its own line under the name, the state below it (#6327).
             meta = self.driver.get_text(f"monitor-meta-{mid}")
-            assert "Shop health" in meta, f"the description is not beside the state: {meta!r}"
+            assert "Shop health" not in meta, f"the description reads into the state: {meta!r}"
+            desc_box = self.driver.measure_element(f"monitor-description-{mid}")["rect"]
+            meta_box = self.driver.measure_element(f"monitor-meta-{mid}")["rect"]
+            assert meta_box["y"] >= desc_box["y"] + desc_box["height"] - 1, (
+                f"the state {meta_box} is not under the description {desc_box}"
+            )
             # The page: sentence-case title, the monitor by its name, the failure once.
             if self.driver.exists(f"monitor-title-{mid}"):
                 page = self.driver.get_text("http-monitor-title").strip()
@@ -568,6 +581,10 @@ class TestProductRunRowsNames(
                 assert page == "HTTP monitor", f"the page title reads {page!r}"
                 assert title == name, f"the page lists the monitor as {title!r}"
                 assert state == "Stopped", f"the page's state word reads {state!r}"
+                # The summary says counts; the reason is the check row's (#6327, rows-4).
+                if self.driver.exists("http-monitor-stats"):
+                    stats = self.driver.get_text("http-monitor-stats")
+                    assert "refused" not in stats.lower(), f"the summary repeats it: {stats!r}"
             self.shot(label="monitor")
 
     def test_95_plugin_row(self):

@@ -125,6 +125,20 @@ def auto_start_problems(
     return problems
 
 
+def waiting_header_problems(header: str) -> list[str]:
+    """Whether the agent's line says what its waiting rows say (#6327, svc-r2).
+
+    The rows read "Waiting · Starts when its agent connects"; the line above
+    them must not say they "may still run there".
+    """
+    problems: list[str] = []
+    if "Waiting for it:" not in header or "starts when it connects" not in header:
+        problems.append(f"the agent's line does not say its services wait for it: {header!r}")
+    if "may still run there" in header:
+        problems.append(f"the agent's line says waiting services may still run there: {header!r}")
+    return problems
+
+
 # ── app-free grade tests ──────────────────────────────────────────────────
 WHY = "Its agent is not connected. It may still run there; termiHub cannot tell."
 
@@ -171,6 +185,23 @@ def test_grade_tunnel_stuck_after_reconnect_fails():
     problems = tunnel_follow_problems(["connected", "notReachable", "notReachable"], "")
     assert "after the reconnect the tunnel reads 'notReachable', not stopped or running" in problems
     assert any("does not say why" in p for p in problems)
+
+
+WAITING_HEADER = (
+    "Not connected. Waiting for it: 1 tunnel and 1 file server; each starts when it connects."
+)
+
+
+def test_grade_waiting_header_matches_the_rows_passes():
+    assert waiting_header_problems(f"pr-agent{WAITING_HEADER} Connect agent") == []
+
+
+def test_grade_waiting_header_that_says_they_may_run_fails():
+    old = (
+        "Not connected. 1 tunnel and 1 file server may still run there; "
+        "termiHub will know when the agent is back."
+    )
+    assert len(waiting_header_problems(old)) == 2
 
 
 GOOD_LISTENERS = {"server": {"agent": True, "app": False}, "tunnel": {"agent": True, "app": False}}
@@ -472,8 +503,10 @@ class TestProductRunServicesFollowAgent(
             "their ports is the agent, not this computer's app (#6053)",
             expect="after the app restarts with the agent gone: both rows 'Waiting' with "
             "'Starts when its agent connects…' and a 'Don't start' button at the end of that "
-            "line; after connecting the agent: both 'Running', the agent on its own line and "
-            "the address with its port in full on the next, Copy beside it (#6326)",
+            "line, and the agent's line above them says 'Waiting for it: 1 tunnel and 1 file "
+            "server; each starts when it connects.'; after connecting the agent: both "
+            "'Running', the agent on its own line and the address with its port in full on "
+            "the next, Copy beside it (#6326, #6327)",
         ):
             native = self.need_native()
             agent = self._agent()
@@ -490,6 +523,7 @@ class TestProductRunServicesFollowAgent(
                 "tunnel": self.wait(lambda: self._tunnel_is(tunnel_id, "waiting"), timeout=60.0,
                                     what="the tunnel to wait for its agent"),
             }
+            header = self.driver.get_text(f"service-agent-{agent['id']}")
             self.shot(label="auto-start-waiting")
 
             self._bring_agent_back()
@@ -507,8 +541,11 @@ class TestProductRunServicesFollowAgent(
                 service: {"agent": port in agent_ports, "app": port in app_ports}
                 for service, port in (("server", server_port), ("tunnel", tunnel_port))
             }
-            self.evidence(f"waiting {waiting}; running {running}; listeners {listeners}")
+            self.evidence(
+                f"waiting {waiting}; header {header!r}; running {running}; listeners {listeners}"
+            )
             problems = auto_start_problems(waiting, running, listeners)
+            problems += waiting_header_problems(header)
             assert not problems, problems
             self.stop_server(server_id)
             self.driver.click(f"tunnel-stop-{tunnel_id}")

@@ -255,9 +255,30 @@ describe("SchedulesSection (PROD-043)", () => {
         join(dirname(fileURLToPath(import.meta.url)), "Schedules.css"),
         "utf8"
       );
-      for (const rule of css.match(/\.schedules__line[^{]*\{[^}]*\}/g) ?? []) {
+      // The target line alone keeps one line and cuts a long connection name
+      // in its middle; the whole line is in the row's tooltip (#6327).
+      const lines = css.match(/\.schedules__line[^{]*\{[^}]*\}/g) ?? [];
+      for (const rule of lines.filter((r) => !r.startsWith(".schedules__line--what"))) {
         expect(rule).not.toMatch(/ellipsis|nowrap|line-clamp/);
       }
+    });
+
+    it("keeps the name beside Edit and More only; the switch is on the state line (#6327)", async () => {
+      await render([on()]);
+      const header = query("schedule-item-s1")!.querySelector(".sidebar-list-item__header")!;
+      expect(header.contains(query("schedule-enable-s1"))).toBe(false);
+      expect(header.contains(query("schedule-edit-s1"))).toBe(true);
+      expect(header.contains(query("schedule-more-s1"))).toBe(true);
+      const state = query("schedule-status-s1")!.closest(".schedules__line")!;
+      expect(state.contains(query("schedule-enable-s1"))).toBe(true);
+    });
+
+    it("cuts a long connection name in its middle, never inside a wrap (#6327)", async () => {
+      await render([on()]);
+      const what = query("schedule-what-s1")!;
+      expect(what.classList.contains("schedules__line--what")).toBe(true);
+      // The whole name stays in the text; the middle ellipsis only hides its middle.
+      expect(what.querySelector(".middle-ellipsis")).not.toBeNull();
     });
 
     it("a coloured dot always means an outcome, never 'on'", async () => {

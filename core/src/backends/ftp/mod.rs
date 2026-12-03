@@ -335,6 +335,7 @@ fn opt(value: &str, label: &str) -> SelectOption {
     SelectOption {
         value: value.to_string(),
         label: label.to_string(),
+        description: None,
     }
 }
 

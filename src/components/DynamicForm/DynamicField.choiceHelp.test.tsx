@@ -93,3 +93,42 @@ describe("a schema choice with plain words", () => {
     expect(byTestId("field-authMethod-choice")).toBeNull();
   });
 });
+
+describe("the local Shell select (#6327)", () => {
+  const SHELL: SettingsField = {
+    key: "shell",
+    label: "Shell",
+    fieldType: {
+      type: "select",
+      options: [
+        { value: "zsh", label: "zsh (default)", description: "/bin/zsh" },
+        { value: "fish", label: "fish", description: "/opt/homebrew/bin/fish" },
+        { value: "custom", label: "Custom..." },
+      ],
+    },
+    required: true,
+  };
+
+  function open() {
+    const trigger = byTestId("field-shell")!;
+    act(() => {
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    return byTestId("field-shell-listbox")!;
+  }
+
+  it("shows each shell's path as secondary text in the list only", () => {
+    render(SHELL, "zsh");
+    expect(byTestId("field-shell")?.textContent).not.toContain("/bin/zsh");
+    const descs = Array.from(open().querySelectorAll(".ui-select__item-desc")).map(
+      (d) => d.textContent
+    );
+    expect(descs).toEqual(["/bin/zsh", "/opt/homebrew/bin/fish"]);
+  });
+
+  it("opens the list as wide as the field", () => {
+    render(SHELL, "zsh");
+    expect(open().hasAttribute("data-match-trigger-width")).toBe(true);
+  });
+});

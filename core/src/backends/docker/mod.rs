@@ -726,14 +726,17 @@ impl ConnectionType for Docker {
                                     SelectOption {
                                         value: "new".to_string(),
                                         label: "New container".to_string(),
+                                        description: None,
                                     },
                                     SelectOption {
                                         value: "existing".to_string(),
                                         label: "Existing (running) container".to_string(),
+                                        description: None,
                                     },
                                     SelectOption {
                                         value: "compose".to_string(),
                                         label: "Compose service".to_string(),
+                                        description: None,
                                     },
                                 ],
                             },
@@ -875,14 +878,17 @@ impl ConnectionType for Docker {
                                     SelectOption {
                                         value: "auto".to_string(),
                                         label: "Auto (detect)".to_string(),
+                                        description: None,
                                     },
                                     SelectOption {
                                         value: "docker".to_string(),
                                         label: "Docker".to_string(),
+                                        description: None,
                                     },
                                     SelectOption {
                                         value: "podman".to_string(),
                                         label: "Podman".to_string(),
+                                        description: None,
                                     },
                                 ],
                             },

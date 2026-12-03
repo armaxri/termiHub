@@ -276,6 +276,11 @@ pub struct SelectOption {
     pub value: String,
     /// Human-readable label shown in the dropdown.
     pub label: String,
+    /// Secondary text shown muted under the label in the open list only,
+    /// e.g. the executable a local shell resolves to (#6327).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub description: Option<String>,
 }
 
 /// Kind of path accepted by a [`FieldType::FilePath`] field.
@@ -347,10 +352,12 @@ mod tests {
                                     SelectOption {
                                         value: "key".to_string(),
                                         label: "SSH key".to_string(),
+                                        description: None,
                                     },
                                     SelectOption {
                                         value: "password".to_string(),
                                         label: "Password".to_string(),
+                                        description: None,
                                     },
                                 ],
                             },
@@ -449,6 +456,7 @@ mod tests {
             options: vec![SelectOption {
                 value: "a".to_string(),
                 label: "Option A".to_string(),
+                description: None,
             }],
         };
         let json = serde_json::to_value(&ft).unwrap();

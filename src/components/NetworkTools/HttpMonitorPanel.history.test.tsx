@@ -129,6 +129,23 @@ describe("HttpMonitorPanel — persisted check history (#3462)", () => {
     expect(container.querySelector('[data-testid="http-monitor-chart"]')).not.toBeNull();
   });
 
+  it("says a failed check's reason once: in its row, not again in the summary (#6327)", async () => {
+    vi.mocked(listHttpMonitorChecks).mockResolvedValue([
+      check(1, {
+        ok: false,
+        statusCode: undefined,
+        latencyMs: undefined,
+        error: "Connection refused",
+      }),
+    ]);
+    await mount();
+    await click("monitor-show-mon-1");
+    const stats = container.querySelector('[data-testid="http-monitor-stats"]')!.textContent;
+    expect(stats).toBe("Checks: 1 · Success: 0 · Loss: 100.0%");
+    const table = container.querySelector('[data-testid="http-monitor-history"]')!.textContent;
+    expect(table).toContain("Connection refused");
+  });
+
   it("rehydrates the history on resume and appends live checks", async () => {
     await mount();
 

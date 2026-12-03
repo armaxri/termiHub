@@ -50,6 +50,13 @@ export interface SelectProps {
   "aria-describedby"?: string;
   /** Marks the control invalid for assistive tech when validation fails. */
   "aria-invalid"?: boolean;
+  /**
+   * Open the list at least as wide as the trigger (#6327). Off by default so
+   * compact selects keep their content-sized list; a full-width form field
+   * opts in so its list does not open narrower than the field and cover the
+   * fields below with half-hidden text.
+   */
+  matchTriggerWidth?: boolean;
   /** Test hook forwarded to the trigger. */
   "data-testid"?: string;
 }
@@ -160,6 +167,7 @@ export function Select({
   placeholder,
   disabled,
   id,
+  matchTriggerWidth = false,
   ...rest
 }: SelectProps): React.ReactElement {
   const testid = rest["data-testid"];
@@ -190,6 +198,7 @@ export function Select({
           position="popper"
           sideOffset={4}
           data-testid={testid ? `${testid}-listbox` : undefined}
+          data-match-trigger-width={matchTriggerWidth || undefined}
         >
           <RadixSelect.Viewport>
             {children ??

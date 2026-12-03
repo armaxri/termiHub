@@ -213,6 +213,7 @@ pub fn proxy_fields(
     let option = |value: &str, label: &str| SelectOption {
         value: value.to_string(),
         label: label.to_string(),
+        description: None,
     };
     let chosen = || Some(when_proxy_chosen(keys, gate.as_ref()));
     vec![

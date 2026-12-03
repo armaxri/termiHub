@@ -557,6 +557,23 @@ function servicesText(models: readonly ServiceModel[]): string {
   return tf("service.agent.both", { tunnels: tunnelsText, servers: serversText });
 }
 
+/**
+ * What the line of an offline agent says. Services that wait for it read the
+ * same as their rows ("Starts when its agent connects"); only the others may
+ * still run there (#6327, svc-r2).
+ */
+function headerText(own: readonly ServiceModel[], pending: boolean): string {
+  if (pending) return tf("service.agent.stopping", { services: servicesText(own) });
+  const waiting = own.filter((model) => model.state === "waiting");
+  const others = own.filter((model) => model.state !== "waiting");
+  if (waiting.length === 0) return tf("service.agent.offline", { services: servicesText(own) });
+  if (others.length === 0) return tf("service.agent.waiting", { services: servicesText(waiting) });
+  return tf("service.agent.waitingAndOffline", {
+    waiting: servicesText(waiting),
+    services: servicesText(others),
+  });
+}
+
 interface AgentHeaderProps extends RowProps {
   row: AgentRow;
   onConnect: () => void | Promise<void>;
@@ -581,9 +598,7 @@ function AgentHeader({ row, onConnect, onKeepAll, rowRef, rowProps }: AgentHeade
         <MiddleEllipsis text={row.name} />
       </span>
       <span className="services-sidebar__agent-text">
-        {tf(pending ? "service.agent.stopping" : "service.agent.offline", {
-          services: servicesText(own),
-        })}{" "}
+        {headerText(own, pending)}{" "}
         <button
           type="button"
           className="service-row__next"

@@ -114,6 +114,7 @@ fn baud_rate_options() -> Vec<SelectOption> {
         .map(|&v| SelectOption {
             value: v.to_string(),
             label: v.to_string(),
+            description: None,
         })
         .collect()
 }
@@ -124,6 +125,7 @@ fn data_bits_options() -> Vec<SelectOption> {
         .map(|&v| SelectOption {
             value: v.to_string(),
             label: v.to_string(),
+            description: None,
         })
         .collect()
 }
@@ -134,6 +136,7 @@ fn stop_bits_options() -> Vec<SelectOption> {
         .map(|&v| SelectOption {
             value: v.to_string(),
             label: v.to_string(),
+            description: None,
         })
         .collect()
 }
@@ -143,14 +146,17 @@ fn parity_options() -> Vec<SelectOption> {
         SelectOption {
             value: "none".to_string(),
             label: "None".to_string(),
+            description: None,
         },
         SelectOption {
             value: "odd".to_string(),
             label: "Odd".to_string(),
+            description: None,
         },
         SelectOption {
             value: "even".to_string(),
             label: "Even".to_string(),
+            description: None,
         },
     ]
 }
@@ -160,14 +166,17 @@ fn flow_control_options() -> Vec<SelectOption> {
         SelectOption {
             value: "none".to_string(),
             label: "None".to_string(),
+            description: None,
         },
         SelectOption {
             value: "hardware".to_string(),
             label: "Hardware (RTS/CTS)".to_string(),
+            description: None,
         },
         SelectOption {
             value: "software".to_string(),
             label: "Software (XON/XOFF)".to_string(),
+            description: None,
         },
     ]
 }
