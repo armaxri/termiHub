@@ -125,8 +125,13 @@ class _ConnectingScreenGrade(TerminalUi, TabsUi, ConnectionsUi, SystemTest):
             f"the {self.kind} attempt ended before Abort could be clicked "
             f"(phase {self.phase()!r}); the host is not a blackhole"
         )
-        if self.attempts_seen() is not None:
-            assert self.attempts_seen() == 1, "the first attempt did not reach the host"
+        seen = self.attempts_seen()
+        if seen is not None:
+            assert seen == 1, (
+                f"the host saw {seen} connections for the first attempt, not 1"
+                if seen
+                else "the first attempt did not reach the host"
+            )
 
         # 2. Abort: a final state, no ring, nothing comes back to life.
         self.driver.click(ABORT_BTN)
@@ -193,11 +198,14 @@ class _ConnectingScreenGrade(TerminalUi, TabsUi, ConnectionsUi, SystemTest):
         assert self.terminal_session_status(tab_id) not in ("connecting", "connected")
 
 
-@pytest.fixture(scope="class")
+# Both endpoints are per test, not per class: a pytest rerun must start from a
+# host that has seen no connection yet, or the counts of the failed attempt
+# carry over (#6328).
+@pytest.fixture
 def silent_ssh_host(request):
     """An SSH "server" that accepts and never sends its banner."""
     with SilentListener() as listener:
-        request.cls.listener = listener
+        request.instance.listener = listener
         yield listener
 
 
@@ -237,7 +245,7 @@ class TestSshConnectingScreen(_ConnectingScreenGrade):
         self.run_grade()
 
 
-@pytest.fixture(scope="class")
+@pytest.fixture
 def syn_blackhole(request):
     """A loopback port whose TCP handshake never completes."""
     try:
@@ -245,7 +253,7 @@ def syn_blackhole(request):
     except BlackholeUnavailable as exc:
         print(f"[connect-grade] SynBlackhole unavailable: {exc}")
         pytest.skip(NO_SYN_BLACKHOLE)
-    request.cls.hole = hole
+    request.instance.hole = hole
     yield hole
     hole.stop()
 

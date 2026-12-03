@@ -670,10 +670,10 @@ class TestProductRunAutomations(
         with self.step(
             "automations.workflow.history-clear",
             "Clearing the automation history asks first",
-            expect="the Automations sidebar with a danger confirmation open: 'Clear automation "
-            "history?' with 'This removes the recorded runs of every automation. It cannot be "
-            "undone.' and a red 'Clear history' button; the History header's action reads "
-            "'Clear all…' (#5719, #5818, #6247)",
+            expect="the Automations sidebar with a danger confirmation open: 'Clear all N runs?' "
+            "with 'This removes N runs of every automation. It cannot be undone.' and a red "
+            "'Clear all N runs' button; the History header's action reads 'Clear all…' "
+            "(#5719, #5818, #6247, #6318)",
             screenshot=False,
         ):
             self.require("automations.workflow.run-on")

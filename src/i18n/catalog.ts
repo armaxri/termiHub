@@ -785,18 +785,32 @@ const en = {
   "automationHistory.via.onDisconnect": "When the connection closed",
   "automationHistory.via.onOutputMatch": "When the terminal output matched",
   "automationHistory.filter.all": "All automations",
-  // How a run you started was started, on its row in the full list (#6259).
+  // How a run was started, after its time on every row, filtered or not (#6259, #6318).
+  "automationHistory.tag.you": "by you",
   "automationHistory.tag.palette": "from palette",
   "automationHistory.tag.hotkey": "by hotkey",
-  // A run's title while the history shows one automation (#6247): how it started.
-  "automationHistory.title.you": "Run by you",
-  "automationHistory.title.hotkey": "By hotkey",
-  "automationHistory.title.schedule": "By a schedule",
-  "automationHistory.title.scheduleNamed": "By schedule “{name}”",
-  "automationHistory.title.automation": "Started by another automation",
-  "automationHistory.title.automationNamed": "Started by {name}",
+  "automationHistory.tag.schedule": "by a schedule",
+  "automationHistory.tag.scheduleNamed": "by schedule “{name}”",
+  "automationHistory.tag.onConnect": "on connect",
+  "automationHistory.tag.onDisconnect": "on disconnect",
+  "automationHistory.tag.onOutputMatch": "on output match",
+  "automationHistory.tag.automation": "by another automation",
+  "automationHistory.tag.automationNamed": "by {name}",
   "automationHistory.clear.filtered": "Clear these runs…",
   "automationHistory.clear.all": "Clear all…",
+  // One wording from the header action to the dialog's button, with the count (#6318).
+  "automationHistory.clear.runOne": "1 run",
+  "automationHistory.clear.runMany": "{count} runs",
+  "automationHistory.clear.filteredAction": "Clear the {runs} of “{name}”…",
+  "automationHistory.clear.filteredTitle": "Clear {runs} of “{name}”?",
+  "automationHistory.clear.filteredMessage":
+    "This removes {runs} of “{name}”. It cannot be undone.",
+  "automationHistory.clear.filteredConfirm": "Clear {runs}",
+  "automationHistory.clear.allAction": "Clear all {runs}…",
+  "automationHistory.clear.allTitle": "Clear all {runs}?",
+  "automationHistory.clear.allMessage":
+    "This removes {runs} of every automation. It cannot be undone.",
+  "automationHistory.clear.allConfirm": "Clear all {runs}",
   // The mark of a line an automation typed into a terminal (#6021).
   "automation.mark.title":
     "Typed by the automation “{name}”, {how}, at {time}. Click to see its runs in History.",

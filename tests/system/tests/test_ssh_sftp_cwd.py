@@ -11,13 +11,17 @@ The checks are substring matches, which accept both.
 On Windows the suite runs against the native sshd with Git Bash as the login
 shell (#5449, #6147). Win32-OpenSSH is followed only through the shell hook, so
 the connection turns Command Marks on there. The suite changes into drive
-folders (``/c/Users``), which the browser opens as the server's ``/C:/Users``,
-and into the MSYS mount ``/tmp``: the hook reports the folder Git Bash maps it
+folders (``/c/Users``): the hook reports the folder as ``C:/Users``
+(``pwd -W``), and the browser opens the server's ``C:/Users``. The check compares
+the drive and folder exactly, so the home folder ``C:/Users/<user>`` (where the
+browser starts before it follows the shell) does not pass for ``/c/Users``.
+It also changes into the MSYS mount ``/tmp``: the hook reports the folder Git Bash maps it
 to (``pwd -W``, #6170), ``C:/Users/<user>/AppData/Local/Temp``.
 """
 
 from __future__ import annotations
 
+import re
 import sys
 import time
 
@@ -41,8 +45,8 @@ pytestmark = pytest.mark.integration
 
 WINDOWS = sys.platform == "win32"
 
-#: Two folders to change into. Windows: Git Bash drive paths, which the browser
-#: opens as the server's ``/C:/…`` (its header may keep the path it was given).
+#: Two folders to change into. Windows: Git Bash drive paths, which the hook
+#: reports and the browser opens as ``C:/…`` (see :func:`_shows`).
 FIRST_DIR, SECOND_DIR = ("/c/Users", "/c/Windows") if WINDOWS else ("/tmp", "/var/log")
 
 #: An entry each Windows folder lists: the browser really opened it, rather than
@@ -50,14 +54,24 @@ FIRST_DIR, SECOND_DIR = ("/c/Users", "/c/Windows") if WINDOWS else ("/tmp", "/va
 LISTS = {"/c/Users": "Public", "/c/Windows": "System32"}
 
 
+def _drive_key(path: str) -> str:
+    """A Windows path in one comparable form: ``/c/Users``, ``C:/Users``,
+    ``/C:/Users`` and ``C:\\Users`` all become ``c/users``."""
+    key = path.replace("\\", "/").lower().rstrip("/")
+    key = key.removeprefix("/")
+    return re.sub(r"^([a-z]):", r"\1", key)
+
+
 def _shows(path: str, folder: str) -> bool:
     """Whether the browser's ``path`` is at ``folder`` (or a resolved form of it).
 
-    A substring check: macOS may resolve ``/tmp`` to ``/private/tmp``, and on
-    Windows ``/c/Users`` and ``/C:/Users`` are the same folder.
+    macOS may resolve ``/tmp`` to ``/private/tmp``, so there it is a substring
+    check. On Windows the browser opens the drive path the hook reports
+    (``C:/Windows`` for ``/c/Windows``, #6329); it must be that folder, not one
+    inside it (the home folder sits inside ``/c/Users``).
     """
     if WINDOWS:
-        return folder.lower() in path.replace(":", "").lower()
+        return _drive_key(path) == _drive_key(folder)
     return folder in path
 
 

@@ -134,11 +134,11 @@ class _FakeShellList:
         self.open = True
 
     def select_options(self, test_id: str) -> list[str]:
-        self.calls.append("read")
+        self.calls.append("select_options")
         return ["zsh", "nushell", "custom"] if self.open else []
 
     def close_menus(self) -> list[str]:
-        self.calls.append("escape")
+        self.calls.append("close_menus")
         self.escapes += 1
         if self.escapes >= self.escapes_to_close:
             self.open = False
@@ -159,7 +159,7 @@ def test_grade_the_open_list_is_opened_once_captured_read_and_closed():
     offered = read_open_shell_list(driver, _poll, lambda: shots.append(driver.open))
     assert offered == ["zsh", "nushell", "custom"]
     assert shots == [True], "the capture shows the open list"
-    assert driver.calls == ["click field-shell", "read", "escape"]
+    assert driver.calls == ["click field-shell", "select_options", "close_menus"]
     assert not driver.open, "the list is closed before the next click"
     driver.click("connection-editor-cancel")  # the step's next click works
 
@@ -169,7 +169,7 @@ def test_grade_an_already_open_list_is_not_clicked_and_escape_is_retried():
     driver.open = True
     read_open_shell_list(driver, _poll, lambda: None)
     assert "click field-shell" not in driver.calls
-    assert driver.calls.count("escape") == 2
+    assert driver.calls.count("close_menus") == 2
     assert not driver.open
 
 

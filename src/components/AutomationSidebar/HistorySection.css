@@ -86,7 +86,6 @@
 }
 
 .automation-history__time,
-.automation-history__tag,
 .automation-history__sep {
   flex-shrink: 0;
   color: var(--text-secondary);
@@ -100,26 +99,56 @@
   max-width: 100%;
 }
 
+/* The second line, filtered or not (#6318): outcome · time · how it started.
+   Each part wraps whole, with the separator before it. The parts sit one
+   separator's width to the left and the line clips that strip, so the
+   separator leading any line (the first, or one after a wrap) is never seen:
+   no "·" dangles at a line's end or opens the next one. */
 .automation-history__line {
+  --automation-history-sep: 1.25em;
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.automation-history__parts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 var(--spacing-xs);
+  margin-left: calc(-1 * var(--automation-history-sep));
+  white-space: nowrap;
+}
+
+.automation-history__part {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
   min-width: 0;
-  color: var(--text-secondary);
+  max-width: 100%;
+}
+
+.automation-history__part .automation-history__sep {
+  flex-shrink: 0;
+  width: var(--automation-history-sep);
+  text-align: center;
+}
+
+/* The outcome and the time keep their words whole (#6214). */
+.automation-history__outcome {
+  flex: 0 0 auto;
+  color: var(--text-primary);
   font-size: var(--font-size-xs);
   white-space: nowrap;
 }
 
-/* The outcome wraps rather than running into the time when the sidebar is
-   narrow (#6214): "Completed · 1 failed" may take two lines, never overlap. */
-.automation-history__outcome {
+/* Cut only when it is longer than a line of its own (#6318). */
+.automation-history__tag {
   flex: 0 1 auto;
   min-width: 0;
-  color: var(--text-primary);
+  color: var(--text-secondary);
   font-size: var(--font-size-xs);
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 /* A completed run is the usual case: its word is there but quiet (#6214). */

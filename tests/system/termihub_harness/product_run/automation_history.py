@@ -26,6 +26,30 @@ ORIGIN_LABELS: dict[str, str] = {
     "run-by-automation": "Another automation",
 }
 
+#: How a run started, the last part of every row's second line, filtered or not
+#: (#6259, #6318; ``automationRunTrigger`` in ``historyFormat.ts``). It describes
+#: the run, it is not a setting, so the row may show it, and every row must.
+ORIGIN_TAGS: dict[str, str] = {
+    "manual": "by you",
+    "palette": "from palette",
+    "hotkey": "by hotkey",
+    "on-connect": "on connect",
+    "on-disconnect": "on disconnect",
+    "on-output-match": "on output match",
+    "scheduled": "by a schedule",
+    "run-by-automation": "by another automation",
+}
+
+
+def origin_tag(origin: str, started_by_name: str = "", schedule: str = "") -> str:
+    """The trigger a row of ``origin`` ends in; ``""`` for an unknown origin."""
+    if origin == "run-by-automation" and started_by_name:
+        return f"by {started_by_name}"
+    if origin == "scheduled" and schedule:
+        return f"by schedule \u201c{schedule}\u201d"
+    return ORIGIN_TAGS.get(origin, "")
+
+
 #: The outcome wording of each stored status (US spelling for ``cancelled``).
 STATUS_LABELS: dict[str, str] = {
     "completed": "Completed",
@@ -66,9 +90,20 @@ def record_problems(runs: Any, expected: Mapping[str, str]) -> list[str]:
 
 
 def row_problems(
-    row_text: str, name: str, status: str, time_text: str, target: str = ""
+    row_text: str,
+    name: str,
+    status: str,
+    time_text: str,
+    target: str = "",
+    origin: str = "",
+    started_by_name: str = "",
 ) -> list[str]:
-    """A history row at rest: the name, the outcome in words, the time and the terminal."""
+    """A history row at rest: the name, the outcome in words, the time and the terminal.
+
+    With ``origin`` given, the row must also say how the run started
+    (``origin_tag``), filtered or not (#6318): that trigger, and only that one,
+    is allowed on the row. Any other words still fail as settings text.
+    """
     problems: list[str] = []
     shown = " ".join(row_text.split())
     if name not in shown:
@@ -81,7 +116,10 @@ def row_problems(
         problems.append(f"the row does not say {outcome!r}: {shown!r}")
     if target and target not in shown:
         problems.append(f"the row does not name {target!r}: {shown!r}")
-    left = row_leftover_text(shown, [outcome, name, time_text, target])
+    tag = origin_tag(origin, started_by_name) if origin else ""
+    if tag and tag not in shown:
+        problems.append(f"the row does not say {tag!r}: {shown!r}")
+    left = row_leftover_text(shown, [outcome, name, time_text, target, tag])
     # Separators (", " before an outcome said only to assistive tech, " · ")
     # are not settings text: only words or numbers are.
     if any(ch.isalnum() for ch in left):
@@ -144,6 +182,32 @@ def caller_link_problems(
     if has_link and not want:
         return [f"{run.get('id')} links to a caller run that is not recorded"]
     return []
+
+
+def clear_confirm_problems(confirm_label: str, offers_wider: bool, count: int) -> list[str]:
+    """A filtered clear's confirmation clears what it says, and nothing wider (#6318).
+
+    Its danger button says how many runs go ("Clear 3 runs", the header's
+    "Clear these runs…" counted), and it offers no "Clear all history…" next to it.
+    """
+    problems: list[str] = []
+    runs = "1 run" if count == 1 else f"{count} runs"
+    want = f"Clear {runs}"
+    label = " ".join(confirm_label.split())
+    if label != want:
+        problems.append(f"the confirm button reads {label!r}, want {want!r}")
+    if offers_wider:
+        problems.append("the filtered confirmation also offers to clear every automation")
+    return problems
+
+
+def time_kept_problems(filtered: Mapping[str, str], full: Mapping[str, str]) -> list[str]:
+    """A run's time reads the same filtered as in the full list (#6318)."""
+    return [
+        f"{rid} reads {when!r} filtered, {full[rid]!r} in the full list"
+        for rid, when in filtered.items()
+        if rid in full and when != full[rid]
+    ]
 
 
 def filtered_problems(listed_ids: Iterable[str], runs: Any, automation_id: str) -> list[str]:
