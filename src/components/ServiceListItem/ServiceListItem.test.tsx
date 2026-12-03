@@ -341,7 +341,8 @@ describe("what the row says", () => {
     };
     expect(icon(serverIn("running"))).toBe("square currentColor");
     expect(icon(serverIn("notReachable"))).toBe("square currentColor");
-    expect(icon(serverIn("stopped"))).toBe("play currentColor");
+    // An outline, like the automations' run button (#6342).
+    expect(icon(serverIn("stopped"))).toBe("play none");
     expect(icon(serverIn("error"))).toBe("rotate-cw none");
     for (const [status, label, word] of [
       ["starting", "Cancel start", "Cancel"],
