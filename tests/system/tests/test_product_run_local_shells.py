@@ -45,6 +45,7 @@ from termihub_harness.product_run.local_shells import (
     is_executable_file,
     not_installed_reason,
     offered_problems,
+    open_list_problems,
     parse_probe,
     probe_command,
     probe_problems,
@@ -74,6 +75,19 @@ def test_grade_the_whole_list_counts_shells_outside_the_run_order():
     ]
     assert offered_problems(["zsh"], ["zsh", "nushell"]) == [
         "nushell is installed but the editor does not offer it"
+    ]
+
+
+def test_grade_open_list_as_wide_as_the_field_with_paths_passes():
+    text = "zsh (default)/bin/zshfish/opt/homebrew/bin/fishCustom..."
+    installed = {"zsh": "/bin/zsh", "fish": "/opt/homebrew/bin/fish"}
+    assert open_list_problems(420, 420, text, installed) == []
+
+
+def test_grade_a_narrow_list_without_paths_fails():
+    assert open_list_problems(420, 180, "zsh (default)fish", {"zsh": "/bin/zsh"}) == [
+        "the shell list opens 180px wide under a 420px field",
+        "the shell list does not show zsh's path /bin/zsh",
     ]
 
 
@@ -271,7 +285,8 @@ class TestProductRunLocalShells(
         with self.step(
             "terminal.local-shells.offered",
             "The new connection's shell list offers the shells installed on this machine",
-            expect="the new connection editor with its Shell field",
+            expect="the new connection editor with its Shell field; open, its list is as "
+            "wide as the field and shows each shell's path muted under its name (#6327)",
             expect_testid="field-shell",
         ):
             self.close_all_tabs()
@@ -280,11 +295,14 @@ class TestProductRunLocalShells(
             self.wait(lambda: self.driver.exists("field-shell"), what="the Shell field")
             self.shot()
             # One open of the list (#6321): captured, read, closed before Cancel.
-            offered = read_open_shell_list(
-                self.driver,
-                self.wait,
-                lambda: self.shot(label="open", expect=SHELL_LISTBOX),
-            )
+            opened: dict[str, Any] = {}
+
+            def capture() -> None:
+                self.shot(label="open", expect=SHELL_LISTBOX)
+                opened["trigger"] = self.driver.measure_element("field-shell")
+                opened["list"] = self.driver.measure_element(SHELL_LISTBOX)
+
+            offered = read_open_shell_list(self.driver, self.wait, capture)
             type(self).offered = offered
             self.evidence(f"offered: {', '.join(offered)}")
             self.evidence(
@@ -295,6 +313,12 @@ class TestProductRunLocalShells(
             if self.driver.exists("unsaved-changes-just-close"):
                 self.driver.click("unsaved-changes-just-close")
             problems = offered_problems(offered, installed)
+            problems += open_list_problems(
+                opened["trigger"]["rect"]["width"],
+                opened["list"]["rect"]["width"],
+                opened["list"].get("text") or "",
+                installed,
+            )
             assert not problems, problems
 
     @pytest.mark.parametrize("shell", SHELLS)
