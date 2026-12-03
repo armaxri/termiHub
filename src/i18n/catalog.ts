@@ -966,7 +966,7 @@ const en = {
   "monitor.form.saveAndStart": "Save and start",
   "monitor.form.saved": "Saved and started “{name}”.",
   "monitor.form.savedDetail": "It is listed under Monitors, where it is started and stopped.",
-  "monitor.form.replaces": "Save and start replaces {name}.",
+  "monitor.form.repairKeeps": "{name} keeps its recorded checks.",
   "monitor.checks.title": "Checks of {name}",
   "monitor.form.editTitle": "Edit {name}",
   "monitor.form.save": "Save",
