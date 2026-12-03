@@ -42,6 +42,7 @@ import type {
   ServiceNextStep,
 } from "@/utils/serviceModel";
 import { MiddleEllipsis } from "./MiddleEllipsis";
+import { AddressText } from "./AddressText";
 import { serviceRowTestIds, type ServiceActionTestIds } from "./serviceRowTestIds";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./ServiceListItem.css";
@@ -97,6 +98,14 @@ const RUN: ReadonlySet<ServiceActionId> = new Set(["start", "stop", "stopWaiting
 const ON_ROW: ReadonlySet<ServiceActionId> = new Set(["activity", "edit"]);
 /** Keys that move in the list. */
 const MOVES: ReadonlySet<string> = new Set(["ArrowUp", "ArrowDown", "Home", "End"]);
+/**
+ * Whether `action` gives up what has not started yet: a word, not an icon (a
+ * cross on a row reads as "remove", and a square as the Stop of something that
+ * runs), on the state line, not in the row's one-icon run slot (#6326).
+ */
+function givesUp(action: ServiceAction, state: ServiceModel["state"]): boolean {
+  return action.id === "stopWaiting" || (action.id === "stop" && state === "starting");
+}
 /** In the menu, a line goes before these. */
 const GROUP_STARTS: ReadonlySet<ServiceActionId> = new Set(["copyAddress", "edit", "delete"]);
 
@@ -171,10 +180,7 @@ export function ServiceListItem({
         ? tf("service.action.copyAddress.onlyOn", { machine: address.on })
         : action.label;
     const help = copies ? `${label}: ${address?.copy ?? ""}` : label;
-    // Giving up what has not started yet is a word: a cross on a row reads as
-    // "remove", and a square as the Stop of something that runs.
-    const gives =
-      action.id === "stopWaiting" || (action.id === "stop" && model.state === "starting");
+    const gives = givesUp(action, model.state);
     return (
       <Tooltip key={action.id} content={help} side="top">
         <Button
@@ -193,7 +199,8 @@ export function ServiceListItem({
             return perform(action.id);
           }}
         >
-          {gives ? t("service.action.cancel") : undefined}
+          {/* Waiting: "Don't start" (#6326); starting: "Cancel", its label says what. */}
+          {gives ? (action.id === "stop" ? t("service.action.cancel") : action.label) : undefined}
         </Button>
       </Tooltip>
     );
@@ -255,6 +262,19 @@ export function ServiceListItem({
     </Button>
   );
 
+  // The run slot holds one icon, so every name has the same width and a long one
+  // is not broken at a hyphen by a wider word (#6326). A control in words
+  // ("Don't start", "Cancel", "Keep running") ends the state line instead.
+  const wordRun = run && givesUp(run, model.state) ? run : undefined;
+  const slotRun = wordRun ? undefined : run;
+  const stateControl = wordRun ? (
+    <span className="service-row__control" data-testid={ids.primaryTestId}>
+      {button(wordRun)}
+    </span>
+  ) : keepRunningButton ? (
+    <span className="service-row__control">{keepRunningButton}</span>
+  ) : null;
+
   const onRow = model.actions.filter((action) => ON_ROW.has(action.id));
   const copy = model.actions.find((action) => action.id === "copyAddress");
   const shortcuts = [...new Set(model.actions.flatMap((a) => a.shortcut ?? []))].join(" ");
@@ -302,15 +322,16 @@ export function ServiceListItem({
   const purpose = description || model.what;
   // "Anyone on your network can upload" says who reaches it, too.
   const riskSaysReach = model.risk !== undefined && address?.copy !== undefined;
-  // An address that opens only on another machine is named by it (#6320).
+  // An address that opens only on another machine is named by it (#6320), on
+  // a line of its own, with the machine's icon (#6326): its own machine line
+  // when that is where it runs, else a line above the address.
   const onlyOn = address?.copy ? address.on : undefined;
-  // The address names the machine, so the row does not name it twice.
-  const showMachine = model.machine !== undefined && onlyOn !== model.machine;
+  const onOwnLine = onlyOn !== undefined && onlyOn !== model.machine;
   const reasonSteps = inlineSteps.length > 0;
 
   const details = (
     <>
-      {showMachine && model.machine !== undefined && (
+      {model.machine !== undefined && (
         <Tooltip content={model.where.label} side="right">
           <span className="service-row__machine" data-testid={ids.machineTestId}>
             <HardDrive
@@ -351,21 +372,27 @@ export function ServiceListItem({
             </span>
           </>
         )}
+        {stateControl && <> {stateControl}</>}
       </span>
       {address && (
         <span className="service-row__address" data-testid={ids.addressTestId}>
+          {onOwnLine && onlyOn && (
+            <span className="service-row__address-on" data-testid={ids.addressOnTestId}>
+              <HardDrive
+                size={ICON_SIZE.xs}
+                className="service-row__machine-icon"
+                aria-hidden="true"
+              />
+              <MiddleEllipsis text={onlyOn} />
+            </span>
+          )}
           {address.copy && (
             <span className="service-row__address-text">
-              {onlyOn && (
-                <span className="service-row__address-on" data-testid={ids.addressOnTestId}>
-                  <MiddleEllipsis text={onlyOn} />
-                  <span aria-hidden="true">{" · "}</span>
-                </span>
-              )}
-              {/* One line, never broken inside the host: it loses its middle, keeps
-                  the port, and Copy and the tooltip have all of it (#6117, F-006). */}
+              {/* One line, never broken inside the host: only the host loses its
+                  middle, the port stays (#6117, F-006, #6326); Copy has a slot of
+                  its own after it, and Copy and the tooltip have all of it. */}
               <code title={address.copy}>
-                <MiddleEllipsis text={address.copy} />
+                <AddressText text={address.copy} />
               </code>
               {copy && button(copy)}
             </span>
@@ -425,7 +452,7 @@ export function ServiceListItem({
           status={<StatusDot {...model.dot} testId={ids.statusTestId} />}
           tooltip={tooltip}
           tooltipTestId={ids.tooltipTestId}
-          primaryAction={run ? button(run) : keepRunningButton}
+          primaryAction={slotRun ? button(slotRun) : undefined}
           primaryActionTestId={ids.primaryTestId}
           moreActionsLabel={tf("service.moreActions", { name: model.name })}
           actions={

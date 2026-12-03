@@ -471,7 +471,9 @@ class TestProductRunServicesFollowAgent(
             "while the agent is not connected and 'Running' once it is; what listens on "
             "their ports is the agent, not this computer's app (#6053)",
             expect="after the app restarts with the agent gone: both rows 'Waiting' with "
-            "'Starts when its agent connects…'; after connecting the agent: both 'Running'",
+            "'Starts when its agent connects…' and a 'Don't start' button at the end of that "
+            "line; after connecting the agent: both 'Running', the agent on its own line and "
+            "the address with its port in full on the next, Copy beside it (#6326)",
         ):
             native = self.need_native()
             agent = self._agent()

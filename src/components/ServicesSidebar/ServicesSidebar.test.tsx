@@ -458,9 +458,11 @@ describe("an offline agent", () => {
     expect(q("service-agent-edge")?.textContent).toContain(
       "Not connected. 2 tunnels and 1 file server will stop when the agent is back. Connect agent · Keep all running"
     );
-    // The row's control, not a link in its reason (#6320).
+    // A button at the end of its state line, not a link in its reason (#6320),
+    // and not in the one-icon run slot (#6326).
     expect(q("tunnel-reason-a")).toBeNull();
-    expect(q("tunnel-primary-a")?.textContent).toBe("Keep running");
+    expect(q("tunnel-primary-a")).toBeNull();
+    expect(q("tunnel-kind-a")?.textContent).toBe("Stopping Keep running");
     await click("service-agent-keep-edge");
     expect(keepTunnelRunning.mock.calls).toEqual([["a"], ["b"]]);
     expect(keepEmbeddedServerRunning).toHaveBeenCalledWith("s");

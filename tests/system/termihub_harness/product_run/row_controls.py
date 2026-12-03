@@ -19,6 +19,11 @@ from typing import Optional, Sequence
 #: The class that keeps the run control in the row's flow, visible at rest.
 PRIMARY_ACTION_CLASS = "sidebar-list-item--primary-action"
 
+#: States whose control is a word ("Cancel", "Don't start"): it ends the state
+#: line, in the same ``<kind>-primary-<id>`` wrapper, while the row's run slot
+#: holds one icon (#6326), so the row has no primary-action class.
+WORD_CONTROL_STATES = frozenset({"Starting", "Waiting"})
+
 #: Dot label → the run control the row must offer, per row kind.
 EXPECTED_CONTROL: dict[str, dict[str, Optional[str]]] = {
     "tunnel": {
@@ -26,7 +31,7 @@ EXPECTED_CONTROL: dict[str, dict[str, Optional[str]]] = {
         "Starting": "Cancel start",
         "Running": "Stop",
         "Reconnecting": "Stop",
-        "Waiting": "Cancel waiting",
+        "Waiting": "Don't start",
         "Stopping": None,
         "Not reachable": "Stop",
         "Error": "Retry",
@@ -36,7 +41,7 @@ EXPECTED_CONTROL: dict[str, dict[str, Optional[str]]] = {
         "Starting": "Cancel start",
         "Running": "Stop",
         "Stopping": None,
-        "Waiting": "Cancel waiting",
+        "Waiting": "Don't start",
         "Not reachable": "Stop",
         "Error": "Retry",
     },
@@ -71,7 +76,8 @@ def row_control_problems(
         if labels:
             problems.append(f"{item}: a {dot_label!r} row offers {labels!r}, not nothing")
         return problems
-    if PRIMARY_ACTION_CLASS not in (row_class or "").split():
+    in_slot = dot_label not in WORD_CONTROL_STATES
+    if in_slot and PRIMARY_ACTION_CLASS not in (row_class or "").split():
         problems.append(f"{item}: the run control is hover-only, not visible at rest")
     if len(labels) != 1:
         problems.append(f"{item}: expected one run control on the row, found {labels!r}")

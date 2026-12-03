@@ -171,9 +171,10 @@ describe("what the row says", () => {
     const edge = { kind: "agent", agentId: "edge" } as const;
     for (const status of ["stopped", "running", "notReachable"] as const) {
       render(serverIn(status, { host: edge }));
-      // While it runs, its localhost address names it, where it works (#6259, #6320).
-      const named = status === "running" ? "server-address-on-s" : "server-machine-s";
-      expect(q(named)?.textContent).toContain("Edge box");
+      // Always on its own machine line, with its icon; running too (#6326).
+      expect(q("server-machine-s")?.textContent).toContain("Edge box");
+      expect(q("server-machine-s")?.querySelector("svg")).not.toBeNull();
+      expect(q("server-address-on-s")).toBeNull();
       expect(rowOf(serverIn(status)).textContent!.split("Edge box")).toHaveLength(2);
     }
     render(serverIn("running"));
@@ -232,17 +233,18 @@ describe("what the row says", () => {
     render(tunnelIn("connected"));
     const code = q("tunnel-address-t")!.querySelector("code")!;
     expect(code.getAttribute("title")).toBe("localhost:5432");
-    expect(code.querySelector(".middle-ellipsis")).not.toBeNull();
+    expect(code.querySelector('[data-part="host"]')?.textContent).toBe("localh");
+    expect(code.querySelector('[data-part="port"]')?.textContent).toBe(":5432");
     expect(code.querySelector("wbr")).toBeNull();
     expect(code.nextElementSibling?.getAttribute("data-testid")).toBe("tunnel-copy-address-t");
   });
 
   it("who reaches it, and says so when a copied address works only there", async () => {
     render(serverIn("running", { host: { kind: "agent", agentId: "edge" } }));
-    // The machine first, so nobody pastes it here (#6320).
-    expect(q("server-address-s")?.textContent).toBe("Edge box · http://localhost:8080");
-    expect(q("server-address-on-s")?.textContent).toBe("Edge box · ");
-    expect(q("server-machine-s")).toBeNull();
+    // The machine on its own line above, so nobody pastes it here (#6320, #6326).
+    expect(q("server-address-s")?.textContent).toBe("http://localhost:8080");
+    expect(q("server-machine-s")?.textContent).toBe("Edge box");
+    expect(q("server-address-on-s")).toBeNull();
     expect(q("server-copy-address-s")?.getAttribute("aria-label")).toBe(
       "Copy address (works only on Edge box)"
     );
@@ -296,7 +298,7 @@ describe("what the row says", () => {
     expect(onAction).not.toHaveBeenCalled();
   });
 
-  it("a stop that waits for its agent offers Keep running as the row's control (#6320)", () => {
+  it("a stop that waits for its agent offers Keep running on its state line (#6320, #6326)", () => {
     const onNextStep = vi.fn();
     const model = serverIn("stopping", { host: { kind: "agent", agentId: "edge" } });
     const nextSteps = [
@@ -307,7 +309,9 @@ describe("what the row says", () => {
     const keep = q("server-keep-running-s")!;
     expect(keep.tagName).toBe("BUTTON");
     expect(keep.className).toContain("ui-btn");
-    expect(q("server-primary-s")?.contains(keep)).toBe(true);
+    // Not in the run slot, which holds one icon (#6326).
+    expect(q("server-primary-s")).toBeNull();
+    expect(q("server-kind-s")?.contains(keep)).toBe(true);
     // Not a second time in the reason.
     expect(q("server-reason-s")?.textContent).toBe("why Connect");
     act(() => keep.click());
@@ -339,12 +343,15 @@ describe("what the row says", () => {
     expect(icon(serverIn("notReachable"))).toBe("square currentColor");
     expect(icon(serverIn("stopped"))).toBe("play currentColor");
     expect(icon(serverIn("error"))).toBe("rotate-cw none");
-    for (const [status, label] of [
-      ["starting", "Cancel start"],
-      ["waiting", "Cancel waiting"],
+    for (const [status, label, word] of [
+      ["starting", "Cancel start", "Cancel"],
+      // Says what it gives up: the start when the agent connects (#6326).
+      ["waiting", "Don't start", "Don't start"],
     ] as const) {
       const cancel = button(serverIn(status));
-      expect(cancel.textContent).toBe("Cancel");
+      expect(cancel.textContent).toBe(word);
+      // At the end of the state line, not in the one-icon run slot (#6326).
+      expect(q("server-kind-s")?.contains(cancel)).toBe(true);
       expect(cancel.querySelector("svg")).toBeNull();
       expect(cancel.getAttribute("aria-label")).toBe(label);
     }
