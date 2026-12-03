@@ -270,7 +270,7 @@ class TestProductRunRowsNames(
             expect="the Tunnels sidebar: 'Rows tunnel …' with a grey dot and 'Reaches the DB' "
             "muted under the name; no "
             "'Local' badge, no '127.0.0.1:…' mapping, no 'via …' and no 'this computer' on "
-            "the row (#5770); the running count once, above the list",
+            "the row (#5770); 'Stopped' on its own line; the running count once (#6320)",
         ):
             self.require("rows-names.items")
             ssh = f"pr-rows-ssh-{t}"
@@ -310,8 +310,10 @@ class TestProductRunRowsNames(
                 f"tunnel-item-{tunnel['id']}",
                 [
                     name,
-                    # Its state, and what it is for in the user's words (#6063).
-                    "Stopped · Reaches the DB",
+                    # What it is for in the user's words on its own line, and its
+                    # state on the next (#6063, #6320).
+                    "Reaches the DB",
+                    "Stopped",
                 ],
                 [
                     "Local (ssh -L) · localhost:18577 → db.internal:5432",
@@ -322,8 +324,13 @@ class TestProductRunRowsNames(
             )
             desc = self.driver.get_text(f"tunnel-description-{tunnel['id']}").strip()
             assert desc == "Reaches the DB", f"the tunnel description reads {desc!r}"
-            # How many run is said once, not by the counts and the group line (R-030).
-            counts = self.driver.get_text("services-counts").strip()
+            # How many run is said once, not by the counts and the group line
+            # (R-030); with one group there are no counts above it (#6320).
+            counts = (
+                self.driver.get_text("services-counts").strip()
+                if self.driver.exists("services-counts")
+                else ""
+            )
             group = self.driver.get_text("service-group-tunnels").strip()
             self.evidence(f"counts {counts!r}; group {group!r}")
             assert not counts or counts not in group, f"the running count is said twice: {group!r}"
@@ -336,7 +343,7 @@ class TestProductRunRowsNames(
             "A file server's row shows its name, its protocol and its description; the address "
             "and folder are in the tooltip, and Run on is in the editor",
             expect="the Services sidebar: 'Rows service …' with a grey dot and 'HTTP' at its "
-            "end, 'Stopped · Lab firmware' muted under the name; no "
+            "end, 'Lab firmware' muted under the name and 'Stopped' under it; no "
             "':port → folder' line and no 'Run on' selector on the row "
             "(#5770, #6063)",
         ):
@@ -353,7 +360,7 @@ class TestProductRunRowsNames(
             self.wait(lambda: self.driver.exists(row), what="the service row")
             self._grade_row(
                 row,
-                [name, "HTTP", "Stopped · Lab firmware"],
+                [name, "HTTP", "Lab firmware", "Stopped"],
                 [
                     f"HTTP · http://localhost:{port}",
                     "Share a folder that others open in a web browser.",

@@ -84,6 +84,10 @@ export function ServicesSidebar() {
   );
   const filter = activeFilter(entries, only);
   const searching = query.trim() !== "";
+  // With one group, its line says the same numbers; the counts above it would be
+  // a second copy (#6320). They stay while one of them filters, to turn it off.
+  const showCounts =
+    !searching && (new Set(models.map((model) => model.kind)).size > 1 || filter !== null);
   useEffect(() => keepShown(rows.map(serviceRowKey)), [rows, keepShown]);
 
   const editService = useCallback(
@@ -283,7 +287,7 @@ export function ServicesSidebar() {
               data-testid="services-search"
             />
           </div>
-          {!searching && (
+          {showCounts && (
             <ServiceCounts
               counts={serviceCounts(models)}
               only={filter}
@@ -352,7 +356,7 @@ export function ServicesSidebar() {
                       <GroupHeader
                         key={key}
                         row={row}
-                        countsAbove={!searching && row.models.length === models.length}
+                        countsAbove={showCounts && row.models.length === models.length}
                         onToggle={() => toggleGroup(row.id)}
                         rowRef={ref}
                         rowProps={item}

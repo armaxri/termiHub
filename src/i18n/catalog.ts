@@ -987,6 +987,7 @@ const en = {
   "service.action.stopWaiting": "Cancel waiting",
   "service.action.retry": "Retry",
   "service.action.copyAddress": "Copy address",
+  "service.action.copyAddress.onlyOn": "Copy address (works only on {machine})",
   "service.action.openInBrowser": "Open in browser",
   "service.action.activity": "Activity",
   "service.action.edit": "Edit",

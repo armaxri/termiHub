@@ -164,8 +164,13 @@ export function ServiceListItem({
   };
 
   const button = (action: ServiceAction): React.ReactNode => {
-    const help =
-      action.id === "copyAddress" ? `${action.label}: ${address?.copy ?? ""}` : action.label;
+    const copies = action.id === "copyAddress";
+    // Copied from an agent's row, it works there, not here (#6320).
+    const label =
+      copies && address?.on
+        ? tf("service.action.copyAddress.onlyOn", { machine: address.on })
+        : action.label;
+    const help = copies ? `${label}: ${address?.copy ?? ""}` : label;
     // Giving up what has not started yet is a word: a cross on a row reads as
     // "remove", and a square as the Stop of something that runs.
     const gives =
@@ -176,7 +181,7 @@ export function ServiceListItem({
           variant="ghost"
           size="xs"
           iconOnly={!gives}
-          aria-label={action.label}
+          aria-label={label}
           {...ids.actionTestIds[action.id]}
           icon={gives ? undefined : <ActionIcon id={action.id} size={ICON_SIZE.xs} />}
           // Whoever acts shows its own failure.
@@ -233,6 +238,23 @@ export function ServiceListItem({
     </button>
   );
 
+  // While a stop waits for its agent, giving it up is the row's control (#6320).
+  const keepRunning = run ? undefined : model.nextSteps.find((s) => s.id === "keepRunning");
+  const inlineSteps = onNextStep ? model.nextSteps.filter((step) => step !== keepRunning) : [];
+  const keepRunningButton = keepRunning && onNextStep && (
+    <Button
+      variant="secondary"
+      size="xs"
+      {...ids.nextStepTestIds.keepRunning}
+      onClick={(e) => {
+        e.stopPropagation();
+        return onNextStep(keepRunning);
+      }}
+    >
+      {keepRunning.label}
+    </Button>
+  );
+
   const onRow = model.actions.filter((action) => ON_ROW.has(action.id));
   const copy = model.actions.find((action) => action.id === "copyAddress");
   const shortcuts = [...new Set(model.actions.flatMap((a) => a.shortcut ?? []))].join(" ");
@@ -274,13 +296,21 @@ export function ServiceListItem({
     </DropdownMenuRoot>
   );
 
+  // What it is for has its own line under the name; the state line says only
+  // the state and why (#6320).
   const description = model.description?.trim();
+  const purpose = description || model.what;
   // "Anyone on your network can upload" says who reaches it, too.
   const riskSaysReach = model.risk !== undefined && address?.copy !== undefined;
+  // An address that opens only on another machine is named by it (#6320).
+  const onlyOn = address?.copy ? address.on : undefined;
+  // The address names the machine, so the row does not name it twice.
+  const showMachine = model.machine !== undefined && onlyOn !== model.machine;
+  const reasonSteps = inlineSteps.length > 0;
 
   const details = (
     <>
-      {model.machine !== undefined && (
+      {showMachine && model.machine !== undefined && (
         <Tooltip content={model.where.label} side="right">
           <span className="service-row__machine" data-testid={ids.machineTestId}>
             <HardDrive
@@ -301,13 +331,37 @@ export function ServiceListItem({
         >
           {model.stateLabel}
         </span>
-        {" · "}
-        {description ? <span data-testid={ids.descriptionTestId}>{description}</span> : model.what}
+        {(model.reason || reasonSteps) && (
+          <>
+            {" · "}
+            <span
+              className="service-row__reason"
+              data-state={model.state}
+              data-testid={ids.reasonTestId}
+            >
+              {model.reason}
+              {onNextStep &&
+                inlineSteps.map((step, index) => (
+                  <span key={step.id} className="service-row__step">
+                    {(model.reason || index > 0) && " "}
+                    {index > 0 && <span aria-hidden="true">· </span>}
+                    {nextStepButton(step, onNextStep)}
+                  </span>
+                ))}
+            </span>
+          </>
+        )}
       </span>
       {address && (
         <span className="service-row__address" data-testid={ids.addressTestId}>
           {address.copy && (
             <span className="service-row__address-text">
+              {onlyOn && (
+                <span className="service-row__address-on" data-testid={ids.addressOnTestId}>
+                  <MiddleEllipsis text={onlyOn} />
+                  <span aria-hidden="true">{" · "}</span>
+                </span>
+              )}
               {/* One line, never broken inside the host: it loses its middle, keeps
                   the port, and Copy and the tooltip have all of it (#6117, F-006). */}
               <code title={address.copy}>
@@ -316,9 +370,10 @@ export function ServiceListItem({
               {copy && button(copy)}
             </span>
           )}
-          {!riskSaysReach && (
+          {!riskSaysReach && (!onlyOn || model.addressStep) && (
             <span className="service-row__reach">
-              {address.reach}
+              {/* "only on <machine>" is said before the address. */}
+              {!onlyOn && address.reach}
               {model.addressStep && onNextStep && (
                 <> {nextStepButton(model.addressStep, onNextStep)}</>
               )}
@@ -330,23 +385,6 @@ export function ServiceListItem({
         <span className="service-row__risk" data-testid={ids.riskTestId}>
           <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
           <span>{model.risk}</span>
-        </span>
-      )}
-      {(model.reason || (onNextStep && model.nextSteps.length > 0)) && (
-        <span
-          className="service-row__reason"
-          data-state={model.state}
-          data-testid={ids.reasonTestId}
-        >
-          {model.reason}
-          {onNextStep &&
-            model.nextSteps.map((step, index) => (
-              <span key={step.id} className="service-row__step">
-                {(model.reason || index > 0) && " "}
-                {index > 0 && <span aria-hidden="true">· </span>}
-                {nextStepButton(step, onNextStep)}
-              </span>
-            ))}
         </span>
       )}
       {extras}
@@ -387,7 +425,7 @@ export function ServiceListItem({
           status={<StatusDot {...model.dot} testId={ids.statusTestId} />}
           tooltip={tooltip}
           tooltipTestId={ids.tooltipTestId}
-          primaryAction={run && button(run)}
+          primaryAction={run ? button(run) : keepRunningButton}
           primaryActionTestId={ids.primaryTestId}
           moreActionsLabel={tf("service.moreActions", { name: model.name })}
           actions={
@@ -396,6 +434,8 @@ export function ServiceListItem({
               {moreMenu}
             </>
           }
+          description={purpose}
+          descriptionTestId={description ? ids.descriptionTestId : ids.purposeTestId}
           details={details}
         />
       </ContextMenuTrigger>
