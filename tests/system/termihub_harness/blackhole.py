@@ -11,7 +11,10 @@ the test itself, and need no Docker, no privileges and no firewall rule.
     succeeds, so it holds any protocol that waits for the server to speak
     first: SSH waits for the server's banner until its connect timeout. It also
     records each accepted connection, so a test can see that a Retry opened a
-    new one and that an Abort closed the old one (no leaked session).
+    new one and that an Abort closed the old one (no leaked session). The
+    client may speak first (an SSH client sends its ``SSH-2.0-…`` line before
+    it waits), so the listener reads and discards what arrives: unread bytes
+    would otherwise hide the client's close behind them (#6328).
 
 :class:`SynBlackhole`
     A listener whose TCP handshake never completes, so the connect itself
@@ -20,11 +23,16 @@ the test itself, and need no Docker, no privileges and no firewall rule.
     kernel then drops every further SYN without an answer. On Windows a full
     queue is *refused* instead, so the listener sets ``SO_CONDITIONAL_ACCEPT``:
     the stack then acknowledges no SYN until the application accepts it, which
-    this one never does. macOS answers loopback SYNs past the backlog (it
-    completes or resets them), so it has no unprivileged SYN drop at all. The endpoint therefore proves
-    itself on start with a probe connect that must still be pending after
-    :data:`PROBE_SECONDS`; when the OS answers instead,
-    :class:`BlackholeUnavailable` says why and the caller skips.
+    this one never does. Its backlog is large: each held SYN keeps its place in
+    the queue even after the client gives up on it, and with a backlog of one
+    the start-up probe's abandoned SYN filled the queue, so the app's own
+    connect was refused (#6328). macOS answers loopback SYNs past the backlog
+    (it completes or resets them), so it has no unprivileged SYN drop at all.
+    The endpoint therefore proves itself on start with probe connects that
+    must still be pending after :data:`PROBE_SECONDS`: a second probe after
+    the first is abandoned, as the app's Retry comes after its Abort. When the
+    OS answers instead, :class:`BlackholeUnavailable` says why and the caller
+    skips.
 """
 
 from __future__ import annotations
@@ -52,6 +60,9 @@ MAX_FILLERS = 16
 SO_CONDITIONAL_ACCEPT = 0x3002
 #: How long a queued filler connect may take to complete on loopback.
 FILL_SECONDS = 0.5
+#: Backlog of the Windows conditional-accept listener: room for every SYN a
+#: grade leaves held (probes, the first attempt, its Retry, pytest reruns).
+CONDITIONAL_ACCEPT_BACKLOG = 64
 
 
 class BlackholeUnavailable(RuntimeError):
@@ -82,6 +93,19 @@ def _connect_pending(addr: tuple[str, int], seconds: float) -> tuple[Optional[so
         return sock, "connected"
     sock.close()
     return None, errno.errorcode.get(err, str(err)) if err else "failed"
+
+
+def _drain_is_open(conn: socket.socket) -> bool:
+    """Read and discard what ``conn`` has buffered; ``False`` once the peer closed it."""
+    while True:
+        try:
+            data = conn.recv(4096)
+        except (BlockingIOError, InterruptedError):
+            return True  # nothing more to read and no FIN: still open
+        except OSError:
+            return False  # reset
+        if not data:
+            return False  # FIN
 
 
 class SilentListener:
@@ -128,27 +152,22 @@ class SilentListener:
     def open_connections(self) -> int:
         """How many accepted connections the client has not closed yet.
 
-        A peer close shows as a readable socket whose peek returns no bytes
-        (FIN) or an error (RST). The listener never writes, so a client has no
-        other reason to make its end readable.
+        Each socket is drained: whatever the client sent (an SSH client's
+        identification line) is read and discarded until the read would block
+        (still open), returns no bytes (FIN: closed) or fails (RST: closed).
+        Peeking instead counted a closed SSH client as open for ever, because
+        its unread ``SSH-2.0-…`` line sits in front of the FIN (#6328).
         """
         with self._lock:
             conns = list(self._accepted)
         alive = 0
         for conn in conns:
             if conn.fileno() == -1:
-                continue
-            try:
-                readable, _, _ = select.select([conn], [], [], 0)
-                if not readable:
-                    alive += 1
-                    continue
-                if conn.recv(1, socket.MSG_PEEK):
-                    alive += 1  # the client sent data and is still there
-            except BlockingIOError:
+                continue  # seen closed earlier
+            if _drain_is_open(conn):
                 alive += 1
-            except OSError:
-                pass  # reset: closed
+            else:
+                conn.close()
         return alive
 
     def stop(self) -> None:
@@ -188,10 +207,12 @@ class SynBlackhole:
             if sys.platform.startswith("win"):
                 server.setsockopt(socket.SOL_SOCKET, SO_CONDITIONAL_ACCEPT, 1)
                 self.mode = "conditional-accept"
+                # Held SYNs keep their queue slot: leave room for all of them.
+                server.listen(CONDITIONAL_ACCEPT_BACKLOG)
             else:
                 self.mode = "full-backlog"
-            # Backlog 1, not 0: BSD (macOS) reads 0 as "use somaxconn".
-            server.listen(1)
+                # Backlog 1, not 0: BSD (macOS) reads 0 as "use somaxconn".
+                server.listen(1)
             self.port = server.getsockname()[1]
             self._fill_and_probe(("127.0.0.1", self.port))
         except BaseException:
@@ -204,6 +225,9 @@ class SynBlackhole:
 
         On Windows (conditional accept) the very first connect must stay
         pending. A connect that is refused means this OS answers instead.
+        Once one is pending, a second probe must stay pending too after the
+        first is abandoned: the grade's Retry connects after its Abort gave up
+        on the first attempt.
         """
         for _ in range(MAX_FILLERS):
             sock, state = _connect_pending(addr, FILL_SECONDS)
@@ -217,20 +241,32 @@ class SynBlackhole:
                 )
             assert sock is not None
             # Still pending after FILL_SECONDS: wait out the rest of the probe.
-            try:
-                _, writable, failed = select.select([], [sock], [sock], PROBE_SECONDS - FILL_SECONDS)
-                if writable or failed:
-                    err = sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
-                    raise BlackholeUnavailable(
-                        f"the probe connect to a {self.mode} listener completed late "
-                        f"(SO_ERROR={err}), so SYNs are not dropped"
-                    )
-            finally:
-                sock.close()
+            self._hold_probe(sock, PROBE_SECONDS - FILL_SECONDS, "probe")
+            sock, state = _connect_pending(addr, PROBE_SECONDS)
+            if state != "pending":
+                raise BlackholeUnavailable(
+                    f"a connect to a {self.mode} listener after an abandoned one was "
+                    f"answered ({state}), not dropped"
+                )
+            assert sock is not None
+            self._hold_probe(sock, 0, "second probe")
             return
         raise BlackholeUnavailable(
             f"{MAX_FILLERS} connects to a {self.mode} listener all completed; its queue never filled"
         )
+
+    def _hold_probe(self, sock: socket.socket, seconds: float, what: str) -> None:
+        """Check ``sock``'s connect stays pending for ``seconds`` more, then abandon it."""
+        try:
+            _, writable, failed = select.select([], [sock], [sock], seconds)
+            if writable or failed:
+                err = sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+                raise BlackholeUnavailable(
+                    f"the {what} connect to a {self.mode} listener completed late "
+                    f"(SO_ERROR={err}), so SYNs are not dropped"
+                )
+        finally:
+            sock.close()
 
     def stop(self) -> None:
         for sock in self._fillers:
