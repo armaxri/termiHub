@@ -39,6 +39,7 @@ function render(
           monitor={m}
           runsOn={runsOn}
           onShow={noop}
+          onEdit={noop}
           onPause={noop}
           onResume={noop}
           onStop={noop}
@@ -95,7 +96,7 @@ describe("HttpMonitorRow", () => {
     render(monitor({ status: "running" }));
     const actions = container.querySelector('[data-testid="monitor-actions-m"]')!;
     const words = [...actions.querySelectorAll("button")].map((b) => b.textContent);
-    expect(words).toEqual(["Show checks", "Pause", "Stop", "Delete"]);
+    expect(words).toEqual(["Show checks", "Edit", "Pause", "Stop", "Delete"]);
   });
 
   it("offers only what can be done now", () => {
@@ -107,7 +108,7 @@ describe("HttpMonitorRow", () => {
     const words = [...container.querySelectorAll('[data-testid="monitor-actions-m"] button')].map(
       (b) => b.textContent
     );
-    expect(words).toEqual(["Show checks", "Delete"]);
+    expect(words).toEqual(["Show checks", "Edit", "Delete"]);
   });
 
   it("a reason comes with its next step", () => {
@@ -176,6 +177,7 @@ describe("HttpMonitorRow", () => {
             nextSteps={[]}
             onNextStep={vi.fn()}
             onShow={vi.fn()}
+            onEdit={vi.fn()}
             onPause={vi.fn()}
             onResume={vi.fn()}
             onStop={vi.fn()}

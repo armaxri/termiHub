@@ -239,6 +239,37 @@ export async function networkHttpMonitorStart(
   });
 }
 
+/**
+ * Edit a saved HTTP monitor in place (#6343): its settings, name, description
+ * and run location change; its id and recorded checks stay. A running monitor
+ * is restarted with the new settings; a stopped one stays stopped.
+ */
+export async function networkHttpMonitorUpdate(
+  monitorId: string,
+  url: string,
+  intervalMs?: number,
+  method?: string,
+  expectedStatus?: number,
+  timeoutMs?: number,
+  runLocation?: RunLocation,
+  allowPrivateNetwork?: boolean,
+  name?: string,
+  description?: string
+): Promise<void> {
+  await invoke("network_http_monitor_update", {
+    monitorId,
+    url,
+    intervalMs: intervalMs ?? null,
+    method: method ?? null,
+    expectedStatus: expectedStatus ?? null,
+    timeoutMs: timeoutMs ?? null,
+    runLocation: runLocation ?? null,
+    allowPrivateNetwork: allowPrivateNetwork ?? null,
+    name: name ?? null,
+    description: description ?? null,
+  });
+}
+
 /** Stop a running HTTP monitor, keeping it listed so it can be resumed. */
 export async function networkHttpMonitorStop(monitorId: string): Promise<void> {
   await invoke("network_http_monitor_stop", { monitorId });

@@ -1,4 +1,4 @@
-import { Play, Pause, StopCircle, Trash2, LineChart } from "lucide-react";
+import { Play, Pause, Pencil, StopCircle, Trash2, LineChart } from "lucide-react";
 import { Button } from "@/components/ui";
 import type { HttpMonitorState } from "@/types/network";
 import { t, tf } from "@/i18n/catalog";
@@ -22,6 +22,8 @@ interface HttpMonitorRowProps {
   nextSteps: MonitorNextStep[];
   onNextStep: (step: MonitorNextStep["id"], id: string) => void;
   onShow: (id: string) => void;
+  /** Load it into the page's form to change its settings in place (#6343). */
+  onEdit: (id: string) => void;
   onPause: (id: string) => void;
   onResume: (id: string) => void;
   onStop: (id: string) => void;
@@ -43,6 +45,7 @@ export function HttpMonitorRow({
   nextSteps,
   onNextStep,
   onShow,
+  onEdit,
   onPause,
   onResume,
   onStop,
@@ -122,6 +125,16 @@ export function HttpMonitorRow({
           data-testid={`monitor-show-${id}`}
         >
           Show checks
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={<Pencil size={ICON_SIZE.xs} />}
+          onClick={() => onEdit(id)}
+          aria-label={`Edit monitor ${label}`}
+          data-testid={`monitor-edit-${id}`}
+        >
+          {t("monitor.action.edit")}
         </Button>
         {runs.pause && (
           <Button
