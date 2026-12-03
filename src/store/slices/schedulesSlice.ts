@@ -26,6 +26,8 @@ export interface SchedulesSlice {
   schedules: ScheduleView[];
   /** The global pause switch. */
   schedulesPaused: boolean;
+  /** The first load has finished, whether it found anything or not (#6350). */
+  schedulesLoaded: boolean;
   /** Re-fetch the scheduler state from the backend. */
   loadSchedules: () => Promise<void>;
   /** Add or update a schedule (new ones are stored disabled). */
@@ -83,6 +85,7 @@ export const createSchedulesSlice: StateCreator<AppState, [], [], SchedulesSlice
   return {
     schedules: [],
     schedulesPaused: false,
+    schedulesLoaded: false,
 
     loadSchedules: async () => {
       try {
@@ -90,6 +93,8 @@ export const createSchedulesSlice: StateCreator<AppState, [], [], SchedulesSlice
         set({ schedules: state.schedules, schedulesPaused: state.paused });
       } catch (err) {
         frontendLog("schedules", `Failed to load schedules: ${errorMessage(err)}`);
+      } finally {
+        set({ schedulesLoaded: true });
       }
     },
 

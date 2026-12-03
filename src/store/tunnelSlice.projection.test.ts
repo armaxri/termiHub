@@ -131,6 +131,12 @@ describe("tunnelSlice — projection-fed cache (#2150)", () => {
     expect(useAppStore.getState().tunnelStates.t2.status).toBe("disconnected");
   });
 
+  it("says when its first load has finished (#6350)", async () => {
+    expect(useAppStore.getState().tunnelsLoaded).toBe(false);
+    await useAppStore.getState().loadTunnels();
+    expect(useAppStore.getState().tunnelsLoaded).toBe(true);
+  });
+
   it("treats a missing/empty view as an empty domain", async () => {
     useAppStore.setState({ tunnels: [makeTunnel("t1", "db")] });
     await useAppStore.getState().loadTunnels();

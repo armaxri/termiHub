@@ -71,6 +71,10 @@ beforeEach(() => {
   useAppStore.setState({
     unlockDialogOpen: false,
     recoveryDialogOpen: false,
+    automationsLoaded: true,
+    schedulesLoaded: true,
+    tunnelsLoaded: true,
+    embeddedServersLoaded: true,
     setScheduleEnabled,
     setWorkflowTriggersEnabled,
     saveTunnel,
@@ -128,6 +132,53 @@ describe("what a restore left switched off (#6056)", () => {
     expect(query("restored-off-dialog")).toBeNull();
     act(() => useAppStore.setState({ [dialog]: false }));
     expect(query("restored-off-dialog")).not.toBeNull();
+  });
+
+  it.each([
+    ["automationsLoaded", "automations"],
+    ["automationsLoaded", "schedules"],
+    ["schedulesLoaded", "schedules"],
+    ["tunnelsLoaded", "tunnels"],
+    ["embeddedServersLoaded", "embeddedServers"],
+  ] as const)("waits for %s before asking about %s (#6350)", async (flag, section) => {
+    useAppStore.setState({ [flag]: false });
+    await render([ALL.find((e) => e.section === section)!]);
+    expect(query("restored-off-dialog")).toBeNull();
+    await act(async () => useAppStore.setState({ [flag]: true }));
+    expect(query("restored-off-dialog")).not.toBeNull();
+  });
+
+  it("does not wait for lists its entries do not need (#6350)", async () => {
+    useAppStore.setState({ schedulesLoaded: false, embeddedServersLoaded: false });
+    await render([entry("tunnels")]);
+    expect(query("restored-off-dialog")).not.toBeNull();
+  });
+
+  it("names the steps and turns on a tunnel that arrive after the restart (#6350)", async () => {
+    const loaded = useAppStore.getState();
+    useAppStore.setState({
+      automations: [],
+      tunnels: [],
+      automationsLoaded: false,
+      tunnelsLoaded: false,
+    });
+    await render([entry("automations", { switches: ["triggersEnabled"] }), ALL[2]]);
+    expect(query("restored-off-dialog")).toBeNull();
+    // The libraries arrive: the question now names the steps and finds the tunnel.
+    await act(async () =>
+      useAppStore.setState({
+        automations: loaded.automations,
+        tunnels: loaded.tunnels,
+        automationsLoaded: true,
+        tunnelsLoaded: true,
+      })
+    );
+    expect(query("restored-off-steps-automations-x")).not.toBeNull();
+    await click("restored-off-check-tunnels-x");
+    await click("restored-off-turn-on");
+    expect(query("restored-off-error")).toBeNull();
+    expect(saveTunnel).toHaveBeenCalledOnce();
+    expect(query("restored-off-dialog")).toBeNull();
   });
 
   it("lists what would start each, ticks nothing and names every step and host", async () => {

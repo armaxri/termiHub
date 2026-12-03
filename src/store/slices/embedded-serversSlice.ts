@@ -40,6 +40,8 @@ let _client: ProjectionClient | null = null;
 export interface EmbeddedServersSlice {
   embeddedServers: EmbeddedServerConfig[];
   embeddedServerStates: Record<string, EmbeddedServerState>;
+  /** The first load has finished, whether it found anything or not (#6350). */
+  embeddedServersLoaded: boolean;
   loadEmbeddedServers: () => Promise<void>;
   saveEmbeddedServer: (config: EmbeddedServerConfig) => Promise<void>;
   /** Delete a server; the toast offers to undo it. */
@@ -56,6 +58,7 @@ export const createEmbeddedServersSlice: StateCreator<AppState, [], [], Embedded
 ) => ({
   embeddedServers: [],
   embeddedServerStates: {},
+  embeddedServersLoaded: false,
 
   loadEmbeddedServers: async () => {
     try {
@@ -73,6 +76,8 @@ export const createEmbeddedServersSlice: StateCreator<AppState, [], [], Embedded
       _client = client;
     } catch (err) {
       frontendLog("app_store", `Failed to subscribe to services projection: ${errorMessage(err)}`);
+    } finally {
+      set({ embeddedServersLoaded: true });
     }
   },
 
