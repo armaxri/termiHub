@@ -105,6 +105,40 @@
   max-width: 140px;
 }
 
+/* The field the rest serve (the HTTP monitor's URL, #6341): a row of its own,
+   so a full URL reads in one piece instead of being the narrowest field. */
+.network-panel__field--wide {
+  flex: 1 1 100%;
+}
+
+/* A form with its own heading and action line (the HTTP monitor's "New
+   monitor" draft, #6341): the heading's rule replaces the form's top rule. */
+.network-panel__editor {
+  display: flex;
+  flex-direction: column;
+}
+
+.network-panel__editor .network-panel__form {
+  border-top: none;
+}
+
+.network-panel__editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-sm);
+  padding-top: var(--spacing-sm);
+}
+
+.network-panel__editor-actions > :first-child {
+  margin-right: auto;
+}
+
+.network-panel__editor-note {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
 /* Status / info / error messages */
 .network-panel__info {
   padding: var(--spacing-xs) var(--spacing-sm);
