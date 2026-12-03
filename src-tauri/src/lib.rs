@@ -952,6 +952,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::network::delete_network_tool_run,
             commands::network::clear_network_tool_history,
             commands::network::network_http_monitor_start,
+            commands::network::network_http_monitor_update,
             commands::network::network_http_monitor_stop,
             commands::network::network_http_monitor_remove,
             commands::network::network_http_monitor_pause,

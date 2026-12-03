@@ -15,6 +15,7 @@ pub mod http_monitor_storage;
 pub mod monitor_history;
 pub mod monitor_history_manager;
 pub mod monitor_history_storage;
+mod monitor_update;
 pub mod tool_history;
 pub mod tool_history_manager;
 pub mod tool_history_storage;

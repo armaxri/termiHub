@@ -1,17 +1,6 @@
-import { useState, useCallback, useEffect, useRef } from "react";
-import { Play, RefreshCw } from "lucide-react";
-import {
-  Button,
-  Checkbox,
-  Tooltip,
-  toast,
-  Field,
-  Input,
-  NumberInput,
-  Select,
-  EmptyState,
-  InlineStatus,
-} from "@/components/ui";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { RefreshCw } from "lucide-react";
+import { Button, Tooltip, toast, EmptyState } from "@/components/ui";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useAppStore } from "@/store/appStore";
 import { useListenerGroup } from "@/hooks/useTauriListener";
@@ -22,41 +11,41 @@ import {
   networkHttpMonitorPause,
   networkHttpMonitorResume,
   networkHttpMonitorList,
+  networkHttpMonitorUpdate,
   onHttpMonitorCheck,
 } from "@/services/networkApi";
 import type { HttpMonitorState, HttpCheckResult } from "@/types/network";
-import { RunLocationSelect } from "@/components/RunLocationSelect";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { hostChoice } from "@/utils/hostChoice";
-import { THIS_COMPUTER, type RunLocation } from "@/utils/runLocation";
 import { listHttpMonitorChecks } from "@/services/networkHistoryApi";
 import { HttpMonitorChecks } from "./HttpMonitorChecks";
-import { HttpMonitorRow } from "./HttpMonitorRow";
+import { HttpMonitorList } from "./HttpMonitorList";
 import {
-  monitorNextSteps,
-  monitorRowName,
-  monitorRunActions,
-  type MonitorNextStep,
-} from "./monitorRow";
+  HttpMonitorEditor,
+  monitorTitle,
+  type HttpMonitorEditorMode,
+  type SavedStatus,
+} from "./HttpMonitorEditor";
+import {
+  NEW_DRAFT,
+  draftArgs,
+  draftErrors,
+  draftFromMonitor,
+  type HttpMonitorDraft,
+} from "./httpMonitorDraft";
+import { useMonitorEditRequest } from "./monitorEditRequest";
+import type { MonitorNextStep } from "./monitorRow";
 import { t, tf } from "@/i18n/catalog";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { exportNetworkResults } from "./exportResults";
 import { httpMonitorChecksToCsv, mergeChecks } from "./httpMonitorHistory";
-import { isValidHttpUrl, validateIntRange } from "@/utils/fieldValidation";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
-import { ITEM_DESCRIPTION_MAX_LENGTH, normalizeItemDescription } from "@/utils/itemDescription";
-
+import { normalizeItemDescription } from "@/utils/itemDescription";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+
 /** How many of the newest checks the chart shows (and loads from history). */
 const MAX_HISTORY = 120;
-
-/** HTTP methods offered by the monitor's Method dropdown. */
-const HTTP_METHOD_OPTIONS = [
-  { value: "GET", label: "GET" },
-  { value: "HEAD", label: "HEAD" },
-  { value: "POST", label: "POST" },
-];
 
 /**
  * HTTP monitor diagnostic tab content.
@@ -69,40 +58,22 @@ const HTTP_METHOD_OPTIONS = [
  * start command so the backend's immediate first check is never missed (#1002).
  */
 export function HttpMonitorPanel() {
-  const [url, setUrl] = useState("https://");
-  // UI uses seconds; API takes milliseconds
-  const [intervalSecs, setIntervalSecs] = useState<number | "">(30);
-  const [method, setMethod] = useState("GET");
-  const [expectedStatus, setExpectedStatus] = useState<number | "">(200);
-  const [timeoutSecs, setTimeoutSecs] = useState<number | "">(10);
-  // SEC-008 opt-in: loopback / private / unique-local targets are refused unless
-  // the user allows them for this monitor. Off by default (#4017).
-  const [allowPrivateNetwork, setAllowPrivateNetwork] = useState(false);
-  // The row name and one-line description the sidebar shows (#5789); blank
-  // means the row falls back to the URL / shows no description.
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
+  // The form's values and what it does: a new monitor (#6341), a saved one
+  // edited in place (#6343), or one set up again (F-009).
+  const [draft, setDraft] = useState<HttpMonitorDraft>(NEW_DRAFT);
+  const [mode, setMode] = useState<HttpMonitorEditorMode>({ kind: "new" });
+  // Bumped to give the form a fresh start (its "URL was left" state).
+  const [editorKey, setEditorKey] = useState(0);
   const [monitors, setMonitors] = useState<HttpMonitorState[]>([]);
   const setHttpMonitors = useAppStore((s) => s.setHttpMonitors);
   const [history, setHistory] = useState<HttpCheckResult[]>([]);
   const [activeMonitorId, setActiveMonitorId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Where the next monitor should run — This computer (default) or an agent,
-  // which probes the target from its own vantage and streams the checks back
-  // (#2592). Session-only form state; the chosen value is recorded per monitor
-  // id in the run-location store once the monitor is created.
-  // `null` while setting up again a monitor whose machine could not be read:
-  // where it runs is the question to answer (F-009 round 2).
-  const [runLocation, setRunLocation] = useState<RunLocation | null>(THIS_COMPUTER);
-  // The monitor being set up again; "Save and start" replaces it.
-  const [repairing, setRepairing] = useState<HttpMonitorState | null>(null);
   const { remoteAgents: agents } = useProjectedAgents();
   const connectAgent = useConnectAgent();
-  // The URL says it is wrong once it was left, not before it was typed (F-009).
-  const [urlLeft, setUrlLeft] = useState(false);
-  // What the last "Save and start" saved, said beside the button (#6341): the
-  // form is then a blank new-monitor draft again, never the saved one.
-  const [saved, setSaved] = useState<string | null>(null);
+  // What the last save did, said beside the buttons (#6341): the form is then
+  // a blank new-monitor draft again, never the saved one.
+  const [saved, setSaved] = useState<SavedStatus | null>(null);
 
   const urlRef = useAutofocusSelect<HTMLInputElement>();
 
@@ -210,40 +181,42 @@ export function HttpMonitorPanel() {
     );
   }, [history, monitors]);
 
-  // Inline validation. A real scheme+host URL check replaces the brittle
-  // `url === "https://"` sentinel, and the numeric fields are range-checked.
-  const urlValid = isValidHttpUrl(url);
-  // The bare "https://" it starts with is not yet an answer to complain about.
-  const urlTyped = url.trim() !== "" && url.trim() !== "https://";
-  const urlError = urlLeft && urlTyped && !urlValid ? "Enter a valid http(s) URL" : null;
-  const intervalError = validateIntRange(intervalSecs, { min: 1, max: 86_400, label: "Interval" });
-  const timeoutError = validateIntRange(timeoutSecs, { min: 1, max: 3600, label: "Timeout" });
-  const statusError = validateIntRange(expectedStatus, {
-    min: 100,
-    max: 599,
-    label: "Expected status",
-    allowEmpty: true,
-  });
-  const canStart =
-    urlValid && !intervalError && !timeoutError && !statusError && runLocation !== null;
+  const canSave = draftErrors(draft, false).valid;
+  // The edited monitor as it is now (it may have started or stopped since).
+  const shownMode = useMemo<HttpMonitorEditorMode>(
+    () =>
+      mode.kind === "new"
+        ? mode
+        : {
+            kind: mode.kind,
+            monitor: monitors.find((m) => m.config.id === mode.monitor.config.id) ?? mode.monitor,
+          },
+    [mode, monitors]
+  );
+  const repairing = shownMode.kind === "repair" ? shownMode.monitor : null;
 
   /** Make the form a blank new monitor's again (after a save, or leaving "set up again"). */
   const resetDraft = useCallback(() => {
-    setRepairing(null);
-    setRunLocation(THIS_COMPUTER);
-    setUrl("https://");
-    setMethod("GET");
-    setIntervalSecs(30);
-    setExpectedStatus(200);
-    setTimeoutSecs(10);
-    setAllowPrivateNetwork(false);
-    setName("");
-    setDescription("");
-    setUrlLeft(false);
+    setMode({ kind: "new" });
+    setDraft(NEW_DRAFT);
+    setEditorKey((key) => key + 1);
+  }, []);
+
+  /** Fill the form with a saved monitor's settings, in `kind` mode. */
+  const loadIntoForm = useCallback((kind: "edit" | "repair", monitor: HttpMonitorState) => {
+    setSaved(null);
+    setMode({ kind, monitor });
+    setDraft({ ...draftFromMonitor(monitor), ...(kind === "repair" && { runLocation: null }) });
+    setEditorKey((key) => key + 1);
+    // After the render: Run on is the question when setting up again.
+    const field = kind === "repair" ? "http-monitor-run-location" : "http-monitor-url";
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(`[data-testid="${field}"]`)?.focus()
+    );
   }, []);
 
   const handleStart = useCallback(async () => {
-    if (!canStart || runLocation === null) return;
+    if (!canSave || draft.runLocation === null) return;
     // Reject a re-entrant start while one is already in flight (#1147, GAP #7).
     if (startInFlightRef.current) return;
     startInFlightRef.current = true;
@@ -281,17 +254,7 @@ export function HttpMonitorPanel() {
       // the group already unlistened it, so abandon this start (#4576).
       if (!held) return;
 
-      const monitorId = await networkHttpMonitorStart(
-        url.trim(),
-        Number(intervalSecs) * 1000,
-        method,
-        expectedStatus !== "" ? expectedStatus : undefined,
-        Number(timeoutSecs) * 1000,
-        runLocation,
-        allowPrivateNetwork,
-        normalizeItemDescription(name),
-        normalizeItemDescription(description)
-      );
+      const monitorId = await networkHttpMonitorStart(...draftArgs(draft, draft.runLocation));
       activeMonitorIdRef.current = monitorId;
       setActiveMonitorId(monitorId);
       // Reconcile any checks buffered before the id was known (see the listener).
@@ -304,7 +267,12 @@ export function HttpMonitorPanel() {
       if (repairing) await networkHttpMonitorRemove(repairing.config.id);
       // Saved: the form is a new monitor's draft again; the saved one is
       // edited, started and stopped from its entry (#6341).
-      setSaved(normalizeItemDescription(name) ?? url.trim());
+      const name = normalizeItemDescription(draft.name) ?? draft.url.trim();
+      setSaved({
+        name,
+        message: tf("monitor.form.saved", { name }),
+        detail: t("monitor.form.savedDetail"),
+      });
       resetDraft();
       await loadMonitors();
     } catch (err) {
@@ -315,16 +283,8 @@ export function HttpMonitorPanel() {
       startInFlightRef.current = false;
     }
   }, [
-    canStart,
-    url,
-    intervalSecs,
-    method,
-    expectedStatus,
-    timeoutSecs,
-    runLocation,
-    allowPrivateNetwork,
-    name,
-    description,
+    canSave,
+    draft,
     loadMonitors,
     stopListening,
     appendCheck,
@@ -332,6 +292,55 @@ export function HttpMonitorPanel() {
     repairing,
     resetDraft,
   ]);
+
+  /**
+   * Save the edited monitor in place (#6343): its id and checks stay. A running
+   * one restarts with the new settings; `run` also starts a stopped one.
+   */
+  const handleSaveEdit = useCallback(
+    async (run: boolean) => {
+      if (shownMode.kind !== "edit" || !canSave || draft.runLocation === null) return;
+      const { id } = shownMode.monitor.config;
+      const wasRunning = shownMode.monitor.running;
+      setError(null);
+      setSaved(null);
+      try {
+        await networkHttpMonitorUpdate(id, ...draftArgs(draft, draft.runLocation));
+        if (run && !wasRunning) await networkHttpMonitorResume(id);
+        const name = normalizeItemDescription(draft.name) ?? draft.url.trim();
+        const key = wasRunning
+          ? "monitor.form.savedRestarted"
+          : run
+            ? "monitor.form.savedStarted"
+            : "monitor.form.savedChanges";
+        setSaved({ name, message: tf(key, { name }) });
+        resetDraft();
+        await loadMonitors();
+        // A running one's checks show, now with the new settings.
+        if ((run || wasRunning) && activeMonitorIdRef.current !== id) await showMonitor(id);
+      } catch (err) {
+        setError(errorMessage(err));
+        frontendLog("http_monitor", `Save failed: ${errorMessage(err)}`);
+      }
+    },
+    [shownMode, canSave, draft, resetDraft, loadMonitors, showMonitor]
+  );
+
+  const handleEdit = useCallback(
+    (id: string) => {
+      const monitor = monitors.find((m) => m.config.id === id);
+      if (monitor) loadIntoForm("edit", monitor);
+    },
+    [monitors, loadIntoForm]
+  );
+
+  // "Edit" on a sidebar row opens this page with that monitor in the form.
+  const editRequest = useMonitorEditRequest((s) => s.editId);
+  useEffect(() => {
+    if (!editRequest || !monitors.some((m) => m.config.id === editRequest)) return;
+    handleEdit(editRequest);
+    useMonitorEditRequest.getState().clear();
+  }, [editRequest, monitors, handleEdit]);
 
   const handleStop = useCallback(async () => {
     if (!activeMonitorIdRef.current) return;
@@ -391,13 +400,15 @@ export function HttpMonitorPanel() {
       try {
         await networkHttpMonitorRemove(id);
         if (id === activeMonitorIdRef.current) clearActiveMonitor();
+        // The form no longer edits a monitor that is gone.
+        if (mode.kind !== "new" && mode.monitor.config.id === id) resetDraft();
         await loadMonitors();
       } catch (err) {
         setError(errorMessage(err));
         toast.error(`Failed to remove monitor: ${errorMessage(err)}`);
       }
     },
-    [loadMonitors, clearActiveMonitor]
+    [loadMonitors, clearActiveMonitor, mode, resetDraft]
   );
 
   /**
@@ -414,21 +425,9 @@ export function HttpMonitorPanel() {
         if (host.kind === "agent") void connectAgent(host.agentId);
         return;
       }
-      setRepairing(m);
-      setRunLocation(null);
-      setUrl(m.config.url);
-      setMethod(m.config.method);
-      setIntervalSecs(Math.round(m.config.intervalMs / 1000));
-      setExpectedStatus(m.config.expectedStatus ?? "");
-      setTimeoutSecs(Math.round(m.config.timeoutMs / 1000));
-      setName(m.config.name ?? "");
-      setDescription(m.config.description ?? "");
-      // After the render that empties Run on: that is the question to answer.
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLElement>('[data-testid="http-monitor-run-location"]')?.focus()
-      );
+      loadIntoForm("repair", m);
     },
-    [monitors, connectAgent]
+    [monitors, connectAgent, loadIntoForm]
   );
 
   // Tear the listener down on unmount.
@@ -444,7 +443,7 @@ export function HttpMonitorPanel() {
       <div className="network-panel__header">
         <span className="network-panel__title" data-testid="http-monitor-title">
           {repairing
-            ? tf("monitor.repair.title", { name: monitorRowName(repairing).replace(/\/$/, "") })
+            ? tf("monitor.repair.title", { name: monitorTitle(repairing) })
             : "HTTP monitor"}
         </span>
         <div className="network-panel__actions">
@@ -460,193 +459,18 @@ export function HttpMonitorPanel() {
         </div>
       </div>
 
-      <section
-        className="network-panel__editor"
-        aria-labelledby="http-monitor-form-title"
-        data-testid="http-monitor-editor"
-      >
-        <div
-          className="ui-section-label network-panel__section-title"
-          id="http-monitor-form-title"
-          data-testid="http-monitor-form-title"
-        >
-          {t("monitor.form.title")}
-        </div>
-        <div className="network-panel__form">
-          <Field
-            className="network-panel__field network-panel__field--wide"
-            label="URL"
-            htmlFor="http-monitor-url"
-            error={urlError ?? undefined}
-          >
-            <Input
-              ref={urlRef}
-              id="http-monitor-url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              onBlur={() => setUrlLeft(true)}
-              error={!!urlError}
-              placeholder="https://example.com"
-              data-testid="http-monitor-url"
-            />
-          </Field>
-          <Field
-            className="network-panel__field network-panel__field--small"
-            label="Method"
-            htmlFor="http-monitor-method"
-          >
-            <Select
-              value={method}
-              onChange={setMethod}
-              options={HTTP_METHOD_OPTIONS}
-              aria-label="HTTP method"
-              data-testid="http-monitor-method"
-            />
-          </Field>
-          <Field
-            className="network-panel__field network-panel__field--small"
-            label="Interval (s)"
-            htmlFor="http-monitor-interval"
-            error={intervalError ?? undefined}
-          >
-            <NumberInput
-              id="http-monitor-interval"
-              min={1}
-              value={intervalSecs}
-              onValueChange={setIntervalSecs}
-              error={!!intervalError}
-              data-testid="http-monitor-interval"
-            />
-          </Field>
-          <Field
-            className="network-panel__field network-panel__field--small"
-            label="Expected status"
-            htmlFor="http-monitor-expected-status"
-            error={statusError ?? undefined}
-          >
-            <NumberInput
-              id="http-monitor-expected-status"
-              value={expectedStatus}
-              onValueChange={setExpectedStatus}
-              error={!!statusError}
-              placeholder="200"
-              data-testid="http-monitor-expected-status"
-            />
-          </Field>
-          <Field
-            className="network-panel__field network-panel__field--small"
-            label="Timeout (s)"
-            htmlFor="http-monitor-timeout"
-            error={timeoutError ?? undefined}
-          >
-            <NumberInput
-              id="http-monitor-timeout"
-              min={1}
-              value={timeoutSecs}
-              onValueChange={setTimeoutSecs}
-              error={!!timeoutError}
-              data-testid="http-monitor-timeout"
-            />
-          </Field>
-          <Field
-            className="network-panel__field network-panel__field--small"
-            label="Run on"
-            htmlFor="http-monitor-run-location"
-            error={runLocation === null ? t("monitor.repair.chooseWhere") : undefined}
-          >
-            <RunLocationSelect
-              value={runLocation}
-              agents={agents}
-              onChange={setRunLocation}
-              // Short: the field is narrow; its error line says the whole.
-              placeholder={t("monitor.repair.choose")}
-              aria-label="Run HTTP monitor on"
-              data-testid="http-monitor-run-location"
-            />
-          </Field>
-          <Field
-            className="network-panel__field network-panel__field--small"
-            label="Private network"
-            htmlFor="http-monitor-allow-private"
-            hint="Allow localhost / LAN"
-          >
-            <Checkbox
-              id="http-monitor-allow-private"
-              checked={allowPrivateNetwork}
-              onCheckedChange={setAllowPrivateNetwork}
-              data-testid="http-monitor-allow-private"
-            />
-          </Field>
-          <Field
-            className="network-panel__field network-panel__field--text"
-            label="Name (optional)"
-            htmlFor="http-monitor-name"
-            hint="Shown in the sidebar instead of the URL."
-          >
-            <Input
-              id="http-monitor-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Shop front page"
-              data-testid="http-monitor-name"
-            />
-          </Field>
-          <Field
-            className="network-panel__field network-panel__field--text"
-            label="Description (optional)"
-            htmlFor="http-monitor-description"
-            hint="One short line shown under the name in the sidebar."
-          >
-            <Input
-              id="http-monitor-description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              maxLength={ITEM_DESCRIPTION_MAX_LENGTH}
-              placeholder="What this monitor watches"
-              data-testid="http-monitor-description"
-            />
-          </Field>
-        </div>
-        <div className="network-panel__editor-actions">
-          {repairing ? (
-            <span className="network-panel__editor-note" data-testid="http-monitor-replaces">
-              {tf("monitor.form.replaces", {
-                name: monitorRowName(repairing).replace(/\/$/, ""),
-              })}
-            </span>
-          ) : (
-            <InlineStatus
-              kind="success"
-              message={saved ? tf("monitor.form.saved", { name: saved }) : null}
-              detail={saved ? t("monitor.form.savedDetail") : undefined}
-              testId="http-monitor-saved"
-            />
-          )}
-          {repairing && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={resetDraft}
-              data-testid="http-monitor-repair-cancel"
-            >
-              Cancel
-            </Button>
-          )}
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<Play size={ICON_SIZE.sm} />}
-            pendingLabel="Starting…"
-            errorToast={false}
-            type="submit"
-            disabled={!canStart}
-            onClick={handleStart}
-            data-testid="http-monitor-start"
-          >
-            {t("monitor.form.saveAndStart")}
-          </Button>
-        </div>
-      </section>
+      <HttpMonitorEditor
+        key={editorKey}
+        mode={shownMode}
+        draft={draft}
+        onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
+        agents={agents}
+        saved={saved}
+        urlRef={urlRef}
+        onSaveAndRun={shownMode.kind === "edit" ? () => handleSaveEdit(true) : handleStart}
+        onSave={() => handleSaveEdit(false)}
+        onCancel={resetDraft}
+      />
 
       {error && <div className="network-panel__error">{error}</div>}
 
@@ -656,42 +480,23 @@ export function HttpMonitorPanel() {
           history={history}
           intervalMs={activeMonitor?.config.intervalMs}
           onExport={handleExport}
-          title={activeMonitor ? monitorRowName(activeMonitor).replace(/\/$/, "") : (saved ?? "")}
+          title={activeMonitor ? monitorTitle(activeMonitor) : (saved?.name ?? "")}
           onStop={activeRunning ? handleStop : undefined}
         />
       )}
 
       {/* All monitors (running, paused, and stopped-but-listed) */}
-      {monitors.length > 0 && (
-        <>
-          <div className="ui-section-label network-panel__section-title">Monitors</div>
-          {monitors.map((m) => {
-            // Where it runs is stored with it (#6039).
-            const location = hostChoice(m.config.host);
-            const agent =
-              location.kind === "agent" ? agents.find((a) => a.id === location.agentId) : undefined;
-            return (
-              <HttpMonitorRow
-                key={m.config.id}
-                monitor={m}
-                runs={monitorRunActions(m, location)}
-                nextSteps={monitorNextSteps(m, location, agent?.connectionState === "connected")}
-                onNextStep={handleNextStep}
-                whereUnknown={location.kind === "unreadable"}
-                runsOn={
-                  // An unreadable one says so in its reason line.
-                  location.kind === "agent" ? (agent?.name ?? location.agentId) : undefined
-                }
-                onShow={(id) => void showMonitor(id)}
-                onPause={handlePauseMonitor}
-                onResume={handleResumeMonitor}
-                onStop={handleStopMonitor}
-                onRemove={handleRemoveMonitor}
-              />
-            );
-          })}
-        </>
-      )}
+      <HttpMonitorList
+        monitors={monitors}
+        agents={agents}
+        onNextStep={handleNextStep}
+        onShow={(id) => void showMonitor(id)}
+        onEdit={handleEdit}
+        onPause={handlePauseMonitor}
+        onResume={handleResumeMonitor}
+        onStop={handleStopMonitor}
+        onRemove={handleRemoveMonitor}
+      />
 
       {monitors.length === 0 && !activeMonitorId && (
         <EmptyState

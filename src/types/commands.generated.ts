@@ -552,6 +552,21 @@ export interface Commands {
   };
   network_http_monitor_stop: { args: { monitorId: string }; result: unknown };
   network_http_monitor_stop_all: { args: undefined; result: unknown };
+  network_http_monitor_update: {
+    args: {
+      monitorId: string;
+      url: string;
+      intervalMs: null | number;
+      method: null | string;
+      expectedStatus: null | number;
+      timeoutMs: null | number;
+      runLocation: null | { kind: "thisComputer" } | { kind: "agent"; agentId: string };
+      allowPrivateNetwork: null | boolean;
+      name: null | string;
+      description: null | string;
+    };
+    result: unknown;
+  };
   network_open_ports: { args: undefined; result: Array<OpenPort> };
   network_ping_start: {
     args: { host: string; intervalMs: null | number; count: null | number };

@@ -1,0 +1,172 @@
+import type { Ref } from "react";
+import { Checkbox, Field, Input, NumberInput, Select } from "@/components/ui";
+import { RunLocationSelect } from "@/components/RunLocationSelect";
+import type { RemoteAgentDefinition } from "@/types/connection";
+import { t } from "@/i18n/catalog";
+import { ITEM_DESCRIPTION_MAX_LENGTH } from "@/utils/itemDescription";
+import type { DraftErrors, HttpMonitorDraft } from "./httpMonitorDraft";
+
+/** HTTP methods offered by the monitor's Method dropdown. */
+const HTTP_METHOD_OPTIONS = [
+  { value: "GET", label: "GET" },
+  { value: "HEAD", label: "HEAD" },
+  { value: "POST", label: "POST" },
+];
+
+interface HttpMonitorFieldsProps {
+  draft: HttpMonitorDraft;
+  onChange: (patch: Partial<HttpMonitorDraft>) => void;
+  errors: DraftErrors;
+  agents: RemoteAgentDefinition[];
+  urlRef?: Ref<HTMLInputElement>;
+  /** The URL field was left: it may now say it is wrong (F-009). */
+  onUrlLeft: () => void;
+}
+
+/** The HTTP monitor form's fields, for a new monitor or a saved one (#6343). */
+export function HttpMonitorFields({
+  draft,
+  onChange,
+  errors,
+  agents,
+  urlRef,
+  onUrlLeft,
+}: HttpMonitorFieldsProps) {
+  return (
+    <div className="network-panel__form">
+      <Field
+        className="network-panel__field network-panel__field--wide"
+        label="URL"
+        htmlFor="http-monitor-url"
+        error={errors.url ?? undefined}
+      >
+        <Input
+          ref={urlRef}
+          id="http-monitor-url"
+          value={draft.url}
+          onChange={(e) => onChange({ url: e.target.value })}
+          onBlur={onUrlLeft}
+          error={!!errors.url}
+          placeholder="https://example.com"
+          data-testid="http-monitor-url"
+        />
+      </Field>
+      <Field
+        className="network-panel__field network-panel__field--small"
+        label="Method"
+        htmlFor="http-monitor-method"
+      >
+        <Select
+          value={draft.method}
+          onChange={(method) => onChange({ method })}
+          options={HTTP_METHOD_OPTIONS}
+          aria-label="HTTP method"
+          data-testid="http-monitor-method"
+        />
+      </Field>
+      <Field
+        className="network-panel__field network-panel__field--small"
+        label="Interval (s)"
+        htmlFor="http-monitor-interval"
+        error={errors.interval ?? undefined}
+      >
+        <NumberInput
+          id="http-monitor-interval"
+          min={1}
+          value={draft.intervalSecs}
+          onValueChange={(intervalSecs) => onChange({ intervalSecs })}
+          error={!!errors.interval}
+          data-testid="http-monitor-interval"
+        />
+      </Field>
+      <Field
+        className="network-panel__field network-panel__field--small"
+        label="Expected status"
+        htmlFor="http-monitor-expected-status"
+        error={errors.status ?? undefined}
+      >
+        <NumberInput
+          id="http-monitor-expected-status"
+          value={draft.expectedStatus}
+          onValueChange={(expectedStatus) => onChange({ expectedStatus })}
+          error={!!errors.status}
+          placeholder="200"
+          data-testid="http-monitor-expected-status"
+        />
+      </Field>
+      <Field
+        className="network-panel__field network-panel__field--small"
+        label="Timeout (s)"
+        htmlFor="http-monitor-timeout"
+        error={errors.timeout ?? undefined}
+      >
+        <NumberInput
+          id="http-monitor-timeout"
+          min={1}
+          value={draft.timeoutSecs}
+          onValueChange={(timeoutSecs) => onChange({ timeoutSecs })}
+          error={!!errors.timeout}
+          data-testid="http-monitor-timeout"
+        />
+      </Field>
+      <Field
+        className="network-panel__field network-panel__field--small"
+        label="Run on"
+        htmlFor="http-monitor-run-location"
+        error={draft.runLocation === null ? t("monitor.repair.chooseWhere") : undefined}
+      >
+        <RunLocationSelect
+          value={draft.runLocation}
+          agents={agents}
+          onChange={(runLocation) => onChange({ runLocation })}
+          // Short: the field is narrow; its error line says the whole.
+          placeholder={t("monitor.repair.choose")}
+          aria-label="Run HTTP monitor on"
+          data-testid="http-monitor-run-location"
+        />
+      </Field>
+      <Field
+        className="network-panel__field network-panel__field--small"
+        label="Private network"
+        htmlFor="http-monitor-allow-private"
+        hint="Allow localhost / LAN"
+      >
+        <Checkbox
+          id="http-monitor-allow-private"
+          checked={draft.allowPrivateNetwork}
+          onCheckedChange={(allowPrivateNetwork) => onChange({ allowPrivateNetwork })}
+          data-testid="http-monitor-allow-private"
+        />
+      </Field>
+      <Field
+        className="network-panel__field network-panel__field--text"
+        label="Name (optional)"
+        htmlFor="http-monitor-name"
+        hint="Shown in the sidebar instead of the URL."
+      >
+        <Input
+          id="http-monitor-name"
+          value={draft.name}
+          onChange={(e) => onChange({ name: e.target.value })}
+          placeholder="e.g. Shop front page"
+          data-testid="http-monitor-name"
+        />
+      </Field>
+      <Field
+        className="network-panel__field network-panel__field--text"
+        label="Description (optional)"
+        htmlFor="http-monitor-description"
+        hint="One short line shown under the name in the sidebar."
+      >
+        <Input
+          id="http-monitor-description"
+          value={draft.description}
+          onChange={(e) => onChange({ description: e.target.value })}
+          maxLength={ITEM_DESCRIPTION_MAX_LENGTH}
+          placeholder="What this monitor watches"
+          data-testid="http-monitor-description"
+        />
+      </Field>
+    </div>
+  );
+}

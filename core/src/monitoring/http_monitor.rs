@@ -458,6 +458,16 @@ impl HttpMonitorService {
         self.status = ServiceStatus::Stopped;
     }
 
+    /// Replace the monitor's settings, keeping the service itself: its event
+    /// channel, owner and last result stay (#6343).
+    ///
+    /// A running loop keeps polling with the old settings; the new ones apply
+    /// from the next start or [`resume`](Self::resume). To apply them to a
+    /// running monitor, [`shutdown`](Self::shutdown) first, then resume.
+    pub fn set_config(&mut self, config: HttpMonitorConfig) {
+        self.config = Some(config);
+    }
+
     /// Pause the poll loop's body while keeping the loop alive (Resume is
     /// instant). No-op when the monitor is not running.
     pub fn pause(&self) {
@@ -1880,6 +1890,28 @@ mod tests {
         svc.resume();
         assert!(svc.is_running());
         assert_eq!(svc.status(), ServiceStatus::Running);
+        svc.shutdown();
+    }
+
+    #[test]
+    fn set_config_replaces_the_settings_and_a_resume_runs_them() {
+        // #6343: editing a saved monitor keeps the service (its id, event
+        // channel and last result) and swaps only its settings.
+        let mut svc = HttpMonitorService::stopped_with(sample_config());
+        let mut edited = sample_config();
+        edited.url = "http://127.0.0.1:9/edited".into();
+        edited.name = Some("Edited".into());
+        svc.set_config(edited.clone());
+        let state = svc.state().expect("listed");
+        assert_eq!(state.config.url, edited.url);
+        assert_eq!(state.config.name.as_deref(), Some("Edited"));
+        assert!(
+            !state.running,
+            "a new config does not start a stopped monitor"
+        );
+        svc.resume();
+        assert!(svc.is_running());
+        assert_eq!(svc.state().expect("listed").config.url, edited.url);
         svc.shutdown();
     }
 

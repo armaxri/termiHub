@@ -383,6 +383,42 @@ pub async fn network_http_monitor_start(
     .await
 }
 
+/// Edit a saved HTTP monitor in place (#6343): its settings, name,
+/// description and run location change, its id and check history stay. One
+/// that was running is restarted with the new settings.
+// Tauri maps each IPC argument to a parameter; the flat list is the wire shape.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn network_http_monitor_update(
+    monitor_id: String,
+    url: String,
+    interval_ms: Option<u64>,
+    method: Option<String>,
+    expected_status: Option<u16>,
+    timeout_ms: Option<u64>,
+    run_location: Option<RunLocation>,
+    allow_private_network: Option<bool>,
+    name: Option<String>,
+    description: Option<String>,
+    manager: State<'_, Arc<NetworkManager>>,
+) -> Result<(), TerminalError> {
+    let mut config = http_monitor_start_config(
+        url,
+        interval_ms,
+        method,
+        expected_status,
+        timeout_ms,
+        allow_private_network,
+    );
+    config.name = optional_label(name);
+    config.description = optional_label(description);
+    let location = run_location.unwrap_or_default();
+    off_the_window(&manager, move |manager| {
+        manager.update_http_monitor(&monitor_id, config, location)
+    })
+    .await
+}
+
 /// Run `work`, which may wait for an agent, off the window's thread (#6052).
 async fn off_the_window<T: Send + 'static>(
     manager: &State<'_, Arc<NetworkManager>>,
