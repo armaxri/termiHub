@@ -74,6 +74,19 @@ describe("Select", () => {
     expect(labels.join(" ")).toContain("Telnet");
   });
 
+  it("tags the open listbox with <testid>-listbox (#6321)", () => {
+    render(<Select data-testid="sel" value="ssh" onChange={() => {}} options={OPTIONS} />);
+    expect(document.querySelector('[data-testid="sel-listbox"]')).toBeNull();
+    const trigger = document.querySelector('[data-testid="sel"]') as HTMLButtonElement;
+    act(() => {
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    const listbox = document.querySelector('[data-testid="sel-listbox"]');
+    expect(listbox?.getAttribute("role")).toBe("listbox");
+    expect(listbox?.querySelectorAll('[role="option"]').length).toBe(OPTIONS.length);
+  });
+
   it("renders group, separator and label skins in the children mode (UISF2-009)", () => {
     render(
       <Select data-testid="sel" value="ssh" onChange={() => {}}>

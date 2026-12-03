@@ -7,8 +7,8 @@ connection on this machine, in the run's scratch profile (``HOME``, ``XDG_*``,
 dotfiles.
 
 * ``terminal.local-shells.offered``: the new connection editor's shell list
-  offers every one of the four shells installed at a path the app looks at, and
-  none that is missing.
+  offers every shell installed at a path the app looks at (zsh, bash, sh, fish,
+  nushell, pwsh), and none that is missing; the open list is captured too.
 * ``terminal.local-shells.<shell>``: a local connection with that shell and
   Command Marks on opens a tab, and one probe line answers with the shell's own
   name, ``6*7`` worked out by the shell, its version and the scratch ``HOME``
@@ -38,8 +38,10 @@ from termihub_harness import (
 )
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.local_shells import (
+    OFFERABLE,
     SHELLS,
     installed_shells,
+    is_executable_file,
     not_installed_reason,
     offered_problems,
     parse_probe,
@@ -62,6 +64,41 @@ def test_grade_installed_shells_take_the_first_known_path():
     }
 
 
+def test_grade_the_whole_list_counts_shells_outside_the_run_order():
+    # nushell and sh are not opened by the run, but offering them while they
+    # are missing is still wrong (#6321).
+    assert offered_problems(["zsh", "nushell"], ["zsh"]) == [
+        "the editor offers nushell, which is not installed at any known path"
+    ]
+    assert offered_problems(["zsh"], ["zsh", "nushell"]) == [
+        "nushell is installed but the editor does not offer it"
+    ]
+
+
+def test_grade_installed_shells_can_cover_every_offerable_shell():
+    present = {"/bin/zsh", "/bin/sh", "/opt/homebrew/bin/nu"}
+    assert installed_shells(present.__contains__, shells=OFFERABLE) == {
+        "zsh": "/bin/zsh",
+        "sh": "/bin/sh",
+        "nushell": "/opt/homebrew/bin/nu",
+    }
+    # The run's own order stays the four shells it opens.
+    assert "nushell" not in installed_shells(present.__contains__)
+
+
+def test_grade_only_executable_files_count_as_installed(tmp_path):
+    exe = tmp_path / "nu"
+    exe.write_text("#!/bin/sh\n")
+    exe.chmod(0o755)
+    plain = tmp_path / "plain"
+    plain.write_text("")
+    plain.chmod(0o644)
+    assert is_executable_file(str(exe))
+    assert not is_executable_file(str(plain))
+    assert not is_executable_file(str(tmp_path))
+    assert not is_executable_file(str(tmp_path / "missing"))
+
+
 def test_grade_a_missing_shell_names_where_it_was_looked_for():
     reason = not_installed_reason("pwsh")
     assert reason.startswith("pwsh is not installed here")
@@ -69,7 +106,8 @@ def test_grade_a_missing_shell_names_where_it_was_looked_for():
 
 
 def test_grade_the_editor_offers_exactly_the_installed_shells():
-    assert offered_problems(["zsh", "bash", "sh", "fish"], ["zsh", "bash", "fish"]) == []
+    offered = ["zsh", "bash", "sh", "fish", "custom"]
+    assert offered_problems(offered, ["zsh", "bash", "sh", "fish"]) == []
     assert offered_problems(["zsh"], ["zsh", "bash"]) == [
         "bash is installed but the editor does not offer it"
     ]
@@ -169,7 +207,7 @@ class TestProductRunLocalShells(
         return " | ".join(r.rstrip() for r in rows[-lines:])
 
     def test_00_offered(self):
-        installed = installed_shells()
+        installed = installed_shells(shells=OFFERABLE)
         with self.step(
             "terminal.local-shells.offered",
             "The new connection's shell list offers the shells installed on this machine",
@@ -187,9 +225,17 @@ class TestProductRunLocalShells(
             self.evidence(f"offered: {', '.join(offered)}")
             self.evidence(
                 "installed: "
-                + (", ".join(f"{s} ({p})" for s, p in installed.items()) or "(none of the four)")
+                + (", ".join(f"{s} ({p})" for s, p in installed.items()) or "(none)")
             )
             self.shot()
+            # The open list too (#6321), so a review sees every offered shell.
+            self.driver.click("field-shell")
+            self.wait(
+                lambda: self.driver.exists("field-shell-listbox"),
+                what="the shell list to open",
+            )
+            self.shot(label="open", expect="field-shell-listbox")
+            self.driver.close_menus()
             self.driver.click(self.EDITOR_CANCEL)
             if self.driver.exists("unsaved-changes-just-close"):
                 self.driver.click("unsaved-changes-just-close")
