@@ -187,7 +187,8 @@ export function ServiceListItem({
     return (
       <Tooltip key={action.id} content={help} side="top">
         <Button
-          variant="ghost"
+          // A word control looks like a button, as "Keep running" does (#6342).
+          variant={gives ? "secondary" : "ghost"}
           size="xs"
           iconOnly={!gives}
           aria-label={label}

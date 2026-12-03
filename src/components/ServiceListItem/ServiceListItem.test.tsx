@@ -355,6 +355,8 @@ describe("what the row says", () => {
       expect(q("server-kind-s")?.contains(cancel)).toBe(true);
       expect(cancel.querySelector("svg")).toBeNull();
       expect(cancel.getAttribute("aria-label")).toBe(label);
+      // A button to look at, like "Keep running", not plain text (#6342).
+      expect(cancel.className).toContain("ui-btn--secondary");
     }
   });
 
