@@ -1,0 +1,7 @@
+{
+  "reason": "^an MSYS mount only exists on a Git Bash host$",
+  "nodeid": "test_ssh_sftp_cwd\\.py::TestSshSftpCwd::test_follows_cd_to_an_msys_mount",
+  "lanes": ["bulk-linux", "bulk-linux-arm64", "bulk-macos"],
+  "max_skips": { "bulk-linux": 1, "bulk-linux-arm64": 1, "bulk-macos": 1 },
+  "why": "the cd-into-/tmp grade follows a Git Bash MSYS mount, which exists only on the Windows native sshd with Git Bash as login shell; Linux/macOS have no such mount (#6170, #6339)"
+}

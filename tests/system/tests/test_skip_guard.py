@@ -808,3 +808,55 @@ def test_the_conftest_hook_exempts_manual_gate_skips_from_the_baseline(
     )
     assert result.returncode == expected_rc, result.stdout + result.stderr
     assert reason in result.stdout
+
+
+_MSYS_MOUNT_SKIP = sg.Skip(
+    "tests/test_ssh_sftp_cwd.py::TestSshSftpCwd::test_follows_cd_to_an_msys_mount",
+    "an MSYS mount only exists on a Git Bash host",
+)
+
+
+@pytest.mark.parametrize("lane", ["bulk-linux", "bulk-linux-arm64", "bulk-macos"])
+def test_the_git_bash_msys_mount_grade_is_admitted_off_windows(lane):
+    """#6339: nightly 47037918720 failed bulk-linux and bulk-macos on this
+    Windows-only grade (#6170); it is a platform gap, budgeted per lane."""
+    verdict = sg.evaluate(
+        lane, collected=500, skips=[_MSYS_MOUNT_SKIP], allowlist=sg.load_allowlist()
+    )
+    assert verdict.ok, verdict.problems
+
+
+def test_the_git_bash_msys_mount_skip_still_fails_bulk_windows():
+    verdict = sg.evaluate(
+        "bulk-windows", collected=500, skips=[_MSYS_MOUNT_SKIP], allowlist=sg.load_allowlist()
+    )
+    assert not verdict.ok
+
+
+def test_os_input_macos_admits_the_portable_profile_skips_of_nightly_47037918720():
+    """#6339: the automated portable-profile check skips on macOS (WebKit writes
+    to the real ~/Library, #5766) next to the baseline's German-layout skip, and
+    the guided macOS check is a manual-gate skip that is not counted."""
+    skips = [
+        sg.Skip(
+            "tests/test_os_input_keyboard.py::TestOsKeyboardGrades::"
+            "test_german_layout_altgr_and_dead_circumflex",
+            "X keyboard maps (Linux)",
+        ),
+        sg.Skip(
+            "tests/test_portable_profile.py::TestGuidedPortableProfileMacos::"
+            "test_portable_launch_keeps_web_data_out_of_library",
+            "guided-manual test: pass --manual to run (skipped by default)",
+            manual=True,
+        ),
+        sg.Skip(
+            "tests/test_portable_profile.py::TestPortableLaunchLeavesNoProfileFiles::"
+            "test_portable_launch_writes_nothing_to_the_host_profile",
+            "the macOS portable profile check is guided-manual "
+            "(WebKit writes to the real ~/Library)",
+        ),
+    ]
+    verdict = sg.evaluate(
+        "os-input-macos", collected=25, skips=skips, allowlist=sg.load_allowlist()
+    )
+    assert verdict.ok, verdict.problems
