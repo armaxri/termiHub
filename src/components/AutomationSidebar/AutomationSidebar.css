@@ -263,6 +263,8 @@
 /* While they are on, the bolt says it: the label leaves the line its room (#6327). */
 .automation-item__triggers-head.ui-visually-hidden {
   min-width: 0;
+  /* Hidden, not cut: no ellipsis on text nobody sees. */
+  text-overflow: clip;
 }
 
 .automation-item__link {
