@@ -187,7 +187,7 @@
             Redesigning agent deploy/update strategy (see the separate
             <code>remote-agent-update-strategy</code> concept).
           </li>
-          <li>Persistent-session semantics on the host (daemon survival is unchanged).</li>
+          <li>Background session semantics on the host (daemon survival is unchanged).</li>
           <li>New backoff policy — the 10-attempt / 2ⁿ-capped-30s schedule stays as is.</li>
         </ul>
       </section>
@@ -398,7 +398,7 @@
                     <button
                       class="btn"
                       style="margin-left: auto; display: inline-flex; align-items: center; gap: 6px"
-                      title="Detach transport — keep persistent remote sessions running"
+                      title="Detach transport — keep background sessions running"
                     >
                       <svg class="li"><use href="#i-unplug" /></svg> Disconnect
                     </button>
@@ -543,7 +543,7 @@
         <h3>Detach vs. shutdown (G9)</h3>
         <p>
           <strong>Disconnect</strong> maps to <code>disconnect_agent</code> — it drops the transport
-          and leaves persistent daemon-backed remote sessions running on the host (they re-list on the
+          and leaves daemon-backed background sessions running on the host (they re-list on the
           next connect). <strong>Shutdown</strong> maps to the existing <code>shutdown_agent</code>
           path, which stops remote sessions and reports <code>detached_sessions</code>; the UI shows
           that count as a success toast. The two intents are no longer collapsed into one control.

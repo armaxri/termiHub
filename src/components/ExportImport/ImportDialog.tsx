@@ -211,6 +211,7 @@ export function ImportDialog() {
       onOpenChange={(v) => !v && handleClose()}
       title="Import connections"
       footer={footer}
+      data-testid="import-dialog"
     >
       {error && !success && <p className="import-dialog__error">{error}</p>}
 
@@ -229,7 +230,7 @@ export function ImportDialog() {
         </>
       ) : preview ? (
         <>
-          <p className="import-dialog__description">
+          <p className="import-dialog__description" data-testid="import-dialog-preview">
             Found {preview.connectionCount} connection
             {preview.connectionCount !== 1 ? "s" : ""}
             {preview.folderCount > 0 &&

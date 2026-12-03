@@ -20,7 +20,7 @@ First public beta of termiHub: a cross-platform terminal hub for Windows, Linux 
 It brings local shells, SSH, serial, telnet, Docker, WSL and FTP connections into one
 workspace inspired by VS Code. Around them it adds file browsing and transfer, SSH tunnels,
 embedded file servers, network tools, host monitoring, automations, plugins and an optional
-remote agent for persistent sessions. Remote desktop (RDP and VNC) is included as an
+remote agent for background sessions. Remote desktop (RDP and VNC) is included as an
 experimental feature.
 
 This is the first release, so everything below is new. The list describes what termiHub
@@ -65,8 +65,8 @@ does today rather than the development history.
   re-attach later, and the scrollback is replayed. When a connected agent is older than
   the desktop, the agent is marked, the status bar counts it, and its context menu offers
   **Update Agent…**. Agent installs and updates are signed and checksum-verified.
-- **Persistent sessions**: SSH, serial, Docker and WSL sessions can keep running in the
-  background after their tab closes, marked with a ∞ badge.
+- **Background sessions**: SSH, serial, Docker and WSL sessions can keep running after
+  their tab closes, marked with a ∞ badge.
 
 #### Terminal
 

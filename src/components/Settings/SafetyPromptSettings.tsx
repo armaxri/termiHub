@@ -83,8 +83,8 @@ export function SafetyPromptSettings({
 
           {show("confirmCloseAttachedTab") && (
             <SettingsField
-              label="Show a one-time notice when closing a persistent-session tab"
-              hint="Say once that a persistent session keeps running after its tab is closed."
+              label="Show a one-time notice when closing a background session tab"
+              hint="Say once that a background session keeps running after its tab is closed."
               help="The notice shows however the tab is closed, including the keyboard shortcut. The session keeps running in the background."
               hintTestId="settings-confirm-close-attached-tab-hint"
               helpTestId="settings-confirm-close-attached-tab-help"

@@ -529,7 +529,7 @@ function PersistentSessionsIndicator() {
 
   if (runningCount === 0) return null;
 
-  const sessionsLabel = `${runningCount} persistent session${
+  const sessionsLabel = `${runningCount} background session${
     runningCount !== 1 ? "s" : ""
   } running — click to open Connections`;
 

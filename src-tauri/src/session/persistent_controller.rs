@@ -256,7 +256,7 @@ impl<'a> PersistentController<'a> {
                 return Ok(existing.session_id.clone());
             }
             return Err(TerminalError::SpawnFailed(format!(
-                "Persistent session {connection_id} already adopted with a different agent session"
+                "Background session {connection_id} already adopted with a different agent session"
             )));
         }
 
@@ -350,7 +350,7 @@ impl<'a> PersistentController<'a> {
             let ps = self.manager.persistent_sessions.lock().await;
             let record = ps.get(connection_id).ok_or_else(|| {
                 TerminalError::SessionNotFound(format!(
-                    "No persistent session for connection {connection_id}"
+                    "No background session for connection {connection_id}"
                 ))
             })?;
             (
@@ -432,7 +432,7 @@ impl<'a> PersistentController<'a> {
                                 connection: std::sync::Arc::new(proxy),
                                 info: SessionInfo {
                                     id: session_id.clone(),
-                                    title: "Persistent Session".to_string(),
+                                    title: "Background session".to_string(),
                                     connection_type: "remote".to_string(),
                                     alive: true,
                                     agent_id: Some(agent_id.clone()),
@@ -505,7 +505,7 @@ impl<'a> PersistentController<'a> {
                 }
                 _ => {
                     return Err(TerminalError::SessionNotFound(format!(
-                        "Persistent session {} for connection {} is no longer alive",
+                        "Background session {} for connection {} is no longer alive",
                         session_id, connection_id
                     )));
                 }
@@ -517,7 +517,7 @@ impl<'a> PersistentController<'a> {
             let mut ps = self.manager.persistent_sessions.lock().await;
             let record = ps.get_mut(connection_id).ok_or_else(|| {
                 TerminalError::SessionNotFound(format!(
-                    "No persistent session for connection {connection_id}"
+                    "No background session for connection {connection_id}"
                 ))
             })?;
             record.attached_tabs.insert(tab_id.to_string());

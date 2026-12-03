@@ -19,8 +19,8 @@
  * - [cancel-left] "Cancel" is the first `<Button>` of its footer.
  * - [glossary] User-facing text uses the glossary's names and the one
  *   connection-state wording (#6159): "tunnel", not "port forwarding"; a
- *   "persistent session", not a "background session"; never "Connection lost"
- *   or "Disconnected" as a state.
+ *   "background session", not a "persistent session" (#6312); never
+ *   "Connection lost" or "Disconnected" as a state.
  *
  * Today's violations are grandfathered in a checked-in baseline
  * (scripts/internal/copy-style-baseline.json), keyed by file, check and text,
@@ -123,7 +123,7 @@ const BRITISH_SPELLINGS = [
 /** Old names and the glossary term or state word that replaces them (#6159). */
 const GLOSSARY = [
   [/\bport[- ]forward(s|ing|ed)?\b/i, "tunnel"],
-  [/\bbackground sessions?\b/i, "persistent session"],
+  [/\bpersistent sessions?\b/i, "background session"],
   [/^connection lost\b/i, '"Reconnecting…" or "Session ended"'],
   [/^(session )?disconnected\.?$/i, '"Session ended" or "Connection failed"'],
 ];
