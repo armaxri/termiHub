@@ -103,8 +103,11 @@ describe("TunnelListItem — where it runs, on the row and in the tooltip (#2155
   it("names the agent for an agent-hosted tunnel", () => {
     renderItem({ ...BASE, host: { kind: "agent", agentId: "agent-1" } });
     expect(rowTooltip()).toContain("Runs on agent build-box");
-    expect(container.querySelector('[data-testid^="tunnel-machine"]')?.textContent).toBe(
-      "build-box"
+    // On the chip, or before a localhost address it opens on (#6320); once.
+    const named = container.querySelector(
+      '[data-testid^="tunnel-machine"], [data-testid^="tunnel-address-on"]'
     );
+    expect(named?.textContent).toContain("build-box");
+    expect(container.textContent?.split("build-box")).toHaveLength(2);
   });
 });

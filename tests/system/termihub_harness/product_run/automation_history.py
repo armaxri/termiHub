@@ -127,6 +127,26 @@ def row_problems(
     return problems
 
 
+def tag_prefix_problems(prefix: Mapping[str, Any], row: Mapping[str, Any]) -> list[str]:
+    """The trigger's "by" / "from" is never cut at a narrow sidebar (#6326).
+
+    ``prefix`` is ``measure_element`` of ``automation-run-tag-prefix-<id>``,
+    ``row`` of the row's toggle: the prefix shows all its words, inside the row.
+    """
+    problems: list[str] = []
+    text = (prefix.get("text") or "").strip()
+    if not text:
+        return ["the row says nothing of how the run started"]
+    if float(prefix.get("scrollWidth") or 0) > float(prefix.get("clientWidth") or 0) + 1:
+        problems.append(f"the trigger's {text!r} is cut")
+    p, r = prefix.get("rect") or {}, row.get("rect") or {}
+    if p and r:
+        right = float(p["x"]) + float(p["width"])
+        if float(p["width"]) < 1 or right > float(r["x"]) + float(r["width"]) + 1:
+            problems.append(f"the trigger's {text!r} is outside the row")
+    return problems
+
+
 def outcome_word_problems(shown: str, status: str) -> list[str]:
     """Every row says its outcome in visible words, not only by colour (#6214)."""
     want = STATUS_LABELS.get(status, status)

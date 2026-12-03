@@ -128,7 +128,7 @@ describe("HistorySection (#5818, slice 9)", () => {
     expect(query("automation-run-outcome-run-2")!.textContent).toBe("Failed");
     expect(query("automation-run-outcome-run-3")!.textContent).toBe("Stopped");
     expect(query("automation-run-time-run-2")!.getAttribute("dateTime")).toBe(endedAt);
-    expect(query("automation-run-time-run-2")!.textContent).toBe("today 02:05");
+    expect(query("automation-run-time-run-2")!.textContent).toBe("02:05");
     const text = query("automation-history-list")!.textContent ?? "";
     expect(text).not.toMatch(/\d+\s*\/\s*\d+|\d+ (of \d+ )?steps?/);
     // The terminal is in the details: the name keeps the row's width (#6247).
@@ -143,8 +143,9 @@ describe("HistorySection (#5818, slice 9)", () => {
       render(RUNS);
       const ok = query("automation-run-toggle-run-1")!;
       const main = ok.querySelector(".automation-history__main")!;
-      expect(main.firstElementChild!.classList.contains("automation-history__name")).toBe(true);
-      expect(main.firstElementChild!.textContent).toBe("Deploy");
+      const first = main.firstElementChild!;
+      expect(first.classList.contains("automation-history__name-line")).toBe(true);
+      expect(first.querySelector(".automation-history__name")!.textContent).toBe("Deploy");
       const line = main.querySelector(".automation-history__line")!;
       expect(line.contains(query("automation-run-outcome-run-1"))).toBe(true);
       expect(line.contains(query("automation-run-time-run-1"))).toBe(true);
@@ -200,9 +201,9 @@ describe("HistorySection (#5818, slice 9)", () => {
         run({ id: "c", endedAt: at(29, 59) }),
       ]);
       const when = (id: string) => query(`automation-run-time-${id}`)!.textContent;
-      expect(when("a")).toBe("today 09:30:41");
-      expect(when("b")).toBe("today 09:30:07");
-      expect(when("c")).toBe("today 09:29");
+      expect(when("a")).toBe("09:30:41");
+      expect(when("b")).toBe("09:30:07");
+      expect(when("c")).toBe("09:29");
     });
 
     it("cuts a long name in its middle, keeping the end that tells it apart (#6214)", () => {
@@ -292,10 +293,18 @@ describe("HistorySection (#5818, slice 9)", () => {
         expect(rowOf(id).name).toBe("Deploy");
         expect(rowOf(id).tag).toBe(tag);
       }
-      // A caller's name is cut in its middle, so its distinguishing end stays (#6318).
+      // Only the caller's name is cut, in its middle, so its distinguishing end
+      // stays (#6318) and "by" is never cut (#6326).
       const r3 = query("automation-run-tag-r3")!;
-      expect(r3.classList.contains("ui-truncate--middle")).toBe(true);
-      expect(r3.querySelector(".ui-truncate__tail")!.textContent).toBe("eb87610a");
+      expect(query("automation-run-tag-prefix-r3")!.textContent).toBe("by ");
+      const name = r3.querySelector(".automation-history__tag-name")!;
+      expect(name.classList.contains("ui-truncate--middle")).toBe(true);
+      expect(name.textContent).toBe("History caller eb87610a");
+      expect(name.querySelector(".ui-truncate__tail")!.textContent).toBe("eb87610a");
+      expect(query("automation-run-tag-prefix-r3")!.contains(name)).toBe(false);
+      // A trigger without a name keeps its first word; only the rest may be cut.
+      expect(query("automation-run-tag-prefix-r2")!.textContent).toBe("from ");
+      expect(query("automation-run-tag-r2")!.textContent).toBe("from palette");
       // The terminal is in the details, not on the row.
       expect(query("automation-run-toggle-r1")!.textContent).not.toContain("pr-auto-ssh-1");
     });
@@ -307,11 +316,11 @@ describe("HistorySection (#5818, slice 9)", () => {
         run({ id: "b", automationId: "a2", automationName: "Other", endedAt: at(7) }),
       ];
       render(runs);
-      expect(query("automation-run-time-a")!.textContent).toBe("today 09:30:41");
+      expect(query("automation-run-time-a")!.textContent).toBe("09:30:41");
       // Filtered, "a" no longer shares its minute with a shown run, but its time
       // reads the same as in the full list.
       render(runs, "a1");
-      expect(query("automation-run-time-a")!.textContent).toBe("today 09:30:41");
+      expect(query("automation-run-time-a")!.textContent).toBe("09:30:41");
     });
   });
 

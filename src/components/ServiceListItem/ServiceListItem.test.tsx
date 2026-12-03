@@ -131,16 +131,33 @@ afterEach(() => {
 
 describe("what the row says", () => {
   it.each([
-    ["tunnel", tunnelIn("connected"), "Running · Reach db through the SSH server"],
-    ["server", serverIn("running"), "Running · Open a folder in a browser"],
+    ["tunnel", tunnelIn("connected"), "Running", "Reach db through the SSH server"],
+    ["server", serverIn("running"), "Running", "Open a folder in a browser"],
     [
       "server",
       serverIn("stopped", { host: { kind: "agent", agentId: "edge" } }),
-      "Stopped · Open a folder in a browser",
+      "Stopped",
+      "Open a folder in a browser",
     ],
-  ])("what it is, after the state in words (%s)", (kind, model, line) => {
-    render(model);
-    expect(q(`${kind}-kind-${model.id}`)?.textContent).toBe(line);
+  ])(
+    "what it is for on its own line, the state alone on its (%s, #6320)",
+    (kind, model, state, what) => {
+      render(model);
+      const purpose = q(`${kind}-purpose-${model.id}`);
+      expect(purpose?.textContent).toBe(what);
+      expect(purpose?.className).toContain("sidebar-list-item__description");
+      expect(q(`${kind}-kind-${model.id}`)?.textContent).toBe(state);
+      expect(q(`${kind}-description-${model.id}`)).toBeNull();
+    }
+  );
+
+  it("the state line says the state and why, nothing else (#6320)", () => {
+    render(serverIn("notReachable", { host: { kind: "agent", agentId: "edge" } }));
+    const line = q("server-kind-s")!;
+    expect(line.textContent).toBe("Not reachable · why");
+    expect(line.contains(q("server-reason-s"))).toBe(true);
+    expect(line.textContent).not.toContain("Open a folder in a browser");
+    expect(q("server-purpose-s")?.textContent).toBe("Open a folder in a browser");
   });
 
   it("a file server's protocol, running or not; no type on a tunnel (#5770)", () => {
@@ -154,11 +171,11 @@ describe("what the row says", () => {
     const edge = { kind: "agent", agentId: "edge" } as const;
     for (const status of ["stopped", "running", "notReachable"] as const) {
       render(serverIn(status, { host: edge }));
-      expect(q("server-machine-s")?.textContent).toBe("Edge box");
-      // Besides the chip, only a localhost address names it: where it works (#6259).
-      const address = q("server-address-s")?.textContent ?? "";
-      const row = rowOf(serverIn(status)).textContent!.replace(address, "");
-      expect(row.split("Edge box")).toHaveLength(2);
+      // Always on its own machine line, with its icon; running too (#6326).
+      expect(q("server-machine-s")?.textContent).toContain("Edge box");
+      expect(q("server-machine-s")?.querySelector("svg")).not.toBeNull();
+      expect(q("server-address-on-s")).toBeNull();
+      expect(rowOf(serverIn(status)).textContent!.split("Edge box")).toHaveLength(2);
     }
     render(serverIn("running"));
     expect(q("server-machine-s")).toBeNull();
@@ -216,14 +233,21 @@ describe("what the row says", () => {
     render(tunnelIn("connected"));
     const code = q("tunnel-address-t")!.querySelector("code")!;
     expect(code.getAttribute("title")).toBe("localhost:5432");
-    expect(code.querySelector(".middle-ellipsis")).not.toBeNull();
+    expect(code.querySelector('[data-part="host"]')?.textContent).toBe("localh");
+    expect(code.querySelector('[data-part="port"]')?.textContent).toBe(":5432");
     expect(code.querySelector("wbr")).toBeNull();
     expect(code.nextElementSibling?.getAttribute("data-testid")).toBe("tunnel-copy-address-t");
   });
 
   it("who reaches it, and says so when a copied address works only there", async () => {
     render(serverIn("running", { host: { kind: "agent", agentId: "edge" } }));
-    expect(q("server-address-s")?.textContent).toBe("http://localhost:8080only on Edge box");
+    // The machine on its own line above, so nobody pastes it here (#6320, #6326).
+    expect(q("server-address-s")?.textContent).toBe("http://localhost:8080");
+    expect(q("server-machine-s")?.textContent).toBe("Edge box");
+    expect(q("server-address-on-s")).toBeNull();
+    expect(q("server-copy-address-s")?.getAttribute("aria-label")).toBe(
+      "Copy address (works only on Edge box)"
+    );
     await act(async () => q("server-copy-address-s")!.click());
     expect(writeText).toHaveBeenCalledWith("http://localhost:8080");
     const warned = ["Copied. Works only on Edge box"];
@@ -274,6 +298,26 @@ describe("what the row says", () => {
     expect(onAction).not.toHaveBeenCalled();
   });
 
+  it("a stop that waits for its agent offers Keep running on its state line (#6320, #6326)", () => {
+    const onNextStep = vi.fn();
+    const model = serverIn("stopping", { host: { kind: "agent", agentId: "edge" } });
+    const nextSteps = [
+      { id: "keepRunning" as const, label: "Keep running" },
+      { id: "connectAgent" as const, label: "Connect" },
+    ];
+    render({ ...model, nextSteps }, { onNextStep });
+    const keep = q("server-keep-running-s")!;
+    expect(keep.tagName).toBe("BUTTON");
+    expect(keep.className).toContain("ui-btn");
+    // Not in the run slot, which holds one icon (#6326).
+    expect(q("server-primary-s")).toBeNull();
+    expect(q("server-kind-s")?.contains(keep)).toBe(true);
+    // Not a second time in the reason.
+    expect(q("server-reason-s")?.textContent).toBe("why Connect");
+    act(() => keep.click());
+    expect(onNextStep).toHaveBeenCalledWith(nextSteps[0]);
+  });
+
   it("a remedy that fails is not an unhandled rejection, and does not select the row", async () => {
     const onClick = vi.fn();
     render(tunnelIn("missingConnection"), {
@@ -299,12 +343,15 @@ describe("what the row says", () => {
     expect(icon(serverIn("notReachable"))).toBe("square currentColor");
     expect(icon(serverIn("stopped"))).toBe("play currentColor");
     expect(icon(serverIn("error"))).toBe("rotate-cw none");
-    for (const [status, label] of [
-      ["starting", "Cancel start"],
-      ["waiting", "Cancel waiting"],
+    for (const [status, label, word] of [
+      ["starting", "Cancel start", "Cancel"],
+      // Says what it gives up: the start when the agent connects (#6326).
+      ["waiting", "Don't start", "Don't start"],
     ] as const) {
       const cancel = button(serverIn(status));
-      expect(cancel.textContent).toBe("Cancel");
+      expect(cancel.textContent).toBe(word);
+      // At the end of the state line, not in the one-icon run slot (#6326).
+      expect(q("server-kind-s")?.contains(cancel)).toBe(true);
       expect(cancel.querySelector("svg")).toBeNull();
       expect(cancel.getAttribute("aria-label")).toBe(label);
     }
@@ -323,8 +370,9 @@ describe("what the row says", () => {
       extras: <i data-testid="extra" />,
     });
     expect(q("tunnel-description-t")?.textContent).toBe("Reaches the DB");
-    // In the place of what its type is for, after the state.
-    expect(q("tunnel-kind-t")?.textContent).toBe("Stopped · Reaches the DB");
+    // In the place of what its type is for, on its own line (#6320).
+    expect(q("tunnel-purpose-t")).toBeNull();
+    expect(q("tunnel-kind-t")?.textContent).toBe("Stopped");
     expect(q("extra")).not.toBeNull();
     expect(rowOf(tunnelIn("connected")).getAttribute("aria-description")).toContain("a");
   });

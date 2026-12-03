@@ -84,6 +84,13 @@ export function ServicesSidebar() {
   );
   const filter = activeFilter(entries, only);
   const searching = query.trim() !== "";
+  // With one group, its line says how many run; the counts above it would be a
+  // second copy (#6320). They stay while one of them filters, to turn it off,
+  // and while some need a look: pressing that number is how to show only them.
+  const counts = serviceCounts(models);
+  const showCounts =
+    !searching &&
+    (new Set(models.map((model) => model.kind)).size > 1 || filter !== null || counts.length > 1);
   useEffect(() => keepShown(rows.map(serviceRowKey)), [rows, keepShown]);
 
   const editService = useCallback(
@@ -283,9 +290,9 @@ export function ServicesSidebar() {
               data-testid="services-search"
             />
           </div>
-          {!searching && (
+          {showCounts && (
             <ServiceCounts
-              counts={serviceCounts(models)}
+              counts={counts}
               only={filter}
               onOnly={setOnly}
               data-testid="services-counts"
@@ -352,7 +359,7 @@ export function ServicesSidebar() {
                       <GroupHeader
                         key={key}
                         row={row}
-                        countsAbove={!searching && row.models.length === models.length}
+                        countsAbove={showCounts && row.models.length === models.length}
                         onToggle={() => toggleGroup(row.id)}
                         rowRef={ref}
                         rowProps={item}
@@ -507,8 +514,9 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
                 shown: String(row.shown),
                 total: String(row.models.length),
               })
-            : problems.length === 0
-              ? !countsAbove && running
+            : problems.length === 0 || countsAbove
+              ? // The counts above say it all, once (#6320, #6326).
+                !countsAbove && running
               : problems.slice(0, NAMED_PROBLEMS).map(({ id, label }, index) => (
                   <Fragment key={id}>
                     {index > 0 && " · "}

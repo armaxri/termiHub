@@ -53,6 +53,7 @@ from termihub_harness.product_run.automation_history import (
     outcome_word_problems,
     record_problems,
     row_problems,
+    tag_prefix_problems,
     time_kept_problems,
 )
 from termihub_harness.product_run.automation_steps import AutomationPhaseUi
@@ -187,6 +188,30 @@ def test_grade_row_with_settings_fails():
     assert row_problems("Other just now", "Deploy", "completed", "just now")[0].startswith(
         "the row does not name"
     )
+
+
+def test_grade_trigger_prefix_is_never_cut():
+    row = {"rect": {"x": 0, "y": 0, "width": 200, "height": 30}}
+
+    def prefix(text: str, x: float, width: float, scroll: float | None = None):
+        return {
+            "text": text,
+            "rect": {"x": x, "y": 0, "width": width, "height": 14},
+            "scrollWidth": width if scroll is None else scroll,
+            "clientWidth": width,
+        }
+
+    assert tag_prefix_problems(prefix("by ", 120, 14), row) == []
+    # #6326: the nested run's "by History caller" was gone, leaving "· ec8811".
+    assert tag_prefix_problems(prefix("from palette", 150, 40, scroll=60), row) == [
+        "the trigger's 'from palette' is cut"
+    ]
+    outside = ["the trigger's 'by' is outside the row"]
+    assert tag_prefix_problems(prefix("by", 199, 0), row) == outside
+    assert tag_prefix_problems(prefix("by", 190, 14), row) == outside
+    assert tag_prefix_problems({"text": ""}, row) == [
+        "the row says nothing of how the run started"
+    ]
 
 
 def test_grade_outcome_is_a_visible_word():
@@ -359,10 +384,12 @@ class TestProductRunAutomationHistory(
             "One history lists macro and workflow runs; rows say name, outcome and time",
             expect="the Automations sidebar's History: the four new runs, newest first, each row "
             "the automation's name in full on its own line, and under it on one line "
-            "'Completed' beside a check icon, 'today HH:MM' (with seconds when two runs share "
-            "a minute) and how it started ('by you', 'from palette', 'by History caller …'); "
+            "'Completed' beside a check icon, 'HH:MM' without 'today' (with seconds when two "
+            "runs share a minute) and how it started ('by you', 'from palette', 'by History "
+            "caller …'), its 'by' / 'from' never cut and any cut name showing '…'; the nested "
+            "run's ↳ mark after its name, its text starting where its siblings' does; "
             "the nested run opened, showing 'Started by:' the workflow's name as a link to its "
-            "run, its steps and the terminal (#6247, #6318)",
+            "run, its steps and the terminal (#6247, #6318, #6326)",
         ):
             self.require("automation-history.records")
             self.open_automation_history()
@@ -384,6 +411,11 @@ class TestProductRunAutomationHistory(
                     when,
                     origin=run["origin"],
                     started_by_name=run.get("startedByName") or "",
+                )
+                # "by" / "from" is never cut at the sidebar's width (#6326).
+                problems += tag_prefix_problems(
+                    self.driver.measure_element(f"automation-run-tag-prefix-{rid}"),
+                    self.driver.measure_element(toggle),
                 )
                 outcome_id = f"automation-run-outcome-{rid}"
                 shown_outcome = (

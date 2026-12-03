@@ -260,6 +260,13 @@ const nightlyAttempt = (month: string, day: string) => ({
   runIds: [`n${month}-${day}`],
 });
 const RUNS = [
+  // Started by another automation, with a long caller name (#6326, hist-r1).
+  run({
+    id: "r6",
+    origin: "run-by-automation",
+    startedByName: "History caller ec8811fa",
+    endedAt: "2026-10-01T12:01:13Z",
+  }),
   run({ id: "r2", origin: "palette", endedAt: "2026-10-01T12:01:12Z" }),
   run({ id: "r3", status: "cancelled", stepsCompleted: 2, origin: "hotkey" }),
   nightlyRun("10", "01"),
@@ -613,6 +620,43 @@ async function requestQuit(page: Page): Promise<void> {
 const QUIT = id("close-window-decision-dialog");
 const EDITOR = id("automation-editor-dialog");
 const SIDEBAR = id("automation-sidebar");
+
+/**
+ * What is wrong with the history rows at this width (#6326): a trigger whose
+ * "by" / "from" is cut or outside its row, a cut name without room for its
+ * "…", or a row whose text starts at another x than its siblings'.
+ */
+function historyRowProblems(): string[] {
+  const problems: string[] = [];
+  const starts = new Set<number>();
+  for (const row of Array.from(
+    document.querySelectorAll<HTMLElement>(".automation-history__row")
+  )) {
+    const name = row.querySelector(".automation-history__name")?.textContent ?? "?";
+    const box = row.getBoundingClientRect();
+    starts.add(
+      Math.round(row.querySelector(".automation-history__main")!.getBoundingClientRect().x)
+    );
+    const prefix = row.querySelector<HTMLElement>("[data-testid^='automation-run-tag-prefix-']");
+    if (!prefix) {
+      problems.push(`${name}: no trigger`);
+      continue;
+    }
+    const own = prefix.getBoundingClientRect();
+    const line = row.querySelector(".automation-history__line")!.getBoundingClientRect();
+    if (prefix.scrollWidth > prefix.clientWidth + 1 || own.width < 1)
+      problems.push(`${name}: "${prefix.textContent}" is cut`);
+    if (own.right > Math.min(box.right, line.right) + 1)
+      problems.push(`${name}: "${prefix.textContent}" leaves the row`);
+    const head = row.querySelector<HTMLElement>(".automation-history__tag-name .ui-truncate__head");
+    if (head && head.scrollWidth > head.clientWidth + 1 && head.clientWidth < 6)
+      problems.push(`${name}: the trigger's name is cut with no room for "…"`);
+    const tag = row.querySelector(".automation-history__tag")!.getBoundingClientRect();
+    if (tag.right > line.right + 1) problems.push(`${name}: the trigger is clipped by its line`);
+  }
+  if (starts.size > 1) problems.push(`the rows' text starts at ${[...starts].join(", ")}`);
+  return problems;
+}
 const SAVE = id("recording-save-dialog");
 
 test.beforeAll(() => {
@@ -1147,6 +1191,9 @@ for (const viewport of WINDOWS) {
         // Every row says how it started; one that does not fit beside the time
         // moves to its own line whole, never cut to a stub (#6318).
         await expect(page.locator(id("automation-run-tag-r4"))).toHaveText("on output match");
+        // The trigger's "by" / "from" is never cut, nor the nested run's text moved (#6326).
+        await expect(page.locator(id("automation-run-tag-prefix-r6"))).toHaveText("by ");
+        expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
         await shot(page, "run--history", SIDEBAR);
       });
 
@@ -1162,6 +1209,7 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("automation-run-tag-r2"))).toHaveText("from palette");
         await expect(page.locator(id("automation-run-name-r3"))).toHaveText("Release");
         await expect(page.locator(id("automation-run-tag-r3"))).toHaveText("by hotkey");
+        expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
         await expect(page.locator(id("automation-history-clear"))).toHaveText("Clear these runs…");
         await shot(page, "run--history-filtered", SIDEBAR);
       });

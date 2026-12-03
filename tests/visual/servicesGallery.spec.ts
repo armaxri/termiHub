@@ -993,6 +993,25 @@ function rowProblems(): string[] {
     if ((word === "Running") !== (address !== null))
       problems.push(`${name}: ${word} ${address ? "with" : "without"} an address`);
     if (address?.textContent?.includes("0.0.0.0")) problems.push(`${name}: shows 0.0.0.0`);
+    // #6326 (svc-r1): Copy never covers the address, whose port always shows whole.
+    const code = address?.querySelector("code");
+    const copy = address?.querySelector<HTMLElement>(".service-row__address-text .ui-btn");
+    if (code && copy && copy.getBoundingClientRect().left < code.getBoundingClientRect().right - 1)
+      problems.push(`${name}: Copy covers the address`);
+    const port = code?.querySelector<HTMLElement>('[data-part="port"]');
+    if (port) {
+      const own = port.getBoundingClientRect();
+      if (own.width < 1 || own.right > code!.getBoundingClientRect().right + 1)
+        problems.push(`${name}: the port is cut`);
+    }
+    // The agent on a line of its own, above the address, never in it.
+    const machine = row.querySelector(".service-row__machine");
+    if (
+      machine &&
+      address &&
+      machine.getBoundingClientRect().bottom > address.getBoundingClientRect().top + 1
+    )
+      problems.push(`${name}: the machine shares the address's line`);
     if (row.scrollWidth > row.clientWidth + 1) problems.push(`${name}: scrolls sideways`);
   }
   return problems;
