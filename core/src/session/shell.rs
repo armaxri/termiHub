@@ -538,7 +538,8 @@ pub fn detect_wsl_distros() -> Vec<String> {
 
 /// Detect available shells on the current platform.
 ///
-/// On Unix, checks standard paths (`/bin/zsh`, `/usr/bin/bash`, etc.).
+/// On Unix, checks standard paths (`/bin/zsh`, `/usr/bin/bash`, etc., see
+/// [`UNIX_SHELL_CANDIDATES`]) for a file the user can run.
 /// On Windows, includes PowerShell 7 (`pwsh`, first when installed), Windows
 /// PowerShell, cmd, and Git Bash (see [`windows_shell_kinds`]).
 ///
@@ -549,28 +550,9 @@ pub fn detect_available_shells() -> Vec<String> {
 
     #[cfg(unix)]
     {
-        let candidates = [
-            ("/bin/zsh", "zsh"),
-            ("/usr/bin/zsh", "zsh"),
-            ("/bin/bash", "bash"),
-            ("/usr/bin/bash", "bash"),
-            ("/bin/sh", "sh"),
-            ("/usr/local/bin/fish", "fish"),
-            ("/usr/bin/fish", "fish"),
-            ("/opt/homebrew/bin/fish", "fish"),
-            ("/usr/local/bin/nu", "nushell"),
-            ("/usr/bin/nu", "nushell"),
-            ("/opt/homebrew/bin/nu", "nushell"),
-            ("/usr/local/bin/pwsh", "pwsh"),
-            ("/usr/bin/pwsh", "pwsh"),
-            ("/snap/bin/pwsh", "pwsh"),
-        ];
-        let mut seen = std::collections::HashSet::new();
-        for (path, name) in &candidates {
-            if Path::new(path).exists() && seen.insert(*name) {
-                shells.push(name.to_string());
-            }
-        }
+        shells.extend(unix_shells_present(|path| {
+            is_executable_file(Path::new(path))
+        }));
     }
 
     #[cfg(windows)]
@@ -585,6 +567,53 @@ pub fn detect_available_shells() -> Vec<String> {
     }
 
     shells
+}
+
+/// The Unix shell paths [`detect_available_shells`] looks at, in offer order:
+/// `(path, shell kind)`. A kind is offered once, for its first path present.
+#[cfg(unix)]
+pub const UNIX_SHELL_CANDIDATES: &[(&str, &str)] = &[
+    ("/bin/zsh", "zsh"),
+    ("/usr/bin/zsh", "zsh"),
+    ("/bin/bash", "bash"),
+    ("/usr/bin/bash", "bash"),
+    ("/bin/sh", "sh"),
+    ("/usr/local/bin/fish", "fish"),
+    ("/usr/bin/fish", "fish"),
+    ("/opt/homebrew/bin/fish", "fish"),
+    ("/usr/local/bin/nu", "nushell"),
+    ("/usr/bin/nu", "nushell"),
+    ("/opt/homebrew/bin/nu", "nushell"),
+    ("/usr/local/bin/pwsh", "pwsh"),
+    ("/usr/bin/pwsh", "pwsh"),
+    ("/snap/bin/pwsh", "pwsh"),
+];
+
+/// The shell kinds of [`UNIX_SHELL_CANDIDATES`] whose path `present` accepts,
+/// each once, in candidate order. The probe is injected so the choice is
+/// tested without the machine's own shells.
+#[cfg(unix)]
+fn unix_shells_present(present: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut shells = Vec::new();
+    for (path, name) in UNIX_SHELL_CANDIDATES {
+        if !seen.contains(name) && present(path) {
+            seen.insert(*name);
+            shells.push(name.to_string());
+        }
+    }
+    shells
+}
+
+/// Whether `path` is a file the user can run (#6321): a leftover directory, a
+/// non-executable file or a dangling symlink at a candidate path is not an
+/// installed shell, and offering it would only fail at connect time.
+#[cfg(unix)]
+fn is_executable_file(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path)
+        .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false)
 }
 
 // ---------------------------------------------------------------------------
@@ -2577,6 +2606,59 @@ mod tests {
         let (cmd, args) = resolve_powershell();
         assert_eq!(cmd, "pwsh", "expected 'pwsh' on Unix, got: {cmd}");
         assert_eq!(args, vec!["-NoLogo"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_shells_present_offers_only_found_kinds_once_in_order() {
+        let present = ["/usr/bin/bash", "/bin/bash", "/bin/zsh", "/snap/bin/pwsh"];
+        let shells = unix_shells_present(|p| present.contains(&p));
+        assert_eq!(shells, vec!["zsh", "bash", "pwsh"]);
+        // Nothing installed at any candidate path: nothing offered (#6321).
+        assert!(unix_shells_present(|_| false).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn is_executable_file_rejects_what_cannot_run() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("nu");
+        std::fs::write(&exe, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(is_executable_file(&exe));
+
+        let plain = dir.path().join("plain");
+        std::fs::write(&plain, "").unwrap();
+        std::fs::set_permissions(&plain, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(
+            !is_executable_file(&plain),
+            "a non-executable file is no shell"
+        );
+
+        assert!(!is_executable_file(dir.path()), "a directory is no shell");
+        assert!(!is_executable_file(&dir.path().join("missing")));
+
+        let dangling = dir.path().join("dangling");
+        std::os::unix::fs::symlink(dir.path().join("gone"), &dangling).unwrap();
+        assert!(
+            !is_executable_file(&dangling),
+            "a dangling symlink is no shell"
+        );
+
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&exe, &link).unwrap();
+        assert!(
+            is_executable_file(&link),
+            "a symlink to a shell is followed"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn detect_available_shells_matches_the_executable_candidates() {
+        let expected = unix_shells_present(|p| is_executable_file(Path::new(p)));
+        assert_eq!(detect_available_shells(), expected);
     }
 
     /// Regression test for #400: WSL distros must not appear in local shells.
