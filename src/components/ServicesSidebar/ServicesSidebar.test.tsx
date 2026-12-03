@@ -400,7 +400,10 @@ describe("an offline agent", () => {
   });
 
   it("says services that wait for it start when it connects, like their rows (#6327)", async () => {
-    const waits = { ...AWAY, error: "Starts when its agent connects, until 02:28." };
+    const waits = {
+      ...AWAY,
+      error: "Starts when its agent connects. Waits until 02:28; after that, start it yourself.",
+    };
     seed(
       [[tunnel("a", { host: EDGE }), "waiting", waits]],
       [[server("s", { host: EDGE }), "waiting", waits]]

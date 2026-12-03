@@ -200,7 +200,7 @@ pub fn waiting_reason(on: &WaitFor, until: DateTime<Local>) -> Reason {
         ),
     };
     Reason::new(
-        format!("Starts {when}, until {until}. After that, start it yourself."),
+        format!("Starts {when}. Waits until {until}; after that, start it yourself."),
         Some(cause),
     )
 }
