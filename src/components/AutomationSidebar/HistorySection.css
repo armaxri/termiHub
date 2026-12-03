@@ -93,7 +93,16 @@
   white-space: nowrap;
 }
 
-/* The name takes the whole first line; a cut keeps the part that differs. */
+/* The name takes the first line; a cut keeps the part that differs. Who
+   started the run is a mark after it, so every row's text starts at the same
+   x (#6326, hist-r2). */
+.automation-history__name-line {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
 .automation-history__name {
   min-width: 0;
   max-width: 100%;
@@ -123,11 +132,29 @@
   white-space: nowrap;
 }
 
+/* The trigger gives way before the outcome and the time, but only the name in
+   it is cut (#6326): "by" / "from" stay, and the cut always shows its "…". Its
+   smallest width is the words, the ellipsis and a caller name's kept end. */
 .automation-history__tag {
+  display: flex;
   flex: 0 1 auto;
-  min-width: 2ch;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
+  white-space: pre;
+}
+
+.automation-history__tag-fixed {
+  flex-shrink: 0;
+}
+
+.automation-history__tag-name {
+  flex: 0 1 auto;
+  min-width: 2ch;
+}
+
+/* A caller's name keeps its end; the ellipsis before it always shows. */
+.automation-history__tag-name .ui-truncate__head {
+  min-width: 2ch;
 }
 
 /* A completed run is the usual case: its word is there but quiet (#6214). */

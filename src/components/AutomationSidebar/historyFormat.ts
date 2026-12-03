@@ -13,7 +13,7 @@ import type { Automation } from "@/types/generated/Automation";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { AutomationRunOrigin } from "@/types/generated/AutomationRunOrigin";
 import type { AutomationRunStatus } from "@/types/generated/AutomationRunStatus";
-import { formatDayTime, formatElapsed } from "@/utils/formatters";
+import { formatDayTime, formatElapsed, formatTimeOfDay } from "@/utils/formatters";
 import { compareNames } from "@/utils/locale";
 import { typedProgress } from "@/utils/runProgress";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
@@ -91,6 +91,56 @@ export function automationRunTrigger(
         ? tf("automationHistory.tag.automationNamed", { name: run.startedByName })
         : t("automationHistory.tag.automation");
   }
+}
+
+/** A run's trigger split for the row (#6326). */
+export interface TriggerParts {
+  /** The words before the name ("by ", "by schedule “"), or all of it; never cut. */
+  before: string;
+  /** The name of the caller or schedule; the only part that may be cut. */
+  name: string;
+  /** Anything after the name (a closing quote); never cut. */
+  after: string;
+}
+
+/**
+ * {@link automationRunTrigger} split so a narrow row cuts only the name in it
+ * (#6326): "by History caller ec8811fa" keeps "by " and loses the middle of
+ * the name, never "by" itself. A trigger without a name is all `before`.
+ */
+export function automationRunTriggerParts(
+  run: Pick<AutomationRun, "origin" | "startedByName">,
+  schedule?: string
+): TriggerParts {
+  const named =
+    run.origin === "run-by-automation" && run.startedByName
+      ? { id: "automationHistory.tag.automationNamed" as const, name: run.startedByName }
+      : run.origin === "scheduled" && schedule !== undefined
+        ? { id: "automationHistory.tag.scheduleNamed" as const, name: schedule }
+        : null;
+  if (named === null) return { before: automationRunTrigger(run, schedule), name: "", after: "" };
+  const template = t(named.id);
+  const at = template.indexOf("{name}");
+  return {
+    before: template.slice(0, at),
+    name: named.name,
+    after: template.slice(at + "{name}".length),
+  };
+}
+
+/**
+ * When a run ended, as its row says it (#6326): a run of today by its time
+ * alone, since "today" on every row said nothing and took the room the trigger
+ * needs; an older one with its day, as {@link formatDayTime} writes it.
+ */
+export function historyRowTime(endedAt: string, now: Date = new Date(), seconds = false): string {
+  const ended = new Date(endedAt);
+  const today =
+    !Number.isNaN(ended.getTime()) &&
+    ended.getFullYear() === now.getFullYear() &&
+    ended.getMonth() === now.getMonth() &&
+    ended.getDate() === now.getDate();
+  return today ? formatTimeOfDay(ended, seconds) : formatDayTime(endedAt, now, { seconds });
 }
 
 /**

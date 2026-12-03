@@ -8,7 +8,9 @@ import {
   automationRunDuration,
   automationRunOriginDetail,
   automationRunTrigger,
+  automationRunTriggerParts,
   clearHistoryWords,
+  historyRowTime,
   automationRunOutcome,
   automationRunStarter,
   automationRunProgress,
@@ -20,6 +22,7 @@ import {
   presentRowParts,
   runsOfAutomation,
 } from "./historyFormat";
+import { formatRelativeDay } from "@/utils/formatters";
 
 function run(overrides: Partial<AutomationRun> = {}): AutomationRun {
   return {
@@ -256,5 +259,45 @@ describe("clearHistoryWords (#6318)", () => {
       message: "This removes 5 runs of every automation. It cannot be undone.",
       confirm: "Clear all 5 runs",
     });
+  });
+});
+
+describe("automationRunTriggerParts (#6326): only the name in a trigger is cut", () => {
+  it("splits a caller's and a schedule's name from the words around it", () => {
+    expect(
+      automationRunTriggerParts(
+        run({ origin: "run-by-automation", startedByName: "History caller ec8811fa" })
+      )
+    ).toEqual({ before: "by ", name: "History caller ec8811fa", after: "" });
+    expect(automationRunTriggerParts(run({ origin: "scheduled" }), "Nightly")).toEqual({
+      before: "by schedule “",
+      name: "Nightly",
+      after: "”",
+    });
+  });
+
+  it("keeps a trigger without a name whole, and reads as the trigger", () => {
+    for (const origin of ["manual", "palette", "hotkey", "on-connect", "scheduled"] as const) {
+      const parts = automationRunTriggerParts(run({ origin }));
+      expect(parts.name).toBe("");
+      expect(parts.before).toBe(automationRunTrigger(run({ origin })));
+    }
+    const nested = run({ origin: "run-by-automation", startedByName: "Caller" });
+    const parts = automationRunTriggerParts(nested);
+    expect(parts.before + parts.name + parts.after).toBe(automationRunTrigger(nested));
+  });
+});
+
+describe("historyRowTime (#6326): no 'today' on every row", () => {
+  const now = new Date(2026, 11, 3, 12, 0, 0);
+  it("a run of today by its time alone", () => {
+    const ended = new Date(2026, 11, 3, 1, 56, 15).toISOString();
+    expect(historyRowTime(ended, now)).toBe("01:56");
+    expect(historyRowTime(ended, now, true)).toBe("01:56:15");
+  });
+
+  it("an older run with its day", () => {
+    const ended = new Date(2026, 11, 2, 23, 10, 0).toISOString();
+    expect(historyRowTime(ended, now)).toBe(`${formatRelativeDay(-1)} 23:10`);
   });
 });
