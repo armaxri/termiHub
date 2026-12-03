@@ -84,6 +84,14 @@ describe("StatusDot", () => {
     expect(plain.classList.contains("status-dot--hollow")).toBe(false);
   });
 
+  it("crosses a hollow ring with a slash, and only a hollow one (#6342)", () => {
+    const dot = () => container.querySelector('[data-testid="dot"]') as HTMLElement;
+    render(<StatusDot tone="warning" hollow slashed testId="dot" />);
+    expect(dot().classList.contains("status-dot--slashed")).toBe(true);
+    render(<StatusDot tone="warning" slashed testId="dot" />);
+    expect(dot().classList.contains("status-dot--slashed")).toBe(false);
+  });
+
   it("hides the dot from assistive tech when ariaHidden is set", () => {
     render(<StatusDot tone="disabled" ariaHidden testId="dot" />);
     const dot = container.querySelector('[data-testid="dot"]') as HTMLElement;

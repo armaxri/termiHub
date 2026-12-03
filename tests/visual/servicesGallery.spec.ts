@@ -151,8 +151,9 @@ const STATS = { bytesSent: 2048, bytesReceived: 8192, activeConnections: 1, tota
 
 /** The sentences the backend writes (src-tauri/src/agent_service.rs). */
 const WHY = {
-  agent: "Starts when its agent connects, until 14:32. After that, start it yourself.",
-  store: "Starts when you unlock the credential store, until 14:32. After that, start it yourself.",
+  agent: "Starts when its agent connects. Waits until 14:32; after that, start it yourself.",
+  store:
+    "Starts when you unlock the credential store. Waits until 14:32; after that, start it yourself.",
   stopping:
     "Its agent is not connected. It may still run there; it will be stopped when the agent is back.",
   expired:

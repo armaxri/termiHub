@@ -32,6 +32,8 @@ interface ServiceStateInfo {
   tone: StatusTone;
   pulse?: boolean;
   hollow?: boolean;
+  /** A ring crossed by a slash: in doubt, not on its way (#6342). */
+  slashed?: boolean;
   run: ServiceRunAction | null;
   /** The row says what it waits for, or why it is not running. */
   saysWhy?: boolean;
@@ -81,6 +83,8 @@ const STATES: Record<ServiceState, ServiceStateInfo> = {
     label: "service.state.notReachable",
     tone: "warning",
     hollow: true,
+    // Its own shape, not only a ring: Starting and Stopping are amber too (#6342).
+    slashed: true,
     run: "stop",
     saysWhy: true,
     active: true,
@@ -149,12 +153,13 @@ export function serviceStateDot(state: ServiceState): {
   tone: StatusTone;
   pulse: boolean;
   hollow: boolean;
+  slashed: boolean;
   label: string;
   title: string;
 } {
-  const { tone, pulse = false, hollow = false } = STATES[state];
+  const { tone, pulse = false, hollow = false, slashed = false } = STATES[state];
   const label = serviceStateLabel(state);
-  return { tone, pulse, hollow, label, title: label };
+  return { tone, pulse, hollow, slashed, label, title: label };
 }
 
 /** What the run button of a row in `state` does. */

@@ -342,6 +342,27 @@ describe("HistorySection (#5818, slice 9)", () => {
     expect(document.activeElement).toBe(query("automation-run-toggle-run-caller"));
   });
 
+  it("shows a called run under its caller, one step in (#6342)", () => {
+    const caller = run({ id: "run-caller", automationName: "History caller", origin: "manual" });
+    const nested = run({
+      id: "run-nested",
+      automationName: "Callee",
+      origin: "run-by-automation",
+      startedByRunId: "run-caller",
+      startedByName: "History caller",
+    });
+    // The called run ended first, so by time alone it would sit above its caller.
+    render([nested, caller]);
+    const rows = [
+      ...document.querySelectorAll('[data-testid^="automation-run-"][role="listitem"]'),
+    ];
+    expect(rows.map((r) => r.getAttribute("data-testid"))).toEqual([
+      "automation-run-run-caller",
+      "automation-run-run-nested",
+    ]);
+    expect(rows.map((r) => r.getAttribute("data-depth"))).toEqual(["0", "1"]);
+  });
+
   it("links to the caller's run when the filter hides it, clearing the filter (#6259)", () => {
     const caller = run({
       id: "run-caller",

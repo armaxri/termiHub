@@ -283,6 +283,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                 key={entry.run.id}
                 run={entry.run}
                 schedule={entry.schedule}
+                depth={entry.depth}
                 expanded={expanded.has(entry.run.id)}
                 onToggle={handleToggle}
                 showSeconds={sameMinute.has(entry.run.id)}

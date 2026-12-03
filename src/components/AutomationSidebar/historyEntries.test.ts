@@ -66,4 +66,28 @@ describe("the one History (A-043)", () => {
       "Deleted automation"
     );
   });
+
+  it("puts a called run under its caller, one step in (#6342)", () => {
+    const called = (id: string, hour: number, by: string) =>
+      ({ ...run(id, hour), startedByRunId: by }) as AutomationRun;
+    // A run between them in time, and the caller ended after both.
+    const list = mergeHistory(
+      [run("caller", 9), run("other", 8), called("child", 7, "caller"), called("x", 6, "gone")],
+      [],
+      new Map()
+    );
+    expect(list.map((e) => (e.kind === "run" ? [e.run.id, e.depth ?? 0] : null))).toEqual([
+      ["caller", 0],
+      ["child", 1],
+      ["other", 0],
+      ["x", 0],
+    ]);
+  });
+
+  it("never loses runs that start each other in a cycle", () => {
+    const a = { ...run("a", 2), startedByRunId: "b" } as AutomationRun;
+    const b = { ...run("b", 1), startedByRunId: "a" } as AutomationRun;
+    const list = mergeHistory([a, b], [], new Map());
+    expect(list.map((e) => (e.kind === "run" ? e.run.id : null))).toEqual(["a", "b"]);
+  });
 });

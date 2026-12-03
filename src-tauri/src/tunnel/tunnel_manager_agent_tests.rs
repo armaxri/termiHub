@@ -349,7 +349,7 @@ async fn an_auto_start_and_a_start_with_the_connection_wait_for_the_agent() {
         start();
         run.assert_row(
             TunnelStatus::Waiting,
-            "Starts when its agent connects, until ",
+            "Starts when its agent connects. Waits until ",
         );
         run.tick();
         run.assert_row(TunnelStatus::Waiting, "its agent");
@@ -398,7 +398,7 @@ async fn an_auto_start_waits_for_the_credential_store_of_its_jump_host() {
     run.manager.start_auto_tunnels();
     run.assert_row(
         TunnelStatus::Waiting,
-        "Starts when you unlock the credential store, until ",
+        "Starts when you unlock the credential store. Waits until ",
     );
     run.tick();
     assert_eq!(run.sent(TUNNEL_START), 0);
@@ -478,7 +478,7 @@ async fn a_restart_stops_first_and_waits_while_the_agent_is_gone() {
     run.manager.restart_tunnel("db").unwrap();
     run.assert_row(
         TunnelStatus::Waiting,
-        "Starts when its agent connects, until ",
+        "Starts when its agent connects. Waits until ",
     );
     run.tick();
     run.online(true);

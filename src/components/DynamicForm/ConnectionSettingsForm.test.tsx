@@ -885,6 +885,9 @@ describe("ConnectionSettingsForm leadNote placement by ${VAR} fields (#6321)", (
     const initial = query("dynamic-field-initialCommand")!;
     expect(follows(startDir, note)).toBe(true);
     expect(follows(note, initial)).toBe(true);
+    // Inside the field it belongs to, not loose before the next label (#6342).
+    expect(startDir.contains(note)).toBe(true);
+    expect(initial.contains(note)).toBe(false);
   });
 
   it("follows the custom shell path when that is the first shown ${VAR} field", () => {

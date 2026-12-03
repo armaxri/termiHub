@@ -26,8 +26,22 @@
 }
 
 .automation-history__list {
+  /* Where a row's text starts: the padding, then the chevron and the outcome
+     icon (ICON_SIZE.xs each) with the row's gap after each. The details line
+     up with it (#6342, history-2); a called run sits one step in under its
+     caller (#6342, history-1). */
+  --automation-history-icon: 12px;
+  --automation-history-step: var(--spacing-lg);
+  --automation-history-text-inset: calc(
+    var(--spacing-md) + 2 * (var(--automation-history-icon) + var(--spacing-xs-sm))
+  );
   overflow-y: auto;
   padding: var(--spacing-xxs) 0;
+}
+
+/* A run's depth under the run that started it; its row sets it inline (#6342). */
+.automation-history__run {
+  --automation-history-depth: 0;
 }
 
 /* A row is one disclosure button: the name, and under it outcome, time, place. */
@@ -38,12 +52,14 @@
   width: 100%;
   min-width: 0;
   min-height: var(--control-height-md);
-  padding: var(--spacing-xxs) var(--spacing-md);
+  padding: var(--spacing-xxs) var(--spacing-md) var(--spacing-xxs)
+    calc(var(--spacing-md) + var(--automation-history-depth) * var(--automation-history-step));
   border: none;
   background: transparent;
   color: var(--text-primary);
   font: inherit;
-  font-size: var(--font-size-md);
+  /* The same title size as the automation rows above it (#6342, history-3). */
+  font-size: var(--font-size-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -196,7 +212,11 @@
 }
 
 .automation-history__details {
-  padding: var(--spacing-xxs) var(--spacing-md) var(--spacing-xs) var(--spacing-xl);
+  padding: var(--spacing-xxs) var(--spacing-md) var(--spacing-xs)
+    calc(
+      var(--automation-history-text-inset) + var(--automation-history-depth) *
+        var(--automation-history-step)
+    );
   font-size: var(--font-size-xs);
 }
 

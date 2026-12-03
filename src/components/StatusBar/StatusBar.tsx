@@ -276,7 +276,11 @@ function WindowIndicator() {
   if (count <= 1) return null;
 
   return (
-    <span className="status-bar__item" data-testid="status-bar-window" title={name}>
+    <span
+      className="status-bar__item status-bar__item--with-icon"
+      data-testid="status-bar-window"
+      title={name}
+    >
       <AppWindow size={ICON_SIZE.xs} />
       {name}
     </span>
@@ -494,7 +498,7 @@ function PluginsIndicator() {
   return (
     <Tooltip content={label} side="top">
       <button
-        className="status-bar__item status-bar__item--interactive"
+        className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
         aria-label={label}
         data-testid="plugins-indicator"
         onClick={() => setSidebarView("plugins")}
@@ -536,7 +540,7 @@ function PersistentSessionsIndicator() {
   return (
     <Tooltip content={sessionsLabel} side="top">
       <button
-        className="status-bar__item status-bar__item--interactive"
+        className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
         aria-label={sessionsLabel}
         data-testid="persistent-sessions-indicator"
         onClick={() => setSidebarView("connections")}

@@ -54,6 +54,12 @@ export interface StatusDotProps {
    */
   hollow?: boolean;
   /**
+   * Cross the hollow ring with a slash, for a state in doubt that must not look
+   * like an amber transition (a service whose agent is offline, #6342). Only
+   * with `hollow`.
+   */
+  slashed?: boolean;
+  /**
    * Dim the dot (reduced opacity) for a muted/stopped state that keeps its tone
    * but reads as inactive (the persistent-session "stopped" dot).
    */
@@ -87,6 +93,7 @@ export function StatusDot({
   label,
   pulse = false,
   hollow = false,
+  slashed = false,
   dimmed = false,
   title,
   ariaHidden,
@@ -100,6 +107,7 @@ export function StatusDot({
     size === "lg" ? "status-dot--lg" : "",
     pulse ? "status-dot--pulse" : "",
     hollow ? "status-dot--hollow" : "",
+    hollow && slashed ? "status-dot--slashed" : "",
     dimmed ? "status-dot--dimmed" : "",
     className ?? "",
   ]

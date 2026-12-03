@@ -152,6 +152,8 @@ export function PluginManagerView() {
                 content={
                   <span className="plugin-row__tooltip">
                     <span className="plugin-row__tooltip-name">{manifest.name}</span>
+                    {/* In full: the row shows two lines of it (#6342). */}
+                    {description && <span>{description}</span>}
                     {tooltip.map((line) => (
                       <span key={line}>{line}</span>
                     ))}

@@ -141,10 +141,16 @@ export function serviceRows({
     (!searching || unit.some((entry) => itemMatchesQuery(entry, fieldsOf, query.trim())));
 
   const units = unitsOf(entries);
+  // The agents that are offline: one of their services asks to connect them.
+  const offline = new Set(units.flatMap((unit) => offlineAgentOf(unit[0].model) ?? []));
+  // All of an offline agent's services stand under its line, the stopped ones
+  // too, so the agent is not shown twice (#6342, services-3).
   const byAgent = new Map<string, Unit[]>();
   for (const unit of units) {
-    const agentId = offlineAgentOf(unit[0].model);
-    if (agentId !== undefined) byAgent.set(agentId, [...(byAgent.get(agentId) ?? []), unit]);
+    const agentId = unit[0].model.where.agentId;
+    if (agentId !== undefined && offline.has(agentId)) {
+      byAgent.set(agentId, [...(byAgent.get(agentId) ?? []), unit]);
+    }
   }
   for (const [agentId, own] of byAgent) if (own.length < 2) byAgent.delete(agentId);
 
@@ -181,7 +187,7 @@ export function serviceRows({
   });
   const kinds = SERVICE_GROUPS.flatMap((kind): ServiceRow[] => {
     const own = units.filter(
-      (unit) => unit[0].model.kind === kind && !byAgent.has(offlineAgentOf(unit[0].model) ?? "")
+      (unit) => unit[0].model.kind === kind && !byAgent.has(unit[0].model.where.agentId ?? "")
     );
     const found = group(kind, own);
     return found ? [{ type: "group", kind, ...found.line }, ...rowsOf(found.shown, false)] : [];
