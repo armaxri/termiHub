@@ -117,6 +117,9 @@ interface ConnectionSettingsFormProps {
    * inside its header (above the divider) — e.g. the `${VAR}` expansion hint,
    * which applies to the connection fields rather than to the editor's Type
    * select (#5560), and must not read as the first field's label (#5641).
+   * When the schema marks `${VAR}` fields, it goes with the first shown one
+   * instead: its group header if that field leads the group, else right after
+   * that field (#6321).
    */
   leadNote?: React.ReactNode;
   /**
@@ -391,14 +394,30 @@ export function ConnectionSettingsForm({
     (credentialStorageOff || credentialStorageChoose) === true &&
     schema.groups.some((g) => g.fields.some((f) => f.key === PASSWORD_KEY && isShown(f)));
 
-  // The lead note goes to the first group that renders at all.
+  // Where the lead note goes (#6321): with the first shown field that expands
+  // `${VAR}`. When that field leads its group, the note is the group's header
+  // description; otherwise it follows that field, so it does not sit above a
+  // field it cannot apply to (the local shell's Shell select). Without any such
+  // field it falls back to the first group that renders at all.
+  const leadNoteField = useMemo(() => {
+    for (const group of schema.groups) {
+      const visible = group.fields.filter(isShown);
+      const index = visible.findIndex((f) => f.supportsEnvExpansion === true);
+      if (index >= 0) {
+        return { groupKey: group.key, fieldKey: index === 0 ? undefined : visible[index].key };
+      }
+    }
+    return undefined;
+  }, [schema, isShown]);
   let leadNoteShown = false;
   return (
     <div data-testid="connection-settings-form" {...revealProps}>
       {schema.groups.map((group) => {
         const visibleFields = group.fields.filter(isShown);
         if (visibleFields.length === 0) return null;
-        const isLeadGroup = !leadNoteShown;
+        const isLeadGroup = leadNoteField
+          ? leadNoteField.groupKey === group.key && leadNoteField.fieldKey === undefined
+          : !leadNoteShown;
         leadNoteShown = true;
         return (
           <FormGroupSection
@@ -494,6 +513,9 @@ export function ConnectionSettingsForm({
                     />
                   )
                 }
+                {leadNoteField?.groupKey === group.key &&
+                  leadNoteField.fieldKey === field.key &&
+                  leadNote}
                 {afterField?.key === field.key && afterField.node}
               </React.Fragment>
             ))}

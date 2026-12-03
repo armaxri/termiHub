@@ -221,6 +221,40 @@ describe("ConnectionEditor — Save and connect never does nothing (#6079)", () 
     expect(blocked()).toContain("Name is required");
   });
 
+  it("says what is still needed before any click (#6321)", async () => {
+    const stillNeeded = () =>
+      container.querySelector('[data-testid="connection-editor-still-needed"]')?.textContent ?? "";
+    seedConnectionsRegion({ connections: [EXISTING] });
+    await render("new");
+    await flush();
+    // A new connection: no name and no host yet.
+    expect(stillNeeded()).toBe("Still needed: a name, host");
+    await act(async () =>
+      setValue(container.querySelector<HTMLInputElement>('[data-testid="field-host"]')!, "10.0.0.1")
+    );
+    await flush();
+    expect(stillNeeded()).toBe("Still needed: a name");
+    await act(async () =>
+      setValue(
+        container.querySelector<HTMLInputElement>('[data-testid="connection-editor-name-input"]')!,
+        "Core router"
+      )
+    );
+    await flush();
+    expect(stillNeeded()).toBe("");
+  });
+
+  it("gives way to the blocked-click line once a click was blocked", async () => {
+    const stillNeeded = () =>
+      container.querySelector('[data-testid="connection-editor-still-needed"]')?.textContent ?? "";
+    seedConnectionsRegion({ connections: [EXISTING] });
+    await render("new");
+    await flush();
+    await saveAndConnect();
+    expect(blocked()).not.toBe("");
+    expect(stillNeeded()).toBe("");
+  });
+
   it("says so when connecting fails in a way nobody expected", async () => {
     seedConnectionsRegion({ connections: [EXISTING] });
     await render(EXISTING.id);

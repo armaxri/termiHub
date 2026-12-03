@@ -1,16 +1,9 @@
-import {
-  Cable,
-  Route,
-  Shield,
-  ShieldAlert,
-  ShieldCheck,
-  Terminal,
-  TerminalSquare,
-} from "lucide-react";
+import { Cable, Route, Shield, ShieldAlert, ShieldCheck, TerminalSquare } from "lucide-react";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { serialStatusChip, telnetStatusChip } from "@/utils/sessionStatusChips";
 import { sshSecurityChip, type SshTrustLevel } from "@/utils/sshSecurityChip";
 import { localShellChip } from "@/utils/localShellChip";
+import { TabConnectionIcon } from "@/components/Terminal/TabConnectionIcon";
 import {
   DropdownMenuContent,
   DropdownMenuRoot,
@@ -127,15 +120,17 @@ export function SshStatus() {
 export function LocalShellStatus() {
   const config = useAppStore((s) => getActiveTab(s)?.config ?? undefined);
   const contentType = useAppStore((s) => getActiveTab(s)?.contentType);
+  const connectionId = useAppStore((s) => getActiveTab(s)?.connectionId);
   const chip = localShellChip(config, contentType);
-  if (!chip) return null;
+  if (!chip || !config) return null;
   return (
     <span
       className="status-bar__item status-bar__item--with-icon"
       data-testid="status-bar-local-shell"
       title={chip.tooltip}
     >
-      <Terminal size={ICON_SIZE.xs} aria-hidden />
+      {/* The same glyph as the tab and sidebar (#6321): pwsh's, not `>_`. */}
+      <TabConnectionIcon tab={{ config, connectionId }} size={ICON_SIZE.xs} />
       {chip.label}
     </span>
   );

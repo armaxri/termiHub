@@ -16,7 +16,8 @@ scratch profile, never in the user's own home.
 * :func:`installed_shells` — which of them sit at a path the app looks at
   (twin of the Unix candidates in ``detect_available_shells``,
   ``core/src/session/shell.rs``).
-* :func:`offered_problems` — the editor's shell list against what is installed.
+* :func:`offered_problems` — the editor's whole shell list (:data:`OFFERABLE`)
+  against what is installed.
 * :func:`probe_command` / :func:`parse_probe` / :func:`probe_problems` — the
   probe line and its grade.
 """
@@ -26,16 +27,22 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Callable, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional, Protocol
 
 #: The shells this phase opens, in run order (the ``field-shell`` values).
 SHELLS = ("zsh", "bash", "fish", "pwsh")
 
-#: Twin of the Unix candidate paths in ``detect_available_shells`` for SHELLS.
+#: Every shell the editor can offer on Unix, in offer order (#6321): the list is
+#: graded whole, so a shell outside SHELLS that is offered but missing shows.
+OFFERABLE = ("zsh", "bash", "sh", "fish", "nushell", "pwsh")
+
+#: Twin of ``UNIX_SHELL_CANDIDATES`` (``core/src/session/shell.rs``).
 CANDIDATE_PATHS: dict[str, tuple[str, ...]] = {
     "zsh": ("/bin/zsh", "/usr/bin/zsh"),
     "bash": ("/bin/bash", "/usr/bin/bash"),
+    "sh": ("/bin/sh",),
     "fish": ("/usr/local/bin/fish", "/usr/bin/fish", "/opt/homebrew/bin/fish"),
+    "nushell": ("/usr/local/bin/nu", "/usr/bin/nu", "/opt/homebrew/bin/nu"),
     "pwsh": ("/usr/local/bin/pwsh", "/usr/bin/pwsh", "/snap/bin/pwsh"),
 }
 
@@ -58,10 +65,18 @@ _PROBE_LINE = re.compile(
 )
 
 
-def installed_shells(exists: Callable[[str], bool] = os.path.exists) -> dict[str, str]:
+def is_executable_file(path: str) -> bool:
+    """Twin of the app's check (#6321): a file the user can run, symlinks followed."""
+    return os.path.isfile(path) and os.access(path, os.X_OK)
+
+
+def installed_shells(
+    exists: Callable[[str], bool] = is_executable_file,
+    shells: Iterable[str] = SHELLS,
+) -> dict[str, str]:
     """shell -> the first candidate path it is installed at (only installed ones)."""
     found: dict[str, str] = {}
-    for shell in SHELLS:
+    for shell in shells:
         path = next((p for p in CANDIDATE_PATHS[shell] if exists(p)), None)
         if path is not None:
             found[shell] = path
@@ -74,20 +89,73 @@ def not_installed_reason(shell: str) -> str:
 
 
 def offered_problems(offered: Iterable[str], installed: Iterable[str]) -> list[str]:
-    """The editor's shell list must offer every installed shell and no missing one."""
-    offered_set = {o for o in offered if o in SHELLS}
+    """The editor's shell list must offer every installed shell and no missing one.
+
+    Graded over :data:`OFFERABLE`, so ``installed`` should come from
+    ``installed_shells(shells=OFFERABLE)``; ``custom`` and unknown values are
+    not shells and are ignored.
+    """
+    offered_set = {o for o in offered if o in OFFERABLE}
     installed_set = set(installed)
     problems = [
         f"{s} is installed but the editor does not offer it"
-        for s in SHELLS
+        for s in OFFERABLE
         if s in installed_set and s not in offered_set
     ]
     problems += [
         f"the editor offers {s}, which is not installed at any known path"
-        for s in SHELLS
+        for s in OFFERABLE
         if s in offered_set and s not in installed_set
     ]
     return problems
+
+
+#: The new connection editor's Shell select and its open list (#6321).
+SHELL_TRIGGER = "field-shell"
+SHELL_LISTBOX = "field-shell-listbox"
+
+
+class ShellListDriver(Protocol):
+    """The bridge calls :func:`read_open_shell_list` makes."""
+
+    def exists(self, test_id: str) -> bool: ...
+
+    def click(self, test_id: str) -> Any: ...
+
+    def select_options(self, test_id: str) -> list[str]: ...
+
+    def close_menus(self) -> list[str]: ...
+
+
+def read_open_shell_list(
+    driver: ShellListDriver,
+    wait: Callable[..., Any],
+    capture: Callable[[], Any],
+) -> list[str]:
+    """Open the Shell list once, capture it, read its values and close it (#6321).
+
+    An open list makes the rest of the page inert (Radix sets
+    ``pointer-events: none``), so the trigger is clicked only while the list is
+    closed, and the step returns only once the list is gone, so the next click
+    (Cancel) reaches the page. Reading the values with the list already open
+    does not reopen it; Escape is sent again until the list has closed.
+    """
+    if not driver.exists(SHELL_LISTBOX):
+        driver.click(SHELL_TRIGGER)
+    wait(lambda: driver.exists(SHELL_LISTBOX), what="the shell list to open")
+    capture()
+    offered = wait(
+        lambda: driver.select_options(SHELL_TRIGGER), what="the shell list's values"
+    )
+
+    def closed() -> bool:
+        if driver.exists(SHELL_LISTBOX):
+            driver.close_menus()
+            return False
+        return True
+
+    wait(closed, what="the shell list to close")
+    return list(offered)
 
 
 def probe_command(shell: str) -> str:

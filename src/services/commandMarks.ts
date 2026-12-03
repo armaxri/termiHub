@@ -158,6 +158,31 @@ export type CommandMarkTerminal = Pick<
   | "select"
 >;
 
+/**
+ * How many rows a command's gutter mark spans (#6321): from the prompt row
+ * through the last row of the typed command, so a prompt that wraps (pwsh's
+ * long path prompt puts the command on its second row) is marked beside the
+ * command too, not only beside the path. The command ends where its output
+ * starts (`C`); `C` at column 0 means the command's last row is the one above.
+ * Without `C` the input start (`B`) is the last row known. Always at least 1.
+ */
+export function commandMarkRows(record: {
+  prompt: Pick<IMarker, "line">;
+  input?: { marker: Pick<IMarker, "line" | "isDisposed">; col: number };
+  output?: { marker: Pick<IMarker, "line" | "isDisposed">; col: number };
+}): number {
+  const promptLine = record.prompt.line;
+  let lastLine = promptLine;
+  const output = record.output && !record.output.marker.isDisposed ? record.output : undefined;
+  const input = record.input && !record.input.marker.isDisposed ? record.input : undefined;
+  if (output) {
+    lastLine = output.col === 0 ? output.marker.line - 1 : output.marker.line;
+  } else if (input) {
+    lastLine = input.marker.line;
+  }
+  return Math.max(1, lastLine - promptLine + 1);
+}
+
 /** CSS class names used for decorations (styled in Terminal.css). */
 const COMMAND_MARK_CLASS = "terminal-command-mark";
 const COMMAND_MARK_SUCCESS_CLASS = "terminal-command-mark--success";
@@ -782,7 +807,10 @@ export class CommandMarkTracker implements IDisposable {
     if (!this.decorationsEnabled || record.decoration) return;
     if (record.state !== "finished" || record.exitCode === undefined) return;
     if (record.prompt.isDisposed) return;
-    const decoration = this.term.registerDecoration({ marker: record.prompt });
+    const decoration = this.term.registerDecoration({
+      marker: record.prompt,
+      height: commandMarkRows(record),
+    });
     if (!decoration) return;
     const failed = record.exitCode !== 0;
     // Hover text (#5563, #5854): the exit code, for success too, and the run
