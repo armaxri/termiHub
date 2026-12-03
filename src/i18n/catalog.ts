@@ -1037,6 +1037,11 @@ const en = {
   "service.agent.keepFailed": "Failed to keep them running",
   "service.agent.offline":
     "Not connected. {services} may still run there; termiHub will know when the agent is back.",
+  // Matches the rows' "Waiting · Starts when its agent connects" (#6327, svc-r2).
+  "service.agent.waiting":
+    "Not connected. Waiting for it: {services}; each starts when it connects.",
+  "service.agent.waitingAndOffline":
+    "Not connected. Waiting for it: {waiting}; each starts when it connects. {services} may still run there.",
   "service.agent.tunnel": "1 tunnel",
   "service.agent.tunnels": "{count} tunnels",
   "service.agent.server": "1 file server",

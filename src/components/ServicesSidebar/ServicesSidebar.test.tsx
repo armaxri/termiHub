@@ -371,7 +371,7 @@ describe("an offline agent", () => {
     await render();
     expect(shown()).toEqual(["service-agent-edge", "tunnel-item-a", "tunnel-item-b"]);
     expect(q("service-agent-edge")?.textContent).toBe(
-      "Edge boxNot connected. 2 tunnels may still run there; termiHub will know when the agent is back. Connect agent"
+      "Edge boxNot connected. Waiting for it: 1 tunnel; each starts when it connects. 1 tunnel may still run there. Connect agent"
     );
     expect(q("service-agent-edge")?.getAttribute("aria-level")).toBe("1");
     for (const id of ["a", "b"]) {
@@ -387,6 +387,20 @@ describe("an offline agent", () => {
       expect.objectContaining({ id: "edge" }),
       expect.anything(),
     ]);
+  });
+
+  it("says services that wait for it start when it connects, like their rows (#6327)", async () => {
+    const waits = { ...AWAY, error: "Starts when its agent connects, until 02:28." };
+    seed(
+      [[tunnel("a", { host: EDGE }), "waiting", waits]],
+      [[server("s", { host: EDGE }), "waiting", waits]]
+    );
+    await render();
+    const text = q("service-agent-edge")?.textContent ?? "";
+    expect(text).toContain(
+      "Not connected. Waiting for it: 1 tunnel and 1 file server; each starts when it connects."
+    );
+    expect(text).not.toContain("may still run there");
   });
 
   it("is said once for file servers, too, and Enter on its line connects it", async () => {
