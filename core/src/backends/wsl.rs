@@ -1025,6 +1025,7 @@ impl ConnectionType for Wsl {
             .map(|d| SelectOption {
                 value: d.clone(),
                 label: d.clone(),
+                description: None,
             })
             .collect();
 

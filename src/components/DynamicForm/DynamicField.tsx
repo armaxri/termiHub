@@ -826,7 +826,7 @@ function SelectField({
   a11y,
   testIdBase,
 }: FieldProps & {
-  fieldType: { type: "select"; options: { value: string; label: string }[] };
+  fieldType: { type: "select"; options: { value: string; label: string; description?: string }[] };
   a11y: FieldA11y;
   testIdBase: string;
 }) {
@@ -840,8 +840,13 @@ function SelectField({
   const chosenLabel = fieldType.options.find((o) => o.value === chosenValue)?.label ?? chosenValue;
   const choiceId = `${a11y.id}-choice`;
   const linesId = `${a11y.id}-choice-lines`;
+  // A schema option's own description (a local shell's binary, #6327) wins
+  // over the generic choice help.
   const options = topic
-    ? fieldType.options.map((o) => ({ ...o, description: choiceHelp(topic, o.value)?.summary }))
+    ? fieldType.options.map((o) => ({
+        ...o,
+        description: o.description ?? choiceHelp(topic, o.value)?.summary,
+      }))
     : fieldType.options;
   const describedBy =
     [a11y.describedBy, chosen && choiceId, chosen && linesId].filter(Boolean).join(" ") ||
@@ -858,6 +863,7 @@ function SelectField({
         aria-describedby={describedBy}
         aria-invalid={a11y.invalid}
         placeholder={field.placeholder}
+        matchTriggerWidth
         data-testid={testIdBase}
       />
       {chosen && (

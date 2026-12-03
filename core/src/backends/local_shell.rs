@@ -22,7 +22,8 @@ use crate::files::{FileBrowser, LocalFileBrowser};
 use crate::monitoring::{LocalMonitoringProvider, MonitoringProvider};
 use crate::session::shell::{
     bash_env_setup_script, build_shell_command, detect_available_shells, detect_default_shell,
-    osc7_setup_command, shell_kind, ShellCommand, BASH_SETUP_BOOTSTRAP, BASH_SETUP_ENV,
+    detected_shell_path, osc7_setup_command, shell_kind, ShellCommand, BASH_SETUP_BOOTSTRAP,
+    BASH_SETUP_ENV,
 };
 use crate::session::traits::{LocalShellSpawner, SpawnedShell};
 
@@ -511,6 +512,8 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
                 SelectOption {
                     value: s.clone(),
                     label,
+                    // The binary this entry runs, muted in the open list (#6327).
+                    description: detected_shell_path(s),
                 }
             })
             .collect();
@@ -518,6 +521,7 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
         shell_options.push(SelectOption {
             value: "custom".to_string(),
             label: "Custom...".to_string(),
+            description: None,
         });
 
         SettingsSchema {
@@ -1658,6 +1662,37 @@ mod tests {
             assert_eq!(custom_opt.unwrap().label, "Custom...");
         } else {
             panic!("expected Select field type for shell");
+        }
+    }
+
+    #[test]
+    fn schema_shell_options_carry_their_binary_path() {
+        let shell = LocalShell::new();
+        let schema = shell.settings_schema();
+        let shell_field = schema.groups[0]
+            .fields
+            .iter()
+            .find(|f| f.key == "shell")
+            .unwrap();
+        let FieldType::Select { options } = &shell_field.field_type else {
+            panic!("expected Select field type for shell");
+        };
+        for opt in options {
+            if opt.value == "custom" {
+                // "Custom..." names no binary of its own.
+                assert_eq!(opt.description, None);
+            } else {
+                // Each detected shell shows the binary it runs (#6327).
+                assert_eq!(opt.description, detected_shell_path(&opt.value));
+            }
+        }
+        #[cfg(unix)]
+        for opt in options.iter().filter(|o| o.value != "custom") {
+            let path = opt
+                .description
+                .as_deref()
+                .expect("a found shell has a path");
+            assert!(path.starts_with('/'), "{} -> {path}", opt.value);
         }
     }
 

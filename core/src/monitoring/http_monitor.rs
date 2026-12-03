@@ -348,6 +348,7 @@ impl HttpMonitorService {
                                 .map(|m| SelectOption {
                                     value: (*m).to_string(),
                                     label: (*m).to_string(),
+                                    description: None,
                                 })
                                 .collect(),
                         },

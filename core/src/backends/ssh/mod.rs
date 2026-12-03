@@ -404,14 +404,17 @@ impl ConnectionType for Ssh {
                                     SelectOption {
                                         value: "key".to_string(),
                                         label: "SSH key".to_string(),
+                                        description: None,
                                     },
                                     SelectOption {
                                         value: "password".to_string(),
                                         label: "Password".to_string(),
+                                        description: None,
                                     },
                                     SelectOption {
                                         value: "agent".to_string(),
                                         label: "SSH agent".to_string(),
+                                        description: None,
                                     },
                                     // OTP / 2FA / PAM challenges answered in an
                                     // in-app prompt (#3371).
@@ -419,6 +422,7 @@ impl ConnectionType for Ssh {
                                         value: keyboard_interactive::AUTH_METHOD_KEYBOARD_INTERACTIVE
                                             .to_string(),
                                         label: "Keyboard-interactive (OTP / 2FA)".to_string(),
+                                        description: None,
                                     },
                                 ],
                             },

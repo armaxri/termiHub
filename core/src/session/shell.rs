@@ -616,6 +616,34 @@ fn is_executable_file(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// The executable a detected shell kind runs, shown as secondary text in the
+/// Shell list so a user with several installs sees which binary each entry
+/// is (#6327). `None` when the kind resolves through `PATH` at spawn time
+/// (e.g. `cmd`) and no absolute path is known up front.
+pub fn detected_shell_path(kind: &str) -> Option<String> {
+    #[cfg(unix)]
+    {
+        return unix_shell_path(kind, |path| is_executable_file(Path::new(path)));
+    }
+    #[cfg(windows)]
+    {
+        let (exe, _) = shell_to_command(kind);
+        return (exe.contains('\\') || exe.contains('/')).then_some(exe);
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
+/// The first [`UNIX_SHELL_CANDIDATES`] path of `kind` that `present` accepts:
+/// the same path [`detect_available_shells`] offered the kind for.
+#[cfg(unix)]
+fn unix_shell_path(kind: &str, present: impl Fn(&str) -> bool) -> Option<String> {
+    UNIX_SHELL_CANDIDATES
+        .iter()
+        .find(|(path, name)| *name == kind && present(path))
+        .map(|(path, _)| (*path).to_string())
+}
+
 // ---------------------------------------------------------------------------
 // Private helpers
 // ---------------------------------------------------------------------------
@@ -2606,6 +2634,18 @@ mod tests {
         let (cmd, args) = resolve_powershell();
         assert_eq!(cmd, "pwsh", "expected 'pwsh' on Unix, got: {cmd}");
         assert_eq!(args, vec!["-NoLogo"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_shell_path_names_the_first_present_candidate_of_the_kind() {
+        let present = ["/usr/bin/bash", "/bin/bash", "/opt/homebrew/bin/fish"];
+        let path = |kind| unix_shell_path(kind, |p| present.contains(&p));
+        assert_eq!(path("bash").as_deref(), Some("/bin/bash"));
+        assert_eq!(path("fish").as_deref(), Some("/opt/homebrew/bin/fish"));
+        // Not installed at any candidate path: no path to show (#6327).
+        assert_eq!(path("zsh"), None);
+        assert_eq!(path("custom"), None);
     }
 
     #[cfg(unix)]

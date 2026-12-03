@@ -219,6 +219,7 @@ fn field_type_from_spec(spec: &serde_json::Value) -> FieldType {
             .map(|s| SelectOption {
                 value: s.to_string(),
                 label: s.to_string(),
+                description: None,
             })
             .collect();
         if !options.is_empty() {

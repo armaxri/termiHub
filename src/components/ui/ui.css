@@ -445,6 +445,12 @@
   overflow: hidden;
 }
 
+/* #6327: a full-width form field's list opens at least as wide as the field. */
+.ui-select__content--trigger-width {
+  min-width: var(--radix-select-trigger-width);
+  max-width: var(--radix-select-content-available-width);
+}
+
 .ui-select__item {
   display: flex;
   align-items: center;

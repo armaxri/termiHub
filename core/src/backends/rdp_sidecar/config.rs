@@ -486,6 +486,7 @@ fn color_depth_field() -> SettingsField {
     let opt = |value: &str, label: &str| SelectOption {
         value: value.to_string(),
         label: label.to_string(),
+        description: None,
     };
     SettingsField {
         default: Some(serde_json::json!("32")),
@@ -544,18 +545,22 @@ pub fn rdp_settings_schema() -> SettingsSchema {
                             SelectOption {
                                 value: "auto".to_string(),
                                 label: "Auto (recommended)".to_string(),
+                                description: None,
                             },
                             SelectOption {
                                 value: "nla".to_string(),
                                 label: "NLA (CredSSP)".to_string(),
+                                description: None,
                             },
                             SelectOption {
                                 value: "tls".to_string(),
                                 label: "TLS".to_string(),
+                                description: None,
                             },
                             SelectOption {
                                 value: "rdp".to_string(),
                                 label: "Legacy RDP (insecure)".to_string(),
+                                description: None,
                             },
                         ],
                     },

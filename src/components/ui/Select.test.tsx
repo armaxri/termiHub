@@ -87,6 +87,51 @@ describe("Select", () => {
     expect(listbox?.querySelectorAll('[role="option"]').length).toBe(OPTIONS.length);
   });
 
+  it.each([
+    [false, false],
+    [true, true],
+  ])(
+    "sizes the list to the trigger only when matchTriggerWidth=%s opts in (#6327)",
+    (opt, widened) => {
+      render(
+        <Select
+          data-testid="sel"
+          value="ssh"
+          onChange={() => {}}
+          options={OPTIONS}
+          matchTriggerWidth={opt}
+        />
+      );
+      const trigger = document.querySelector('[data-testid="sel"]') as HTMLButtonElement;
+      act(() => {
+        trigger.focus();
+        trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      const listbox = document.querySelector('[data-testid="sel-listbox"]') as HTMLElement;
+      expect(listbox.classList.contains("ui-select__content")).toBe(true);
+      expect(listbox.classList.contains("ui-select__content--trigger-width")).toBe(widened);
+    }
+  );
+
+  it("shows an option's description in the list but not in the trigger (#6327)", () => {
+    render(
+      <Select
+        data-testid="sel"
+        value="fish"
+        onChange={() => {}}
+        options={[{ value: "fish", label: "fish", description: "/opt/homebrew/bin/fish" }]}
+      />
+    );
+    const trigger = document.querySelector('[data-testid="sel"]') as HTMLButtonElement;
+    expect(trigger.textContent).not.toContain("/opt/homebrew/bin/fish");
+    act(() => {
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    const desc = document.querySelector('[role="option"] .ui-select__item-desc');
+    expect(desc?.textContent).toBe("/opt/homebrew/bin/fish");
+  });
+
   it("renders group, separator and label skins in the children mode (UISF2-009)", () => {
     render(
       <Select data-testid="sel" value="ssh" onChange={() => {}}>

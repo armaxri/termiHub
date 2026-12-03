@@ -459,10 +459,12 @@ mod tests {
                     SelectOption {
                         value: "key".to_string(),
                         label: "Key".to_string(),
+                        description: None,
                     },
                     SelectOption {
                         value: "password".to_string(),
                         label: "Password".to_string(),
+                        description: None,
                     },
                 ],
             },
@@ -491,6 +493,7 @@ mod tests {
                 options: vec![SelectOption {
                     value: "key".to_string(),
                     label: "Key".to_string(),
+                    description: None,
                 }],
             },
             required: true,
@@ -517,6 +520,7 @@ mod tests {
                 options: vec![SelectOption {
                     value: "key".to_string(),
                     label: "Key".to_string(),
+                    description: None,
                 }],
             },
             required: true,
@@ -657,10 +661,12 @@ mod tests {
                         SelectOption {
                             value: "key".to_string(),
                             label: "Key".to_string(),
+                            description: None,
                         },
                         SelectOption {
                             value: "password".to_string(),
                             label: "Password".to_string(),
+                            description: None,
                         },
                     ],
                 },
@@ -709,6 +715,7 @@ mod tests {
                     options: vec![SelectOption {
                         value: "password".to_string(),
                         label: "Password".to_string(),
+                        description: None,
                     }],
                 },
                 required: true,
