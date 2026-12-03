@@ -263,8 +263,6 @@ export function HttpMonitorPanel() {
       for (const result of buffered) {
         if (result.monitorId === monitorId) appendCheck(result);
       }
-      // Set up again: the new one takes the broken one's place.
-      if (repairing) await networkHttpMonitorRemove(repairing.config.id);
       // Saved: the form is a new monitor's draft again; the saved one is
       // edited, started and stopped from its entry (#6341).
       const name = normalizeItemDescription(draft.name) ?? draft.url.trim();
@@ -282,24 +280,16 @@ export function HttpMonitorPanel() {
     } finally {
       startInFlightRef.current = false;
     }
-  }, [
-    canSave,
-    draft,
-    loadMonitors,
-    stopListening,
-    appendCheck,
-    checkListener,
-    repairing,
-    resetDraft,
-  ]);
+  }, [canSave, draft, loadMonitors, stopListening, appendCheck, checkListener, resetDraft]);
 
   /**
    * Save the edited monitor in place (#6343): its id and checks stay. A running
-   * one restarts with the new settings; `run` also starts a stopped one.
+   * one restarts with the new settings; `run` also starts a stopped one. One
+   * set up again is saved the same way, so it keeps its checks too (#6347).
    */
   const handleSaveEdit = useCallback(
     async (run: boolean) => {
-      if (shownMode.kind !== "edit" || !canSave || draft.runLocation === null) return;
+      if (shownMode.kind === "new" || !canSave || draft.runLocation === null) return;
       const { id } = shownMode.monitor.config;
       const wasRunning = shownMode.monitor.running;
       setError(null);
@@ -467,7 +457,7 @@ export function HttpMonitorPanel() {
         agents={agents}
         saved={saved}
         urlRef={urlRef}
-        onSaveAndRun={shownMode.kind === "edit" ? () => handleSaveEdit(true) : handleStart}
+        onSaveAndRun={shownMode.kind === "new" ? handleStart : () => handleSaveEdit(true)}
         onSave={() => handleSaveEdit(false)}
         onCancel={resetDraft}
       />

@@ -11,7 +11,7 @@ import { monitorRowName } from "./monitorRow";
 
 /**
  * What the form does (#6341, #6343): add a new monitor, edit a saved one in
- * place, or set up again one whose machine cannot be read (which replaces it).
+ * place, or set up again one whose machine cannot be read (also in place, #6347).
  */
 export type HttpMonitorEditorMode =
   | { kind: "new" }
@@ -96,8 +96,8 @@ export function HttpMonitorEditor({
       />
       <div className="network-panel__editor-actions">
         {mode.kind === "repair" ? (
-          <span className="network-panel__editor-note" data-testid="http-monitor-replaces">
-            {tf("monitor.form.replaces", { name: monitorTitle(mode.monitor) })}
+          <span className="network-panel__editor-note" data-testid="http-monitor-repair-note">
+            {tf("monitor.form.repairKeeps", { name: monitorTitle(mode.monitor) })}
           </span>
         ) : (
           <InlineStatus

@@ -1,6 +1,7 @@
 /**
- * "Save and start" on a monitor set up again replaces the broken one (F-009
- * round 2).
+ * "Save and start" on a monitor set up again (F-009 round 2) edits it in place
+ * and starts it (#6347): its id, and so its recorded checks, stay. Nothing is
+ * created or deleted.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -10,19 +11,25 @@ import type { HttpMonitorState } from "@/types/network";
 import { withTooltip } from "@/test/tooltip";
 import { HttpMonitorPanel } from "./HttpMonitorPanel";
 
-const { start, remove } = vi.hoisted(() => ({
+const { start, remove, update, resume } = vi.hoisted(() => ({
   start: vi.fn(() => Promise.resolve("new-1")),
   remove: vi.fn(() => Promise.resolve()),
+  update: vi.fn(() => Promise.resolve()),
+  resume: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorStart: start,
   networkHttpMonitorStop: vi.fn(() => Promise.resolve()),
   networkHttpMonitorRemove: remove,
+  networkHttpMonitorUpdate: update,
   networkHttpMonitorPause: vi.fn(() => Promise.resolve()),
-  networkHttpMonitorResume: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorResume: resume,
   networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
   onHttpMonitorCheck: vi.fn(() => Promise.resolve(() => {})),
   onHttpMonitorChanged: vi.fn(() => Promise.resolve(() => {})),
+}));
+vi.mock("@/services/networkHistoryApi", () => ({
+  listHttpMonitorChecks: vi.fn(() => Promise.resolve([])),
 }));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 vi.mock("./LatencyChart", () => ({ LatencyChart: () => null }));
@@ -70,7 +77,7 @@ afterEach(() => {
 const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
 describe("save and start (F-009 round 2)", () => {
-  it("starts the new one where chosen and removes the broken one", async () => {
+  it("sets it up again in place where chosen, then starts it", async () => {
     vi.mocked(networkHttpMonitorList).mockResolvedValue([ODD]);
     await act(async () => root.render(withTooltip(<HttpMonitorPanel />)));
     await act(async () => {
@@ -79,10 +86,13 @@ describe("save and start (F-009 round 2)", () => {
     await act(async () => q("monitor-step-setUpAgain-odd")!.click());
     await act(async () => q("http-monitor-run-location")!.click());
     await act(async () => q("http-monitor-start")!.click());
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(start).toHaveBeenCalledWith(
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
+    expect(update).toHaveBeenCalledWith(
+      "odd",
       "https://status.cloud/",
       45_000,
       "HEAD",
@@ -93,7 +103,11 @@ describe("save and start (F-009 round 2)", () => {
       "Cloud status",
       "The provider's page"
     );
-    expect(remove).toHaveBeenCalledWith("odd");
+    expect(resume).toHaveBeenCalledWith("odd");
+    // The same monitor: no new one, none deleted.
+    expect(start).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
     expect(q("http-monitor-title")?.textContent).toBe("HTTP monitor");
+    expect(q("http-monitor-saved")?.textContent).toContain("Saved and started “Cloud status”.");
   });
 });

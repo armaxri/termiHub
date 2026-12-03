@@ -146,3 +146,34 @@ fn moving_a_stopped_monitor_to_an_agent_lists_it_there() {
     assert!(mgr.http_monitors.lock().expect("lock").contains_key(&id));
     assert_eq!(mgr.list_http_monitors().len(), 1);
 }
+
+#[test]
+fn sets_up_again_one_whose_machine_cannot_be_read_under_the_same_id() {
+    // #6347: "Set up again" edits it in place, so its id (and history) stay.
+    let dir = tempfile::TempDir::new().expect("tempdir");
+    let mgr = manager(dir.path());
+    let mut broken = config("https://cloud.example/");
+    broken.host = serde_json::from_value(serde_json::json!({ "kind": "cluster" })).expect("host");
+    let id = broken.id.clone();
+    mgr.persist_monitor_config(broken.clone()).expect("persist");
+    mgr.load_http_monitor_stopped(broken);
+    assert!(
+        mgr.agent_monitors.has(&id),
+        "an unreadable one is listed off this computer"
+    );
+
+    mgr.update_http_monitor(&id, edited("cloud"), RunLocation::ThisComputer)
+        .expect("set up again");
+
+    let listed = mgr.list_http_monitors();
+    assert_eq!(listed.len(), 1, "replaced in place, not added");
+    assert_eq!(listed[0].config.id, id);
+    assert!(
+        listed[0].reason.is_none(),
+        "no longer says it cannot be read"
+    );
+    assert!(!mgr.agent_monitors.has(&id));
+    mgr.resume_http_monitor(&id).expect("start it here");
+    assert!(mgr.list_http_monitors()[0].running);
+    mgr.stop_http_monitor(&id).expect("stop");
+}
