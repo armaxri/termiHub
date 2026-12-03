@@ -14,9 +14,9 @@ also USES it, with real OS input aimed at the PID it launched:
      holds no live session that would make closing it ask;
   4. open Settings with its "open-settings" shortcut, confirmed by the panel's
      ``[settings] settings view shown`` line in the app log;
-  5. close the app the way a user does (WM_DELETE_WINDOW on X11, WM_CLOSE on
-     Windows, the app menu's Quit through System Events on macOS) and require
-     "termiHub exited cleanly";
+  5. close the app the way a user does (WM_DELETE_WINDOW on X11, WM_CLOSE to the
+     main window on Windows, the app menu's Quit through System Events on macOS)
+     and require "termiHub exited cleanly";
   6. fail on any ``[csp] violation:`` line (the CSP reporter) and any line from
      the frontend's global error handlers (``[unhandled] ...``) the run logged.
 
@@ -326,26 +326,30 @@ def x11_delete_windows(pid: int) -> int:
     return sent
 
 
-def win_close_windows(pid: int) -> int:
-    """Post WM_CLOSE to every visible top-level window of ``pid``."""
+def main_window(windows: Iterable):
+    """The app's main window among the visible top-level ``windows`` of its PID.
+
+    A user closes termiHub from its main window's title bar, so that window is
+    the only one the Windows close may reach. The others are not the user's to
+    close: the windowing library's event-target window is "visible" (a 0x0
+    layered pop-up, kept visible so it receives WM_PAINT), and WM_CLOSE to it
+    destroys it. Every message the app posts to its own event loop goes through
+    that window, so the main window's close then failed half way with "failed
+    to send message to the webview" and the app never exited (#6337). The main
+    window is the largest one; ``None`` when there is no window with an area.
+    """
+    sized = [w for w in windows if w.width > 0 and w.height > 0]
+    return max(sized, key=lambda w: w.width * w.height, default=None)
+
+
+def win_post_close(hwnd: int) -> None:
+    """Post WM_CLOSE to one window, as its title bar's close button does."""
     import ctypes  # noqa: PLC0415
     from ctypes import wintypes  # noqa: PLC0415
 
     user32 = ctypes.WinDLL("user32", use_last_error=True)
-    handles: list[int] = []
-
-    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-    def visit(hwnd, _lparam):
-        owner = wintypes.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-        if owner.value == pid and user32.IsWindowVisible(hwnd):
-            handles.append(hwnd)
-        return True
-
-    user32.EnumWindows(visit, 0)
-    for hwnd in handles:
-        user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
-    return len(handles)
+    if not user32.PostMessageW(wintypes.HWND(hwnd), 0x0010, 0, 0):  # WM_CLOSE
+        raise ScenarioFailure(f"PostMessage(WM_CLOSE) to window {hwnd} failed")
 
 
 def mac_menu_quit(pid: int) -> str:
@@ -387,6 +391,7 @@ class Scenario:
         self.marker = self.scratch / "marker.txt"
         self.nonce = new_nonce()
         self.proc: Optional[subprocess.Popen] = None
+        self.osi = None
         self.pid = 0
         self.passed: list[str] = []
 
@@ -411,7 +416,7 @@ class Scenario:
         wait_for(lambda: IPC_MARKER in self.log.text(), IPC_TIMEOUT, "frontend IPC", self.alive)
         self.ok("the frontend reached the backend")
         self.pid = banner_pid(self.log.text()) or self.proc.pid
-        osi = self.osi_mod.for_pid(self.pid)
+        osi = self.osi = self.osi_mod.for_pid(self.pid)
         if self.pid != self.proc.pid:
             osi.allow_pid(self.proc.pid)
         windows = wait_for(lambda: osi.windows(), STEP_TIMEOUT, "app window", self.alive)
@@ -477,10 +482,15 @@ class Scenario:
                 raise ScenarioFailure(f"PID {self.pid} has no X11 window to close")
             print(f"  sent WM_DELETE_WINDOW to {sent} window(s)")
         elif how == "wm-close":
-            sent = win_close_windows(self.pid)
-            if not sent:
+            windows = self.osi.windows() if self.osi is not None else []
+            target = main_window(windows)
+            if target is None:
                 raise ScenarioFailure(f"PID {self.pid} has no window to close")
-            print(f"  posted WM_CLOSE to {sent} window(s)")
+            win_post_close(target.handle)
+            print(
+                f"  posted WM_CLOSE to the main window {target.handle} "
+                f"({target.width}x{target.height}; {len(windows)} window(s) of the PID)"
+            )
         else:
             print(f"  clicked {mac_menu_quit(self.pid)!r}")
 

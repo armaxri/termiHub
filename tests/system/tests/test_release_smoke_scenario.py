@@ -185,7 +185,8 @@ while :; do sleep 0.1; done
 
 
 class _Win:
-    x, y, width, height = 0, 0, 800, 600
+    def __init__(self, handle=7, width=800, height=600):
+        self.handle, self.x, self.y, self.width, self.height = handle, 0, 0, width, height
 
 
 class _StubInput:
@@ -201,7 +202,8 @@ class _StubInput:
         pass
 
     def windows(self):
-        return [_Win()]
+        # The event-target window (0x0) and a small helper come first in z-order.
+        return [_Win(1, 0, 0), _Win(), _Win(3, 120, 40)]
 
     def activate(self, window=None):
         pass
@@ -235,7 +237,7 @@ class _StubModule:
         return self.stub
 
 
-def _run_stub(tmp_path, monkeypatch, extra_line=""):
+def _run_stub(tmp_path, monkeypatch, extra_line="", close="x11"):
     import os
     import signal
 
@@ -246,7 +248,7 @@ def _run_stub(tmp_path, monkeypatch, extra_line=""):
     log.write_text("earlier run [csp] violation: ignored\n")
     args = scenario.parse_args(
         ["--exe", str(exe), "--scratch", str(tmp_path / "s"), "--out", str(tmp_path / "out"),
-         "--log", str(log), "--close", "x11"]
+         "--log", str(log), "--close", close]
     )
     monkeypatch.setattr(scenario.time, "sleep", lambda _seconds: None)
     run = scenario.Scenario(args, _StubModule(_StubInput(log, extra_line)))
@@ -259,6 +261,14 @@ def _run_stub(tmp_path, monkeypatch, extra_line=""):
     monkeypatch.setattr(
         scenario, "x11_delete_windows", lambda pid: (os.kill(pid, signal.SIGTERM), 1)[1]
     )
+    closed: list[int] = []
+
+    def post_close(hwnd):
+        closed.append(hwnd)
+        os.kill(run.pid, signal.SIGTERM)
+
+    monkeypatch.setattr(scenario, "win_post_close", post_close)
+    run.closed = closed
     scenario.prepare_scratch(tmp_path / "s")
     try:
         run.run()
@@ -284,6 +294,25 @@ def test_scenario_reports_an_unhandled_error_line(tmp_path, monkeypatch):
     line = "ERROR frontend: [unhandled] uncaught error: x is undefined"
     run = _run_stub(tmp_path, monkeypatch, extra_line=line)
     assert run.check_log() == [line]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the stub app is a POSIX shell script")
+def test_windows_close_reaches_only_the_main_window(tmp_path, monkeypatch):
+    # WM_CLOSE to every visible window of the PID also destroyed the windowing
+    # library's 0x0 event-target window; the app then could not finish its own
+    # close and never exited (#6337). A user closes the main window only.
+    run = _run_stub(tmp_path, monkeypatch, close="wm-close")
+    assert run.closed == [7]
+    assert any("quit cleanly" in p for p in run.passed)
+
+
+def test_main_window_is_the_largest_window_with_an_area():
+    target_window = _Win(1, 0, 0)
+    helper = _Win(3, 120, 40)
+    main = _Win(7, 1280, 800)
+    assert scenario.main_window([target_window, helper, main]) is main
+    assert scenario.main_window([target_window]) is None
+    assert scenario.main_window([]) is None
 
 
 class _FakeWindow:
