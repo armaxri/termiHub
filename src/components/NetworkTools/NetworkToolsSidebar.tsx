@@ -16,6 +16,7 @@ import {
   Trash2,
   AlertTriangle,
   HardDrive,
+  Pencil,
 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import {
@@ -30,10 +31,21 @@ import {
 import type { NetworkTool } from "@/types/terminal";
 import type { HttpMonitorState } from "@/types/network";
 import { frontendLog } from "@/utils/frontendLog";
-import { Button, Tooltip, EmptyState, StatusDot, toast } from "@/components/ui";
+import {
+  Button,
+  ContextMenuContent,
+  ContextMenuRoot,
+  ContextMenuTrigger,
+  EmptyState,
+  MenuItem,
+  StatusDot,
+  toast,
+  Tooltip,
+} from "@/components/ui";
 import type { StatusTone } from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
 import { isMonitorStale } from "./monitorStaleness";
+import { useMonitorEditRequest } from "./monitorEditRequest";
 import {
   monitorNextSteps,
   monitorRowMarker,
@@ -84,6 +96,8 @@ interface MonitorRowProps {
   onResume: (id: string) => void;
   onRemove: (id: string) => void;
   onOpen: (id: string) => void;
+  /** Open the monitor page with it in the form, to change it in place (#6343). */
+  onEdit: (id: string) => void;
   /** The machine it checks from, by name; none for this computer (#6039). */
   runsOn?: string;
   /** Where it runs, as stored (F-009). */
@@ -142,6 +156,7 @@ function MonitorRow({
   onResume,
   onRemove,
   onOpen,
+  onEdit,
   runsOn,
   host,
   agentConnected,
@@ -202,136 +217,165 @@ function MonitorRow({
     );
 
   return (
-    <SidebarListItem
-      testId={`monitor-row-${config.id}`}
-      nameTestId={`monitor-url-${config.id}`}
-      name={monitorRowName(monitor)}
-      nameTooltip={label}
-      tooltip={monitorRowTooltip(monitor, now, runsOn)}
-      tooltipTestId={`monitor-tooltip-${config.id}`}
-      description={description}
-      descriptionTestId={`monitor-description-${config.id}`}
-      onClick={() => onOpen(config.id)}
-      status={
-        <StatusDot
-          tone={status.tone}
-          label={status.label}
-          pulse={status.pulse}
-          hollow={status.hollow}
-          testId={`monitor-status-${config.id}`}
-        />
-      }
-      actions={
-        <>
-          <Tooltip content="Open monitor" side="top">
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              aria-label={`Open monitor ${label}`}
-              aria-describedby={marker ? markerId : undefined}
-              data-testid={`monitor-open-${config.id}`}
-              icon={<Activity size={ICON_SIZE.xs} />}
-              onClick={act(onOpen)}
+    <ContextMenuRoot>
+      <ContextMenuTrigger asChild>
+        <SidebarListItem
+          testId={`monitor-row-${config.id}`}
+          nameTestId={`monitor-url-${config.id}`}
+          name={monitorRowName(monitor)}
+          nameTooltip={label}
+          tooltip={monitorRowTooltip(monitor, now, runsOn)}
+          tooltipTestId={`monitor-tooltip-${config.id}`}
+          description={description}
+          descriptionTestId={`monitor-description-${config.id}`}
+          onClick={() => onOpen(config.id)}
+          status={
+            <StatusDot
+              tone={status.tone}
+              label={status.label}
+              pulse={status.pulse}
+              hollow={status.hollow}
+              testId={`monitor-status-${config.id}`}
             />
-          </Tooltip>
-          {runs.pause && (
-            <Tooltip content="Pause monitor" side="top">
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                aria-label="Pause monitor"
-                icon={<Pause size={ICON_SIZE.xs} />}
-                onClick={act(onPause)}
-              />
-            </Tooltip>
-          )}
-          {runs.resume && (
-            <Tooltip content="Resume monitor" side="top">
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                aria-label="Resume monitor"
-                icon={<Play size={ICON_SIZE.xs} />}
-                onClick={act(onResume)}
-              />
-            </Tooltip>
-          )}
-          {runs.stop && (
-            <Tooltip content="Stop monitor" side="top">
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                aria-label="Stop monitor"
-                icon={<StopCircle size={ICON_SIZE.xs} />}
-                onClick={act(onStop)}
-              />
-            </Tooltip>
-          )}
-          <Tooltip content="Delete monitor" side="top">
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              aria-label="Delete monitor"
-              icon={<Trash2 size={ICON_SIZE.xs} />}
-              onClick={act(onRemove)}
-            />
-          </Tooltip>
-        </>
-      }
-      details={
-        <>
-          {/* Where it runs when that is not this computer, as on a Services row
-              (live review 2026-11-28); a long name is cut at its end. */}
-          {host.kind !== "thisComputer" && (
-            <Tooltip content={tf("monitor.tooltip.runsOn", { machine: where })} side="right">
-              <span className="service-row__machine" data-testid={`monitor-machine-${config.id}`}>
-                <HardDrive
-                  size={ICON_SIZE.xs}
-                  className="service-row__machine-icon"
-                  aria-hidden="true"
+          }
+          actions={
+            <>
+              <Tooltip content="Open monitor" side="top">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  aria-label={`Open monitor ${label}`}
+                  aria-describedby={marker ? markerId : undefined}
+                  data-testid={`monitor-open-${config.id}`}
+                  icon={<Activity size={ICON_SIZE.xs} />}
+                  onClick={act(onOpen)}
                 />
-                <span className="network-sidebar__monitor-where">{where}</span>
-              </span>
-            </Tooltip>
-          )}
-          {/* Its state on its own line, under the description, as on the other
-              rows: an error then never reads into what the monitor is for (#6327). */}
-          <span className="network-sidebar__monitor-meta" data-testid={`monitor-meta-${config.id}`}>
-            {markerEl}
-          </span>
-          {(monitor.reason || nextSteps.length > 0) && (
-            <span
-              className="service-row__reason network-sidebar__monitor-reason"
-              data-state={state}
-              data-testid={`monitor-reason-${config.id}`}
-            >
-              {monitor.reason}
-              {nextSteps.map((step) => (
-                <span key={step.id}>
-                  {" "}
-                  <button
-                    type="button"
-                    className="service-row__next"
-                    data-testid={`monitor-step-${step.id}-${config.id}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onNextStep(step.id, config.id);
-                    }}
+              </Tooltip>
+              {runs.pause && (
+                <Tooltip content="Pause monitor" side="top">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    aria-label="Pause monitor"
+                    icon={<Pause size={ICON_SIZE.xs} />}
+                    onClick={act(onPause)}
+                  />
+                </Tooltip>
+              )}
+              {runs.resume && (
+                <Tooltip content="Resume monitor" side="top">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    aria-label="Resume monitor"
+                    icon={<Play size={ICON_SIZE.xs} />}
+                    onClick={act(onResume)}
+                  />
+                </Tooltip>
+              )}
+              {runs.stop && (
+                <Tooltip content="Stop monitor" side="top">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    aria-label="Stop monitor"
+                    icon={<StopCircle size={ICON_SIZE.xs} />}
+                    onClick={act(onStop)}
+                  />
+                </Tooltip>
+              )}
+              <Tooltip content="Delete monitor" side="top">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  aria-label="Delete monitor"
+                  icon={<Trash2 size={ICON_SIZE.xs} />}
+                  onClick={act(onRemove)}
+                />
+              </Tooltip>
+            </>
+          }
+          details={
+            <>
+              {/* Where it runs when that is not this computer, as on a Services row
+              (live review 2026-11-28); a long name is cut at its end. */}
+              {host.kind !== "thisComputer" && (
+                <Tooltip content={tf("monitor.tooltip.runsOn", { machine: where })} side="right">
+                  <span
+                    className="service-row__machine"
+                    data-testid={`monitor-machine-${config.id}`}
                   >
-                    {step.label}
-                  </button>
+                    <HardDrive
+                      size={ICON_SIZE.xs}
+                      className="service-row__machine-icon"
+                      aria-hidden="true"
+                    />
+                    <span className="network-sidebar__monitor-where">{where}</span>
+                  </span>
+                </Tooltip>
+              )}
+              {/* Its state on its own line, under the description, as on the other
+              rows: an error then never reads into what the monitor is for (#6327). */}
+              <span
+                className="network-sidebar__monitor-meta"
+                data-testid={`monitor-meta-${config.id}`}
+              >
+                {markerEl}
+              </span>
+              {(monitor.reason || nextSteps.length > 0) && (
+                <span
+                  className="service-row__reason network-sidebar__monitor-reason"
+                  data-state={state}
+                  data-testid={`monitor-reason-${config.id}`}
+                >
+                  {monitor.reason}
+                  {nextSteps.map((step) => (
+                    <span key={step.id}>
+                      {" "}
+                      <button
+                        type="button"
+                        className="service-row__next"
+                        data-testid={`monitor-step-${step.id}-${config.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onNextStep(step.id, config.id);
+                        }}
+                      >
+                        {step.label}
+                      </button>
+                    </span>
+                  ))}
                 </span>
-              ))}
-            </span>
-          )}
-        </>
-      }
-    />
+              )}
+            </>
+          }
+        />
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        aria-label={tf("monitor.menu", { name: label })}
+        // Its keys are its own, not the list's.
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <MenuItem onSelect={() => onOpen(config.id)} data-testid={`monitor-menu-open-${config.id}`}>
+          <Activity size={ICON_SIZE.sm} /> {t("monitor.action.open")}
+        </MenuItem>
+        <MenuItem onSelect={() => onEdit(config.id)} data-testid={`monitor-menu-edit-${config.id}`}>
+          <Pencil size={ICON_SIZE.sm} /> {t("monitor.action.edit")}
+        </MenuItem>
+        <MenuItem
+          danger
+          onSelect={() => onRemove(config.id)}
+          data-testid={`monitor-menu-delete-${config.id}`}
+        >
+          <Trash2 size={ICON_SIZE.sm} /> {t("monitor.action.delete")}
+        </MenuItem>
+      </ContextMenuContent>
+    </ContextMenuRoot>
   );
 }
 
@@ -489,6 +533,15 @@ export function NetworkToolsSidebar() {
     [openNetworkDiagnosticTab]
   );
 
+  /** Open the monitor page with `id` in its form (#6343). */
+  const handleEditMonitor = useCallback(
+    (id: string) => {
+      useMonitorEditRequest.getState().request(id);
+      openNetworkDiagnosticTab("http-monitor");
+    },
+    [openNetworkDiagnosticTab]
+  );
+
   return (
     <div className="network-sidebar" data-testid="network-tools-sidebar">
       {/* Quick Actions */}
@@ -530,6 +583,7 @@ export function NetworkToolsSidebar() {
             onResume={handleResumeMonitor}
             onRemove={handleRemoveMonitor}
             onOpen={handleOpenMonitor}
+            onEdit={handleEditMonitor}
             runsOn={runsOnOf(m)}
           />
         ))}
