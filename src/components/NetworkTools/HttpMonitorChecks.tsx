@@ -43,7 +43,7 @@ export function HttpMonitorChecks({
   return (
     <>
       <div className="ui-section-label network-panel__section-title network-panel__section-title--with-action">
-        <span className="network-panel__displayed-title" data-testid="http-monitor-displayed-title">
+        <span data-testid="http-monitor-displayed-title">
           {tf("monitor.checks.title", { name: title })}
         </span>
         {onStop && (

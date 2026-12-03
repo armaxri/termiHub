@@ -578,7 +578,7 @@ export function HttpMonitorPanel() {
             />
           </Field>
           <Field
-            className="network-panel__field"
+            className="network-panel__field network-panel__field--text"
             label="Name (optional)"
             htmlFor="http-monitor-name"
             hint="Shown in the sidebar instead of the URL."
@@ -592,7 +592,7 @@ export function HttpMonitorPanel() {
             />
           </Field>
           <Field
-            className="network-panel__field"
+            className="network-panel__field network-panel__field--text"
             label="Description (optional)"
             htmlFor="http-monitor-description"
             hint="One short line shown under the name in the sidebar."

@@ -111,6 +111,12 @@
   flex: 1 1 100%;
 }
 
+/* A free-text field (name, description): wraps to a row of its own rather
+   than squeezing in after the compact fields. */
+.network-panel__field--text {
+  min-width: 240px;
+}
+
 /* A form with its own heading and action line (the HTTP monitor's "New
    monitor" draft, #6341): the heading's rule replaces the form's top rule. */
 .network-panel__editor {
