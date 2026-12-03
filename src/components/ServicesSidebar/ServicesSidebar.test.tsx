@@ -147,7 +147,9 @@ describe("both kinds in one list", () => {
   it("says a problem of one group once in the list (#6320)", async () => {
     seed([[tunnel("a"), "error"]], []);
     await render();
-    expect(q("services-counts")).toBeNull();
+    // Once, in the counts above: pressing it shows only the errors (#6326).
+    expect(q("services-counts")?.textContent).toContain("1 error");
+    expect(q("service-count-error")).not.toBeNull();
     expect(container.textContent?.split("1 error")).toHaveLength(2);
   });
 
