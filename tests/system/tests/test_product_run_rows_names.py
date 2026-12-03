@@ -516,7 +516,9 @@ class TestProductRunRowsNames(
             "check's row and the monitor's entry, not a third time; no '127.0.0.1:…' URL, no "
             "status code, latency or 'checked … ago' on the row; the page's form is a blank "
             "'New monitor' draft with one 'Save and start', the chart says 'No successful "
-            "checks yet' (#5789, #6215, #6249, #6327, #6341)",
+            "checks yet'; Edit on its entry titles the form 'Edit Rows monitor …' and Save "
+            "renames its row in place, still stopped (#5789, #6215, #6249, #6327, #6341, "
+            "#6343)",
         ):
             self.require("rows-names.items")
             name = f"Rows monitor {t}"
@@ -594,6 +596,37 @@ class TestProductRunRowsNames(
                     stats = self.driver.get_text("http-monitor-stats")
                     assert "refused" not in stats.lower(), f"the summary repeats it: {stats!r}"
             self.shot(label="monitor")
+
+            # Edited in place (#6343): Edit on its entry loads it into the form,
+            # Save keeps it stopped, and its row shows the new name under the same id.
+            self.open_http_monitor()
+            self.wait(lambda: self.driver.exists(f"monitor-edit-{mid}"), what="its Edit action")
+            self.driver.click(f"monitor-edit-{mid}")
+            heading = self.driver.get_text("http-monitor-form-title").strip()
+            assert heading == f"Edit {name}", f"the form is titled {heading!r}"
+            assert self.driver.get_value("http-monitor-name") == name
+            renamed = f"{name} renamed"
+            self.driver.type("http-monitor-name", renamed)
+            self.driver.click("http-monitor-save")
+            edited = self.wait(
+                lambda: next(
+                    (
+                        m
+                        for m in self.driver.get_state("httpMonitors") or []
+                        if (m.get("config") or {}).get("name") == renamed
+                    ),
+                    None,
+                ),
+                what="the renamed monitor in the store",
+            )
+            assert edited["config"]["id"] == mid, f"the edit made a new monitor: {edited}"
+            assert not edited["running"], f"Save started it: {edited}"
+            self.open_network_tools_sidebar()
+            self.wait(
+                lambda: (self.driver.get_text(f"monitor-url-{mid}") or "").strip() == renamed,
+                what="the row to show the new name",
+            )
+            self.shot(label="monitor-edited")
 
     def test_95_plugin_row(self):
         with self.step(
