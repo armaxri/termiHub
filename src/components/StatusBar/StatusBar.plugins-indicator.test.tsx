@@ -72,6 +72,8 @@ describe("StatusBar — plugins indicator (#5931)", () => {
   it("reads '1 plugin' for one installed plugin", async () => {
     await renderWith([plugin("a", "active")]);
     expect(indicator()!.textContent).toBe("1 plugin");
+    // The standard icon-text gap, not the icon touching the text (#6342).
+    expect(indicator()!.classList.contains("status-bar__item--with-icon")).toBe(true);
     expect(indicator()!.getAttribute("aria-label")).toBe(
       "1 plugin installed, 1 enabled — click to open the plugin list"
     );
