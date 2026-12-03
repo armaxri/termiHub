@@ -3,8 +3,9 @@
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). Since slice 9 the Macros and Workflows
 sidebars show one history panel: every run, macro playbacks and workflow runs
-alike, newest first. A row shows the name, a status dot and the time; the run's
-origin, outcome, steps and terminals open behind the row. Who started a run
+alike, newest first. A row shows the name, then the outcome, the time and how it
+started ("by you", "from palette", "by <caller>"), the same filtered or not
+(#6318); the run's origin, outcome, steps and terminals open behind the row. Who started a run
 reads "You", "Hotkey", "Trigger", "Schedule" or, for a run another automation
 started, that automation's name as a link to its run (#6211; "Another
 automation" when no name was recorded).
@@ -41,14 +42,18 @@ from termihub_harness import (
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.automation_history import (
     ORIGIN_LABELS,
+    ORIGIN_TAGS,
     caller_link_problems,
+    clear_confirm_problems,
     filtered_problems,
     new_runs,
     origin_label,
     origin_problems,
+    origin_tag,
     outcome_word_problems,
     record_problems,
     row_problems,
+    time_kept_problems,
 )
 from termihub_harness.product_run.automation_steps import AutomationPhaseUi
 from termihub_harness.product_run.ssh_steps import SshPhaseUi
@@ -107,6 +112,67 @@ def test_grade_row_punctuation_is_not_settings_text():
     assert row_problems(
         "Deploy · Completed today 02:00", "Deploy", "completed", "today 02:00"
     ) == []
+
+
+def test_grade_row_allows_the_trigger_of_its_run():
+    # The live row text of a palette run (product run 20261203T001742Z, #6318).
+    row = "History macro eb87610aCompleted·today 01:17:59·from palette"
+    name, when = "History macro eb87610a", "today 01:17:59"
+    assert row_problems(row, name, "completed", when, origin="palette") == []
+    hotkey = "Deploy Completed · today 02:00 · by hotkey"
+    assert row_problems(hotkey, "Deploy", "completed", "today 02:00", origin="hotkey") == []
+    you = "Deploy Completed · today 02:00 · by you"
+    assert row_problems(you, "Deploy", "completed", "today 02:00", origin="manual") == []
+    nested = "Callee Completed · today 02:00 · by History caller eb87610a"
+    assert (
+        row_problems(
+            nested,
+            "Callee",
+            "completed",
+            "today 02:00",
+            origin="run-by-automation",
+            started_by_name="History caller eb87610a",
+        )
+        == []
+    )
+    # Every row says how it started: a palette run whose row does not fails.
+    missing = row_problems(
+        "Deploy Completed · today 02:00", "Deploy", "completed", "today 02:00", origin="palette"
+    )
+    assert any("does not say 'from palette'" in p for p in missing)
+    # The trigger is allowed only for its own origin: on a manual run it is settings text.
+    manual = row_problems(row, name, "completed", when, origin="manual")
+    assert any("settings text" in p and "from palette" in p for p in manual)
+    # Other words beside the trigger still fail.
+    extra = row_problems(row + " · prod-web", name, "completed", when, origin="palette")
+    assert any("settings text" in p and "prod-web" in p for p in extra)
+
+
+def test_grade_origin_tag_names_the_caller_and_schedule():
+    assert origin_tag("manual") == "by you"
+    assert origin_tag("run-by-automation") == "by another automation"
+    assert origin_tag("run-by-automation", "Caller") == "by Caller"
+    assert origin_tag("scheduled", schedule="Nightly") == "by schedule \u201cNightly\u201d"
+    assert set(ORIGIN_TAGS) == set(ORIGIN_LABELS)
+
+
+def test_grade_filtered_clear_offers_nothing_wider():
+    assert clear_confirm_problems("Clear 3 runs", False, 3) == []
+    assert clear_confirm_problems("Clear 1 run", False, 1) == []
+    assert clear_confirm_problems("Clear this history", False, 3) == [
+        "the confirm button reads 'Clear this history', want 'Clear 3 runs'"
+    ]
+    assert clear_confirm_problems("Clear 3 runs", True, 3) == [
+        "the filtered confirmation also offers to clear every automation"
+    ]
+
+
+def test_grade_time_kept_across_the_filter():
+    full = {"a": "today 01:18:00", "b": "today 01:18:30"}
+    assert time_kept_problems({"a": "today 01:18:00"}, full) == []
+    assert time_kept_problems({"a": "today 01:18"}, full) == [
+        "a reads 'today 01:18' filtered, 'today 01:18:00' in the full list"
+    ]
 
 
 def test_grade_row_with_settings_fails():
@@ -203,6 +269,8 @@ class TestProductRunAutomationHistory(
     tag = unique_name("pr").split("-")[-1]
     ids: dict[str, str] = {}
     runs: list[dict[str, Any]] = []
+    #: Each run's time as the full list shows it, to compare with the filtered one.
+    row_times: dict[str, str] = {}
 
     def _all_runs(self) -> list[dict[str, Any]]:
         return self._state_list("automationRuns")
@@ -290,10 +358,11 @@ class TestProductRunAutomationHistory(
             "automation-history.panel",
             "One history lists macro and workflow runs; rows say name, outcome and time",
             expect="the Automations sidebar's History: the four new runs, newest first, each row "
-            "the automation's name in full on its own line, and under it 'Completed' beside a "
-            "check icon and 'today HH:MM' (with seconds when two runs share a minute); the nested "
-            "run opened, showing 'Started by:' the workflow's name as a link to its run, its "
-            "steps and the terminal (#6247)",
+            "the automation's name in full on its own line, and under it on one line "
+            "'Completed' beside a check icon, 'today HH:MM' (with seconds when two runs share "
+            "a minute) and how it started ('by you', 'from palette', 'by History caller …'); "
+            "the nested run opened, showing 'Started by:' the workflow's name as a link to its "
+            "run, its steps and the terminal (#6247, #6318)",
         ):
             self.require("automation-history.records")
             self.open_automation_history()
@@ -306,7 +375,16 @@ class TestProductRunAutomationHistory(
                 text = self.driver.get_text(toggle)
                 when = self.driver.get_text(f"automation-run-time-{rid}").strip()
                 # The terminal is in the details, not on the row (#6247).
-                problems = row_problems(text, run["automationName"], run["status"], when)
+                self.row_times[rid] = when
+                # Every row says how it started after its time (#6259, #6318).
+                problems = row_problems(
+                    text,
+                    run["automationName"],
+                    run["status"],
+                    when,
+                    origin=run["origin"],
+                    started_by_name=run.get("startedByName") or "",
+                )
                 outcome_id = f"automation-run-outcome-{rid}"
                 shown_outcome = (
                     self.driver.get_text(outcome_id) if self.driver.exists(outcome_id) else ""
@@ -340,7 +418,9 @@ class TestProductRunAutomationHistory(
             "automation-history.filter",
             "The history narrows to one automation, and × shows every run again",
             expect="the Automations sidebar's History filtered to 'History macro …' (the filter "
-            "select shows its name, an × beside it), only the macro's three runs listed",
+            "select shows its name, an × beside it), only the macro's three runs listed, each "
+            "row read as in the full list: the name, then outcome, the same time and how it "
+            "started (#6318)",
         ):
             self.require("automation-history.records")
             mid, wid = self.ids["macro"], self.ids["workflow"]
@@ -349,6 +429,19 @@ class TestProductRunAutomationHistory(
             self.wait(lambda: self.driver.exists("automation-history-show-all"), what="the filter")
             listed = [r["id"] for r in self.runs if self.driver.exists(f"automation-run-{r['id']}")]
             problems = filtered_problems(listed, self.runs, mid)
+            shown = {
+                rid: self.driver.get_text(f"automation-run-time-{rid}").strip() for rid in listed
+            }
+            problems += time_kept_problems(shown, self.row_times)
+            for run in (r for r in self.runs if r["id"] in listed):
+                problems += row_problems(
+                    self.driver.get_text(f"automation-run-toggle-{run['id']}"),
+                    run["automationName"],
+                    run["status"],
+                    shown[run["id"]],
+                    origin=run["origin"],
+                    started_by_name=run.get("startedByName") or "",
+                )
             self.evidence(f"filtered list {listed}: {problems or 'ok'}")
             assert not problems, problems
             self.shot(label="filtered")
@@ -363,9 +456,9 @@ class TestProductRunAutomationHistory(
         with self.step(
             "automation-history.clear",
             "Clearing the filtered history asks first and removes only that automation's runs",
-            expect="a danger confirmation 'Clear the history of \"History macro …\"?' with "
-            "Cancel, a quiet 'Clear all history…' and a filled red 'Clear this history'; the "
-            "header action reads 'Clear these runs…' (#6247)",
+            expect="a danger confirmation 'Clear 3 runs of \"History macro …\"?' with only "
+            "Cancel and a filled red 'Clear 3 runs', nothing wider; the header action reads "
+            "'Clear these runs…' (#6247, #6318)",
             screenshot=False,
         ):
             self.require("automation-history.filter")
@@ -382,9 +475,14 @@ class TestProductRunAutomationHistory(
                 lambda: self.driver.exists("automation-history-clear-confirm-cancel"),
                 what="the confirmation",
             )
-            assert self.driver.exists("automation-history-clear-confirm-alternate"), (
-                "no 'Clear all history' choice while filtered"
+            count = sum(1 for r in self._all_runs() if r.get("automationId") == mid)
+            problems = clear_confirm_problems(
+                self.driver.get_text("automation-history-clear-confirm-confirm"),
+                self.driver.exists("automation-history-clear-confirm-alternate"),
+                count,
             )
+            self.evidence(f"confirmation for {count} runs: {problems or 'ok'}")
+            assert not problems, problems
             self.shot(label="confirm")
             self.driver.click("automation-history-clear-confirm-cancel")
             self.wait(

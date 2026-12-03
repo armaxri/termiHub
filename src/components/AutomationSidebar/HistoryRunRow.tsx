@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { Fragment, useRef, type ReactNode } from "react";
 import {
   CalendarClock,
   CheckCircle2,
@@ -15,10 +15,10 @@ import { formatAbsoluteTime, formatDayTime } from "@/utils/formatters";
 import { useRevealWhenOpened } from "./useRevealWhenOpened";
 import { HistoryRunDetails } from "./HistoryRunDetails";
 import {
-  automationRunOriginTag,
-  automationRunStartTitle,
   automationRunStatusLabel,
   automationRunTone,
+  automationRunTrigger,
+  presentRowParts,
 } from "./historyFormat";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 
@@ -35,11 +35,6 @@ export interface HistoryRunRowProps {
   onToggle: (runId: string) => void;
   /** Open another run of the list, by id (the one that started this run). */
   onShowRun?: (runId: string) => void;
-  /**
-   * The list shows one automation's runs: its name is in the filter, so the
-   * row is titled by how the run started instead (#6247, history-2).
-   */
-  oneAutomation?: boolean;
   /**
    * How many end characters of the name stay visible when it is cut: the
    * part that tells it apart from the other names in the list (#6247). `0`
@@ -85,11 +80,12 @@ function originMark(origin: AutomationRun["origin"]): {
  * started it, and on two lines the automation's name, then its outcome in
  * words and when it ended (#6247). The name has the row's full width; a long
  * one is cut so the part that tells it apart from the other names stays
- * (`nameKeepEnd`), and shows in full in a tooltip. Filtered to one automation,
- * the row is titled by how the run started, else a palette or hotkey run says
- * so after its time (#6259). Every outcome is a word with an
+ * (`nameKeepEnd`), and shows in full in a tooltip. Filtered or not, the row
+ * reads the same (#6318): the name, then outcome · time · how it started
+ * ("by you", "from palette", "by History caller"), on one line whose last
+ * part is cut rather than wrapped. Every outcome is a word with an
  * icon of its own shape, so colour is never the only signal (A-038, #6214);
- * runs of one minute show seconds. The terminal and the rest are in the
+ * runs of one minute in the whole history show seconds. The terminal and the rest are in the
  * details the row discloses.
  */
 export function HistoryRunRow({
@@ -98,22 +94,73 @@ export function HistoryRunRow({
   expanded,
   onToggle,
   onShowRun,
-  oneAutomation = false,
   showSeconds = false,
   nameKeepEnd = MIDDLE_TRUNCATION_TAIL_CHARS,
 }: HistoryRunRowProps) {
   const detailsId = `automation-run-details-${run.id}`;
   const row = useRef<HTMLDivElement>(null);
   useRevealWhenOpened(row, expanded);
-  const title = oneAutomation ? automationRunStartTitle(run, schedule?.name) : run.automationName;
   const mark = originMark(run.origin);
-  // Filtered, the title says how it started already (#6259).
-  const tag = oneAutomation ? null : automationRunOriginTag(run.origin);
+  // How it started, on every row, filtered or not: one row model (#6318).
+  const trigger = automationRunTrigger(run, schedule?.name);
   const OutcomeIcon = OUTCOME_ICON[run.status];
   const outcome = `${automationRunStatusLabel(run.status)}${
     // Short on the row, which shares a line; the details say the rest.
     run.continuedFailures ? ` · ${run.continuedFailures} failed` : ""
   }`;
+
+  const time = formatDayTime(run.endedAt, undefined, { seconds: showSeconds });
+  // The parts of the second line that have something to say, joined by one
+  // separator each: an empty part never leaves a doubled "· ·" (#6318).
+  const lineParts = presentRowParts<{ key: string; text: string | null; node: ReactNode }>(
+    [
+      {
+        key: "outcome",
+        text: outcome,
+        node: (
+          // Always in words: an icon's colour alone says nothing to many (A-038, #6214).
+          <span
+            className="automation-history__outcome"
+            data-status={run.status}
+            data-testid={`automation-run-outcome-${run.id}`}
+          >
+            {outcome}
+          </span>
+        ),
+      },
+      {
+        key: "time",
+        text: time,
+        node: (
+          <time
+            className="automation-history__time"
+            dateTime={run.endedAt}
+            title={formatAbsoluteTime(run.endedAt)}
+            data-testid={`automation-run-time-${run.id}`}
+          >
+            {time}
+          </time>
+        ),
+      },
+      {
+        key: "tag",
+        text: trigger,
+        node: (
+          // The part that gives way when the line is narrow: it is cut, never
+          // wrapped onto a line of its own after a dangling "·" (#6318). A
+          // caller's name keeps its end, the part that tells callers apart.
+          <TruncatedText
+            className="automation-history__tag"
+            data-testid={`automation-run-tag-${run.id}`}
+            keepEnd={run.origin === "run-by-automation" ? MIDDLE_TRUNCATION_TAIL_CHARS : 0}
+          >
+            {trigger}
+          </TruncatedText>
+        ),
+      },
+    ],
+    (part) => part.text
+  );
 
   return (
     <div
@@ -162,46 +209,22 @@ export function HistoryRunRow({
           <TruncatedText
             className="automation-history__name"
             data-testid={`automation-run-name-${run.id}`}
-            // A title of how it started keeps its words and cuts its end, the
-            // caller's id, not "caller" in "Started by History caller 3fbc…" (#6259).
-            keepEnd={oneAutomation ? 0 : nameKeepEnd}
+            keepEnd={nameKeepEnd}
           >
-            {title}
+            {run.automationName}
           </TruncatedText>
           {/* The second line: outcome and time, so the name keeps the width (#6247). */}
           <span className="automation-history__line">
-            {/* Always in words: an icon's colour alone says nothing to many (A-038, #6214). */}
-            <span
-              className="automation-history__outcome"
-              data-status={run.status}
-              data-testid={`automation-run-outcome-${run.id}`}
-            >
-              {outcome}
-            </span>
-            <span className="automation-history__sep" aria-hidden="true">
-              ·
-            </span>
-            <time
-              className="automation-history__time"
-              dateTime={run.endedAt}
-              title={formatAbsoluteTime(run.endedAt)}
-              data-testid={`automation-run-time-${run.id}`}
-            >
-              {formatDayTime(run.endedAt, undefined, { seconds: showSeconds })}
-            </time>
-            {tag ? (
-              <>
-                <span className="automation-history__sep" aria-hidden="true">
-                  ·
-                </span>
-                <span
-                  className="automation-history__tag"
-                  data-testid={`automation-run-tag-${run.id}`}
-                >
-                  {tag}
-                </span>
-              </>
-            ) : null}
+            {lineParts.map((part, i) => (
+              <Fragment key={part.key}>
+                {i > 0 ? (
+                  <span className="automation-history__sep" aria-hidden="true">
+                    ·
+                  </span>
+                ) : null}
+                {part.node}
+              </Fragment>
+            ))}
           </span>
         </span>
       </button>

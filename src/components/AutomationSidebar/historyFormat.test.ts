@@ -7,6 +7,8 @@ import {
   automationFilterOptions,
   automationRunDuration,
   automationRunOriginDetail,
+  automationRunTrigger,
+  clearHistoryWords,
   automationRunOutcome,
   automationRunStarter,
   automationRunProgress,
@@ -15,6 +17,7 @@ import {
   automationRunTone,
   nextStepAfter,
   nextStepAfterGap,
+  presentRowParts,
   runsOfAutomation,
 } from "./historyFormat";
 
@@ -194,5 +197,64 @@ describe("runsSharingAMinute (#6214)", () => {
 
   it("is empty when every run has its own minute", () => {
     expect(runsSharingAMinute([{ id: "a", ...at(1, 0) }], now).size).toBe(0);
+  });
+});
+
+describe("a history row's line (#6318)", () => {
+  const text = (part: string | null) => part;
+
+  it("leaves out empty parts, so the row never doubles a separator", () => {
+    const parts = presentRowParts(["Completed", "", "  ", null, "from palette"], text);
+    expect(parts).toEqual(["Completed", "from palette"]);
+    expect(parts.join(" · ")).toBe("Completed · from palette");
+    expect(parts.join(" · ")).not.toMatch(/·\s*·/);
+  });
+
+  it("keeps every part that has something to say, in order", () => {
+    expect(presentRowParts(["Completed", "today 01:17", "by hotkey"], text)).toEqual([
+      "Completed",
+      "today 01:17",
+      "by hotkey",
+    ]);
+  });
+
+  it("says how every run started, so no row lacks its trigger", () => {
+    expect(automationRunTrigger({ origin: "manual" })).toBe("by you");
+    expect(automationRunTrigger({ origin: "palette" })).toBe("from palette");
+    expect(automationRunTrigger({ origin: "hotkey" })).toBe("by hotkey");
+    expect(automationRunTrigger({ origin: "on-connect" })).toBe("on connect");
+    expect(automationRunTrigger({ origin: "on-disconnect" })).toBe("on disconnect");
+    expect(automationRunTrigger({ origin: "on-output-match" })).toBe("on output match");
+    expect(automationRunTrigger({ origin: "scheduled" })).toBe("by a schedule");
+    expect(automationRunTrigger({ origin: "scheduled" }, "Nightly")).toBe("by schedule “Nightly”");
+    expect(automationRunTrigger({ origin: "run-by-automation" })).toBe("by another automation");
+    expect(
+      automationRunTrigger({ origin: "run-by-automation", startedByName: "History caller 3fbc" })
+    ).toBe("by History caller 3fbc");
+  });
+});
+
+describe("clearHistoryWords (#6318)", () => {
+  it("says the same thing at every step of a filtered clear, with the count", () => {
+    expect(clearHistoryWords(3, "Deploy")).toEqual({
+      action: "Clear the 3 runs of “Deploy”…",
+      title: "Clear 3 runs of “Deploy”?",
+      message: "This removes 3 runs of “Deploy”. It cannot be undone.",
+      confirm: "Clear 3 runs",
+    });
+  });
+
+  it("counts one run in the singular", () => {
+    expect(clearHistoryWords(1, "Deploy").confirm).toBe("Clear 1 run");
+    expect(clearHistoryWords(1, null).title).toBe("Clear all 1 run?");
+  });
+
+  it("says all when nothing is filtered", () => {
+    expect(clearHistoryWords(5, null)).toEqual({
+      action: "Clear all 5 runs…",
+      title: "Clear all 5 runs?",
+      message: "This removes 5 runs of every automation. It cannot be undone.",
+      confirm: "Clear all 5 runs",
+    });
   });
 });

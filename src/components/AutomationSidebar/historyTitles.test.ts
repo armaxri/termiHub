@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  automationRunStartTitle,
-  automationRunTook,
-  distinguishingTailLengths,
-} from "./historyFormat";
+import { automationRunTook, distinguishingTailLengths } from "./historyFormat";
 
 describe("distinguishingTailLengths (#6247)", () => {
   it("keeps the default end for names that differ at their end", () => {
@@ -30,26 +26,6 @@ describe("distinguishingTailLengths (#6247)", () => {
   it("keeps the default for a lone name and counts repeated names once", () => {
     const keep = distinguishingTailLengths(["Deploy", "Deploy"]);
     expect(keep.get("Deploy")).toBe(8);
-  });
-});
-
-describe("automationRunStartTitle (#6247)", () => {
-  it("titles a run by how it started", () => {
-    expect(automationRunStartTitle({ origin: "manual" })).toBe("Run by you");
-    expect(automationRunStartTitle({ origin: "palette" })).toBe("From the command palette");
-    expect(automationRunStartTitle({ origin: "scheduled" })).toBe("By a schedule");
-    expect(automationRunStartTitle({ origin: "scheduled" }, "Nightly")).toBe(
-      "By schedule “Nightly”"
-    );
-    expect(automationRunStartTitle({ origin: "on-output-match" })).toBe(
-      "When the terminal output matched"
-    );
-    expect(automationRunStartTitle({ origin: "run-by-automation" })).toBe(
-      "Started by another automation"
-    );
-    expect(automationRunStartTitle({ origin: "run-by-automation", startedByName: "Caller" })).toBe(
-      "Started by Caller"
-    );
   });
 });
 

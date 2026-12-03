@@ -59,19 +59,90 @@ export function automationRunOriginDetail(origin: AutomationRunOrigin): string |
 }
 
 /**
- * A short tag of how a run you started was started, for its row in the full
- * list (#6259): a palette or hotkey run reads apart from one run by hand. The
- * other origins have an icon of their own; `null` for those and for manual.
+ * How a run was started, as the last part of its row's line (#6259, #6318):
+ * "by you", "from palette", "by History caller", ... Every run has one, in the
+ * full list and filtered, so the same run reads the same in both, and a run by
+ * hand reads apart from a nested one without opening it. `schedule` is the
+ * name of the schedule that started it, when known.
  */
-export function automationRunOriginTag(origin: AutomationRunOrigin): string | null {
-  switch (origin) {
+export function automationRunTrigger(
+  run: Pick<AutomationRun, "origin" | "startedByName">,
+  schedule?: string
+): string {
+  switch (run.origin) {
+    case "manual":
+      return t("automationHistory.tag.you");
     case "palette":
       return t("automationHistory.tag.palette");
     case "hotkey":
       return t("automationHistory.tag.hotkey");
-    default:
-      return null;
+    case "on-connect":
+      return t("automationHistory.tag.onConnect");
+    case "on-disconnect":
+      return t("automationHistory.tag.onDisconnect");
+    case "on-output-match":
+      return t("automationHistory.tag.onOutputMatch");
+    case "scheduled":
+      return schedule === undefined
+        ? t("automationHistory.tag.schedule")
+        : tf("automationHistory.tag.scheduleNamed", { name: schedule });
+    case "run-by-automation":
+      return run.startedByName
+        ? tf("automationHistory.tag.automationNamed", { name: run.startedByName })
+        : t("automationHistory.tag.automation");
   }
+}
+
+/**
+ * The parts of a history row's line that have something to say, in order
+ * (#6318): a part whose `text` is empty or only whitespace is left out, so the
+ * row joins the rest with one separator each and never shows a doubled
+ * "· ·" around a missing part.
+ */
+export function presentRowParts<T>(
+  parts: readonly T[],
+  text: (part: T) => string | null | undefined
+): T[] {
+  return parts.filter((part) => (text(part) ?? "").trim() !== "");
+}
+
+/** The words of one history clear, from the header action to the dialog's button. */
+export interface ClearHistoryWords {
+  /** The header action's tooltip and accessible name. */
+  action: string;
+  /** The confirmation's title. */
+  title: string;
+  /** The confirmation's message. */
+  message: string;
+  /** The confirmation's danger button. */
+  confirm: string;
+}
+
+/**
+ * The words of clearing `count` shown runs (#6318): of the automation named
+ * `name`, or of every automation when `name` is `null`. Every step says the
+ * same thing ("Clear these runs…", "Clear 3 runs of “Deploy”?", "Clear 3
+ * runs"), with how many go.
+ */
+export function clearHistoryWords(count: number, name: string | null): ClearHistoryWords {
+  const runs =
+    count === 1
+      ? t("automationHistory.clear.runOne")
+      : tf("automationHistory.clear.runMany", { count });
+  if (name === null) {
+    return {
+      action: tf("automationHistory.clear.allAction", { runs }),
+      title: tf("automationHistory.clear.allTitle", { runs }),
+      message: tf("automationHistory.clear.allMessage", { runs }),
+      confirm: tf("automationHistory.clear.allConfirm", { runs }),
+    };
+  }
+  return {
+    action: tf("automationHistory.clear.filteredAction", { runs, name }),
+    title: tf("automationHistory.clear.filteredTitle", { runs, name }),
+    message: tf("automationHistory.clear.filteredMessage", { runs, name }),
+    confirm: tf("automationHistory.clear.filteredConfirm", { runs }),
+  };
 }
 
 /** The {@link StatusTone} of a run's outcome. */
@@ -246,37 +317,6 @@ export function automationFilterOptions(
   return [...seen]
     .map(([value, label]) => ({ value, label }))
     .sort((a, b) => compareNames(a.label, b.label));
-}
-
-/**
- * How a run started, as its title while the history shows one automation
- * (#6247, history-2): the automation's name is in the filter then, so the rows
- * are told apart by who or what started them instead.
- */
-export function automationRunStartTitle(
-  run: Pick<AutomationRun, "origin" | "startedByName">,
-  schedule?: string
-): string {
-  switch (run.origin) {
-    case "manual":
-      return t("automationHistory.title.you");
-    case "palette":
-      return t("automationHistory.via.palette");
-    case "hotkey":
-      return t("automationHistory.title.hotkey");
-    case "on-connect":
-    case "on-disconnect":
-    case "on-output-match":
-      return automationRunOriginDetail(run.origin) ?? t("automationHistory.origin.trigger");
-    case "scheduled":
-      return schedule === undefined
-        ? t("automationHistory.title.schedule")
-        : tf("automationHistory.title.scheduleNamed", { name: schedule });
-    case "run-by-automation":
-      return run.startedByName
-        ? tf("automationHistory.title.automationNamed", { name: run.startedByName })
-        : t("automationHistory.title.automation");
-  }
 }
 
 /** How many characters, from the start or the end, tell `name` apart from all `others`. */
