@@ -197,6 +197,20 @@ describe("StatusBar — security chips (#5839)", () => {
     expect(q("status-bar-ssh")).toBeNull();
   });
 
+  it("draws the shell's own glyph, as the tab and sidebar do (#6321)", async () => {
+    setActiveTab({ type: "local", config: { shell: "pwsh" } });
+    await render();
+    const chip = q("status-bar-local-shell")!;
+    expect(chip.textContent).toBe("PowerShell 7");
+    expect(chip.querySelector("svg")!.getAttribute("data-icon")).toBe("biceps-flexed");
+
+    setActiveTab({ type: "local", config: { shell: "zsh" } });
+    await flushAsync();
+    expect(q("status-bar-local-shell")!.querySelector("svg")!.getAttribute("data-icon")).toBe(
+      "terminal"
+    );
+  });
+
   it("shows no local-shell chip on a settings tab or an SSH tab", async () => {
     setActiveTab({ type: "local", config: { shell: "zsh" } }, "settings");
     await render();
