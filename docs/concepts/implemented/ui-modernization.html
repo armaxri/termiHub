@@ -1065,6 +1065,18 @@
             bar&rsquo;s height is pinned to the bottom reserve FitAddon accounts for. Both thumbs
             still use the global scrollbar tokens and are persistently visible (#3144), so the
             terminal looks and behaves like every other scrollbar (#4585).
+            <br />
+            <em
+              >Bar in the layout &mdash; sideways strips of controls (<code
+                >.scrollbar-in-layout</code
+              >
+              in <code>global.css</code>):</em
+            >
+            the tab bar and the compact Settings nav unset the standard scrollbar properties so the
+            global <code>::-webkit-scrollbar</code> rules give them a bar that takes its height
+            below the controls. WebKitGTK&rsquo;s overlay bar has a 21&nbsp;px hit area, over most
+            of a 34&nbsp;px tab, so a click on a tab&rsquo;s close button scrolled the strip
+            (#6260). Same tokens, same persistently visible thumb.
           </li>
           <li>
             <strong>One motion language.</strong> Dialogs and toasts share one enter (fade + 8px

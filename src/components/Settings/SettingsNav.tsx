@@ -112,7 +112,7 @@ export function SettingsNav<T extends string = string>({
   if (!grouped) {
     return (
       <div
-        className={`settings-nav ${isCompact ? "settings-nav--compact" : ""}`}
+        className={`settings-nav ${isCompact ? "settings-nav--compact scrollbar-in-layout" : ""}`}
         role="tablist"
         aria-label="Settings categories"
         ref={navRef as React.RefObject<HTMLDivElement>}

@@ -350,6 +350,8 @@ function coverContext(el: Element): string {
     if (style.visibility !== "visible") parts.push(`target visibility: ${style.visibility}`);
     if (style.pointerEvents === "none") parts.push("target pointer-events: none");
   }
+  const outside = outsideItsModal(el);
+  if (outside) parts.push(outside);
   const modals = [...el.ownerDocument.querySelectorAll(".ui-modal")].map(
     (m) =>
       `${describeElement(m)}${m.hasAttribute("data-covered") ? " data-covered" : ""} [${describeRect(m)}]`
@@ -358,6 +360,23 @@ function coverContext(el: Element): string {
   const menus = openMenus(el.ownerDocument).map((m) => describeElement(m));
   if (menus.length > 0) parts.push(`open menus: ${menus.join(", ")}`);
   return parts.length > 0 ? `; ${parts.join("; ")}` : "";
+}
+
+/**
+ * Whether `el` lies (partly) outside the dialog that holds it, and where
+ * (#6260): a footer action pushed past the dialog's edge is under the overlay,
+ * so the cover is the dialog's own layout, not another modal.
+ */
+function outsideItsModal(el: Element): string | null {
+  const modal = el.closest(".ui-modal");
+  if (!modal) return null;
+  const t = el.getBoundingClientRect();
+  const m = modal.getBoundingClientRect();
+  if (m.width === 0 && m.height === 0) return null;
+  const inside = t.left >= m.left && t.top >= m.top && t.right <= m.right && t.bottom <= m.bottom;
+  return inside
+    ? null
+    : `target lies outside its dialog ${describeElement(modal)} [${describeRect(modal)}]`;
 }
 
 /**
