@@ -10,6 +10,7 @@ import type { LogEntry } from "@/types/terminal";
 import { onFrontendLog } from "@/utils/frontendLog";
 import {
   commandMarkLabel,
+  commandMarkRows,
   formatCommandDuration,
   type CommandMarkTerminal,
   type CommandMarksSnapshot,
@@ -528,6 +529,24 @@ describe("CommandMarkTracker (real xterm)", () => {
       }
     });
 
+    it("spans a wrapped prompt through the command's row (#6321)", async () => {
+      const spy = vi.spyOn(term, "registerDecoration");
+      // pwsh's long path prompt: wider than the 40 columns, so it wraps and the
+      // command sits on the prompt's second row.
+      const prompt = `PS /Users/someone/work/git/a/rather/long/path> `;
+      expect(prompt.length).toBeGreaterThan(term.cols);
+      await write(term, `${A}${prompt}${B}false\r\n${C}${D(1)}`);
+      await write(term, `${A}${prompt}${B}true\r\n${C}out\r\n${D(0)}`);
+      expect(spy).toHaveBeenCalledTimes(2);
+      expect(spy.mock.calls.map((c) => c[0].height)).toEqual([2, 2]);
+    });
+
+    it("spans one row for a prompt that fits", async () => {
+      const spy = vi.spyOn(term, "registerDecoration");
+      await write(term, cycle("ok", "x\r\n", 0));
+      expect(spy.mock.calls[0][0].height).toBe(1);
+    });
+
     it("honours the decorations option at construction", async () => {
       tracker.dispose();
       tracker = new CommandMarkTracker(term, { decorations: false });
@@ -843,5 +862,26 @@ describe("command-mark tracker registry", () => {
       "jump-prev-prompt",
       "select-last-command-output",
     ]);
+  });
+});
+
+describe("commandMarkRows (#6321)", () => {
+  const at = (line: number, col = 0) => ({ marker: { line, isDisposed: false }, col });
+
+  it("covers the prompt through the command's last row", () => {
+    expect(commandMarkRows({ prompt: { line: 4 }, input: at(5, 8), output: at(6) })).toBe(2);
+    // A command that wraps too: its output starts mid-row only when no newline.
+    expect(commandMarkRows({ prompt: { line: 4 }, input: at(5, 8), output: at(7, 3) })).toBe(4);
+  });
+
+  it("falls back to the input row without an output mark, and to one row", () => {
+    expect(commandMarkRows({ prompt: { line: 4 }, input: at(5, 8) })).toBe(2);
+    expect(commandMarkRows({ prompt: { line: 4 } })).toBe(1);
+    expect(commandMarkRows({ prompt: { line: 4 }, output: at(4, 0) })).toBe(1);
+  });
+
+  it("ignores disposed anchors", () => {
+    const gone = { marker: { line: -1, isDisposed: true }, col: 0 };
+    expect(commandMarkRows({ prompt: { line: 4 }, input: gone, output: gone })).toBe(1);
   });
 });
