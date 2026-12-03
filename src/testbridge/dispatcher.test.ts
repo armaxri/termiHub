@@ -972,6 +972,30 @@ describe("dispatchCommand", () => {
       const res = await dispatchCommand({ action: "type", testId: "name", text: "x" }, deps);
       expect(res.ok).toBe(false);
     });
+
+    // A background tab keeps its editor mounted but hidden, with the same testids
+    // as the one on screen (#6319): the bridge acts on the one a user sees.
+    it.each([
+      ["a hidden ancestor", `<div hidden><input data-testid="name" /></div>`],
+      [
+        "an ancestor not displayed",
+        `<div style="display: none"><input data-testid="name" /></div>`,
+      ],
+    ])("types into the shown field when an earlier duplicate sits in %s", async (_, hidden) => {
+      const { deps, container } = setup(`${hidden}<input data-testid="name" id="shown" />`);
+      const shown = container.querySelector<HTMLInputElement>("#shown")!;
+
+      const res = await dispatchCommand({ action: "type", testId: "name", text: "hub" }, deps);
+      expect(res).toEqual({ ok: true, action: "type" });
+      expect(shown.value).toBe("hub");
+      expect(container.querySelector<HTMLInputElement>("input")!.value).toBe("");
+    });
+
+    it("still finds the only match when it is hidden", async () => {
+      const { deps } = setup(`<div hidden><input data-testid="name" /></div>`);
+      const res = await dispatchCommand({ action: "exists", testId: "name" }, deps);
+      expect(res).toEqual({ ok: true, action: "exists", value: true });
+    });
   });
 
   describe("contextMenu", () => {

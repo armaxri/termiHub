@@ -227,13 +227,36 @@ export interface BridgeDeps {
   dismissToasts?: () => void;
 }
 
-/** Resolve an element by its `data-testid`, escaping the value for the selector. */
+/**
+ * Resolve an element by its `data-testid`, escaping the value for the selector.
+ *
+ * Several elements can share a testid: a background tab keeps its editor
+ * mounted but hidden, with the same field testids as the editor on screen
+ * (#6319). A user acts on the one they see, so the first shown match wins; when
+ * none is shown, the first match is returned so the verb reports why it fails.
+ */
 function findByTestId(root: ParentNode, testId: string): Element | null {
   const escaped =
     typeof CSS !== "undefined" && typeof CSS.escape === "function"
       ? CSS.escape(testId)
       : testId.replace(/["\\]/g, "\\$&");
-  return root.querySelector(`[data-testid="${escaped}"]`);
+  const matches = root.querySelectorAll(`[data-testid="${escaped}"]`);
+  if (matches.length <= 1) return matches[0] ?? null;
+  return Array.from(matches).find(isShown) ?? matches[0];
+}
+
+/**
+ * Whether `el` is part of what is shown: not inside a `hidden` or undisplayed
+ * subtree. Uses `checkVisibility` where the engine has it, else walks up.
+ */
+function isShown(el: Element): boolean {
+  if (typeof el.checkVisibility === "function") return el.checkVisibility();
+  const view = el.ownerDocument.defaultView;
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    if (node.hasAttribute("hidden")) return false;
+    if (view && view.getComputedStyle(node).display === "none") return false;
+  }
+  return true;
 }
 
 /** How long a click waits for its target to mount and become clickable (#6149). */
