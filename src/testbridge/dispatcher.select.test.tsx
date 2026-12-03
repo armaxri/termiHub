@@ -244,6 +244,85 @@ describe("dispatchCommand selectOptions (#6277)", () => {
     expect(onEditorKey).not.toHaveBeenCalled();
   });
 
+  /**
+   * A hand-built Radix-shaped select whose listbox ignores the first `lateEscapes`
+   * Escapes, as Radix does while its dismiss listener (attached in an effect
+   * after the listbox mounts) is not there yet (#6353).
+   */
+  function lateDismissSelect(lateEscapes: number): { trigger: HTMLElement; cleanup: () => void } {
+    const trigger = document.createElement("button");
+    trigger.setAttribute("data-testid", "late");
+    trigger.setAttribute("aria-controls", "late-listbox");
+    trigger.setAttribute("data-state", "closed");
+    trigger.className = "ui-select__trigger";
+    document.body.appendChild(trigger);
+    let ignored = 0;
+    const onKey = (e: KeyboardEvent) => {
+      const listbox = document.getElementById("late-listbox");
+      if (e.key !== "Escape" || !listbox) return;
+      if (ignored < lateEscapes) {
+        ignored++;
+        return;
+      }
+      listbox.remove();
+      trigger.setAttribute("data-state", "closed");
+    };
+    trigger.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      setTimeout(() => {
+        const listbox = document.createElement("div");
+        listbox.id = "late-listbox";
+        listbox.setAttribute("role", "listbox");
+        listbox.setAttribute("data-state", "open");
+        listbox.className = "ui-select__content";
+        listbox.innerHTML =
+          '<div class="ui-select__item" data-value="bash"></div>' +
+          '<div class="ui-select__item" data-value="sh"></div>';
+        document.body.appendChild(listbox);
+        trigger.setAttribute("data-state", "open");
+      }, 0);
+    });
+    document.addEventListener("keydown", onKey);
+    return {
+      trigger,
+      cleanup: () => {
+        document.removeEventListener("keydown", onKey);
+        document.getElementById("late-listbox")?.remove();
+        trigger.remove();
+      },
+    };
+  }
+
+  it("returns only once the listbox has closed, pressing Escape again if one was lost (#6353)", async () => {
+    const { cleanup } = lateDismissSelect(1);
+    try {
+      const res = await dispatchCommand(
+        { action: "selectOptions", testId: "late" },
+        { ...deps(), actionTimeoutMs: 1000 }
+      );
+      expect(res).toEqual({ ok: true, action: "selectOptions", value: ["bash", "sh"] });
+      // Left open, the listbox keeps the page inert and the next click (the
+      // editor's Cancel) is refused as covered.
+      expect(document.getElementById("late-listbox")).toBeNull();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("fails when the listbox never closes (#6353)", async () => {
+    const { cleanup } = lateDismissSelect(Number.POSITIVE_INFINITY);
+    try {
+      const res = await dispatchCommand(
+        { action: "selectOptions", testId: "late" },
+        { ...deps(), actionTimeoutMs: 200 }
+      );
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("did not close");
+    } finally {
+      cleanup();
+    }
+  });
+
   it("lists a native select's values", async () => {
     act(() => {
       root.render(
