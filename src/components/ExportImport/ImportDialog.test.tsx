@@ -74,6 +74,20 @@ describe("ImportDialog", () => {
     expect(query("import-submit")).not.toBeNull();
   });
 
+  it("names the dialog and its preview line for the system tests (#5518)", async () => {
+    mockedPreview.mockResolvedValueOnce({
+      connectionCount: 2,
+      folderCount: 1,
+      agentCount: 0,
+      hasEncryptedCredentials: false,
+    });
+
+    await open("{}");
+
+    expect(query("import-dialog")).not.toBeNull();
+    expect(query("import-dialog-preview")?.textContent).toBe("Found 2 connections, 1 folder");
+  });
+
   it("fires the import action on submit", async () => {
     mockedPreview.mockResolvedValueOnce({
       connectionCount: 1,
