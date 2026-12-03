@@ -50,6 +50,9 @@ export interface HistoryRunRowProps {
   showSeconds?: boolean;
 }
 
+/** A trigger's name up to this long is never cut: its stub would be no shorter. */
+const TAG_STUB_CHARS = 4;
+
 /** The icon beside a run's outcome word: its shape, not only its colour, differs (#6214). */
 const OUTCOME_ICON: Record<AutomationRun["status"], typeof Zap> = {
   completed: CheckCircle2,
@@ -163,7 +166,11 @@ export function HistoryRunRow({
             </span>
             {triggerParts.name && (
               <TruncatedText
-                className="automation-history__tag-name"
+                className={
+                  Array.from(triggerParts.name).length > TAG_STUB_CHARS
+                    ? "automation-history__tag-name automation-history__tag-name--long"
+                    : "automation-history__tag-name"
+                }
                 keepEnd={run.origin === "run-by-automation" ? MIDDLE_TRUNCATION_TAIL_CHARS : 0}
               >
                 {triggerParts.name}
@@ -240,16 +247,27 @@ export function HistoryRunRow({
             className="automation-history__line"
             title={lineParts.map((part) => part.text).join(" · ")}
           >
-            {lineParts.map((part, i) => (
-              <Fragment key={part.key}>
-                {i > 0 ? (
+            {lineParts.map((part, i) => {
+              const sep =
+                i > 0 ? (
                   <span className="automation-history__sep" aria-hidden="true">
                     ·
                   </span>
-                ) : null}
-                {part.node}
-              </Fragment>
-            ))}
+                ) : null;
+              // The trigger takes its "·" along when it moves under the rest, at
+              // the narrowest sidebar: no line ever ends in a dangling "·" (#6326).
+              return part.key === "tag" ? (
+                <span key={part.key} className="automation-history__trigger">
+                  {sep}
+                  {part.node}
+                </span>
+              ) : (
+                <Fragment key={part.key}>
+                  {sep}
+                  {part.node}
+                </Fragment>
+              );
+            })}
           </span>
         </span>
       </button>

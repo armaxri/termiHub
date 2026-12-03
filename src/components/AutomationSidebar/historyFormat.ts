@@ -95,9 +95,9 @@ export function automationRunTrigger(
 
 /** A run's trigger split for the row (#6326). */
 export interface TriggerParts {
-  /** The words before the name ("by ", "by schedule “"), or all of it; never cut. */
+  /** The words before the name ("by ", "by schedule “", "from "); never cut. */
   before: string;
-  /** The name of the caller or schedule; the only part that may be cut. */
+  /** The caller's or schedule's name, or the rest; the only part that may be cut. */
   name: string;
   /** Anything after the name (a closing quote); never cut. */
   after: string;
@@ -106,7 +106,8 @@ export interface TriggerParts {
 /**
  * {@link automationRunTrigger} split so a narrow row cuts only the name in it
  * (#6326): "by History caller ec8811fa" keeps "by " and loses the middle of
- * the name, never "by" itself. A trigger without a name is all `before`.
+ * the name, never "by" itself. A trigger without a name keeps its first word
+ * ("from") and may cut the rest ("palette").
  */
 export function automationRunTriggerParts(
   run: Pick<AutomationRun, "origin" | "startedByName">,
@@ -118,7 +119,14 @@ export function automationRunTriggerParts(
       : run.origin === "scheduled" && schedule !== undefined
         ? { id: "automationHistory.tag.scheduleNamed" as const, name: schedule }
         : null;
-  if (named === null) return { before: automationRunTrigger(run, schedule), name: "", after: "" };
+  if (named === null) {
+    // "by you", "from palette", "on output match": the first word stays.
+    const text = automationRunTrigger(run, schedule);
+    const space = text.indexOf(" ");
+    return space < 0
+      ? { before: text, name: "", after: "" }
+      : { before: text.slice(0, space + 1), name: text.slice(space + 1), after: "" };
+  }
   const template = t(named.id);
   const at = template.indexOf("{name}");
   return {

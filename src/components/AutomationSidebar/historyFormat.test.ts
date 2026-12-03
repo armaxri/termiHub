@@ -276,11 +276,16 @@ describe("automationRunTriggerParts (#6326): only the name in a trigger is cut",
     });
   });
 
-  it("keeps a trigger without a name whole, and reads as the trigger", () => {
+  it("keeps the first word of a trigger without a name, and reads as the trigger", () => {
+    expect(automationRunTriggerParts(run({ origin: "palette" }))).toEqual({
+      before: "from ",
+      name: "palette",
+      after: "",
+    });
     for (const origin of ["manual", "palette", "hotkey", "on-connect", "scheduled"] as const) {
       const parts = automationRunTriggerParts(run({ origin }));
-      expect(parts.name).toBe("");
-      expect(parts.before).toBe(automationRunTrigger(run({ origin })));
+      expect(parts.before).toMatch(/^(by|from|on) $/);
+      expect(parts.before + parts.name).toBe(automationRunTrigger(run({ origin })));
     }
     const nested = run({ origin: "run-by-automation", startedByName: "Caller" });
     const parts = automationRunTriggerParts(nested);

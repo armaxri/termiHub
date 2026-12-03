@@ -301,9 +301,9 @@ describe("HistorySection (#5818, slice 9)", () => {
       expect(name.textContent).toBe("History caller eb87610a");
       expect(name.querySelector(".ui-truncate__tail")!.textContent).toBe("eb87610a");
       expect(query("automation-run-tag-prefix-r3")!.contains(name)).toBe(false);
-      // A trigger without a name is never cut at all.
-      expect(query("automation-run-tag-prefix-r2")!.textContent).toBe("from palette");
-      expect(query("automation-run-tag-r2")!.querySelector(".ui-truncate")).toBeNull();
+      // A trigger without a name keeps its first word; only the rest may be cut.
+      expect(query("automation-run-tag-prefix-r2")!.textContent).toBe("from ");
+      expect(query("automation-run-tag-r2")!.textContent).toBe("from palette");
       // The terminal is in the details, not on the row.
       expect(query("automation-run-toggle-r1")!.textContent).not.toContain("pr-auto-ssh-1");
     });

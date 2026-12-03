@@ -103,19 +103,40 @@ describe("the trigger has priority on a narrow row (#6326, hist-r1)", () => {
     expect(prefix.classList.contains("automation-history__tag-fixed")).toBe(true);
     const name = q("automation-run-tag-nested")!.querySelector(".automation-history__tag-name")!;
     expect(name.querySelector(".ui-truncate__tail")!.textContent).toBe("ec8811fa");
-    expect(q("automation-run-tag-prefix-pal")!.textContent).toBe("from palette");
+    // A trigger without a name keeps its first word.
+    expect(q("automation-run-tag-prefix-pal")!.textContent).toBe("from ");
+    expect(q("automation-run-tag-pal")!.textContent).toBe("from palette");
     expect(rule(".automation-history__tag-fixed")).toMatch(/flex-shrink:\s*0/);
   });
 
   it("a cut always shows its ellipsis: the cut part keeps room for it", () => {
-    expect(rule(".automation-history__tag-name .ui-truncate__head")).toMatch(/min-width:\s*2ch/);
-    expect(rule(".automation-history__tag-name")).toMatch(/min-width:\s*2ch/);
-    // The trigger itself is not clipped as a whole: no overflow of its own.
-    const tag = rule(".automation-history__tag");
-    expect(tag).not.toMatch(/overflow/);
-    expect(tag).not.toMatch(/min-width:\s*0/);
+    const stub = rule(
+      ".automation-history__tag .automation-history__tag-name--long,\n.automation-history__tag-name--long .ui-truncate__head"
+    );
+    expect(stub).toMatch(/min-width:\s*2\.5em/);
+    expect(rule(".automation-history__tag .automation-history__tag-name")).toMatch(
+      /flex:\s*0 1 auto/
+    );
+    render(NESTED);
+    expect(
+      q("automation-run-tag-nested")!.querySelector(".automation-history__tag-name--long")
+    ).not.toBeNull();
+    // The trigger shrinks to fit its line: its name gives way, its words stay;
+    // where not even that fits, it moves under the rest, whole, with its "·".
+    expect(rule(".automation-history__tag")).toMatch(/min-width:\s*0/);
+    expect(rule(".automation-history__line")).toMatch(/flex-wrap:\s*wrap/);
+    const trigger = rule(".automation-history__trigger");
+    expect(trigger).toMatch(/flex:\s*1 1 9em/);
+    expect(trigger).toMatch(/max-width:\s*max-content/);
     // The outcome and the time keep their words.
     expect(rule(".automation-history__outcome")).toMatch(/flex:\s*0 0 auto/);
+  });
+
+  it("the trigger carries its own '·', so a moved trigger never leaves one dangling", () => {
+    render(NESTED);
+    const trigger = q("automation-run-tag-nested")!.parentElement!;
+    expect(trigger.classList.contains("automation-history__trigger")).toBe(true);
+    expect(trigger.firstElementChild!.classList.contains("automation-history__sep")).toBe(true);
   });
 
   it("puts the whole line in its tooltip", () => {

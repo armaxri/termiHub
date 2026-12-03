@@ -110,10 +110,11 @@
 
 /* One line, filtered or not (#6318): outcome · time · how it started. The
    trigger is the part that gives way, cut with an ellipsis, so the line never
-   wraps after a dangling "·" and every row keeps one height. */
+   wraps after a dangling "·"; only at the narrowest sidebar does the trigger
+   move under the rest, with its "·" (#6326). */
 .automation-history__line {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   overflow: hidden;
   align-items: center;
   gap: 0 var(--spacing-xs);
@@ -133,11 +134,24 @@
 }
 
 /* The trigger gives way before the outcome and the time, but only the name in
-   it is cut (#6326): "by" / "from" stay, and the cut always shows its "…". Its
-   smallest width is the words, the ellipsis and a caller name's kept end. */
+   it is cut (#6326): "by" / "from" stay, and the cut always shows its "…". It
+   is clipped as a whole only below its words, the "…" and a caller's kept end. */
+/* The trigger with its "·" (#6326): it fills the rest of the line and cuts
+   its name there; only when not even its words and a short name fit does it
+   move under the outcome and the time, whole, instead of being clipped. */
+.automation-history__trigger {
+  display: flex;
+  flex: 1 1 9em;
+  gap: var(--spacing-xs);
+  min-width: 0;
+  max-width: max-content;
+}
+
 .automation-history__tag {
   display: flex;
   flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
   white-space: pre;
@@ -147,14 +161,14 @@
   flex-shrink: 0;
 }
 
-.automation-history__tag-name {
+.automation-history__tag .automation-history__tag-name {
   flex: 0 1 auto;
-  min-width: 2ch;
 }
 
-/* A caller's name keeps its end; the ellipsis before it always shows. */
-.automation-history__tag-name .ui-truncate__head {
-  min-width: 2ch;
+/* A cut always leaves a readable stub and its "…" (a short word is never cut). */
+.automation-history__tag .automation-history__tag-name--long,
+.automation-history__tag-name--long .ui-truncate__head {
+  min-width: 2.5em;
 }
 
 /* A completed run is the usual case: its word is there but quiet (#6214). */
