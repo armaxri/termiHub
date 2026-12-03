@@ -1770,7 +1770,7 @@
                   minutes. The line says which. There is no "Start now": the wait tries every
                   second, so it would do nothing the wait does not
                 </td>
-                <td>Cancel waiting</td>
+                <td>Don't start</td>
                 <td></td>
               </tr>
               <tr>
@@ -1842,7 +1842,7 @@ stateDiagram-v2
   [*] --> Stopped
   Stopped --> Waiting: auto-start, agent or store not ready
   Waiting --> Starting: it is ready
-  Waiting --> Stopped: Cancel waiting
+  Waiting --> Stopped: Don't start
   Stopped --> Starting: Start
   Starting --> Running: port open, signed in
   Starting --> Error: failed
