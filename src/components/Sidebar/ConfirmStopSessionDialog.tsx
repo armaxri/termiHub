@@ -26,7 +26,7 @@ export function ConfirmStopSessionDialog({
   return (
     <ConfirmDialog
       open={name !== null}
-      title="Stop persistent session?"
+      title="Stop background session?"
       variant="danger"
       message={name !== null ? stopSessionMessage(name) : ""}
       confirmLabel="Stop session"

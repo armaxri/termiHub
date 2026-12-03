@@ -60,7 +60,7 @@ workflow-level layer around them:
 
 - **Truly cross-platform, one codebase.** Windows, Linux, and macOS from a shared Rust core
   and a Tauri desktop shell — the same feature set everywhere, not a platform-specific fork.
-- **Persistent sessions on headless servers.** An optional, auto-deployed `termihub-agent`
+- **Background sessions on headless servers.** An optional, auto-deployed `termihub-agent`
   keeps sessions alive across desktop disconnects — closer to a tmux-backed workflow than a
   stateless SSH client, but managed from the GUI.
 - **Local-first and quiet by default.** No telemetry or analytics. The only network call

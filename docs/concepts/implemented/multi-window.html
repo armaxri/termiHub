@@ -545,7 +545,7 @@
           independent of any window, and the backend already supports the exact primitive
           multi-window needs —
           <em>detach a view and re-attach it later with scrollback replay</em> (built for
-          persistent/agent sessions and tab groups). That makes re-parenting a session tab a
+          background/agent sessions and tab groups). That makes re-parenting a session tab a
           <em>view</em> operation, not a teardown. The awkward dimension is the front end: separate
           native windows are separate JavaScript contexts with no shared memory, and the current tab
           drag-and-drop stack (<code>@dnd-kit</code>) cannot cross a native window boundary. So the
@@ -632,7 +632,7 @@
           <li>
             The backend keeps a <strong>replayable scrollback buffer</strong>: a 1&nbsp;MiB
             <code>RingBuffer</code> (<code>core/src/buffer/mod.rs</code>, doc'd for "serial 24/7
-            capture, daemon PTY output replay, and reconnect replay"), plus persistent/agent session
+            capture, daemon PTY output replay, and reconnect replay"), plus background/agent session
             scrollback replay and <code>RemoteProxy::reconnect_existing</code> (<code
               >manager.rs</code
             >
@@ -1371,7 +1371,7 @@ flowchart TB
         </p>
         <ul>
           <li>
-            <strong>Persistent / agent sessions detach</strong> — the backend process keeps running
+            <strong>Background / agent sessions detach</strong> — the backend process keeps running
             and can be re-attached later. No data is lost; these need no confirmation on their own.
           </li>
           <li>
@@ -1383,7 +1383,7 @@ flowchart TB
             instead. Moving is the safe (primary) action; terminating is destructive.
           </li>
           <li>
-            <strong>All-persistent → no dialog.</strong> If every owned tab detaches cleanly, the
+            <strong>All-background → no dialog.</strong> If every owned tab detaches cleanly, the
             window closes with just a toast ("3 sessions detached — still running"); the decision
             surface only appears when something would actually be lost.
           </li>
@@ -1480,7 +1480,7 @@ flowchart TB
               <div class="session-row">
                 <svg class="li"><use href="#i-network" /></svg>
                 <span class="session-row__name">server-1</span>
-                <span style="color: var(--text-secondary)">SSH · persistent</span>
+                <span style="color: var(--text-secondary)">SSH · background session</span>
                 <span class="pill pill--detach"
                   ><svg class="li"><use href="#i-plug" /></svg> Detaches — keeps running</span
                 >
@@ -1515,7 +1515,7 @@ flowchart TB
           <div class="legend">
             <ul>
               <li>
-                <span class="callout">K</span> Persistent/agent session — detaches automatically,
+                <span class="callout">K</span> Background/agent session — detaches automatically,
                 keeps running.
               </li>
               <li>
@@ -1524,8 +1524,8 @@ flowchart TB
               </li>
               <li>
                 <span class="callout">M</span> Primary action moves the live tabs to another window
-                (safe). "Close &amp; end sessions" is destructive (red). If every session were
-                persistent, no dialog shows at all.
+                (safe). "Close &amp; end sessions" is destructive (red). If every session were a
+                background session, no dialog shows at all.
               </li>
             </ul>
           </div>
@@ -1800,7 +1800,7 @@ sequenceDiagram
                 <td>SSH (local or agent-mediated)</td>
                 <td><strong>Easy</strong></td>
                 <td>
-                  Same stream model. Agent/persistent sessions already support detach + re-attach
+                  Same stream model. Agent/background sessions already support detach + re-attach
                   with replay — the exact primitive.
                 </td>
               </tr>
@@ -1933,7 +1933,7 @@ stateDiagram-v2
     MainWindow --> MultiWindow: New Window / Move to New Window
     MultiWindow --> MultiWindow: move tab A↔B (session survives)
     MultiWindow --> CloseWithTabs: close a window holding live tabs
-    CloseWithTabs --> Detach: persistent/agent → detach (process lives)
+    CloseWithTabs --> Detach: background/agent → detach (process lives)
     CloseWithTabs --> Prompt: non-persistent live → confirm close/close-sessions
     Detach --> MultiWindow
     Prompt --> MultiWindow
@@ -2005,7 +2005,7 @@ sequenceDiagram
           </li>
           <li>
             <strong>Window-close policy is new.</strong> Closing a window with live tabs must choose
-            detach-vs-terminate (persistent/agent sessions should detach, not die); "last window
+            detach-vs-terminate (background/agent sessions should detach, not die); "last window
             closed → quit" differs by OS (macOS keeps the app alive).
           </li>
           <li>
@@ -2093,7 +2093,7 @@ sequenceDiagram
                 <td><code>src-tauri/src/session/manager.rs</code></td>
                 <td>
                   Add an on-demand <em>scrollback replay for a specific window</em> path (reuse the
-                  existing persistent/agent replay) and, later, optional
+                  existing background/agent replay) and, later, optional
                   <code>emit_to(window_label, …)</code> targeting instead of global broadcast for
                   hot streams.
                 </td>

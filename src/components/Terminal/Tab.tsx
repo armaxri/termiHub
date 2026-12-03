@@ -492,8 +492,8 @@ export function Tab({
         <span
           className="tab__persistent-badge"
           role="img"
-          aria-label="Persistent session"
-          title="Persistent session — lives on the agent and survives closing termiHub and restarting this machine."
+          aria-label="Background session"
+          title="Background session — lives on the agent and survives closing termiHub and restarting this machine."
           data-testid={`tab-persistent-badge-${tab.id}`}
         >
           <span aria-hidden>∞</span>

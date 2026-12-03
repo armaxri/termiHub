@@ -105,7 +105,7 @@ const VARIANTS: Variant[] = [
     life: connected(),
     store: { terminalReattaching: { [TAB_ID]: true } },
     heading: "Restoring session…",
-    announcement: "Restoring session… Loading cached scrollback from the persistent session.",
+    announcement: "Restoring session… Loading cached scrollback from the background session.",
   },
 ];
 

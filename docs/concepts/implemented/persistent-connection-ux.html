@@ -52,7 +52,7 @@ is <code>persistent</code>), never on a plain saved connection in the sidebar:</
 <ol>
 <li>
 <p><strong>Persistence badge — the ∞ (infinity), agent persistent shells only.</strong> The ∞ marks a
-   single-instance, genuinely persistent session that lives on the remote <strong>agent</strong>: it
+   single-instance, genuine background session that lives on the remote <strong>agent</strong>: it
    survives closing termiHub <em>and</em> powering off / restarting this machine (true cross-session,
    cross-power persistence via the agent daemon). Its tooltip states exactly that: "Persistent
    session — lives on the agent and survives closing termiHub and restarting this machine." It sits
@@ -237,7 +237,7 @@ from an agent node), persistence is backed by the agent's <strong>daemon subproc
 the desktop app. This gives a much stronger guarantee: sessions stay alive even when the desktop
 is closed entirely and reconnected the next day.</p>
 <h4 id="how-the-daemon-model-works">How the daemon model works</h4>
-<p>When the desktop creates a persistent session via a connected agent, the agent spawns a
+<p>When the desktop creates a background session via a connected agent, the agent spawns a
 separate <code>termihub-agent --daemon &lt;session-id&gt;</code> child process on the remote host (Unix only).
 That daemon holds the actual connection — the shell PTY, the Docker exec, the SSH session. Its
 Unix socket path is written to <code>~/.config/termihub-agent/state.json</code>.</p>
@@ -297,7 +297,7 @@ desktop does not need to know a restart occurred.</p>
 </tbody>
 </table>
 </div>
-<h4 id="desktop-local-persistent-sessions-non-agent">Desktop-local persistent sessions (non-agent)</h4>
+<h4 id="desktop-local-persistent-sessions-non-agent">Desktop-local background sessions (non-agent)</h4>
 <p>Sessions started directly from the desktop (e.g., SSH launched from the desktop's own Tauri
 process, not via a remote agent) run inside the Tauri backend process. They persist across
 <strong>tab closes within the same app session</strong> (the new behaviour added by this concept) but are
@@ -371,7 +371,7 @@ sequenceDiagram
     participant Tauri as Tauri Backend
 
     User-&gt;&gt;Tab: Click × on attached tab
-    Tab-&gt;&gt;Store: closeTab(tabId) [persistent session detected]
+    Tab-&gt;&gt;Store: closeTab(tabId) [background session detected]
     Store-&gt;&gt;Tauri: detach_session(sessionId, tabId)
     Tauri--&gt;&gt;Store: SessionDetached { sessionId, remainingAttached: 0 }
     Store--&gt;&gt;Tab: Remove tab (session stays alive)
@@ -398,7 +398,7 @@ sequenceDiagram
 </pre>
 </div>
 <h3 id="sequence-agent-disconnect-and-reconnect-next-day-agent-hosted-sessions">Sequence: Agent disconnect and reconnect next day (agent-hosted sessions)</h3>
-<p>This sequence shows what happens to an agent-hosted persistent session when the desktop app is
+<p>This sequence shows what happens to an agent-hosted background session when the desktop app is
 closed and reopened the following day. No user action is required for the session to survive.</p>
 <div class="diagram">
   <pre class="mermaid">
@@ -484,7 +484,7 @@ backend session when <code>tab.config.persistent === true</code> and a correspon
 </ul>
 <p><strong><code>src/components/Terminal/TerminalTab.tsx</code> (or equivalent tab header)</strong></p>
 <ul>
-<li>Reads <code>persistentSessions</code> to detect if the tab is attached to a persistent session.</li>
+<li>Reads <code>persistentSessions</code> to detect if the tab is attached to a background session.</li>
 <li>Shows <code>∞</code> superscript.</li>
 <li>Intercepts tab close to show the one-time tooltip and call detach instead of terminate.</li>
 </ul>
@@ -513,7 +513,7 @@ backend session when <code>tab.config.persistent === true</code> and a correspon
 </tr>
 <tr>
 <td><code>list_persistent_sessions()</code></td>
-<td>Returns all running persistent sessions and their state</td>
+<td>Returns all running background sessions and their state</td>
 </tr>
 </tbody>
 </table>
@@ -624,7 +624,7 @@ store, IPC commands, event flow, and both sidebar scopes now exist. One small mo
   badge and state dot that #1881 originally added here were later <strong>removed</strong> by #2099 — see
   below.</li>
 <li><strong>Status-bar background-session count</strong> — the <code>PersistentSessionsIndicator</code> in
-  <code>StatusBar.tsx</code> shows the count of background persistent sessions. Landed via
+  <code>StatusBar.tsx</code> shows the count of background sessions. Landed via
   <a href="https://github.com/armaxri/termiHub/issues/1882">#1882</a> (closed).</li>
 <li><strong>Persistence marker reserved for agent persistent shells</strong> — the <code>∞</code> is shown
   <strong>only</strong> on agent persistent shells (survives app close + machine restart), on the agent
@@ -661,7 +661,7 @@ store, IPC commands, event flow, and both sidebar scopes now exist. One small mo
 <tr><td>2</td><td>Status-bar count of background sessions</td><td><strong>Resolved</strong> — <code>PersistentSessionsIndicator</code> in <code>StatusBar.tsx</code></td><td>Resolved</td><td>Landed via <a href="https://github.com/armaxri/termiHub/issues/1882">#1882</a> — closed</td></tr>
 <tr><td>3</td><td>Attached-tab numeric count badge on the state dot; one-time detach confirmation tooltip</td><td>Not built</td><td>Missing</td><td>Tracked <a href="https://github.com/armaxri/termiHub/issues/1930">#1930</a></td></tr>
 <tr><td>4</td><td>Concept proposes <code>connection.start()/attach()/stop()</code> IPC commands</td><td>Shipped as <code>start_/stop_/list_persistent_session</code> plus <code>attach_/detach_/adopt_persistent_*</code> and <code>get_agent_session_buffer</code> — a superset; sessions keyed <code>${agentId}:${definitionId}</code></td><td>Divergence (naming)</td><td>Concept command list reconciled to the shipped names</td></tr>
-<tr><td>5</td><td>Original concept: desktop-local persistent sessions show the same <code>∞</code> badge as agent-backed, distinguished only by tooltip</td><td><strong>Resolved</strong> — the <code>∞</code> and the run-state dot are shown <em>only</em> on agent persistent shells (<code>AgentNode.tsx</code> / agent-backed <code>Tab.tsx</code>); every non-agent connection shows no marker and no dot</td><td>Resolved (concept updated)</td><td>Maintainer decision on <a href="https://github.com/armaxri/termiHub/issues/2099">#2099</a> — the #2086 tiered Hourglass marker was useless noise; markers removed from all non-agent connections, session mechanism kept</td></tr>
+<tr><td>5</td><td>Original concept: desktop-local background sessions show the same <code>∞</code> badge as agent-backed, distinguished only by tooltip</td><td><strong>Resolved</strong> — the <code>∞</code> and the run-state dot are shown <em>only</em> on agent persistent shells (<code>AgentNode.tsx</code> / agent-backed <code>Tab.tsx</code>); every non-agent connection shows no marker and no dot</td><td>Resolved (concept updated)</td><td>Maintainer decision on <a href="https://github.com/armaxri/termiHub/issues/2099">#2099</a> — the #2086 tiered Hourglass marker was useless noise; markers removed from all non-agent connections, session mechanism kept</td></tr>
 </tbody>
 </table>
 </div>

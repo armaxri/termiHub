@@ -17,7 +17,7 @@
 | Telnet       | Classic telnet with window-size and terminal-type negotiation, optional auto-login (unencrypted by design)                                          | Stable |
 | Docker       | Start a new container from an image, open a shell in an already-running container, or target a Compose service (`project/service`)                  | Beta   |
 | WSL          | Windows Subsystem for Linux distribution sessions (Windows only)                                                                                    | Stable |
-| Remote agent | Persistent sessions on headless servers via auto-deployed `termihub-agent`                                                                          | Beta   |
+| Remote agent | Background sessions on headless servers via auto-deployed `termihub-agent`                                                                          | Beta   |
 
 ## Files & transfer
 
