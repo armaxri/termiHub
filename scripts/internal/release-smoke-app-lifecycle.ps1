@@ -132,15 +132,37 @@ $launched = [Collections.Generic.List[Diagnostics.Process]]::new()
 
 function Get-LogSize { if (Test-Path -LiteralPath $Log) { (Get-Item -LiteralPath $Log).Length } else { 0 } }
 
+# All bytes of a file another process may still hold open for writing (the
+# running app keeps termiHub.log open). [IO.File]::ReadAllBytes asks for
+# FileShare.Read only, which a live writer refuses ("being used by another
+# process", #6335), so open the stream sharing ReadWrite and Delete, and retry
+# a transient lock (an antivirus scan, the log being rolled) for a few seconds.
+# Returns an empty array when the file is missing.
+function Read-SharedBytes([string] $Path) {
+  for ($attempt = 1; ; $attempt++) {
+    if (-not (Test-Path -LiteralPath $Path)) { return , [byte[]]::new(0) }
+    try {
+      $fs = [IO.FileStream]::new($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read,
+        ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+      try {
+        $buf = [IO.MemoryStream]::new()
+        $fs.CopyTo($buf)
+        return , $buf.ToArray()
+      } finally { $fs.Dispose() }
+    } catch [IO.FileNotFoundException] {
+      return , [byte[]]::new(0)
+    } catch [IO.IOException] {
+      if ($attempt -ge 10) { throw }
+      Start-Sleep -Milliseconds 500
+    }
+  }
+}
+
 # The log from byte offset $Offset on, as text (the log is UTF-8).
 function Get-LogSince([long] $Offset) {
-  if (-not (Test-Path -LiteralPath $Log)) { return '' }
-  $fs = [IO.File]::Open($Log, 'Open', 'Read', 'ReadWrite, Delete')
-  try {
-    if ($Offset -gt $fs.Length) { return '' }
-    $null = $fs.Seek($Offset, 'Begin')
-    return [IO.StreamReader]::new($fs, [Text.Encoding]::UTF8).ReadToEnd()
-  } finally { $fs.Dispose() }
+  $bytes = Read-SharedBytes $Log
+  if ($Offset -ge $bytes.Length) { return '' }
+  return [Text.Encoding]::UTF8.GetString($bytes, [int]$Offset, $bytes.Length - [int]$Offset)
 }
 
 function Invoke-AppLaunch([string] $Tag, [string[]] $AppArgs = @()) {
@@ -221,9 +243,9 @@ function Invoke-BareRelaunch($First) {
 
 # A file another process may still be writing, as text ('' when missing).
 function Read-Shared([string] $Path) {
-  if (-not (Test-Path -LiteralPath $Path)) { return '' }
-  $fs = [IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite, Delete')
-  try { return [IO.StreamReader]::new($fs).ReadToEnd() } finally { $fs.Dispose() }
+  # StreamReader keeps the BOM detection (launch-*.err.log may be UTF-16).
+  $ms = [IO.MemoryStream]::new((Read-SharedBytes $Path))
+  try { return [IO.StreamReader]::new($ms).ReadToEnd() } finally { $ms.Dispose() }
 }
 
 # Dismiss the refused portable launch's error dialog, aimed only at its pid.
@@ -386,14 +408,14 @@ try {
 
   Section 'Run 2: relaunch appends to the log'
   $run1Bytes = Get-LogSize
-  $run1Copy = [IO.File]::ReadAllBytes($Log)
+  $run1Copy = Read-SharedBytes $Log
   $run2 = Invoke-AppLaunch 'run2'
   if (-not (Wait-Log $run1Bytes $IpcMarker $IpcTimeout $run2)) {
     Fail "run 2: no '$IpcMarker' in the log within ${IpcTimeout}s"
     exit 1
   }
   Pass 'run 2: the frontend reached the backend'
-  $now = [IO.File]::ReadAllBytes($Log)
+  $now = Read-SharedBytes $Log
   $prefix = $now[0..([Math]::Max(0, $run1Copy.Length - 1))]
   if ($now.Length -ge $run1Copy.Length -and
     [Linq.Enumerable]::SequenceEqual([byte[]]$prefix, [byte[]]$run1Copy)) {
@@ -438,7 +460,9 @@ try {
   foreach ($p in $launched) {
     if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
   }
-  if (Test-Path -LiteralPath $Log) { Copy-Item -LiteralPath $Log -Destination (Join-Path $OutDir 'app.log') }
+  if (Test-Path -LiteralPath $Log) {
+    [IO.File]::WriteAllBytes((Join-Path $OutDir 'app.log'), (Read-SharedBytes $Log))
+  }
 }
 
 Write-Output ''

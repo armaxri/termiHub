@@ -528,3 +528,32 @@ describe("Windows window-icon probe (#6303, #6304)", () => {
     expect(iconCheck).not.toContain("GetClassLongPtr");
   });
 });
+
+describe("app lifecycle smoke reads the live log shared (#6335)", () => {
+  // The running app keeps termiHub.log open for writing. ReadAllBytes /
+  // ReadAllText / Get-Content / Copy-Item ask for FileShare.Read only, which
+  // the live writer refuses on Windows ("being used by another process").
+  const ps1 = read("scripts/internal/release-smoke-app-lifecycle.ps1");
+  const code = ps1
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .join("\n");
+
+  it("opens the log through one FileShare.ReadWrite|Delete helper with a retry", () => {
+    const helper = code.slice(
+      code.indexOf("function Read-SharedBytes"),
+      code.indexOf("function Get-LogSince")
+    );
+    expect(helper).toContain("[IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete");
+    expect(helper).toMatch(/catch \[IO\.IOException\]/);
+    expect(helper).toMatch(/Start-Sleep/);
+  });
+
+  it("never reads or copies a file with a FileShare.Read-only API", () => {
+    expect(code).not.toMatch(/ReadAllBytes|ReadAllText|ReadAllLines/);
+    expect(code).not.toMatch(/Get-Content/);
+    expect(code).not.toMatch(/Copy-Item -LiteralPath \$Log/);
+    expect(code).toContain("$run1Copy = Read-SharedBytes $Log");
+    expect(code).toContain("$now = Read-SharedBytes $Log");
+  });
+});
