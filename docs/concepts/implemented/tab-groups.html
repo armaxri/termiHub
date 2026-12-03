@@ -115,7 +115,7 @@ Hover:     [  Dev ×  ]   — slightly lighter background
 </tr>
 <tr>
 <td>Right-click chip</td>
-<td>Context menu: Rename, Set Color, Duplicate, Move Left, Move Right, Close</td>
+<td>Context menu: Rename, Set Color, Move Left, Move Right, Close</td>
 </tr>
 <tr>
 <td>Drag chip</td>
@@ -303,7 +303,6 @@ renameTabGroup(groupId: string, name: string): void
 setTabGroupColor(groupId: string, color: string | null): void
 setActiveTabGroup(groupId: string): void
 reorderTabGroups(fromIndex: number, toIndex: number): void
-duplicateTabGroup(groupId: string): void
 moveTabToGroup(tabId: string, fromPanelId: string, toGroupId: string): void
 </code></pre>
 <p>All existing panel/tab actions implicitly operate on the active group's <code>rootPanel</code>. This is non-breaking: callers do not need to pass <code>groupId</code>.</p>
@@ -402,9 +401,9 @@ interface WorkspaceTabGroupDef {
           </p>
         </blockquote>
         <p>
-          <strong>Last synced:</strong> 2026-11-28 at commit <code>695e6bb04</code> (#6164) ·
-          <strong>Status:</strong> diverged — one product question (Duplicate). Row 2 (hover-switch)
-          resolved 2026-12-01 at <code>d4caefee5</code> (#6264)
+          <strong>Last synced:</strong> 2026-12-03 at commit <code>9f5d84df3</code> (#6313) ·
+          <strong>Status:</strong> synced — Duplicate dropped from the design (maintainer decision
+          2026-12-03). Row 2 (hover-switch) resolved 2026-12-01 at <code>d4caefee5</code> (#6264)
         </p>
         <h3>Open divergences</h3>
         <div class="table-wrap">
@@ -414,11 +413,7 @@ interface WorkspaceTabGroupDef {
             </thead>
             <tbody>
               <tr>
-                <td>1</td>
-                <td>Chip menu: Duplicate (<code>duplicateTabGroup</code>)</td>
-                <td>No duplicate action anywhere. The concept never says what a copy of a group with live sessions holds: the same layout with new sessions of the same connections, or an empty layout.</td>
-                <td>Missing (needs a product call)</td>
-                <td>Question in #6164's PR. Recommendation: drop Duplicate from the concept; a saved workspace already reopens a group's layout with fresh sessions.</td>
+                <td colspan="5">None.</td>
               </tr>
             </tbody>
           </table>
@@ -430,6 +425,13 @@ interface WorkspaceTabGroupDef {
               <tr><th>#</th><th>Artifact claim</th><th>Code reality</th><th>Type</th><th>Resolution</th></tr>
             </thead>
             <tbody>
+              <tr>
+                <td>1</td>
+                <td>Chip menu: Duplicate (<code>duplicateTabGroup</code>)</td>
+                <td>No duplicate action anywhere. The concept never said what a copy of a group with live sessions holds.</td>
+                <td>Missing (needed a product call)</td>
+                <td>Decided 2026-12-03: dropped. Duplicate is removed from the chip menu and the store actions; a saved workspace already reopens a group's layout with fresh sessions.</td>
+              </tr>
               <tr>
                 <td>2</td>
                 <td>Hovering a dragged tab over a chip for 500 ms switches to that group</td>

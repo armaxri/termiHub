@@ -175,7 +175,12 @@
           </tbody>
         </table>
       </div>
-      <p><strong>Single-click</strong>: opens a new tab and connects with the saved parameters.</p>
+      <p>
+        <strong>Double-click</strong>: opens a new tab and connects with the saved parameters, like
+        a saved connection. Enter on the focused row, the row's Connect button and the menu's
+        Connect do the same. <strong>Single-click</strong> only selects (focuses) the row, so a
+        stray click never opens a connection (maintainer decision 2026-12-03).
+      </p>
       <p><strong>Right-click context menu:</strong></p>
       <pre><code>┌──────────────────────────┐
 │ Connect                  │
@@ -384,8 +389,8 @@ port        = &lt;1-65535&gt;
         <li>
           <strong>Timing</strong>: the last-session snapshot is saved on every layout change,
           debounced (500 ms), and overwritten each time; closing a window flushes a save still
-          waiting (#6094). A crash therefore loses at most the last half second of layout, where
-          a save on shutdown alone would lose the whole session
+          waiting (#6094). A crash therefore loses at most the last half second of layout, where a
+          save on shutdown alone would lose the whole session
         </li>
       </ul>
       <h3 id="privacy-security">Privacy &amp; Security</h3>
@@ -993,9 +998,9 @@ graph TD
         </p>
       </blockquote>
       <p>
-        <strong>Last synced:</strong> 2026-11-28 at commit <code>695e6bb04</code> (#6164) ·
-        <strong>Status:</strong> diverged — one product question (row 8). Earlier: synced
-        2026-07-25 at promotion to implemented. Session restore (#586), session history
+        <strong>Last synced:</strong> 2026-12-03 at commit <code>9f5d84df3</code> (#6313) ·
+        <strong>Status:</strong> synced — row 8 decided 2026-12-03 (double-click connects). Earlier:
+        synced 2026-07-25 at promotion to implemented. Session restore (#586), session history
         (#1883) and the ask/never/always restore dialog (#1884) shipped first; the three remaining
         mockup refinements (#1931/#1932/#1933) have now all merged, so the concept is fully
         implemented.
@@ -1113,7 +1118,10 @@ graph TD
                 (<code>layoutPersistenceSlice.ts</code>, <code>App.tsx</code>, #6094)
               </td>
               <td>Design reality</td>
-              <td>Concept edited (2026-11-28, #6164): row 1 had recorded this, the body still said shutdown</td>
+              <td>
+                Concept edited (2026-11-28, #6164): row 1 had recorded this, the body still said
+                shutdown
+              </td>
             </tr>
             <tr>
               <td>8</td>
@@ -1122,10 +1130,10 @@ graph TD
                 A double-click connects (since #1883), like a saved connection; so do Enter on the
                 focused row, its Connect button and its menu. A single click only focuses the row
               </td>
-              <td>Open — product call</td>
+              <td>Design reality</td>
               <td>
-                Question in #6164's PR. Recommendation: keep the double-click (one gesture for
-                saved and recent connections, no accidental connect) and edit the concept
+                Decided 2026-12-03: keep the double-click (one gesture for saved and recent
+                connections, no accidental connect); a single click selects. Concept edited
               </td>
             </tr>
           </tbody>

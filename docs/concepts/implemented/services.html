@@ -1735,7 +1735,13 @@
         <h3>3.5 States and actions</h3>
         <p>
           One set for both. The order of actions never changes; a button that cannot act is not
-          shown (the run button always is).
+          shown (the run button always is, except while a service stops or needs a connection).
+        </p>
+        <p>
+          The dots are the shipped ones (maintainer decision 2026-12-03). Yellow means "look": it is
+          for a state that is moving (pulsing) or that may still hold a port (hollow). Waiting needs
+          nothing from the user, so it is grey and hollow; Needs a connection can never start by
+          itself, so it is red.
         </p>
         <div class="table-wrap">
           <table>
@@ -1758,7 +1764,7 @@
               </tr>
               <tr>
                 <td>Waiting</td>
-                <td>yellow</td>
+                <td>grey, hollow</td>
                 <td>
                   Will start by itself when its agent or the credential store is there, for 30
                   minutes. The line says which. There is no "Start now": the wait tries every
@@ -1790,12 +1796,12 @@
               </tr>
               <tr>
                 <td>Stopping</td>
-                <td>yellow</td>
+                <td>yellow, pulses</td>
                 <td>
                   Closing; an agent that is not connected has not confirmed it yet: "Its agent is
                   not connected. It may still run there; it will be stopped when the agent is back."
                 </td>
-                <td>Stop</td>
+                <td>none (pressed already)</td>
                 <td></td>
               </tr>
               <tr>
@@ -1807,7 +1813,7 @@
               </tr>
               <tr>
                 <td>Needs a connection</td>
-                <td>yellow</td>
+                <td>red</td>
                 <td>Its SSH connection was deleted</td>
                 <td>none</td>
                 <td>Choose connection</td>
@@ -4523,9 +4529,9 @@ flowchart LR
       <section>
         <h2 id="sync">Sync Ledger <a class="anchor" href="#sync">#</a></h2>
         <p>
-          <strong>Last synced:</strong> 2026-12-01 at commit <code>d4caefee5</code> (#6264) ·
-          <strong>Status:</strong> diverged: three dot and button details of section 3.5 for the
-          maintainer; the words for a gone agent are synced
+          <strong>Last synced:</strong> 2026-12-03 at commit <code>9f5d84df3</code> (#6313) ·
+          <strong>Status:</strong> synced: the dots of section 3.5 follow the shipped code
+          (maintainer decision 2026-12-03)
         </p>
         <h3>Open divergences</h3>
         <div class="table-wrap">
@@ -4541,27 +4547,7 @@ flowchart LR
             </thead>
             <tbody>
               <tr>
-                <td>1</td>
-                <td>Waiting: yellow dot</td>
-                <td>
-                  Grey, hollow (<code>serviceState.ts</code>: "Grey, so that amber means look")
-                </td>
-                <td>Design reality</td>
-                <td>Edit concept to grey, hollow, if the maintainer agrees</td>
-              </tr>
-              <tr>
-                <td>2</td>
-                <td>Stopping: yellow dot, run button Stop</td>
-                <td>Yellow and pulsing; no run button ("Pressed already")</td>
-                <td>Design reality</td>
-                <td>Edit concept, if the maintainer agrees</td>
-              </tr>
-              <tr>
-                <td>3</td>
-                <td>Needs a connection: yellow dot</td>
-                <td>Red: it can never start by itself</td>
-                <td>Design reality</td>
-                <td>Edit concept, if the maintainer agrees</td>
+                <td colspan="5">None.</td>
               </tr>
             </tbody>
           </table>
@@ -4579,6 +4565,29 @@ flowchart LR
               </tr>
             </thead>
             <tbody>
+              <tr>
+                <td>1</td>
+                <td>Waiting: yellow dot</td>
+                <td>
+                  Grey, hollow (<code>serviceState.ts</code>: "Grey, so that amber means look")
+                </td>
+                <td>Design reality</td>
+                <td>Decided 2026-12-03: keep the code; concept edited (section 3.5)</td>
+              </tr>
+              <tr>
+                <td>2</td>
+                <td>Stopping: yellow dot, run button Stop</td>
+                <td>Yellow and pulsing; no run button ("Pressed already")</td>
+                <td>Design reality</td>
+                <td>Decided 2026-12-03: keep the code; concept edited (section 3.5)</td>
+              </tr>
+              <tr>
+                <td>3</td>
+                <td>Needs a connection: yellow dot</td>
+                <td>Red: it can never start by itself</td>
+                <td>Design reality</td>
+                <td>Decided 2026-12-03: keep the code; concept edited (section 3.5)</td>
+              </tr>
               <tr>
                 <td>4</td>
                 <td>
