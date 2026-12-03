@@ -799,3 +799,108 @@ describe("ConnectionSettingsForm leadNote (#5560)", () => {
     expect(query("form-group-connection")!.contains(query("lead-note"))).toBe(true);
   });
 });
+
+describe("ConnectionSettingsForm leadNote placement by ${VAR} fields (#6321)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  // The local shell's shape: a Shell select (no `${VAR}`) leads the group, the
+  // fields that expand `${VAR}` follow it.
+  const LOCAL_SCHEMA: SettingsSchema = {
+    groups: [
+      {
+        key: "shell",
+        label: "Shell",
+        fields: [
+          {
+            key: "shell",
+            label: "Shell",
+            fieldType: {
+              type: "select",
+              options: [
+                { value: "zsh", label: "zsh" },
+                { value: "custom", label: "Custom..." },
+              ],
+            },
+            required: true,
+          },
+          {
+            key: "customShellPath",
+            label: "Shell executable path",
+            fieldType: { type: "text" },
+            required: false,
+            supportsEnvExpansion: true,
+            visibleWhen: { field: "shell", equals: "custom" },
+          },
+          {
+            key: "startingDirectory",
+            label: "Starting directory",
+            fieldType: { type: "text" },
+            required: false,
+            supportsEnvExpansion: true,
+          },
+          {
+            key: "initialCommand",
+            label: "Initial command",
+            fieldType: { type: "text" },
+            required: false,
+            supportsEnvExpansion: true,
+          },
+        ],
+      },
+    ],
+  } as SettingsSchema;
+
+  function render(schema: SettingsSchema, settings: Record<string, unknown>) {
+    act(() => {
+      root.render(
+        <ConnectionSettingsForm
+          schema={schema}
+          settings={settings}
+          onChange={() => {}}
+          leadNote={<p data-testid="lead-note">note</p>}
+        />
+      );
+    });
+  }
+
+  const follows = (a: Element, b: Element) =>
+    (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  it("sits after the first shown ${VAR} field, not under the Shell select's header", () => {
+    render(LOCAL_SCHEMA, { shell: "zsh" });
+    expect(queryAll("lead-note")).toHaveLength(1);
+    const note = query("lead-note")!;
+    // Not above the Shell select it cannot apply to.
+    expect(follows(query("dynamic-field-shell")!, note)).toBe(true);
+    const startDir = query("dynamic-field-startingDirectory")!;
+    const initial = query("dynamic-field-initialCommand")!;
+    expect(follows(startDir, note)).toBe(true);
+    expect(follows(note, initial)).toBe(true);
+  });
+
+  it("follows the custom shell path when that is the first shown ${VAR} field", () => {
+    render(LOCAL_SCHEMA, { shell: "custom" });
+    expect(queryAll("lead-note")).toHaveLength(1);
+    const note = query("lead-note")!;
+    expect(follows(query("dynamic-field-customShellPath")!, note)).toBe(true);
+    expect(follows(note, query("dynamic-field-startingDirectory")!)).toBe(true);
+  });
+
+  it("stays in the group header when a ${VAR} field leads its group", () => {
+    const schema = {
+      groups: [{ ...LOCAL_SCHEMA.groups[0], fields: LOCAL_SCHEMA.groups[0].fields.slice(2) }],
+    } as SettingsSchema;
+    render(schema, {});
+    const header = query("form-group-shell")!.querySelector(".settings-panel__category-header")!;
+    expect(header.contains(query("lead-note"))).toBe(true);
+  });
+});

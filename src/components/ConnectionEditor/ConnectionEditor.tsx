@@ -110,6 +110,7 @@ import { GitBashSetupDialog } from "@/components/OpenConnections/GitBashSetupDia
 import { ConnectionTerminalSettings } from "./ConnectionTerminalSettings";
 import { ConnectionAppearanceSettings } from "./ConnectionAppearanceSettings";
 import { AgentExternalFilesSettings } from "./AgentExternalFilesSettings";
+import { connectionStillNeeded } from "./stillNeeded";
 import { JumpHostSection } from "./JumpHostSection";
 import { useStoredFieldSecrets } from "./useStoredFieldSecrets";
 import { ConnectionPortForwardingSection } from "./ConnectionPortForwardingSection";
@@ -966,6 +967,19 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     topLevelValidity.errors,
   ]);
   saveBlockerRef.current = saveBlocker;
+
+  // Why Save and connect is dimmed, before any click (#6321).
+  const stillNeeded = useMemo(
+    () =>
+      canSave
+        ? null
+        : connectionStillNeeded(
+            nameError === BLANK_NAME_ISSUE,
+            schemaErrors,
+            currentTypeInfo?.schema
+          ),
+    [canSave, nameError, schemaErrors, currentTypeInfo]
+  );
 
   // Track whether a credential is actually stored for this connection.
   // Prevents the hint from showing when savePassword=true but no credential was ever saved.
@@ -2438,6 +2452,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             kind="info"
             message={blockedShown && saveBlocker ? `Not saved: ${saveBlocker.message}` : null}
             testId="connection-editor-blocked"
+          />
+          {/* What is still missing, before any click (#6321). */}
+          <InlineStatus
+            kind="info"
+            message={!blockedShown && !testOutcome ? stillNeeded : null}
+            testId="connection-editor-still-needed"
           />
           {/* The test's result shows beside its button, not in a toast (#5859). */}
           <InlineStatus
