@@ -256,7 +256,9 @@ export const createWorkflowsSlice: StateCreator<AppState, [], [], WorkflowsSlice
 
   setWorkflowTriggersEnabled: async (workflowId, enabled) => {
     // The stored automation itself, so nothing a view cannot show is lost (#6009).
-    const stored = automationForRun(get(), workflowId);
+    // Right after a start the library may not be loaded yet: ask the backend on a
+    // miss rather than saying a stored automation is not there (#6349).
+    const stored = await get().fetchAutomationForRun(workflowId);
     if (!stored) throw new Error("Automation not found");
     // Absent means armed, so re-arming drops the key rather than storing `true`.
     const { triggersEnabled: _previous, ...rest } = stored;

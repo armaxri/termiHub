@@ -256,6 +256,27 @@ describe("appStore — single automation store (#5818, slice 4)", () => {
     expect(useAppStore.getState().macros.map((m) => m.id)).toEqual(["m-instant"]);
   });
 
+  it("arms the triggers of an automation the library has not loaded yet (#6349)", async () => {
+    // Right after a restart the restored-off question can come before the library.
+    library.push({ ...workflow, triggersEnabled: false });
+    vi.mocked(saveAutomation).mockClear();
+
+    await useAppStore.getState().setWorkflowTriggersEnabled("w1", true);
+
+    expect(getAutomation).toHaveBeenCalledWith("w1");
+    const [saved] = vi.mocked(saveAutomation).mock.calls[0];
+    expect(saved.id).toBe("w1");
+    expect(saved).not.toHaveProperty("triggersEnabled");
+  });
+
+  it("still refuses to arm an automation the backend has none of either", async () => {
+    vi.mocked(saveAutomation).mockClear();
+    await expect(useAppStore.getState().setWorkflowTriggersEnabled("ghost", true)).rejects.toThrow(
+      "Automation not found"
+    );
+    expect(saveAutomation).not.toHaveBeenCalled();
+  });
+
   it("still reports a missing macro when the backend has none either", async () => {
     expect(await useAppStore.getState().playMacro("ghost")).toBeNull();
     expect(getAutomation).toHaveBeenCalledWith("ghost");
