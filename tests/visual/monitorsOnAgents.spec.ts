@@ -35,6 +35,8 @@ const id = (testId: string) => `[data-testid="${testId}"]`;
 const STATES = {
   sidebar: "Which monitors check, from where, and which do not right now?",
   panel: "The monitor panel: where each runs and why one does not check.",
+  "panel--new":
+    "A new monitor's draft: its own heading and Save and start, the URL on a row of its own.",
   "panel--set-up-again":
     "termiHub cannot read where one runs: set it up again, choosing where it runs.",
 } as const;
@@ -229,6 +231,20 @@ for (const viewport of WINDOWS) {
         );
         await page.locator(`.network-panel ${id("monitor-reason-cloud")}`).scrollIntoViewIfNeeded();
         await shot(page, "panel", ".network-panel");
+      });
+
+      test("panel--new", async ({ page }) => {
+        await boot(page, theme);
+        await openPanel(page);
+        // One meaning (#6341): the form is a new monitor, saved by its own button.
+        await expect(page.locator(id("http-monitor-form-title"))).toHaveText("New monitor");
+        await expect(page.locator(id("http-monitor-start"))).toHaveText("Save and start");
+        // The URL is the widest field, not cut short beside the compact ones.
+        const url = (await page.locator(id("http-monitor-url")).boundingBox())!;
+        const method = (await page.locator(id("http-monitor-method")).boundingBox())!;
+        expect(url.width).toBeGreaterThan(method.width * 3);
+        await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
+        await shot(page, "panel--new", ".network-panel");
       });
 
       test("panel--set-up-again", async ({ page }) => {

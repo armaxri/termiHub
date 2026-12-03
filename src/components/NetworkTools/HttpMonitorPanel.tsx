@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { Play, StopCircle, RefreshCw } from "lucide-react";
+import { Play, RefreshCw } from "lucide-react";
 import {
   Button,
   Checkbox,
@@ -10,6 +10,7 @@ import {
   NumberInput,
   Select,
   EmptyState,
+  InlineStatus,
 } from "@/components/ui";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useAppStore } from "@/store/appStore";
@@ -99,6 +100,9 @@ export function HttpMonitorPanel() {
   const connectAgent = useConnectAgent();
   // The URL says it is wrong once it was left, not before it was typed (F-009).
   const [urlLeft, setUrlLeft] = useState(false);
+  // What the last "Save and start" saved, said beside the button (#6341): the
+  // form is then a blank new-monitor draft again, never the saved one.
+  const [saved, setSaved] = useState<string | null>(null);
 
   const urlRef = useAutofocusSelect<HTMLInputElement>();
 
@@ -223,12 +227,28 @@ export function HttpMonitorPanel() {
   const canStart =
     urlValid && !intervalError && !timeoutError && !statusError && runLocation !== null;
 
+  /** Make the form a blank new monitor's again (after a save, or leaving "set up again"). */
+  const resetDraft = useCallback(() => {
+    setRepairing(null);
+    setRunLocation(THIS_COMPUTER);
+    setUrl("https://");
+    setMethod("GET");
+    setIntervalSecs(30);
+    setExpectedStatus(200);
+    setTimeoutSecs(10);
+    setAllowPrivateNetwork(false);
+    setName("");
+    setDescription("");
+    setUrlLeft(false);
+  }, []);
+
   const handleStart = useCallback(async () => {
     if (!canStart || runLocation === null) return;
     // Reject a re-entrant start while one is already in flight (#1147, GAP #7).
     if (startInFlightRef.current) return;
     startInFlightRef.current = true;
     setError(null);
+    setSaved(null);
     setHistory([]);
     stopListening();
     try {
@@ -281,10 +301,11 @@ export function HttpMonitorPanel() {
         if (result.monitorId === monitorId) appendCheck(result);
       }
       // Set up again: the new one takes the broken one's place.
-      if (repairing) {
-        await networkHttpMonitorRemove(repairing.config.id);
-        setRepairing(null);
-      }
+      if (repairing) await networkHttpMonitorRemove(repairing.config.id);
+      // Saved: the form is a new monitor's draft again; the saved one is
+      // edited, started and stopped from its entry (#6341).
+      setSaved(normalizeItemDescription(name) ?? url.trim());
+      resetDraft();
       await loadMonitors();
     } catch (err) {
       stopListening();
@@ -309,6 +330,7 @@ export function HttpMonitorPanel() {
     appendCheck,
     checkListener,
     repairing,
+    resetDraft,
   ]);
 
   const handleStop = useCallback(async () => {
@@ -409,20 +431,6 @@ export function HttpMonitorPanel() {
     [monitors, connectAgent]
   );
 
-  /** Leave "set up again": the form is a new monitor's again. */
-  const cancelRepair = useCallback(() => {
-    setRepairing(null);
-    setRunLocation(THIS_COMPUTER);
-    setUrl("https://");
-    setMethod("GET");
-    setIntervalSecs(30);
-    setExpectedStatus(200);
-    setTimeoutSecs(10);
-    setName("");
-    setDescription("");
-    setUrlLeft(false);
-  }, []);
-
   // Tear the listener down on unmount.
   useEffect(() => stopListening, [stopListening]);
 
@@ -449,190 +457,207 @@ export function HttpMonitorPanel() {
               aria-label="Refresh monitor list"
             />
           </Tooltip>
+        </div>
+      </div>
+
+      <section
+        className="network-panel__editor"
+        aria-labelledby="http-monitor-form-title"
+        data-testid="http-monitor-editor"
+      >
+        <div
+          className="ui-section-label network-panel__section-title"
+          id="http-monitor-form-title"
+          data-testid="http-monitor-form-title"
+        >
+          {t("monitor.form.title")}
+        </div>
+        <div className="network-panel__form">
+          <Field
+            className="network-panel__field network-panel__field--wide"
+            label="URL"
+            htmlFor="http-monitor-url"
+            error={urlError ?? undefined}
+          >
+            <Input
+              ref={urlRef}
+              id="http-monitor-url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              onBlur={() => setUrlLeft(true)}
+              error={!!urlError}
+              placeholder="https://example.com"
+              data-testid="http-monitor-url"
+            />
+          </Field>
+          <Field
+            className="network-panel__field network-panel__field--small"
+            label="Method"
+            htmlFor="http-monitor-method"
+          >
+            <Select
+              value={method}
+              onChange={setMethod}
+              options={HTTP_METHOD_OPTIONS}
+              aria-label="HTTP method"
+              data-testid="http-monitor-method"
+            />
+          </Field>
+          <Field
+            className="network-panel__field network-panel__field--small"
+            label="Interval (s)"
+            htmlFor="http-monitor-interval"
+            error={intervalError ?? undefined}
+          >
+            <NumberInput
+              id="http-monitor-interval"
+              min={1}
+              value={intervalSecs}
+              onValueChange={setIntervalSecs}
+              error={!!intervalError}
+              data-testid="http-monitor-interval"
+            />
+          </Field>
+          <Field
+            className="network-panel__field network-panel__field--small"
+            label="Expected status"
+            htmlFor="http-monitor-expected-status"
+            error={statusError ?? undefined}
+          >
+            <NumberInput
+              id="http-monitor-expected-status"
+              value={expectedStatus}
+              onValueChange={setExpectedStatus}
+              error={!!statusError}
+              placeholder="200"
+              data-testid="http-monitor-expected-status"
+            />
+          </Field>
+          <Field
+            className="network-panel__field network-panel__field--small"
+            label="Timeout (s)"
+            htmlFor="http-monitor-timeout"
+            error={timeoutError ?? undefined}
+          >
+            <NumberInput
+              id="http-monitor-timeout"
+              min={1}
+              value={timeoutSecs}
+              onValueChange={setTimeoutSecs}
+              error={!!timeoutError}
+              data-testid="http-monitor-timeout"
+            />
+          </Field>
+          <Field
+            className="network-panel__field network-panel__field--small"
+            label="Run on"
+            htmlFor="http-monitor-run-location"
+            error={runLocation === null ? t("monitor.repair.chooseWhere") : undefined}
+          >
+            <RunLocationSelect
+              value={runLocation}
+              agents={agents}
+              onChange={setRunLocation}
+              // Short: the field is narrow; its error line says the whole.
+              placeholder={t("monitor.repair.choose")}
+              aria-label="Run HTTP monitor on"
+              data-testid="http-monitor-run-location"
+            />
+          </Field>
+          <Field
+            className="network-panel__field network-panel__field--small"
+            label="Private network"
+            htmlFor="http-monitor-allow-private"
+            hint="Allow localhost / LAN"
+          >
+            <Checkbox
+              id="http-monitor-allow-private"
+              checked={allowPrivateNetwork}
+              onCheckedChange={setAllowPrivateNetwork}
+              data-testid="http-monitor-allow-private"
+            />
+          </Field>
+          <Field
+            className="network-panel__field network-panel__field--text"
+            label="Name (optional)"
+            htmlFor="http-monitor-name"
+            hint="Shown in the sidebar instead of the URL."
+          >
+            <Input
+              id="http-monitor-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Shop front page"
+              data-testid="http-monitor-name"
+            />
+          </Field>
+          <Field
+            className="network-panel__field network-panel__field--text"
+            label="Description (optional)"
+            htmlFor="http-monitor-description"
+            hint="One short line shown under the name in the sidebar."
+          >
+            <Input
+              id="http-monitor-description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              maxLength={ITEM_DESCRIPTION_MAX_LENGTH}
+              placeholder="What this monitor watches"
+              data-testid="http-monitor-description"
+            />
+          </Field>
+        </div>
+        <div className="network-panel__editor-actions">
+          {repairing ? (
+            <span className="network-panel__editor-note" data-testid="http-monitor-replaces">
+              {tf("monitor.form.replaces", {
+                name: monitorRowName(repairing).replace(/\/$/, ""),
+              })}
+            </span>
+          ) : (
+            <InlineStatus
+              kind="success"
+              message={saved ? tf("monitor.form.saved", { name: saved }) : null}
+              detail={saved ? t("monitor.form.savedDetail") : undefined}
+              testId="http-monitor-saved"
+            />
+          )}
           {repairing && (
             <Button
               variant="secondary"
               size="sm"
-              onClick={cancelRepair}
+              onClick={resetDraft}
               data-testid="http-monitor-repair-cancel"
             >
               Cancel
             </Button>
           )}
-          {activeRunning && !repairing ? (
-            <Button
-              variant="danger"
-              size="sm"
-              icon={<StopCircle size={ICON_SIZE.sm} />}
-              pendingLabel="Stopping…"
-              errorToast={false}
-              onClick={handleStop}
-              data-testid="http-monitor-stop"
-            >
-              Stop
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Play size={ICON_SIZE.sm} />}
-              pendingLabel="Starting…"
-              errorToast={false}
-              type="submit"
-              disabled={!canStart}
-              onClick={handleStart}
-              data-testid="http-monitor-start"
-            >
-              {repairing ? t("monitor.repair.saveAndStart") : "Start"}
-            </Button>
-          )}
+          <Button
+            variant="primary"
+            size="sm"
+            icon={<Play size={ICON_SIZE.sm} />}
+            pendingLabel="Starting…"
+            errorToast={false}
+            type="submit"
+            disabled={!canStart}
+            onClick={handleStart}
+            data-testid="http-monitor-start"
+          >
+            {t("monitor.form.saveAndStart")}
+          </Button>
         </div>
-      </div>
-
-      <div className="network-panel__form">
-        <Field
-          className="network-panel__field"
-          label="URL"
-          htmlFor="http-monitor-url"
-          error={urlError ?? undefined}
-        >
-          <Input
-            ref={urlRef}
-            id="http-monitor-url"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            onBlur={() => setUrlLeft(true)}
-            error={!!urlError}
-            placeholder="https://example.com"
-            data-testid="http-monitor-url"
-          />
-        </Field>
-        <Field
-          className="network-panel__field network-panel__field--small"
-          label="Method"
-          htmlFor="http-monitor-method"
-        >
-          <Select
-            value={method}
-            onChange={setMethod}
-            options={HTTP_METHOD_OPTIONS}
-            aria-label="HTTP method"
-            data-testid="http-monitor-method"
-          />
-        </Field>
-        <Field
-          className="network-panel__field network-panel__field--small"
-          label="Interval (s)"
-          htmlFor="http-monitor-interval"
-          error={intervalError ?? undefined}
-        >
-          <NumberInput
-            id="http-monitor-interval"
-            min={1}
-            value={intervalSecs}
-            onValueChange={setIntervalSecs}
-            error={!!intervalError}
-            data-testid="http-monitor-interval"
-          />
-        </Field>
-        <Field
-          className="network-panel__field network-panel__field--small"
-          label="Expected status"
-          htmlFor="http-monitor-expected-status"
-          error={statusError ?? undefined}
-        >
-          <NumberInput
-            id="http-monitor-expected-status"
-            value={expectedStatus}
-            onValueChange={setExpectedStatus}
-            error={!!statusError}
-            placeholder="200"
-            data-testid="http-monitor-expected-status"
-          />
-        </Field>
-        <Field
-          className="network-panel__field network-panel__field--small"
-          label="Timeout (s)"
-          htmlFor="http-monitor-timeout"
-          error={timeoutError ?? undefined}
-        >
-          <NumberInput
-            id="http-monitor-timeout"
-            min={1}
-            value={timeoutSecs}
-            onValueChange={setTimeoutSecs}
-            error={!!timeoutError}
-            data-testid="http-monitor-timeout"
-          />
-        </Field>
-        <Field
-          className="network-panel__field network-panel__field--small"
-          label="Run on"
-          htmlFor="http-monitor-run-location"
-          error={runLocation === null ? t("monitor.repair.chooseWhere") : undefined}
-        >
-          <RunLocationSelect
-            value={runLocation}
-            agents={agents}
-            onChange={setRunLocation}
-            // Short: the field is narrow; its error line says the whole.
-            placeholder={t("monitor.repair.choose")}
-            aria-label="Run HTTP monitor on"
-            data-testid="http-monitor-run-location"
-          />
-        </Field>
-        <Field
-          className="network-panel__field network-panel__field--small"
-          label="Private network"
-          htmlFor="http-monitor-allow-private"
-          hint="Allow localhost / LAN"
-        >
-          <Checkbox
-            id="http-monitor-allow-private"
-            checked={allowPrivateNetwork}
-            onCheckedChange={setAllowPrivateNetwork}
-            data-testid="http-monitor-allow-private"
-          />
-        </Field>
-        <Field
-          className="network-panel__field"
-          label="Name (optional)"
-          htmlFor="http-monitor-name"
-          hint="Shown in the sidebar instead of the URL."
-        >
-          <Input
-            id="http-monitor-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Shop front page"
-            data-testid="http-monitor-name"
-          />
-        </Field>
-        <Field
-          className="network-panel__field"
-          label="Description (optional)"
-          htmlFor="http-monitor-description"
-          hint="One short line shown under the name in the sidebar."
-        >
-          <Input
-            id="http-monitor-description"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            maxLength={ITEM_DESCRIPTION_MAX_LENGTH}
-            placeholder="What this monitor watches"
-            data-testid="http-monitor-description"
-          />
-        </Field>
-      </div>
+      </section>
 
       {error && <div className="network-panel__error">{error}</div>}
 
       {/* Displayed monitor's checks — persisted history plus live (#3462) */}
-      {activeMonitorId && history.length > 0 && (
+      {activeMonitorId && (
         <HttpMonitorChecks
           history={history}
           intervalMs={activeMonitor?.config.intervalMs}
           onExport={handleExport}
+          title={activeMonitor ? monitorRowName(activeMonitor).replace(/\/$/, "") : (saved ?? "")}
+          onStop={activeRunning ? handleStop : undefined}
         />
       )}
 
@@ -671,7 +696,7 @@ export function HttpMonitorPanel() {
       {monitors.length === 0 && !activeMonitorId && (
         <EmptyState
           variant="panel"
-          title="No running monitors. Enter a URL and click “Start”."
+          title="No monitors yet. Enter a URL above and click “Save and start”."
           data-testid="http-monitor-empty"
         />
       )}

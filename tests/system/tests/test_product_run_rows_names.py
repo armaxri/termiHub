@@ -514,7 +514,9 @@ class TestProductRunRowsNames(
             "titled 'HTTP monitor' lists it by its name; its summary shows only the counts "
             "('Checks: 1 · Success: 0 · Loss: 100.0%'), so 'Connection refused' is said by the "
             "check's row and the monitor's entry, not a third time; no '127.0.0.1:…' URL, no "
-            "status code, latency or 'checked … ago' on the row (#5789, #6215, #6249, #6327)",
+            "status code, latency or 'checked … ago' on the row; the page's form is a blank "
+            "'New monitor' draft with one 'Save and start', the chart says 'No successful "
+            "checks yet' (#5789, #6215, #6249, #6327, #6341)",
         ):
             self.require("rows-names.items")
             name = f"Rows monitor {t}"
@@ -523,6 +525,12 @@ class TestProductRunRowsNames(
                 url, allow_private_network=True, name=name, description="Shop health"
             )
             self.wait(lambda: self.driver.exists("http-monitor-stop"), what="the monitor to start")
+            # One editing meaning (#6341): once saved, the form is a blank new-monitor
+            # draft again, and its Save and start is the page's only form action.
+            form = self.driver.get_text("http-monitor-form-title").strip()
+            assert form == "New monitor", f"the form is titled {form!r}"
+            left = self.driver.get_value("http-monitor-name")
+            assert left == "", f"the saved monitor's name stays in the form: {left!r}"
 
             def find(pred):
                 return next(
