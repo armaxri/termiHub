@@ -37,6 +37,8 @@ const STATES = {
   panel: "The monitor panel: where each runs and why one does not check.",
   "panel--new":
     "A new monitor's draft: its own heading and Save and start, the URL on a row of its own.",
+  "panel--edit":
+    "A saved monitor in the form: titled by its name, Cancel and Save and restart while it runs.",
   "panel--set-up-again":
     "termiHub cannot read where one runs: set it up again, choosing where it runs.",
 } as const;
@@ -215,9 +217,11 @@ for (const viewport of WINDOWS) {
         await lab.scrollIntoViewIfNeeded();
         await expect(lab).toContainText("on Raspberry Pi in the lab");
         await expect(page.locator(id("monitor-actions-lab"))).toHaveText(
-          /Show checks\s*Pause\s*Stop\s*Delete/
+          /Show checks\s*Edit\s*Pause\s*Stop\s*Delete/
         );
-        await expect(page.locator(id("monitor-actions-owed"))).toHaveText(/^Show checks\s*Delete$/);
+        await expect(page.locator(id("monitor-actions-owed"))).toHaveText(
+          /^Show checks\s*Edit\s*Delete$/
+        );
         await expect(page.locator(id("monitor-resume-edge"))).toHaveCount(0);
         // Every action line stays one line: nothing wraps between two rows.
         for (const monitorId of ["here", "lab", "edge", "owed", "cloud"]) {
@@ -245,6 +249,26 @@ for (const viewport of WINDOWS) {
         expect(url.width).toBeGreaterThan(method.width * 3);
         await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel--new", ".network-panel");
+      });
+
+      test("panel--edit", async ({ page }) => {
+        await boot(page, theme);
+        await openPanel(page);
+        // Edited in place (#6343): its settings in the form, its name on top.
+        const edit = page.locator(id("monitor-edit-here"));
+        await edit.scrollIntoViewIfNeeded();
+        await edit.click();
+        await expect(page.locator(id("http-monitor-form-title"))).toHaveText(
+          "Edit api.example.com/health"
+        );
+        await expect(page.locator(id("http-monitor-url"))).toHaveValue(
+          "https://api.example.com/health"
+        );
+        await expect(page.locator(id("http-monitor-start"))).toHaveText("Save and restart");
+        await expect(page.locator(id("http-monitor-save"))).toHaveCount(0);
+        await expect(page.locator(id("http-monitor-edit-cancel"))).toBeVisible();
+        await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
+        await shot(page, "panel--edit", ".network-panel");
       });
 
       test("panel--set-up-again", async ({ page }) => {
