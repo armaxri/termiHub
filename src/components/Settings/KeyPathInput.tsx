@@ -4,6 +4,8 @@ import { useSshKeyFiles, SshKeyFile } from "@/hooks/useSshKeyFiles";
 import { useDebouncedCallback } from "@/hooks/useDebounce";
 import { validateSshKey, SshKeyValidation } from "@/services/api";
 import { Input, Tooltip } from "@/components/ui";
+import { FolderOpen } from "lucide-react";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./KeyPathInput.css";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { useComboboxListNav } from "@/hooks/useComboboxListNav";
@@ -168,7 +170,8 @@ export function KeyPathInput({
             aria-label="Choose key file…"
             data-testid={`${prefix}key-path-browse`}
           >
-            …
+            {/* The same folder icon as every path field's picker (#6342). */}
+            <FolderOpen size={ICON_SIZE.sm} aria-hidden="true" />
           </button>
         </Tooltip>
         {listVisible && (

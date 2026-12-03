@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { listSerialPorts } from "@/services/api";
 import { createRoot, Root } from "react-dom/client";
+import { withTooltip } from "@/test/tooltip";
 import type { SettingsField } from "@/types/schema";
 import { DynamicField } from "./DynamicField";
 import { fieldPlatformLimitation } from "@/utils/platformFieldSupport";
@@ -57,13 +58,15 @@ function renderField(
 ) {
   act(() => {
     root.render(
-      <DynamicField
-        field={field}
-        value={value}
-        onChange={onChange}
-        availablePorts={opts.availablePorts}
-        error={opts.error}
-      />
+      withTooltip(
+        <DynamicField
+          field={field}
+          value={value}
+          onChange={onChange}
+          availablePorts={opts.availablePorts}
+          error={opts.error}
+        />
+      )
     );
   });
 }
@@ -432,7 +435,11 @@ describe("DynamicField", () => {
       renderField(field, "/home/user", vi.fn());
       const input = query("field-startingDirectory") as HTMLInputElement;
       expect(input.value).toBe("/home/user");
-      expect(query("field-startingDirectory-browse")).toBeTruthy();
+      const browse = query("field-startingDirectory-browse")!;
+      // A folder icon named by what it picks, not a bare "…" (#6342).
+      expect(browse.getAttribute("aria-label")).toBe("Choose folder…");
+      expect(browse.querySelector("svg")).toBeTruthy();
+      expect(browse.textContent).not.toContain("…");
     });
 
     it("renders KeyPathInput for keyPath fields", () => {

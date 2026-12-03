@@ -396,7 +396,8 @@ export function ConnectionSettingsForm({
 
   // Where the lead note goes (#6321): with the first shown field that expands
   // `${VAR}`. When that field leads its group, the note is the group's header
-  // description; otherwise it follows that field, so it does not sit above a
+  // description; otherwise it sits inside that field under its hint (#6342), so it
+  // keeps the field gap before the next label and does not sit above a
   // field it cannot apply to (the local shell's Shell select). Without any such
   // field it falls back to the first group that renders at all.
   const leadNoteField = useMemo(() => {
@@ -462,6 +463,12 @@ export function ConnectionSettingsForm({
                           labelAction={
                             labelAction?.key === field.key ? labelAction.node : undefined
                           }
+                          extraHint={
+                            leadNoteField?.groupKey === group.key &&
+                            leadNoteField.fieldKey === field.key
+                              ? leadNote
+                              : undefined
+                          }
                           error={
                             revealedKeys.has(field.key) ? validity.errors[field.key] : undefined
                           }
@@ -513,9 +520,6 @@ export function ConnectionSettingsForm({
                     />
                   )
                 }
-                {leadNoteField?.groupKey === group.key &&
-                  leadNoteField.fieldKey === field.key &&
-                  leadNote}
                 {afterField?.key === field.key && afterField.node}
               </React.Fragment>
             ))}

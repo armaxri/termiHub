@@ -17,6 +17,9 @@
 }
 
 .key-path-input__browse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
   height: var(--control-height-lg);
   min-width: var(--control-height-lg);

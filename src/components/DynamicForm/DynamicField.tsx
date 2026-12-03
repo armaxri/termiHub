@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { open } from "@/services/nativeDialog";
-import { HelpCircle, Info, Plus, RefreshCw, TriangleAlert, X } from "lucide-react";
+import { FolderOpen, HelpCircle, Info, Plus, RefreshCw, TriangleAlert, X } from "lucide-react";
 import type { SettingsField, FieldType } from "@/types/schema";
 import { KeyPathInput } from "@/components/Settings/KeyPathInput";
 import { listAgentDockerContainers, listDockerContainers } from "@/services/api";
@@ -10,7 +10,7 @@ import {
   groupContainersByComposeProject,
 } from "./dockerContainerGroups";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Button, Field, Input, Modal, NumberInput, Select, Toggle } from "@/components/ui";
+import { Button, Field, Input, Modal, NumberInput, Select, Toggle, Tooltip } from "@/components/ui";
 import { choiceHelp, schemaChoiceTopic } from "@/utils/choiceHelp";
 import { fieldPlatformLimitation } from "@/utils/platformFieldSupport";
 import { SavedConnectionField, type SavedConnectionContext } from "./SavedConnectionField";
@@ -112,6 +112,12 @@ interface DynamicFieldProps {
   testId?: string;
   /** A compact action beside the field's label (e.g. a "Fill from…" link, #5835). */
   labelAction?: React.ReactNode;
+  /**
+   * More help under the field's own hint, inside the field (#6342): a form-wide
+   * note that belongs to this field (the `${VAR}` hint) keeps the field gap
+   * before the next field's label instead of sitting on it.
+   */
+  extraHint?: React.ReactNode;
 }
 
 /**
@@ -153,6 +159,7 @@ export function DynamicField({
   savedConnectionContext,
   testId,
   labelAction,
+  extraHint,
 }: DynamicFieldProps) {
   const reactId = useId();
   // The line naming the store the chooser just set up from this toggle
@@ -275,18 +282,22 @@ export function DynamicField({
         notSavedId ||
         credentialSaved ||
         storedSecret ||
-        chosenNote ? (
-          <FieldStatusNotes
-            testIdBase={testIdBase}
-            platformNote={platformNote}
-            platformNoteId={platformNoteId}
-            storageOffId={storageOffId}
-            notSavedId={notSavedId}
-            credentialSaved={credentialSaved}
-            storedSecret={storedSecret}
-            storageChosen={chosenNote}
-            storageChosenId={chosenNoteId}
-          />
+        chosenNote ||
+        extraHint ? (
+          <>
+            {extraHint}
+            <FieldStatusNotes
+              testIdBase={testIdBase}
+              platformNote={platformNote}
+              platformNoteId={platformNoteId}
+              storageOffId={storageOffId}
+              notSavedId={notSavedId}
+              credentialSaved={credentialSaved}
+              storedSecret={storedSecret}
+              storageChosen={chosenNote}
+              storageChosenId={chosenNoteId}
+            />
+          </>
         ) : undefined
       }
     >
@@ -1337,17 +1348,40 @@ function FilePathField({
           error={a11y.invalid}
           data-testid={testIdBase}
         />
-        <Button
-          variant="secondary"
-          size="sm"
+        <BrowseButton
+          label={fieldType.kind === "directory" ? "Choose folder…" : "Choose file…"}
           onClick={handleBrowse}
-          title="Browse"
-          data-testid={`${testIdBase}-browse`}
-        >
-          …
-        </Button>
+          testId={`${testIdBase}-browse`}
+        />
       </div>
     </>
+  );
+}
+
+/** Props of {@link BrowseButton}. */
+interface BrowseButtonProps {
+  /** What it picks, as its name and tooltip ("Choose folder…"). */
+  label: string;
+  onClick: () => void;
+  testId: string;
+}
+
+/**
+ * The button beside a path input that opens the system picker (#6342): a
+ * folder icon at the input's height, named by what it picks, not a bare "…".
+ */
+function BrowseButton({ label, onClick, testId }: BrowseButtonProps) {
+  return (
+    <Tooltip content={label}>
+      <Button
+        variant="secondary"
+        iconOnly
+        icon={<FolderOpen size={ICON_SIZE.sm} />}
+        aria-label={label}
+        onClick={onClick}
+        data-testid={testId}
+      />
+    </Tooltip>
   );
 }
 
@@ -1494,15 +1528,11 @@ function ObjectListField({
                     className="settings-form__list-input"
                     data-testid={`${testIdBase}-${subField.key}-${index}`}
                   />
-                  <Button
-                    variant="secondary"
-                    size="sm"
+                  <BrowseButton
+                    label="Choose folder…"
                     onClick={() => handleBrowseDir(index, subField.key)}
-                    title="Browse"
-                    data-testid={`${testIdBase}-${subField.key}-browse-${index}`}
-                  >
-                    …
-                  </Button>
+                    testId={`${testIdBase}-${subField.key}-browse-${index}`}
+                  />
                 </span>
               );
             }
