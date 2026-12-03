@@ -12,10 +12,14 @@ export interface ServiceRowTestIds {
   nameTestId: string;
   statusTestId: string;
   descriptionTestId: string;
+  /** What it is for, in place of a description the user did not write. */
+  purposeTestId: string;
   tooltipTestId: string;
   primaryTestId: string;
   kindTestId: string;
   addressTestId: string;
+  /** The machine an address opens on, before it, when that is not this computer. */
+  addressOnTestId: string;
   reasonTestId: string;
   technicalTestId: string;
   machineTestId: string;
@@ -38,10 +42,12 @@ function tunnelTestIds(id: string): ServiceRowTestIds {
     nameTestId: `tunnel-name-${id}`,
     statusTestId: `tunnel-status-${id}`,
     descriptionTestId: `tunnel-description-${id}`,
+    purposeTestId: `tunnel-purpose-${id}`,
     tooltipTestId: `tunnel-tooltip-${id}`,
     primaryTestId: `tunnel-primary-${id}`,
     kindTestId: `tunnel-kind-${id}`,
     addressTestId: `tunnel-address-${id}`,
+    addressOnTestId: `tunnel-address-on-${id}`,
     reasonTestId: `tunnel-reason-${id}`,
     technicalTestId: `tunnel-technical-${id}`,
     machineTestId: `tunnel-machine-${id}`,
@@ -111,10 +117,12 @@ function serverTestIds(id: string): ServiceRowTestIds {
     nameTestId: `server-name-${id}`,
     statusTestId: `server-status-${id}`,
     descriptionTestId: `server-description-${id}`,
+    purposeTestId: `server-purpose-${id}`,
     tooltipTestId: `server-tooltip-${id}`,
     primaryTestId: `server-primary-${id}`,
     kindTestId: `server-kind-${id}`,
     addressTestId: `server-address-${id}`,
+    addressOnTestId: `server-address-on-${id}`,
     reasonTestId: `server-reason-${id}`,
     technicalTestId: `server-technical-${id}`,
     machineTestId: `server-machine-${id}`,

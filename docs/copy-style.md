@@ -245,24 +245,28 @@ services, HTTP monitors, plugins) shows:
 
 **Services** (SSH tunnels and file servers) say three things more, because a name alone does not
 tell what one is for or how to use it (maintainer, 2026-11-25,
-[#6028](https://github.com/armaxri/termiHub/issues/6028)): their state and what they are for in plain
-words ("Running · Open a folder in a browser"), the machine when that is not this computer, and,
-only while they run, the address with Copy. Why one does not run takes the address's place. Nothing
+[#6028](https://github.com/armaxri/termiHub/issues/6028)): what they are for in plain words, muted
+on the description's line under the name ("Open a folder in a browser"), their state with why on
+its own line ("Not reachable · Its agent is not connected…",
+[#6320](https://github.com/armaxri/termiHub/issues/6320)), the machine when that is not this
+computer, and, only while they run, the address with Copy. Why one does not run follows its state. Nothing
 on the row is cut: it wraps, and an address or a machine's name that does not fit loses its middle.
 The row is `ServiceListItem`, its words are in `serviceModel.ts`. Rules for them
 ([#6063](https://github.com/armaxri/termiHub/issues/6063)):
 
-- The **state comes first**. What it is for names the ends ("Reach db through Build Box")
+- The **state line says the state and why**, nothing else. What it is for names the ends ("Reach db through Build Box")
   and what others may really do ("Download only", "Download and upload"). The user's description
   takes its place. A file server's protocol is at the end of the name's line ("HTTP", "FTP");
   a tunnel's type ("Local") is a setting, in its tooltip (#5770).
 - The **machine is named once**, under the name, on every row that runs elsewhere and on no other.
-  Reasons say "its agent".
+  An address that opens only there names it in front ("Edge box · localhost:52200") in place of
+  that line, and its Copy says "works only on Edge box" (#6320). Reasons say "its agent".
 - The address says **who reaches it**: "only this computer", "anyone on your network with the
   password", "only on that machine". An address nobody knows is said with its reason and the port,
   never a `localhost` that is wrong for the reader.
 - **A remedy is a button** beside the reason, when it can be done now: Use 8081, Edit, Connect agent,
-  Unlock, Edit connection, Retry now. The reason does not repeat it in words.
+  Unlock, Edit connection, Retry now. The reason does not repeat it in words. Keep running, while a
+  stop waits for the agent, is the row's run control (#6320).
 - **Red** is for what needs the user, **amber** for what moves or is in doubt, a grey ring for what
   waits by itself.
 - The run button is a filled square (Stop) or triangle (Start). Giving up waiting or starting is the
@@ -271,7 +275,8 @@ The row is `ServiceListItem`, its words are in `serviceModel.ts`. Rules for them
   technical name under it. The search finds all of these words.
 - An **offline agent** with several services is said once, with all of them, whatever kind they are.
 - A **group's line says its problems**, also while it is closed; only without any it says how many run,
-  and not when the list's counts already say it for the same services.
+  and not when the list's counts already say it for the same services. With one group the counts
+  above the list are not shown (#6320), unless one of them filters.
 - **One set of words in every place a service shows**: Services, Open connections and the SSH
   connection's editor (its **SSH tunnels** section) use the same row, the same reason with its next
   step, and "tunnel", never "port forward". A reason names what failed and the step fixes that:
