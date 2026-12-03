@@ -50,6 +50,13 @@ describe("schedulesSlice (PROD-043)", () => {
     expect(useAppStore.getState().schedules).toHaveLength(1);
   });
 
+  it("says when its first load has finished, also a failed one (#6350)", async () => {
+    expect(useAppStore.getState().schedulesLoaded).toBe(false);
+    api.listSchedules.mockRejectedValue(new Error("boom"));
+    await useAppStore.getState().loadSchedules();
+    expect(useAppStore.getState().schedulesLoaded).toBe(true);
+  });
+
   it("adopts saved and enabled views, appending new ones", async () => {
     useAppStore.setState({ schedules: [view("a")] });
     api.saveSchedule.mockResolvedValue(view("b"));

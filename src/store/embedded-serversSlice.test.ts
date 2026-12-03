@@ -168,6 +168,13 @@ describe("embedded-servers slice (TFE-006)", () => {
       expect(useAppStore.getState().embeddedServers.map((s) => s.id)).toEqual(["keep"]);
     });
 
+    it("says when its first load has finished, also a failed one (#6350)", async () => {
+      expect(useAppStore.getState().embeddedServersLoaded).toBe(false);
+      startMock.mockRejectedValueOnce(new Error("no region"));
+      await useAppStore.getState().loadEmbeddedServers();
+      expect(useAppStore.getState().embeddedServersLoaded).toBe(true);
+    });
+
     it("a save and a delete change nothing here: the region does", async () => {
       useAppStore.setState({ embeddedServers: [makeServer("srv-1", "Old")] });
       await useAppStore.getState().saveEmbeddedServer(makeServer("srv-1", "New"));

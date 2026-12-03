@@ -58,6 +58,8 @@ export interface AutomationsSlice {
   automations: Automation[];
   /** Every recorded run, newest first. Metadata only. */
   automationRuns: AutomationRun[];
+  /** The first load has finished, whether it found anything or not (#6350). */
+  automationsLoaded: boolean;
   /** Load the library from the backend. Logs (never throws) on failure. */
   loadAutomations: () => Promise<void>;
   /** Save (add or update) an automation, then refresh the library. */
@@ -131,6 +133,7 @@ export const createAutomationsSlice: StateCreator<AppState, [], [], AutomationsS
   return {
     automations: [],
     automationRuns: [],
+    automationsLoaded: false,
 
     loadAutomations: async () => {
       try {
@@ -138,6 +141,8 @@ export const createAutomationsSlice: StateCreator<AppState, [], [], AutomationsS
         applyLibrary(Array.isArray(automations) ? automations : []);
       } catch (err) {
         frontendLog("app_store", `Failed to load automations: ${errorMessage(err)}`);
+      } finally {
+        set({ automationsLoaded: true });
       }
     },
 

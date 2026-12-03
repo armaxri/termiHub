@@ -232,6 +232,8 @@ function resolveFirstConnectToasts(
 export interface TunnelSlice {
   tunnels: TunnelConfig[];
   tunnelStates: Record<string, TunnelState>;
+  /** The first load has finished, whether it found anything or not (#6350). */
+  tunnelsLoaded: boolean;
   loadTunnels: () => Promise<void>;
   saveTunnel: (config: TunnelConfig) => Promise<void>;
   /**
@@ -280,6 +282,7 @@ async function restoreTunnels(
 export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (set, get) => ({
   tunnels: [],
   tunnelStates: {},
+  tunnelsLoaded: false,
 
   loadTunnels: async () => {
     try {
@@ -307,6 +310,8 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
       _client = client;
     } catch (err) {
       frontendLog("app_store", `Failed to subscribe to tunnels projection: ${errorMessage(err)}`);
+    } finally {
+      set({ tunnelsLoaded: true });
     }
   },
 

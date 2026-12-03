@@ -256,6 +256,12 @@ describe("appStore — single automation store (#5818, slice 4)", () => {
     expect(useAppStore.getState().macros.map((m) => m.id)).toEqual(["m-instant"]);
   });
 
+  it("says when the library's first load has finished (#6350)", async () => {
+    expect(useAppStore.getState().automationsLoaded).toBe(false);
+    await useAppStore.getState().loadAutomations();
+    expect(useAppStore.getState().automationsLoaded).toBe(true);
+  });
+
   it("arms the triggers of an automation the library has not loaded yet (#6349)", async () => {
     // Right after a restart the restored-off question can come before the library.
     library.push({ ...workflow, triggersEnabled: false });

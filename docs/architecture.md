@@ -2431,7 +2431,8 @@ entry of a section that was not chosen is switched off too when the restore chan
 schedule that stays on keeps when it ran here; a changed one has to be confirmed again, also when it is
 off. The preview lists what arrives off and what would start it. The list travels with the staged
 restore and becomes `restored-off.json` when it is applied; the next start asks once which entries to
-turn on (`components/RestoredOff/`), and Settings ▸ Backup & restore offers it until it is dealt with.
+turn on (`components/RestoredOff/`), once the lists it names and turns on have loaded (the stores'
+`*Loaded` flags, #6350), and Settings ▸ Backup & restore offers it until it is dealt with.
 HTTP monitors load stopped and macros have no triggers.
 
 A saved connection runs nothing by itself either once it changed elsewhere (#6065,
