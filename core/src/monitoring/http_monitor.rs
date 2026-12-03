@@ -1905,7 +1905,10 @@ mod tests {
         let state = svc.state().expect("listed");
         assert_eq!(state.config.url, edited.url);
         assert_eq!(state.config.name.as_deref(), Some("Edited"));
-        assert!(!state.running, "a new config does not start a stopped monitor");
+        assert!(
+            !state.running,
+            "a new config does not start a stopped monitor"
+        );
         svc.resume();
         assert!(svc.is_running());
         assert_eq!(svc.state().expect("listed").config.url, edited.url);
