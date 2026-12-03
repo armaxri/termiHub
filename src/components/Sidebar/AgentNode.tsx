@@ -406,7 +406,7 @@ function AgentConnectionItem({
           persistent={definition.persistent}
           described={!!definition.description}
           testId={`agent-definition-${definition.id}`}
-          title={`${definition.name} (${definition.sessionType}${definition.persistent ? ", persistent" : ""})`}
+          title={`${definition.name} (${definition.sessionType}${definition.persistent ? ", background session" : ""})`}
           dragAttributes={attributes}
           dragListeners={listeners}
           onClick={(e) => onConnectionClick(definition.id, e)}
@@ -482,7 +482,7 @@ function AgentConnectionItem({
           {definition.persistent && (
             <span
               className="connection-tree__persistent-badge"
-              title="Persistent session — lives on the agent and survives closing termiHub and restarting this machine."
+              title="Background session — lives on the agent and survives closing termiHub and restarting this machine."
               data-testid={`persistent-badge-${definition.id}`}
             >
               ∞

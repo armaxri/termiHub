@@ -2256,7 +2256,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             control={topLevelControl}
             render={({ field }) => (
               <SettingsField
-                label="Persistent session"
+                label="Background session"
                 hint="Keep the session alive when the tab is closed"
               >
                 <Toggle

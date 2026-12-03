@@ -1074,7 +1074,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                   // feedback; Shutdown adds a success toast.
                   <div className="oc-row__actions">
                     <Tooltip
-                      content="Detach transport — keep persistent remote sessions"
+                      content="Detach transport — keep background sessions running"
                       side="top"
                     >
                       <Button

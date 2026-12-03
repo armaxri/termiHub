@@ -256,10 +256,10 @@ export function TerminalConnectionOverlay({
           {...common}
           phase="connecting"
           heading="Restoring session…"
-          status="Loading cached scrollback from the persistent session."
+          status="Loading cached scrollback from the background session."
           announcement={busyAnnouncement(
             "Restoring session…",
-            "Loading cached scrollback from the persistent session."
+            "Loading cached scrollback from the background session."
           )}
           deadlineAt={undefined}
           timeText=""

@@ -323,9 +323,9 @@ describe("settingsRegistry", () => {
       expect(labelOf("confirmCloseLiveSession")).toBeUndefined();
     });
 
-    it("describes the persistent-session tab as a one-time notice, not a confirm", () => {
+    it("describes the background session tab as a one-time notice, not a confirm", () => {
       expect(labelOf("confirmCloseAttachedTab")).toBe(
-        "Show a one-time notice when closing a persistent-session tab"
+        "Show a one-time notice when closing a background session tab"
       );
     });
 

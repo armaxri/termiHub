@@ -132,7 +132,8 @@ everywhere ("stored in the OS Keychain"). Text that refers to the options takes 
 ## Glossary
 
 One name per thing, in the app, the README and the docs
-([#6159](https://github.com/armaxri/termiHub/issues/6159)). Search words may keep the other names, so
+([#6159](https://github.com/armaxri/termiHub/issues/6159),
+[#6312](https://github.com/armaxri/termiHub/issues/6312)). Search words may keep the other names, so
 people who type them still find the thing (Settings `keywords`, the command palette's aliases, the
 Services view's New menu).
 
@@ -140,11 +141,11 @@ Services view's New menu).
 | ---------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
 | **Tunnel**             | An SSH tunnel: local, remote or dynamic (SOCKS). Listed under Services                                  | port forwarding, port forward, forward   |
 | **Remote agent**       | `termihub-agent` on another machine, reached over SSH. "The agent" once it is clear which               | daemon, server agent, remote host        |
-| **Persistent session** | A session that lives on a remote agent and keeps running when its tab closes or termiHub quits          | background session, detached session     |
+| **Background session** | A session that lives on a remote agent and keeps running when its tab closes or termiHub quits          | persistent session, detached session     |
 | **Workspace**          | A saved, named layout of tabs, splits and connections, opened from the Workspaces view                  | tab group (for a saved layout)           |
 | **Tab group**          | A set of tabs and splits in the open window, with its own chip above the tab bar                        | workspace (for a set in the open window) |
-| **Stop**               | Ends something that runs: a process, a persistent session, a tunnel, a file server, a reconnect         | kill, terminate, end (as a button)       |
-| **Disconnect**         | Closes the link to a connection or a remote agent. Persistent sessions on the agent keep running        | stop (for a link), close connection      |
+| **Stop**               | Ends something that runs: a process, a background session, a tunnel, a file server, a reconnect         | kill, terminate, end (as a button)       |
+| **Disconnect**         | Closes the link to a connection or a remote agent. Background sessions on the agent keep running        | stop (for a link), close connection      |
 | **Delete**             | Destroys a saved item: a connection, a tunnel, a file server. See [Delete vs Remove](#delete-vs-remove) | remove (for destroying)                  |
 
 ## Connection states
