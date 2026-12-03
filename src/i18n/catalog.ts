@@ -803,13 +803,11 @@ const en = {
   "automationHistory.clear.runMany": "{count} runs",
   "automationHistory.clear.filteredAction": "Clear the {runs} of “{name}”…",
   "automationHistory.clear.filteredTitle": "Clear {runs} of “{name}”?",
-  "automationHistory.clear.filteredMessage":
-    "This removes {runs} of “{name}”. It cannot be undone.",
+  "automationHistory.clear.filteredMessage": "Other automations’ runs stay. This cannot be undone.",
   "automationHistory.clear.filteredConfirm": "Clear {runs}",
   "automationHistory.clear.allAction": "Clear all {runs}…",
   "automationHistory.clear.allTitle": "Clear all {runs}?",
-  "automationHistory.clear.allMessage":
-    "This removes {runs} of every automation. It cannot be undone.",
+  "automationHistory.clear.allMessage": "Every automation’s runs go. This cannot be undone.",
   "automationHistory.clear.allConfirm": "Clear all {runs}",
   // The mark of a line an automation typed into a terminal (#6021).
   "automation.mark.title":

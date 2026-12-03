@@ -242,7 +242,7 @@ describe("clearHistoryWords (#6318)", () => {
     expect(clearHistoryWords(3, "Deploy")).toEqual({
       action: "Clear the 3 runs of “Deploy”…",
       title: "Clear 3 runs of “Deploy”?",
-      message: "This removes 3 runs of “Deploy”. It cannot be undone.",
+      message: "Other automations’ runs stay. This cannot be undone.",
       confirm: "Clear 3 runs",
     });
   });
@@ -256,7 +256,7 @@ describe("clearHistoryWords (#6318)", () => {
     expect(clearHistoryWords(5, null)).toEqual({
       action: "Clear all 5 runs…",
       title: "Clear all 5 runs?",
-      message: "This removes 5 runs of every automation. It cannot be undone.",
+      message: "Every automation’s runs go. This cannot be undone.",
       confirm: "Clear all 5 runs",
     });
   });
