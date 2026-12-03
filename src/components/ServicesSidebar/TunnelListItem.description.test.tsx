@@ -56,10 +56,6 @@ function renderItem(tunnel: TunnelConfig): void {
   });
 }
 
-function row(): HTMLElement {
-  return container.querySelector<HTMLElement>('[data-testid="tunnel-item-tun-1"]')!;
-}
-
 setupAgentsRegion();
 
 describe("TunnelListItem — description (#5770)", () => {
@@ -85,6 +81,7 @@ describe("TunnelListItem — description (#5770)", () => {
   it("shows no description line without one", () => {
     renderItem({ ...BASE } as TunnelConfig);
     expect(container.querySelector('[data-testid="tunnel-description-tun-1"]')).toBeNull();
-    expect(row().textContent).toMatch(/^My Tunnel(Running|Stopped) · /);
+    // What it is for stands in its place, on its own line (#6320).
+    expect(container.querySelector('[data-testid="tunnel-purpose-tun-1"]')).not.toBeNull();
   });
 });

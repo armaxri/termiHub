@@ -85,7 +85,11 @@ def test_grade_stopping_offers_no_second_stop():
 
 def test_grade_giving_up_a_start_is_not_a_stop():
     assert _grade("server", "Starting", ["Cancel start"]) == []
-    assert _grade("server", "Waiting", ["Cancel waiting"]) == []
+    assert _grade("server", "Waiting", ["Don't start"]) == []
+    # A word ends the state line, not the one-icon run slot (#6326).
+    assert _grade("tunnel", "Waiting", ["Don't start"], row_class="sidebar-list-item") == []
+    assert _grade("server", "Starting", ["Cancel start"], row_class="sidebar-list-item") == []
+    assert _grade("server", "Waiting", ["Cancel waiting"]) != []
     assert _grade("server", "Starting", ["Stop"]) != []
 
 

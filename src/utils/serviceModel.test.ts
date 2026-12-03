@@ -150,7 +150,7 @@ describe("actions are the same for both kinds", () => {
       tunnelModel(tunnel(), tunnelIn(status), CONTEXT).actions[0].label;
     expect(run("connected")).toBe("Stop");
     expect(run("connecting")).toBe("Cancel start");
-    expect(run("waiting")).toBe("Cancel waiting");
+    expect(run("waiting")).toBe("Don't start");
     expect(run("disconnected")).toBe("Start");
     expect(run("error")).toBe("Retry");
   });

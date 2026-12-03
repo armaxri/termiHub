@@ -136,11 +136,21 @@ afterEach(() => {
 });
 
 describe("both kinds in one list", () => {
-  it("says how many run once when one group holds every service (R-030)", async () => {
+  it("says how many run once when one group holds every service (R-030, #6320)", async () => {
     seed([[tunnel("a"), "disconnected"]], []);
     await render();
-    expect(q("services-counts")?.textContent).toBe("0 of 1 running");
-    expect(q("service-group-tunnels")?.textContent).toBe("SSH tunnels");
+    // The group's line says it; the counts above would say it again.
+    expect(q("services-counts")).toBeNull();
+    expect(q("service-group-tunnels")?.textContent).toBe("SSH tunnels0 of 1 running");
+  });
+
+  it("says a problem of one group once in the list (#6320)", async () => {
+    seed([[tunnel("a"), "error"]], []);
+    await render();
+    // Once, in the counts above: pressing it shows only the errors (#6326).
+    expect(q("services-counts")?.textContent).toContain("1 error");
+    expect(q("service-count-error")).not.toBeNull();
+    expect(container.textContent?.split("1 error")).toHaveLength(2);
   });
 
   it("in two groups with their numbers", async () => {
@@ -464,7 +474,11 @@ describe("an offline agent", () => {
     expect(q("service-agent-edge")?.textContent).toContain(
       "Not connected. 2 tunnels and 1 file server will stop when the agent is back. Connect agent · Keep all running"
     );
-    expect(q("tunnel-reason-a")?.textContent).toBe("Keep running");
+    // A button at the end of its state line, not a link in its reason (#6320),
+    // and not in the one-icon run slot (#6326).
+    expect(q("tunnel-reason-a")).toBeNull();
+    expect(q("tunnel-primary-a")).toBeNull();
+    expect(q("tunnel-kind-a")?.textContent).toBe("Stopping Keep running");
     await click("service-agent-keep-edge");
     expect(keepTunnelRunning.mock.calls).toEqual([["a"], ["b"]]);
     expect(keepEmbeddedServerRunning).toHaveBeenCalledWith("s");

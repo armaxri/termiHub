@@ -296,6 +296,51 @@ describe("bridge click refuses what a user could not click (#6149)", () => {
     );
   });
 
+  it("says when the target lies outside its own dialog (#6260)", async () => {
+    const { deps, container } = setup(
+      `<div class="ui-modal" data-testid="decision"><button data-testid="go">Go</button></div>` +
+        `<div data-testid="decision-overlay" class="overlay"></div>`
+    );
+    const modal = container.querySelector<HTMLElement>(".ui-modal")!;
+    const modalRect = { left: 300, top: 200, width: 420, height: 220, right: 720, bottom: 420 };
+    modal.getBoundingClientRect = () =>
+      ({ ...modalRect, x: 300, y: 200, toJSON: () => modalRect }) as DOMRect;
+    const btn = container.querySelector("button")!;
+    btn.scrollIntoView = vi.fn();
+    layout(btn, () => container.querySelector(".overlay"), {
+      left: 237,
+      top: 390,
+      width: 68,
+      height: 32,
+      right: 305,
+      bottom: 422,
+      x: 237,
+      y: 390,
+    });
+    const res = await dispatchCommand(clickOf("go"), deps);
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain(
+      'target lies outside its dialog data-testid="decision" [300,200 420x220]'
+    );
+  });
+
+  it("does not flag a target inside its dialog (#6260)", async () => {
+    const { deps, container } = setup(
+      `<div class="ui-modal" data-testid="decision"><button data-testid="go">Go</button></div>` +
+        `<div data-testid="decision-overlay" class="overlay"></div>`
+    );
+    const modal = container.querySelector<HTMLElement>(".ui-modal")!;
+    const modalRect = { left: 0, top: 0, width: 400, height: 400, right: 400, bottom: 400 };
+    modal.getBoundingClientRect = () =>
+      ({ ...modalRect, x: 0, y: 0, toJSON: () => modalRect }) as DOMRect;
+    const btn = container.querySelector("button")!;
+    btn.scrollIntoView = vi.fn();
+    layout(btn, () => container.querySelector(".overlay"));
+    const res = await dispatchCommand(clickOf("go"), deps);
+    expect(res.ok).toBe(false);
+    expect(res.error).not.toContain("outside its dialog");
+  });
+
   it("accepts a hit on the target's own content or its label", async () => {
     const { deps, container } = setup(
       `<button data-testid="go"><svg class="icon"></svg>Go</button>` +

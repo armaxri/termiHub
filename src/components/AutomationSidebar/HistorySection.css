@@ -93,7 +93,16 @@
   white-space: nowrap;
 }
 
-/* The name takes the whole first line; a cut keeps the part that differs. */
+/* The name takes the first line; a cut keeps the part that differs. Who
+   started the run is a mark after it, so every row's text starts at the same
+   x (#6326, hist-r2). */
+.automation-history__name-line {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
 .automation-history__name {
   min-width: 0;
   max-width: 100%;
@@ -143,12 +152,24 @@
   white-space: nowrap;
 }
 
-/* Cut only when it is longer than a line of its own (#6318). */
+/* Cut only when it is longer than a line of its own (#6318), and then only
+   the name in it: "by" / "from" stay (#6326). */
 .automation-history__tag {
+  display: flex;
   flex: 0 1 auto;
   min-width: 0;
+  overflow: hidden;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
+  white-space: pre;
+}
+
+.automation-history__tag-fixed {
+  flex-shrink: 0;
+}
+
+.automation-history__tag .automation-history__tag-name {
+  flex: 0 1 auto;
 }
 
 /* A completed run is the usual case: its word is there but quiet (#6214). */

@@ -1205,8 +1205,12 @@
   overflow: auto;
 }
 
+/* The actions wrap onto a second line when they are wider than the dialog
+   (#6260): in one unwrapped row, the first action (Cancel) was pushed out past
+   the dialog's left edge, under the overlay, where no pointer reaches it. */
 .ui-modal__foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--spacing-sm);
   padding: var(--spacing-md) var(--spacing-lg);

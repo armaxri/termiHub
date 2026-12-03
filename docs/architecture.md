@@ -3227,7 +3227,7 @@ one runs, so the record keeps apart what a row must not mix up:
 stateDiagram-v2
   [*] --> Waiting: starts by itself, agent or credential store not there
   Waiting --> Starting: it is there
-  Waiting --> [*]: Cancel waiting, or 30 minutes
+  Waiting --> [*]: Don't start, or 30 minutes
   [*] --> Starting: Start
   Starting --> Running: the agent answered
   Starting --> NotReachable: no answer

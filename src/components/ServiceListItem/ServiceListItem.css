@@ -1,7 +1,7 @@
 /* The row of a service (#6028). The layout is the shared SidebarListItem's;
-   names, the kind line, the address and the reason wrap, they are never cut. A
-   machine's name stays on one line and loses its middle (the whole is in a
-   tooltip). Rows are dense: about eight healthy ones fit at 800x600 (#6063). */
+   names, the kind line and the reason wrap, they are never cut; an address loses
+   only the middle of its host (#6326). A machine's name stays on one line and
+   loses its middle (the whole is in a tooltip). Rows are dense: about eight healthy ones fit at 800x600 (#6063). */
 
 .service-row.sidebar-list-item {
   /* The dot and its gap: every line of a row starts under its name. */
@@ -31,6 +31,25 @@
 /* The buttons are as tall as the line, and 24 px from each other. */
 .service-row .sidebar-list-item__actions .ui-btn {
   height: var(--service-row-line);
+}
+
+/* The run slot is one icon wide on every row (#6326): a word there squeezed
+   the name, which then broke at a hyphen. Words end the state line. */
+.service-row .sidebar-list-item__primary {
+  flex: 0 0 var(--service-row-line);
+  width: var(--service-row-line);
+  justify-content: center;
+}
+
+/* "Don't start", "Cancel", "Keep running": after the state and why. */
+.service-row__control {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.service-row__control .ui-btn {
+  height: var(--service-row-line);
+  white-space: nowrap;
 }
 
 .service-row .sidebar-list-item__more {
@@ -131,7 +150,41 @@
   color: var(--text-primary);
 }
 
-/* Beside the text and no taller than its line. */
+/* The machine an address opens on (#6320), on its own line above it, like the
+   machine line (#6326). */
+.service-row__address-on {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  flex: 0 0 100%;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-primary);
+}
+
+/* An address on one line (#6326): only the host gives way, with an ellipsis;
+   the scheme, the end of the host and the port always show. */
+.service-address {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  white-space: pre;
+}
+
+.service-address__host {
+  flex: 0 1 auto;
+  /* Room for the ellipsis, however narrow. */
+  min-width: 1ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.service-address__fixed {
+  flex-shrink: 0;
+}
+
+/* Copy in a slot of its own after the text, never over it, and no taller
+   than its line. */
 .service-row__address-text .ui-btn {
   flex-shrink: 0;
   min-width: 0;

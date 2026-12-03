@@ -11,13 +11,15 @@ import {
 import { TruncatedText } from "@/components/ui";
 import type { RunSchedule } from "./historyEntries";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
-import { formatAbsoluteTime, formatDayTime } from "@/utils/formatters";
+import { formatAbsoluteTime } from "@/utils/formatters";
 import { useRevealWhenOpened } from "./useRevealWhenOpened";
 import { HistoryRunDetails } from "./HistoryRunDetails";
 import {
   automationRunStatusLabel,
   automationRunTone,
   automationRunTrigger,
+  automationRunTriggerParts,
+  historyRowTime,
   presentRowParts,
 } from "./historyFormat";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
@@ -104,13 +106,15 @@ export function HistoryRunRow({
   const mark = originMark(run.origin);
   // How it started, on every row, filtered or not: one row model (#6318).
   const trigger = automationRunTrigger(run, schedule?.name);
+  const triggerParts = automationRunTriggerParts(run, schedule?.name);
   const OutcomeIcon = OUTCOME_ICON[run.status];
   const outcome = `${automationRunStatusLabel(run.status)}${
     // Short on the row, which shares a line; the details say the rest.
     run.continuedFailures ? ` · ${run.continuedFailures} failed` : ""
   }`;
 
-  const time = formatDayTime(run.endedAt, undefined, { seconds: showSeconds });
+  // Today's runs by their time alone: the trigger needs the room more (#6326).
+  const time = historyRowTime(run.endedAt, undefined, showSeconds);
   // The parts of the second line that have something to say, joined by one
   // separator each: an empty part never leaves a doubled "· ·" (#6318).
   const lineParts = presentRowParts<{ key: string; text: string | null; node: ReactNode }>(
@@ -148,15 +152,28 @@ export function HistoryRunRow({
         text: trigger,
         node: (
           // When it does not fit beside the time it moves to a line of its own,
-          // whole; only a trigger longer than that line is cut (#6318). A
-          // caller's name keeps its end, the part that tells callers apart.
-          <TruncatedText
-            className="automation-history__tag"
-            data-testid={`automation-run-tag-${run.id}`}
-            keepEnd={run.origin === "run-by-automation" ? MIDDLE_TRUNCATION_TAIL_CHARS : 0}
-          >
-            {trigger}
-          </TruncatedText>
+          // whole; only a trigger longer than that line is cut (#6318), and then
+          // only the name in it, with an ellipsis, never "by" / "from" (#6326).
+          // A caller's name keeps its end, the part that tells callers apart.
+          <span className="automation-history__tag" data-testid={`automation-run-tag-${run.id}`}>
+            <span
+              className="automation-history__tag-fixed"
+              data-testid={`automation-run-tag-prefix-${run.id}`}
+            >
+              {triggerParts.before}
+            </span>
+            {triggerParts.name && (
+              <TruncatedText
+                className="automation-history__tag-name"
+                keepEnd={run.origin === "run-by-automation" ? MIDDLE_TRUNCATION_TAIL_CHARS : 0}
+              >
+                {triggerParts.name}
+              </TruncatedText>
+            )}
+            {triggerParts.after && (
+              <span className="automation-history__tag-fixed">{triggerParts.after}</span>
+            )}
+          </span>
         ),
       },
     ],
@@ -196,29 +213,37 @@ export function HistoryRunRow({
           data-tone={automationRunTone(run.status)}
           data-testid={`automation-run-outcome-icon-${run.id}`}
         />
-        {mark ? (
-          <mark.Icon
-            size={ICON_SIZE.xs}
-            className="automation-history__origin"
-            role="img"
-            aria-label={mark.label}
-            data-kind={mark.kind}
-            data-testid={`automation-run-origin-icon-${run.id}`}
-          />
-        ) : null}
         <span className="automation-history__main">
-          <TruncatedText
-            className="automation-history__name"
-            data-testid={`automation-run-name-${run.id}`}
-            keepEnd={nameKeepEnd}
-          >
-            {run.automationName}
-          </TruncatedText>
+          {/* Who started it is a mark after the name, not a column before it,
+              so every row's text starts at the same x (#6326, hist-r2). */}
+          <span className="automation-history__name-line">
+            <TruncatedText
+              className="automation-history__name"
+              data-testid={`automation-run-name-${run.id}`}
+              keepEnd={nameKeepEnd}
+            >
+              {run.automationName}
+            </TruncatedText>
+            {mark ? (
+              <mark.Icon
+                size={ICON_SIZE.xs}
+                className="automation-history__origin"
+                role="img"
+                aria-label={mark.label}
+                data-kind={mark.kind}
+                data-testid={`automation-run-origin-icon-${run.id}`}
+              />
+            ) : null}
+          </span>
           {/* The second line: outcome · time · trigger, so the name keeps the width
               (#6247). Each part carries its own separator and wraps with it as one
               unit; the line clips the separator that would lead a line, so a wrap
-              never leaves a "·" dangling or leading (#6318). */}
-          <span className="automation-history__line">
+              never leaves a "·" dangling or leading (#6318). All of it is in the
+              tooltip, however much is cut (#6326). */}
+          <span
+            className="automation-history__line"
+            title={lineParts.map((part) => part.text).join(" · ")}
+          >
             <span className="automation-history__parts">
               {lineParts.map((part) => (
                 <span key={part.key} className="automation-history__part" data-part={part.key}>
