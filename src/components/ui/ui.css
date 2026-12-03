@@ -446,7 +446,8 @@
 }
 
 /* #6327: a full-width form field's list opens at least as wide as the field. */
-.ui-select__content--trigger-width {
+.ui-select__content[data-match-trigger-width] {
+  /* Radix sets both on the popper wrapper while the list is open. */
   min-width: var(--radix-select-trigger-width);
   max-width: var(--radix-select-content-available-width);
 }

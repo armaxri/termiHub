@@ -194,14 +194,11 @@ export function Select({
       <RadixSelect.Portal container={portalContainer}>
         {/* `<testid>-listbox` lets a product run wait for and capture the open list (#6321). */}
         <RadixSelect.Content
-          className={
-            matchTriggerWidth
-              ? "ui-select__content ui-select__content--trigger-width"
-              : "ui-select__content"
-          }
+          className="ui-select__content"
           position="popper"
           sideOffset={4}
           data-testid={testid ? `${testid}-listbox` : undefined}
+          data-match-trigger-width={matchTriggerWidth || undefined}
         >
           <RadixSelect.Viewport>
             {children ??

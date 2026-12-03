@@ -129,6 +129,6 @@ describe("the local Shell select (#6327)", () => {
 
   it("opens the list as wide as the field", () => {
     render(SHELL, "zsh");
-    expect(open().classList.contains("ui-select__content--trigger-width")).toBe(true);
+    expect(open().hasAttribute("data-match-trigger-width")).toBe(true);
   });
 });

@@ -443,7 +443,11 @@ function collectDefinedTokens(): Set<string> {
  * undefined token can no longer hide behind a fallback and mask a stale rename.
  */
 describe("undefined design-token guard (#2052)", () => {
-  const definedTokens = collectDefinedTokens();
+  const tokens = collectDefinedTokens();
+  // Radix writes `--radix-*` custom properties on its popper wrappers at runtime
+  // (e.g. `--radix-select-trigger-width`, #6327), so they never appear in a
+  // stylesheet declaration.
+  const definedTokens = { has: (tok: string) => tokens.has(tok) || tok.startsWith("--radix-") };
 
   it("defines the core tokens it depends on (sanity check)", () => {
     for (const tok of ["--bg-secondary", "--border-primary", "--bg-input", "--tab-bg"]) {

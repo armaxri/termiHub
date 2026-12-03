@@ -109,7 +109,7 @@ describe("Select", () => {
       });
       const listbox = document.querySelector('[data-testid="sel-listbox"]') as HTMLElement;
       expect(listbox.classList.contains("ui-select__content")).toBe(true);
-      expect(listbox.classList.contains("ui-select__content--trigger-width")).toBe(widened);
+      expect(listbox.hasAttribute("data-match-trigger-width")).toBe(widened);
     }
   );
 
