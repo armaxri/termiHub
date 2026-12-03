@@ -64,6 +64,9 @@ export function ServiceEditorShell({
   return (
     <div
       className={`service-editor ${isVisible ? "" : "service-editor--hidden"}`}
+      // Hidden from the document too, not only by its look: a background tab's
+      // editor shares its field testids with the one on screen (#6319).
+      hidden={!isVisible}
       data-testid={testId}
       // Not a control: it catches the editor's shortcuts bubbling up from its fields.
       role="presentation"

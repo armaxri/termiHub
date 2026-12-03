@@ -109,39 +109,26 @@ describe("the trigger has priority on a narrow row (#6326, hist-r1)", () => {
     expect(rule(".automation-history__tag-fixed")).toMatch(/flex-shrink:\s*0/);
   });
 
-  it("a cut always shows its ellipsis: the cut part keeps room for it", () => {
-    const stub = rule(
-      ".automation-history__tag .automation-history__tag-name--long,\n.automation-history__tag-name--long .ui-truncate__head"
-    );
-    expect(stub).toMatch(/min-width:\s*2\.5em/);
+  it("when cut, cuts only the name in the trigger, never its words", () => {
+    // The trigger moves to its own line before it is cut (#6318); a cut then
+    // takes only the name, with its ellipsis, and the words stay whole.
+    expect(rule(".automation-history__tag-fixed")).toMatch(/flex-shrink:\s*0/);
     expect(rule(".automation-history__tag .automation-history__tag-name")).toMatch(
       /flex:\s*0 1 auto/
     );
+    const tag = rule(".automation-history__tag");
+    expect(tag).toMatch(/min-width:\s*0/);
+    expect(tag).toMatch(/overflow:\s*hidden/);
     render(NESTED);
-    expect(
-      q("automation-run-tag-nested")!.querySelector(".automation-history__tag-name--long")
-    ).not.toBeNull();
-    // The trigger shrinks to fit its line: its name gives way, its words stay;
-    // where not even that fits, it moves under the rest, whole, with its "·".
-    expect(rule(".automation-history__tag")).toMatch(/min-width:\s*0/);
-    expect(rule(".automation-history__line")).toMatch(/flex-wrap:\s*wrap/);
-    const trigger = rule(".automation-history__trigger");
-    expect(trigger).toMatch(/flex:\s*1 1 9em/);
-    expect(trigger).toMatch(/max-width:\s*max-content/);
+    const name = q("automation-run-tag-nested")!.querySelector(".automation-history__tag-name")!;
+    expect(name.classList.contains("ui-truncate--middle")).toBe(true);
     // The outcome and the time keep their words.
     expect(rule(".automation-history__outcome")).toMatch(/flex:\s*0 0 auto/);
   });
 
-  it("the trigger carries its own '·', so a moved trigger never leaves one dangling", () => {
-    render(NESTED);
-    const trigger = q("automation-run-tag-nested")!.parentElement!;
-    expect(trigger.classList.contains("automation-history__trigger")).toBe(true);
-    expect(trigger.firstElementChild!.classList.contains("automation-history__sep")).toBe(true);
-  });
-
   it("puts the whole line in its tooltip", () => {
     render(NESTED);
-    const line = q("automation-run-time-nested")!.parentElement!;
+    const line = q("automation-run-time-nested")!.closest(".automation-history__line")!;
     expect(line.getAttribute("title")).toBe("Completed · 01:56:15 · by History caller ec8811fa");
   });
 });

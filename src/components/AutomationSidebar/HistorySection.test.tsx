@@ -281,7 +281,8 @@ describe("HistorySection (#5818, slice 9)", () => {
       const rowOf = (id: string) => ({
         name: query(`automation-run-name-${id}`)!.textContent,
         tag: query(`automation-run-tag-${id}`)!.textContent,
-        line: query(`automation-run-time-${id}`)!.parentElement!.textContent,
+        line: query(`automation-run-toggle-${id}`)!.querySelector(".automation-history__line")!
+          .textContent,
       });
       render(runs);
       const full = Object.fromEntries(Object.keys(want).map((id) => [id, rowOf(id)]));
@@ -381,24 +382,27 @@ describe("HistorySection (#5818, slice 9)", () => {
     expect(query("automation-run-tag-r-key")!.textContent).toBe("by hotkey");
     expect(query("automation-run-tag-r-sched")!.textContent).toBe("by a schedule");
     // On the second line, after the time.
-    const line = query("automation-run-time-r-pal")!.parentElement!;
+    const line = query("automation-run-toggle-r-pal")!.querySelector(".automation-history__line")!;
     expect(line.contains(query("automation-run-tag-r-pal"))).toBe(true);
   });
 
-  it("joins the row's line with one separator per gap (#6318)", () => {
+  it("wraps each part of the line whole, with its own separator (#6318)", () => {
     render([run({ id: "r-pal", origin: "palette" }), run({ id: "r-you", origin: "manual" })]);
-    for (const [id, parts] of [
-      ["r-pal", 3],
-      ["r-you", 3],
-    ] as const) {
-      const line = query(`automation-run-time-${id}`)!.parentElement!;
-      const seps = line.querySelectorAll(".automation-history__sep");
-      expect(seps).toHaveLength(parts - 1);
-      // Every separator sits between two parts, never beside another one.
-      for (const sep of seps) {
-        expect(sep.previousElementSibling?.className).not.toContain("__sep");
-        expect(sep.nextElementSibling).not.toBeNull();
-        expect(sep.nextElementSibling?.className).not.toContain("__sep");
+    for (const id of ["r-pal", "r-you"]) {
+      const line = query(`automation-run-toggle-${id}`)!.querySelector(
+        ".automation-history__line"
+      )!;
+      const parts = Array.from(line.querySelectorAll<HTMLElement>(".automation-history__part"));
+      // Outcome, time and trigger: never an empty part.
+      expect(parts.map((p) => p.dataset.part)).toEqual(["outcome", "time", "tag"]);
+      for (const part of parts) {
+        // One separator, first, then the part's words: a wrap takes both along,
+        // and the line clips the one that leads a line.
+        const sep = part.firstElementChild!;
+        expect(sep.className).toBe("automation-history__sep");
+        expect(sep.getAttribute("aria-hidden")).toBe("true");
+        expect(part.querySelectorAll(".automation-history__sep")).toHaveLength(1);
+        expect(part.textContent!.replace("·", "").trim()).not.toBe("");
       }
       expect(line.textContent).not.toMatch(/·\s*·/);
     }

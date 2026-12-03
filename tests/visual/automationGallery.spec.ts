@@ -1188,6 +1188,9 @@ for (const viewport of WINDOWS) {
         // The name has its own line, so it is not cut at the sidebar's width (#6247).
         await expect(page.locator(id("automation-run-name-r5"))).toHaveText("Deploy staging");
         await expect(page.locator(id("automation-run-toggle-r5"))).not.toContainText("prod-web");
+        // Every row says how it started; one that does not fit beside the time
+        // moves to its own line whole, never cut to a stub (#6318).
+        await expect(page.locator(id("automation-run-tag-r4"))).toHaveText("on output match");
         // The trigger's "by" / "from" is never cut, nor the nested run's text moved (#6326).
         await expect(page.locator(id("automation-run-tag-prefix-r6"))).toHaveText("by ");
         expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
@@ -1200,9 +1203,11 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-history-filter")).click();
         await page.getByRole("option", { name: "Release" }).click();
         await page.locator(id("automation-history-show-all")).waitFor();
-        // One row model, filtered or not: the name, then how it started (#6318).
+        // One row model, filtered or not (#6318): the name on line 1, and how the
+        // run started after its outcome and time on line 2.
         await expect(page.locator(id("automation-run-name-r2"))).toHaveText("Release");
         await expect(page.locator(id("automation-run-tag-r2"))).toHaveText("from palette");
+        await expect(page.locator(id("automation-run-name-r3"))).toHaveText("Release");
         await expect(page.locator(id("automation-run-tag-r3"))).toHaveText("by hotkey");
         expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
         await expect(page.locator(id("automation-history-clear"))).toHaveText("Clear these runs…");

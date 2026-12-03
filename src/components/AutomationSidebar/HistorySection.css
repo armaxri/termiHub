@@ -108,24 +108,43 @@
   max-width: 100%;
 }
 
-/* One line, filtered or not (#6318): outcome · time · how it started. The
-   trigger is the part that gives way, cut with an ellipsis, so the line never
-   wraps after a dangling "·"; only at the narrowest sidebar does the trigger
-   move under the rest, with its "·" (#6326). */
+/* The second line, filtered or not (#6318): outcome · time · how it started.
+   Each part wraps whole, with the separator before it. The parts sit one
+   separator's width to the left and the line clips that strip, so the
+   separator leading any line (the first, or one after a wrap) is never seen:
+   no "·" dangles at a line's end or opens the next one. */
 .automation-history__line {
-  display: flex;
-  flex-wrap: wrap;
+  --automation-history-sep: 1.25em;
+  display: block;
   overflow: hidden;
-  align-items: center;
-  gap: 0 var(--spacing-xs);
   min-width: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
+}
+
+.automation-history__parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-left: calc(-1 * var(--automation-history-sep));
   white-space: nowrap;
 }
 
-/* The outcome and the time keep their words whole (#6214); the trigger after
-   them is what is cut when the sidebar is narrow (#6318). */
+.automation-history__part {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.automation-history__part .automation-history__sep {
+  flex-shrink: 0;
+  width: var(--automation-history-sep);
+  text-align: center;
+}
+
+/* The outcome and the time keep their words whole (#6214). */
 .automation-history__outcome {
   flex: 0 0 auto;
   color: var(--text-primary);
@@ -133,20 +152,8 @@
   white-space: nowrap;
 }
 
-/* The trigger gives way before the outcome and the time, but only the name in
-   it is cut (#6326): "by" / "from" stay, and the cut always shows its "…". It
-   is clipped as a whole only below its words, the "…" and a caller's kept end. */
-/* The trigger with its "·" (#6326): it fills the rest of the line and cuts
-   its name there; only when not even its words and a short name fit does it
-   move under the outcome and the time, whole, instead of being clipped. */
-.automation-history__trigger {
-  display: flex;
-  flex: 1 1 9em;
-  gap: var(--spacing-xs);
-  min-width: 0;
-  max-width: max-content;
-}
-
+/* Cut only when it is longer than a line of its own (#6318), and then only
+   the name in it: "by" / "from" stay (#6326). */
 .automation-history__tag {
   display: flex;
   flex: 0 1 auto;
@@ -163,12 +170,6 @@
 
 .automation-history__tag .automation-history__tag-name {
   flex: 0 1 auto;
-}
-
-/* A cut always leaves a readable stub and its "…" (a short word is never cut). */
-.automation-history__tag .automation-history__tag-name--long,
-.automation-history__tag-name--long .ui-truncate__head {
-  min-width: 2.5em;
 }
 
 /* A completed run is the usual case: its word is there but quiet (#6214). */
