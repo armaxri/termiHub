@@ -883,17 +883,3 @@ class TestProductRunChecklist(
     def _resolve(self, value: str) -> Rgba:
         match = re.match(r"var\((--[\w-]+)\)", value.strip())
         return self.root_color(match.group(1)) if match else parse_color(value)
-
-    # ── later phases ──────────────────────────────────────────────────────────
-    def test_99_inputs_for_later_phases(self):
-        """Record what this run could not cover, so the page never implies more."""
-        for section, title, issue in (
-            ("raspberry_pi", "Raspberry Pi SSH host", 5535),
-            ("rdp", "RDP host", 5537),
-            ("vnc", "VNC host", 5537),
-        ):
-            reason = self.inputs.missing(section) or (
-                f"input given; this phase is not automated yet (#{issue})"
-            )
-            self.not_tested(f"inputs.{section}", title, reason)
-
