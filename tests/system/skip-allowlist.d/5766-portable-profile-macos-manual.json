@@ -2,5 +2,6 @@
   "reason": "^the macOS portable profile check is guided-manual \\(WebKit writes to the real ~/Library\\)$",
   "nodeid": "test_portable_profile\\.py",
   "lanes": ["os-input-macos"],
-  "why": "WKWebView writes to the real ~/Library whatever HOME says and an installed termiHub shares the bundle id, so macOS runs TestGuidedPortableProfileMacos by hand; the automated check runs on Linux (bulk) and Windows (os-input step) (#5766)"
+  "max_skips": { "os-input-macos": 1 },
+  "why": "WKWebView writes to the real ~/Library whatever HOME says and an installed termiHub shares the bundle id, so macOS runs TestGuidedPortableProfileMacos by hand; the automated check runs on Linux (bulk) and Windows (os-input step) (#5766); budgets the one automated-check skip on top of the baseline's German-layout skip (#6339)"
 }
