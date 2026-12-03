@@ -236,9 +236,11 @@ class TestProductRunRowsNames(
         with self.step(
             "rows-names.schedule",
             "A schedule row shows its name and description, and answers when, what and where",
-            expect="Automations ▸ Schedules: 'Rows schedule …', 'Every minute check' muted under "
-            "the name, 'Off until you switch it on · Every minute', and 'Rows macro … on "
-            "pr-rows-local-…'; nothing is cut (#5757, the schedule exception of #6024)",
+            expect="Automations ▸ Schedules: 'Rows schedule …' in full beside only Edit and "
+            "More, 'Every minute check' muted under the name, 'Off until you switch it on · "
+            "Every minute' with the switch at that line's end, and 'Rows macro … on "
+            "pr-rows-local-…' on one line, a long connection name cut in its middle; nothing "
+            "else is cut (#5757, the schedule exception of #6024, #6327)",
         ):
             self.require("rows-names.items")
             # The one schedules list since #5860.

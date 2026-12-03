@@ -167,6 +167,7 @@ const en = {
   "schedule.state.next": "Next run {when}",
   "schedule.state.none": "No next run",
   "schedule.row.what": "{action} on {targets}",
+  "schedule.row.whatPrefix": "{action} on",
   "schedule.action.deleted": "Deleted automation",
   "schedule.last.completed": "Last run completed ({when})",
   "schedule.last.partly": "Last run left some out: {reason} ({when})",

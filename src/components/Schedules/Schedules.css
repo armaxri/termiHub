@@ -234,6 +234,31 @@
   overflow-wrap: anywhere;
 }
 
+/* State and rule, then the on/off switch at the line's end (#6327). */
+.schedules__line--state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+}
+
+/* What it runs where, on one line: the connection name is cut in its middle. */
+.schedules__line--what {
+  display: flex;
+  /* The word space: a flex line drops the whitespace text between its parts. */
+  column-gap: var(--spacing-xs);
+  min-width: 0;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.schedules__what-action {
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .schedules__state[data-state="on"] {
   color: var(--text-primary);
 }

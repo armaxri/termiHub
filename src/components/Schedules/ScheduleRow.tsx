@@ -11,6 +11,7 @@ import {
   Tooltip,
 } from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
+import { MiddleEllipsis } from "@/components/ServiceListItem/MiddleEllipsis";
 import { t, tf } from "@/i18n/catalog";
 import type { ScheduleView } from "@/types/schedule";
 import { describeRule } from "./scheduleForm";
@@ -61,6 +62,7 @@ export function ScheduleRow({
 }: ScheduleRowProps) {
   const state = scheduleState(s, paused, blocked !== null);
   const last = s.lastResult ? summarizeAttempt(s.lastResult) : null;
+  const what = tf("schedule.row.what", { action, targets });
   return (
     <SidebarListItem
       testId={`schedule-item-${s.id}`}
@@ -69,17 +71,10 @@ export function ScheduleRow({
       nameTestId={`schedule-name-${s.id}`}
       description={s.description}
       descriptionTestId={`schedule-description-${s.id}`}
+      tooltip={[what]}
       actionsVisible
       actions={
         <>
-          <Toggle
-            checked={s.enabled}
-            onCheckedChange={onToggle}
-            aria-label={tf(s.enabled ? "schedule.toggle.off" : "schedule.toggle.on", {
-              name: s.name,
-            })}
-            data-testid={`schedule-enable-${s.id}`}
-          />
           <Tooltip content="Edit" side="top">
             <Button
               variant="ghost"
@@ -134,19 +129,39 @@ export function ScheduleRow({
       }
       details={
         <>
-          <span className="schedules__line">
-            <span
-              className="schedules__state"
-              data-state={!s.enabled ? "off" : paused ? "paused" : "on"}
-              data-testid={`schedule-status-${s.id}`}
-            >
-              {state}
+          {/* The switch sits on the state line it changes, so the name keeps the
+              header's width beside only Edit and More (#6327, rows-1). */}
+          <span className="schedules__line schedules__line--state">
+            <span>
+              <span
+                className="schedules__state"
+                data-state={!s.enabled ? "off" : paused ? "paused" : "on"}
+                data-testid={`schedule-status-${s.id}`}
+              >
+                {state}
+              </span>
+              {" · "}
+              <span data-testid={`schedule-rule-${s.id}`}>{describeRule(s.rule)}</span>
             </span>
-            {" · "}
-            <span data-testid={`schedule-rule-${s.id}`}>{describeRule(s.rule)}</span>
+            <Toggle
+              checked={s.enabled}
+              onCheckedChange={onToggle}
+              aria-label={tf(s.enabled ? "schedule.toggle.off" : "schedule.toggle.on", {
+                name: s.name,
+              })}
+              data-testid={`schedule-enable-${s.id}`}
+            />
           </span>
-          <span className="schedules__line" data-testid={`schedule-what-${s.id}`}>
-            {tf("schedule.row.what", { action, targets })}
+          {/* One line: a long connection name is cut in its middle, never wrapped
+              inside it; the whole line is in the row's tooltip. */}
+          <span
+            className="schedules__line schedules__line--what"
+            data-testid={`schedule-what-${s.id}`}
+          >
+            <span className="schedules__what-action">
+              {tf("schedule.row.whatPrefix", { action })}
+            </span>{" "}
+            <MiddleEllipsis text={targets} />
           </span>
           {blocked ? (
             <span
