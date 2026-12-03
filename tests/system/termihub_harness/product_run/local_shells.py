@@ -27,7 +27,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Callable, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional, Protocol
 
 #: The shells this phase opens, in run order (the ``field-shell`` values).
 SHELLS = ("zsh", "bash", "fish", "pwsh")
@@ -108,6 +108,54 @@ def offered_problems(offered: Iterable[str], installed: Iterable[str]) -> list[s
         if s in offered_set and s not in installed_set
     ]
     return problems
+
+
+#: The new connection editor's Shell select and its open list (#6321).
+SHELL_TRIGGER = "field-shell"
+SHELL_LISTBOX = "field-shell-listbox"
+
+
+class ShellListDriver(Protocol):
+    """The bridge calls :func:`read_open_shell_list` makes."""
+
+    def exists(self, test_id: str) -> bool: ...
+
+    def click(self, test_id: str) -> Any: ...
+
+    def select_options(self, test_id: str) -> list[str]: ...
+
+    def close_menus(self) -> list[str]: ...
+
+
+def read_open_shell_list(
+    driver: ShellListDriver,
+    wait: Callable[..., Any],
+    capture: Callable[[], Any],
+) -> list[str]:
+    """Open the Shell list once, capture it, read its values and close it (#6321).
+
+    An open list makes the rest of the page inert (Radix sets
+    ``pointer-events: none``), so the trigger is clicked only while the list is
+    closed, and the step returns only once the list is gone, so the next click
+    (Cancel) reaches the page. Reading the values with the list already open
+    does not reopen it; Escape is sent again until the list has closed.
+    """
+    if not driver.exists(SHELL_LISTBOX):
+        driver.click(SHELL_TRIGGER)
+    wait(lambda: driver.exists(SHELL_LISTBOX), what="the shell list to open")
+    capture()
+    offered = wait(
+        lambda: driver.select_options(SHELL_TRIGGER), what="the shell list's values"
+    )
+
+    def closed() -> bool:
+        if driver.exists(SHELL_LISTBOX):
+            driver.close_menus()
+            return False
+        return True
+
+    wait(closed, what="the shell list to close")
+    return list(offered)
 
 
 def probe_command(shell: str) -> str:
