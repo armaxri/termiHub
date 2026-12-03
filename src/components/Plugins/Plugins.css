@@ -107,11 +107,20 @@
   min-width: 0;
 }
 
-.plugin-row__name,
-.plugin-row__description {
+.plugin-row__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Two lines before it is cut (#6342, rows-7); the whole is in the row's tooltip. */
+.plugin-row__description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 .plugin-row__description,

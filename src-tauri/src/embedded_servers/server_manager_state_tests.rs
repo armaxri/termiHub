@@ -316,7 +316,7 @@ fn an_auto_start_waits_for_its_agent_and_then_starts_there_once() {
         h,
         "web",
         ServerStatus::Waiting,
-        "Starts when its agent connects, until ",
+        "Starts when its agent connects. Waits until ",
     );
     tick(h);
     tick(h);
@@ -372,7 +372,7 @@ fn start_now_on_a_waiting_server_goes_on_waiting_when_it_cannot() {
     let err = h.manager.start_server("web").expect_err("offline");
     assert!(
         err.to_string()
-            .contains("Starts when its agent connects, until "),
+            .contains("Starts when its agent connects. Waits until "),
         "{err}"
     );
     assert_row(h, "web", ServerStatus::Waiting, "its agent");
@@ -469,14 +469,14 @@ fn an_auto_start_waits_for_the_credential_store_then_starts() {
         &h,
         "here",
         ServerStatus::Waiting,
-        "Starts when you unlock the credential store, until ",
+        "Starts when you unlock the credential store. Waits until ",
     );
     // Both are missing: first one, then the other.
     assert_row(
         &h,
         "there",
         ServerStatus::Waiting,
-        "Starts when its agent connects, until ",
+        "Starts when its agent connects. Waits until ",
     );
     online(&agent, true);
     tick(&h);
@@ -484,7 +484,7 @@ fn an_auto_start_waits_for_the_credential_store_then_starts() {
         &h,
         "there",
         ServerStatus::Waiting,
-        "Starts when you unlock the credential store, until ",
+        "Starts when you unlock the credential store. Waits until ",
     );
     assert_eq!(sent(&agent, SERVICE_START), 0);
     store.set_status(UNLOCKED);

@@ -83,8 +83,11 @@ const ICONS: Record<ServiceActionId, LucideIcon> = {
   delete: Trash2,
 };
 
-/** Drawn solid, like on a player: an empty square reads as a box to tick. */
-const SOLID: ReadonlySet<LucideIcon> = new Set([Play, Square]);
+/**
+ * Stop is drawn solid: an empty square reads as a box to tick. Play stays an
+ * outline, as on every other sidebar's run button (#6342, rows-5).
+ */
+const SOLID: ReadonlySet<LucideIcon> = new Set([Square]);
 
 /** The icon of `action`. */
 export function ActionIcon({ id, size }: { id: ServiceActionId; size: number }) {
@@ -184,7 +187,8 @@ export function ServiceListItem({
     return (
       <Tooltip key={action.id} content={help} side="top">
         <Button
-          variant="ghost"
+          // A word control looks like a button, as "Keep running" does (#6342).
+          variant={gives ? "secondary" : "ghost"}
           size="xs"
           iconOnly={!gives}
           aria-label={label}

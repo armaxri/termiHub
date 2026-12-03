@@ -234,6 +234,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
       inFlow ? "sidebar-list-item--actions-visible" : "",
       hasPrimary ? "sidebar-list-item--primary-action" : "",
       stacked ? "sidebar-list-item--stacked-actions" : "",
+      status != null && status !== false ? "sidebar-list-item--with-status" : "",
       className ?? "",
     ]
       .filter(Boolean)

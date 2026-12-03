@@ -1486,6 +1486,28 @@
   box-shadow: inset 0 0 0 2px var(--text-secondary);
 }
 
+/* A hollow ring crossed by a slash (#6342): in doubt, not on its way, so it
+   reads apart from a filled amber transition without its word. */
+.status-dot--slashed {
+  position: relative;
+}
+
+.status-dot--slashed::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background-color: var(--text-secondary);
+  transform: rotate(45deg);
+}
+
+.status-dot--warning.status-dot--slashed::after {
+  background-color: var(--color-warning);
+}
+
 .status-dot--dimmed {
   opacity: 0.4;
 }

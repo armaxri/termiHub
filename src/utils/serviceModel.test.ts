@@ -188,8 +188,11 @@ describe("what it is and where it runs", () => {
     // The server itself is the target.
     for (const remoteHost of ["localhost", "127.0.0.1", "::1", " "]) {
       const own = { ...LOCAL.config, remoteHost } as never;
-      expect(at({ type: "local", config: own })).toBe("Reach something on shop-web");
+      // The port first: it tells two tunnels to one server apart (#6342).
+      expect(at({ type: "local", config: own })).toBe("Reach port 5432 on shop-web");
     }
+    const noPort = { ...LOCAL.config, remoteHost: "localhost", remotePort: "" } as never;
+    expect(at({ type: "local", config: noPort })).toBe("Reach something on shop-web");
     const nas = { ...remote("").config, localHost: "nas" } as never;
     expect(at({ type: "remote", config: nas })).toBe("Let shop-web reach nas");
   });

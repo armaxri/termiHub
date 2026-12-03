@@ -438,9 +438,11 @@ function tunnelPurpose(config: TunnelConfig, host: HostChoice, context: ServiceC
   switch (config.tunnelType.type) {
     case "local": {
       const target = targetName(config.tunnelType.config.remoteHost);
-      return target
-        ? tf("service.what.local", { target, server })
-        : tf("service.what.local.server", { server });
+      if (target) return tf("service.what.local", { target, server });
+      const port = config.tunnelType.config.remotePort;
+      return port === ""
+        ? tf("service.what.local.serverNoPort", { server })
+        : tf("service.what.local.server", { port: String(port), server });
     }
     case "remote": {
       const target = targetName(config.tunnelType.config.localHost);

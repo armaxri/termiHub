@@ -13,7 +13,14 @@ import {
 } from "./serviceState";
 
 /** The table of docs/concepts/implemented/services.html, "States and actions". */
-const TABLE: [ServiceState, string, string, "hollow" | "pulse" | "", string | null, boolean][] = [
+const TABLE: [
+  ServiceState,
+  string,
+  string,
+  "hollow" | "slashed" | "pulse" | "",
+  string | null,
+  boolean,
+][] = [
   // state, word, tone, dot, run, may hold a port
   ["stopped", "Stopped", "neutral", "", "start", false],
   ["waiting", "Waiting", "neutral", "hollow", "stopWaiting", false],
@@ -23,7 +30,8 @@ const TABLE: [ServiceState, string, string, "hollow" | "pulse" | "", string | nu
   ["stopping", "Stopping", "warning", "pulse", null, true],
   ["error", "Error", "error", "", "retry", false],
   ["needsConnection", "Needs a connection", "error", "", null, false],
-  ["notReachable", "Not reachable", "warning", "hollow", "stop", true],
+  // A slashed ring: its own shape beside the amber Starting and Stopping (#6342).
+  ["notReachable", "Not reachable", "warning", "slashed", "stop", true],
 ];
 
 describe("the nine service states (#6028)", () => {
@@ -32,7 +40,8 @@ describe("the nine service states (#6028)", () => {
     expect(serviceStateDot(state)).toEqual({
       tone,
       pulse: dot === "pulse",
-      hollow: dot === "hollow",
+      hollow: dot === "hollow" || dot === "slashed",
+      slashed: dot === "slashed",
       label: word,
       title: word,
     });
@@ -54,7 +63,7 @@ describe("the nine service states (#6028)", () => {
 
   it("no two states look alike but those that are in motion", () => {
     const still = TABLE.map(([state]) => serviceStateDot(state)).filter((dot) => !dot.pulse);
-    const looks = still.map((dot) => `${dot.tone} ${dot.hollow}`);
+    const looks = still.map((dot) => `${dot.tone} ${dot.hollow} ${dot.slashed}`);
     // Error and Needs a connection: both red, both need the user.
     expect(new Set(looks).size).toBe(looks.length - 1);
   });

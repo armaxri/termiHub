@@ -140,8 +140,11 @@ export function ScheduleRow({
               >
                 {state}
               </span>
-              {" · "}
-              <span data-testid={`schedule-rule-${s.id}`}>{describeRule(s.rule)}</span>
+              {/* The state and the cadence each wrap whole: never "Every" at a
+                  line's end and "minute" alone on the next (#6342, rows-3). */}{" "}
+              <span className="schedules__rule">
+                · <span data-testid={`schedule-rule-${s.id}`}>{describeRule(s.rule)}</span>
+              </span>
             </span>
             <Toggle
               checked={s.enabled}

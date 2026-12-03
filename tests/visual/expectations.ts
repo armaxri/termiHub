@@ -127,7 +127,7 @@ export function settingsFieldIssues(root: string): LayoutIssue[] {
       issues.push({
         kind: "expectation",
         where: "key path input",
-        detail: `the "…" button is ${gap.toFixed(1)}px from its input and ${centerDelta.toFixed(1)}px off its centre line`,
+        detail: `the browse button is ${gap.toFixed(1)}px from its input and ${centerDelta.toFixed(1)}px off its centre line`,
       });
     }
   }

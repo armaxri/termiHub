@@ -295,7 +295,7 @@ fn auto_start_with_a_locked_credential_store_waits_and_says_so() {
     assert_eq!(last.status, ServerStatus::Waiting);
     let reason = last.error.unwrap_or_default();
     assert!(
-        reason.contains("Starts when you unlock the credential store, until "),
+        reason.contains("Starts when you unlock the credential store. Waits until "),
         "{reason}"
     );
     assert!(h.local_addr("locked").is_none());

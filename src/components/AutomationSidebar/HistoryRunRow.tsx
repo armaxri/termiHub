@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
 import {
   CalendarClock,
   CheckCircle2,
@@ -48,6 +48,8 @@ export interface HistoryRunRowProps {
    * so the two rows can be told apart (#6214).
    */
   showSeconds?: boolean;
+  /** How deep it sits under the run that started it (#6342); `0` = a top-level run. */
+  depth?: number;
 }
 
 /** The icon beside a run's outcome word: its shape, not only its colour, differs (#6214). */
@@ -98,6 +100,7 @@ export function HistoryRunRow({
   onToggle,
   onShowRun,
   showSeconds = false,
+  depth = 0,
   nameKeepEnd = MIDDLE_TRUNCATION_TAIL_CHARS,
 }: HistoryRunRowProps) {
   const detailsId = `automation-run-details-${run.id}`;
@@ -188,6 +191,8 @@ export function HistoryRunRow({
       data-testid={`automation-run-${run.id}`}
       data-origin={run.origin}
       data-status={run.status}
+      data-depth={depth}
+      style={depth > 0 ? ({ "--automation-history-depth": depth } as CSSProperties) : undefined}
     >
       <button
         type="button"

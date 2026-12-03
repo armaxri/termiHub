@@ -70,6 +70,23 @@ describe("SidebarListItem", () => {
     expect(el.classList.contains("sidebar-list-item--error")).toBe(true);
   });
 
+  it("marks a row with a leading dot, so its lines start under the name (#6342)", () => {
+    act(() => root.render(<SidebarListItem testId="item-1" name="X" actions={null} />));
+    const el = () => container.querySelector('[data-testid="item-1"]') as HTMLElement;
+    expect(el().classList.contains("sidebar-list-item--with-status")).toBe(false);
+    act(() =>
+      root.render(
+        <SidebarListItem
+          testId="item-1"
+          name="X"
+          actions={null}
+          status={<SidebarStatusDot tone="success" />}
+        />
+      )
+    );
+    expect(el().classList.contains("sidebar-list-item--with-status")).toBe(true);
+  });
+
   it("keeps the actions visible without a hover when actionsVisible is set (#5612)", () => {
     act(() =>
       root.render(

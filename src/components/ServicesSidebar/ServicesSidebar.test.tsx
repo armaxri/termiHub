@@ -171,7 +171,8 @@ describe("both kinds in one list", () => {
     ]);
     expect(q("service-group-tunnels")?.textContent).toBe("SSH tunnels1 of 2 running");
     expect(q("service-group-file-servers")?.textContent).toBe("File servers1 of 1 running");
-    expect(q("services-counts")?.textContent).toBe("2 of 3 running");
+    // The group lines say how many run; nothing above says it again (#6342).
+    expect(q("services-counts")).toBeNull();
     expect(q("services-list")?.getAttribute("role")).toBe("tree");
     expect(items().map((item) => item.getAttribute("aria-level"))).toEqual([
       "1",
@@ -191,7 +192,8 @@ describe("both kinds in one list", () => {
       [[server("s"), "error"]]
     );
     await render();
-    expect(q("services-counts")?.textContent).toBe("1 of 3 running2 errors");
+    // Only what needs a look: how many run is on the group lines (#6342).
+    expect(q("services-counts")?.textContent).toBe("2 errors");
     await click("service-count-error");
     expect(shown()).toEqual([
       "service-group-tunnels",
@@ -206,10 +208,7 @@ describe("both kinds in one list", () => {
     await click("service-count-error");
     expect(items()).toHaveLength(5);
     expect(q("services-shown")).toBeNull();
-    await click("service-count-running");
-    expect(items()).toHaveLength(2);
-    await click("services-show-all");
-    expect(items()).toHaveLength(5);
+    expect(q("service-count-running")).toBeNull();
   });
 
   it("a group says its problems, also while it is closed (#6076)", async () => {
@@ -400,7 +399,10 @@ describe("an offline agent", () => {
   });
 
   it("says services that wait for it start when it connects, like their rows (#6327)", async () => {
-    const waits = { ...AWAY, error: "Starts when its agent connects, until 02:28." };
+    const waits = {
+      ...AWAY,
+      error: "Starts when its agent connects. Waits until 02:28; after that, start it yourself.",
+    };
     seed(
       [[tunnel("a", { host: EDGE }), "waiting", waits]],
       [[server("s", { host: EDGE }), "waiting", waits]]

@@ -259,6 +259,14 @@
   text-overflow: ellipsis;
 }
 
+/* The state and the cadence each move to the next line whole (#6342); only
+   one longer than a whole line breaks inside. */
+.schedules__state,
+.schedules__rule {
+  display: inline-block;
+  max-width: 100%;
+}
+
 .schedules__state[data-state="on"] {
   color: var(--text-primary);
 }

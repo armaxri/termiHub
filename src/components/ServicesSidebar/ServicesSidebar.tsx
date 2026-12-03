@@ -84,13 +84,14 @@ export function ServicesSidebar() {
   );
   const filter = activeFilter(entries, only);
   const searching = query.trim() !== "";
-  // With one group, its line says how many run; the counts above it would be a
-  // second copy (#6320). They stay while one of them filters, to turn it off,
-  // and while some need a look: pressing that number is how to show only them.
-  const counts = serviceCounts(models);
-  const showCounts =
-    !searching &&
-    (new Set(models.map((model) => model.kind)).size > 1 || filter !== null || counts.length > 1);
+  // The group lines and the status bar say how many run, so the counts above
+  // the list do not say it a third time (#6320, #6342): they are the problems
+  // that need a look, and pressing one shows only those rows. "Running" stays
+  // only while it is the filter, to turn it off.
+  const counts = serviceCounts(models).filter(
+    (count) => count.id !== "running" || filter === "running"
+  );
+  const showCounts = !searching && counts.length > 0;
   useEffect(() => keepShown(rows.map(serviceRowKey)), [rows, keepShown]);
 
   const editService = useCallback(

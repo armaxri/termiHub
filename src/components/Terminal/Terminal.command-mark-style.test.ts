@@ -98,8 +98,10 @@ describe("command-mark gutter and shape (#5640)", () => {
   it("cuts a notch that a glance can see but keeps a spine to hold the shape", () => {
     const notch = variablesCss.match(/--terminal-command-mark-notch-height:\s*(\d+)%;/);
     expect(notch).not.toBeNull();
-    expect(Number(notch![1])).toBeGreaterThanOrEqual(30);
-    expect(Number(notch![1])).toBeLessThanOrEqual(50);
+    // Over most of the row: a 40% notch was a few pixels and missed (#6342), so
+    // the failure mark is a "[" bracket; the caps still hold the shape.
+    expect(Number(notch![1])).toBeGreaterThanOrEqual(55);
+    expect(Number(notch![1])).toBeLessThanOrEqual(75);
     const spine = pxToken("--terminal-command-mark-spine");
     expect(spine).toBeGreaterThanOrEqual(1);
     // At most half the bar: the cut must be wider than what is left.
