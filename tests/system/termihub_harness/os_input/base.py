@@ -191,11 +191,14 @@ class OsInput:
         if not ok:
             frontmost = self._describe_frontmost()
             owner = self._describe_app_pid(front)
+            # Every window, front to back: whose window lay where (#6329).
+            desktop = self._describe_desktop()
             raise GlobalInjectionRefused(
                 f"frontmost window belongs to PID {front}, not the intended PID "
                 f"{target}; refusing to inject"
                 + (f" (frontmost: {frontmost})" if frontmost else "")
                 + (f" (foreign termiHub app: {owner})" if owner else "")
+                + (f"\n{desktop}" if desktop else "")
             )
 
     # ── Desktop exclusivity (#5467) ──────────────────────────────────────────

@@ -126,6 +126,31 @@ class TestNativeFileDrag(
         windows = osi._wait(lambda: osi.windows(pid), 15.0, f"partner {pid}'s window")  # noqa: SLF001
         return windows[0].center
 
+    def _arm_source(self, source: NativeSource, click: str) -> tuple[int, int]:
+        """Where to press to drag from ``source``, with input handed to it first.
+
+        A real click on the test window (on ``click``), then on the partner, as a
+        user clicks the source app before dragging from it (#6329). The harness
+        activates windows programmatically, and newer macOS does not count that
+        as the user's choice: after the lifecycle grades quit termiHub, Finder
+        stayed the app it fell back to. The press that began the drag made the
+        partner active and macOS then handed the focus to Finder mid-drag, so the
+        frontmost check refused the next move. Real clicks leave only
+        harness-owned apps to fall back to; the partner stays active for the drag.
+        """
+        osi = self.os_input()
+        start = self._partner_center(source.pid)
+        self.os_click(click, screen=self.os_activate())
+        osi.click(*start)
+        owned = {osi.pid, source.pid}
+        time.sleep(0.5)
+        self.wait(
+            lambda: osi.frontmost_pid() in owned,
+            timeout=5.0,
+            what=f"a harness-owned app ({sorted(owned)}) to stay active before the drag",
+        )
+        return start
+
     def _browse(self, folder: Path) -> None:
         self.close_all_tabs()
         # A terminal whose shell reports its cwd, so the file browser follows the cd.
@@ -166,10 +191,10 @@ class TestNativeFileDrag(
         self._browse(target)
         tab_id = self.active_tab()["id"]  # type: ignore[index]
         screen = self._stage()
+        terminal = f"terminal-renderer-{tab_id}"
         with NativeSource(paths, self._partner_geometry(screen)) as source:
-            start = self._partner_center(source.pid)
-
-            native_drag(osi, start, [screen.point(f"terminal-renderer-{tab_id}")])
+            start = self._arm_source(source, terminal)
+            native_drag(osi, start, [screen.point(terminal)])
             self._wait_dropped(source, 1)
             expected = squash(" ".join(quote_path(str(p)) for p in paths))
             self.wait(
@@ -179,7 +204,7 @@ class TestNativeFileDrag(
             self.driver.press_key("c", f"terminal-input-{tab_id}", ctrl=True)
 
             seen: list[bool] = []
-            screen = self.os_activate()
+            start = self._arm_source(source, terminal)
             native_drag(
                 osi,
                 start,
@@ -246,7 +271,9 @@ class TestNativeFileDrag(
         before_other = self._settled_buffer(other_tab["id"])
         screen = self.os_activate()
         with NativeSource([path], self._partner_geometry(screen)) as source:
-            start = self._partner_center(source.pid)
+            # Clicking the *other* pane leaves it focused: a drop that went to
+            # the focused pane instead of the one under the cursor fails below.
+            start = self._arm_source(source, f"terminal-renderer-{other_tab['id']}")
             # Past the pane's middle, away from the window origin: a position
             # divided by the scale twice (or device pixels read as CSS) moves
             # across the split, so a mis-scale shows as a drop in the wrong pane.
