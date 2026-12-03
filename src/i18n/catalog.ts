@@ -878,7 +878,9 @@ const en = {
   "share.type.tftp.example": "Example: firmware or network boot for a router or a phone.",
   // What a service row says and offers (#6028).
   "service.what.local": "Reach {target} through {server}",
-  "service.what.local.server": "Reach something on {server}",
+  // Leads with the port, the part that tells two tunnels to one server apart (#6342).
+  "service.what.local.server": "Reach port {port} on {server}",
+  "service.what.local.serverNoPort": "Reach something on {server}",
   "service.what.remote": "Let {server} reach this computer",
   "service.what.remote.target": "Let {server} reach {target}",
   "service.what.remote.there": "Let {server} reach that machine",
