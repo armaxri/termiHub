@@ -31,7 +31,13 @@ export interface ScheduleGap {
 
 /** One entry of the History. */
 export type HistoryEntry =
-  | { kind: "run"; run: AutomationRun; schedule?: RunSchedule }
+  | {
+      kind: "run";
+      run: AutomationRun;
+      schedule?: RunSchedule;
+      /** How deep it sits under the run that started it, when that one is shown (#6342). */
+      depth?: number;
+    }
   | { kind: "gap"; gap: ScheduleGap };
 
 /** The schedule of each run a schedule started, by run id. */
@@ -94,5 +100,45 @@ export function mergeHistory(
     out.push({ kind: "run", run, schedule: schedules.get(run.id) });
   }
   for (; next < gaps.length; next += 1) out.push({ kind: "gap", gap: gaps[next] });
+  return nestCalledRuns(out);
+}
+
+/**
+ * A run another run started sits directly under its caller, one step in
+ * (#6342, history-1), instead of as a sibling somewhere in the list. Runs whose
+ * caller is not in the list stay where their time puts them. Order among a
+ * caller's runs, and of everything else, is kept.
+ */
+export function nestCalledRuns(entries: readonly HistoryEntry[]): HistoryEntry[] {
+  const shown = new Set(entries.flatMap((e) => (e.kind === "run" ? [e.run.id] : [])));
+  const children = new Map<string, HistoryEntry[]>();
+  const top: HistoryEntry[] = [];
+  for (const entry of entries) {
+    const parent = entry.kind === "run" ? entry.run.startedByRunId : undefined;
+    if (entry.kind === "run" && parent && parent !== entry.run.id && shown.has(parent)) {
+      const list = children.get(parent) ?? [];
+      list.push(entry);
+      children.set(parent, list);
+    } else {
+      top.push(entry);
+    }
+  }
+  if (children.size === 0) return [...entries];
+  const out: HistoryEntry[] = [];
+  const placed = new Set<string>();
+  const place = (entry: HistoryEntry, depth: number) => {
+    if (entry.kind !== "run") {
+      out.push(entry);
+      return;
+    }
+    if (placed.has(entry.run.id)) return;
+    placed.add(entry.run.id);
+    out.push(depth > 0 ? { ...entry, depth } : entry);
+    for (const child of children.get(entry.run.id) ?? []) place(child, depth + 1);
+  };
+  for (const entry of top) place(entry, 0);
+  // A cycle of callers has no top: its runs still show, from the first one in it.
+  for (const entry of entries)
+    if (entry.kind === "run" && !placed.has(entry.run.id)) place(entry, 0);
   return out;
 }
