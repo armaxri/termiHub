@@ -250,7 +250,7 @@
   white-space: pre;
 }
 
-/* Never below a readable stub ("Triggers…"): the switch beside it says on or off too. */
+/* Never below a readable stub ("Triggers off…"): the switch beside it says off too. */
 .automation-item__triggers-head {
   flex: 0 1000 auto;
   min-width: 4em;
@@ -258,6 +258,11 @@
 
 .automation-item__triggers-list {
   flex: 0 1 auto;
+}
+
+/* While they are on, the bolt says it: the label leaves the line its room (#6327). */
+.automation-item__triggers-head.ui-visually-hidden {
+  min-width: 0;
 }
 
 .automation-item__link {

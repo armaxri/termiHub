@@ -173,7 +173,18 @@ export function RowLines({
                 data-testid={`automation-armed-${id}`}
                 data-armed={triggers.on ? "true" : "false"}
               >
-                <span className="automation-item__triggers-head">
+                {/* While they are on, the bolt says "Triggers on": the label is for
+                    screen readers and the tooltip, and the line shows what starts
+                    it (#6327, rows-2). Off keeps it: the line then says what no
+                    longer starts it. */}
+                <span
+                  className={
+                    triggers.on
+                      ? "automation-item__triggers-head ui-visually-hidden"
+                      : "automation-item__triggers-head"
+                  }
+                  data-testid={`automation-armed-head-${id}`}
+                >
                   {triggers.text.slice(0, triggers.text.length - triggers.triggersLength)}
                 </span>
                 <span className="automation-item__triggers-list">

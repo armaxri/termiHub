@@ -507,6 +507,10 @@ describe("markers", () => {
     await render();
     const line = query("automation-armed-workflow-2")!;
     expect(line.textContent).toBe("Triggers on · Matching output in prod");
+    // The bolt says "Triggers on": the label is for screen readers only (#6327).
+    const head = query("automation-armed-head-workflow-2")!;
+    expect(head.textContent).toBe("Triggers on · ");
+    expect(head.classList.contains("ui-visually-hidden")).toBe(true);
     const toggle = query("automation-arm-toggle-workflow-2")!;
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     click("automation-arm-toggle-workflow-2");
