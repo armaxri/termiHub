@@ -252,6 +252,14 @@ export function auditLayout({ root, styledClasses }: AuditArgs): LayoutIssue[] {
     }
     return new DOMRect(left, top, right - left, bottom - top);
   };
+  /** `tail` directly follows `head`, an ellipsized label it was shifted over (#6405). */
+  const closedEllipsisGap = (head: Element, tail: Element): boolean =>
+    head.nextElementSibling === tail &&
+    head instanceof HTMLElement &&
+    tail instanceof HTMLElement &&
+    getComputedStyle(head).textOverflow === "ellipsis" &&
+    head.scrollWidth > head.clientWidth &&
+    tail.style.transform.startsWith("translateX(-");
   const overlaps = (a: DOMRect, c: DOMRect, min: number): boolean =>
     Math.min(a.right, c.right) - Math.max(a.left, c.left) > min &&
     Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top) > min;
@@ -303,6 +311,9 @@ export function auditLayout({ root, styledClasses }: AuditArgs): LayoutIssue[] {
       const b = lines[j];
       if (a.owner === b.owner || a.owner.contains(b.owner) || b.owner.contains(a.owner)) continue;
       if (!overlaps(a.rect, b.rect, 2)) continue;
+      // A middle-truncated tail is moved back over the blank end of its
+      // ellipsized head (#6405): the head's text ends at its "…", before it.
+      if (closedEllipsisGap(a.owner, b.owner) || closedEllipsisGap(b.owner, a.owner)) continue;
       const key = `${describe(a.owner)}|${describe(b.owner)}`;
       if (reported.has(key)) continue;
       reported.add(key);
