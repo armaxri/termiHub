@@ -8,7 +8,7 @@ mix this in alongside :class:`~termihub_harness.SystemTest`.
 from __future__ import annotations
 
 import sys
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional, TypeVar
 
 import pytest
 
@@ -44,6 +44,54 @@ def terminal_tail(text: str, lines: int = TAIL_LINES) -> str:
     """The last non-blank ``lines`` of a terminal, for a failure message."""
     shown = [line.rstrip() for line in text.splitlines() if line.strip()]
     return "\n".join(f"  | {line}" for line in shown[-lines:]) or "  | (nothing)"
+
+
+#: How long an idempotent command's output may take before the harness types
+#: the line once more (#6361). Well above a loaded runner's echo round trip; on
+#: a contended worker the wait's own contended deadline applies instead.
+RETYPE_AFTER = 8.0
+
+T = TypeVar("T")
+
+
+def type_until_shown(
+    send: Callable[[], None],
+    shown: Callable[[float], T],
+    *,
+    what: str,
+    timeout: float = DEFAULT_WAIT_TIMEOUT,
+) -> T:
+    """Type a line with ``send``; if ``shown`` times out, type it once more.
+
+    For idempotent lines only (an ``echo``, a size query): a line can be
+    typed twice. ``shown(timeout)`` waits for the line's effect and raises
+    ``AssertionError`` on a timeout.
+
+    A shell can lose part of a line the harness typed whole (#6361). Bash on
+    the MSYS runtime (Git Bash, also over SSH into Windows OpenSSH, whose
+    ConPTY termiHub cannot nudge) loses the first key typed after a terminal
+    resize, however long after the resize it comes (#6078, upstream
+    msys2/msys2-runtime#414); no readiness signal can wait that out. The
+    second line is typed after the first one failed, so it does not follow a
+    resize unless the layout changed again in between. The retype is printed
+    so a recurrence stays visible in the test output.
+
+    Use it only where that cause applies (an MSYS shell after a resize). Any
+    other lost input is a bug to diagnose, not to retype past: those lines are
+    typed once and fail visibly, with the app log's ``Sending input`` line
+    recording the bytes written.
+    """
+    send()
+    try:
+        return shown(RETYPE_AFTER)
+    except AssertionError as exc:
+        first_line = str(exc).splitlines()[0] if str(exc) else ""
+        print(
+            f"[#6361] {what}: not shown after {RETYPE_AFTER:g}s, typing it again ({first_line})",
+            file=sys.stderr,
+        )
+    send()
+    return shown(timeout)
 
 
 class TerminalUi(HarnessMixin):
@@ -229,6 +277,33 @@ class TerminalUi(HarnessMixin):
         self.wait(
             lambda: self._send_terminal_input(command),
             what="the terminal session to accept input",
+        )
+
+    def run_command_for_output(
+        self,
+        command: str,
+        needle: str,
+        *,
+        msys_after_resize: bool,
+        timeout: float = DEFAULT_WAIT_TIMEOUT,
+    ) -> str:
+        """Run an idempotent ``command`` until ``needle`` shows; return the text.
+
+        :meth:`run_command` + :meth:`wait_for_output`. Only when
+        ``msys_after_resize`` says the shell runs on the MSYS runtime and the
+        terminal was just resized is the command typed a second time when its
+        output does not show (see :func:`type_until_shown`, #6361); otherwise it
+        is typed once and a lost line fails. ``needle`` must not appear in the
+        typed line itself.
+        """
+        if not msys_after_resize:
+            self.run_command(command)
+            return self.wait_for_output(needle, timeout=timeout)
+        return type_until_shown(
+            lambda: self.run_command(command),
+            lambda limit: self.wait_for_output(needle, timeout=limit),
+            what=f"{needle!r} from {command!r}",
+            timeout=timeout,
         )
 
     def _send_terminal_input(self, command: str) -> bool:

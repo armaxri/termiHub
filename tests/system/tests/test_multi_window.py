@@ -90,8 +90,7 @@ class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SystemTest):
         source_tab = self._open_terminal_in_main()
         session_id = self.live_session_id(self.driver, source_tab)
         before = _marker("BEFORE")
-        self.send_to_terminal(self.driver, source_tab, f"echo {before}")
-        self.wait_for_terminal_text(self.driver, source_tab, before)
+        self.echo_in_terminal(self.driver, source_tab, before)
 
         self.move_tab_to_window(self.driver, source_tab, target.window_label)
         moved = self.wait_for_session_tab(target, session_id)
@@ -181,8 +180,7 @@ class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SystemTest):
         )
         # … and the same backend session keeps running in the new one.
         after = _marker("AFTER")
-        self.send_to_terminal(second, moved_tab, f"echo {after}")
-        self.wait_for_terminal_text(second, moved_tab, after)
+        self.echo_in_terminal(second, moved_tab, after)
 
     def test_windowed_layout_is_restored_after_restart(self):
         # Opt in to session saving before the layout change the wait below
@@ -222,8 +220,7 @@ class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SystemTest):
             what="a shell prompt in the restored window",
         )
         marker = _marker("RESTORED")
-        self.send_to_terminal(restored, restored_tab["id"], f"echo {marker}")
-        self.wait_for_terminal_text(restored, restored_tab["id"], marker)
+        self.echo_in_terminal(restored, restored_tab["id"], marker)
         assert self.driver.window_label == "main"
 
     def test_closing_a_window_with_live_tabs_follows_the_close_policy(self):
@@ -261,8 +258,7 @@ class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SystemTest):
 
         moved = self.wait_for_session_tab(self.driver, session_id)
         marker = _marker("RESCUED")
-        self.send_to_terminal(self.driver, moved["id"], f"echo {marker}")
-        self.wait_for_terminal_text(self.driver, moved["id"], marker)
+        self.echo_in_terminal(self.driver, moved["id"], marker)
 
 
 @pytest.mark.skipif(
