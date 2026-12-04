@@ -9,7 +9,8 @@
  * all cut the same way (#6388):
  *
  * - **Prose** (text with spaces) is cut between words only: the tail is whole
- *   words, at most {@link middleTruncationWordsBudget} characters. The space at
+ *   words, at most {@link middleTruncationWordsBudget} characters (or the
+ *   caller's narrower budget). The space at
  *   the cut ends the head, so the tail never starts with one and a cut label
  *   reads `Nightly backup…replica`, never `Nightly backup…  replica`.
  * - **Id-like tokens** (no spaces: `sys-pr-telnet-0d8db725`) keep their last
@@ -52,8 +53,7 @@ const HOST_PORT =
   /^((?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^\s@/]+@)?)(\[[^\]\s]+\]|[^\s:/[\]@]+)(:\d{1,5})$/iu;
 
 /** Where the tail of prose starts (an index into `chars`), or `-1`. */
-function wordsTailStart(chars: readonly string[], tailChars: number): number {
-  const budget = middleTruncationWordsBudget(tailChars);
+function wordsTailStart(chars: readonly string[], tailChars: number, budget: number): number {
   // Each word start after a space, from the end: the tail candidates.
   let best = -1;
   for (let i = chars.length - 1; i > 0; i--) {
@@ -73,11 +73,14 @@ function wordsTailStart(chars: readonly string[], tailChars: number): number {
  * Split `text` into a truncatable head and an always-visible tail (see the
  * module comment for how). A label too short to be worth splitting (at most
  * twice the tail) keeps all of it in the head. Splits on code points, so an
- * emoji is never cut in half. `head + tail` is always `text`.
+ * emoji is never cut in half. `head + tail` is always `text`. `wordsBudget`
+ * caps the whole-word tail of prose (default: twice `tailChars`); a narrow
+ * place such as a tab passes less.
  */
 export function splitForMiddleTruncation(
   text: string,
-  tailChars: number = MIDDLE_TRUNCATION_TAIL_CHARS
+  tailChars: number = MIDDLE_TRUNCATION_TAIL_CHARS,
+  wordsBudget: number = middleTruncationWordsBudget(tailChars)
 ): MiddleTruncationParts {
   const whole = { head: text, tail: "" };
   const chars = Array.from(text);
@@ -88,7 +91,7 @@ export function splitForMiddleTruncation(
   });
 
   if (chars.some((c) => WHITESPACE.test(c))) {
-    const start = wordsTailStart(chars, tailChars);
+    const start = wordsTailStart(chars, tailChars, wordsBudget);
     if (start >= 0) return at(start);
     // The last word alone is longer than the budget: an id-like token at the
     // end of prose, cut like one (below) unless it ends in spaces.
