@@ -77,7 +77,9 @@ impl Output {
             .push((Instant::now(), chunk.to_vec()));
     }
 
-    /// Everything the session printed so far, as text.
+    /// Everything the session printed so far, as text. Only the SSH leg
+    /// reads it (whether the shell printed the resize nudge, #6364).
+    #[cfg(feature = "ssh")]
     pub fn text(&self) -> String {
         let chunks = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let bytes: Vec<u8> = chunks.iter().flat_map(|(_, c)| c.iter().copied()).collect();
