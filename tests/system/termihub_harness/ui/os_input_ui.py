@@ -160,7 +160,9 @@ class OsInputUi(HarnessMixin):
         pad = float(self.driver.get_computed_style("--spacing-sm").rstrip("px") or 0)
         rect = screen.rect(f"terminal-renderer-{tab_id}")
         point = cell_point(screen, rect, measure, row["y"] - measure["viewportY"], col, pad)
-        self.os_input().click(*point, count=2)
+        osi = self.os_input()
+        osi.require_uncovered(*point, f"the terminal word {word!r}")
+        osi.click(*point, count=2)
 
 
 @contextlib.contextmanager

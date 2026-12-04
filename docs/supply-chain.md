@@ -34,7 +34,8 @@ resolve a version below the patched floor, the override is load-bearing.
 ## Override register
 
 "Parent (declared range)" is what the override is overriding, measured when the entry was last
-reviewed. Every overridden package below is dev/build-time only.
+reviewed. Every overridden package below is dev/build-time only, except
+`monaco-editor>dompurify`, which ships in the app bundle.
 
 | Override                         | Pin              | Parent (declared range)                                                                             | Advisory                                                                                                                                 | Removal condition                                                |
 | -------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
@@ -52,6 +53,7 @@ reviewed. Every overridden package below is dev/build-time only.
 | `smol-toml`                      | `>=1.7.1 <2`     | markdownlint-cli2 0.22.1 (`1.6.1`, exact)                                                           | GHSA-7w5x-hrqm-74c2 (malformed-TOML DoS)                                                                                                 | markdownlint-cli2 depends on smol-toml >=1.7.1                   |
 | `micromark-extension-math>katex` | `>=0.18.2 <0.19` | micromark-extension-math 3.1.0 (`^0.16.0`), via markdownlint 0.40.0                                 | GHSA-238p-pmpm-9mq7 (prototype pollution bypasses trust)                                                                                 | micromark-extension-math requires katex >=0.18.2, or leaves tree |
 | `tar`                            | `>=8.0.4 <9`     | cacache 19.0.1 and node-gyp 11.5.0 (`^7.4.3`), via @cyclonedx/cyclonedx-npm > libxmljs2             | GHSA-25mm-r35j-6hgm                                                                                                                      | node-gyp/cacache require tar >=8.0.4, or leave tree              |
+| `monaco-editor>dompurify`        | `>=3.5.0 <4`     | monaco-editor 0.57.0 (`3.4.15`, exact; 0.58.0 pins `3.4.17`)                                        | GHSA-hrxw-jjj6-2g2j (#6377)                                                                                                              | monaco-editor depends on dompurify >=3.5.0                       |
 
 Removed in #3477 because their target left the dependency tree entirely (the lockfile's
 resolved graph was unchanged by the removal): `serialize-javascript` (its mocha parent is gone),

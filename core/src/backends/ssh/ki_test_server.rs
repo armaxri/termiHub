@@ -351,12 +351,22 @@ pub(super) fn host_key() -> russh::keys::PrivateKey {
 }
 
 pub(super) fn server_config() -> Arc<russh::server::Config> {
-    Arc::new(russh::server::Config {
+    config_identified_as(None)
+}
+
+/// [`server_config`], identifying as `server_id` when given (russh's own
+/// identification line otherwise).
+fn config_identified_as(server_id: Option<&'static str>) -> Arc<russh::server::Config> {
+    let mut config = russh::server::Config {
         keys: vec![host_key()],
         auth_rejection_time: std::time::Duration::ZERO,
         auth_rejection_time_initial: Some(std::time::Duration::ZERO),
         ..Default::default()
-    })
+    };
+    if let Some(id) = server_id {
+        config.server_id = russh::SshId::Standard(id.into());
+    }
+    Arc::new(config)
 }
 
 /// The server's host public key in OpenSSH form (`ssh-ed25519 AAAA…`), for a
@@ -388,9 +398,25 @@ impl Drop for TcpServer {
 /// fresh exchange of `script`. Must be called inside a Tokio runtime, which
 /// then drives the server.
 pub async fn serve_tcp(script: Script) -> std::io::Result<TcpServer> {
+    serve_tcp_with(script, server_config()).await
+}
+
+/// [`serve_tcp`] with the server identifying itself as `server_id`
+/// (`SSH-2.0-OpenSSH_for_Windows_9.5`, say), for a test of what the client
+/// does differently for such a host (#6364).
+pub async fn serve_tcp_identified_as(
+    script: Script,
+    server_id: &'static str,
+) -> std::io::Result<TcpServer> {
+    serve_tcp_with(script, config_identified_as(Some(server_id))).await
+}
+
+async fn serve_tcp_with(
+    script: Script,
+    server_config: Arc<russh::server::Config>,
+) -> std::io::Result<TcpServer> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
     let addr = listener.local_addr()?;
-    let server_config = server_config();
     let script = Arc::new(script);
     let observed = Arc::new(Mutex::new(Observed::default()));
     let task_observed = observed.clone();

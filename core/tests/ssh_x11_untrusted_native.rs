@@ -164,7 +164,7 @@ async fn the_untrusted_cookie_is_what_reaches_the_local_x_server() {
     config.enable_x11_forwarding = true;
     config.x11_untrusted = true;
     let alive = Arc::new(AtomicBool::new(true));
-    let handle = RusshSshConnector
+    let handle = RusshSshConnector::default()
         .open_shell(&config, alive.clone(), None)
         .await
         .expect("shell session connects");

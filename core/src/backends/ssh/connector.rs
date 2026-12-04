@@ -28,6 +28,7 @@ use crate::errors::SessionError;
 
 use super::remote_cwd;
 use super::remote_shell::{self, RemoteShell, SetupGate};
+use super::resize_nudge::SshResizeNudge;
 use super::shell_exit::{self, ShellExit, ShellExitSlot};
 use crate::output::setup_echo::SetupEchoFilter;
 use crate::session::cwd_follow::CwdFollower;
@@ -493,7 +494,21 @@ impl Read for RusshShellReader {
 // ── RusshSshConnector (production) ────────────────────────────────
 
 /// Production SSH connector using russh.
-pub struct RusshSshConnector;
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RusshSshConnector {
+    /// Whether a shell session sends the resize nudge after a
+    /// `window-change` (#6364); [`SshResizeNudge::Detect`] by default.
+    resize_nudge: SshResizeNudge,
+}
+
+impl RusshSshConnector {
+    /// A connector whose shell sessions use `resize_nudge` (#6364): the
+    /// production default is [`SshResizeNudge::Detect`]; the #6078 grid also
+    /// measures [`SshResizeNudge::Off`] as its SSH control.
+    pub fn with_resize_nudge(resize_nudge: SshResizeNudge) -> Self {
+        Self { resize_nudge }
+    }
+}
 
 #[async_trait::async_trait]
 impl SshConnector for RusshSshConnector {
@@ -878,6 +893,11 @@ impl SshConnector for RusshSshConnector {
             ShellExitSlot::new()
         };
         let exit_status_task = exit_status.clone();
+        // The resize nudge, for a Windows OpenSSH host only (#6364).
+        let nudge_after_resize = self.resize_nudge.applies_to(liveness.server_id());
+        if nudge_after_resize {
+            tracing::debug!("Windows OpenSSH host: nudging the shell after each resize");
+        }
         tokio::spawn(async move {
             // Why the channel ended on its own; `None` for a local close.
             let mut ended_by: Option<SessionEndCause> = None;
@@ -974,6 +994,19 @@ impl SshConnector for RusshSshConnector {
                                 ) {
                                     ended_by = Some(SessionEndCause::IoError);
                                     break;
+                                }
+                                // Before any input typed after the resize:
+                                // the same ordered channel (#6364).
+                                if let Some(nudge) =
+                                    SshResizeNudge::after_window_change(nudge_after_resize)
+                                {
+                                    if !should_continue_after_send(
+                                        channel.data(nudge).await,
+                                        "resize nudge",
+                                    ) {
+                                        ended_by = Some(SessionEndCause::IoError);
+                                        break;
+                                    }
                                 }
                             }
                             Some(ChannelCmd::Eof) | None => {

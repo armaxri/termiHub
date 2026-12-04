@@ -271,7 +271,7 @@ async fn x11_req_runs_a_real_x_client_end_to_end() {
     // Wide enough that the typed line's echo never wraps mid-token.
     config.cols = 400;
     let alive = Arc::new(AtomicBool::new(true));
-    let handle = RusshSshConnector
+    let handle = RusshSshConnector::default()
         .open_shell(&config, alive.clone(), None)
         .await
         .expect("shell session connects");

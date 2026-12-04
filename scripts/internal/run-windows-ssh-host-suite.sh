@@ -271,6 +271,8 @@ report_6078() {
     sed '/^#6078 table /d')"
   block="${block}${block:+$'\n\n'}$(grep -m1 '^#6078 conclusion:' "$log" || true)"
   block="${block}${block:+$'\n\n'}$(grep -m1 '^#6078 mitigation:' "$log" || true)"
+  # #6364: the SSH leg's control vs the nudge, and the nudge echoed as text.
+  block="${block}${block:+$'\n\n'}$(grep '^#6364 ssh mitigation:' "$log" || true)"
   [ -n "${block//[$'\n']/}" ] || {
     echo "#6078: the repro printed no table (it failed before reporting; see above)"
     return 0
@@ -351,7 +353,10 @@ fi
 # shows; both also go to the job summary. Each MSYS bash also runs through the
 # production spawner as the app spawns it (a nudge record right after each
 # resize); the "#6078 mitigation:" line says whether those lost a byte. Only the unmitigated MSYS sessions are controls that may lose bytes;
-# a loss anywhere else fails the repro (still only a warning here). TERMIHUB_RESIZE_INPUT_FLAG_GRID=1
+# a loss anywhere else fails the repro (still only a warning here). The SSH
+# leg (#6364) runs the Git Bash DefaultShell without and with the SSH resize
+# nudge; "#6364 ssh mitigation:" says whether the nudged session lost a byte
+# and whether the shell printed the nudge as text. TERMIHUB_RESIZE_INPUT_FLAG_GRID=1
 # adds every pseudoconsole flag set and the sideloaded OpenConsole host, staged
 # here (a failed fetch only drops those).
 if [ "$DEFAULT_SHELL" = bash ]; then
@@ -375,6 +380,7 @@ if [ "$DEFAULT_SHELL" = bash ]; then
     echo "#6078: no byte lost where the hold applies ($(grep -c '^summary' "$repro_log") kind/wait cells)"
   else
     conclusion="$(grep -m1 '^#6078 mitigation:' "$repro_log" || true)"
+    conclusion="${conclusion:+$conclusion }$(grep -m1 '^#6364 ssh mitigation:' "$repro_log" || true)"
     summary="$(grep -E '^(== |summary .* [1-9][0-9]* (lost|silent))' "$repro_log" | tr '\n' ' ')"
     echo "::warning::#6078 resize-then-type lost bytes. ${conclusion:-$summary}"
   fi

@@ -68,6 +68,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { getCliWorkspace } from "@/services/workspaceApi";
 import { CLI_WORKSPACE_REQUESTED_EVENT, launchWorkspaceByName } from "@/utils/cliWorkspace";
 import { resolveRestoreMode } from "@/utils/restoreMode";
+import { destroyWindowSafely } from "@/utils/destroyWindow";
 import { MAIN_WINDOW_LABEL } from "@/types/window";
 import { listWindows } from "@/services/api";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -315,7 +316,9 @@ function App() {
       }
       const decision = await useAppStore.getState().prepareWindowClose(others);
       if (decision === "proceed") {
-        await win.destroy();
+        // Hide, let an in-flight frame land, then destroy: a bare destroy can
+        // race WebKit's layer-tree commit and crash the app on macOS (#6368).
+        await destroyWindowSafely(win);
       }
       // "prompt": the decision dialog is up and will destroy the window on
       // resolve — do nothing here.

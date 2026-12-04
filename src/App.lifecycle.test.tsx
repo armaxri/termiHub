@@ -25,6 +25,13 @@ import { clearFrontendLogHistory, getFrontendLogHistory } from "@/utils/frontend
 import { CLI_WORKSPACE_REQUESTED_EVENT } from "@/utils/cliWorkspace";
 import App from "./App";
 
+// The hide-settle-destroy teardown (#6368) is timed in destroyWindow.test.ts;
+// here it destroys at once so the close flow stays synchronous to assert.
+const destroyWindowSafely = vi.hoisted(() =>
+  vi.fn((win: { destroy: () => Promise<void> }) => win.destroy())
+);
+vi.mock("@/utils/destroyWindow", () => ({ destroyWindowSafely }));
+
 type Handler = (args?: Record<string, unknown>) => unknown;
 
 /** The fake backend: one handler per IPC command; anything else resolves `undefined`. */
@@ -113,6 +120,7 @@ describe("App lifecycle (#5173)", () => {
   let root: Root;
 
   beforeEach(() => {
+    destroyWindowSafely.mockClear();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -374,6 +382,8 @@ describe("App lifecycle (#5173)", () => {
       const event = await requestClose();
       expect(event.preventDefault).toHaveBeenCalled();
       expect(win.destroy).toHaveBeenCalledTimes(1);
+      // Through the teardown that lets an in-flight frame land first (#6368).
+      expect(destroyWindowSafely).toHaveBeenCalledTimes(1);
     });
 
     it("passes the other open windows (not this one) to the close decision", async () => {

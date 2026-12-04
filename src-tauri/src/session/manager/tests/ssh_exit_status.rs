@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 
 use termihub_core::backends::ssh::host_key::{set_host_key_verifier, HostKeyInfo, HostKeyVerifier};
 use termihub_core::backends::ssh::ki_test_server::{
-    serve_tcp, PasswordPolicy, Script, TcpServer, SHELL_BANNER, SHELL_DROP_LINK, SHELL_HANGUP,
+    serve_tcp, serve_tcp_identified_as, PasswordPolicy, Script, TcpServer, SHELL_BANNER,
+    SHELL_DROP_LINK, SHELL_HANGUP,
 };
 use termihub_core::connection::SessionEndCause;
 
@@ -38,12 +39,24 @@ fn trust_all_host_keys() {
 
 pub(super) async fn server() -> TcpServer {
     trust_all_host_keys();
-    serve_tcp(Script {
+    serve_tcp(script())
+        .await
+        .expect("start the in-process SSH server")
+}
+
+/// [`server`], identifying itself as `server_id` (#6364).
+pub(super) async fn server_identified_as(server_id: &'static str) -> TcpServer {
+    trust_all_host_keys();
+    serve_tcp_identified_as(script(), server_id)
+        .await
+        .expect("start the in-process SSH server")
+}
+
+fn script() -> Script {
+    Script {
         rounds: Vec::new(),
         password: PasswordPolicy::Sole(PASSWORD),
-    })
-    .await
-    .expect("start the in-process SSH server")
+    }
 }
 
 /// Open a direct SSH tab on `server`, `resilient` as the client computes it,
