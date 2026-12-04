@@ -2285,6 +2285,25 @@
   white-space: pre;
 }
 
+/* ── Tokens that wrap at their joints (#6392) ───────────────────────────
+   Paths, hosts and URLs wrap after `/ \ - _ . : @` (BreakableToken puts a
+   <wbr> there), never at any letter as `overflow-wrap: anywhere` did. A part
+   between two joints that is alone wider than the line still breaks: that is
+   `break-word`'s last resort, and unlike `anywhere` it does not shrink the
+   min-content width, so the box keeps its width instead of narrowing. */
+.ui-wrap-token {
+  overflow-wrap: break-word;
+}
+
+/* A host in a short sentence ("Could not reach build-01.example.com."): one
+   line, never broken; too long for the line, it ends in "…" and the whole is
+   in a tooltip (TruncatedText). */
+.ui-token-host {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
 /* === ConnectProgress (#5068 phase-1 prototype) ===
    The one shared connecting surface (src/components/ui/ConnectProgress.tsx):
    a progress ring that tracks the connect timeout, a stage stepper, a live
