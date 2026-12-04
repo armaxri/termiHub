@@ -178,6 +178,8 @@ export function __trustAllSavedConnectionsForTest(on: boolean): void {
 export async function isSavedConnectionConfirmed(connection: SavedConnection): Promise<boolean> {
   if (confirmedWithoutWaiting(connection)) return true;
   await ensureSavedConnectionBaseline();
+  // An editor save still landing is the user's own confirmation (#6353).
+  await Promise.all(savesLanding);
   const confirmed = confirmedKeys().has(await savedConnectionKey(connection.config));
   if (confirmed) confirmedHere.add(canonicalJson(runnable(connection.config)));
   return confirmed;
@@ -212,10 +214,29 @@ export async function confirmSavedConnection(config: ConnectionConfig): Promise<
 }
 
 /**
+ * Editor saves whose confirmation has not landed yet. The sidebar lists a saved
+ * connection before the backend answered the save, so it can be opened in that
+ * window; {@link isSavedConnectionConfirmed} waits for these rather than hold
+ * the user's own connection as changed elsewhere (#6353).
+ */
+const savesLanding = new Set<Promise<void>>();
+
+/**
  * The user saved a connection in the editor: what it runs is theirs (#6065). The
  * stored version is confirmed once the save landed, as the backend keeps it.
  */
-export async function confirmOnceSaved(
+export function confirmOnceSaved(
+  persistedId: Promise<string | null>,
+  config: ConnectionConfig
+): Promise<void> {
+  const landing = confirmWhenLanded(persistedId, config);
+  savesLanding.add(landing);
+  void landing.finally(() => savesLanding.delete(landing));
+  return landing;
+}
+
+/** Confirm the stored version of an editor save once it landed (see {@link confirmOnceSaved}). */
+async function confirmWhenLanded(
   persistedId: Promise<string | null>,
   config: ConnectionConfig
 ): Promise<void> {
@@ -232,6 +253,7 @@ export async function confirmOnceSaved(
 /** Forget what was written in this window (tests). */
 export function resetSavedConnectionTrustForTest(): void {
   written.clear();
+  savesLanding.clear();
   confirmedHere.clear();
   baseline = null;
 }

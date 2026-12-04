@@ -129,6 +129,37 @@ describe("confirmed on this machine (#6065)", () => {
     expect(await isSavedConnectionConfirmed(stored)).toBe(true);
   });
 
+  it("does not hold a connection opened while its own save is still landing (#6353)", async () => {
+    // The sidebar lists a just-saved connection before the backend answered the
+    // save, so it can be opened in that window. The save is the user's own
+    // confirmation: the check waits for it instead of reporting the connection
+    // as changed elsewhere and holding its tab.
+    const stored = shell({ shell: "cmd" });
+    seedConnectionsRegion({ connections: [] });
+    await ensureSavedConnectionBaseline();
+    seedConnectionsRegion({ connections: [stored] });
+    let land: (id: string) => void = () => {};
+    const saving = confirmOnceSaved(
+      new Promise<string | null>((resolve) => (land = resolve)),
+      stored.config
+    );
+    const check = isSavedConnectionConfirmed(stored);
+    land(stored.id);
+    await saving;
+    expect(await check).toBe(true);
+  });
+
+  it("still holds a connection whose save did not land (#6353)", async () => {
+    const stored = shell({ shell: "cmd" });
+    seedConnectionsRegion({ connections: [] });
+    await ensureSavedConnectionBaseline();
+    seedConnectionsRegion({ connections: [stored] });
+    const saving = confirmOnceSaved(Promise.resolve(null), stored.config);
+    const check = isSavedConnectionConfirmed(stored);
+    await saving;
+    expect(await check).toBe(false);
+  });
+
   it("is what the user confirmed, kept where no file can write it", async () => {
     await confirmSavedConnection(ssh({ host: "new.example" }).config);
     expect(await isSavedConnectionConfirmed(ssh({ host: "new.example" }))).toBe(true);
