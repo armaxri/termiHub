@@ -194,7 +194,9 @@ class TestNativeFileDrag(
         terminal = f"terminal-renderer-{tab_id}"
         with NativeSource(paths, self._partner_geometry(screen)) as source:
             start = self._arm_source(source, terminal)
-            native_drag(osi, start, [screen.point(terminal)])
+            # Anywhere on the terminal takes the drop: aim where no window of
+            # another app (a system alert) lies over it (#6367).
+            native_drag(osi, start, [screen.exposed_point(terminal)])
             self._wait_dropped(source, 1)
             expected = squash(" ".join(quote_path(str(p)) for p in paths))
             self.wait(
@@ -208,7 +210,7 @@ class TestNativeFileDrag(
             native_drag(
                 osi,
                 start,
-                [screen.point(FB_LIST)],
+                [screen.exposed_point(FB_LIST)],
                 on_hover=lambda _i: seen.append(self.driver.exists(FB_OVERLAY)),
             )
             self._wait_dropped(source, 2)

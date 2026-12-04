@@ -615,6 +615,17 @@ def test_exposed_point_steps_off_a_window_of_another_app():
     assert screen.exposed_point("r") == screen.point("r")
 
 
+def test_a_click_aimed_at_a_covered_point_is_refused_naming_the_cover():
+    # #6367: a crash alert floated over the terminal row a grade double-clicked;
+    # the click reached the alert, nothing was selected and the copy grades read
+    # a stale clipboard. A point-exact click must refuse there, naming the cover.
+    fake = CoveredInput(100, (380, 120, 640, 440), env=CI)
+    fake.require_uncovered(200, 200, "the marker word")  # beside the alert: fine
+    with pytest.raises(GlobalInjectionRefused, match="the marker word at \\(400, 180\\)"):
+        fake.require_uncovered(400, 180, "the marker word")
+    assert not [c for c in fake.calls if c[0] in ("move", "button")], "input was sent"
+
+
 def test_calibration_failure_names_what_was_under_the_pointer():
     class Diagnosing(FakeInput):
         def _describe_point(self, x, y):
