@@ -73,12 +73,15 @@ export function SshStatus() {
         >
           <Route size={ICON_SIZE.xs} aria-hidden />
           <StatusBarName text={`SSH: ${chip.label}`} className="status-bar__ssh-label" host />
-          <TrustIcon
-            size={ICON_SIZE.xs}
-            aria-hidden
-            className={`status-bar__ssh-trust status-bar__ssh-trust--${chip.trust}`}
-            data-testid="status-bar-ssh-trust"
-          />
+          {/* Hovering the shield names what it means (#6421), not the whole chip. */}
+          <span className="status-bar__ssh-trust-tip" title={chip.shield}>
+            <TrustIcon
+              size={ICON_SIZE.xs}
+              aria-hidden
+              className={`status-bar__ssh-trust status-bar__ssh-trust--${chip.trust}`}
+              data-testid="status-bar-ssh-trust"
+            />
+          </span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

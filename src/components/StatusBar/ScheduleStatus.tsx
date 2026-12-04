@@ -22,17 +22,22 @@ export function ScheduleStatus() {
 
   if (enabled === 0) return null;
 
+  // Something will not run: the bar says so first, in the warning colour
+  // (#6390), so its short form is that colour and the warning count (#6421).
+  const warning = !paused && (blocked > 0 || !!concern);
+  const onText = `${enabled} schedule${enabled === 1 ? "" : "s"} on${running ? " · running" : ""}`;
   const label = paused
     ? "Schedules paused"
-    : `${enabled} schedule${enabled === 1 ? "" : "s"} on${
-        running ? " · running" : ""
-      }${blocked > 0 ? ` · ${blocked} will not run` : ""}${concern ? ` · ${concern}` : ""}`;
+    : blocked > 0
+      ? `${blocked} schedule${blocked === 1 ? "" : "s"} will not run · ${enabled} on${
+          running ? " · running" : ""
+        }${concern ? ` · ${concern}` : ""}`
+      : concern
+        ? `${concern} · ${onText}`
+        : onText;
   const tooltip = paused
     ? "All schedules are paused — no scheduled run fires. Click to manage schedules."
     : "Scheduled automations send input to their target hosts automatically. Click to manage schedules.";
-
-  // Something will not run: the bar keeps saying so, in the warning colour (#6390).
-  const warning = !paused && (blocked > 0 || !!concern);
 
   return (
     <Tooltip content={`${label}. ${tooltip}`} side="top">
@@ -46,16 +51,7 @@ export function ScheduleStatus() {
         data-status-warning={warning ? "true" : undefined}
         onClick={showSchedulesInSidebar}
       >
-        {/* The "!" of the short form is a badge on the icon (#6415), not a
-            "1 !" that reads like "1!". */}
-        <span className="status-bar__icon-badge">
-          <CalendarClock size={ICON_SIZE.xs} />
-          {warning && (
-            <span className="status-bar__warning-badge" aria-hidden="true">
-              !
-            </span>
-          )}
-        </span>
+        <CalendarClock size={ICON_SIZE.xs} />
         <StatusBarCount text={label} />
       </button>
     </Tooltip>

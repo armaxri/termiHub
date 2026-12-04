@@ -58,6 +58,18 @@ export interface HiddenStatusItem {
   group?: string;
 }
 
+/**
+ * A grouped item still in the bar (#6421): the popover lists it under its
+ * heading too, marked "(shown in bar)", so the heading names all of a host's
+ * numbers. `home` is the node it renders into, which the copy reads.
+ */
+export interface ShownGroupedItem {
+  id: string;
+  label: string;
+  group: string;
+  home: HTMLElement;
+}
+
 /** What {@link useStatusBarCollapse} hands the bar. */
 export interface StatusBarCollapseState {
   /** For {@link StatusBarLayoutProvider}. */
@@ -72,6 +84,8 @@ export interface StatusBarCollapseState {
   overflowGroupListRef: React.RefObject<HTMLDivElement>;
   /** The "+N" button, measured to reserve its room. */
   overflowButtonRef: React.RefObject<HTMLButtonElement>;
+  /** Grouped items the bar still shows, in bar order (#6421). */
+  shownInGroup: ShownGroupedItem[];
 }
 
 const COMPACT_CLASS = "status-bar__slot--compact";
@@ -259,6 +273,7 @@ export function useStatusBarCollapse(
   const observer = useRef<ResizeObserver | null>(null);
   const frame = useRef<number | null>(null);
   const [hidden, setHidden] = useState<HiddenStatusItem[]>([]);
+  const [shownInGroup, setShownInGroup] = useState<ShownGroupedItem[]>([]);
 
   const layout = useCallback(() => {
     frame.current = null;
@@ -338,6 +353,16 @@ export function useStatusBarCollapse(
         ? prev
         : next
     );
+    const shown = all
+      .filter((entry) => entry.group && !hiddenIds.has(entry.id))
+      .filter((entry) => entry.home.childNodes.length > 0)
+      .map(({ id, label, group, home }) => ({ id, label, group: group ?? "", home }));
+    setShownInGroup((prev) =>
+      prev.length === shown.length &&
+      prev.every((item, i) => item.id === shown[i].id && item.group === shown[i].group)
+        ? prev
+        : shown
+    );
   }, [barRef, centerRef]);
 
   const schedule = useCallback(() => {
@@ -388,6 +413,7 @@ export function useStatusBarCollapse(
     overflowAppListRef,
     overflowGroupListRef,
     overflowButtonRef,
+    shownInGroup,
   };
 }
 

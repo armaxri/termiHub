@@ -89,6 +89,13 @@ describe("sshSecurityChip (#5839)", () => {
     expect(sshSecurityChip(SSH)!.tooltip).toContain("Encrypted (SSH), host key not checked yet");
   });
 
+  it("gives the shield its own tooltip, saying only what it means (#6421)", () => {
+    expect(sshSecurityChip(SSH, [key("remembered")])!.shield).toBe(
+      "Encrypted (SSH), host key trusted"
+    );
+    expect(sshSecurityChip(SSH)!.shield).toBe("Encrypted (SSH), host key not checked yet");
+  });
+
   it("marks a key trusted for this session only", () => {
     const chip = sshSecurityChip(SSH, [key("firstSeenOnce")])!;
     expect(chip.trust).toBe("once");
