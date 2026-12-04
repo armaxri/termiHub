@@ -1,8 +1,8 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Activity } from "lucide-react";
+import { Activity, AppWindow } from "lucide-react";
 import { Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import type { HiddenStatusItem } from "./StatusBarLayout";
+import type { HiddenStatusItem, ShownGroupedItem } from "./StatusBarLayout";
 import { StatusBarName } from "./StatusBarLabel";
 import { overflowPanelPosition } from "./overflowPanelPosition";
 
@@ -79,7 +79,53 @@ export interface StatusBarOverflowPanelProps {
   groupListRef: React.RefObject<HTMLDivElement>;
   /** What "+N" holds: names the grouped items' heading. */
   hidden: HiddenStatusItem[];
+  /** Grouped items still in the bar, listed under their heading too (#6421). */
+  shownInGroup?: ShownGroupedItem[];
   buttonRef: React.RefObject<HTMLButtonElement>;
+}
+
+/** What an item's node shows now, and whether it is in a warning state. */
+function readShown(home: HTMLElement): { text: string; warning: boolean } {
+  return {
+    text: (home.textContent ?? "").trim(),
+    warning: home.querySelector("[data-status-warning]") !== null,
+  };
+}
+
+/**
+ * A copy of a grouped item still in the bar (#6421): its text, kept current,
+ * and "(shown in bar)". Not a control: the item itself is in the bar.
+ */
+function ShownInBarRow({ home }: { home: HTMLElement }) {
+  const [shown, setShown] = useState(() => readShown(home));
+  useLayoutEffect(() => {
+    const read = () =>
+      setShown((prev) => {
+        const next = readShown(home);
+        return prev.text === next.text && prev.warning === next.warning ? prev : next;
+      });
+    read();
+    if (typeof MutationObserver === "undefined") return undefined;
+    const observer = new MutationObserver(read);
+    observer.observe(home, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["data-status-warning"],
+    });
+    return () => observer.disconnect();
+  }, [home]);
+  return (
+    <div
+      className={`status-bar__item status-bar__overflow-shown${
+        shown.warning ? " status-bar__item--warning" : ""
+      }`}
+      data-testid="status-bar-overflow-shown"
+    >
+      {shown.text} <span className="status-bar__overflow-note">(shown in bar)</span>
+    </div>
+  );
 }
 
 /** Inside a menu or tooltip some item in the popover opened. */
@@ -101,12 +147,18 @@ export function StatusBarOverflowPanel({
   appListRef,
   groupListRef,
   hidden,
+  shownInGroup = [],
   buttonRef,
 }: StatusBarOverflowPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const headingId = useId();
+  const appHeadingId = useId();
   const [place, setPlace] = useState({ left: 0, caret: 0 });
   const heading = hidden.find((item) => item.group)?.group ?? null;
+  // The host's numbers still in the bar are listed under its name too (#6421).
+  const shownHere = heading ? shownInGroup.filter((item) => item.group === heading) : [];
+  // Background sessions, services, plugins, agents and the build: the app's (#6421).
+  const hasApp = hidden.some((item) => !item.group);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -170,7 +222,7 @@ export function StatusBarOverflowPanel({
       style={{ left: place.left }}
     >
       {/* A host's metrics under the host's name (#6415), apart from the
-          services, plugins and agents below. */}
+          app's items below; the ones still in the bar first (#6421). */}
       <div
         role="group"
         aria-labelledby={headingId}
@@ -187,17 +239,37 @@ export function StatusBarOverflowPanel({
           <Activity size={ICON_SIZE.xs} aria-hidden />
           <StatusBarName text={heading ?? ""} host />
         </div>
+        <div className="status-bar__overflow-list">
+          {shownHere.map((item) => (
+            <ShownInBarRow key={item.id} home={item.home} />
+          ))}
+        </div>
         <div ref={groupListRef} className="status-bar__overflow-list" />
       </div>
-      <div ref={listRef} className="status-bar__overflow-list" />
-      {/* App and build information, apart from the status items. */}
+      {/* The app's own items (#6421): background sessions, services, plugins,
+          agents, then the build (update / branch chip). */}
       <div
-        ref={appListRef}
         role="group"
-        aria-label="App"
-        className="status-bar__overflow-list status-bar__overflow-app"
-        data-testid="status-bar-overflow-app"
-      />
+        aria-labelledby={appHeadingId}
+        className="status-bar__overflow-group"
+        data-testid="status-bar-overflow-app-group"
+        hidden={!hasApp}
+      >
+        <div
+          id={appHeadingId}
+          className="status-bar__overflow-heading"
+          data-testid="status-bar-overflow-app-heading"
+        >
+          <AppWindow size={ICON_SIZE.xs} aria-hidden />
+          App
+        </div>
+        <div ref={listRef} className="status-bar__overflow-list" />
+        <div
+          ref={appListRef}
+          className="status-bar__overflow-list status-bar__overflow-app"
+          data-testid="status-bar-overflow-app"
+        />
+      </div>
       <span
         className="status-bar__overflow-caret"
         aria-hidden="true"

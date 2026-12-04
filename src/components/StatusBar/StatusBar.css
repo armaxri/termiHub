@@ -102,39 +102,9 @@
 }
 
 /* An item with a warning (a schedule that will not run): in its short form
-   the icon keeps the warning colour and a "!" badge. */
+   the icon keeps the warning colour, beside the warning count (#6421). */
 .status-bar__item.status-bar__item--warning {
   color: var(--color-warning);
-}
-
-.status-bar__warning-badge {
-  display: none;
-}
-
-.status-bar__slot--compact .status-bar__warning-badge {
-  display: inline;
-  font-weight: var(--font-weight-semibold);
-}
-
-/* An icon carrying a badge (#6415): the "!" sits raised at its top right, a
-   superscript of the icon, and takes no room of its own beyond that corner. */
-.status-bar__icon-badge {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.status-bar__slot--compact .status-bar__icon-badge {
-  /* Room for the badge's overhang, so it never touches the count. */
-  margin-right: var(--spacing-xxs);
-}
-
-.status-bar__icon-badge > .status-bar__warning-badge {
-  position: absolute;
-  top: calc(-1 * var(--spacing-xs));
-  right: calc(-1 * var(--spacing-xs));
-  font-size: var(--font-size-xs);
-  line-height: 1;
 }
 
 /* "+N": the items the bar had no room for (#6390). */
@@ -143,9 +113,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Open, "+N" reads pressed (#6421): it is what the popover's caret points at. */
+.status-bar__overflow[aria-expanded="true"] {
+  --text-secondary: var(--text-secondary-on-selection);
+  background-color: var(--bg-active);
+  color: var(--text-primary);
+}
+
 .status-bar__overflow-panel {
   position: absolute;
-  bottom: calc(100% + var(--spacing-xs));
+  /* Room below it for the caret (#6421). */
+  bottom: calc(100% + var(--spacing-xs-sm));
   z-index: var(--z-popover);
   width: max-content;
   /* 8px from each of the bar's edges (#6415, overflowPanelPosition.ts). */
@@ -171,31 +149,43 @@
   gap: var(--spacing-xs);
 }
 
-/* One item per row, whole: names are not cut while the window has room. */
-/* App and build information (the update / branch chip) in a section of its
-   own, below the status items. */
-.status-bar__overflow-app:not(:empty) {
-  margin-top: var(--spacing-xs);
-  padding-top: var(--spacing-xs);
-  border-top: 1px solid var(--border-secondary);
-}
-
-.status-bar__overflow-app:empty {
+/* Two lists of one section (a host's numbers in the bar and in the popover;
+   the app's items and its build) follow each other with a row gap. */
+.status-bar__overflow-list:empty {
   display: none;
 }
 
-/* The caret under the popover, over the middle of "+N" (#6415): a square
-   turned on its corner, its two lower edges the popover's border. */
+.status-bar__overflow-list:not(:empty) + .status-bar__overflow-list:not(:empty) {
+  margin-top: var(--spacing-xs);
+}
+
+/* A host's number still in the bar, listed under its name (#6421): a copy,
+   not a control, marked as such. */
+.status-bar__overflow-shown {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-height: var(--status-bar-height);
+}
+
+.status-bar__overflow-note {
+  color: var(--text-secondary);
+}
+
+/* The caret under the popover, over the middle of "+N" (#6415): a solid
+   triangle in the gap between the popover and the bar. The popover's own
+   surface is the bar's colour, so its outline alone did not show (#6421); the
+   caret takes the secondary text colour, at least 3:1 against the bar. */
 .status-bar__overflow-caret {
   position: absolute;
-  bottom: calc(-1 * var(--spacing-xs) - 1px);
-  width: var(--spacing-sm);
-  height: var(--spacing-sm);
-  margin-left: calc(-1 * var(--spacing-xs));
-  background-color: var(--bg-dropdown);
-  border-right: 1px solid var(--border-primary);
-  border-bottom: 1px solid var(--border-primary);
-  transform: rotate(45deg);
+  /* Below the popover's border, filling the gap down to the bar. */
+  bottom: calc(-1 * var(--spacing-xs-sm) - 1px);
+  width: 0;
+  height: 0;
+  margin-left: calc(-1 * var(--spacing-xs-sm));
+  border-top: var(--spacing-xs-sm) solid var(--text-secondary);
+  border-right: var(--spacing-xs-sm) solid transparent;
+  border-left: var(--spacing-xs-sm) solid transparent;
   pointer-events: none;
 }
 
@@ -215,7 +205,7 @@
   max-width: 240px;
 }
 
-.status-bar__overflow-group:not([hidden]) + .status-bar__overflow-list:not(:empty) {
+.status-bar__overflow-group:not([hidden]) + .status-bar__overflow-group:not([hidden]) {
   margin-top: var(--spacing-xs);
   padding-top: var(--spacing-xs);
   border-top: 1px solid var(--border-secondary);
@@ -762,6 +752,12 @@
    gets the success hue; trusted-once the warning hue; not checked yet stays
    in the chip's own colour. The hue is a second cue — the shape and the
    chip's accessible name carry the state. */
+/* The shield's own hover target (#6421): it carries the shield's tooltip. */
+.status-bar__ssh-trust-tip {
+  display: inline-flex;
+  align-items: center;
+}
+
 .status-bar__ssh-trust--trusted {
   color: var(--color-success);
 }

@@ -1137,6 +1137,20 @@ jobs:
           "tests/test_terminal_glyph_geometry.py"
           -v -n 1 --dist loadscope --reruns 0 -r aR
 
+      - name: Warm up the WebView2 runtime (Windows)
+        # #6427: a fresh runner's first app launch idles ~30 s inside WebView2's
+        # browser-process start (cold runtime, not the app: every launch gets a
+        # fresh user-data folder and only the first is slow), which twice ran
+        # the first graded launch past its 35 s connect budget. Launch the app
+        # once here and wait for its bridge to connect (the real readiness
+        # signal, up to 120 s), printing the measured cold-start time and the
+        # app's boot phases. Measurements: termihub_harness/webview_warmup.py.
+        id: webview_warmup
+        if: runner.os == 'Windows'
+        shell: bash
+        working-directory: tests/system
+        run: uv run --frozen python -m termihub_harness.webview_warmup
+
       - name: Run the display-critical grades (macOS/Windows, native display)
         # No fixtures needed, so a single xdist worker — the two suites run serially.
         # Serial, so the harness applies no contended-worker slow category and no
@@ -1145,8 +1159,11 @@ jobs:
         # the evidence in tests/system/termihub_harness/deadlines.py.
         # `-n 1` arms the hang guard and keeps the run serial (one worker, so
         # PYTEST_XDIST_WORKER_COUNT=1 and no slow category), and the skip guard
-        # fails on any skip — see the Linux step (#4315).
-        if: runner.os != 'Linux'
+        # fails on any skip — see the Linux step (#4315). Still runs when only
+        # the warm-up failed, so its grades show whether launches recovered.
+        if: >-
+          !cancelled() && runner.os != 'Linux'
+          && (success() || steps.webview_warmup.outcome == 'failure')
         shell: bash
         env:
           TERMIHUB_SKIP_GUARD_LANE: ${{ matrix.os == 'macos-latest' && 'display-macos' || 'display-windows' }}
