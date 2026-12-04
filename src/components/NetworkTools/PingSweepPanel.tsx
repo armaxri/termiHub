@@ -85,27 +85,30 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
   // Recomputed only when the host input changes.
   const hostEstimate = useMemo(() => countHosts(host), [host]);
 
-  const subscribe = useCallback(async ({ matchesTask, register, finish }: NetworkTaskContext) => {
+  const subscribe = useCallback(async ({ forTask, register, finish }: NetworkTaskContext) => {
     register(
-      await onSweepResult((p) => {
-        if (!matchesTask(p.taskId)) return;
-        const row = { host: p.host, latencyMs: p.latencyMs, hostname: p.hostname };
-        setResults((prev) => [...prev, row]);
-        setResultsByAddress((prev) => insertSortedByHost(prev, row, sweepRowHost));
-      })
+      await onSweepResult((p) =>
+        forTask(p.taskId, () => {
+          const row = { host: p.host, latencyMs: p.latencyMs, hostname: p.hostname };
+          setResults((prev) => [...prev, row]);
+          setResultsByAddress((prev) => insertSortedByHost(prev, row, sweepRowHost));
+        })
+      )
     );
     register(
-      await onSweepComplete((p) => {
-        if (!matchesTask(p.taskId)) return;
-        setSummary(p.summary);
-        finish("completed");
-      })
+      await onSweepComplete((p) =>
+        forTask(p.taskId, () => {
+          setSummary(p.summary);
+          finish("completed");
+        })
+      )
     );
     register(
-      await onSweepError((p) => {
-        if (!matchesTask(p.taskId)) return;
-        finish("error", p.error);
-      })
+      await onSweepError((p) =>
+        forTask(p.taskId, () => {
+          finish("error", p.error);
+        })
+      )
     );
   }, []);
 
