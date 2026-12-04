@@ -19,6 +19,7 @@ import { VISUAL_SESSION_ID } from "./harness/interactionIds";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
+import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 
@@ -693,6 +694,8 @@ for (const viewport of WINDOWS) {
         await test.info().attach(state, { path, contentType: "image/png" });
         const issues = await page.evaluate(auditLayout, { root, styledClasses: STYLED_CLASSES });
         expect.soft(issues, state).toEqual([]);
+        // #6388: no gap after "…", no word cut in two.
+        expect.soft(await page.evaluate(middleEllipsisProblems), state).toEqual([]);
         const box = (await page.locator(root).first().boundingBox())!;
         expect.soft(box.x, state).toBeGreaterThanOrEqual(0);
         expect.soft(box.x + box.width, state).toBeLessThanOrEqual(viewport.width);

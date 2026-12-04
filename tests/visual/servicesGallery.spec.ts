@@ -19,6 +19,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
+import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 
@@ -1051,6 +1052,8 @@ for (const viewport of WINDOWS) {
         const issues = await page.evaluate(auditLayout, { root, styledClasses: STYLED_CLASSES });
         expect.soft(issues, state).toEqual([]);
         expect.soft(await page.evaluate(rowProblems), state).toEqual([]);
+        // #6388: no gap after "…", no word cut in two.
+        expect.soft(await page.evaluate(middleEllipsisProblems), state).toEqual([]);
       }
 
       const rows = { ...TUNNEL_ROWS, ...SERVER_ROWS };
