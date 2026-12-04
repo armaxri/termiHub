@@ -58,6 +58,18 @@ describe("MiddleEllipsis (#6388)", () => {
     });
   });
 
+  it("shows a scheme whole or not at all, never as a stub (#6403 review)", () => {
+    act(() => root.render(<MiddleEllipsis text="socks5://localhost:1080" />));
+    const label = container.querySelector(".middle-ellipsis")!;
+    expect(label.classList.contains("middle-ellipsis--whole-head")).toBe(true);
+    expect(container.textContent).toBe("socks5://localhost:1080");
+    // Prose still ellipsizes its head.
+    act(() => root.render(<MiddleEllipsis text="Edge gateway in the Frankfurt datacenter rack" />));
+    expect(
+      container.querySelector(".middle-ellipsis")!.classList.contains("middle-ellipsis--whole-head")
+    ).toBe(false);
+  });
+
   it("leaves a short label whole", () => {
     act(() => root.render(<MiddleEllipsis text="Build Box" />));
     expect(container.querySelector(".middle-ellipsis__tail")).toBeNull();
@@ -72,6 +84,14 @@ describe("AddressText (#6388)", () => {
     expect(host.textContent).toBe("192.168.1.20");
     expect(host.classList.contains("service-address__fixed")).toBe(true);
     expect(container.textContent).toBe("tftp://192.168.1.20:6969");
+  });
+
+  it("drops the scheme of a short host whole, never as a stub (#6403 review)", () => {
+    act(() => root.render(<AddressText text="tftp://192.168.1.20:6969" />));
+    const address = container.querySelector(".service-address")!;
+    expect(address.classList.contains("service-address--whole-scheme")).toBe(true);
+    const scheme = container.querySelector('[data-part="scheme"]')!;
+    expect(scheme.classList.contains("service-address__scheme")).toBe(true);
   });
 
   it("still cuts a long host in its middle", () => {

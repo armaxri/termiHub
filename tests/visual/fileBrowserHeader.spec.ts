@@ -459,6 +459,35 @@ test("the path bar is always exactly one line, down to the minimum sidebar width
   });
   expect.soft(sweep, "the #6387 path stays one line at every width").toEqual([]);
 
+  // #6405: wherever the leaf's parent is middle-truncated, its tail starts
+  // right at the drawn "…", with no blank space between them.
+  const gaps: string[] = [];
+  let truncatedSeen = 0;
+  for (let w = 200; w <= 360; w += 4) {
+    await page.evaluate(async (width) => {
+      const cell = document.querySelector<HTMLElement>(
+        "[data-testid=fbg-cell-issue-windows-narrow]"
+      )!;
+      cell.querySelector<HTMLElement>(".fbg-sidebar")!.style.width = `${width}px`;
+      // The collapse re-renders after the resize; let it and the gap close settle.
+      for (let i = 0; i < 2; i++) {
+        await new Promise<void>((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => r()))
+        );
+        await new Promise((r) => setTimeout(r, 30));
+      }
+    }, w);
+    truncatedSeen += await page.locator(".file-browser__crumb-tail").count();
+    gaps.push(...(await page.evaluate(middleEllipsisProblems)).map((p) => `${w}px: ${p}`));
+  }
+  await page.evaluate(() => {
+    document
+      .querySelector<HTMLElement>("[data-testid=fbg-cell-issue-windows-narrow] .fbg-sidebar")!
+      .style.removeProperty("width");
+  });
+  expect(truncatedSeen, "some width keeps a middle-truncated parent").toBeGreaterThan(0);
+  expect.soft(gaps, "no gap after a path segment's ellipsis").toEqual([]);
+
   const file = join(SCREENS, "file-browser-header", "one-line-dark.png");
   await gallery.screenshot({ path: file });
   await testInfo.attach("path bar one line (dark)", { path: file, contentType: "image/png" });

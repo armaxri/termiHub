@@ -796,7 +796,7 @@ const en = {
   "automationHistory.tag.onOutputMatch": "on output match",
   "automationHistory.tag.automation": "by another automation",
   "automationHistory.tag.automationNamed": "by {name}",
-  "automationHistory.clear.filtered": "Clear these runs…",
+  "automationHistory.clear.filtered": "Clear runs…",
   "automationHistory.clear.all": "Clear all…",
   // One wording from the header action to the dialog's button, with the count (#6318).
   "automationHistory.clear.runOne": "1 run",

@@ -208,7 +208,7 @@ def clear_confirm_problems(confirm_label: str, offers_wider: bool, count: int) -
     """A filtered clear's confirmation clears what it says, and nothing wider (#6318).
 
     Its danger button says how many runs go ("Clear 3 runs", the header's
-    "Clear these runs…" counted), and it offers no "Clear all history…" next to it.
+    "Clear runs…" counted), and it offers no "Clear all history…" next to it.
     """
     problems: list[str] = []
     runs = "1 run" if count == 1 else f"{count} runs"

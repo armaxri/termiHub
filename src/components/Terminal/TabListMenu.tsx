@@ -29,6 +29,8 @@ export interface TabListMenuProps {
   statusOf: (tab: TerminalTab) => TabStatus | undefined;
   /** Switch to the picked tab. */
   onSelect: (tab: TerminalTab) => void;
+  /** Called as the list opens: the strip brings the ticked (active) tab into view. */
+  onOpen?: () => void;
 }
 
 /** One row's leading icon: the tab's kind, or a terminal's connection icon. */
@@ -67,6 +69,7 @@ export function TabListMenu({
   titleOf,
   statusOf,
   onSelect,
+  onOpen,
 }: TabListMenuProps) {
   // A pick hands focus to the picked tab's content, so the menu must not pull
   // it back to the button as it closes.
@@ -80,7 +83,7 @@ export function TabListMenu({
   };
 
   return (
-    <DropdownMenuRoot>
+    <DropdownMenuRoot onOpenChange={(open) => open && onOpen?.()}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"

@@ -83,6 +83,167 @@ export function splitTabTitle(title: string): TabTitleParts {
 }
 
 /**
+ * How many characters of a prose title's first word a narrow tab keeps at
+ * least (#6403): `Production…4`, never just the end of the title.
+ */
+export const TAB_TITLE_LEAD_CHARS = 10;
+
+/** How many whole tabs a full strip should still show at least (#6403 review). */
+export const TAB_STRIP_MIN_TABS = 3;
+
+/** How many characters of the first word a tab keeps when room is short. */
+export const TAB_TITLE_SHORT_LEAD_CHARS = 8;
+
+/**
+ * How many leading characters a full strip's tab keeps at least (and an
+ * id-like title always): `Prod…central 4`.
+ */
+export const TAB_TITLE_ID_LEAD_CHARS = 4;
+
+const ELLIPSIS = "\u2026";
+const SPACE = /\s/u;
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/** A title cut at `at` code units: `head + tail` is always the title. */
+function cutAt(title: string, at: number): TabTitleParts {
+  return { head: title.slice(0, at), tail: title.slice(at) };
+}
+
+/**
+ * The ways a tab may split `title`, the preferred first (#6403): the split of
+ * {@link splitTabTitle}, then shorter tails, then no tail at all. A prose tail
+ * gives way a whole word at a time (`eu-central 4` → `4`); an agent tab's
+ * ` · <shell>` suffix is kept whole or dropped, keeping only the counter. The
+ * unique end of an id-like title (no spaces) is never dropped.
+ */
+export function tabTitleTailOptions(title: string): TabTitleParts[] {
+  const split = splitTabTitle(title);
+  if (!split.tail) return [split];
+  const counter = COUNTER_SUFFIX.exec(title)?.[0] ?? "";
+  const base = counter ? title.slice(0, -counter.length) : title;
+  if (!SPACE.test(base)) return [split];
+  const options = [split];
+  const add = (at: number) => {
+    if (at > title.length - split.tail.length && at < title.length) options.push(cutAt(title, at));
+  };
+  if (splitAgentShellTitle(base) || base.startsWith(SETUP_TAB_PREFIX)) {
+    if (counter) add(title.length - counter.length);
+  } else {
+    // Every later word start inside the tail, and every part of a
+    // hyphenated word (`eu-central 4` → `central 4`, #6403 review).
+    for (let i = title.length - split.tail.length + 1; i < title.length; i++) {
+      const wordStart = !SPACE.test(title[i]) && SPACE.test(title[i - 1]);
+      const afterHyphen = title[i - 1] === "-" && WORD_CHAR.test(title[i]);
+      if (wordStart || afterHyphen) add(i);
+    }
+  }
+  options.push({ head: title, tail: "" });
+  return options;
+}
+
+/**
+ * The leading characters a tab tries to keep, the most first (#6403 review):
+ * the first word (up to {@link TAB_TITLE_LEAD_CHARS}), then fewer, down to
+ * {@link TAB_TITLE_ID_LEAD_CHARS}, before the distinguishing tail gives way.
+ */
+function tabTitleLeads(title: string): string[] {
+  const chars = Array.from(title);
+  const space = chars.findIndex((c) => SPACE.test(c));
+  const word = space < 0 ? TAB_TITLE_ID_LEAD_CHARS : Math.min(space, TAB_TITLE_LEAD_CHARS);
+  const lengths = [word, TAB_TITLE_SHORT_LEAD_CHARS, TAB_TITLE_ID_LEAD_CHARS, 0];
+  const leads = lengths
+    .filter((n, i) => n <= word && lengths.indexOf(n) === i)
+    .map((n) => chars.slice(0, n).join(""));
+  return leads;
+}
+
+/** A title fitted to its tab: the split to render and the room it needs at least. */
+export interface TabTitleFit {
+  parts: TabTitleParts;
+  /** The narrowest the title may get: the lead, "…" and its distinguishing tail. */
+  floor: number;
+}
+
+/** Whether `other` ends in `tail` as whole words (`… 9` does not end `… 19`). */
+function endsInWords(other: string, tail: string): boolean {
+  if (!other.endsWith(tail)) return false;
+  const before = other.length - tail.length;
+  return before === 0 || SPACE.test(other[before - 1]) || SPACE.test(tail[0]);
+}
+
+/**
+ * The shortest tail of `options` that no other tab's title ends in (#6403
+ * review): `9` while the others end `8`, `10`…, but `eu-central 9` beside a
+ * `us-east 9`. The longest tail when none is unique.
+ */
+function distinguishingTail(
+  options: readonly TabTitleParts[],
+  others: readonly string[]
+): TabTitleParts | undefined {
+  const tailed = options.filter((o) => o.tail.trim());
+  for (let i = tailed.length - 1; i >= 0; i--) {
+    if (!others.some((other) => endsInWords(other, tailed[i].tail))) return tailed[i];
+  }
+  return tailed[0];
+}
+
+/**
+ * Fit `title` into `available` pixels (#6403), with `width` measuring a text
+ * in the tab's font. Preference, most first:
+ *
+ * 1. the first word (up to ten characters), "…" and the longest tail down to
+ *    the shortest one that tells the tab apart from `others` (the panel's
+ *    other tab titles): `Production…central 4`;
+ * 2. that distinguishing tail with less of the first word (`Prod…central 4`,
+ *    `…central 4`): the end that tells tabs apart outlasts the start;
+ * 3. shorter tails that do not tell it apart, then no tail at all.
+ *
+ * `floor` is the width the tab should give the title at least: a short lead,
+ * "…" and the distinguishing tail — or, when that would leave a full strip
+ * fewer than {@link TAB_STRIP_MIN_TABS} tabs, down to `floorCap` pixels, but
+ * never below "…" and the distinguishing tail.
+ */
+export function fitTabTitle(
+  title: string,
+  available: number,
+  width: (text: string) => number,
+  others: readonly string[] = [],
+  floorCap?: number
+): TabTitleFit {
+  const options = tabTitleTailOptions(title);
+  const whole = width(title);
+  const cuts = tabTitleLeads(title).map((lead) =>
+    lead.length < title.length ? width(lead + ELLIPSIS) : whole
+  );
+  const need = (o: TabTitleParts, cut: number) =>
+    Math.min(whole, cut + (o.tail ? width(o.tail) : 0));
+  const distinct = distinguishingTail(options, others) ?? options[0];
+  const at = options.indexOf(distinct);
+  // The floor keeps the shortest lead that still has letters (not "…" alone),
+  // less where the strip is narrow — never less than "…" and the tail.
+  const roomy = need(distinct, cuts[Math.max(0, cuts.length - 2)]);
+  // Never less than one letter and "…": with only room for "…" the browser
+  // draws a sliver of the first letter instead.
+  const least = need(distinct, width(Array.from(title)[0] + ELLIPSIS));
+  // Under a cap, step the lead down a character at a time, so the head ends
+  // on a whole letter and "…" (`Pr…central 3`), never on a sliver of one.
+  const chars = Array.from(title);
+  const stepped = [3, 2].map((n) => need(distinct, width(chars.slice(0, n).join("") + ELLIPSIS)));
+  const floor =
+    floorCap === undefined || roomy <= floorCap
+      ? roomy
+      : (stepped.find((w) => w <= floorCap) ?? least);
+  if (whole <= available) return { parts: options[0], floor };
+  const fits = (o: TabTitleParts, cut: number) => need(o, cut) <= available;
+  const parts =
+    options.slice(0, at + 1).find((o) => fits(o, cuts[0])) ??
+    (cuts.slice(1).some((cut) => fits(distinct, cut)) ? distinct : undefined) ??
+    options.slice(at + 1).find((o) => fits(o, cuts[0])) ??
+    options[options.length - 1];
+  return { parts, floor };
+}
+
+/**
  * The serial port a tab is attached to (#5827), shown in the tab tooltip so a
  * truncated serial tab still names its port: a direct serial connection, or a
  * serial session on a remote agent. `undefined` for every other tab.

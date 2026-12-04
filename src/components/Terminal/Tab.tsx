@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
@@ -61,7 +62,8 @@ import { TabRecordingBadge } from "@/components/Recording/TabRecordingBadge";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
 import { isUnencryptedSession } from "@/utils/unencryptedSession";
 import { UnencryptedBadge } from "@/components/UnencryptedBadge";
-import { splitTabTitle, tabTooltipTitle } from "@/utils/tabTitleTruncation";
+import { tabTooltipTitle } from "@/utils/tabTitleTruncation";
+import { TabTitle } from "./TabTitle";
 import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -197,6 +199,11 @@ interface TabProps {
    */
   displayTitle?: string;
   /**
+   * The panel's other tab titles, joined with "\n": a narrow tab keeps the
+   * shortest end of its title that tells it apart from them (#6403 review).
+   */
+  otherTitles?: string;
+  /**
    * All currently-open native windows (#1901), used to populate the
    * "Move to window ▸" picker. Empty until the context menu opens and the list
    * is fetched.
@@ -279,6 +286,7 @@ export function Tab({
   controlledByWindow,
   onFocusOwningWindow,
   displayTitle,
+  otherTitles,
   windows = [],
   currentWindowLabel = null,
   onContextMenuOpenChange,
@@ -301,9 +309,9 @@ export function Tab({
   // and spells out what the grey dirty dot means, which a dot alone cannot.
   const fullTitle = tabTooltipTitle(shownTitle, tab.config);
   const tabTooltip = isDirty ? `${fullTitle} (unsaved changes)` : fullTitle;
-  // Middle truncation (#5827): only the head is ellipsized; the tail (the end
-  // of the name and any "(2)" counter) is what tells two tabs apart.
-  const titleParts = splitTabTitle(shownTitle);
+  // Middle truncation (#5827, #6403): the title asks the tab to stay wide
+  // enough for its first word and its shortest distinguishing tail.
+  const [titleFloor, setTitleFloor] = useState(0);
   // Under reduced motion the connecting glyph is static (#4039), so a steady
   // text label beside it carries the "still connecting" signal instead.
   const reducedMotion = usePrefersReducedMotion();
@@ -319,6 +327,9 @@ export function Tab({
     transition,
     opacity: isDragging ? 0.3 : 1,
     ...(tabColor ? { borderLeft: `3px solid ${tabColor}` } : {}),
+    ...(titleFloor > 0
+      ? { minWidth: `max(var(--tab-min-width), min(${titleFloor}px, var(--tab-max-width)))` }
+      : {}),
   };
 
   const NonTerminalIcon = nonTerminalTabIcon(tab.contentType);
@@ -433,26 +444,13 @@ export function Tab({
           {connectionStateHeading("connecting")}
         </span>
       )}
-      <span className="tab__title">
-        {isDirty && (
-          <Tooltip content="Unsaved changes" side="bottom">
-            <span
-              className="tab__dirty-dot"
-              role="img"
-              aria-label="Unsaved changes"
-              data-testid={`tab-dirty-dot-${tab.id}`}
-            />
-          </Tooltip>
-        )}
-        <span className="tab__title-head" data-testid={`tab-title-head-${tab.id}`}>
-          {titleParts.head}
-        </span>
-        {titleParts.tail && (
-          <span className="tab__title-tail" data-testid={`tab-title-tail-${tab.id}`}>
-            {titleParts.tail}
-          </span>
-        )}
-      </span>
+      <TabTitle
+        title={shownTitle}
+        tabId={tab.id}
+        isDirty={isDirty}
+        otherTitles={otherTitles}
+        onFloorChange={setTitleFloor}
+      />
       {isBroadcast && (
         <span
           className="tab__broadcast-badge"

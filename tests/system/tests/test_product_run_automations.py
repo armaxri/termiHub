@@ -468,7 +468,7 @@ class TestProductRunAutomations(
             "separates its actions",
             expect="the Automations sidebar at rest: the macro row's Play button visible after its "
             "name; the History filtered to the macro, the filter select and its × on their own "
-            "row below the header, and a labelled 'Clear these runs…' action in the header "
+            "row below the header, and a labelled 'Clear runs…' action in the header "
             "(#5636, #5818, #6247)",
             screenshot=False,
         ):

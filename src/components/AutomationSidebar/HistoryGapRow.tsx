@@ -59,12 +59,34 @@ export function HistoryGapRow({ gap, expanded, onToggle }: HistoryGapRowProps) {
           <TruncatedText className="automation-history__name" keepEnd={8}>
             {gap.automationName}
           </TruncatedText>
-          <span className="automation-history__line">
-            <StatusDot tone={attemptTone(summary.kind)} size="sm" ariaHidden />
-            <span className="automation-history__outcome">{label}</span>
-            <time dateTime={summary.when} title={formatAbsoluteTime(summary.when)}>
-              {formatDayTime(summary.when)}
-            </time>
+          {/* The run rows' second line (#6318): "Missed · today 02:00", each part
+              with its own separator, the leading one clipped. */}
+          <span
+            className="automation-history__line"
+            title={`${label} · ${formatDayTime(summary.when)}`}
+          >
+            <span className="automation-history__parts">
+              <span className="automation-history__part" data-part="outcome">
+                <span className="automation-history__sep" aria-hidden="true">
+                  ·
+                </span>
+                <StatusDot tone={attemptTone(summary.kind)} size="sm" ariaHidden />
+                <span className="automation-history__outcome">{label}</span>
+              </span>
+              <span className="automation-history__part" data-part="time">
+                <span className="automation-history__sep" aria-hidden="true">
+                  ·
+                </span>
+                <time
+                  className="automation-history__time"
+                  dateTime={summary.when}
+                  title={formatAbsoluteTime(summary.when)}
+                  data-testid={`automation-gap-time-${gap.id}`}
+                >
+                  {formatDayTime(summary.when)}
+                </time>
+              </span>
+            </span>
           </span>
         </span>
       </button>

@@ -499,7 +499,7 @@ describe("HistorySection (#5818, slice 9)", () => {
       [...RUNS, run({ id: "run-4", automationId: "a2", automationName: "Rotate logs" })],
       "a2"
     );
-    expect(query("automation-history-clear")!.textContent?.trim()).toBe("Clear these runs…");
+    expect(query("automation-history-clear")!.textContent?.trim()).toBe("Clear runs…");
     await openClearConfirm();
     // One wording at every step, with the count of what goes.
     expect(document.body.textContent).toContain("Clear 2 runs of “Rotate logs”?");
@@ -522,7 +522,7 @@ describe("HistorySection (#5818, slice 9)", () => {
     expect(all.getAttribute("aria-label")).toBe("Clear all 3 runs…");
     render(RUNS, "a2");
     const shown = query("automation-history-clear")!;
-    expect(shown.textContent?.trim()).toBe("Clear these runs…");
+    expect(shown.textContent?.trim()).toBe("Clear runs…");
     expect(shown.getAttribute("aria-label")).toBe("Clear the 1 run of “Rotate logs”…");
   });
 
@@ -575,6 +575,22 @@ describe("HistorySection (#5818, slice 9)", () => {
       const details = document.querySelector('[data-testid^="automation-gap-details-s1"]')!;
       expect(details.textContent).toContain("Every night");
       expect(details.textContent).toContain("termiHub was closed");
+    });
+
+    it("separate the outcome from the time like a run's line: never `Missedtoday`", () => {
+      render(RUNS, "a2");
+      const parts = Array.from(
+        toggle()!.querySelectorAll<HTMLElement>(
+          ".automation-history__parts > .automation-history__part"
+        )
+      );
+      expect(parts.map((p) => p.dataset.part)).toEqual(["outcome", "time"]);
+      for (const part of parts) {
+        expect(part.querySelector(".automation-history__sep")?.textContent).toBe("·");
+      }
+      expect(toggle()!.querySelector(".automation-history__line")!.getAttribute("title")).toMatch(
+        /^Missed · /
+      );
     });
 
     it("say what to do, and lead to the schedule and to a run now (B-033)", () => {
