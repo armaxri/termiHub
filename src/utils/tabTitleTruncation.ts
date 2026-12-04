@@ -260,43 +260,66 @@ export function fitTabTitle(
   );
   const need = (o: TabTitleParts, cut: number) =>
     Math.min(whole, cut + (o.tail ? width(o.tail) : 0));
-  let distinct = distinguishingTail(options, others) ?? options[0];
-  // The floor keeps the shortest lead that still has letters (not "…" alone),
-  // less where the strip is narrow — never less than "…" and the tail.
-  const roomy = need(distinct, cuts[Math.max(0, cuts.length - 2)]);
-  // Never less than one letter and "…": with only room for "…" the browser
-  // draws a sliver of the first letter instead.
-  const chars = Array.from(title);
-  // Under a cap, step the lead down a character at a time, so the head ends
-  // on a whole letter and "…" (`Pr…central 3`), never on a sliver of one.
-  // When even one letter and the tail exceed the cap, the letters kept tell
-  // the tab apart from the tabs that start differently, so a shorter tail
-  // does (`St…4` beside `Pr…4`, #6410): a full strip keeps three tabs.
-  let floor = roomy;
-  if (floorCap !== undefined && roomy > floorCap) {
-    const steps = [3, 2, 1].map((n) => {
-      const lead = chars.slice(0, n).join("");
-      const tail = (o: TabTitleParts) => need(o, width(lead + ELLIPSIS));
-      const same = others.filter((other) => other.startsWith(lead));
-      return { full: tail(distinct), alt: distinguishingTail(options, same), tail };
-    });
-    const step = steps.find((st) => st.full <= floorCap);
-    const alt = step ? undefined : steps.find((st) => st.alt && st.tail(st.alt) <= floorCap);
-    if (step) floor = step.full;
-    else if (alt?.alt) {
-      distinct = alt.alt;
-      floor = alt.tail(alt.alt);
-    } else floor = steps[steps.length - 1].full;
-  }
+  const distinct = distinguishingTail(options, others) ?? options[0];
   const at = options.indexOf(distinct);
+  const chars = Array.from(title);
+  const ellipsis = width(ELLIPSIS);
+  // The floor keeps the shortest lead that still has letters (not "…" alone).
+  const roomy = need(distinct, cuts[Math.max(0, cuts.length - 2)]);
+  // A full strip keeps three tabs (#6403 review): under its cap the lead steps
+  // down a whole letter at a time (`Pr…central 3`), then gives way to a bare
+  // "…" before the distinguishing end (`…central 3`, drawn as text, #6410).
+  // Only when even that is too wide does a shorter end do, told apart by the
+  // letters kept (`St…4` beside `Pr…4`).
+  let floor = roomy;
+  let alt: { parts: TabTitleParts; cut: number } | undefined;
+  if (floorCap !== undefined && roomy > floorCap) {
+    const leads = [3, 2, 1].map((n) => chars.slice(0, n).join(""));
+    const step = leads.map((l) => need(distinct, width(l + ELLIPSIS))).find((w) => w <= floorCap);
+    const bare = need(distinct, ellipsis);
+    if (step !== undefined) floor = step;
+    else if (bare <= floorCap) floor = bare;
+    else {
+      alt = shorterTailByLead(options, others, leads, width, need, floorCap);
+      // Nothing fits the cap: one letter, "…" and the distinguishing end.
+      floor = alt ? need(alt.parts, alt.cut) : need(distinct, width(leads[2] + ELLIPSIS));
+    }
+  }
   if (whole <= available) return { parts: options[0], floor };
   const fits = (o: TabTitleParts, cut: number) => need(o, cut) <= available;
+  // Leads that keep letters: the word's, shorter ones, down to one letter.
+  const lettered = [...cuts.slice(1, -1), width(chars[0] + ELLIPSIS)];
   const parts =
     options.slice(0, at + 1).find((o) => fits(o, cuts[0])) ??
-    (cuts.slice(1).some((cut) => fits(distinct, cut)) ? distinct : undefined) ??
+    (lettered.some((cut) => fits(distinct, cut)) ? distinct : undefined) ??
+    (fits(distinct, ellipsis) ? { ...distinct, elided: true } : undefined) ??
+    (alt && fits(alt.parts, alt.cut) ? alt.parts : undefined) ??
     options.slice(at + 1).find((o) => fits(o, cuts[0])) ??
     options[options.length - 1];
   return { parts, floor };
+}
+
+/**
+ * The shortest tail that, after one of `leads` (most letters first), no other
+ * title starting with that lead ends in, if it fits `cap` (#6410).
+ */
+function shorterTailByLead(
+  options: readonly TabTitleParts[],
+  others: readonly string[],
+  leads: readonly string[],
+  width: (text: string) => number,
+  need: (o: TabTitleParts, cut: number) => number,
+  cap: number
+): { parts: TabTitleParts; cut: number } | undefined {
+  for (const lead of leads) {
+    const parts = distinguishingTail(
+      options,
+      others.filter((other) => other.startsWith(lead))
+    );
+    const cut = width(lead + ELLIPSIS);
+    if (parts && need(parts, cut) <= cap) return { parts, cut };
+  }
+  return undefined;
 }
 
 /**
