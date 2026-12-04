@@ -5,6 +5,7 @@ import { useScheduleTrouble } from "@/components/Schedules/useScheduleTrouble";
 import { showSchedulesInSidebar } from "@/components/AutomationSidebar/automationSections";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { StatusBarCount } from "./StatusBarLabel";
 /**
  * Status-bar indicator for scheduled runs (PROD-043): "N schedules on"
  * while any schedule is enabled — scheduled runs type into remote hosts
@@ -45,7 +46,7 @@ export function ScheduleStatus() {
         onClick={showSchedulesInSidebar}
       >
         <CalendarClock size={ICON_SIZE.xs} />
-        <span className="status-bar__label">{label}</span>
+        <StatusBarCount text={label} />
         {warning && (
           <span className="status-bar__warning-badge" aria-hidden="true">
             !

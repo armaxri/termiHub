@@ -21,6 +21,7 @@ import { agentSetupTabOutcome } from "@/components/Terminal/AgentSetupTabStrip";
 import { useProjectedSessionLifecycle } from "@/store/useSessionLifecycle";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { StatusBarName } from "./StatusBarLabel";
 /** The chip icon per trust level: a check once the key is remembered. */
 const TRUST_ICON: Record<SshTrustLevel, typeof ShieldCheck> = {
   trusted: ShieldCheck,
@@ -71,9 +72,7 @@ export function SshStatus() {
           title={chip.tooltip}
         >
           <Route size={ICON_SIZE.xs} aria-hidden />
-          <span className="status-bar__label status-bar__label--shrink ui-truncate status-bar__ssh-label">
-            SSH: {chip.label}
-          </span>
+          <StatusBarName text={`SSH: ${chip.label}`} className="status-bar__ssh-label" />
           <TrustIcon
             size={ICON_SIZE.xs}
             aria-hidden
@@ -133,7 +132,7 @@ export function LocalShellStatus() {
     >
       {/* The same glyph as the tab and sidebar (#6321): pwsh's, not `>_`. */}
       <TabConnectionIcon tab={{ config, connectionId }} size={ICON_SIZE.xs} />
-      <span className="status-bar__label status-bar__label--shrink ui-truncate">{chip.label}</span>
+      <StatusBarName text={chip.label} />
     </span>
   );
 }
@@ -149,7 +148,7 @@ export function SerialStatus() {
   return (
     <span className="status-bar__item" data-testid="status-bar-serial" title={chip.tooltip}>
       <Cable size={ICON_SIZE.xs} />
-      <span className="status-bar__label status-bar__label--shrink ui-truncate">{chip.label}</span>
+      <StatusBarName text={chip.label} />
     </span>
   );
 }
@@ -170,7 +169,7 @@ export function TelnetStatus() {
       title={chip.tooltip}
     >
       <TerminalSquare size={ICON_SIZE.xs} aria-hidden />
-      <span className="status-bar__label status-bar__label--shrink ui-truncate">{chip.label}</span>
+      <StatusBarName text={chip.label} />
       <UnencryptedBadge data-testid="status-bar-telnet-unencrypted" />
     </span>
   );

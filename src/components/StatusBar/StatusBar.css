@@ -72,7 +72,7 @@
 }
 
 /* …while a session or host name is cut shorter, ending in an ellipsis. */
-.status-bar__slot--compact .status-bar__label--shrink {
+.status-bar__slot--compact .status-bar__label.status-bar__label--shrink {
   max-width: var(--status-bar-label-short);
 }
 
@@ -134,12 +134,30 @@
 }
 
 /* One item per row, whole: names are not cut while the window has room. */
+/* App and build information (the update / branch chip) in a section of its
+   own, below the status items. */
+.status-bar__overflow-app:not(:empty) {
+  margin-top: var(--spacing-xs);
+  padding-top: var(--spacing-xs);
+  border-top: 1px solid var(--border-secondary);
+}
+
+.status-bar__overflow-app:empty {
+  display: none;
+}
+
+/* "+N" holds a warning: tinted, with a "!" (#6390). */
+.status-bar__overflow-alert {
+  margin-left: var(--spacing-xxs);
+  font-weight: var(--font-weight-semibold);
+}
+
 .status-bar__overflow-list > .status-bar__slot {
   max-width: 100%;
   min-height: var(--status-bar-height);
 }
 
-.status-bar__overflow-list .status-bar__label {
+.status-bar__overflow-list .status-bar__label.status-bar__label {
   max-width: none;
 }
 
@@ -222,13 +240,13 @@
 
 /* The host text itself is what ends in an ellipsis (#6390): a flex box never
    draws one. */
-.monitoring-status__host-label {
+.status-bar__label.monitoring-status__host-label {
   min-width: 0;
   max-width: 200px;
 }
 
 /* The SSH chip's target, cut with an ellipsis (#6390); its title has it whole. */
-.status-bar__ssh-label {
+.status-bar__label.status-bar__ssh-label {
   max-width: 240px;
 }
 

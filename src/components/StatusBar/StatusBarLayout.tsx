@@ -50,6 +50,8 @@ export function StatusBarLayoutProvider({ value, children }: StatusBarLayoutProv
 export interface HiddenStatusItem {
   id: string;
   label: string;
+  /** It is in a warning state, so "+N" says so. */
+  warning: boolean;
 }
 
 /** What {@link useStatusBarCollapse} hands the bar. */
@@ -58,8 +60,10 @@ export interface StatusBarCollapseState {
   layout: StatusBarLayoutValue;
   /** Items the bar had no room for, in bar order. */
   hidden: HiddenStatusItem[];
-  /** The popover's list, where hidden items render. */
+  /** The popover's list, where hidden status items render. */
   overflowListRef: React.RefObject<HTMLDivElement>;
+  /** The popover's own section for app and build items (the right side). */
+  overflowAppListRef: React.RefObject<HTMLDivElement>;
   /** The "+N" button, measured to reserve its room. */
   overflowButtonRef: React.RefObject<HTMLButtonElement>;
 }
@@ -75,8 +79,12 @@ function gapOf(el: Element | null): number {
 }
 
 const SLOT_SELECTOR = ".status-bar__slot";
-/** Raises an item with a warning (e.g. a schedule that will not run) above neutral counts. */
-const WARNING_BOOST = 40;
+/**
+ * An item with a warning (a schedule that will not run, services needing a
+ * look, a metric past its threshold) stays in the bar until just before the
+ * host and session leave it.
+ */
+const WARNING_HIDE_RANK = 95;
 /**
  * A warning keeps its words until just before Disk, Mem and CPU leave; its
  * short form is a warning-coloured icon with a "!" badge.
@@ -155,7 +163,12 @@ function saferThan(a: CollapseResult, b: CollapseResult): boolean {
  * its true width (the popover may wrap it), so what the bar showed is kept and
  * used while the item is in the popover.
  */
-function measureSlot(entry: SlotEntry, cache: Map<string, MeasuredWidths>): CollapseSlot {
+/** A measured item, and whether it is in a warning state. */
+interface MeasuredSlot extends CollapseSlot {
+  warning: boolean;
+}
+
+function measureSlot(entry: SlotEntry, cache: Map<string, MeasuredWidths>): MeasuredSlot {
   const { home } = entry;
   const width = ownWidth(home);
   const isCompact = home.classList.contains(COMPACT_CLASS);
@@ -176,17 +189,21 @@ function measureSlot(entry: SlotEntry, cache: Map<string, MeasuredWidths>): Coll
     compact = known.compact ?? full - labelsDelta(home, false);
   }
   if (inBar) cache.set(entry.id, { full, compact });
-  const boost = warning ? WARNING_BOOST : 0;
   return {
     id: entry.id,
-    priority: entry.priority + boost,
+    priority: warning ? Math.max(entry.priority, WARNING_HIDE_RANK) : entry.priority,
     compactPriority: warning
       ? Math.max(entry.compactPriority ?? entry.priority, WARNING_COMPACT_RANK)
       : entry.compactPriority,
     side: entry.side,
     full,
     compact: hasLabel ? compact : null,
+    warning,
   };
+}
+
+function isWarned(slot: MeasuredSlot): boolean {
+  return slot.warning;
 }
 
 /** The items in the order their places sit in the bar. */
@@ -210,6 +227,7 @@ export function useStatusBarCollapse(
   const flips = useRef<FlipGuard>({ key: "", refused: new Set(), applied: null });
   const overflowWidth = useRef(DEFAULT_OVERFLOW_WIDTH);
   const overflowListRef = useRef<HTMLDivElement>(null);
+  const overflowAppListRef = useRef<HTMLDivElement>(null);
   const overflowButtonRef = useRef<HTMLButtonElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
   const frame = useRef<number | null>(null);
@@ -259,23 +277,31 @@ export function useStatusBarCollapse(
     guard.applied = result;
     const compactIds = new Set(result.compact);
     const hiddenIds = new Set(result.hidden);
-    const list = overflowListRef.current;
-    const inList: HTMLElement[] = [];
+    const lists = { left: overflowListRef.current, right: overflowAppListRef.current };
+    const inList = { left: [] as HTMLElement[], right: [] as HTMLElement[] };
     for (const entry of all) {
       entry.home.classList.toggle(COMPACT_CLASS, compactIds.has(entry.id));
-      const target = hiddenIds.has(entry.id) && list ? list : entry.anchor;
-      if (target === list) inList.push(entry.home);
-      else if (entry.home.parentElement !== target) target.appendChild(entry.home);
+      const list = lists[entry.side];
+      if (hiddenIds.has(entry.id) && list) inList[entry.side].push(entry.home);
+      else if (entry.home.parentElement !== entry.anchor) entry.anchor.appendChild(entry.home);
     }
     // Move only what is out of place, so a focused item in the popover keeps focus.
-    if (list && inList.some((home, i) => list.children[i] !== home)) {
-      for (const home of inList) list.appendChild(home);
+    for (const side of ["left", "right"] as const) {
+      const list = lists[side];
+      const homes = inList[side];
+      if (list && homes.some((home, i) => list.children[i] !== home)) {
+        for (const home of homes) list.appendChild(home);
+      }
     }
-    const next = all
+    const warned = new Set(slots.filter(isWarned).map((slot) => slot.id));
+    const next = [...all.filter((e) => e.side === "left"), ...all.filter((e) => e.side === "right")]
       .filter((entry) => hiddenIds.has(entry.id))
-      .map(({ id, label }) => ({ id, label }));
+      .map(({ id, label }) => ({ id, label, warning: warned.has(id) }));
     setHidden((prev) =>
-      prev.length === next.length && prev.every((item, i) => item.id === next[i].id) ? prev : next
+      prev.length === next.length &&
+      prev.every((item, i) => item.id === next[i].id && item.warning === next[i].warning)
+        ? prev
+        : next
     );
   }, [barRef, centerRef]);
 
@@ -320,7 +346,7 @@ export function useStatusBarCollapse(
   );
 
   const layoutValue = useMemo(() => ({ register }), [register]);
-  return { layout: layoutValue, hidden, overflowListRef, overflowButtonRef };
+  return { layout: layoutValue, hidden, overflowListRef, overflowAppListRef, overflowButtonRef };
 }
 
 /** Props for {@link StatusBarSlot}. */

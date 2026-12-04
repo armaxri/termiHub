@@ -51,10 +51,8 @@ let barWidth = 1000;
 function Harness({ items }: { items: FakeItem[] }) {
   const barRef = useRef<HTMLElement>(null);
   const centerRef = useRef<HTMLDivElement>(null);
-  const { layout, hidden, overflowListRef, overflowButtonRef } = useStatusBarCollapse(
-    barRef,
-    centerRef
-  );
+  const { layout, hidden, overflowListRef, overflowAppListRef, overflowButtonRef } =
+    useStatusBarCollapse(barRef, centerRef);
   const overflow = useOverflowPopover(hidden.length > 0, overflowButtonRef);
   return (
     <TooltipProvider>
@@ -103,6 +101,7 @@ function Harness({ items }: { items: FakeItem[] }) {
             hasItems={hidden.length > 0}
             onClose={overflow.onClose}
             listRef={overflowListRef}
+            appListRef={overflowAppListRef}
             buttonRef={overflowButtonRef}
           />
         </StatusBarLayoutProvider>
@@ -318,6 +317,28 @@ describe("StatusBarLayout (#6390)", () => {
     resize(200);
     expect(inPopover("item-services")).toBe(true);
     expect(inPopover("item-schedules")).toBe(false);
+  });
+
+  it("flags +N when it holds an item in a warning state", () => {
+    const items: FakeItem[] = [
+      { id: "ssh", priority: 100, compactPriority: 85, width: 200, labelWidth: 170 },
+      { id: "disk", priority: 40, width: 300, warning: true },
+      { id: "plain", priority: 30, width: 50 },
+    ];
+    render(<Harness items={items} />);
+    // The plain item leaves first; "+N" holds no warning yet.
+    resize(530);
+    expect(inPopover("item-plain")).toBe(true);
+    expect(screen.getByTestId("status-bar-overflow").getAttribute("data-warning")).toBeNull();
+    // The warning stays until just before the session leaves, then "+N" says so.
+    resize(250);
+    expect(isCompact("item-ssh")).toBe(true);
+    expect(inPopover("item-disk")).toBe(true);
+    const button = screen.getByTestId("status-bar-overflow");
+    expect(button.getAttribute("data-warning")).toBe("true");
+    expect(button.getAttribute("aria-label")).toBe(
+      "2 more status items (1 needs attention): disk, plain"
+    );
   });
 
   it("does not count an item that renders nothing", () => {

@@ -13,7 +13,9 @@ export interface StatusBarOverflowButtonProps {
 
 /** "More: Services, Agents" — what "+N" holds. */
 export function overflowLabel(hidden: HiddenStatusItem[]): string {
-  return `${hidden.length} more status item${hidden.length === 1 ? "" : "s"}: ${hidden
+  const warnings = hidden.filter((item) => item.warning).length;
+  const needs = warnings > 0 ? ` (${warnings} need${warnings === 1 ? "s" : ""} attention)` : "";
+  return `${hidden.length} more status item${hidden.length === 1 ? "" : "s"}${needs}: ${hidden
     .map((item) => item.label)
     .join(", ")}`;
 }
@@ -31,12 +33,17 @@ export function StatusBarOverflowButton({
 }: StatusBarOverflowButtonProps) {
   if (hidden.length === 0) return null;
   const label = overflowLabel(hidden);
+  // A warning behind "+N" tints it and adds a "!" (#6390).
+  const warning = hidden.some((item) => item.warning);
   return (
     <Tooltip content={label} side="top">
       <button
         ref={buttonRef}
         type="button"
-        className="status-bar__item status-bar__item--interactive status-bar__overflow"
+        className={`status-bar__item status-bar__item--interactive status-bar__overflow${
+          warning ? " status-bar__item--warning" : ""
+        }`}
+        data-warning={warning ? "true" : undefined}
         aria-label={label}
         aria-haspopup="true"
         aria-expanded={open}
@@ -45,6 +52,11 @@ export function StatusBarOverflowButton({
         onClick={onToggle}
       >
         +{hidden.length}
+        {warning && (
+          <span className="status-bar__overflow-alert" aria-hidden="true">
+            !
+          </span>
+        )}
       </button>
     </Tooltip>
   );
@@ -57,6 +69,8 @@ export interface StatusBarOverflowPanelProps {
   hasItems: boolean;
   onClose(focusButton: boolean): void;
   listRef: React.RefObject<HTMLDivElement>;
+  /** The section for app and build items (the bar's right side). */
+  appListRef: React.RefObject<HTMLDivElement>;
   buttonRef: React.RefObject<HTMLButtonElement>;
 }
 
@@ -76,6 +90,7 @@ export function StatusBarOverflowPanel({
   hasItems,
   onClose,
   listRef,
+  appListRef,
   buttonRef,
 }: StatusBarOverflowPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -83,7 +98,7 @@ export function StatusBarOverflowPanel({
 
   useLayoutEffect(() => {
     if (!open) return;
-    listRef.current
+    panelRef.current
       ?.querySelector<HTMLElement>(
         "button:not([disabled]), [href], [tabindex]:not([tabindex='-1'])"
       )
@@ -97,7 +112,7 @@ export function StatusBarOverflowPanel({
     const at = button.getBoundingClientRect().left - barBox.left;
     const width = Math.ceil(panel.getBoundingClientRect().width);
     setLeft(Math.max(0, Math.min(at, Math.floor(barBox.width) - width)));
-  }, [open, buttonRef, listRef]);
+  }, [open, buttonRef]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -137,6 +152,14 @@ export function StatusBarOverflowPanel({
       style={{ left }}
     >
       <div ref={listRef} className="status-bar__overflow-list" />
+      {/* App and build information, apart from the status items. */}
+      <div
+        ref={appListRef}
+        role="group"
+        aria-label="App"
+        className="status-bar__overflow-list status-bar__overflow-app"
+        data-testid="status-bar-overflow-app"
+      />
     </div>
   );
 }

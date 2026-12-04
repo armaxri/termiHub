@@ -87,6 +87,7 @@ import {
   useOverflowPopover,
 } from "./StatusBarOverflow";
 import { EditorStatusItems } from "./EditorStatusItems";
+import { StatusBarCount, StatusBarName } from "./StatusBarLabel";
 
 /**
  * Backend code for a monitor whose remote agent is too old to monitor an
@@ -154,10 +155,8 @@ export function StatusBar() {
 
   const barRef = useRef<HTMLElement>(null);
   const centerRef = useRef<HTMLDivElement>(null);
-  const { layout, hidden, overflowListRef, overflowButtonRef } = useStatusBarCollapse(
-    barRef,
-    centerRef
-  );
+  const { layout, hidden, overflowListRef, overflowAppListRef, overflowButtonRef } =
+    useStatusBarCollapse(barRef, centerRef);
   const overflow = useOverflowPopover(hidden.length > 0, overflowButtonRef);
 
   return (
@@ -184,7 +183,7 @@ export function StatusBar() {
           <StatusBarSlot id="broadcast" priority={86} compactPriority={70} label="Broadcast">
             <BroadcastStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="schedules" priority={35} compactPriority={28} label="Schedules">
+          <StatusBarSlot id="schedules" priority={35} compactPriority={24} label="Schedules">
             <ScheduleStatus />
           </StatusBarSlot>
           <StatusBarSlot id="portable" priority={20} label="Portable mode">
@@ -219,10 +218,10 @@ export function StatusBar() {
           <StatusBarSlot id="services" priority={36} compactPriority={24} label="Services">
             <ServicesIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="plugins" priority={34} compactPriority={22} label="Plugins">
+          <StatusBarSlot id="plugins" priority={34} compactPriority={24} label="Plugins">
             <PluginsIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="agents" priority={37} compactPriority={26} label="Agents">
+          <StatusBarSlot id="agents" priority={37} compactPriority={24} label="Agents">
             <AgentUpdatesIndicator />
           </StatusBarSlot>
           <StatusBarSlot id="transfers" priority={38} label="Transfers">
@@ -279,6 +278,7 @@ export function StatusBar() {
           hasItems={hidden.length > 0}
           onClose={overflow.onClose}
           listRef={overflowListRef}
+          appListRef={overflowAppListRef}
           buttonRef={overflowButtonRef}
         />
       </StatusBarLayoutProvider>
@@ -373,7 +373,7 @@ function RemoteDesktopStatus() {
       title={`Remote desktop: ${label}`}
     >
       <Monitor size={ICON_SIZE.xs} />
-      <span className="status-bar__label status-bar__label--shrink ui-truncate">{label}</span>
+      <StatusBarName text={label} />
     </span>
   );
 }
@@ -497,7 +497,7 @@ function ServicesIndicator() {
         onClick={showServicesView}
       >
         <Server size={ICON_SIZE.xs} />
-        <span className="status-bar__label">{text.join(" · ")}</span>
+        <StatusBarCount text={text.join(" · ")} />
       </button>
     </Tooltip>
   );
@@ -530,7 +530,7 @@ function PluginsIndicator() {
         onClick={() => setSidebarView("plugins")}
       >
         <Puzzle size={ICON_SIZE.xs} aria-hidden="true" />
-        <span className="status-bar__label">{text}</span>
+        <StatusBarCount text={text} />
       </button>
     </Tooltip>
   );
@@ -611,7 +611,7 @@ function AgentUpdatesIndicator() {
         onClick={() => setSidebarView("connections")}
       >
         <HardDrive size={ICON_SIZE.xs} />
-        <span className="status-bar__label">{agentLabel}</span>
+        <StatusBarCount text={agentLabel} />
         {updatesAvailable > 0 && (
           <span className="status-bar__agent-updates" data-testid="agent-updates-count">
             <ArrowUpCircle size={ICON_SIZE.xs} />
@@ -1089,6 +1089,11 @@ function MonitoringStatus() {
                 className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.cpuUsagePercent)}${staleModifier}`}
                 title={`CPU: ${monitoringStats.cpuUsagePercent.toFixed(1)}%`}
                 data-testid="monitoring-cpu"
+                data-status-warning={
+                  statusStatSeveritySafe(monitoringStats.cpuUsagePercent) === "normal"
+                    ? undefined
+                    : "true"
+                }
               >
                 CPU {formatStatusPercent(monitoringStats.cpuUsagePercent)}
               </span>
@@ -1107,6 +1112,11 @@ function MonitoringStatus() {
                 className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.memoryUsedPercent)}${staleModifier}`}
                 title={`Memory: ${formatKb(monitoringStats.memoryTotalKb - monitoringStats.memoryAvailableKb)} / ${formatKb(monitoringStats.memoryTotalKb)}`}
                 data-testid="monitoring-mem"
+                data-status-warning={
+                  statusStatSeveritySafe(monitoringStats.memoryUsedPercent) === "normal"
+                    ? undefined
+                    : "true"
+                }
               >
                 Mem {formatStatusPercent(monitoringStats.memoryUsedPercent)}
               </span>
@@ -1125,6 +1135,11 @@ function MonitoringStatus() {
                 className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.diskUsedPercent)}${staleModifier}`}
                 title={`Disk: ${formatKb(monitoringStats.diskUsedKb)} / ${formatKb(monitoringStats.diskTotalKb)}`}
                 data-testid="monitoring-disk"
+                data-status-warning={
+                  statusStatSeveritySafe(monitoringStats.diskUsedPercent) === "normal"
+                    ? undefined
+                    : "true"
+                }
               >
                 Disk {formatStatusPercent(monitoringStats.diskUsedPercent)}
               </span>
@@ -1144,6 +1159,11 @@ function MonitoringStatus() {
                   className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.swapUsedPercent)}${staleModifier}`}
                   title={`Swap: ${formatKb(monitoringStats.swapUsedKb)} / ${formatKb(monitoringStats.swapTotalKb)}`}
                   data-testid="monitoring-swap"
+                  data-status-warning={
+                    statusStatSeveritySafe(monitoringStats.swapUsedPercent) === "normal"
+                      ? undefined
+                      : "true"
+                  }
                 >
                   Swap {formatStatusPercent(monitoringStats.swapUsedPercent)}
                 </span>
@@ -1195,6 +1215,12 @@ export function monitorHostLabel(
 ): string | null {
   if (connectionType === "local") return "This computer";
   return host;
+}
+
+/** `deploy@build-box` → `build-box`: the machine, without who signs in. */
+export function hostWithoutUser(host: string): string {
+  const at = host.lastIndexOf("@");
+  return at >= 0 ? host.slice(at + 1) : host;
 }
 
 /** What "Pause monitoring" does, shown under the item (#5840). */
@@ -1270,6 +1296,8 @@ function MonitoringDetailDropdown({
   // visible at the host level, not only via the badge.
   const isReconnecting = status === "reconnecting";
   const showSpinner = loading || isReconnecting;
+  // The SSH chip names the user; the host chip names the machine (#6390).
+  const displayHost = host ? hostWithoutUser(host) : "";
   return (
     <>
       <DropdownMenuRoot>
@@ -1289,9 +1317,7 @@ function MonitoringDetailDropdown({
             data-testid="monitoring-host"
           >
             {showSpinner ? <Spinner size="xs" label={null} /> : <Activity size={ICON_SIZE.xs} />}
-            <span className="status-bar__label status-bar__label--shrink ui-truncate monitoring-status__host-label">
-              {host}
-            </span>
+            <StatusBarName text={displayHost} className="monitoring-status__host-label" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
