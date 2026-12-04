@@ -19,6 +19,7 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
+import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { SCREENS } from "./surfaces";
 
 const THEMES = ["dark", "light", "solarized-dark", "solarized-light"] as const;
@@ -205,6 +206,8 @@ test("the file browser header keeps long paths legible and its actions on one ro
       expect.soft(c.leafTitle, `${where}: the cut leaf's tooltip is the full path`).toBe(c.path);
       expect.soft(c.leafEndVisible, `${where}: the cut leaf's end stays visible`).toBe(true);
     }
+    // Cut segments split like every middle-truncated label (#6388).
+    expect.soft(await page.evaluate(middleEllipsisProblems), theme).toEqual([]);
     // #6396: the "…" is a control with a hit area, clear of the separators.
     const folded = cells.filter((c) => c.fold);
     expect(folded.length, `${theme}: some cells fold`).toBeGreaterThan(3);

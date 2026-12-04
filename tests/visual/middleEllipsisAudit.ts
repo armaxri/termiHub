@@ -14,6 +14,7 @@ export function middleEllipsisProblems(): string[] {
     ["middle-ellipsis__head", "middle-ellipsis__tail"],
     ["ui-truncate__head", "ui-truncate__tail"],
     ["tab__title-head", "tab__title-tail"],
+    ["file-browser__crumb-head", "file-browser__crumb-tail"],
   ];
   const problems: string[] = [];
   for (const [headClass, tailClass] of pairs) {
