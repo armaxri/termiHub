@@ -2,7 +2,10 @@
  * Gallery of long paths, hosts and URLs in narrow places (#6392): the real
  * agent reason line, a plugin's declared folders, a service with a long
  * joined name and a service whose reason holds a URL, at the minimum sidebar
- * width and a little wider, in the theme named by `?theme=`. Audited and
+ * width and a little wider, in the theme named by `?theme=`. Since #6406 also
+ * a script step's source path and a tunnel diagram's host titles, and, with
+ * `?dialog=recording` or `?dialog=spawn`, one open dialog holding a long path
+ * (the recording preview, the spawn picker's folder). Audited and
  * screenshotted by tests/visual/tokenWrapping.spec.ts, which checks that every
  * line ends at a space or a joint (`/ \ - _ . : @`), never inside a word.
  */
@@ -13,12 +16,17 @@ import ReactDOM from "react-dom/client";
 import "../../../src/styles/global.css";
 import "../../../src/components/Sidebar/ConnectionList.css";
 import "../../../src/components/Plugins/Plugins.css";
+import "../../../src/components/AutomationEditor/AutomationEditor.css";
 import { applyTheme } from "../../../src/themes/engine";
 import { TooltipProvider } from "../../../src/components/ui";
 import { AgentReasonLine } from "../../../src/components/Sidebar/AgentReasonLine";
 import { agentFailureReason } from "../../../src/components/Sidebar/agentFailureReason";
 import { PluginFilesystemPaths } from "../../../src/components/Plugins/PluginFilesystemPaths";
 import { ServiceListItem } from "../../../src/components/ServiceListItem/ServiceListItem";
+import { ScriptSourceField } from "../../../src/components/AutomationEditor/ScriptSourceField";
+import { TunnelDiagram } from "../../../src/components/TunnelEditor/TunnelDiagram";
+import { RecordingSaveDialog } from "../../../src/components/Recording/RecordingSaveDialog";
+import { SpawnPicker } from "../../../src/components/Spawn/SpawnPicker";
 import { classifyAgentError } from "../../../src/utils/classifyAgentError";
 import { tunnelModel, type ServiceModel } from "../../../src/utils/serviceModel";
 import type { TunnelConfig } from "../../../src/types/tunnel";
@@ -40,6 +48,19 @@ const PLUGIN_PATHS = [
 ];
 const SERVICE_NAME = "nightly_backup_replica_eucentral_readonly-tunnel";
 const SERVICE_URL = "https://downloads.example.com/releases/termihub/manifest_latest.json";
+
+/** A script file deep in a project, its segments too long for a 200px line. */
+const SCRIPT_PATH =
+  "/Users/someone/projects/infrastructure_automation/deployment_scripts/rollout_production_cluster.sh";
+/** A tunnel through a bastion named by its host, from a named agent. */
+const BASTION = "bastion_jumphost.eu-central-1.production.example.com";
+const TUNNEL_AGENT = "build_server_frankfurt.internal.example.com";
+/** What a recording typed: a path whose file name, joined by `_`, outruns the line. */
+const RECORDED_LINE =
+  "tail -f /var/log/payment_gateway_reconciliation_worker_production_eu_central_primary.log";
+/** The folder the spawn picker opens a session in: one segment, joined by `_`. */
+const SPAWN_FOLDER =
+  "/Users/someone/infrastructure_automation_kubernetes_manifests_payment_gateway_eu_central";
 
 const noop = () => {};
 
@@ -68,6 +89,8 @@ interface Cell {
   title: string;
   whole?: string;
   hanging?: boolean;
+  /** The box widths it is shown at; {@link WIDTHS} when absent. */
+  widths?: number[];
   render: () => React.ReactNode;
 }
 
@@ -133,7 +156,60 @@ const CELLS: Cell[] = [
       />
     ),
   },
+  {
+    id: "script-source",
+    title: "Script step, source file",
+    render: () => (
+      <ScriptSourceField
+        path="steps.0"
+        stepNumber={1}
+        sourcePath={SCRIPT_PATH}
+        onPick={noop}
+        onDetach={noop}
+      />
+    ),
+  },
+  {
+    id: "tunnel-hosts",
+    title: "Tunnel diagram, host names",
+    // The service editor's narrowest body, and a little wider.
+    widths: [440, 560],
+    render: () => (
+      <TunnelDiagram
+        tunnelType={{
+          type: "local",
+          config: { localHost: "127.0.0.1", localPort: 15432, remoteHost: "db", remotePort: 5432 },
+        }}
+        agentName={TUNNEL_AGENT}
+        serverName={BASTION}
+      />
+    ),
+  },
 ];
+
+/** One open dialog holding a long path (`?dialog=`), in a minimum-size window. */
+const DIALOGS: Record<string, () => React.ReactNode> = {
+  recording: () => (
+    <RecordingSaveDialog
+      take={{
+        id: "take",
+        tabTitle: "bash",
+        ended: "stopped",
+        forEditor: false,
+        chunks: [{ data: `${RECORDED_LINE}\r`, delayMs: 0 }],
+        secrets: [],
+        durationMs: 1000,
+      }}
+      automations={[]}
+      startHeld={false}
+      onKeep={noop}
+      onDiscard={noop}
+      onSave={async () => {}}
+    />
+  ),
+  spawn: () => <SpawnPicker open location={SPAWN_FOLDER} onConfirm={noop} onCancel={noop} />,
+};
+const dialog = new URLSearchParams(location.search).get("dialog");
 
 const GALLERY_CSS = `
   body { font-family: var(--font-family); color: var(--text-primary); background: var(--bg-primary); }
@@ -149,13 +225,14 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <TooltipProvider>
       <div className="twg" data-testid="token-wrapping-gallery" data-theme={theme}>
         {CELLS.flatMap((cell) =>
-          WIDTHS.map((width) => (
+          (cell.widths ?? WIDTHS).map((width, i) => (
             <figure
               key={`${cell.id}-${width}`}
               className="twg-cell"
               data-testid={`twg-cell-${cell.id}-${width}`}
               data-whole={cell.whole}
               data-hanging={cell.hanging ? "" : undefined}
+              data-narrow={i === 0 ? "" : undefined}
             >
               <figcaption className="twg-caption">
                 {cell.title} · {width}px
@@ -167,6 +244,7 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
           ))
         )}
       </div>
+      {dialog !== null && DIALOGS[dialog]?.()}
     </TooltipProvider>
   </React.StrictMode>
 );

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import type React from "react";
 import { ChevronDown, ChevronRight, KeyRound } from "lucide-react";
-import { Button, Field, Input, Modal, RadioGroup, Select } from "@/components/ui";
+import { BreakableToken, Button, Field, Input, Modal, RadioGroup, Select } from "@/components/ui";
 import { withoutSecrets } from "@/services/inputRecorder";
 import type { RecordedTake, SaveTakeRequest } from "@/store/slices/recordingSlice";
 import { recordingPreview } from "./recordingPreview";
@@ -166,8 +166,12 @@ export function RecordingSaveDialog({
           </span>
           {preview.length > 0 && (
             <pre className="recording-save__preview">
-              {preview.slice(0, PREVIEW_LINES).join("\n")}
-              {preview.length > PREVIEW_LINES ? "\n…" : ""}
+              <BreakableToken
+                text={
+                  preview.slice(0, PREVIEW_LINES).join("\n") +
+                  (preview.length > PREVIEW_LINES ? "\n…" : "")
+                }
+              />
             </pre>
           )}
         </div>

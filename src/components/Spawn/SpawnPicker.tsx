@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Box, Container, Folder, Terminal } from "lucide-react";
 import {
+  BreakableToken,
   Button,
   Checkbox,
+  EmptyState,
   Input,
   Modal,
   RadioGroup,
   RadioGroupItem,
   Select,
-  EmptyState,
 } from "@/components/ui";
 import { listSpawnOptions, type SpawnOptions } from "@/services/api";
 import type { ContainerRuntime, SpawnChoice, SpawnTarget } from "@/types/spawn";
@@ -285,7 +286,7 @@ export function SpawnPicker({
     >
       <div className="spawn-picker__path" data-testid="spawn-picker-path">
         <Folder size={ICON_SIZE.sm} aria-hidden="true" />
-        <span className="spawn-picker__path-text">{location || "."}</span>
+        <BreakableToken className="spawn-picker__path-text" text={location || "."} />
       </div>
 
       {options === null ? (

@@ -4,6 +4,7 @@ import { TunnelType } from "@/types/tunnel";
 import type { TunnelPart } from "@/utils/serviceModel";
 import { MiddleEllipsis } from "@/components/ServiceListItem/MiddleEllipsis";
 import "./TunnelDiagram.css";
+import { BreakableToken } from "@/components/ui";
 
 interface TunnelDiagramProps {
   tunnelType: TunnelType;
@@ -135,7 +136,7 @@ export function TunnelDiagram({ tunnelType, agentName, failing, serverName }: Tu
               </div>
             )}
             <div className={classes.join(" ")} data-part={box.part}>
-              <span className="tunnel-diagram__box-title">{box.title}</span>
+              <BreakableToken className="tunnel-diagram__box-title" text={box.title} />
               {/* Never broken inside an address (#6117, F-006). */}
               <span className="tunnel-diagram__box-detail" title={box.detail}>
                 <MiddleEllipsis text={box.detail} />

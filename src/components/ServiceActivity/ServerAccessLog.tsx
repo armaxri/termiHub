@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Copy, Trash2 } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
-import { Button, EmptyState, SearchInput, toast } from "@/components/ui";
+import { BreakableToken, Button, EmptyState, SearchInput, toast } from "@/components/ui";
 import { useEmbeddedServerActivity } from "@/hooks/useEmbeddedServerActivity";
 import { formatBytes, formatServiceClock } from "@/utils/formatters";
 import { errorMessage } from "@/utils/errorMessage";
@@ -244,9 +244,10 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
                     amount: formatBytes(transfer.bytes),
                   })}
                 </span>
-                <span className="server-activity__mono">
-                  {transfer.method} {transfer.path ?? ""}
-                </span>
+                <BreakableToken
+                  className="server-activity__mono"
+                  text={`${transfer.method} ${transfer.path ?? ""}`}
+                />
               </li>
             ))}
           </ul>

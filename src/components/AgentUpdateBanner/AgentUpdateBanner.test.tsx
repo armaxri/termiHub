@@ -226,7 +226,8 @@ describe("AgentUpdateBanner", () => {
       expect(strip.width).toBe("100%");
       // The actions wrap on their own line rather than squeezing the text.
       expect(cssRule(".agent-update-banner__actions")["flex-wrap"]).toBe("wrap");
-      expect(cssRule(".agent-update-banner__title")["overflow-wrap"]).toBe("anywhere");
+      expect(cssRule(".agent-update-banner__title")["overflow-wrap"]).toBe("break-word");
+      expect(cssRule(".agent-update-banner__title")["min-width"]).toBe("0");
     });
 
     it("keeps the strip's text short", async () => {

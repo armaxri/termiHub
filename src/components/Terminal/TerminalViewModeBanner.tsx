@@ -1,7 +1,7 @@
 import { useCallback, useRef } from "react";
 import { RefreshCw, RotateCcw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Button, LiveRegion, TOAST_AVOID_PROPS } from "@/components/ui";
+import { BreakableToken, Button, LiveRegion, TOAST_AVOID_PROPS } from "@/components/ui";
 import { useTopNoticeInset } from "./topNoticeInset";
 import {
   ENTER_TO_RECONNECT_HINT,
@@ -109,7 +109,7 @@ export function TerminalViewModeBanner({ tabId, cause, notice }: TerminalViewMod
         </span>
         {causeLine && (
           <span className="terminal-view-mode-banner__cause" data-testid="terminal-view-mode-cause">
-            {causeLine}
+            <BreakableToken text={causeLine} />
           </span>
         )}
       </span>

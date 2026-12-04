@@ -154,7 +154,7 @@ describe("SettingsPanel.css – section header wraps instead of clipping (#4728)
   it("lets a long header title break instead of forcing the row wider", () => {
     const title = ruleBody(".settings-panel__section-header > :is(h3, h4)");
     expect(title).toContain("min-width: 0");
-    expect(title).toContain("overflow-wrap: anywhere");
+    expect(title).toContain("overflow-wrap: break-word");
   });
 
   it("wraps the create-file prompt so Save and Cancel stay reachable", () => {

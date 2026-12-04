@@ -31,5 +31,5 @@
 /* The default font chain in the Font family hint: wraps anywhere so the long
    list never overflows the column (#5561). */
 .appearance-settings__font-chain {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }

@@ -14,16 +14,17 @@ import { useProjectedAgents } from "@/store/useProjectedAgents";
 import type { TunnelConfig, TunnelType } from "@/types/tunnel";
 import { TunnelEditorMeta } from "@/types/terminal";
 import {
+  BreakableToken,
   Button,
   Checkbox,
+  Field,
   Input,
   NumberInput,
   RadioGroup,
-  type RadioGroupOption,
   Select,
-  Field,
-  UnsavedChangesDialog,
   toast,
+  UnsavedChangesDialog,
+  type RadioGroupOption,
 } from "@/components/ui";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
 import { useServiceContext } from "@/hooks/useServiceContext";
@@ -852,7 +853,11 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
         <p className="service-editor__sentence" data-testid="tunnel-editor-sentence">
           {preview.copy ? (
             <>
-              {t("server.editor.address")} <code>{preview.copy}</code> · {preview.reach}
+              {t("server.editor.address")}{" "}
+              <code>
+                <BreakableToken text={preview.copy} />
+              </code>{" "}
+              · <BreakableToken text={preview.reach} />
             </>
           ) : (
             preview.reach

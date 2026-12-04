@@ -8,7 +8,7 @@ import {
 } from "@/services/api";
 import { useOsAuthInfo } from "@/hooks/useOsAuthInfo";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Modal, Button, ConfirmDialog, Field, toast } from "@/components/ui";
+import { BreakableToken, Button, ConfirmDialog, Field, Modal, toast } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import "./UnlockDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
@@ -289,7 +289,7 @@ export function UnlockDialog({
         </p>
         {waitingText && (
           <p className="unlock-dialog__waiting" data-testid="unlock-dialog-waiting">
-            {waitingText}
+            <BreakableToken text={waitingText} />
           </p>
         )}
         {biometricAvailable && !corrupt && (

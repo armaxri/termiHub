@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Checkbox, Modal } from "@/components/ui";
+import { BreakableToken, Button, Checkbox, Modal } from "@/components/ui";
 import { runPreview } from "@/components/Automations/runPreview";
 import { useScheduleLabels } from "@/components/Schedules/useScheduleLabels";
 import { dismissRestoredOff } from "@/services/api";
@@ -141,23 +141,35 @@ export function RestoredOffDialog({ open, entries, onLater, onDone }: RestoredOf
               />
               <div className="restored-off__body">
                 <label htmlFor={`restored-off-${key}`} className="restored-off__name">
-                  {showExactly(entry.name)}
+                  <BreakableToken text={showExactly(entry.name)} />
                   <span className="restored-off__kind">{startKind(entry)}</span>
                 </label>
                 <ul className="restored-off__starts">
                   {startLines(entry).map((line) => (
-                    <li key={line}>{line}</li>
+                    <li key={line}>
+                      <BreakableToken text={line} />
+                    </li>
                   ))}
-                  {gone && <li data-testid={`restored-off-gone-${key}`}>{gone}</li>}
+                  {gone && (
+                    <li data-testid={`restored-off-gone-${key}`}>
+                      <BreakableToken text={gone} />
+                    </li>
+                  )}
                   {connects && <li>Connects to hosts that are not connected</li>}
                 </ul>
                 {(steps.length > 0 || hosts.length > 1) && (
                   <details className="restored-off__steps">
                     <summary data-testid={`restored-off-steps-${key}`}>What it does</summary>
-                    {hosts.length > 1 && <p>On {hosts.map(showExactly).join(", ")}</p>}
+                    {hosts.length > 1 && (
+                      <p>
+                        <BreakableToken text={`On ${hosts.map(showExactly).join(", ")}`} />
+                      </p>
+                    )}
                     <ol>
                       {steps.map((line, i) => (
-                        <li key={i}>{showExactly(line)}</li>
+                        <li key={i}>
+                          <BreakableToken text={showExactly(line)} />
+                        </li>
                       ))}
                     </ol>
                   </details>
@@ -173,7 +185,7 @@ export function RestoredOffDialog({ open, entries, onLater, onDone }: RestoredOf
             role="alert"
             data-testid="restored-off-error"
           >
-            {message}
+            <BreakableToken text={message} />
           </p>
         ))}
       </div>

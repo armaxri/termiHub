@@ -31,7 +31,8 @@
   font-weight: var(--font-weight-semibold);
   color: var(--text-primary);
   text-align: center;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  max-width: 100%;
 }
 
 .tunnel-diagram__box-detail {

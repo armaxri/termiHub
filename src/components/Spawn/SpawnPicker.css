@@ -14,7 +14,8 @@
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
   color: var(--text-primary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 
 .spawn-picker__sections {

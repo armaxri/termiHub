@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { CalendarClock, Info, Plus } from "lucide-react";
 import {
+  BreakableToken,
   Button,
   DropdownMenuContent,
   DropdownMenuRoot,
@@ -195,10 +196,13 @@ export function WhenItRuns({
           data-testid={`automation-editor-schedule-${schedule.id}`}
         >
           <CalendarClock size={ICON_SIZE.sm} aria-hidden="true" />
-          <span className="automation-triggers__schedule-text">
-            {schedule.name}: {describeRule(schedule.rule)} on {targets(schedule.targets).label}
-            {schedule.enabled ? "" : ` · ${t("schedule.state.off")}`}
-          </span>
+          <BreakableToken
+            className="automation-triggers__schedule-text"
+            text={
+              `${schedule.name}: ${describeRule(schedule.rule)} on ${targets(schedule.targets).label}` +
+              (schedule.enabled ? "" : ` · ${t("schedule.state.off")}`)
+            }
+          />
           <Button
             variant="ghost"
             size="sm"

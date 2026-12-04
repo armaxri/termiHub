@@ -112,7 +112,7 @@
   min-width: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .schedule-editor__summary > :first-child {
@@ -231,7 +231,7 @@
 .schedules__line {
   display: block;
   color: var(--text-secondary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* State and rule, then the on/off switch at the line's end (#6327). */

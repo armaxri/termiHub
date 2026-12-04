@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { ConfirmDialog } from "@/components/ui";
+import { BreakableToken, ConfirmDialog } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { previewScheduleNextRun } from "@/services/scheduleApi";
 import { RUN_PREVIEW_STEPS, stepCountText } from "@/components/Automations/runPreview";
@@ -88,7 +88,7 @@ export function ScheduleEnableConfirmDialog({
               <ol>
                 {steps.map((line, i) => (
                   <li key={i} className={i < RUN_PREVIEW_STEPS ? undefined : "run-targets__more"}>
-                    {line}
+                    <BreakableToken text={line} />
                   </li>
                 ))}
               </ol>

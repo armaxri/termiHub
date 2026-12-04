@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
-import { Modal, Button } from "@/components/ui";
+import { BreakableToken, Button, Modal } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { joinWords } from "@/utils/joinWords";
 import { showExactly } from "@/utils/showExactly";
@@ -153,8 +153,12 @@ export function LocalProcessAuthDialog() {
               role="alert"
               data-testid="local-process-auth-interpreter"
             >
-              <strong>{tf("localProcess.interpreter.title", { program: prompt.program })}</strong>
-              <span>{tf("localProcess.interpreter.text", { path: prompt.path })}</span>
+              <strong>
+                <BreakableToken
+                  text={tf("localProcess.interpreter.title", { program: prompt.program })}
+                />
+              </strong>
+              <BreakableToken text={tf("localProcess.interpreter.text", { path: prompt.path })} />
             </div>
           ) : null}
           {prompt.terminals?.length ? (

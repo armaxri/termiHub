@@ -6,6 +6,7 @@ import { useZodEditorForm } from "@/hooks/useZodEditorForm";
 import { useRevealOnSave } from "@/hooks/useRevealedErrors";
 import { draftKey } from "@/utils/draftKey";
 import {
+  BreakableToken,
   Button,
   Field,
   Input,
@@ -288,7 +289,7 @@ export function ScheduleEditorDialog({
             data-testid="schedule-editor-summary"
           >
             {summary.map((line) => (
-              <span key={line}>{line}</span>
+              <BreakableToken key={line} text={line} />
             ))}
           </div>
           {/* Routed through the Modal so a dirty form asks first (UX2-004). */}
