@@ -140,7 +140,7 @@
   /* A long title raises this floor inline (#6403) so a narrow tab still shows
      its first word and its distinguishing end (`Production…4`), and a full
      strip raises it so its whole tabs fill it (#6410). */
-  min-width: max(var(--tab-min-width), var(--tab-fill-width, 0px));
+  min-width: max(var(--tab-min-width), var(--tab-fill-width));
   max-width: var(--tab-max-width);
   border-top: 2px solid transparent;
   border-right: 1px solid var(--tab-border);

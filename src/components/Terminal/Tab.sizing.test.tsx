@@ -103,9 +103,7 @@ describe("flexible tab width (#5557)", () => {
     expect(px("--tab-max-width")).toBe(360);
     const tab = ruleBody(tabBarCss, ".tab");
     // A full strip raises it so whole tabs fill the strip (#6410).
-    expect(tab).toMatch(
-      /min-width:\s*max\(var\(--tab-min-width\), var\(--tab-fill-width, 0px\)\);/
-    );
+    expect(tab).toMatch(/min-width:\s*max\(var\(--tab-min-width\), var\(--tab-fill-width\)\);/);
     expect(tab).toMatch(/max-width:\s*var\(--tab-max-width\);/);
     // Sized to content (basis auto), shrinkable when the strip is full, never
     // stretched to fill it.

@@ -71,6 +71,9 @@
      tab "<agent-name-with-id> · bash" and its "Setup: <agent>" tab whole. */
   --tab-min-width: 120px;
   --tab-max-width: 360px;
+  /* A full strip's whole tabs share its width (#6410): set on the strip by
+     useTabStripOverflow, 0 elsewhere. */
+  --tab-fill-width: 0px;
   /* Form sizing (#5641): forms such as the connection editor stop growing at
      a readable line length; short numeric inputs (port, timeout) stay narrow. */
   --form-max-width: 560px;

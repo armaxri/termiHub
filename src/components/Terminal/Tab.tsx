@@ -331,7 +331,7 @@ export function Tab({
     // the strip, see `useTabStripOverflow`) raises every tab's minimum.
     ...(titleFloor > 0
       ? {
-          minWidth: `max(var(--tab-min-width), min(${titleFloor}px, var(--tab-max-width)), var(--tab-fill-width, 0px))`,
+          minWidth: `max(var(--tab-min-width), min(${titleFloor}px, var(--tab-max-width)), var(--tab-fill-width))`,
         }
       : {}),
   };
