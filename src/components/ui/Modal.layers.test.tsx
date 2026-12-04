@@ -56,4 +56,49 @@ describe("Modal among other Radix layers", () => {
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  // #6353 / #6360: the tooltip Modal closed stayed mounted for its exit
+  // animation, so its layer still took the Escape pressed right after the
+  // dialog opened. jsdom never fires `animationend`, so here the exit lasts.
+  it("closes on Escape while the tooltip it closed would still be animating out", () => {
+    const style = document.createElement("style");
+    style.textContent =
+      '.ui-tooltip__content[data-state="closed"] { animation-name: ui-fade-out; }';
+    document.head.appendChild(style);
+    // A browser's computed style is live; jsdom's is a snapshot. Radix Presence
+    // reads the exit animation from the style it took at mount, so make it live.
+    const snapshot = window.getComputedStyle.bind(window);
+    const live = vi.spyOn(window, "getComputedStyle").mockImplementation(
+      (el: Element) =>
+        new Proxy({} as CSSStyleDeclaration, {
+          get: (_target, prop) => Reflect.get(snapshot(el), prop),
+        })
+    );
+    try {
+      const onOpenChange = vi.fn();
+      const ui = (open: boolean) => (
+        <TooltipProvider delayDuration={0}>
+          <ShownTooltip />
+          <Modal open={open} onOpenChange={onOpenChange} title="Export connections">
+            <input data-testid="name" />
+          </Modal>
+        </TooltipProvider>
+      );
+      act(() => root.render(ui(false)));
+      expect(document.querySelector("[role=tooltip]")).not.toBeNull();
+      act(() => root.render(ui(true)));
+      // The closed tooltip is gone at once, not left to animate out.
+      expect(document.querySelector(".ui-tooltip__content")).toBeNull();
+      const name = document.querySelector('[data-testid="name"]')!;
+      act(() => {
+        name.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+        );
+      });
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    } finally {
+      live.mockRestore();
+      style.remove();
+    }
+  });
 });

@@ -9,15 +9,41 @@ import "./ui.css";
  */
 const RADIX_TOOLTIP_OPEN_EVENT = "tooltip.open";
 
+/** Tells every {@link Tooltip} to skip its exit animation on the next close. */
+const CLOSE_AT_ONCE_EVENT = "termihub.tooltip.close-at-once";
+
 /**
  * Close every tooltip that shows now, e.g. because a dialog opens over it.
  *
  * A tooltip left open under a dialog keeps its own Escape listener, which was
  * registered before the dialog's and so runs first: it closes the tooltip and
- * marks the Escape handled, and the dialog stays open (#6219).
+ * marks the Escape handled, and the dialog stays open (#6219). Tooltips use a
+ * second copy of Radix's layer stack, so they always count as the top layer.
+ *
+ * The tooltips close without their exit animation: a tooltip stays mounted,
+ * with that listener, until its exit ends, so an Escape pressed right after
+ * the dialog opened was still lost (#6353, #6360).
  */
 export function closeOpenTooltips(): void {
+  document.dispatchEvent(new CustomEvent(CLOSE_AT_ONCE_EVENT));
   document.dispatchEvent(new CustomEvent(RADIX_TOOLTIP_OPEN_EVENT));
+}
+
+/**
+ * Whether this tooltip was told to close at once by {@link closeOpenTooltips}.
+ * Cleared when it opens again, so a plain close keeps its exit animation.
+ */
+function useCloseAtOnce(): [boolean, (open: boolean) => void] {
+  const [atOnce, setAtOnce] = React.useState(false);
+  React.useEffect(() => {
+    const handle = () => setAtOnce(true);
+    document.addEventListener(CLOSE_AT_ONCE_EVENT, handle);
+    return () => document.removeEventListener(CLOSE_AT_ONCE_EVENT, handle);
+  }, []);
+  const onOpenChange = React.useCallback((next: boolean) => {
+    if (next) setAtOnce(false);
+  }, []);
+  return [atOnce, onOpenChange];
 }
 
 /**
@@ -100,12 +126,21 @@ export function Tooltip({
   onOpenChange,
   ...rest
 }: TooltipProps): React.ReactElement {
+  const [closeAtOnce, trackOpen] = useCloseAtOnce();
+  const handleOpenChange = React.useCallback(
+    (next: boolean) => {
+      trackOpen(next);
+      onOpenChange?.(next);
+    },
+    [trackOpen, onOpenChange]
+  );
+
   if (disabled) {
     return children;
   }
 
   return (
-    <RadixTooltip.Root open={open} onOpenChange={onOpenChange}>
+    <RadixTooltip.Root open={open} onOpenChange={handleOpenChange}>
       <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
       <RadixTooltip.Portal>
         <RadixTooltip.Content
@@ -113,6 +148,8 @@ export function Tooltip({
           side={side}
           align={align}
           sideOffset={sideOffset}
+          // Radix unmounts at once when the closing content has no animation.
+          style={closeAtOnce ? { animationName: "none" } : undefined}
           data-testid={rest["data-testid"]}
         >
           {content}
