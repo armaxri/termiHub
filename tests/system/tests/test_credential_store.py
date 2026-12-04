@@ -160,6 +160,13 @@ class TestCredentialStore(
         self.accept_host_key_prompt()
         first = self.wait(lambda: self.find_tab(name), what="the first SSH tab")
         self.wait(self.has_terminal, what="the first SSH terminal session")
+        # The typed password is stored only once the connect succeeds (#5156), and
+        # a still-connecting tab is already a readable terminal: closing it then
+        # cancels the connect, nothing is stored and the reconnect prompts (#6353).
+        self.wait(
+            lambda: self.terminal_session_status(first["id"]) == "connected",
+            what="the first SSH session to connect",
+        )
 
         # Close that tab so the reconnect opens a fresh session.
         self.close_tab(first["id"])
