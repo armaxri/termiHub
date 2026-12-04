@@ -255,6 +255,13 @@ describe("StatusBar — host stats group and colouring (#5563)", () => {
     }
   });
 
+  it("shows — uncoloured for an out-of-range or NaN percentage (#6391)", async () => {
+    await setup("local", { diskUsedPercent: 26552424, memoryUsedPercent: Number.NaN });
+    expect(byTestId("monitoring-disk")!.textContent).toBe("Disk —");
+    expect(byTestId("monitoring-disk")!.className).toContain("monitoring-status__stat--normal");
+    expect(byTestId("monitoring-mem")!.textContent).toBe("Mem —");
+  });
+
   it("colours only past the actionable thresholds (warning ≥ 90%, critical ≥ 95%)", async () => {
     await setup("local", { diskUsedPercent: 91, swapUsedPercent: 97 });
     expect(byTestId("monitoring-disk")!.className).toContain("monitoring-status__stat--warning");
