@@ -1,3 +1,4 @@
+import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import { splitForMiddleTruncation } from "@/utils/middleTruncation";
 import { splitHostForTruncation } from "@/utils/hostTruncation";
 
@@ -29,6 +30,8 @@ export interface StatusBarNameProps {
  * hidden. The full name belongs in the item's title.
  */
 export function StatusBarName({ text, className, host, hideCompact }: StatusBarNameProps) {
+  // The tail starts right at the drawn "…", no stray space (#6405, #6415).
+  const closeGap = useCloseEllipsisGap(text);
   const hostParts = host ? splitHostForTruncation(text) : null;
   const { head, tail } = hostParts ?? splitForMiddleTruncation(text, NAME_TAIL_CHARS);
   const classes = [
@@ -45,7 +48,9 @@ export function StatusBarName({ text, className, host, hideCompact }: StatusBarN
   return (
     <span className={classes}>
       <span className="ui-truncate__head">{head}</span>
-      <span className="ui-truncate__tail">{tail}</span>
+      <span className="ui-truncate__tail" ref={closeGap}>
+        {tail}
+      </span>
     </span>
   );
 }
