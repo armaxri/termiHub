@@ -1,0 +1,108 @@
+import React, { useLayoutEffect, useRef, useState } from "react";
+
+import { textWidthIn } from "@/utils/ellipsisGap";
+import { CutName } from "./TruncatedText";
+import "./ui.css";
+
+/** Props for {@link TwoLineName}. */
+export interface TwoLineNameProps {
+  /** The name. */
+  text: string;
+  /** Extra class(es) for the label. */
+  className?: string;
+  /** Test hook for the label. */
+  "data-testid"?: string;
+}
+
+/**
+ * Where the second line of `text` starts in a label `room` px wide: after the
+ * most whole words that fit on the first, or `-1` when all of it fits on one
+ * line, or not even its first word does (then it is cut on one line).
+ */
+export function secondLineStart(el: HTMLElement, text: string, room: number): number {
+  const full = textWidthIn(el, text);
+  // jsdom measures nothing: one line.
+  if (room <= 0 || full === 0 || full <= room + 0.5) return -1;
+  let start = -1;
+  for (let i = 1; i < text.length; i++) {
+    if (!/\s/u.test(text[i - 1]) || /\s/u.test(text[i])) continue;
+    if (textWidthIn(el, text.slice(0, i).trimEnd()) > room + 0.5) break;
+    start = i;
+  }
+  return start;
+}
+
+/**
+ * Where the tail of a second line that does not fit starts (#6439): the most
+ * whole words at its end that leave room for its first word and the "…", so
+ * a narrow line reads `the Frankfurt…rack`, never `the…datacenter rac`.
+ * `undefined` when the line fits, or has no word to keep.
+ */
+export function secondLineTail(el: HTMLElement, line: string, room: number): number | undefined {
+  const full = textWidthIn(el, line);
+  if (full === 0 || full <= room + 0.5) return undefined;
+  const firstWord = line.search(/\s/u);
+  if (firstWord < 0) return undefined;
+  const headRoom = textWidthIn(el, `${line.slice(0, firstWord)}\u2026`);
+  let start: number | undefined;
+  for (let i = line.length - 1; i > firstWord; i--) {
+    if (/\s/u.test(line[i]) || !/\s/u.test(line[i - 1])) continue;
+    if (textWidthIn(el, line.slice(i)) + headRoom > room + 0.5) break;
+    start = i;
+  }
+  return start;
+}
+
+/**
+ * A name that may take two lines (an agent's in a narrow sidebar, #6439): the
+ * words that fit stay whole on the first line, the rest goes to the second and
+ * only that line is cut, in its middle ({@link CutName}) — never a first line
+ * cut as well (`Edge gateway in…` over `datacenter rack`). A name with no
+ * room for its first word is cut in its middle on one line. The whole name is
+ * the label's text; the caller names it on hover.
+ */
+export function TwoLineName({
+  text,
+  className,
+  "data-testid": testId,
+}: TwoLineNameProps): React.ReactElement {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const [split, setSplit] = useState(-1);
+  const [tailStart, setTailStart] = useState<number | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // The label is as wide as the whole name allows (its hidden copy), so
+    // where the name breaks never changes the room it is measured in.
+    const measure = () => {
+      const next = secondLineStart(el, text, el.clientWidth);
+      setSplit((prev) => (prev === next ? prev : next));
+      setTailStart(next < 0 ? undefined : secondLineTail(el, text.slice(next), el.clientWidth));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    void document.fonts?.ready?.then(measure);
+    return () => observer.disconnect();
+  }, [text]);
+
+  const classes = ["ui-two-lines", className ?? ""].filter(Boolean).join(" ");
+  return (
+    <span ref={ref} className={classes} data-full={text} data-testid={testId}>
+      {split < 0 ? (
+        <span className="ui-two-lines__line">
+          <CutName text={text} />
+        </span>
+      ) : (
+        <>
+          <span className="ui-two-lines__line">{text.slice(0, split)}</span>
+          <span className="ui-two-lines__line">
+            <CutName text={text.slice(split)} tailStart={tailStart} />
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
