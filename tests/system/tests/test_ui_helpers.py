@@ -315,6 +315,55 @@ def test_create_folder_returns_the_settled_persisted_id():
     assert not str(folder["id"]).startswith("folder-")
 
 
+class NewMenuDriver:
+    """Driver stub for ``open_new_connection_editor``: the Saved header's "New ▾" menu.
+
+    Clicking the menu trigger opens the menu; its "New connection" entry exists
+    only while the menu is open, and clicking it closes the menu and opens the
+    editor a few polls later, as the real tab mounts a render after the click.
+    """
+
+    def __init__(self, editor_after: int):
+        self.menu_open = False
+        self.editor_open = False
+        self._editor_in: int | None = None
+        self._editor_after = editor_after
+        self.clicks: list[str] = []
+
+    def exists(self, test_id: str) -> bool:
+        if self._editor_in is not None:
+            self._editor_in -= 1
+            if self._editor_in <= 0:
+                self.editor_open, self._editor_in = True, None
+        if test_id == ConnectionsUi.NEW_CONNECTION_MENU:
+            return True
+        if test_id == ConnectionsUi.NEW_CONNECTION:
+            return self.menu_open
+        if test_id in ("connection-editor-name-input", ConnectionsUi.EDITOR_TYPE):
+            return self.editor_open
+        return False
+
+    def click(self, test_id: str) -> None:
+        self.clicks.append(test_id)
+        if test_id == ConnectionsUi.NEW_CONNECTION_MENU:
+            self.menu_open = not self.menu_open
+        elif test_id == ConnectionsUi.NEW_CONNECTION and self.menu_open:
+            self.menu_open = False
+            self._editor_in = self._editor_after
+
+
+def test_open_new_connection_editor_does_not_reopen_the_menu_over_the_editor():
+    # #6353: after "New connection" was clicked, the editor mounts a render
+    # later. A poll in that gap found the menu closed and the editor not yet
+    # open, clicked "New ▾" again, and the editor opened under a re-opened menu
+    # that kept the focus: typing the name failed with "does not take the focus".
+    driver = NewMenuDriver(editor_after=6)
+    FakeConnectionsHarness(driver).open_new_connection_editor()
+    assert driver.editor_open
+    assert not driver.menu_open, f"menu left open over the editor (clicks: {driver.clicks})"
+    assert driver.clicks == [ConnectionsUi.NEW_CONNECTION_MENU, ConnectionsUi.NEW_CONNECTION]
+
+
 class TabDriver:
     """Driver stub for tab switching: serves ``get_state`` for the panel tree and
     ``activePanelId``, and flips a leaf's ``activeTabId`` when its tab is clicked.

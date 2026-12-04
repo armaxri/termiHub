@@ -58,7 +58,8 @@ export interface BridgeDeps {
   root: ParentNode;
   /**
    * How long `click` / `doubleClick` wait for their target to mount and become
-   * clickable before they fail with the reason (#6149). Defaults to
+   * clickable before they fail with the reason (#6149), and how long `select` /
+   * `selectOptions` wait for a listbox to open or close (#6353). Defaults to
    * {@link ACTION_TIMEOUT_MS}; unit tests shorten it.
    */
   actionTimeoutMs?: number;
@@ -721,15 +722,20 @@ function openListbox(doc: Document): Element | null {
 }
 
 /**
- * Close an open `Select` listbox with Escape aimed at the listbox itself, and
- * only when one is open (#6277). Radix dismisses it from a document-level
- * listener and marks the Escape handled, so an editor around the trigger does
- * not also take it as "cancel". With no listbox open there is nothing to close,
- * and an Escape on the focused element would cancel that editor instead.
+ * The open listbox of `trigger` itself, or `null`. Radix points the trigger's
+ * `aria-controls` at its content, so another select's listbox never answers
+ * for this one; a trigger without it (a hand-built test double) falls back to
+ * any open listbox.
  */
-function closeOpenListbox(doc: Document): boolean {
-  const listbox = openListbox(doc);
-  if (!listbox) return false;
+function listboxOf(trigger: Element, doc: Document): Element | null {
+  const id = trigger.getAttribute("aria-controls");
+  if (!id) return openListbox(doc);
+  const content = doc.getElementById(id);
+  return content?.matches('[role="listbox"][data-state="open"]') ? content : null;
+}
+
+/** Dispatch the Escape a user presses on an open listbox. */
+function pressEscapeOn(listbox: Element): void {
   listbox.dispatchEvent(
     new KeyboardEvent("keydown", {
       key: "Escape",
@@ -739,19 +745,44 @@ function closeOpenListbox(doc: Document): boolean {
       cancelable: true,
     })
   );
-  return true;
 }
 
 /**
- * Poll `find` across up to `frames` animation frames. Radix portals listbox
- * content asynchronously (open-state re-render + portal mount + position
- * effect), so it is usually not in the DOM on the same tick. The live Python
- * bridge issues a single command with no retry, so waiting here is what makes
- * one call sufficient (30 frames × ~2 rAF ≈ up to ~1s).
+ * Close `trigger`'s open listbox with Escape aimed at the listbox itself and
+ * wait until it is gone, so the next command finds the page live again (#6353).
+ *
+ * Radix dismisses the listbox from a document-level listener and marks the
+ * Escape handled, so an editor around the trigger does not also take it as
+ * "cancel" (#6277). That listener is attached in an effect after the listbox
+ * mounts; an Escape that arrives first is lost and the listbox stays open, the
+ * page under it inert. So while the listbox is still open, press Escape again,
+ * once per frame, until it closes or the budget runs out. With no listbox open
+ * nothing is pressed: an Escape on the focused element would cancel the editor.
+ * Returns whether the listbox is closed.
  */
-async function waitForElement<T>(find: () => T | null, frames: number): Promise<T | null> {
+async function closeListboxOf(trigger: Element, doc: Document, budgetMs: number): Promise<boolean> {
+  const deadline = clock.now() + budgetMs;
+  for (;;) {
+    const listbox = listboxOf(trigger, doc);
+    if (!listbox) return true;
+    if (clock.now() >= deadline) return false;
+    pressEscapeOn(listbox);
+    await nextFrame();
+  }
+}
+
+/**
+ * Poll `find` once per frame until it answers or `budgetMs` of wall-clock time
+ * has passed. Radix portals listbox content asynchronously (open-state
+ * re-render + portal mount + position effect), and on a contended CI webview
+ * that can take longer than a fixed frame count (#6353). The live Python bridge
+ * issues a single command with no retry, so waiting here is what makes one
+ * call sufficient.
+ */
+async function waitForElement<T>(find: () => T | null, budgetMs: number): Promise<T | null> {
+  const deadline = clock.now() + budgetMs;
   let found = find();
-  for (let i = 0; i < frames && !found; i++) {
+  while (!found && clock.now() < deadline) {
     await nextFrame();
     found = find();
   }
@@ -762,20 +793,24 @@ async function waitForElement<T>(find: () => T | null, frames: number): Promise<
  * Every option value the design-system {@link Select} behind `trigger` offers
  * (#6277), read without choosing one: open the listbox, read its items, close
  * it again. A probe that selected each candidate instead changed the form and
- * made an editor dirty.
+ * made an editor dirty. Returns once the listbox has closed again, so the next
+ * click is not refused as covered by the inert page (#6353).
  */
-async function radixOptionValues(root: ParentNode, trigger: Element): Promise<string[] | null> {
+async function radixOptionValues(
+  root: ParentNode,
+  trigger: Element,
+  budgetMs: number
+): Promise<string[] | string> {
   const doc = ownerDocument(root);
   openRadixListbox(trigger);
-  const listbox = await waitForElement(() => openListbox(doc), SELECT_MOUNT_FRAMES);
-  if (!listbox) return null;
+  const listbox = await waitForElement(() => listboxOf(trigger, doc), budgetMs);
+  if (!listbox) return "did not open";
   // The items mount with the listbox; give them one more frame to render.
   await nextFrame();
   const values = [...listbox.querySelectorAll(".ui-select__item[data-value]")].map(
     (item) => item.getAttribute("data-value") ?? ""
   );
-  closeOpenListbox(doc);
-  return values;
+  return (await closeListboxOf(trigger, doc, budgetMs)) ? values : "did not close";
 }
 
 /**
@@ -790,8 +825,10 @@ async function radixOptionValues(root: ParentNode, trigger: Element): Promise<st
 async function selectRadixOption(
   root: ParentNode,
   trigger: Element,
-  value: string
+  value: string,
+  budgetMs: number
 ): Promise<string | null> {
+  const doc = ownerDocument(root);
   const escaped =
     typeof CSS !== "undefined" && typeof CSS.escape === "function"
       ? CSS.escape(value)
@@ -801,15 +838,15 @@ async function selectRadixOption(
   const optionSelector = `.ui-select__item[data-value="${escaped}"]`;
 
   const findOption = (): Element | null =>
-    root.querySelector(optionSelector) ?? ownerDocument(root).querySelector(optionSelector);
+    root.querySelector(optionSelector) ?? doc.querySelector(optionSelector);
 
   openRadixListbox(trigger);
-  const option = await waitForElement(findOption, SELECT_MOUNT_FRAMES);
+  const option = await waitForElement(findOption, budgetMs);
   if (!option) {
     // Close the listbox again, as a user who did not find the option presses
     // Escape. Left open, Radix keeps the page under it inert (`pointer-events:
     // none` on <body>), so every later click reads as covered by <html> (#6256).
-    closeOpenListbox(ownerDocument(root));
+    await closeListboxOf(trigger, doc, budgetMs);
     return `option "${value}" not found in the open Radix listbox`;
   }
   const optAnchor = centerOf(option);
@@ -817,11 +854,13 @@ async function selectRadixOption(
   return null;
 }
 
+/** How long a select verb waits for a listbox to open or close (unit tests shorten it). */
+function selectBudgetMs(deps: BridgeDeps): number {
+  return deps.actionTimeoutMs ?? ACTION_TIMEOUT_MS;
+}
+
 /** How many open menus `closeMenus` closes one Escape at a time before giving up. */
 const MAX_MENU_CLOSE_ROUNDS = 8;
-
-/** Frames to wait for a Radix listbox option to portal-mount before failing. */
-const SELECT_MOUNT_FRAMES = 30;
 
 /** Named DOM keys whose `code` / legacy `keyCode` aren't derivable from the char. */
 const NAMED_KEYS: Record<string, { code: string; keyCode: number }> = {
@@ -1620,7 +1659,7 @@ export async function dispatchCommand(
       // lands on the button trigger, not a native <select>. Drive it like a real
       // user — open the listbox, then click the option whose `data-value` matches.
       if (el.classList.contains("ui-select__trigger")) {
-        const err = await selectRadixOption(deps.root, el, command.value);
+        const err = await selectRadixOption(deps.root, el, command.value, selectBudgetMs(deps));
         return err ? fail("select", err) : ok("select");
       }
 
@@ -1655,10 +1694,10 @@ export async function dispatchCommand(
       if (!el.classList.contains("ui-select__trigger")) {
         return fail("selectOptions", `element data-testid="${command.testId}" is not a select`);
       }
-      const values = await radixOptionValues(deps.root, el);
-      return values
-        ? ok("selectOptions", values)
-        : fail("selectOptions", `the listbox of data-testid="${command.testId}" did not open`);
+      const values = await radixOptionValues(deps.root, el, selectBudgetMs(deps));
+      return typeof values === "string"
+        ? fail("selectOptions", `the listbox of data-testid="${command.testId}" ${values}`)
+        : ok("selectOptions", values);
     }
 
     case "closeMenus": {
