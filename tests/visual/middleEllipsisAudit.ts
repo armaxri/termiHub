@@ -126,11 +126,15 @@ export function middleEllipsisProblems(): string[] {
         problems.push(
           `"${label}": the tail starts ${(start - end).toFixed(1)}px from the "…" (#6405)`
         );
-      // #6413: a name is cut at a word's end on both sides of the "…", never
+      // #6413: a name (every middle cut but a tab title and a path segment,
+      // which fit themselves) is cut at a word's end on both sides of the "…", never
       // after a space, never shorter than its first word, and its full text
       // is its accessible text and its tooltip.
-      if (end !== null && (tail as HTMLElement).dataset.cut === "word")
-        problems.push(...nameCutProblems(head, tail as HTMLElement, label));
+      const name =
+        headClass !== "tab__title-head" &&
+        headClass !== "file-browser__crumb-head" &&
+        !head.parentElement?.classList.contains("middle-ellipsis--whole-head");
+      if (end !== null && name) problems.push(...nameCutProblems(head, tail as HTMLElement, label));
     }
   }
   // #6403 review: a scheme is shown whole or dropped, never as a stub
