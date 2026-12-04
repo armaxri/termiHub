@@ -28,6 +28,7 @@ afterEach(() => {
 function deps(): BridgeDeps {
   return {
     root: document.body, // Radix renders its content in a portal under <body>
+    actionTimeoutMs: 500, // a listbox that never opens fails fast
     readTerminal: () => undefined,
     scrollTerminal: () => false,
     getTerminalViewport: () => undefined,
@@ -230,13 +231,16 @@ describe("dispatchCommand selectOptions (#6277)", () => {
         </div>
       );
     });
-    // As above: the first call opens the listbox, which React shows when `act`
-    // ends; the next one reads it.
+    // One call, as the live bridge makes it: it opens the listbox, reads it and
+    // returns only once it has closed again (#6353). React renders outside
+    // `act` here, as in the WebView, so the dispatcher sees each commit.
+    const actEnv = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    actEnv.IS_REACT_ACT_ENVIRONMENT = false;
     let res: Awaited<ReturnType<typeof dispatchCommand>> | undefined;
-    for (let i = 0; i < 3 && !res?.ok; i++) {
-      await act(async () => {
-        res = await dispatchCommand({ action: "selectOptions", testId: "sel" }, deps());
-      });
+    try {
+      res = await dispatchCommand({ action: "selectOptions", testId: "sel" }, deps());
+    } finally {
+      actEnv.IS_REACT_ACT_ENVIRONMENT = true;
     }
     expect(res).toEqual({ ok: true, action: "selectOptions", value: ["local", "ssh", "serial"] });
     expect(document.querySelector('[role="listbox"][data-state="open"]')).toBeNull();
