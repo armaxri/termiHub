@@ -201,6 +201,8 @@ export function auditLayout({ root, styledClasses }: AuditArgs): LayoutIssue[] {
   for (const el of all) {
     const cs = getComputedStyle(el);
     if (cs.textOverflow !== "ellipsis" || el.scrollWidth <= el.clientWidth + TOL) continue;
+    // A URL's dropped middle is meant to read "…" alone (#6439).
+    if (el.matches(".url-cut__drop")) continue;
     const em = parseFloat(cs.fontSize) || 13;
     if (el.clientWidth < 4 * em * 0.6) {
       issues.push({

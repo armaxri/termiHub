@@ -16,6 +16,7 @@ import { ConnectionPicker } from "./ConnectionPicker";
 import { isImeComposing } from "@/utils/imeComposition";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { CutName } from "@/components/ui/TruncatedText";
 /**
  * Build a map from leaf node reference to its depth-first index.
  * This is computed once per layout change and passed through the tree,
@@ -448,8 +449,11 @@ function LeafPanel({
         ) : (
           node.tabs.map((tab, tabIdx) => (
             <div key={tabIdx} className="layout-tab">
-              <span className="layout-tab__name">
-                {tab.title ?? tab.connectionRef ?? "Inline connection"}
+              <span
+                className="layout-tab__name"
+                title={tab.title ?? tab.connectionRef ?? "Inline connection"}
+              >
+                <CutName text={tab.title ?? tab.connectionRef ?? "Inline connection"} />
               </span>
               <Tooltip content="Remove tab" side="top">
                 <button

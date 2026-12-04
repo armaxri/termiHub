@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { ScheduleRunResult, ScheduleView } from "@/types/schedule";
-import { mergeHistory, scheduleGaps, schedulesOfRuns } from "./historyEntries";
+import { lastHistorySummary, mergeHistory, scheduleGaps, schedulesOfRuns } from "./historyEntries";
 
 const at = (hour: number) => `2026-10-01T${String(hour).padStart(2, "0")}:00:00Z`;
 const run = (id: string, hour: number) =>
@@ -89,5 +89,29 @@ describe("the one History (A-043)", () => {
     const b = { ...run("b", 1), startedByRunId: "a" } as AutomationRun;
     const list = mergeHistory([a, b], [], new Map());
     expect(list.map((e) => (e.kind === "run" ? e.run.id : null))).toEqual(["a", "b"]);
+  });
+});
+
+describe("the closed History's summary (#6431)", () => {
+  const now = new Date("2026-10-01T18:00:00Z");
+  const failed = { ...run("r1", 1), status: "failed" } as AutomationRun;
+
+  it("names the newest run's outcome and time", () => {
+    expect(lastHistorySummary([failed], [], now)).toEqual({
+      text: expect.stringMatching(/^Last: Failed · \S+/),
+      tone: "error",
+    });
+  });
+
+  it("names a newer scheduled time at which nothing ran", () => {
+    const gaps = scheduleGaps(
+      [schedule("s1", [{ at: at(2), outcome: "skipped", missedDueAt: at(2), message: "x" }])],
+      names
+    );
+    expect(lastHistorySummary([failed], gaps, now)?.text).toMatch(/^Last: Missed · \S+/);
+  });
+
+  it("says nothing without a run", () => {
+    expect(lastHistorySummary([], [], now)).toBeNull();
   });
 });

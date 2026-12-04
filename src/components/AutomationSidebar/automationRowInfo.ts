@@ -112,8 +112,8 @@ export interface TriggerState {
   text: string;
   /**
    * Set when the text is the one-line form ("Triggers off · Hotkey F9"): how
-   * many characters at its end name the triggers. The row keeps those whole and
-   * the line on one line (#6249, R-012).
+   * many characters at its end name the triggers. The row keeps those whole
+   * (#6249, R-012) and wraps the line between words when it is narrow (#6431).
    */
   triggersLength?: number;
 }

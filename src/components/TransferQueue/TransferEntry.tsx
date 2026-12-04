@@ -6,6 +6,7 @@ import { TransferControls } from "./TransferControls";
 import { revealDownload, revealDownloadLabel, revealableDownloadPath } from "./revealDownload";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { CutName } from "@/components/ui/TruncatedText";
 /** Props for {@link TransferEntryRow}. */
 export interface TransferEntryProps {
   /** The transfer to render. */
@@ -140,7 +141,7 @@ export function TransferEntryRow({
             {isUpload ? <ArrowUp size={ICON_SIZE.xs} /> : <ArrowDown size={ICON_SIZE.xs} />}
           </span>
           <span className="transfer-row__name" title={entry.name} data-testid="transfer-row-name">
-            {entry.name}
+            <CutName text={entry.name} />
           </span>
           {meta && (
             <span className="transfer-row__pct" data-testid="transfer-row-bytes">
@@ -177,7 +178,7 @@ export function TransferEntryRow({
       </span>
 
       <span className="transfer-row__name" title={entry.name} data-testid="transfer-row-name">
-        {entry.name}
+        <CutName text={entry.name} />
       </span>
 
       {location && (

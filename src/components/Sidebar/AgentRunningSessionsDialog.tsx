@@ -12,6 +12,7 @@ import {
 } from "@/services/api";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./AgentRunningSessionsDialog.css";
+import { CutName } from "@/components/ui/TruncatedText";
 
 /** Props for {@link AgentRunningSessionsDialog}. */
 export interface AgentRunningSessionsDialogProps {
@@ -133,9 +134,9 @@ export function AgentRunningSessionsDialog({
             data-testid={`running-session-${session.sessionId}`}
           >
             <div className="running-sessions__info">
-              <span className="running-sessions__title">
-                {session.title || `Session ${session.sessionId.slice(0, 8)}`}
-              </span>
+              <RunningSessionTitle
+                title={session.title || `Session ${session.sessionId.slice(0, 8)}`}
+              />
               <span className="running-sessions__meta">
                 {session.type} · started {formatRelativeTime(session.createdAt)}
               </span>
@@ -211,5 +212,14 @@ export function AgentRunningSessionsDialog({
         onCancel={() => setConfirmTakeOver(null)}
       />
     </>
+  );
+}
+
+/** A running session's name, cut in its middle and named in full on hover (#6439). */
+function RunningSessionTitle({ title }: { title: string }) {
+  return (
+    <span className="running-sessions__title" title={title}>
+      <CutName text={title} />
+    </span>
   );
 }

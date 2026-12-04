@@ -26,6 +26,9 @@
 }
 
 .automation-history__list {
+  /* The bottom fade's height (AutomationSidebar.css): an opened entry is
+     scrolled to end above it, so its last button shows whole (#6431). */
+  scroll-padding-bottom: var(--spacing-lg);
   /* Where a row's text starts: the padding, then the chevron and the outcome
      icon (ICON_SIZE.xs each) with the row's gap after each. The details line
      up with it (#6342, history-2); a called run sits one step in under its
@@ -271,4 +274,26 @@
   color: var(--text-link);
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* The closed History's newest run (#6431), under its header like the
+   Schedules' trouble (.schedules__concern): it opens the runs. */
+.automation-history__last {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-width: 0;
+  padding: 0 var(--spacing-md) var(--spacing-xs) var(--spacing-xl);
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.automation-history__last:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
 }

@@ -14,6 +14,7 @@ import { getBasename } from "@/utils/paths";
 import { ActionMenuEntry, InlineMenuButton, keepFieldFocus } from "./FileBrowserActionMenu";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { CutName } from "@/components/ui/TruncatedText";
 /** Menu section of a {@link FileBrowserAction}; sections are split by separators. */
 export type FileBrowserActionGroup = "navigate" | "terminal" | "create" | "view" | "open";
 
@@ -270,7 +271,9 @@ export function FileBrowserActions({
               data-testid="file-browser-more-menu-folder"
             >
               <Folder size={ICON_SIZE.sm} aria-hidden="true" />
-              <span className="file-browser__menu-folder-name">{getBasename(folder)}</span>
+              <span className="file-browser__menu-folder-name">
+                <CutName text={getBasename(folder)} />
+              </span>
             </MenuLabel>
           )}
           {sections.map((section, i) => (

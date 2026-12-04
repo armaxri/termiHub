@@ -124,6 +124,7 @@ import { parentDir } from "@/utils/paths";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { CutName } from "@/components/ui/TruncatedText";
 /**
  * Fixed row height in px, matching `.file-browser__row` in FileBrowser.css. Rows
  * are a single line: the filename (ellipsized when it does not fit, full name in
@@ -704,7 +705,7 @@ function FileRow({
                       : entry.name
                   }
                 >
-                  {entry.name}
+                  <CutName text={entry.name} />
                 </span>
                 {entry.isSymlink && entry.symlinkTarget && (
                   <span

@@ -19,6 +19,7 @@ import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
 import { STATUS_ICON, STATUS_LABELS, nonTerminalTabIcon } from "./Tab";
 import { TabConnectionIcon } from "./TabConnectionIcon";
+import { CutName } from "@/components/ui/TruncatedText";
 
 /** Props for {@link TabListMenu}. */
 export interface TabListMenuProps {
@@ -140,7 +141,7 @@ export function TabListMenu({
       >
         <TabKindIcon tab={tab} />
         <span className="tab-list-menu__title" title={title}>
-          {title}
+          <CutName text={title} />
         </span>
       </MenuRadioItem>
     );

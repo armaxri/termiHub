@@ -245,6 +245,8 @@ export interface CutName {
   text: string;
   /** Whether a native `title` on the name or an ancestor up to the row holds it. */
   titled: boolean;
+  /** Whether part of it is hidden; else it is whole but takes two lines (#6439). */
+  cut: boolean;
 }
 
 /**
@@ -262,14 +264,19 @@ export function cutNames({ rows, name }: CutNameArgs): CutName[] {
       nameEl,
       ...Array.from(nameEl.querySelectorAll<HTMLElement>('[class*="__head"]')),
     ];
-    if (!clipped.some((el) => el.scrollWidth > el.clientWidth + 1)) return;
+    const cut = clipped.some((el) => el.scrollWidth > el.clientWidth + 1);
+    // A name on two lines (#6439) is shown whole, but not as the user typed
+    // it: its full text is on hover too.
+    const lineHeight = parseFloat(getComputedStyle(nameEl).lineHeight) || 16;
+    const folded = nameEl.getBoundingClientRect().height > lineHeight * 1.5;
+    if (!cut && !folded) return;
     const text = (nameEl.textContent ?? "").trim();
     let titled = false;
     for (let n: Element | null = nameEl; n; n = n.parentElement) {
       if ((n.getAttribute("title") ?? "").includes(text)) titled = true;
       if (n === rowEl || titled) break;
     }
-    out.push({ index, text, titled });
+    out.push({ index, text, titled, cut });
   });
   return out;
 }

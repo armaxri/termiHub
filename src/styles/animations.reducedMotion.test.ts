@@ -54,6 +54,15 @@ describe("reduced-motion essential spinner (#4039)", () => {
     const body = ruleBody(block, "\\*::after");
     expect(body).toMatch(/animation-duration:\s*0\.01ms\s*!important/);
     expect(body).toMatch(/animation-iteration-count:\s*1\s*!important/);
-    expect(body).toMatch(/transition-duration:\s*0\.01ms\s*!important/);
+  });
+
+  // #6450: transitions are switched off, not shortened. A shortened duration on
+  // `*` made every element (default `transition-property: all`) transition all
+  // its properties for one frame, so measure-after-restyle code read stale
+  // widths. The rendered same-frame check is tests/visual/reducedMotion.spec.ts.
+  it("switches transitions off instead of shortening them (#6450)", () => {
+    const body = ruleBody(block, "\\*::after");
+    expect(body).toMatch(/transition:\s*none\s*!important/);
+    expect(body).not.toMatch(/transition-duration/);
   });
 });

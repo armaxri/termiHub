@@ -208,24 +208,30 @@ async function cutNameIssues(
   const rows = `[data-testid=sidebar] ${kind.row}`;
   const cut = await page.evaluate(cutNames, { rows, name: kind.name });
   const issues: LayoutIssue[] = [];
-  if (kind.wraps && cut.length > 0) {
+  const hidden = cut.filter((c) => c.cut);
+  if (kind.wraps && hidden.length > 0) {
     issues.push({
       kind: "expectation",
       where: `${kind.kind} rows`,
-      detail: `${cut.length} names are cut; they wrap`,
+      detail: `${hidden.length} names are cut; they wrap`,
     });
   }
-  if (requireCut && !kind.wraps && cut.length === 0) {
+  // #6439: every row kind proves its full-text tooltip on a name that is cut
+  // or on two lines.
+  if (requireCut && cut.length === 0) {
     issues.push({
       kind: "expectation",
       where: `${kind.kind} rows`,
-      detail: "no name is cut at this width, so the tooltip check saw nothing (seed a longer one)",
+      detail: "no name is cut or wrapped at this width, so the tooltip check saw nothing",
     });
   }
   for (const { index, text } of cut.filter((c) => !c.titled)) {
     const where = `${kind.kind} row "${text.slice(0, 40)}"`;
     const name = page.locator(rows).nth(index).locator(kind.name).first();
     // Hover the start of the name: on hover the row's actions overlay its end.
+    // In view first: a hover that scrolls it there would leave `box` stale, and
+    // the move below would land on whatever took its place (#6431).
+    await name.scrollIntoViewIfNeeded();
     const box = await name.boundingBox();
     const y = (box?.height ?? 16) / 2;
     const reached = await name

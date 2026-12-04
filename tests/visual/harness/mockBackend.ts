@@ -1050,7 +1050,12 @@ function regionView(region: string, populated: boolean): unknown {
     const pane = { path: "/", entries: [], loading: false, error: null };
     return {
       mode: "local",
-      local: { ...pane, path: "/home/visual", entries: LOCAL_ENTRIES },
+      // A spec's own listing (`answers.local_list_dir`, #6439) is shown too.
+      local: {
+        ...pane,
+        path: "/home/visual",
+        entries: window.__VISUAL_SCENARIO__?.answers?.local_list_dir ?? LOCAL_ENTRIES,
+      },
       session: pane,
       clipboard: null,
     };

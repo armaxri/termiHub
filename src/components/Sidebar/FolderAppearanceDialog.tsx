@@ -5,6 +5,7 @@ import { FolderIcon } from "@/utils/connectionIcons";
 import { isSingleEmoji, isValidIconColor } from "@/utils/connectionIconStyle";
 import type { ConnectionFolder } from "@/types/connection";
 import "./FolderAppearanceDialog.css";
+import { CutName } from "@/components/ui/TruncatedText";
 
 const FORM_ID = "folder-appearance-form";
 
@@ -101,7 +102,9 @@ function FolderAppearanceForm({
     >
       <div className="folder-appearance__preview" data-testid="folder-appearance-preview">
         <FolderIcon iconColor={iconColor} iconEmoji={emojiError ? undefined : iconEmoji} />
-        <span className="folder-appearance__name">{folder.name}</span>
+        <span className="folder-appearance__name" title={folder.name}>
+          <CutName text={folder.name} />
+        </span>
       </div>
       <ConnectionIconStyleSettings
         iconColor={iconColor}

@@ -661,6 +661,36 @@ describe("markers", () => {
     ro.resize(320);
     expect(query("automation-failed-workflow-2")!.textContent).toBe("Failed");
   });
+
+  it("says Cannot run in words on the line under the name, at every width (#6431)", async () => {
+    await render([
+      {
+        ...steps,
+        description: "Builds it",
+        steps: [{ kind: "run-local-process", program: "make", args: [] }],
+      },
+    ]);
+    for (const width of [200, 320]) {
+      ro.resize(width);
+      const marker = query("automation-blocked-workflow-1")!;
+      // A bare ⊘ beside a narrow row's name said nothing.
+      expect(marker.textContent).toBe("Cannot run");
+      const line = marker.closest(".automation-item__line--state")!;
+      expect(line).not.toBeNull();
+      // First under the name, above the description: a list cut short shows it.
+      const description = query("automation-description-workflow-1")!;
+      expect(
+        line.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(
+        query("automation-item-workflow-1")!
+          .querySelector(".sidebar-list-item__header")!
+          .contains(marker)
+      ).toBe(false);
+    }
+    click("automation-blocked-workflow-1");
+    expect(useAutomationEditor.getState().editing).not.toBeNull();
+  });
 });
 
 describe("row actions", () => {
@@ -999,6 +1029,27 @@ describe("sections", () => {
     expect(query("automation-list")).toBeNull();
     click("automation-list-toggle");
     expect(rowIds()).toHaveLength(3);
+  });
+
+  it("searches from the closed list's header (#6431)", async () => {
+    await render();
+    expect(query("automation-list-search")).toBeNull();
+    click("automation-list-toggle");
+    click("automation-list-search");
+    expect(query("automation-list")).not.toBeNull();
+    expect(document.activeElement).toBe(query("automation-search"));
+    expect(query("automation-list-search")).toBeNull();
+  });
+
+  it("says how the newest run went under the closed History's header (#6431)", async () => {
+    await render();
+    expect(query("automation-history-last")).toBeNull();
+    act(() => useAppStore.setState({ automationRuns: [failedRun("workflow-1")] }));
+    expect(query("automation-history-last")!.textContent).toMatch(/^Last: Failed · \S/);
+    // It opens the runs, and is gone while they show.
+    click("automation-history-last");
+    expect(query("automation-history-list")).not.toBeNull();
+    expect(query("automation-history-last")).toBeNull();
   });
 
   it("opens a closed list on the automation just saved (#6418)", async () => {

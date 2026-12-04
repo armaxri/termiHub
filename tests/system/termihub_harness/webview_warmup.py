@@ -28,7 +28,10 @@ config and WebView2 folder), waits for its in-app bridge client to connect —
 the real readiness signal, no sleep — with :data:`COLD_START_BUDGET`, prints
 the measured time and the app's ``boot-phase`` lines, and stops it. The grades
 that follow then start on a warm runtime and keep their normal
-:data:`~termihub_harness.deadlines.APP_CONNECT` budget.
+:data:`~termihub_harness.deadlines.APP_CONNECT` budget. The Windows bulk
+integration lane runs it too (#6437): there the first launch on each xdist
+worker was the lane's slowest app-connect in 18 nightlies (5.6–29.5 s against a
+p50 of ~2 s), close enough to 35 s that a slower VM would cost a rerun.
 
 Usage (from ``tests/system``)::
 

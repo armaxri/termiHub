@@ -74,6 +74,9 @@
   /* A full strip's whole tabs share its width (#6410): set on the strip by
      useTabStripOverflow, 0 elsewhere. */
   --tab-fill-width: 0px;
+  /* A menu listing names (the tab list, #6439) stops growing here and cuts the
+     names in their middle, never wider than the window. */
+  --menu-names-max-width: 480px;
   /* Form sizing (#5641): forms such as the connection editor stop growing at
      a readable line length; short numeric inputs (port, timeout) stay narrow. */
   --form-max-width: 560px;

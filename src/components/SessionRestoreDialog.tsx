@@ -5,6 +5,7 @@ import { useAppStore } from "@/store/appStore";
 import type { RestoreTabInfo } from "@/utils/restoreMode";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./SessionRestoreDialog.css";
+import { CutName } from "@/components/ui/TruncatedText";
 
 /**
  * Whether a tab is selected for restore. Defaults follow reachability — an
@@ -95,7 +96,9 @@ export function SessionRestoreDialog(): React.ReactElement | null {
                 aria-label={`Restore ${tab.title}`}
                 data-testid={`session-restore-tab-checkbox-${index}`}
               />
-              <span className="session-restore__tab-title">{tab.title}</span>
+              <span className="session-restore__tab-title" title={tab.title}>
+                <CutName text={tab.title} />
+              </span>
               {unreachable && (
                 <span
                   className="session-restore__tab-warning"

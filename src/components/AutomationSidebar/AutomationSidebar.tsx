@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { ArrowDownUp, CircleDot, Keyboard, ListPlus, Plus, Square } from "lucide-react";
+import { ArrowDownUp, CircleDot, Keyboard, ListPlus, Plus, Search, Square } from "lucide-react";
 import { getActiveTab, useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
-import { Button, EmptyState, SearchInput, toast } from "@/components/ui";
+import { Button, EmptyState, SearchInput, Tooltip, toast } from "@/components/ui";
 import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
@@ -99,6 +99,14 @@ export function AutomationSidebar() {
   const setSchedulesOpen = useAutomationSections((s) => s.setSchedulesOpen);
 
   const { query, setQuery, filtered } = useListFilter(automations, nameDescriptionTagsFields);
+  // Search from the closed list's header (#6431): it opens the list and its search.
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [searchOnOpen, setSearchOnOpen] = useState(false);
+  useEffect(() => {
+    if (!searchOnOpen || !listOpen) return;
+    searchRef.current?.focus();
+    setSearchOnOpen(false);
+  }, [searchOnOpen, listOpen]);
   const [rootRef, width] = useElementWidth<HTMLDivElement>();
   const compact = width !== null && width < AUTOMATIONS_COMPACT_WIDTH;
 
@@ -345,12 +353,31 @@ export function AutomationSidebar() {
             controls: listId,
             testId: "automation-list-toggle",
           }}
+          actions={
+            listOpen ? null : (
+              <Tooltip content="Search automations" side="top">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  aria-label="Search automations"
+                  data-testid="automation-list-search"
+                  icon={<Search size={ICON_SIZE.xs} />}
+                  onClick={() => {
+                    setSearchOnOpen(true);
+                    setListOpen(true);
+                  }}
+                />
+              </Tooltip>
+            )
+          }
           data-testid="automation-list-header"
         />
       ) : null}
       {automations.length > 0 && !listOpen ? null : (
         <div className="automation-sidebar__search">
           <SearchInput
+            ref={searchRef}
             value={query}
             onValueChange={setQuery}
             placeholder="Search automations"

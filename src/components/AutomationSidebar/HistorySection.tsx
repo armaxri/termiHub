@@ -2,13 +2,22 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { History, Trash2, X } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Button, ConfirmDialog, EmptyState, Select, Tooltip, toast } from "@/components/ui";
+import {
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  Select,
+  StatusDot,
+  Tooltip,
+  TruncatedText,
+  toast,
+} from "@/components/ui";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { errorMessage } from "@/utils/errorMessage";
 import { t } from "@/i18n/catalog";
 import { HistoryGapRow } from "./HistoryGapRow";
 import { HistoryRunRow } from "./HistoryRunRow";
-import { mergeHistory, scheduleGaps, schedulesOfRuns } from "./historyEntries";
+import { lastHistorySummary, mergeHistory, scheduleGaps, schedulesOfRuns } from "./historyEntries";
 import {
   automationFilterOptions,
   clearHistoryWords,
@@ -176,6 +185,8 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
   }, [options, automationId, filterName]);
 
   const total = automationRuns.length + allGaps.length;
+  // Closed, it still says how the newest run went (#6431).
+  const last = open ? null : lastHistorySummary(automationRuns, allGaps);
   const clearDisabled = entries.length === 0;
   // One wording from the header action to the dialog's button, with the count
   // of what goes (#6318).
@@ -226,6 +237,19 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
           )
         }
       />
+      {last ? (
+        // On a line of its own, as the Schedules' trouble: the header keeps its
+        // words however narrow (C-002, C-022). It opens the runs.
+        <button
+          type="button"
+          className="automation-history__last"
+          onClick={() => collapse?.onChange(true)}
+          data-testid="automation-history-last"
+        >
+          <StatusDot tone={last.tone} size="sm" ariaHidden />
+          <TruncatedText>{last.text}</TruncatedText>
+        </button>
+      ) : null}
       {open && (total > 0 || automationId) ? (
         <div className="automation-history__filter-bar">
           <Select

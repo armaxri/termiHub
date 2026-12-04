@@ -70,17 +70,25 @@
    Global safety net for users who ask the OS to minimize non-essential motion
    (`prefers-reduced-motion: reduce`). Per-component guards still take precedence
    where they exist; this block guarantees that any animation or transition that
-   was NOT individually guarded is neutralized rather than played. Durations
-   collapse to a single frame (kept non-zero so `animationend`/`transitionend`
-   listeners still fire), iteration counts drop to one, and smooth scrolling is
-   disabled. */
+   was NOT individually guarded is neutralized rather than played. Animation
+   durations collapse to a single frame (kept non-zero so `animationend`
+   listeners, e.g. a dialog's exit, still fire), iteration counts drop to one,
+   and smooth scrolling is disabled.
+
+   Transitions are switched off outright rather than shortened (#6450). The
+   default `transition-property` is `all`, so a shortened duration on `*` gave
+   every element, also one that never declared a transition, a one-frame
+   transition of every property: code that restyles and measures right away
+   (the middle cut, the fitters, tab sizing) then read the old width. With no
+   transition at all a style change is visible in the same frame, and nothing
+   moves. No code waits for `transitionend`. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 

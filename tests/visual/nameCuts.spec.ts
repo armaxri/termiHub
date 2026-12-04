@@ -1,0 +1,309 @@
+/**
+ * #6439: names outside the sidebars are cut in their middle too, the one rule of
+ * #6413 (docs/copy-style.md → "Cutting long text"). Opens the dialogs, menus
+ * and file lists that show a long name, at the minimum window and the minimum
+ * sidebar width, and checks with the shared audit (middleEllipsisAudit.ts)
+ * that every cut name loses its middle, never its end, and shows its full text
+ * on hover. Each surface must cut at least one name, so the check never
+ * passes on a surface that had nothing to cut.
+ *
+ * Also: an HTTP monitor named by its URL keeps its registrable domain and its
+ * last path segment (`api…example.com/…/readiness`), and an agent's name that
+ * wraps to a second line is not also cut on its first.
+ *
+ * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts nameCuts`.
+ * The shots land in `test-results/screens/name-cuts/`.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { VisualScenario } from "./harness/mockBackend";
+import type { VisualHandle } from "./harness/visualHandle";
+import { middleEllipsisProblems } from "./middleEllipsisAudit";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const DIR = join(SCREENS, "name-cuts");
+
+test.use({ viewport: { width: 800, height: 600 } });
+
+/** A connection-like name that differs from its siblings only at its end. */
+const LONG = "Production database replica in the Frankfurt datacenter";
+const LONG_FILE = "quarterly-report-for-the-frankfurt-datacenter-2026-final.pdf";
+const LONG_FILE_SPACES = "Minutes of the infrastructure review meeting 2026-12-04.md";
+
+/** Two frames and a short pause: ResizeObservers and the cut heads have run. */
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+  await page.waitForTimeout(200);
+}
+
+async function boot(page: Page, scenario: VisualScenario = {}): Promise<void> {
+  await page.addInitScript((s) => {
+    window.__VISUAL_SCENARIO__ = s;
+  }, scenario);
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  await settle(page);
+}
+
+/** Call an app-store action by name; returns what it returns. */
+async function store(page: Page, action: string, ...args: unknown[]): Promise<unknown> {
+  return page.evaluate(
+    ([name, rest]) => window.__visual.store.getState()[name as string](...(rest as unknown[])),
+    [action, args] as const
+  );
+}
+
+async function showSidebar(page: Page, view: string, min = true): Promise<void> {
+  await page.evaluate((v) => {
+    const state = window.__visual.store.getState() as unknown as {
+      sidebarView: string;
+      sidebarCollapsed: boolean;
+      setSidebarView(view: string): void;
+    };
+    if (state.sidebarView !== v || state.sidebarCollapsed) state.setSidebarView(v);
+  }, view);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  if (min) {
+    const width = Number(
+      await page.locator("[role=separator][aria-valuemin]").first().getAttribute("aria-valuemin")
+    );
+    await store(page, "setSidebarWidth", width);
+  }
+  await settle(page);
+}
+
+/**
+ * How many of the name labels matching `selector` are cut: the label itself
+ * (cut at its end) or the head of its middle cut overflows.
+ */
+function cutCount(selector: string): number {
+  return Array.from(document.querySelectorAll<HTMLElement>(selector)).filter((el) =>
+    [el, ...Array.from(el.querySelectorAll<HTMLElement>('[class*="__head"]'))].some(
+      (box) => box.scrollWidth > box.clientWidth + 1
+    )
+  ).length;
+}
+
+/** Audit the page, require a cut name, and screenshot the surface. */
+async function check(page: Page, surface: string, names: string, root = "body"): Promise<void> {
+  await settle(page);
+  const problems = await page.evaluate(middleEllipsisProblems);
+  expect.soft(problems, `${surface}: names are cut in their middle`).toEqual([]);
+  expect
+    .soft(await page.evaluate(cutCount, names), `${surface}: a name is cut (seed a longer one)`)
+    .toBeGreaterThan(0);
+  await page
+    .locator(root)
+    .first()
+    .screenshot({ path: join(DIR, `${surface}.png`) });
+}
+
+test("dialogs cut a long name in its middle", async ({ page }) => {
+  await boot(page);
+  await store(page, "setPendingWindowClose", {
+    sessions: [
+      {
+        tabId: "t1",
+        sessionId: "s1",
+        title: LONG,
+        connectionType: "ssh",
+        contentType: "terminal",
+        outcome: "detach",
+      },
+      {
+        tabId: "t2",
+        sessionId: "s2",
+        title: `${LONG} (standby)`,
+        connectionType: "ssh",
+        contentType: "terminal",
+        outcome: "terminate",
+      },
+    ],
+    otherWindows: [{ label: "main" }],
+    dirtyEditors: [{ tabId: "e1", title: LONG_FILE, movable: true }],
+    otherTabs: [],
+  });
+  await page.getByRole("dialog").waitFor();
+  await check(page, "close-window", ".close-window-decision__row-name", "[role=dialog]");
+});
+
+test("the command palette cuts a long name in its middle", async ({ page }) => {
+  // Workspaces whose names are longer than the palette is wide.
+  const long = `${LONG} and the standby in the Amsterdam datacenter, morning shift`;
+  await boot(page, {
+    answers: {
+      get_workspaces: [
+        { id: "ws-long-1", name: `${long} 1`, connectionCount: 3 },
+        { id: "ws-long-2", name: `${long} 2`, connectionCount: 3 },
+      ],
+    },
+  });
+  await store(page, "setCommandPaletteOpen", true);
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.type("frankfurt");
+  await check(
+    page,
+    "command-palette",
+    ".command-palette__label, .command-palette__target",
+    "[role=dialog]"
+  );
+});
+
+test("tab group chips and the tab list cut a long name in its middle", async ({ page }) => {
+  await boot(page);
+  const first = (await store(page, "addTabGroup", `${LONG} A`)) as string;
+  await store(page, "addTabGroup", `${LONG} B`);
+  await store(page, "setActiveTabGroup", first);
+  // Enough tabs that some are out of view: the tab list offers them all.
+  for (let i = 1; i <= 8; i++) {
+    // Longer than the tab list is wide (its menu grows to its widest row).
+    const name =
+      i % 2
+        ? LONG_FILE.replace(
+            "final",
+            `prepared-for-the-operations-team-and-the-datacenter-leads-in-frankfurt-and-amsterdam-v${i}`
+          )
+        : LONG_FILE_SPACES.replace(
+            "meeting",
+            "meeting with the operations team and the datacenter leads in Frankfurt and Amsterdam"
+          ).replace("04", `0${i}`);
+    await store(page, "openEditorTab", `/home/visual/${name}`, false);
+  }
+  await settle(page);
+  await check(page, "tab-group-chips", ".tab-group-chip__name", ".tab-group-chips, body");
+  await page.locator("[data-testid=tab-bar-more]").click();
+  await page.locator("[data-testid=tab-bar-more-menu]").waitFor();
+  await check(page, "tab-list-menu", ".tab-list-menu__title", "[data-testid=tab-bar-more-menu]");
+});
+
+test("file names keep their end in the file browser", async ({ page }) => {
+  const entries = [LONG_FILE, LONG_FILE_SPACES, "notes.md"].map((name) => ({
+    name,
+    path: `/home/visual/${name}`,
+    isDirectory: false,
+    size: 1834,
+    modified: "2026-10-01T12:00:00Z",
+    permissions: null,
+  }));
+  await boot(page, { fileListing: true, answers: { local_list_dir: entries } });
+  await showSidebar(page, "files");
+  await page.locator(".file-browser__name").first().waitFor();
+  await check(page, "file-browser", ".file-browser__name", "[data-testid=sidebar]");
+});
+
+test("the plugin list cuts a long plugin name in its middle", async ({ page }) => {
+  const plugin = (id: string, name: string) => ({
+    manifest: {
+      id,
+      name,
+      version: "1.0.0",
+      author: "visual",
+      description: "Open shells in the pods of a cluster",
+      license: "MIT",
+      apiVersion: "1.1",
+      platforms: ["linux", "macos", "windows"],
+      permissions: [],
+      extensions: {},
+    },
+    state: "enabled",
+  });
+  await boot(page, {
+    answers: {
+      list_plugins: [
+        plugin("kube-a", "Kubernetes exec for the Frankfurt production cluster"),
+        plugin("kube-b", "Kubernetes exec for the Frankfurt staging cluster"),
+      ],
+    },
+  });
+  await showSidebar(page, "plugins");
+  await page.locator(".plugin-row__name").first().waitFor();
+  await check(page, "plugins", ".plugin-row__name", "[data-testid=sidebar]");
+});
+
+test("transfer pane rows keep the end of a long file name", async ({ page }) => {
+  await page.goto("/tests/visual/harness/transfer-pane-paths.html");
+  await page.locator("[data-testid=transfer-pane-paths-gallery]").waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await check(
+    page,
+    "transfer-pane",
+    ".transfer-pane__name",
+    "[data-testid=transfer-pane-paths-gallery]"
+  );
+});
+
+test("a monitor's URL keeps its domain and its last segment", async ({ page }) => {
+  await boot(page);
+  await showSidebar(page, "network-tools");
+  const url = page.locator("[data-testid=monitor-url-mon-api]");
+  await url.waitFor();
+  await settle(page);
+  // What is drawn: every piece that is not cut, or the "…" it is cut to.
+  const shown = await url.evaluate((el) => {
+    const domain = el.querySelector<HTMLElement>(".url-cut__domain");
+    const last = el.querySelector<HTMLElement>(".url-cut__last");
+    const whole = (box: HTMLElement | null) => !!box && box.scrollWidth <= box.clientWidth + 1;
+    return {
+      domain: domain?.textContent ?? null,
+      domainWhole: whole(domain),
+      last: last?.textContent ?? null,
+      lastWhole: whole(last),
+      text: el.textContent,
+    };
+  });
+  expect
+    .soft(shown.text, "the whole URL is the label's text")
+    .toBe("api.staging.example.com/v2/health/readiness");
+  expect.soft(shown.domain, "the registrable domain is its own piece").toBe("example.com/");
+  expect.soft(shown.domainWhole, "the domain is never cut").toBe(true);
+  expect.soft(shown.last, "the last segment is its own piece").toBe("/readiness");
+  expect.soft(shown.lastWhole, "the last segment is never cut").toBe(true);
+  expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
+  await page.locator("[data-testid=sidebar]").screenshot({ path: join(DIR, "monitor-url.png") });
+});
+
+test("an agent name on two lines is not also cut on its first", async ({ page }) => {
+  await boot(page);
+  await showSidebar(page, "connections");
+  await page.locator(".connection-list__group-title").first().waitFor();
+  await settle(page);
+  const titles = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>(".connection-list__group-title")).map(
+      (el) => {
+        const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 16;
+        const lines = Math.round(el.getBoundingClientRect().height / lineHeight);
+        // Every box on the first line that the browser ellipsized.
+        const top = el.getBoundingClientRect().top;
+        const cutOnFirst = Array.from(el.querySelectorAll<HTMLElement>("*")).some(
+          (box) =>
+            box.getBoundingClientRect().top < top + lineHeight / 2 &&
+            box.children.length === 0 &&
+            box.scrollWidth > box.clientWidth + 1
+        );
+        return { text: el.textContent ?? "", lines, cutOnFirst };
+      }
+    )
+  );
+  const wrapped = titles.filter((t) => t.lines > 1);
+  expect.soft(wrapped.length, "a long agent name wraps at the minimum width").toBeGreaterThan(0);
+  for (const t of wrapped) {
+    expect.soft(t.cutOnFirst, `"${t.text}": its first line is whole`).toBe(false);
+  }
+  expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
+  await page.locator("[data-testid=sidebar]").screenshot({ path: join(DIR, "agent-names.png") });
+});

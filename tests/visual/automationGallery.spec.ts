@@ -627,6 +627,36 @@ const EDITOR = id("automation-editor-dialog");
 const SIDEBAR = id("automation-sidebar");
 
 /**
+ * #6431: whether the first element `selector` finds lies whole in the view of
+ * the scrolled list around it, above the fade on the list's last pixels. Runs
+ * in the page.
+ */
+function wholeInList(selector: string): string | null {
+  const el = document.querySelector<HTMLElement>(selector);
+  const list = el?.closest<HTMLElement>(".automation-sidebar__list, .automation-history__list");
+  if (!el || !list) return `${selector}: not in a list`;
+  const view = list.getBoundingClientRect();
+  const box = el.getBoundingClientRect();
+  const fade = parseFloat(getComputedStyle(list, "::after").height) || 0;
+  const more = list.scrollTop + list.clientHeight < list.scrollHeight - 1;
+  const bottom = view.bottom - (more ? fade : 0);
+  return box.top >= view.top - 0.5 && box.bottom <= bottom + 0.5
+    ? null
+    : `${selector}: ${Math.round(box.top)}..${Math.round(box.bottom)} outside ${Math.round(view.top)}..${Math.round(bottom)}`;
+}
+
+/** #6431: text of the automation rows' lines that is cut. Runs in the page. */
+function cutRowLines(): string[] {
+  return Array.from(
+    document.querySelectorAll<HTMLElement>(
+      ".automation-item__line-text, .automation-item__line-text > span:not(.ui-visually-hidden)"
+    )
+  )
+    .filter((el) => el.scrollWidth > el.clientWidth + 1)
+    .map((el) => `"${el.textContent}" is cut`);
+}
+
+/**
  * The history rows wholly in view in the history's scrolled list (#6418): at
  * the smallest window it showed about one.
  */
@@ -891,8 +921,19 @@ for (const viewport of WINDOWS) {
           state.setSidebarWidth(w);
         }, min);
         await expect(page.locator(id("automation-failed-failed"))).toHaveText("Failed");
+        // #6431: "Cannot run" in words under the name too, not a bare ⊘ beside it,
+        // and the trigger line wraps as prose instead of "Trigger… Connecting to…".
+        await expect(page.locator(id("automation-blocked-full"))).toHaveText("Cannot run");
+        await expect(page.locator(id("automation-armed-off-trigger"))).toHaveText(
+          "Triggers off · Connecting to Build Box"
+        );
         await shot(page, "sidebar--narrow", SIDEBAR);
         expect(await page.evaluate(namesShorterThanFirstWord)).toEqual([]);
+        expect(await page.evaluate(cutRowLines)).toEqual([]);
+        // The closed History's newest run, whole however narrow (#6431).
+        const last = page.locator(id("automation-history-last"));
+        await expect(last).toHaveText("Last: Completed · 12:01");
+        expect(await last.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       });
 
       test("waiting, and quit", async ({ page }) => {
@@ -1334,8 +1375,16 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-history-toggle")).click();
         await page.locator(id("automation-history-list")).waitFor();
         await shot(page, "run--history-room", SIDEBAR);
+        // #6431: the list keeps two rows: the first whole, the second's name and
+        // its "Cannot run" (1.5 rows cut "Release" mid-line and hid its warning).
+        for (const part of [
+          "automation-item-keys",
+          "automation-name-full",
+          "automation-state-full",
+        ])
+          expect.soft(await page.evaluate(wholeInList, id(part))).toBeNull();
         // History takes the room the list does not need: at 800x600 it showed one run.
-        expect(await page.evaluate(wholeHistoryRows)).toBeGreaterThanOrEqual(4);
+        expect(await page.evaluate(wholeHistoryRows)).toBeGreaterThanOrEqual(3);
         expect.soft(await page.evaluate(rowsUnderHeaders)).toEqual([]);
         // Scrolled to its end, the last run ends inside the pane, above the status bar.
         const list = page.locator(id("automation-history-list"));
@@ -1353,7 +1402,11 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("automation-list-header"))).toContainText("(6)");
         const shown = await page.evaluate(wholeHistoryRows);
         expect(shown).toBeGreaterThanOrEqual(6);
+        // #6431: the closed list can still be searched from its header.
+        await expect(page.locator(id("automation-list-search"))).toBeVisible();
         await shot(page, "run--history-list-closed", SIDEBAR);
+        await page.locator(id("automation-list-search")).click();
+        await expect(page.locator(id("automation-search"))).toBeFocused();
       });
 
       /** Boot with these schedules and open their section. */
@@ -1492,6 +1545,8 @@ for (const viewport of WINDOWS) {
         const gap = page.locator("[data-testid^='automation-gap-toggle-s1']");
         await gap.click();
         await page.locator("[data-testid^='automation-gap-reason-s1']").waitFor();
+        // #6431: the opened entry's buttons show whole, not half under the list's end.
+        expect(await page.evaluate(wholeInList, ".automation-history__actions")).toBeNull();
         await shot(page, "schedules--history", SIDEBAR);
       });
 
@@ -1529,6 +1584,10 @@ for (const viewport of WINDOWS) {
         const section = await page.locator(id("schedules-section")).boundingBox();
         const first = await page.locator(id("schedule-item-s1")).boundingBox();
         expect(first!.y + first!.height).toBeLessThanOrEqual(section!.y + section!.height + 0.5);
+        // #6431: the closed History still says how the newest run went.
+        await expect(page.locator(id("automation-history-last"))).toHaveText(
+          "Last: Completed · 12:01"
+        );
         await shot(page, "schedules--list-room", SIDEBAR);
       });
 

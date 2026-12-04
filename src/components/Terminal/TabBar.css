@@ -90,6 +90,14 @@
   padding: var(--spacing-xs) var(--spacing-sm);
 }
 
+.tab-list-menu {
+  /* Long tab names are cut in their middle, not past the window (#6439). */
+  max-width: min(
+    var(--menu-names-max-width),
+    var(--radix-dropdown-menu-content-available-width, 100vw)
+  );
+}
+
 .tab-list-menu__tick {
   display: inline-flex;
   flex-shrink: 0;

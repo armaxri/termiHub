@@ -2285,6 +2285,26 @@
   max-width: 100%;
 }
 
+/* A cut name inside a label that sizes itself (CutName, #6439): it fills the
+   label, so the room it is cut to is the label's, never a percentage of a
+   width that follows the name itself. */
+.ui-truncate--middle.ui-truncate--fill {
+  display: flex;
+}
+
+/* The cut is measured right after its boxes are reset (ellipsisGap.ts,
+   UrlCut): a box that eases between widths would be measured at its old one.
+   The reduced-motion safety net gives every element a one-frame transition of
+   all its properties (animations.css), so these opt out. */
+.ui-truncate__head,
+.ui-truncate__tail,
+.url-cut,
+.url-cut *,
+.ui-two-lines,
+.ui-two-lines * {
+  transition-property: none;
+}
+
 .ui-truncate__head {
   flex: 0 1 auto;
   min-width: 0;
@@ -2298,17 +2318,64 @@
   white-space: pre;
 }
 
-/* A name that may take two lines (#6413): when two head words and the tail
-   do not fit on one, the tail goes to the next line instead of leaving
-   `Edge…rack`. The head's basis (two words) is set by useCloseEllipsisGap. */
-.ui-truncate--middle.ui-truncate--wrap {
+/* A name on up to two lines (#6439, TwoLineName): whole words on the first,
+   the rest on the second, cut there in its middle if it must be. The hidden
+   copy keeps the label as wide as the whole name, so where it breaks never
+   changes its own width. */
+.ui-two-lines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ui-two-lines::after {
+  content: attr(data-full);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: pre;
+}
+
+.ui-two-lines__line {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* A URL shown as a name (#6439): the domain and the last segment stay whole,
+   the path's middle and then the subdomains give way to a "…" (UrlCut sets a
+   dropped piece's width to the ellipsis's), and then the path goes to a second
+   line. The first label is the last resort. */
+.url-cut {
+  display: inline-flex;
+  max-width: 100%;
+  white-space: pre;
+}
+
+.url-cut > * {
+  flex: 0 0 auto;
+}
+
+.url-cut > .url-cut__head {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.url-cut__drop {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Not even that fits: the path goes to the second line. */
+.url-cut[data-wrap] {
   flex-wrap: wrap;
 }
 
-.ui-truncate--wrap > .ui-truncate__head {
-  flex-grow: 1;
-  /* It grows to its line, never past its own text: no gap before the tail. */
-  max-width: max-content;
+.url-cut__path {
+  display: inline-flex;
+  max-width: 100%;
 }
 
 /* ── Tokens that wrap at their joints (#6392) ───────────────────────────
