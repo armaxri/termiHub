@@ -11,6 +11,9 @@
  * #6406 adds a script step's source path and a tunnel diagram's host titles to
  * the gallery, and two dialogs at the minimum window holding a long path: the
  * recording preview and the spawn picker's folder.
+ *
+ * #6416 adds a file server's transfer in flight (`CurrentTransfers`, split out
+ * of `ServerAccessLog` so it renders without a backend), its path joined by `_`.
  */
 
 import { join } from "node:path";
@@ -210,7 +213,7 @@ test("paths, hosts and URLs wrap only at their joints", async ({ page }, testInf
 
     const cells = await auditCells(page);
 
-    expect(cells.length, `${theme}: every gallery cell rendered`).toBe(14);
+    expect(cells.length, `${theme}: every gallery cell rendered`).toBe(16);
     for (const c of cells) {
       expect.soft(c.issues, `${theme} / ${c.id}`).toEqual([]);
     }

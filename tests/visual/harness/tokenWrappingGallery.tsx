@@ -5,7 +5,8 @@
  * width and a little wider, in the theme named by `?theme=`. Since #6406 also
  * a script step's source path and a tunnel diagram's host titles, and, with
  * `?dialog=recording` or `?dialog=spawn`, one open dialog holding a long path
- * (the recording preview, the spawn picker's folder). Audited and
+ * (the recording preview, the spawn picker's folder). Since #6416 also a file
+ * server's transfer in flight, its path joined by `_`. Audited and
  * screenshotted by tests/visual/tokenWrapping.spec.ts, which checks that every
  * line ends at a space or a joint (`/ \ - _ . : @`), never inside a word.
  */
@@ -27,6 +28,7 @@ import { ScriptSourceField } from "../../../src/components/AutomationEditor/Scri
 import { TunnelDiagram } from "../../../src/components/TunnelEditor/TunnelDiagram";
 import { RecordingSaveDialog } from "../../../src/components/Recording/RecordingSaveDialog";
 import { SpawnPicker } from "../../../src/components/Spawn/SpawnPicker";
+import { CurrentTransfers } from "../../../src/components/ServiceActivity/CurrentTransfers";
 import { classifyAgentError } from "../../../src/utils/classifyAgentError";
 import { tunnelModel, type ServiceModel } from "../../../src/utils/serviceModel";
 import type { TunnelConfig } from "../../../src/types/tunnel";
@@ -61,6 +63,10 @@ const RECORDED_LINE =
 /** The folder the spawn picker opens a session in: one segment, joined by `_`. */
 const SPAWN_FOLDER =
   "/Users/someone/infrastructure_automation_kubernetes_manifests_payment_gateway_eu_central";
+
+/** A file a device is downloading from the file server, its segments joined by `_`. */
+const TRANSFER_PATH =
+  "/srv/firmware_images/payment_terminal_release_candidate_eu_central/bootloader_signed_production.bin";
 
 const noop = () => {};
 
@@ -183,6 +189,27 @@ const CELLS: Cell[] = [
         agentName={TUNNEL_AGENT}
         serverName={BASTION}
       />
+    ),
+  },
+  {
+    id: "server-transfer",
+    title: "File server, transfer in flight",
+    render: () => (
+      <div className="server-activity">
+        <CurrentTransfers
+          serverId="files"
+          transfers={[
+            {
+              id: 1,
+              method: "GET",
+              client: "10.0.0.7",
+              path: TRANSFER_PATH,
+              bytes: 3_145_728,
+              startedAt: "",
+            },
+          ]}
+        />
+      </div>
     ),
   },
 ];
