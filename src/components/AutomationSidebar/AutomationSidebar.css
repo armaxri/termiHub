@@ -50,6 +50,13 @@
   min-height: 72px;
 }
 
+/* Of two rows or more it keeps two (#6431): 1.5 rows cut the second one
+   mid-line and hid its "Cannot run". The room comes from the open section. */
+.automation-sidebar:has(> [data-open="true"])
+  > .automation-sidebar__list:has(> .sidebar-list-item:nth-child(2)) {
+  min-height: 150px;
+}
+
 .automation-sidebar > [data-open="true"] {
   flex: 1 1 0;
   max-height: none;
@@ -58,7 +65,7 @@
 /*
  * The History is read by scrolling through many runs (#6418): open, it takes
  * three parts of the room to the list's one, so the smallest window shows
- * several runs while the list keeps a row or two. Closing the list gives it all.
+ * several runs while the list keeps its two rows. Closing the list gives it all.
  */
 .automation-sidebar > .automation-history[data-open="true"] {
   flex-grow: 3;
@@ -80,7 +87,8 @@
 }
 
 /* A closed one is only its header and what went wrong under it: it cannot shrink. */
-.automation-sidebar > .schedules[data-open="false"] {
+.automation-sidebar > .schedules[data-open="false"],
+.automation-sidebar > .automation-history[data-open="false"] {
   flex-shrink: 0;
 }
 
@@ -270,38 +278,12 @@
   white-space: normal;
 }
 
-/* The trigger line stays one line: the row keeps its height, and the hotkey
-   stays beside its label (#6249, R-012). Short of room, "Triggers off · "
-   ellipsizes first (its far larger shrink weight) down to a stub, the
-   triggers only after. */
+/* The trigger line reads as prose (#6431): short of room it wraps between
+   words, so "Triggers off · Connecting to Build Box" stays whole on a narrow
+   sidebar instead of being cut twice ("Trigger… Connecting to…"). A hotkey has
+   no space in it, so "Ctrl+Alt+R" never breaks (R-012). */
 .automation-item__line-text--one-line {
-  display: flex;
-  overflow: hidden;
-}
-
-.automation-item__triggers-head,
-.automation-item__triggers-list {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: pre;
-}
-
-/* Never below a readable stub ("Triggers off…"): the switch beside it says off too. */
-.automation-item__triggers-head {
-  flex: 0 1000 auto;
-  min-width: 4em;
-}
-
-.automation-item__triggers-list {
-  flex: 0 1 auto;
-}
-
-/* While they are on, the bolt says it: the label leaves the line its room (#6327). */
-.automation-item__triggers-head.ui-visually-hidden {
-  min-width: 0;
-  /* Hidden, not cut: no ellipsis on text nobody sees. */
-  text-overflow: clip;
+  overflow-wrap: break-word;
 }
 
 .automation-item__link {

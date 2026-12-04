@@ -154,9 +154,10 @@ export function AutomationRow({
     />
   );
 
-  // A state in words on a row the user watches (Running, Failed) takes the
-  // line under the name, so the name keeps the header's room (#6413); an
-  // icon-only marker and "Cannot run" stay beside it (C-008).
+  // A state in words (Running, Failed, Cannot run) takes the line under the
+  // name, so the name keeps the header's room (#6413), and above the
+  // description, so a list cut short never hides it (#6431). Only an
+  // icon-only Running marker stays beside the name (C-008).
   const runningMarker = running ? (
     <Tooltip content={runningText} side="top" disabled={!iconOnly}>
       <span
@@ -194,7 +195,10 @@ export function AutomationRow({
           }}
         >
           <Ban size={ICON_SIZE.xs} aria-hidden="true" />
-          {compact ? null : t("automation.marker.blocked")}
+          {/* On its own line it has room for the words, however narrow (#6431):
+              a bare icon beside the name said nothing. The line is there at
+              every width, so the row is as tall wherever the pointer is. */}
+          {t("automation.marker.blocked")}
         </button>
       </Tooltip>
     ) : null;
@@ -218,23 +222,21 @@ export function AutomationRow({
     </Tooltip>
   ) : null;
   const runningOnLine = running && !iconOnly;
-  // Failed always takes the line under the name: beside it, even as an icon,
-  // it left a narrow sidebar's name only "Nigh…" (#6413).
-  const failedOnLine = failed;
+  // Failed and Cannot run always take the line under the name: beside it, even
+  // as an icon, they left a narrow sidebar's name only "Nigh…" (#6413), and a
+  // bare ⊘ said nothing (#6431).
   const lineMarkers =
-    runningOnLine || failedOnLine ? (
-      <div className="automation-item__line automation-item__line--state">
+    runningOnLine || failed || blockedMarker ? (
+      <div
+        className="automation-item__line automation-item__line--state"
+        data-testid={`automation-state-${id}`}
+      >
         {runningOnLine ? runningMarker : null}
-        {failedOnLine ? failedMarker : null}
+        {blockedMarker}
+        {failedMarker}
       </div>
     ) : null;
-  const markers = (
-    <>
-      {runningOnLine ? null : runningMarker}
-      {blockedMarker}
-      {failedOnLine ? null : failedMarker}
-    </>
-  );
+  const markers = runningOnLine ? null : runningMarker;
 
   const runControl = running ? (
     <Tooltip content="Stop" side="top" disabled={several}>
@@ -300,7 +302,6 @@ export function AutomationRow({
 
   const details = (
     <>
-      {lineMarkers}
       <RowLines
         id={id}
         name={name}
@@ -377,6 +378,7 @@ export function AutomationRow({
               </DropdownMenuRoot>
             </>
           }
+          stateLine={lineMarkers}
           details={details}
         />
       </ContextMenuTrigger>

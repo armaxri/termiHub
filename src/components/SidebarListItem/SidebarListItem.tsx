@@ -68,6 +68,12 @@ export interface SidebarListItemProps extends React.HTMLAttributes<HTMLDivElemen
   nameSuffix?: React.ReactNode;
   /** Optional detail lines shown beneath the header. */
   details?: React.ReactNode;
+  /**
+   * A state that needs attention, in words (Failed, Cannot run): the first line
+   * under the name, above the description, so a list cut short below the row's
+   * first lines never hides it (#6431).
+   */
+  stateLine?: React.ReactNode;
   /** Test hook for the row container. */
   testId?: string;
   /** Apply the error modifier (keeps recovery actions visible). */
@@ -185,6 +191,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
       badgeTestId,
       nameSuffix,
       details,
+      stateLine,
       testId,
       className,
       error = false,
@@ -340,8 +347,9 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
             actions != null && <div className="sidebar-list-item__actions">{actions}</div>
           )}
         </div>
-        {(shownDescription || details) && (
+        {(shownDescription || details || stateLine) && (
           <div className="sidebar-list-item__details">
+            {stateLine}
             {shownDescription ? (
               <TruncatedText
                 className="sidebar-list-item__description"
