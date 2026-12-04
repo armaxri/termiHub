@@ -80,9 +80,9 @@ body::after {
   background: var(--scrollbar-bg);
 }
 
-/* A strip that scrolls sideways under its own controls (the tab bar, the
-   compact Settings nav) takes its scrollbar in the layout, below them (#6260).
-   With the standard properties above, WebKitGTK draws an overlay bar whose hit
+/* A strip that scrolls sideways under its own controls (the tab bar) takes
+   its scrollbar in the layout, below them (#6260). With the standard
+   properties above, WebKitGTK draws an overlay bar whose hit
    area is 21 px tall: over most of a 34 px tab, so a click on a tab's close
    button scrolled the strip instead of closing the tab. Unsetting them here
    lets the ::-webkit-scrollbar rules above apply instead: the same tokens and
@@ -121,6 +121,8 @@ button {
   color: inherit;
   cursor: pointer;
   font: inherit;
+  /* `font` does not cover letter-spacing and the UA sheet resets it to `normal` (#6394). */
+  letter-spacing: inherit;
 }
 
 /* Input reset */
@@ -128,6 +130,7 @@ input,
 select,
 textarea {
   font: inherit;
+  letter-spacing: inherit;
   color: var(--text-primary);
   background-color: var(--bg-input);
   border: 1px solid var(--border-input);

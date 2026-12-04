@@ -11,6 +11,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
+import { middleEllipsisProblems } from "./middleEllipsisAudit";
 
 declare global {
   interface Window {
@@ -78,7 +79,9 @@ async function measure(page: Page) {
         text: (title.textContent ?? "").trim(),
       };
     });
-    return { tabs, scrolls: bar.scrollWidth > bar.clientWidth + 1 };
+    // The strip scrolls inside the bar since #6393, beside the "N more" button.
+    const scroller = bar.querySelector<HTMLElement>("[data-testid=tab-bar-scroller]") ?? bar;
+    return { tabs, scrolls: scroller.scrollWidth > scroller.clientWidth + 1 };
   });
 }
 
@@ -156,4 +159,48 @@ test("a full strip truncates titles in the middle, keeping their ends (#5827)", 
     expect(t.tailInside, `"${titles[i]}" tail escapes its tab`).toBe(true);
   }
   expect(new Set(tails.map((t) => t.tail)).size).toBe(titles.length);
+});
+
+test.describe("at 800x600 (#6388)", () => {
+  test.use({ viewport: { width: 800, height: 600 } });
+
+  test("eight long prose tabs are cut between words, with no gap after the ellipsis", async ({
+    page,
+  }) => {
+    await boot(page, { terminal: true });
+    const titles = [
+      "Production database in the east datacenter",
+      "Staging web servers behind the load balancer",
+      "Nightly backup of the Frankfurt replica",
+      "Build box for the release pipeline",
+      "Serial console of the core switch",
+      "Monitoring of the warehouse sensors",
+      "Startup question about the shell",
+      "Log tail of the payment gateway",
+    ];
+    await addTabs(page, titles);
+    const { tabs } = await measure(page);
+    expect(tabs.length).toBeGreaterThanOrEqual(8);
+    // The strip is full at 800px, so titles really are cut …
+    const cut = await page.evaluate(
+      () =>
+        Array.from(document.querySelectorAll<HTMLElement>(".tab__title-head")).filter(
+          (head) => head.scrollWidth > head.clientWidth + 1
+        ).length
+    );
+    expect(cut, "some titles are cut at 800px").toBeGreaterThan(0);
+    // … and every cut one is cut between words, its tail not starting with a space.
+    expect(await page.evaluate(middleEllipsisProblems)).toEqual([]);
+    // The whole-word tail still fits inside its tab.
+    const escaping = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>(".tab__title-tail"))
+        .filter((tail) => {
+          const t = tail.getBoundingClientRect();
+          const r = tail.closest<HTMLElement>("[role=tab]")!.getBoundingClientRect();
+          return t.left < r.left - 1 || t.right > r.right + 1;
+        })
+        .map((tail) => tail.textContent)
+    );
+    expect(escaping).toEqual([]);
+  });
 });

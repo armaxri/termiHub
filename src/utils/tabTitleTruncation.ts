@@ -16,6 +16,12 @@ import { splitForMiddleTruncation } from "@/utils/middleTruncation";
 export const TAB_TITLE_TAIL_CHARS = 8;
 
 /**
+ * The most a prose title's whole-word tail may take (#6388): less than other
+ * labels' budget, so the tail still fits a tab at its 120px minimum.
+ */
+export const TAB_TITLE_WORDS_CHARS = 12;
+
+/**
  * The longest shell suffix (` · bash`, ` · WSL: Ubuntu`) an agent tab keeps
  * whole. A longer text after the separator is not a shell name, so the title
  * is split like any other.
@@ -56,8 +62,10 @@ function splitAgentShellTitle(base: string): { name: string; shell: string } | n
 
 /**
  * Split `title` into a truncatable head and an always-visible tail. The tail is
- * the last {@link TAB_TITLE_TAIL_CHARS} characters of the base name plus any
- * duplicate counter; an agent tab's tail is its ` · <shell>` suffix instead.
+ * the end of the base name plus any duplicate counter: whole words of a prose
+ * title (at most {@link TAB_TITLE_WORDS_CHARS} characters, never starting with a
+ * space, #6388) or the last {@link TAB_TITLE_TAIL_CHARS} characters of an
+ * id-like one; an agent tab's tail is its ` · <shell>` suffix instead.
  * A base name too short to be worth splitting keeps the
  * whole name in the head, but its counter still goes to the tail. Splits on
  * code points, so an emoji or surrogate pair is never cut in half.
@@ -70,7 +78,7 @@ export function splitTabTitle(title: string): TabTitleParts {
   // A setup tab follows the agent tab's rule (#5980): the name is cut from its end.
   if (base.startsWith(SETUP_TAB_PREFIX)) return { head: base, tail: counter };
   // Only a base that leaves a meaningful head before the tail is split.
-  const parts = splitForMiddleTruncation(base, TAB_TITLE_TAIL_CHARS);
+  const parts = splitForMiddleTruncation(base, TAB_TITLE_TAIL_CHARS, TAB_TITLE_WORDS_CHARS);
   return { head: parts.head, tail: parts.tail + counter };
 }
 

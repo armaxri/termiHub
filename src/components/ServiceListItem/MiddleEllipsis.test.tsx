@@ -1,0 +1,83 @@
+/**
+ * MiddleEllipsis and AddressText (#6388): a cut label never shows a gap after
+ * "…", never cuts a word of prose and never cuts a short host in its middle.
+ */
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { act } from "react";
+import { createRoot, Root } from "react-dom/client";
+import { MiddleEllipsis } from "./MiddleEllipsis";
+import { AddressText } from "./AddressText";
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
+
+function parts(text: string): { head: string; tail: string } {
+  act(() => root.render(<MiddleEllipsis text={text} />));
+  return {
+    head: container.querySelector(".middle-ellipsis__head")?.textContent ?? "",
+    tail: container.querySelector(".middle-ellipsis__tail")?.textContent ?? "",
+  };
+}
+
+describe("MiddleEllipsis (#6388)", () => {
+  it("cuts prose between words, the space ending the head", () => {
+    expect(parts("Edge gateway in the Frankfurt datacenter rack")).toEqual({
+      head: "Edge gateway in the Frankfurt ",
+      tail: "datacenter rack",
+    });
+  });
+
+  it("never starts the tail with a space", () => {
+    for (const text of [
+      "Edge gateway in the Frankfurt datacenter rack",
+      "Build Box, Lab switch, Edge gateway in the rack",
+      "Postgres on the production database replica in Frankfurt",
+      "a b c d e f g h i j k l m n o p q r s",
+    ]) {
+      const { head, tail } = parts(text);
+      expect(head + tail).toBe(text);
+      expect(tail, text).not.toMatch(/^\s/u);
+    }
+  });
+
+  it("keeps a short host and its port whole", () => {
+    expect(parts("socks5://localhost:1080")).toEqual({
+      head: "socks5://",
+      tail: "localhost:1080",
+    });
+  });
+
+  it("leaves a short label whole", () => {
+    act(() => root.render(<MiddleEllipsis text="Build Box" />));
+    expect(container.querySelector(".middle-ellipsis__tail")).toBeNull();
+    expect(container.textContent).toBe("Build Box");
+  });
+});
+
+describe("AddressText (#6388)", () => {
+  it("never cuts a short host: only the scheme gives way", () => {
+    act(() => root.render(<AddressText text="tftp://192.168.1.20:6969" />));
+    const host = container.querySelector('[data-part="host"]')!;
+    expect(host.textContent).toBe("192.168.1.20");
+    expect(host.classList.contains("service-address__fixed")).toBe(true);
+    expect(container.textContent).toBe("tftp://192.168.1.20:6969");
+  });
+
+  it("still cuts a long host in its middle", () => {
+    act(() => root.render(<AddressText text="http://build-server-01.example.com:8080" />));
+    const host = container.querySelector('[data-part="host"]')!;
+    expect(host.classList.contains("service-address__host")).toBe(true);
+    expect(container.textContent).toBe("http://build-server-01.example.com:8080");
+  });
+});

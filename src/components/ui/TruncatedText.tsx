@@ -16,9 +16,11 @@ export interface TruncatedTextProps {
   /** Test hook for the text element. */
   "data-testid"?: string;
   /**
-   * Cut a string label in its middle (#6214): its last `keepEnd` characters
-   * always stay visible, only the part before them is ellipsized. For names
-   * that differ at their end. Off (`0`) by default.
+   * Cut a string label in its middle (#6214): about its last `keepEnd`
+   * characters always stay visible, only the part before them is ellipsized.
+   * A label with spaces keeps whole words instead (#6388), never a tail that
+   * starts with a space. For names that differ at their end. Off (`0`) by
+   * default.
    */
   keepEnd?: number;
 }

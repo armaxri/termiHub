@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { SettingsNavStrip, type CategoryItem } from "./SettingsNavStrip";
 import "./SettingsNav.css";
-
-interface CategoryItem {
-  id: string;
-  label: string;
-}
 
 /** A labelled heading over some of the categories (#5561). */
 export interface SettingsNavGroup<T extends string = string> {
@@ -44,7 +41,8 @@ export function SettingsNav<T extends string = string>({
   const navRef = useRef<HTMLElement>(null);
   const grouped = !isCompact && groups !== undefined && groups.length > 0;
 
-  useRevealActiveItem(navRef, activeCategory, grouped);
+  // The compact strip never scrolls (#6389), so only the wide layouts reveal.
+  useRevealActiveItem(navRef, activeCategory, grouped ? "grouped" : isCompact ? "strip" : "flat");
 
   /** Whether a collapsible group shows its items right now. */
   const isGroupOpen = useCallback(
@@ -76,14 +74,18 @@ export function SettingsNav<T extends string = string>({
     [reachable, activeCategory, onCategoryChange]
   );
 
-  const renderItem = (cat: CategoryItem, group?: { id: string; collapsed: boolean }) => {
+  const renderItem = (
+    cat: CategoryItem,
+    group?: { id: string; collapsed: boolean },
+    overflowed = false
+  ) => {
     const Icon: LucideIcon = iconMap[cat.id as T];
     const isActive = cat.id === activeCategory;
     const isHighlighted = highlightedCategories ? highlightedCategories.has(cat.id as T) : true;
     // During a search the matches are what stands out, not the page shown before
     // it: a kept selection read as "your result is here" (#5860, G-001).
     const showsActive = isActive && !highlightedCategories;
-    return (
+    const tab = (
       <button
         key={cat.id}
         role="tab"
@@ -97,6 +99,12 @@ export function SettingsNav<T extends string = string>({
         // Lets a test harness find and open a folded group before clicking (#5561).
         data-nav-group={group?.id}
         data-group-collapsed={group?.collapsed ? "true" : undefined}
+        // Icon-only in the compact strip: the label is its name and tooltip.
+        aria-label={isCompact ? cat.label : undefined}
+        // Moved into the compact strip's More menu (#6389); kept, hidden, so
+        // the tab list still names every category.
+        hidden={overflowed || undefined}
+        data-nav-overflow={overflowed ? "true" : undefined}
       >
         {/* Test hook: the product run checks the icon keeps its size (#5845). */}
         <Icon
@@ -107,12 +115,33 @@ export function SettingsNav<T extends string = string>({
         <span className="settings-nav__label">{cat.label}</span>
       </button>
     );
+    return isCompact && !overflowed ? (
+      <Tooltip key={cat.id} content={cat.label} side="bottom">
+        {tab}
+      </Tooltip>
+    ) : (
+      tab
+    );
   };
+
+  if (isCompact) {
+    return (
+      <SettingsNavStrip
+        categories={categories}
+        iconMap={iconMap}
+        activeCategory={activeCategory}
+        onCategoryChange={onCategoryChange as (category: string) => void}
+        highlightedCategories={highlightedCategories as Set<string> | undefined}
+        renderItem={(cat, overflowed) => renderItem(cat, undefined, overflowed)}
+        onArrowKey={handleKeyDown}
+      />
+    );
+  }
 
   if (!grouped) {
     return (
       <div
-        className={`settings-nav ${isCompact ? "settings-nav--compact scrollbar-in-layout" : ""}`}
+        className="settings-nav"
         role="tablist"
         aria-label="Settings categories"
         ref={navRef as React.RefObject<HTMLDivElement>}
@@ -221,11 +250,11 @@ function revealActive(nav: HTMLElement | null): void {
 function useRevealActiveItem(
   navRef: React.RefObject<HTMLElement | null>,
   activeCategory: string,
-  grouped: boolean
+  layout: string
 ): void {
   useEffect(() => {
     revealActive(navRef.current);
-  }, [navRef, activeCategory, grouped]);
+  }, [navRef, activeCategory, layout]);
 
   useEffect(() => {
     const nav = navRef.current;
@@ -238,5 +267,5 @@ function useRevealActiveItem(
     });
     observer.observe(nav);
     return () => observer.disconnect();
-  }, [navRef, grouped]);
+  }, [navRef, layout]);
 }

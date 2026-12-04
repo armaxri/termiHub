@@ -83,6 +83,23 @@ class SettingsUi(HarnessMixin):
         self.open_settings_tab()
         nav = f"settings-nav-{category}"
         self.wait(lambda: self.driver.exists(nav), what=f"the {category} settings nav")
+        self.click_settings_nav(category)
+
+    def click_settings_nav(self, category: str) -> None:
+        """Select ``category`` in the nav the way a user would reach it.
+
+        A folded group is opened first (#5561). In the narrow, icon-only strip
+        the categories that do not fit sit in the trailing "More" menu
+        (#6389): their tab stays in the DOM, hidden, marked
+        ``data-nav-overflow``, so open More and pick the category there.
+        """
+        nav = f"settings-nav-{category}"
+        if self.driver.get_attribute(nav, "data-nav-overflow") == "true":
+            item = f"settings-more-category-{category}"
+            self.driver.click("settings-more-categories")
+            self.wait(lambda: self.driver.exists(item), what="the More categories menu")
+            self.driver.click(item)
+            return
         self.reveal_settings_nav(category)
         self.driver.click(nav)
 
