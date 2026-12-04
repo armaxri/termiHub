@@ -718,6 +718,32 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [existingConnection]);
 
+  // A new agent connection opened before the agent reported its own session
+  // types could only offer this computer's tunnelled VNC/RDP types, so it
+  // defaulted to VNC and kept it once the agent's shells arrived (#6353). Until
+  // the user picks a type or edits the form, follow the agent's own first type
+  // as soon as it is known. It is the default, not an edit: the baseline follows.
+  const typePickedRef = useRef(false);
+  const agentOwnTypes = existingAgent?.capabilities?.connectionTypes;
+  useEffect(() => {
+    const first = agentOwnTypes?.[0];
+    if (!isAgentDefinitionMode || existingAgentDef || carriedDraft || !first) return;
+    if (typePickedRef.current || agentOwnTypes.some((t) => t.typeId === selectedType)) return;
+    const untouched =
+      JSON.stringify({ ...connSettingsSchemaDefaultsRef.current, ...connSettings }) ===
+      JSON.stringify(initialConnSettings.current);
+    if (!untouched) return;
+    const defaults = buildDefaults(first.schema);
+    connSettingsSchemaDefaultsRef.current = defaults;
+    initialSelectedType.current = first.typeId;
+    initialConnSettings.current = defaults;
+    setSelectedType(first.typeId);
+    setConnSettings(defaults);
+    setBaselineVersion((v) => v + 1);
+    // Runs when the agent's types arrive; the draft is read as of then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentOwnTypes]);
+
   // Which schema field secrets are stored for this saved connection — names
   // only — and the ones the user marked for removal on save (#4431).
   const storedSecrets = useStoredFieldSecrets({
@@ -1111,6 +1137,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
   const handleTypeChange = useCallback(
     (typeId: string) => {
+      typePickedRef.current = true;
       setSelectedType(typeId);
       // Another type's fields are a fresh form: hold their errors back until the
       // user edits them or tries to save again (#5909).

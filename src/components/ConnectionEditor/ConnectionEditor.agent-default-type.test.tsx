@@ -195,7 +195,7 @@ describe("ConnectionEditor — new agent connection default type (#6353)", () =>
     expect(isDirty()).toBe(false);
   });
 
-  it("keeps a type the user picked when the agent's types arrive", async () => {
+  it("keeps the type of a form the user already edited when the agent's types arrive", async () => {
     seedAgentsRegion({ remoteAgents: [makeAgent([])] });
     useAppStore.setState({ experimentalFeaturesEnabled: true } as never);
     render();
