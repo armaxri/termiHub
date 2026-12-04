@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 
 use termihub_core::backends::ssh::host_key::{set_host_key_verifier, HostKeyInfo, HostKeyVerifier};
 use termihub_core::backends::ssh::ki_test_server::{
-    serve_tcp, serve_tcp_identified_as, PasswordPolicy, Script, TcpServer, SHELL_BANNER, SHELL_DROP_LINK, SHELL_HANGUP,
+    serve_tcp, serve_tcp_identified_as, PasswordPolicy, Script, TcpServer, SHELL_BANNER,
+    SHELL_DROP_LINK, SHELL_HANGUP,
 };
 use termihub_core::connection::SessionEndCause;
 
