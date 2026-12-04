@@ -1,7 +1,7 @@
 import React, { useCallback, useRef, useState } from "react";
 import { Tooltip } from "./Tooltip";
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
-import { splitForMiddleTruncation } from "@/utils/middleTruncation";
+import { MIDDLE_TRUNCATION_TAIL_CHARS, splitForMiddleTruncation } from "@/utils/middleTruncation";
 import "./ui.css";
 
 /** Props for {@link TruncatedText}. */
@@ -24,6 +24,38 @@ export interface TruncatedTextProps {
    * default.
    */
   keepEnd?: number;
+  /**
+   * Never show the hover tooltip: the caller already names the text in full,
+   * e.g. a tree row's native `title` (#6413), so two tooltips never stack.
+   */
+  noTooltip?: boolean;
+}
+
+/**
+ * The head and tail of a name cut in its middle (#6413), for a caller that
+ * owns the clipping element itself (e.g. a name that is a tooltip trigger):
+ * the parent gets `ui-truncate ui-truncate--middle`, these go inside it. A
+ * label too short to split renders as plain text.
+ */
+export function MiddleCutText({
+  text,
+  keepEnd = MIDDLE_TRUNCATION_TAIL_CHARS,
+}: {
+  text: string;
+  keepEnd?: number;
+}): React.ReactElement {
+  const { head, tail } = splitForMiddleTruncation(text, keepEnd);
+  // The tail starts right at the drawn "…" (#6405).
+  const closeGap = useCloseEllipsisGap(tail ? `${head}|${tail}` : "");
+  if (!tail) return <>{text}</>;
+  return (
+    <>
+      <span className="ui-truncate__head">{head}</span>
+      <span className="ui-truncate__tail" ref={closeGap}>
+        {tail}
+      </span>
+    </>
+  );
 }
 
 /**
@@ -46,6 +78,7 @@ export function TruncatedText({
   className,
   "data-testid": testId,
   keepEnd = 0,
+  noTooltip = false,
 }: TruncatedTextProps): React.ReactElement {
   const ref = useRef<HTMLSpanElement | null>(null);
   const parts =
@@ -60,12 +93,15 @@ export function TruncatedText({
 
   const isClipped = useCallback(() => {
     const el = ref.current;
-    return !!el && el.scrollWidth > el.clientWidth;
+    if (!el) return false;
+    // A label clamped to a few lines (#6413) is cut below, not at its side.
+    const clamped = el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1;
+    return el.scrollWidth > el.clientWidth || clamped;
   }, []);
 
   const handlePointerEnter = useCallback(() => {
-    if (!armed && isClipped()) setArmed(true);
-  }, [armed, isClipped]);
+    if (!armed && !noTooltip && isClipped()) setArmed(true);
+  }, [armed, noTooltip, isClipped]);
 
   const handleOpenChange = useCallback(
     (next: boolean) => setOpen(next && isClipped()),
@@ -97,7 +133,7 @@ export function TruncatedText({
     </span>
   );
 
-  if (!armed) return text;
+  if (!armed || noTooltip) return text;
   return (
     <Tooltip content={tooltip ?? children} side={side} open={open} onOpenChange={handleOpenChange}>
       {text}

@@ -2,7 +2,8 @@ import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { BreakableToken } from "../ui/BreakableToken";
 import { StatusDot } from "../ui/StatusDot";
 import { Tooltip } from "../ui/Tooltip";
-import { TruncatedText } from "../ui/TruncatedText";
+import { MiddleCutText, TruncatedText } from "../ui/TruncatedText";
+import { MIDDLE_TRUNCATION_TAIL_CHARS, splitForMiddleTruncation } from "@/utils/middleTruncation";
 import { rowTooltipDescription } from "./rowTooltip";
 import type { StatusTone } from "../ui/StatusDot";
 import "./SidebarListItem.css";
@@ -116,6 +117,18 @@ function actionsWidth(actions: HTMLElement): number {
 }
 
 /**
+ * The natural width of the name. A name cut in its middle (#6413) is a head
+ * that shrinks and a fixed tail, so its own box never overflows: its width is
+ * the head's content plus the tail's.
+ */
+function nameContentWidth(name: HTMLElement): number {
+  const head = name.querySelector<HTMLElement>(".ui-truncate__head");
+  const tail = name.querySelector<HTMLElement>(".ui-truncate__tail");
+  if (!head || !tail) return name.scrollWidth;
+  return head.scrollWidth + tail.getBoundingClientRect().width;
+}
+
+/**
  * Whether the hover overlay would cover the name down to less than a readable
  * stub (#4972): the name starts at `nameLeft` inside the header, and the
  * overlay takes `actions` px off the header's trailing edge. The stub is the
@@ -205,7 +218,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
         overlayCoversName({
           header: header.clientWidth,
           nameLeft: nameEl.offsetLeft,
-          nameContent: nameEl.scrollWidth,
+          nameContent: nameContentWidth(nameEl),
           fontSize: parseFloat(getComputedStyle(nameEl).fontSize) || 0,
           actions: actionsWidth(actionsEl),
         })
@@ -243,6 +256,8 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
 
     const tooltipLines = (tooltip ?? []).filter((line) => line.trim() !== "");
     const shownDescription = description?.trim() ? description.trim() : null;
+    // A name loses its middle, never its distinguishing end (#6413).
+    const middleName = typeof name === "string" && splitForMiddleTruncation(name).tail !== "";
     const nameEl =
       tooltipLines.length > 0 ? (
         <Tooltip
@@ -266,10 +281,10 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
         >
           <span
             ref={nameRef}
-            className="sidebar-list-item__name ui-truncate"
+            className={`sidebar-list-item__name ui-truncate${middleName ? " ui-truncate--middle" : ""}`}
             data-testid={nameTestId}
           >
-            {name}
+            {middleName ? <MiddleCutText text={name as string} /> : name}
           </span>
         </Tooltip>
       ) : (
@@ -277,6 +292,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
           className="sidebar-list-item__name"
           data-testid={nameTestId}
           tooltip={nameTooltip}
+          keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
         >
           {name}
         </TruncatedText>

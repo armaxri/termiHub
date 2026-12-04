@@ -970,6 +970,8 @@ function rowProblems(): string[] {
     const box = row.getBoundingClientRect();
     for (const part of [
       ".sidebar-list-item__name",
+      // Prose: two lines before its end is cut, never cut sideways (#6413).
+      ".sidebar-list-item__description",
       ".service-row__kind",
       ".service-row__address",
       ".service-row__reason",

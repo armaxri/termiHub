@@ -25,6 +25,19 @@
   line-height: 1.3;
 }
 
+/* What it is for is prose, so it is cut at its end, never in its middle
+   (#6413) — but only after two lines: "Browse through Build Box (SOCKS5)" ends
+   in what tells it apart, and one line cut it to "Browse through Build Box (SO…". */
+.service-row .sidebar-list-item__description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.3;
+}
+
 .service-row .sidebar-list-item__header {
   align-items: flex-start;
   min-height: var(--service-row-line);

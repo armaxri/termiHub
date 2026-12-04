@@ -223,10 +223,18 @@ describe("TreeFolderRow — truncated names (#6393)", () => {
   const label = () =>
     container.querySelector<HTMLElement>('[data-testid="folder-toggle-long-label"]')!;
 
+  /** Cut the name: its head is what clips, the tail stays whole (#6413). */
   function clip(el: HTMLElement) {
-    Object.defineProperty(el, "scrollWidth", { configurable: true, value: 400 });
-    Object.defineProperty(el, "clientWidth", { configurable: true, value: 120 });
+    const head = el.querySelector<HTMLElement>(".ui-truncate__head")!;
+    Object.defineProperty(head, "scrollWidth", { configurable: true, value: 400 });
+    Object.defineProperty(head, "clientWidth", { configurable: true, value: 120 });
   }
+
+  it("cuts the name in its middle, keeping its end (#6413)", () => {
+    renderLong();
+    expect(label().classList.contains("ui-truncate--middle")).toBe(true);
+    expect(label().querySelector(".ui-truncate__tail")?.textContent).toBe("data centre");
+  });
 
   it("shows the full name in a tooltip when the name is cut", () => {
     renderLong();

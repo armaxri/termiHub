@@ -110,7 +110,7 @@ export type {
   ToolbarLayoutInput,
 } from "./ResponsiveToolbar";
 
-export { TruncatedText } from "./TruncatedText";
+export { MiddleCutText, TruncatedText } from "./TruncatedText";
 export type { TruncatedTextProps } from "./TruncatedText";
 
 export { BreakableToken } from "./BreakableToken";

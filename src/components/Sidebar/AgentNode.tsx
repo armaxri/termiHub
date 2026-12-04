@@ -122,7 +122,15 @@ import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
 import { folderRenameError } from "@/utils/folderRename";
 import { PersistentStateDot } from "./PersistentStateDot";
 import { AgentNewSerialSessionItem } from "./AgentNewSerialSessionItem";
-import { TreeFolderRow, TreeItemRow, treeItemPaddingLeft, treeRowPaddingLeft } from "./TreeRow";
+import {
+  TreeFolderRow,
+  TreeItemRow,
+  TreeLabel,
+  treeItemPaddingLeft,
+  treeRowPaddingLeft,
+} from "./TreeRow";
+import { TruncatedText } from "@/components/ui/TruncatedText";
+import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { errorMessage } from "@/utils/errorMessage";
 import { toastConnectCanceled } from "@/utils/connectCanceledToast";
 import { tf } from "@/i18n/catalog";
@@ -464,7 +472,7 @@ function AgentConnectionItem({
               two-line row a local saved connection uses (#5757). */}
           {definition.description ? (
             <span className="connection-tree__text">
-              <span className="connection-tree__label">{definition.name}</span>
+              <TreeLabel>{definition.name}</TreeLabel>
               <span
                 className="connection-tree__description"
                 data-testid={`agent-definition-description-${definition.id}`}
@@ -473,7 +481,7 @@ function AgentConnectionItem({
               </span>
             </span>
           ) : (
-            <span className="connection-tree__label">{definition.name}</span>
+            <TreeLabel>{definition.name}</TreeLabel>
           )}
           {/* Agent-backed persistence (#2086): the ∞ is reserved for sessions
               that live on the remote agent and survive closing termiHub AND
@@ -1881,12 +1889,15 @@ export function AgentNode({
                     column, so the description starts exactly under the name,
                     like a connection row's (R-047, #5851). */}
                 <span className="connection-list__group-text">
-                  <span
+                  {/* A name loses its middle (#6413); the header's title names it. */}
+                  <TruncatedText
                     className="connection-list__group-title"
                     data-testid={`agent-name-${agent.id}`}
+                    keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
+                    noTooltip
                   >
                     {agent.name}
-                  </span>
+                  </TruncatedText>
                   {agent.description && (
                     <span
                       className="connection-list__group-description"
@@ -2277,12 +2288,9 @@ export function AgentNode({
                         onFocus={() => handleRowFocus(rowIndex)}
                       >
                         <SessionTypeIcon type={session.type} />
-                        <span
-                          className="connection-tree__label"
-                          data-testid={`agent-session-label-${session.sessionId}`}
-                        >
+                        <TreeLabel testId={`agent-session-label-${session.sessionId}`}>
                           {sessionLabels.get(session.sessionId) ?? session.title}
-                        </span>
+                        </TreeLabel>
                         {/* The session an open tab shows (#5960): an icon,
                             so the row keeps its name only. */}
                         {openSessionTabs.has(session.sessionId) && (

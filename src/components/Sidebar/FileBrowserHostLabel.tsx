@@ -1,6 +1,8 @@
 import { Monitor, Server } from "lucide-react";
 import type { FileBrowserHost } from "@/utils/fileBrowserHost";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { TruncatedText } from "@/components/ui/TruncatedText";
+import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import "./FileBrowserHostLabel.css";
 
 /** Props for {@link FileBrowserHostLabel}. */
@@ -11,8 +13,9 @@ export interface FileBrowserHostLabelProps {
 
 /**
  * The file browser's "whose filesystem is this" line (#5623): a distinct icon
- * for this computer vs. a remote host, plus the host's name. The label
- * ellipsizes at narrow widths and carries the full name as its tooltip.
+ * for this computer vs. a remote host, plus the host's name. At narrow widths
+ * the name loses its middle, never its end (#6413), and the full name is the
+ * line's tooltip.
  */
 export function FileBrowserHostLabel({ host }: FileBrowserHostLabelProps) {
   if (!host) return null;
@@ -25,7 +28,13 @@ export function FileBrowserHostLabel({ host }: FileBrowserHostLabelProps) {
       title={host.label}
     >
       <Icon size={ICON_SIZE.xs} className="file-browser-host__icon" aria-hidden="true" />
-      <span className="file-browser-host__label">{host.label}</span>
+      <TruncatedText
+        className="file-browser-host__label"
+        keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
+        noTooltip
+      >
+        {host.label}
+      </TruncatedText>
     </div>
   );
 }
