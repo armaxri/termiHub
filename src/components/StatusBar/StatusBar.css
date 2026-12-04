@@ -116,6 +116,27 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* An icon carrying a badge (#6415): the "!" sits raised at its top right, a
+   superscript of the icon, and takes no room of its own beyond that corner. */
+.status-bar__icon-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.status-bar__slot--compact .status-bar__icon-badge {
+  /* Room for the badge, so it never touches the count. */
+  padding-right: var(--spacing-xs);
+}
+
+.status-bar__icon-badge > .status-bar__warning-badge {
+  position: absolute;
+  top: calc(-1 * var(--spacing-xs));
+  right: calc(-1 * var(--spacing-xxs));
+  font-size: var(--font-size-xs);
+  line-height: 1;
+}
+
 /* "+N": the items the bar had no room for (#6390). */
 .status-bar__overflow {
   flex: 0 0 auto;
