@@ -44,7 +44,8 @@ let root: Root;
 let resolveStart: (id: string) => void = () => {};
 
 const q = (id: string) => container.querySelector(`[data-testid="${id}"]`);
-const lastCb = <T,>(mock: { mock: { calls: T[][] } }): T => mock.mock.calls.at(-1)![0];
+const lastCb = <T,>(mock: { mock: { calls: T[][] } }): T =>
+  mock.mock.calls[mock.mock.calls.length - 1][0];
 
 /** Render the panel and click Start, leaving `networkPingStart` pending. */
 async function startPendingRun() {
