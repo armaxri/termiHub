@@ -8,6 +8,7 @@ import {
   MenuSeparator,
   Tooltip,
 } from "@/components/ui";
+import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { collapseCrumbs, splitPathSegments, type PathCrumb } from "@/utils/fileBrowserNav";
 import { useFileDropTarget } from "./fileBrowserDnd";
@@ -49,6 +50,8 @@ const TRUNCATED_TAIL = 8;
  * tail, so CSS shortens it in the middle ("5-a-rather-lo…bar-check").
  */
 function CrumbText({ label, truncated }: { label: string; truncated?: boolean }) {
+  // The tail starts right at the drawn "…" (#6405).
+  const closeGap = useCloseEllipsisGap(label);
   if (label === "/") {
     return (
       <>
@@ -61,7 +64,9 @@ function CrumbText({ label, truncated }: { label: string; truncated?: boolean })
     return (
       <>
         <span className="file-browser__crumb-head">{label.slice(0, -TRUNCATED_TAIL)}</span>
-        <span className="file-browser__crumb-tail">{label.slice(-TRUNCATED_TAIL)}</span>
+        <span className="file-browser__crumb-tail" ref={closeGap}>
+          {label.slice(-TRUNCATED_TAIL)}
+        </span>
       </>
     );
   }
