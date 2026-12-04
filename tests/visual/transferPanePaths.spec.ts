@@ -7,6 +7,10 @@
  * into "…", that the full path stays the tooltip, and that clicking the
  * current folder opens an editor holding the full path at the bar's height
  * (#5540); then screenshots each theme.
+ *
+ * #6404: two root cells (`/`, `C:/`) hold a disabled Up. Every disabled ghost
+ * button must read as unavailable, not pressed: flat (transparent background
+ * and border), dimmed (opacity <= 0.5) and inert to the pointer.
  */
 
 import { join } from "node:path";
@@ -19,6 +23,20 @@ const THEMES = ["dark", "light", "solarized-dark", "solarized-light"] as const;
 
 /** The one cell whose path fits its bar unfolded. */
 const UNFOLDED = "short-local";
+
+/** Root cells (#6404): their Up is disabled; the path-bar checks skip them. */
+const ROOTS = ["root-remote", "root-windows"];
+
+const TRANSPARENT = "rgba(0, 0, 0, 0)";
+
+/** The computed look of one disabled ghost button. */
+interface DisabledGhost {
+  where: string;
+  background: string;
+  borders: string[];
+  opacity: number;
+  pointerEvents: string;
+}
 
 test.use({ viewport: { width: 1000, height: 900 } });
 
@@ -85,8 +103,8 @@ test("transfer panes keep long paths legible with the current folder visible", a
       })
     );
 
-    expect(cells.length, `${theme}: every gallery cell rendered`).toBe(7);
-    for (const c of cells) {
+    expect(cells.length, `${theme}: every gallery cell rendered`).toBe(9);
+    for (const c of cells.filter((cell) => !ROOTS.includes(cell.id))) {
       const where = `${theme} / ${c.id}`;
       expect.soft(c.issues, where).toEqual([]);
       expect.soft(c.title, `${where}: the full path is the tooltip`).toBe(c.path);
@@ -98,6 +116,38 @@ test("transfer panes keep long paths legible with the current folder visible", a
       if (c.id.includes("windows")) {
         expect.soft(c.firstLabel, `${where}: a Windows path keeps its drive`).toBe("C:");
       }
+    }
+
+    // #6404: a disabled ghost button is flat and dimmed, never a raised box.
+    for (const id of ROOTS) {
+      const up = page.locator(`[data-testid=tpg-cell-${id}] [data-testid$=-up]`);
+      await expect(up, `${theme} / ${id}: Up is disabled at a root`).toBeDisabled();
+    }
+    const ghosts: DisabledGhost[] = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>(".ui-btn--ghost[disabled]")).map((b) => {
+        const cs = getComputedStyle(b);
+        const cell = b.closest<HTMLElement>("[data-testid^=tpg-cell-]");
+        return {
+          where: `${cell?.dataset.testid ?? "?"} ${b.getAttribute("aria-label")}`,
+          background: cs.backgroundColor,
+          borders: [
+            cs.borderTopColor,
+            cs.borderRightColor,
+            cs.borderBottomColor,
+            cs.borderLeftColor,
+          ],
+          opacity: Number(cs.opacity),
+          pointerEvents: cs.pointerEvents,
+        };
+      })
+    );
+    expect(ghosts.length, `${theme}: the root cells render disabled ghosts`).toBeGreaterThan(0);
+    for (const g of ghosts) {
+      const where = `${theme} / ${g.where}`;
+      expect.soft(g.background, `${where}: no raised background`).toBe(TRANSPARENT);
+      expect.soft(g.borders, `${where}: no border`).toEqual(Array(4).fill(TRANSPARENT));
+      expect.soft(g.opacity, `${where}: dimmed`).toBeLessThanOrEqual(0.5);
+      expect.soft(g.pointerEvents, `${where}: no hover or click`).toBe("none");
     }
 
     const file = join(SCREENS, "transfer-pane-paths", `gallery-${theme}.png`);

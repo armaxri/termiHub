@@ -2,8 +2,9 @@
  * Gallery of the transfer view's pane path bars (#5541): the real
  * `TransferPane`, fed long local, long remote and deep Windows paths, at a
  * comfortable and a narrow pane width, in the theme named by `?theme=`
- * (`dark` default, `light`, `solarized-dark`, `solarized-light`). Audited and
- * screenshotted by tests/visual/transferPanePaths.spec.ts.
+ * (`dark` default, `light`, `solarized-dark`, `solarized-light`), plus two root
+ * paths whose Up is disabled (#6404). Audited and screenshotted by
+ * tests/visual/transferPanePaths.spec.ts.
  */
 
 import React from "react";
@@ -67,6 +68,9 @@ const CELLS: PaneCell[] = [
     path: DEEP_WINDOWS,
     width: 280,
   },
+  // #6404: at a root, Up is disabled and must read as unavailable, not pressed.
+  { id: "root-remote", title: "Remote root, Up disabled", side: "remote", path: "/", width: 420 },
+  { id: "root-windows", title: "Drive root, Up disabled", side: "local", path: "C:/", width: 280 },
 ];
 
 const noopAsync = () => Promise.resolve();
