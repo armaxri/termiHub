@@ -29,6 +29,7 @@ use crate::session::prompt_connection_name::with_prompt_connection_name;
 use crate::session::ssh_keyboard_interactive::SshKeyboardInteractivePrompter;
 use crate::session_projection::projection::fold_session_transition;
 use crate::system_monitor_projection::projection::fold_monitor_transition;
+use crate::utils::blocking_probe::run_blocking_probe;
 use crate::utils::errors::TerminalError;
 use crate::utils::fs::file_name_of;
 use crate::utils::shell_detect;
@@ -722,9 +723,17 @@ pub async fn list_serial_ports(
 }
 
 /// Check if Docker is available on the local system.
+///
+/// `docker info` can take tens of seconds while the daemon starts, so it runs
+/// off the main thread, which would otherwise freeze every IPC call (#6423).
 #[tauri::command]
-pub fn check_docker_available() -> bool {
-    crate::utils::docker_detect::is_docker_available()
+pub async fn check_docker_available() -> bool {
+    run_blocking_probe(
+        "docker info",
+        false,
+        crate::utils::docker_detect::is_docker_available,
+    )
+    .await
 }
 
 /// Parse the Docker connection's `runtime` setting (`auto` / `docker` /
@@ -760,9 +769,16 @@ pub async fn list_docker_containers(
 }
 
 /// Check if Podman is available on the local system.
+///
+/// Runs off the main thread like [`check_docker_available`] (#6423).
 #[tauri::command]
-pub fn check_podman_available() -> bool {
-    crate::utils::docker_detect::is_podman_available()
+pub async fn check_podman_available() -> bool {
+    run_blocking_probe(
+        "podman info",
+        false,
+        crate::utils::docker_detect::is_podman_available,
+    )
+    .await
 }
 
 /// Validate an SSH key file path and return a user-facing hint.
