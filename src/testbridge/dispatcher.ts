@@ -814,6 +814,38 @@ async function radixOptionValues(
 }
 
 /**
+ * What the page looked like when `select` gave up on an option (#6353): the
+ * nightly's "option not found" alone cannot tell a listbox that never opened
+ * from one that opened without the option, or a trigger React replaced while
+ * the verb held it. Read before the listbox is closed again.
+ */
+function describeMissingOption(root: ParentNode, trigger: Element, testId: string): string {
+  const doc = ownerDocument(root);
+  const own = listboxOf(trigger, doc);
+  const listbox = own
+    ? `open, offers [${[...own.querySelectorAll(".ui-select__item[data-value]")]
+        .map((item) => item.getAttribute("data-value") ?? "")
+        .join(", ")}]`
+    : "not open";
+  const others = openMenus(doc).filter((el) => el !== own).length;
+  const current = findByTestId(root, testId);
+  const triggerState = !trigger.isConnected
+    ? "detached"
+    : current !== trigger
+      ? "replaced"
+      : `data-state=${trigger.getAttribute("data-state") ?? "none"}` +
+        (trigger.hasAttribute("disabled") || trigger.hasAttribute("data-disabled")
+          ? ", disabled"
+          : "");
+  const active = doc.activeElement;
+  const focus =
+    active === trigger
+      ? "the trigger"
+      : (active?.getAttribute("data-testid") ?? active?.tagName.toLowerCase() ?? "none");
+  return `listbox ${listbox}; ${others} other menu(s) open; trigger ${triggerState}; focus on ${focus}`;
+}
+
+/**
  * Drive the design-system {@link Select} (a Radix `Select` skin) from the bridge.
  *
  * The visible testid sits on the button trigger, so a native `.value` set is not
@@ -825,6 +857,7 @@ async function radixOptionValues(
 async function selectRadixOption(
   root: ParentNode,
   trigger: Element,
+  testId: string,
   value: string,
   budgetMs: number
 ): Promise<string | null> {
@@ -843,11 +876,12 @@ async function selectRadixOption(
   openRadixListbox(trigger);
   const option = await waitForElement(findOption, budgetMs);
   if (!option) {
+    const seen = describeMissingOption(root, trigger, testId);
     // Close the listbox again, as a user who did not find the option presses
     // Escape. Left open, Radix keeps the page under it inert (`pointer-events:
     // none` on <body>), so every later click reads as covered by <html> (#6256).
     await closeListboxOf(trigger, doc, budgetMs);
-    return `option "${value}" not found in the open Radix listbox`;
+    return `option "${value}" not found in the open Radix listbox (${seen})`;
   }
   const optAnchor = centerOf(option);
   clickSequence(option, optAnchor.x, optAnchor.y);
@@ -1659,7 +1693,13 @@ export async function dispatchCommand(
       // lands on the button trigger, not a native <select>. Drive it like a real
       // user — open the listbox, then click the option whose `data-value` matches.
       if (el.classList.contains("ui-select__trigger")) {
-        const err = await selectRadixOption(deps.root, el, command.value, selectBudgetMs(deps));
+        const err = await selectRadixOption(
+          deps.root,
+          el,
+          command.testId,
+          command.value,
+          selectBudgetMs(deps)
+        );
         return err ? fail("select", err) : ok("select");
       }
 
