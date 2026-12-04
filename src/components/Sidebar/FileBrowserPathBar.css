@@ -65,7 +65,8 @@
 
 /* The leaf's direct parent, kept middle-truncated when the row is tight
    (#5624): the head ellipsizes, the last characters stay. Its max-width is
-   set inline from the collapse decision. */
+   set inline from the collapse decision. A leaf wider than its room is
+   middle-truncated the same way (#6396), limited by the row itself. */
 .file-browser__crumb-group--truncated {
   min-width: 0;
   overflow: hidden;
@@ -88,14 +89,30 @@
   white-space: nowrap;
 }
 
-.file-browser__crumb-root {
-  display: block;
-  color: var(--text-secondary);
+/* The root marker (#6396): the POSIX drive icon and a "C:" / share label read
+   alike — the icon takes the crumb's own colour (also on hover) and both use
+   one weight. */
+.file-browser__crumb--root {
+  font-weight: var(--font-weight-medium);
 }
 
-/* The fold reads as a button that opens a menu, not as stray text (#5624). */
-.file-browser__crumb--overflow {
-  padding: 0 var(--spacing-xs);
+.file-browser__crumb-root {
+  display: block;
+  color: currentColor;
+}
+
+/* The fold reads as a button that opens a menu, not as stray text (#5624):
+   a real hit area, clear of the "›" on either side, with a hover background
+   (#6396). Doubled class: it must beat the base `.file-browser__crumb` rule
+   below, which would reset its size and padding. */
+.file-browser__crumb.file-browser__crumb--overflow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  min-height: 20px;
+  margin: 0 1px;
+  padding: 0 var(--spacing-xxs);
   background: var(--bg-hover);
   color: var(--text-primary);
 }
