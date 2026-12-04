@@ -264,6 +264,19 @@ describe("fitTabTitle (#6403)", () => {
     });
   });
 
+  it("lets a distinguishing start stand in for the tail under a tight cap (#6410)", () => {
+    const title = "Staging database replica us-east 4";
+    const others = [
+      "Production database replica eu-central 4",
+      "Staging database replica us-east 5",
+      "Production database replica eu-central 5",
+    ];
+    // "S…east 4" does not fit the cap, but "St…4" does: no other "St…" ends in 4.
+    const fit = fitTabTitle(title, width("St…4"), width, others, width("St…4"));
+    expect(fit.floor).toBe(width("St…4"));
+    expect(fit.parts).toEqual({ head: "Staging database replica us-east ", tail: "4" });
+  });
+
   it("asks a short title only for its own width", () => {
     expect(fitTabTitle("zsh", 0, width).floor).toBe(width("zsh"));
   });
