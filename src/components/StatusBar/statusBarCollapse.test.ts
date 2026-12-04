@@ -59,7 +59,7 @@ describe("computeStatusBarCollapse (#6390)", () => {
   });
 
   it("takes its steps in one fixed order: Swap and Net, short counts, then the rest", () => {
-    expect(collapseSteps(SLOTS).map((s) => `${s.kind}:${s.id}`)).toEqual([
+    expect(collapseSteps(SLOTS).map((s) => `${s.kind}:${s.ids.join("+")}`)).toEqual([
       "hide:swap",
       "hide:net",
       "compact:services",
@@ -115,9 +115,18 @@ describe("computeStatusBarCollapse (#6390)", () => {
     expect(computeStatusBarCollapse(input(35, slots))).toEqual({ compact: [], hidden: ["a"] });
   });
 
-  it("keeps the earlier item on a priority tie", () => {
-    const tied = [slot("a", 50, 100, 10), slot("b", 50, 100, 10)];
-    expect(computeStatusBarCollapse(input(120, tied))).toEqual({ compact: ["b"], hidden: [] });
+  it("shortens items of one rank together, so like items look alike", () => {
+    const tied = [slot("a", 50, 100, 10, 20), slot("b", 50, 100, 10, 20), slot("c", 60, 50)];
+    // Shortening one would do, but both go: 10 + 10 + 50 + 2 gaps.
+    expect(computeStatusBarCollapse(input(250, tied))).toEqual({
+      compact: ["a", "b"],
+      hidden: [],
+    });
+    expect(collapseSteps(tied).map((s) => `${s.kind}:${s.ids.join("+")}`)).toEqual([
+      "compact:a+b",
+      "hide:a+b",
+      "hide:c",
+    ]);
   });
 
   it("spaces each side on its own and reserves room for +N", () => {

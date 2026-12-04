@@ -20,7 +20,7 @@ export interface CollapseSlot {
   priority: number;
   /**
    * When it takes its short form; defaults to `priority`. Never later than
-   * `priority`. Ties keep the item that comes first in the bar.
+   * `priority`. Items with the same rank take a step together.
    */
   compactPriority?: number;
   side: StatusBarSide;
@@ -48,28 +48,36 @@ export interface CollapseResult {
   hidden: string[];
 }
 
-/** One step of making room. */
+/** One step of making room: these items take their short form, or leave. */
 export interface CollapseStep {
-  id: string;
+  ids: string[];
   kind: "compact" | "hide";
 }
 
 /**
- * Every step, in the order they are taken: lowest rank first; on a tie the
- * later item in the bar first, and an item's short form before its hiding.
+ * Every step, in the order they are taken: lowest rank first, an item's short
+ * form before its leaving. Items that share a rank take that step together, so
+ * like items (the neutral counts) always look alike.
  */
 export function collapseSteps(slots: readonly CollapseSlot[]): CollapseStep[] {
-  const steps: { step: CollapseStep; rank: number; index: number; kind: number }[] = [];
-  slots.forEach((slot, index) => {
+  const steps: { rank: number; kind: CollapseStep["kind"]; id: string }[] = [];
+  for (const slot of slots) {
     if (slot.compact !== null && slot.compact < slot.full) {
       const rank = Math.min(slot.compactPriority ?? slot.priority, slot.priority);
-      steps.push({ step: { id: slot.id, kind: "compact" }, rank, index, kind: 0 });
+      steps.push({ rank, kind: "compact", id: slot.id });
     }
-    steps.push({ step: { id: slot.id, kind: "hide" }, rank: slot.priority, index, kind: 1 });
-  });
-  return steps
-    .sort((a, b) => a.rank - b.rank || b.index - a.index || a.kind - b.kind)
-    .map(({ step }) => step);
+    steps.push({ rank: slot.priority, kind: "hide", id: slot.id });
+  }
+  // Compact before hide on equal rank.
+  const order = (kind: CollapseStep["kind"]) => (kind === "compact" ? 0 : 1);
+  steps.sort((a, b) => a.rank - b.rank || order(a.kind) - order(b.kind));
+  const grouped: (CollapseStep & { rank: number })[] = [];
+  for (const { rank, kind, id } of steps) {
+    const last = grouped[grouped.length - 1];
+    if (last && last.rank === rank && last.kind === kind) last.ids.push(id);
+    else grouped.push({ rank, kind, ids: [id] });
+  }
+  return grouped.map(({ ids, kind }) => ({ ids, kind }));
 }
 
 function sideWidth(widths: number[], gap: number): number {
@@ -99,11 +107,13 @@ export function computeStatusBarCollapse(input: CollapseInput): CollapseResult {
   const fits = () => requiredWidth(input, compact, hidden) <= input.available;
   for (const step of collapseSteps(input.slots)) {
     if (fits()) break;
-    if (step.kind === "compact") {
-      compact.add(step.id);
-    } else {
-      hidden.add(step.id);
-      compact.delete(step.id);
+    for (const id of step.ids) {
+      if (step.kind === "compact") {
+        compact.add(id);
+      } else {
+        hidden.add(id);
+        compact.delete(id);
+      }
     }
   }
   const ids = input.slots.map((slot) => slot.id);
