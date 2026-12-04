@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useLayoutEffect, useRef } from "react";
 import { ArrowLeft, ArrowRight, Layers, Palette, X } from "lucide-react";
 import { DndContext, DragEndEvent, useSensor, useSensors } from "@dnd-kit/core";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
@@ -23,6 +23,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TabGroupChips.css";
 import { CutName } from "@/components/ui/TruncatedText";
 import { useEdgeOverflowMarks } from "@/hooks/useEdgeOverflowMarks";
+import { cutNameMinWidth } from "@/utils/ellipsisGap";
 
 /**
  * Toolbar chip area for workspace-level tab groups.
@@ -149,6 +150,24 @@ export function TabGroupChips() {
   );
 }
 
+/**
+ * How wide a chip is besides its name: its padding, border, gaps and the
+ * other children (dot, close glyph). Measured from the parts, not as the
+ * chip's width minus the name's, which is wrong while the name overflows.
+ */
+function chipChrome(chip: HTMLElement, name: HTMLElement): number {
+  const style = getComputedStyle(chip);
+  const px = (v: string) => parseFloat(v) || 0;
+  const others = Array.from(chip.children).filter((c) => c !== name);
+  const gaps = px(style.columnGap) * others.length;
+  const box =
+    px(style.paddingLeft) +
+    px(style.paddingRight) +
+    px(style.borderLeftWidth) +
+    px(style.borderRightWidth);
+  return others.reduce((sum, c) => sum + c.getBoundingClientRect().width, box + gaps);
+}
+
 interface TabGroupChipProps {
   group: TabGroup;
   /** Every chip's name: a name sharing their start keeps where it differs (#6452). */
@@ -206,6 +225,30 @@ function TabGroupChip({
     listeners?.onKeyDown?.(e);
   };
 
+  // A chip gives way to its neighbours down to its name's tail, the "…" and a
+  // few head characters, never further (#6452): the tail is never clipped.
+  const nameRef = useRef<HTMLSpanElement | null>(null);
+  const siblingKey = siblingNames.join("\n");
+  useLayoutEffect(() => {
+    const name = nameRef.current;
+    if (!name) return;
+    const chip = name.parentElement;
+    const apply = () => {
+      const min = cutNameMinWidth(name);
+      name.style.minWidth = min > 0 ? `${min}px` : "";
+      // The chip's dot, close glyph and padding stay beside the name.
+      if (chip) chip.style.minWidth = min > 0 ? `${Math.ceil(min + chipChrome(chip, name))}px` : "";
+    };
+    apply();
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live) apply();
+    });
+    return () => {
+      live = false;
+    };
+  }, [group.name, siblingKey]);
+
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -232,7 +275,7 @@ function TabGroupChip({
           {group.color && (
             <span className="tab-group-chip__dot" style={{ backgroundColor: group.color }} />
           )}
-          <span className="tab-group-chip__name">
+          <span className="tab-group-chip__name" ref={nameRef}>
             <CutName text={group.name} siblings={siblingNames} />
           </span>
           {/* Pointer-only close glyph, hidden from assistive tech (A11Y2-011):
