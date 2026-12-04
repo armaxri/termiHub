@@ -70,7 +70,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  * The connection states take the one wording (#6159): a session that dropped
  * or was ended reads "Session ended".
  */
-const STATUS_LABELS: Record<TabStatus, string> = {
+export const STATUS_LABELS: Record<TabStatus, string> = {
   connecting: connectionStateWord("connecting"),
   starting: "Waiting for the shell's first prompt",
   connected: connectionStateWord("connected"),
@@ -91,7 +91,7 @@ const STATUS_LABELS: Record<TabStatus, string> = {
  * without relying on colour or a tooltip; colour and the persistent `aria-label`
  * remain as redundant cues.
  */
-const STATUS_ICON: Record<TabStatus, LucideIcon> = {
+export const STATUS_ICON: Record<TabStatus, LucideIcon> = {
   connecting: LoaderCircle,
   starting: CircleDashed,
   connected: Circle,
@@ -104,6 +104,31 @@ const STATUS_ICON: Record<TabStatus, LucideIcon> = {
   checking: CircleDashed,
   unknown: CircleHelp,
 };
+
+/**
+ * The icon of a non-terminal tab by content type (settings, editors, …), or
+ * `null` for a terminal tab, which shows its connection icon instead. Shared
+ * with the tab-list menu (#6393).
+ */
+export function nonTerminalTabIcon(contentType: TerminalTab["contentType"]): LucideIcon | null {
+  return contentType === "settings"
+    ? SettingsIcon
+    : contentType === "log-viewer"
+      ? FileText
+      : contentType === "editor"
+        ? FileEdit
+        : contentType === "connection-editor"
+          ? SquarePen
+          : contentType === "tunnel-editor"
+            ? ArrowLeftRight
+            : contentType === "server-editor"
+              ? FolderUp
+              : contentType === "plugin-detail"
+                ? Puzzle
+                : contentType === "transfer-view"
+                  ? Columns2
+                  : null;
+}
 
 interface TabProps {
   tab: TerminalTab;
@@ -296,24 +321,7 @@ export function Tab({
     ...(tabColor ? { borderLeft: `3px solid ${tabColor}` } : {}),
   };
 
-  const NonTerminalIcon =
-    tab.contentType === "settings"
-      ? SettingsIcon
-      : tab.contentType === "log-viewer"
-        ? FileText
-        : tab.contentType === "editor"
-          ? FileEdit
-          : tab.contentType === "connection-editor"
-            ? SquarePen
-            : tab.contentType === "tunnel-editor"
-              ? ArrowLeftRight
-              : tab.contentType === "server-editor"
-                ? FolderUp
-                : tab.contentType === "plugin-detail"
-                  ? Puzzle
-                  : tab.contentType === "transfer-view"
-                    ? Columns2
-                    : null;
+  const NonTerminalIcon = nonTerminalTabIcon(tab.contentType);
   const isTerminalTab = tab.contentType === "terminal";
 
   // Keyboard handling on the focused tab itself (`e.target === e.currentTarget`,

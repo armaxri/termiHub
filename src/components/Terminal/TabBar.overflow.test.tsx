@@ -1,0 +1,236 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import React from "react";
+import { act } from "react";
+import { createRoot, Root } from "react-dom/client";
+import { TabBar } from "./TabBar";
+import { TooltipProvider } from "@/components/ui";
+import { useAppStore } from "@/store/appStore";
+import { TerminalTab } from "@/types/terminal";
+
+// The overflow affordances of the tab strip (#6393). jsdom has no layout, so
+// the strip's geometry is faked: tabs are TAB_W wide, end to end, in a
+// VIEW_W-wide scroller whose scrollLeft is clamped like a browser's.
+
+vi.mock("@dnd-kit/sortable", () => ({
+  SortableContext: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  horizontalListSortingStrategy: {},
+  useSortable: () => ({
+    attributes: {},
+    listeners: {},
+    setNodeRef: () => {},
+    transform: null,
+    transition: undefined,
+    isDragging: false,
+  }),
+}));
+
+const focusTerminal = vi.fn();
+vi.mock("./TerminalRegistry", () => ({
+  useTerminalRegistry: () => ({
+    clearTerminal: vi.fn(),
+    saveTerminalToFile: vi.fn().mockResolvedValue(undefined),
+    copyTerminalToClipboard: vi.fn().mockResolvedValue(undefined),
+    openTerminalInEditor: vi.fn(),
+    focusTerminal,
+  }),
+}));
+
+vi.mock("./ColorPickerDialog", () => ({ ColorPickerDialog: () => null }));
+vi.mock("./RenameDialog", () => ({ RenameDialog: () => null }));
+
+const PANEL_ID = "panel-1";
+const TAB_W = 120;
+const VIEW_W = 400;
+const FADE_W = 24;
+
+function makeTab(id: string, isActive: boolean): TerminalTab {
+  return {
+    id,
+    sessionId: `sess-${id}`,
+    title: `Production replica ${id}`,
+    connectionType: "ssh",
+    contentType: "terminal",
+    config: { type: "ssh", config: {} },
+    panelId: PANEL_ID,
+    isActive,
+  };
+}
+
+function makeTabs(n: number, activeIndex: number): TerminalTab[] {
+  return Array.from({ length: n }, (_, i) => makeTab(`t${i}`, i === activeIndex));
+}
+
+const isScroller = (el: Element) => el.getAttribute("data-testid") === "tab-bar-scroller";
+const tabsIn = (scroller: Element) => Array.from(scroller.querySelectorAll('[role="tab"]'));
+const scrollLefts = new WeakMap<Element, number>();
+
+function rect(left: number, width: number): DOMRect {
+  const r = { left, right: left + width, top: 0, bottom: 35, width, height: 35, x: left, y: 0 };
+  return { ...r, toJSON: () => r } as DOMRect;
+}
+
+const saved: Record<string, PropertyDescriptor | undefined> = {};
+function fake(name: string, descriptor: PropertyDescriptor) {
+  saved[name] = Object.getOwnPropertyDescriptor(Element.prototype, name);
+  Object.defineProperty(Element.prototype, name, { configurable: true, ...descriptor });
+}
+
+function installGeometry() {
+  fake("clientWidth", {
+    get(this: Element) {
+      return isScroller(this) ? VIEW_W : 0;
+    },
+  });
+  fake("scrollWidth", {
+    get(this: Element) {
+      return isScroller(this) ? tabsIn(this).length * TAB_W : 0;
+    },
+  });
+  fake("scrollLeft", {
+    get(this: Element) {
+      return scrollLefts.get(this) ?? 0;
+    },
+    set(this: Element, v: number) {
+      const max = isScroller(this) ? Math.max(0, tabsIn(this).length * TAB_W - VIEW_W) : 0;
+      scrollLefts.set(this, Math.min(max, Math.max(0, v)));
+    },
+  });
+  fake("getBoundingClientRect", {
+    value(this: Element) {
+      if (isScroller(this)) return rect(0, VIEW_W);
+      const scroller = this.closest('[data-testid="tab-bar-scroller"]');
+      if (scroller && this.getAttribute("role") === "tab") {
+        const i = tabsIn(scroller).indexOf(this);
+        return rect(i * TAB_W - (scrollLefts.get(scroller) ?? 0), TAB_W);
+      }
+      return rect(0, 0);
+    },
+  });
+  saved.offsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.classList.contains("tab-bar__fade") ? FADE_W : 0;
+    },
+  });
+}
+
+function restoreGeometry() {
+  for (const [name, d] of Object.entries(saved)) {
+    const proto = name === "offsetWidth" ? HTMLElement.prototype : Element.prototype;
+    if (d) Object.defineProperty(proto, name, d);
+    else delete (proto as unknown as Record<string, unknown>)[name];
+  }
+}
+
+let container: HTMLDivElement;
+let root: Root;
+const setActiveTab = vi.fn();
+
+function render(tabs: TerminalTab[]) {
+  act(() => {
+    root.render(
+      <TooltipProvider>
+        <TabBar panelId={PANEL_ID} tabs={tabs} />
+      </TooltipProvider>
+    );
+  });
+}
+
+const q = (testId: string) => container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+const scroller = () => q("tab-bar-scroller")!;
+const fadeShown = (side: "start" | "end") =>
+  q(`tab-bar-fade-${side}`)!.classList.contains("tab-bar__fade--shown");
+
+beforeEach(() => {
+  installGeometry();
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  setActiveTab.mockClear();
+  focusTerminal.mockClear();
+  useAppStore.setState({ terminalSpawnErrors: {}, setActiveTab });
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  restoreGeometry();
+  vi.restoreAllMocks();
+});
+
+describe("TabBar overflow (#6393)", () => {
+  it("shows neither fades nor the tab list while the tabs fit", () => {
+    render(makeTabs(2, 0));
+    expect(fadeShown("start")).toBe(false);
+    expect(fadeShown("end")).toBe(false);
+    expect(q("tab-bar-more")).toBeNull();
+  });
+
+  it("scrolls the active tab into view and offers the hidden ones", () => {
+    render(makeTabs(10, 9));
+    // Ten 120px tabs in a 400px strip: the last (active) one is revealed.
+    expect(scroller().scrollLeft).toBe(10 * TAB_W - VIEW_W);
+    expect(fadeShown("start")).toBe(true);
+    expect(fadeShown("end")).toBe(false);
+    const more = q("tab-bar-more");
+    expect(more?.textContent).toContain("7 more");
+    expect(more?.getAttribute("aria-label")).toBe("Show all 10 tabs, 7 not in view");
+  });
+
+  it("scrolls a newly activated tab into view, clear of the fade", () => {
+    render(makeTabs(10, 9));
+    render(makeTabs(10, 2));
+    // Tab 2 spans 240–360; it lands just past the start fade.
+    expect(scroller().scrollLeft).toBe(2 * TAB_W - FADE_W);
+    expect(fadeShown("start")).toBe(true);
+    expect(fadeShown("end")).toBe(true);
+  });
+
+  it("updates the fades as the strip is scrolled", () => {
+    render(makeTabs(10, 0));
+    expect(fadeShown("start")).toBe(false);
+    expect(fadeShown("end")).toBe(true);
+    act(() => {
+      scroller().scrollLeft = 10 * TAB_W;
+      scroller().dispatchEvent(new Event("scroll"));
+    });
+    expect(fadeShown("start")).toBe(true);
+    expect(fadeShown("end")).toBe(false);
+  });
+
+  it("turns a vertical wheel over the strip into horizontal scrolling", () => {
+    render(makeTabs(10, 0));
+    const wheel = new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true });
+    act(() => {
+      scroller().dispatchEvent(wheel);
+    });
+    expect(scroller().scrollLeft).toBe(100);
+    expect(wheel.defaultPrevented).toBe(true);
+  });
+
+  it("lists every tab, ticks the current one and switches on pick", async () => {
+    render(makeTabs(10, 3));
+    const more = q("tab-bar-more")!;
+    await act(async () => {
+      more.focus();
+      more.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
+      );
+    });
+    const menu = document.querySelector('[data-testid="tab-bar-more-menu"]');
+    expect(menu).not.toBeNull();
+    const items = Array.from(document.querySelectorAll('[data-testid^="tab-bar-more-item-"]'));
+    expect(items.map((el) => el.textContent)).toEqual(
+      makeTabs(10, 3).map((t) => expect.stringContaining(t.title))
+    );
+    const current = document.querySelector('[data-testid="tab-bar-more-item-t3"]')!;
+    expect(current.getAttribute("aria-checked")).toBe("true");
+    const pick = document.querySelector<HTMLElement>('[data-testid="tab-bar-more-item-t8"]')!;
+    await act(async () => {
+      pick.click();
+    });
+    expect(setActiveTab).toHaveBeenCalledWith("t8", PANEL_ID);
+    expect(focusTerminal).toHaveBeenCalledWith("t8");
+  });
+});

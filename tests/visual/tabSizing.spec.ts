@@ -79,7 +79,9 @@ async function measure(page: Page) {
         text: (title.textContent ?? "").trim(),
       };
     });
-    return { tabs, scrolls: bar.scrollWidth > bar.clientWidth + 1 };
+    // The strip scrolls inside the bar since #6393, beside the "N more" button.
+    const scroller = bar.querySelector<HTMLElement>("[data-testid=tab-bar-scroller]") ?? bar;
+    return { tabs, scrolls: scroller.scrollWidth > scroller.clientWidth + 1 };
   });
 }
 

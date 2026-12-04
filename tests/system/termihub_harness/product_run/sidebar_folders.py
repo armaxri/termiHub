@@ -96,7 +96,8 @@ def folder_marker_problems(measured: dict[str, Any]) -> list[str]:
         return ["the collapsed folder shows no contains-active marker"]
     if measured.get("marker_label") != CONTAINS_ACTIVE:
         problems.append(f"the marker is named {measured.get('marker_label')!r}")
-    if measured.get("row_title") != CONTAINS_ACTIVE:
+    # The tooltip names the folder in full, then explains the dot (#6393).
+    if CONTAINS_ACTIVE not in (measured.get("row_title") or "").splitlines():
         problems.append(f"the row tooltip reads {measured.get('row_title')!r}")
     label, dot = measured["label_rect"], marker["rect"]
     gap = dot["x"] - (label["x"] + label["width"])
