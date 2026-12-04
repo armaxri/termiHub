@@ -121,6 +121,8 @@ button {
   color: inherit;
   cursor: pointer;
   font: inherit;
+  /* `font` does not cover letter-spacing and the UA sheet resets it to `normal` (#6394). */
+  letter-spacing: inherit;
 }
 
 /* Input reset */
@@ -128,6 +130,7 @@ input,
 select,
 textarea {
   font: inherit;
+  letter-spacing: inherit;
   color: var(--text-primary);
   background-color: var(--bg-input);
   border: 1px solid var(--border-input);
