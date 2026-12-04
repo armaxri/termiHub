@@ -18,6 +18,7 @@ import {
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
+  BreakableToken,
   Button,
   ContextMenuContent,
   ContextMenuRoot,
@@ -364,7 +365,7 @@ export function ServiceListItem({
               data-state={model.state}
               data-testid={ids.reasonTestId}
             >
-              {model.reason}
+              {model.reason && <BreakableToken text={model.reason} />}
               {onNextStep &&
                 inlineSteps.map((step, index) => (
                   <span key={step.id} className="service-row__step">
@@ -437,10 +438,11 @@ export function ServiceListItem({
             nameMark ? (
               <span className="service-row__marked-name">
                 {nameMark}
-                {model.name}
+                <BreakableToken text={model.name} />
               </span>
             ) : (
-              model.name
+              // Never cut (#6028): a long name wraps at its joints only (#6392).
+              <BreakableToken text={model.name} />
             )
           }
           // A file server's protocol names it ("HTTP"); a tunnel's type is a

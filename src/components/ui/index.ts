@@ -113,6 +113,9 @@ export type {
 export { TruncatedText } from "./TruncatedText";
 export type { TruncatedTextProps } from "./TruncatedText";
 
+export { BreakableToken } from "./BreakableToken";
+export type { BreakableTokenProps } from "./BreakableToken";
+
 export { Progress } from "./Progress";
 export type { ProgressProps } from "./Progress";
 

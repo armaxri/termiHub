@@ -226,10 +226,12 @@
   color: var(--color-warning);
 }
 
+/* Names, hosts and paths on a line wrap at their joints (BreakableToken,
+   #6392); `break-word` splits a part only when it alone is wider than the row. */
 .automation-item__line-text {
   flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   white-space: normal;
 }
 
@@ -294,7 +296,8 @@
   color: var(--text-link);
   font: inherit;
   text-align: left;
-  overflow-wrap: anywhere;
+  /* The target's tab name wraps at its joints (BreakableToken, #6392). */
+  overflow-wrap: break-word;
   cursor: pointer;
 }
 

@@ -3,7 +3,13 @@
  * MT-SSH-23 ("high values show warning/critical colors", #3681).
  */
 import { describe, it, expect } from "vitest";
-import { severityLevel, statusStatSeverity } from "./monitoringSeverity";
+import {
+  formatStatusPercent,
+  severityLevel,
+  statusStatSeverity,
+  statusStatSeveritySafe,
+  validPercent,
+} from "./monitoringSeverity";
 
 describe("severityLevel (MT-SSH-23)", () => {
   it.each([
@@ -43,5 +49,28 @@ describe("status-bar stat colours (#5563)", () => {
     );
     const rule = css.slice(css.indexOf(".monitoring-status__stat--normal {"));
     expect(rule.slice(0, rule.indexOf("}"))).toMatch(/color:\s*inherit;/);
+  });
+});
+
+describe("invalid percentages (#6391)", () => {
+  it.each([
+    [42, 42],
+    [0, 0],
+    [100, 100],
+    [100.0000001, 100],
+    [-0.1, 0],
+  ] as const)("keeps %s as %s", (value, expected) => {
+    expect(validPercent(value)).toBe(expected);
+  });
+
+  it.each([26552424, 101, -5, Number.NaN, Number.POSITIVE_INFINITY])("rejects %s", (value) => {
+    expect(validPercent(value)).toBeNull();
+    expect(formatStatusPercent(value)).toBe("—");
+    expect(statusStatSeveritySafe(value)).toBe("normal");
+  });
+
+  it("formats a valid percentage and keeps its severity", () => {
+    expect(formatStatusPercent(74.6)).toBe("75%");
+    expect(statusStatSeveritySafe(96)).toBe("critical");
   });
 });

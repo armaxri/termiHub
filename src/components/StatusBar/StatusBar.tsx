@@ -73,7 +73,7 @@ import { PerCoreCpuBars } from "./PerCoreCpuBars";
 import { MonitoringHostInfo } from "./MonitoringHostInfo";
 import { UnavailableStat } from "./UnavailableStat";
 import { isMetricUnavailable, unavailableTitle } from "./monitoringAvailability";
-import { statusStatSeverity } from "./monitoringSeverity";
+import { formatStatusPercent, statusStatSeveritySafe } from "./monitoringSeverity";
 import { PortableBadge } from "./PortableBadge";
 import { UpdateIndicator } from "./UpdateIndicator";
 import { BroadcastStatus } from "./BroadcastStatus";
@@ -1051,11 +1051,11 @@ function MonitoringStatus() {
             />
           ) : monitoringSampleCount < 2 ? null : (
             <span
-              className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeverity(monitoringStats.cpuUsagePercent)}${staleModifier}`}
+              className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.cpuUsagePercent)}${staleModifier}`}
               title={`CPU: ${monitoringStats.cpuUsagePercent.toFixed(1)}%`}
               data-testid="monitoring-cpu"
             >
-              CPU {monitoringStats.cpuUsagePercent.toFixed(0)}%
+              CPU {formatStatusPercent(monitoringStats.cpuUsagePercent)}
             </span>
           )}
           {!shownMetrics.has("memory") ? null : isMetricUnavailable(monitoringStats, "memory") ? (
@@ -1067,11 +1067,11 @@ function MonitoringStatus() {
             />
           ) : (
             <span
-              className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeverity(monitoringStats.memoryUsedPercent)}${staleModifier}`}
+              className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.memoryUsedPercent)}${staleModifier}`}
               title={`Memory: ${formatKb(monitoringStats.memoryTotalKb - monitoringStats.memoryAvailableKb)} / ${formatKb(monitoringStats.memoryTotalKb)}`}
               data-testid="monitoring-mem"
             >
-              Mem {monitoringStats.memoryUsedPercent.toFixed(0)}%
+              Mem {formatStatusPercent(monitoringStats.memoryUsedPercent)}
             </span>
           )}
           {!shownMetrics.has("disk") ? null : isMetricUnavailable(monitoringStats, "disk") ? (
@@ -1083,11 +1083,11 @@ function MonitoringStatus() {
             />
           ) : (
             <span
-              className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeverity(monitoringStats.diskUsedPercent)}${staleModifier}`}
+              className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.diskUsedPercent)}${staleModifier}`}
               title={`Disk: ${formatKb(monitoringStats.diskUsedKb)} / ${formatKb(monitoringStats.diskTotalKb)}`}
               data-testid="monitoring-disk"
             >
-              Disk {monitoringStats.diskUsedPercent.toFixed(0)}%
+              Disk {formatStatusPercent(monitoringStats.diskUsedPercent)}
             </span>
           )}
           {/*
@@ -1100,11 +1100,11 @@ function MonitoringStatus() {
             monitoringStats.swapTotalKb > 0 &&
             !isMetricUnavailable(monitoringStats, "swap") && (
               <span
-                className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeverity(monitoringStats.swapUsedPercent)}${staleModifier}`}
+                className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.swapUsedPercent)}${staleModifier}`}
                 title={`Swap: ${formatKb(monitoringStats.swapUsedKb)} / ${formatKb(monitoringStats.swapTotalKb)}`}
                 data-testid="monitoring-swap"
               >
-                Swap {monitoringStats.swapUsedPercent.toFixed(0)}%
+                Swap {formatStatusPercent(monitoringStats.swapUsedPercent)}
               </span>
             )}
           {/*

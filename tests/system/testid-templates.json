@@ -10,7 +10,7 @@
   ],
   "registry": [
     {
-      "globs": ["settings-nav-*", "settings-category-icon-*"],
+      "globs": ["settings-nav-*", "settings-category-icon-*", "settings-more-category-*"],
       "source": "src/components/Settings/settingsRegistry.ts",
       "extract": { "kind": "object-field", "const": "CATEGORIES", "field": "id" }
     },

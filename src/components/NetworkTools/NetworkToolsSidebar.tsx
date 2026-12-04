@@ -32,6 +32,7 @@ import type { NetworkTool } from "@/types/terminal";
 import type { HttpMonitorState } from "@/types/network";
 import { frontendLog } from "@/utils/frontendLog";
 import {
+  BreakableToken,
   Button,
   ContextMenuContent,
   ContextMenuRoot,
@@ -333,7 +334,7 @@ function MonitorRow({
                   data-state={state}
                   data-testid={`monitor-reason-${config.id}`}
                 >
-                  {monitor.reason}
+                  {monitor.reason && <BreakableToken text={monitor.reason} />}
                   {nextSteps.map((step) => (
                     <span key={step.id}>
                       {" "}

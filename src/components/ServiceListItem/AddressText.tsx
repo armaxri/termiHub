@@ -1,3 +1,4 @@
+import { SHORT_HOST_CHARS } from "@/utils/middleTruncation";
 import { splitAddress } from "./addressParts";
 
 interface AddressTextProps {
@@ -10,17 +11,28 @@ const HOST_TAIL = 3;
 /**
  * An address on one line that fits a narrow row (#6326): when it does not fit,
  * only its host loses its middle, with an ellipsis; the scheme and the port
- * (and any path) stay whole, so the port is always readable. The whole text
+ * (and any path) stay whole. A short host is never cut (#6388): its scheme is
+ * ellipsized instead, so the port is always readable. The whole text
  * stays in the DOM for selecting and for a screen reader.
  */
 export function AddressText({ text }: AddressTextProps) {
   const { scheme, host, rest } = splitAddress(text);
   const chars = Array.from(host);
-  const cut = chars.length > HOST_TAIL * 2 ? chars.length - HOST_TAIL : chars.length;
+  // A short host is never cut (#6388): `192.1….20` names nothing. Only its
+  // scheme may give way then.
+  const short = chars.length < SHORT_HOST_CHARS;
+  const cut = !short && chars.length > HOST_TAIL * 2 ? chars.length - HOST_TAIL : chars.length;
   return (
     <span className="service-address">
-      {scheme && <span className="service-address__fixed">{scheme}</span>}
-      <span className="service-address__host" data-part="host">
+      {scheme && (
+        <span
+          className={short ? "service-address__scheme" : "service-address__fixed"}
+          data-part="scheme"
+        >
+          {scheme}
+        </span>
+      )}
+      <span className={short ? "service-address__fixed" : "service-address__host"} data-part="host">
         {chars.slice(0, cut).join("")}
       </span>
       {cut < chars.length && (

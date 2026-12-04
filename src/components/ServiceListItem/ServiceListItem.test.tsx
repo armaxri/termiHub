@@ -188,13 +188,14 @@ describe("what the row says", () => {
       expect(chip.textContent).toBe(machine);
       return chip.querySelector(".middle-ellipsis__tail")?.textContent;
     };
-    // Not cut inside a word (#6076), when there are words.
-    expect(tailOf("Edge gateway in the Frankfurt rack")).toBe(" Frankfurt rack");
-    expect(tailOf("Edge gateway, Frankfurt datacenter rack")).toBe(" datacenter rack");
+    // Not cut inside a word (#6076), when there are words, and the tail never
+    // starts with the space between them (#6388).
+    expect(tailOf("Edge gateway in the Frankfurt rack")).toBe("Frankfurt rack");
+    expect(tailOf("Edge gateway, Frankfurt datacenter rack")).toBe("datacenter rack");
     expect(tailOf("edge-gateway-frankfurt-rack")).toBe("urt-rack");
     expect(tailOf("edge gateway-frankfurt-rack")).toBe("urt-rack");
-    // A last word too short to tell two machines apart.
-    expect(tailOf("edge-gateway-frankfurt rack")).toBe("urt rack");
+    // Prose is never cut inside a word (#6388), even when its last word is short.
+    expect(tailOf("edge-gateway-frankfurt rack")).toBe("rack");
     expect(tailOf("Edge box")).toBeUndefined();
   });
 
@@ -233,7 +234,8 @@ describe("what the row says", () => {
     render(tunnelIn("connected"));
     const code = q("tunnel-address-t")!.querySelector("code")!;
     expect(code.getAttribute("title")).toBe("localhost:5432");
-    expect(code.querySelector('[data-part="host"]')?.textContent).toBe("localh");
+    // A short host is never cut in its middle (#6388).
+    expect(code.querySelector('[data-part="host"]')?.textContent).toBe("localhost");
     expect(code.querySelector('[data-part="port"]')?.textContent).toBe(":5432");
     expect(code.querySelector("wbr")).toBeNull();
     expect(code.nextElementSibling?.getAttribute("data-testid")).toBe("tunnel-copy-address-t");

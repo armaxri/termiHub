@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
+import { withTooltip } from "@/test/tooltip";
 import {
   TREE_CHEVRON_COLUMN_PX,
   TreeFolderRow,
@@ -172,8 +173,9 @@ describe("TreeFolderRow", () => {
     const marker = container.querySelector('[data-testid="folder-toggle-lab-active-marker"]');
     expect(marker?.getAttribute("role")).toBe("img");
     expect(marker?.getAttribute("aria-label")).toBe("Contains the active connection");
-    // #5855: the row explains the dot, which sits right after the name.
-    expect(btn.getAttribute("title")).toBe("Contains the active connection");
+    // #5855: the row explains the dot, which sits right after the name; the
+    // tooltip leads with the full folder name, which may be cut (#6393).
+    expect(btn.getAttribute("title")).toBe("Lab\nContains the active connection");
     expect(marker?.previousElementSibling?.classList.contains("connection-tree__label")).toBe(true);
     expect(marker?.nextElementSibling).toBeNull();
   });
@@ -194,6 +196,59 @@ describe("TreeFolderRow", () => {
       )
     );
     expect(treeitem().getAttribute("title")).toBe("Custom");
+  });
+});
+
+describe("TreeFolderRow — truncated names (#6393)", () => {
+  const LONG = "Customer environments in the Frankfurt data centre";
+
+  function renderLong() {
+    act(() =>
+      root.render(
+        withTooltip(
+          <TreeFolderRow
+            buttonRef={() => {}}
+            label={LONG}
+            expanded={false}
+            indentPx={8}
+            ariaLevel={1}
+            tabIndex={0}
+            testId="folder-toggle-long"
+          />
+        )
+      )
+    );
+  }
+
+  const label = () =>
+    container.querySelector<HTMLElement>('[data-testid="folder-toggle-long-label"]')!;
+
+  function clip(el: HTMLElement) {
+    Object.defineProperty(el, "scrollWidth", { configurable: true, value: 400 });
+    Object.defineProperty(el, "clientWidth", { configurable: true, value: 120 });
+  }
+
+  it("shows the full name in a tooltip when the name is cut", () => {
+    renderLong();
+    clip(label());
+    act(() => {
+      label().dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+    });
+    // The tooltip mounts on the first clipped hover; re-query the label.
+    clip(label());
+    act(() => {
+      label().dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    });
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(LONG);
+  });
+
+  it("stays quiet while the name fits", () => {
+    renderLong();
+    act(() => {
+      label().dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+    });
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    expect(treeitem().hasAttribute("title")).toBe(false);
   });
 });
 
