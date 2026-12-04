@@ -211,7 +211,7 @@ class TestEmbeddedServices(
     # ── SVC-08 / SVC-09: FTP / TFTP lifecycle (badge + running) ──────────────
     @pytest.mark.parametrize("proto,badge", [("ftp", "FTP"), ("tftp", "TFTP")])
     def test_ftp_tftp_lifecycle(self, proto: str, badge: str):
-        server = self.create_server(unique_name(proto), proto=proto, port=self.free_port())
+        server = self.create_server(unique_name(proto), proto=proto, port=self.free_port(proto))
         tip = self.driver.get_attribute(f"server-item-{server['id']}", "aria-description") or ""
         assert tip.startswith(f"{badge} · {proto}://"), tip
         self.start_server(server["id"])
@@ -361,7 +361,7 @@ class TestEmbeddedServices(
     # ── SVC-13: TFTP actual file transfer (tftpy RRQ) ────────────────────────
     def test_tftp_file_transfer(self):
         root = self._serve_dir("boot.txt", "termihub-tftp-transfer-ok\n")
-        port = self.free_port()
+        port = self.free_port("tftp")
         server = self.create_server(unique_name("tftp"), proto="tftp", root=str(root), port=port)
         self.start_server(server["id"])
 

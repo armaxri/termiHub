@@ -53,7 +53,9 @@ class TestRendererRecovery(TerminalUi, TabsUi, SystemTest):
         self.close_all_tabs()
         self.driver.click(NEW_TERMINAL)
         self.wait(lambda: self.tab_count() >= 1, what="a new terminal tab")
-        tab_id = self.active_tab_id()
+        tab_id = self.wait(
+            lambda: (self.active_tab() or {}).get("id"), what="the new terminal tab to be active"
+        )
         self.wait(lambda: self.driver.read_terminal(tab_id).strip(), what="a shell prompt")
         # Split the word so the typed line itself never contains the needle.
         half = len(word) // 2
