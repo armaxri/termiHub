@@ -3,6 +3,8 @@
   position: relative;
   /* How short a session or host name gets before the item leaves (#6390). */
   --status-bar-label-short: 96px;
+  /* What a host name's "…" takes in its short form (#6415, StatusBarLayout). */
+  --status-bar-host-head-short: 10px;
   display: flex;
   align-items: center;
   height: var(--status-bar-height);
@@ -76,6 +78,20 @@
   max-width: var(--status-bar-label-short);
 }
 
+/* A host name's short form (#6415) is the "…" and its domain end: no
+   fragment of the head (`b…`, `S…`), which named nothing. */
+.status-bar__slot--compact .status-bar__label.status-bar__label--shrink.status-bar__label--host {
+  max-width: none;
+}
+
+.status-bar__slot--compact .status-bar__label--host > .ui-truncate__head {
+  display: none;
+}
+
+.status-bar__slot--compact .status-bar__label--host > .ui-truncate__tail::before {
+  content: "…";
+}
+
 /* A count's words, shown only in the "+N" popover. */
 .status-bar__panel-text {
   display: none;
@@ -100,6 +116,27 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* An icon carrying a badge (#6415): the "!" sits raised at its top right, a
+   superscript of the icon, and takes no room of its own beyond that corner. */
+.status-bar__icon-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.status-bar__slot--compact .status-bar__icon-badge {
+  /* Room for the badge's overhang, so it never touches the count. */
+  margin-right: var(--spacing-xxs);
+}
+
+.status-bar__icon-badge > .status-bar__warning-badge {
+  position: absolute;
+  top: calc(-1 * var(--spacing-xs));
+  right: calc(-1 * var(--spacing-xs));
+  font-size: var(--font-size-xs);
+  line-height: 1;
+}
+
 /* "+N": the items the bar had no room for (#6390). */
 .status-bar__overflow {
   flex: 0 0 auto;
@@ -111,7 +148,8 @@
   bottom: calc(100% + var(--spacing-xs));
   z-index: var(--z-popover);
   width: max-content;
-  max-width: calc(100vw - 2 * var(--spacing-sm));
+  /* 8px from each of the bar's edges (#6415, overflowPanelPosition.ts). */
+  max-width: calc(100% - 2 * var(--spacing-sm));
   padding: var(--spacing-xs);
   background-color: var(--bg-dropdown);
   border: 1px solid var(--border-primary);
@@ -144,6 +182,43 @@
 
 .status-bar__overflow-app:empty {
   display: none;
+}
+
+/* The caret under the popover, over the middle of "+N" (#6415): a square
+   turned on its corner, its two lower edges the popover's border. */
+.status-bar__overflow-caret {
+  position: absolute;
+  bottom: calc(-1 * var(--spacing-xs) - 1px);
+  width: var(--spacing-sm);
+  height: var(--spacing-sm);
+  margin-left: calc(-1 * var(--spacing-xs));
+  background-color: var(--bg-dropdown);
+  border-right: 1px solid var(--border-primary);
+  border-bottom: 1px solid var(--border-primary);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+/* A host's metrics under the host's name (#6415), set off from the services,
+   plugins and agents below. */
+.status-bar__overflow-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xxs) var(--spacing-xs-sm);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+}
+
+.status-bar__overflow-heading > .status-bar__label {
+  max-width: 240px;
+}
+
+.status-bar__overflow-group:not([hidden]) + .status-bar__overflow-list:not(:empty) {
+  margin-top: var(--spacing-xs);
+  padding-top: var(--spacing-xs);
+  border-top: 1px solid var(--border-secondary);
 }
 
 /* "+N" holds a warning: tinted, with a "!" (#6390). */

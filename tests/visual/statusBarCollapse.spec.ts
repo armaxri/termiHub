@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 import { BUSY_HOST, BUSY_SESSION_ID } from "./harness/interactionIds";
+import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
@@ -174,6 +175,9 @@ async function hostCut(page: Page) {
       "[data-testid=status-bar] [data-testid=monitoring-host]"
     );
     if (!button || !button.checkVisibility({ visibilityProperty: true })) return null;
+    // Merged into the SSH chip (#6415): its name is for screen readers only.
+    const name = button.querySelector<HTMLElement>(".status-bar__label");
+    if (name && getComputedStyle(name).position === "absolute") return null;
     if (button.closest("[data-testid=status-bar-overflow-panel]")) return null;
     const parts = Array.from(button.querySelectorAll<HTMLElement>("*"));
     const cutter = parts.find(
@@ -242,6 +246,63 @@ async function textShown(page: Page, testId: string, min = 48): Promise<boolean 
   );
 }
 
+/**
+ * #6415: what the SSH chip and the host chip show of the host. Both cut it at
+ * the same label boundary (the whole registrable domain stays); a tail never
+ * starts with a space or a dot.
+ */
+async function hostTails(page: Page) {
+  return page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>("[data-testid=status-bar]")!;
+    const panel = "[data-testid=status-bar-overflow-panel]";
+    return ["status-bar-ssh", "monitoring-host"].map((testId) => {
+      const el = bar.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+      if (!el || el.closest(panel)) {
+        return { testId, shown: false, labelShown: false, tail: null, headWidth: null };
+      }
+      const tail = el.querySelector<HTMLElement>(".ui-truncate__tail");
+      const head = el.querySelector<HTMLElement>(".ui-truncate__head");
+      const label = el.querySelector<HTMLElement>(".status-bar__label");
+      // A label moved off screen for screen readers only is not seen.
+      const labelShown =
+        !!label &&
+        label.getBoundingClientRect().width > 2 &&
+        getComputedStyle(label).position !== "absolute";
+      return {
+        testId,
+        shown: true,
+        labelShown,
+        tail: tail?.textContent ?? null,
+        // innerText ignores the drawn "…": the head's box says how much shows.
+        headWidth: head ? head.getBoundingClientRect().width : null,
+      };
+    });
+  });
+}
+
+/** #6415: the icon-only items in the bar, with the words a tooltip and a screen reader get. */
+async function iconOnlyNames(page: Page) {
+  return page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>("[data-testid=status-bar]")!;
+    return (
+      Array.from(bar.querySelectorAll<HTMLElement>(".status-bar__slot--compact .status-bar__item"))
+        .filter((el) => !el.closest("[data-testid=status-bar-overflow-panel]"))
+        // Its own slot is in its short form, not only one it is nested in.
+        .filter((el) =>
+          el.closest(".status-bar__slot")?.classList.contains("status-bar__slot--compact")
+        )
+        .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+        .map((el) => ({
+          testId: el.dataset.testid ?? "?",
+          // A Radix tooltip names it in aria-describedby only while open; the
+          // trigger's aria-label carries the same words.
+          aria: el.getAttribute("aria-label") ?? el.textContent ?? "",
+          title: el.getAttribute("title") ?? el.getAttribute("aria-label") ?? "",
+        }))
+    );
+  });
+}
+
 test.beforeAll(() => {
   mkdirSync(DIR, { recursive: true });
   writeFileSync(
@@ -280,6 +341,38 @@ for (const viewport of WINDOWS) {
         expect.soft(host.userShown, "the host leaves user@ to the SSH chip").toBe(false);
       }
 
+      // One host cut for both chips (#6415): the same domain end, never a
+      // tail starting with a space or a dot.
+      const tails = (await hostTails(page)).filter((t) => t.shown && t.tail !== null);
+      for (const t of tails) {
+        expect.soft(t.tail, `${t.testId} keeps the whole domain`).toMatch(/^example\.com(:22)?$/u);
+      }
+      // No stray space after a "…" in the bar (#6405, #6415).
+      expect.soft(await page.evaluate(middleEllipsisProblems), "gaps after …").toEqual([]);
+      // Below 800px no fragment of the head shows (#6415): the SSH chip keeps
+      // the domain end, the host chip beside it the same host, as its icon.
+      if (viewport.width < 800) {
+        const [ssh, host] = await hostTails(page);
+        if (ssh.shown && ssh.labelShown) {
+          expect.soft(ssh.tail, "SSH shows the domain end").toBe("example.com:22");
+          // Its head shows readably, or not at all (the short form's "…").
+          const head = ssh.headWidth ?? 0;
+          expect.soft(head === 0 || head >= 48, `SSH head is no fragment (${head}px)`).toBe(true);
+        }
+        if (host.shown)
+          expect.soft(host.labelShown, "the host merges into the SSH chip").toBe(false);
+      }
+      // Every icon-only item names itself whole, for hover and screen readers.
+      for (const item of await iconOnlyNames(page)) {
+        expect.soft(item.aria.length, `${item.testId} has an accessible name`).toBeGreaterThan(8);
+        expect.soft(item.title.length, `${item.testId} has a tooltip`).toBeGreaterThan(8);
+      }
+      // The shield after :22 is explained by the chip's tooltip and name.
+      const ssh = page.locator("[data-testid=status-bar] [data-testid=status-bar-ssh]");
+      if ((await ssh.count()) > 0) {
+        await expect.soft(ssh).toHaveAttribute("title", /Encrypted \(SSH\), host key/u);
+        await expect.soft(ssh).toHaveAttribute("aria-label", /encrypted, host key/u);
+      }
       // Which host and session this is outranks the numbers (#6390 review): the
       // SSH target and the host keep readable text while any metric shows.
       const metricShown = bar.items.some(
@@ -288,7 +381,12 @@ for (const viewport of WINDOWS) {
       );
       if (metricShown) {
         expect.soft(await textShown(page, "status-bar-ssh"), "SSH target readable").toBe(true);
-        expect.soft(await textShown(page, "monitoring-host"), "host readable").toBe(true);
+        // The host reads in its own chip, or is merged into the SSH chip
+        // beside it, which names the same machine (#6415).
+        const [, merged] = await hostTails(page);
+        if (merged.labelShown) {
+          expect.soft(await textShown(page, "monitoring-host"), "host readable").toBe(true);
+        }
       }
       // Swap and Net leave before CPU, Mem and Disk do.
       const shownIds = new Set(bar.items.filter((i) => i.shown).map((i) => i.testId));
@@ -304,6 +402,22 @@ for (const viewport of WINDOWS) {
           "[data-testid=status-bar] [data-testid=schedule-status] .status-bar__warning-badge"
         );
         await expect.soft(badge, "the schedule warning keeps a badge").toBeVisible();
+        // The "!" sits on the icon as a superscript, not after the count (#6415).
+        const placed = await page
+          .locator("[data-testid=status-bar] [data-testid=schedule-status]")
+          .evaluate((el) => {
+            const icon = el.querySelector("svg")!.getBoundingClientRect();
+            const mark = el.querySelector(".status-bar__warning-badge")!.getBoundingClientRect();
+            const count = el.querySelector(".status-bar__count")!.getBoundingClientRect();
+            return {
+              onIcon: mark.left < icon.right + 2 && mark.right > icon.left,
+              raised: mark.top < icon.top + icon.height / 2,
+              beforeCount: mark.left < count.left,
+            };
+          });
+        expect.soft(placed.onIcon, "the ! badge sits on the icon").toBe(true);
+        expect.soft(placed.raised, "the ! badge is raised").toBe(true);
+        expect.soft(placed.beforeCount, "the ! badge comes before the count").toBe(true);
         const colours = await page
           .locator("[data-testid=status-bar] [data-testid=schedule-status]")
           .evaluate((el) => {
@@ -393,6 +507,47 @@ for (const viewport of WINDOWS) {
         };
       });
       expect(inside.inWindow, "the popover is inside the window").toBe(true);
+      // 8px from the bar's edges, its caret over "+N" (#6415).
+      const anchor = await page.evaluate(() => {
+        const panel = document.querySelector<HTMLElement>(
+          "[data-testid=status-bar-overflow-panel]"
+        )!;
+        const bar = document.querySelector<HTMLElement>("[data-testid=status-bar]")!;
+        const button = document.querySelector<HTMLElement>("[data-testid=status-bar-overflow]")!;
+        const caret = panel.querySelector<HTMLElement>(".status-bar__overflow-caret");
+        const p = panel.getBoundingClientRect();
+        const b = button.getBoundingClientRect();
+        const box = bar.getBoundingClientRect();
+        const c = caret?.getBoundingClientRect();
+        return {
+          leftMargin: p.left - box.left,
+          rightMargin: box.right - p.right,
+          caretOff: c ? Math.abs(c.left + c.width / 2 - (b.left + b.width / 2)) : null,
+        };
+      });
+      expect.soft(anchor.leftMargin, "popover 8px from the left").toBeGreaterThanOrEqual(7.5);
+      expect.soft(anchor.rightMargin, "popover 8px from the right").toBeGreaterThanOrEqual(7.5);
+      expect.soft(anchor.caretOff, "the caret points at +N").not.toBeNull();
+      expect.soft(anchor.caretOff ?? 99, "the caret points at +N").toBeLessThanOrEqual(2);
+      // A host's metrics are listed under its name, apart from the other items.
+      const metricsHidden = hidden.filter(
+        (id) => id.startsWith("monitoring-") && id !== "monitoring-host"
+      );
+      if (metricsHidden.length > 0) {
+        const group = panel.locator("[data-testid=status-bar-overflow-host]");
+        await expect.soft(group).toBeVisible();
+        await expect
+          .soft(group.locator("[data-testid=status-bar-overflow-host-heading]"))
+          .toContainText("example.com");
+        for (const id of metricsHidden) {
+          await expect
+            .soft(group.locator(`[data-testid="${id}"]`), `${id} under the host`)
+            .toHaveCount(1);
+        }
+        await expect
+          .soft(group.locator("[data-testid=services-indicator]"), "services not under the host")
+          .toHaveCount(0);
+      }
       // App and build information (the update / branch chip) sits in its own
       // section, apart from the status items.
       const updateHidden = await panel.locator("[data-testid=update-indicator]").count();
@@ -422,6 +577,9 @@ for (const viewport of WINDOWS) {
         expect.soft(row.cut, `"${row.text}" is not cut in the popover`).toBe(false);
       }
       expect(inside.cut, "items cut inside the popover").toEqual([]);
+      expect
+        .soft(await page.evaluate(middleEllipsisProblems), "gaps after … (popover)")
+        .toEqual([]);
       await settle(page);
       await page.screenshot({ path: join(DIR, `overflow--${size}.png`) });
 

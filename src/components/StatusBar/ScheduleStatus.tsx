@@ -35,23 +35,28 @@ export function ScheduleStatus() {
   const warning = !paused && (blocked > 0 || !!concern);
 
   return (
-    <Tooltip content={tooltip} side="top">
+    <Tooltip content={`${label}. ${tooltip}`} side="top">
       <button
         className={`status-bar__item status-bar__item--interactive status-bar__item--with-icon${
           warning ? " status-bar__item--warning" : ""
         }`}
-        aria-label={tooltip}
+        // The state first (#6415): its short form shows only the count.
+        aria-label={`${label}. ${tooltip}`}
         data-testid="schedule-status"
         data-status-warning={warning ? "true" : undefined}
         onClick={showSchedulesInSidebar}
       >
-        <CalendarClock size={ICON_SIZE.xs} />
+        {/* The "!" of the short form is a badge on the icon (#6415), not a
+            "1 !" that reads like "1!". */}
+        <span className="status-bar__icon-badge">
+          <CalendarClock size={ICON_SIZE.xs} />
+          {warning && (
+            <span className="status-bar__warning-badge" aria-hidden="true">
+              !
+            </span>
+          )}
+        </span>
         <StatusBarCount text={label} />
-        {warning && (
-          <span className="status-bar__warning-badge" aria-hidden="true">
-            !
-          </span>
-        )}
       </button>
     </Tooltip>
   );

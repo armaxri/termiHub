@@ -63,8 +63,9 @@ export function middleEllipsisProblems(): string[] {
       if (/^\s/u.test(tailText) && !tailText.startsWith(" · "))
         problems.push(`"${label}": the tail after "…" starts with a space`);
       const prose = /\s/u.test(`${headText}${tailText}`.trim());
-      // A hyphenated word may give way at its hyphen (`eu-|central 4`, #6403).
-      if (prose && /[^\s-]$/u.test(headText) && /^\S/u.test(tailText))
+      // A hyphenated word may give way at its hyphen (`eu-|central 4`, #6403),
+      // a host name at a label's dot (`SSH: build.|example.com:22`, #6415).
+      if (prose && /[^\s.-]$/u.test(headText) && /^\S/u.test(tailText))
         problems.push(`"${label}": a word is cut in two at the tail`);
       const end = ellipsisEnd(head);
       const start = tail.getBoundingClientRect().left;

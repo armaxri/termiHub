@@ -168,9 +168,12 @@ export function sshSecurityChip(
   const ariaLabel = tf("statusBar.ssh.ariaLabel", { label: chip.label, trust: trustLabel });
   // A down session is not a live secure one (#5955): the chip says so first.
   const downNote = t("statusBar.ssh.down");
+  // The shield after the port says this; the tooltip spells it out (#6415).
+  const shield = `${t("statusBar.ssh.encrypted")}, ${trustLabel}`;
+  const tooltip = `${chip.tooltip}\n${shield}`;
   return {
     label: chip.label,
-    tooltip: down ? `${downNote}\n${chip.tooltip}` : chip.tooltip,
+    tooltip: down ? `${downNote}\n${tooltip}` : tooltip,
     trust,
     trustLabel,
     ariaLabel: down ? `${downNote}. ${ariaLabel}` : ariaLabel,

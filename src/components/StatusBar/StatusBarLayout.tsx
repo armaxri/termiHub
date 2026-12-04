@@ -22,6 +22,8 @@ interface SlotEntry {
   compactPriority?: number;
   side: StatusBarSide;
   label: string;
+  /** The heading it is listed under in the popover, e.g. a host's name (#6415). */
+  group?: string;
   /** The node the item renders into; moved between `anchor` and the popover. */
   home: HTMLElement;
   /** Its place in the bar. */
@@ -52,6 +54,8 @@ export interface HiddenStatusItem {
   label: string;
   /** It is in a warning state, so "+N" says so. */
   warning: boolean;
+  /** The heading it is listed under in the popover, e.g. a host's name (#6415). */
+  group?: string;
 }
 
 /** What {@link useStatusBarCollapse} hands the bar. */
@@ -64,6 +68,8 @@ export interface StatusBarCollapseState {
   overflowListRef: React.RefObject<HTMLDivElement>;
   /** The popover's own section for app and build items (the right side). */
   overflowAppListRef: React.RefObject<HTMLDivElement>;
+  /** The popover's section for grouped items, under their heading (#6415). */
+  overflowGroupListRef: React.RefObject<HTMLDivElement>;
   /** The "+N" button, measured to reserve its room. */
   overflowButtonRef: React.RefObject<HTMLButtonElement>;
 }
@@ -115,6 +121,24 @@ function shortLabelWidth(label: HTMLElement): number {
   return Number.isFinite(value) ? value : DEFAULT_SHORT_LABEL;
 }
 
+/** The short width of a host name's head (#6415): room for its "…" only. */
+const DEFAULT_SHORT_HOST_HEAD = 14;
+
+function shortHostHeadWidth(head: HTMLElement): number {
+  const value = parseFloat(getComputedStyle(head).getPropertyValue("--status-bar-host-head-short"));
+  return Number.isFinite(value) ? value : DEFAULT_SHORT_HOST_HEAD;
+}
+
+/** How much a host name narrows in its short form: its head becomes the "…" (#6415). */
+function hostHeadDelta(label: HTMLElement, compact: boolean): number {
+  const head = label.querySelector<HTMLElement>(".ui-truncate__head");
+  if (!head) return 0;
+  const shown = head.getBoundingClientRect().width;
+  // An estimate until the bar has shown it whole: the layout keeps that width.
+  if (compact) return Math.max(0, head.scrollWidth - shown);
+  return Math.max(0, shown - shortHostHeadWidth(head));
+}
+
 /**
  * How much an item's labels change its width between its full and short form,
  * measured in its current form. A shrinking label is cut shorter; any other
@@ -124,7 +148,9 @@ function labelsDelta(home: HTMLElement, compact: boolean): number {
   let delta = 0;
   for (const label of own<HTMLElement>(home, ".status-bar__label")) {
     const shown = label.getBoundingClientRect().width;
-    if (label.classList.contains("status-bar__label--shrink")) {
+    if (label.classList.contains("status-bar__label--host")) {
+      delta += hostHeadDelta(label, compact);
+    } else if (label.classList.contains("status-bar__label--shrink")) {
       delta += compact
         ? Math.max(0, label.scrollWidth - shown)
         : Math.max(0, shown - shortLabelWidth(label));
@@ -228,6 +254,7 @@ export function useStatusBarCollapse(
   const overflowWidth = useRef(DEFAULT_OVERFLOW_WIDTH);
   const overflowListRef = useRef<HTMLDivElement>(null);
   const overflowAppListRef = useRef<HTMLDivElement>(null);
+  const overflowGroupListRef = useRef<HTMLDivElement>(null);
   const overflowButtonRef = useRef<HTMLButtonElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
   const frame = useRef<number | null>(null);
@@ -277,29 +304,37 @@ export function useStatusBarCollapse(
     guard.applied = result;
     const compactIds = new Set(result.compact);
     const hiddenIds = new Set(result.hidden);
-    const lists = { left: overflowListRef.current, right: overflowAppListRef.current };
-    const inList = { left: [] as HTMLElement[], right: [] as HTMLElement[] };
+    // A grouped item (a host's metric) goes under its heading (#6415).
+    const listOf = (entry: SlotEntry) =>
+      entry.group
+        ? overflowGroupListRef.current
+        : entry.side === "left"
+          ? overflowListRef.current
+          : overflowAppListRef.current;
+    const inList = new Map<HTMLElement, HTMLElement[]>();
     for (const entry of all) {
       entry.home.classList.toggle(COMPACT_CLASS, compactIds.has(entry.id));
-      const list = lists[entry.side];
-      if (hiddenIds.has(entry.id) && list) inList[entry.side].push(entry.home);
+      const list = listOf(entry);
+      if (hiddenIds.has(entry.id) && list)
+        inList.set(list, [...(inList.get(list) ?? []), entry.home]);
       else if (entry.home.parentElement !== entry.anchor) entry.anchor.appendChild(entry.home);
     }
     // Move only what is out of place, so a focused item in the popover keeps focus.
-    for (const side of ["left", "right"] as const) {
-      const list = lists[side];
-      const homes = inList[side];
-      if (list && homes.some((home, i) => list.children[i] !== home)) {
+    for (const [list, homes] of inList) {
+      if (homes.some((home, i) => list.children[i] !== home)) {
         for (const home of homes) list.appendChild(home);
       }
     }
     const warned = new Set(slots.filter(isWarned).map((slot) => slot.id));
     const next = [...all.filter((e) => e.side === "left"), ...all.filter((e) => e.side === "right")]
       .filter((entry) => hiddenIds.has(entry.id))
-      .map(({ id, label }) => ({ id, label, warning: warned.has(id) }));
+      .map(({ id, label, group }) => ({ id, label, group, warning: warned.has(id) }));
     setHidden((prev) =>
       prev.length === next.length &&
-      prev.every((item, i) => item.id === next[i].id && item.warning === next[i].warning)
+      prev.every(
+        (item, i) =>
+          item.id === next[i].id && item.warning === next[i].warning && item.group === next[i].group
+      )
         ? prev
         : next
     );
@@ -346,7 +381,14 @@ export function useStatusBarCollapse(
   );
 
   const layoutValue = useMemo(() => ({ register }), [register]);
-  return { layout: layoutValue, hidden, overflowListRef, overflowAppListRef, overflowButtonRef };
+  return {
+    layout: layoutValue,
+    hidden,
+    overflowListRef,
+    overflowAppListRef,
+    overflowGroupListRef,
+    overflowButtonRef,
+  };
 }
 
 /** Props for {@link StatusBarSlot}. */
@@ -364,6 +406,11 @@ export interface StatusBarSlotProps {
   side?: StatusBarSide;
   /** What the "+N" button names it by. */
   label: string;
+  /**
+   * The heading it is listed under in the "+N" popover, apart from other
+   * items: a host's metrics under the host's name (#6415).
+   */
+  group?: string;
   children: React.ReactNode;
 }
 
@@ -382,6 +429,7 @@ export function StatusBarSlot({
   compactPriority,
   side = "left",
   label,
+  group,
   children,
 }: StatusBarSlotProps) {
   const context = useContext(LayoutContext);
@@ -403,6 +451,7 @@ export function StatusBarSlot({
       compactPriority,
       side,
       label,
+      group,
       home,
       anchor,
     });
@@ -410,7 +459,7 @@ export function StatusBarSlot({
       unregister?.();
       home.remove();
     };
-  }, [context, home, id, priority, compactPriority, side, label]);
+  }, [context, home, id, priority, compactPriority, side, label, group]);
 
   return (
     <>
