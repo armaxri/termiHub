@@ -2,10 +2,12 @@
  * How the status bar makes room (#6390): a pure layout decision, so the
  * priorities and stages can be tested without a browser.
  *
- * Stage 1 shows items as their icon only, lowest priority first. Stage 2 moves
- * whole items into the "+N" overflow popover, lowest priority first. Once items
- * are hidden, the highest-priority icon-only items get their labels back while
- * the room allows.
+ * Every item contributes up to two steps: its short form (an icon only, or a
+ * label cut shorter) and moving into the "+N" overflow popover. All steps sit
+ * in one order fixed by the items' ranks, never by the width; the bar takes
+ * the shortest run of steps from the start of that order that makes the items
+ * fit. So a wider window always takes a prefix of what a narrower one takes,
+ * and never shows any item less.
  */
 
 /** Which side of the bar a slot sits on; each side spaces its own items. */
@@ -14,12 +16,17 @@ export type StatusBarSide = "left" | "right";
 /** One present status item, as measured. */
 export interface CollapseSlot {
   id: string;
-  /** Higher stays longer. Ties keep the item that comes first in the bar. */
+  /** When it moves into the popover: higher stays longer. */
   priority: number;
+  /**
+   * When it takes its short form; defaults to `priority`. Never later than
+   * `priority`. Ties keep the item that comes first in the bar.
+   */
+  compactPriority?: number;
   side: StatusBarSide;
-  /** Width with its label. */
+  /** Width in its full form. */
   full: number;
-  /** Width as its icon only, or `null` when it has no shorter form. */
+  /** Width in its short form, or `null` when it has none. */
   compact: number | null;
 }
 
@@ -35,18 +42,34 @@ export interface CollapseInput {
   overflowWidth: number;
 }
 
-/** Which items show as icons only, and which go into the popover, in bar order. */
+/** Which items show their short form, and which go into the popover, in bar order. */
 export interface CollapseResult {
   compact: string[];
   hidden: string[];
 }
 
-/** Lowest priority first; on a tie, the later item in the bar first. */
-function collapseOrder(slots: readonly CollapseSlot[]): CollapseSlot[] {
-  return slots
-    .map((slot, index) => ({ slot, index }))
-    .sort((a, b) => a.slot.priority - b.slot.priority || b.index - a.index)
-    .map(({ slot }) => slot);
+/** One step of making room. */
+export interface CollapseStep {
+  id: string;
+  kind: "compact" | "hide";
+}
+
+/**
+ * Every step, in the order they are taken: lowest rank first; on a tie the
+ * later item in the bar first, and an item's short form before its hiding.
+ */
+export function collapseSteps(slots: readonly CollapseSlot[]): CollapseStep[] {
+  const steps: { step: CollapseStep; rank: number; index: number; kind: number }[] = [];
+  slots.forEach((slot, index) => {
+    if (slot.compact !== null && slot.compact < slot.full) {
+      const rank = Math.min(slot.compactPriority ?? slot.priority, slot.priority);
+      steps.push({ step: { id: slot.id, kind: "compact" }, rank, index, kind: 0 });
+    }
+    steps.push({ step: { id: slot.id, kind: "hide" }, rank: slot.priority, index, kind: 1 });
+  });
+  return steps
+    .sort((a, b) => a.rank - b.rank || b.index - a.index || a.kind - b.kind)
+    .map(({ step }) => step);
 }
 
 function sideWidth(widths: number[], gap: number): number {
@@ -74,30 +97,18 @@ export function computeStatusBarCollapse(input: CollapseInput): CollapseResult {
   const compact = new Set<string>();
   const hidden = new Set<string>();
   const fits = () => requiredWidth(input, compact, hidden) <= input.available;
-  // Both lists in bar order.
+  for (const step of collapseSteps(input.slots)) {
+    if (fits()) break;
+    if (step.kind === "compact") {
+      compact.add(step.id);
+    } else {
+      hidden.add(step.id);
+      compact.delete(step.id);
+    }
+  }
   const ids = input.slots.map((slot) => slot.id);
-  const result = (): CollapseResult => ({
+  return {
     compact: ids.filter((id) => compact.has(id)),
     hidden: ids.filter((id) => hidden.has(id)),
-  });
-  if (fits()) return result();
-
-  const order = collapseOrder(input.slots);
-  for (const slot of order) {
-    if (slot.compact === null || slot.compact >= slot.full) continue;
-    compact.add(slot.id);
-    if (fits()) return result();
-  }
-  for (const slot of order) {
-    hidden.add(slot.id);
-    compact.delete(slot.id);
-    if (fits()) break;
-  }
-  // Room freed by hiding goes back to the most important labels first.
-  for (const slot of [...order].reverse()) {
-    if (!compact.has(slot.id)) continue;
-    compact.delete(slot.id);
-    if (!fits()) compact.add(slot.id);
-  }
-  return result();
+  };
 }
