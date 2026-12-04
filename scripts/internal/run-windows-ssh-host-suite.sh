@@ -271,7 +271,9 @@ report_6078() {
     sed '/^#6078 table /d')"
   block="${block}${block:+$'\n\n'}$(grep -m1 '^#6078 conclusion:' "$log" || true)"
   block="${block}${block:+$'\n\n'}$(grep -m1 '^#6078 mitigation:' "$log" || true)"
-  # #6364: the SSH leg's control vs the nudge, and the nudge echoed as text.
+  # #6364: what the host made of a resize (the probe), the SSH leg's control
+  # vs the nudge per grid, and the nudge echoed as text.
+  block="${block}${block:+$'\n\n'}$(grep '^#6364 ssh probe:' "$log" || true)"
   block="${block}${block:+$'\n\n'}$(grep '^#6364 ssh mitigation:' "$log" || true)"
   [ -n "${block//[$'\n']/}" ] || {
     echo "#6078: the repro printed no table (it failed before reporting; see above)"
@@ -355,8 +357,11 @@ fi
 # resize); the "#6078 mitigation:" line says whether those lost a byte. Only the unmitigated MSYS sessions are controls that may lose bytes;
 # a loss anywhere else fails the repro (still only a warning here). The SSH
 # leg (#6364) runs the Git Bash DefaultShell without and with the SSH resize
-# nudge; "#6364 ssh mitigation:" says whether the nudged session lost a byte
-# and whether the shell printed the nudge as text. TERMIHUB_RESIZE_INPUT_FLAG_GRID=1
+# nudge, each over the base grid and an app-like grid (columns and rows by
+# several cells, two window-changes back to back, 0/250/500 ms waits); a
+# "#6364 ssh probe:" block first says whether a window-change reaches the
+# shell's console; "#6364 ssh mitigation:" says whether the nudged session lost
+# a byte and whether the shell printed the nudge as text. TERMIHUB_RESIZE_INPUT_FLAG_GRID=1
 # adds every pseudoconsole flag set and the sideloaded OpenConsole host, staged
 # here (a failed fetch only drops those).
 if [ "$DEFAULT_SHELL" = bash ]; then

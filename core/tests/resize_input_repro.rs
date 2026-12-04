@@ -28,9 +28,17 @@
 //!   Git Bash as the OpenSSH DefaultShell), twice (#6364): without the SSH
 //!   resize nudge (the control, allowed to lose bytes) and as the app
 //!   connects (the nudge behind each `window-change` to a Windows OpenSSH
-//!   host, `backends::ssh::resize_nudge`). A `#6364 ssh mitigation:` line
-//!   says whether the nudged session lost a byte, and how often the shell
-//!   printed the nudge as text (its ConPTY did not take it as a key-up).
+//!   host, `backends::ssh::resize_nudge`). Each session runs the base grid
+//!   (one row or column, as the local leg; it lost 0 of 80 over SSH in three
+//!   runs) and an app-like grid: columns and rows by several cells, as two
+//!   `window-change`s back to back, at 0, 250 and 500 ms, four times the
+//!   rounds (nightly 47037918720 lost a key typed 244 ms after such a
+//!   resize). A probe session first prints (`#6364 ssh probe:`) the shell's
+//!   terminal and runtime, its size before and after a resize, and what the
+//!   host sent back right after it. `#6364 ssh mitigation:` lines (both
+//!   grids, then each) say whether the nudged session lost a byte, and how
+//!   often the shell printed the nudge as text (its ConPTY did not take it
+//!   as a key-up).
 //!
 //! Each prints its report (`--show-output`) and fails when a round lost bytes
 //! or got no answer. Opt-in with `TERMIHUB_RESIZE_INPUT_REPRO=1`; the Windows
@@ -631,6 +639,8 @@ mod local {
 
 #[cfg(feature = "ssh")]
 mod ssh {
+    use std::time::{Duration, Instant};
+
     use termihub_core::backends::ssh::connector::RusshSshConnector;
     use termihub_core::backends::ssh::resize_nudge::SshResizeNudge;
     use termihub_core::backends::ssh::Ssh;
@@ -639,46 +649,89 @@ mod ssh {
     use super::*;
     use crate::common;
     use crate::common::require_native_sshd;
-    use resize_input::{mitigation, Group, MITIGATION_PREFIX};
+    use resize_input::{mitigation, run_grid, Group, ResizeKind, MITIGATION_PREFIX};
 
     /// The prefix of the SSH mitigation line (the lane copies it out, #6364).
     const SSH_MITIGATION_PREFIX: &str = "#6364 ssh mitigation:";
+
+    /// The prefix of the probe's lines: what the host's shell and console
+    /// made of a resize, before any round (#6364).
+    const SSH_PROBE_PREFIX: &str = "#6364 ssh probe:";
 
     /// What of the resize nudge's text would show if the host's ConPTY did
     /// not take it as a key-up record but passed it to the shell as text.
     const NUDGE_TEXT: &str = "42;0;0;0;1_";
 
+    /// The waits of the app-like grid (#6364): right away, the app's input
+    /// hold after a resize (`RESIZE_REDRAW_WAIT_MS`, 250 ms: nightly
+    /// 47037918720 typed 244 ms after the `window-change`) and twice that.
+    const APP_WAITS_MS: [u64; 3] = [0, 250, 500];
+
+    /// The app-like grid runs this many times the base grid's rounds per
+    /// wait: three runs of the base grid lost 0 of 80 over SSH, so a loss
+    /// rarer than locally (one resize in eight) needs more rounds to show.
+    const APP_ROUNDS_FACTOR: usize = 4;
+
     /// The login shell over SSH twice (#6364): without the resize nudge (the
     /// control, which may lose bytes on a Windows OpenSSH host into Git Bash)
     /// and as the app connects (the nudge behind each `window-change` when
-    /// the host is Windows OpenSSH, nothing on any other host). Only the
-    /// production session gates, and it also fails when the nudge came back
-    /// as text.
+    /// the host is Windows OpenSSH, nothing on any other host). Each session
+    /// runs the base grid (one row or column, as the local leg) and the
+    /// app-like grid (columns and rows by several cells, as two
+    /// `window-change`s back to back, at the waits around the app's input
+    /// hold). A probe session first prints what the host made of a resize.
+    /// Only the production session gates, and it also fails when the nudge
+    /// came back as text.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn ssh_resize_then_type() {
         let Some(rounds) = enabled_rounds() else {
             return;
         };
         let sshd = require_native_sshd!();
+        probe(&sshd).await;
         let control = measure(&sshd, SshResizeNudge::Off, rounds).await;
         let production = measure(&sshd, SshResizeNudge::Detect, rounds).await;
-        let group = |report: &Report| Group {
-            tally: report.tally(),
+        let group = |reports: &[&Report]| Group {
+            tally: reports
+                .iter()
+                .fold(Default::default(), |t: resize_input::Tally, r| {
+                    t.add(r.tally())
+                }),
             runtimes: Vec::new(),
         };
-        let line = mitigation(
-            Some(&group(&control.0)),
-            &[(
-                "production (nudge on a Windows OpenSSH host)",
-                Some(&group(&production.0)),
-            )],
-        )
-        .replacen(MITIGATION_PREFIX, SSH_MITIGATION_PREFIX, 1);
-        let leaked = production.1;
+        let line = |name: &str, control: &[&Report], production: &[&Report]| {
+            mitigation(
+                Some(&group(control)),
+                &[(
+                    &format!("production (nudge on a Windows OpenSSH host), {name}"),
+                    Some(&group(production)),
+                )],
+            )
+            .replacen(MITIGATION_PREFIX, SSH_MITIGATION_PREFIX, 1)
+        };
+        let lines = [
+            line(
+                "both grids",
+                &[&control.grid, &control.app],
+                &[&production.grid, &production.app],
+            ),
+            line("base grid", &[&control.grid], &[&production.grid]),
+            line("app-like grid", &[&control.app], &[&production.app]),
+        ];
+        let leaked = production.leaked;
         let trailer = format!(
-            "{line}\n{SSH_MITIGATION_PREFIX} nudge text echoed by the shell: {leaked} time(s)"
+            "{}\n{SSH_MITIGATION_PREFIX} nudge text echoed by the shell: {leaked} time(s)",
+            lines.join("\n")
         );
-        assert_whole(&[(control.0, false), (production.0, true)], &trailer);
+        assert_whole(
+            &[
+                (control.grid, false),
+                (control.app, false),
+                (production.grid, true),
+                (production.app, true),
+            ],
+            &trailer,
+        );
         assert_eq!(
             leaked, 0,
             "the shell printed the resize nudge as text: the host's ConPTY did not take it \
@@ -686,17 +739,23 @@ mod ssh {
         );
     }
 
-    /// One session's report, and how often the nudge's text showed in its
+    /// One session's reports, and how often the nudge's text showed in its
     /// output.
-    async fn measure(
-        sshd: &common::NativeSshd,
-        nudge: SshResizeNudge,
-        rounds: usize,
-    ) -> (Report, usize) {
-        let label = match nudge {
-            SshResizeNudge::Off => "ssh login shell, no nudge (control)",
-            SshResizeNudge::Detect => "ssh login shell, as the app connects",
-        };
+    struct Measured {
+        /// The base grid: one row or one column, as the local leg.
+        grid: Report,
+        /// The app-like grid ([`ResizeKind::App`] at [`APP_WAITS_MS`]).
+        app: Report,
+        leaked: usize,
+    }
+
+    /// A connected shell session and its collected output.
+    struct Connected {
+        ssh: Ssh,
+        output: Output,
+    }
+
+    async fn connect(sshd: &common::NativeSshd, nudge: SshResizeNudge) -> Connected {
         let mut ssh = Ssh::with_connector(Box::new(RusshSshConnector::with_resize_nudge(nudge)));
         let mut settings = sshd.key_settings();
         // The plain shell path: nothing of ours is typed into it.
@@ -710,8 +769,17 @@ mod ssh {
                 sink.push(&chunk);
             }
         });
+        Connected { ssh, output }
+    }
+
+    async fn measure(sshd: &common::NativeSshd, nudge: SshResizeNudge, rounds: usize) -> Measured {
+        let label = match nudge {
+            SshResizeNudge::Off => "ssh login shell, no nudge (control)",
+            SshResizeNudge::Detect => "ssh login shell, as the app connects",
+        };
+        let Connected { mut ssh, output } = connect(sshd, nudge).await;
         let all = output.clone();
-        let report = tokio::task::block_in_place(|| {
+        let (grid, app) = tokio::task::block_in_place(|| {
             let write = |data: &[u8]| ssh.write(data).expect("write to the shell");
             let resize = |cols: u16, rows: u16| ssh.resize(cols, rows).expect("resize");
             let session = Session {
@@ -724,10 +792,91 @@ mod ssh {
                 wait_ready(&session),
                 "{label}: the login shell never answered"
             );
-            run_rounds(label, &session, rounds)
+            let grid = run_rounds(label, &session, rounds);
+            let app = run_grid(
+                &format!("{label}, app-like resize"),
+                &session,
+                rounds * APP_ROUNDS_FACTOR,
+                &[ResizeKind::App],
+                &APP_WAITS_MS,
+            );
+            (grid, app)
         });
         ssh.disconnect().await.expect("disconnect cleanly");
         let leaked = all.text().matches(NUDGE_TEXT).count();
-        (report, leaked)
+        Measured { grid, app, leaked }
+    }
+
+    /// What the host made of a resize, in a session of its own (no nudge),
+    /// so the measured sessions stay as they were. Prints, never fails: the
+    /// shell's terminal, runtime and size before and after one app-like
+    /// resize (did the `window-change` reach the shell's console?), and
+    /// what the host sent back in the 500 ms after it with no input (a
+    /// ConPTY repaints the screen after a resize).
+    async fn probe(sshd: &common::NativeSshd) {
+        let Connected { mut ssh, output } = connect(sshd, SshResizeNudge::Off).await;
+        tokio::task::block_in_place(|| {
+            let write = |data: &[u8]| ssh.write(data).expect("write to the shell");
+            let resize = |cols: u16, rows: u16| ssh.resize(cols, rows).expect("resize");
+            let session = Session {
+                write: &write,
+                resize: &resize,
+                output: output.clone(),
+                enter: "\r",
+            };
+            if !wait_ready(&session) {
+                println!("{SSH_PROBE_PREFIX} the login shell never answered");
+                return;
+            }
+            let info = ask(
+                &session,
+                "echo QXinfo:tty=$(tty):MSYSTEM=$MSYSTEM:TERM=$TERM:runtime=$(uname -r)",
+                "info",
+            );
+            println!("{SSH_PROBE_PREFIX} {info}");
+            let before = ask(&session, "echo QXsize:$(stty size)", "size");
+            println!("{SSH_PROBE_PREFIX} before the resize: {before}");
+            let from = output.len();
+            (session.resize)(96, 24);
+            (session.resize)(96, 23);
+            std::thread::sleep(Duration::from_millis(500));
+            let (answer, _) = output.since(from, Instant::now());
+            let shown: String = format!("{answer:?}").chars().take(600).collect();
+            println!(
+                "{SSH_PROBE_PREFIX} the host's output in the 500 ms after a resize to 96x23 \
+                 (no input): {} byte(s): {shown}",
+                answer.len()
+            );
+            // This line is typed 500 ms after a resize, so it may lose its
+            // first key itself: that shows here as `cho`.
+            let after = ask(&session, "echo QXsize:$(stty size)", "size");
+            println!("{SSH_PROBE_PREFIX} after the resize to 96x23 (expect `23 96`): {after}");
+        });
+        ssh.disconnect().await.expect("disconnect cleanly");
+    }
+
+    /// Type `command` and return the shell's answer: the first output line
+    /// holding `QX<tag>:` that is not the echoed command itself, or what the
+    /// shell printed instead within 10 s.
+    fn ask(session: &Session<'_>, command: &str, tag: &str) -> String {
+        let needle = format!("QX{tag}:");
+        let from = session.output.len();
+        (session.write)(format!("{command}{}", session.enter).as_bytes());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let (text, _) = session.output.since(from, Instant::now());
+            let answer = text
+                .split(['\r', '\n'])
+                .filter(|line| !line.contains("$("))
+                .find_map(|line| line.find(&needle).map(|at| line[at..].to_owned()));
+            if let Some(answer) = answer {
+                return format!("{answer:?}");
+            }
+            if Instant::now() >= deadline {
+                let tail: String = format!("{text:?}").chars().take(600).collect();
+                return format!("no answer within 10 s; the shell printed: {tail}");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 }

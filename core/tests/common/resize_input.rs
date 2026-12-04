@@ -86,13 +86,14 @@ impl Output {
         String::from_utf8_lossy(&bytes).into_owned()
     }
 
-    fn len(&self) -> usize {
+    /// How many chunks the session printed so far.
+    pub fn len(&self) -> usize {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 
     /// The text printed since chunk `from`, and when its first chunk at or
     /// after `after` arrived.
-    fn since(&self, from: usize, after: Instant) -> (String, Option<Instant>) {
+    pub fn since(&self, from: usize, after: Instant) -> (String, Option<Instant>) {
         let chunks = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let mut text = Vec::new();
         let mut first = None;
@@ -113,7 +114,16 @@ pub enum ResizeKind {
     None,
     Rows,
     Cols,
+    /// The app's refit after a layout change (#6364): columns and rows
+    /// change by several cells, as two resizes back to back (columns, then
+    /// rows), like the two `window-change`s nightly 47037918720 sent 244 ms
+    /// before the line that lost its first key. Not in [`KINDS`]: only the
+    /// SSH leg measures it ([`run_grid`]).
+    App,
 }
+
+/// The two sizes an [`ResizeKind::App`] round switches between.
+const APP_SIZES: [(u16, u16); 2] = [(120, 30), (96, 24)];
 
 /// What the shell did with a typed line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -249,25 +259,30 @@ impl Report {
                 let _ = writeln!(s, "      output: {:?}", r.output);
             }
         }
-        for kind in KINDS {
-            for wait in WAITS_MS {
-                let of: Vec<&Round> = self
-                    .rounds
-                    .iter()
-                    .filter(|r| r.kind == kind && r.wait_ms == wait)
-                    .collect();
-                let lost = of
-                    .iter()
-                    .filter(|r| matches!(r.verdict, Verdict::Lost { .. }))
-                    .count();
-                let silent = of.iter().filter(|r| r.verdict == Verdict::Silent).count();
-                let _ = writeln!(
-                    s,
-                    "summary {:?} wait {wait} ms: {lost} lost, {silent} silent of {}",
-                    kind,
-                    of.len()
-                );
+        // Every kind and wait the run measured, in the order it ran them.
+        let mut cells: Vec<(ResizeKind, u64)> = Vec::new();
+        for r in &self.rounds {
+            if !cells.contains(&(r.kind, r.wait_ms)) {
+                cells.push((r.kind, r.wait_ms));
             }
+        }
+        for (kind, wait) in cells {
+            let of: Vec<&Round> = self
+                .rounds
+                .iter()
+                .filter(|r| r.kind == kind && r.wait_ms == wait)
+                .collect();
+            let lost = of
+                .iter()
+                .filter(|r| matches!(r.verdict, Verdict::Lost { .. }))
+                .count();
+            let silent = of.iter().filter(|r| r.verdict == Verdict::Silent).count();
+            let _ = writeln!(
+                s,
+                "summary {:?} wait {wait} ms: {lost} lost, {silent} silent of {}",
+                kind,
+                of.len()
+            );
         }
         s
     }
@@ -553,29 +568,62 @@ pub fn wait_ready(session: &Session<'_>) -> bool {
 
 /// Run the rounds: see the module doc. Starts from 120x30.
 pub fn run_rounds(label: &str, session: &Session<'_>, rounds: usize) -> Report {
+    run_grid(label, session, rounds, &KINDS, &WAITS_MS)
+}
+
+/// [`run_rounds`] over the given `kinds` and `waits_ms` (each `rounds`
+/// times): the SSH leg's app-like grid (#6364) runs [`ResizeKind::App`] at
+/// the waits around the app's input hold.
+pub fn run_grid(
+    label: &str,
+    session: &Session<'_>,
+    rounds: usize,
+    kinds: &[ResizeKind],
+    waits_ms: &[u64],
+) -> Report {
     let mut report = Report {
         label: label.to_owned(),
         ..Report::default()
     };
     let (mut cols, mut rows) = (120u16, 30u16);
-    for kind in KINDS {
-        for wait_ms in WAITS_MS {
+    for &kind in kinds {
+        for &wait_ms in waits_ms {
             for round in 0..rounds {
+                // An App round resizes twice: to the new columns, then to
+                // the new rows as well.
+                let mut steps: Vec<(u16, u16)> = Vec::new();
                 match kind {
                     ResizeKind::None => {}
-                    ResizeKind::Rows => rows = if rows == 30 { 31 } else { 30 },
-                    ResizeKind::Cols => cols = if cols == 120 { 121 } else { 120 },
+                    ResizeKind::Rows => {
+                        rows = if rows == 30 { 31 } else { 30 };
+                        steps.push((cols, rows));
+                    }
+                    ResizeKind::Cols => {
+                        cols = if cols == 120 { 121 } else { 120 };
+                        steps.push((cols, rows));
+                    }
+                    ResizeKind::App => {
+                        let (to_cols, to_rows) = if (cols, rows) == APP_SIZES[0] {
+                            APP_SIZES[1]
+                        } else {
+                            APP_SIZES[0]
+                        };
+                        steps.push((to_cols, rows));
+                        steps.push((to_cols, to_rows));
+                        (cols, rows) = (to_cols, to_rows);
+                    }
                 }
                 let prefix = match kind {
                     ResizeKind::None => "n",
                     ResizeKind::Rows => "r",
                     ResizeKind::Cols => "c",
+                    ResizeKind::App => "a",
                 };
                 let marker = format!("{prefix}{wait_ms}x{round}");
                 let from = session.output.len();
                 let t0 = Instant::now();
-                if kind != ResizeKind::None {
-                    (session.resize)(cols, rows);
+                for (c, r) in steps {
+                    (session.resize)(c, r);
                 }
                 let t1 = Instant::now();
                 std::thread::sleep(Duration::from_millis(wait_ms));
@@ -730,6 +778,50 @@ mod tests {
             rendered.contains("bash: cho: command not found"),
             "{rendered}"
         );
+    }
+
+    /// An app-like round resizes twice, columns first, and switches
+    /// between the two app sizes (#6364); its summary names its own kind
+    /// and waits.
+    #[test]
+    fn an_app_round_resizes_columns_then_rows_between_the_app_sizes() {
+        let output = Output::default();
+        let sink = output.clone();
+        let resizes = Mutex::new(Vec::new());
+        let write = |data: &[u8]| {
+            let line = String::from_utf8_lossy(data).trim_end().to_owned();
+            let rest = line.strip_prefix("echo ").unwrap_or(&line).to_owned();
+            sink.push(format!("$ {line}\r\n{rest}\r\n").as_bytes());
+        };
+        let resize = |cols: u16, rows: u16| resizes.lock().unwrap().push((cols, rows));
+        let session = Session {
+            write: &write,
+            resize: &resize,
+            output,
+            enter: "\r",
+        };
+        let report = run_grid("stand-in", &session, 2, &[ResizeKind::App], &[0, 250]);
+        assert!(report.failures().is_empty(), "{}", report.render());
+        assert_eq!(
+            *resizes.lock().unwrap(),
+            vec![
+                (96, 30),
+                (96, 24),
+                (120, 24),
+                (120, 30),
+                (96, 30),
+                (96, 24),
+                (120, 24),
+                (120, 30)
+            ]
+        );
+        let rendered = report.render();
+        assert!(
+            rendered.contains("summary App wait 250 ms: 0 lost, 0 silent of 2"),
+            "{rendered}"
+        );
+        assert!(!rendered.contains("summary Rows"), "{rendered}");
+        assert_eq!(report.tally().resize_rounds, 4);
     }
 
     fn round(kind: ResizeKind, verdict: Verdict) -> Round {
