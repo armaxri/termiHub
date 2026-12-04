@@ -566,7 +566,10 @@ for (const viewport of WINDOWS) {
         const bar = document.querySelector<HTMLElement>("[data-testid=status-bar]")!;
         const button = document.querySelector<HTMLElement>("[data-testid=status-bar-overflow]")!;
         const r = el.getBoundingClientRect();
+        // The caret lets clicks through; for the hit test it must not.
+        el.style.pointerEvents = "auto";
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 1);
+        el.style.pointerEvents = "";
         const rgb = (c: string) => (c.match(/[\d.]+/gu) ?? []).slice(0, 3).map(Number);
         const lum = ([r8, g8, b8]: number[]) => {
           const ch = (v: number) => {
@@ -575,7 +578,18 @@ for (const viewport of WINDOWS) {
           };
           return 0.2126 * ch(r8) + 0.7152 * ch(g8) + 0.0722 * ch(b8);
         };
-        const fg = lum(rgb(getComputedStyle(el).borderTopColor));
+        // The colour it is painted in: its fill, or its widest opaque border.
+        const style = getComputedStyle(el);
+        const painted = [
+          { width: r.width * r.height, colour: style.backgroundColor },
+          ...(["Top", "Right", "Bottom", "Left"] as const).map((side) => ({
+            width: parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)),
+            colour: style.getPropertyValue(`border-${side.toLowerCase()}-color`),
+          })),
+        ]
+          .filter((p) => p.width > 0 && !/rgba\([^)]*,\s*0\)|transparent/u.test(p.colour))
+          .sort((a, b) => b.width - a.width);
+        const fg = lum(rgb(painted[0]?.colour ?? style.color));
         const bg = lum(rgb(getComputedStyle(bar).backgroundColor));
         return {
           width: r.width,

@@ -163,6 +163,7 @@ export function StatusBar() {
     overflowAppListRef,
     overflowGroupListRef,
     overflowButtonRef,
+    shownInGroup,
   } = useStatusBarCollapse(barRef, centerRef);
   const overflow = useOverflowPopover(hidden.length > 0, overflowButtonRef);
 
@@ -288,6 +289,7 @@ export function StatusBar() {
           appListRef={overflowAppListRef}
           groupListRef={overflowGroupListRef}
           hidden={hidden}
+          shownInGroup={shownInGroup}
           buttonRef={overflowButtonRef}
         />
       </StatusBarLayoutProvider>
