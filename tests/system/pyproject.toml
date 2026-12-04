@@ -56,5 +56,6 @@ markers = [
     "manual: guided-manual test — automated setup then an operator prompt (skipped unless --manual + TTY)",
     "requires_tools(*tools, platforms=None): runner tools the test needs; checked once at session start (termihub_harness/tool_preflight.py, #5340)",
     "native_sshd(platforms=('darwin', 'win32')): the suite runs against the native sshd fixture where TERMIHUB_SYSTEM_SSH_TARGET=native (termihub_harness/native_ssh.py, #5176)",
+    "expected_crash(kind, detail, count=1, reason=None): the test crashes the app on purpose; the crash guard excuses exactly that crash in a passing attempt and fails the run if it did not happen (termihub_harness/crash_guard.py, #6374)",
     "category: optional feature-category override for the test inventory (scripts/build-test-inventory.py); e.g. @pytest.mark.category(\"ssh\")",
 ]

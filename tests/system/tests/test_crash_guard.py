@@ -599,3 +599,231 @@ def test_the_conftest_hook_fails_a_run_whose_crash_a_rerun_hid(tmp_path, crash):
             assert payload["crashes"] == []
     finally:
         artifact.unlink(missing_ok=True)
+
+
+# ── Expected crashes (#6374) ─────────────────────────────────────────────────
+
+RENDERER_KILL = cg.Expectation(
+    "renderer-gone", r"kind=webkitgtk-web-process-crashed window=main(\s|$)", 1
+)
+GONE_LINE = "renderer-process-gone kind=webkitgtk-web-process-crashed window=main\n"
+
+
+def _gone(nodeid=NODE, attempt=1, detail=GONE_LINE.strip(), kind="renderer-gone"):
+    return cg.Crash(nodeid, attempt, kind, detail, APP_PID)
+
+
+def test_the_declared_crash_is_marked_expected_and_passes_the_verdict():
+    found = [_gone()]
+    settled = cg.settle_expected(found, RENDERER_KILL, nodeid=NODE, attempt=1, passed=True)
+    assert [c.expected for c in settled] == [True]
+    verdict = cg.evaluate("bulk-linux", settled)
+    assert verdict.ok and verdict.expected == settled
+    lines = cg.format_summary(verdict)
+    assert lines[0].startswith("crash guard (bulk-linux): OK")
+    assert "1 expected crash record(s), declared by their test:" in lines[1]
+    assert "(expected: declared by the test)" in lines[2]
+
+
+def test_a_declared_crash_that_did_not_happen_fails_a_passing_attempt():
+    settled = cg.settle_expected([], RENDERER_KILL, nodeid=NODE, attempt=1, passed=True)
+    assert [(c.kind, c.nodeid, c.attempt) for c in settled] == [(cg.MISSING, NODE, 1)]
+    assert "declared 1 renderer-gone record(s)" in settled[0].detail
+    assert "but 0 happened" in settled[0].detail
+    assert not cg.evaluate(None, settled).ok
+
+
+def test_a_failing_attempt_gets_no_missing_record():
+    # Its test failure already says why; it may have stopped before the kill.
+    assert cg.settle_expected([], RENDERER_KILL, nodeid=NODE, attempt=1, passed=False) == []
+    # A declared crash it did cause (then failed on recovery) is still excused,
+    # so a rerun that passes is not failed by the first attempt's planned kill.
+    settled = cg.settle_expected([_gone()], RENDERER_KILL, nodeid=NODE, attempt=1, passed=False)
+    assert [c.expected for c in settled] == [True]
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        _gone(kind="panic", detail="thread 'main' panicked at src/x.rs"),
+        _gone(detail="renderer-process-gone kind=webkitgtk-web-process-crashed window=window-2"),
+        _gone(
+            detail="renderer-process-gone kind=webkitgtk-web-process-exceeded-memory-limit "
+            "window=main"
+        ),
+        _gone(),  # a second match beyond count=1
+    ],
+    ids=["other-kind", "other-window", "other-renderer-kind", "beyond-count"],
+)
+def test_any_other_crash_still_fails_the_run(other):
+    settled = cg.settle_expected(
+        [_gone(), other], RENDERER_KILL, nodeid=NODE, attempt=1, passed=True
+    )
+    verdict = cg.evaluate(None, settled)
+    assert [c.expected for c in settled] == [True, False]
+    assert verdict.crashes == [other] and not verdict.ok
+
+
+def test_the_expectation_excuses_only_its_own_test_attempt():
+    elsewhere = [_gone(nodeid=OTHER), _gone(attempt=2)]
+    settled = cg.settle_expected(elsewhere, RENDERER_KILL, nodeid=NODE, attempt=1, passed=True)
+    assert [c.expected for c in settled] == [False, False, False]
+    assert settled[-1].kind == cg.MISSING
+
+
+def test_the_watch_applies_the_expectation_at_attempt_end(tmp_path):
+    watch = _watch(tmp_path, system="Linux")
+    _, log = _launch(watch, tmp_path)
+    watch.begin(NODE, 1)
+    log.write_text("INFO kill\nERROR renderer-watch: " + GONE_LINE, "utf-8")
+    found = watch.end(NODE, 1, expectation=RENDERER_KILL, passed=True)
+    assert [(c.kind, c.expected) for c in found] == [("renderer-gone", True)]
+    assert watch.records[0].expected
+    # The next test has no expectation: the same line there would fail it.
+    with open(log, "a", encoding="utf-8") as fh:
+        fh.write(GONE_LINE)
+    watch.begin(OTHER, 1)
+    assert [c.expected for c in watch.end(OTHER, 1)] == [False]
+
+
+def test_expected_survives_the_worker_hand_off():
+    crash = cg.Crash.from_json(_gone().to_json() | {"expected": True})
+    assert crash.expected
+    assert (
+        cg.Crash.from_json({k: v for k, v in _gone().to_json().items() if k != "expected"})
+        == _gone()
+    )
+
+
+def test_expected_crashes_do_not_count_as_rerun_crash_records():
+    assert rb._crash_counts([_gone(), cg.Crash(NODE, 1, "renderer-gone", "x", expected=True)]) == {
+        NODE: 1
+    }
+
+
+@pytest.mark.parametrize(
+    ("args", "kwargs", "expected"),
+    [
+        (
+            ("renderer-gone",),
+            {"detail": "kind=x", "count": 2},
+            cg.Expectation("renderer-gone", "kind=x", 2),
+        ),
+        (
+            (),
+            {"kind": "renderer-gone", "detail": "kind=x", "reason": "why"},
+            cg.Expectation("renderer-gone", "kind=x", 1),
+        ),
+    ],
+)
+def test_the_marker_reads_into_an_expectation(args, kwargs, expected):
+    marker = SimpleNamespace(args=args, kwargs=kwargs)
+    assert cg.expectation_from_marker(marker) == expected
+
+
+@pytest.mark.parametrize(
+    ("args", "kwargs"),
+    [
+        (("renderer-gone",), {}),  # no detail: must name the exact crash
+        (("renderer-gone",), {"detail": "x", "count": 0}),
+        ((), {"detail": "x"}),  # no kind
+        (("renderer-gone",), {"detail": "("}),  # bad regex
+        (("renderer-gone", "extra"), {"detail": "x"}),
+        (("renderer-gone",), {"detail": "x", "allow_all": True}),
+    ],
+)
+def test_a_vague_or_malformed_marker_is_refused(args, kwargs):
+    import re
+
+    with pytest.raises((ValueError, re.error)):
+        cg.expectation_from_marker(SimpleNamespace(args=args, kwargs=kwargs))
+
+
+def test_no_marker_means_no_expectation():
+    assert cg.expectation_from_marker(None) is None
+
+
+@pytest.mark.parametrize(
+    ("scenario", "rc", "needles"),
+    [
+        ("declared", 0, ["1 expected crash record(s), declared by their test"]),
+        ("missing", 1, [cg.MISSING, "but 0 happened"]),
+        ("declared-plus-panic", 1, ["panicked at src/boom.rs"]),
+        ("undeclared", 1, ["renderer-gone pid 424242"]),
+    ],
+)
+def test_the_conftest_hook_excuses_only_the_declared_crash(tmp_path, scenario, rc, needles):
+    """A real session with this conftest: the test's fake app writes the
+    renderer-gone line (or not), and only the declared one is excused."""
+    harness_root = Path(cg.__file__).resolve().parents[1]
+    test_file = tmp_path / "test_renderer_crashy.py"
+    log = tmp_path / "app.log"
+    lines = {
+        "declared": GONE_LINE,
+        "missing": "INFO nothing died\n",
+        "declared-plus-panic": GONE_LINE + "thread 'main' panicked at src/boom.rs:1:1:\n",
+        "undeclared": GONE_LINE,
+    }[scenario]
+    mark = (
+        ""
+        if scenario == "undeclared"
+        else "@pytest.mark.expected_crash('renderer-gone', "
+        "detail=r'kind=webkitgtk-web-process-crashed window=main', count=1)"
+    )
+    test_file.write_text(
+        textwrap.dedent(f"""
+            from pathlib import Path
+
+            import pytest
+
+            from termihub_harness import crash_guard
+
+            LOG = Path({str(log)!r})
+
+            {mark}
+            def test_renderer_crashy():
+                guard = crash_guard.watch()
+                guard.report_dirs = []  # never look at real crash reports
+                LOG.write_text("", encoding="utf-8")
+                guard.launched(424242, started=0.0, log_path=LOG, poll=lambda: None)
+                LOG.write_text({lines!r}, encoding="utf-8")
+            """),
+        encoding="utf-8",
+    )
+    lane = "bulk-linux"  # a lane always prints the verdict
+    env = {**os.environ, sg.LANE_ENV: lane}
+    for name in (sg.REQUIRE_FIXTURES_ENV, "PYTEST_XDIST_WORKER", "GITHUB_STEP_SUMMARY"):
+        env.pop(name, None)
+    artifact = rb.report_path(ARTIFACT_ROOT, lane)
+    try:
+        result = _run_session(harness_root, test_file, env)
+    finally:
+        artifact.unlink(missing_ok=True)
+    out = result.stdout + result.stderr
+    assert result.returncode == rc, out
+    for needle in needles:
+        assert needle in out, out
+
+
+def _run_session(harness_root: Path, test_file: Path, env: dict) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-p",
+            "no:cacheprovider",
+            "-p",
+            "conftest",
+            "--rootdir",
+            str(harness_root),
+            "-c",
+            str(harness_root / "pyproject.toml"),
+            str(test_file),
+        ],
+        cwd=harness_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )

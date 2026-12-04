@@ -1136,7 +1136,16 @@ process launched (never another app's, such as your own termiHub):
 | Dead web content process (#6373)             | the app's `renderer-process-gone kind=… window=…` log line (WKWebView WebContent ended)                                                   | same (WebKitGTK `web-process-terminated`) | same (WebView2 `ProcessFailed`)                                                       |
 
 A stop or a `kill_hard()` by the harness is not a crash, and neither is an
-exit with 0 or 1. Reports are copied to
+exit with 0 or 1.
+
+One test may cause a crash on purpose, to grade the recovery: the renderer-kill
+grade (`tests/system/tests/test_renderer_recovery.py`, #6374) kills the app's
+web content process. It declares exactly that crash with
+`@pytest.mark.expected_crash("renderer-gone", detail=<regex>, count=1)`. In that
+test's attempts, the first `count` matching records are reported as expected
+and do not fail the run. Any other crash still fails it, and so does a passing
+attempt in which the declared crash did not happen (`expected-crash-missing`).
+The marker needs a `detail` pattern and excuses nothing outside its own test. Reports are copied to
 `artifacts/crashes/<test>/attempt-<n>/`. The guard prints a
 "crash guard (<lane>)" section next to the skip guard and the rerun report,
 adds a "Crash guard" table to the GitHub step summary, and lists the crashes in
