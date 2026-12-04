@@ -4,7 +4,7 @@ import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
 import { errorMessage } from "@/utils/errorMessage";
 import { sortEntries } from "@/utils/fileBrowserNav";
-import { normalizeDirPath, parentDir } from "@/utils/paths";
+import { isRootDir, parentDir } from "@/utils/paths";
 
 /** One pane's directory listing and navigation. */
 export interface PaneListing {
@@ -23,11 +23,8 @@ export interface PaneListing {
   up: () => Promise<void>;
 }
 
-/** True for `/` and a Windows drive root. */
-export function isRootPath(path: string): boolean {
-  const p = normalizeDirPath(path);
-  return p === "/" || /^[A-Za-z]:\/?$/.test(p);
-}
+/** True for `/`, a Windows drive root and a UNC share root (#6396). */
+export const isRootPath = isRootDir;
 
 /**
  * Resolve a symbolic start directory (`~`) to the real one, using the listing:

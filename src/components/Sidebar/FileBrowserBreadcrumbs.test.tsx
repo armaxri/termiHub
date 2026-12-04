@@ -175,11 +175,12 @@ describe("CollapsingBreadcrumbs", () => {
       join(dirname(fileURLToPath(import.meta.url)), "FileBrowserPathBar.css"),
       "utf8"
     );
-    const rule = css.match(/\n\.file-browser__crumb--overflow \{([^}]*)\}/)?.[1] ?? "";
+    const rule =
+      css.match(/\n\.file-browser__crumb\.file-browser__crumb--overflow \{([^}]*)\}/)?.[1] ?? "";
     expect(rule).toMatch(/min-width:/);
     expect(rule).toMatch(/min-height:/);
     // Clear of the "›" separators on both sides.
-    expect(rule).toMatch(/margin:\s*0 var\(--spacing-xxs\)/);
+    expect(rule).toMatch(/margin:\s*0 1px/);
     expect(css).toMatch(
       /\.file-browser__crumb\.file-browser__crumb--overflow:hover \{[^}]*background/
     );

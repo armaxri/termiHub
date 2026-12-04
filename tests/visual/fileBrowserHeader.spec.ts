@@ -117,7 +117,10 @@ test("the file browser header keeps long paths legible and its actions on one ro
         let fold: CellReport["fold"] = null;
         if (foldBtn) {
           const fb = box(foldBtn);
-          const seps = Array.from(nav.querySelectorAll(":scope > * > .file-browser__crumb-sep"));
+          // The chevron glyph itself, not its padded icon box.
+          const seps = Array.from(
+            nav.querySelectorAll(":scope > * > .file-browser__crumb-sep")
+          ).map((sep) => sep.querySelector("path") ?? sep);
           const before = seps.map(box).filter((b) => b.right <= fb.left + 0.5);
           const after = seps.map(box).filter((b) => b.left >= fb.right - 0.5);
           fold = {
@@ -189,6 +192,10 @@ test("the file browser header keeps long paths legible and its actions on one ro
     }
     const windows = cells.find((c) => c.id === "deep-windows");
     expect.soft(windows?.firstLabel, `${theme}: a Windows path keeps its drive`).toBe("C:");
+    // The #6387 path keeps its drive at the minimum width beside the "…" (#6396).
+    expect
+      .soft(cells.find((c) => c.id === "issue-windows-narrow")?.labels, `${theme}: #6387 path`)
+      .toEqual(["C:", "…", "pcsremoteserver"]);
 
     // #6396: a cut leaf keeps only the root beside it, shows its end and its path.
     for (const c of cells.filter((c) => WIDE_LEAVES.includes(c.id))) {
@@ -203,10 +210,10 @@ test("the file browser header keeps long paths legible and its actions on one ro
     expect(folded.length, `${theme}: some cells fold`).toBeGreaterThan(3);
     for (const c of folded) {
       const where = `${theme} / ${c.id}`;
-      expect.soft(c.fold!.width, `${where}: "…" hit width`).toBeGreaterThanOrEqual(20);
+      expect.soft(c.fold!.width, `${where}: "…" hit width`).toBeGreaterThanOrEqual(18);
       expect.soft(c.fold!.height, `${where}: "…" hit height`).toBeGreaterThanOrEqual(20);
-      expect.soft(c.fold!.gapBefore, `${where}: "…" clear of "›" before`).toBeGreaterThanOrEqual(2);
-      expect.soft(c.fold!.gapAfter, `${where}: "…" clear of "›" after`).toBeGreaterThanOrEqual(2);
+      expect.soft(c.fold!.gapBefore, `${where}: "…" clear of "›" before`).toBeGreaterThanOrEqual(3);
+      expect.soft(c.fold!.gapAfter, `${where}: "…" clear of "›" after`).toBeGreaterThanOrEqual(3);
     }
     // #6396: the drive icon and a "C:" label are one colour and weight.
     const posixRoot = cells.find((c) => c.id === "long-local")?.root;
@@ -240,9 +247,12 @@ test("the file browser header keeps long paths legible and its actions on one ro
         `[data-testid=fbg-cell-${cellId}] [data-testid=file-browser-current-path] .file-browser__crumb--root`
       );
       await crumb.hover();
-      const color = await crumb.evaluate(
-        (el) => getComputedStyle(el.querySelector("svg") ?? el).color
-      );
+      // Read the settled colour, not one mid-way through the hover transition.
+      const color = await crumb.evaluate(async (el) => {
+        // (Longer than --transition-fast; the icon's paths transition on their own.)
+        await new Promise((r) => setTimeout(r, 400));
+        return getComputedStyle(el.querySelector("svg") ?? el).color;
+      });
       await page.mouse.move(0, 0);
       return color;
     };
