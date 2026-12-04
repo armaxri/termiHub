@@ -13,6 +13,9 @@
  * start right at the drawn "…" (within ~1px), not at the end of the head's box.
  * Where the "…" is drawn is worked out the way the browser places it: after
  * the longest prefix of the head that leaves room for the ellipsis.
+ *
+ * #6413: names are cut in their middle, prose at its end. A name label (see
+ * `names` below) that the browser cut at its end is a problem too.
  */
 export function middleEllipsisProblems(): string[] {
   /** Where the "…" the browser draws in `head` ends (x), or `null` if none. */
@@ -88,6 +91,26 @@ export function middleEllipsisProblems(): string[] {
     const clipped = scheme.scrollWidth > scheme.clientWidth + 1 || box.right > line.right + 1;
     if (clipped)
       problems.push(`"${scheme.parentElement!.textContent}": the scheme is cut to a stub`);
+  }
+  // #6413: one rule app-wide. A name (connection, folder, agent, host,
+  // workspace, automation, schedule, path segment) is cut in its middle, so its
+  // distinguishing end stays visible; only prose (descriptions, messages) is
+  // cut at its end. A name label the browser ellipsized at its end is flagged.
+  const names = [
+    ".connection-tree__label",
+    ".connection-list__group-title",
+    ".sidebar-list-item__name",
+    ".automation-history__name",
+    ".file-browser-host__label",
+    ".file-browser__crumb",
+    ".tab__title",
+  ];
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>(names.join(", ")))) {
+    // A middle-cut label: its head is what gives way, checked above.
+    if (el.querySelector('[class*="__head"]')) continue;
+    if (getComputedStyle(el).textOverflow !== "ellipsis") continue;
+    if (el.scrollWidth <= el.clientWidth + 1) continue;
+    problems.push(`"${(el.textContent ?? "").trim()}": a name is cut at its end (#6413)`);
   }
   return problems;
 }

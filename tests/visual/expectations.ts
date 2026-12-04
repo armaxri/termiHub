@@ -256,7 +256,13 @@ export function cutNames({ rows, name }: CutNameArgs): CutName[] {
   const out: CutName[] = [];
   document.querySelectorAll(rows).forEach((rowEl, index) => {
     const nameEl = rowEl.querySelector<HTMLElement>(name);
-    if (!nameEl || nameEl.scrollWidth <= nameEl.clientWidth + 1) return;
+    if (!nameEl) return;
+    // A name cut in its middle (#6413): its head is what overflows.
+    const clipped = [
+      nameEl,
+      ...Array.from(nameEl.querySelectorAll<HTMLElement>('[class*="__head"]')),
+    ];
+    if (!clipped.some((el) => el.scrollWidth > el.clientWidth + 1)) return;
     const text = (nameEl.textContent ?? "").trim();
     let titled = false;
     for (let n: Element | null = nameEl; n; n = n.parentElement) {
