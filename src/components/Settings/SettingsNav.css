@@ -145,18 +145,32 @@
   }
 }
 
-/* Compact mode: horizontal tab bar */
-.settings-nav--compact {
-  flex-direction: row;
+/* Compact mode: a horizontal strip of whole icons, the rest in a trailing
+   "More" menu (#6389). It never scrolls, so no icon is ever cut in half. */
+.settings-nav-strip {
+  display: flex;
   width: 100%;
-  border-right: none;
+  min-width: 0;
+  flex-shrink: 0;
   border-bottom: 1px solid var(--border-secondary);
-  padding: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
 }
 
-.settings-nav--compact .settings-nav__item {
+.settings-nav--compact {
+  flex: 0 1 auto;
+  flex-direction: row;
+  width: auto;
+  min-width: 0;
+  border-right: none;
+  padding: 0;
+  overflow: hidden;
+}
+
+.settings-nav--compact .settings-nav__item[hidden] {
+  display: none;
+}
+
+.settings-nav--compact .settings-nav__item,
+.settings-nav__more {
   border-radius: 0;
   margin: 0;
   width: auto;
@@ -168,11 +182,27 @@
     border-color var(--transition-fast);
 }
 
-.settings-nav--compact .settings-nav__item--active {
+.settings-nav--compact .settings-nav__item--active,
+.settings-nav__more.settings-nav__item--active {
   border-bottom-color: var(--accent-color);
   background-color: transparent;
 }
 
 .settings-nav--compact .settings-nav__label {
   display: none;
+}
+
+.settings-nav--compact .settings-nav__item,
+.settings-nav__more {
+  flex-shrink: 0;
+}
+
+.settings-nav__more-item--dimmed {
+  opacity: 0.4;
+}
+
+.settings-nav__more-check {
+  display: inline-flex;
+  margin-left: auto;
+  padding-left: var(--spacing-sm);
 }

@@ -206,9 +206,9 @@ describe("SettingsNav keeps the active category in view (#5633)", () => {
     expect(scrolled).toHaveLength(count);
   });
 
-  it("also keeps the active tab in view in the compact (horizontal) nav", () => {
+  it("scrolls nothing in the compact strip, which shows whole icons and a More menu (#6389)", () => {
     render("portable", vi.fn(), { isCompact: true });
-    expect(last()?.id).toBe("settings-nav-portable");
+    expect(scrolled).toEqual([]);
   });
 
   it("exposes the nav scroll box for the product-run grade", () => {

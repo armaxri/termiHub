@@ -108,9 +108,11 @@ describe("SettingsNav", () => {
     expect(query("settings-category-nav")?.className).toContain("settings-nav--compact");
   });
 
-  it("takes its scrollbar in the layout when compact, below the items (#6260)", () => {
+  it("puts the compact tab list in a strip that does not scroll (#6389)", () => {
     render("general", vi.fn(), { isCompact: true });
-    expect(query("settings-category-nav")?.classList.contains("scrollbar-in-layout")).toBe(true);
+    const strip = query("settings-category-strip");
+    expect(strip?.contains(query("settings-category-nav"))).toBe(true);
+    expect(query("settings-category-nav")?.classList.contains("scrollbar-in-layout")).toBe(false);
   });
 
   /** Presses `key` on the focused (active) tab, where the arrows live (#6190). */
