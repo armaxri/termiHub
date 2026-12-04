@@ -74,6 +74,8 @@ async function measure(page: Page) {
       const title = tab.querySelector<HTMLElement>(".tab__title")!;
       return {
         width: tab.getBoundingClientRect().width,
+        // The tab's own minimum: 120px, or more for a long title (#6403).
+        floor: Math.max(120, parseFloat(tab.style.getPropertyValue("--tab-title-floor")) || 0),
         clipped: title.scrollWidth > title.clientWidth + 1,
         tooltip: tab.getAttribute("title"),
         text: (title.textContent ?? "").trim(),
@@ -110,7 +112,8 @@ test("a full strip compresses its tabs to no less than 120px", async ({ page }) 
   expect(tabs.length).toBeGreaterThanOrEqual(14);
   // The strip scrolls only once every tab is already at its minimum width.
   if (scrolls) {
-    for (const tab of tabs) expect(tab.width, `"${tab.text}" before scrolling`).toBeLessThan(121);
+    for (const tab of tabs)
+      expect(tab.width, `"${tab.text}" before scrolling`).toBeLessThan(tab.floor + 1);
   }
   for (const tab of tabs) {
     expect(tab.width, `"${tab.text}" width`).toBeGreaterThanOrEqual(119.5);

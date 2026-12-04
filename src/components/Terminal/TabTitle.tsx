@@ -1,0 +1,98 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { Tooltip } from "@/components/ui";
+import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
+import { textWidthIn } from "@/utils/ellipsisGap";
+import { fitTabTitle, splitTabTitle, type TabTitleParts } from "@/utils/tabTitleTruncation";
+
+/** Props for {@link TabTitle}. */
+export interface TabTitleProps {
+  /** The title shown (already disambiguated). */
+  title: string;
+  /** The tab's id, for test hooks. */
+  tabId: string;
+  /** Show the unsaved-changes dot before the title. */
+  isDirty?: boolean;
+  /**
+   * Called with the narrowest the whole tab may get so the title's lead and
+   * shortest tail still show (#6403), in CSS pixels; `0` when unknown.
+   */
+  onFloorChange: (floor: number) => void;
+}
+
+/** Whether two splits are the same. */
+function sameParts(a: TabTitleParts, b: TabTitleParts): boolean {
+  return a.head === b.head && a.tail === b.tail;
+}
+
+/**
+ * A tab's middle-truncated title (#5827): a head that ellipsizes and a tail
+ * that stays whole. The head has priority (#6403): the split is re-fitted to
+ * the room the tab has, so a narrow tab reads `Production…4` — a tail that
+ * does not fit gives way a word at a time and is dropped before the head's
+ * first word — and the tab is asked to stay wide enough for that much.
+ */
+export function TabTitle({ title, tabId, isDirty, onFloorChange }: TabTitleProps) {
+  const titleRef = useRef<HTMLSpanElement | null>(null);
+  const headRef = useRef<HTMLSpanElement | null>(null);
+  const [fitted, setParts] = useState(() => splitTabTitle(title));
+  // Until the new title is fitted (before paint), a renamed tab splits it plainly.
+  const parts = fitted.head + fitted.tail === title ? fitted : splitTabTitle(title);
+  const closeGap = useCloseEllipsisGap(`${parts.head}|${parts.tail}`);
+  const floorRef = useRef(onFloorChange);
+  floorRef.current = onFloorChange;
+
+  useLayoutEffect(() => {
+    const titleEl = titleRef.current;
+    if (!titleEl) return;
+    let lastFloor = -1;
+    const fit = () => {
+      const head = headRef.current;
+      const tab = titleEl.parentElement;
+      if (!head || !tab) return;
+      const box = titleEl.getBoundingClientRect();
+      // The room after the dirty dot, up to the title's end.
+      const available = box.right - head.getBoundingClientRect().left;
+      const result = fitTabTitle(title, available, (text) => textWidthIn(titleEl, text));
+      setParts((prev) => (sameParts(prev, result.parts) ? prev : result.parts));
+      // Everything in the tab besides the title text: icons, padding, close.
+      const chrome = tab.getBoundingClientRect().width - available;
+      const floor = result.floor > 0 ? Math.ceil(chrome + result.floor + 1) : 0;
+      if (floor !== lastFloor) {
+        lastFloor = floor;
+        floorRef.current(floor);
+      }
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(titleEl);
+    document.fonts?.addEventListener?.("loadingdone", fit);
+    return () => {
+      observer.disconnect();
+      document.fonts?.removeEventListener?.("loadingdone", fit);
+    };
+  }, [title]);
+
+  return (
+    <span className="tab__title" ref={titleRef}>
+      {isDirty && (
+        <Tooltip content="Unsaved changes" side="bottom">
+          <span
+            className="tab__dirty-dot"
+            role="img"
+            aria-label="Unsaved changes"
+            data-testid={`tab-dirty-dot-${tabId}`}
+          />
+        </Tooltip>
+      )}
+      <span className="tab__title-head" ref={headRef} data-testid={`tab-title-head-${tabId}`}>
+        {parts.head}
+      </span>
+      {parts.tail && (
+        <span className="tab__title-tail" ref={closeGap} data-testid={`tab-title-tail-${tabId}`}>
+          {parts.tail}
+        </span>
+      )}
+    </span>
+  );
+}

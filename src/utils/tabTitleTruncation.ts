@@ -83,6 +83,92 @@ export function splitTabTitle(title: string): TabTitleParts {
 }
 
 /**
+ * How many characters of a prose title's first word a narrow tab keeps at
+ * least (#6403): `Production…4`, never just the end of the title.
+ */
+export const TAB_TITLE_LEAD_CHARS = 12;
+
+/** How many leading characters of an id-like title a narrow tab keeps at least. */
+export const TAB_TITLE_ID_LEAD_CHARS = 4;
+
+const ELLIPSIS = "\u2026";
+const SPACE = /\s/u;
+
+/** A title cut at `at` code units: `head + tail` is always the title. */
+function cutAt(title: string, at: number): TabTitleParts {
+  return { head: title.slice(0, at), tail: title.slice(at) };
+}
+
+/**
+ * The ways a tab may split `title`, the preferred first (#6403): the split of
+ * {@link splitTabTitle}, then shorter tails, then no tail at all. A prose tail
+ * gives way a whole word at a time (`eu-central 4` → `4`); an agent tab's
+ * ` · <shell>` suffix is kept whole or dropped, keeping only the counter. The
+ * unique end of an id-like title (no spaces) is never dropped.
+ */
+export function tabTitleTailOptions(title: string): TabTitleParts[] {
+  const split = splitTabTitle(title);
+  if (!split.tail) return [split];
+  const counter = COUNTER_SUFFIX.exec(title)?.[0] ?? "";
+  const base = counter ? title.slice(0, -counter.length) : title;
+  if (!SPACE.test(base)) return [split];
+  const options = [split];
+  const add = (at: number) => {
+    if (at > title.length - split.tail.length && at < title.length) options.push(cutAt(title, at));
+  };
+  if (splitAgentShellTitle(base) || base.startsWith(SETUP_TAB_PREFIX)) {
+    if (counter) add(title.length - counter.length);
+  } else {
+    // Every later word start inside the tail.
+    for (let i = title.length - split.tail.length + 1; i < title.length; i++) {
+      if (!SPACE.test(title[i]) && SPACE.test(title[i - 1])) add(i);
+    }
+  }
+  options.push({ head: title, tail: "" });
+  return options;
+}
+
+/** What a narrow tab shows of `title` at least: the first word (or a few characters). */
+function tabTitleLead(title: string): string {
+  const chars = Array.from(title);
+  if (!chars.some((c) => SPACE.test(c))) return chars.slice(0, TAB_TITLE_ID_LEAD_CHARS).join("");
+  const end = chars.findIndex((c) => SPACE.test(c));
+  return chars.slice(0, Math.min(end, TAB_TITLE_LEAD_CHARS)).join("");
+}
+
+/** A title fitted to its tab: the split to render and the room it needs at least. */
+export interface TabTitleFit {
+  parts: TabTitleParts;
+  /** The narrowest the title may get: the lead, "…" and the shortest kept tail. */
+  floor: number;
+}
+
+/**
+ * Fit `title` into `available` pixels (#6403), with `width` measuring a text
+ * in the tab's font. The head has priority: a split is used only when the
+ * lead (first word) plus "…" still shows before its tail, so a tail that does
+ * not fit gives way a word at a time and is dropped before the head is.
+ * `floor` is the width the tab should give the title at least, so the lead
+ * and the shortest tail always show.
+ */
+export function fitTabTitle(
+  title: string,
+  available: number,
+  width: (text: string) => number
+): TabTitleFit {
+  const options = tabTitleTailOptions(title);
+  const lead = tabTitleLead(title);
+  const whole = width(title);
+  const cut = lead.length < title.length ? width(lead + ELLIPSIS) : whole;
+  const need = (o: TabTitleParts) => Math.min(whole, cut + (o.tail ? width(o.tail) : 0));
+  const tailed = options.filter((o) => o.tail);
+  const floor = tailed.length ? need(tailed[tailed.length - 1]) : need(options[0]);
+  if (whole <= available) return { parts: options[0], floor };
+  const parts = options.find((o) => need(o) <= available) ?? options[options.length - 1];
+  return { parts, floor };
+}
+
+/**
  * The serial port a tab is attached to (#5827), shown in the tab tooltip so a
  * truncated serial tab still names its port: a direct serial connection, or a
  * serial session on a remote agent. `undefined` for every other tab.

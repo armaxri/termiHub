@@ -111,7 +111,9 @@
      name like "Startup question (zsh)" is shown whole while space is free. The
      full title is always in the tab's tooltip. */
   flex: 0 1 auto;
-  min-width: var(--tab-min-width);
+  /* A long title raises the floor (#6403) so a narrow tab still shows its
+     first word and its distinguishing end (`Production…4`), set by TabTitle. */
+  min-width: max(var(--tab-min-width), min(var(--tab-title-floor, 0px), var(--tab-max-width)));
   max-width: var(--tab-max-width);
   border-top: 2px solid transparent;
   border-right: 1px solid var(--tab-border);

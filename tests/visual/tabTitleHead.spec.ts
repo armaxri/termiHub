@@ -134,7 +134,8 @@ test("ten long prose tabs at 800x600 each show the first word of their title", a
   const ids = await addTabs(page, TITLES);
   const tabs = await visibleTitles(page, ids);
   await page.screenshot({ path: join(DIR, "ten-tabs--800x600.png") });
-  expect(tabs.length, "several tabs are visible").toBeGreaterThanOrEqual(3);
+  // Wider tabs: fewer fit beside "N more", which lists the rest.
+  expect(tabs.length, "several tabs are visible").toBeGreaterThanOrEqual(2);
   for (const t of tabs) {
     const firstWord = t.full.split(/\s+/u)[0];
     expect(
