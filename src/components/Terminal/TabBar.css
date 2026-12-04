@@ -135,8 +135,6 @@
     border-top-color var(--transition-fast);
   white-space: nowrap;
   user-select: none;
-  /* Holds an inactive tab's close button (#6403 review). */
-  position: relative;
 }
 
 .tab:hover {
@@ -211,22 +209,6 @@
 .tab:hover .tab__close,
 .tab--active .tab__close {
   opacity: 1;
-}
-
-/* An inactive tab keeps no room for its hidden close button (#6403 review):
-   the title gets it, so a full strip fits more tabs that still read
-   `Production…4`. On hover the button shows over the title's end, on the
-   tab's own background. */
-.tab:not(.tab--active) .tab__close {
-  position: absolute;
-  top: 50%;
-  right: var(--spacing-xs);
-  transform: translateY(-50%);
-  background-color: inherit;
-}
-
-.tab:not(.tab--active) .tab__close:hover {
-  background-color: var(--bg-active);
 }
 
 .tab__close:hover {
