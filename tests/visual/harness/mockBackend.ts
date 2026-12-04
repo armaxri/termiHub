@@ -21,7 +21,13 @@ import {
 } from "./pluginUpdatePreview";
 import { CHOICE_HELP_CONNECTIONS } from "./choiceHelpIds";
 import { STORED_SECRET_CONNECTIONS } from "./storedSecretIds";
-import { MONITOR_KEY, MONITOR_SESSION_ID, VISUAL_SESSION_ID } from "./interactionIds";
+import {
+  BUSY_HOST,
+  BUSY_SESSION_ID,
+  MONITOR_KEY,
+  MONITOR_SESSION_ID,
+  VISUAL_SESSION_ID,
+} from "./interactionIds";
 import { MOBAXTERM_CANDIDATES, MOBAXTERM_PREVIEW } from "./mobaxtermImportPreview";
 
 /** Per-test knobs the spec sets before the app boots. */
@@ -111,6 +117,12 @@ export interface VisualScenario {
   connectOverlay?: boolean;
   /** Seed one live SSH host monitor ({@link MONITOR_KEY}) for Open Connections (#4949). */
   monitoring?: boolean;
+  /**
+   * Every status-bar item at once (#6390): an SSH type that monitors, a live
+   * monitor on {@link BUSY_SESSION_ID} with a long host and every metric chip
+   * shown. The spec opens the SSH tab on that session.
+   */
+  statusBarBusy?: boolean;
   /** Seed root connections (#5008) and folders (#5020) with icon colours and emoji. */
   iconStyles?: boolean;
   /**
@@ -932,10 +944,53 @@ const MONITORS_VIEW = {
   statsCache: {},
 };
 
+/** A sample with every metric, some past their warning thresholds (#6390). */
+const BUSY_STATS = {
+  hostname: "build-box-01",
+  uptimeSeconds: 86_400,
+  loadAverage: [1.2, 0.9, 0.7],
+  cpuUsagePercent: 42.5,
+  memoryTotalKb: 16_000_000,
+  memoryAvailableKb: 4_000_000,
+  memoryUsedPercent: 75.2,
+  diskTotalKb: 500_000_000,
+  diskUsedKb: 455_000_000,
+  diskUsedPercent: 91,
+  osInfo: "Ubuntu 24.04",
+  swapTotalKb: 2_000_000,
+  swapUsedKb: 300_000,
+  swapUsedPercent: 15,
+  netRxBytesPerSec: 1_250_000,
+  netTxBytesPerSec: 64_000,
+  perCoreCpuPercent: [40, 45],
+};
+
+/** The `system-monitors` region of the busy status bar (#6390). */
+const BUSY_MONITORS_VIEW = {
+  monitors: {
+    [BUSY_SESSION_ID]: {
+      key: BUSY_SESSION_ID,
+      host: BUSY_HOST,
+      monitorSessionId: MONITOR_SESSION_ID,
+      stats: BUSY_STATS,
+      loading: false,
+      error: null,
+      status: "live",
+      sampleCount: 5,
+      paused: false,
+      intervalMs: 2000,
+    },
+  },
+  statsCache: {},
+};
+
 function settingsFor(scenario: VisualScenario): unknown {
   const settings = scenario.importConfirmations ? IMPORT_CONFIRMED_SETTINGS : FRESH_SETTINGS;
   return {
     ...settings,
+    ...(scenario.statusBarBusy
+      ? { statusBarMetrics: ["cpu", "memory", "disk", "swap", "network"] }
+      : {}),
     ...(scenario.experimentalOff ? { experimentalFeaturesEnabled: false } : {}),
     ...(scenario.localProgramsOn ? { workflowLocalProcessEnabled: true } : {}),
     ...(scenario.allowedPrograms
@@ -1001,6 +1056,7 @@ function regionView(region: string, populated: boolean): unknown {
     };
   }
   if (region === "system-monitors") {
+    if (window.__VISUAL_SCENARIO__?.statusBarBusy) return BUSY_MONITORS_VIEW;
     return window.__VISUAL_SCENARIO__?.monitoring ? MONITORS_VIEW : {};
   }
   return {};
@@ -1226,6 +1282,9 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "get_connection_types":
       if (scenario.storedSecrets) return STORED_SECRET_TYPES;
       if (scenario.choiceHelp) return CHOICE_HELP_TYPES;
+      if (scenario.statusBarBusy) {
+        return [{ ...STORED_SECRET_TYPES[0], capabilities: { ...CAPABILITIES, monitoring: true } }];
+      }
       if (scenario.sshType) return STORED_SECRET_TYPES.slice(0, 1);
       return scenario.fileListing ? [LOCAL_BROWSABLE_TYPE] : [];
     case "list_stored_field_secret_keys":

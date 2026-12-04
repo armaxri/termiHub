@@ -1,0 +1,59 @@
+import { splitForMiddleTruncation } from "@/utils/middleTruncation";
+
+/** How many characters at a name's end stay visible: enough for `example.com`. */
+const NAME_TAIL_CHARS = 12;
+
+/** Props for {@link StatusBarName}. */
+export interface StatusBarNameProps {
+  text: string;
+  /** Extra classes, e.g. the item's own max width. */
+  className?: string;
+}
+
+/**
+ * A session or host name in the status bar (#6390). When it does not fit it is
+ * cut in its middle, the way tab titles are, so the end (the domain, the port)
+ * stays visible; in the item's short form it is cut shorter rather than
+ * hidden. The full name belongs in the item's title.
+ */
+export function StatusBarName({ text, className }: StatusBarNameProps) {
+  const { head, tail } = splitForMiddleTruncation(text, NAME_TAIL_CHARS);
+  const classes = [
+    "status-bar__label",
+    "status-bar__label--shrink",
+    "ui-truncate",
+    tail ? "ui-truncate--middle" : "",
+    className ?? "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  if (!tail) return <span className={classes}>{text}</span>;
+  return (
+    <span className={classes}>
+      <span className="ui-truncate__head">{head}</span>
+      <span className="ui-truncate__tail">{tail}</span>
+    </span>
+  );
+}
+
+/** Props for {@link StatusBarCount}. */
+export interface StatusBarCountProps {
+  /** E.g. "2 running · 1 error": the leading number stays in the short form. */
+  text: string;
+}
+
+/**
+ * A count's text (#6390): its leading number always shows; the words after it
+ * are the label that the item's short form hides, so a shrunk count reads
+ * "icon 2", not a bare icon.
+ */
+export function StatusBarCount({ text }: StatusBarCountProps) {
+  const match = /^(\S+)\s+(.+)$/.exec(text);
+  if (!match) return <span className="status-bar__label">{text}</span>;
+  return (
+    <>
+      <span className="status-bar__count">{match[1]}</span>{" "}
+      <span className="status-bar__label">{match[2]}</span>
+    </>
+  );
+}

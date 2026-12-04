@@ -55,8 +55,6 @@ import { pluginsIndicatorCopy } from "@/components/Plugins/pluginPresentation";
 import {
   Tooltip,
   Spinner,
-  EmptyState,
-  SearchInput,
   toast,
   DropdownMenuContent,
   DropdownMenuRoot,
@@ -82,6 +80,14 @@ import { PluginStatusBarWidgets } from "./PluginStatusBarWidgets";
 import { LocalShellStatus, SerialStatus, SshStatus, TelnetStatus } from "./SessionChips";
 import { MonitoringMetricRows } from "./MonitoringMetricRows";
 import { MonitoringRefreshSubmenu } from "./MonitoringRefreshSubmenu";
+import { StatusBarLayoutProvider, StatusBarSlot, useStatusBarCollapse } from "./StatusBarLayout";
+import {
+  StatusBarOverflowButton,
+  StatusBarOverflowPanel,
+  useOverflowPopover,
+} from "./StatusBarOverflow";
+import { EditorStatusItems } from "./EditorStatusItems";
+import { StatusBarCount, StatusBarName } from "./StatusBarLabel";
 
 /**
  * Backend code for a monitor whose remote agent is too old to monitor an
@@ -104,7 +110,6 @@ import { isMonitoringEnabledForTab, resolveStatusBarMetrics } from "./statusBarM
 import { sshTunnelVia } from "@/components/RemoteDesktop/graphicalStages";
 import { isFrozenMonitorBadge, monitorStatusBadge } from "@/utils/reconnectStatus";
 import { errorMessage } from "@/utils/errorMessage";
-import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./StatusBar.css";
 import {
@@ -112,8 +117,6 @@ import {
   connectionStateWord,
   connectionVerb,
 } from "@/utils/connectionStateCopy";
-
-const INDENT_SIZES = [1, 2, 4, 8] as const;
 
 /**
  * Format a kB count (as reported by the system monitor) into a human-readable,
@@ -148,115 +151,137 @@ function typeSupportsMonitoring(
  */
 export function StatusBar() {
   const editorStatus = useAppStore((s) => s.editorStatus);
-  const editorActions = useAppStore((s) => s.editorActions);
   const chordPending = useAppStore((s) => s.chordPending);
 
-  const indentLabel = editorStatus
-    ? editorStatus.insertSpaces
-      ? `Spaces: ${editorStatus.tabSize}`
-      : `Tab size: ${editorStatus.tabSize}`
-    : "";
+  const barRef = useRef<HTMLElement>(null);
+  const centerRef = useRef<HTMLDivElement>(null);
+  const { layout, hidden, overflowListRef, overflowAppListRef, overflowButtonRef } =
+    useStatusBarCollapse(barRef, centerRef);
+  const overflow = useOverflowPopover(hidden.length > 0, overflowButtonRef);
 
   return (
     // A toast keep-clear zone (#5830): the stack starts above the status bar,
     // so a toast never hides its lock indicator or any other item.
     <footer
+      ref={barRef}
       className="status-bar"
       data-testid="status-bar"
       aria-label="Status bar"
       {...TOAST_AVOID_PROPS}
     >
-      <div className="status-bar__section status-bar__section--left">
-        <WindowIndicator />
-        <BroadcastStatus />
-        <ScheduleStatus />
-        <PortableBadge />
-        <SshStatus />
-        <SerialStatus />
-        <TelnetStatus />
-        <LocalShellStatus />
-        <RemoteDesktopStatus />
-        <MonitoringStatus />
-        <PersistentSessionsIndicator />
-        <ServicesIndicator />
-        <PluginsIndicator />
-        <AgentUpdatesIndicator />
-        <TransferQueueIndicator />
-        <PluginStatusBarWidgets position="left" />
-      </div>
-      <div className="status-bar__section status-bar__section--center">
-        {chordPending && (
-          <span className="status-bar__item" data-testid="chord-pending-indicator">
-            ({chordPending}) was pressed. Waiting for second key…
-          </span>
-        )}
-      </div>
-      <div className="status-bar__section status-bar__section--right">
-        {/* Pinned first in the right group so the lock never moves (#5628). */}
-        <CredentialStoreIndicator />
-        <PluginStatusBarWidgets position="right" />
-        <HighlightingIndicator />
-        <UpdateIndicator />
-        {editorStatus && (
-          <>
-            <span className="status-bar__item">
-              Ln {editorStatus.line}, Col {editorStatus.column}
+      <StatusBarLayoutProvider value={layout}>
+        {/* Ranks (#6390): as the window narrows, an item takes its short form
+            at `compactPriority` and moves into "+N" at `priority`, lowest
+            first, in one fixed order. Swap and Net leave first, then neutral
+            counts shorten to their icon and leave; a warning shortens to a
+            warning icon just before Disk, Mem and CPU leave; the session and
+            host shorten (with an ellipsis) only after every metric has gone. */}
+        <div className="status-bar__section status-bar__section--left">
+          <StatusBarSlot id="window" priority={25} compactPriority={15} label="Window">
+            <WindowIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot id="broadcast" priority={86} compactPriority={70} label="Broadcast">
+            <BroadcastStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="schedules" priority={35} compactPriority={24} label="Schedules">
+            <ScheduleStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="portable" priority={20} label="Portable mode">
+            <PortableBadge />
+          </StatusBarSlot>
+          <StatusBarSlot id="ssh" priority={100} compactPriority={90} label="SSH connection">
+            <SshStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="serial" priority={100} compactPriority={90} label="Serial connection">
+            <SerialStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="telnet" priority={100} compactPriority={90} label="Telnet connection">
+            <TelnetStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="local-shell" priority={100} compactPriority={90} label="Local shell">
+            <LocalShellStatus />
+          </StatusBarSlot>
+          <StatusBarSlot
+            id="remote-desktop"
+            priority={100}
+            compactPriority={90}
+            label="Remote desktop"
+          >
+            <RemoteDesktopStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="monitoring" priority={96} compactPriority={88} label="Host stats">
+            <MonitoringStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="persistent-sessions" priority={33} label="Background sessions">
+            <PersistentSessionsIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot id="services" priority={36} compactPriority={24} label="Services">
+            <ServicesIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot id="plugins" priority={34} compactPriority={24} label="Plugins">
+            <PluginsIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot id="agents" priority={37} compactPriority={24} label="Agents">
+            <AgentUpdatesIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot id="transfers" priority={38} label="Transfers">
+            <TransferQueueIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot id="plugin-widgets-left" priority={10} label="Plugin widgets">
+            <PluginStatusBarWidgets position="left" />
+          </StatusBarSlot>
+          <StatusBarOverflowButton
+            hidden={hidden}
+            open={overflow.open}
+            panelId={overflow.panelId}
+            onToggle={overflow.onToggle}
+            buttonRef={overflowButtonRef}
+          />
+        </div>
+        <div ref={centerRef} className="status-bar__section status-bar__section--center">
+          {chordPending && (
+            <span className="status-bar__item" data-testid="chord-pending-indicator">
+              ({chordPending}) was pressed. Waiting for second key…
             </span>
-            <DropdownMenuRoot>
-              <Tooltip content="Select indentation" side="top">
-                <DropdownMenuTrigger asChild>
-                  <button
-                    className="status-bar__item status-bar__item--interactive"
-                    aria-label="Select indentation"
-                    data-testid="status-bar-tab-size"
-                  >
-                    {indentLabel}
-                  </button>
-                </DropdownMenuTrigger>
-              </Tooltip>
-              <DropdownMenuContent side="top" align="start" sideOffset={4}>
-                <MenuLabel>Indent using spaces</MenuLabel>
-                {INDENT_SIZES.map((size) => (
-                  <MenuItem
-                    key={`spaces-${size}`}
-                    onSelect={() => editorActions?.setIndent(size, true)}
-                    data-testid={`indent-spaces-${size}`}
-                  >
-                    {size} {size === 1 ? "Space" : "Spaces"}
-                  </MenuItem>
-                ))}
-                <MenuSeparator />
-                <MenuLabel>Indent using tabs</MenuLabel>
-                {INDENT_SIZES.map((size) => (
-                  <MenuItem
-                    key={`tabs-${size}`}
-                    onSelect={() => editorActions?.setIndent(size, false)}
-                    data-testid={`indent-tabs-${size}`}
-                  >
-                    Tab size: {size}
-                  </MenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenuRoot>
-            <span className="status-bar__item">{editorStatus.encoding}</span>
-            <Tooltip content="Toggle line endings" side="top">
-              <button
-                className="status-bar__item status-bar__item--interactive"
-                onClick={() => editorActions?.toggleEol()}
-                aria-label="Toggle line endings"
-                data-testid="status-bar-eol"
-              >
-                {editorStatus.eol}
-              </button>
-            </Tooltip>
-            <LanguageSelector
-              currentLanguage={editorStatus.language}
-              languages={editorStatus.availableLanguages}
-              onSelect={(id) => editorActions?.setLanguage(id)}
-            />
-          </>
-        )}
-      </div>
+          )}
+        </div>
+        <div className="status-bar__section status-bar__section--right">
+          {/* Pinned first in the right group so the lock never moves (#5628). */}
+          <StatusBarSlot id="credential-store" priority={95} side="right" label="Credential store">
+            <CredentialStoreIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot
+            id="plugin-widgets-right"
+            priority={10}
+            side="right"
+            label="Plugin widgets"
+          >
+            <PluginStatusBarWidgets position="right" />
+          </StatusBarSlot>
+          <StatusBarSlot
+            id="highlighting"
+            priority={18}
+            compactPriority={12}
+            side="right"
+            label="Highlighting"
+          >
+            <HighlightingIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot id="update" priority={60} side="right" label="Update">
+            <UpdateIndicator />
+          </StatusBarSlot>
+          {editorStatus && <EditorStatusItems editorStatus={editorStatus} />}
+        </div>
+        <StatusBarOverflowPanel
+          open={overflow.open}
+          panelId={overflow.panelId}
+          hasItems={hidden.length > 0}
+          onClose={overflow.onClose}
+          listRef={overflowListRef}
+          appListRef={overflowAppListRef}
+          buttonRef={overflowButtonRef}
+        />
+      </StatusBarLayoutProvider>
     </footer>
   );
 }
@@ -282,7 +307,7 @@ function WindowIndicator() {
       title={name}
     >
       <AppWindow size={ICON_SIZE.xs} />
-      {name}
+      <span className="status-bar__label">{name}</span>
     </span>
   );
 }
@@ -348,7 +373,7 @@ function RemoteDesktopStatus() {
       title={`Remote desktop: ${label}`}
     >
       <Monitor size={ICON_SIZE.xs} />
-      {label}
+      <StatusBarName text={label} />
     </span>
   );
 }
@@ -408,7 +433,7 @@ function HighlightingIndicator() {
         onClick={() => setSessionHighlighting(sessionId, !effective)}
       >
         <Highlighter size={ICON_SIZE.xs} />
-        Highlighting: {effective ? "ON" : "OFF"}
+        <span className="status-bar__label">Highlighting: {effective ? "ON" : "OFF"}</span>
       </button>
     </Tooltip>
   );
@@ -468,10 +493,11 @@ function ServicesIndicator() {
         className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
         aria-label={label}
         data-testid="services-indicator"
+        data-status-warning={looks.length > 0 ? "true" : undefined}
         onClick={showServicesView}
       >
         <Server size={ICON_SIZE.xs} />
-        {text.join(" · ")}
+        <StatusBarCount text={text.join(" · ")} />
       </button>
     </Tooltip>
   );
@@ -504,7 +530,7 @@ function PluginsIndicator() {
         onClick={() => setSidebarView("plugins")}
       >
         <Puzzle size={ICON_SIZE.xs} aria-hidden="true" />
-        {text}
+        <StatusBarCount text={text} />
       </button>
     </Tooltip>
   );
@@ -547,6 +573,10 @@ function PersistentSessionsIndicator() {
       >
         <InfinityIcon size={ICON_SIZE.xs} />
         {runningCount}
+        {/* In the "+N" popover the count says what it counts (#6390). */}
+        <span className="status-bar__panel-text">
+          {`background session${runningCount !== 1 ? "s" : ""}`}
+        </span>
       </button>
     </Tooltip>
   );
@@ -581,7 +611,7 @@ function AgentUpdatesIndicator() {
         onClick={() => setSidebarView("connections")}
       >
         <HardDrive size={ICON_SIZE.xs} />
-        {agentLabel}
+        <StatusBarCount text={agentLabel} />
         {updatesAvailable > 0 && (
           <span className="status-bar__agent-updates" data-testid="agent-updates-count">
             <ArrowUpCircle size={ICON_SIZE.xs} />
@@ -1035,6 +1065,10 @@ function MonitoringStatus() {
             </span>
           )}
           {/*
+            Each metric is a status item of its own (#6390): Swap and Net go
+            into "+N" first, then Disk, Mem and CPU, all before the host shortens.
+          */}
+          {/*
             The remote collectors report CPU 0% on the first sample because there
             is no prior delta to compute a rate from (audit gap G10). Until the
             second sample arrives the CPU item is hidden (#5563) — a fake 0% would
@@ -1042,95 +1076,128 @@ function MonitoringStatus() {
             yet measured". Memory and disk are correct on the first sample and
             always render numerically.
           */}
-          {!shownMetrics.has("cpu") ? null : isMetricUnavailable(monitoringStats, "cpu") ? (
-            <UnavailableStat
-              label="CPU"
-              stats={monitoringStats}
-              testId="monitoring-cpu"
-              staleModifier={staleModifier}
-            />
-          ) : monitoringSampleCount < 2 ? null : (
-            <span
-              className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.cpuUsagePercent)}${staleModifier}`}
-              title={`CPU: ${monitoringStats.cpuUsagePercent.toFixed(1)}%`}
-              data-testid="monitoring-cpu"
-            >
-              CPU {formatStatusPercent(monitoringStats.cpuUsagePercent)}
-            </span>
-          )}
-          {!shownMetrics.has("memory") ? null : isMetricUnavailable(monitoringStats, "memory") ? (
-            <UnavailableStat
-              label="Mem"
-              stats={monitoringStats}
-              testId="monitoring-mem"
-              staleModifier={staleModifier}
-            />
-          ) : (
-            <span
-              className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.memoryUsedPercent)}${staleModifier}`}
-              title={`Memory: ${formatKb(monitoringStats.memoryTotalKb - monitoringStats.memoryAvailableKb)} / ${formatKb(monitoringStats.memoryTotalKb)}`}
-              data-testid="monitoring-mem"
-            >
-              Mem {formatStatusPercent(monitoringStats.memoryUsedPercent)}
-            </span>
-          )}
-          {!shownMetrics.has("disk") ? null : isMetricUnavailable(monitoringStats, "disk") ? (
-            <UnavailableStat
-              label="Disk"
-              stats={monitoringStats}
-              testId="monitoring-disk"
-              staleModifier={staleModifier}
-            />
-          ) : (
-            <span
-              className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.diskUsedPercent)}${staleModifier}`}
-              title={`Disk: ${formatKb(monitoringStats.diskUsedKb)} / ${formatKb(monitoringStats.diskTotalKb)}`}
-              data-testid="monitoring-disk"
-            >
-              Disk {formatStatusPercent(monitoringStats.diskUsedPercent)}
-            </span>
-          )}
+          <StatusBarSlot id="metric-cpu" priority={44} label="CPU">
+            {!shownMetrics.has("cpu") ? null : isMetricUnavailable(monitoringStats, "cpu") ? (
+              <UnavailableStat
+                label="CPU"
+                stats={monitoringStats}
+                testId="monitoring-cpu"
+                staleModifier={staleModifier}
+              />
+            ) : monitoringSampleCount < 2 ? null : (
+              <span
+                className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.cpuUsagePercent)}${staleModifier}`}
+                title={`CPU: ${monitoringStats.cpuUsagePercent.toFixed(1)}%`}
+                data-testid="monitoring-cpu"
+                data-status-warning={
+                  statusStatSeveritySafe(monitoringStats.cpuUsagePercent) === "normal"
+                    ? undefined
+                    : "true"
+                }
+              >
+                CPU {formatStatusPercent(monitoringStats.cpuUsagePercent)}
+              </span>
+            )}
+          </StatusBarSlot>
+          <StatusBarSlot id="metric-mem" priority={42} label="Memory">
+            {!shownMetrics.has("memory") ? null : isMetricUnavailable(monitoringStats, "memory") ? (
+              <UnavailableStat
+                label="Mem"
+                stats={monitoringStats}
+                testId="monitoring-mem"
+                staleModifier={staleModifier}
+              />
+            ) : (
+              <span
+                className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.memoryUsedPercent)}${staleModifier}`}
+                title={`Memory: ${formatKb(monitoringStats.memoryTotalKb - monitoringStats.memoryAvailableKb)} / ${formatKb(monitoringStats.memoryTotalKb)}`}
+                data-testid="monitoring-mem"
+                data-status-warning={
+                  statusStatSeveritySafe(monitoringStats.memoryUsedPercent) === "normal"
+                    ? undefined
+                    : "true"
+                }
+              >
+                Mem {formatStatusPercent(monitoringStats.memoryUsedPercent)}
+              </span>
+            )}
+          </StatusBarSlot>
+          <StatusBarSlot id="metric-disk" priority={40} label="Disk">
+            {!shownMetrics.has("disk") ? null : isMetricUnavailable(monitoringStats, "disk") ? (
+              <UnavailableStat
+                label="Disk"
+                stats={monitoringStats}
+                testId="monitoring-disk"
+                staleModifier={staleModifier}
+              />
+            ) : (
+              <span
+                className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.diskUsedPercent)}${staleModifier}`}
+                title={`Disk: ${formatKb(monitoringStats.diskUsedKb)} / ${formatKb(monitoringStats.diskTotalKb)}`}
+                data-testid="monitoring-disk"
+                data-status-warning={
+                  statusStatSeveritySafe(monitoringStats.diskUsedPercent) === "normal"
+                    ? undefined
+                    : "true"
+                }
+              >
+                Disk {formatStatusPercent(monitoringStats.diskUsedPercent)}
+              </span>
+            )}
+          </StatusBarSlot>
           {/*
             Swap is only shown when the host actually has swap configured — a
             swapless host reports swapTotalKb 0, and a "Swap 0%" token would be
             noise. Older agents / non-Linux SSH remotes also report 0 here and
             so render nothing.
           */}
-          {shownMetrics.has("swap") &&
-            monitoringStats.swapTotalKb > 0 &&
-            !isMetricUnavailable(monitoringStats, "swap") && (
-              <span
-                className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.swapUsedPercent)}${staleModifier}`}
-                title={`Swap: ${formatKb(monitoringStats.swapUsedKb)} / ${formatKb(monitoringStats.swapTotalKb)}`}
-                data-testid="monitoring-swap"
-              >
-                Swap {formatStatusPercent(monitoringStats.swapUsedPercent)}
-              </span>
-            )}
+          <StatusBarSlot id="metric-swap" priority={20} label="Swap">
+            {shownMetrics.has("swap") &&
+              monitoringStats.swapTotalKb > 0 &&
+              !isMetricUnavailable(monitoringStats, "swap") && (
+                <span
+                  className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.swapUsedPercent)}${staleModifier}`}
+                  title={`Swap: ${formatKb(monitoringStats.swapUsedKb)} / ${formatKb(monitoringStats.swapTotalKb)}`}
+                  data-testid="monitoring-swap"
+                  data-status-warning={
+                    statusStatSeveritySafe(monitoringStats.swapUsedPercent) === "normal"
+                      ? undefined
+                      : "true"
+                  }
+                >
+                  Swap {formatStatusPercent(monitoringStats.swapUsedPercent)}
+                </span>
+              )}
+          </StatusBarSlot>
           {/*
             Network throughput (rates). formatRate returns "" for a zero/idle
             rate, so a quiet link falls back to "0 B/s" rather than a blank.
           */}
-          {!shownMetrics.has("network") ? null : isMetricUnavailable(monitoringStats, "network") ? (
-            <UnavailableStat
-              label="Net"
-              stats={monitoringStats}
-              testId="monitoring-net"
-              staleModifier={staleModifier}
-            />
-          ) : (
-            <span
-              className={`status-bar__item monitoring-status__stat${staleModifier}`}
-              title={`Network: ${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} down / ${
-                formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
-              } up`}
-              data-testid="monitoring-net"
-            >
-              {`Net ↓${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} ↑${
-                formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
-              }`}
-            </span>
-          )}
+          <StatusBarSlot id="metric-net" priority={21} label="Network">
+            {!shownMetrics.has("network") ? null : isMetricUnavailable(
+                monitoringStats,
+                "network"
+              ) ? (
+              <UnavailableStat
+                label="Net"
+                stats={monitoringStats}
+                testId="monitoring-net"
+                staleModifier={staleModifier}
+              />
+            ) : (
+              <span
+                className={`status-bar__item monitoring-status__stat${staleModifier}`}
+                title={`Network: ${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} down / ${
+                  formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
+                } up`}
+                data-testid="monitoring-net"
+              >
+                {`Net ↓${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} ↑${
+                  formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
+                }`}
+              </span>
+            )}
+          </StatusBarSlot>
         </>
       )}
     </span>
@@ -1148,6 +1215,12 @@ export function monitorHostLabel(
 ): string | null {
   if (connectionType === "local") return "This computer";
   return host;
+}
+
+/** `deploy@build-box` → `build-box`: the machine, without who signs in. */
+export function hostWithoutUser(host: string): string {
+  const at = host.lastIndexOf("@");
+  return at >= 0 ? host.slice(at + 1) : host;
 }
 
 /** What "Pause monitoring" does, shown under the item (#5840). */
@@ -1223,27 +1296,28 @@ function MonitoringDetailDropdown({
   // visible at the host level, not only via the badge.
   const isReconnecting = status === "reconnecting";
   const showSpinner = loading || isReconnecting;
+  // The SSH chip names the user; the host chip names the machine (#6390).
+  const displayHost = host ? hostWithoutUser(host) : "";
   return (
     <>
       <DropdownMenuRoot>
         <DropdownMenuTrigger asChild>
           <button
             className="status-bar__item status-bar__item--interactive monitoring-status__host"
-            // Intentional no-tooltip (#1163): the visible label already shows the
-            // hostname, so a normal-state hover would only duplicate it. Keep a
-            // title only while connecting / reconnecting, where it conveys
-            // transient state the collapsed spinner label does not spell out.
+            // The host may be cut or shown as its icon only (#6390), so the
+            // title names it whole; while connecting / reconnecting it says so,
+            // which the collapsed spinner label does not spell out.
             title={
               isReconnecting
                 ? `${connectionStateWord("reconnecting")} to ${host ?? "monitor"}…`
                 : loading
                   ? `${connectionStateWord("connecting")} to ${host ?? "monitor"}…`
-                  : undefined
+                  : (host ?? undefined)
             }
             data-testid="monitoring-host"
           >
             {showSpinner ? <Spinner size="xs" label={null} /> : <Activity size={ICON_SIZE.xs} />}
-            {host}
+            <StatusBarName text={displayHost} className="monitoring-status__host-label" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -1407,98 +1481,4 @@ function MonitoringDetailDropdown({
   );
 }
 
-/**
- * Languages whose name or id matches the search text (case- and
- * diacritic-insensitive substring, through the shared {@link itemMatchesQuery},
- * #4582). An empty search keeps every language.
- */
-export function filterLanguages<L extends { id: string; name: string }>(
-  languages: L[],
-  search: string
-): L[] {
-  const q = search.trim();
-  if (!q) return languages;
-  return languages.filter((l) => itemMatchesQuery(l, languageFields, q));
-}
-
-function languageFields(l: { id: string; name: string }): ReadonlyArray<string> {
-  return [l.name, l.id];
-}
-
-/**
- * Language selector dropdown with search filtering.
- */
-function LanguageSelector({
-  currentLanguage,
-  languages,
-  onSelect,
-}: {
-  currentLanguage: string;
-  languages: { id: string; name: string }[];
-  onSelect: (languageId: string) => void;
-}) {
-  const [search, setSearch] = useState("");
-  const [open, setOpen] = useState(false);
-
-  const displayName = languages.find((l) => l.id === currentLanguage)?.name ?? currentLanguage;
-
-  const filtered = useMemo(() => filterLanguages(languages, search), [languages, search]);
-
-  return (
-    <DropdownMenuRoot
-      open={open}
-      onOpenChange={(isOpen) => {
-        setOpen(isOpen);
-        if (!isOpen) setSearch("");
-      }}
-    >
-      <Tooltip content="Select language mode" side="top">
-        <DropdownMenuTrigger asChild>
-          <button
-            className="status-bar__item status-bar__item--interactive"
-            aria-label="Select language mode"
-            data-testid="status-bar-language"
-          >
-            {displayName}
-          </button>
-        </DropdownMenuTrigger>
-      </Tooltip>
-      <DropdownMenuContent
-        width="wide"
-        side="top"
-        align="end"
-        sideOffset={4}
-        onCloseAutoFocus={(e) => e.preventDefault()}
-      >
-        <div className="lang-menu__search-wrapper">
-          <SearchInput
-            size="sm"
-            placeholder="Search languages…"
-            aria-label="Search languages"
-            value={search}
-            onValueChange={setSearch}
-            onKeyDown={(e) => e.stopPropagation()}
-            autoFocus
-            data-testid="lang-menu-search"
-            clearLabel="Clear language search"
-          />
-        </div>
-        <div className="lang-menu__list">
-          {filtered.map((lang) => (
-            <MenuItem
-              key={lang.id}
-              onSelect={() => onSelect(lang.id)}
-              data-testid={`lang-${lang.id}`}
-            >
-              {lang.name}
-              {lang.id !== lang.name.toLowerCase() && (
-                <span className="lang-menu__item-id">{lang.id}</span>
-              )}
-            </MenuItem>
-          ))}
-          {filtered.length === 0 && <EmptyState title="No matching languages" />}
-        </div>
-      </DropdownMenuContent>
-    </DropdownMenuRoot>
-  );
-}
+export { filterLanguages } from "./EditorStatusItems";

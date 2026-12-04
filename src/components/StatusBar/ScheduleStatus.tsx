@@ -5,6 +5,7 @@ import { useScheduleTrouble } from "@/components/Schedules/useScheduleTrouble";
 import { showSchedulesInSidebar } from "@/components/AutomationSidebar/automationSections";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { StatusBarCount } from "./StatusBarLabel";
 /**
  * Status-bar indicator for scheduled runs (PROD-043): "N schedules on"
  * while any schedule is enabled — scheduled runs type into remote hosts
@@ -30,16 +31,27 @@ export function ScheduleStatus() {
     ? "All schedules are paused — no scheduled run fires. Click to manage schedules."
     : "Scheduled automations send input to their target hosts automatically. Click to manage schedules.";
 
+  // Something will not run: the bar keeps saying so, in the warning colour (#6390).
+  const warning = !paused && (blocked > 0 || !!concern);
+
   return (
     <Tooltip content={tooltip} side="top">
       <button
-        className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
+        className={`status-bar__item status-bar__item--interactive status-bar__item--with-icon${
+          warning ? " status-bar__item--warning" : ""
+        }`}
         aria-label={tooltip}
         data-testid="schedule-status"
+        data-status-warning={warning ? "true" : undefined}
         onClick={showSchedulesInSidebar}
       >
         <CalendarClock size={ICON_SIZE.xs} />
-        {label}
+        <StatusBarCount text={label} />
+        {warning && (
+          <span className="status-bar__warning-badge" aria-hidden="true">
+            !
+          </span>
+        )}
       </button>
     </Tooltip>
   );

@@ -1,4 +1,8 @@
 .status-bar {
+  /* Anchors the "+N" overflow popover (#6390). */
+  position: relative;
+  /* How short a session or host name gets before the item leaves (#6390). */
+  --status-bar-label-short: 96px;
   display: flex;
   align-items: center;
   height: var(--status-bar-height);
@@ -19,7 +23,11 @@
 }
 
 .status-bar__section--left {
-  flex: 1;
+  /* Sized by its items, then sharing the spare room with the right side, so
+     one side's items never run under the other's (#6390). */
+  flex: 1 1 auto;
+  /* Shrinks with the window; the collapse layout keeps its items inside (#6390). */
+  min-width: 0;
   justify-content: flex-start;
 }
 
@@ -28,8 +36,133 @@
 }
 
 .status-bar__section--right {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   justify-content: flex-end;
+}
+
+/* One status item's own node (#6390, StatusBarLayout.tsx): in the bar, or
+   moved into the overflow popover. Its anchor leaves no box of its own. */
+.status-bar__slot-anchor {
+  display: contents;
+}
+
+.status-bar__slot {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.status-bar__slot:empty,
+.status-bar__slot:has(> .status-bar__plugin-widget:only-child:empty) {
+  display: none;
+}
+
+/* Short form (#6390): a plain label goes (it stays for assistive technology,
+   and the item's tooltip or title holds the full text)… */
+.status-bar__slot--compact .status-bar__label:not(.status-bar__label--shrink) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+/* …while a session or host name is cut shorter, ending in an ellipsis. */
+.status-bar__slot--compact .status-bar__label.status-bar__label--shrink {
+  max-width: var(--status-bar-label-short);
+}
+
+/* A count's words, shown only in the "+N" popover. */
+.status-bar__panel-text {
+  display: none;
+}
+
+.status-bar__overflow-list .status-bar__panel-text {
+  display: inline;
+}
+
+/* An item with a warning (a schedule that will not run): in its short form
+   the icon keeps the warning colour and a "!" badge. */
+.status-bar__item.status-bar__item--warning {
+  color: var(--color-warning);
+}
+
+.status-bar__warning-badge {
+  display: none;
+}
+
+.status-bar__slot--compact .status-bar__warning-badge {
+  display: inline;
+  font-weight: var(--font-weight-semibold);
+}
+
+/* "+N": the items the bar had no room for (#6390). */
+.status-bar__overflow {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-bar__overflow-panel {
+  position: absolute;
+  bottom: calc(100% + var(--spacing-xs));
+  z-index: var(--z-popover);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--spacing-sm));
+  padding: var(--spacing-xs);
+  background-color: var(--bg-dropdown);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-dropdown);
+}
+
+/* Closed, it stays laid out but unseen, so its items keep their measured
+   size and cannot be reached. */
+.status-bar__overflow-panel[data-open="false"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.status-bar__overflow-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-xs);
+}
+
+/* One item per row, whole: names are not cut while the window has room. */
+/* App and build information (the update / branch chip) in a section of its
+   own, below the status items. */
+.status-bar__overflow-app:not(:empty) {
+  margin-top: var(--spacing-xs);
+  padding-top: var(--spacing-xs);
+  border-top: 1px solid var(--border-secondary);
+}
+
+.status-bar__overflow-app:empty {
+  display: none;
+}
+
+/* "+N" holds a warning: tinted, with a "!" (#6390). */
+.status-bar__overflow-alert {
+  margin-left: var(--spacing-xxs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.status-bar__overflow-list > .status-bar__slot {
+  max-width: 100%;
+  min-height: var(--status-bar-height);
+}
+
+.status-bar__overflow-list .status-bar__label.status-bar__label {
+  max-width: none;
+}
+
+.status-bar__overflow-list .monitoring-status__host {
+  max-width: none;
 }
 
 .status-bar__item {
@@ -102,9 +235,19 @@
   display: flex;
   align-items: center;
   gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+/* The host text itself is what ends in an ellipsis (#6390): a flex box never
+   draws one. */
+.status-bar__label.monitoring-status__host-label {
+  min-width: 0;
   max-width: 200px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+/* The SSH chip's target, cut with an ellipsis (#6390); its title has it whole. */
+.status-bar__label.status-bar__ssh-label {
+  max-width: 240px;
 }
 
 .monitoring-status__stat {
