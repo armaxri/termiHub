@@ -64,7 +64,7 @@ const ALLOW_LIST: Record<string, Record<string, AllowedSource>> = {
     "data:": { reason: "Monaco's stylesheet embeds data: SVG/PNG backgrounds" },
     "blob:": { reason: "@xterm/addon-image renders inline (iTerm2/sixel) images from blob URLs" },
   },
-  "font-src": { "'self'": { reason: "bundled Geist / Meslo / codicon fonts" } },
+  "font-src": { "'self'": { reason: "bundled Geist / DejaVu / Meslo / codicon fonts" } },
   "connect-src": {
     "'self'": { reason: "same-origin fetches" },
     "ipc:": {

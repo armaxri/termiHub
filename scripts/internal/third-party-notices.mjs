@@ -17,8 +17,8 @@
 //     in the frontend bundle), with each package's own LICENSE/NOTICE files.
 //   - External programs, bundled native binaries and bundled fonts:
 //     THIRD_PARTY_LICENSES.md (the X servers termiHub installs but does not
-//     bundle, the Windows ConPTY host and the Geist / MesloLGS Nerd Font files
-//     it bundles) plus their texts under licenses/ (EXTERNAL_TEXTS).
+//     bundle, the Windows ConPTY host and the Geist / DejaVuSansM and MesloLGS
+//     Nerd Font files it bundles) plus their texts under licenses/ (EXTERNAL_TEXTS).
 //
 // Identical license texts are printed once and referenced by number.
 //
@@ -75,6 +75,15 @@ const MESLO_FONTS = [
 ];
 
 /**
+ * The DejaVuSansM Nerd Font Mono files, the default terminal face (#6380):
+ * DejaVu Sans Mono base font + Nerd Fonts 3.5.1 glyph sets (the same sets).
+ */
+const DEJAVU_FONTS = [
+  "public/fonts/DejaVuSansMNerdFontMono-Regular.woff2",
+  "public/fonts/DejaVuSansMNerdFontMono-Bold.woff2",
+];
+
+/**
  * License texts of the external programs, bundled binaries and bundled fonts
  * documented in THIRD_PARTY_LICENSES.md. `fonts` lists the repo font files an
  * entry covers; `check` fails when a shipped font file is covered by none
@@ -103,11 +112,12 @@ export const EXTERNAL_TEXTS = [
 ];
 
 /**
- * MesloLGS Nerd Font Mono: the Apache-2.0 Meslo LG base font plus every glyph
- * set the Nerd Fonts 3.3.0 patcher merges in (upstream license-audit.md).
+ * The two Nerd Font terminal faces: their base fonts (Apache-2.0 Meslo LG,
+ * Bitstream-Vera DejaVu Sans Mono) plus every glyph set the Nerd Fonts patcher
+ * merges into both (upstream license-audit.md, v3.3.0 and v3.5.1 alike).
  */
 function nerdFontTexts() {
-  const user = (what) => `MesloLGS Nerd Font Mono - ${what}`;
+  const user = (what) => `DejaVuSansM / MesloLGS Nerd Font Mono - ${what}`;
   const glyphs = [
     ["nerd-fonts-LICENSE.txt", "MIT AND OFL-1.1", "Nerd Fonts patcher and patched font"],
     ["nerd-fonts-codicons-CC-BY-4.0.txt", "CC-BY-4.0", "Codicons glyphs (Microsoft)"],
@@ -128,14 +138,20 @@ function nerdFontTexts() {
     {
       file: "licenses/Apache-2.0-meslo-lg.txt",
       id: "Apache-2.0",
-      users: [user("Meslo LG base font (André Berg)")],
+      users: ["MesloLGS Nerd Font Mono - Meslo LG base font (André Berg)"],
       fonts: MESLO_FONTS,
+    },
+    {
+      file: "licenses/Bitstream-Vera-dejavu.txt",
+      id: "Bitstream-Vera",
+      users: ["DejaVuSansM Nerd Font Mono - DejaVu Sans Mono base font (Bitstream, DejaVu)"],
+      fonts: DEJAVU_FONTS,
     },
     ...glyphs.map(([file, id, what]) => ({
       file: `licenses/${file}`,
       id,
       users: [user(what)],
-      fonts: MESLO_FONTS,
+      fonts: [...DEJAVU_FONTS, ...MESLO_FONTS],
     })),
   ];
 }

@@ -17,8 +17,8 @@ termiHub's third-party attribution has two parts:
    The sections below document third-party programs that termiHub **installs
    and invokes** (but does **not** bundle or redistribute), and the prebuilt
    native binaries and font files it **does** bundle that do not come from a
-   lockfile (the Windows ConPTY host, the Geist and MesloLGS Nerd Font Mono
-   fonts), together with their license texts and upstream source pointers.
+   lockfile (the Windows ConPTY host, the Geist, DejaVuSansM Nerd Font Mono
+   and MesloLGS Nerd Font Mono fonts), together with their license texts and upstream source pointers.
    This content and the license texts are also copied into the generated
    notices.
 
@@ -57,7 +57,7 @@ license) and the compliance checklist.
 
 ## Bundled fonts
 
-The frontend bundle (`frontendDist`, so every installer) carries two vendored
+The frontend bundle (`frontendDist`, so every installer) carries three vendored
 font families. `pnpm notices:check` fails when a font file under `src/` or
 `public/` has no license entry (#4357).
 
@@ -71,7 +71,23 @@ font families. `pnpm notices:check` fails when a font file under `src/` or
 - **License text:** [`licenses/OFL-1.1-geist.txt`](licenses/OFL-1.1-geist.txt)
   (the same text sits next to the font as `src/assets/fonts/Geist-OFL.txt`)
 
-### MesloLGS Nerd Font Mono (terminal font)
+### DejaVuSansM Nerd Font Mono (default terminal font)
+
+- **Component:** `public/fonts/DejaVuSansMNerdFontMono-Regular.woff2` and
+  `public/fonts/DejaVuSansMNerdFontMono-Bold.woff2` (copied to the bundle as
+  `fonts/`), Nerd Fonts 3.5.1 build of DejaVu Sans Mono 2.37, converted
+  unmodified from the release TTFs to WOFF2, #6380
+- **Upstream / source:** <https://github.com/ryanoasis/nerd-fonts> (v3.5.1);
+  base font <https://github.com/dejavu-fonts/dejavu-fonts>
+- **Base font license:** Bitstream Vera license (SPDX `Bitstream-Vera`), ©
+  2003 Bitstream, Inc.; DejaVu changes in the public domain; Arev glyphs ©
+  2006 Tavmjong Bah —
+  [`licenses/Bitstream-Vera-dejavu.txt`](licenses/Bitstream-Vera-dejavu.txt)
+- **Nerd Fonts patcher and glyph sets:** the same texts as for MesloLGS
+  Nerd Font Mono below (the v3.5.1 `license-audit.md` lists the same glyph
+  sets and licenses as v3.3.0).
+
+### MesloLGS Nerd Font Mono (terminal font, previous default)
 
 - **Component:** `public/fonts/MesloLGSNerdFontMono-Regular.ttf` and
   `public/fonts/MesloLGSNerdFontMono-Bold.ttf` (copied to the bundle as

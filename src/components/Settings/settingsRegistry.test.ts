@@ -97,6 +97,15 @@ describe("settingsRegistry", () => {
   });
 
   describe("getMatchingCategories", () => {
+    it("finds every category by its name in the nav (#6399)", () => {
+      // The compact strip shows most categories as an icon or a row in More;
+      // typing the name seen in a tooltip or the menu has to find it.
+      const missed = CATEGORIES.filter(
+        (c) => !getMatchingCategories(c.label, { experimental: true }).has(c.id)
+      ).map((c) => c.id);
+      expect(missed).toEqual([]);
+    });
+
     it("returns all categories for empty query", () => {
       const cats = getMatchingCategories("");
       for (const cat of CATEGORIES) {

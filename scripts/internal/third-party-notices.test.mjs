@@ -268,9 +268,11 @@ describe("fontNoticeProblems", () => {
 describe("bundled fonts in the real tree", () => {
   const fonts = listFontFiles(ROOT);
 
-  it("finds the vendored Geist and MesloLGS Nerd Font files", () => {
+  it("finds the vendored Geist, DejaVuSansM and MesloLGS Nerd Font files", () => {
     expect(fonts).toEqual(
       expect.arrayContaining([
+        "public/fonts/DejaVuSansMNerdFontMono-Bold.woff2",
+        "public/fonts/DejaVuSansMNerdFontMono-Regular.woff2",
         "public/fonts/MesloLGSNerdFontMono-Bold.ttf",
         "public/fonts/MesloLGSNerdFontMono-Regular.ttf",
         "src/assets/fonts/Geist-Variable.woff2",
@@ -288,6 +290,8 @@ describe("bundled fonts in the real tree", () => {
     const files = EXTERNAL_TEXTS.map((t) => t.file);
     expect(files).toContain("licenses/OFL-1.1-geist.txt");
     expect(files).toContain("licenses/Apache-2.0-meslo-lg.txt");
+    expect(files).toContain("licenses/Bitstream-Vera-dejavu.txt");
+    expect(read("licenses/Bitstream-Vera-dejavu.txt")).toContain("Bitstream Vera Fonts Copyright");
     expect(read("licenses/OFL-1.1-geist.txt")).toContain("SIL Open Font License, Version 1.1");
     // Every Nerd Fonts glyph source from upstream license-audit.md (v3.3.0).
     for (const glyphs of [
@@ -312,11 +316,12 @@ describe("bundled fonts in the real tree", () => {
     }
   });
 
-  it("documents both fonts in THIRD_PARTY_LICENSES.md", () => {
+  it("documents every bundled font in THIRD_PARTY_LICENSES.md", () => {
     const md = read("THIRD_PARTY_LICENSES.md");
     expect(md).toContain("## Bundled fonts");
     expect(md).toContain("Geist");
     expect(md).toContain("MesloLGS Nerd Font Mono");
+    expect(md).toContain("DejaVuSansM Nerd Font Mono");
     for (const { file } of EXTERNAL_TEXTS) expect(md, file).toContain(file);
   });
 });
