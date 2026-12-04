@@ -53,6 +53,8 @@ const ALLOWED_PERMISSIONS: Record<string, string> = {
   "core:webview:allow-set-webview-zoom": "UI zoom setting",
   "core:window:allow-set-size": "window size restore",
   "core:window:allow-destroy": "closing secondary windows",
+  "core:window:allow-hide": "hiding a window before it is destroyed (#6368)",
+  "core:window:allow-show": "showing it again if that destroy fails (#6368)",
   "core:window:allow-close": "closing windows",
 };
 
