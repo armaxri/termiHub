@@ -11,6 +11,7 @@ pub mod graphical_manager;
 pub(crate) mod graphical_probe;
 pub mod graphical_supervisor;
 pub mod graphical_upload;
+pub mod input_log;
 pub mod line_ending;
 pub mod manager;
 mod monitoring_controller;

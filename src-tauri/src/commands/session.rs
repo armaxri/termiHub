@@ -22,6 +22,7 @@ use crate::session::graphical_manager::{GraphicalSessionManager, RemoteDesktopCe
 use crate::session::graphical_probe::{
     CertReview, CertReviewRequest, CertReviewer, ProbeCertReviews,
 };
+use crate::session::input_log::{describe_input, input_bytes_logged};
 use crate::session::line_ending::LineEnding;
 use crate::session::manager::{SessionInfo, SessionLogStatus, SessionManager, SessionOrigin};
 use crate::session::prompt_connection_name::with_prompt_connection_name;
@@ -432,7 +433,15 @@ pub async fn send_input(
         );
         return Ok(());
     }
-    debug!(session_id, "Sending input");
+    // The byte count always, the bytes themselves only under the test bridge
+    // (#6361): enough to tell whether a line the shell lost part of was
+    // written whole.
+    debug!(
+        session_id,
+        len = data.len(),
+        bytes = %describe_input(data.as_bytes(), input_bytes_logged()),
+        "Sending input"
+    );
     manager.send_input(&session_id, data.as_bytes()).await
 }
 
