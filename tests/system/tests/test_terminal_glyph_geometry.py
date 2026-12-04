@@ -14,7 +14,7 @@ WebGL), then the DOM renderer after a real WebGL context loss.
 
 Runs in the display-critical lane on every OS: WebView2, WKWebView and
 WebKitGTK at the runner's own scale, plus a scaled pass (Linux
-``GDK_SCALE=2``; Windows ``--force-device-scale-factor=1.5``) where
+``GDK_SCALE=2``; Windows ``TERMIHUB_TEST_WEBVIEW_SCALE=1.5``) where
 ``TERMIHUB_EXPECT_DEVICE_PIXEL_RATIO`` fails the grade if the scale did not
 take. The per-PR twin in headless Chromium is tests/visual/terminalGlyphs*.spec.ts.
 """
