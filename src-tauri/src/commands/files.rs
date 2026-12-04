@@ -234,9 +234,17 @@ struct VscodeEditCompleteEvent {
 }
 
 /// Check if VS Code CLI (`code`) is available on PATH.
+///
+/// `code --version` starts VS Code's runtime, so the check runs off the main
+/// thread, which would otherwise freeze every IPC call while it runs (#6423).
 #[tauri::command]
-pub fn vscode_available() -> bool {
-    vscode::is_vscode_available()
+pub async fn vscode_available() -> bool {
+    crate::utils::blocking_probe::run_blocking_probe(
+        "code --version",
+        false,
+        vscode::is_vscode_available,
+    )
+    .await
 }
 
 /// Open a local file in VS Code (fire-and-forget).

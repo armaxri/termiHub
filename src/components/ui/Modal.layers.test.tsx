@@ -101,4 +101,78 @@ describe("Modal among other Radix layers", () => {
       style.remove();
     }
   });
+
+  // #6422: a tooltip already fading out when the dialog opened was restyled to
+  // `animation-name: none`. That cancelled its exit, but Radix Presence only
+  // unmounts on the end of the *current* animation, now "none", so the tooltip
+  // stayed on screen for good and took every Escape (nightly 47353353809).
+  it("removes a tooltip that was already fading out when the dialog opened", () => {
+    const style = document.createElement("style");
+    style.textContent =
+      '.ui-tooltip__content[data-state="instant-open"] { animation-name: ui-fade-in; }' +
+      '.ui-tooltip__content[data-state="closed"] { animation-name: ui-fade-out; }';
+    document.head.appendChild(style);
+    const snapshot = window.getComputedStyle.bind(window);
+    const live = vi.spyOn(window, "getComputedStyle").mockImplementation(
+      (el: Element) =>
+        new Proxy({} as CSSStyleDeclaration, {
+          get: (_target, prop) => {
+            // Inline styles win, as in a browser (jsdom's snapshot ignores them here).
+            if (prop === "animationName" && el instanceof HTMLElement && el.style.animationName) {
+              return el.style.animationName;
+            }
+            return Reflect.get(snapshot(el), prop);
+          },
+        })
+    );
+    try {
+      const onOpenChange = vi.fn();
+      const ui = (tooltipOpen: boolean, dialogOpen: boolean) => (
+        <TooltipProvider delayDuration={0}>
+          <Tooltip content="Settings" open={tooltipOpen}>
+            <button type="button">gear</button>
+          </Tooltip>
+          <Modal open={dialogOpen} onOpenChange={onOpenChange} title="Export connections">
+            <input data-testid="name" />
+          </Modal>
+        </TooltipProvider>
+      );
+      act(() => root.render(ui(true, false)));
+      expect(document.querySelector(".ui-tooltip__content")).not.toBeNull();
+      // The tooltip closes and starts fading out (jsdom never ends the fade).
+      act(() => root.render(ui(false, false)));
+      expect(document.querySelector(".ui-tooltip__content")).not.toBeNull();
+      // The dialog opens during the fade.
+      act(() => root.render(ui(false, true)));
+      expect(document.querySelector(".ui-tooltip__content")).toBeNull();
+      const name = document.querySelector('[data-testid="name"]')!;
+      act(() => {
+        name.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+        );
+      });
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    } finally {
+      live.mockRestore();
+      style.remove();
+    }
+  });
+
+  it("shows a tooltip again when it next opens after a dialog closed it", () => {
+    const ui = (tooltipOpen: boolean, dialogOpen: boolean) => (
+      <TooltipProvider delayDuration={0}>
+        <Tooltip content="Settings" open={tooltipOpen}>
+          <button type="button">gear</button>
+        </Tooltip>
+        <Modal open={dialogOpen} onOpenChange={() => {}} title="Export connections">
+          <input />
+        </Modal>
+      </TooltipProvider>
+    );
+    act(() => root.render(ui(false, false)));
+    act(() => root.render(ui(false, true)));
+    act(() => root.render(ui(false, false)));
+    act(() => root.render(ui(true, false)));
+    expect(document.querySelector(".ui-tooltip__content")).not.toBeNull();
+  });
 });
