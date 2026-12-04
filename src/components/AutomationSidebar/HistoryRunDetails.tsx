@@ -1,5 +1,5 @@
 import { Pencil, Play, SquareTerminal } from "lucide-react";
-import { Button } from "@/components/ui";
+import { BreakableToken, Button } from "@/components/ui";
 import { useAutomationEditor } from "@/components/AutomationEditor";
 import { collectLiveTabs, getActiveTab, useAppStore } from "@/store/appStore";
 import { openRunPicker } from "@/services/contextCommands";
@@ -77,7 +77,7 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
               className="automation-history__error"
               data-testid={`automation-run-error-${run.id}`}
             >
-              {sentence(run.error)}
+              <BreakableToken text={sentence(run.error)} />
             </dd>
           </>
         ) : null}
@@ -127,7 +127,9 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
         {targets.length > 0 ? (
           <>
             <dt>{targets.length === 1 ? "Terminal" : "Terminals"}</dt>
-            <dd data-testid={`automation-run-target-${run.id}`}>{targets.join(", ")}</dd>
+            <dd data-testid={`automation-run-target-${run.id}`}>
+              <BreakableToken text={targets.join(", ")} />
+            </dd>
           </>
         ) : null}
       </dl>

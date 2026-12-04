@@ -2287,7 +2287,7 @@
 
 /* ── Tokens that wrap at their joints (#6392) ───────────────────────────
    Paths, hosts and URLs wrap after `/ \ - _ . : @` (BreakableToken puts a
-   <wbr> there), never at any letter as `overflow-wrap: anywhere` did. A part
+   <wbr> there), never at any letter as `anywhere` did. A part
    between two joints that is alone wider than the line still breaks: that is
    `break-word`'s last resort, and unlike `anywhere` it does not shrink the
    min-content width, so the box keeps its width instead of narrowing. */

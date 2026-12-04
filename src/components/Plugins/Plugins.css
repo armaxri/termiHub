@@ -120,7 +120,8 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-  overflow-wrap: anywhere;
+  /* A URL or id in it wraps at its joints (BreakableToken, #6392). */
+  overflow-wrap: break-word;
 }
 
 .plugin-row__description,
@@ -374,6 +375,9 @@
   color: var(--banner-tone);
 }
 
+/* Fixed prose about trust. `anywhere` is the deliberate last resort (#6392):
+   the text sits in a flex item without `min-width: 0`, so a long plugin name
+   in it must never set the dialog's minimum width. */
 .plugin-install__banner-desc {
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -427,6 +431,7 @@
 .plugin-install__native-desc {
   /* #5744: --text-secondary misses AA on the warning tint (Dark, Light, Solarized Dark). */
   color: var(--text-primary);
+  /* Static prose: kept as the last resort, like the banner text above (#6392). */
   overflow-wrap: anywhere;
 }
 
@@ -458,7 +463,9 @@
   font-family: var(--font-mono);
   color: var(--text-accent);
   font-size: var(--font-size-sm);
-  overflow-wrap: anywhere;
+  /* The package name wraps at its joints (BreakableToken, #6392). */
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .plugin-install__file svg {
@@ -505,7 +512,14 @@
   padding-left: var(--spacing-md);
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
-  overflow-wrap: anywhere;
+}
+
+/* A folder wraps at its separators (BreakableToken), and its later lines hang
+   under its first, so where one folder ends and the next starts stays clear
+   (#6392). */
+.plugin-install__perm-paths > li {
+  padding-left: 2ch;
+  text-indent: -2ch;
 }
 
 /* ── Install dialog — access diff against the installed copy (#4418) ───── */
@@ -537,6 +551,9 @@
   color: var(--text-primary);
 }
 
+/* Prose and a folder: the folder wraps at its separators (BreakableToken,
+   #6392). `anywhere` stays as the last resort for the prose, which sits in a
+   flex item without `min-width: 0`. */
 .plugin-access-diff__detail {
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -578,6 +595,8 @@
   font-size: var(--font-size-sm);
 }
 
+/* A key id is hex with no joints to wrap at: breaking it anywhere is the only
+   way it fits, and each half still reads as part of the one key (#6392). */
 .plugin-signer-change__keys code {
   font-family: var(--font-mono);
   overflow-wrap: anywhere;

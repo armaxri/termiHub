@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BreakableToken } from "@/components/ui";
 import { Minus, Plus, ShieldPlus } from "lucide-react";
 import type {
   PluginAccessDelta,
@@ -76,7 +77,9 @@ function DiffList({
           key={path.folder}
           side={side}
           name="Folder"
-          detail={<span className="plugin-access-diff__path">{describeDiffPath(path)}</span>}
+          detail={
+            <BreakableToken className="plugin-access-diff__path" text={describeDiffPath(path)} />
+          }
           testId={`${prefix}-path`}
         />
       ))}

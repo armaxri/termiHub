@@ -9,7 +9,7 @@ import type {
   PluginTrustInfo,
   ResolvedFilesystemPath,
 } from "@/types/plugin";
-import { Button, Checkbox, Modal } from "@/components/ui";
+import { BreakableToken, Button, Checkbox, Modal } from "@/components/ui";
 import {
   PERMISSION_DESCRIPTIONS,
   PERMISSION_LABELS,
@@ -298,7 +298,7 @@ export function PluginInstallDialog({
               <span className="plugin-install__label">File</span>
               <span className="plugin-install__file">
                 <Package aria-hidden="true" />
-                {getBasename(filePath)}
+                <BreakableToken text={getBasename(filePath)} />
               </span>
             </div>
             <div className="plugin-install__row">

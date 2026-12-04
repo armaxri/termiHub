@@ -1,3 +1,4 @@
+import { BreakableToken } from "@/components/ui";
 import type { ResolvedFilesystemPath } from "@/types/plugin";
 import { describeFilesystemPath } from "./pluginPresentation";
 
@@ -9,7 +10,11 @@ export interface PluginFilesystemPathsProps {
   resolved?: readonly ResolvedFilesystemPath[];
 }
 
-/** The folders a plugin's filesystem permission declares, one per line. */
+/**
+ * The folders a plugin's filesystem permission declares, one per line. A long
+ * folder wraps at its separators, its later lines indented under its first
+ * (#6392).
+ */
 export function PluginFilesystemPaths({ paths, resolved }: PluginFilesystemPathsProps) {
   return (
     <ul
@@ -18,7 +23,9 @@ export function PluginFilesystemPaths({ paths, resolved }: PluginFilesystemPaths
       data-testid="plugin-install-filesystem-paths"
     >
       {paths.map((path) => (
-        <li key={path}>{describeFilesystemPath(path, resolved)}</li>
+        <li key={path}>
+          <BreakableToken text={describeFilesystemPath(path, resolved)} />
+        </li>
       ))}
     </ul>
   );
