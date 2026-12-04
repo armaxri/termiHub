@@ -691,6 +691,27 @@ describe("markers", () => {
     click("automation-blocked-workflow-1");
     expect(useAutomationEditor.getState().editing).not.toBeNull();
   });
+
+  it("says that it cannot run once, and shows its switch as blocked (#6448)", async () => {
+    await render([
+      {
+        ...steps,
+        triggers: [{ kind: "hotkey", binding: "F9" }],
+        steps: [{ kind: "run-local-process", program: "make", args: [] }],
+      },
+    ]);
+    const row = query("automation-item-workflow-1")!;
+    // "Cannot run" and the reason; the trigger line does not say it a third time.
+    expect(row.textContent).not.toMatch(/it cannot run/i);
+    expect(query("automation-armed-workflow-1")!.textContent).toBe(
+      "Triggers on, start nothing · Hotkey F9"
+    );
+    expect(query("automation-arm-toggle-wrap-workflow-1")!.getAttribute("data-blocked")).toBe(
+      "true"
+    );
+    // It still switches: the state is the user's.
+    expect(query("automation-arm-toggle-workflow-1")!.hasAttribute("disabled")).toBe(false);
+  });
 });
 
 describe("row actions", () => {

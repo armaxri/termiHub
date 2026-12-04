@@ -924,6 +924,15 @@ for (const viewport of WINDOWS) {
         // #6431: "Cannot run" in words under the name too, not a bare ⊘ beside it,
         // and the trigger line wraps as prose instead of "Trigger… Connecting to…".
         await expect(page.locator(id("automation-blocked-full"))).toHaveText("Cannot run");
+        // #6448: said once; the trigger line names the triggers, its switch shows blocked.
+        await expect(page.locator(id("automation-item-full"))).not.toContainText("it cannot run");
+        await expect(page.locator(id("automation-armed-full"))).toContainText(
+          "Triggers on, start nothing"
+        );
+        await expect(page.locator(id("automation-arm-toggle-wrap-full"))).toHaveAttribute(
+          "data-blocked",
+          "true"
+        );
         await expect(page.locator(id("automation-armed-off-trigger"))).toHaveText(
           "Triggers off · Connecting to Build Box"
         );
