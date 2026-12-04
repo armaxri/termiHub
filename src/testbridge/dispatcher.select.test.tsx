@@ -216,6 +216,60 @@ describe("dispatchCommand select against the Select primitive", () => {
   });
 });
 
+describe("dispatchCommand select says what it saw when an option is missing (#6353)", () => {
+  it("reports a listbox that never opened", async () => {
+    const trigger = document.createElement("button");
+    trigger.setAttribute("data-testid", "sel");
+    trigger.className = "ui-select__trigger";
+    document.body.appendChild(trigger);
+    try {
+      const res = await dispatchCommand({ action: "select", testId: "sel", value: "key" }, deps());
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain('option "key" not found in the open Radix listbox (');
+      expect(res.error).toContain("listbox not open");
+      expect(res.error).toContain("0 other menu(s) open");
+      expect(res.error).toContain("trigger data-state=none");
+      expect(res.error).toContain("focus on the trigger");
+    } finally {
+      trigger.remove();
+    }
+  });
+
+  it("lists the values an open listbox offers", async () => {
+    act(() => {
+      root.render(<Select data-testid="sel" value="local" onChange={() => {}} options={OPTIONS} />);
+    });
+    let res: Awaited<ReturnType<typeof dispatchCommand>> | undefined;
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        res = await dispatchCommand({ action: "select", testId: "sel", value: "telnet" }, deps());
+      });
+    }
+    expect(res?.ok).toBe(false);
+    expect(res?.error).toContain("listbox open, offers [local, ssh, serial]");
+    expect(res?.error).toContain("trigger data-state=open");
+  });
+
+  it("reports a trigger that was swapped out while the verb held it", async () => {
+    const trigger = document.createElement("button");
+    trigger.setAttribute("data-testid", "sel");
+    trigger.className = "ui-select__trigger";
+    document.body.appendChild(trigger);
+    // A remount: the Enter lands on the old node, which is replaced right away.
+    trigger.addEventListener("keydown", () => {
+      const fresh = trigger.cloneNode() as HTMLElement;
+      trigger.replaceWith(fresh);
+    });
+    try {
+      const res = await dispatchCommand({ action: "select", testId: "sel", value: "key" }, deps());
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("trigger detached");
+    } finally {
+      document.querySelector('[data-testid="sel"]')?.remove();
+    }
+  });
+});
+
 describe("dispatchCommand selectOptions (#6277)", () => {
   it("lists the Select's values, then closes the listbox without changing it", async () => {
     const onChange = vi.fn();
