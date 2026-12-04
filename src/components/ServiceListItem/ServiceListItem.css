@@ -179,6 +179,14 @@
   text-overflow: ellipsis;
 }
 
+/* Beside a short host, which is never cut (#6388), only the scheme gives way. */
+.service-address__scheme {
+  flex: 0 1 auto;
+  min-width: 1ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .service-address__fixed {
   flex-shrink: 0;
 }

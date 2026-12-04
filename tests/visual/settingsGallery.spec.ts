@@ -184,9 +184,18 @@ for (const viewport of WINDOWS) {
         expect.soft(issues, state).toEqual([]);
       }
 
-      /** Open a category from the nav, as a user would. */
+      /**
+       * Open a category from the nav, as a user would: from the compact
+       * strip's More menu when it does not fit the strip (#6389).
+       */
       async function open(page: Page, category: string): Promise<void> {
-        await page.locator(id(`settings-nav-${category}`)).click();
+        const tab = page.locator(id(`settings-nav-${category}`));
+        if ((await tab.getAttribute("data-nav-overflow")) === "true") {
+          await page.locator(id("settings-more-categories")).click();
+          await page.locator(id(`settings-more-category-${category}`)).click();
+        } else {
+          await tab.click();
+        }
         await expect(page.locator(id(`settings-nav-${category}`))).toHaveAttribute(
           "aria-selected",
           "true"
@@ -266,7 +275,10 @@ for (const viewport of WINDOWS) {
 
       test("portable mode and the terminal font", async ({ page }) => {
         await boot(page, theme, "portable");
-        await page.locator(id("settings-nav-portable")).scrollIntoViewIfNeeded();
+        // In the compact strip Portable mode sits in the More menu (#6389).
+        const portable = page.locator(id("settings-nav-portable"));
+        if ((await portable.getAttribute("data-nav-overflow")) !== "true")
+          await portable.scrollIntoViewIfNeeded();
         await shot(page, "advanced--portable");
         await open(page, "terminal");
         await page.locator(id("settings-terminal-font-link")).waitFor();

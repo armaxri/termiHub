@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { MIDDLE_TRUNCATION_TAIL_CHARS, splitForMiddleTruncation } from "./middleTruncation";
+import {
+  MIDDLE_TRUNCATION_TAIL_CHARS,
+  middleTruncationWordsBudget,
+  splitForMiddleTruncation,
+} from "./middleTruncation";
 
 describe("splitForMiddleTruncation (#6214)", () => {
   it("keeps the last characters as the tail", () => {
@@ -21,5 +25,141 @@ describe("splitForMiddleTruncation (#6214)", () => {
   it("splits on code points, never inside an emoji", () => {
     const parts = splitForMiddleTruncation("🚀🚀🚀🚀🚀abc", 3);
     expect(parts).toEqual({ head: "🚀🚀🚀🚀🚀", tail: "abc" });
+  });
+});
+
+/** A small seeded generator, so the property runs are the same every time. */
+function random(seed: number): () => number {
+  let s = seed;
+  return () => {
+    s = (s * 1103515245 + 12345) % 2147483648;
+    return s / 2147483648;
+  };
+}
+
+const WORDS = [
+  "Edge",
+  "gateway",
+  "in",
+  "the",
+  "Frankfurt",
+  "datacenter",
+  "rack",
+  "Nightly",
+  "backup",
+  "of",
+  "replica",
+  "Postgres",
+  "on",
+  "production",
+  "database",
+  "Clean",
+  "up",
+  "every",
+  "night",
+  "🚀",
+  "größe",
+  "be18cb12",
+];
+
+/** Many prose labels: words of at most the budget, joined by one space. */
+function proseLabels(count: number): string[] {
+  const next = random(6388);
+  return Array.from({ length: count }, () => {
+    const n = 2 + Math.floor(next() * 9);
+    return Array.from({ length: n }, () => WORDS[Math.floor(next() * WORDS.length)]).join(" ");
+  });
+}
+
+/** Many id-like tokens without spaces. */
+function tokenLabels(count: number): string[] {
+  const next = random(5827);
+  const alphabet = "abcdef0123456789-_.";
+  return Array.from({ length: count }, () =>
+    Array.from({ length: 1 + Math.floor(next() * 40) }, () =>
+      alphabet.charAt(Math.floor(next() * alphabet.length))
+    ).join("")
+  );
+}
+
+describe("splitForMiddleTruncation: never a gap, never a cut word (#6388)", () => {
+  const prose = proseLabels(500);
+  const tokens = tokenLabels(500);
+
+  it("always rejoins to the text", () => {
+    for (const text of [...prose, ...tokens]) {
+      for (const tailChars of [1, 4, 8, 12]) {
+        const { head, tail } = splitForMiddleTruncation(text, tailChars);
+        expect(head + tail).toBe(text);
+      }
+    }
+  });
+
+  it('never leaves a space after the ellipsis ("… ")', () => {
+    for (const text of [...prose, ...tokens]) {
+      const { tail } = splitForMiddleTruncation(text);
+      expect(tail, text).not.toMatch(/^\s/u);
+      // What the cut label shows: the head ellipsized, then the tail.
+      if (tail) expect(`…${tail}`, text).not.toContain("… ");
+    }
+  });
+
+  it("never cuts a word of a text with spaces", () => {
+    for (const text of prose) {
+      const { head, tail } = splitForMiddleTruncation(text);
+      if (!tail) continue;
+      expect(head, text).toMatch(/\s$/u);
+      expect(text.split(" ").slice(-tail.split(" ").length).join(" "), text).toBe(tail);
+    }
+  });
+
+  it("keeps the tail within its budget", () => {
+    for (const text of prose) {
+      const { tail } = splitForMiddleTruncation(text);
+      expect(Array.from(tail).length, text).toBeLessThanOrEqual(
+        middleTruncationWordsBudget(MIDDLE_TRUNCATION_TAIL_CHARS)
+      );
+    }
+    for (const text of tokens) {
+      const { tail } = splitForMiddleTruncation(text);
+      expect(Array.from(tail).length, text).toBeLessThanOrEqual(MIDDLE_TRUNCATION_TAIL_CHARS);
+    }
+  });
+
+  it("cuts the review's names between words", () => {
+    expect(splitForMiddleTruncation("Edge gateway in the Frankfurt datacenter rack")).toEqual({
+      head: "Edge gateway in the Frankfurt ",
+      tail: "datacenter rack",
+    });
+    expect(splitForMiddleTruncation("Nightly backup of the Frankfurt database replica")).toEqual({
+      head: "Nightly backup of the Frankfurt ",
+      tail: "database replica",
+    });
+    expect(splitForMiddleTruncation("Production database in the east datacenter").tail).toBe(
+      "datacenter"
+    );
+  });
+
+  it("keeps the last characters of an id-like token", () => {
+    expect(splitForMiddleTruncation("sys-pr-telnet-0d8db725")).toEqual({
+      head: "sys-pr-telnet-",
+      tail: "0d8db725",
+    });
+    // A long token at the end of prose is cut like one.
+    expect(splitForMiddleTruncation("run sys-pr-telnet-0d8db725-aa11bb22").tail).toBe("aa11bb22");
+  });
+
+  it("never cuts a short host, keeping its port", () => {
+    expect(splitForMiddleTruncation("socks5://localhost:1080")).toEqual({
+      head: "socks5://",
+      tail: "localhost:1080",
+    });
+    expect(splitForMiddleTruncation("tftp://192.168.1.20:6969")).toEqual({
+      head: "tftp://",
+      tail: "192.168.1.20:6969",
+    });
+    expect(splitForMiddleTruncation("[::1]:8080")).toEqual({ head: "[::1]:8080", tail: "" });
+    // A long host still keeps only its end.
+    expect(splitForMiddleTruncation("build-server-01.example.com:22").tail).toBe("e.com:22");
   });
 });

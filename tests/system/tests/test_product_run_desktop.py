@@ -530,8 +530,7 @@ class TestProductRunSettingsThemes(
                 if not self.driver.exists(nav):
                     missing.append(category)
                     continue
-                self.reveal_settings_nav(category)
-                self.driver.click(nav)
+                self.click_settings_nav(category)
                 time.sleep(0.4)
                 text = self.driver.get_text("settings-panel-content").strip()
                 if not text:
