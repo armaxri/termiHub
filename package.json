@@ -97,7 +97,8 @@
       "minimatch@3>brace-expansion": ">=1.1.18 <2",
       "smol-toml": ">=1.7.1 <2",
       "micromark-extension-math>katex": ">=0.18.2 <0.19",
-      "tar": ">=8.0.4 <9"
+      "tar": ">=8.0.4 <9",
+      "monaco-editor>dompurify": ">=3.5.0 <4"
     },
     "auditConfig": {
       "ignoreGhsas": [
