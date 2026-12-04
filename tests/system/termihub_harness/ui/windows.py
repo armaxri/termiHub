@@ -21,6 +21,7 @@ from typing import Any, Optional
 from ..bridge import BridgeError, Driver
 from .base import HarnessMixin
 from .lookups import iter_tabs
+from .terminal import type_until_shown
 
 #: A stable, non-editable control to focus before pressing a global shortcut, so
 #: the keystroke is handled by the app's shortcut layer rather than swallowed by
@@ -145,7 +146,7 @@ class WindowsUi(HarnessMixin):
         )
 
     def wait_for_terminal_text(
-        self, driver: Driver, tab_id: str, needle: str
+        self, driver: Driver, tab_id: str, needle: str, *, timeout: Optional[float] = None
     ) -> str:
         """Poll a terminal tab in ``driver``'s window until it contains ``needle``."""
 
@@ -153,7 +154,10 @@ class WindowsUi(HarnessMixin):
             text = driver.read_terminal(tab_id)
             return text if needle in text else None
 
-        return self.wait(read, what=f"{needle!r} in window {driver.window_label!r}")
+        what = f"{needle!r} in window {driver.window_label!r}"
+        if timeout is None:
+            return self.wait(read, what=what)
+        return self.wait(read, timeout=timeout, what=what)
 
     def send_to_terminal(self, driver: Driver, tab_id: str, command: str) -> None:
         """Type ``command`` into a terminal tab of ``driver``'s window (retrying).
@@ -167,6 +171,21 @@ class WindowsUi(HarnessMixin):
             return True
 
         self.wait(send, what=f"window {driver.window_label!r} to accept terminal input")
+
+    def echo_in_terminal(self, driver: Driver, tab_id: str, marker: str) -> str:
+        """Echo ``marker`` in a terminal tab of ``driver``'s window until it shows.
+
+        The marker is typed split (``echo MW_''X``, one word in pwsh and in
+        bash), so only the echo's output matches, never the typed line. When
+        the output does not show, the line is typed once more
+        (:func:`~termihub_harness.ui.terminal.type_until_shown`, #6361).
+        """
+        head, tail = marker[: len(marker) // 2], marker[len(marker) // 2 :]
+        return type_until_shown(
+            lambda: self.send_to_terminal(driver, tab_id, f"echo {head}''{tail}"),
+            lambda limit: self.wait_for_terminal_text(driver, tab_id, marker, timeout=limit),
+            what=f"{marker!r} in window {driver.window_label!r}",
+        )
 
     def request_close(self, driver: Driver) -> None:
         """Ask ``driver``'s window to close through the OS close path (#1903)."""
