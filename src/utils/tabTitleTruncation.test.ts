@@ -264,6 +264,23 @@ describe("fitTabTitle (#6403)", () => {
     });
   });
 
+  it("drops the lead for a bare … before giving up the distinguishing end (#6410)", () => {
+    const title = "Production database replica eu-central 5";
+    const others = [
+      "Staging database replica us-east 5",
+      "Production database replica eu-central 4",
+    ];
+    // "P…central 5" is over the cap, "…central 5" is not: the end stays whole.
+    const cap = width("…central 5");
+    const fit = fitTabTitle(title, cap, width, others, cap);
+    expect(fit.floor).toBe(cap);
+    expect(fit.parts).toEqual({
+      head: "Production database replica eu-",
+      tail: "central 5",
+      elided: true,
+    });
+  });
+
   it("lets a distinguishing start stand in for the tail under a tight cap (#6410)", () => {
     const title = "Staging database replica us-east 4";
     const others = [
