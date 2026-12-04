@@ -24,7 +24,8 @@ describe("StatusBarName", () => {
     const html = renderToStaticMarkup(
       <StatusBarName text="build-server-in-the-frankfurt-datacenter.example.com" />
     );
-    expect(html).toContain('<span class="ui-truncate__tail">.example.com</span>');
+    // One host rule app-wide (#6413): the registrable domain stays whole.
+    expect(html).toContain('<span class="ui-truncate__tail">example.com</span>');
     expect(html).toContain("ui-truncate--middle");
   });
 

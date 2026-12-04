@@ -1,12 +1,18 @@
 /**
- * One cut for a host name wherever the status bar shows one (#6415): the SSH
+ * One cut for a host name wherever one is shown (#6415, #6413): the SSH
  * chip (`SSH: deploy@build-server….example.com:22`) and the host chip
  * (`build-server….example.com`) used to cut it at different characters. A host
  * is cut at a label boundary, so its whole registrable domain (and its port)
  * stays visible, and the tail never starts with a dot or a space: the dot that
  * ends the head is hidden in the ellipsis.
  */
-import { SHORT_HOST_CHARS, type MiddleTruncationParts } from "./middleTruncation";
+import type { MiddleTruncationParts } from "./middleTruncation";
+
+/**
+ * A host shorter than this is never cut in its middle (#6388): `192.1….20`
+ * and `loc…ost` name nothing, while the whole of a short host is cheap.
+ */
+export const SHORT_HOST_CHARS = 15;
 
 /**
  * Second-level labels that are part of a country's public suffix

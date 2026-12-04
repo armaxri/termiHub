@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { splitHostForTruncation } from "./hostTruncation";
 import {
   MIDDLE_TRUNCATION_TAIL_CHARS,
   middleTruncationWordsBudget,
@@ -122,6 +123,8 @@ describe("splitForMiddleTruncation: never a gap, never a cut word (#6388)", () =
       );
     }
     for (const text of tokens) {
+      // A dotted host keeps its registrable domain, however long (#6415).
+      if (splitHostForTruncation(text)) continue;
       const { tail } = splitForMiddleTruncation(text);
       // Whole segments (#6413): up to twice the tail, plus a kept "/".
       expect(Array.from(tail).length, text).toBeLessThanOrEqual(
@@ -207,5 +210,13 @@ describe("splitForMiddleTruncation: whole segments in a token's tail (#6413)", (
 
   it("falls back to the plain cut in a token without separators", () => {
     expect(splitForMiddleTruncation("abcdefghijklmnopqrstuvwxyz").tail).toBe("stuvwxyz");
+  });
+});
+
+describe("splitForMiddleTruncation: one host rule (#6413, #6415)", () => {
+  it("cuts a dotted host like the status bar does", () => {
+    const text = "build-server-in-the-frankfurt-datacenter.example.com";
+    expect(splitForMiddleTruncation(text)).toEqual(splitHostForTruncation(text));
+    expect(splitForMiddleTruncation(text).tail).toBe("example.com");
   });
 });

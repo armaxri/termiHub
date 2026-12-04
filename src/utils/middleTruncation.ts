@@ -20,14 +20,12 @@
  *   whole, never as a stub (`wholeHead`).
  */
 
+import { SHORT_HOST_CHARS, splitHostForTruncation } from "./hostTruncation";
+
 /** How many characters at the end of a label stay visible by default. */
 export const MIDDLE_TRUNCATION_TAIL_CHARS = 8;
 
-/**
- * A host shorter than this is never cut in its middle (#6388): `192.1….20`
- * and `loc…ost` name nothing, while the whole of a short host is cheap.
- */
-export const SHORT_HOST_CHARS = 15;
+export { SHORT_HOST_CHARS };
 
 /** A label split for middle truncation. */
 export interface MiddleTruncationParts {
@@ -142,6 +140,11 @@ export function splitForMiddleTruncation(
     // Only the scheme (and user) may give way; nothing to cut without them.
     return host[1] ? { head: host[1], tail: host[2] + host[3], wholeHead: true } : whole;
   }
+
+  // A dotted host keeps its registrable domain and port, the one host rule
+  // the status bar uses too (#6415): `build-server-01.…example.com:22`.
+  const dotted = splitHostForTruncation(text);
+  if (dotted) return dotted;
 
   return at(segmentTailStart(chars, tailChars, 0));
 }
