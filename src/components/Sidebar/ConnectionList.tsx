@@ -100,7 +100,13 @@ import {
   useConnectionFolderRename,
   type ConnectionFolderRenameActions,
 } from "./useConnectionFolderRename";
-import { TreeFolderRow, TreeItemRow, treeItemPaddingLeft, treeRowPaddingLeft } from "./TreeRow";
+import {
+  TreeFolderRow,
+  TreeItemRow,
+  TreeLabel,
+  treeItemPaddingLeft,
+  treeRowPaddingLeft,
+} from "./TreeRow";
 import { SidebarGroupHeader } from "./SidebarGroupHeader";
 import { ConnectionsNewMenu } from "./ConnectionsNewMenu";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
@@ -588,7 +594,7 @@ function ConnectionItem({
               />
               {connection.description ? (
                 <span className="connection-tree__text">
-                  <span className="connection-tree__label">{connection.name}</span>
+                  <TreeLabel>{connection.name}</TreeLabel>
                   <span
                     className="connection-tree__description"
                     data-testid={`connection-description-${connection.id}`}
@@ -597,7 +603,7 @@ function ConnectionItem({
                   </span>
                 </span>
               ) : (
-                <span className="connection-tree__label">{connection.name}</span>
+                <TreeLabel>{connection.name}</TreeLabel>
               )}
               {pluginIssue && (
                 <Tooltip content={pluginIssue.message} side="top">

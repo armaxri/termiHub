@@ -154,66 +154,85 @@ export function AutomationRow({
     />
   );
 
+  // A state in words on a row the user watches (Running, Failed) takes the
+  // line under the name, so the name keeps the header's room (#6413); an
+  // icon-only marker and "Cannot run" stay beside it (C-008).
+  const runningMarker = running ? (
+    <Tooltip content={runningText} side="top" disabled={!iconOnly}>
+      <span
+        className={
+          waiting
+            ? "automation-item__marker automation-item__marker--waiting"
+            : "automation-item__marker automation-item__marker--running"
+        }
+        data-waiting={waiting ? "true" : undefined}
+        data-testid={`automation-running-${id}`}
+        role={iconOnly ? "img" : undefined}
+        aria-label={iconOnly ? runningText : undefined}
+      >
+        {waiting ? (
+          <Hand size={ICON_SIZE.xs} aria-hidden="true" />
+        ) : (
+          <Spinner size={ICON_SIZE.xs} label={null} />
+        )}
+        {iconOnly ? null : runningText}
+      </span>
+    </Tooltip>
+  ) : null;
+  const blockedMarker =
+    blocked && !running ? (
+      <Tooltip content={tf("automation.blocked.label", { name })} side="top">
+        <button
+          type="button"
+          className="automation-item__marker automation-item__marker--blocked"
+          aria-label={tf("automation.blocked.label", { name })}
+          data-testid={`automation-blocked-${id}`}
+          {...keepOffRow}
+          onClick={(e) => {
+            e.stopPropagation();
+            actions.onEdit(id);
+          }}
+        >
+          <Ban size={ICON_SIZE.xs} aria-hidden="true" />
+          {compact ? null : t("automation.marker.blocked")}
+        </button>
+      </Tooltip>
+    ) : null;
+  const failedMarker = failed ? (
+    <Tooltip content={tf("automation.marker.failedLabel", { name })} side="top">
+      <button
+        type="button"
+        className="automation-item__marker automation-item__marker--failed"
+        aria-label={tf("automation.marker.failedLabel", { name })}
+        data-testid={`automation-failed-${id}`}
+        {...keepOffRow}
+        onClick={(e) => {
+          e.stopPropagation();
+          actions.onShowHistory(id);
+        }}
+      >
+        <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
+        {/* On its own line it has room for the word, however narrow (#6413). */}
+        {t("automation.marker.failed")}
+      </button>
+    </Tooltip>
+  ) : null;
+  const runningOnLine = running && !iconOnly;
+  // Failed always takes the line under the name: beside it, even as an icon,
+  // it left a narrow sidebar's name only "Nigh…" (#6413).
+  const failedOnLine = failed;
+  const lineMarkers =
+    runningOnLine || failedOnLine ? (
+      <div className="automation-item__line automation-item__line--state">
+        {runningOnLine ? runningMarker : null}
+        {failedOnLine ? failedMarker : null}
+      </div>
+    ) : null;
   const markers = (
     <>
-      {running ? (
-        <Tooltip content={runningText} side="top" disabled={!iconOnly}>
-          <span
-            className={
-              waiting
-                ? "automation-item__marker automation-item__marker--waiting"
-                : "automation-item__marker automation-item__marker--running"
-            }
-            data-waiting={waiting ? "true" : undefined}
-            data-testid={`automation-running-${id}`}
-            role={iconOnly ? "img" : undefined}
-            aria-label={iconOnly ? runningText : undefined}
-          >
-            {waiting ? (
-              <Hand size={ICON_SIZE.xs} aria-hidden="true" />
-            ) : (
-              <Spinner size={ICON_SIZE.xs} label={null} />
-            )}
-            {iconOnly ? null : runningText}
-          </span>
-        </Tooltip>
-      ) : null}
-      {blocked && !running ? (
-        <Tooltip content={tf("automation.blocked.label", { name })} side="top">
-          <button
-            type="button"
-            className="automation-item__marker automation-item__marker--blocked"
-            aria-label={tf("automation.blocked.label", { name })}
-            data-testid={`automation-blocked-${id}`}
-            {...keepOffRow}
-            onClick={(e) => {
-              e.stopPropagation();
-              actions.onEdit(id);
-            }}
-          >
-            <Ban size={ICON_SIZE.xs} aria-hidden="true" />
-            {compact ? null : t("automation.marker.blocked")}
-          </button>
-        </Tooltip>
-      ) : null}
-      {failed ? (
-        <Tooltip content={tf("automation.marker.failedLabel", { name })} side="top">
-          <button
-            type="button"
-            className="automation-item__marker automation-item__marker--failed"
-            aria-label={tf("automation.marker.failedLabel", { name })}
-            data-testid={`automation-failed-${id}`}
-            {...keepOffRow}
-            onClick={(e) => {
-              e.stopPropagation();
-              actions.onShowHistory(id);
-            }}
-          >
-            <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
-            {compact ? null : t("automation.marker.failed")}
-          </button>
-        </Tooltip>
-      ) : null}
+      {runningOnLine ? null : runningMarker}
+      {blockedMarker}
+      {failedOnLine ? null : failedMarker}
     </>
   );
 
@@ -280,18 +299,21 @@ export function AutomationRow({
   );
 
   const details = (
-    <RowLines
-      id={id}
-      name={name}
-      targets={targets}
-      blocked={running ? null : blocked}
-      importedInPart={automation.importedInPart ?? []}
-      missingCalleeStep={missingCalleeStep(automation, resolve)}
-      onEdit={() => actions.onEdit(id)}
-      triggers={triggers}
-      nextRun={nextRun}
-      onSetTriggers={(on) => onSetTriggers(id, on)}
-    />
+    <>
+      {lineMarkers}
+      <RowLines
+        id={id}
+        name={name}
+        targets={targets}
+        blocked={running ? null : blocked}
+        importedInPart={automation.importedInPart ?? []}
+        missingCalleeStep={missingCalleeStep(automation, resolve)}
+        onEdit={() => actions.onEdit(id)}
+        triggers={triggers}
+        nextRun={nextRun}
+        onSetTriggers={(on) => onSetTriggers(id, on)}
+      />
+    </>
   );
 
   return (

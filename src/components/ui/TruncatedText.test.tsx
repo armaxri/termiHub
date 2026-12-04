@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { TruncatedText } from "./TruncatedText";
+import { MiddleCutText, TruncatedText } from "./TruncatedText";
 import { withTooltip } from "@/test/tooltip";
 
 let container: HTMLDivElement;
@@ -128,5 +128,46 @@ describe("TruncatedText", () => {
       hover(h);
       expect(tooltipText()).toBeNull();
     });
+  });
+});
+
+describe("TruncatedText noTooltip (#6413)", () => {
+  it("never shows a tooltip when the caller already names the text", () => {
+    act(() =>
+      root.render(
+        withTooltip(
+          <TruncatedText data-testid="txt" noTooltip>
+            a-very-long-workspace-name
+          </TruncatedText>
+        )
+      )
+    );
+    const el = container.querySelector('[data-testid="txt"]') as HTMLSpanElement;
+    setLayout(el, 400, 100);
+    hover(el);
+    expect(tooltipText()).toBeNull();
+  });
+});
+
+describe("MiddleCutText (#6413)", () => {
+  it("splits a long name into a head and a whole-word tail", () => {
+    act(() =>
+      root.render(
+        <span data-testid="name">
+          <MiddleCutText text="Production database replica in the Frankfurt datacenter" />
+        </span>
+      )
+    );
+    const el = container.querySelector('[data-testid="name"]')!;
+    expect(el.querySelector(".ui-truncate__head")?.textContent).toBe(
+      "Production database replica in the Frankfurt "
+    );
+    expect(el.querySelector(".ui-truncate__tail")?.textContent).toBe("datacenter");
+  });
+
+  it("renders a short name as plain text", () => {
+    act(() => root.render(<span data-testid="name">{<MiddleCutText text="Dev" />}</span>));
+    const el = container.querySelector('[data-testid="name"]')!;
+    expect(el.innerHTML).toBe("Dev");
   });
 });

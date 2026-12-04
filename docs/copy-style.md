@@ -208,6 +208,43 @@ Use the ellipsis character `…`, never three dots `...`. A menu item or button 
 it opens a dialog that asks for more input before acting ("Export…"); progress text ends in `…`
 too ("Saving…"). Enforced since [#5379](https://github.com/armaxri/termiHub/issues/5379).
 
+## Cutting long text: names in the middle, prose at the end
+
+One rule app-wide ([#6413](https://github.com/armaxri/termiHub/issues/6413)): when a label does
+not fit, **a name loses its middle and prose loses its end.**
+
+- **Names and identifiers** — connections, folders, agents and their sessions, tabs, hosts,
+  services' machines, schedules' targets, workspaces, automations, HTTP monitors, path
+  segments, tunnel targets — are cut in their middle: `Production databa…datacenter`, not
+  `Production database replica in th…`. Names that differ only at their end
+  (`replica eu-central 4`, `replica eu-central 5`) stay apart. Every one splits through the
+  shared word-aware cut (`splitNameForMiddleTruncation` in `src/utils/middleTruncation.ts`):
+  prose-like names give way between whole words, id-like tokens keep their last characters,
+  a short host with its port is never cut, and a short name (`Deploy staging`) still keeps
+  its end (`Depl…staging`). Use `TruncatedText` with `keepEnd`, `MiddleCutText`
+  inside an element that clips itself, `TreeLabel` in the sidebar trees or `MiddleEllipsis`;
+  they close the gap after the "…" (`useCloseEllipsisGap`).
+- **Both sides of the "…" land at a joint.** The head ends at the end of a word or segment
+  (a space or one of `. - / : _`), never mid-word and never with a space before the "…"
+  (`Production…datacenter`, `api.staging…/readiness`); the tail starts after one and keeps
+  whole segments (`…long-name`, `…example.com:22`), and a path or URL keeps its last segment
+  with its slash. The head never shows less than its first word (or six characters):
+  `Deploy…staging`, never `Depl…staging`. A row the user watches (selected, running, failed
+  automation) makes room for its name: state words such as "Running" and "Failed" go on the line
+  below. Where a row cannot hold two head words and the tail (an agent's name in a narrow
+  sidebar), the tail goes to a second line (`ui-truncate--wrap`) instead of `Edge…rack`. A
+  dotted host keeps its registrable domain and port (`splitHostForTruncation`), in a list and in
+  the status bar alike.
+- **Prose** — descriptions, messages, reasons, hints — is cut at its end, where a sentence
+  reads naturally up to the "…". A row's description wraps to two lines before its end is cut.
+- **Never a cut without the whole:** a cut label shows its full text on hover (its row's
+  title or the label's own tooltip), and the full text stays in the DOM for screen readers.
+
+The rendered visual checks enforce it: `tests/visual/middleEllipsisAudit.ts` flags a name
+label the browser cut at its end, a gap after the "…", a word cut in two on either side when a
+joint was within reach, a space before the "…", a head shorter than its first word, and a cut
+name without its full text as tooltip and accessible text.
+
 ## US spelling
 
 termiHub uses US English.
@@ -231,7 +268,7 @@ A row in a sidebar or list (connections, automations, agents, tunnels,
 services, HTTP monitors, plugins) shows:
 
 - **The name the user gave the item.**
-- **Its short description**, when the user wrote one: muted, one line, under the name. A
+- **Its short description**, when the user wrote one: muted, under the name, up to two lines. A
   description is optional, single line and at most 80 characters
   (`ITEM_DESCRIPTION_MAX_LENGTH` in `src/utils/itemDescription.ts`). No description, no line.
 - **A compact state marker, only when the state needs attention:** running, error or failed,

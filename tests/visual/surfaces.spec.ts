@@ -34,6 +34,7 @@ import {
   stackedGapIssues,
 } from "./expectations";
 import { auditLayout, type LayoutIssue } from "./layoutAudit";
+import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import {
   SCREENS,
   SIDEBAR_ROWS,
@@ -399,9 +400,17 @@ for (const win of WINDOWS) {
           await store(page, "setSidebarWidth", min ? minWidth : width.width);
           await settle(page);
           await rest(page);
+          const cutIssues = await cutNameIssues(page, kind, min);
+          const revealIssues = await rowRevealIssues(page, kind);
+          // A cut name follows its row's room a frame later (#6413).
+          await settle(page);
           const extra = [
-            ...(await cutNameIssues(page, kind, min)),
-            ...(await rowRevealIssues(page, kind)),
+            ...cutIssues,
+            ...revealIssues,
+            // #6413: a cut name loses its middle, never its end.
+            ...(await page.evaluate(middleEllipsisProblems)).map(
+              (detail): LayoutIssue => ({ kind: "expectation", where: `${kind.kind} rows`, detail })
+            ),
           ];
           await report.check(`rows/${kind.kind}@${width.name}`, "[data-testid=sidebar]", extra);
         }
