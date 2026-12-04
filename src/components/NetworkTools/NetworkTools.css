@@ -351,11 +351,12 @@
   color: var(--color-error);
 }
 
+/* The URL and the reason wrap at their joints (BreakableToken, #6392). */
 .http-monitor-row__meta,
 .http-monitor-row__reason {
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* Labelled actions on a line of their own: they never wrap between rows. */

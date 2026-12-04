@@ -48,4 +48,11 @@ describe("agentFailureReason (#6160)", () => {
       "force-reconnect": "Force reconnect",
     });
   });
+
+  it("names the host it mentions, so the row keeps it on one line (#6392)", () => {
+    expect(reason("[thub-code:unreachable] x").host).toBe("box.example");
+    expect(reason("[thub-code:agent_outdated] x").host).toBe("box.example");
+    expect(reason("[thub-code:second_factor_failed] x").host).toBeUndefined();
+    expect(reason("Broken pipe (os error 32)").host).toBeUndefined();
+  });
 });

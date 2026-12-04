@@ -1,0 +1,172 @@
+/**
+ * Gallery of long paths, hosts and URLs in narrow places (#6392): the real
+ * agent reason line, a plugin's declared folders, a service with a long
+ * joined name and a service whose reason holds a URL, at the minimum sidebar
+ * width and a little wider, in the theme named by `?theme=`. Audited and
+ * screenshotted by tests/visual/tokenWrapping.spec.ts, which checks that every
+ * line ends at a space or a joint (`/ \ - _ . : @`), never inside a word.
+ */
+
+import React from "react";
+import ReactDOM from "react-dom/client";
+
+import "../../../src/styles/global.css";
+import "../../../src/components/Sidebar/ConnectionList.css";
+import "../../../src/components/Plugins/Plugins.css";
+import { applyTheme } from "../../../src/themes/engine";
+import { TooltipProvider } from "../../../src/components/ui";
+import { AgentReasonLine } from "../../../src/components/Sidebar/AgentReasonLine";
+import { agentFailureReason } from "../../../src/components/Sidebar/agentFailureReason";
+import { PluginFilesystemPaths } from "../../../src/components/Plugins/PluginFilesystemPaths";
+import { ServiceListItem } from "../../../src/components/ServiceListItem/ServiceListItem";
+import { classifyAgentError } from "../../../src/utils/classifyAgentError";
+import { tunnelModel, type ServiceModel } from "../../../src/utils/serviceModel";
+import type { TunnelConfig } from "../../../src/types/tunnel";
+
+const THEMES = ["dark", "light"];
+const requested = new URLSearchParams(location.search).get("theme") ?? "dark";
+const theme = THEMES.includes(requested) ? requested : "dark";
+applyTheme(theme);
+
+/** The minimum sidebar width (`--sidebar-min-width`) and the default one. */
+const WIDTHS = [200, 260];
+
+/** A host that must stay on one line (`data-whole`). */
+const AGENT_HOST = "agent-down.example.com";
+const LONG_HOST = "build-server-behind-the-bastion.eu-central-1.internal.example.com";
+const PLUGIN_PATHS = [
+  "/var/log/kube-exec-with-a-long-folder-name/archive/current",
+  "${HOME}/.config/termihub/plugins/kubeexec",
+];
+const SERVICE_NAME = "nightly_backup_replica_eucentral_readonly-tunnel";
+const SERVICE_URL = "https://downloads.example.com/releases/termihub/manifest_latest.json";
+
+const noop = () => {};
+
+function service(name: string, reason?: string): ServiceModel {
+  const model = tunnelModel(
+    {
+      id: name,
+      name,
+      sshConnectionId: "ssh",
+      autoStart: false,
+      reconnectOnDisconnect: false,
+      tunnelType: {
+        type: "local",
+        config: { localHost: "127.0.0.1", localPort: 15432, remoteHost: "db", remotePort: 5432 },
+      },
+    } as TunnelConfig,
+    undefined,
+    { agents: [], connections: [] }
+  );
+  return reason ? { ...model, reason } : model;
+}
+
+/** One cell: what it shows, and the text that must never wrap (if any). */
+interface Cell {
+  id: string;
+  title: string;
+  whole?: string;
+  hanging?: boolean;
+  render: () => React.ReactNode;
+}
+
+const CELLS: Cell[] = [
+  {
+    id: "agent-reason",
+    title: "Agent reason",
+    whole: AGENT_HOST,
+    render: () => (
+      <AgentReasonLine
+        agentId="a"
+        reason={agentFailureReason(classifyAgentError("[thub-code:unreachable] x"), AGENT_HOST)}
+        onStep={noop}
+      />
+    ),
+  },
+  {
+    id: "agent-reason-long-host",
+    title: "Agent reason, long host",
+    whole: LONG_HOST,
+    render: () => (
+      <AgentReasonLine
+        agentId="b"
+        reason={agentFailureReason(classifyAgentError("[thub-code:auth_failed] x"), LONG_HOST)}
+        onStep={noop}
+      />
+    ),
+  },
+  {
+    id: "plugin-paths",
+    title: "Plugin folders",
+    hanging: true,
+    render: () => (
+      <div className="plugin-install__perm">
+        <div>
+          <span className="plugin-install__perm-name">Files</span>
+          <PluginFilesystemPaths
+            paths={PLUGIN_PATHS}
+            resolved={[
+              {
+                declared: PLUGIN_PATHS[1],
+                resolved: "/Users/someone/.config/termihub/plugins/kubeexec",
+              },
+            ]}
+          />
+        </div>
+      </div>
+    ),
+  },
+  {
+    id: "service-name",
+    title: "Service, long name",
+    render: () => <ServiceListItem model={service(SERVICE_NAME)} tooltip={[]} onAction={noop} />,
+  },
+  {
+    id: "service-url",
+    title: "Service, URL in its reason",
+    render: () => (
+      <ServiceListItem
+        model={service("docs", `Could not fetch ${SERVICE_URL}`)}
+        tooltip={[]}
+        onAction={noop}
+      />
+    ),
+  },
+];
+
+const GALLERY_CSS = `
+  body { font-family: var(--font-family); color: var(--text-primary); background: var(--bg-primary); }
+  .twg { display: grid; grid-template-columns: repeat(${WIDTHS.length}, max-content); gap: 20px 32px; padding: 20px; width: max-content; background: var(--bg-primary); }
+  .twg-cell { margin: 0; }
+  .twg-caption { font-size: 12px; color: var(--text-secondary); margin: 0 0 6px; }
+  .twg-box { background: var(--sidebar-bg); padding: 4px 0; }
+`;
+
+ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+  <React.StrictMode>
+    <style>{GALLERY_CSS}</style>
+    <TooltipProvider>
+      <div className="twg" data-testid="token-wrapping-gallery" data-theme={theme}>
+        {CELLS.flatMap((cell) =>
+          WIDTHS.map((width) => (
+            <figure
+              key={`${cell.id}-${width}`}
+              className="twg-cell"
+              data-testid={`twg-cell-${cell.id}-${width}`}
+              data-whole={cell.whole}
+              data-hanging={cell.hanging ? "" : undefined}
+            >
+              <figcaption className="twg-caption">
+                {cell.title} · {width}px
+              </figcaption>
+              <div className="twg-box" data-twg-box style={{ width }}>
+                {cell.render()}
+              </div>
+            </figure>
+          ))
+        )}
+      </div>
+    </TooltipProvider>
+  </React.StrictMode>
+);
