@@ -65,21 +65,11 @@ async fn track_connections(
         None
     };
 
-    state
-        .stats
-        .active_connections
-        .fetch_add(1, Ordering::Relaxed);
-    state
-        .stats
-        .total_connections
-        .fetch_add(1, Ordering::Relaxed);
+    state.stats.connection_opened();
 
     let resp = next.run(req).await;
 
-    state
-        .stats
-        .active_connections
-        .fetch_sub(1, Ordering::Relaxed);
+    state.stats.connection_closed();
 
     let status = resp.status();
     let throttled = resp.extensions().get::<AuthThrottled>().is_some();
