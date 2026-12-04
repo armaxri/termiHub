@@ -175,7 +175,7 @@ describe("CollapsingBreadcrumbs", () => {
     expect(onCopyPath).toHaveBeenCalledTimes(1);
   });
 
-  describe("a current folder wider than the row (#5833)", () => {
+  describe("a current folder wider than the row (#5833, #6387)", () => {
     /** The product run's deep path: five long folders, then a long leaf. */
     const SEGMENTS = Array.from(
       { length: 6 },
@@ -194,15 +194,15 @@ describe("CollapsingBreadcrumbs", () => {
       });
     }
 
-    it.each([150, 200, 260])("keeps the whole leaf at %ipx, folding the rest first", (w) => {
+    it.each([150, 200, 260])("folds the whole middle before cutting the leaf at %ipx", (w) => {
       width.value = w;
       render(DEEP);
-      // Root, every ancestor and the parent fold; only "…" stays beside the leaf.
-      expect(visible()).toEqual(["…", LEAF]);
+      // Every ancestor and the parent fold; the root and "…" stay beside the leaf.
+      expect(visible()).toEqual(["/", "…", LEAF]);
       const leaf = container.querySelector<HTMLElement>(
         `[data-testid="file-browser-crumb-${LEAF}"]`
       )!;
-      // The leaf is never middle-truncated: no head/tail split, the whole name.
+      // The leaf is never middle-truncated: no head/tail split; CSS end-ellipsizes it.
       expect(leaf.textContent).toBe(LEAF);
       expect(leaf.querySelector(".file-browser__crumb-head")).toBeNull();
       expect(leaf.getAttribute("aria-current")).toBe("location");
@@ -227,8 +227,8 @@ describe("CollapsingBreadcrumbs", () => {
       const items = Array.from(
         document.querySelectorAll<HTMLElement>('[data-testid^="file-browser-crumb-menu-"]')
       ).map((el) => el.dataset.testid);
+      // The root stays in the row beside the fold, so the menu starts below it.
       expect(items).toEqual([
-        "file-browser-crumb-menu-/",
         "file-browser-crumb-menu-home",
         "file-browser-crumb-menu-tester",
         ...SEGMENTS.slice(0, 5).map((s) => `file-browser-crumb-menu-${s}`),
@@ -241,8 +241,14 @@ describe("CollapsingBreadcrumbs", () => {
       expect(onNavigate).toHaveBeenCalledWith(`/home/tester/${SEGMENTS.slice(0, 5).join("/")}`);
     });
 
+    it("folds the root too when not even a minimum leaf fits beside it", () => {
+      width.value = 90;
+      render(DEEP);
+      expect(visible()).toEqual(["…", LEAF]);
+    });
+
     it("navigates to the root from the '…' menu", async () => {
-      width.value = 150;
+      width.value = 90;
       const onNavigate = render(DEEP);
       await openFold();
       await act(async () => {
@@ -258,22 +264,25 @@ describe("CollapsingBreadcrumbs", () => {
       expect(nav.getAttribute("title")).toBe(DEEP);
     });
 
-    it("styles the rendered leaf to wrap, never to ellipsize", () => {
+    it("styles the rendered leaf to end in an ellipsis on one line, never to wrap", () => {
       const css = readFileSync(
         join(dirname(fileURLToPath(import.meta.url)), "FileBrowserPathBar.css"),
         "utf8"
       );
-      const rule = css.match(
-        /\.file-browser__breadcrumbs > \.file-browser__crumb-group--leaf \.file-browser__crumb \{([^}]*)\}/
-      );
-      expect(rule).not.toBeNull();
-      expect(rule![1]).toMatch(/white-space:\s*normal/);
-      expect(rule![1]).toMatch(/overflow-wrap:\s*anywhere/);
-      expect(rule![1]).not.toMatch(/text-overflow:\s*ellipsis/);
-      // The bar may grow for a wrapped leaf: a minimum, not a fixed height.
-      const bar = css.match(/\.file-browser__path-bar \{([^}]*)\}/)![1];
-      expect(bar).toMatch(/min-height:/);
-      expect(bar).not.toMatch(/(^|[^-])height:/);
+      const rule = (selector: string) =>
+        css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.*]/g, "\\$&")} \\{([^}]*)\\}`))?.[1];
+      const crumb = rule(".file-browser__crumb")!;
+      expect(crumb).toMatch(/white-space:\s*nowrap/);
+      expect(crumb).toMatch(/text-overflow:\s*ellipsis/);
+      expect(crumb).toMatch(/overflow:\s*hidden/);
+      expect(crumb).toMatch(/min-width:\s*0/);
+      // The rendered button and the measuring span must space letters alike.
+      expect(crumb).toMatch(/letter-spacing:\s*inherit/);
+      expect(rule(".file-browser__crumb-group--leaf")).toMatch(/flex-shrink:\s*1/);
+      // Nothing re-enables wrapping on the leaf (#5833's clamp is gone).
+      expect(css).not.toMatch(/overflow-wrap:\s*anywhere/);
+      expect(css).not.toMatch(/line-clamp/);
+      expect(css).not.toMatch(/white-space:\s*normal/);
     });
   });
 });
