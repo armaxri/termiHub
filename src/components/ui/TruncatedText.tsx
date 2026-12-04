@@ -1,7 +1,10 @@
 import React, { useCallback, useRef, useState } from "react";
 import { Tooltip } from "./Tooltip";
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
-import { MIDDLE_TRUNCATION_TAIL_CHARS, splitForMiddleTruncation } from "@/utils/middleTruncation";
+import {
+  MIDDLE_TRUNCATION_TAIL_CHARS,
+  splitNameForMiddleTruncation,
+} from "@/utils/middleTruncation";
 import "./ui.css";
 
 /** Props for {@link TruncatedText}. */
@@ -44,7 +47,7 @@ export function MiddleCutText({
   text: string;
   keepEnd?: number;
 }): React.ReactElement {
-  const { head, tail } = splitForMiddleTruncation(text, keepEnd);
+  const { head, tail } = splitNameForMiddleTruncation(text, keepEnd);
   // The tail starts right at the drawn "…" (#6405).
   const closeGap = useCloseEllipsisGap(tail ? `${head}|${tail}` : "");
   if (!tail) return <>{text}</>;
@@ -83,7 +86,7 @@ export function TruncatedText({
   const ref = useRef<HTMLSpanElement | null>(null);
   const parts =
     keepEnd > 0 && typeof children === "string"
-      ? splitForMiddleTruncation(children, keepEnd)
+      ? splitNameForMiddleTruncation(children, keepEnd)
       : null;
   const middle = parts !== null && parts.tail !== "";
   // The tail starts right at the drawn "…" (#6405).

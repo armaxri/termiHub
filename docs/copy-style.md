@@ -218,9 +218,10 @@ not fit, **a name loses its middle and prose loses its end.**
   segments, tunnel targets — are cut in their middle: `Production databa…datacenter`, not
   `Production database replica in th…`. Names that differ only at their end
   (`replica eu-central 4`, `replica eu-central 5`) stay apart. Every one splits through the
-  shared word-aware cut (`splitForMiddleTruncation` in `src/utils/middleTruncation.ts`):
+  shared word-aware cut (`splitNameForMiddleTruncation` in `src/utils/middleTruncation.ts`):
   prose-like names give way between whole words, id-like tokens keep their last characters,
-  and a short host with its port is never cut. Use `TruncatedText` with `keepEnd`, `MiddleCutText`
+  a short host with its port is never cut, and a short name (`Deploy staging`) still keeps
+  its end (`Depl…staging`). Use `TruncatedText` with `keepEnd`, `MiddleCutText`
   inside an element that clips itself, `TreeLabel` in the sidebar trees or `MiddleEllipsis`;
   they close the gap after the "…" (`useCloseEllipsisGap`).
 - **Prose** — descriptions, messages, reasons, hints — is cut at its end, where a sentence

@@ -166,8 +166,8 @@ describe("MiddleCutText (#6413)", () => {
   });
 
   it("renders a short name as plain text", () => {
-    act(() => root.render(<span data-testid="name">{<MiddleCutText text="Build Box" />}</span>));
+    act(() => root.render(<span data-testid="name">{<MiddleCutText text="Dev" />}</span>));
     const el = container.querySelector('[data-testid="name"]')!;
-    expect(el.innerHTML).toBe("Build Box");
+    expect(el.innerHTML).toBe("Dev");
   });
 });

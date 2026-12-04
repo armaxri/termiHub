@@ -137,6 +137,9 @@ import { tf } from "@/i18n/catalog";
 import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+
+/** End characters an agent's cut name keeps: half the usual (#6413). */
+const AGENT_NAME_KEEP_END = MIDDLE_TRUNCATION_TAIL_CHARS / 2;
 const EMPTY_SESSIONS: AgentSessionInfo[] = [];
 const EMPTY_DEFINITIONS: AgentDefinitionInfo[] = [];
 const EMPTY_FOLDERS: AgentFolderInfo[] = [];
@@ -1893,7 +1896,9 @@ export function AgentNode({
                   <TruncatedText
                     className="connection-list__group-title"
                     data-testid={`agent-name-${agent.id}`}
-                    keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
+                    // The header shares its line with the agent's actions: a
+                    // short tail leaves the head room to read (#6413).
+                    keepEnd={AGENT_NAME_KEEP_END}
                     noTooltip
                   >
                     {agent.name}

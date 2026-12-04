@@ -3,7 +3,10 @@ import { BreakableToken } from "../ui/BreakableToken";
 import { StatusDot } from "../ui/StatusDot";
 import { Tooltip } from "../ui/Tooltip";
 import { MiddleCutText, TruncatedText } from "../ui/TruncatedText";
-import { MIDDLE_TRUNCATION_TAIL_CHARS, splitForMiddleTruncation } from "@/utils/middleTruncation";
+import {
+  MIDDLE_TRUNCATION_TAIL_CHARS,
+  splitNameForMiddleTruncation,
+} from "@/utils/middleTruncation";
 import { rowTooltipDescription } from "./rowTooltip";
 import type { StatusTone } from "../ui/StatusDot";
 import "./SidebarListItem.css";
@@ -257,7 +260,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
     const tooltipLines = (tooltip ?? []).filter((line) => line.trim() !== "");
     const shownDescription = description?.trim() ? description.trim() : null;
     // A name loses its middle, never its distinguishing end (#6413).
-    const middleName = typeof name === "string" && splitForMiddleTruncation(name).tail !== "";
+    const middleName = typeof name === "string" && splitNameForMiddleTruncation(name).tail !== "";
     const nameEl =
       tooltipLines.length > 0 ? (
         <Tooltip

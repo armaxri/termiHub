@@ -115,3 +115,20 @@ export function splitForMiddleTruncation(
 
   return at(chars.length - tailChars);
 }
+
+/**
+ * Split a name for middle truncation (#6413). Like
+ * {@link splitForMiddleTruncation}, but a name too short for `tailChars`
+ * (`Deploy staging`) still keeps an end — a third of its length, at least 3
+ * characters — instead of being cut at its end like prose (`Deploy stagi…`).
+ * The same rule the path bar's cut leaf follows (#6396).
+ */
+export function splitNameForMiddleTruncation(
+  text: string,
+  tailChars: number = MIDDLE_TRUNCATION_TAIL_CHARS
+): MiddleTruncationParts {
+  const parts = splitForMiddleTruncation(text, tailChars);
+  if (parts.tail !== "" || tailChars <= 0) return parts;
+  const shorter = Math.min(tailChars, Math.max(3, Math.floor(Array.from(text).length / 3)));
+  return shorter < tailChars ? splitForMiddleTruncation(text, shorter) : parts;
+}
