@@ -176,6 +176,28 @@ export function middleEllipsisProblems(): string[] {
     ".file-browser-host__label",
     ".file-browser__crumb",
     ".tab__title",
+    // #6439: the names in dialogs, menus and file lists.
+    ".oc-row__title",
+    ".close-window-decision__row-name",
+    ".session-restore__tab-title",
+    ".broadcast-scope-dialog__row-title",
+    ".running-sessions__title",
+    ".folder-appearance__name",
+    ".connection-path-dialog__label",
+    ".shared-credentials__name",
+    ".plugin-row__name",
+    ".layout-tab__name",
+    ".tab-group-chip__name",
+    ".tab-list-menu__title",
+    ".command-palette__label",
+    ".command-palette__target",
+    ".recent-sessions__autocomplete-title",
+    ".file-browser__name",
+    ".transfer-row__name",
+    ".transfer-pane__name",
+    ".file-bookmarks__name",
+    ".file-browser__menu-folder-name",
+    ".rd-clipboard__file",
   ];
   for (const el of Array.from(document.querySelectorAll<HTMLElement>(names.join(", ")))) {
     // A middle-cut label: its head is what gives way, checked above.
