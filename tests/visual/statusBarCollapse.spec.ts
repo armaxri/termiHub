@@ -174,6 +174,9 @@ async function hostCut(page: Page) {
       "[data-testid=status-bar] [data-testid=monitoring-host]"
     );
     if (!button || !button.checkVisibility({ visibilityProperty: true })) return null;
+    // Merged into the SSH chip (#6415): its name is for screen readers only.
+    const name = button.querySelector<HTMLElement>(".status-bar__label");
+    if (name && getComputedStyle(name).position === "absolute") return null;
     if (button.closest("[data-testid=status-bar-overflow-panel]")) return null;
     const parts = Array.from(button.querySelectorAll<HTMLElement>("*"));
     const cutter = parts.find(
@@ -349,9 +352,9 @@ for (const viewport of WINDOWS) {
         const [ssh, host] = await hostTails(page);
         if (ssh.shown && ssh.labelShown) {
           expect.soft(ssh.tail, "SSH shows the domain end").toBe("example.com:22");
-          expect
-            .soft(ssh.headWidth ?? 0, "SSH shows no head fragment, only its …")
-            .toBeLessThanOrEqual(16);
+          // Its head shows readably, or not at all (the short form's "…").
+          const head = ssh.headWidth ?? 0;
+          expect.soft(head === 0 || head >= 48, `SSH head is no fragment (${head}px)`).toBe(true);
         }
         if (host.shown)
           expect.soft(host.labelShown, "the host merges into the SSH chip").toBe(false);
@@ -375,7 +378,12 @@ for (const viewport of WINDOWS) {
       );
       if (metricShown) {
         expect.soft(await textShown(page, "status-bar-ssh"), "SSH target readable").toBe(true);
-        expect.soft(await textShown(page, "monitoring-host"), "host readable").toBe(true);
+        // The host reads in its own chip, or is merged into the SSH chip
+        // beside it, which names the same machine (#6415).
+        const [, merged] = await hostTails(page);
+        if (merged.labelShown) {
+          expect.soft(await textShown(page, "monitoring-host"), "host readable").toBe(true);
+        }
       }
       // Swap and Net leave before CPU, Mem and Disk do.
       const shownIds = new Set(bar.items.filter((i) => i.shown).map((i) => i.testId));
