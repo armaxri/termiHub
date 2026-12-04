@@ -9,9 +9,8 @@ import type {
   PluginTrustInfo,
   ResolvedFilesystemPath,
 } from "@/types/plugin";
-import { Button, Checkbox, Modal } from "@/components/ui";
+import { BreakableToken, Button, Checkbox, Modal } from "@/components/ui";
 import {
-  describeFilesystemPath,
   PERMISSION_DESCRIPTIONS,
   PERMISSION_LABELS,
   pluginHasNativeCode,
@@ -20,6 +19,7 @@ import {
 } from "./pluginPresentation";
 import { platformLabel, pluginPlatformSupport } from "./pluginPlatforms";
 import { PluginAccessDiffSection } from "./PluginAccessDiffSection";
+import { PluginFilesystemPaths } from "./PluginFilesystemPaths";
 import { PluginPlatformList } from "./PluginPlatformList";
 import { PluginSignerChangeDialog } from "./PluginSignerChangeDialog";
 import { PluginVersionChangeDialog } from "./PluginVersionChangeDialog";
@@ -298,7 +298,7 @@ export function PluginInstallDialog({
               <span className="plugin-install__label">File</span>
               <span className="plugin-install__file">
                 <Package aria-hidden="true" />
-                {getBasename(filePath)}
+                <BreakableToken text={getBasename(filePath)} />
               </span>
             </div>
             <div className="plugin-install__row">
@@ -349,15 +349,10 @@ export function PluginInstallDialog({
                     — {PERMISSION_DESCRIPTIONS[perm]}
                   </span>
                   {perm === "filesystem" && (manifest.filesystemPaths?.length ?? 0) > 0 && (
-                    <ul
-                      className="plugin-install__perm-paths"
-                      aria-label="Declared folders"
-                      data-testid="plugin-install-filesystem-paths"
-                    >
-                      {manifest.filesystemPaths?.map((path) => (
-                        <li key={path}>{describeFilesystemPath(path, resolvedFilesystemPaths)}</li>
-                      ))}
-                    </ul>
+                    <PluginFilesystemPaths
+                      paths={manifest.filesystemPaths ?? []}
+                      resolved={resolvedFilesystemPaths}
+                    />
                   )}
                 </div>
               </div>

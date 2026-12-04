@@ -82,6 +82,7 @@ import {
 import type { RemoteAgentConfig } from "@/types/terminal";
 import { classifyAgentError, ClassifiedAgentError } from "@/utils/classifyAgentError";
 import { agentFailureReason, type AgentFailureStepId } from "./agentFailureReason";
+import { AgentReasonLine } from "./AgentReasonLine";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import { connectionStateLabel } from "@/utils/statusLabel";
 import { resolveAgentUpdateState } from "@/utils/agentVersion";
@@ -2159,27 +2160,7 @@ export function AgentNode({
       </ContextMenuRoot>
 
       {failureReason && (
-        // Why the last connect failed, readable without hovering (#6160).
-        <p
-          className="agent-node__hint agent-node__reason service-row__reason"
-          data-state="error"
-          data-testid={`agent-reason-${agent.id}`}
-        >
-          {failureReason.text}
-          {failureReason.steps.map((step) => (
-            <span key={step.id}>
-              {" "}
-              <button
-                type="button"
-                className="service-row__next"
-                onClick={() => handleFailureStep(step.id)}
-                data-testid={`agent-reason-step-${step.id}-${agent.id}`}
-              >
-                {step.label}
-              </button>
-            </span>
-          ))}
-        </p>
+        <AgentReasonLine agentId={agent.id} reason={failureReason} onStep={handleFailureStep} />
       )}
 
       {/* Deferred-update strip: only for a connected agent with a staged update

@@ -18,6 +18,11 @@ export interface AgentFailureStep {
 export interface AgentFailureReason {
   /** One sentence, readable without hovering. */
   text: string;
+  /**
+   * The host as it appears in `text`, when the sentence names it: the row
+   * keeps it on one line instead of breaking it at a hyphen (#6392).
+   */
+  host?: string;
   /** What helps, in the order shown; Details (the full error) is always last. */
   steps: AgentFailureStep[];
 }
@@ -60,8 +65,7 @@ const BY_CATEGORY: Record<
 export function agentFailureReason(error: ClassifiedAgentError, host: string): AgentFailureReason {
   const known = BY_CATEGORY[error.category];
   const ids: AgentFailureStepId[] = known?.step ? [known.step, "details"] : ["details"];
-  return {
-    text: known ? known.text(host) : error.rawError || error.message,
-    steps: ids.map((id) => ({ id, label: STEP_LABELS[id] })),
-  };
+  const text = known ? known.text(host) : error.rawError || error.message;
+  const steps = ids.map((id) => ({ id, label: STEP_LABELS[id] }));
+  return known && host !== "" && text.includes(host) ? { text, host, steps } : { text, steps };
 }

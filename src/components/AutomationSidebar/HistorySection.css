@@ -232,11 +232,13 @@
   color: var(--text-secondary);
 }
 
+/* An error, a reason or a terminal names paths and hosts: they wrap at their
+   joints (BreakableToken, #6392); a part wider than the column alone breaks. */
 .automation-history__facts dd {
   min-width: 0;
   margin: 0;
   color: var(--text-primary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .automation-history__actions {
