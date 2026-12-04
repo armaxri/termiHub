@@ -1547,9 +1547,15 @@ for (const viewport of WINDOWS) {
         const gap = page.locator("[data-testid^='automation-gap-toggle-s1']");
         await gap.click();
         await page.locator("[data-testid^='automation-gap-reason-s1']").waitFor();
-        // #6431: the opened entry's buttons show whole, not half under the list's end.
-        expect(await page.evaluate(wholeInList, ".automation-history__actions")).toBeNull();
+        // #6448: the opened entry's title row on top, its details under it.
+        const title = "[data-testid^='automation-gap-toggle-s1']";
+        expect(await page.evaluate(wholeInList, title)).toBeNull();
         await shot(page, "schedules--history", SIDEBAR);
+        // Scrolled down to its buttons (#6431), they show whole and the title row
+        // stays pinned on top (#6448).
+        await page.locator(".automation-history__actions").first().scrollIntoViewIfNeeded();
+        expect(await page.evaluate(wholeInList, ".automation-history__actions")).toBeNull();
+        expect(await page.evaluate(wholeInList, title)).toBeNull();
       });
 
       test("schedules, with room left for the list (#6115)", async ({ page }) => {

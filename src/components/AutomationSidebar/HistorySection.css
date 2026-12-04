@@ -26,9 +26,6 @@
 }
 
 .automation-history__list {
-  /* The bottom fade's height (AutomationSidebar.css): an opened entry is
-     scrolled to end above it, so its last button shows whole (#6431). */
-  scroll-padding-bottom: var(--spacing-lg);
   /* Where a row's text starts: the padding, then the chevron and the outcome
      icon (ICON_SIZE.xs each) with the row's gap after each. The details line
      up with it (#6342, history-2); a called run sits one step in under its
@@ -45,6 +42,20 @@
 /* A run's depth under the run that started it; its row sets it inline (#6342). */
 .automation-history__run {
   --automation-history-depth: 0;
+}
+
+/* An opened entry's title row stays on top while its details scroll under it
+   (#6448): an entry taller than the list keeps its name in view down to its
+   buttons. Opaque, so the details do not show through it. */
+.automation-history__run[data-expanded="true"] > .automation-history__row {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-base);
+  background: var(--sidebar-bg);
+}
+
+.automation-history__run[data-expanded="true"] > .automation-history__row:hover {
+  background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--sidebar-bg);
 }
 
 /* A row is one disclosure button: the name, and under it outcome, time, place. */

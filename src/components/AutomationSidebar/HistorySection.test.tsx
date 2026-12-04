@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
+import { readFileSync } from "fs";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
 import { HistorySection } from "./HistorySection";
 import { withTooltip } from "@/test/tooltip";
 import { checkA11y } from "@/test/axe";
@@ -136,6 +139,23 @@ describe("HistorySection (#5818, slice 9)", () => {
     expect(text).not.toContain("terminals");
     expect(text).not.toContain("Started by");
     expect(row.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("marks an opened entry, whose title row the list keeps pinned (#6448)", () => {
+    render(RUNS);
+    const entry = query("automation-run-run-2")!;
+    expect(entry.getAttribute("data-expanded")).toBe("false");
+    act(() => query("automation-run-toggle-run-2")!.click());
+    expect(entry.getAttribute("data-expanded")).toBe("true");
+    const css = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "HistorySection.css"),
+      "utf8"
+    );
+    const pinned = css.match(
+      /\.automation-history__run\[data-expanded="true"\] > \.automation-history__row \{([^}]*)\}/
+    );
+    expect(pinned?.[1]).toMatch(/position: sticky;/);
+    expect(pinned?.[1]).toMatch(/top: 0;/);
   });
 
   describe("the name on its own line, outcome and time under it (#6247, history-1)", () => {
