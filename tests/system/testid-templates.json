@@ -58,7 +58,7 @@
     },
     {
       "globs": ["indent-spaces-*", "indent-tabs-*"],
-      "source": "src/components/StatusBar/StatusBar.tsx",
+      "source": "src/components/StatusBar/EditorStatusItems.tsx",
       "extract": { "kind": "array", "const": "INDENT_SIZES" }
     },
     {
