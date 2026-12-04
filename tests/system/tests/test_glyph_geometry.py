@@ -99,7 +99,9 @@ def test_reported_windows_row_fails_for_both_symptoms():
         cells[ROW_TEXT.rindex(":")],
         cells[ROW_TEXT.index(".")],
     )
-    assert hyphen.width_ratio == 1
+    # All 8 columns of the cell, 84 % of its width counting their coverage.
+    assert hyphen.ink_columns == 8
+    assert hyphen.width_ratio > 0.8
     assert colon.mass < period.mass
     verdict = grade_glyphs(cells)
     assert any("reads as a dash" in f for f in verdict.failures)
@@ -155,6 +157,7 @@ def test_a_neighbours_overhang_is_not_the_hyphens_ink():
     row = _decode_rgb_png(FIXTURE.with_name("issue-6380-windows-dejavu-row.png").read_bytes())
     cells = measure_row(row, sample, 8, (15, 17, 23))
     hyphen = cells[sample.index("x-y") + 1]
-    assert hyphen.width_ratio == 0.5
+    assert hyphen.ink_columns == 4
+    assert hyphen.width_ratio == pytest.approx(0.45, abs=0.01)
     assert not hyphen.touches_neighbour
     assert grade_glyphs(cells).failures == []

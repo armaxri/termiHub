@@ -30,8 +30,9 @@ test("#6380: the glyph analyser fails the reported Windows row", async ({ page }
   const colon = cells[ROW_TEXT.lastIndexOf(":")];
   const period = cells[ROW_TEXT.indexOf(".")];
 
-  // The hyphen fills its whole 8 px cell.
-  expect(hyphen.widthRatio).toBe(1);
+  // The hyphen lights all 8 columns of its cell, 84 % of it by coverage.
+  expect(hyphen.inkColumns).toBe(8);
+  expect(hyphen.widthRatio).toBeGreaterThan(0.8);
   // The (white) colon's two dots carry less ink than one period.
   expect(colon.mass).toBeLessThan(period.mass);
   // A digit is neither: '1' keeps a blank column to each side.
@@ -58,7 +59,29 @@ test("#6380: a neighbour's overhang is not the hyphen's ink", async ({ page }) =
   const row = await decodePng(page, png);
   const cells = measureRow(row, sample, CELL_WIDTH, [15, 17, 23]);
   const hyphen = cells[sample.indexOf("x-y") + 1];
-  expect(hyphen.widthRatio).toBe(0.5);
+  expect(hyphen.inkColumns).toBe(4);
+  expect(hyphen.widthRatio).toBeCloseTo(0.45, 2);
+  expect(hyphen.touchesNeighbour).toBe(false);
+  expect(gradeGlyphs(cells).failures).toEqual([]);
+});
+
+/**
+ * `fixtures/issue-6380-windows-dejavu-dom-row.png` is the DOM row the Windows
+ * CI leg painted at 1x (8.43 px cells). The DOM renderer places glyphs at
+ * fractional pixel offsets, so the 4 px hyphen of `a-b` lights 5 columns with
+ * half-lit edges (coverage 40 97 99 99 47 %). Counted as whole columns that
+ * read as 63 % of the cell; by coverage it paints 46 %.
+ */
+test("#6380: a hyphen at a fractional offset counts the width it paints", async ({ page }) => {
+  const sample = '2026-12-04 09:33:26 INFO: a-b-c 127.0.0.1:50927 - "GET /x-y HTTP/1.1"';
+  const png = readFileSync(
+    join(import.meta.dirname, "fixtures", "issue-6380-windows-dejavu-dom-row.png")
+  );
+  const row = await decodePng(page, png);
+  const cells = measureRow(row, sample, row.width / sample.length, [15, 17, 23]);
+  const hyphen = cells[sample.indexOf("a-b") + 1];
+  expect(hyphen.inkColumns).toBe(5);
+  expect(hyphen.widthRatio).toBeLessThan(0.5);
   expect(hyphen.touchesNeighbour).toBe(false);
   expect(gradeGlyphs(cells).failures).toEqual([]);
 });

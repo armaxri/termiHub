@@ -49,7 +49,9 @@ class CellInk:
     #: Ink columns of the glyph inside its cell: those of the contiguous run
     #: through its strongest column.
     ink_columns: int
-    #: ``ink_columns`` over the cell width in device pixels.
+    #: The ink width over the cell width: the run's columns weighted by their
+    #: coverage, so a stroke at a fractional pixel offset (two half-lit edge
+    #: columns) counts as the width it really paints.
     width_ratio: float
     #: Whether that run is also a neighbouring glyph's (no blank column between).
     touches_neighbour: bool
@@ -126,11 +128,13 @@ def measure_row(
         left, right = bounds(i)
         mass = sum(cov[y * w + x] for x in range(left, right) for y in range(row.height))
         run = cores[i]
-        ink = sum(1 for x in range(left, right) if run >= 0 and run_of[x] == run)
+        in_run = [x for x in range(left, right) if run >= 0 and run_of[x] == run]
+        ink = len(in_run)
+        ink_width = sum(col_max[x] for x in in_run)
         touches = run >= 0 and any(
             0 <= j < len(text) and cores[j] == run for j in (i - 1, i + 1)
         )
-        cells.append(CellInk(i, ch, mass, ink, ink / max(1, right - left), touches))
+        cells.append(CellInk(i, ch, mass, ink, ink_width / cell_width, touches))
     return cells
 
 

@@ -30,7 +30,11 @@ export interface CellInk {
   mass: number;
   /** Ink columns of the glyph inside its cell: those of the run through its strongest column. */
   inkColumns: number;
-  /** `inkColumns` over the cell width in device pixels. */
+  /**
+   * The glyph's ink width over the cell width: the run's columns weighted by
+   * their coverage, so a stroke the DOM renderer places at a fractional pixel
+   * offset (two half-lit edge columns) counts as the width it really paints.
+   */
   widthRatio: number;
   /** Whether that run is also a neighbouring glyph's (no blank column between). */
   touchesNeighbour: boolean;
@@ -112,9 +116,13 @@ export function measureRow(
     const run = cores[i];
     let mass = 0;
     let inkColumns = 0;
+    let inkWidth = 0;
     for (let x = left; x < right; x++) {
       for (let y = 0; y < row.height; y++) mass += cov[y * row.width + x];
-      if (run >= 0 && runOf[x] === run) inkColumns++;
+      if (run >= 0 && runOf[x] === run) {
+        inkColumns++;
+        inkWidth += colMax[x];
+      }
     }
     const touchesNeighbour = run >= 0 && (cores[i - 1] === run || cores[i + 1] === run);
     cells.push({
@@ -122,7 +130,7 @@ export function measureRow(
       char: text[i],
       mass,
       inkColumns,
-      widthRatio: inkColumns / (right - left),
+      widthRatio: inkWidth / cellWidth,
       touchesNeighbour,
     });
   }
