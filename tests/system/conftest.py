@@ -1245,7 +1245,10 @@ def pytest_runtest_makereport(item, call):
         recorded.add(attempt)
         if record is not None:
             print(f"\n[rerun-attempt] attempt {attempt} {report.when} failure saved to {record}")
-    if report.when != "call":
+    # A setup failure (a per-test fixture tidying up after an earlier test, e.g.
+    # a dialog that would not close) needs the app's state as much as a failing
+    # test body does (#6353); a teardown failure runs after the app moved on.
+    if report.when not in ("setup", "call"):
         return
     write_failure_artifacts(dest, driver, app)
     print(f"\n[artifacts] wrote failure bundle to {dest}")
