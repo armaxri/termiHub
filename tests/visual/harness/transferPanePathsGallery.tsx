@@ -93,6 +93,15 @@ const ENTRIES: FileEntry[] = [
     modified: "",
     permissions: null,
   },
+  // #6439: a long file name keeps its end (its extension) when cut.
+  {
+    name: "quarterly-report-for-the-frankfurt-datacenter-2026-final.pdf",
+    path: "/x/quarterly-report-for-the-frankfurt-datacenter-2026-final.pdf",
+    isDirectory: false,
+    size: 482113,
+    modified: "",
+    permissions: null,
+  },
 ] as FileEntry[];
 
 function listing(path: string): PaneListing {

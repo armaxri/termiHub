@@ -110,8 +110,12 @@ export type {
   ToolbarLayoutInput,
 } from "./ResponsiveToolbar";
 
-export { MiddleCutText, TruncatedText } from "./TruncatedText";
-export type { TruncatedTextProps } from "./TruncatedText";
+export { CutName, MiddleCutText, TruncatedText } from "./TruncatedText";
+export { TwoLineName } from "./TwoLineName";
+export type { TwoLineNameProps } from "./TwoLineName";
+export { UrlCut } from "./UrlCut";
+export type { UrlCutProps } from "./UrlCut";
+export type { CutNameProps, TruncatedTextProps } from "./TruncatedText";
 
 export { BreakableToken } from "./BreakableToken";
 export type { BreakableTokenProps } from "./BreakableToken";

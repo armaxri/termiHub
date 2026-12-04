@@ -11,6 +11,7 @@ import { useComboboxListNav } from "@/hooks/useComboboxListNav";
 import { clock, type TimerHandle } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { CutName } from "@/components/ui/TruncatedText";
 /** Maximum autocomplete suggestions shown below the quick-connect input. */
 const MAX_SUGGESTIONS = 6;
 
@@ -177,7 +178,9 @@ export function QuickConnectBar({ history, defaultUser, onConnect }: QuickConnec
                 }}
                 data-testid={`quick-connect-suggestion-${entry.dedupKey}`}
               >
-                <span className="recent-sessions__autocomplete-title">{entry.title}</span>
+                <span className="recent-sessions__autocomplete-title" title={entry.title}>
+                  <CutName text={entry.title} />
+                </span>
                 <span className="recent-sessions__autocomplete-time">
                   {formatRelativeTime(new Date(entry.lastUsed).toISOString())}
                 </span>

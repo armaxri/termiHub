@@ -53,8 +53,11 @@
   color: var(--text-secondary);
 }
 
+/* A row: the verb, then the name cut in its middle (#6439). */
 .command-palette__label {
+  display: flex;
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -62,7 +65,9 @@
 
 /* Enter on it types into a terminal at once: the verb says so. */
 .command-palette__verb {
+  flex: none;
   color: var(--text-accent);
+  white-space: pre;
 }
 
 .command-palette__accelerator {

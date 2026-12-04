@@ -20,6 +20,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { FileBookmarksDialog } from "./FileBookmarksDialog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { CutName } from "@/components/ui/TruncatedText";
 /** Props for {@link FileBookmarksMenu}. */
 export interface FileBookmarksMenuProps {
   /** The current connection's bookmark scope; `null` when it cannot be scoped. */
@@ -131,7 +132,9 @@ function BookmarkEntries({
               ) : (
                 <Bookmark size={ICON_SIZE.sm} aria-hidden="true" />
               )}
-              <span className="file-bookmarks__name">{b.name}</span>
+              <span className="file-bookmarks__name">
+                <CutName text={b.name} />
+              </span>
             </MenuItem>
           ))}
         </MenuGroup>

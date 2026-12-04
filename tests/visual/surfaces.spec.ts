@@ -208,18 +208,21 @@ async function cutNameIssues(
   const rows = `[data-testid=sidebar] ${kind.row}`;
   const cut = await page.evaluate(cutNames, { rows, name: kind.name });
   const issues: LayoutIssue[] = [];
-  if (kind.wraps && cut.length > 0) {
+  const hidden = cut.filter((c) => c.cut);
+  if (kind.wraps && hidden.length > 0) {
     issues.push({
       kind: "expectation",
       where: `${kind.kind} rows`,
-      detail: `${cut.length} names are cut; they wrap`,
+      detail: `${hidden.length} names are cut; they wrap`,
     });
   }
-  if (requireCut && !kind.wraps && cut.length === 0) {
+  // #6439: every row kind proves its full-text tooltip on a name that is cut
+  // or on two lines.
+  if (requireCut && cut.length === 0) {
     issues.push({
       kind: "expectation",
       where: `${kind.kind} rows`,
-      detail: "no name is cut at this width, so the tooltip check saw nothing (seed a longer one)",
+      detail: "no name is cut or wrapped at this width, so the tooltip check saw nothing",
     });
   }
   for (const { index, text } of cut.filter((c) => !c.titled)) {

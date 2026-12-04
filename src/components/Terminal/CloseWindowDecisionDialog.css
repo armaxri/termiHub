@@ -52,6 +52,11 @@
 }
 
 .close-window-decision__row-name {
+  /* The name alone gives way (#6439): its room is the row's, never shared
+     with the type word in proportion to how long the name is, so cutting it
+     does not change the room it was cut to. */
+  flex: 0 1 auto;
+  min-width: 0;
   font-weight: var(--font-weight-semibold);
   color: var(--text-primary);
   white-space: nowrap;
@@ -68,7 +73,7 @@
 }
 
 .close-window-decision__row-type {
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   min-width: 0;
   font-size: var(--font-size-sm);
   color: var(--text-secondary);

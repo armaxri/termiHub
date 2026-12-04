@@ -45,6 +45,7 @@ import {
 } from "@/components/ui";
 import type { StatusTone } from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
+import { UrlCut } from "@/components/ui/UrlCut";
 import { isMonitorStale } from "./monitorStaleness";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 import {
@@ -223,7 +224,14 @@ function MonitorRow({
         <SidebarListItem
           testId={`monitor-row-${config.id}`}
           nameTestId={`monitor-url-${config.id}`}
-          name={monitorRowName(monitor)}
+          // A URL as its name keeps its domain and last segment (#6439).
+          name={
+            config.name?.trim() ? (
+              monitorRowName(monitor)
+            ) : (
+              <UrlCut text={monitorRowName(monitor)} />
+            )
+          }
           nameTooltip={label}
           tooltip={monitorRowTooltip(monitor, now, runsOn)}
           tooltipTestId={`monitor-tooltip-${config.id}`}

@@ -231,10 +231,17 @@ not fit, **a name loses its middle and prose loses its end.**
   with its slash. The head never shows less than its first word (or six characters):
   `Deploy…staging`, never `Depl…staging`. A row the user watches (selected, running, failed
   automation) makes room for its name: state words such as "Running" and "Failed" go on the line
-  below. Where a row cannot hold two head words and the tail (an agent's name in a narrow
-  sidebar), the tail goes to a second line (`ui-truncate--wrap`) instead of `Edge…rack`. A
-  dotted host keeps its registrable domain and port (`splitHostForTruncation`), in a list and in
-  the status bar alike.
+  below. A name that may take two lines (an agent's in a narrow sidebar, `TwoLineName`) keeps
+  whole words on its first line and is cut only on its second, never `Edge gateway in…` over
+  `datacenter rack`. A label too narrow for the first word and the tail gives the head less,
+  never the tail: a file keeps its extension (`Minut…2026-12-04.md`). A dotted host keeps its
+  registrable domain and port (`splitHostForTruncation`), in a list and in the status bar alike.
+  A URL shown as a name (`UrlCut`) keeps its registrable domain and its last path segment and
+  drops the path's middle first, then the subdomains after the first label
+  (`api…example.com/…/readiness`); when even that does not fit, its path goes to a second line.
+- **Everywhere, not only in the sidebars** ([#6439](https://github.com/armaxri/termiHub/issues/6439)):
+  names in dialogs, menus, file lists and the command palette are cut the same way. A label that
+  clips itself keeps its own box and `title` and holds `CutName`.
 - **Prose** — descriptions, messages, reasons, hints — is cut at its end, where a sentence
   reads naturally up to the "…". A row's description wraps to two lines before its end is cut.
 - **Never a cut without the whole:** a cut label shows its full text on hover (its row's
@@ -242,8 +249,9 @@ not fit, **a name loses its middle and prose loses its end.**
 
 The rendered visual checks enforce it: `tests/visual/middleEllipsisAudit.ts` flags a name
 label the browser cut at its end, a gap after the "…", a word cut in two on either side when a
-joint was within reach, a space before the "…", a head shorter than its first word, and a cut
-name without its full text as tooltip and accessible text.
+joint was within reach, a space before the "…", a head shorter than its first word, a tail its
+label cuts off, and a cut name without its full text as tooltip and accessible text;
+`tests/visual/nameCuts.spec.ts` opens the dialogs, menus and file lists with long names.
 
 ## US spelling
 

@@ -21,6 +21,7 @@ import {
 import { withActionAccelerator } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TabGroupChips.css";
+import { CutName } from "@/components/ui/TruncatedText";
 
 /**
  * Toolbar chip area for workspace-level tab groups.
@@ -224,7 +225,9 @@ function TabGroupChip({
           {group.color && (
             <span className="tab-group-chip__dot" style={{ backgroundColor: group.color }} />
           )}
-          <span className="tab-group-chip__name">{group.name}</span>
+          <span className="tab-group-chip__name">
+            <CutName text={group.name} />
+          </span>
           {/* Pointer-only close glyph, hidden from assistive tech (A11Y2-011):
               keyboard users press Delete on the chip or use "Close group". */}
           {canClose && (

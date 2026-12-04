@@ -110,6 +110,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./OpenConnectionsModal.css";
+import { CutName } from "@/components/ui/TruncatedText";
 
 interface OpenConnectionsModalProps {
   open: boolean;
@@ -1670,7 +1671,7 @@ function TransferRow({ transfer, onCancel }: TransferRowProps) {
       </span>
       <div className="oc-transfer__body">
         <span className="oc-row__title" title={fileName}>
-          {fileName}
+          <CutName text={fileName} />
         </span>
         <Progress
           className="oc-transfer__progress"
@@ -1770,7 +1771,7 @@ function ConnectionRow({
       {reason ? (
         <span className="oc-row__main">
           <span className="oc-row__title" title={title}>
-            {title}
+            <CutName text={title} />
             {detail && <span className="oc-row__detail">{detail}</span>}
           </span>
           <span className="oc-row__reason" title={reason} data-testid="oc-row-reason">
@@ -1779,7 +1780,7 @@ function ConnectionRow({
         </span>
       ) : (
         <span className="oc-row__title" title={title}>
-          {title}
+          <CutName text={title} />
           {detail && <span className="oc-row__detail">{detail}</span>}
         </span>
       )}

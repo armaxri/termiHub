@@ -35,6 +35,7 @@ import {
 } from "@/plugins/pluginUpdateStore";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { CutName } from "@/components/ui/TruncatedText";
 /**
  * Searchable text of a plugin: its manifest name and short description
  * (#5789). Module-level so the {@link useListFilter} memo stays stable.
@@ -196,7 +197,9 @@ export function PluginManagerView() {
                     <TypeIcon aria-hidden="true" />
                   </span>
                   <span className="plugin-row__text">
-                    <span className="plugin-row__name">{manifest.name}</span>
+                    <span className="plugin-row__name" title={manifest.name}>
+                      <CutName text={manifest.name} />
+                    </span>
                     {description && (
                       <span
                         className="plugin-row__description"

@@ -16,6 +16,7 @@ import { isRootPath, type PaneListing } from "./usePaneListing";
 import { nextPaneCursor, rangeSelection } from "./paneSelection";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { CutName } from "@/components/ui/TruncatedText";
 /** What a dragged pane row carries (dnd-kit `data`). */
 export interface PaneDragData {
   side: PaneSide;
@@ -105,7 +106,9 @@ function PaneRow({
       ) : (
         <File size={ICON_SIZE.sm} className="transfer-pane__icon" aria-hidden="true" />
       )}
-      <span className="transfer-pane__name">{entry.name}</span>
+      <span className="transfer-pane__name" title={entry.name}>
+        <CutName text={entry.name} />
+      </span>
       {!entry.isDirectory && <span className="transfer-pane__size">{formatBytes(entry.size)}</span>}
     </div>
   );

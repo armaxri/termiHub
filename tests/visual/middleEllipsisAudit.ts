@@ -147,6 +147,16 @@ export function middleEllipsisProblems(): string[] {
         // The status bar fits its own labels into its items (#6390).
         !head.parentElement?.classList.contains("status-bar__label");
       if (end !== null && name) problems.push(...nameCutProblems(head, tail as HTMLElement, label));
+      // #6439: the tail is the name's distinguishing end (a file's
+      // extension): its label never clips it, the head gives way instead.
+      const tailRight = tail.getBoundingClientRect().right;
+      for (const box of name ? [head.parentElement, head.parentElement?.parentElement] : []) {
+        if (!box || getComputedStyle(box).overflowX === "visible") continue;
+        if (tailRight > box.getBoundingClientRect().right + 1) {
+          problems.push(`"${label}": the tail is cut off by its label`);
+          break;
+        }
+      }
     }
   }
   // #6403 review: a scheme is shown whole or dropped, never as a stub
@@ -176,6 +186,28 @@ export function middleEllipsisProblems(): string[] {
     ".file-browser-host__label",
     ".file-browser__crumb",
     ".tab__title",
+    // #6439: the names in dialogs, menus and file lists.
+    ".oc-row__title",
+    ".close-window-decision__row-name",
+    ".session-restore__tab-title",
+    ".broadcast-scope-dialog__row-title",
+    ".running-sessions__title",
+    ".folder-appearance__name",
+    ".connection-path-dialog__label",
+    ".shared-credentials__name",
+    ".plugin-row__name",
+    ".layout-tab__name",
+    ".tab-group-chip__name",
+    ".tab-list-menu__title",
+    ".command-palette__label",
+    ".command-palette__target",
+    ".recent-sessions__autocomplete-title",
+    ".file-browser__name",
+    ".transfer-row__name",
+    ".transfer-pane__name",
+    ".file-bookmarks__name",
+    ".file-browser__menu-folder-name",
+    ".rd-clipboard__file",
   ];
   for (const el of Array.from(document.querySelectorAll<HTMLElement>(names.join(", ")))) {
     // A middle-cut label: its head is what gives way, checked above.

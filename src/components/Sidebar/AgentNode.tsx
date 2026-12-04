@@ -129,8 +129,7 @@ import {
   treeItemPaddingLeft,
   treeRowPaddingLeft,
 } from "./TreeRow";
-import { TruncatedText } from "@/components/ui/TruncatedText";
-import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
+import { TwoLineName } from "@/components/ui/TwoLineName";
 import { errorMessage } from "@/utils/errorMessage";
 import { toastConnectCanceled } from "@/utils/connectCanceledToast";
 import { tf } from "@/i18n/catalog";
@@ -1890,17 +1889,13 @@ export function AgentNode({
                     column, so the description starts exactly under the name,
                     like a connection row's (R-047, #5851). */}
                 <span className="connection-list__group-text">
-                  {/* A name loses its middle (#6413); the header's title names it. */}
-                  <TruncatedText
-                    className="connection-list__group-title ui-truncate--wrap"
+                  {/* Whole words on the first line, only the second cut, in
+                      its middle (#6413, #6439); the header's title names it. */}
+                  <TwoLineName
+                    className="connection-list__group-title"
                     data-testid={`agent-name-${agent.id}`}
-                    // Cut like the same name in Services, and on two lines
-                    // when one cannot hold two head words and the tail (#6413).
-                    keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
-                    noTooltip
-                  >
-                    {agent.name}
-                  </TruncatedText>
+                    text={agent.name}
+                  />
                   {agent.description && (
                     <span
                       className="connection-list__group-description"

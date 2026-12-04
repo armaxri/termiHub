@@ -14,6 +14,7 @@ import { BroadcastGroupSaveRow } from "./BroadcastGroupSaveRow";
 import { getAllLeaves } from "@/utils/panelTree";
 import type { BroadcastScope, ConnectionType, TerminalTab } from "@/types/terminal";
 import "./BroadcastScopeDialog.css";
+import { CutName } from "@/components/ui/TruncatedText";
 
 export interface BroadcastScopeDialogProps {
   /** Whether the dialog is open. */
@@ -245,7 +246,9 @@ export function BroadcastScopeDialog({
             <ul className="broadcast-scope-dialog__list" data-testid="broadcast-group-members">
               {groupResolution.tabIds.map((tabId) => (
                 <li key={tabId} className="broadcast-scope-dialog__row">
-                  <span className="broadcast-scope-dialog__row-title">{titleOf(tabId)}</span>
+                  <span className="broadcast-scope-dialog__row-title" title={titleOf(tabId)}>
+                    <CutName text={titleOf(tabId)} />
+                  </span>
                 </li>
               ))}
             </ul>
@@ -308,7 +311,9 @@ export function BroadcastScopeDialog({
                       data-testid={`broadcast-target-${tab.id}`}
                     />
                     <label htmlFor={rowId} className="broadcast-scope-dialog__row-label">
-                      <span className="broadcast-scope-dialog__row-title">{tab.title}</span>
+                      <span className="broadcast-scope-dialog__row-title" title={tab.title}>
+                        <CutName text={tab.title} />
+                      </span>
                       <span className="broadcast-scope-dialog__row-type">
                         {typeLabel(tab.connectionType)}
                       </span>
