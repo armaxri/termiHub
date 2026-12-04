@@ -179,9 +179,19 @@ describe("fitTabTitle (#6403)", () => {
     expect(fitTabTitle(TITLE, 0, width).floor).toBe(width("Production…4"));
   });
 
-  it("caps the first word a floor keeps", () => {
+  it("asks for the shortest tail that tells the tab apart from the others (#6403 review)", () => {
+    const others = ["Production database replica eu-central 5", "Production database us-east 4"];
+    // "4" alone is shared with the us-east tab: the floor keeps "eu-central 4".
+    expect(fitTabTitle(TITLE, 0, width, others).floor).toBe(width("Production…eu-central 4"));
+    // "4" does not match the end of "14".
+    expect(fitTabTitle(TITLE, 0, width, ["Production database replica eu-central 14"]).floor).toBe(
+      width("Production…4")
+    );
+  });
+
+  it("caps the first word a floor keeps at ten characters", () => {
     const long = "Productiondatabasereplica in eu-central 4";
-    expect(fitTabTitle(long, 0, width).floor).toBe(width("Productionda…4"));
+    expect(fitTabTitle(long, 0, width).floor).toBe(width("Production…4"));
   });
 
   it("asks an id-like name for a few leading characters and its whole tail", () => {

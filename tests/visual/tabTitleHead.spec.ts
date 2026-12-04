@@ -81,7 +81,13 @@ async function visibleTitles(page: Page, ids: string[]) {
   await settle(page);
   return page.evaluate((all) => {
     const scroller = document.querySelector<HTMLElement>("[data-testid=tab-bar-scroller]")!;
-    const view = scroller.getBoundingClientRect();
+    // The strip's visible window: the scroller less what its clip-path hides.
+    const box = scroller.getBoundingClientRect();
+    const inset = /inset\(\s*\S+\s+([\d.]+)px\s+\S+\s+([\d.]+)px/u.exec(scroller.style.clipPath);
+    const view = {
+      left: box.left + (inset ? parseFloat(inset[2]) : 0),
+      right: box.right - (inset ? parseFloat(inset[1]) : 0),
+    };
     /** The characters of `el`'s text whose glyph lies wholly inside `clip`. */
     const shown = (el: HTMLElement | null, clip: DOMRect): string => {
       const node = el?.firstChild;
@@ -102,6 +108,7 @@ async function visibleTitles(page: Page, ids: string[]) {
         const tab = document.querySelector<HTMLElement>(`[data-testid="tab-${id}"]`)!;
         const r = tab.getBoundingClientRect();
         const visible = r.left >= view.left - 1 && r.right <= view.right + 1;
+        const hidden = r.right <= view.left + 1 || r.left >= view.right - 1;
         const title = tab.querySelector<HTMLElement>(".tab__title")!.getBoundingClientRect();
         const head = tab.querySelector<HTMLElement>(".tab__title-head");
         const tail = tab.querySelector<HTMLElement>(".tab__title-tail");
@@ -117,6 +124,7 @@ async function visibleTitles(page: Page, ids: string[]) {
         return {
           id,
           visible,
+          cut: !visible && !hidden,
           full: tab.getAttribute("title") ?? "",
           head: head?.textContent ?? "",
           tail: tail?.textContent ?? "",
@@ -124,8 +132,16 @@ async function visibleTitles(page: Page, ids: string[]) {
           tailShown: shown(tail, title),
         };
       })
-      .filter((t) => t.visible);
+      .filter((t) => t.visible || t.cut);
   }, ids);
+}
+
+/** No tab is cut in half by either edge of the strip (#6403 review). */
+function expectWholeTabs(tabs: Awaited<ReturnType<typeof visibleTitles>>, when: string): void {
+  expect(
+    tabs.filter((t) => t.cut).map((t) => t.full),
+    `${when}: a tab is half visible`
+  ).toEqual([]);
 }
 
 test("ten long prose tabs at 800x600 each show the first word of their title", async ({ page }) => {
@@ -134,8 +150,10 @@ test("ten long prose tabs at 800x600 each show the first word of their title", a
   const ids = await addTabs(page, TITLES);
   const tabs = await visibleTitles(page, ids);
   await page.screenshot({ path: join(DIR, "ten-tabs--800x600.png") });
-  // Wider tabs: fewer fit beside "N more", which lists the rest.
-  expect(tabs.length, "several tabs are visible").toBeGreaterThanOrEqual(2);
+  expectWholeTabs(tabs, "at the end");
+  // 422px of strip beside "N more" and a 120px tab minimum: at most three
+  // fit; the floor ("Production…9") keeps that many (#6403 review).
+  expect(tabs.length, "three whole tabs are visible").toBeGreaterThanOrEqual(3);
   for (const t of tabs) {
     const firstWord = t.full.split(/\s+/u)[0];
     expect(
@@ -150,4 +168,42 @@ test("ten long prose tabs at 800x600 each show the first word of their title", a
     }
   }
   expect(await page.evaluate(middleEllipsisProblems)).toEqual([]);
+  // The full title is the tab's tooltip.
+  for (const t of tabs) expect(TITLES).toContain(t.full);
+
+  // A wheel notch, a free scroll to an odd offset: the strip settles on whole tabs.
+  const bar = (await page.locator("[data-testid=tab-bar]").boundingBox())!;
+  await page.mouse.move(bar.x + bar.width / 3, bar.y + bar.height / 2);
+  await page.mouse.wheel(0, -100);
+  expectWholeTabs(await visibleTitles(page, ids), "after a wheel notch");
+  await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>("[data-testid=tab-bar-scroller]")!;
+    scroller.scrollLeft = 77;
+  });
+  expectWholeTabs(await visibleTitles(page, ids), "after a free scroll");
+  await page.screenshot({ path: join(DIR, "ten-tabs--800x600--scrolled.png") });
+});
+
+test("tabs that share the last word keep enough of their end to tell them apart", async ({
+  page,
+}) => {
+  await boot(page, { terminal: true });
+  const titles = [1, 2, 3].flatMap((n) => [
+    `Production database replica eu-central ${n}`,
+    `Production database replica us-east ${n}`,
+  ]);
+  const ids = await addTabs(page, titles);
+  const tabs = await visibleTitles(page, ids);
+  await page.screenshot({ path: join(DIR, "shared-numbers--800x600.png") });
+  expectWholeTabs(tabs, "shared numbers");
+  expect(tabs.length).toBeGreaterThanOrEqual(2);
+  for (const t of tabs) {
+    // The tail shown is not the end of any other title: `eu-central 3`, not `3`.
+    const others = titles.filter((title) => title !== t.full);
+    expect(t.tailShown, `"${t.full}" shows no tail`).not.toBe("");
+    expect(
+      others.filter((o) => o.endsWith(` ${t.tailShown}`)),
+      `"${t.full}" ends like another tab`
+    ).toEqual([]);
+  }
 });
