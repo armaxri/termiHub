@@ -424,11 +424,11 @@ describe("AppearanceSettings — font family (#5561)", () => {
     expect(byId("settings-font-family-reset")).toBeNull();
     // The hint stays one line; the full chain sits behind the "?" (#5843).
     const hint = input.closest(".settings-form__field")?.textContent ?? "";
-    expect(hint).not.toContain("MesloLGS Nerd Font Mono");
+    expect(hint).not.toContain("DejaVuSansM Nerd Font Mono");
     const help = byId("settings-font-family-help");
     expect(help?.getAttribute("aria-label")).toBe("More about font family");
     act(() => help?.focus());
-    expect(document.body.textContent).toContain("MesloLGS Nerd Font Mono");
+    expect(document.body.textContent).toContain("DejaVuSansM Nerd Font Mono");
     expect(hint).not.toContain("'");
   });
 

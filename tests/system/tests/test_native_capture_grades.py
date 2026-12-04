@@ -14,7 +14,7 @@ WebGL canvas, so each test captures the test app's own window through the OS
 - MT-UI-31 — box-drawing strokes run unbroken across cell boundaries, both
   horizontally and vertically;
 - MT-SER-01 / MT-SER-02 — Nerd Font / Powerline glyphs render from the bundled
-  MesloLGS Nerd Font: each has ink and differs from the "missing glyph"
+  Nerd Font (DejaVuSansM, the default face since #6380): each has ink and differs from the "missing glyph"
   rendering of an unassigned codepoint. The hosted runners have no Nerd
   Font installed, so on the Windows leg this is the clean-Windows check;
 - MT-SSH-01 — an Agnoster prompt's ``user@host`` segment (ANSI black
@@ -97,7 +97,7 @@ def _system_nerd_fonts() -> list[str]:
     ]
     found: list[str] = []
     for d in dirs:
-        for pattern in ("*Nerd*", "*NF-*", "MesloLGS*"):
+        for pattern in ("*Nerd*", "*NF-*", "MesloLGS*", "DejaVuSansM*"):
             found.extend(glob.glob(os.path.join(d, pattern)))
     return found
 

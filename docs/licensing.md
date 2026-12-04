@@ -136,8 +136,10 @@ flowchart LR
   `THIRD_PARTY_LICENSES.md` plus the texts under `licenses/` (`EXTERNAL_TEXTS` in the
   generator) — the X servers termiHub installs but does not bundle, the Microsoft ConPTY
   host (`conpty.dll` + `OpenConsole.exe`, MIT) the Windows installer bundles (#4121), and
-  the fonts in the frontend bundle: Geist (OFL-1.1) and MesloLGS Nerd Font Mono (the
-  Apache-2.0 Meslo LG base font plus the Nerd Fonts glyph sets, #4357).
+  the fonts in the frontend bundle: Geist (OFL-1.1), DejaVuSansM Nerd Font Mono (the
+  Bitstream-Vera DejaVu Sans Mono base font, the default terminal face since #6380) and
+  MesloLGS Nerd Font Mono (the Apache-2.0 Meslo LG base font), both with the Nerd Fonts
+  glyph sets (#4357).
 
 Identical texts are printed once and cross-referenced by number. The output is a pure
 function of the lockfiles and the pinned cargo-about version (about 1.1 MB).

@@ -782,6 +782,20 @@ and 1280x800 in dark and light. Its screenshots land in
   The rest of each item is graded on the built app by the integration lane
   (see "Theme, layout and scrollbar grades").
 
+- **Terminal glyphs** (`terminalGlyphs.spec.ts`, `terminalGlyphsDom.spec.ts`,
+  #6380). A local terminal with the default font settings prints
+  `2026-12-04 09:33:26 INFO: a-b-c 127.0.0.1:50927 - "GET /x-y HTTP/1.1"`;
+  the painted row is graded by its ink (`glyphGeometry.ts`): every hyphen's
+  ink stays under 60 % of its cell and touches no neighbouring glyph, and
+  every colon carries at least one period's ink. The WebGL renderer is read
+  back from its canvas at 1x (headless Chromium's emulated scale factor
+  leaves the WebGL canvas at its CSS size, so other ratios cannot be graded
+  there); the DOM renderer is screenshotted at 1x and 1.5x.
+  `glyphGeometry.spec.ts` runs the analyser on a row cropped from the
+  reported Windows screenshot (`fixtures/issue-6380-windows-row.png`) and
+  requires both failures, so a green grade cannot come from a blind analyser.
+  Each run saves the graded rows as `glyph-row-<renderer>-<ratio>x.png`.
+
 - **Assertions** (`layoutAudit.ts`, run inside the page):
 
   | Kind              | Fails when                                                                                                                |
@@ -826,6 +840,11 @@ the slowest part, because they hover every row and boot a fresh app per
 overflow action.
 `scripts/ci-local.sh` runs the same check as the
 `Frontend: rendered visual checks` gate.
+
+The `Terminal Glyph Checks` job runs only the glyph specs on `windows-latest`
+and `macos-latest` (DirectWrite and CoreText rasterise the terminal font
+differently from Linux) and uploads the graded rows as
+`terminal-glyph-rows-<os>`. It is part of the `PR Gate` too.
 
 ## Test Data Attributes
 
@@ -4112,17 +4131,18 @@ capture the test app's own window through the OS instead and check its pixels
 (part of #4927; on macOS the text grades read the WebGL canvas in-process, see
 below):
 
-| ID               | Test                                                                                         | What it asserts                                                                                                            |
-| ---------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| MT-SSH-02 (both) | `test_native_capture_grades.py::test_ansi_16_colours_paint_their_palette_colour`             | each of the 16 ANSI backgrounds and `█` foregrounds paints the colour `readTerminalCells` resolves from the theme          |
-|                  | `test_native_capture_grades.py::test_256_colour_swatches_paint_without_gaps`                 | five 256-colour swatches paint the xterm cube colours, with no background-coloured pixel between cells                     |
-| #4970            | `test_native_capture_grades.py::test_webgl_readback_paints_the_ansi_palette`                 | the WebGL readback the macOS grades use shows each ANSI background in its palette colour, on every OS                      |
-| MT-UI-31         | `test_native_capture_grades.py::test_box_drawing_strokes_are_continuous`                     | every border of a drawn box has an unbroken pixel row / column across the cell boundaries                                  |
-| MT-SER-01/02     | `test_native_capture_grades.py::test_nerd_font_glyphs_render_from_the_bundled_font`          | Powerline / Nerd Font glyphs have ink and a different shape from an unassigned codepoint (tofu); no runner has a Nerd Font |
-| MT-SSH-01        | `test_native_capture_grades.py::test_agnoster_prompt_has_no_black_rectangle`                 | the Agnoster `user@host` segment (ANSI black background) paints the terminal background, not a black rectangle             |
-| MT-UI-01 (02/03) | `test_native_paint_grades.py::test_cold_launch_paints_no_white_frame`                        | captured in a loop from the relaunched process's first window frame, no Dark cold-launch frame is mostly near-white        |
-| MT-UI-42         | `test_native_paint_grades.py::test_zoom_unzoom_and_split_repaint_without_scrolling`          | after zoom, un-zoom and a split, every viewport row with text has ink and every empty row none, without scrolling          |
-| MT-UI-44         | `test_native_paint_grades.py::test_inline_images_paint_scroll_and_repaint_on_both_renderers` | a SIXEL and an iTerm2 image paint their colour, vanish when scrolled out and repaint when scrolled back, on WebGL and DOM  |
+| ID               | Test                                                                                         | What it asserts                                                                                                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MT-SSH-02 (both) | `test_native_capture_grades.py::test_ansi_16_colours_paint_their_palette_colour`             | each of the 16 ANSI backgrounds and `█` foregrounds paints the colour `readTerminalCells` resolves from the theme                                                                   |
+|                  | `test_native_capture_grades.py::test_256_colour_swatches_paint_without_gaps`                 | five 256-colour swatches paint the xterm cube colours, with no background-coloured pixel between cells                                                                              |
+| #4970            | `test_native_capture_grades.py::test_webgl_readback_paints_the_ansi_palette`                 | the WebGL readback the macOS grades use shows each ANSI background in its palette colour, on every OS                                                                               |
+| MT-UI-31         | `test_native_capture_grades.py::test_box_drawing_strokes_are_continuous`                     | every border of a drawn box has an unbroken pixel row / column across the cell boundaries                                                                                           |
+| MT-SER-01/02     | `test_native_capture_grades.py::test_nerd_font_glyphs_render_from_the_bundled_font`          | Powerline / Nerd Font glyphs have ink and a different shape from an unassigned codepoint (tofu); no runner has a Nerd Font                                                          |
+| MT-SSH-01        | `test_native_capture_grades.py::test_agnoster_prompt_has_no_black_rectangle`                 | the Agnoster `user@host` segment (ANSI black background) paints the terminal background, not a black rectangle                                                                      |
+| MT-UI-01 (02/03) | `test_native_paint_grades.py::test_cold_launch_paints_no_white_frame`                        | captured in a loop from the relaunched process's first window frame, no Dark cold-launch frame is mostly near-white                                                                 |
+| MT-UI-42         | `test_native_paint_grades.py::test_zoom_unzoom_and_split_repaint_without_scrolling`          | after zoom, un-zoom and a split, every viewport row with text has ink and every empty row none, without scrolling                                                                   |
+| MT-UI-44         | `test_native_paint_grades.py::test_inline_images_paint_scroll_and_repaint_on_both_renderers` | a SIXEL and an iTerm2 image paint their colour, vanish when scrolled out and repaint when scrolled back, on WebGL and DOM                                                           |
+| #6380            | `test_terminal_glyph_geometry.py::test_hyphen_and_colon_paint_true_on_both_renderers`        | with the default font, each `-` paints under 60 % of its cell touching no neighbour and each `:` carries a period's ink, on WebGL and DOM; again at 1.5x on Windows and 2x on Linux |
 
 **How the window is found.** Only by the PID the harness launched, never by an
 application name, bundle id or window title (the maintainer runs an installed
