@@ -75,7 +75,7 @@ async function measure(page: Page) {
       return {
         width: tab.getBoundingClientRect().width,
         // The tab's own minimum: 120px, or more for a long title (#6403).
-        floor: Math.max(120, parseFloat(tab.style.getPropertyValue("--tab-title-floor")) || 0),
+        floor: Math.max(120, parseFloat(getComputedStyle(tab).minWidth) || 0),
         clipped: title.scrollWidth > title.clientWidth + 1,
         tooltip: tab.getAttribute("title"),
         text: (title.textContent ?? "").trim(),

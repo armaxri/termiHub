@@ -321,8 +321,10 @@ export function Tab({
     transition,
     opacity: isDragging ? 0.3 : 1,
     ...(tabColor ? { borderLeft: `3px solid ${tabColor}` } : {}),
-    ...(titleFloor > 0 ? { "--tab-title-floor": `${titleFloor}px` } : {}),
-  } as React.CSSProperties;
+    ...(titleFloor > 0
+      ? { minWidth: `max(var(--tab-min-width), min(${titleFloor}px, var(--tab-max-width)))` }
+      : {}),
+  };
 
   const NonTerminalIcon = nonTerminalTabIcon(tab.contentType);
   const isTerminalTab = tab.contentType === "terminal";
