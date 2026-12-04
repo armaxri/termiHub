@@ -137,7 +137,13 @@ describe("fitTabTitle (#6403)", () => {
   const TITLE = "Production database replica eu-central 4";
 
   it("offers whole-word tails, longest first, then none", () => {
-    expect(tabTitleTailOptions(TITLE).map((o) => o.tail)).toEqual(["eu-central 4", "4", ""]);
+    // A hyphenated word may give way at its hyphen too (#6403 review).
+    expect(tabTitleTailOptions(TITLE).map((o) => o.tail)).toEqual([
+      "eu-central 4",
+      "central 4",
+      "4",
+      "",
+    ]);
     for (const o of tabTitleTailOptions(TITLE)) expect(o.head + o.tail).toBe(TITLE);
   });
 
@@ -162,36 +168,54 @@ describe("fitTabTitle (#6403)", () => {
     expect(fitTabTitle(TITLE, room, width).parts.tail).toBe("eu-central 4");
   });
 
-  it("shortens the tail to fewer whole words before giving up the first word", () => {
+  it("shortens the tail a word at a time while the first word shows", () => {
     const room = width("Production…") + width("eu-central 4") - 1;
     expect(fitTabTitle(TITLE, room, width).parts).toEqual({
-      head: "Production database replica eu-central ",
-      tail: "4",
+      head: "Production database replica eu-",
+      tail: "central 4",
     });
   });
 
-  it("drops the tail before the head's first word", () => {
+  it("shortens the first word before giving up the distinguishing tail (#6403 review)", () => {
+    // "4" alone tells the tab apart: it stays while the first word gives way.
     const room = width("Production…4") - 1;
-    expect(fitTabTitle(TITLE, room, width).parts).toEqual({ head: TITLE, tail: "" });
+    expect(fitTabTitle(TITLE, room, width).parts.tail).toBe("4");
+    expect(fitTabTitle(TITLE, width("…4"), width).parts.tail).toBe("4");
+    // Only when not even "…" fits beside it is the tail dropped.
+    expect(fitTabTitle(TITLE, width("…4") - 1, width).parts).toEqual({ head: TITLE, tail: "" });
   });
 
-  it("asks for room for the first word, the ellipsis and the shortest tail", () => {
-    expect(fitTabTitle(TITLE, 0, width).floor).toBe(width("Production…4"));
+  it("keeps a tail shared by another tab only beside a longer one", () => {
+    const others = ["Production database replica us-east 4"];
+    // "4" is shared, so "central 4" stays and the first word gives way.
+    const room = width("Prod…central 4");
+    expect(fitTabTitle(TITLE, room, width, others).parts.tail).toBe("central 4");
   });
 
-  it("asks for the shortest tail that tells the tab apart from the others (#6403 review)", () => {
+  it("asks for a short lead, the ellipsis and the distinguishing tail", () => {
+    expect(fitTabTitle(TITLE, 0, width).floor).toBe(width("Prod…4"));
     const others = ["Production database replica eu-central 5", "Production database us-east 4"];
-    // "4" alone is shared with the us-east tab: the floor keeps "eu-central 4".
-    expect(fitTabTitle(TITLE, 0, width, others).floor).toBe(width("Production…eu-central 4"));
+    expect(fitTabTitle(TITLE, 0, width, others).floor).toBe(width("Prod…central 4"));
     // "4" does not match the end of "14".
     expect(fitTabTitle(TITLE, 0, width, ["Production database replica eu-central 14"]).floor).toBe(
-      width("Production…4")
+      width("Prod…4")
     );
   });
 
-  it("caps the first word a floor keeps at ten characters", () => {
+  it("lowers the floor so a narrow strip keeps three tabs, never below a letter, … and the end", () => {
+    const others = ["Production database replica us-east 4"];
+    const roomy = width("Prod…central 4");
+    // Two letters fewer: "Pr…central 4", a whole letter before "…".
+    expect(fitTabTitle(TITLE, 0, width, others, roomy - 12).floor).toBe(width("Pr…central 4"));
+    expect(fitTabTitle(TITLE, 0, width, others, roomy - 9).floor).toBe(width("Pr…central 4"));
+    expect(fitTabTitle(TITLE, 0, width, others, 0).floor).toBe(width("P…central 4"));
+    expect(fitTabTitle(TITLE, 0, width, others, 999).floor).toBe(roomy);
+  });
+
+  it("caps the first word a roomy tab keeps at ten characters", () => {
     const long = "Productiondatabasereplica in eu-central 4";
-    expect(fitTabTitle(long, 0, width).floor).toBe(width("Production…4"));
+    const room = width("Production…eu-central 4");
+    expect(fitTabTitle(long, room, width).parts.tail).toBe("eu-central 4");
   });
 
   it("asks an id-like name for a few leading characters and its whole tail", () => {

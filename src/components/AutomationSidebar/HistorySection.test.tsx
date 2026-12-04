@@ -499,7 +499,7 @@ describe("HistorySection (#5818, slice 9)", () => {
       [...RUNS, run({ id: "run-4", automationId: "a2", automationName: "Rotate logs" })],
       "a2"
     );
-    expect(query("automation-history-clear")!.textContent?.trim()).toBe("Clear these runs…");
+    expect(query("automation-history-clear")!.textContent?.trim()).toBe("Clear runs…");
     await openClearConfirm();
     // One wording at every step, with the count of what goes.
     expect(document.body.textContent).toContain("Clear 2 runs of “Rotate logs”?");
@@ -522,7 +522,7 @@ describe("HistorySection (#5818, slice 9)", () => {
     expect(all.getAttribute("aria-label")).toBe("Clear all 3 runs…");
     render(RUNS, "a2");
     const shown = query("automation-history-clear")!;
-    expect(shown.textContent?.trim()).toBe("Clear these runs…");
+    expect(shown.textContent?.trim()).toBe("Clear runs…");
     expect(shown.getAttribute("aria-label")).toBe("Clear the 1 run of “Rotate logs”…");
   });
 

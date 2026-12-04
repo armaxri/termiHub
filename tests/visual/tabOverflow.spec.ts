@@ -155,6 +155,33 @@ test("a full strip keeps the active tab in view and offers the rest in a list", 
   expect(atStart.end.shown, "tabs scrolled off the right are marked by a fade").toBe(true);
   expect(atStart.start.shown).toBe(false);
 
+  // An inactive tab shows its close button on hover, in the room it always
+  // keeps, so its title's end stays readable (#6403 review).
+  const neighbour = await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>("[data-testid=tab-bar-scroller]")!;
+    const view = scroller.getBoundingClientRect();
+    const tab = Array.from(scroller.querySelectorAll<HTMLElement>("[role=tab]")).find((t) => {
+      const r = t.getBoundingClientRect();
+      return (
+        t.getAttribute("aria-selected") !== "true" && r.left >= view.left && r.right <= view.right
+      );
+    })!;
+    return tab.dataset.testid!;
+  });
+  await page.locator(`[data-testid="${neighbour}"]`).hover();
+  const close = page.locator(`[data-testid="${neighbour}"] .tab__close`);
+  await expect(close).toHaveCSS("opacity", "1");
+  const hovered = await page.evaluate((testId) => {
+    const tab = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
+    const tail = tab.querySelector<HTMLElement>(".tab__title-tail")!.getBoundingClientRect();
+    const x = tab.querySelector<HTMLElement>(".tab__close")!.getBoundingClientRect();
+    return { tailRight: tail.right, closeLeft: x.left };
+  }, neighbour);
+  expect(hovered.tailRight, "the close button covers the title's end").toBeLessThanOrEqual(
+    hovered.closeLeft + 0.5
+  );
+  await page.screenshot({ path: join(DIR, "tab-strip--800x600--hover.png") });
+
   // A vertical wheel over the strip scrolls it sideways.
   const box = (await page.locator("[data-testid=tab-bar]").boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

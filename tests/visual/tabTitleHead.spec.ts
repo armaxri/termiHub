@@ -125,6 +125,7 @@ async function visibleTitles(page: Page, ids: string[]) {
           id,
           visible,
           cut: !visible && !hidden,
+          active: tab.getAttribute("aria-selected") === "true",
           full: tab.getAttribute("title") ?? "",
           head: head?.textContent ?? "",
           tail: tail?.textContent ?? "",
@@ -134,6 +135,37 @@ async function visibleTitles(page: Page, ids: string[]) {
       })
       .filter((t) => t.visible || t.cut);
   }, ids);
+}
+
+/**
+ * The shortest end of `title` (from a word start or after a hyphen) that no
+ * other title ends in: what must stay readable on its tab (#6403 review).
+ */
+function distinguishingEnd(title: string, titles: string[]): string {
+  const others = titles.filter((t) => t !== title);
+  for (let i = title.length - 1; i > 0; i--) {
+    if (!/[\s-]/u.test(title[i - 1]) || /\s/u.test(title[i])) continue;
+    const end = title.slice(i);
+    if (!others.some((o) => o === end || o.endsWith(` ${end}`) || o.endsWith(`-${end}`)))
+      return end;
+  }
+  return title;
+}
+
+/** Every listed tab (or only the active one) shows its distinguishing end whole. */
+function expectDistinguishingEnds(
+  tabs: Awaited<ReturnType<typeof visibleTitles>>,
+  titles: string[],
+  when: string
+): void {
+  for (const t of tabs) {
+    const end = distinguishingEnd(t.full, titles);
+    expect(t.tailShown, `${when}: "${t.full}"'s tail is clipped`).toBe(t.tail);
+    expect(
+      t.tailShown.endsWith(end) && t.tailShown.length >= end.length,
+      `${when}: "${t.full}" shows "…${t.tailShown}", not its end "${end}"`
+    ).toBe(true);
+  }
 }
 
 /** No tab is cut in half by either edge of the strip (#6403 review). */
@@ -155,7 +187,9 @@ test("ten long prose tabs at 800x600 each show the first word of their title", a
   // fit; the floor ("Production…9") keeps that many (#6403 review).
   expect(tabs.length, "three whole tabs are visible").toBeGreaterThanOrEqual(3);
   for (const t of tabs) {
-    const firstWord = t.full.split(/\s+/u)[0];
+    // At least the start of the first word: up to ten characters while room
+    // allows, four in a full strip ("Prod…9") (#6403 review).
+    const firstWord = t.full.split(/\s+/u)[0].slice(0, 4);
     expect(
       t.headShown.startsWith(firstWord),
       `"${t.full}" shows "${t.headShown}|${t.tailShown}"`
@@ -164,23 +198,42 @@ test("ten long prose tabs at 800x600 each show the first word of their title", a
     if (t.tail) {
       expect(t.tailShown, `"${t.full}" tail is clipped`).toBe(t.tail);
       expect(`${t.head}${t.tail}`).toBe(t.full);
-      expect(/\s$/u.test(t.head), `"${t.full}" tail starts mid-word`).toBe(true);
+      expect(/[\s-]$/u.test(t.head), `"${t.full}" tail starts mid-word`).toBe(true);
     }
   }
   expect(await page.evaluate(middleEllipsisProblems)).toEqual([]);
   // The full title is the tab's tooltip.
   for (const t of tabs) expect(TITLES).toContain(t.full);
+  expectDistinguishingEnds(tabs, TITLES, "at the end");
 
   // A wheel notch, a free scroll to an odd offset: the strip settles on whole tabs.
   const bar = (await page.locator("[data-testid=tab-bar]").boundingBox())!;
   await page.mouse.move(bar.x + bar.width / 3, bar.y + bar.height / 2);
   await page.mouse.wheel(0, -100);
-  expectWholeTabs(await visibleTitles(page, ids), "after a wheel notch");
+  const wheeled = await visibleTitles(page, ids);
+  expectWholeTabs(wheeled, "after a wheel notch");
+  // The hovered tab's close button takes room: its end still shows beside it.
+  expectDistinguishingEnds(wheeled, TITLES, "after a wheel notch (one tab hovered)");
   await page.evaluate(() => {
     const scroller = document.querySelector<HTMLElement>("[data-testid=tab-bar-scroller]")!;
     scroller.scrollLeft = 77;
   });
-  expectWholeTabs(await visibleTitles(page, ids), "after a free scroll");
+  const scrolled = await visibleTitles(page, ids);
+  expectWholeTabs(scrolled, "after a free scroll");
+  expectDistinguishingEnds(scrolled, TITLES, "after a free scroll");
+  // Activate a tab in view: the active tab (with its close button) keeps its end.
+  const inView = scrolled[0].id;
+  await page.evaluate((id) => {
+    const tab = document.querySelector(`[data-testid="tab-${id}"]`)!;
+    const panel = tab.closest<HTMLElement>("[data-testid^=panel-content-]")!;
+    window.__visual.store
+      .getState()
+      .setActiveTab(id, panel.dataset.testid!.slice("panel-content-".length));
+  }, inView);
+  const activated = await visibleTitles(page, ids);
+  expect(activated.find((t) => t.id === inView)?.active).toBe(true);
+  expectWholeTabs(activated, "after activating a tab in view");
+  expectDistinguishingEnds(activated, TITLES, "after activating a tab in view");
   await page.screenshot({ path: join(DIR, "ten-tabs--800x600--scrolled.png") });
 });
 
@@ -196,14 +249,9 @@ test("tabs that share the last word keep enough of their end to tell them apart"
   const tabs = await visibleTitles(page, ids);
   await page.screenshot({ path: join(DIR, "shared-numbers--800x600.png") });
   expectWholeTabs(tabs, "shared numbers");
-  expect(tabs.length).toBeGreaterThanOrEqual(2);
-  for (const t of tabs) {
-    // The tail shown is not the end of any other title: `eu-central 3`, not `3`.
-    const others = titles.filter((title) => title !== t.full);
-    expect(t.tailShown, `"${t.full}" shows no tail`).not.toBe("");
-    expect(
-      others.filter((o) => o.endsWith(` ${t.tailShown}`)),
-      `"${t.full}" ends like another tab`
-    ).toEqual([]);
-  }
+  // Three whole tabs fit, each with the end that tells it apart
+  // (`Prod…central 3` beside `Prod…east 3`), the active one included.
+  expect(tabs.length, "three whole tabs are visible").toBeGreaterThanOrEqual(3);
+  expect(tabs.some((t) => t.active)).toBe(true);
+  expectDistinguishingEnds(tabs, titles, "shared numbers");
 });
