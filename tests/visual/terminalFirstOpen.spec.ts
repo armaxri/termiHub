@@ -54,7 +54,7 @@ test("#5082: a new tab's grid and PTY size fit the pane once the font has loaded
     () =>
       [...document.fonts].some(
         (face) =>
-          face.family.includes("MesloLGS Nerd Font Mono") &&
+          face.family.includes("DejaVuSansM Nerd Font Mono") &&
           face.weight === "400" &&
           face.status === "loaded"
       ),

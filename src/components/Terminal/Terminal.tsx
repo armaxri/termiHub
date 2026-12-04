@@ -133,7 +133,13 @@ import {
 } from "./terminalConnectionPlan";
 import { callWaiter } from "@/utils/callWaiter";
 import { errorMessage } from "@/utils/errorMessage";
-import { DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, DEFAULT_SCROLLBACK } from "./terminalDefaults";
+import {
+  DEFAULT_FONT_FAMILY,
+  DEFAULT_FONT_SIZE,
+  DEFAULT_LINE_HEIGHT,
+  DEFAULT_SCROLLBACK,
+  DEFAULT_TERMINAL_FACE,
+} from "./terminalDefaults";
 import { clock } from "@/utils/clock";
 
 /** Encodes the scrollback lines termiHub writes itself (the exit line, #5955). */
@@ -141,8 +147,6 @@ const textEncoder = new TextEncoder();
 
 const HORIZONTAL_SCROLL_COLS = 500;
 
-const DEFAULT_FONT_FAMILY =
-  "'MesloLGS Nerd Font Mono', 'MesloLGS NF', 'CaskaydiaCove Nerd Font', 'FiraCode Nerd Font', 'Hack Nerd Font', 'Cascadia Code', 'Fira Code', Menlo, Monaco, 'Courier New', monospace";
 const DEFAULT_CURSOR_STYLE = "block" as const;
 const DEFAULT_CURSOR_BLINK = true;
 
@@ -2106,7 +2110,7 @@ export function Terminal({
     const onFontsLoaded = () => refitForLoadedFont(false);
     if (typeof document !== "undefined" && document.fonts) {
       void document.fonts
-        .load(`${baseFontSize}px "MesloLGS Nerd Font Mono"`)
+        .load(`${baseFontSize}px "${DEFAULT_TERMINAL_FACE}"`)
         // The re-fit below still runs against whatever font is in place.
         .catch((err: unknown) =>
           frontendLog("terminal", `terminal font failed to load: ${errorMessage(err)}`)

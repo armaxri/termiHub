@@ -11,7 +11,30 @@
   font-display: swap;
 }
 
-/* Bundled MesloLGS Nerd Font Mono for Powerline glyph support */
+/* Default terminal face: DejaVu Sans Mono with the Nerd Font glyph sets
+   (Powerline, icons), Nerd Fonts 3.5.1 build, converted to woff2 (#6380).
+   It is the design Menlo and Meslo derive from, with the original hyphen:
+   Menlo's hyphen spans 86% of the advance and, on a 1x/1.5x display, fills
+   the whole floored cell, so `2026-12-04` read `2026–12–04`. */
+
+@font-face {
+  font-family: "DejaVuSansM Nerd Font Mono";
+  src: url("/fonts/DejaVuSansMNerdFontMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "DejaVuSansM Nerd Font Mono";
+  src: url("/fonts/DejaVuSansMNerdFontMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* MesloLGS Nerd Font Mono: the previous default, kept bundled so a font
+   family setting that names it still works. */
 
 @font-face {
   font-family: "MesloLGS Nerd Font Mono";

@@ -12,3 +12,33 @@ export const DEFAULT_LINE_HEIGHT = 1.0;
 
 /** Lines kept in the terminal scrollback. */
 export const DEFAULT_SCROLLBACK = 10000;
+
+/**
+ * The bundled default terminal face (src/styles/fonts.css): DejaVu Sans Mono
+ * with the Nerd Font glyph sets. Its hyphen spans 42 % of the advance and its
+ * colon dots match its period, so both stay legible at 1x and 1.5x (#6380).
+ */
+export const DEFAULT_TERMINAL_FACE = "DejaVuSansM Nerd Font Mono";
+
+/**
+ * The default terminal font stack. The bundled face leads, so every platform
+ * renders the same glyphs whatever is installed; the rest only fill in for a
+ * build that failed to load it. MesloLGS (Menlo's design) is no longer first:
+ * its hyphen spans 86 % of the advance and, in xterm's cell floored to whole
+ * device pixels, ran into its neighbours on 1x/1.5x displays (#6380).
+ */
+export const DEFAULT_FONT_FAMILY = [
+  `'${DEFAULT_TERMINAL_FACE}'`,
+  "'DejaVu Sans Mono'",
+  "'MesloLGS Nerd Font Mono'",
+  "'MesloLGS NF'",
+  "'CaskaydiaCove Nerd Font'",
+  "'FiraCode Nerd Font'",
+  "'Hack Nerd Font'",
+  "'Cascadia Code'",
+  "'Fira Code'",
+  "Menlo",
+  "Monaco",
+  "'Courier New'",
+  "monospace",
+].join(", ");
