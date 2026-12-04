@@ -577,6 +577,22 @@ describe("HistorySection (#5818, slice 9)", () => {
       expect(details.textContent).toContain("termiHub was closed");
     });
 
+    it("separate the outcome from the time like a run's line: never `Missedtoday`", () => {
+      render(RUNS, "a2");
+      const parts = Array.from(
+        toggle()!.querySelectorAll<HTMLElement>(
+          ".automation-history__parts > .automation-history__part"
+        )
+      );
+      expect(parts.map((p) => p.dataset.part)).toEqual(["outcome", "time"]);
+      for (const part of parts) {
+        expect(part.querySelector(".automation-history__sep")?.textContent).toBe("·");
+      }
+      expect(toggle()!.querySelector(".automation-history__line")!.getAttribute("title")).toMatch(
+        /^Missed · /
+      );
+    });
+
     it("say what to do, and lead to the schedule and to a run now (B-033)", () => {
       const openScheduleEditor = vi.fn();
       useAppStore.setState({ openScheduleEditor });
