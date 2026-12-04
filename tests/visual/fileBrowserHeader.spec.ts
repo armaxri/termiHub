@@ -8,7 +8,11 @@
  * row stays one line; then screenshots each theme and the overflow menu.
  * #5833: the bar carries an in-place "Copy path" button. #6387: the bar is
  * always one line; a leaf wider than the bar on its own ends in an ellipsis
- * (it used to wrap) once the whole middle is folded.
+ * (it used to wrap) once the whole middle is folded. #6396: a cut leaf keeps
+ * only the root beside it (no "…"), is middle-truncated so its end shows and
+ * carries the full path as its tooltip; the "…" has a real hit area and hover
+ * background; the root marker (drive icon or "C:") is one colour and weight;
+ * Up is disabled and dimmed at a drive root.
  */
 
 import { join } from "node:path";
@@ -45,6 +49,18 @@ interface CellReport {
   leafWhole: boolean;
   /** Text lines the leaf segment takes. */
   leafLines: number;
+  /** Visible segment labels ("…" for the fold), in order. */
+  labels: string[];
+  /** The leaf segment's own `title` (set only when it is cut, #6396). */
+  leafTitle: string | null;
+  /** The leaf's last characters are fully visible inside the bar (#6396). */
+  leafEndVisible: boolean;
+  /** The "…" segment's box and its distance to the separators around it (#6396). */
+  fold: { width: number; height: number; gapBefore: number; gapAfter: number } | null;
+  /** Computed colour and weight of the root marker (drive icon or "C:" text, #6396). */
+  root: { color: string; weight: string } | null;
+  /** Up: disabled, and its computed background and opacity (#6396). */
+  up: { disabled: boolean; background: string; opacity: number };
   /** The in-place "Copy path" button is rendered inside the bar (#5833). */
   copyInBar: boolean;
   issues: string[];
@@ -95,6 +111,26 @@ test("the file browser header keeps long paths legible and its actions on one ro
         const bar = cell.querySelector<HTMLElement>(".file-browser__path-bar")!;
         const copy = bar.querySelector<HTMLElement>("[data-testid=file-browser-path-copy]");
         const lineHeight = leaf ? parseFloat(getComputedStyle(leaf).lineHeight) || 16 : 16;
+        const head = leaf?.querySelector<HTMLElement>(".file-browser__crumb-head");
+        const tail = leaf?.querySelector<HTMLElement>(".file-browser__crumb-tail");
+        const foldBtn = nav.querySelector<HTMLElement>("[data-testid=file-browser-crumb-overflow]");
+        let fold: CellReport["fold"] = null;
+        if (foldBtn) {
+          const fb = box(foldBtn);
+          const seps = Array.from(nav.querySelectorAll(":scope > * > .file-browser__crumb-sep"));
+          const before = seps.map(box).filter((b) => b.right <= fb.left + 0.5);
+          const after = seps.map(box).filter((b) => b.left >= fb.right - 0.5);
+          fold = {
+            width: fb.width,
+            height: fb.height,
+            gapBefore: before.length ? fb.left - before[before.length - 1].right : 99,
+            gapAfter: after.length ? after[0].left - fb.right : 99,
+          };
+        }
+        const rootCrumb = groups[0]?.querySelector<HTMLElement>(".file-browser__crumb--root");
+        const rootMark = rootCrumb?.querySelector("svg") ?? rootCrumb;
+        const upBtn = row.querySelector<HTMLButtonElement>("[data-testid=file-browser-up]")!;
+        const upStyle = getComputedStyle(upBtn);
         const leafText = leaf ? box(leaf).height - 4 : 0;
         return {
           id: cell.dataset.testid!.replace("fbg-cell-", ""),
@@ -106,9 +142,29 @@ test("the file browser header keeps long paths legible and its actions on one ro
           leafWhole:
             !!leaf &&
             leaf.scrollWidth <= leaf.clientWidth + 1 &&
-            leaf.scrollHeight <= leaf.clientHeight + 1,
+            leaf.scrollHeight <= leaf.clientHeight + 1 &&
+            (!head || head.scrollWidth <= head.clientWidth + 1),
           leafLines: Math.max(1, Math.round(leafText / lineHeight)),
           copyInBar: !!copy && within(box(copy), box(bar)) && box(copy).width > 2,
+          labels,
+          leafTitle: leaf?.getAttribute("title") ?? null,
+          leafEndVisible:
+            !!leaf &&
+            (tail
+              ? within(box(tail), box(nav)) && box(tail).width > 2
+              : leaf.scrollWidth <= leaf.clientWidth + 1),
+          fold,
+          root: rootMark
+            ? {
+                color: getComputedStyle(rootMark).color,
+                weight: getComputedStyle(rootCrumb!).fontWeight,
+              }
+            : null,
+          up: {
+            disabled: upBtn.disabled,
+            background: upStyle.backgroundColor,
+            opacity: parseFloat(upStyle.opacity),
+          },
           issues,
         };
       })
@@ -133,6 +189,66 @@ test("the file browser header keeps long paths legible and its actions on one ro
     }
     const windows = cells.find((c) => c.id === "deep-windows");
     expect.soft(windows?.firstLabel, `${theme}: a Windows path keeps its drive`).toBe("C:");
+
+    // #6396: a cut leaf keeps only the root beside it, shows its end and its path.
+    for (const c of cells.filter((c) => WIDE_LEAVES.includes(c.id))) {
+      const where = `${theme} / ${c.id}`;
+      expect.soft(c.labels, `${where}: root + cut leaf only`).toHaveLength(2);
+      expect.soft(c.labels, `${where}: no "…" beside a cut leaf`).not.toContain("…");
+      expect.soft(c.leafTitle, `${where}: the cut leaf's tooltip is the full path`).toBe(c.path);
+      expect.soft(c.leafEndVisible, `${where}: the cut leaf's end stays visible`).toBe(true);
+    }
+    // #6396: the "…" is a control with a hit area, clear of the separators.
+    const folded = cells.filter((c) => c.fold);
+    expect(folded.length, `${theme}: some cells fold`).toBeGreaterThan(3);
+    for (const c of folded) {
+      const where = `${theme} / ${c.id}`;
+      expect.soft(c.fold!.width, `${where}: "…" hit width`).toBeGreaterThanOrEqual(20);
+      expect.soft(c.fold!.height, `${where}: "…" hit height`).toBeGreaterThanOrEqual(20);
+      expect.soft(c.fold!.gapBefore, `${where}: "…" clear of "›" before`).toBeGreaterThanOrEqual(2);
+      expect.soft(c.fold!.gapAfter, `${where}: "…" clear of "›" after`).toBeGreaterThanOrEqual(2);
+    }
+    // #6396: the drive icon and a "C:" label are one colour and weight.
+    const posixRoot = cells.find((c) => c.id === "long-local")?.root;
+    const driveRoot = windows?.root;
+    expect.soft(driveRoot?.color, `${theme}: root marker colour`).toBe(posixRoot?.color);
+    expect.soft(driveRoot?.weight, `${theme}: root marker weight`).toBe(posixRoot?.weight);
+    // #6396: Up is disabled and visibly dimmed at a drive root, with no raised box.
+    const driveTop = cells.find((c) => c.id === "drive-root-narrow")!;
+    const enabledUp = cells.find((c) => c.id === "short-local")!.up;
+    expect.soft(driveTop.up.disabled, `${theme}: Up disabled at C:/`).toBe(true);
+    expect.soft(enabledUp.disabled, `${theme}: Up enabled below a root`).toBe(false);
+    expect
+      .soft(driveTop.up.background, `${theme}: disabled Up has no raised background`)
+      .toBe(enabledUp.background);
+    expect.soft(driveTop.up.opacity, `${theme}: disabled Up is dimmed`).toBeLessThanOrEqual(0.5);
+
+    // #6396: hovering "…" lights up its background.
+    const fold = page.locator(
+      "[data-testid=fbg-cell-long-local] [data-testid=file-browser-crumb-overflow]"
+    );
+    const restBg = await fold.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await fold.hover();
+    await expect
+      .soft(fold, `${theme}: "…" hover background`)
+      .not.toHaveCSS("background-color", restBg);
+    await page.mouse.move(0, 0);
+
+    // #6396: a hovered root marker changes colour alike, icon or "C:" text.
+    const hoveredRoot = async (cellId: string) => {
+      const crumb = page.locator(
+        `[data-testid=fbg-cell-${cellId}] [data-testid=file-browser-current-path] .file-browser__crumb--root`
+      );
+      await crumb.hover();
+      const color = await crumb.evaluate(
+        (el) => getComputedStyle(el.querySelector("svg") ?? el).color
+      );
+      await page.mouse.move(0, 0);
+      return color;
+    };
+    expect
+      .soft(await hoveredRoot("long-local"), `${theme}: hovered drive icon colour`)
+      .toBe(await hoveredRoot("deep-windows"));
 
     const file = join(SCREENS, "file-browser-header", `gallery-${theme}.png`);
     await gallery.screenshot({ path: file });
@@ -277,11 +393,17 @@ test("the path bar is always exactly one line, down to the minimum sidebar width
       await frames();
       const barBox = bar.getBoundingClientRect();
       if (barBox.height > one + 0.5) bad.push(`${w}px: bar is ${barBox.height}px tall`);
-      // The leaf is only cut once the middle is fully folded (#6387).
+      // The leaf is only cut once the middle is fully folded (#6387), and then
+      // only the root stays beside it (#6396).
       const groups = nav.querySelectorAll<HTMLElement>(":scope > .file-browser__crumb-group");
       const leaf = groups[groups.length - 1]?.querySelector<HTMLElement>(".file-browser__crumb");
-      if (leaf && leaf.scrollWidth > leaf.clientWidth + 1 && groups.length > 3) {
-        bad.push(`${w}px: the leaf is cut while ${groups.length - 3} parent(s) still show`);
+      const head = leaf?.querySelector<HTMLElement>(".file-browser__crumb-head");
+      const cut =
+        !!leaf &&
+        (leaf.scrollWidth > leaf.clientWidth + 1 ||
+          (!!head && head.scrollWidth > head.clientWidth + 1));
+      if (cut && groups.length > 2) {
+        bad.push(`${w}px: the leaf is cut while ${groups.length - 2} other segment(s) show`);
       }
       for (const g of Array.from(
         nav.querySelectorAll<HTMLElement>(":scope > .file-browser__crumb-group")

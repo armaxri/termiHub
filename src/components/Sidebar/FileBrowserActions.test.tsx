@@ -131,9 +131,14 @@ describe("buildFileBrowserActions", () => {
   });
 
   it("disables Up at a filesystem or drive root", () => {
-    for (const currentPath of ["/", "C:/", "D:"]) {
+    // #6396: a backslashed drive root and a UNC share root have no parent either.
+    for (const currentPath of ["/", "C:/", "D:", "C:\\", "//wsl$/Ubuntu", "\\\\srv\\share"]) {
       const up = buildFileBrowserActions(input({ currentPath })).find((a) => a.id === "up");
       expect(up?.disabled, currentPath).toBe(true);
+    }
+    for (const currentPath of ["/home", "C:/Users", "//wsl$/Ubuntu/home"]) {
+      const up = buildFileBrowserActions(input({ currentPath })).find((a) => a.id === "up");
+      expect(up?.disabled, currentPath).toBe(false);
     }
   });
 

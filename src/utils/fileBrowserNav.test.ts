@@ -284,24 +284,31 @@ describe("collapseCrumbs", () => {
     ).toEqual({ hiddenStart: 1, hiddenEnd: 1, parentWidth: 60 });
   });
 
-  it("folds every middle segment before cutting a leaf wider than the row (#6387)", () => {
-    // The leaf alone (300) is wider than the row: the root and "…" stay beside it.
+  it("shows only the root and a cut leaf when the leaf alone is too wide (#6387, #6396)", () => {
+    // The leaf alone (300) is wider than the row: every ancestor folds and the
+    // "…" goes too, so the leaf keeps that room (#6396).
     expect(
       collapseCrumbs({ available: 200, widths: [10, 40, 40, 60, 300], ellipsisWidth })
-    ).toEqual({ hiddenStart: 1, hiddenEnd: 4 });
+    ).toEqual({ hiddenStart: 1, hiddenEnd: 4, leafCut: true });
   });
 
-  it("keeps a Windows drive beside a cut leaf down to the minimum leaf width (#6387)", () => {
-    // "C:" 15 + "…" 20 + a 64px minimum leaf = 99.
+  it("keeps a Windows drive beside a cut leaf down to the minimum leaf width (#6396)", () => {
+    // "C:" 15 + a 64px minimum leaf = 79; no "…" beside a cut leaf.
     const win = [15, 40, 40, 300];
-    expect(collapseCrumbs({ available: 99, widths: win, ellipsisWidth })).toEqual({
+    expect(collapseCrumbs({ available: 79, widths: win, ellipsisWidth })).toEqual({
       hiddenStart: 1,
       hiddenEnd: 3,
+      leafCut: true,
     });
-    expect(collapseCrumbs({ available: 98, widths: win, ellipsisWidth })).toEqual({
+    expect(collapseCrumbs({ available: 78, widths: win, ellipsisWidth })).toEqual({
       hiddenStart: 0,
       hiddenEnd: 3,
+      leafCut: true,
     });
+  });
+
+  it("does not flag a leaf that fits beside the fold (#6396)", () => {
+    expect(collapseCrumbs({ available: 139, widths, ellipsisWidth }).leafCut).toBeUndefined();
   });
 
   it("collapses a path that overflows by under a pixel (#6387)", () => {
@@ -311,8 +318,13 @@ describe("collapseCrumbs", () => {
     ).not.toEqual({ hiddenStart: 0, hiddenEnd: 0 });
   });
 
-  it("never folds a two-segment path (the leaf ends in an ellipsis instead)", () => {
+  it("never folds a two-segment path (the leaf is cut instead)", () => {
     expect(collapseCrumbs({ available: 10, widths: [10, 300], ellipsisWidth })).toEqual({
+      hiddenStart: 0,
+      hiddenEnd: 0,
+      leafCut: true,
+    });
+    expect(collapseCrumbs({ available: 400, widths: [10, 300], ellipsisWidth })).toEqual({
       hiddenStart: 0,
       hiddenEnd: 0,
     });

@@ -16,6 +16,7 @@ vi.mock("@/hooks/useElementWidth", () => ({
 
 import { TooltipProvider } from "@/components/ui";
 import { CollapsingBreadcrumbs } from "./FileBrowserBreadcrumbs";
+import { splitForMiddleTruncation } from "@/utils/middleTruncation";
 
 /** Measured width of a segment: 7px per character, plus 11px for a separator. */
 function segmentWidth(el: Element): number {
@@ -154,6 +155,58 @@ describe("CollapsingBreadcrumbs", () => {
     expect(group.style.maxWidth).toMatch(/px$/);
   });
 
+  it("names the full path in the fold's tooltip (#6396)", () => {
+    width.value = 200;
+    render(LONG_LOCAL);
+    const trigger = container.querySelector<HTMLButtonElement>(
+      '[data-testid="file-browser-crumb-overflow"]'
+    )!;
+    act(() => {
+      trigger.focus();
+      trigger.dispatchEvent(new FocusEvent("focus", { bubbles: true }));
+    });
+    const tip = document.querySelector('[data-testid="file-browser-crumb-overflow-tooltip"]');
+    expect(tip?.textContent).toContain("Show collapsed folders");
+    expect(tip?.textContent).toContain(LONG_LOCAL);
+  });
+
+  it("styles the fold as a control with its own hit area (#6396)", () => {
+    const css = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "FileBrowserPathBar.css"),
+      "utf8"
+    );
+    const rule = css.match(/\n\.file-browser__crumb--overflow \{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toMatch(/min-width:/);
+    expect(rule).toMatch(/min-height:/);
+    // Clear of the "›" separators on both sides.
+    expect(rule).toMatch(/margin:\s*0 var\(--spacing-xxs\)/);
+    expect(css).toMatch(
+      /\.file-browser__crumb\.file-browser__crumb--overflow:hover \{[^}]*background/
+    );
+  });
+
+  it("marks the POSIX and the drive root alike (#6396)", () => {
+    width.value = 2000;
+    render("C:/Users/visual");
+    expect(
+      container
+        .querySelector('[data-testid="file-browser-crumb-C:"]')!
+        .classList.contains("file-browser__crumb--root")
+    ).toBe(true);
+    render("/home/visual");
+    expect(
+      container
+        .querySelector('[data-testid="file-browser-crumb-/"]')!
+        .classList.contains("file-browser__crumb--root")
+    ).toBe(true);
+    const css = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "FileBrowserPathBar.css"),
+      "utf8"
+    );
+    // The drive icon takes the crumb's own colour, so it matches a "C:" label.
+    expect(css).toMatch(/\.file-browser__crumb-root \{[^}]*color:\s*currentColor/);
+  });
+
   it("copies the full path from the fold's menu (#5624)", async () => {
     width.value = 200;
     const onCopyPath = vi.fn();
@@ -194,21 +247,39 @@ describe("CollapsingBreadcrumbs", () => {
       });
     }
 
-    it.each([150, 200, 260])("folds the whole middle before cutting the leaf at %ipx", (w) => {
+    it.each([150, 200, 260])("shows only the root and the cut leaf at %ipx (#6396)", (w) => {
       width.value = w;
       render(DEEP);
-      // Every ancestor and the parent fold; the root and "…" stay beside the leaf.
-      expect(visible()).toEqual(["/", "…", LEAF]);
+      // Every ancestor folds and the "…" goes too: the leaf gets that room.
+      expect(visible()).toEqual(["/", LEAF]);
+      expect(container.querySelector('[data-testid="file-browser-crumb-overflow"]')).toBeNull();
+      const nav = container.querySelector('[data-testid="file-browser-current-path"]')!;
+      expect(nav.getAttribute("data-collapsed")).toBe("7");
       const leaf = container.querySelector<HTMLElement>(
         `[data-testid="file-browser-crumb-${LEAF}"]`
       )!;
-      // The leaf is never middle-truncated: no head/tail split; CSS end-ellipsizes it.
+      // Middle-truncated so its end stays visible: "6-a-rather-lo…bar-check".
+      const { head, tail } = splitForMiddleTruncation(LEAF);
+      expect(tail).not.toBe("");
       expect(leaf.textContent).toBe(LEAF);
-      expect(leaf.querySelector(".file-browser__crumb-head")).toBeNull();
+      expect(leaf.querySelector(".file-browser__crumb-head")?.textContent).toBe(head);
+      expect(leaf.querySelector(".file-browser__crumb-tail")?.textContent).toBe(tail);
+      // The cut leaf carries the full path as its own tooltip.
+      expect(leaf.getAttribute("title")).toBe(DEEP);
       expect(leaf.getAttribute("aria-current")).toBe("location");
       const group = leaf.closest<HTMLElement>(".file-browser__crumb-group")!;
       expect(group.classList.contains("file-browser__crumb-group--leaf")).toBe(true);
       expect(group.style.maxWidth).toBe("");
+    });
+
+    it("leaves a leaf that fits whole, without a tooltip of its own", () => {
+      width.value = 800;
+      render(DEEP);
+      const leaf = container.querySelector<HTMLElement>(
+        `[data-testid="file-browser-crumb-${LEAF}"]`
+      )!;
+      expect(leaf.querySelector(".file-browser__crumb-head")).toBeNull();
+      expect(leaf.getAttribute("title")).toBeNull();
     });
 
     it("keeps nearer ancestors beside a long leaf when there is room", () => {
@@ -221,7 +292,8 @@ describe("CollapsingBreadcrumbs", () => {
     });
 
     it("lists every folded folder in the '…' menu and navigates to it", async () => {
-      width.value = 200;
+      // Room for the root, "…", the whole leaf and a middle-truncated parent.
+      width.value = 470;
       const onNavigate = render(DEEP);
       await openFold();
       const items = Array.from(
@@ -231,24 +303,25 @@ describe("CollapsingBreadcrumbs", () => {
       expect(items).toEqual([
         "file-browser-crumb-menu-home",
         "file-browser-crumb-menu-tester",
-        ...SEGMENTS.slice(0, 5).map((s) => `file-browser-crumb-menu-${s}`),
+        ...SEGMENTS.slice(0, 4).map((s) => `file-browser-crumb-menu-${s}`),
       ]);
       await act(async () => {
         document
-          .querySelector<HTMLElement>(`[data-testid="file-browser-crumb-menu-${SEGMENTS[4]}"]`)!
+          .querySelector<HTMLElement>(`[data-testid="file-browser-crumb-menu-${SEGMENTS[3]}"]`)!
           .click();
       });
-      expect(onNavigate).toHaveBeenCalledWith(`/home/tester/${SEGMENTS.slice(0, 5).join("/")}`);
+      expect(onNavigate).toHaveBeenCalledWith(`/home/tester/${SEGMENTS.slice(0, 4).join("/")}`);
     });
 
-    it("folds the root too when not even a minimum leaf fits beside it", () => {
-      width.value = 90;
+    it("drops the root too when not even a minimum leaf fits beside it", () => {
+      width.value = 80;
       render(DEEP);
-      expect(visible()).toEqual(["…", LEAF]);
+      expect(visible()).toEqual([LEAF]);
     });
 
     it("navigates to the root from the '…' menu", async () => {
-      width.value = 90;
+      // The whole leaf and "…" fit, the root beside them does not.
+      width.value = 385;
       const onNavigate = render(DEEP);
       await openFold();
       await act(async () => {
