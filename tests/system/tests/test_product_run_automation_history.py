@@ -490,7 +490,7 @@ class TestProductRunAutomationHistory(
             "Clearing the filtered history asks first and removes only that automation's runs",
             expect="a danger confirmation 'Clear 3 runs of \"History macro …\"?' with only "
             "Cancel and a filled red 'Clear 3 runs', nothing wider; the header action reads "
-            "'Clear these runs…' (#6247, #6318)",
+            "'Clear runs…' (#6247, #6318)",
             screenshot=False,
         ):
             self.require("automation-history.filter")

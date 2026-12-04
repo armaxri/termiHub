@@ -179,7 +179,7 @@ export interface ClearHistoryWords {
 /**
  * The words of clearing `count` shown runs (#6318): of the automation named
  * `name`, or of every automation when `name` is `null`. Every step says the
- * same thing ("Clear these runs…", "Clear 3 runs of “Deploy”?", "Clear 3
+ * same thing ("Clear runs…", "Clear 3 runs of “Deploy”?", "Clear 3
  * runs"), with how many go.
  */
 export function clearHistoryWords(count: number, name: string | null): ClearHistoryWords {
