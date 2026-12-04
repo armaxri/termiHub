@@ -753,6 +753,7 @@ const en = {
   "automation.tooltip.moreSteps": "{line} (+{count} more)",
   "automation.more.label": "More actions for {name}",
   "automation.empty.title": "No automations yet.",
+  "automation.list.title": "All automations",
   "automation.empty.description":
     "Record what you type in a terminal, or create one step by step. Run it with one click, on a trigger or on a schedule.",
   "automation.noResults": "No automations match “{query}”.",

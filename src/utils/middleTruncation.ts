@@ -20,14 +20,12 @@
  *   whole, never as a stub (`wholeHead`).
  */
 
+import { SHORT_HOST_CHARS, splitHostForTruncation } from "./hostTruncation";
+
 /** How many characters at the end of a label stay visible by default. */
 export const MIDDLE_TRUNCATION_TAIL_CHARS = 8;
 
-/**
- * A host shorter than this is never cut in its middle (#6388): `192.1….20`
- * and `loc…ost` name nothing, while the whole of a short host is cheap.
- */
-export const SHORT_HOST_CHARS = 15;
+export { SHORT_HOST_CHARS };
 
 /** A label split for middle truncation. */
 export interface MiddleTruncationParts {
@@ -57,6 +55,36 @@ const WHITESPACE = /\s/u;
  */
 const HOST_PORT =
   /^((?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^\s@/]+@)?)(\[[^\]\s]+\]|[^\s:/[\]@]+)(:\d{1,5})$/iu;
+
+/** A separator inside an id-like token: a tail may start after one (#6413). */
+const SEPARATOR = /[./:_-]/u;
+
+/**
+ * Where the tail of an id-like token starts (#6413): after a separator, so it
+ * keeps whole segments (`…long-name`, `…example.com:22`), never `ong-name`. The
+ * shortest run of whole segments of at least `tailChars`, up to twice that;
+ * else the separator nearest the plain cut within a few characters; else the
+ * plain cut (`tailChars` from the end). A path or URL keeps its last segment
+ * with its slash: `…/readiness`, `…/status`. `from` is where the token starts.
+ */
+function segmentTailStart(chars: readonly string[], tailChars: number, from: number): number {
+  const plain = chars.length - tailChars;
+  const afterSeparator = (i: number) =>
+    i > from + 1 && SEPARATOR.test(chars[i - 1]) && !SEPARATOR.test(chars[i]);
+  const withSlash = (i: number) => (chars[i - 1] === "/" ? i - 1 : i);
+  // A path or URL keeps its last segment, whatever its length within budget.
+  const slash = chars.lastIndexOf("/");
+  const segment = chars.length - slash;
+  if (slash > from && segment > 3 && segment <= tailChars * 2 + 1 && afterSeparator(slash + 1))
+    return slash;
+  for (let i = plain; i >= chars.length - tailChars * 2; i--) {
+    if (afterSeparator(i)) return withSlash(i);
+  }
+  for (let d = 1; d <= 4; d++) {
+    if (afterSeparator(plain + d)) return withSlash(plain + d);
+  }
+  return plain;
+}
 
 /** Where the tail of prose starts (an index into `chars`), or `-1`. */
 function wordsTailStart(chars: readonly string[], tailChars: number, budget: number): number {
@@ -104,7 +132,7 @@ export function splitForMiddleTruncation(
     let lastSpace = chars.length - 1;
     while (lastSpace >= 0 && !WHITESPACE.test(chars[lastSpace])) lastSpace--;
     if (chars.length - lastSpace - 1 <= tailChars) return whole;
-    return at(chars.length - tailChars);
+    return at(segmentTailStart(chars, tailChars, lastSpace + 1));
   }
 
   const host = HOST_PORT.exec(text);
@@ -113,5 +141,28 @@ export function splitForMiddleTruncation(
     return host[1] ? { head: host[1], tail: host[2] + host[3], wholeHead: true } : whole;
   }
 
-  return at(chars.length - tailChars);
+  // A dotted host keeps its registrable domain and port, the one host rule
+  // the status bar uses too (#6415): `build-server-01.…example.com:22`.
+  const dotted = splitHostForTruncation(text);
+  if (dotted) return dotted;
+
+  return at(segmentTailStart(chars, tailChars, 0));
+}
+
+/**
+ * Split a name for middle truncation (#6413). Like
+ * {@link splitForMiddleTruncation}, but a name too short for `tailChars`
+ * (`Deploy staging`) still keeps an end — a third of its length, at least 3
+ * characters — instead of being cut at its end like prose (`Deploy stagi…`).
+ * The same rule the path bar's cut leaf follows (#6396).
+ */
+export function splitNameForMiddleTruncation(
+  text: string,
+  tailChars: number = MIDDLE_TRUNCATION_TAIL_CHARS
+): MiddleTruncationParts {
+  const parts = splitForMiddleTruncation(text, tailChars);
+  // A one-word name this short (`Release`) reads best cut at its end.
+  if (parts.tail !== "" || tailChars <= 0 || Array.from(text).length < 10) return parts;
+  const shorter = Math.min(tailChars, Math.max(3, Math.floor(Array.from(text).length / 3)));
+  return shorter < tailChars ? splitForMiddleTruncation(text, shorter) : parts;
 }

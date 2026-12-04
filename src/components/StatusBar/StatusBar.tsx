@@ -155,8 +155,14 @@ export function StatusBar() {
 
   const barRef = useRef<HTMLElement>(null);
   const centerRef = useRef<HTMLDivElement>(null);
-  const { layout, hidden, overflowListRef, overflowAppListRef, overflowButtonRef } =
-    useStatusBarCollapse(barRef, centerRef);
+  const {
+    layout,
+    hidden,
+    overflowListRef,
+    overflowAppListRef,
+    overflowGroupListRef,
+    overflowButtonRef,
+  } = useStatusBarCollapse(barRef, centerRef);
   const overflow = useOverflowPopover(hidden.length > 0, overflowButtonRef);
 
   return (
@@ -279,6 +285,8 @@ export function StatusBar() {
           onClose={overflow.onClose}
           listRef={overflowListRef}
           appListRef={overflowAppListRef}
+          groupListRef={overflowGroupListRef}
+          hidden={hidden}
           buttonRef={overflowButtonRef}
         />
       </StatusBarLayoutProvider>
@@ -962,6 +970,8 @@ function MonitoringStatus() {
   // otherwise the tab title (e.g. "Startup question (zsh)"), which reads as the
   // session rather than the machine. Remote tabs keep their hostname.
   const hostLabel = monitorHostLabel(activeTabConnectionType, monitoringHost);
+  // In "+N" the metrics are listed under the host they describe (#6415).
+  const metricGroup = hostLabel ? hostWithoutUser(hostLabel) : "Host stats";
   // Connected but no sample yet (#5840): say whether it is loading, failing or
   // unsupported, instead of a bare host chip.
   const statslessChip = monitoringStats
@@ -1076,7 +1086,7 @@ function MonitoringStatus() {
             yet measured". Memory and disk are correct on the first sample and
             always render numerically.
           */}
-          <StatusBarSlot id="metric-cpu" priority={44} label="CPU">
+          <StatusBarSlot id="metric-cpu" priority={44} label="CPU" group={metricGroup}>
             {!shownMetrics.has("cpu") ? null : isMetricUnavailable(monitoringStats, "cpu") ? (
               <UnavailableStat
                 label="CPU"
@@ -1099,7 +1109,7 @@ function MonitoringStatus() {
               </span>
             )}
           </StatusBarSlot>
-          <StatusBarSlot id="metric-mem" priority={42} label="Memory">
+          <StatusBarSlot id="metric-mem" priority={42} label="Memory" group={metricGroup}>
             {!shownMetrics.has("memory") ? null : isMetricUnavailable(monitoringStats, "memory") ? (
               <UnavailableStat
                 label="Mem"
@@ -1122,7 +1132,7 @@ function MonitoringStatus() {
               </span>
             )}
           </StatusBarSlot>
-          <StatusBarSlot id="metric-disk" priority={40} label="Disk">
+          <StatusBarSlot id="metric-disk" priority={40} label="Disk" group={metricGroup}>
             {!shownMetrics.has("disk") ? null : isMetricUnavailable(monitoringStats, "disk") ? (
               <UnavailableStat
                 label="Disk"
@@ -1151,7 +1161,7 @@ function MonitoringStatus() {
             noise. Older agents / non-Linux SSH remotes also report 0 here and
             so render nothing.
           */}
-          <StatusBarSlot id="metric-swap" priority={20} label="Swap">
+          <StatusBarSlot id="metric-swap" priority={20} label="Swap" group={metricGroup}>
             {shownMetrics.has("swap") &&
               monitoringStats.swapTotalKb > 0 &&
               !isMetricUnavailable(monitoringStats, "swap") && (
@@ -1173,7 +1183,7 @@ function MonitoringStatus() {
             Network throughput (rates). formatRate returns "" for a zero/idle
             rate, so a quiet link falls back to "0 B/s" rather than a blank.
           */}
-          <StatusBarSlot id="metric-net" priority={21} label="Network">
+          <StatusBarSlot id="metric-net" priority={21} label="Network" group={metricGroup}>
             {!shownMetrics.has("network") ? null : isMetricUnavailable(
                 monitoringStats,
                 "network"
@@ -1298,6 +1308,18 @@ function MonitoringDetailDropdown({
   const showSpinner = loading || isReconnecting;
   // The SSH chip names the user; the host chip names the machine (#6390).
   const displayHost = host ? hostWithoutUser(host) : "";
+  // Beside an SSH chip for the same machine, the host's short form is its icon
+  // alone: the SSH chip already shows the domain end (#6415).
+  const sshHost = useAppStore((s) => {
+    const config = getActiveTab(s)?.config;
+    return config?.type === "ssh" ? readConfigString(config, "host") : null;
+  });
+  const besideSsh = !!displayHost && sshHost?.trim() === displayHost;
+  const hostTitle = isReconnecting
+    ? `${connectionStateWord("reconnecting")} to ${host ?? "monitor"}…`
+    : loading
+      ? `${connectionStateWord("connecting")} to ${host ?? "monitor"}…`
+      : (host ?? undefined);
   return (
     <>
       <DropdownMenuRoot>
@@ -1307,17 +1329,18 @@ function MonitoringDetailDropdown({
             // The host may be cut or shown as its icon only (#6390), so the
             // title names it whole; while connecting / reconnecting it says so,
             // which the collapsed spinner label does not spell out.
-            title={
-              isReconnecting
-                ? `${connectionStateWord("reconnecting")} to ${host ?? "monitor"}…`
-                : loading
-                  ? `${connectionStateWord("connecting")} to ${host ?? "monitor"}…`
-                  : (host ?? undefined)
-            }
+            title={hostTitle}
+            // Its short form may be the icon alone (#6415): the name stays whole here.
+            aria-label={hostTitle ? `Host stats: ${hostTitle}` : "Host stats"}
             data-testid="monitoring-host"
           >
             {showSpinner ? <Spinner size="xs" label={null} /> : <Activity size={ICON_SIZE.xs} />}
-            <StatusBarName text={displayHost} className="monitoring-status__host-label" />
+            <StatusBarName
+              text={displayHost}
+              className="monitoring-status__host-label"
+              host
+              hideCompact={besideSsh}
+            />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent

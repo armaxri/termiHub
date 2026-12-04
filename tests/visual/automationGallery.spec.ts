@@ -48,6 +48,7 @@ const STATES = {
   "sidebar--empty": "First visit: understand what an automation is and make one.",
   "sidebar--filled": "Find an automation among several and see which ones start by themselves.",
   "sidebar--selected": "The selected automation: change it.",
+  "sidebar--narrow": "The narrowest sidebar: tell the automations apart, see which failed.",
   "sidebar--running": "Something runs in another tab: see where and which step, get there.",
   "sidebar--two-runs": "Two automations run in three terminals: tell them apart, stop one.",
   "sidebar--waiting": "One run waits for the user, another one goes on: which needs something?",
@@ -109,6 +110,9 @@ const STATES = {
   "run--failed": "A run failed: see which step and why, and what to do.",
   "run--history": "Find out what ran, when, where and how it ended.",
   "run--history-filtered": "One automation's runs: tell each run apart without opening it.",
+  "run--history-list-closed":
+    "The list was closed for the History: see the automations are still there.",
+  "run--history-room": "Look through the recent runs at the smallest window: several at once.",
   "editor--triggers-deleted": "The connection a trigger watched was deleted: see and fix it.",
   "schedules--list": "See what runs by itself and when; turn one off.",
   "schedules--list-room":
@@ -623,6 +627,52 @@ const EDITOR = id("automation-editor-dialog");
 const SIDEBAR = id("automation-sidebar");
 
 /**
+ * The history rows wholly in view in the history's scrolled list (#6418): at
+ * the smallest window it showed about one.
+ */
+function wholeHistoryRows(): number {
+  const list = document.querySelector('[data-testid="automation-history-list"]');
+  if (!list) return 0;
+  const view = list.getBoundingClientRect();
+  return Array.from(list.querySelectorAll<HTMLElement>(".automation-history__row")).filter(
+    (row) => {
+      const box = row.getBoundingClientRect();
+      return box.top >= view.top - 0.5 && box.bottom <= view.bottom + 0.5;
+    }
+  ).length;
+}
+
+/**
+ * Rows of the sidebar's scrolled lists whose visible part lies under a section
+ * header (#6418): what shows of a row never hides behind a header.
+ */
+function rowsUnderHeaders(): string[] {
+  const headers = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      "[data-testid=automation-sidebar] .sidebar-section-header"
+    )
+  ).map((h) => h.getBoundingClientRect());
+  const problems: string[] = [];
+  for (const list of Array.from(
+    document.querySelectorAll<HTMLElement>(
+      ".automation-sidebar__list, .automation-history__list, .schedules__list"
+    )
+  )) {
+    const view = list.getBoundingClientRect();
+    for (const row of Array.from(list.children) as HTMLElement[]) {
+      const box = row.getBoundingClientRect();
+      const top = Math.max(box.top, view.top);
+      const bottom = Math.min(box.bottom, view.bottom);
+      if (bottom - top < 1) continue;
+      if (headers.some((h) => top < h.bottom - 0.5 && bottom > h.top + 0.5)) {
+        problems.push(row.dataset.testid ?? row.className);
+      }
+    }
+  }
+  return problems;
+}
+
+/**
  * What is wrong with the history rows at this width (#6326): a trigger whose
  * "by" / "from" is cut or outside its row, a cut name without room for its
  * "…", or a row whose text starts at another x than its siblings'.
@@ -678,6 +728,48 @@ test.beforeAll(() => {
   );
 });
 
+/**
+ * #6413: names of at most 20 characters that are cut on a selected, running or
+ * failed automation row. Runs in the page.
+ */
+function watchedNamesCut(): string[] {
+  const rows = document.querySelectorAll<HTMLElement>(
+    ".automation-item--selected, .automation-item:has([data-testid^=automation-running-]), " +
+      ".automation-item:has([data-testid^=automation-failed-])"
+  );
+  const cut: string[] = [];
+  for (const row of Array.from(rows)) {
+    const name = row.querySelector<HTMLElement>(".sidebar-list-item__name");
+    const text = (name?.textContent ?? "").trim();
+    if (!name || Array.from(text).length > 20) continue;
+    const parts = [name, ...Array.from(name.querySelectorAll<HTMLElement>(".ui-truncate__head"))];
+    if (parts.some((el) => el.scrollWidth > el.clientWidth + 1)) cut.push(`"${text}" is cut`);
+  }
+  return cut;
+}
+
+/**
+ * #6413: automation names whose visible head is shorter than their first
+ * word. Runs in the page.
+ */
+function namesShorterThanFirstWord(): string[] {
+  const out: string[] = [];
+  for (const head of Array.from(
+    document.querySelectorAll<HTMLElement>(".automation-item .ui-truncate__head")
+  )) {
+    if (head.scrollWidth <= head.clientWidth + 1) continue;
+    const text = head.textContent ?? "";
+    const word = text.split(/\s/u)[0] ?? "";
+    const range = document.createRange();
+    range.setStart(head.firstChild!, 0);
+    range.setEnd(head.firstChild!, word.length);
+    const box = head.getBoundingClientRect();
+    if (range.getBoundingClientRect().right > box.right + 0.5)
+      out.push(`"${text}": shows less than "${word}"`);
+  }
+  return out;
+}
+
 for (const viewport of WINDOWS) {
   for (const theme of THEMES) {
     const where = `${viewport.width}x${viewport.height}--${theme}`;
@@ -696,6 +788,9 @@ for (const viewport of WINDOWS) {
         expect.soft(issues, state).toEqual([]);
         // #6388: no gap after "…", no word cut in two.
         expect.soft(await page.evaluate(middleEllipsisProblems), state).toEqual([]);
+        // #6413: the row the user watches (selected, running, failed) keeps a
+        // name of up to 20 characters whole.
+        expect.soft(await page.evaluate(watchedNamesCut), state).toEqual([]);
         const box = (await page.locator(root).first().boundingBox())!;
         expect.soft(box.x, state).toBeGreaterThanOrEqual(0);
         expect.soft(box.x + box.width, state).toBeLessThanOrEqual(viewport.width);
@@ -781,6 +876,23 @@ for (const viewport of WINDOWS) {
         await page.locator(id("run-targets-run")).click();
         await expect(page.locator(id("automation-stop-typing"))).toHaveText("Stop all 2");
         await shot(page, "sidebar--two-runs", SIDEBAR);
+      });
+
+      test("sidebar, narrowest", async ({ page }) => {
+        // #6413: at the minimum width a cut name still shows its first word,
+        // and a failed row says "Failed" in words on the line under it.
+        await boot(page, theme);
+        const handle = page.locator(id("sidebar-resize-handle"));
+        const min = Number(await handle.getAttribute("aria-valuemin"));
+        await page.evaluate((w) => {
+          const state = window.__visual.store.getState() as unknown as {
+            setSidebarWidth(width: number): void;
+          };
+          state.setSidebarWidth(w);
+        }, min);
+        await expect(page.locator(id("automation-failed-failed"))).toHaveText("Failed");
+        await shot(page, "sidebar--narrow", SIDEBAR);
+        expect(await page.evaluate(namesShorterThanFirstWord)).toEqual([]);
       });
 
       test("waiting, and quit", async ({ page }) => {
@@ -1215,6 +1327,33 @@ for (const viewport of WINDOWS) {
         expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
         await expect(page.locator(id("automation-history-clear"))).toHaveText("Clear runs…");
         await shot(page, "run--history-filtered", SIDEBAR);
+      });
+
+      test("history, room for several runs (#6418)", async ({ page }) => {
+        await boot(page, theme);
+        await page.locator(id("automation-history-toggle")).click();
+        await page.locator(id("automation-history-list")).waitFor();
+        await shot(page, "run--history-room", SIDEBAR);
+        // History takes the room the list does not need: at 800x600 it showed one run.
+        expect(await page.evaluate(wholeHistoryRows)).toBeGreaterThanOrEqual(4);
+        expect.soft(await page.evaluate(rowsUnderHeaders)).toEqual([]);
+        // Scrolled to its end, the last run ends inside the pane, above the status bar.
+        const list = page.locator(id("automation-history-list"));
+        await list.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+        const last = await list.locator(".automation-history__row").last().boundingBox();
+        const pane = await page.locator(SIDEBAR).boundingBox();
+        expect(last!.y + last!.height).toBeLessThanOrEqual(pane!.y + pane!.height - 8);
+      });
+
+      test("history, the list closed (#6418)", async ({ page }) => {
+        await boot(page, theme);
+        await page.locator(id("automation-history-toggle")).click();
+        await page.locator(id("automation-list-toggle")).click();
+        await expect(page.locator(id("automation-list"))).toHaveCount(0);
+        await expect(page.locator(id("automation-list-header"))).toContainText("(6)");
+        const shown = await page.evaluate(wholeHistoryRows);
+        expect(shown).toBeGreaterThanOrEqual(6);
+        await shot(page, "run--history-list-closed", SIDEBAR);
       });
 
       /** Boot with these schedules and open their section. */

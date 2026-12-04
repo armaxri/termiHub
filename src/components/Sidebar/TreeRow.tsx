@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Folder } from "lucide-react";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { TruncatedText } from "@/components/ui/TruncatedText";
+import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 /**
  * Shared row primitives for the connection + agent sidebar trees.
  *
@@ -164,7 +165,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
       containsActiveLabel && typeof label === "string"
         ? `${label}\n${containsActiveLabel}`
         : containsActiveLabel;
-    const plainLabel = typeof label !== "string" || (rest.title ?? rowTitle) !== undefined;
+    const titled = (rest.title ?? rowTitle) !== undefined;
     const labelTestId = testId ? `${testId}-label` : undefined;
     return (
       <button
@@ -188,16 +189,12 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
           data-testid={testId ? `${testId}-chevron` : undefined}
         />
         {icon ?? <Folder size={ICON_SIZE.md} />}
-        {plainLabel ? (
-          <span className="connection-tree__label" data-testid={labelTestId}>
-            {label}
-          </span>
-        ) : (
-          // A cut name shows itself whole on hover, like other sidebar rows (#6393).
-          <TruncatedText className="connection-tree__label" data-testid={labelTestId}>
-            {label}
-          </TruncatedText>
-        )}
+        {/* A name loses its middle, never its distinguishing end (#6413). A cut
+            name shows itself whole on hover, like other sidebar rows (#6393),
+            unless the row's native title already does. */}
+        <TreeLabel testId={labelTestId} noTooltip={titled}>
+          {label}
+        </TreeLabel>
         {containsActiveLabel && (
           <span
             className="connection-tree__active-marker"
@@ -210,6 +207,41 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
     );
   }
 );
+
+/** Props for {@link TreeLabel}. */
+export interface TreeLabelProps {
+  /** The row's name; a non-string label renders as is. */
+  children: React.ReactNode;
+  /** Test hook for the label. */
+  testId?: string;
+  /** The row's own `title` names it in full: no second tooltip (#6393). */
+  noTooltip?: boolean;
+}
+
+/**
+ * The name of a tree row (connection, folder, agent session): cut in its
+ * middle when too long, so the end that tells similar names apart stays
+ * visible (#6413), the same word-aware cut every name in the app uses.
+ */
+export function TreeLabel({ children, testId, noTooltip = true }: TreeLabelProps) {
+  if (typeof children !== "string") {
+    return (
+      <span className="connection-tree__label" data-testid={testId}>
+        {children}
+      </span>
+    );
+  }
+  return (
+    <TruncatedText
+      className="connection-tree__label"
+      data-testid={testId}
+      keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
+      noTooltip={noTooltip}
+    >
+      {children}
+    </TruncatedText>
+  );
+}
 
 /** Modifier flags → `connection-tree__item--*` classes, applied in order. */
 function treeItemClassName({

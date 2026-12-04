@@ -79,6 +79,16 @@ describe("sshSecurityChip (#5839)", () => {
     expect(chip.tooltip).toContain("Host key: trusted (SHA256:abc)");
   });
 
+  it("says in the tooltip what the shield after the port means, whatever the trust (#6415)", () => {
+    expect(sshSecurityChip(SSH, [key("remembered")])!.tooltip).toContain(
+      "Encrypted (SSH), host key trusted"
+    );
+    expect(sshSecurityChip(SSH, [key("firstSeenOnce")])!.tooltip).toContain(
+      "Encrypted (SSH), host key trusted once"
+    );
+    expect(sshSecurityChip(SSH)!.tooltip).toContain("Encrypted (SSH), host key not checked yet");
+  });
+
   it("marks a key trusted for this session only", () => {
     const chip = sshSecurityChip(SSH, [key("firstSeenOnce")])!;
     expect(chip.trust).toBe("once");

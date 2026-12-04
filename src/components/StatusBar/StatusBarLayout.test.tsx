@@ -28,6 +28,8 @@ interface FakeItem {
   empty?: boolean;
   /** Carries `data-status-warning`, like a schedule that will not run. */
   warning?: boolean;
+  /** Listed under this heading in the popover, like a host's metrics (#6415). */
+  group?: string;
 }
 
 /** Item widths, by element: what `getBoundingClientRect` reports. */
@@ -51,8 +53,14 @@ let barWidth = 1000;
 function Harness({ items }: { items: FakeItem[] }) {
   const barRef = useRef<HTMLElement>(null);
   const centerRef = useRef<HTMLDivElement>(null);
-  const { layout, hidden, overflowListRef, overflowAppListRef, overflowButtonRef } =
-    useStatusBarCollapse(barRef, centerRef);
+  const {
+    layout,
+    hidden,
+    overflowListRef,
+    overflowAppListRef,
+    overflowGroupListRef,
+    overflowButtonRef,
+  } = useStatusBarCollapse(barRef, centerRef);
   const overflow = useOverflowPopover(hidden.length > 0, overflowButtonRef);
   return (
     <TooltipProvider>
@@ -65,6 +73,7 @@ function Harness({ items }: { items: FakeItem[] }) {
                 id={item.id}
                 priority={item.priority}
                 compactPriority={item.compactPriority}
+                group={item.group}
                 label={item.id}
               >
                 {item.empty ? null : (
@@ -102,6 +111,8 @@ function Harness({ items }: { items: FakeItem[] }) {
             onClose={overflow.onClose}
             listRef={overflowListRef}
             appListRef={overflowAppListRef}
+            groupListRef={overflowGroupListRef}
+            hidden={hidden}
             buttonRef={overflowButtonRef}
           />
         </StatusBarLayoutProvider>
@@ -347,5 +358,27 @@ describe("StatusBarLayout (#6390)", () => {
     resize(660);
     expect(screen.queryByTestId("status-bar-overflow")).toBeNull();
     for (const item of ITEMS) expect(isCompact(`item-${item.id}`)).toBe(false);
+  });
+
+  it("lists a host's metrics under the host's name, apart from the other items (#6415)", () => {
+    const host = "build-server.example.com";
+    const items: FakeItem[] = [
+      { id: "ssh", priority: 100, compactPriority: 85, width: 200, labelWidth: 170 },
+      { id: "cpu", priority: 44, width: 60, group: host },
+      { id: "swap", priority: 20, width: 60, group: host },
+      { id: "services", priority: 36, width: 60 },
+    ];
+    render(<Harness items={items} />);
+    resize(280);
+    for (const id of ["cpu", "swap", "services"]) expect(inPopover(`item-${id}`)).toBe(true);
+    const section = screen.getByTestId("status-bar-overflow-host");
+    expect(section.getAttribute("role")).toBe("group");
+    expect(screen.getByTestId("status-bar-overflow-host-heading").textContent).toContain(host);
+    expect(section.contains(screen.getByTestId("item-cpu"))).toBe(true);
+    expect(section.contains(screen.getByTestId("item-swap"))).toBe(true);
+    expect(section.contains(screen.getByTestId("item-services"))).toBe(false);
+    // Nothing of the host hidden: no heading.
+    resize(1000);
+    expect(screen.getByTestId("status-bar-overflow-host").hidden).toBe(true);
   });
 });

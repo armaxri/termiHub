@@ -2298,6 +2298,19 @@
   white-space: pre;
 }
 
+/* A name that may take two lines (#6413): when two head words and the tail
+   do not fit on one, the tail goes to the next line instead of leaving
+   `Edge…rack`. The head's basis (two words) is set by useCloseEllipsisGap. */
+.ui-truncate--middle.ui-truncate--wrap {
+  flex-wrap: wrap;
+}
+
+.ui-truncate--wrap > .ui-truncate__head {
+  flex-grow: 1;
+  /* It grows to its line, never past its own text: no gap before the tail. */
+  max-width: max-content;
+}
+
 /* ── Tokens that wrap at their joints (#6392) ───────────────────────────
    Paths, hosts and URLs wrap after `/ \ - _ . : @` (BreakableToken puts a
    <wbr> there), never at any letter as `anywhere` did. A part

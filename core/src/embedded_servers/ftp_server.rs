@@ -986,15 +986,10 @@ impl PresenceListener for StatsTracker {
     async fn receive_presence_event(&self, e: PresenceEvent, m: EventMeta) {
         match e {
             PresenceEvent::LoggedIn => {
-                self.stats
-                    .active_connections
-                    .fetch_add(1, Ordering::Relaxed);
-                self.stats.total_connections.fetch_add(1, Ordering::Relaxed);
+                self.stats.connection_opened();
             }
             PresenceEvent::LoggedOut => {
-                self.stats
-                    .active_connections
-                    .fetch_sub(1, Ordering::Relaxed);
+                self.stats.connection_closed();
                 // The login itself is recorded by the authenticator (which
                 // knows the client IP); the logout closes the session.
                 self.stats

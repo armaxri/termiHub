@@ -14,7 +14,7 @@ WebGL), then the DOM renderer after a real WebGL context loss.
 
 Runs in the display-critical lane on every OS: WebView2, WKWebView and
 WebKitGTK at the runner's own scale, plus a scaled pass (Linux
-``GDK_SCALE=2``; Windows ``--force-device-scale-factor=1.5``) where
+``GDK_SCALE=2``; Windows ``TERMIHUB_TEST_WEBVIEW_SCALE=1.5``) where
 ``TERMIHUB_EXPECT_DEVICE_PIXEL_RATIO`` fails the grade if the scale did not
 take. The per-PR twin in headless Chromium is tests/visual/terminalGlyphs*.spec.ts.
 """
@@ -27,6 +27,7 @@ import pytest
 
 from termihub_harness import (
     ConnectionsUi,
+    LayoutUi,
     SidebarUi,
     SystemTest,
     TabsUi,
@@ -45,12 +46,33 @@ pytestmark = [
 
 #: The graded line: hyphens between digits and letters, colons, periods.
 SAMPLE = '2026-12-04 09:33:26 INFO: a-b-c 127.0.0.1:50927 - "GET /x-y HTTP/1.1"'
-#: Prints SAMPLE in bash, zsh and PowerShell alike (it holds no single quote).
-PRINT_SAMPLE = f"echo '{SAMPLE}'"
+#: SAMPLE split for a narrow terminal, each part still holding a '-', ':' and '.'
+#: for :func:`grade_glyphs`. At 150 % the Windows runner's 1024 px wide window
+#: is only ~685 CSS px, so the terminal beside the sidebar was 42 columns and
+#: SAMPLE wrapped: no row started with it and the grade never found the line
+#: (nightly 47395913234). The full line is graded wherever it fits.
+SAMPLE_PARTS = (SAMPLE[:41], SAMPLE[41:])
+assert "".join(SAMPLE_PARTS) == SAMPLE
+
+
+def sample_rows(cols: int) -> tuple[str, ...]:
+    """The rows to grade in a terminal ``cols`` wide: SAMPLE whole if it fits.
+
+    A row needs a spare column: a line exactly ``cols`` long leaves xterm's
+    cursor in the wrap-pending state, where a shell's next output can land on
+    the same row. Fails loudly when even the parts do not fit.
+    """
+    for rows in ((SAMPLE,), SAMPLE_PARTS):
+        if max(len(row) for row in rows) < cols:
+            return rows
+    raise AssertionError(
+        f"the terminal is {cols} columns wide, too narrow for the graded sample "
+        f"(its longest part is {len(SAMPLE_PARTS[0])} characters)"
+    )
 
 
 class TestTerminalGlyphGeometry(
-    NativeCaptureUi, TerminalUi, TabsUi, SidebarUi, ConnectionsUi, SystemTest
+    NativeCaptureUi, LayoutUi, TerminalUi, TabsUi, SidebarUi, ConnectionsUi, SystemTest
 ):
     """The painted hyphen and colon of the default terminal font."""
 
@@ -65,32 +87,47 @@ class TestTerminalGlyphGeometry(
         self.create_local_connection(name, connect=True)
         tab = self.wait(lambda: self.find_tab(name), what=f"the {name!r} tab")["id"]
         self.wait(lambda: self.driver.read_terminal(tab).strip(), what="the shell prompt")
+        # The terminal gets the sidebar's width too: room for the whole sample
+        # line on a scaled, small display.
+        self.set_sidebar_visible(False)
         return tab
 
-    def _print_sample(self, tab: str) -> int:
-        """Print SAMPLE and return the buffer line of its output row."""
-        before = {r["y"] for r in self.driver.read_terminal_cells(SAMPLE, tab_id=tab)}
+    def _sample_rows(self, tab: str) -> tuple[str, ...]:
+        """The rows of SAMPLE that fit the terminal ``tab`` (see :func:`sample_rows`)."""
+        cols = self.wait(
+            lambda: self.driver.measure_terminal(tab)["grid"]["cols"],
+            what="the terminal's column count",
+        )
+        return sample_rows(int(cols))
+
+    def _print_sample(self, tab: str, text: str) -> int:
+        """Print ``text`` and return the buffer line of its output row."""
+        before = {r["y"] for r in self.driver.read_terminal_cells(text, tab_id=tab)}
+        # Prints in bash, zsh and PowerShell alike (the text holds no single quote).
         self.wait(
-            lambda: self.driver.terminal_input(PRINT_SAMPLE, tab) is None,
+            lambda: self.driver.terminal_input(f"echo '{text}'", tab) is None,
             what="the shell to accept the echo",
         )
 
         def output_row() -> Optional[tuple[int]]:
-            rows = self.driver.read_terminal_cells(SAMPLE, tab_id=tab)
-            fresh = [r["y"] for r in rows if r["text"].startswith(SAMPLE) and r["y"] not in before]
+            rows = self.driver.read_terminal_cells(text, tab_id=tab)
+            fresh = [r["y"] for r in rows if r["text"].startswith(text) and r["y"] not in before]
             return (max(fresh),) if fresh else None  # a tuple: line 0 is falsy
 
-        return self.wait(output_row, what="the sample line")[0]
+        return self.wait(output_row, what=f"the sample line {text!r}")[0]
 
-    def _grade(self, tab: str, y: int, renderer: str) -> None:
+    def _grade_sample(self, tab: str, renderer: str) -> None:
+        """Print and grade every row of the sample that fits the terminal."""
+        for text in self._sample_rows(tab):
+            self._grade(tab, self._print_sample(tab, text), text, renderer)
+
+    def _grade(self, tab: str, y: int, text: str, renderer: str) -> None:
         def grade(cap: TerminalCapture):
             if not cap.row_visible(y):
                 return None, [], "the sample row scrolled out of the viewport"
-            rect = cap.buffer_cell_rect(0, y, len(SAMPLE))
+            rect = cap.buffer_cell_rect(0, y, len(text))
             try:
-                cells = measure_row(
-                    cap.frame.crop(rect), SAMPLE, cap.cell_size[0], cap.background
-                )
+                cells = measure_row(cap.frame.crop(rect), text, cap.cell_size[0], cap.background)
             except UnpaintedRow as exc:
                 return None, [rect], str(exc)
             verdict = grade_glyphs(cells)
@@ -111,11 +148,11 @@ class TestTerminalGlyphGeometry(
         measure = self.driver.measure_terminal(tab)
         check_device_pixel_ratio(measure["page"])
         if measure.get("renderer") == "webgl":
-            self._grade(tab, self._print_sample(tab), "webgl")
+            self._grade_sample(tab, "webgl")
             assert self.driver.lose_terminal_webgl_context(tab) is True
         self.wait(
             lambda: self.driver.measure_terminal(tab).get("renderer") == "dom",
             timeout=30,
             what="the DOM renderer",
         )
-        self._grade(tab, self._print_sample(tab), "dom")
+        self._grade_sample(tab, "dom")

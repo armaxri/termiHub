@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Copy, Trash2 } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
-import { BreakableToken, Button, EmptyState, SearchInput, toast } from "@/components/ui";
+import { Button, EmptyState, SearchInput, toast } from "@/components/ui";
 import { useEmbeddedServerActivity } from "@/hooks/useEmbeddedServerActivity";
 import { formatBytes, formatServiceClock } from "@/utils/formatters";
 import { errorMessage } from "@/utils/errorMessage";
@@ -12,6 +12,7 @@ import type { AccessLogEntry, DetailedServerStats, TopEntry } from "@/types/embe
 import type { HostChoice } from "@/utils/hostChoice";
 import { isAgentHost } from "@/utils/runLocation";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { CurrentTransfers } from "./CurrentTransfers";
 import "./ServerAccessLog.css";
 
 /** The agent a server is hosted on, when it runs on one (#3453). */
@@ -230,29 +231,7 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
 
   return panel(
     <>
-      {stats && stats.currentTransfers.length > 0 && (
-        <div className="server-activity__top" data-testid={`server-activity-transfers-${serverId}`}>
-          <span className="ui-section-label server-activity__heading">
-            {t("server.activity.now")}
-          </span>
-          <ul>
-            {stats.currentTransfers.map((transfer) => (
-              <li key={transfer.id} className="server-activity__transfer">
-                <span className="server-activity__who">
-                  {tf("server.activity.transfer", {
-                    client: transfer.client ?? t("server.activity.someone"),
-                    amount: formatBytes(transfer.bytes),
-                  })}
-                </span>
-                <BreakableToken
-                  className="server-activity__mono"
-                  text={`${transfer.method} ${transfer.path ?? ""}`}
-                />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {stats && <CurrentTransfers serverId={serverId} transfers={stats.currentTransfers} />}
       {stats && <StatsGrid stats={stats} dropped={view.dropped} />}
       {stats && <TopList title="Top paths" items={stats.topPaths} />}
       {stats && <TopList title="Top clients" items={stats.topClients} />}

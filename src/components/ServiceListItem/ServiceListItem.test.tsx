@@ -192,8 +192,9 @@ describe("what the row says", () => {
     // starts with the space between them (#6388).
     expect(tailOf("Edge gateway in the Frankfurt rack")).toBe("Frankfurt rack");
     expect(tailOf("Edge gateway, Frankfurt datacenter rack")).toBe("datacenter rack");
-    expect(tailOf("edge-gateway-frankfurt-rack")).toBe("urt-rack");
-    expect(tailOf("edge gateway-frankfurt-rack")).toBe("urt-rack");
+    // An id keeps whole segments (#6413): never "urt-rack".
+    expect(tailOf("edge-gateway-frankfurt-rack")).toBe("frankfurt-rack");
+    expect(tailOf("edge gateway-frankfurt-rack")).toBe("frankfurt-rack");
     // Prose is never cut inside a word (#6388), even when its last word is short.
     expect(tailOf("edge-gateway-frankfurt rack")).toBe("rack");
     expect(tailOf("Edge box")).toBeUndefined();

@@ -13,10 +13,70 @@
  * start right at the drawn "…" (within ~1px), not at the end of the head's box.
  * Where the "…" is drawn is worked out the way the browser places it: after
  * the longest prefix of the head that leaves room for the ellipsis.
+ *
+ * #6413: names are cut in their middle, prose at its end. A name label (see
+ * `names` below) that the browser cut at its end is a problem too.
  */
 export function middleEllipsisProblems(): string[] {
+  const JOINT = /[\s./:_-]/u;
+  /** What is wrong with where a name is cut (#6413). */
+  const nameCutProblems = (head: HTMLElement, tail: HTMLElement, label: string): string[] => {
+    const out: string[] = [];
+    const text = head.textContent ?? "";
+    const tailText = tail.textContent ?? "";
+    const firstSpace = text.search(/\s/u);
+    const firstWord = firstSpace < 0 ? text.length : firstSpace;
+    const min = firstWord <= 10 ? firstWord : Math.min(6, text.length);
+    // Shorter than its first word although the label has room for it and the tail.
+    if (drawn < min) {
+      const range = document.createRange();
+      range.setStart(head.firstChild!, 0);
+      range.setEnd(head.firstChild!, min);
+      const needed = range.getBoundingClientRect().width + 12 + tail.getBoundingClientRect().width;
+      if (head.parentElement!.getBoundingClientRect().width >= needed)
+        out.push(`"${label}": the head shows less than its first word`);
+    }
+    if (/\s/u.test(text[drawn - 1] ?? "")) out.push(`"${label}": a space before the "…"`);
+    // A word cut in two before the "…" although a joint was within reach.
+    const last = text[drawn - 1] ?? "";
+    const next = text[drawn] ?? "";
+    if (drawn > min && last && next && !JOINT.test(last) && !JOINT.test(next)) {
+      for (let i = drawn - 1; i >= Math.max(min, drawn - 4); i--) {
+        if (JOINT.test(text[i]) && !JOINT.test(text[i - 1] ?? " ")) {
+          out.push(`"${label}": the head is cut mid-word, a joint is ${drawn - i} back`);
+          break;
+        }
+      }
+    }
+    // The tail starts mid-segment although a separator was within reach.
+    const before = text[text.length - 1] ?? "";
+    if (before && !JOINT.test(before) && !JOINT.test(tailText[0] ?? " ")) {
+      const reach = Array.from(tailText.slice(1, 5));
+      if (reach.some((c) => JOINT.test(c)))
+        out.push(`"${label}": the tail starts mid-word, a joint is within reach`);
+    }
+    // The full name is the label's text and shows on hover.
+    const root = head.parentElement!;
+    const full = `${text}${tailText}`;
+    if ((root.textContent ?? "") !== full) out.push(`"${label}": the label's text is not the name`);
+    let tooltip = false;
+    for (
+      let n: HTMLElement | null = root, depth = 0;
+      n && depth < 8;
+      n = n.parentElement, depth++
+    ) {
+      const title = n.getAttribute("title") ?? "";
+      if (n.dataset.fullTextTooltip !== undefined || title.includes(full.trim())) tooltip = true;
+      if (tooltip) break;
+    }
+    if (!tooltip) out.push(`"${label}": the cut name has no tooltip with its full text`);
+    return out;
+  };
+  /** How many UTF-16 units of `head` the browser draws before its "…" (set by `ellipsisEnd`). */
+  let drawn = 0;
   /** Where the "…" the browser draws in `head` ends (x), or `null` if none. */
   const ellipsisEnd = (head: HTMLElement): number | null => {
+    drawn = 0;
     const node = head.firstChild;
     if (!node || node.nodeType !== Node.TEXT_NODE || node.nextSibling) return null;
     const box = head.getBoundingClientRect();
@@ -38,6 +98,7 @@ export function middleEllipsisProblems(): string[] {
       if (right - box.left + ellipsis > box.width + 0.01) break;
       end = right;
       i += step;
+      drawn = i;
     }
     // A box narrower than "…" itself clips it at its end.
     return Math.min(end + ellipsis, box.right);
@@ -63,15 +124,29 @@ export function middleEllipsisProblems(): string[] {
       if (/^\s/u.test(tailText) && !tailText.startsWith(" · "))
         problems.push(`"${label}": the tail after "…" starts with a space`);
       const prose = /\s/u.test(`${headText}${tailText}`.trim());
-      // A hyphenated word may give way at its hyphen (`eu-|central 4`, #6403).
-      if (prose && /[^\s-]$/u.test(headText) && /^\S/u.test(tailText))
+      // A hyphenated word may give way at its hyphen (`eu-|central 4`, #6403),
+      // a host name at a label's dot (`SSH: build.|example.com:22`, #6415).
+      if (prose && /[^\s.-]$/u.test(headText) && /^\S/u.test(tailText))
         problems.push(`"${label}": a word is cut in two at the tail`);
       const end = ellipsisEnd(head);
       const start = tail.getBoundingClientRect().left;
-      if (end !== null && Math.abs(start - end) > 1)
+      // A tail on the line under its head (`ui-truncate--wrap`, #6413) has no gap.
+      const wrapped = tail.getBoundingClientRect().top >= head.getBoundingClientRect().bottom - 1;
+      if (end !== null && !wrapped && Math.abs(start - end) > 1)
         problems.push(
           `"${label}": the tail starts ${(start - end).toFixed(1)}px from the "…" (#6405)`
         );
+      // #6413: a name (every middle cut but a tab title, a path segment and a
+      // status bar label, which fit themselves) is cut at a word's end on both sides of the "…", never
+      // after a space, never shorter than its first word, and its full text
+      // is its accessible text and its tooltip.
+      const name =
+        headClass !== "tab__title-head" &&
+        headClass !== "file-browser__crumb-head" &&
+        !head.parentElement?.classList.contains("middle-ellipsis--whole-head") &&
+        // The status bar fits its own labels into its items (#6390).
+        !head.parentElement?.classList.contains("status-bar__label");
+      if (end !== null && name) problems.push(...nameCutProblems(head, tail as HTMLElement, label));
     }
   }
   // #6403 review: a scheme is shown whole or dropped, never as a stub
@@ -88,6 +163,26 @@ export function middleEllipsisProblems(): string[] {
     const clipped = scheme.scrollWidth > scheme.clientWidth + 1 || box.right > line.right + 1;
     if (clipped)
       problems.push(`"${scheme.parentElement!.textContent}": the scheme is cut to a stub`);
+  }
+  // #6413: one rule app-wide. A name (connection, folder, agent, host,
+  // workspace, automation, schedule, path segment) is cut in its middle, so its
+  // distinguishing end stays visible; only prose (descriptions, messages) is
+  // cut at its end. A name label the browser ellipsized at its end is flagged.
+  const names = [
+    ".connection-tree__label",
+    ".connection-list__group-title",
+    ".sidebar-list-item__name",
+    ".automation-history__name",
+    ".file-browser-host__label",
+    ".file-browser__crumb",
+    ".tab__title",
+  ];
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>(names.join(", ")))) {
+    // A middle-cut label: its head is what gives way, checked above.
+    if (el.querySelector('[class*="__head"]')) continue;
+    if (getComputedStyle(el).textOverflow !== "ellipsis") continue;
+    if (el.scrollWidth <= el.clientWidth + 1) continue;
+    problems.push(`"${(el.textContent ?? "").trim()}": a name is cut at its end (#6413)`);
   }
   return problems;
 }

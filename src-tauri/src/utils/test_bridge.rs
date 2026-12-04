@@ -216,11 +216,103 @@ fn parse_port(raw: Option<String>) -> Option<u16> {
 /// port, or `None` in normal use so the caller registers nothing.
 pub fn test_bridge_plugin<R: Runtime>() -> Option<TauriPlugin<R>> {
     let port = parse_port(std::env::var(TEST_BRIDGE_PORT_ENV).ok())?;
-    Some(
-        Builder::new("termihub-test-bridge")
-            .js_init_script(test_bridge_init_script(port))
-            .build(),
-    )
+    let builder =
+        Builder::new("termihub-test-bridge").js_init_script(test_bridge_init_script(port));
+    let builder = match webview_scale_override() {
+        Some(scale) => with_webview_scale(builder, scale),
+        None => builder,
+    };
+    Some(builder.build())
+}
+
+/// Env var forcing the test instance's webview device scale (#6380), e.g.
+/// `1.5` to grade the terminal at 150 % display scaling on a runner whose
+/// display is 100 %. **Test-only:** read only in test-bridge mode, in a binary
+/// built with the `test-bridge` feature.
+///
+/// Windows only. `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--force-device-scale-factor=1.5`
+/// does not work for this: WebView2 takes the page's device scale from the
+/// controller's `RasterizationScale`, which it keeps in step with the monitor
+/// DPI, so the Chromium switch left `devicePixelRatio` at 1 on the hosted
+/// runner (nightly 47353353809). Setting `RasterizationScale` directly, with
+/// monitor-scale tracking off, is the WebView2 API for exactly this. Linux
+/// grades scale with `GDK_SCALE`; on macOS the variable is ignored (logged).
+pub const TEST_WEBVIEW_SCALE_ENV: &str = "TERMIHUB_TEST_WEBVIEW_SCALE";
+
+/// The forced webview scale from [`TEST_WEBVIEW_SCALE_ENV`], if one is set.
+pub fn webview_scale_override() -> Option<f64> {
+    webview_scale_from(std::env::var(TEST_WEBVIEW_SCALE_ENV).ok().as_deref())
+}
+
+/// Pure core of [`webview_scale_override`]: a finite scale in `0.25..=8`, or
+/// `None` for unset/blank. A malformed value is logged and ignored, and the
+/// harness' `TERMIHUB_EXPECT_DEVICE_PIXEL_RATIO` check then fails the grade
+/// loudly, so a typo can never pass at the wrong scale.
+fn webview_scale_from(raw: Option<&str>) -> Option<f64> {
+    let raw = raw?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    match raw.parse::<f64>() {
+        Ok(scale) if scale.is_finite() && (0.25..=8.0).contains(&scale) => Some(scale),
+        _ => {
+            tracing::warn!("{TEST_WEBVIEW_SCALE_ENV}={raw:?} is not a scale in 0.25..=8; ignored");
+            None
+        }
+    }
+}
+
+/// Apply `scale` to every webview as it is created (#6380).
+#[cfg(windows)]
+fn with_webview_scale<R: Runtime>(builder: Builder<R, ()>, scale: f64) -> Builder<R, ()> {
+    builder.on_webview_ready(move |webview| {
+        let label = webview.label().to_owned();
+        let result =
+            webview.with_webview(move |platform_webview| {
+                match force_rasterization_scale(&platform_webview.controller(), scale) {
+                    Ok(()) => tracing::info!(
+                        window = label.as_str(),
+                        "Test webview rasterization scale forced to {scale} (#6380)"
+                    ),
+                    Err(e) => tracing::warn!(
+                        window = label.as_str(),
+                        "could not force the test webview scale to {scale}: {e}"
+                    ),
+                }
+            });
+        if let Err(e) = result {
+            tracing::warn!("could not reach the WebView2 to force its scale: {e}");
+        }
+    })
+}
+
+/// Stop WebView2 tracking the monitor DPI and pin its rasterization scale,
+/// which is what the page reports as `devicePixelRatio`.
+#[cfg(windows)]
+fn force_rasterization_scale(
+    controller: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller,
+    scale: f64,
+) -> windows_core::Result<()> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller3;
+    use windows_core::Interface;
+
+    let controller = controller.cast::<ICoreWebView2Controller3>()?;
+    // SAFETY: COM calls on a live controller, on the webview's thread
+    // (`with_webview` runs there).
+    unsafe {
+        controller.SetShouldDetectMonitorScaleChanges(false)?;
+        controller.SetRasterizationScale(scale)?;
+    }
+    Ok(())
+}
+
+/// Non-Windows: the variable has no effect; say so rather than silently ignore.
+#[cfg(not(windows))]
+fn with_webview_scale<R: Runtime>(builder: Builder<R, ()>, scale: f64) -> Builder<R, ()> {
+    tracing::warn!(
+        "{TEST_WEBVIEW_SCALE_ENV}={scale} is only honoured on Windows (use GDK_SCALE on Linux); ignored"
+    );
+    builder
 }
 
 /// Whether the app was launched in WebSocket test-bridge mode
@@ -331,6 +423,23 @@ fn always_on_top_opt_out_from(raw: Option<String>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn webview_scale_parses_a_sane_scale() {
+        assert_eq!(webview_scale_from(Some("1.5")), Some(1.5));
+        assert_eq!(webview_scale_from(Some(" 2 ")), Some(2.0));
+    }
+
+    #[test]
+    fn webview_scale_ignores_unset_blank_and_malformed_values() {
+        assert_eq!(webview_scale_from(None), None);
+        assert_eq!(webview_scale_from(Some("  ")), None);
+        assert_eq!(webview_scale_from(Some("1,5")), None);
+        assert_eq!(webview_scale_from(Some("0")), None);
+        assert_eq!(webview_scale_from(Some("NaN")), None);
+        assert_eq!(webview_scale_from(Some("inf")), None);
+        assert_eq!(webview_scale_from(Some("9")), None);
+    }
 
     #[test]
     fn http_base_accepts_only_loopback_http_urls() {

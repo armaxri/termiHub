@@ -643,11 +643,15 @@ describe("markers", () => {
     expect(storeFns.runAutomation).not.toHaveBeenCalled();
   });
 
-  it("drops marker words, not markers, in a narrow sidebar", async () => {
+  it("keeps Failed in words on its own line in a narrow sidebar (#6413)", async () => {
     await render();
     act(() => useAppStore.setState({ automationRuns: [failedRun("workflow-2")] }));
     ro.resize(200);
-    expect(query("automation-failed-workflow-2")!.textContent).toBe("");
+    // Under the name, not beside it: the name keeps the header's room.
+    expect(query("automation-failed-workflow-2")!.textContent).toBe("Failed");
+    expect(
+      query("automation-failed-workflow-2")!.closest(".automation-item__line--state")
+    ).not.toBeNull();
     expect(query("automation-failed-workflow-2")!.getAttribute("aria-label")).toContain(
       "Last run failed"
     );
@@ -973,6 +977,41 @@ describe("sections", () => {
     root = createRoot(container);
     await render();
     expect(query("automation-history-toggle")!.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("closes the list to leave its room, and still counts what is in it (#6418)", async () => {
+    await render();
+    const toggle = () => query("automation-list-toggle")!;
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(toggle().getAttribute("aria-controls")!)).toBe(
+      query("automation-list")
+    );
+    expect(query("automation-list-header")!.textContent).toContain("All automations (3)");
+    click("automation-list-toggle");
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(query("automation-list")).toBeNull();
+    expect(query("automation-search")).toBeNull();
+    expect(query("automation-list-header")!.textContent).toContain("(3)");
+    // Kept for the session, like the sections below it.
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render();
+    expect(query("automation-list")).toBeNull();
+    click("automation-list-toggle");
+    expect(rowIds()).toHaveLength(3);
+  });
+
+  it("opens a closed list on the automation just saved (#6418)", async () => {
+    await render();
+    click("automation-list-toggle");
+    act(() => useAutomationSections.getState().markSaved("workflow-1"));
+    expect(query("automation-item-workflow-1")).not.toBeNull();
+  });
+
+  it("has no list header while there are no automations (#6418)", async () => {
+    await render([]);
+    expect(query("automation-list-header")).toBeNull();
+    expect(query("automation-empty")).not.toBeNull();
   });
 
   it("offers Clear only while the runs it clears are in view", async () => {

@@ -144,11 +144,11 @@ describe("CollapsingBreadcrumbs", () => {
     const crumb = container.querySelector<HTMLElement>(
       `[data-testid="file-browser-crumb-${parent}"]`
     )!;
-    // Head ellipsizes, tail stays: "a-very-long-pa…der-name".
+    // Head ellipsizes, tail stays in whole segments (#6413): "a-very-long-pa…folder-name".
     expect(crumb.querySelector(".file-browser__crumb-head")?.textContent).toBe(
-      parent.slice(0, parent.length - 8)
+      "a-very-long-parent-"
     );
-    expect(crumb.querySelector(".file-browser__crumb-tail")?.textContent).toBe(parent.slice(-8));
+    expect(crumb.querySelector(".file-browser__crumb-tail")?.textContent).toBe("folder-name");
     expect(crumb.getAttribute("title")).toBe(parent);
     const group = crumb.closest<HTMLElement>(".file-browser__crumb-group")!;
     expect(group.classList.contains("file-browser__crumb-group--truncated")).toBe(true);

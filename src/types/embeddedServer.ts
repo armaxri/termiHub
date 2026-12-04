@@ -13,6 +13,7 @@ export type { ServerStats } from "./generated/ServerStats";
 export type { ServerState } from "./generated/ServerState";
 export type { AccessLogEntry } from "./generated/AccessLogEntry";
 export type { TopEntry } from "./generated/TopEntry";
+export type { TransferInfo } from "./generated/TransferInfo";
 export type { DetailedServerStats } from "./generated/DetailedServerStats";
 export type { ServerActivity } from "./generated/ServerActivity";
 export type { NetworkInterface } from "./generated/NetworkInterface";
