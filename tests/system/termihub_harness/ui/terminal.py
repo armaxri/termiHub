@@ -47,7 +47,8 @@ def terminal_tail(text: str, lines: int = TAIL_LINES) -> str:
 
 
 #: How long an idempotent command's output may take before the harness types
-#: the line once more (#6361). Well above a loaded runner's echo round trip.
+#: the line once more (#6361). Well above a loaded runner's echo round trip; on
+#: a contended worker the wait's own contended deadline applies instead.
 RETYPE_AFTER = 8.0
 
 T = TypeVar("T")

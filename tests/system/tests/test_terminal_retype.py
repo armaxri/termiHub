@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 import pytest
 
-from termihub_harness import SystemTest, TerminalUi
+from termihub_harness import SystemTest, TerminalUi, deadlines
 from termihub_harness.ui import terminal as terminal_module
 from termihub_harness.ui.terminal import type_until_shown
 from termihub_harness.ui.windows import WindowsUi
@@ -25,8 +25,14 @@ CMD = "echo TQ_SIZE:$((4+4)):"
 
 @pytest.fixture(autouse=True)
 def _short_retype(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Retype after 50 ms instead of 8 s so a lost line costs no real time."""
+    """Retype after 50 ms instead of 8 s so a lost line costs no real time.
+
+    The serial budgets are kept even on the forced-contended machinery leg:
+    there a terminal-output wait is raised to its contended deadline (80 s),
+    which these stubs, answering at once, do not need.
+    """
     monkeypatch.setattr(terminal_module, "RETYPE_AFTER", 0.05)
+    monkeypatch.setattr(deadlines, "CONTENDED", False)
 
 
 class _FastWait:
