@@ -86,7 +86,7 @@ export function splitTabTitle(title: string): TabTitleParts {
  * How many characters of a prose title's first word a narrow tab keeps at
  * least (#6403): `Production…4`, never just the end of the title.
  */
-export const TAB_TITLE_LEAD_CHARS = 12;
+export const TAB_TITLE_LEAD_CHARS = 10;
 
 /** How many leading characters of an id-like title a narrow tab keeps at least. */
 export const TAB_TITLE_ID_LEAD_CHARS = 4;
@@ -139,30 +139,55 @@ function tabTitleLead(title: string): string {
 /** A title fitted to its tab: the split to render and the room it needs at least. */
 export interface TabTitleFit {
   parts: TabTitleParts;
-  /** The narrowest the title may get: the lead, "…" and the shortest kept tail. */
+  /** The narrowest the title may get: the lead, "…" and its distinguishing tail. */
   floor: number;
+}
+
+/** Whether `other` ends in `tail` as whole words (`… 9` does not end `… 19`). */
+function endsInWords(other: string, tail: string): boolean {
+  if (!other.endsWith(tail)) return false;
+  const before = other.length - tail.length;
+  return before === 0 || SPACE.test(other[before - 1]) || SPACE.test(tail[0]);
+}
+
+/**
+ * The shortest tail of `options` that no other tab's title ends in (#6403
+ * review): `9` while the others end `8`, `10`…, but `eu-central 9` beside a
+ * `us-east 9`. The longest tail when none is unique.
+ */
+function distinguishingTail(
+  options: readonly TabTitleParts[],
+  others: readonly string[]
+): TabTitleParts | undefined {
+  const tailed = options.filter((o) => o.tail.trim());
+  for (let i = tailed.length - 1; i >= 0; i--) {
+    if (!others.some((other) => endsInWords(other, tailed[i].tail))) return tailed[i];
+  }
+  return tailed[0];
 }
 
 /**
  * Fit `title` into `available` pixels (#6403), with `width` measuring a text
  * in the tab's font. The head has priority: a split is used only when the
  * lead (first word) plus "…" still shows before its tail, so a tail that does
- * not fit gives way a word at a time and is dropped before the head is.
- * `floor` is the width the tab should give the title at least, so the lead
- * and the shortest tail always show.
+ * not fit gives way a word at a time and is dropped before the head is; the
+ * longest tail that fits is kept (`Production…eu-central 9`). `floor` is the
+ * width the tab should give the title at least: the lead and the shortest
+ * tail that tells it apart from `others` (the panel's other tab titles).
  */
 export function fitTabTitle(
   title: string,
   available: number,
-  width: (text: string) => number
+  width: (text: string) => number,
+  others: readonly string[] = []
 ): TabTitleFit {
   const options = tabTitleTailOptions(title);
   const lead = tabTitleLead(title);
   const whole = width(title);
   const cut = lead.length < title.length ? width(lead + ELLIPSIS) : whole;
   const need = (o: TabTitleParts) => Math.min(whole, cut + (o.tail ? width(o.tail) : 0));
-  const tailed = options.filter((o) => o.tail);
-  const floor = tailed.length ? need(tailed[tailed.length - 1]) : need(options[0]);
+  const distinct = distinguishingTail(options, others);
+  const floor = need(distinct ?? options[0]);
   if (whole <= available) return { parts: options[0], floor };
   const parts = options.find((o) => need(o) <= available) ?? options[options.length - 1];
   return { parts, floor };

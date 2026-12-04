@@ -199,6 +199,11 @@ interface TabProps {
    */
   displayTitle?: string;
   /**
+   * The panel's other tab titles, joined with "\n": a narrow tab keeps the
+   * shortest end of its title that tells it apart from them (#6403 review).
+   */
+  otherTitles?: string;
+  /**
    * All currently-open native windows (#1901), used to populate the
    * "Move to window ▸" picker. Empty until the context menu opens and the list
    * is fetched.
@@ -281,6 +286,7 @@ export function Tab({
   controlledByWindow,
   onFocusOwningWindow,
   displayTitle,
+  otherTitles,
   windows = [],
   currentWindowLabel = null,
   onContextMenuOpenChange,
@@ -438,7 +444,13 @@ export function Tab({
           {connectionStateHeading("connecting")}
         </span>
       )}
-      <TabTitle title={shownTitle} tabId={tab.id} isDirty={isDirty} onFloorChange={setTitleFloor} />
+      <TabTitle
+        title={shownTitle}
+        tabId={tab.id}
+        isDirty={isDirty}
+        otherTitles={otherTitles}
+        onFloorChange={setTitleFloor}
+      />
       {isBroadcast && (
         <span
           className="tab__broadcast-badge"

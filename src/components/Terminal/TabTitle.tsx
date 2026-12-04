@@ -13,6 +13,11 @@ export interface TabTitleProps {
   /** Show the unsaved-changes dot before the title. */
   isDirty?: boolean;
   /**
+   * The other tabs' titles in the panel: the shortest tail that tells this
+   * one apart is what a narrow tab keeps (#6403 review). Joined with "\n".
+   */
+  otherTitles?: string;
+  /**
    * Called with the narrowest the whole tab may get so the title's lead and
    * shortest tail still show (#6403), in CSS pixels; `0` when unknown.
    */
@@ -31,7 +36,13 @@ function sameParts(a: TabTitleParts, b: TabTitleParts): boolean {
  * does not fit gives way a word at a time and is dropped before the head's
  * first word — and the tab is asked to stay wide enough for that much.
  */
-export function TabTitle({ title, tabId, isDirty, onFloorChange }: TabTitleProps) {
+export function TabTitle({
+  title,
+  tabId,
+  isDirty,
+  otherTitles = "",
+  onFloorChange,
+}: TabTitleProps) {
   const titleRef = useRef<HTMLSpanElement | null>(null);
   const headRef = useRef<HTMLSpanElement | null>(null);
   const [fitted, setParts] = useState(() => splitTabTitle(title));
@@ -52,7 +63,8 @@ export function TabTitle({ title, tabId, isDirty, onFloorChange }: TabTitleProps
       const box = titleEl.getBoundingClientRect();
       // The room after the dirty dot, up to the title's end.
       const available = box.right - head.getBoundingClientRect().left;
-      const result = fitTabTitle(title, available, (text) => textWidthIn(titleEl, text));
+      const others = otherTitles ? otherTitles.split("\n") : [];
+      const result = fitTabTitle(title, available, (text) => textWidthIn(titleEl, text), others);
       setParts((prev) => (sameParts(prev, result.parts) ? prev : result.parts));
       // Everything in the tab besides the title text: icons, padding, close.
       const chrome = tab.getBoundingClientRect().width - available;
@@ -71,7 +83,7 @@ export function TabTitle({ title, tabId, isDirty, onFloorChange }: TabTitleProps
       observer.disconnect();
       document.fonts?.removeEventListener?.("loadingdone", fit);
     };
-  }, [title]);
+  }, [title, otherTitles]);
 
   return (
     <span className="tab__title" ref={titleRef}>
