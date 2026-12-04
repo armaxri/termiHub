@@ -19,12 +19,15 @@ import {
 interface FakeItem {
   id: string;
   priority: number;
+  compactPriority?: number;
   /** Width with the label; the label itself is `labelWidth` of it. */
   width: number;
   labelWidth?: number;
   onClick?: () => void;
   /** Renders nothing, like an indicator with nothing to show. */
   empty?: boolean;
+  /** Carries `data-status-warning`, like a schedule that will not run. */
+  warning?: boolean;
 }
 
 /** Item widths, by element: what `getBoundingClientRect` reports. */
@@ -59,7 +62,13 @@ function Harness({ items }: { items: FakeItem[] }) {
         <StatusBarLayoutProvider value={layout}>
           <div className="status-bar__section">
             {items.map((item) => (
-              <StatusBarSlot key={item.id} id={item.id} priority={item.priority} label={item.id}>
+              <StatusBarSlot
+                key={item.id}
+                id={item.id}
+                priority={item.priority}
+                compactPriority={item.compactPriority}
+                label={item.id}
+              >
                 {item.empty ? null : (
                   <button
                     type="button"
@@ -67,6 +76,7 @@ function Harness({ items }: { items: FakeItem[] }) {
                     data-testid={`item-${item.id}`}
                     data-width={item.width}
                     data-label-width={item.labelWidth}
+                    data-status-warning={item.warning ? "true" : undefined}
                     onClick={item.onClick}
                   >
                     {item.labelWidth !== undefined ? (
@@ -102,9 +112,9 @@ function Harness({ items }: { items: FakeItem[] }) {
 }
 
 const ITEMS: FakeItem[] = [
-  { id: "ssh", priority: 100, width: 200, labelWidth: 170 },
-  { id: "monitoring", priority: 90, width: 300, labelWidth: 50 },
-  { id: "schedules", priority: 50, width: 120, labelWidth: 100 },
+  { id: "ssh", priority: 100, compactPriority: 85, width: 200, labelWidth: 170 },
+  { id: "monitoring", priority: 90, compactPriority: 80, width: 300, labelWidth: 50 },
+  { id: "schedules", priority: 50, compactPriority: 20, width: 120, labelWidth: 100 },
   { id: "persistent", priority: 45, width: 30 },
 ];
 
@@ -280,6 +290,34 @@ describe("StatusBarLayout (#6390)", () => {
       el.getAttribute("data-testid")
     );
     expect(order).toEqual(ITEMS.map((item) => `item-${item.id}`));
+  });
+
+  it("raises an item with a warning above neutral counts, its words kept longer", () => {
+    const items: FakeItem[] = [
+      { id: "ssh", priority: 100, compactPriority: 85, width: 200, labelWidth: 170 },
+      {
+        id: "schedules",
+        priority: 48,
+        compactPriority: 28,
+        width: 120,
+        labelWidth: 100,
+        warning: true,
+      },
+      { id: "services", priority: 50, compactPriority: 24, width: 100, labelWidth: 80 },
+    ];
+    render(<Harness items={items} />);
+    // 420 whole; at 400 a neutral count shortens first, the warning keeps its words.
+    resize(400);
+    expect(isCompact("item-services")).toBe(true);
+    expect(isCompact("item-schedules")).toBe(false);
+    // Narrower: the warning takes its short form (warning icon and badge)…
+    resize(250);
+    expect(isCompact("item-schedules")).toBe(true);
+    expect(inPopover("item-services")).toBe(false);
+    // …and services moves into "+N" before the warning does.
+    resize(200);
+    expect(inPopover("item-services")).toBe(true);
+    expect(inPopover("item-schedules")).toBe(false);
   });
 
   it("does not count an item that renders nothing", () => {

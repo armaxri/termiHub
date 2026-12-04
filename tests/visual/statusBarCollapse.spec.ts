@@ -276,10 +276,22 @@ for (const viewport of WINDOWS) {
         expect.soft(shownIds.has("monitoring-swap"), "swap gone before cpu/mem/disk").toBe(false);
         expect.soft(shownIds.has("monitoring-net"), "net gone before cpu/mem/disk").toBe(false);
       }
-      // A schedule that will not run keeps saying so in the bar.
+      // A schedule that will not run keeps saying so in the bar: its words, or
+      // in its short form a warning-coloured icon with a "!" badge.
       const scheduleText = await textShown(page, "schedule-status");
-      if (scheduleText !== null) {
-        expect.soft(scheduleText, "the schedule warning keeps its text").toBe(true);
+      if (scheduleText === false) {
+        const badge = page.locator(
+          "[data-testid=status-bar] [data-testid=schedule-status] .status-bar__warning-badge"
+        );
+        await expect.soft(badge, "the schedule warning keeps a badge").toBeVisible();
+        const colours = await page
+          .locator("[data-testid=status-bar] [data-testid=schedule-status]")
+          .evaluate((el) => {
+            const icon = el.querySelector("svg")!;
+            const plain = document.querySelector("[data-testid=status-bar]")!;
+            return [getComputedStyle(icon).color, getComputedStyle(plain).color];
+          });
+        expect.soft(colours[0], "the warning icon is not the plain colour").not.toBe(colours[1]);
       }
 
       const hidden = bar.items.filter((item) => !item.shown).map((item) => item.testId);

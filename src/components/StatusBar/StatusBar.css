@@ -1,6 +1,8 @@
 .status-bar {
   /* Anchors the "+N" overflow popover (#6390). */
   position: relative;
+  /* How short a session or host name gets before the item leaves (#6390). */
+  --status-bar-label-short: 96px;
   display: flex;
   align-items: center;
   height: var(--status-bar-height);
@@ -21,7 +23,9 @@
 }
 
 .status-bar__section--left {
-  flex: 1;
+  /* Sized by its items, then sharing the spare room with the right side, so
+     one side's items never run under the other's (#6390). */
+  flex: 1 1 auto;
   /* Shrinks with the window; the collapse layout keeps its items inside (#6390). */
   min-width: 0;
   justify-content: flex-start;
@@ -32,7 +36,7 @@
 }
 
 .status-bar__section--right {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   justify-content: flex-end;
 }
@@ -55,9 +59,9 @@
   display: none;
 }
 
-/* Icon only (#6390): the label stays for assistive technology, and the
-   item's tooltip or title holds the full text. */
-.status-bar__slot--compact .status-bar__label {
+/* Short form (#6390): a plain label goes (it stays for assistive technology,
+   and the item's tooltip or title holds the full text)… */
+.status-bar__slot--compact .status-bar__label:not(.status-bar__label--shrink) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -65,6 +69,35 @@
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
+}
+
+/* …while a session or host name is cut shorter, ending in an ellipsis. */
+.status-bar__slot--compact .status-bar__label--shrink {
+  max-width: var(--status-bar-label-short);
+}
+
+/* A count's words, shown only in the "+N" popover. */
+.status-bar__panel-text {
+  display: none;
+}
+
+.status-bar__overflow-list .status-bar__panel-text {
+  display: inline;
+}
+
+/* An item with a warning (a schedule that will not run): in its short form
+   the icon keeps the warning colour and a "!" badge. */
+.status-bar__item.status-bar__item--warning {
+  color: var(--color-warning);
+}
+
+.status-bar__warning-badge {
+  display: none;
+}
+
+.status-bar__slot--compact .status-bar__warning-badge {
+  display: inline;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* "+N": the items the bar had no room for (#6390). */
@@ -100,15 +133,18 @@
   gap: var(--spacing-xs);
 }
 
-/* An item wider than the window wraps here instead of being cut. */
+/* One item per row, whole: names are not cut while the window has room. */
 .status-bar__overflow-list > .status-bar__slot {
-  flex-wrap: wrap;
   max-width: 100%;
   min-height: var(--status-bar-height);
 }
 
-.status-bar__overflow-list .monitoring-status {
-  flex-wrap: wrap;
+.status-bar__overflow-list .status-bar__label {
+  max-width: none;
+}
+
+.status-bar__overflow-list .monitoring-status__host {
+  max-width: none;
 }
 
 .status-bar__item {
@@ -182,13 +218,13 @@
   align-items: center;
   gap: var(--spacing-xs);
   min-width: 0;
-  max-width: 200px;
 }
 
 /* The host text itself is what ends in an ellipsis (#6390): a flex box never
    draws one. */
 .monitoring-status__host-label {
   min-width: 0;
+  max-width: 200px;
 }
 
 /* The SSH chip's target, cut with an ellipsis (#6390); its title has it whole. */

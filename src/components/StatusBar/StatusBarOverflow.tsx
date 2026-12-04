@@ -95,7 +95,8 @@ export function StatusBarOverflowPanel({
     if (!panel || !button || !bar) return;
     const barBox = bar.getBoundingClientRect();
     const at = button.getBoundingClientRect().left - barBox.left;
-    setLeft(Math.max(0, Math.min(at, barBox.width - panel.offsetWidth)));
+    const width = Math.ceil(panel.getBoundingClientRect().width);
+    setLeft(Math.max(0, Math.min(at, Math.floor(barBox.width) - width)));
   }, [open, buttonRef, listRef]);
 
   useEffect(() => {

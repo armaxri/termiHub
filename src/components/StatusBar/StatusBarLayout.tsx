@@ -19,6 +19,7 @@ import {
 interface SlotEntry {
   id: string;
   priority: number;
+  compactPriority?: number;
   side: StatusBarSide;
   label: string;
   /** The node the item renders into; moved between `anchor` and the popover. */
@@ -73,14 +74,57 @@ function gapOf(el: Element | null): number {
   return Number.isFinite(gap) ? gap : 0;
 }
 
-/** What the labels add to an item: their width plus the gap each brings. */
-function labelsWidth(home: HTMLElement, compact: boolean): number {
-  let width = 0;
-  for (const label of Array.from(home.querySelectorAll<HTMLElement>(".status-bar__label"))) {
-    const shown = compact ? label.scrollWidth : label.getBoundingClientRect().width;
-    width += shown + gapOf(label.parentElement);
+const SLOT_SELECTOR = ".status-bar__slot";
+/** Raises an item with a warning (e.g. a schedule that will not run) above neutral counts. */
+const WARNING_BOOST = 40;
+/**
+ * A warning keeps its words until just before Disk, Mem and CPU leave; its
+ * short form is a warning-coloured icon with a "!" badge.
+ */
+const WARNING_COMPACT_RANK = 39;
+/** The short width of a `.status-bar__label--shrink` label when the CSS gives none. */
+const DEFAULT_SHORT_LABEL = 96;
+
+/** Elements of `home` that belong to it, not to a status item nested in it. */
+function own<T extends Element>(home: HTMLElement, selector: string): T[] {
+  return Array.from(home.querySelectorAll<T>(selector)).filter(
+    (el) => el.parentElement?.closest(SLOT_SELECTOR) === home
+  );
+}
+
+/** An item's width without the status items nested in it (host stats' metrics). */
+function ownWidth(home: HTMLElement): number {
+  let width = home.getBoundingClientRect().width;
+  for (const nested of own<HTMLElement>(home, SLOT_SELECTOR)) {
+    const w = nested.getBoundingClientRect().width;
+    if (w > 0) width -= w + gapOf(nested.parentElement?.parentElement ?? null);
   }
-  return width;
+  return Math.max(0, width);
+}
+
+function shortLabelWidth(label: HTMLElement): number {
+  const value = parseFloat(getComputedStyle(label).getPropertyValue("--status-bar-label-short"));
+  return Number.isFinite(value) ? value : DEFAULT_SHORT_LABEL;
+}
+
+/**
+ * How much an item's labels change its width between its full and short form,
+ * measured in its current form. A shrinking label is cut shorter; any other
+ * label goes (it stays for screen readers only).
+ */
+function labelsDelta(home: HTMLElement, compact: boolean): number {
+  let delta = 0;
+  for (const label of own<HTMLElement>(home, ".status-bar__label")) {
+    const shown = label.getBoundingClientRect().width;
+    if (label.classList.contains("status-bar__label--shrink")) {
+      delta += compact
+        ? Math.max(0, label.scrollWidth - shown)
+        : Math.max(0, shown - shortLabelWidth(label));
+    } else {
+      delta += (compact ? label.scrollWidth : shown) + gapOf(label.parentElement);
+    }
+  }
+  return delta;
 }
 
 /** Last known widths of an item, with and without its labels. */
@@ -100,7 +144,7 @@ function resultKey(result: CollapseResult): string {
   return `${[...result.compact].sort().join(",")}|${[...result.hidden].sort().join(",")}`;
 }
 
-/** More hidden, or as many hidden and more icon-only. */
+/** More hidden, or as many hidden and more in their short form. */
 function saferThan(a: CollapseResult, b: CollapseResult): boolean {
   if (a.hidden.length !== b.hidden.length) return a.hidden.length > b.hidden.length;
   return a.compact.length > b.compact.length;
@@ -113,31 +157,43 @@ function saferThan(a: CollapseResult, b: CollapseResult): boolean {
  */
 function measureSlot(entry: SlotEntry, cache: Map<string, MeasuredWidths>): CollapseSlot {
   const { home } = entry;
-  const width = home.getBoundingClientRect().width;
+  const width = ownWidth(home);
   const isCompact = home.classList.contains(COMPACT_CLASS);
-  const hasLabel = home.querySelector(".status-bar__label") !== null;
+  const hasLabel = own(home, ".status-bar__label").length > 0;
+  const warning = own(home, "[data-status-warning]").length > 0;
   const inBar = home.parentElement === entry.anchor;
   const known = cache.get(entry.id) ?? {};
   let full: number;
   let compact: number;
   if (inBar && !isCompact) {
     full = width;
-    compact = width - labelsWidth(home, false);
+    compact = width - labelsDelta(home, false);
   } else if (inBar) {
     compact = width;
-    full = known.full ?? width + labelsWidth(home, true);
+    full = known.full ?? width + labelsDelta(home, true);
   } else {
     full = known.full ?? Math.max(width, home.scrollWidth);
-    compact = known.compact ?? full - labelsWidth(home, false);
+    compact = known.compact ?? full - labelsDelta(home, false);
   }
   if (inBar) cache.set(entry.id, { full, compact });
+  const boost = warning ? WARNING_BOOST : 0;
   return {
     id: entry.id,
-    priority: entry.priority,
+    priority: entry.priority + boost,
+    compactPriority: warning
+      ? Math.max(entry.compactPriority ?? entry.priority, WARNING_COMPACT_RANK)
+      : entry.compactPriority,
     side: entry.side,
     full,
     compact: hasLabel ? compact : null,
   };
+}
+
+/** The items in the order their places sit in the bar. */
+function inBarOrder(entries: SlotEntry[]): SlotEntry[] {
+  return [...entries].sort((a, b) =>
+    a.anchor.compareDocumentPosition(b.anchor) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+  );
 }
 
 /**
@@ -175,7 +231,7 @@ export function useStatusBarCollapse(
       overflowWidth.current = button.getBoundingClientRect().width;
     }
 
-    const all = Array.from(entries.current.values());
+    const all = inBarOrder(Array.from(entries.current.values()));
     const slots = all
       .filter((entry) => entry.home.childNodes.length > 0)
       .map((entry) => measureSlot(entry, widths.current));
@@ -271,8 +327,13 @@ export function useStatusBarCollapse(
 export interface StatusBarSlotProps {
   /** Stable id, unique in the bar. */
   id: string;
-  /** Higher stays in the bar longer (#6390). */
+  /** When it moves into the "+N" popover: higher stays in the bar longer (#6390). */
   priority: number;
+  /**
+   * When it takes its short form (icon only, or a label cut shorter); defaults
+   * to `priority`. One fixed order of these ranks decides every width.
+   */
+  compactPriority?: number;
   /** Which side of the bar it sits on. Defaults to `"left"`. */
   side?: StatusBarSide;
   /** What the "+N" button names it by. */
@@ -284,11 +345,15 @@ export interface StatusBarSlotProps {
  * One status item's place in the bar (#6390). The item renders into a node
  * of its own, which the layout moves into the "+N" popover when the bar has no
  * room for it — the item keeps its state, menus and handlers wherever it is.
- * A `.status-bar__label` inside the item is what its icon-only form hides.
+ * A `.status-bar__label` inside the item is what its short form hides; a
+ * `.status-bar__label--shrink` one is cut shorter with an ellipsis instead. An
+ * element with `data-status-warning` raises the item above neutral counts and
+ * keeps its words longer.
  */
 export function StatusBarSlot({
   id,
   priority,
+  compactPriority,
   side = "left",
   label,
   children,
@@ -306,12 +371,20 @@ export function StatusBarSlot({
     const anchor = anchorRef.current;
     if (!anchor) return undefined;
     anchor.appendChild(home);
-    const unregister = context?.register({ id, priority, side, label, home, anchor });
+    const unregister = context?.register({
+      id,
+      priority,
+      compactPriority,
+      side,
+      label,
+      home,
+      anchor,
+    });
     return () => {
       unregister?.();
       home.remove();
     };
-  }, [context, home, id, priority, side, label]);
+  }, [context, home, id, priority, compactPriority, side, label]);
 
   return (
     <>

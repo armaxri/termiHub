@@ -171,55 +171,64 @@ export function StatusBar() {
       {...TOAST_AVOID_PROPS}
     >
       <StatusBarLayoutProvider value={layout}>
-        {/* Priorities (#6390): the higher an item, the longer it keeps its
-            label and its place in the bar when the window narrows. */}
+        {/* Ranks (#6390): as the window narrows, an item takes its short form
+            at `compactPriority` and moves into "+N" at `priority`, lowest
+            first, in one fixed order. Swap and Net leave first, then neutral
+            counts shorten to their icon and leave; a warning shortens to a
+            warning icon just before Disk, Mem and CPU leave; the session and
+            host shorten (with an ellipsis) only after every metric has gone. */}
         <div className="status-bar__section status-bar__section--left">
-          <StatusBarSlot id="window" priority={40} label="Window">
+          <StatusBarSlot id="window" priority={25} compactPriority={15} label="Window">
             <WindowIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="broadcast" priority={85} label="Broadcast">
+          <StatusBarSlot id="broadcast" priority={86} compactPriority={70} label="Broadcast">
             <BroadcastStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="schedules" priority={50} label="Schedules">
+          <StatusBarSlot id="schedules" priority={35} compactPriority={28} label="Schedules">
             <ScheduleStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="portable" priority={30} label="Portable mode">
+          <StatusBarSlot id="portable" priority={20} label="Portable mode">
             <PortableBadge />
           </StatusBarSlot>
-          <StatusBarSlot id="ssh" priority={100} label="SSH connection">
+          <StatusBarSlot id="ssh" priority={100} compactPriority={90} label="SSH connection">
             <SshStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="serial" priority={100} label="Serial connection">
+          <StatusBarSlot id="serial" priority={100} compactPriority={90} label="Serial connection">
             <SerialStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="telnet" priority={100} label="Telnet connection">
+          <StatusBarSlot id="telnet" priority={100} compactPriority={90} label="Telnet connection">
             <TelnetStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="local-shell" priority={100} label="Local shell">
+          <StatusBarSlot id="local-shell" priority={100} compactPriority={90} label="Local shell">
             <LocalShellStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="remote-desktop" priority={100} label="Remote desktop">
+          <StatusBarSlot
+            id="remote-desktop"
+            priority={100}
+            compactPriority={90}
+            label="Remote desktop"
+          >
             <RemoteDesktopStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="monitoring" priority={90} label="Host stats">
+          <StatusBarSlot id="monitoring" priority={96} compactPriority={88} label="Host stats">
             <MonitoringStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="persistent-sessions" priority={45} label="Background sessions">
+          <StatusBarSlot id="persistent-sessions" priority={33} label="Background sessions">
             <PersistentSessionsIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="services" priority={55} label="Services">
+          <StatusBarSlot id="services" priority={36} compactPriority={24} label="Services">
             <ServicesIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="plugins" priority={35} label="Plugins">
+          <StatusBarSlot id="plugins" priority={34} compactPriority={22} label="Plugins">
             <PluginsIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="agents" priority={60} label="Agents">
+          <StatusBarSlot id="agents" priority={37} compactPriority={26} label="Agents">
             <AgentUpdatesIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="transfers" priority={65} label="Transfers">
+          <StatusBarSlot id="transfers" priority={38} label="Transfers">
             <TransferQueueIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="plugin-widgets-left" priority={20} label="Plugin widgets">
+          <StatusBarSlot id="plugin-widgets-left" priority={10} label="Plugin widgets">
             <PluginStatusBarWidgets position="left" />
           </StatusBarSlot>
           <StatusBarOverflowButton
@@ -244,16 +253,22 @@ export function StatusBar() {
           </StatusBarSlot>
           <StatusBarSlot
             id="plugin-widgets-right"
-            priority={20}
+            priority={10}
             side="right"
             label="Plugin widgets"
           >
             <PluginStatusBarWidgets position="right" />
           </StatusBarSlot>
-          <StatusBarSlot id="highlighting" priority={25} side="right" label="Highlighting">
+          <StatusBarSlot
+            id="highlighting"
+            priority={18}
+            compactPriority={12}
+            side="right"
+            label="Highlighting"
+          >
             <HighlightingIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="update" priority={70} side="right" label="Update">
+          <StatusBarSlot id="update" priority={60} side="right" label="Update">
             <UpdateIndicator />
           </StatusBarSlot>
           {editorStatus && <EditorStatusItems editorStatus={editorStatus} />}
@@ -358,7 +373,7 @@ function RemoteDesktopStatus() {
       title={`Remote desktop: ${label}`}
     >
       <Monitor size={ICON_SIZE.xs} />
-      <span className="status-bar__label">{label}</span>
+      <span className="status-bar__label status-bar__label--shrink ui-truncate">{label}</span>
     </span>
   );
 }
@@ -478,6 +493,7 @@ function ServicesIndicator() {
         className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
         aria-label={label}
         data-testid="services-indicator"
+        data-status-warning={looks.length > 0 ? "true" : undefined}
         onClick={showServicesView}
       >
         <Server size={ICON_SIZE.xs} />
@@ -557,6 +573,10 @@ function PersistentSessionsIndicator() {
       >
         <InfinityIcon size={ICON_SIZE.xs} />
         {runningCount}
+        {/* In the "+N" popover the count says what it counts (#6390). */}
+        <span className="status-bar__panel-text">
+          {`background session${runningCount !== 1 ? "s" : ""}`}
+        </span>
       </button>
     </Tooltip>
   );
@@ -1045,6 +1065,10 @@ function MonitoringStatus() {
             </span>
           )}
           {/*
+            Each metric is a status item of its own (#6390): Swap and Net go
+            into "+N" first, then Disk, Mem and CPU, all before the host shortens.
+          */}
+          {/*
             The remote collectors report CPU 0% on the first sample because there
             is no prior delta to compute a rate from (audit gap G10). Until the
             second sample arrives the CPU item is hidden (#5563) — a fake 0% would
@@ -1052,95 +1076,108 @@ function MonitoringStatus() {
             yet measured". Memory and disk are correct on the first sample and
             always render numerically.
           */}
-          {!shownMetrics.has("cpu") ? null : isMetricUnavailable(monitoringStats, "cpu") ? (
-            <UnavailableStat
-              label="CPU"
-              stats={monitoringStats}
-              testId="monitoring-cpu"
-              staleModifier={staleModifier}
-            />
-          ) : monitoringSampleCount < 2 ? null : (
-            <span
-              className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.cpuUsagePercent)}${staleModifier}`}
-              title={`CPU: ${monitoringStats.cpuUsagePercent.toFixed(1)}%`}
-              data-testid="monitoring-cpu"
-            >
-              CPU {formatStatusPercent(monitoringStats.cpuUsagePercent)}
-            </span>
-          )}
-          {!shownMetrics.has("memory") ? null : isMetricUnavailable(monitoringStats, "memory") ? (
-            <UnavailableStat
-              label="Mem"
-              stats={monitoringStats}
-              testId="monitoring-mem"
-              staleModifier={staleModifier}
-            />
-          ) : (
-            <span
-              className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.memoryUsedPercent)}${staleModifier}`}
-              title={`Memory: ${formatKb(monitoringStats.memoryTotalKb - monitoringStats.memoryAvailableKb)} / ${formatKb(monitoringStats.memoryTotalKb)}`}
-              data-testid="monitoring-mem"
-            >
-              Mem {formatStatusPercent(monitoringStats.memoryUsedPercent)}
-            </span>
-          )}
-          {!shownMetrics.has("disk") ? null : isMetricUnavailable(monitoringStats, "disk") ? (
-            <UnavailableStat
-              label="Disk"
-              stats={monitoringStats}
-              testId="monitoring-disk"
-              staleModifier={staleModifier}
-            />
-          ) : (
-            <span
-              className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.diskUsedPercent)}${staleModifier}`}
-              title={`Disk: ${formatKb(monitoringStats.diskUsedKb)} / ${formatKb(monitoringStats.diskTotalKb)}`}
-              data-testid="monitoring-disk"
-            >
-              Disk {formatStatusPercent(monitoringStats.diskUsedPercent)}
-            </span>
-          )}
+          <StatusBarSlot id="metric-cpu" priority={44} label="CPU">
+            {!shownMetrics.has("cpu") ? null : isMetricUnavailable(monitoringStats, "cpu") ? (
+              <UnavailableStat
+                label="CPU"
+                stats={monitoringStats}
+                testId="monitoring-cpu"
+                staleModifier={staleModifier}
+              />
+            ) : monitoringSampleCount < 2 ? null : (
+              <span
+                className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.cpuUsagePercent)}${staleModifier}`}
+                title={`CPU: ${monitoringStats.cpuUsagePercent.toFixed(1)}%`}
+                data-testid="monitoring-cpu"
+              >
+                CPU {formatStatusPercent(monitoringStats.cpuUsagePercent)}
+              </span>
+            )}
+          </StatusBarSlot>
+          <StatusBarSlot id="metric-mem" priority={42} label="Memory">
+            {!shownMetrics.has("memory") ? null : isMetricUnavailable(monitoringStats, "memory") ? (
+              <UnavailableStat
+                label="Mem"
+                stats={monitoringStats}
+                testId="monitoring-mem"
+                staleModifier={staleModifier}
+              />
+            ) : (
+              <span
+                className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.memoryUsedPercent)}${staleModifier}`}
+                title={`Memory: ${formatKb(monitoringStats.memoryTotalKb - monitoringStats.memoryAvailableKb)} / ${formatKb(monitoringStats.memoryTotalKb)}`}
+                data-testid="monitoring-mem"
+              >
+                Mem {formatStatusPercent(monitoringStats.memoryUsedPercent)}
+              </span>
+            )}
+          </StatusBarSlot>
+          <StatusBarSlot id="metric-disk" priority={40} label="Disk">
+            {!shownMetrics.has("disk") ? null : isMetricUnavailable(monitoringStats, "disk") ? (
+              <UnavailableStat
+                label="Disk"
+                stats={monitoringStats}
+                testId="monitoring-disk"
+                staleModifier={staleModifier}
+              />
+            ) : (
+              <span
+                className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.diskUsedPercent)}${staleModifier}`}
+                title={`Disk: ${formatKb(monitoringStats.diskUsedKb)} / ${formatKb(monitoringStats.diskTotalKb)}`}
+                data-testid="monitoring-disk"
+              >
+                Disk {formatStatusPercent(monitoringStats.diskUsedPercent)}
+              </span>
+            )}
+          </StatusBarSlot>
           {/*
             Swap is only shown when the host actually has swap configured — a
             swapless host reports swapTotalKb 0, and a "Swap 0%" token would be
             noise. Older agents / non-Linux SSH remotes also report 0 here and
             so render nothing.
           */}
-          {shownMetrics.has("swap") &&
-            monitoringStats.swapTotalKb > 0 &&
-            !isMetricUnavailable(monitoringStats, "swap") && (
-              <span
-                className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.swapUsedPercent)}${staleModifier}`}
-                title={`Swap: ${formatKb(monitoringStats.swapUsedKb)} / ${formatKb(monitoringStats.swapTotalKb)}`}
-                data-testid="monitoring-swap"
-              >
-                Swap {formatStatusPercent(monitoringStats.swapUsedPercent)}
-              </span>
-            )}
+          <StatusBarSlot id="metric-swap" priority={20} label="Swap">
+            {shownMetrics.has("swap") &&
+              monitoringStats.swapTotalKb > 0 &&
+              !isMetricUnavailable(monitoringStats, "swap") && (
+                <span
+                  className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.swapUsedPercent)}${staleModifier}`}
+                  title={`Swap: ${formatKb(monitoringStats.swapUsedKb)} / ${formatKb(monitoringStats.swapTotalKb)}`}
+                  data-testid="monitoring-swap"
+                >
+                  Swap {formatStatusPercent(monitoringStats.swapUsedPercent)}
+                </span>
+              )}
+          </StatusBarSlot>
           {/*
             Network throughput (rates). formatRate returns "" for a zero/idle
             rate, so a quiet link falls back to "0 B/s" rather than a blank.
           */}
-          {!shownMetrics.has("network") ? null : isMetricUnavailable(monitoringStats, "network") ? (
-            <UnavailableStat
-              label="Net"
-              stats={monitoringStats}
-              testId="monitoring-net"
-              staleModifier={staleModifier}
-            />
-          ) : (
-            <span
-              className={`status-bar__item monitoring-status__stat${staleModifier}`}
-              title={`Network: ${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} down / ${
-                formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
-              } up`}
-              data-testid="monitoring-net"
-            >
-              {`Net ↓${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} ↑${
-                formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
-              }`}
-            </span>
-          )}
+          <StatusBarSlot id="metric-net" priority={21} label="Network">
+            {!shownMetrics.has("network") ? null : isMetricUnavailable(
+                monitoringStats,
+                "network"
+              ) ? (
+              <UnavailableStat
+                label="Net"
+                stats={monitoringStats}
+                testId="monitoring-net"
+                staleModifier={staleModifier}
+              />
+            ) : (
+              <span
+                className={`status-bar__item monitoring-status__stat${staleModifier}`}
+                title={`Network: ${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} down / ${
+                  formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
+                } up`}
+                data-testid="monitoring-net"
+              >
+                {`Net ↓${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} ↑${
+                  formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
+                }`}
+              </span>
+            )}
+          </StatusBarSlot>
         </>
       )}
     </span>
@@ -1252,7 +1289,7 @@ function MonitoringDetailDropdown({
             data-testid="monitoring-host"
           >
             {showSpinner ? <Spinner size="xs" label={null} /> : <Activity size={ICON_SIZE.xs} />}
-            <span className="status-bar__label ui-truncate monitoring-status__host-label">
+            <span className="status-bar__label status-bar__label--shrink ui-truncate monitoring-status__host-label">
               {host}
             </span>
           </button>
