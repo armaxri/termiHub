@@ -18,6 +18,7 @@ import "./CredentialVault.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { CutName } from "@/components/ui/TruncatedText";
 /** "Used by 2 connections" / "Not used". */
 export function usageSummary(usages: NamedCredentialUsage[]): string {
   if (usages.length === 0) return "Not used";
@@ -195,7 +196,9 @@ function SharedCredentialRow({
     <li className="shared-credentials__row" data-testid={`shared-credential-${credential.id}`}>
       <KeyRound size={ICON_SIZE.sm} className="shared-credentials__icon" aria-hidden />
       <div className="shared-credentials__text">
-        <span className="shared-credentials__name">{credential.name}</span>
+        <span className="shared-credentials__name" title={credential.name}>
+          <CutName text={credential.name} />
+        </span>
         <span
           className="shared-credentials__meta"
           title={usages.map((u) => u.ownerName).join(", ") || undefined}

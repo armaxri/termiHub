@@ -67,6 +67,10 @@
 }
 
 .oc-row__title {
+  /* The name cut in its middle (#6439), then its detail. */
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
   flex: 1;
   font-size: var(--font-size-sm);
   color: var(--text-primary);
@@ -80,6 +84,7 @@
 }
 
 .oc-row__detail {
+  flex: none;
   margin-left: var(--spacing-sm);
   color: var(--text-muted);
   font-size: var(--font-size-xs);

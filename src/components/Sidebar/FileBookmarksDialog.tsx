@@ -7,6 +7,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { isImeComposing } from "@/utils/imeComposition";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { CutName } from "@/components/ui/TruncatedText";
 /** Props for {@link FileBookmarksDialog}. */
 export interface FileBookmarksDialogProps {
   open: boolean;
@@ -112,7 +113,9 @@ export function FileBookmarksDialog({
                     data-testid="file-bookmark-rename-input"
                   />
                 ) : (
-                  <span className="file-bookmarks__name">{b.name}</span>
+                  <span className="file-bookmarks__name" title={b.name}>
+                    <CutName text={b.name} />
+                  </span>
                 )}
                 <span className="file-bookmarks__path" title={b.path}>
                   {b.path}

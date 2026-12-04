@@ -35,6 +35,7 @@ import "./CommandPalette.css";
 import { useComboboxListNav } from "@/hooks/useComboboxListNav";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { CutName } from "@/components/ui/TruncatedText";
 /**
  * DOM id of the results listbox the combobox input controls. Option ids are
  * derived from it by {@link useComboboxListNav} (`command-palette-list-opt-<index>`),
@@ -605,11 +606,11 @@ export function CommandPalette(): React.ReactElement {
                       />
                     )}
                   </span>
-                  <span className="command-palette__label">
+                  <span className="command-palette__label" title={entry.label}>
                     {entry.kind === "automation" || entry.kind === "broadcast-pick" ? (
                       <span className="command-palette__verb">Run </span>
                     ) : null}
-                    {entry.label}
+                    <CutName text={entry.label} />
                   </span>
                   {entry.kind === "command" ? (
                     entry.accelerator ? (
@@ -617,16 +618,17 @@ export function CommandPalette(): React.ReactElement {
                     ) : null
                   ) : entry.kind === "automation" ? (
                     <>
-                      <span className="command-palette__target">
-                        {entry.blocked !== null
-                          ? `Cannot run: ${entry.blockedShort}`
-                          : runTarget === null
-                            ? anyTerminal
-                              ? "asks where"
-                              : "open a terminal first"
-                            : automationDoes(entry.automation, runTarget)}
-                        {entry.triggersOff ? " · triggers off" : ""}
-                      </span>
+                      <PaletteTarget
+                        text={`${
+                          entry.blocked !== null
+                            ? `Cannot run: ${entry.blockedShort}`
+                            : runTarget === null
+                              ? anyTerminal
+                                ? "asks where"
+                                : "open a terminal first"
+                              : automationDoes(entry.automation, runTarget)
+                        }${entry.triggersOff ? " · triggers off" : ""}`}
+                      />
                       <span className="command-palette__type">Automation</span>
                     </>
                   ) : entry.kind === "broadcast" || entry.kind === "broadcast-pick" ? (
@@ -661,4 +663,16 @@ function paletteShortcutHint(): string {
   return accelerator
     ? `Open this list any time with ${accelerator}.`
     : "Open this list any time with the palette shortcut.";
+}
+
+/**
+ * An automation row's target line (#6439): it ends with the name it acts on,
+ * so it is cut in its middle and named in full on hover.
+ */
+function PaletteTarget({ text }: { text: string }) {
+  return (
+    <span className="command-palette__target" title={text}>
+      <CutName text={text} />
+    </span>
+  );
 }

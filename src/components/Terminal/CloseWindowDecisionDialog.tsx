@@ -33,6 +33,7 @@ import type {
 import "./CloseWindowDecisionDialog.css";
 import { joinWords } from "@/utils/joinWords";
 import { servicesAtQuitSentence } from "@/utils/servicesAtQuit";
+import { CutName } from "@/components/ui/TruncatedText";
 
 /**
  * The close-with-live-tabs decision surface (#1903, epic #1899).
@@ -418,7 +419,9 @@ export function CloseWindowDecisionDialog() {
             data-testid="close-window-decision-dirty-row"
           >
             <FileWarning className="li close-window-decision__row-icon" aria-hidden="true" />
-            <span className="close-window-decision__row-name">{editor.title}</span>
+            <span className="close-window-decision__row-name" title={editor.title}>
+              <CutName text={editor.title} />
+            </span>
             <span className="close-window-decision__row-type">editor</span>
             {!showMove ? (
               <span
@@ -602,7 +605,9 @@ function SessionRow({ session }: { session: WindowCloseSessionRow }) {
   return (
     <div className="close-window-decision__row" data-testid="close-window-decision-row">
       <Icon className="li close-window-decision__row-icon" aria-hidden="true" />
-      <span className="close-window-decision__row-name">{session.title}</span>
+      <span className="close-window-decision__row-name" title={session.title}>
+        <CutName text={session.title} />
+      </span>
       <span className="close-window-decision__row-type">{session.connectionType}</span>
       {session.starting ? (
         <span

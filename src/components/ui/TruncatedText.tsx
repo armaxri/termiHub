@@ -43,11 +43,17 @@ export interface TruncatedTextProps {
 export function MiddleCutText({
   text,
   keepEnd = MIDDLE_TRUNCATION_TAIL_CHARS,
+  tailStart,
 }: {
   text: string;
   keepEnd?: number;
+  /** Where the tail starts, when the caller measured it (#6439). */
+  tailStart?: number;
 }): React.ReactElement {
-  const { head, tail } = splitNameForMiddleTruncation(text, keepEnd);
+  const { head, tail } =
+    tailStart === undefined
+      ? splitNameForMiddleTruncation(text, keepEnd)
+      : { head: text.slice(0, tailStart), tail: text.slice(tailStart) };
   // The tail starts right at the drawn "…" (#6405).
   const closeGap = useCloseEllipsisGap(tail ? `${head}|${tail}` : "");
   if (!tail) return <>{text}</>;
@@ -58,6 +64,39 @@ export function MiddleCutText({
         {tail}
       </span>
     </>
+  );
+}
+
+/** Props for {@link CutName}. */
+export interface CutNameProps {
+  /** The name. */
+  text: string;
+  /** About how many characters at its end always stay visible. */
+  keepEnd?: number;
+  /** Where the tail starts, when the caller measured it; overrides `keepEnd`. */
+  tailStart?: number;
+}
+
+/**
+ * A name inside a label that clips itself and names it in full on hover (a
+ * dialog row, a menu item, a file list, #6439): cut in its middle, never at
+ * its end (#6413). The label keeps its own class, box and `title`; this is
+ * its content. A name too short to split renders as plain text.
+ */
+export function CutName({
+  text,
+  keepEnd = MIDDLE_TRUNCATION_TAIL_CHARS,
+  tailStart,
+}: CutNameProps): React.ReactElement {
+  const cut =
+    tailStart === undefined
+      ? splitNameForMiddleTruncation(text, keepEnd).tail !== ""
+      : tailStart > 0 && tailStart < text.length;
+  if (!cut) return <>{text}</>;
+  return (
+    <span className="ui-truncate ui-truncate--middle ui-truncate--fill">
+      <MiddleCutText text={text} keepEnd={keepEnd} tailStart={tailStart} />
+    </span>
   );
 }
 

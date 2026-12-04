@@ -33,6 +33,7 @@ import { viewportsFor } from "./monitorLayout";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./RemoteDesktopTab.css";
 import { clock } from "@/utils/clock";
+import { CutName } from "@/components/ui/TruncatedText";
 
 /**
  * Whether the connection type has no side-channel file transfer at all
@@ -644,8 +645,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
               <div className="rd-clipboard__files-list">
                 {clipboardFiles.map((f) => (
                   <span key={f.index} className="rd-clipboard__file" title={f.name}>
-                    {f.name}
-                    {f.isDir ? "/" : ""}
+                    <CutName text={`${f.name}${f.isDir ? "/" : ""}`} />
                   </span>
                 ))}
               </div>
