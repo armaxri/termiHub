@@ -3,7 +3,9 @@ import { splitHostForTruncation } from "./hostTruncation";
 import {
   MIDDLE_TRUNCATION_TAIL_CHARS,
   middleTruncationWordsBudget,
+  siblingTailBudget,
   splitForMiddleTruncation,
+  splitNameAmongSiblings,
   splitNameForMiddleTruncation,
 } from "./middleTruncation";
 
@@ -218,5 +220,76 @@ describe("splitForMiddleTruncation: one host rule (#6413, #6415)", () => {
     const text = "build-server-in-the-frankfurt-datacenter.example.com";
     expect(splitForMiddleTruncation(text)).toEqual(splitHostForTruncation(text));
     expect(splitForMiddleTruncation(text).tail).toBe("example.com");
+  });
+});
+
+describe("splitNameAmongSiblings (#6452)", () => {
+  const PROD = "Kubernetes exec for the Frankfurt production cluster";
+  const STAGING = "Kubernetes exec for the Frankfurt staging cluster";
+  const both = [PROD, STAGING];
+
+  it("keeps the word a name parts from its sibling by", () => {
+    // Alone, the production name keeps only "cluster" and loses "production".
+    expect(splitNameForMiddleTruncation(PROD).tail).toBe("cluster");
+    expect(splitNameAmongSiblings(PROD, both)).toEqual({
+      head: "Kubernetes exec for the Frankfurt ",
+      tail: "production cluster",
+    });
+  });
+
+  it("leaves a name whose tail already holds the difference as it is", () => {
+    expect(splitNameAmongSiblings(STAGING, both)).toEqual(splitNameForMiddleTruncation(STAGING));
+    expect(splitNameAmongSiblings(STAGING, both).tail).toBe("staging cluster");
+  });
+
+  it("cuts siblings consistently: each tail starts at the word they part at", () => {
+    const tails = both.map((name) => splitNameAmongSiblings(name, both).tail);
+    expect(tails).toEqual(["production cluster", "staging cluster"]);
+  });
+
+  it("splits a name alone when no sibling shares its start", () => {
+    const names = [PROD, "Docker exec for the Amsterdam production cluster"];
+    expect(splitNameAmongSiblings(PROD, names)).toEqual(splitNameForMiddleTruncation(PROD));
+  });
+
+  it("ignores a difference inside the first word, which the head always shows", () => {
+    const names = ["Kubectl exec for the Frankfurt production cluster", PROD];
+    expect(splitNameAmongSiblings(PROD, names)).toEqual(splitNameForMiddleTruncation(PROD));
+  });
+
+  it("keeps the plain tail when the differing word would overrun the budget", () => {
+    const a = "Replica of the database in the extraordinarily-long-region-name zone";
+    const b = "Replica of the database in the other zone";
+    const parts = splitNameAmongSiblings(a, [a, b]);
+    expect(Array.from(parts.tail).length).toBeLessThanOrEqual(siblingTailBudget());
+    expect(parts).toEqual(splitNameForMiddleTruncation(a));
+  });
+
+  it("starts an id-like tail after the separator where siblings part", () => {
+    const a = "sys-pr-telnet-0d8db725";
+    const b = "sys-pr-ssh-0d8db725";
+    expect(splitNameAmongSiblings(a, [a, b])).toEqual({
+      head: "sys-pr-",
+      tail: "telnet-0d8db725",
+    });
+  });
+
+  it("keeps head + tail equal to the name and ignores the name itself", () => {
+    for (const name of both) {
+      const { head, tail } = splitNameAmongSiblings(name, [name, name, ...both]);
+      expect(head + tail).toBe(name);
+    }
+    expect(splitNameAmongSiblings(PROD, [PROD])).toEqual(splitNameForMiddleTruncation(PROD));
+  });
+
+  it("never splits a short name or a short host's scheme differently", () => {
+    expect(splitNameAmongSiblings("Release", ["Release", "Rebuild"])).toEqual({
+      head: "Release",
+      tail: "",
+    });
+    const host = "socks5://localhost:1080";
+    expect(splitNameAmongSiblings(host, [host, "socks5://localhost:1081"])).toEqual(
+      splitNameForMiddleTruncation(host)
+    );
   });
 });
