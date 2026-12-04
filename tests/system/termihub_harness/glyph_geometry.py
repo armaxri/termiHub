@@ -46,11 +46,12 @@ class CellInk:
     char: str
     #: Summed ink coverage (0..1 per pixel) over the cell.
     mass: float
-    #: Columns of the cell whose strongest pixel is ink.
+    #: Ink columns of the glyph inside its cell: those of the contiguous run
+    #: through its strongest column.
     ink_columns: int
     #: ``ink_columns`` over the cell width in device pixels.
     width_ratio: float
-    #: Whether the run of ink columns through this cell spills into a neighbour.
+    #: Whether that run is also a neighbouring glyph's (no blank column between).
     touches_neighbour: bool
 
 
@@ -93,24 +94,43 @@ def measure_row(
     w = row.width
     col_max = [max(cov[y * w + x] for y in range(row.height)) for x in range(w)]
 
-    def is_ink(x: int) -> bool:
-        return 0 <= x < w and col_max[x] >= INK_COLUMN
+    # Contiguous runs of ink columns: a glyph's ink is the run through its
+    # strongest column, so a neighbour's stroke that overhangs into the cell
+    # (an `x`, a `/`) is not counted as this glyph's ink. Two glyphs touch
+    # when their strongest columns lie in the same run (no blank between).
+    run_of: list[int] = []
+    runs = 0
+    for x in range(w):
+        if col_max[x] < INK_COLUMN:
+            run_of.append(-1)
+        elif x > 0 and run_of[x - 1] >= 0:
+            run_of.append(run_of[x - 1])
+        else:
+            run_of.append(runs)
+            runs += 1
 
+    def bounds(i: int) -> tuple[int, int]:
+        return round(i * cell_width), min(w, round((i + 1) * cell_width))
+
+    def core_run(i: int) -> int:
+        """The run through cell ``i``'s strongest column, or -1 (no ink)."""
+        left, right = bounds(i)
+        if left >= right:
+            return -1
+        peak = max(range(left, right), key=lambda x: col_max[x])
+        return run_of[peak]
+
+    cores = [core_run(i) if ch != " " else -1 for i, ch in enumerate(text)]
     cells: list[CellInk] = []
     for i, ch in enumerate(text):
-        left = round(i * cell_width)
-        right = min(w, round((i + 1) * cell_width))
+        left, right = bounds(i)
         mass = sum(cov[y * w + x] for x in range(left, right) for y in range(row.height))
-        ink = [x for x in range(left, right) if is_ink(x)]
-        prev_ink = i > 0 and text[i - 1] != " "
-        next_ink = i + 1 < len(text) and text[i + 1] != " "
-        touches = bool(ink) and (
-            (prev_ink and ink[0] == left and is_ink(left - 1))
-            or (next_ink and ink[-1] == right - 1 and is_ink(right))
+        run = cores[i]
+        ink = sum(1 for x in range(left, right) if run >= 0 and run_of[x] == run)
+        touches = run >= 0 and any(
+            0 <= j < len(text) and cores[j] == run for j in (i - 1, i + 1)
         )
-        cells.append(
-            CellInk(i, ch, mass, len(ink), len(ink) / max(1, right - left), touches)
-        )
+        cells.append(CellInk(i, ch, mass, ink, ink / max(1, right - left), touches))
     return cells
 
 

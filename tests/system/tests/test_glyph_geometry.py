@@ -143,3 +143,18 @@ def test_the_row_must_hold_each_graded_glyph():
     cells = measure_row(_row([DIGIT, NARROW_HYPHEN]), "0-", 8, BG)
     with pytest.raises(ValueError, match="needs at least one"):
         grade_glyphs(cells)
+
+
+def test_a_neighbours_overhang_is_not_the_hyphens_ink():
+    """The Windows CI row with the fixed face: `x` overhangs into the `-` cell of `/x-y`.
+
+    Counted per cell, that faint column read as a 63 % hyphen touching its
+    neighbour; it is the `x`'s ink, with a blank column before the hyphen.
+    """
+    sample = '2026-12-04 09:33:26 INFO: a-b-c 127.0.0.1:50927 - "GET /x-y HTTP/1.1"'
+    row = _decode_rgb_png(FIXTURE.with_name("issue-6380-windows-dejavu-row.png").read_bytes())
+    cells = measure_row(row, sample, 8, (15, 17, 23))
+    hyphen = cells[sample.index("x-y") + 1]
+    assert hyphen.width_ratio == 0.5
+    assert not hyphen.touches_neighbour
+    assert grade_glyphs(cells).failures == []

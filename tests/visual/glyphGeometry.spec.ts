@@ -41,3 +41,24 @@ test("#6380: the glyph analyser fails the reported Windows row", async ({ page }
   expect(verdict.failures.join("\n")).toContain("reads as a dash");
   expect(verdict.failures.join("\n")).toContain("paints faint");
 });
+
+/**
+ * `fixtures/issue-6380-windows-dejavu-row.png` is the WebGL row the Windows
+ * CI leg painted with the fixed default face (DejaVuSansM, 8 px cells). Its
+ * hyphens are 4 of 8 columns with a blank column each side, but the `x` of
+ * `/x-y` overhangs one faint column into the hyphen's cell. That overhang is
+ * the `x`'s ink, not the hyphen's: counted per cell, it read as a 63 % hyphen
+ * touching its neighbour.
+ */
+test("#6380: a neighbour's overhang is not the hyphen's ink", async ({ page }) => {
+  const sample = '2026-12-04 09:33:26 INFO: a-b-c 127.0.0.1:50927 - "GET /x-y HTTP/1.1"';
+  const png = readFileSync(
+    join(import.meta.dirname, "fixtures", "issue-6380-windows-dejavu-row.png")
+  );
+  const row = await decodePng(page, png);
+  const cells = measureRow(row, sample, CELL_WIDTH, [15, 17, 23]);
+  const hyphen = cells[sample.indexOf("x-y") + 1];
+  expect(hyphen.widthRatio).toBe(0.5);
+  expect(hyphen.touchesNeighbour).toBe(false);
+  expect(gradeGlyphs(cells).failures).toEqual([]);
+});

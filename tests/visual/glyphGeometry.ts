@@ -28,11 +28,11 @@ export interface CellInk {
   char: string;
   /** Summed ink coverage (0..1 per pixel) over the cell. */
   mass: number;
-  /** Columns of the cell whose strongest pixel is ink. */
+  /** Ink columns of the glyph inside its cell: those of the run through its strongest column. */
   inkColumns: number;
   /** `inkColumns` over the cell width in device pixels. */
   widthRatio: number;
-  /** Whether the run of ink columns through this cell spills into a neighbour cell. */
+  /** Whether that run is also a neighbouring glyph's (no blank column between). */
   touchesNeighbour: boolean;
 }
 
@@ -85,31 +85,38 @@ export function measureRow(
       if (v > colMax[x]) colMax[x] = v;
     }
   }
-  const isInk = (x: number) => x >= 0 && x < row.width && colMax[x] >= INK_COLUMN;
+  // Contiguous runs of ink columns. A glyph's ink is the run through its
+  // strongest column, so a neighbour's stroke that overhangs into the cell
+  // (an `x`, a `/`) is not counted as this glyph's ink; two glyphs touch when
+  // their strongest columns lie in the same run (no blank column between).
+  const runOf = new Int32Array(row.width).fill(-1);
+  for (let x = 0, runs = 0; x < row.width; x++) {
+    if (colMax[x] < INK_COLUMN) continue;
+    runOf[x] = x > 0 && runOf[x - 1] >= 0 ? runOf[x - 1] : runs++;
+  }
+  const bounds = (i: number): [number, number] => [
+    Math.round(i * cellWidth),
+    Math.min(row.width, Math.round((i + 1) * cellWidth)),
+  ];
+  // The run through each non-space cell's strongest column (-1: no ink).
+  const cores = Array.from(text, (ch, i) => {
+    const [left, right] = bounds(i);
+    if (ch === " " || left >= right) return -1;
+    let peak = left;
+    for (let x = left; x < right; x++) if (colMax[x] > colMax[peak]) peak = x;
+    return runOf[peak];
+  });
   const cells: CellInk[] = [];
   for (let i = 0; i < text.length; i++) {
-    const left = Math.round(i * cellWidth);
-    const right = Math.min(row.width, Math.round((i + 1) * cellWidth));
+    const [left, right] = bounds(i);
+    const run = cores[i];
     let mass = 0;
     let inkColumns = 0;
-    let first = -1;
-    let last = -1;
     for (let x = left; x < right; x++) {
       for (let y = 0; y < row.height; y++) mass += cov[y * row.width + x];
-      if (isInk(x)) {
-        inkColumns++;
-        if (first < 0) first = x;
-        last = x;
-      }
+      if (run >= 0 && runOf[x] === run) inkColumns++;
     }
-    // A glyph that touches a neighbour has no blank column between them: its
-    // ink run continues across its cell edge into the next cell's ink.
-    const prevInk = i > 0 && text[i - 1] !== " ";
-    const nextInk = i + 1 < text.length && text[i + 1] !== " ";
-    const touchesNeighbour =
-      first >= 0 &&
-      ((prevInk && first === left && isInk(left - 1)) ||
-        (nextInk && last === right - 1 && isInk(right)));
+    const touchesNeighbour = run >= 0 && (cores[i - 1] === run || cores[i + 1] === run);
     cells.push({
       index: i,
       char: text[i],
