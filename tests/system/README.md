@@ -345,6 +345,14 @@ against the **same** class-scoped app. Two things keep a retry honest (#4829):
   precondition (such as `test_performance.py`) must do this. If the reset fails,
   the retry errors with `RerunResetError` instead of a misleading precondition.
 
+### Crash guard
+
+Any crash of the app under test fails the run, even when a rerun passed (#6370):
+an abnormal exit, a macOS crash report, the app's own crash report or a panic in
+the app log. The terminal summary names the test, the attempt and the report,
+and the reports are copied to `artifacts/crashes/`. See
+[docs/testing.md](../../docs/testing.md#crash-guard-6370).
+
 ## Useful flags
 
 | Flag      | Effect                                                   |
@@ -472,10 +480,10 @@ opened = self.reveal_toolbar_action("connection-list-new-folder",
                                     overflow="connection-list-new-menu")
 ```
 
-| Toolbar                     | Overflow trigger testid      |
-| --------------------------- | ---------------------------- |
-| Saved header (New ▾, #5848) | `connection-list-new-menu`   |
-| Workspaces                  | `workspace-toolbar-overflow` |
+| Toolbar                     | Overflow trigger testid       |
+| --------------------------- | ----------------------------- |
+| Saved header (New ▾, #5848) | `connection-list-new-menu`    |
+| Workspaces                  | `workspace-toolbar-overflow`  |
 | Automations                 | `automation-toolbar-overflow` |
 
 ### Tests that need container fixtures (SSH/serial/telnet)
@@ -648,7 +656,7 @@ the old WebdriverIO find-by-title lookups. Tab lookups use the `TabsUi` mixin's
   so `stop()` can reap the `msedgewebview2.exe` hosts, which live outside the app
   process tree and would otherwise leak across back-to-back runs (issue #1022).
   An app that outlives its test is ended after that test and reported; one that outlives its
-  whole session is ended at the session's end (#5086, #6046). What a *finished* session still
+  whole session is ended at the session's end (#5086, #6046). What a _finished_ session still
   left behind is ended by `test_os_input_desktop.py`, which fails and names the test that
   launched it. Only an app of this checkout's `target/` with a harness config dir, a bridge
   port and an owner session that is over is ever ended; anything else is only named.
