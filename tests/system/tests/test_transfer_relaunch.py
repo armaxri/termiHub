@@ -113,6 +113,22 @@ def persisted_record(config_dir: Path, file_name: str) -> Optional[dict[str, Any
     return None
 
 
+def pruned_on_disk(config_dir: Path, file_name: str) -> bool:
+    """Whether ``transfers.json`` reads cleanly and holds no record for ``file_name``.
+
+    The app folds a transfer's completion into the ``transfers`` projection first
+    and hands the pruned queue to a background writer after (``app_progress_sink``
+    and ``TransferPersistenceManager::note_progress``), so the row can read
+    completed before the file drops the record. A missing or torn file is not
+    proof of a prune, so both answer ``False``.
+    """
+    try:
+        data = json.loads((Path(config_dir) / TRANSFERS_FILE).read_text("utf-8"))
+    except (OSError, ValueError):
+        return False
+    return not any(r.get("fileName") == file_name for r in data.get("transfers") or [])
+
+
 # ── live suite ──────────────────────────────────────────────────────────────
 @pytest.mark.integration
 @pytest.mark.category("sftp")
@@ -254,8 +270,12 @@ class TestTransferRelaunch(
 
         self._open_saved(conn)  # a live session for the saved connection
         self._resume_until_completed(name)
-        assert persisted_record(self.config_dir, name) is None, (
-            "a completed transfer is pruned from transfers.json"
+        # The prune reaches disk after the row reads completed (the writer runs
+        # in the background), so wait for the file itself, not a single read.
+        self.wait(
+            lambda: pruned_on_disk(self.config_dir, name),
+            what=f"the completed {name!r} transfer to be pruned from transfers.json",
+            timeout=30.0,
         )
 
         # Resumed, not restarted: the relaunch moved roughly the rest of the file
@@ -362,3 +382,18 @@ def test_persisted_record_reads_the_transfer_by_file_name(tmp_path: Path):
     )
     assert persisted_record(tmp_path, "b.bin")["transferId"] == "t-2"
     assert persisted_record(tmp_path, "c.bin") is None
+
+
+def test_pruned_on_disk_needs_a_clean_read_without_the_record(tmp_path: Path):
+    """Only a readable file without the record counts as pruned (#6353)."""
+    assert not pruned_on_disk(tmp_path, "a.bin")  # no file yet
+    (tmp_path / TRANSFERS_FILE).write_text("{not json", "utf-8")
+    assert not pruned_on_disk(tmp_path, "a.bin")  # a torn read
+    (tmp_path / TRANSFERS_FILE).write_text(
+        json.dumps({"version": "1", "transfers": [{"transferId": "t-1", "fileName": "a.bin"}]}),
+        "utf-8",
+    )
+    assert not pruned_on_disk(tmp_path, "a.bin")  # still recorded
+    assert pruned_on_disk(tmp_path, "b.bin")
+    (tmp_path / TRANSFERS_FILE).write_text(json.dumps({"version": "1", "transfers": []}), "utf-8")
+    assert pruned_on_disk(tmp_path, "a.bin")
