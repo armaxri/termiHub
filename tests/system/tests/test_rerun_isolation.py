@@ -279,6 +279,82 @@ def test_stuck_dialog_fails_the_reset_naming_it(tmp_path, bundle_dirs):
     assert "setup phase" in (dest / "attempt-2-failure.txt").read_text(encoding="utf-8")
 
 
+# A suite whose per-test fixture fails, as a step that tidies up before the test
+# body does when a dialog an earlier test left open will not close (#6353).
+SETUP_SUITE = """
+import pytest
+
+from termihub_harness import SystemTest
+
+
+class FakeDriver:
+    def get_state(self, path=None, timeout=None):
+        return {"openDialog": "export"}
+
+    def read_terminal(self, timeout=None):
+        return ""
+
+    def exists(self, testid):
+        return False
+
+
+class TestSetupFails(SystemTest):
+    @pytest.fixture(scope="class", autouse=True)
+    @classmethod
+    def _system_test_app(cls, request):
+        request.cls.driver = FakeDriver()
+        yield
+
+    @pytest.fixture(autouse=True)
+    def _tidy(self):
+        raise AssertionError("timed out waiting for any open export dialog to close")
+
+    def test_body(self):
+        pass
+"""
+
+
+def test_setup_failure_writes_the_app_bundle(tmp_path, bundle_dirs):
+    # #6353: a test that fails in its setup left only its error text, no app
+    # state or screenshot, so a dialog that would not close could not be
+    # diagnosed. The setup phase now writes the same bundle as the test body.
+    test_file = tmp_path / "test_setup_suite.py"
+    test_file.write_text(textwrap.dedent(SETUP_SUITE), encoding="utf-8")
+    env = {**os.environ}
+    env.pop("PYTEST_XDIST_WORKER", None)
+    env.pop("GITHUB_STEP_SUMMARY", None)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-p",
+            "no:cacheprovider",
+            "-p",
+            "conftest",
+            "--rootdir",
+            str(HARNESS_ROOT),
+            "-c",
+            str(HARNESS_ROOT / "pyproject.toml"),
+            "--reruns",
+            "0",
+            "-s",
+            str(test_file),
+        ],
+        cwd=HARNESS_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    output = result.stdout + result.stderr
+    dest = _bundle_dir(output, bundle_dirs)
+    assert result.returncode != 0, output
+    assert "setup phase" in (dest / "attempt-1-failure.txt").read_text(encoding="utf-8")
+    assert "export" in (dest / "state.json").read_text(encoding="utf-8"), output
+
+
 def test_record_failed_attempt_replaces_then_appends(tmp_path):
     target = artifacts.record_failed_attempt(tmp_path, 1, "call", "old run\n")
     assert target == tmp_path / "attempt-1-failure.txt"
