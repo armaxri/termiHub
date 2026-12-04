@@ -191,6 +191,41 @@ async function hostCut(page: Page) {
   }, BUSY_HOST);
 }
 
+/** How much of an item shows: 0 in the popover, 1 shortened, 2 whole. */
+async function levels(page: Page): Promise<Record<string, number>> {
+  return page.evaluate((ids) => {
+    const bar = document.querySelector<HTMLElement>("[data-testid=status-bar]")!;
+    const out: Record<string, number> = {};
+    for (const testId of ids) {
+      const el = bar.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+      if (!el) continue;
+      if (el.closest("[data-testid=status-bar-overflow-panel]")) out[testId] = 0;
+      else if (el.closest(".status-bar__slot--compact")) out[testId] = 1;
+      else out[testId] = 2;
+    }
+    return out;
+  }, ITEMS);
+}
+
+/**
+ * Whether an item shows readable text in the bar: a label at least `min` px
+ * wide that is not visually hidden. `null` when the item is not in the bar.
+ */
+async function textShown(page: Page, testId: string, min = 48): Promise<boolean | null> {
+  return page.evaluate(
+    ({ testId, min }) => {
+      const el = document.querySelector<HTMLElement>(
+        `[data-testid=status-bar] [data-testid="${testId}"]`
+      );
+      if (!el || el.closest("[data-testid=status-bar-overflow-panel]")) return null;
+      const label = el.querySelector<HTMLElement>(".status-bar__label") ?? el;
+      const r = label.getBoundingClientRect();
+      return label.checkVisibility({ visibilityProperty: true }) && r.width >= min;
+    },
+    { testId, min }
+  );
+}
+
 test.beforeAll(() => {
   mkdirSync(DIR, { recursive: true });
   writeFileSync(
@@ -225,6 +260,28 @@ for (const viewport of WINDOWS) {
       }
       if (host) expect(host.named, "the full host is in the tooltip").toBe(true);
 
+      // Which host and session this is outranks the numbers (#6390 review): the
+      // SSH target and the host keep readable text while any metric shows.
+      const metricShown = bar.items.some(
+        (item) =>
+          item.shown && item.testId.startsWith("monitoring-") && item.testId !== "monitoring-host"
+      );
+      if (metricShown) {
+        expect.soft(await textShown(page, "status-bar-ssh"), "SSH target readable").toBe(true);
+        expect.soft(await textShown(page, "monitoring-host"), "host readable").toBe(true);
+      }
+      // Swap and Net leave before CPU, Mem and Disk do.
+      const shownIds = new Set(bar.items.filter((i) => i.shown).map((i) => i.testId));
+      if (["monitoring-cpu", "monitoring-mem", "monitoring-disk"].some((id) => !shownIds.has(id))) {
+        expect.soft(shownIds.has("monitoring-swap"), "swap gone before cpu/mem/disk").toBe(false);
+        expect.soft(shownIds.has("monitoring-net"), "net gone before cpu/mem/disk").toBe(false);
+      }
+      // A schedule that will not run keeps saying so in the bar.
+      const scheduleText = await textShown(page, "schedule-status");
+      if (scheduleText !== null) {
+        expect.soft(scheduleText, "the schedule warning keeps its text").toBe(true);
+      }
+
       const hidden = bar.items.filter((item) => !item.shown).map((item) => item.testId);
       const overflow = page.locator("[data-testid=status-bar-overflow]");
       if (hidden.length === 0) {
@@ -258,6 +315,24 @@ for (const viewport of WINDOWS) {
         };
       });
       expect(inside.inWindow, "the popover is inside the window").toBe(true);
+      // One item per row, each with words saying what it is, nothing cut.
+      const rows = await panel.evaluate((el) =>
+        Array.from(
+          el.querySelectorAll<HTMLElement>(".status-bar__overflow-list > .status-bar__slot")
+        ).map((slot) => {
+          const text = (slot.innerText ?? "").trim();
+          const cut = Array.from(slot.querySelectorAll<HTMLElement>("*")).some(
+            (e) =>
+              getComputedStyle(e).textOverflow === "ellipsis" && e.scrollWidth > e.clientWidth + 1
+          );
+          return { text, height: slot.getBoundingClientRect().height, cut };
+        })
+      );
+      for (const row of rows) {
+        expect.soft(row.text, "a popover row names its item").toMatch(/[A-Za-z]{3,}/);
+        expect.soft(row.height, `"${row.text}" stays on one row`).toBeLessThanOrEqual(32);
+        expect.soft(row.cut, `"${row.text}" is not cut in the popover`).toBe(false);
+      }
       expect(inside.cut, "items cut inside the popover").toEqual([]);
       await settle(page);
       await page.screenshot({ path: join(DIR, `overflow--${size}.png`) });
@@ -269,3 +344,29 @@ for (const viewport of WINDOWS) {
     });
   });
 }
+
+test.describe("status bar as the window widens", () => {
+  test.use({ viewport: { width: 560, height: 600 } });
+
+  test("a wider window never shows an item less, and room enough collapses nothing", async ({
+    page,
+  }) => {
+    await boot(page);
+    let previous: Record<string, number> = {};
+    for (const width of [560, 640, 720, 800, 900, 1024, 1152, 1280, 1440, 1600, 1920, 2200]) {
+      await page.setViewportSize({ width, height: 600 });
+      await settle(page);
+      await settle(page);
+      const now = await levels(page);
+      for (const [testId, level] of Object.entries(now)) {
+        expect
+          .soft(level, `${testId} at ${width}px shows less than at a narrower width`)
+          .toBeGreaterThanOrEqual(previous[testId] ?? 0);
+      }
+      previous = now;
+    }
+    // At 2200 there is room for everything whole.
+    expect(Object.values(previous).every((level) => level === 2)).toBe(true);
+    await expect(page.locator("[data-testid=status-bar-overflow]")).toHaveCount(0);
+  });
+});
