@@ -77,7 +77,8 @@ export function SettingsNav<T extends string = string>({
   const renderItem = (
     cat: CategoryItem,
     group?: { id: string; collapsed: boolean },
-    overflowed = false
+    overflowed = false,
+    labelled = false
   ) => {
     const Icon: LucideIcon = iconMap[cat.id as T];
     const isActive = cat.id === activeCategory;
@@ -90,7 +91,7 @@ export function SettingsNav<T extends string = string>({
         key={cat.id}
         role="tab"
         aria-selected={isActive}
-        className={`settings-nav__item ${showsActive ? "settings-nav__item--active" : ""} ${!isHighlighted ? "settings-nav__item--dimmed" : ""}`}
+        className={`settings-nav__item ${showsActive ? "settings-nav__item--active" : ""} ${!isHighlighted ? "settings-nav__item--dimmed" : ""} ${labelled ? "settings-nav__item--labelled" : ""}`}
         onClick={() => onCategoryChange(cat.id as T)}
         // The arrows live on the tabs, which hold the focus (roving tabindex).
         onKeyDown={handleKeyDown}
@@ -115,8 +116,10 @@ export function SettingsNav<T extends string = string>({
         <span className="settings-nav__label">{cat.label}</span>
       </button>
     );
+    // A labelled tab says its name already; its tooltip would only repeat it.
+    // Kept mounted (closed) rather than disabled, so the tab keeps its focus.
     return isCompact && !overflowed ? (
-      <Tooltip key={cat.id} content={cat.label} side="bottom">
+      <Tooltip key={cat.id} content={cat.label} side="bottom" open={labelled ? false : undefined}>
         {tab}
       </Tooltip>
     ) : (
@@ -132,7 +135,7 @@ export function SettingsNav<T extends string = string>({
         activeCategory={activeCategory}
         onCategoryChange={onCategoryChange as (category: string) => void}
         highlightedCategories={highlightedCategories as Set<string> | undefined}
-        renderItem={(cat, overflowed) => renderItem(cat, undefined, overflowed)}
+        renderItem={(cat, overflowed, labelled) => renderItem(cat, undefined, overflowed, labelled)}
         onArrowKey={handleKeyDown}
       />
     );

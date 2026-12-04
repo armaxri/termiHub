@@ -30,6 +30,8 @@ const DIR = join(SCREENS, "settings-nav-overflow");
 
 /** The Settings tab width the narrow-settings surface check narrows to (MT-UI-54). */
 const NARROW_SETTINGS = 420;
+/** A Settings tab too narrow to name the active tab beside its icons. */
+const VERY_NARROW_SETTINGS = 300;
 
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
@@ -185,8 +187,13 @@ test.describe("compact settings strip at 800x600", () => {
     });
     expect(underline, "the promoted tab is underlined like any selected tab").toBe(accent);
     // A mouse pick leaves no keyboard focus ring behind (:focus-visible only).
-    const ringed = await page.evaluate(() => document.querySelector(":focus-visible")?.outerHTML);
-    expect(ringed, "no focus ring after a mouse pick").toBeUndefined();
+    const outline = await page.evaluate(() => {
+      const el = document.activeElement;
+      return el instanceof HTMLElement && el !== document.body
+        ? getComputedStyle(el).outlineStyle
+        : "none";
+    });
+    expect(outline, "no focus ring after a mouse pick").toBe("none");
     await page.screenshot({ path: join(DIR, "800x600--active-in-more.png") });
 
     // Opening More again marks the open category's row: ticked and highlighted.
@@ -218,15 +225,13 @@ test.describe("compact settings strip at 800x600", () => {
     await page.screenshot({ path: join(DIR, "800x600--labelled.png") });
   });
 
-  test("an icon names itself in a tooltip on keyboard focus", async ({ page }) => {
+  test("the keyboard focus shows a control's name in a tooltip", async ({ page }) => {
     await boot(page);
     await openSettings(page, "general");
     await page.locator(`${SETTINGS_PANEL} [data-testid=settings-nav-general]`).focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(
-      page.locator(`${SETTINGS_PANEL} [data-testid=settings-nav-appearance]`)
-    ).toBeFocused();
-    await expect(page.getByRole("tooltip")).toHaveText("Appearance");
+    await page.keyboard.press("Tab");
+    await expect(page.locator(MORE)).toBeFocused();
+    await expect(page.getByRole("tooltip")).toHaveText("More categories");
   });
 
   test("Escape and a click outside close the More menu", async ({ page }) => {
@@ -294,5 +299,18 @@ test.describe("compact settings strip in a narrow settings tab", () => {
     await openSettings(page, "general");
     await narrowSettingsTo(page, NARROW_SETTINGS);
     await gradeStrip(page, `narrow-${NARROW_SETTINGS}`);
+  });
+
+  test("an unlabelled icon names itself in a tooltip on keyboard focus", async ({ page }) => {
+    await boot(page);
+    await openSettings(page, "general");
+    await narrowSettingsTo(page, VERY_NARROW_SETTINGS);
+    await page.locator(`${SETTINGS_PANEL} [data-testid=settings-nav-general]`).focus();
+    await page.keyboard.press("ArrowRight");
+    const tab = page.locator(`${SETTINGS_PANEL} [data-testid=settings-nav-appearance]`);
+    await expect(tab).toBeFocused();
+    await expect(tab.locator(".settings-nav__label")).toBeHidden();
+    await expect(page.getByRole("tooltip")).toHaveText("Appearance");
+    await page.screenshot({ path: join(DIR, `narrow-${VERY_NARROW_SETTINGS}--tooltip.png`) });
   });
 });
