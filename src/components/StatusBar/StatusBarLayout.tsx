@@ -115,6 +115,24 @@ function shortLabelWidth(label: HTMLElement): number {
   return Number.isFinite(value) ? value : DEFAULT_SHORT_LABEL;
 }
 
+/** The short width of a host name's head (#6415): room for its "…" only. */
+const DEFAULT_SHORT_HOST_HEAD = 14;
+
+function shortHostHeadWidth(head: HTMLElement): number {
+  const value = parseFloat(getComputedStyle(head).getPropertyValue("--status-bar-host-head-short"));
+  return Number.isFinite(value) ? value : DEFAULT_SHORT_HOST_HEAD;
+}
+
+/** How much a host name narrows in its short form: its head becomes the "…" (#6415). */
+function hostHeadDelta(label: HTMLElement, compact: boolean): number {
+  const head = label.querySelector<HTMLElement>(".ui-truncate__head");
+  if (!head) return 0;
+  const shown = head.getBoundingClientRect().width;
+  // An estimate until the bar has shown it whole: the layout keeps that width.
+  if (compact) return Math.max(0, head.scrollWidth - shown);
+  return Math.max(0, shown - shortHostHeadWidth(head));
+}
+
 /**
  * How much an item's labels change its width between its full and short form,
  * measured in its current form. A shrinking label is cut shorter; any other
@@ -124,7 +142,9 @@ function labelsDelta(home: HTMLElement, compact: boolean): number {
   let delta = 0;
   for (const label of own<HTMLElement>(home, ".status-bar__label")) {
     const shown = label.getBoundingClientRect().width;
-    if (label.classList.contains("status-bar__label--shrink")) {
+    if (label.classList.contains("status-bar__label--host")) {
+      delta += hostHeadDelta(label, compact);
+    } else if (label.classList.contains("status-bar__label--shrink")) {
       delta += compact
         ? Math.max(0, label.scrollWidth - shown)
         : Math.max(0, shown - shortLabelWidth(label));

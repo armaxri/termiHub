@@ -1298,6 +1298,18 @@ function MonitoringDetailDropdown({
   const showSpinner = loading || isReconnecting;
   // The SSH chip names the user; the host chip names the machine (#6390).
   const displayHost = host ? hostWithoutUser(host) : "";
+  // Beside an SSH chip for the same machine, the host's short form is its icon
+  // alone: the SSH chip already shows the domain end (#6415).
+  const sshHost = useAppStore((s) => {
+    const config = getActiveTab(s)?.config;
+    return config?.type === "ssh" ? readConfigString(config, "host") : null;
+  });
+  const besideSsh = !!displayHost && sshHost?.trim() === displayHost;
+  const hostTitle = isReconnecting
+    ? `${connectionStateWord("reconnecting")} to ${host ?? "monitor"}…`
+    : loading
+      ? `${connectionStateWord("connecting")} to ${host ?? "monitor"}…`
+      : (host ?? undefined);
   return (
     <>
       <DropdownMenuRoot>
@@ -1307,17 +1319,18 @@ function MonitoringDetailDropdown({
             // The host may be cut or shown as its icon only (#6390), so the
             // title names it whole; while connecting / reconnecting it says so,
             // which the collapsed spinner label does not spell out.
-            title={
-              isReconnecting
-                ? `${connectionStateWord("reconnecting")} to ${host ?? "monitor"}…`
-                : loading
-                  ? `${connectionStateWord("connecting")} to ${host ?? "monitor"}…`
-                  : (host ?? undefined)
-            }
+            title={hostTitle}
+            // Its short form may be the icon alone (#6415): the name stays whole here.
+            aria-label={hostTitle ? `Host stats: ${hostTitle}` : "Host stats"}
             data-testid="monitoring-host"
           >
             {showSpinner ? <Spinner size="xs" label={null} /> : <Activity size={ICON_SIZE.xs} />}
-            <StatusBarName text={displayHost} className="monitoring-status__host-label" />
+            <StatusBarName
+              text={displayHost}
+              className="monitoring-status__host-label"
+              host
+              hideCompact={besideSsh}
+            />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent

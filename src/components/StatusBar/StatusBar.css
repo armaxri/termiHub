@@ -3,6 +3,8 @@
   position: relative;
   /* How short a session or host name gets before the item leaves (#6390). */
   --status-bar-label-short: 96px;
+  /* What a host name's "…" takes in its short form (#6415, StatusBarLayout). */
+  --status-bar-host-head-short: 10px;
   display: flex;
   align-items: center;
   height: var(--status-bar-height);
@@ -74,6 +76,20 @@
 /* …while a session or host name is cut shorter, ending in an ellipsis. */
 .status-bar__slot--compact .status-bar__label.status-bar__label--shrink {
   max-width: var(--status-bar-label-short);
+}
+
+/* A host name's short form (#6415) is the "…" and its domain end: no
+   fragment of the head (`b…`, `S…`), which named nothing. */
+.status-bar__slot--compact .status-bar__label.status-bar__label--shrink.status-bar__label--host {
+  max-width: none;
+}
+
+.status-bar__slot--compact .status-bar__label--host > .ui-truncate__head {
+  display: none;
+}
+
+.status-bar__slot--compact .status-bar__label--host > .ui-truncate__tail::before {
+  content: "…";
 }
 
 /* A count's words, shown only in the "+N" popover. */

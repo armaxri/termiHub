@@ -1,4 +1,5 @@
 import { splitForMiddleTruncation } from "@/utils/middleTruncation";
+import { splitHostForTruncation } from "@/utils/hostTruncation";
 
 /** How many characters at a name's end stay visible: enough for `example.com`. */
 const NAME_TAIL_CHARS = 12;
@@ -8,6 +9,17 @@ export interface StatusBarNameProps {
   text: string;
   /** Extra classes, e.g. the item's own max width. */
   className?: string;
+  /**
+   * The text names a host (`SSH: user@host:port`, `host`): it is cut at a
+   * label boundary, keeping the whole domain (#6415), and its short form is
+   * the "…" and that domain end, never a fragment of the head.
+   */
+  host?: boolean;
+  /**
+   * In the item's short form the name goes entirely (kept for screen readers),
+   * because a chip beside it already names the same host (#6415).
+   */
+  hideCompact?: boolean;
 }
 
 /**
@@ -16,11 +28,13 @@ export interface StatusBarNameProps {
  * stays visible; in the item's short form it is cut shorter rather than
  * hidden. The full name belongs in the item's title.
  */
-export function StatusBarName({ text, className }: StatusBarNameProps) {
-  const { head, tail } = splitForMiddleTruncation(text, NAME_TAIL_CHARS);
+export function StatusBarName({ text, className, host, hideCompact }: StatusBarNameProps) {
+  const hostParts = host ? splitHostForTruncation(text) : null;
+  const { head, tail } = hostParts ?? splitForMiddleTruncation(text, NAME_TAIL_CHARS);
   const classes = [
     "status-bar__label",
-    "status-bar__label--shrink",
+    hideCompact ? "" : "status-bar__label--shrink",
+    hostParts && !hideCompact ? "status-bar__label--host" : "",
     "ui-truncate",
     tail ? "ui-truncate--middle" : "",
     className ?? "",

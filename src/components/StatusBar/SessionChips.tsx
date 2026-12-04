@@ -72,7 +72,7 @@ export function SshStatus() {
           title={chip.tooltip}
         >
           <Route size={ICON_SIZE.xs} aria-hidden />
-          <StatusBarName text={`SSH: ${chip.label}`} className="status-bar__ssh-label" />
+          <StatusBarName text={`SSH: ${chip.label}`} className="status-bar__ssh-label" host />
           <TrustIcon
             size={ICON_SIZE.xs}
             aria-hidden
@@ -169,7 +169,7 @@ export function TelnetStatus() {
       title={chip.tooltip}
     >
       <TerminalSquare size={ICON_SIZE.xs} aria-hidden />
-      <StatusBarName text={chip.label} />
+      <StatusBarName text={chip.label} host />
       <UnencryptedBadge data-testid="status-bar-telnet-unencrypted" />
     </span>
   );
