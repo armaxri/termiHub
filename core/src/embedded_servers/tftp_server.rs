@@ -83,6 +83,8 @@ enum TransferEnd {
     Rejected(&'static str),
     /// The client went silent past the retransmit budget.
     TimedOut,
+    /// The client ended the transfer with a TFTP ERROR packet (RFC 1350 §7).
+    CancelledByClient,
 }
 
 /// Map a transfer's result onto its access-log record.
@@ -96,6 +98,9 @@ fn transfer_record(kind: &str, result: &Result<TransferEnd>) -> AccessRecord {
         Ok(TransferEnd::Rejected(why)) => AccessRecord::new(kind, "rejected", false).detail(*why),
         Ok(TransferEnd::TimedOut) => {
             AccessRecord::new(kind, "timeout", false).detail("client stopped responding")
+        }
+        Ok(TransferEnd::CancelledByClient) => {
+            AccessRecord::new(kind, "aborted", false).detail("client cancelled the transfer")
         }
         Err(e) => AccessRecord::new(kind, "error", false).detail(e.to_string()),
     }
@@ -293,8 +298,7 @@ impl TransferSlot {
         if !try_reserve_slot(in_flight, MAX_CONCURRENT_TRANSFERS) {
             return None;
         }
-        stats.active_connections.fetch_add(1, Ordering::Relaxed);
-        stats.total_connections.fetch_add(1, Ordering::Relaxed);
+        stats.connection_opened();
         Some(Self {
             in_flight: Arc::clone(in_flight),
             stats: Arc::clone(stats),
@@ -304,9 +308,7 @@ impl TransferSlot {
 
 impl Drop for TransferSlot {
     fn drop(&mut self) {
-        self.stats
-            .active_connections
-            .fetch_sub(1, Ordering::Relaxed);
+        self.stats.connection_closed();
         self.in_flight.fetch_sub(1, Ordering::SeqCst);
     }
 }
@@ -432,6 +434,10 @@ async fn stream_file<R: AsyncRead + Unpin>(
             // Server was stopped mid-transfer: abort at once instead of burning
             // the remaining retry budget (up to ~25s). (#1145 / G1, #2782)
             AckOutcome::Aborted => return Ok(TransferEnd::Aborted),
+            // The client gave up (RFC 1350 §7): it is gone, so stop at once
+            // instead of retransmitting to it for ~25s while it still counts
+            // as connected (#6429).
+            AckOutcome::ClientError => return Ok(TransferEnd::CancelledByClient),
         }
 
         // A short block (including the empty block for a zero-length file, and
@@ -525,6 +531,8 @@ enum AckOutcome {
     Acked,
     /// The shutdown signal fired; the transfer should stop.
     Aborted,
+    /// The peer sent a TFTP ERROR: it abandoned the transfer.
+    ClientError,
 }
 
 /// (Re)send `packet` to `peer` and wait for the ACK for `block_num`,
@@ -555,8 +563,9 @@ async fn wait_for_ack(
             .await
             .context("Send DATA failed")?;
 
-        // Wait for ACK, or for shutdown — whichever comes first.
-        let mut ack_buf = [0u8; 4];
+        // Wait for ACK, or for shutdown — whichever comes first. Sized for a
+        // whole packet so an ERROR (opcode + code + message) is read intact.
+        let mut ack_buf = [0u8; 516];
         let received = tokio::select! {
             _ = shutdown.wait() => return Ok(AckOutcome::Aborted),
             // Transient Windows ICMP resets are retried inside the *same*
@@ -565,7 +574,7 @@ async fn wait_for_ack(
             received = tokio::time::timeout(ack_timeout, recv_skipping_resets(socket, &mut ack_buf)) => received,
         };
         match received {
-            Ok(Ok((4, src))) => {
+            Ok(Ok((len, src))) if len >= 4 => {
                 // Enforce the transfer's TID (RFC 1350 §4, CORE-024): only the
                 // peer that started the transfer may ACK it. A datagram from any
                 // other source is a stray/spoofed packet — reply with ERROR
@@ -577,7 +586,10 @@ async fn wait_for_ack(
                 }
                 let ack_op = u16::from_be_bytes([ack_buf[0], ack_buf[1]]);
                 let ack_block = u16::from_be_bytes([ack_buf[2], ack_buf[3]]);
-                if ack_op == OP_ACK && ack_block == block_num {
+                if ack_op == OP_ERROR {
+                    return Ok(AckOutcome::ClientError);
+                }
+                if len == 4 && ack_op == OP_ACK && ack_block == block_num {
                     return Ok(AckOutcome::Acked);
                 }
             }
@@ -685,6 +697,12 @@ async fn handle_wrq(
         let op = u16::from_be_bytes([buf[0], buf[1]]);
         let block_num = u16::from_be_bytes([buf[2], buf[3]]);
 
+        if op == OP_ERROR {
+            // The client gave up mid-upload (RFC 1350 §7): drop the partial
+            // file and end now, rather than report it as a completed upload.
+            discard_partial(file, &path).await;
+            return Ok(TransferEnd::CancelledByClient);
+        }
         if op != OP_DATA {
             break;
         }
@@ -1790,9 +1808,124 @@ mod tests {
         );
         assert_eq!(status(Ok(TransferEnd::TimedOut)), ("timeout".into(), false));
         assert_eq!(
+            status(Ok(TransferEnd::CancelledByClient)),
+            ("aborted".into(), false)
+        );
+        assert_eq!(
             status(Err(anyhow::anyhow!("boom"))),
             ("error".into(), false)
         );
+    }
+
+    // ── #6429: a transfer ends — and stops counting — when its client is done ──
+
+    /// A TFTP ERROR packet from the client (RFC 1350 §7) for `code`.
+    fn error_packet(code: u16, msg: &str) -> Vec<u8> {
+        let mut pkt = OP_ERROR.to_be_bytes().to_vec();
+        pkt.extend_from_slice(&code.to_be_bytes());
+        pkt.extend_from_slice(msg.as_bytes());
+        pkt.push(0);
+        pkt
+    }
+
+    #[test]
+    fn rrq_ends_at_once_when_the_client_sends_an_error() {
+        // Before #6429 a client ERROR was ignored: the server kept resending the
+        // block for the whole 5 x 5 s retry budget while the gone client still
+        // counted as connected.
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::write(dir.path().join("big.bin"), vec![0x5au8; BLOCK_SIZE * 3]).expect("write");
+        let (client, peer) = rrq_client();
+        let (_shutdown, handle) = start_rrq(dir.path().to_path_buf(), "big.bin", peer, u64::MAX);
+
+        let mut buf = [0u8; 516];
+        let (n, transfer_addr) = client.recv_from(&mut buf).expect("recv DATA 1");
+        assert_eq!(n, 4 + BLOCK_SIZE);
+        let started = std::time::Instant::now();
+        client
+            .send_to(&error_packet(0, "user cancelled"), transfer_addr)
+            .expect("send ERROR");
+
+        let end = handle.join().expect("transfer thread").expect("transfer");
+        assert_eq!(end, TransferEnd::CancelledByClient);
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "the transfer must end on the ERROR, not after the retry budget"
+        );
+    }
+
+    #[test]
+    fn wrq_ends_and_discards_the_partial_file_when_the_client_sends_an_error() {
+        // A client ERROR mid-upload used to `break` out of the loop and report
+        // the partial file as a completed upload.
+        let dir = tempfile::tempdir().expect("temp dir");
+        let (client, server_addr, _shutdown, handle) =
+            start_wrq(dir.path().to_path_buf(), "part.bin", u64::MAX);
+        client
+            .send_to(&data_packet(1, &[0x11u8; BLOCK_SIZE]), server_addr)
+            .expect("send DATA 1");
+        let mut buf = [0u8; 516];
+        let (n, _) = client.recv_from(&mut buf).expect("recv ACK 1");
+        assert_eq!(&buf[..n], &make_ack(1));
+        client
+            .send_to(&error_packet(0, "user cancelled"), server_addr)
+            .expect("send ERROR");
+
+        let end = handle.join().expect("transfer thread").expect("transfer");
+        assert_eq!(end, TransferEnd::CancelledByClient);
+        assert!(
+            !dir.path().join("part.bin").exists(),
+            "a cancelled upload must not be left behind as if complete"
+        );
+    }
+
+    #[test]
+    fn finished_download_releases_its_connection_on_the_final_ack() {
+        // #6429: the transfer counts as a connection only until the client
+        // acknowledges the last block, and the host is told the moment the last
+        // one ends instead of finding out on its next poll.
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::write(
+            dir.path().join("boot.txt"),
+            b"termihub-quickshare-tftp-ok\n",
+        )
+        .expect("write");
+        let (server_addr, shutdown, handle, stats) = start_real_tftp_with(dir.path(), true);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let watched = Arc::clone(&stats);
+        stats.on_occupancy_change(Box::new(move || {
+            let _ = tx.send(watched.active_connections.load(Ordering::SeqCst));
+        }));
+
+        let (client, _) = rrq_client();
+        let mut rrq = OP_RRQ.to_be_bytes().to_vec();
+        rrq.extend_from_slice(b"boot.txt\0octet\0");
+        client.send_to(&rrq, server_addr).expect("send RRQ");
+        let mut buf = [0u8; 516];
+        let (n, transfer_addr) = client.recv_from(&mut buf).expect("recv DATA 1");
+        assert_eq!(&buf[4..n], b"termihub-quickshare-tftp-ok\n");
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(1)),
+            Ok(1),
+            "the transfer counts as a connection while it runs"
+        );
+        let acked = std::time::Instant::now();
+        client
+            .send_to(&make_ack(1), transfer_addr)
+            .expect("send the final ACK");
+
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(1)),
+            Ok(0),
+            "the final ACK ends the transfer and is announced at once"
+        );
+        assert!(acked.elapsed() < Duration::from_secs(1));
+        let snap = stats.snapshot();
+        assert_eq!(snap.active_connections, 0);
+        assert_eq!(snap.total_connections, 1);
+
+        shutdown.trigger();
+        let _ = handle.join();
     }
 
     // ── #3306: a stalled WRQ gives up after the retransmit budget ──────────────

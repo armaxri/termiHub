@@ -7,9 +7,14 @@ import { useAppStore } from "@/store/appStore";
  * (termiHub keeps no UI state in browser storage). Both start closed, so the
  * list of automations gets the sidebar's height; whatever leads the user to a
  * section (a row's "Recent runs", the status bar's schedules, a saved schedule)
- * opens it.
+ * opens it. The list itself can be closed too (#6418), and opens again on a save.
  */
 export interface AutomationSectionsState {
+  /**
+   * Whether the list of automations is open (#6418). Closed, it leaves its room
+   * to the sections below; its header still counts the automations.
+   */
+  listOpen: boolean;
   /** Whether the Schedules section is open. */
   schedulesOpen: boolean;
   /** Whether the History section is open. */
@@ -32,6 +37,8 @@ export interface AutomationSectionsState {
   markScheduleSaved: (scheduleId: string) => void;
   /** Mark an automation's row as just saved. */
   markSaved: (automationId: string) => void;
+  /** Open or close the list of automations. */
+  setListOpen: (open: boolean) => void;
   /** Open or close the Schedules section. */
   setSchedulesOpen: (open: boolean) => void;
   /** Open or close the History section. */
@@ -44,15 +51,18 @@ export interface AutomationSectionsState {
 
 /** The session-only state of the Automations sidebar's sections. */
 export const useAutomationSections = create<AutomationSectionsState>((set) => ({
+  listOpen: true,
   schedulesOpen: false,
   historyOpen: false,
   historyAutomationId: null,
   saved: null,
-  markSaved: (id) => set((s) => ({ saved: { id, seq: (s.saved?.seq ?? 0) + 1 } })),
+  // The saved row shows: a closed list opens on it.
+  markSaved: (id) => set((s) => ({ listOpen: true, saved: { id, seq: (s.saved?.seq ?? 0) + 1 } })),
   savedSchedule: null,
   schedulesRevealed: 0,
   markScheduleSaved: (id) =>
     set((s) => ({ savedSchedule: { id, seq: (s.savedSchedule?.seq ?? 0) + 1 } })),
+  setListOpen: (listOpen) => set({ listOpen }),
   // One at a time: the open one needs the room (B-034).
   setSchedulesOpen: (schedulesOpen) =>
     set(schedulesOpen ? { schedulesOpen, historyOpen: false } : { schedulesOpen }),

@@ -180,10 +180,25 @@ class EmbeddedServicesUi(HarnessMixin):
             lambda: self._started(server_id, was_error=was_error), what="the server to start"
         )
 
+    #: The stop/restart confirmation, asked while someone is connected (#6068).
+    LIFECYCLE_DIALOG = "confirm-service-lifecycle-dialog"
+    LIFECYCLE_CONFIRM = "confirm-service-lifecycle-confirm"
+
+    def _stopped(self, server_id: str) -> bool:
+        """Whether the server left ``running``, answering the stop confirmation.
+
+        A stop asks first while someone is connected (#6068), as a TFTP server
+        reports right after a download. Left unanswered, the dialog stays open
+        over the sidebar and every later test fails on its overlay (#6424).
+        """
+        if self.driver.exists(self.LIFECYCLE_CONFIRM):
+            self.driver.click(self.LIFECYCLE_CONFIRM)
+        return not self.server_running(server_id)
+
     def stop_server(self, server_id: str) -> None:
         """Click Stop and wait for the server to leave ``running``."""
         self.driver.click(f"server-stop-{server_id}")
-        self.wait(lambda: not self.server_running(server_id), what="the server to stop")
+        self.wait(lambda: self._stopped(server_id), what="the server to stop")
 
     def _confirm_delete(self) -> None:
         """Answer the delete-service confirmation dialog (#1393).
@@ -231,7 +246,7 @@ class EmbeddedServicesUi(HarnessMixin):
         """Stop a server via its context menu; wait for it to leave ``running``."""
         self.open_server_menu(server_id)
         self.driver.click(f"ctx-stop-{server_id}")
-        self.wait(lambda: not self.server_running(server_id), what="the server to stop")
+        self.wait(lambda: self._stopped(server_id), what="the server to stop")
 
     def ctx_delete_server(self, server_id: str, name: str) -> None:
         """Delete a server via its context menu; wait for it to vanish from store."""

@@ -1,6 +1,10 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Activity } from "lucide-react";
 import { Tooltip } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { HiddenStatusItem } from "./StatusBarLayout";
+import { StatusBarName } from "./StatusBarLabel";
+import { overflowPanelPosition } from "./overflowPanelPosition";
 
 /** Props for {@link StatusBarOverflowButton}. */
 export interface StatusBarOverflowButtonProps {
@@ -71,6 +75,10 @@ export interface StatusBarOverflowPanelProps {
   listRef: React.RefObject<HTMLDivElement>;
   /** The section for app and build items (the bar's right side). */
   appListRef: React.RefObject<HTMLDivElement>;
+  /** The section for grouped items (a host's metrics), under their heading (#6415). */
+  groupListRef: React.RefObject<HTMLDivElement>;
+  /** What "+N" holds: names the grouped items' heading. */
+  hidden: HiddenStatusItem[];
   buttonRef: React.RefObject<HTMLButtonElement>;
 }
 
@@ -91,10 +99,14 @@ export function StatusBarOverflowPanel({
   onClose,
   listRef,
   appListRef,
+  groupListRef,
+  hidden,
   buttonRef,
 }: StatusBarOverflowPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const [left, setLeft] = useState(0);
+  const headingId = useId();
+  const [place, setPlace] = useState({ left: 0, caret: 0 });
+  const heading = hidden.find((item) => item.group)?.group ?? null;
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -103,16 +115,22 @@ export function StatusBarOverflowPanel({
         "button:not([disabled]), [href], [tabindex]:not([tabindex='-1'])"
       )
       ?.focus();
-    // Above "+N", kept inside the bar's width.
+    // Above "+N", 8px inside the bar's edges, its caret on "+N" (#6415).
     const panel = panelRef.current;
     const button = buttonRef.current;
     const bar = panel?.offsetParent as HTMLElement | null;
     if (!panel || !button || !bar) return;
     const barBox = bar.getBoundingClientRect();
-    const at = button.getBoundingClientRect().left - barBox.left;
-    const width = Math.ceil(panel.getBoundingClientRect().width);
-    setLeft(Math.max(0, Math.min(at, Math.floor(barBox.width) - width)));
-  }, [open, buttonRef]);
+    const buttonBox = button.getBoundingClientRect();
+    setPlace(
+      overflowPanelPosition({
+        buttonLeft: buttonBox.left - barBox.left,
+        buttonWidth: buttonBox.width,
+        panelWidth: Math.ceil(panel.getBoundingClientRect().width),
+        barWidth: Math.floor(barBox.width),
+      })
+    );
+  }, [open, buttonRef, hidden]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -149,8 +167,28 @@ export function StatusBarOverflowPanel({
       className="status-bar__overflow-panel"
       data-open={open && hasItems ? "true" : "false"}
       data-testid="status-bar-overflow-panel"
-      style={{ left }}
+      style={{ left: place.left }}
     >
+      {/* A host's metrics under the host's name (#6415), apart from the
+          services, plugins and agents below. */}
+      <div
+        role="group"
+        aria-labelledby={headingId}
+        className="status-bar__overflow-group"
+        data-testid="status-bar-overflow-host"
+        hidden={!heading}
+      >
+        <div
+          id={headingId}
+          className="status-bar__overflow-heading"
+          data-testid="status-bar-overflow-host-heading"
+          title={heading ?? undefined}
+        >
+          <Activity size={ICON_SIZE.xs} aria-hidden />
+          <StatusBarName text={heading ?? ""} host />
+        </div>
+        <div ref={groupListRef} className="status-bar__overflow-list" />
+      </div>
       <div ref={listRef} className="status-bar__overflow-list" />
       {/* App and build information, apart from the status items. */}
       <div
@@ -159,6 +197,11 @@ export function StatusBarOverflowPanel({
         aria-label="App"
         className="status-bar__overflow-list status-bar__overflow-app"
         data-testid="status-bar-overflow-app"
+      />
+      <span
+        className="status-bar__overflow-caret"
+        aria-hidden="true"
+        style={{ left: place.caret }}
       />
     </div>
   );

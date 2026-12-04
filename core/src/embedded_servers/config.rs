@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
@@ -336,8 +336,11 @@ impl Default for EmbeddedServerStore {
     }
 }
 
+/// Called when a server goes from nobody connected to someone connected, or
+/// back (see [`AtomicServerStats::on_occupancy_change`]).
+pub type OccupancyListener = Box<dyn Fn() + Send + Sync>;
+
 /// Atomic counters shared between a running server and its manager entry.
-#[derive(Debug)]
 pub struct AtomicServerStats {
     pub active_connections: AtomicU64,
     pub total_connections: AtomicU64,
@@ -346,6 +349,23 @@ pub struct AtomicServerStats {
     /// Per-request access log + detailed stats (PROD-034, PROD-036). Owned by
     /// the service across restarts; the counters above are per run.
     pub activity: Arc<ServerActivity>,
+    /// Told when [`connection_opened`](Self::connection_opened) /
+    /// [`connection_closed`](Self::connection_closed) cross zero, so the host
+    /// can show at once that the last client left (#6429).
+    occupancy: OnceLock<OccupancyListener>,
+}
+
+impl std::fmt::Debug for AtomicServerStats {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AtomicServerStats")
+            .field("active_connections", &self.active_connections)
+            .field("total_connections", &self.total_connections)
+            .field("bytes_sent", &self.bytes_sent)
+            .field("bytes_received", &self.bytes_received)
+            .field("activity", &self.activity)
+            .field("occupancy", &self.occupancy.get().is_some())
+            .finish()
+    }
 }
 
 impl AtomicServerStats {
@@ -364,7 +384,39 @@ impl AtomicServerStats {
             bytes_sent: AtomicU64::new(0),
             bytes_received: AtomicU64::new(0),
             activity,
+            occupancy: OnceLock::new(),
         })
+    }
+
+    /// Call `listener` whenever the server goes from nobody connected to
+    /// someone connected, or back to nobody. Only the first listener is kept.
+    ///
+    /// Without it a host only learns the count on its next periodic poll, so a
+    /// stop pressed right after a download could still see the finished client
+    /// as connected (#6429).
+    pub fn on_occupancy_change(&self, listener: OccupancyListener) {
+        let _ = self.occupancy.set(listener);
+    }
+
+    /// Count a client connection (or TFTP transfer) that just began.
+    pub fn connection_opened(&self) {
+        self.total_connections.fetch_add(1, Ordering::Relaxed);
+        if self.active_connections.fetch_add(1, Ordering::AcqRel) == 0 {
+            self.notify_occupancy();
+        }
+    }
+
+    /// Count a client connection (or TFTP transfer) that just ended.
+    pub fn connection_closed(&self) {
+        if self.active_connections.fetch_sub(1, Ordering::AcqRel) == 1 {
+            self.notify_occupancy();
+        }
+    }
+
+    fn notify_occupancy(&self) {
+        if let Some(listener) = self.occupancy.get() {
+            listener();
+        }
     }
 
     /// Read the current values into a serialisable snapshot.
@@ -381,6 +433,44 @@ impl AtomicServerStats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #6429: the host is told when the first client arrives and when the last
+    /// one leaves — not on every connection in between.
+    #[test]
+    fn occupancy_listener_fires_only_when_crossing_zero() {
+        use std::sync::atomic::AtomicUsize;
+        let stats = AtomicServerStats::new();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&calls);
+        stats.on_occupancy_change(Box::new(move || {
+            seen.fetch_add(1, Ordering::SeqCst);
+        }));
+
+        stats.connection_opened();
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "first client arrived");
+        stats.connection_opened();
+        stats.connection_closed();
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            1,
+            "someone is still connected"
+        );
+        stats.connection_closed();
+        assert_eq!(calls.load(Ordering::SeqCst), 2, "the last client left");
+
+        let snap = stats.snapshot();
+        assert_eq!(snap.active_connections, 0);
+        assert_eq!(snap.total_connections, 2);
+    }
+
+    #[test]
+    fn connections_count_without_a_listener() {
+        let stats = AtomicServerStats::new();
+        stats.connection_opened();
+        assert_eq!(stats.snapshot().active_connections, 1);
+        stats.connection_closed();
+        assert_eq!(stats.snapshot().active_connections, 0);
+    }
 
     /// #5770: the description is optional and backward compatible.
     #[test]

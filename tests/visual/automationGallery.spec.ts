@@ -109,6 +109,9 @@ const STATES = {
   "run--failed": "A run failed: see which step and why, and what to do.",
   "run--history": "Find out what ran, when, where and how it ended.",
   "run--history-filtered": "One automation's runs: tell each run apart without opening it.",
+  "run--history-list-closed":
+    "The list was closed for the History: see the automations are still there.",
+  "run--history-room": "Look through the recent runs at the smallest window: several at once.",
   "editor--triggers-deleted": "The connection a trigger watched was deleted: see and fix it.",
   "schedules--list": "See what runs by itself and when; turn one off.",
   "schedules--list-room":
@@ -621,6 +624,52 @@ async function requestQuit(page: Page): Promise<void> {
 const QUIT = id("close-window-decision-dialog");
 const EDITOR = id("automation-editor-dialog");
 const SIDEBAR = id("automation-sidebar");
+
+/**
+ * The history rows wholly in view in the history's scrolled list (#6418): at
+ * the smallest window it showed about one.
+ */
+function wholeHistoryRows(): number {
+  const list = document.querySelector('[data-testid="automation-history-list"]');
+  if (!list) return 0;
+  const view = list.getBoundingClientRect();
+  return Array.from(list.querySelectorAll<HTMLElement>(".automation-history__row")).filter(
+    (row) => {
+      const box = row.getBoundingClientRect();
+      return box.top >= view.top - 0.5 && box.bottom <= view.bottom + 0.5;
+    }
+  ).length;
+}
+
+/**
+ * Rows of the sidebar's scrolled lists whose visible part lies under a section
+ * header (#6418): what shows of a row never hides behind a header.
+ */
+function rowsUnderHeaders(): string[] {
+  const headers = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      "[data-testid=automation-sidebar] .sidebar-section-header"
+    )
+  ).map((h) => h.getBoundingClientRect());
+  const problems: string[] = [];
+  for (const list of Array.from(
+    document.querySelectorAll<HTMLElement>(
+      ".automation-sidebar__list, .automation-history__list, .schedules__list"
+    )
+  )) {
+    const view = list.getBoundingClientRect();
+    for (const row of Array.from(list.children) as HTMLElement[]) {
+      const box = row.getBoundingClientRect();
+      const top = Math.max(box.top, view.top);
+      const bottom = Math.min(box.bottom, view.bottom);
+      if (bottom - top < 1) continue;
+      if (headers.some((h) => top < h.bottom - 0.5 && bottom > h.top + 0.5)) {
+        problems.push(row.dataset.testid ?? row.className);
+      }
+    }
+  }
+  return problems;
+}
 
 /**
  * What is wrong with the history rows at this width (#6326): a trigger whose
@@ -1238,6 +1287,33 @@ for (const viewport of WINDOWS) {
         expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
         await expect(page.locator(id("automation-history-clear"))).toHaveText("Clear runs…");
         await shot(page, "run--history-filtered", SIDEBAR);
+      });
+
+      test("history, room for several runs (#6418)", async ({ page }) => {
+        await boot(page, theme);
+        await page.locator(id("automation-history-toggle")).click();
+        await page.locator(id("automation-history-list")).waitFor();
+        await shot(page, "run--history-room", SIDEBAR);
+        // History takes the room the list does not need: at 800x600 it showed one run.
+        expect(await page.evaluate(wholeHistoryRows)).toBeGreaterThanOrEqual(4);
+        expect.soft(await page.evaluate(rowsUnderHeaders)).toEqual([]);
+        // Scrolled to its end, the last run ends inside the pane, above the status bar.
+        const list = page.locator(id("automation-history-list"));
+        await list.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+        const last = await list.locator(".automation-history__row").last().boundingBox();
+        const pane = await page.locator(SIDEBAR).boundingBox();
+        expect(last!.y + last!.height).toBeLessThanOrEqual(pane!.y + pane!.height - 8);
+      });
+
+      test("history, the list closed (#6418)", async ({ page }) => {
+        await boot(page, theme);
+        await page.locator(id("automation-history-toggle")).click();
+        await page.locator(id("automation-list-toggle")).click();
+        await expect(page.locator(id("automation-list"))).toHaveCount(0);
+        await expect(page.locator(id("automation-list-header"))).toContainText("(6)");
+        const shown = await page.evaluate(wholeHistoryRows);
+        expect(shown).toBeGreaterThanOrEqual(6);
+        await shot(page, "run--history-list-closed", SIDEBAR);
       });
 
       /** Boot with these schedules and open their section. */

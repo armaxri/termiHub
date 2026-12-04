@@ -795,6 +795,13 @@ and 1280x800 in dark and light. Its screenshots land in
   reported Windows screenshot (`fixtures/issue-6380-windows-row.png`) and
   requires both failures, so a green grade cannot come from a blind analyser.
   Each run saves the graded rows as `glyph-row-<renderer>-<ratio>x.png`.
+  The built app is graded the same way by `test_terminal_glyph_geometry.py`
+  in the `display-grades` job, again at 2x on Linux (`GDK_SCALE=2`) and at
+  1.5x on Windows. The Windows runner's display is 100 %, so that step sets
+  the test-only `TERMIHUB_TEST_WEBVIEW_SCALE=1.5`, which a `test-bridge` build
+  applies as the WebView2 rasterization scale (with monitor-scale tracking
+  off). `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--force-device-scale-factor=1.5`
+  does not work there: WebView2 kept the page at devicePixelRatio 1.
 
 - **Assertions** (`layoutAudit.ts`, run inside the page):
 

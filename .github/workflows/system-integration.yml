@@ -1157,14 +1157,17 @@ jobs:
 
       - name: Run the terminal glyph grade at 150 % (Windows)
         # #6380: `-` drew as a cell-wide dash and `:` faint on Windows at 100 %
-        # and 125-150 % display scaling. The runner's display is 100 %; WebView2
-        # takes Chromium switches from this variable, so the test instance
-        # renders at devicePixelRatio 1.5, which TERMIHUB_EXPECT_DEVICE_PIXEL_RATIO
-        # makes the grade check. Runs even when the step above failed.
+        # and 125-150 % display scaling. The runner's display is 100 %, so the
+        # test-only TERMIHUB_TEST_WEBVIEW_SCALE pins the WebView2 rasterization
+        # scale to 1.5 (devicePixelRatio 1.5), which TERMIHUB_EXPECT_DEVICE_PIXEL_RATIO
+        # makes the grade check. WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS with
+        # --force-device-scale-factor does NOT work: WebView2 keeps the page at
+        # the monitor's scale (nightly 47353353809 graded at 1.0). Runs even
+        # when the step above failed.
         if: (success() || failure()) && runner.os == 'Windows'
         shell: bash
         env:
-          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--force-device-scale-factor=1.5"
+          TERMIHUB_TEST_WEBVIEW_SCALE: "1.5"
           TERMIHUB_EXPECT_DEVICE_PIXEL_RATIO: "1.5"
           TERMIHUB_SKIP_GUARD_LANE: display-windows
         run: >-
