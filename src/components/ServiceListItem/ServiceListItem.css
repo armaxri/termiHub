@@ -17,9 +17,11 @@
   padding: 0 0 0 var(--service-row-indent);
 }
 
+/* A long name wraps at its joints (BreakableToken, #6392); `break-word` splits
+   a part between two joints only when it alone is wider than the row. */
 .service-row .sidebar-list-item__name {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   line-height: 1.3;
 }
 
@@ -73,10 +75,12 @@
   margin-right: var(--spacing-xs);
 }
 
+/* Paths, hosts and URLs in a reason wrap at their joints (BreakableToken,
+   #6392); a part wider than the row alone still breaks. */
 .service-row__kind,
 .service-row__reason,
 .service-row__address {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .service-row__state {

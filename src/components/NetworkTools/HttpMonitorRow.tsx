@@ -1,5 +1,5 @@
 import { Play, Pause, Pencil, StopCircle, Trash2, LineChart } from "lucide-react";
-import { Button } from "@/components/ui";
+import { BreakableToken, Button } from "@/components/ui";
 import type { HttpMonitorState } from "@/types/network";
 import { t, tf } from "@/i18n/catalog";
 import { monitorLastResult, monitorRowMarker } from "./monitorRow";
@@ -93,13 +93,17 @@ export function HttpMonitorRow({
         </span>
       </div>
       <span className="http-monitor-row__meta">
-        {name ? `${m.config.url} · ` : ""}
-        {m.config.method} · every {m.config.intervalMs / 1000}s · {where}
-        {marker.kind === "up" && last ? ` · ${last}` : ""}
+        <BreakableToken
+          text={`${name ? `${m.config.url} · ` : ""}${m.config.method} · every ${
+            m.config.intervalMs / 1000
+          }s · ${where}${marker.kind === "up" && last ? ` · ${last}` : ""}`}
+        />
       </span>
       {(reason || nextSteps.length > 0) && (
         <span className="http-monitor-row__reason" data-state={marker.kind}>
-          <span data-testid={`monitor-reason-${id}`}>{reason}</span>
+          <span data-testid={`monitor-reason-${id}`}>
+            {reason && <BreakableToken text={reason} />}
+          </span>
           {nextSteps.map((step) => (
             <span key={step.id}>
               {" "}
