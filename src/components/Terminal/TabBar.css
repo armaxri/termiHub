@@ -5,8 +5,90 @@
   min-height: var(--tab-height);
   background-color: var(--tab-bg);
   border-bottom: 1px solid var(--border-secondary);
+  overflow: hidden;
+}
+
+/* The strip scrolls inside this viewport, which also holds the edge fades
+   (#6393), so the "N more" button beside it never covers a tab. */
+.tab-bar__viewport {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+}
+
+.tab-bar__scroller {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
+}
+
+/* Edge fades (#6393): shown on a side only while tabs are scrolled off it. */
+.tab-bar__fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--spacing-xl);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+  z-index: var(--z-base);
+}
+
+.tab-bar__fade--start {
+  left: 0;
+  background: linear-gradient(to right, var(--tab-bg), transparent);
+}
+
+.tab-bar__fade--end {
+  right: 0;
+  background: linear-gradient(to left, var(--tab-bg), transparent);
+}
+
+.tab-bar__fade--shown {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-bar__fade {
+    transition: none;
+  }
+}
+
+/* The "⌄ N more" tab-list button (#6393), only while the strip overflows. */
+.tab-bar__more {
+  flex: 0 0 auto;
+  margin: 0 var(--spacing-xs);
+  white-space: nowrap;
+}
+
+.tab-list-menu__tick {
+  display: inline-flex;
+  flex-shrink: 0;
+  /* The menu's icon size, so the tick column holds its room when unticked. */
+  width: 14px;
+  color: var(--text-accent);
+}
+
+.tab-list-menu__icon {
+  flex-shrink: 0;
+}
+
+.tab-list-menu__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-list-menu__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
 }
 
 .tab-bar__tabs {

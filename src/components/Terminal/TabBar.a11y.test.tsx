@@ -89,8 +89,9 @@ afterEach(() => {
 describe("TabBar — tablist accessibility (#2071)", () => {
   it("takes its scrollbar in the layout, below the tabs (#6260)", () => {
     render([makeTerminalTab("t1", true)]);
-    const bar = container.querySelector('[data-testid="tab-bar"]');
-    expect(bar?.classList.contains("scrollbar-in-layout")).toBe(true);
+    // The strip scrolls inside the bar since #6393 (beside the "N more" button).
+    const scroller = container.querySelector('[data-testid="tab-bar-scroller"]');
+    expect(scroller?.classList.contains("scrollbar-in-layout")).toBe(true);
   });
 
   it("marks the tab strip as a labelled tablist", () => {
