@@ -2074,8 +2074,17 @@ export function Terminal({
     // loaded font fits 39, the bottom rows below the pane until the next
     // window resize (#5082). Make xterm measure the loaded font first.
     // `force`: re-fit even when the cell is unchanged (the initial load).
+    //
+    // The WebGL renderer also caches every glyph it has rasterised. A glyph
+    // first drawn before the font loaded (the prompt, the first log lines)
+    // was drawn with a fallback face, and the bundled faces share their
+    // advance with those fallbacks, so the re-measure reports no change and
+    // nothing redraws it: `-` and `:` kept another font's shape (#6380).
+    // Clearing the atlas makes every glyph rasterise again with the font
+    // that is loaded now.
     const refitForLoadedFont = (force: boolean) => {
       if (connectAbort.signal.aborted) return;
+      xterm.clearTextureAtlas();
       const changed = remeasureCharSize(xterm);
       if (!changed && !force) return;
       if (changed) frontendLog("terminal", `font cell re-measured tab=${tabId}`);
