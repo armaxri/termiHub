@@ -740,9 +740,16 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     setSelectedType(first.typeId);
     setConnSettings(defaults);
     setBaselineVersion((v) => v + 1);
-    // Runs when the agent's types arrive; the draft is read as of then.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentOwnTypes]);
+    // Re-runs on every draft change too, but the guards above make it act only
+    // once: after the switch the selected type is one of the agent's own.
+  }, [
+    agentOwnTypes,
+    isAgentDefinitionMode,
+    existingAgentDef,
+    carriedDraft,
+    selectedType,
+    connSettings,
+  ]);
 
   // Which schema field secrets are stored for this saved connection — names
   // only — and the ones the user marked for removal on save (#4431).
