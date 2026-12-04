@@ -6,8 +6,9 @@
  * sidebar, that the leaf folder stays visible while the middle of a long path
  * folds into "…", that the full path stays the tooltip, and that the action
  * row stays one line; then screenshots each theme and the overflow menu.
- * #5833: the leaf is never cut: a leaf wider than the bar wraps onto more
- * lines, and the bar carries an in-place "Copy path" button.
+ * #5833: the bar carries an in-place "Copy path" button. #6387: the bar is
+ * always one line; a leaf wider than the bar on its own ends in an ellipsis
+ * (it used to wrap) once the whole middle is folded.
  */
 
 import { join } from "node:path";
@@ -20,8 +21,15 @@ const THEMES = ["dark", "light", "solarized-dark", "solarized-light"] as const;
 
 /** The one cell whose path fits its bar unfolded. */
 const UNFOLDED = "short-local";
-/** Cells whose leaf alone is wider than the bar: it wraps, never ellipsizes (#5833). */
-const WIDE_LEAVES = ["long-leaf", "deep-long-leaf-narrow"];
+/** Cells with at most two segments: nothing to fold (#6387). */
+const UNFOLDABLE = ["single-long-narrow", "drive-root-narrow"];
+/** Cells whose leaf alone is wider than the bar: it ends in an ellipsis (#6387). */
+const WIDE_LEAVES = [
+  "long-leaf",
+  "deep-long-leaf-narrow",
+  "long-leaf-narrow",
+  "single-long-narrow",
+];
 
 test.use({ viewport: { width: 1000, height: 900 } });
 
@@ -106,20 +114,22 @@ test("the file browser header keeps long paths legible and its actions on one ro
       })
     );
 
-    expect(cells.length, `${theme}: every gallery cell rendered`).toBe(9);
+    expect(cells.length, `${theme}: every gallery cell rendered`).toBe(13);
     for (const c of cells) {
       const where = `${theme} / ${c.id}`;
       expect.soft(c.issues, where).toEqual([]);
       expect.soft(c.title, `${where}: the full path is the tooltip`).toBe(c.path);
       expect
         .soft(c.leafLabel, `${where}: the leaf folder stays visible`)
-        .toBe(c.path.split("/").pop());
-      expect.soft(c.leafWhole, `${where}: the leaf shows its whole name`).toBe(true);
-      if (WIDE_LEAVES.includes(c.id)) {
-        expect.soft(c.leafLines, `${where}: a too-wide leaf wraps`).toBeGreaterThan(1);
-      }
+        .toBe(c.path.split("/").filter(Boolean).pop());
+      expect
+        .soft(c.leafWhole, `${where}: only a too-wide leaf is cut`)
+        .toBe(!WIDE_LEAVES.includes(c.id));
+      expect.soft(c.leafLines, `${where}: the leaf is one line`).toBe(1);
       expect.soft(c.copyInBar, `${where}: "Copy path" sits in the bar`).toBe(true);
-      expect.soft(c.collapsed, `${where}: a long path folds its middle`).toBe(c.id !== UNFOLDED);
+      if (!UNFOLDABLE.includes(c.id)) {
+        expect.soft(c.collapsed, `${where}: a long path folds its middle`).toBe(c.id !== UNFOLDED);
+      }
     }
     const windows = cells.find((c) => c.id === "deep-windows");
     expect.soft(windows?.firstLabel, `${theme}: a Windows path keeps its drive`).toBe("C:");
@@ -172,4 +182,122 @@ test("the file browser header keeps long paths legible and its actions on one ro
     await page.keyboard.press("Escape");
     await expect(short.locator("[data-testid=file-browser-current-path]")).toBeVisible();
   }
+});
+
+/** Per cell: the path bar's one-line geometry (#6387). */
+interface LineReport {
+  id: string;
+  width: number;
+  /** Rendered bar height vs the one-line control height it is sized to. */
+  barHeight: number;
+  lineHeight: number;
+  /** Segments (and the copy button) whose right edge leaves the bar. */
+  outside: string[];
+  /** Segments whose text box is taller than one line (they wrapped). */
+  wrapped: string[];
+}
+
+test("the path bar is always exactly one line, down to the minimum sidebar width", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/tests/visual/harness/file-browser-header.html?theme=dark");
+  const gallery = page.locator("[data-testid=file-browser-header-gallery]");
+  await gallery.waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+  );
+
+  const cells: LineReport[] = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>("[data-testid^=fbg-cell-]")).map((cell) => {
+      const bar = cell.querySelector<HTMLElement>(".file-browser__path-bar")!;
+      const nav = bar.querySelector<HTMLElement>("[data-testid=file-browser-current-path]")!;
+      const barBox = bar.getBoundingClientRect();
+      const outside: string[] = [];
+      const wrapped: string[] = [];
+      const parts = [
+        ...Array.from(nav.querySelectorAll<HTMLElement>(":scope > .file-browser__crumb-group")),
+        ...Array.from(bar.querySelectorAll<HTMLElement>("[data-testid=file-browser-path-copy]")),
+      ];
+      for (const part of parts) {
+        const b = part.getBoundingClientRect();
+        const name = (part.textContent ?? "").trim() || part.getAttribute("aria-label") || "?";
+        if (b.right > barBox.right + 0.5 || b.left < barBox.left - 0.5) outside.push(name);
+      }
+      for (const crumb of Array.from(
+        nav.querySelectorAll<HTMLElement>(":scope .file-browser__crumb")
+      )) {
+        const style = getComputedStyle(crumb);
+        const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5;
+        const text =
+          crumb.getBoundingClientRect().height -
+          parseFloat(style.paddingTop) -
+          parseFloat(style.paddingBottom);
+        if (text > line * 1.5) wrapped.push((crumb.textContent ?? "").trim());
+      }
+      return {
+        id: cell.dataset.testid!.replace("fbg-cell-", ""),
+        width: cell.querySelector<HTMLElement>(".fbg-sidebar")!.getBoundingClientRect().width,
+        barHeight: barBox.height,
+        lineHeight: parseFloat(getComputedStyle(bar).minHeight),
+        outside,
+        wrapped,
+      };
+    })
+  );
+
+  expect(
+    cells.some((c) => c.width <= 202),
+    "a cell renders at the minimum width"
+  ).toBe(true);
+  for (const c of cells) {
+    expect
+      .soft(c.barHeight, `${c.id}: the path bar is one line`)
+      .toBeLessThanOrEqual(c.lineHeight + 0.5);
+    expect.soft(c.outside, `${c.id}: every segment ends inside the bar`).toEqual([]);
+    expect.soft(c.wrapped, `${c.id}: no segment wraps`).toEqual([]);
+  }
+
+  // Sweep the #6387 path across every width from the minimum up: no width may
+  // wrap or push a segment past the bar, including the ones where the leaf's
+  // parent is kept middle-truncated.
+  const sweep: string[] = await page.evaluate(async () => {
+    const frames = () =>
+      new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    const cell = document.querySelector<HTMLElement>(
+      "[data-testid=fbg-cell-issue-windows-narrow]"
+    )!;
+    const sidebar = cell.querySelector<HTMLElement>(".fbg-sidebar")!;
+    const bar = cell.querySelector<HTMLElement>(".file-browser__path-bar")!;
+    const nav = bar.querySelector<HTMLElement>("[data-testid=file-browser-current-path]")!;
+    const one = parseFloat(getComputedStyle(bar).minHeight);
+    const bad: string[] = [];
+    for (let w = 200; w <= 360; w++) {
+      sidebar.style.width = `${w}px`;
+      await frames();
+      const barBox = bar.getBoundingClientRect();
+      if (barBox.height > one + 0.5) bad.push(`${w}px: bar is ${barBox.height}px tall`);
+      // The leaf is only cut once the middle is fully folded (#6387).
+      const groups = nav.querySelectorAll<HTMLElement>(":scope > .file-browser__crumb-group");
+      const leaf = groups[groups.length - 1]?.querySelector<HTMLElement>(".file-browser__crumb");
+      if (leaf && leaf.scrollWidth > leaf.clientWidth + 1 && groups.length > 3) {
+        bad.push(`${w}px: the leaf is cut while ${groups.length - 3} parent(s) still show`);
+      }
+      for (const g of Array.from(
+        nav.querySelectorAll<HTMLElement>(":scope > .file-browser__crumb-group")
+      )) {
+        if (g.getBoundingClientRect().right > barBox.right + 0.5) {
+          bad.push(`${w}px: "${(g.textContent ?? "").trim()}" ends past the bar`);
+        }
+      }
+    }
+    sidebar.style.width = "200px";
+    await frames();
+    return bad;
+  });
+  expect.soft(sweep, "the #6387 path stays one line at every width").toEqual([]);
+
+  const file = join(SCREENS, "file-browser-header", "one-line-dark.png");
+  await gallery.screenshot({ path: file });
+  await testInfo.attach("path bar one line (dark)", { path: file, contentType: "image/png" });
 });

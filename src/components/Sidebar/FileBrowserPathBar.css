@@ -4,10 +4,9 @@
 
 /* Editable breadcrumb path bar (#5521). One control-height row in both states,
    so switching to the input never shifts the list below. A path wider than
-   the bar collapses its middle segments into "…"; the leaf (current folder)
-   always shows in full: when it alone is wider than the bar it wraps onto a
-   second (and third) line instead of ellipsizing (#5833), which is the one
-   case the bar grows taller. Never scrolls or clips sideways. */
+   the bar collapses its middle segments into "…"; when the leaf (current
+   folder) alone is still wider than the bar it ends in an ellipsis (#6387).
+   The bar is always exactly one line; it never wraps, scrolls or clips. */
 .file-browser__path-bar {
   display: flex;
   align-items: center;
@@ -43,20 +42,13 @@
   flex-shrink: 1;
 }
 
-/* A leaf wider than the row wraps rather than ellipsizes (#5833): the current
-   folder is the one segment the user needs whole. It breaks anywhere (folder
-   names rarely have spaces) and clamps at three lines; the full path stays the
-   row's tooltip. Scoped to the rendered row, not the measuring copy. */
-.file-browser__breadcrumbs > .file-browser__crumb-group--leaf .file-browser__crumb {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: start;
-  line-height: 1.25;
-  padding-block: var(--spacing-xxs);
+/* A leaf wider than the row on its own ends in an ellipsis (#6387): the bar is
+   always exactly one line. Earlier segments fold into "…" first, so the leaf
+   is only cut once nothing else is left to fold; the full path stays the row's
+   tooltip and the "Copy path" button. (#5833 wrapped it instead, which left a
+   lone letter on a second line.) */
+.file-browser__breadcrumbs > .file-browser__crumb-group--leaf {
+  overflow: hidden;
 }
 
 /* Copy the full path in place (#5833), beside the segments. */
@@ -121,6 +113,10 @@
 .file-browser__crumb {
   min-width: 0;
   max-width: 100%;
+  /* Buttons do not inherit letter-spacing from the UA sheet; the measuring copy
+     (spans) does. Inherit it so both widths match and the collapse decision is
+     exact (#6387: a 1.5% mismatch wrapped the leaf). */
+  letter-spacing: inherit;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
