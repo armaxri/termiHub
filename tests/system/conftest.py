@@ -8,6 +8,7 @@ import pytest
 
 from termihub_harness import (
     app_leaks,
+    crash_guard,
     egress,
     hang_guard,
     js_errors,
@@ -186,6 +187,7 @@ def pytest_configure(config):
     except (js_errors.GateConfigError, ValueError) as exc:
         raise pytest.UsageError(f"JS error gate (#5364): {exc}") from exc
     config._termihub_reruns = rerun_budget.Gate(skip_guard.lane_from_env())
+    config._termihub_crashes = crash_guard.Gate(skip_guard.lane_from_env())
     try:
         config._termihub_egress_gate = egress.Gate.from_env()
     except (egress.GateConfigError, ValueError) as exc:
@@ -590,10 +592,44 @@ def _enforce_rerun_budget(session):
 
 def _report_reruns(terminalreporter, config):
     gate = config._termihub_reruns
-    if gate.lane is None and not gate.recorder.tests:
+    crashes = config._termihub_crashes.crashes
+    if gate.lane is None and not gate.recorder.tests and not crashes:
         return
     terminalreporter.section("termihub pytest reruns (#5167)")
-    gate.report(ARTIFACT_ROOT, terminalreporter.write_line)
+    gate.report(ARTIFACT_ROOT, terminalreporter.write_line, crashes=crashes)
+
+
+# ── Crash guard (#6370) ──────────────────────────────────────────────────────
+# A crash of the app under test is never noise: every crash (abnormal exit,
+# OS crash report, app crash report, panic in the app log) is recorded per test
+# attempt, also when a rerun then passed, and fails the session. No allowlist.
+# Workers hand their records to the controller. See crash_guard.py.
+_CRASHES_KEY = "termihub_crashes"
+
+
+def _attempt(item):
+    return getattr(item, "execution_count", None) or 1
+
+
+def _finish_crash_guard(session):
+    config = session.config
+    records = [c.to_json() for c in crash_guard.watch().finish()]
+    if hasattr(config, "workeroutput"):
+        config.workeroutput[_CRASHES_KEY] = records
+        return
+    gate = config._termihub_crashes
+    gate.extend(records)
+    verdict = gate.finish()
+    if not verdict.ok and session.exitstatus == pytest.ExitCode.OK:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+def _report_crashes(terminalreporter, config):
+    gate = config._termihub_crashes
+    if gate.lane is None and not gate.crashes:
+        return
+    terminalreporter.section("termihub crash guard (#6370)")
+    gate.report(terminalreporter.write_line)
 
 
 # ── Per-operation timing summary (#3660) ─────────────────────────────────────
@@ -610,6 +646,7 @@ def pytest_testnodedown(node, error):
     if samples:
         timing.merge(samples)
     _LEAKS.extend(output.get(_LEAKS_KEY) or [])
+    _SESSION_CONFIG["config"]._termihub_crashes.extend(output.get(_CRASHES_KEY) or [])
     _preflight_from_worker(_SESSION_CONFIG["config"], node)
 
 
@@ -626,6 +663,7 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     _report_leaks(terminalreporter)
     _report_js_errors(terminalreporter, config)
     _report_reruns(terminalreporter, config)
+    _report_crashes(terminalreporter, config)
     _report_egress(terminalreporter, config)
     if not timing.enabled():
         return
@@ -646,6 +684,7 @@ def pytest_sessionfinish(session, exitstatus):
     _finish_product_run(session)
     _enforce_skip_guard(session)
     _enforce_rerun_budget(session)
+    _finish_crash_guard(session)
     config = session.config
     if hasattr(config, "workeroutput"):
         config.workeroutput[_TIMING_KEY] = timing.snapshot()
@@ -1217,6 +1256,11 @@ def pytest_runtest_makereport(item, call):
     """
     outcome = yield
     report = outcome.get_result()
+    # Mark the attempt for the crash guard; its end scans for crashes (#6370).
+    if report.when == "setup":
+        crash_guard.watch().begin(item.nodeid, _attempt(item), call.start)
+    elif report.when == "teardown":
+        crash_guard.watch().end(item.nodeid, _attempt(item), call.stop)
     if report.when == "call":
         item.config._termihub_js_gate.finish(item, report)  # may fail it (#5364)
         item.config._termihub_egress_gate.finish(item, report)  # may fail it (#5388)

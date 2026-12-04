@@ -1118,6 +1118,42 @@ Tests that rerun on two consecutive nights get a tracking issue. The coordinator
 files it from the JSON artifact or the step summary. Nothing in the harness files
 issues. The machinery tests are in `tests/system/tests/test_rerun_budget.py`.
 
+### Crash guard (#6370)
+
+A crash of the app under test is never noise, and a rerun that passes does not
+excuse it. The harness records every crash of an app it launched, per test and
+per attempt, and fails the run when there was any. There is no allowlist.
+
+It counts four kinds of evidence, each tied to the PIDs of the apps that pytest
+process launched (never another app's, such as your own termiHub):
+
+| Evidence                                     | macOS                                                                                                                                     | Linux    | Windows                                                                               |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------- |
+| The app ended on its own with a crash status | crash signal (SIGSEGV, SIGBUS, SIGABRT, SIGILL, SIGFPE, SIGTRAP, SIGSYS) or exit 101                                                      | same     | NTSTATUS error (`0xC…`, e.g. `0xC0000005`, `0xC0000409`), `0x80000003`, exit 3 or 101 |
+| OS crash report                              | `.ips` / `.crash` in `~/Library/Logs/DiagnosticReports` for the app or a WebKit helper, matched by `pid` / `parentPid` / `responsiblePid` | not read | not read                                                                              |
+| The app's own crash report                   | `crash-reports/crash-<time>-<pid>.txt` with the app's PID                                                                                 | same     | same                                                                                  |
+| Panic in the captured app log                | `panicked at` or `termihub_lib::panic`                                                                                                    | same     | same                                                                                  |
+
+A stop or a `kill_hard()` by the harness is not a crash, and neither is an
+exit with 0 or 1. Reports are copied to
+`artifacts/crashes/<test>/attempt-<n>/`. The guard prints a
+"crash guard (<lane>)" section next to the skip guard and the rerun report,
+adds a "Crash guard" table to the GitHub step summary, and lists the crashes in
+`artifacts/reruns/<lane>.json` (top-level `crashes`, and per retried test).
+
+What the harness cannot see:
+
+- **Windows:** Windows Error Reporting keeps no report the harness can tie to a
+  PID, so only exit codes and panics count. A crashed WebView2 renderer does
+  not end the app and is not seen.
+- **Linux:** core dumps (`systemd-coredump`, `core_pattern`) are not read; the
+  exit signal covers the app itself. A crashed WebKitGTK web process does not
+  end the app and is not seen.
+- **Everywhere:** the exit code of an app that restarted itself belongs to a
+  process the harness did not start. Its panics and macOS reports still count.
+
+The machinery tests are in `tests/system/tests/test_crash_guard.py`.
+
 ### JS error gate
 
 The real app can throw on every tab open and a bridge test still passes, so the
