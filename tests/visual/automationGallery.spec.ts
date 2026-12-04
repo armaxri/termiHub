@@ -48,6 +48,7 @@ const STATES = {
   "sidebar--empty": "First visit: understand what an automation is and make one.",
   "sidebar--filled": "Find an automation among several and see which ones start by themselves.",
   "sidebar--selected": "The selected automation: change it.",
+  "sidebar--narrow": "The narrowest sidebar: tell the automations apart, see which failed.",
   "sidebar--running": "Something runs in another tab: see where and which step, get there.",
   "sidebar--two-runs": "Two automations run in three terminals: tell them apart, stop one.",
   "sidebar--waiting": "One run waits for the user, another one goes on: which needs something?",
@@ -747,6 +748,28 @@ function watchedNamesCut(): string[] {
   return cut;
 }
 
+/**
+ * #6413: automation names whose visible head is shorter than their first
+ * word. Runs in the page.
+ */
+function namesShorterThanFirstWord(): string[] {
+  const out: string[] = [];
+  for (const head of Array.from(
+    document.querySelectorAll<HTMLElement>(".automation-item .ui-truncate__head")
+  )) {
+    if (head.scrollWidth <= head.clientWidth + 1) continue;
+    const text = head.textContent ?? "";
+    const word = text.split(/\s/u)[0] ?? "";
+    const range = document.createRange();
+    range.setStart(head.firstChild!, 0);
+    range.setEnd(head.firstChild!, word.length);
+    const box = head.getBoundingClientRect();
+    if (range.getBoundingClientRect().right > box.right + 0.5)
+      out.push(`"${text}": shows less than "${word}"`);
+  }
+  return out;
+}
+
 for (const viewport of WINDOWS) {
   for (const theme of THEMES) {
     const where = `${viewport.width}x${viewport.height}--${theme}`;
@@ -853,6 +876,23 @@ for (const viewport of WINDOWS) {
         await page.locator(id("run-targets-run")).click();
         await expect(page.locator(id("automation-stop-typing"))).toHaveText("Stop all 2");
         await shot(page, "sidebar--two-runs", SIDEBAR);
+      });
+
+      test("sidebar, narrowest", async ({ page }) => {
+        // #6413: at the minimum width a cut name still shows its first word,
+        // and a failed row says "Failed" in words on the line under it.
+        await boot(page, theme);
+        const handle = page.locator(id("sidebar-resize-handle"));
+        const min = Number(await handle.getAttribute("aria-valuemin"));
+        await page.evaluate((w) => {
+          const state = window.__visual.store.getState() as unknown as {
+            setSidebarWidth(width: number): void;
+          };
+          state.setSidebarWidth(w);
+        }, min);
+        await expect(page.locator(id("automation-failed-failed"))).toHaveText("Failed");
+        await shot(page, "sidebar--narrow", SIDEBAR);
+        expect(await page.evaluate(namesShorterThanFirstWord)).toEqual([]);
       });
 
       test("waiting, and quit", async ({ page }) => {
