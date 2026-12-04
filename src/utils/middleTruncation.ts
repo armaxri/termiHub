@@ -16,7 +16,8 @@
  * - **Id-like tokens** (no spaces: `sys-pr-telnet-0d8db725`) keep their last
  *   `tailChars` characters, where the unique part of such a name lives.
  * - **A short host with a port** (`socks5://localhost:1080`) is never cut in
- *   its middle: the host and port are the tail, only the scheme gives way.
+ *   its middle: the host and port are the tail, only the scheme gives way —
+ *   whole, never as a stub (`wholeHead`).
  */
 
 /** How many characters at the end of a label stay visible by default. */
@@ -34,6 +35,11 @@ export interface MiddleTruncationParts {
   head: string;
   /** The trailing part that is never truncated; empty for a short label. */
   tail: string;
+  /**
+   * The head is shown whole or not at all, never ellipsized: a scheme cut to
+   * a stub (`socks5…`) names nothing (#6403 review).
+   */
+  wholeHead?: boolean;
 }
 
 /** How many characters whole words at the end of prose may take: twice the tail. */
@@ -104,7 +110,7 @@ export function splitForMiddleTruncation(
   const host = HOST_PORT.exec(text);
   if (host && Array.from(host[2]).length < SHORT_HOST_CHARS) {
     // Only the scheme (and user) may give way; nothing to cut without them.
-    return host[1] ? { head: host[1], tail: host[2] + host[3] } : whole;
+    return host[1] ? { head: host[1], tail: host[2] + host[3], wholeHead: true } : whole;
   }
 
   return at(chars.length - tailChars);

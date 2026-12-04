@@ -12,7 +12,8 @@ const HOST_TAIL = 3;
  * An address on one line that fits a narrow row (#6326): when it does not fit,
  * only its host loses its middle, with an ellipsis; the scheme and the port
  * (and any path) stay whole. A short host is never cut (#6388): its scheme is
- * ellipsized instead, so the port is always readable. The whole text
+ * dropped instead — whole, never cut to a stub — so the port is always
+ * readable. The whole text
  * stays in the DOM for selecting and for a screen reader.
  */
 export function AddressText({ text }: AddressTextProps) {
@@ -23,7 +24,7 @@ export function AddressText({ text }: AddressTextProps) {
   const short = chars.length < SHORT_HOST_CHARS;
   const cut = !short && chars.length > HOST_TAIL * 2 ? chars.length - HOST_TAIL : chars.length;
   return (
-    <span className="service-address">
+    <span className={`service-address${short && scheme ? " service-address--whole-scheme" : ""}`}>
       {scheme && (
         <span
           className={short ? "service-address__scheme" : "service-address__fixed"}

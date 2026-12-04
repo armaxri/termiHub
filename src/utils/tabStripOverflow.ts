@@ -2,7 +2,8 @@
  * Geometry for an overflowing tab strip (#6393): which sides have tabs
  * scrolled off (for the edge fades), how many tabs are not fully visible (for
  * the "N more" button), where to scroll so a tab is fully in view, and how a
- * vertical mouse wheel maps to horizontal scrolling.
+ * vertical mouse wheel maps to horizontal scrolling. The strip rests at tab
+ * boundaries and never shows a tab cut in half (#6403 review).
  *
  * All positions are in the strip's scroll-content coordinates: a tab's `left`
  * is its distance from the start of the scrolled content, not the viewport.
@@ -73,22 +74,90 @@ export function sameOverflow(a: TabStripOverflow, b: TabStripOverflow): boolean 
 }
 
 /**
- * The scroll offset that brings `tab` fully into view, keeping `inset` pixels
- * clear at each edge so the tab never sits under an edge fade. Returns the
- * current offset when the tab is already visible, and clamps to the scrollable
- * range (the first and last tabs need no inset where there is nothing beyond).
+ * The scroll offset that brings `tab` fully into view, at a tab boundary
+ * (#6403 review): a tab off the start is aligned to the start; one off the
+ * end becomes the last whole tab, the strip starting at the first tab that
+ * lets it fit. A tab already in view stays, the strip resting at the nearest
+ * tab start.
+ * `tabs` are all the strip's tabs, in order.
  */
-export function scrollLeftToReveal(view: StripViewport, tab: TabExtent, inset: number): number {
-  const max = Math.max(0, view.scrollWidth - view.clientWidth);
-  const clamp = (v: number) => Math.min(max, Math.max(0, v));
-  const start = view.scrollLeft + inset;
-  const end = view.scrollLeft + view.clientWidth - inset;
-  if (tab.left >= start - SLACK && tab.right <= end + SLACK) return view.scrollLeft;
-  // A tab wider than the clear area aligns its start, so its title shows.
-  if (tab.left < start - SLACK || tab.right - tab.left > view.clientWidth - 2 * inset) {
-    return clamp(tab.left - inset);
+export function scrollLeftToReveal(
+  view: StripViewport,
+  tab: TabExtent,
+  tabs: readonly TabExtent[]
+): number {
+  // Rest at the nearest tab start when the tab is in view from there.
+  const snapped = snapScrollLeft(view, tabs);
+  if (tab.left >= snapped - SLACK && tab.right <= snapped + view.clientWidth + SLACK) {
+    return snapped;
   }
-  return clamp(tab.right - view.clientWidth + inset);
+  if (tab.left < snapped - SLACK) return tab.left;
+  const first = tabs.find(
+    (t) => t.left <= tab.left && tab.right - t.left <= view.clientWidth + SLACK
+  );
+  return first ? first.left : tab.left;
+}
+
+/**
+ * How much of each side to hide so no tab shows cut in half (#6403 review):
+ * a tab straddling the start or the end of the view is clipped away entirely
+ * (and counted as hidden). Nothing is clipped for a tab wider than the view.
+ */
+export function wholeTabClip(
+  view: StripViewport,
+  tabs: readonly TabExtent[]
+): { left: number; right: number } {
+  const start = view.scrollLeft;
+  const end = view.scrollLeft + view.clientWidth;
+  let left = 0;
+  let right = 0;
+  for (const t of tabs) {
+    if (t.right - t.left > view.clientWidth) continue;
+    if (t.left < start - SLACK && t.right > start + SLACK) left = t.right - start;
+    if (t.left < end - SLACK && t.right > end + SLACK) right = end - t.left;
+  }
+  return left + right < view.clientWidth ? { left, right } : { left: 0, right: 0 };
+}
+
+/**
+ * Room to add after the last tab so the strip can rest with any tab at its
+ * start (#6403 review): without it the furthest scroll leaves the first
+ * visible tab cut. `0` while the tabs fit.
+ */
+export function endSpacer(clientWidth: number, tabs: readonly TabExtent[]): number {
+  if (tabs.length === 0) return 0;
+  const last = tabs[tabs.length - 1].right;
+  if (last - tabs[0].left <= clientWidth + SLACK) return 0;
+  const first = tabs.find((t) => last - t.left <= clientWidth + SLACK);
+  return first ? Math.max(0, first.left + clientWidth - last) : 0;
+}
+
+/** The tab start nearest the current offset: where a free scroll comes to rest. */
+export function snapScrollLeft(view: StripViewport, tabs: readonly TabExtent[]): number {
+  let best = view.scrollLeft;
+  let distance = Infinity;
+  for (const t of tabs) {
+    const d = Math.abs(t.left - view.scrollLeft);
+    if (d < distance) {
+      best = t.left;
+      distance = d;
+    }
+  }
+  return best;
+}
+
+/** The next (`dir > 0`) or previous tab start from the current offset. */
+export function stepScrollLeft(
+  view: StripViewport,
+  tabs: readonly TabExtent[],
+  dir: number
+): number {
+  if (dir > 0) {
+    const next = tabs.find((t) => t.left > view.scrollLeft + SLACK);
+    return next ? next.left : view.scrollLeft;
+  }
+  const before = tabs.filter((t) => t.left < view.scrollLeft - SLACK);
+  return before.length ? before[before.length - 1].left : view.scrollLeft;
 }
 
 /**

@@ -269,11 +269,10 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   // Overflow affordances (#6393): edge fades, the "N more" tab list, the
   // active tab kept in view, and a vertical wheel scrolling the strip.
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const fadeRef = useRef<HTMLDivElement>(null);
   const activeTabId = tabs.find((t) => t.isActive)?.id ?? null;
+  const displayTitles = tabs.map((tab) => getTabDisplayTitle(tab, allTabs));
   const overflow = useTabStripOverflow({
     scrollerRef,
-    fadeRef,
     activeTabId,
     tabsKey: tabs.map((t) => t.id).join("\n"),
   });
@@ -284,6 +283,12 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
         <div
           className="tab-bar__scroller scrollbar-in-layout"
           ref={scrollerRef}
+          // Whole tabs only (#6403 review): a tab cut by either edge is hidden.
+          style={
+            overflow.clipLeft || overflow.clipRight
+              ? { clipPath: `inset(0 ${overflow.clipRight}px 0 ${overflow.clipLeft}px)` }
+              : undefined
+          }
           data-testid="tab-bar-scroller"
         >
           <SortableContext items={tabs.map((t) => t.id)} strategy={horizontalListSortingStrategy}>
@@ -348,7 +353,8 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
                       ? () => splitPanelWithTab(tab.id, panelId, panelId, "right")
                       : undefined
                   }
-                  displayTitle={getTabDisplayTitle(tab, allTabs)}
+                  displayTitle={displayTitles[index]}
+                  otherTitles={displayTitles.filter((_, i) => i !== index).join("\n")}
                   isBroadcast={broadcastActive && broadcastTargetTabIds.has(tab.id)}
                   isRecording={recordedTabId === tab.id}
                   onStopRecording={() => stopRecording()}
@@ -374,11 +380,20 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
                   status={statusOf(tab)}
                 />
               ))}
+              {/* After the last tab, inside the list: the tabs overflow the
+                  list's box, so only here does it extend the scroll range. */}
+              {overflow.spacer > 0 && (
+                <div
+                  className="tab-bar__end-spacer"
+                  style={{ width: overflow.spacer }}
+                  aria-hidden
+                  data-testid="tab-bar-end-spacer"
+                />
+              )}
             </div>
           </SortableContext>
         </div>
         <div
-          ref={fadeRef}
           className={`tab-bar__fade tab-bar__fade--start${overflow.hiddenStart ? " tab-bar__fade--shown" : ""}`}
           aria-hidden
           data-testid="tab-bar-fade-start"
@@ -397,6 +412,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
           titleOf={(tab) => getTabDisplayTitle(tab, allTabs)}
           statusOf={statusOf}
           onSelect={activateFromKeyboard}
+          onOpen={overflow.revealActive}
         />
       )}
       <ColorPickerDialog

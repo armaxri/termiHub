@@ -107,10 +107,14 @@ async function measure(page: Page, tabId: string) {
   }, tabId);
 }
 
-/** The tab lies wholly inside the visible strip and under neither shown fade. */
+/**
+ * The tab lies wholly inside the visible strip. The edge fades are narrower
+ * than a tab's padding and the strip rests at tab boundaries (#6403 review),
+ * so a tab at either edge is whole even under a fade.
+ */
 function expectFullyVisible(m: Awaited<ReturnType<typeof measure>>, what: string): void {
-  const left = m.view.left + (m.start.shown ? m.start.width : 0);
-  const right = m.view.right - (m.end.shown ? m.end.width : 0);
+  const left = m.view.left;
+  const right = m.view.right;
   expect(m.tab.left, `${what}: left edge hidden`).toBeGreaterThanOrEqual(left - 1);
   expect(m.tab.right, `${what}: right edge hidden`).toBeLessThanOrEqual(right + 1);
 }
@@ -151,6 +155,33 @@ test("a full strip keeps the active tab in view and offers the rest in a list", 
   expect(atStart.end.shown, "tabs scrolled off the right are marked by a fade").toBe(true);
   expect(atStart.start.shown).toBe(false);
 
+  // An inactive tab shows its close button on hover, in the room it always
+  // keeps, so its title's end stays readable (#6403 review).
+  const neighbour = await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>("[data-testid=tab-bar-scroller]")!;
+    const view = scroller.getBoundingClientRect();
+    const tab = Array.from(scroller.querySelectorAll<HTMLElement>("[role=tab]")).find((t) => {
+      const r = t.getBoundingClientRect();
+      return (
+        t.getAttribute("aria-selected") !== "true" && r.left >= view.left && r.right <= view.right
+      );
+    })!;
+    return tab.dataset.testid!;
+  });
+  await page.locator(`[data-testid="${neighbour}"]`).hover();
+  const close = page.locator(`[data-testid="${neighbour}"] .tab__close`);
+  await expect(close).toHaveCSS("opacity", "1");
+  const hovered = await page.evaluate((testId) => {
+    const tab = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
+    const tail = tab.querySelector<HTMLElement>(".tab__title-tail")!.getBoundingClientRect();
+    const x = tab.querySelector<HTMLElement>(".tab__close")!.getBoundingClientRect();
+    return { tailRight: tail.right, closeLeft: x.left };
+  }, neighbour);
+  expect(hovered.tailRight, "the close button covers the title's end").toBeLessThanOrEqual(
+    hovered.closeLeft + 0.5
+  );
+  await page.screenshot({ path: join(DIR, "tab-strip--800x600--hover.png") });
+
   // A vertical wheel over the strip scrolls it sideways.
   const box = (await page.locator("[data-testid=tab-bar]").boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -158,8 +189,10 @@ test("a full strip keeps the active tab in view and offers the rest in a list", 
   const wheeled = await measure(page, first);
   expect(wheeled.scrollLeft, "the wheel scrolled the strip").toBeGreaterThan(atStart.scrollLeft);
 
-  // The list names every tab, marks the current one, and switches on pick.
+  // The list names every tab, marks the current one, and switches on pick;
+  // opening it brings the ticked (active) tab back into view (#6403 review).
   await more.click();
+  expectFullyVisible(await measure(page, first), "the ticked tab while the list is open");
   const menu = page.locator("[data-testid=tab-bar-more-menu]");
   await expect(menu).toBeVisible();
   for (const title of TITLES) {

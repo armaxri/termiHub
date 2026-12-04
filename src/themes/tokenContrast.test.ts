@@ -121,6 +121,8 @@ describe("the focus ring (UI-024)", () => {
 });
 
 describe("disabled controls (UI-026)", () => {
+  // Raised surface for filled variants; a ghost stays flat (#6404), since a
+  // raised box on an icon reads as pressed. No variant dims with opacity.
   it("are muted text on a raised surface, not faded with stacked opacity", () => {
     const css = readFileSync(join(SRC, "components/ui/ui.css"), "utf8");
     const rules = [

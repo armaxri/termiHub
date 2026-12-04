@@ -139,6 +139,19 @@
 }
 
 /*
+ * A disabled ghost (toolbar icon) button stays flat (#6404): the raised box
+ * above reads as a pressed, active toggle on an icon (Up at a root). It dims
+ * through the theme's `--text-disabled` token, not element opacity (UI-026),
+ * so each theme sets how faint an unavailable icon is.
+ */
+.ui-btn--ghost[disabled] {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-disabled);
+  cursor: default;
+}
+
+/*
  * Unavailable look for `[aria-disabled="true"]` (#5286), the keyboard-reachable
  * twin of `[disabled]`. An invalid editor's Save stays focusable, and activating
  * it focuses the first invalid field (#2467, #5285).

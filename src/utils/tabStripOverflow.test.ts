@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   NO_OVERFLOW,
   WHEEL_LINE_PX,
+  endSpacer,
   scrollLeftToReveal,
+  snapScrollLeft,
+  stepScrollLeft,
   tabStripOverflow,
+  wholeTabClip,
   wheelToHorizontal,
   type TabExtent,
 } from "./tabStripOverflow";
@@ -39,30 +43,54 @@ describe("tabStripOverflow (#6393)", () => {
   });
 });
 
-describe("scrollLeftToReveal (#6393)", () => {
+describe("scrollLeftToReveal (#6393, #6403 review)", () => {
   const view = { scrollLeft: 0, clientWidth: 400, scrollWidth: 1200 };
+  const tabs = strip(10);
 
   it("leaves a fully visible tab where it is", () => {
-    expect(scrollLeftToReveal(view, { left: 120, right: 240 }, 24)).toBe(0);
+    expect(scrollLeftToReveal(view, tabs[1], tabs)).toBe(0);
   });
 
-  it("brings a tab off the end in, clear of the end fade", () => {
-    expect(scrollLeftToReveal(view, { left: 600, right: 720 }, 24)).toBe(720 - 400 + 24);
+  it("brings a tab off the end in as the last whole tab, at a tab boundary", () => {
+    // Tab 5 spans 600–720: the strip starts at tab 3 (360), so 360–720 holds 3, 4, 5.
+    expect(scrollLeftToReveal(view, tabs[5], tabs)).toBe(360);
   });
 
-  it("brings a tab off the start in, clear of the start fade", () => {
-    const at = { ...view, scrollLeft: 800 };
-    expect(scrollLeftToReveal(at, { left: 360, right: 480 }, 24)).toBe(336);
+  it("aligns a tab off the start to the start", () => {
+    expect(scrollLeftToReveal({ ...view, scrollLeft: 800 }, tabs[3], tabs)).toBe(360);
   });
 
-  it("clamps to the scroll range for the first and last tabs", () => {
-    expect(scrollLeftToReveal({ ...view, scrollLeft: 500 }, { left: 0, right: 120 }, 24)).toBe(0);
-    expect(scrollLeftToReveal(view, { left: 1080, right: 1200 }, 24)).toBe(800);
+  it("treats a cut tab as not visible", () => {
+    // Tab 3 spans 360–480: cut at 400.
+    expect(scrollLeftToReveal(view, tabs[3], tabs)).toBe(120);
+  });
+});
+
+describe("whole tabs only (#6403 review)", () => {
+  it("clips a tab cut by either edge of the view", () => {
+    const view = { scrollLeft: 300, clientWidth: 400, scrollWidth: 1200 };
+    // Visible 300–700: tab 2 (240–360) cut at the start, tab 5 (600–720) at the end.
+    expect(wholeTabClip(view, strip(10))).toEqual({ left: 60, right: 100 });
   });
 
-  it("treats a tab under a fade as not yet visible", () => {
-    // Right edge at 390: inside the viewport, but under the 24px end fade.
-    expect(scrollLeftToReveal(view, { left: 270, right: 390 }, 24)).toBe(14);
+  it("clips nothing when the view starts and ends at tab boundaries", () => {
+    const view = { scrollLeft: 360, clientWidth: 360, scrollWidth: 1200 };
+    expect(wholeTabClip(view, strip(10))).toEqual({ left: 0, right: 0 });
+  });
+
+  it("adds room after the last tab so the strip can rest at any tab start", () => {
+    // 1200px of tabs in 400px: resting at tab 7 (840) needs 840 + 400 = 1240.
+    expect(endSpacer(400, strip(10))).toBe(40);
+    expect(endSpacer(400, strip(3))).toBe(0);
+    expect(endSpacer(360, strip(10))).toBe(0);
+  });
+
+  it("comes to rest at the nearest tab start and steps a tab at a time", () => {
+    const view = { scrollLeft: 170, clientWidth: 400, scrollWidth: 1200 };
+    expect(snapScrollLeft(view, strip(10))).toBe(120);
+    expect(stepScrollLeft(view, strip(10), 1)).toBe(240);
+    expect(stepScrollLeft(view, strip(10), -1)).toBe(120);
+    expect(stepScrollLeft({ ...view, scrollLeft: 0 }, strip(10), -1)).toBe(0);
   });
 });
 

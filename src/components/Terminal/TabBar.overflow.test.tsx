@@ -178,11 +178,11 @@ describe("TabBar overflow (#6393)", () => {
     expect(more?.getAttribute("aria-label")).toBe("Show all 10 tabs, 7 not in view");
   });
 
-  it("scrolls a newly activated tab into view, clear of the fade", () => {
+  it("scrolls a newly activated tab into view, at a tab boundary (#6403 review)", () => {
     render(makeTabs(10, 9));
     render(makeTabs(10, 2));
-    // Tab 2 spans 240–360; it lands just past the start fade.
-    expect(scroller().scrollLeft).toBe(2 * TAB_W - FADE_W);
+    // Tab 2 spans 240–360; the strip starts with it, never part-way into a tab.
+    expect(scroller().scrollLeft).toBe(2 * TAB_W);
     expect(fadeShown("start")).toBe(true);
     expect(fadeShown("end")).toBe(true);
   });
@@ -199,14 +199,30 @@ describe("TabBar overflow (#6393)", () => {
     expect(fadeShown("end")).toBe(false);
   });
 
-  it("turns a vertical wheel over the strip into horizontal scrolling", () => {
+  it("turns a vertical wheel notch into a step of one whole tab (#6403 review)", () => {
     render(makeTabs(10, 0));
     const wheel = new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true });
     act(() => {
       scroller().dispatchEvent(wheel);
     });
-    expect(scroller().scrollLeft).toBe(100);
+    expect(scroller().scrollLeft).toBe(TAB_W);
     expect(wheel.defaultPrevented).toBe(true);
+    // Small trackpad deltas add up to a step.
+    act(() => {
+      scroller().dispatchEvent(new WheelEvent("wheel", { deltaY: 20, cancelable: true }));
+    });
+    expect(scroller().scrollLeft).toBe(TAB_W);
+    act(() => {
+      scroller().dispatchEvent(new WheelEvent("wheel", { deltaY: 30, cancelable: true }));
+    });
+    expect(scroller().scrollLeft).toBe(2 * TAB_W);
+  });
+
+  it("clips a tab cut by the end of the strip and counts it as hidden (#6403 review)", () => {
+    render(makeTabs(10, 0));
+    // 400px of 120px tabs: three whole ones, the fourth (360–480) cut at 400.
+    expect(scroller().style.clipPath).toBe("inset(0 40px 0 0px)");
+    expect(q("tab-bar-more")?.textContent).toContain("7 more");
   });
 
   it("lists every tab, ticks the current one and switches on pick", async () => {

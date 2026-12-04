@@ -1,13 +1,63 @@
-import { useCallback, useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
   NO_OVERFLOW,
+  endSpacer,
   sameOverflow,
   scrollLeftToReveal,
+  snapScrollLeft,
+  stepScrollLeft,
   tabStripOverflow,
   wheelToHorizontal,
+  wholeTabClip,
+  type StripViewport,
   type TabExtent,
   type TabStripOverflow,
 } from "@/utils/tabStripOverflow";
+import { clock, type TimerHandle } from "@/utils/clock";
+
+/** How long a free scroll must be quiet before the strip settles on a tab start. */
+const SETTLE_MS = 150;
+
+/** Wheel pixels that step the strip by one tab (one mouse-wheel notch is ~100). */
+const WHEEL_STEP_PX = 40;
+
+/** What the strip renders from its overflow (#6393, #6403 review). */
+export interface TabStripState extends TabStripOverflow {
+  /** Pixels hidden at each side so no tab shows cut in half. */
+  clipLeft: number;
+  clipRight: number;
+  /** Room after the last tab so the strip can rest at any tab start. */
+  spacer: number;
+  /** Scroll the active tab fully into view (e.g. when the tab list opens). */
+  revealActive: () => void;
+}
+
+interface StripGeometry extends TabStripOverflow {
+  clipLeft: number;
+  clipRight: number;
+  spacer: number;
+  /** Where the last tab ends: tabs that grow or shrink move the active one. */
+  contentEnd: number;
+}
+
+const NO_GEOMETRY: StripGeometry = {
+  ...NO_OVERFLOW,
+  clipLeft: 0,
+  clipRight: 0,
+  spacer: 0,
+  contentEnd: 0,
+};
+
+function sameGeometry(a: StripGeometry, b: StripGeometry): boolean {
+  return (
+    sameOverflow(a, b) &&
+    Math.abs(a.clipLeft - b.clipLeft) < 0.5 &&
+    Math.abs(a.clipRight - b.clipRight) < 0.5 &&
+    // Sub-pixel layout and whole-pixel scrolling jitter these by under 2px.
+    Math.abs(a.spacer - b.spacer) < 2 &&
+    Math.abs(a.contentEnd - b.contentEnd) < 2
+  );
+}
 
 /** A tab's test id is this prefix plus its tab id (see `Tab`). */
 const TAB_TESTID_PREFIX = "tab-";
@@ -24,12 +74,24 @@ function tabExtents(scroller: HTMLElement): Map<string, TabExtent> {
   return extents;
 }
 
+/** The strip's view, its tabs in order, measured without the end spacer. */
+function stripView(scroller: HTMLElement): { view: StripViewport; tabs: TabExtent[] } {
+  const tabs = [...tabExtents(scroller).values()].sort((a, b) => a.left - b.left);
+  const contentEnd = tabs.length ? tabs[tabs.length - 1].right : 0;
+  return {
+    view: {
+      scrollLeft: scroller.scrollLeft,
+      clientWidth: scroller.clientWidth,
+      scrollWidth: Math.min(scroller.scrollWidth, Math.max(contentEnd, scroller.clientWidth)),
+    },
+    tabs,
+  };
+}
+
 /** Props for {@link useTabStripOverflow}. */
 interface TabStripOverflowOptions {
   /** The horizontally scrolling element that holds the tabs. */
   scrollerRef: RefObject<HTMLElement | null>;
-  /** An edge fade, measured so a revealed tab is never left under one. */
-  fadeRef: RefObject<HTMLElement | null>;
   /** The panel's active tab, scrolled fully into view whenever it changes. */
   activeTabId: string | null;
   /** Changes whenever the set or order of tabs changes. */
@@ -41,67 +103,146 @@ interface TabStripOverflowOptions {
  * (edge fades), how many tabs are hidden ("N more"), scrolls the active tab
  * into view when it changes (shortcuts, palette, a new tab, the tab list), and
  * turns a vertical mouse wheel over the strip into horizontal scrolling.
+ *
+ * The strip never shows a tab cut in half (#6403 review): it comes to rest at
+ * tab starts (a wheel notch steps one tab, a free scroll settles on the
+ * nearest), a tab straddling either edge is clipped away and counted in
+ * "N more", and room after the last tab lets the strip rest at any tab.
  */
 export function useTabStripOverflow({
   scrollerRef,
-  fadeRef,
   activeTabId,
   tabsKey,
-}: TabStripOverflowOptions): TabStripOverflow {
-  const [overflow, setOverflow] = useState<TabStripOverflow>(NO_OVERFLOW);
+}: TabStripOverflowOptions): TabStripState {
+  const [geometry, setGeometry] = useState<StripGeometry>(NO_GEOMETRY);
+  const pointerDown = useRef(false);
+  const pendingReveal = useRef<number | null>(null);
 
   const measure = useCallback(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
-    const next = tabStripOverflow(scroller, [...tabExtents(scroller).values()]);
-    setOverflow((prev) => (sameOverflow(prev, next) ? prev : next));
+    const { view, tabs } = stripView(scroller);
+    const overflow = tabStripOverflow(view, tabs);
+    const clip = overflow.overflowing ? wholeTabClip(view, tabs) : { left: 0, right: 0 };
+    const next: StripGeometry = {
+      ...overflow,
+      clipLeft: clip.left,
+      clipRight: clip.right,
+      spacer: overflow.overflowing ? endSpacer(view.clientWidth, tabs) : 0,
+      contentEnd: tabs.length ? tabs[tabs.length - 1].right : 0,
+    };
+    setGeometry((prev) => {
+      if (sameGeometry(prev, next)) return prev;
+      // Keep the jitter out of the values that re-run the reveal.
+      const steady = (a: number, b: number) => (Math.abs(a - b) < 2 ? a : b);
+      return {
+        ...next,
+        spacer: steady(prev.spacer, next.spacer),
+        contentEnd: steady(prev.contentEnd, next.contentEnd),
+      };
+    });
   }, [scrollerRef]);
 
-  // Re-measure on scroll and whenever the strip or its tabs resize.
+  // Re-measure on scroll and whenever the strip or its tabs resize; a free
+  // scroll (trackpad, scrollbar) settles on the nearest tab start once quiet,
+  // unless a drag is still under way.
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
-    scroller.addEventListener("scroll", measure, { passive: true });
+    let settle: TimerHandle | undefined;
+    const onScroll = () => {
+      measure();
+      clock.clearTimeout(settle);
+      settle = clock.setTimeout(() => {
+        if (pointerDown.current) return;
+        const { view, tabs } = stripView(scroller);
+        if (!tabStripOverflow(view, tabs).overflowing) return;
+        const left = snapScrollLeft(view, tabs);
+        if (Math.abs(left - scroller.scrollLeft) > 0.5) scroller.scrollLeft = left;
+      }, SETTLE_MS);
+    };
+    const down = () => {
+      pointerDown.current = true;
+      pendingReveal.current = null;
+    };
+    const up = () => {
+      pointerDown.current = false;
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(scroller);
     if (scroller.firstElementChild) observer?.observe(scroller.firstElementChild);
+    // A tab whose title floor changes resizes without resizing the list.
+    for (const tab of scroller.querySelectorAll('[role="tab"]')) observer?.observe(tab);
     return () => {
-      scroller.removeEventListener("scroll", measure);
+      clock.clearTimeout(settle);
+      scroller.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
       observer?.disconnect();
     };
-  }, [scrollerRef, measure]);
+  }, [scrollerRef, measure, tabsKey]);
 
   // A vertical wheel scrolls the strip sideways. React's wheel listener is
   // passive, so this one is native to be allowed to take over the gesture.
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
+    // Steps a whole tab per notch; small trackpad deltas add up to a step.
+    let pending = 0;
     const onWheel = (e: WheelEvent) => {
       if (scroller.scrollWidth <= scroller.clientWidth) return;
       const dx = wheelToHorizontal(e.deltaX, e.deltaY, e.deltaMode, scroller.clientWidth);
       if (dx === null) return;
       e.preventDefault();
-      scroller.scrollLeft += dx;
+      pendingReveal.current = null;
+      pending += dx;
+      if (Math.abs(pending) < WHEEL_STEP_PX) return;
+      const { view, tabs } = stripView(scroller);
+      scroller.scrollLeft = stepScrollLeft(view, tabs, Math.sign(pending));
+      pending = 0;
     };
     scroller.addEventListener("wheel", onWheel, { passive: false });
     return () => scroller.removeEventListener("wheel", onWheel);
   }, [scrollerRef]);
 
   // The active tab (and a newly added one, which becomes active) is scrolled
-  // fully into view, clear of the edge fades. Layout effect: before paint, so
-  // the strip never flashes at its old offset. Also re-run when the strip
-  // starts overflowing: the "N more" button that appears then narrows it.
-  useLayoutEffect(() => {
+  // fully into view, at a tab boundary. Layout effect: before paint, so the
+  // strip never flashes at its old offset. Also re-run when the strip starts
+  // overflowing (the "N more" button that appears then narrows it) and when
+  // the tabs change width (a title's floor arriving moves the active tab). A
+  // reveal the scroll range cuts short waits for the end spacer (below).
+  const revealActive = useCallback(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
+    const { view, tabs } = stripView(scroller);
     const tab = activeTabId ? tabExtents(scroller).get(activeTabId) : undefined;
-    if (tab) {
-      const inset = fadeRef.current?.offsetWidth ?? 0;
-      const left = scrollLeftToReveal(scroller, tab, inset);
+    if (tab && tabStripOverflow(view, tabs).overflowing) {
+      const left = scrollLeftToReveal(view, tab, tabs);
       if (left !== scroller.scrollLeft) scroller.scrollLeft = left;
+      // Not reachable until the end spacer is in place: finish it then.
+      pendingReveal.current = Math.abs(scroller.scrollLeft - left) > 0.5 ? left : null;
     }
     measure();
-  }, [scrollerRef, fadeRef, activeTabId, tabsKey, measure, overflow.overflowing]);
+  }, [scrollerRef, activeTabId, measure]);
 
-  return overflow;
+  useLayoutEffect(() => {
+    revealActive();
+  }, [revealActive, tabsKey, geometry.overflowing, geometry.contentEnd]);
+
+  // A reveal the scroll range cut short is finished once the strip has grown.
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current;
+    const left = pendingReveal.current;
+    if (!scroller || left === null) return;
+    scroller.scrollLeft = left;
+    if (Math.abs(scroller.scrollLeft - left) <= 0.5) pendingReveal.current = null;
+  }, [scrollerRef, geometry]);
+
+  const { contentEnd: _end, ...state } = geometry;
+  return { ...state, revealActive };
 }
