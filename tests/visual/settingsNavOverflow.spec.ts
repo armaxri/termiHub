@@ -60,9 +60,12 @@ async function openSettings(page: Page, category: string): Promise<void> {
 async function narrowSettingsTo(page: Page, width: number): Promise<void> {
   const tab = (await page.locator(SETTINGS_PANEL).boundingBox())?.width ?? 0;
   const sidebar = (await page.locator("[data-testid=sidebar]").boundingBox())?.width ?? 0;
-  await page.evaluate((w) => {
-    window.__visual.store.getState().setSidebarWidth(w);
-  }, Math.round(sidebar + tab - width));
+  await page.evaluate(
+    (w) => {
+      window.__visual.store.getState().setSidebarWidth(w);
+    },
+    Math.round(sidebar + tab - width)
+  );
   await settle(page);
   const narrowed = (await page.locator(SETTINGS_PANEL).boundingBox())?.width ?? 0;
   expect(Math.abs(narrowed - width), `settings tab is ${narrowed}px wide`).toBeLessThan(20);
