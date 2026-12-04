@@ -113,6 +113,20 @@ class EmbeddedServicesUi(HarnessMixin):
     def server_running(self, server_id: str) -> bool:
         return self.server_status(server_id) == "running"
 
+    def _server_state(self, server_id: str) -> dict[str, Any]:
+        states = self.driver.get_state("embeddedServerStates") or {}
+        return states.get(server_id) or {}
+
+    def _started(self, server_id: str, *, was_error: bool) -> bool:
+        """``running`` → True. A start that ends in ``error`` fails at once with
+        the app's reason instead of timing out with none (#6353); an ``error``
+        left over from an earlier start (``was_error``) is waited past."""
+        entry = self._server_state(server_id)
+        assert was_error or entry.get("status") != "error", (
+            f"server {server_id} failed to start: {entry.get('error')}"
+        )
+        return entry.get("status") == "running"
+
     # ── Dialog / CRUD ────────────────────────────────────────────────────────
     def open_new_editor(self, proto: str = "http") -> None:
         """Open the editor tab of a new file server and wait for its name field."""
@@ -160,8 +174,11 @@ class EmbeddedServicesUi(HarnessMixin):
 
     def start_server(self, server_id: str) -> None:
         """Click Start and wait for the server to report ``running``."""
+        was_error = self._server_state(server_id).get("status") == "error"
         self.driver.click(f"server-start-{server_id}")
-        self.wait(lambda: self.server_running(server_id), what="the server to start")
+        self.wait(
+            lambda: self._started(server_id, was_error=was_error), what="the server to start"
+        )
 
     def stop_server(self, server_id: str) -> None:
         """Click Stop and wait for the server to leave ``running``."""
@@ -258,8 +275,15 @@ class EmbeddedServicesUi(HarnessMixin):
 
     # ── Helpers ──────────────────────────────────────────────────────────────
     @staticmethod
-    def free_port() -> int:
-        """Pick a currently-free localhost TCP port for a server to bind."""
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+    def free_port(proto: str = "http") -> int:
+        """Pick a currently-free localhost port for a ``proto`` server to bind.
+
+        TFTP listens on UDP, so its port is picked with a UDP socket. Windows
+        keeps separate excluded port ranges per protocol, and a port that is free
+        for TCP can be reserved for UDP: the server then fails with os error
+        10013 (nightly 47284460730, #6353).
+        """
+        kind = socket.SOCK_DGRAM if proto == "tftp" else socket.SOCK_STREAM
+        with socket.socket(socket.AF_INET, kind) as sock:
             sock.bind(("127.0.0.1", 0))
             return sock.getsockname()[1]
