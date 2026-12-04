@@ -148,6 +148,7 @@
 /* Compact mode: a horizontal strip of whole icons, the rest in a trailing
    "More" menu (#6389). It never scrolls, so no icon is ever cut in half. */
 .settings-nav-strip {
+  position: relative;
   display: flex;
   width: 100%;
   min-width: 0;
@@ -197,8 +198,38 @@
   flex-shrink: 0;
 }
 
+/* The open category names itself beside its icon where it fits (#6399). */
+.settings-nav--compact .settings-nav__item--labelled .settings-nav__label {
+  display: inline;
+}
+
+/* A hidden copy of the open category's label, styled like the shown one, that
+   the strip measures to decide whether the label fits. */
+.settings-nav__label-measure {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+  padding-left: var(--spacing-sm);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Focused by script after a mouse pick from More: no keyboard focus ring
+   until a key is pressed on it (#6399). */
+.settings-nav-strip [data-quiet-focus]:focus-visible {
+  outline: none;
+}
+
 .settings-nav__more-item--dimmed {
   opacity: 0.4;
+}
+
+/* The open category's row in More: highlighted like the strip's selection,
+   beside its tick (#6399). */
+.settings-nav__more-item--active {
+  font-weight: var(--font-weight-semibold);
+  background-color: color-mix(in srgb, var(--accent-color) 12%, var(--bg-hover));
 }
 
 .settings-nav__more-check {

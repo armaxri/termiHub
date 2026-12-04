@@ -1297,6 +1297,9 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   },
 ];
 
+/** Each category's name in the nav, by id. */
+const CATEGORY_LABELS = new Map<string, string>(CATEGORIES.map((c) => [c.id, c.label]));
+
 /** Options for {@link filterSettings} and {@link getMatchingCategories}. */
 export interface SettingsFilterOptions {
   /**
@@ -1308,7 +1311,7 @@ export interface SettingsFilterOptions {
 
 /**
  * Filter settings by a search query. Matches against label, description,
- * category, and keywords (case-insensitive). Experimental-only entries are
+ * category (id and nav name), and keywords (case-insensitive). Experimental-only entries are
  * excluded unless `options.experimental` is true.
  */
 export function filterSettings(
@@ -1322,7 +1325,16 @@ export function filterSettings(
   if (!q) return available;
 
   return available.filter((setting) => {
-    const haystack = [setting.label, setting.description, setting.category, ...setting.keywords]
+    // The category's name as the nav shows it, so typing it finds the category
+    // even where it differs from the id ("Import & migration", #6399).
+    const categoryLabel = CATEGORY_LABELS.get(setting.category) ?? "";
+    const haystack = [
+      setting.label,
+      setting.description,
+      setting.category,
+      categoryLabel,
+      ...setting.keywords,
+    ]
       .join(" ")
       .toLowerCase();
     return haystack.includes(q);
