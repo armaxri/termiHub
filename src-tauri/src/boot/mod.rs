@@ -18,6 +18,7 @@ pub(crate) mod connection_id_changes;
 pub(crate) mod early_log;
 pub(crate) mod logging;
 pub(crate) mod sequence;
+pub(crate) mod startup_phases;
 
 pub(crate) fn init_platform_and_capture(
     app: &tauri::App,

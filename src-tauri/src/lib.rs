@@ -431,6 +431,8 @@ fn resolve_startup_dir(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() -> anyhow::Result<()> {
+    // The clock the startup phases are measured from (#6427).
+    boot::startup_phases::mark_start();
     // A process started by "Restore and restart" (#5647) refuses to start when
     // it lost the instance's isolation, and waits for the instance that
     // relaunched it to exit (releasing its locks) before anything else runs.
@@ -570,6 +572,9 @@ pub fn run() -> anyhow::Result<()> {
 
     builder
         .setup(move |app| {
+            // Tauri built the config window and its webview before this hook
+            // (on Windows: the WebView2 environment and controller), #6427.
+            boot::startup_phases::record(boot::startup_phases::BootPhase::Setup);
             // The in-app updater (#5758): registered only when the release
             // config gave this build an updater public key.
             commands::update_install::register(app);
@@ -583,6 +588,7 @@ pub fn run() -> anyhow::Result<()> {
                 pending_spawn,
             });
 
+            boot::startup_phases::record(boot::startup_phases::BootPhase::SetupDone);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1069,6 +1075,8 @@ pub fn run() -> anyhow::Result<()> {
             utils::test_bridge::relax_csp_if_test_bridge(
                 &mut context.config_mut().app.security.csp,
             );
+            // `build` creates the main window and its webview next (#6427).
+            boot::startup_phases::record_main_window_create();
             context
         })
         .map_err(|e| anyhow::anyhow!("error while building tauri application: {e}"))?
