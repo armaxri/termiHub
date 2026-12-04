@@ -66,8 +66,8 @@ interface CellReport {
   fold: { width: number; height: number; gapBefore: number; gapAfter: number } | null;
   /** Computed colour and weight of the root marker (drive icon or "C:" text, #6396). */
   root: { color: string; weight: string } | null;
-  /** Up: disabled, and its computed background and opacity (#6396). */
-  up: { disabled: boolean; background: string; opacity: number };
+  /** Up: disabled, and its computed background, colour and opacity (#6396, #6404). */
+  up: { disabled: boolean; background: string; color: string; opacity: number };
   /** The in-place "Copy path" button is rendered inside the bar (#5833). */
   copyInBar: boolean;
   issues: string[];
@@ -173,6 +173,7 @@ test("the file browser header keeps long paths legible and its actions on one ro
           up: {
             disabled: upBtn.disabled,
             background: upStyle.backgroundColor,
+            color: upStyle.color,
             opacity: parseFloat(upStyle.opacity),
           },
           issues,
@@ -244,7 +245,9 @@ test("the file browser header keeps long paths legible and its actions on one ro
     expect
       .soft(driveTop.up.background, `${theme}: disabled Up has no raised background`)
       .toBe(enabledUp.background);
-    expect.soft(driveTop.up.opacity, `${theme}: disabled Up is dimmed`).toBeLessThanOrEqual(0.5);
+    // #6404: dimmed through the --text-disabled colour, not opacity (UI-026).
+    expect.soft(driveTop.up.color, `${theme}: disabled Up is dimmed`).not.toBe(enabledUp.color);
+    expect.soft(driveTop.up.opacity, `${theme}: disabled Up has no stacked opacity`).toBe(1);
 
     // #6396: hovering "…" lights up its background.
     const fold = page.locator(
