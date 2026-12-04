@@ -3,6 +3,7 @@ import { useDraggable } from "@dnd-kit/core";
 import { ChevronDown, ChevronRight, Folder } from "lucide-react";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { TruncatedText } from "@/components/ui/TruncatedText";
 /**
  * Shared row primitives for the connection + agent sidebar trees.
  *
@@ -156,6 +157,15 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
     let className = "connection-tree__folder";
     if (dropOver) className += " connection-tree__folder--drop-over";
     if (containsActiveLabel) className += " connection-tree__folder--contains-active";
+    // A marked folder's tooltip names it in full and explains the dot (#5855,
+    // #6393). Otherwise the label itself tooltips its full name when cut; a row
+    // with a native title keeps the plain label so two tooltips never stack.
+    const rowTitle =
+      containsActiveLabel && typeof label === "string"
+        ? `${label}\n${containsActiveLabel}`
+        : containsActiveLabel;
+    const plainLabel = typeof label !== "string" || (rest.title ?? rowTitle) !== undefined;
+    const labelTestId = testId ? `${testId}-label` : undefined;
     return (
       <button
         ref={composedRef}
@@ -169,7 +179,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
         aria-expanded={expanded}
         aria-level={ariaLevel}
         tabIndex={tabIndex}
-        title={rest.title ?? containsActiveLabel}
+        title={rest.title ?? rowTitle}
       >
         <Chevron
           size={ICON_SIZE.md}
@@ -178,12 +188,16 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
           data-testid={testId ? `${testId}-chevron` : undefined}
         />
         {icon ?? <Folder size={ICON_SIZE.md} />}
-        <span
-          className="connection-tree__label"
-          data-testid={testId ? `${testId}-label` : undefined}
-        >
-          {label}
-        </span>
+        {plainLabel ? (
+          <span className="connection-tree__label" data-testid={labelTestId}>
+            {label}
+          </span>
+        ) : (
+          // A cut name shows itself whole on hover, like other sidebar rows (#6393).
+          <TruncatedText className="connection-tree__label" data-testid={labelTestId}>
+            {label}
+          </TruncatedText>
+        )}
         {containsActiveLabel && (
           <span
             className="connection-tree__active-marker"
