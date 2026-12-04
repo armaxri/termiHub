@@ -153,10 +153,12 @@ describe("splitForMiddleTruncation: never a gap, never a cut word (#6388)", () =
     expect(splitForMiddleTruncation("socks5://localhost:1080")).toEqual({
       head: "socks5://",
       tail: "localhost:1080",
+      wholeHead: true,
     });
     expect(splitForMiddleTruncation("tftp://192.168.1.20:6969")).toEqual({
       head: "tftp://",
       tail: "192.168.1.20:6969",
+      wholeHead: true,
     });
     expect(splitForMiddleTruncation("[::1]:8080")).toEqual({ head: "[::1]:8080", tail: "" });
     // A long host still keeps only its end.

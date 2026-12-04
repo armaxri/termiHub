@@ -15,10 +15,10 @@ interface MiddleEllipsisProps {
  */
 export function MiddleEllipsis({ text }: MiddleEllipsisProps) {
   const closeGap = useCloseEllipsisGap(text);
-  const { head, tail } = splitForMiddleTruncation(text);
+  const { head, tail, wholeHead } = splitForMiddleTruncation(text);
   if (!tail) return <span className="middle-ellipsis">{text}</span>;
   return (
-    <span className="middle-ellipsis">
+    <span className={`middle-ellipsis${wholeHead ? " middle-ellipsis--whole-head" : ""}`}>
       <span className="middle-ellipsis__head">{head}</span>
       <span className="middle-ellipsis__tail" ref={closeGap}>
         {tail}
