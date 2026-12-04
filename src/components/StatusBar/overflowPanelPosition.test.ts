@@ -31,13 +31,13 @@ describe("overflowPanelPosition (#6415)", () => {
 
   it("keeps 8px from the left edge", () => {
     const at = overflowPanelPosition({
-      buttonLeft: 2,
-      buttonWidth: 30,
+      buttonLeft: 4,
+      buttonWidth: 40,
       panelWidth: 200,
       barWidth: 400,
     });
     expect(at.left).toBe(8);
-    expect(at.left + at.caret).toBe(17);
+    expect(at.left + at.caret).toBe(24);
   });
 
   it("keeps the caret on the popover's body, clear of its rounded corners", () => {
