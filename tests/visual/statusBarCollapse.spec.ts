@@ -1,0 +1,229 @@
+/**
+ * #6390: the status bar collapses instead of pushing items off. With every
+ * item active (an SSH tab, a live monitor with a long host and every metric,
+ * schedules, services, a connected agent) at the app's minimum window and the
+ * default window, every status item is either fully inside the bar or listed
+ * in the "+N" overflow popover; no item's box crosses the bar's edge; and a cut
+ * host shows an end ellipsis, its full name on hover. Screenshots and
+ * `index.json` land in screens/status-bar/ for review.
+ */
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import { BUSY_HOST, BUSY_SESSION_ID } from "./harness/interactionIds";
+import type { VisualScenario } from "./harness/mockBackend";
+import type { VisualHandle } from "./harness/visualHandle";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+    __VISUAL_SCENARIO__?: VisualScenario;
+  }
+}
+
+const DIR = join(SCREENS, "status-bar");
+const WINDOWS = [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+];
+
+/** Every item the busy scenario activates, by test id. */
+const ITEMS = [
+  "status-bar-ssh",
+  "monitoring-host",
+  "monitoring-cpu",
+  "monitoring-mem",
+  "monitoring-disk",
+  "monitoring-swap",
+  "monitoring-net",
+  "schedule-status",
+  "services-indicator",
+  "agent-updates-indicator",
+];
+
+const STATES = {
+  bar: "Every status item active: what shows in the bar, and is anything cut or pushed off?",
+  overflow: "The +N popover open: the items the bar had no room for, each with its label.",
+} as const;
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+async function boot(page: Page): Promise<void> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    window.__VISUAL_SCENARIO__ = { populated: true, statusBarBusy: true };
+  });
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  await page.evaluate(
+    ({ host, sessionId }) => {
+      const [user, name] = host.split("@");
+      window.__visual.store.getState().addTab(
+        host,
+        "ssh",
+        {
+          type: "ssh",
+          config: { host: name, port: 22, username: user, authMethod: "password" },
+        },
+        { contentType: "terminal", sessionId }
+      );
+    },
+    { host: BUSY_HOST, sessionId: BUSY_SESSION_ID }
+  );
+  // Every item is somewhere: in the bar, or behind the overflow button.
+  await page.locator("[data-testid=monitoring-net]").first().waitFor({ state: "attached" });
+  await page.locator("[data-testid=agent-updates-indicator]").first().waitFor({
+    state: "attached",
+  });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await settle(page);
+  await settle(page);
+}
+
+interface BarItem {
+  testId: string;
+  shown: boolean;
+  left: number;
+  right: number;
+}
+
+/** Where each item is: shown in the bar (with its box), or not shown there. */
+async function measureBar(page: Page) {
+  return page.evaluate((ids) => {
+    const bar = document.querySelector<HTMLElement>("[data-testid=status-bar]")!;
+    const box = bar.getBoundingClientRect();
+    const items: BarItem[] = ids.map((testId) => {
+      const el = Array.from(bar.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`)).find(
+        (e) => e.checkVisibility({ visibilityProperty: true })
+      );
+      if (!el) return { testId, shown: false, left: 0, right: 0 };
+      const r = el.getBoundingClientRect();
+      return { testId, shown: true, left: r.left, right: r.right };
+    });
+    // Every visible item in the bar, also the ones this spec does not name.
+    const crossing = Array.from(bar.querySelectorAll<HTMLElement>(".status-bar__item"))
+      .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && (r.left < box.left - 0.5 || r.right > box.right + 0.5);
+      })
+      .map((el) => el.dataset.testid ?? el.textContent?.trim().slice(0, 30) ?? "?");
+    return { left: box.left, right: box.right, items, crossing };
+  }, ITEMS);
+}
+
+/**
+ * The host's visible text: whether it is cut, and if so whether the element
+ * that cuts it draws an end ellipsis (a flex box never does).
+ */
+async function hostCut(page: Page) {
+  return page.evaluate((host) => {
+    const button = document.querySelector<HTMLElement>(
+      "[data-testid=status-bar] [data-testid=monitoring-host]"
+    );
+    if (!button || !button.checkVisibility({ visibilityProperty: true })) return null;
+    const candidates = [button, ...Array.from(button.querySelectorAll<HTMLElement>("*"))];
+    const cutter = candidates.find(
+      (el) => (el.textContent ?? "").includes(host) && el.scrollWidth > el.clientWidth + 1
+    );
+    const style = cutter ? getComputedStyle(cutter) : null;
+    const names = [
+      button.getAttribute("title"),
+      button.getAttribute("aria-label"),
+      ...Array.from(button.querySelectorAll("[title]")).map((e) => e.getAttribute("title")),
+    ];
+    return {
+      cut: !!cutter,
+      ellipsis: !!style && style.textOverflow === "ellipsis" && !style.display.includes("flex"),
+      named: names.some((n) => !!n && n.includes(host)),
+    };
+  }, BUSY_HOST);
+}
+
+test.beforeAll(() => {
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(
+    join(DIR, "index.json"),
+    `${JSON.stringify(
+      Object.entries(STATES).map(([name, situation]) => ({
+        name,
+        situation,
+        screenshots: WINDOWS.map((w) => `${name}--${w.width}x${w.height}.png`),
+      })),
+      null,
+      2
+    )}\n`
+  );
+});
+
+for (const viewport of WINDOWS) {
+  const size = `${viewport.width}x${viewport.height}`;
+  test.describe(`status bar at ${size}`, () => {
+    test.use({ viewport });
+
+    test("every item fits in the bar or the overflow popover", async ({ page }) => {
+      await boot(page);
+      await page.screenshot({ path: join(DIR, `bar--${size}.png`) });
+
+      const bar = await measureBar(page);
+      expect(bar.crossing, "status items crossing the bar's edge").toEqual([]);
+
+      const host = await hostCut(page);
+      if (host?.cut) {
+        expect(host.ellipsis, "the cut host ends in an ellipsis").toBe(true);
+      }
+      if (host) expect(host.named, "the full host is in the tooltip").toBe(true);
+
+      const hidden = bar.items.filter((item) => !item.shown).map((item) => item.testId);
+      const overflow = page.locator("[data-testid=status-bar-overflow]");
+      if (hidden.length === 0) {
+        await expect(overflow).toHaveCount(0);
+        return;
+      }
+      // What the bar leaves out is behind "+N", where N counts it.
+      await expect(overflow).toBeVisible();
+      await expect(overflow).toHaveText(`+${hidden.length}`);
+      await overflow.click();
+      const panel = page.locator("[data-testid=status-bar-overflow-panel]");
+      await expect(panel).toBeVisible();
+      for (const testId of hidden) {
+        await expect(panel.locator(`[data-testid="${testId}"]`), testId).toBeVisible();
+      }
+      // The popover sits inside the window, every item in it whole.
+      const inside = await panel.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const items = Array.from(el.querySelectorAll<HTMLElement>(".status-bar__item")).filter(
+          (item) => {
+            const b = item.getBoundingClientRect();
+            return b.width > 0 && (b.left < r.left - 0.5 || b.right > r.right + 0.5);
+          }
+        );
+        return {
+          inWindow: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+          cut: items.map((item) => item.dataset.testid ?? item.textContent),
+        };
+      });
+      expect(inside.inWindow, "the popover is inside the window").toBe(true);
+      expect(inside.cut, "items cut inside the popover").toEqual([]);
+      await settle(page);
+      await page.screenshot({ path: join(DIR, `overflow--${size}.png`) });
+
+      // Escape closes it and gives focus back to the button.
+      await page.keyboard.press("Escape");
+      await expect(panel).toBeHidden();
+      await expect(overflow).toBeFocused();
+    });
+  });
+}
