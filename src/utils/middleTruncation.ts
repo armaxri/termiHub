@@ -1,12 +1,31 @@
 /**
- * Middle truncation of a one-line label (#5827, #6214). Names that differ only
- * at their end (`History macro be18cb12`, `History macro 4f0a77c3`) read the
- * same when the end is cut, so the label is split into a `head` that may be
- * ellipsized and a `tail` that always stays visible.
+ * Middle truncation of a one-line label (#5827, #6214, #6388). Names that
+ * differ only at their end (`History macro be18cb12`, `History macro 4f0a77c3`)
+ * read the same when the end is cut, so the label is split into a `head` that
+ * may be ellipsized and a `tail` that always stays visible.
+ *
+ * Every middle-truncated label in the app (services, schedules, history, tunnel
+ * diagrams, tab titles) splits through {@link splitForMiddleTruncation}, so they
+ * all cut the same way (#6388):
+ *
+ * - **Prose** (text with spaces) is cut between words only: the tail is whole
+ *   words, at most {@link middleTruncationWordsBudget} characters. The space at
+ *   the cut ends the head, so the tail never starts with one and a cut label
+ *   reads `Nightly backup…replica`, never `Nightly backup…  replica`.
+ * - **Id-like tokens** (no spaces: `sys-pr-telnet-0d8db725`) keep their last
+ *   `tailChars` characters, where the unique part of such a name lives.
+ * - **A short host with a port** (`socks5://localhost:1080`) is never cut in
+ *   its middle: the host and port are the tail, only the scheme gives way.
  */
 
 /** How many characters at the end of a label stay visible by default. */
 export const MIDDLE_TRUNCATION_TAIL_CHARS = 8;
+
+/**
+ * A host shorter than this is never cut in its middle (#6388): `192.1….20`
+ * and `loc…ost` name nothing, while the whole of a short host is cheap.
+ */
+export const SHORT_HOST_CHARS = 15;
 
 /** A label split for middle truncation. */
 export interface MiddleTruncationParts {
@@ -16,17 +35,74 @@ export interface MiddleTruncationParts {
   tail: string;
 }
 
+/** How many characters whole words at the end of prose may take: twice the tail. */
+export function middleTruncationWordsBudget(
+  tailChars: number = MIDDLE_TRUNCATION_TAIL_CHARS
+): number {
+  return tailChars * 2;
+}
+
+const WHITESPACE = /\s/u;
+
 /**
- * Split `text` into a truncatable head and the last `tailChars` characters. A
- * label too short to be worth splitting (at most twice the tail) keeps all of
- * it in the head. Splits on code points, so an emoji is never cut in half.
+ * `[user@]host:port` with an optional scheme and nothing after the port: the
+ * shape of an address whose host and port together tell it apart.
+ */
+const HOST_PORT =
+  /^((?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^\s@/]+@)?)(\[[^\]\s]+\]|[^\s:/[\]@]+)(:\d{1,5})$/iu;
+
+/** Where the tail of prose starts (an index into `chars`), or `-1`. */
+function wordsTailStart(chars: readonly string[], tailChars: number): number {
+  const budget = middleTruncationWordsBudget(tailChars);
+  // Each word start after a space, from the end: the tail candidates.
+  let best = -1;
+  for (let i = chars.length - 1; i > 0; i--) {
+    if (WHITESPACE.test(chars[i]) || !WHITESPACE.test(chars[i - 1])) continue;
+    const length = chars.length - i;
+    if (length > budget) break;
+    best = i;
+    // The shortest run of whole words that is at least the plain tail.
+    if (length >= tailChars) break;
+  }
+  if (best < 0) return -1;
+  // The head must keep something besides spaces.
+  return chars.slice(0, best).some((c) => !WHITESPACE.test(c)) ? best : -1;
+}
+
+/**
+ * Split `text` into a truncatable head and an always-visible tail (see the
+ * module comment for how). A label too short to be worth splitting (at most
+ * twice the tail) keeps all of it in the head. Splits on code points, so an
+ * emoji is never cut in half. `head + tail` is always `text`.
  */
 export function splitForMiddleTruncation(
   text: string,
   tailChars: number = MIDDLE_TRUNCATION_TAIL_CHARS
 ): MiddleTruncationParts {
+  const whole = { head: text, tail: "" };
   const chars = Array.from(text);
-  if (tailChars <= 0 || chars.length <= tailChars * 2) return { head: text, tail: "" };
-  const cut = chars.length - tailChars;
-  return { head: chars.slice(0, cut).join(""), tail: chars.slice(cut).join("") };
+  if (tailChars <= 0 || chars.length <= tailChars * 2) return whole;
+  const at = (index: number) => ({
+    head: chars.slice(0, index).join(""),
+    tail: chars.slice(index).join(""),
+  });
+
+  if (chars.some((c) => WHITESPACE.test(c))) {
+    const start = wordsTailStart(chars, tailChars);
+    if (start >= 0) return at(start);
+    // The last word alone is longer than the budget: an id-like token at the
+    // end of prose, cut like one (below) unless it ends in spaces.
+    let lastSpace = chars.length - 1;
+    while (lastSpace >= 0 && !WHITESPACE.test(chars[lastSpace])) lastSpace--;
+    if (chars.length - lastSpace - 1 <= tailChars) return whole;
+    return at(chars.length - tailChars);
+  }
+
+  const host = HOST_PORT.exec(text);
+  if (host && Array.from(host[2]).length < SHORT_HOST_CHARS) {
+    // Only the scheme (and user) may give way; nothing to cut without them.
+    return host[1] ? { head: host[1], tail: host[2] + host[3] } : whole;
+  }
+
+  return at(chars.length - tailChars);
 }

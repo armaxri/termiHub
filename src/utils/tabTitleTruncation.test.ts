@@ -31,9 +31,20 @@ describe("splitTabTitle (#5827)", () => {
   });
 
   it("does not treat a parenthesised word as a counter", () => {
+    // Cut between words (#6388), never inside `question`.
     const { tail } = splitTabTitle("Startup question (zsh)");
-    expect(tail).toBe("on (zsh)");
-    expect(tail).toHaveLength(TAB_TITLE_TAIL_CHARS);
+    expect(tail).toBe("question (zsh)");
+  });
+
+  it("cuts a prose title between words, with no space after the ellipsis (#6388)", () => {
+    expect(splitTabTitle("Production database in the east datacenter")).toEqual({
+      head: "Production database in the east ",
+      tail: "datacenter",
+    });
+    expect(splitTabTitle("Nightly backup of the Frankfurt replica (2)")).toEqual({
+      head: "Nightly backup of the Frankfurt ",
+      tail: "replica (2)",
+    });
   });
 
   it("never cuts a surrogate pair in half", () => {
@@ -59,7 +70,8 @@ describe("splitTabTitle (#5827)", () => {
   it("does not treat long text after a middle dot as a shell suffix", () => {
     const title = "release notes · draft for the quarterly review";
     const { head, tail } = splitTabTitle(title);
-    expect(tail).toHaveLength(TAB_TITLE_TAIL_CHARS);
+    expect(tail).toBe("quarterly review");
+    expect(Array.from(tail).length).toBeLessThanOrEqual(TAB_TITLE_TAIL_CHARS * 2);
     expect(head + tail).toBe(title);
   });
 

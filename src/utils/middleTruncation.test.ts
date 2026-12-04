@@ -132,8 +132,8 @@ describe("splitForMiddleTruncation: never a gap, never a cut word (#6388)", () =
       tail: "datacenter rack",
     });
     expect(splitForMiddleTruncation("Nightly backup of the Frankfurt database replica")).toEqual({
-      head: "Nightly backup of the Frankfurt database ",
-      tail: "replica",
+      head: "Nightly backup of the Frankfurt ",
+      tail: "database replica",
     });
     expect(splitForMiddleTruncation("Production database in the east datacenter").tail).toBe(
       "datacenter"
