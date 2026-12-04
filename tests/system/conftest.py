@@ -602,7 +602,8 @@ def _report_reruns(terminalreporter, config):
 # ── Crash guard (#6370) ──────────────────────────────────────────────────────
 # A crash of the app under test is never noise: every crash (abnormal exit,
 # OS crash report, app crash report, panic in the app log) is recorded per test
-# attempt, also when a rerun then passed, and fails the session. No allowlist.
+# attempt, also when a rerun then passed, and fails the session. No allowlist;
+# only a test's own declared crash (@pytest.mark.expected_crash, #6374) is excused.
 # Workers hand their records to the controller. See crash_guard.py.
 _CRASHES_KEY = "termihub_crashes"
 
@@ -626,8 +627,8 @@ def _finish_crash_guard(session):
 
 def _report_crashes(terminalreporter, config):
     gate = config._termihub_crashes
-    if gate.lane is None and not gate.crashes:
-        return
+    if gate.lane is None and all(c.expected for c in gate.crashes):
+        return  # outside a lane, quiet unless something fails the run
     terminalreporter.section("termihub crash guard (#6370)")
     gate.report(terminalreporter.write_line)
 
@@ -1238,6 +1239,10 @@ def remote_agent_kbdint_fixtures():
     return ContainerControl(REMOTE_AGENT_KBDINT_CONTAINER_SUFFIX)
 
 
+#: Whether the current attempt's call phase passed: a test's declared crash
+#: (``expected_crash``, #6374) must have happened only when it did.
+_CALL_PASSED = pytest.StashKey[bool]()
+
 #: Attempts of an item whose failure text was already saved this session, so a
 #: second failing phase of one attempt appends instead of replacing (#4829).
 _RECORDED_ATTEMPTS = pytest.StashKey[set]()
@@ -1258,12 +1263,22 @@ def pytest_runtest_makereport(item, call):
     report = outcome.get_result()
     # Mark the attempt for the crash guard; its end scans for crashes (#6370).
     if report.when == "setup":
+        item.stash[_CALL_PASSED] = False
         crash_guard.watch().begin(item.nodeid, _attempt(item), call.start)
     elif report.when == "teardown":
-        crash_guard.watch().end(item.nodeid, _attempt(item), call.stop)
+        crash_guard.watch().end(
+            item.nodeid,
+            _attempt(item),
+            call.stop,
+            expectation=crash_guard.expectation_from_marker(
+                item.get_closest_marker(crash_guard.EXPECTED_CRASH_MARKER)
+            ),
+            passed=item.stash.get(_CALL_PASSED, False),
+        )
     if report.when == "call":
         item.config._termihub_js_gate.finish(item, report)  # may fail it (#5364)
         item.config._termihub_egress_gate.finish(item, report)  # may fail it (#5388)
+        item.stash[_CALL_PASSED] = report.passed
     if not report.failed:
         return
     # An environment refusal ends the OS-input session once (#6148), instead

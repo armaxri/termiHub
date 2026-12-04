@@ -54,6 +54,17 @@ Gaps, because the harness cannot see them:
 There is no allowlist: a crash fails the run. Crashes also go into the rerun
 record (``artifacts/reruns/<lane>.json``).
 
+One narrow exception exists for a test that crashes the app's renderer on
+purpose to grade the recovery (#6374): it declares exactly which crash it
+causes with ``@pytest.mark.expected_crash(kind, detail=<regex>, count=<n>)``.
+In each attempt of that test, the first ``count`` records of that ``kind``
+whose detail matches are marked expected and do not fail the run. Any other
+record still fails it: another kind, a non-matching detail, a match beyond
+``count``. And when a *passing* attempt saw fewer than ``count`` matches, it
+gets an ``expected-crash-missing`` record, which fails the run too (a failing
+attempt is already a test failure and may have stopped before the crash). The
+marker works for that one test only; nothing else is excused.
+
 The decision and the scans are pure enough to unit-test with fake report
 directories, exit codes and logs (``tests/test_crash_guard.py``);
 :class:`~termihub_harness.orchestrator.AppInstance` feeds :func:`watch` and
@@ -64,9 +75,10 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import shutil
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
@@ -99,13 +111,17 @@ class Crash:
 
     nodeid: str
     attempt: int
-    #: ``exit`` / ``os-report`` / ``app-report`` / ``panic`` / ``renderer-gone``.
+    #: ``exit`` / ``os-report`` / ``app-report`` / ``panic`` / ``renderer-gone``
+    #: / ``expected-crash-missing``.
     kind: str
     detail: str
     pid: Optional[int] = None
     #: Where the report was found, and the copy in the artifacts dir.
     report: Optional[str] = None
     copy: Optional[str] = None
+    #: The test declared this crash with ``expected_crash`` (#6374); it does
+    #: not fail the run.
+    expected: bool = False
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -116,6 +132,7 @@ class Crash:
             "pid": self.pid,
             "report": self.report,
             "copy": self.copy,
+            "expected": self.expected,
         }
 
     @classmethod
@@ -128,6 +145,7 @@ class Crash:
             pid=raw.get("pid"),
             report=raw.get("report"),
             copy=raw.get("copy"),
+            expected=bool(raw.get("expected", False)),
         )
 
     def describe(self) -> str:
@@ -137,7 +155,102 @@ class Crash:
             if self.copy and self.report and self.copy != self.report:
                 where += f" (from {self.report})"
         pid = f" pid {self.pid}" if self.pid is not None else ""
-        return f"{self.kind}{pid}: {self.detail}{where}"
+        note = " (expected: declared by the test)" if self.expected else ""
+        return f"{self.kind}{pid}: {self.detail}{where}{note}"
+
+
+# ── Expected crashes (#6374) ─────────────────────────────────────────────────
+
+#: The pytest marker a test uses to declare the crash it causes on purpose.
+EXPECTED_CRASH_MARKER = "expected_crash"
+
+#: Kind of the record an attempt gets when its declared crash did not happen.
+MISSING = "expected-crash-missing"
+
+
+@dataclass(frozen=True)
+class Expectation:
+    """A crash one test causes on purpose: ``count`` records of ``kind``
+    whose detail matches the regex ``detail``."""
+
+    kind: str
+    detail: str
+    count: int = 1
+
+    def __post_init__(self) -> None:
+        if not self.kind or self.count < 1:
+            raise ValueError(f"expected_crash needs a kind and a count >= 1, got {self!r}")
+        re.compile(self.detail)
+
+    def matches(self, crash: Crash) -> bool:
+        return crash.kind == self.kind and re.search(self.detail, crash.detail) is not None
+
+    def describe(self) -> str:
+        return f"{self.count} {self.kind} record(s) matching {self.detail!r}"
+
+
+def expectation_from_marker(marker: Any) -> Optional[Expectation]:
+    """The :class:`Expectation` of an ``expected_crash`` marker (``None`` if absent).
+
+    ``@pytest.mark.expected_crash("renderer-gone", detail=r"kind=x\b", count=1)``.
+    ``detail`` is required: a test must say which crash, not just which kind.
+    """
+    if marker is None:
+        return None
+    args = list(marker.args)
+    kwargs = dict(marker.kwargs)
+    kind = kwargs.pop("kind", None) or (args.pop(0) if args else None)
+    if "detail" not in kwargs:
+        raise ValueError("expected_crash needs detail=<regex> naming the exact crash")
+    detail = kwargs.pop("detail")
+    count = int(kwargs.pop("count", 1))
+    kwargs.pop("reason", None)
+    if args or kwargs:
+        raise ValueError(f"expected_crash got unknown arguments: {args} {kwargs}")
+    return Expectation(str(kind or ""), str(detail), count)
+
+
+def settle_expected(
+    found: Sequence[Crash],
+    expectation: Expectation,
+    *,
+    nodeid: str,
+    attempt: int,
+    passed: bool,
+) -> list[Crash]:
+    """Apply ``expectation`` to the records ``found`` in one attempt. Pure.
+
+    Returns the attempt's records with the first ``count`` matches marked
+    expected; every other record is unchanged (it still fails the run). A
+    passing attempt that saw fewer matches than declared gets a
+    :data:`MISSING` record. A failing attempt gets none (its test failure
+    already says what went wrong, and it may have stopped before the crash),
+    but a declared crash it did cause is still excused.
+    """
+    out: list[Crash] = []
+    matched = 0
+    for crash in found:
+        mine = (crash.nodeid, crash.attempt) == (nodeid, attempt)
+        if (
+            mine
+            and not crash.expected
+            and matched < expectation.count
+            and expectation.matches(crash)
+        ):
+            matched += 1
+            out.append(replace(crash, expected=True))
+        else:
+            out.append(crash)
+    if passed and matched < expectation.count:
+        out.append(
+            Crash(
+                nodeid,
+                attempt,
+                MISSING,
+                f"the test declared {expectation.describe()} but {matched} happened",
+            )
+        )
+    return out
 
 
 @dataclass
@@ -230,8 +343,20 @@ class Watch:
         self.current = Window(nodeid, attempt, when, first=len(self.records))
         self.windows.append(self.current)
 
-    def end(self, nodeid: str, attempt: int, end: Optional[float] = None) -> list[Crash]:
-        """Close the attempt and scan; returns the crashes found during it."""
+    def end(
+        self,
+        nodeid: str,
+        attempt: int,
+        end: Optional[float] = None,
+        *,
+        expectation: Optional[Expectation] = None,
+        passed: bool = True,
+    ) -> list[Crash]:
+        """Close the attempt and scan; returns the crashes found during it.
+
+        With the test's ``expectation`` (#6374), its declared crash is marked
+        expected, or a missing one is recorded (see :func:`settle_expected`).
+        """
         window = self.current
         if window is None or (window.nodeid, window.attempt) != (nodeid, attempt):
             self.begin(nodeid, attempt, end)
@@ -240,6 +365,14 @@ class Watch:
         self.scan()
         window.end = end if end is not None else self.clock()
         self.current = None
+        if expectation is not None:
+            self.records[before:] = settle_expected(
+                self.records[before:],
+                expectation,
+                nodeid=nodeid,
+                attempt=attempt,
+                passed=passed,
+            )
         return self.records[before:]
 
     def finish(self) -> list[Crash]:
@@ -454,7 +587,10 @@ def watch() -> Watch:
 @dataclass
 class Verdict:
     lane: str
+    #: The crashes that fail the run.
     crashes: list[Crash]
+    #: Crashes a test declared with ``expected_crash`` (#6374); reported only.
+    expected: list[Crash] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -466,15 +602,29 @@ class Verdict:
 
 
 def evaluate(lane: Optional[str], crashes: Iterable[Crash]) -> Verdict:
-    """Any crash fails. Pure; there is no allowlist."""
+    """Any crash fails, except one its test declared (#6374). Pure; no allowlist."""
     ordered = sorted(crashes, key=lambda c: (c.nodeid, c.attempt))
-    return Verdict(lane=lane or "local", crashes=ordered)
+    return Verdict(
+        lane=lane or "local",
+        crashes=[c for c in ordered if not c.expected],
+        expected=[c for c in ordered if c.expected],
+    )
+
+
+def _expected_lines(verdict: Verdict) -> list[str]:
+    if not verdict.expected:
+        return []
+    lines = [f"  {len(verdict.expected)} expected crash record(s), declared by their test:"]
+    lines.extend(f"    {c.nodeid}  [attempt {c.attempt}]  {c.describe()}" for c in verdict.expected)
+    return lines
 
 
 def format_summary(verdict: Verdict) -> list[str]:
     """Terminal-summary lines: the verdict and every crash by test attempt."""
     if verdict.ok:
-        return [f"crash guard ({verdict.lane}): OK — no crash of the app under test"]
+        return [
+            f"crash guard ({verdict.lane}): OK — no crash of the app under test"
+        ] + _expected_lines(verdict)
     lines = [
         f"crash guard ({verdict.lane}): FAILED — {len(verdict.crashes)} crash record(s) in "
         f"{len(verdict.attempts)} test attempt(s)"
@@ -488,7 +638,7 @@ def format_summary(verdict: Verdict) -> list[str]:
         "  A crash of the app under test fails the run even when a rerun passed; "
         "there is no allowlist (#6370). Fix the crash."
     )
-    return lines
+    return lines + _expected_lines(verdict)
 
 
 def _cell(text: str) -> str:
@@ -499,6 +649,9 @@ def markdown_summary(verdict: Verdict) -> str:
     out = [f"## Crash guard ({verdict.lane})", ""]
     if verdict.ok:
         out.append("No crash of the app under test.")
+        if verdict.expected:
+            out.append("")
+            out.append(f"{len(verdict.expected)} expected crash record(s), declared by their test.")
         return "\n".join(out) + "\n\n"
     out.append(f"**{len(verdict.crashes)} crash record(s)** — the run fails (#6370).")
     out.append("")

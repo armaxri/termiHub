@@ -254,6 +254,8 @@ def evaluate(lane: str, tests: Iterable[Rerun], budget: Budget) -> Verdict:
 def _crash_counts(crashes: Sequence[Any]) -> dict[str, int]:
     counts: dict[str, int] = {}
     for crash in crashes:
+        if getattr(crash, "expected", False):
+            continue  # declared by the test (#6374)
         counts[crash.nodeid] = counts.get(crash.nodeid, 0) + 1
     return counts
 
