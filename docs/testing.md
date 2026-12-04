@@ -134,10 +134,12 @@ WA-CI-005).
   35 s (the WebView2 browser process idled ~30 s before starting its renderer).
   The second launch took 4–6 s to create its webview and later ones under 1 s,
   although every launch gets a fresh WebView2 user-data folder. So the Windows
-  display-grades job does not raise `APP_CONNECT`: it first runs
-  `python -m termihub_harness.webview_warmup`, which launches the app once and
-  waits for its bridge with a 120 s cold-start budget and prints the measured
-  time. The app logs `boot-phase <name> +<ms>ms` lines
+  display-grades job and the Windows bulk integration lane (#6437) do not raise
+  `APP_CONNECT`: each first runs `python -m termihub_harness.webview_warmup`,
+  which launches the app once, waits for its bridge with a 120 s cold-start
+  budget and prints the measured time. In the bulk lane the first launch was
+  the slowest app-connect in each of 18 nightlies (5.6–29.5 s, p50 ~2 s).
+  The app logs `boot-phase <name> +<ms>ms` lines
   (`src-tauri/src/boot/startup_phases.rs`), and an `[app-bridge-timeout]` dump
   names the last phase reached, i.e. the layer a slow launch is stuck in.
 
