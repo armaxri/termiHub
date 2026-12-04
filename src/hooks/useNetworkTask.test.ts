@@ -86,23 +86,67 @@ describe("useNetworkTask", () => {
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 
-  it("accepts events before the task id resolves, then filters by id", async () => {
-    // A deferred start keeps taskIdRef null mid-run; resolve it inside the same
+  it("replays the task's early events once its id resolves, then filters by id", async () => {
+    // A deferred start keeps the id pending mid-run; resolve it inside the same
     // act() so no promise dangles across the act boundary.
+    let resolveStart: (id: string) => void = () => {};
+    const start = vi.fn(() => new Promise<string>((r) => (resolveStart = r)));
+    const { getCtx } = mount({ start });
+    const early = vi.fn();
+    const stale = vi.fn();
+    await act(async () => {
+      const runPromise = latest.run();
+      await Promise.resolve(); // let subscribe() run so ctx is captured
+      // Before the id is known, events are held back.
+      getCtx().forTask("task-1", early);
+      getCtx().forTask("old-task", stale);
+      expect(early).not.toHaveBeenCalled();
+      resolveStart("task-1");
+      await runPromise;
+    });
+    expect(early).toHaveBeenCalledTimes(1);
+    expect(stale).not.toHaveBeenCalled();
+    // Once known, only the matching id is applied.
+    const own = vi.fn();
+    const other = vi.fn();
+    getCtx().forTask("task-1", own);
+    getCtx().forTask("other", other);
+    expect(own).toHaveBeenCalledTimes(1);
+    expect(other).not.toHaveBeenCalled();
+  });
+
+  it("an earlier task's complete event does not end a run whose id is pending (#6362)", async () => {
     let resolveStart: (id: string) => void = () => {};
     const start = vi.fn(() => new Promise<string>((r) => (resolveStart = r)));
     const { getCtx } = mount({ start });
     await act(async () => {
       const runPromise = latest.run();
-      await Promise.resolve(); // let subscribe() run so ctx is captured
-      // Before the id is known, any id is accepted.
-      expect(getCtx().matchesTask("anything")).toBe(true);
+      await Promise.resolve();
+      getCtx().forTask("old-task", () => getCtx().finish("completed"));
       resolveStart("task-1");
       await runPromise;
     });
-    // Once known, only the matching id is accepted.
-    expect(getCtx().matchesTask("task-1")).toBe(true);
-    expect(getCtx().matchesTask("other")).toBe(false);
+    expect(latest.status).toBe("running");
+  });
+
+  it("a buffered complete of its own task finishes the run once the id resolves", async () => {
+    let resolveStart: (id: string) => void = () => {};
+    const start = vi.fn(() => new Promise<string>((r) => (resolveStart = r)));
+    const { getCtx, opts } = mount({ start });
+    await act(async () => {
+      const runPromise = latest.run();
+      await Promise.resolve();
+      getCtx().forTask("task-1", () => getCtx().finish("error", "boom"));
+      resolveStart("task-1");
+      await runPromise;
+    });
+    expect(latest.status).toBe("error");
+    expect(latest.error).toBe("boom");
+    // The finished task's id is not re-armed: Stop has nothing to cancel.
+    await act(async () => {
+      await latest.stop();
+    });
+    expect(opts.cancel).not.toHaveBeenCalled();
   });
 
   it("finish('completed') sets status and tears down listeners", async () => {

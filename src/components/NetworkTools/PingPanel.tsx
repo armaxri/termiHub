@@ -7,6 +7,7 @@ import { NetworkToolHistory } from "./NetworkToolHistory";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useListenerGroup } from "@/hooks/useTauriListener";
+import { createTaskEventGate, type TaskEventGate } from "@/hooks/taskEventGate";
 import {
   networkPingStart,
   networkPingStop,
@@ -60,9 +61,13 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   // Bumped by every Start, so a start that resolves after a newer one began (or
   // after unmount) can tell it is stale and stop its own task (#4576, FES2-006).
   const runRef = useRef(0);
+  // Routes events to the run that owns them (#6362); one gate per Start.
+  const gateRef = useRef<TaskEventGate | null>(null);
 
   // Tear down listeners and forget the active task; the session is over.
   const endSession = useCallback(() => {
+    gateRef.current?.close();
+    gateRef.current = null;
     listeners.release();
     taskIdRef.current = null;
   }, [listeners]);
@@ -94,46 +99,57 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
     const run = ++runRef.current;
     const isStale = () => listeners.isDisposed() || runRef.current !== run;
 
-    // Events are filtered by the active task id. Until networkPingStart returns
-    // it is null; accept those events so a result/error the backend emits before
-    // the id round-trips back isn't dropped (see the listeners-before-start race).
-    const matchesTask = (id: string) => taskIdRef.current === null || id === taskIdRef.current;
+    // Events are routed by task id. Until networkPingStart returns the id is
+    // unknown, so the gate buffers events and then replays only this task's:
+    // an early event of our own task isn't dropped (the listeners-before-start
+    // race), and a late complete/error of an earlier task can't end this run
+    // (#6362). The gate stays bound after Stop so the canceled-complete lands.
+    const gate = createTaskEventGate();
+    gateRef.current = gate;
 
     try {
       // Register listeners BEFORE starting so a fast failure (e.g. a cached DNS
       // miss that errors instantly) can't fire network-ping-error before we are
       // listening — which previously left the panel stuck on "running".
       const resultHeld = await listeners.attach(() =>
-        onPingResult((payload) => {
-          if (!matchesTask(payload.taskId)) return;
-          const result = payload.result;
-          if (result.tcpFallback) setTcpFallback(true);
-          setResults((prev) =>
-            prev.length >= MAX_CHART_POINTS ? [...prev.slice(1), result] : [...prev, result]
-          );
-        })
+        onPingResult((payload) =>
+          gate.deliver(payload.taskId, () => {
+            const result = payload.result;
+            if (result.tcpFallback) setTcpFallback(true);
+            setResults((prev) =>
+              prev.length >= MAX_CHART_POINTS ? [...prev.slice(1), result] : [...prev, result]
+            );
+          })
+        )
       );
       if (!resultHeld) return;
 
       const completeHeld = await listeners.attach(() =>
-        onPingComplete((payload) => {
-          if (!matchesTask(payload.taskId)) return;
-          setStats(payload.stats);
-          setStatus(payload.canceled ? "canceled" : "completed");
-          endSession();
-        })
+        onPingComplete((payload) =>
+          gate.deliver(payload.taskId, () => {
+            frontendLog(
+              "ping_panel",
+              `ping ${payload.taskId} ended (${payload.canceled ? "canceled" : "completed"})`
+            );
+            setStats(payload.stats);
+            setStatus(payload.canceled ? "canceled" : "completed");
+            endSession();
+          })
+        )
       );
       if (!completeHeld) return;
 
       // A fatal error (e.g. DNS failure) ends the session backend-side without
       // a complete event; reflect it so the panel doesn't stay stuck "running".
       const errorHeld = await listeners.attach(() =>
-        onPingError((payload) => {
-          if (!matchesTask(payload.taskId)) return;
-          setError(payload.error);
-          setStatus("error");
-          endSession();
-        })
+        onPingError((payload) =>
+          gate.deliver(payload.taskId, () => {
+            frontendLog("ping_panel", `ping ${payload.taskId} failed: ${payload.error}`);
+            setError(payload.error);
+            setStatus("error");
+            endSession();
+          })
+        )
       );
       if (!errorHeld) return;
 
@@ -151,6 +167,9 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
         return;
       }
       taskIdRef.current = taskId;
+      // Replays this task's early events; a replayed complete/error ends the
+      // session (and clears taskIdRef) right here.
+      gate.bind(taskId);
     } catch (err) {
       if (isStale()) return;
       setError(errorMessage(err));

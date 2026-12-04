@@ -3,16 +3,19 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import type { DiagnosticStatus } from "@/types/network";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
+import { createTaskEventGate } from "./taskEventGate";
 
 /** Context handed to {@link UseNetworkTaskOptions.subscribe}. */
 export interface NetworkTaskContext {
   /**
-   * True when an event belongs to the active run. Accepts events while the
-   * task id is still null (i.e. before the start command's id has round-tripped
-   * back) so a result/error the backend emits immediately isn't dropped — the
-   * listeners-before-start race that left panels stuck on "running".
+   * Run `handler` when the event of task `taskId` belongs to the active run.
+   * Before the start command's id has round-tripped back, events are buffered
+   * and only the started task's are replayed: an early result/error isn't
+   * dropped (the listeners-before-start race that left panels stuck on
+   * "running"), and a late complete/error of an earlier task can't end this
+   * run (#6362).
    */
-  matchesTask: (taskId: string) => boolean;
+  forTask: (taskId: string, handler: () => void) => void;
   /** Register an unlisten fn so it is torn down when the run ends. */
   register: (unlisten: UnlistenFn) => void;
   /** End the run with a terminal status (and optional error message). */
@@ -96,10 +99,11 @@ export function useNetworkTask({
 
     const token = ++runTokenRef.current;
     let finished = false;
+    const gate = createTaskEventGate();
     const isCurrent = () => mountedRef.current && runTokenRef.current === token;
 
     const ctx: NetworkTaskContext = {
-      matchesTask: (id) => taskIdRef.current === null || id === taskIdRef.current,
+      forTask: gate.deliver,
       register: (un) => {
         // Registered after the run was abandoned: nothing will tear it down later.
         if (!isCurrent() || finished) {
@@ -111,6 +115,7 @@ export function useNetworkTask({
       finish: (next, message) => {
         if (!isCurrent()) return;
         finished = true;
+        gate.close();
         if (message != null) setError(message);
         setStatus(next);
         teardown();
@@ -135,10 +140,14 @@ export function useNetworkTask({
           );
         return;
       }
-      // A run that already finished (an immediate complete/error event) must
-      // not re-arm the id of its ended task.
-      if (!finished) taskIdRef.current = id;
+      // A run that already finished must not re-arm the id of its ended task.
+      if (finished) return;
+      taskIdRef.current = id;
+      // Replays this task's early events; a replayed complete/error finishes
+      // the run here, and its teardown forgets the ended task's id again.
+      gate.bind(id);
     } catch (err) {
+      gate.close();
       if (!isCurrent()) return;
       setError(errorMessage(err));
       setStatus("error");
