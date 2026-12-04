@@ -42,6 +42,8 @@ panel; the injected suite pins the per-state behaviour the issue enumerates.
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from termihub_harness import (
@@ -368,11 +370,14 @@ class TestTransferQueueLiveTransfer(
         # arithmetic expansion drops the padding BSD `wc` puts before the count.
         self.wait_for_file_row(name)
         size = self.FILE_MB * 1024 * 1024
-        # The queue panel's open/collapse/restore just resized the terminal, and
-        # Git Bash loses the first key after a resize (#6078): this line once ran
-        # as `cho …` (#6361), so it is typed again if its output does not show.
+        # The queue panel's open/collapse/restore just resized the terminal. On
+        # Windows the native sshd's shell is Git Bash (#5422), which loses the
+        # first key after a resize (#6078): this line once ran as `cho …`
+        # (#6361), so there it is typed again if its output does not show.
         self.run_command_for_output(
-            f"echo TQ_SIZE:$(($(wc -c < {dest}/{name}))):", f"TQ_SIZE:{size}:"
+            f"echo TQ_SIZE:$(($(wc -c < {dest}/{name}))):",
+            f"TQ_SIZE:{size}:",
+            msys_after_resize=sys.platform.startswith("win"),
         )
 
     def test_clear_completed_empties_the_panel_after_a_real_transfer(self):

@@ -71,12 +71,15 @@ def type_until_shown(
     the MSYS runtime (Git Bash, also over SSH into Windows OpenSSH, whose
     ConPTY termiHub cannot nudge) loses the first key typed after a terminal
     resize, however long after the resize it comes (#6078, upstream
-    msys2/msys2-runtime#414); no readiness signal can wait that out. A
-    restored pwsh once showed only the head of a line (cause open; the app
-    log's ``Sending input`` line now records the bytes written). The second
-    line is typed after the first one failed, so it does not follow a resize
-    unless the layout changed again in between. The retype is printed so a
-    recurrence stays visible in the test output.
+    msys2/msys2-runtime#414); no readiness signal can wait that out. The
+    second line is typed after the first one failed, so it does not follow a
+    resize unless the layout changed again in between. The retype is printed
+    so a recurrence stays visible in the test output.
+
+    Use it only where that cause applies (an MSYS shell after a resize). Any
+    other lost input is a bug to diagnose, not to retype past: those lines are
+    typed once and fail visibly, with the app log's ``Sending input`` line
+    recording the bytes written.
     """
     send()
     try:
@@ -277,14 +280,25 @@ class TerminalUi(HarnessMixin):
         )
 
     def run_command_for_output(
-        self, command: str, needle: str, *, timeout: float = DEFAULT_WAIT_TIMEOUT
+        self,
+        command: str,
+        needle: str,
+        *,
+        msys_after_resize: bool,
+        timeout: float = DEFAULT_WAIT_TIMEOUT,
     ) -> str:
         """Run an idempotent ``command`` until ``needle`` shows; return the text.
 
-        :meth:`run_command` + :meth:`wait_for_output`, but types the command a
-        second time when its output does not show (see :func:`type_until_shown`,
-        #6361). ``needle`` must not appear in the typed line itself.
+        :meth:`run_command` + :meth:`wait_for_output`. Only when
+        ``msys_after_resize`` says the shell runs on the MSYS runtime and the
+        terminal was just resized is the command typed a second time when its
+        output does not show (see :func:`type_until_shown`, #6361); otherwise it
+        is typed once and a lost line fails. ``needle`` must not appear in the
+        typed line itself.
         """
+        if not msys_after_resize:
+            self.run_command(command)
+            return self.wait_for_output(needle, timeout=timeout)
         return type_until_shown(
             lambda: self.run_command(command),
             lambda limit: self.wait_for_output(needle, timeout=limit),

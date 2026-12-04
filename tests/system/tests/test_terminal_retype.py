@@ -1,9 +1,10 @@
 """Unit tests for typing an idempotent line again when its output is lost (#6361).
 
 Machinery group (no app): stub drivers stand in for the bridge. They model the
-two nightly failures: Git Bash over SSH ran ``cho …`` for ``echo …`` (the first
-key after a resize lost, #6078), and a restored pwsh kept only the head of the
-line. Each time the harness typed the line once and waited out the full timeout.
+nightly's Git Bash over SSH, which ran ``cho …`` for ``echo …`` (the first key
+after a resize lost, #6078): only there is the line typed again. Everywhere
+else, including the multi-window echoes whose lost input has no known cause,
+a line is typed once and a loss fails.
 """
 
 from __future__ import annotations
@@ -82,14 +83,14 @@ class _LossyShell:
 
 def test_a_shown_line_is_typed_once() -> None:
     shell = _LossyShell(lossy=0)
-    text = _Term(shell).run_command_for_output(CMD, "TQ_SIZE:8:")
+    text = _Term(shell).run_command_for_output(CMD, "TQ_SIZE:8:", msys_after_resize=True)
     assert shell.typed == [CMD]
     assert "\nTQ_SIZE:8:\n" in text
 
 
 def test_a_line_that_lost_its_first_key_is_typed_again() -> None:
     shell = _LossyShell(lossy=1)
-    text = _Term(shell).run_command_for_output(CMD, "TQ_SIZE:8:")
+    text = _Term(shell).run_command_for_output(CMD, "TQ_SIZE:8:", msys_after_resize=True)
     assert shell.typed == [CMD, CMD]
     assert "bash: cho: command not found" in text
     assert "\nTQ_SIZE:8:\n" in text
@@ -98,8 +99,19 @@ def test_a_line_that_lost_its_first_key_is_typed_again() -> None:
 def test_a_line_lost_twice_fails_with_the_terminal_tail() -> None:
     shell = _LossyShell(lossy=2)
     with pytest.raises(AssertionError, match="cho: command not found"):
-        _Term(shell).run_command_for_output(CMD, "TQ_SIZE:8:", timeout=0.1)
+        _Term(shell).run_command_for_output(
+            CMD, "TQ_SIZE:8:", msys_after_resize=True, timeout=0.1
+        )
     assert len(shell.typed) == 2
+
+
+def test_a_lost_line_outside_msys_after_a_resize_is_typed_once_and_fails() -> None:
+    shell = _LossyShell(lossy=1)
+    with pytest.raises(AssertionError, match="cho: command not found"):
+        _Term(shell).run_command_for_output(
+            CMD, "TQ_SIZE:8:", msys_after_resize=False, timeout=0.1
+        )
+    assert shell.typed == [CMD]
 
 
 def test_the_window_echo_types_the_marker_split_so_the_typed_line_never_matches() -> None:
@@ -110,12 +122,14 @@ def test_the_window_echo_types_the_marker_split_so_the_typed_line_never_matches(
     assert typed.replace("''", "") == "echo MW_RESTORED_a664bc51"
 
 
-def test_the_window_echo_is_typed_again_when_its_output_never_shows() -> None:
+def test_the_window_echo_is_typed_once_and_a_lost_line_fails() -> None:
     # The restored pwsh of nightly 47057400014 kept only `echo MW_RESTO` on
-    # screen; a typed line whose output never shows is typed once more.
+    # screen. That loss has no known cause, so the echo is not retyped: it
+    # fails, and the app log's byte record makes the next one diagnosable.
     shell = _LossyShell(lossy=1)
-    _Windows().echo_in_terminal(shell, "tab-1", "MW_RESTORED_a664bc51")
-    assert len(shell.typed) == 2
+    with pytest.raises(AssertionError, match="MW_RESTORED_a664bc51"):
+        _Windows().echo_in_terminal(shell, "tab-1", "MW_RESTORED_a664bc51")
+    assert len(shell.typed) == 1
 
 
 def test_type_until_shown_reports_the_retype(capsys: pytest.CaptureFixture[str]) -> None:
