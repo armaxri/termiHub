@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from "react";
 import { Tooltip } from "./Tooltip";
+import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import { splitForMiddleTruncation } from "@/utils/middleTruncation";
 import "./ui.css";
 
@@ -52,6 +53,8 @@ export function TruncatedText({
       ? splitForMiddleTruncation(children, keepEnd)
       : null;
   const middle = parts !== null && parts.tail !== "";
+  // The tail starts right at the drawn "…" (#6405).
+  const closeGap = useCloseEllipsisGap(middle ? `${parts.head}|${parts.tail}` : "");
   const [armed, setArmed] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -79,7 +82,9 @@ export function TruncatedText({
       <span ref={ref} className="ui-truncate__head">
         {parts.head}
       </span>
-      <span className="ui-truncate__tail">{parts.tail}</span>
+      <span className="ui-truncate__tail" ref={closeGap}>
+        {parts.tail}
+      </span>
     </span>
   ) : (
     <span
