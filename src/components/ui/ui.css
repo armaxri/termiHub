@@ -139,17 +139,15 @@
 }
 
 /*
- * A disabled ghost (toolbar icon) button stays flat and dims (#6404): the
- * raised box above reads as a pressed, active toggle on an icon (Up at a
- * root). Element opacity is safe here: a native `[disabled]` button cannot
- * take focus, so there is no focus ring to fade. The icon keeps its normal
- * `--text-secondary` colour under the dim so it stays recognisable.
+ * A disabled ghost (toolbar icon) button stays flat (#6404): the raised box
+ * above reads as a pressed, active toggle on an icon (Up at a root). It dims
+ * through the theme's `--text-disabled` token, not element opacity (UI-026),
+ * so each theme sets how faint an unavailable icon is.
  */
 .ui-btn--ghost[disabled] {
   background: transparent;
   border-color: transparent;
-  color: var(--text-secondary);
-  opacity: 0.4;
+  color: var(--text-disabled);
   cursor: default;
 }
 

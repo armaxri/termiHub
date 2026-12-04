@@ -10,7 +10,8 @@
  *
  * #6404: two root cells (`/`, `C:/`) hold a disabled Up. Every disabled ghost
  * button must read as unavailable, not pressed: flat (transparent background
- * and border), dimmed (opacity <= 0.5) and inert to the pointer.
+ * and border), dimmed through the `--text-disabled` colour rather than element
+ * opacity (UI-026), and inert to the pointer.
  */
 
 import { join } from "node:path";
@@ -34,6 +35,8 @@ interface DisabledGhost {
   where: string;
   background: string;
   borders: string[];
+  color: string;
+  disabledColor: string;
   opacity: number;
   pointerEvents: string;
 }
@@ -126,6 +129,12 @@ test("transfer panes keep long paths legible with the current folder visible", a
     const ghosts: DisabledGhost[] = await page.evaluate(() =>
       Array.from(document.querySelectorAll<HTMLElement>(".ui-btn--ghost[disabled]")).map((b) => {
         const cs = getComputedStyle(b);
+        // Resolve the theme's --text-disabled to the same rgb() form.
+        const probe = document.createElement("span");
+        probe.style.color = "var(--text-disabled)";
+        b.parentElement!.appendChild(probe);
+        const disabledColor = getComputedStyle(probe).color;
+        probe.remove();
         const cell = b.closest<HTMLElement>("[data-testid^=tpg-cell-]");
         return {
           where: `${cell?.dataset.testid ?? "?"} ${b.getAttribute("aria-label")}`,
@@ -136,6 +145,8 @@ test("transfer panes keep long paths legible with the current folder visible", a
             cs.borderBottomColor,
             cs.borderLeftColor,
           ],
+          color: cs.color,
+          disabledColor,
           opacity: Number(cs.opacity),
           pointerEvents: cs.pointerEvents,
         };
@@ -146,7 +157,8 @@ test("transfer panes keep long paths legible with the current folder visible", a
       const where = `${theme} / ${g.where}`;
       expect.soft(g.background, `${where}: no raised background`).toBe(TRANSPARENT);
       expect.soft(g.borders, `${where}: no border`).toEqual(Array(4).fill(TRANSPARENT));
-      expect.soft(g.opacity, `${where}: dimmed`).toBeLessThanOrEqual(0.5);
+      expect.soft(g.color, `${where}: dimmed to --text-disabled`).toBe(g.disabledColor);
+      expect.soft(g.opacity, `${where}: no stacked opacity (UI-026)`).toBe(1);
       expect.soft(g.pointerEvents, `${where}: no hover or click`).toBe("none");
     }
 
