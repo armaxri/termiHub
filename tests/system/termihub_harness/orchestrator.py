@@ -30,6 +30,7 @@ import psutil
 
 from . import app_leaks
 from . import coverage
+from . import crash_guard
 from . import known_hosts
 from . import portable as portable_staging
 from . import profile_defaults
@@ -457,6 +458,9 @@ class AppInstance:
         #: failure bundle copies crash reports written since then (#4875).
         self._first_started_at: Optional[float] = None
         self._bridge_port: Optional[int] = None
+        #: Set by :meth:`kill_hard` so the crash guard does not count that
+        #: deliberate kill as a crash (#6370).
+        self._killed_on_purpose = False
         #: Captured app stdout/stderr — copied into the failure-artifact bundle.
         self._log_path = self._scratch_dir / "app.log"
         self._log_file: Optional[IO[str]] = None
@@ -710,6 +714,15 @@ class AppInstance:
             text=True,
             bufsize=1,
         )
+        self._killed_on_purpose = False
+        # Every crash of this process fails the run, rerun or not (#6370).
+        crash_guard.watch().launched(
+            self._process.pid,
+            started=self._started_at,
+            log_path=self._log_path,
+            crash_dir=self.log_dir / "crash-reports",
+            poll=self._process.poll,
+        )
         self._pump = threading.Thread(target=self._pump_output, daemon=True)
         self._pump.start()
         # Opt-in coverage collection (#3657); a no-op unless enabled.
@@ -758,6 +771,7 @@ class AppInstance:
         and an LLVM-instrumented app is asked to exit normally so it writes its
         profile; see :mod:`termihub_harness.coverage`.
         """
+        self._report_stop_to_crash_guard()
         # A normal exit re-parents the app's children, so remember them first
         # and reap any that outlive it (only when coverage may exit it).
         children = _children_of(self._process) if coverage.enabled() else []
@@ -790,6 +804,20 @@ class AppInstance:
             except OSError:
                 pass
             self._log_file = None
+
+    def _report_stop_to_crash_guard(self) -> None:
+        """Tell the crash guard how the app ended, before the harness kills it.
+
+        A status read now is the app's own exit (a crash shows as a crash
+        signal or code); after ``stop`` it would be the harness's kill (#6370).
+        """
+        guard = crash_guard.watch()
+        if self._relaunched is not None:
+            guard.stopping(self._relaunched.pid, None, intentional=self._killed_on_purpose)
+        if self._process is not None:
+            guard.stopping(
+                self._process.pid, self._process.poll(), intentional=self._killed_on_purpose
+            )
 
     def _find_unadopted_relaunch(self) -> None:
         """Track a self-relaunch nobody adopted, if the launched app has exited.
@@ -882,6 +910,14 @@ class AppInstance:
             )
             if found is not None:
                 self._relaunched = found
+                # Its exit code is not ours to read; its log and crash
+                # reports still count (#6370).
+                crash_guard.watch().launched(
+                    found.pid,
+                    started=self._create_time(found) or time.time(),
+                    log_path=self._log_path,
+                    crash_dir=self.log_dir / "crash-reports",
+                )
                 return
             if time.monotonic() >= deadline:
                 seen = describe_candidates(self._binary, self._bridge_port)
@@ -953,6 +989,7 @@ class AppInstance:
         path, so files such as the portable ``data/.termihub.lock`` stay on disk.
         """
         process = self._process
+        self._killed_on_purpose = True  # not a crash (#6370)
         if process is not None and process.poll() is None:
             try:
                 parent = psutil.Process(process.pid)

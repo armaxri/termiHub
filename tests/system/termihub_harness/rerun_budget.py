@@ -251,8 +251,22 @@ def evaluate(lane: str, tests: Iterable[Rerun], budget: Budget) -> Verdict:
 # ── Reporting ────────────────────────────────────────────────────────────────
 
 
-def format_summary(tests: Sequence[Rerun], verdict: Optional[Verdict]) -> list[str]:
-    """Terminal-summary lines: every retried test and the budget verdict."""
+def _crash_counts(crashes: Sequence[Any]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for crash in crashes:
+        counts[crash.nodeid] = counts.get(crash.nodeid, 0) + 1
+    return counts
+
+
+def format_summary(
+    tests: Sequence[Rerun], verdict: Optional[Verdict], crashes: Sequence[Any] = ()
+) -> list[str]:
+    """Terminal-summary lines: every retried test and the budget verdict.
+
+    ``crashes`` are the crash guard's records (#6370); a retried test that
+    crashed says how often.
+    """
+    counts = _crash_counts(crashes)
     lines: list[str] = []
     absorbed = sum(t.reruns for t in tests if t.absorbed)
     total = sum(t.reruns for t in tests)
@@ -261,7 +275,8 @@ def format_summary(tests: Sequence[Rerun], verdict: Optional[Verdict]) -> list[s
         f"{absorbed} absorbed (the test then passed)"
     )
     for test in tests:
-        lines.append(f"- {test.nodeid}  [{test.attempts} attempts, {test.outcome}]")
+        crashed = f", {counts[test.nodeid]} crash record(s)" if test.nodeid in counts else ""
+        lines.append(f"- {test.nodeid}  [{test.attempts} attempts, {test.outcome}{crashed}]")
         if test.first_failure:
             lines.append(f"    first failure: {test.first_failure}")
     if verdict is not None:
@@ -314,9 +329,22 @@ def report_path(root: Path, lane: Optional[str]) -> Path:
 
 
 def write_report(
-    path: Path, lane: Optional[str], tests: Sequence[Rerun], verdict: Optional[Verdict]
+    path: Path,
+    lane: Optional[str],
+    tests: Sequence[Rerun],
+    verdict: Optional[Verdict],
+    crashes: Sequence[Any] = (),
 ) -> Optional[Path]:
-    """Write the JSON artifact (never raises); ``None`` when it could not."""
+    """Write the JSON artifact (never raises); ``None`` when it could not.
+
+    ``crashes`` (the crash guard's records, #6370) go in a top-level
+    ``crashes`` list and, per retried test, in that test's ``crashes``.
+    """
+    entries = []
+    for test in tests:
+        entry = test.to_json()
+        entry["crashes"] = [c.to_json() for c in crashes if c.nodeid == test.nodeid]
+        entries.append(entry)
     payload: dict[str, Any] = {
         "lane": lane,
         "budget": verdict.budget if verdict else None,
@@ -324,7 +352,8 @@ def write_report(
         "total": sum(t.reruns for t in tests),
         "ok": verdict.ok if verdict else None,
         "problems": verdict.problems if verdict else [],
-        "tests": [t.to_json() for t in tests],
+        "tests": entries,
+        "crashes": [c.to_json() for c in crashes],
     }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -353,19 +382,25 @@ class Gate:
         return self.verdict
 
     def report(
-        self, root: Path, write_line, env: Mapping[str, str] = os.environ
+        self,
+        root: Path,
+        write_line,
+        env: Mapping[str, str] = os.environ,
+        crashes: Sequence[Any] = (),
     ) -> Optional[Path]:
         """Print the summary, write the artifact and the step summary.
 
         In a lane all three happen every run, so the lane always publishes its
-        table; outside a lane only when something reran.
+        table; outside a lane only when something reran or crashed.
         """
         tests = self.recorder.sorted()
-        if self.lane is None and not tests:
+        if self.lane is None and not tests and not crashes:
             return None
-        for line in format_summary(tests, self.verdict):
+        for line in format_summary(tests, self.verdict, crashes):
             write_line(line)
-        path = write_report(report_path(root, self.lane), self.lane, tests, self.verdict)
+        path = write_report(
+            report_path(root, self.lane), self.lane, tests, self.verdict, crashes
+        )
         if path is not None:
             write_line(f"details: {path}")
         summary = env.get("GITHUB_STEP_SUMMARY")

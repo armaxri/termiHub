@@ -262,7 +262,9 @@ def test_the_gate_writes_the_json_artifact_and_the_step_summary(tmp_path):
         "outcome": "passed",
         "absorbed": True,
         "first_failure": "BridgeError: no element #0",
+        "crashes": [],
     }
+    assert payload["crashes"] == []
     assert f"`{_THEME}`" in summary.read_text(encoding="utf-8")
     assert any(line.startswith("details: ") for line in lines)
 
