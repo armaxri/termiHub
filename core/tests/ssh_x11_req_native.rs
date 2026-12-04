@@ -137,7 +137,7 @@ async fn x11_req_lets_sshd_set_display_and_swaps_the_cookie() {
     let mut config = sshd.key_config();
     config.enable_x11_forwarding = true;
     let alive = Arc::new(AtomicBool::new(true));
-    let handle = RusshSshConnector
+    let handle = RusshSshConnector::default()
         .open_shell(&config, alive.clone(), None)
         .await
         .expect("shell session connects");

@@ -191,7 +191,7 @@ impl Drop for ConnectedState {
 impl Ssh {
     /// Create a new disconnected `Ssh` instance backed by the russh connector.
     pub fn new() -> Self {
-        Self::with_connector(Box::new(RusshSshConnector))
+        Self::with_connector(Box::new(RusshSshConnector::default()))
     }
 
     /// Create a new disconnected `Ssh` instance with a custom connector (for testing).
