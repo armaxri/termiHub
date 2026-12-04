@@ -25,7 +25,12 @@
 //!   one without failing;
 //! - `ssh_resize_then_type`: the login shell of the native sshd fixture over
 //!   the production SSH backend (the Windows SSH Host lane's `bash` leg sets
-//!   Git Bash as the OpenSSH DefaultShell).
+//!   Git Bash as the OpenSSH DefaultShell), twice (#6364): without the SSH
+//!   resize nudge (the control, allowed to lose bytes) and as the app
+//!   connects (the nudge behind each `window-change` to a Windows OpenSSH
+//!   host, `backends::ssh::resize_nudge`). A `#6364 ssh mitigation:` line
+//!   says whether the nudged session lost a byte, and how often the shell
+//!   printed the nudge as text (its ConPTY did not take it as a key-up).
 //!
 //! Each prints its report (`--show-output`) and fails when a round lost bytes
 //! or got no answer. Opt-in with `TERMIHUB_RESIZE_INPUT_REPRO=1`; the Windows
@@ -626,20 +631,73 @@ mod local {
 
 #[cfg(feature = "ssh")]
 mod ssh {
+    use termihub_core::backends::ssh::connector::RusshSshConnector;
+    use termihub_core::backends::ssh::resize_nudge::SshResizeNudge;
     use termihub_core::backends::ssh::Ssh;
     use termihub_core::connection::ConnectionType;
 
     use super::*;
     use crate::common;
     use crate::common::require_native_sshd;
+    use resize_input::{mitigation, Group, MITIGATION_PREFIX};
 
+    /// The prefix of the SSH mitigation line (the lane copies it out, #6364).
+    const SSH_MITIGATION_PREFIX: &str = "#6364 ssh mitigation:";
+
+    /// What of the resize nudge's text would show if the host's ConPTY did
+    /// not take it as a key-up record but passed it to the shell as text.
+    const NUDGE_TEXT: &str = "42;0;0;0;1_";
+
+    /// The login shell over SSH twice (#6364): without the resize nudge (the
+    /// control, which may lose bytes on a Windows OpenSSH host into Git Bash)
+    /// and as the app connects (the nudge behind each `window-change` when
+    /// the host is Windows OpenSSH, nothing on any other host). Only the
+    /// production session gates, and it also fails when the nudge came back
+    /// as text.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn ssh_resize_then_type() {
         let Some(rounds) = enabled_rounds() else {
             return;
         };
         let sshd = require_native_sshd!();
-        let mut ssh = Ssh::new();
+        let control = measure(&sshd, SshResizeNudge::Off, rounds).await;
+        let production = measure(&sshd, SshResizeNudge::Detect, rounds).await;
+        let group = |report: &Report| Group {
+            tally: report.tally(),
+            runtimes: Vec::new(),
+        };
+        let line = mitigation(
+            Some(&group(&control.0)),
+            &[(
+                "production (nudge on a Windows OpenSSH host)",
+                Some(&group(&production.0)),
+            )],
+        )
+        .replacen(MITIGATION_PREFIX, SSH_MITIGATION_PREFIX, 1);
+        let leaked = production.1;
+        let trailer = format!(
+            "{line}\n{SSH_MITIGATION_PREFIX} nudge text echoed by the shell: {leaked} time(s)"
+        );
+        assert_whole(&[(control.0, false), (production.0, true)], &trailer);
+        assert_eq!(
+            leaked, 0,
+            "the shell printed the resize nudge as text: the host's ConPTY did not take it \
+             as a key-up record (#6364)"
+        );
+    }
+
+    /// One session's report, and how often the nudge's text showed in its
+    /// output.
+    async fn measure(
+        sshd: &common::NativeSshd,
+        nudge: SshResizeNudge,
+        rounds: usize,
+    ) -> (Report, usize) {
+        let label = match nudge {
+            SshResizeNudge::Off => "ssh login shell, no nudge (control)",
+            SshResizeNudge::Detect => "ssh login shell, as the app connects",
+        };
+        let mut ssh = Ssh::with_connector(Box::new(RusshSshConnector::with_resize_nudge(nudge)));
         let mut settings = sshd.key_settings();
         // The plain shell path: nothing of ours is typed into it.
         settings["shellIntegration"] = serde_json::Value::Bool(false);
@@ -652,6 +710,7 @@ mod ssh {
                 sink.push(&chunk);
             }
         });
+        let all = output.clone();
         let report = tokio::task::block_in_place(|| {
             let write = |data: &[u8]| ssh.write(data).expect("write to the shell");
             let resize = |cols: u16, rows: u16| ssh.resize(cols, rows).expect("resize");
@@ -661,10 +720,14 @@ mod ssh {
                 output,
                 enter: "\r",
             };
-            assert!(wait_ready(&session), "the login shell never answered");
-            run_rounds("ssh login shell", &session, rounds)
+            assert!(
+                wait_ready(&session),
+                "{label}: the login shell never answered"
+            );
+            run_rounds(label, &session, rounds)
         });
         ssh.disconnect().await.expect("disconnect cleanly");
-        assert_whole(&[(report, true)], "");
+        let leaked = all.text().matches(NUDGE_TEXT).count();
+        (report, leaked)
     }
 }
