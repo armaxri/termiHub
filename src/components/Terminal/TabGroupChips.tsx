@@ -22,6 +22,7 @@ import { withActionAccelerator } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TabGroupChips.css";
 import { CutName } from "@/components/ui/TruncatedText";
+import { useEdgeOverflowMarks } from "@/hooks/useEdgeOverflowMarks";
 
 /**
  * Toolbar chip area for workspace-level tab groups.
@@ -49,6 +50,8 @@ export function TabGroupChips() {
   const newTabGroupText = "New tab group";
   const newTabGroupLabel = withActionAccelerator(newTabGroupText, "new-tab-group");
   const showChips = tabGroups.length > 1;
+  // Chips past the strip's edge fade out there, never a clipped "Product…c" (#6452).
+  const overflowRef = useEdgeOverflowMarks<HTMLDivElement>();
 
   const sensors = useSensors(
     useSensor(ReleaseScopedPointerSensor, { activationConstraint: { distance: 5 } })
@@ -77,7 +80,7 @@ export function TabGroupChips() {
   const renameGroup = tabGroups.find((g) => g.id === renameGroupId);
 
   return (
-    <div className="tab-group-chips" data-testid="tab-group-chips">
+    <div className="tab-group-chips" data-testid="tab-group-chips" ref={overflowRef}>
       {showChips && (
         <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
           <SortableContext
@@ -88,6 +91,7 @@ export function TabGroupChips() {
               <TabGroupChip
                 key={group.id}
                 group={group}
+                siblingNames={tabGroups.map((g) => g.name)}
                 isActive={group.id === activeTabGroupId}
                 canClose={tabGroups.length > 1}
                 isDropTarget={!!draggingTabId && group.id !== activeTabGroupId}
@@ -147,6 +151,8 @@ export function TabGroupChips() {
 
 interface TabGroupChipProps {
   group: TabGroup;
+  /** Every chip's name: a name sharing their start keeps where it differs (#6452). */
+  siblingNames: readonly string[];
   isActive: boolean;
   canClose: boolean;
   isDropTarget: boolean;
@@ -166,6 +172,7 @@ interface TabGroupChipProps {
 
 function TabGroupChip({
   group,
+  siblingNames,
   isActive,
   canClose,
   isDropTarget,
@@ -226,7 +233,7 @@ function TabGroupChip({
             <span className="tab-group-chip__dot" style={{ backgroundColor: group.color }} />
           )}
           <span className="tab-group-chip__name">
-            <CutName text={group.name} />
+            <CutName text={group.name} siblings={siblingNames} />
           </span>
           {/* Pointer-only close glyph, hidden from assistive tech (A11Y2-011):
               keyboard users press Delete on the chip or use "Close group". */}

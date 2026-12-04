@@ -166,3 +166,63 @@ export function splitNameForMiddleTruncation(
   const shorter = Math.min(tailChars, Math.max(3, Math.floor(Array.from(text).length / 3)));
   return shorter < tailChars ? splitForMiddleTruncation(text, shorter) : parts;
 }
+
+/** A joint a sibling-aware tail may start after: a space or a separator. */
+const JOINT = /[\s./:_-]/u;
+
+/**
+ * How many characters a sibling-aware tail may take (#6452): three times the
+ * plain tail, room for the word that tells the name apart plus the shared end
+ * (`production cluster`).
+ */
+export function siblingTailBudget(tailChars: number = MIDDLE_TRUNCATION_TAIL_CHARS): number {
+  return tailChars * 3;
+}
+
+/**
+ * Split a name among siblings that share its start (#6452). Names in one list
+ * that share a prefix (`Kubernetes exec for the Frankfurt production cluster`,
+ * `… staging cluster`) are told apart by the word where they part, so each
+ * keeps that word in its tail and loses the shared prefix instead:
+ * `Kube…production cluster` and `Kube…staging cluster`, never
+ * `Kubernetes…cluster` beside `Kubern…staging cluster`.
+ *
+ * Like {@link splitNameForMiddleTruncation}, whose split it starts from; the
+ * tail only grows back to the joint (a space or separator) before the first
+ * character that differs from a sibling, when that word is past the name's
+ * first and the tail stays within {@link siblingTailBudget}. A name whose tail
+ * already holds the difference, or that shares no start with a sibling, is
+ * split as it is alone. `siblings` may include `text` itself.
+ */
+export function splitNameAmongSiblings(
+  text: string,
+  siblings: readonly string[],
+  tailChars: number = MIDDLE_TRUNCATION_TAIL_CHARS
+): MiddleTruncationParts {
+  const parts = splitNameForMiddleTruncation(text, tailChars);
+  if (parts.tail === "" || parts.wholeHead) return parts;
+  const chars = Array.from(text);
+  const tailStart = chars.length - Array.from(parts.tail).length;
+  // The end of the first word: the head always shows at least that much.
+  let firstWordEnd = 0;
+  while (firstWordEnd < chars.length && !JOINT.test(chars[firstWordEnd])) firstWordEnd++;
+  const budget = siblingTailBudget(tailChars);
+  let start = tailStart;
+  for (const sibling of siblings) {
+    if (sibling === text) continue;
+    const other = Array.from(sibling);
+    let common = 0;
+    while (common < chars.length && common < other.length && chars[common] === other[common]) {
+      common++;
+    }
+    // No shared start, or a difference the tail already shows.
+    if (common === 0 || common >= tailStart || common >= chars.length) continue;
+    // Back to the joint before the differing character.
+    let joint = common;
+    while (joint > 0 && !JOINT.test(chars[joint - 1])) joint--;
+    if (joint <= firstWordEnd || chars.length - joint > budget) continue;
+    start = Math.min(start, joint);
+  }
+  if (start === tailStart) return parts;
+  return { head: chars.slice(0, start).join(""), tail: chars.slice(start).join("") };
+}
