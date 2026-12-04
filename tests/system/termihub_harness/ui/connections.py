@@ -41,6 +41,9 @@ class ConnectionsUi(HarnessMixin):
     #: :meth:`invoke_toolbar_action` opens to reach an entry. Not ``NEW_MENU``:
     #: that is ``FilesUi``'s, and a suite mixing both would drive that one.
     NEW_CONNECTION_MENU = "connection-list-new-menu"
+    #: How long a click on the menu's "New connection" entry may take to open the
+    #: editor before :meth:`open_new_connection_editor` clicks through again.
+    EDITOR_FROM_MENU_TIMEOUT = 5.0
     TOOLBAR_OVERFLOW = NEW_CONNECTION_MENU
     FOLDER_NAME_INPUT = "inline-folder-name-input"
     FOLDER_CONFIRM = "inline-folder-confirm"
@@ -196,7 +199,19 @@ class ConnectionsUi(HarnessMixin):
             # Opening the menu mounts the entry, so the next poll clicks it.
             if self.driver.exists(self.NEW_CONNECTION):
                 self.driver.click(self.NEW_CONNECTION)
-            elif self.driver.exists(self.NEW_CONNECTION_MENU):
+                # The entry closes the menu and the editor mounts a render later.
+                # A poll in that gap would click "New ▾" again and leave the menu
+                # open over the editor, holding the focus (#6353): wait for the
+                # editor this click opens before trying again.
+                try:
+                    return self.wait(
+                        editor_open,
+                        timeout=self.EDITOR_FROM_MENU_TIMEOUT,
+                        what="the editor the New connection entry opens",
+                    )
+                except AssertionError:
+                    return False
+            if self.driver.exists(self.NEW_CONNECTION_MENU):
                 self.driver.click(self.NEW_CONNECTION_MENU)
             return editor_open()
 
