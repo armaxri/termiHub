@@ -1,7 +1,7 @@
 /**
- * #6415: a schedule that will not run keeps its "!" as a badge on the icon,
- * never as a "1 !" that reads like "1!", and its accessible name says the
- * whole state, not only what a click does.
+ * #6415, #6421: a schedule that will not run says so first, so its short form
+ * is the warning colour and the warning count alone (no "1 !" that reads like
+ * "1!"), and its accessible name says the whole state, not only what a click does.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -37,18 +37,31 @@ describe("ScheduleStatus warning badge (#6415)", () => {
     useAppStore.setState(useAppStore.getInitialState());
   });
 
-  it("puts the badge on the icon, after it in reading order, not after the count", () => {
+  it("leads with the warning count, so the short form shows that count alone (#6421)", () => {
     act(() => root.render(withTooltip(<ScheduleStatus />)));
-    const icon = pill().querySelector(".status-bar__icon-badge")!;
-    expect(icon).not.toBeNull();
-    expect(icon.querySelector("svg")).not.toBeNull();
-    expect(icon.querySelector(".status-bar__warning-badge")!.textContent).toBe("!");
-    // The count follows the icon and its badge; nothing comes after the count's words.
-    expect(pill().lastElementChild?.classList.contains("status-bar__label")).toBe(true);
+    // No "!" beside a number, which read as "1!".
+    expect(pill().querySelector(".status-bar__warning-badge")).toBeNull();
+    expect(pill().textContent).not.toContain("!");
+    // The count is the warning count; the words are what its short form hides.
+    expect(pill().querySelector(".status-bar__count")!.textContent).toBe("1");
+    expect(pill().querySelector(".status-bar__label")!.textContent).toBe(
+      "schedule will not run · 1 on"
+    );
   });
 
-  it("names the whole state for a screen reader and in the tooltip", () => {
+  it("counts the schedules that will not run, not the ones on", () => {
+    trouble.blocked = 2;
+    try {
+      act(() => root.render(withTooltip(<ScheduleStatus />)));
+      expect(pill().querySelector(".status-bar__count")!.textContent).toBe("2");
+      expect(pill().getAttribute("aria-label")).toMatch(/^2 schedules will not run\b/u);
+    } finally {
+      trouble.blocked = 1;
+    }
+  });
+
+  it("names the warning first for a screen reader and in the tooltip", () => {
     act(() => root.render(withTooltip(<ScheduleStatus />)));
-    expect(pill().getAttribute("aria-label")).toMatch(/^1 schedule on · 1 will not run\. /u);
+    expect(pill().getAttribute("aria-label")).toMatch(/^1 schedule will not run · 1 on\. /u);
   });
 });

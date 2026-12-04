@@ -115,6 +115,8 @@ export interface SshSecurityChip {
   trustLabel: string;
   /** Accessible name of the chip button: label, encryption, trust, action. */
   ariaLabel: string;
+  /** What the shield after the port means (#6421): its own tooltip. */
+  shield: string;
   rows: SshDetailRow[];
   /** The session is down (#5955): the chip greys and says so. */
   down: boolean;
@@ -177,6 +179,7 @@ export function sshSecurityChip(
     trust,
     trustLabel,
     ariaLabel: down ? `${downNote}. ${ariaLabel}` : ariaLabel,
+    shield,
     rows,
     down,
   };

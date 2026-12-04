@@ -1,5 +1,6 @@
 import type { SystemStats } from "@/types/monitoring";
 import { unavailableTitle } from "./monitoringAvailability";
+import { metricOnHost } from "./metricHost";
 
 /** Props for {@link UnavailableStat}. */
 interface UnavailableStatProps {
@@ -7,6 +8,8 @@ interface UnavailableStatProps {
   label: string;
   /** The sample the metric is missing from (drives the tooltip's source). */
   stats: SystemStats;
+  /** The host the metric is of (#6421), named in its tooltip; `null` when unknown. */
+  host?: string | null;
   /** Test id of the stat token this placeholder replaces. */
   testId: string;
   /** The stale/reconnecting modifier class suffix, or "". */
@@ -18,11 +21,20 @@ interface UnavailableStatProps {
  * e.g. disk usage for a container sampled via the Docker stats API. Renders a
  * muted "Disk n/a" rather than a misleading "Disk 0%".
  */
-export function UnavailableStat({ label, stats, testId, staleModifier }: UnavailableStatProps) {
+export function UnavailableStat({
+  label,
+  stats,
+  host = null,
+  testId,
+  staleModifier,
+}: UnavailableStatProps) {
+  const name = unavailableTitle(metricOnHost(label, host), stats);
   return (
     <span
       className={`status-bar__item monitoring-status__stat monitoring-status__stat--unavailable${staleModifier}`}
-      title={unavailableTitle(label, stats)}
+      role="group"
+      aria-label={name}
+      title={name}
       data-testid={testId}
       data-unavailable="true"
     >

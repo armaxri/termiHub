@@ -129,6 +129,18 @@ WA-CI-005).
   Windows display lane; 15.1 s macOS / 13.6 s Windows contended, 3.3 s Linux),
   so 2 × 16.0 → 35 s on every OS.
 
+- **Cold WebView2 start (#6427).** The first app launch on a fresh Windows
+  runner is the outlier: 9.9 s and 16.0 s when it connected, and twice past
+  35 s (the WebView2 browser process idled ~30 s before starting its renderer).
+  The second launch took 4–6 s to create its webview and later ones under 1 s,
+  although every launch gets a fresh WebView2 user-data folder. So the Windows
+  display-grades job does not raise `APP_CONNECT`: it first runs
+  `python -m termihub_harness.webview_warmup`, which launches the app once and
+  waits for its bridge with a 120 s cold-start budget and prints the measured
+  time. The app logs `boot-phase <name> +<ms>ms` lines
+  (`src-tauri/src/boot/startup_phases.rs`), and an `[app-bridge-timeout]` dump
+  names the last phase reached, i.e. the layer a slow launch is stuck in.
+
 - **No blanket factor (#4216).** The old 2× `CONTENDED_UI_FACTOR` is gone and
   `ui_budget` requires an op name. Its last two users — the file-browser row
   wait (`wait:file row '…'`) and the SSH host-key prompt loop
