@@ -180,7 +180,7 @@ struct AgentListing {
 /// Open a shell with `config`, run `ssh-add -l`, and report what it printed.
 async fn remote_ssh_add_list(config: &SshConfig) -> AgentListing {
     let alive = Arc::new(AtomicBool::new(true));
-    let handle = RusshSshConnector
+    let handle = RusshSshConnector::default()
         .open_shell(config, alive.clone(), None)
         .await
         .unwrap_or_else(|e| panic!("connect to {} failed: {e}", config.host));
