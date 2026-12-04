@@ -801,7 +801,10 @@ and 1280x800 in dark and light. Its screenshots land in
   the test-only `TERMIHUB_TEST_WEBVIEW_SCALE=1.5`, which a `test-bridge` build
   applies as the WebView2 rasterization scale (with monitor-scale tracking
   off). `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--force-device-scale-factor=1.5`
-  does not work there: WebView2 kept the page at devicePixelRatio 1.
+  does not work there: WebView2 kept the page at devicePixelRatio 1. At 1.5x
+  the runner's window is only ~685 CSS px wide, so the grade hides the sidebar
+  and, when the line still does not fit, prints and grades it as two rows
+  (each with a `-`, `:` and `.`) instead of letting it wrap.
 
 - **Assertions** (`layoutAudit.ts`, run inside the page):
 

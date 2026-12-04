@@ -10,6 +10,7 @@
 import type { ConnectionConfig } from "@/types/terminal";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { AGENT_TAB_SEPARATOR } from "@/utils/defaultTabTitle";
+import { splitHostForTruncation } from "@/utils/hostTruncation";
 import { splitForMiddleTruncation } from "@/utils/middleTruncation";
 
 /** How many characters of the base name stay visible at the end of a narrow tab. */
@@ -30,6 +31,12 @@ export const AGENT_SHELL_SUFFIX_MAX_CHARS = 16;
 
 /** How an agent setup tab's title starts (`Setup: <agent>`). */
 const SETUP_TAB_PREFIX = "Setup: ";
+
+/**
+ * A connection tab's `user@host[:port]` title (#6421): its host is cut at a
+ * label boundary, keeping the whole domain, like the status bar's chips.
+ */
+const USER_AT_HOST = /^[^\s@]+@[^\s@]+$/u;
 
 /** A duplicate counter suffix such as ` (2)` (see `getTabDisplayTitle`). */
 const COUNTER_SUFFIX = /\s\(\d+\)$/u;
@@ -77,6 +84,9 @@ export function splitTabTitle(title: string): TabTitleParts {
   if (agent) return { head: agent.name, tail: agent.shell + counter };
   // A setup tab follows the agent tab's rule (#5980): the name is cut from its end.
   if (base.startsWith(SETUP_TAB_PREFIX)) return { head: base, tail: counter };
+  // A `user@host` title is cut the way the status bar cuts hosts (#6421).
+  const host = USER_AT_HOST.test(base) ? splitHostForTruncation(base) : null;
+  if (host) return { head: host.head, tail: host.tail + counter };
   // Only a base that leaves a meaningful head before the tail is split.
   const parts = splitForMiddleTruncation(base, TAB_TITLE_TAIL_CHARS, TAB_TITLE_WORDS_CHARS);
   return { head: parts.head, tail: parts.tail + counter };

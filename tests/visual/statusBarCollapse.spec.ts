@@ -372,6 +372,40 @@ for (const viewport of WINDOWS) {
       if ((await ssh.count()) > 0) {
         await expect.soft(ssh).toHaveAttribute("title", /Encrypted \(SSH\), host key/u);
         await expect.soft(ssh).toHaveAttribute("aria-label", /encrypted, host key/u);
+        // Hovering the shield itself names what it means (#6421): the title
+        // under the pointer is the shield's own, not the whole chip's.
+        const shieldTip = await ssh.evaluate((chip) => {
+          const shield = chip.querySelector("[data-testid=status-bar-ssh-trust]");
+          if (!shield) return null;
+          const r = shield.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return hit?.closest("[title]")?.getAttribute("title") ?? null;
+        });
+        expect
+          .soft(shieldTip, "the shield has its own tooltip")
+          .toMatch(/^Encrypted \(SSH\), host key/u);
+      }
+      // A metric names the host it measures (#6421): beside an icon-only host
+      // chip, "Disk 91%" alone does not say whose disk.
+      const metricNames = await page.evaluate(() =>
+        ["monitoring-cpu", "monitoring-mem", "monitoring-disk", "monitoring-swap", "monitoring-net"]
+          .map((testId) =>
+            document.querySelector<HTMLElement>(
+              `[data-testid=status-bar] [data-testid="${testId}"]`
+            )
+          )
+          .filter((el): el is HTMLElement => el !== null)
+          .map((el) => ({
+            testId: el.dataset.testid ?? "?",
+            title: el.getAttribute("title") ?? "",
+            aria: el.getAttribute("aria-label") ?? "",
+          }))
+      );
+      expect(metricNames.length, "the busy scenario shows metrics").toBeGreaterThan(0);
+      const onHost = / on build-server-in-the-frankfurt-datacenter\.example\.com\b/u;
+      for (const metric of metricNames) {
+        expect.soft(metric.title, `${metric.testId} tooltip names the host`).toMatch(onHost);
+        expect.soft(metric.aria, `${metric.testId} accessible name names the host`).toMatch(onHost);
       }
       // Which host and session this is outranks the numbers (#6390 review): the
       // SSH target and the host keep readable text while any metric shows.
@@ -395,29 +429,25 @@ for (const viewport of WINDOWS) {
         expect.soft(shownIds.has("monitoring-net"), "net gone before cpu/mem/disk").toBe(false);
       }
       // A schedule that will not run keeps saying so in the bar: its words, or
-      // in its short form a warning-coloured icon with a "!" badge.
+      // in its short form a warning-coloured icon and the warning count only
+      // (#6421): no "!" beside a number, which read as "1!".
       const scheduleText = await textShown(page, "schedule-status");
       if (scheduleText === false) {
-        const badge = page.locator(
-          "[data-testid=status-bar] [data-testid=schedule-status] .status-bar__warning-badge"
-        );
-        await expect.soft(badge, "the schedule warning keeps a badge").toBeVisible();
-        // The "!" sits on the icon as a superscript, not after the count (#6415).
-        const placed = await page
+        const seen = await page
           .locator("[data-testid=status-bar] [data-testid=schedule-status]")
           .evaluate((el) => {
-            const icon = el.querySelector("svg")!.getBoundingClientRect();
-            const mark = el.querySelector(".status-bar__warning-badge")!.getBoundingClientRect();
-            const count = el.querySelector(".status-bar__count")!.getBoundingClientRect();
-            return {
-              onIcon: mark.left < icon.right + 2 && mark.right > icon.left,
-              raised: mark.top < icon.top + icon.height / 2,
-              beforeCount: mark.left < count.left,
-            };
+            const visible = Array.from(el.querySelectorAll<HTMLElement>("span"))
+              .filter((s) => s.children.length === 0)
+              .filter((s) => s.checkVisibility({ visibilityProperty: true }))
+              .filter((s) => s.getBoundingClientRect().width > 2)
+              .map((s) => (s.textContent ?? "").trim())
+              .filter(Boolean);
+            return { visible, aria: el.getAttribute("aria-label") ?? "" };
           });
-        expect.soft(placed.onIcon, "the ! badge sits on the icon").toBe(true);
-        expect.soft(placed.raised, "the ! badge is raised").toBe(true);
-        expect.soft(placed.beforeCount, "the ! badge comes before the count").toBe(true);
+        expect.soft(seen.visible, "the short schedule shows only its warning count").toEqual(["1"]);
+        expect
+          .soft(seen.aria, "the short schedule says what the count means")
+          .toMatch(/^1 schedule will not run\b/u);
         const colours = await page
           .locator("[data-testid=status-bar] [data-testid=schedule-status]")
           .evaluate((el) => {
@@ -529,6 +559,51 @@ for (const viewport of WINDOWS) {
       expect.soft(anchor.rightMargin, "popover 8px from the right").toBeGreaterThanOrEqual(7.5);
       expect.soft(anchor.caretOff, "the caret points at +N").not.toBeNull();
       expect.soft(anchor.caretOff ?? 99, "the caret points at +N").toBeLessThanOrEqual(2);
+      // The caret is seen (#6421): big enough, not under the bar, and at least
+      // 3:1 against the bar it points into (WCAG non-text contrast).
+      const caret = await page.evaluate(() => {
+        const el = document.querySelector<HTMLElement>(".status-bar__overflow-caret")!;
+        const bar = document.querySelector<HTMLElement>("[data-testid=status-bar]")!;
+        const button = document.querySelector<HTMLElement>("[data-testid=status-bar-overflow]")!;
+        const r = el.getBoundingClientRect();
+        // The caret lets clicks through; for the hit test it must not.
+        el.style.pointerEvents = "auto";
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 1);
+        el.style.pointerEvents = "";
+        const rgb = (c: string) => (c.match(/[\d.]+/gu) ?? []).slice(0, 3).map(Number);
+        const lum = ([r8, g8, b8]: number[]) => {
+          const ch = (v: number) => {
+            const x = v / 255;
+            return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+          };
+          return 0.2126 * ch(r8) + 0.7152 * ch(g8) + 0.0722 * ch(b8);
+        };
+        // The colour it is painted in: its fill, or its widest opaque border.
+        const style = getComputedStyle(el);
+        const painted = [
+          { width: r.width * r.height, colour: style.backgroundColor },
+          ...(["Top", "Right", "Bottom", "Left"] as const).map((side) => ({
+            width: parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)),
+            colour: style.getPropertyValue(`border-${side.toLowerCase()}-color`),
+          })),
+        ]
+          .filter((p) => p.width > 0 && !/rgba\([^)]*,\s*0\)|transparent/u.test(p.colour))
+          .sort((a, b) => b.width - a.width);
+        const fg = lum(rgb(painted[0]?.colour ?? style.color));
+        const bg = lum(rgb(getComputedStyle(bar).backgroundColor));
+        return {
+          width: r.width,
+          height: r.height,
+          onTop: hit === el,
+          aboveButton: r.bottom <= button.getBoundingClientRect().top + 0.5,
+          contrast: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05),
+        };
+      });
+      expect.soft(caret.width, "the caret is wide enough to see").toBeGreaterThanOrEqual(10);
+      expect.soft(caret.height, "the caret is tall enough to see").toBeGreaterThanOrEqual(5);
+      expect.soft(caret.onTop, "nothing covers the caret").toBe(true);
+      expect.soft(caret.aboveButton, "the caret does not cover +N").toBe(true);
+      expect.soft(caret.contrast, "caret contrast against the bar").toBeGreaterThanOrEqual(3);
       // A host's metrics are listed under its name, apart from the other items.
       const metricsHidden = hidden.filter(
         (id) => id.startsWith("monitoring-") && id !== "monitoring-host"
@@ -547,16 +622,50 @@ for (const viewport of WINDOWS) {
         await expect
           .soft(group.locator("[data-testid=services-indicator]"), "services not under the host")
           .toHaveCount(0);
-      }
-      // App and build information (the update / branch chip) sits in its own
-      // section, apart from the status items.
-      const updateHidden = await panel.locator("[data-testid=update-indicator]").count();
-      if (updateHidden > 0) {
+        // The host's metrics still in the bar are listed too, marked as such
+        // (#6421), so the heading names every number of that host.
+        const metricsInBar = bar.items
+          .filter((i) => i.shown && i.testId.startsWith("monitoring-"))
+          .filter((i) => i.testId !== "monitoring-host");
+        const mirrors = group.locator("[data-testid=status-bar-overflow-shown]");
         await expect
-          .soft(
-            panel.locator("[data-testid=status-bar-overflow-app] [data-testid=update-indicator]")
-          )
-          .toHaveCount(1);
+          .soft(mirrors, "every bar metric under the host")
+          .toHaveCount(metricsInBar.length);
+        const mirrorTexts = await mirrors.allInnerTexts();
+        for (const item of metricsInBar) {
+          const text = await page
+            .locator(`[data-testid=status-bar] [data-testid="${item.testId}"]`)
+            .innerText();
+          expect
+            .soft(
+              mirrorTexts.some((t) => t.includes(text.trim()) && t.includes("(shown in bar)")),
+              `${item.testId} listed under the host as "(shown in bar)"`
+            )
+            .toBe(true);
+        }
+      }
+      // Background sessions, services, plugins and agents are the app's, not
+      // the host's (#6421): they sit under an "App" heading, with the branch chip.
+      const appIds = [
+        "persistent-sessions-indicator",
+        "services-indicator",
+        "plugins-indicator",
+        "agent-updates-indicator",
+        "update-indicator",
+      ];
+      const appHidden = [];
+      for (const id of appIds) {
+        if ((await panel.locator(`[data-testid="${id}"]`).count()) > 0) appHidden.push(id);
+      }
+      if (appHidden.length > 0) {
+        const app = panel.locator("[data-testid=status-bar-overflow-app-group]");
+        await expect.soft(app).toBeVisible();
+        await expect
+          .soft(app.locator("[data-testid=status-bar-overflow-app-heading]"))
+          .toHaveText("App");
+        for (const id of appHidden) {
+          await expect.soft(app.locator(`[data-testid="${id}"]`), `${id} under App`).toHaveCount(1);
+        }
       }
       // One item per row, each with words saying what it is, nothing cut.
       const rows = await panel.evaluate((el) =>
