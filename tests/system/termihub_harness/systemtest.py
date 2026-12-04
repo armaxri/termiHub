@@ -36,7 +36,7 @@ from typing import Callable, ClassVar, Optional, Sequence, TypeVar
 import pytest
 
 from .artifacts import ARTIFACT_ROOT, sanitize_nodeid
-from . import deadlines, os_store, timing
+from . import boot_phases, deadlines, os_store, timing
 from .external_shims import HandoffShims
 from .bridge import DEFAULT_REQUEST_TIMEOUT, Bridge, BridgeError, Driver
 from .display import ensure_local_display
@@ -86,6 +86,8 @@ def _preserve_app_log(
         # A hang in the webview's own start leaves nothing in the app log (#6074):
         # whether its processes exist, and burn CPU, is the only trace of it.
         print(f"\n[{banner}] processes of the app:\n{describe_process_tree(app.pid)}")
+        # The app's own startup phases name the layer it is stuck in (#6427).
+        print(f"\n[{banner}] {boot_phases.describe_stall(log_text)}")
     print(f"\n[{banner}] {what}; captured app log follows:")
     print(log_text or f"[{banner}] (app log was empty)")
     try:
