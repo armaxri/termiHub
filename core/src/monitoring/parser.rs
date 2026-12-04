@@ -343,12 +343,10 @@ pub fn parse_stats(
         {
             continue;
         }
-        let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() >= 5 {
-            disk_total_kb = parts[1].parse().unwrap_or(0);
-            disk_used_kb = parts[2].parse().unwrap_or(0);
-            // parts[4] is like "42%"
-            disk_used_percent = parts[4].trim_end_matches('%').parse().unwrap_or(0.0);
+        if let Some((total, used, percent)) = parse_df_row(line) {
+            disk_total_kb = total;
+            disk_used_kb = used;
+            disk_used_percent = percent;
             break;
         }
     }
@@ -414,19 +412,43 @@ pub fn parse_meminfo_value(line: &str) -> u64 {
 /// Returns `(total_kb, used_kb, used_percent)`. Returns `(0, 0, 0.0)` if
 /// the output cannot be parsed.
 pub fn parse_df_output(output: &str) -> (u64, u64, f64) {
-    for line in output.lines() {
-        if line.starts_with("Filesystem") || line.trim().is_empty() {
-            continue;
+    output
+        .lines()
+        .filter(|line| !line.starts_with("Filesystem") && !line.trim().is_empty())
+        .find_map(parse_df_row)
+        .unwrap_or((0, 0, 0.0))
+}
+
+/// Parse one POSIX `df -Pk` data row into `(total_kb, used_kb, used_percent)`.
+///
+/// The row is `Filesystem 1024-blocks Used Available Capacity Mounted-on`, but
+/// both the filesystem name and the mount point may contain spaces. Git for
+/// Windows / MSYS2 reports the root as `C:/Program Files/Git` (#6391):
+///
+/// ```text
+/// C:/Program Files/Git 104855548 78303124 26552424 75% /
+/// ```
+///
+/// so fixed column indices would read `Available` as the capacity and show
+/// `Disk 26552424%`. Instead the row is anchored on the capacity token: the
+/// first `N%` token preceded by three integer columns (total, used,
+/// available). Returns `None` when no such token exists (a header, a `uname`
+/// line, or a pseudo filesystem whose capacity is `-`).
+///
+/// The percentage is clamped to `0.0..=100.0`; `df` can report >100% on a
+/// filesystem whose reserved blocks are in use, which is still "full".
+pub fn parse_df_row(line: &str) -> Option<(u64, u64, f64)> {
+    let parts: Vec<&str> = line.split_whitespace().collect();
+    (4..parts.len()).find_map(|i| {
+        let percent: f64 = parts[i].strip_suffix('%')?.parse().ok()?;
+        let total: u64 = parts[i - 3].parse().ok()?;
+        let used: u64 = parts[i - 2].parse().ok()?;
+        let _available: u64 = parts[i - 1].parse().ok()?;
+        if !percent.is_finite() {
+            return None;
         }
-        let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() >= 5 {
-            let total: u64 = parts[1].parse().unwrap_or(0);
-            let used: u64 = parts[2].parse().unwrap_or(0);
-            let percent: f64 = parts[4].trim_end_matches('%').parse().unwrap_or(0.0);
-            return (total, used, percent);
-        }
-    }
-    (0, 0, 0.0)
+        Some((total, used, percent.clamp(0.0, 100.0)))
+    })
 }
 
 /// Sum cumulative receive/transmit byte counters across all non-loopback
@@ -851,6 +873,101 @@ Filesystem     1024-blocks      Used Available Capacity Mounted on
         assert_eq!(total, 0);
         assert_eq!(used, 0);
         assert!((pct - 0.0).abs() < 0.001);
+    }
+
+    /// `df -Pk /` under Git for Windows' bash (the Windows native-sshd login
+    /// shell, #5422). The root filesystem is `C:/Program Files/Git`, a name with
+    /// a space. Reading fixed columns took `Available` (26552424) as the
+    /// capacity: the nightly status bar showed `Disk 26552424%` (#6391). The
+    /// figures are the ones from that nightly; the layout is MSYS2/Cygwin's
+    /// POSIX `df -P` format.
+    const GIT_BASH_DF: &str = "\
+Filesystem           1024-blocks     Used Available Capacity Mounted on
+C:/Program Files/Git   104855548 78303124  26552424      75% /
+";
+
+    #[test]
+    fn parse_df_output_handles_filesystem_name_with_spaces() {
+        let (total, used, pct) = parse_df_output(GIT_BASH_DF);
+        assert_eq!(total, 104_855_548);
+        assert_eq!(used, 78_303_124);
+        assert!((pct - 75.0).abs() < 0.001, "got {pct}");
+    }
+
+    #[test]
+    fn parse_df_row_handles_mount_point_with_spaces() {
+        let row = "/dev/disk3s5  976490576 500000000 476490576    52% /Volumes/My Disk";
+        assert_eq!(parse_df_row(row), Some((976_490_576, 500_000_000, 52.0)));
+    }
+
+    #[test]
+    fn parse_df_row_rejects_non_data_lines() {
+        assert_eq!(parse_df_row("Linux 6.1.0"), None);
+        assert_eq!(
+            parse_df_row("MINGW64_NT-10.0-20348 3.5.4-0bc1222b.x86_64"),
+            None
+        );
+        assert_eq!(
+            parse_df_row("Filesystem 1024-blocks Used Available Capacity Mounted on"),
+            None
+        );
+        // A pseudo filesystem with no capacity figure.
+        assert_eq!(parse_df_row("none 0 0 0 - /proc"), None);
+    }
+
+    #[test]
+    fn parse_df_row_clamps_over_full_capacity() {
+        // Root-reserved blocks in use: POSIX df reports > 100%.
+        assert_eq!(
+            parse_df_row("/dev/sda1 1000 1050 0 105% /"),
+            Some((1000, 1050, 100.0))
+        );
+    }
+
+    /// The whole `HOST_MONITORING_COMMAND` output from a Windows host whose
+    /// OpenSSH login shell is Git Bash. Cygwin/MSYS2 `/proc` has only four
+    /// `cpu` columns and no `MemAvailable`; `uname -sr` is `MINGW64_NT-…`.
+    /// Every percentage must stay a real 0–100 percentage (#6391).
+    #[test]
+    fn parse_stats_git_bash_on_windows_yields_sane_percentages() {
+        let output = format!(
+            "\
+WIN-RUNNER
+0.00 0.00 0.00 1/1 1234
+cpu 1234567 0 345678 9876543
+cpu0 617283 0 172839 4938271
+cpu1 617284 0 172839 4938272
+MemTotal:       16776692 kB
+MemFree:        12893660 kB
+HighTotal:             0 kB
+HighFree:              0 kB
+LowTotal:       16776692 kB
+LowFree:        12893660 kB
+SwapTotal:       4194304 kB
+SwapFree:        3145728 kB
+12345.67 23456.78
+{GIT_BASH_DF}MINGW64_NT-10.0-20348 3.5.4-0bc1222b.x86_64
+"
+        );
+        let (stats, cpu, per_core, _) = parse_stats(&output).unwrap();
+        assert_eq!(stats.hostname, "WIN-RUNNER");
+        assert_eq!(stats.disk_total_kb, 104_855_548);
+        assert_eq!(stats.disk_used_kb, 78_303_124);
+        assert!((stats.disk_used_percent - 75.0).abs() < 0.001);
+        // No MemAvailable: falls back to MemFree → (16776692-12893660)/16776692.
+        assert!((stats.memory_used_percent - 23.145).abs() < 0.01);
+        assert!((stats.swap_used_percent - 25.0).abs() < 0.001);
+        assert_eq!(stats.os_info, "MINGW64_NT-10.0-20348 3.5.4-0bc1222b.x86_64");
+        // Four-column cpu lines parse idle in the right place.
+        assert_eq!(cpu.idle, 9_876_543);
+        assert_eq!(per_core.len(), 2);
+        for pct in [
+            stats.disk_used_percent,
+            stats.memory_used_percent,
+            stats.swap_used_percent,
+        ] {
+            assert!((0.0..=100.0).contains(&pct), "out of range: {pct}");
+        }
     }
 
     #[test]
