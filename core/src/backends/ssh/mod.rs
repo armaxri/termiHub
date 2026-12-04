@@ -32,6 +32,7 @@ pub mod prompt_owner;
 pub use crate::backends::proxy_dial as proxy;
 pub mod remote_cwd;
 pub mod remote_shell;
+pub mod resize_nudge;
 pub mod session_pool;
 pub mod shell_exit;
 // In-process SFTP-only SSH server for files-only tests (#5160), exposed like
