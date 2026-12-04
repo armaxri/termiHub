@@ -3,7 +3,15 @@ import { CircleArrowUp, FileUp, RefreshCw } from "lucide-react";
 import { open } from "@/services/nativeDialog";
 import { useAppStore } from "@/store/appStore";
 import type { InstalledPlugin } from "@/types/plugin";
-import { Button, SearchInput, StatusDot, Tooltip, toast, EmptyState } from "@/components/ui";
+import {
+  BreakableToken,
+  Button,
+  SearchInput,
+  StatusDot,
+  Tooltip,
+  toast,
+  EmptyState,
+} from "@/components/ui";
 import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { frontendLog } from "@/utils/frontendLog";
@@ -194,7 +202,7 @@ export function PluginManagerView() {
                         className="plugin-row__description"
                         data-testid={`plugin-description-${manifest.id}`}
                       >
-                        {description}
+                        <BreakableToken text={description} />
                       </span>
                     )}
                   </span>

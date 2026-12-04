@@ -1,6 +1,6 @@
 import { Ban, CalendarClock, Hand, Square, TriangleAlert, Zap, ZapOff } from "lucide-react";
 import type React from "react";
-import { Button, Toggle, Tooltip } from "@/components/ui";
+import { BreakableToken, Button, Toggle, Tooltip } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { describeLeftOut } from "@/services/automationFileIo";
 import type { AutomationRunTarget } from "./AutomationRow";
@@ -75,7 +75,7 @@ export function RowLines({
                 onClick={target.onShow}
                 data-testid={`automation-target-show-${target.key}`}
               >
-                {target.progress}
+                <BreakableToken text={target.progress} />
               </button>
               {several && (
                 <Button
@@ -98,7 +98,9 @@ export function RowLines({
           data-testid={`automation-blocked-reason-${id}`}
         >
           <Ban size={ICON_SIZE.xs} aria-hidden="true" />
-          <span className="automation-item__line-text">{blocked}</span>
+          <span className="automation-item__line-text">
+            <BreakableToken text={blocked} />
+          </span>
         </div>
       )}
       {importedInPart.length > 0 && (
@@ -162,7 +164,7 @@ export function RowLines({
               data-testid={`automation-armed-${id}`}
               data-armed={triggers.on ? "true" : "false"}
             >
-              {triggers.text}
+              <BreakableToken text={triggers.text} />
             </span>
           ) : (
             // One line: the head gives way before the triggers (a hotkey) do; the
@@ -212,7 +214,9 @@ export function RowLines({
       {nextRun !== null && (
         <div className="automation-item__line" data-testid={`automation-next-run-${id}`}>
           <CalendarClock size={ICON_SIZE.xs} aria-hidden="true" />
-          <span className="automation-item__line-text">{nextRun}</span>
+          <span className="automation-item__line-text">
+            <BreakableToken text={nextRun} />
+          </span>
         </div>
       )}
     </>

@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { ChevronRight, Pencil, Play } from "lucide-react";
-import { Button, StatusDot, TruncatedText } from "@/components/ui";
+import { BreakableToken, Button, StatusDot, TruncatedText } from "@/components/ui";
 import { attemptLabel, attemptTone } from "@/components/Schedules/scheduleStatus";
 import { t } from "@/i18n/catalog";
 import { formatAbsoluteTime, formatDayTime } from "@/utils/formatters";
@@ -79,7 +79,7 @@ export function HistoryGapRow({ gap, expanded, onToggle }: HistoryGapRowProps) {
             <dd>{formatDayTime(summary.when)}</dd>
             <dt>{t("automationHistory.reason")}</dt>
             <dd data-testid={`automation-gap-reason-${gap.id}`}>
-              {summary.reason ?? t("schedule.last.unknownReason")}
+              <BreakableToken text={summary.reason ?? t("schedule.last.unknownReason")} />
             </dd>
             {next !== null ? (
               <>

@@ -1,4 +1,5 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { BreakableToken } from "../ui/BreakableToken";
 import { StatusDot } from "../ui/StatusDot";
 import { Tooltip } from "../ui/Tooltip";
 import { TruncatedText } from "../ui/TruncatedText";
@@ -258,9 +259,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
             <span className="sidebar-list-item__tooltip">
               <span className="sidebar-list-item__tooltip-name">{nameTooltip ?? name}</span>
               {tooltipLines.map((line, i) => (
-                <span className="sidebar-list-item__tooltip-line" key={i}>
-                  {line}
-                </span>
+                <BreakableToken className="sidebar-list-item__tooltip-line" key={i} text={line} />
               ))}
             </span>
           }

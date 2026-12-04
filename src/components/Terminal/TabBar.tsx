@@ -15,7 +15,7 @@ import { resolveControllingWindow } from "@/utils/tabOwnership";
 import { frontendLog } from "@/utils/frontendLog";
 import { getAllLeaves } from "@/utils/panelTree";
 import { getTabDisplayTitle } from "@/utils/editorTabTitle";
-import { deriveTabStatus } from "@/utils/tabStatus";
+import { deriveTabStatus, type TabStatus } from "@/utils/tabStatus";
 import { runningAutomationOnTab } from "@/utils/automationTabBadge";
 import { useProjectedWorkflowRun } from "@/store/useProjectedWorkflowRun";
 import { tabHasLiveSession } from "@/utils/tabLiveSession";
@@ -26,6 +26,8 @@ import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useTerminalRegistry } from "./TerminalRegistry";
 import { withSetupOutcome } from "./AgentSetupTabStrip";
 import { Tab } from "./Tab";
+import { TabListMenu } from "./TabListMenu";
+import { useTabStripOverflow } from "./useTabStripOverflow";
 import { sessionEndNoticeForTab } from "./TerminalDisconnectOverlay";
 import { isProcessEnd } from "./dropCopy";
 import { ColorPickerDialog } from "./ColorPickerDialog";
@@ -241,119 +243,162 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
     focusRovingTab(e, current);
   };
 
+  // A terminal tab's connection status, shown by its tab and in the tab list.
+  const statusOf = (tab: TerminalTab): TabStatus | undefined =>
+    tab.contentType === "terminal"
+      ? withSetupOutcome(
+          deriveTabStatus(
+            {
+              terminalConnecting,
+              terminalReconnectingTabs,
+              terminalSpawnErrors,
+              terminalDisconnectErrors,
+              terminalExitedTabs,
+              terminalSessionLost,
+              terminalEvicted,
+              terminalAwaitingFirstPrompt,
+              terminalProcessExited,
+            },
+            tab.id
+          ),
+          setupTabs[tab.id],
+          terminalEnds[tab.id]?.exit
+        )
+      : undefined;
+
+  // Overflow affordances (#6393): edge fades, the "N more" tab list, the
+  // active tab kept in view, and a vertical wheel scrolling the strip.
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const fadeRef = useRef<HTMLDivElement>(null);
+  const activeTabId = tabs.find((t) => t.isActive)?.id ?? null;
+  const overflow = useTabStripOverflow({
+    scrollerRef,
+    fadeRef,
+    activeTabId,
+    tabsKey: tabs.map((t) => t.id).join("\n"),
+  });
+
   return (
-    <div
-      className={`tab-bar scrollbar-in-layout${isFocused ? " tab-bar--focused" : ""}`}
-      data-testid="tab-bar"
-    >
-      <SortableContext items={tabs.map((t) => t.id)} strategy={horizontalListSortingStrategy}>
-        {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tablist: focus lives on its tabs (WAI-ARIA APG), and this catches their keys */}
+    <div className={`tab-bar${isFocused ? " tab-bar--focused" : ""}`} data-testid="tab-bar">
+      <div className="tab-bar__viewport">
         <div
-          className="tab-bar__tabs"
-          role="tablist"
-          aria-label="Open sessions"
-          aria-orientation="horizontal"
-          onKeyDown={handleTabsKeyDown}
-          ref={tabListRef}
+          className="tab-bar__scroller scrollbar-in-layout"
+          ref={scrollerRef}
+          data-testid="tab-bar-scroller"
         >
-          {tabs.map((tab, index) => (
-            <Tab
-              key={tab.id}
-              tab={tab}
-              onActivate={() => setActiveTab(tab.id, panelId)}
-              onKeyboardActivate={() => activateFromKeyboard(tab)}
-              onClose={() => handleCloseTab(tab.id)}
-              onClear={() => clearTerminal(tab.id)}
-              onSave={() => saveTerminalToFile(tab.id)}
-              onOpenInEditor={() => openTerminalInEditor(tab.id, tab.title)}
-              onCopyToClipboard={() => copyTerminalToClipboard(tab.id)}
-              horizontalScrolling={tabHorizontalScrolling[tab.id] ?? false}
-              onToggleHorizontalScrolling={() =>
-                setTabHorizontalScrolling(tab.id, !(tabHorizontalScrolling[tab.id] ?? false))
-              }
-              isDirty={editorDirtyTabs[tab.id] ?? false}
-              tabColor={tabColors[tab.id]}
-              onRename={() => setRenameTabId(tab.id)}
-              onCloseOthers={
-                tabs.length > 1
-                  ? () => closeTabsGuarded(panelId, tabsToClose({ tabs }, tab.id, "others"))
-                  : undefined
-              }
-              onCloseToRight={
-                index < tabs.length - 1
-                  ? () => closeTabsGuarded(panelId, tabsToClose({ tabs }, tab.id, "right"))
-                  : undefined
-              }
-              onSetColor={() => setColorPickerTabId(tab.id)}
-              onDisconnect={
-                // Explicit Disconnect (UX-015) is only offered when the tab holds a
-                // live session to drop — closing such a tab is the destructive path
-                // this action replaces. Persistent tabs (whose close merely detaches)
-                // are excluded by `tabHasLiveSession`.
-                tabHasLiveSession(tab, { terminalExitedTabs, terminalSpawnErrors })
-                  ? () => disconnectTerminal(tab.id)
-                  : undefined
-              }
-              windows={windows}
-              currentWindowLabel={currentWindowLabel}
-              onContextMenuOpenChange={refreshWindowsOnOpen}
-              onMoveToNewWindow={() => handleMoveTabToWindow(tab.id, { kind: "new" })}
-              onMoveToWindow={(label) => handleMoveTabToWindow(tab.id, { kind: "existing", label })}
-              onMoveLeft={index > 0 ? () => moveTabBy(tab.id, -1) : undefined}
-              onMoveRight={index < tabs.length - 1 ? () => moveTabBy(tab.id, 1) : undefined}
-              onMoveToNewPanel={
-                tabs.length > 1
-                  ? () => splitPanelWithTab(tab.id, panelId, panelId, "right")
-                  : undefined
-              }
-              displayTitle={getTabDisplayTitle(tab, allTabs)}
-              isBroadcast={broadcastActive && broadcastTargetTabIds.has(tab.id)}
-              isRecording={recordedTabId === tab.id}
-              onStopRecording={() => stopRecording()}
-              runningAutomation={runningAutomationOnTab(
-                macroPlayback,
-                workflowRuns,
-                tab.id,
-                automationWaits
-              )}
-              onStopAutomation={() => {
-                const running = runningAutomationOnTab(macroPlayback, workflowRuns, tab.id);
-                if (running?.stop.kind === "macro") cancelMacroPlaybackOnTab(tab.id);
-                else if (running?.stop.kind === "workflow") cancelWorkflowRun(running.stop.runId);
-              }}
-              controlledByWindow={resolveControllingWindow({
-                sessionId: tab.sessionId,
-                sessionOwners,
-                windowLabel,
-                multiWindow,
-              })}
-              onFocusOwningWindow={handleFocusOwningWindow}
-              status={
-                tab.contentType === "terminal"
-                  ? withSetupOutcome(
-                      deriveTabStatus(
-                        {
-                          terminalConnecting,
-                          terminalReconnectingTabs,
-                          terminalSpawnErrors,
-                          terminalDisconnectErrors,
-                          terminalExitedTabs,
-                          terminalSessionLost,
-                          terminalEvicted,
-                          terminalAwaitingFirstPrompt,
-                          terminalProcessExited,
-                        },
-                        tab.id
-                      ),
-                      setupTabs[tab.id],
-                      terminalEnds[tab.id]?.exit
-                    )
-                  : undefined
-              }
-            />
-          ))}
+          <SortableContext items={tabs.map((t) => t.id)} strategy={horizontalListSortingStrategy}>
+            {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tablist: focus lives on its tabs (WAI-ARIA APG), and this catches their keys */}
+            <div
+              className="tab-bar__tabs"
+              role="tablist"
+              aria-label="Open sessions"
+              aria-orientation="horizontal"
+              onKeyDown={handleTabsKeyDown}
+              ref={tabListRef}
+            >
+              {tabs.map((tab, index) => (
+                <Tab
+                  key={tab.id}
+                  tab={tab}
+                  onActivate={() => setActiveTab(tab.id, panelId)}
+                  onKeyboardActivate={() => activateFromKeyboard(tab)}
+                  onClose={() => handleCloseTab(tab.id)}
+                  onClear={() => clearTerminal(tab.id)}
+                  onSave={() => saveTerminalToFile(tab.id)}
+                  onOpenInEditor={() => openTerminalInEditor(tab.id, tab.title)}
+                  onCopyToClipboard={() => copyTerminalToClipboard(tab.id)}
+                  horizontalScrolling={tabHorizontalScrolling[tab.id] ?? false}
+                  onToggleHorizontalScrolling={() =>
+                    setTabHorizontalScrolling(tab.id, !(tabHorizontalScrolling[tab.id] ?? false))
+                  }
+                  isDirty={editorDirtyTabs[tab.id] ?? false}
+                  tabColor={tabColors[tab.id]}
+                  onRename={() => setRenameTabId(tab.id)}
+                  onCloseOthers={
+                    tabs.length > 1
+                      ? () => closeTabsGuarded(panelId, tabsToClose({ tabs }, tab.id, "others"))
+                      : undefined
+                  }
+                  onCloseToRight={
+                    index < tabs.length - 1
+                      ? () => closeTabsGuarded(panelId, tabsToClose({ tabs }, tab.id, "right"))
+                      : undefined
+                  }
+                  onSetColor={() => setColorPickerTabId(tab.id)}
+                  onDisconnect={
+                    // Explicit Disconnect (UX-015) is only offered when the tab holds a
+                    // live session to drop — closing such a tab is the destructive path
+                    // this action replaces. Persistent tabs (whose close merely detaches)
+                    // are excluded by `tabHasLiveSession`.
+                    tabHasLiveSession(tab, { terminalExitedTabs, terminalSpawnErrors })
+                      ? () => disconnectTerminal(tab.id)
+                      : undefined
+                  }
+                  windows={windows}
+                  currentWindowLabel={currentWindowLabel}
+                  onContextMenuOpenChange={refreshWindowsOnOpen}
+                  onMoveToNewWindow={() => handleMoveTabToWindow(tab.id, { kind: "new" })}
+                  onMoveToWindow={(label) =>
+                    handleMoveTabToWindow(tab.id, { kind: "existing", label })
+                  }
+                  onMoveLeft={index > 0 ? () => moveTabBy(tab.id, -1) : undefined}
+                  onMoveRight={index < tabs.length - 1 ? () => moveTabBy(tab.id, 1) : undefined}
+                  onMoveToNewPanel={
+                    tabs.length > 1
+                      ? () => splitPanelWithTab(tab.id, panelId, panelId, "right")
+                      : undefined
+                  }
+                  displayTitle={getTabDisplayTitle(tab, allTabs)}
+                  isBroadcast={broadcastActive && broadcastTargetTabIds.has(tab.id)}
+                  isRecording={recordedTabId === tab.id}
+                  onStopRecording={() => stopRecording()}
+                  runningAutomation={runningAutomationOnTab(
+                    macroPlayback,
+                    workflowRuns,
+                    tab.id,
+                    automationWaits
+                  )}
+                  onStopAutomation={() => {
+                    const running = runningAutomationOnTab(macroPlayback, workflowRuns, tab.id);
+                    if (running?.stop.kind === "macro") cancelMacroPlaybackOnTab(tab.id);
+                    else if (running?.stop.kind === "workflow")
+                      cancelWorkflowRun(running.stop.runId);
+                  }}
+                  controlledByWindow={resolveControllingWindow({
+                    sessionId: tab.sessionId,
+                    sessionOwners,
+                    windowLabel,
+                    multiWindow,
+                  })}
+                  onFocusOwningWindow={handleFocusOwningWindow}
+                  status={statusOf(tab)}
+                />
+              ))}
+            </div>
+          </SortableContext>
         </div>
-      </SortableContext>
+        <div
+          ref={fadeRef}
+          className={`tab-bar__fade tab-bar__fade--start${overflow.hiddenStart ? " tab-bar__fade--shown" : ""}`}
+          aria-hidden
+          data-testid="tab-bar-fade-start"
+        />
+        <div
+          className={`tab-bar__fade tab-bar__fade--end${overflow.hiddenEnd ? " tab-bar__fade--shown" : ""}`}
+          aria-hidden
+          data-testid="tab-bar-fade-end"
+        />
+      </div>
+      {overflow.overflowing && (
+        <TabListMenu
+          tabs={tabs}
+          activeTabId={activeTabId}
+          hiddenCount={overflow.hiddenCount}
+          titleOf={(tab) => getTabDisplayTitle(tab, allTabs)}
+          statusOf={statusOf}
+          onSelect={activateFromKeyboard}
+        />
+      )}
       <ColorPickerDialog
         open={colorPickerTabId !== null}
         onOpenChange={(open) => {
