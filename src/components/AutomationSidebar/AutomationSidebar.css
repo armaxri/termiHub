@@ -55,6 +55,23 @@
   max-height: none;
 }
 
+/*
+ * The History is read by scrolling through many runs (#6418): open, it takes
+ * three parts of the room to the list's one, so the smallest window shows
+ * several runs while the list keeps a row or two. Closing the list gives it all.
+ */
+.automation-sidebar > .automation-history[data-open="true"] {
+  flex-grow: 3;
+  /* Its last run ends inside the pane, clear of the status bar. */
+  padding-bottom: var(--spacing-xs);
+}
+
+/* The list's header sits apart from the search above it. */
+.automation-sidebar > .sidebar-section-header {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border-primary);
+}
+
 /* Open sections shrink before the list loses its few rows, never past their header. */
 .automation-sidebar > .schedules,
 .automation-sidebar > .automation-history {

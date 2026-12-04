@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { ArrowDownUp, CircleDot, Keyboard, ListPlus, Plus, Square } from "lucide-react";
 import { getActiveTab, useAppStore } from "@/store/appStore";
@@ -6,6 +6,7 @@ import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { Button, EmptyState, SearchInput, toast } from "@/components/ui";
 import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
+import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { RunTargetsDialog } from "@/components/Automations/RunTargetsDialog";
 import { usedBy } from "@/utils/automationUses";
 import { useScheduleLabels } from "@/components/Schedules/useScheduleLabels";
@@ -91,6 +92,9 @@ export function AutomationSidebar() {
   const showHistoryOf = useAutomationSections((s) => s.showHistoryOf);
   const historyOpen = useAutomationSections((s) => s.historyOpen);
   const setHistoryOpen = useAutomationSections((s) => s.setHistoryOpen);
+  const listOpen = useAutomationSections((s) => s.listOpen);
+  const setListOpen = useAutomationSections((s) => s.setListOpen);
+  const listId = useId();
   const schedulesOpen = useAutomationSections((s) => s.schedulesOpen);
   const setSchedulesOpen = useAutomationSections((s) => s.setSchedulesOpen);
 
@@ -329,17 +333,34 @@ export function AutomationSidebar() {
               ]),
         ]}
       />
-      <div className="automation-sidebar__search">
-        <SearchInput
-          value={query}
-          onValueChange={setQuery}
-          placeholder="Search automations"
-          aria-label="Search automations"
-          clearLabel="Clear automation search"
-          data-testid="automation-search"
+      {automations.length > 0 ? (
+        // The list closes to leave its room to the History or Schedules (#6418);
+        // its header still says how many there are.
+        <SidebarSectionHeader
+          title={t("automation.list.title")}
+          suffix={` (${automations.length})`}
+          collapse={{
+            expanded: listOpen,
+            onToggle: () => setListOpen(!listOpen),
+            controls: listId,
+            testId: "automation-list-toggle",
+          }}
+          data-testid="automation-list-header"
         />
-      </div>
-      {automations.length === 0 ? (
+      ) : null}
+      {automations.length > 0 && !listOpen ? null : (
+        <div className="automation-sidebar__search">
+          <SearchInput
+            value={query}
+            onValueChange={setQuery}
+            placeholder="Search automations"
+            aria-label="Search automations"
+            clearLabel="Clear automation search"
+            data-testid="automation-search"
+          />
+        </div>
+      )}
+      {automations.length > 0 && !listOpen ? null : automations.length === 0 ? (
         <div className="automation-sidebar__list">
           <EmptyState
             title={t("automation.empty.title")}
@@ -377,7 +398,7 @@ export function AutomationSidebar() {
           />
         </div>
       ) : filtered.length === 0 ? (
-        <div className="automation-sidebar__list">
+        <div id={listId} className="automation-sidebar__list">
           <EmptyState
             title={tf("automation.noResults", { query: query.trim() })}
             action={
@@ -397,6 +418,7 @@ export function AutomationSidebar() {
         // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
         <div
           ref={listRef}
+          id={listId}
           className="automation-sidebar__list"
           data-testid="automation-list"
           role="tree"
