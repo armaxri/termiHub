@@ -152,6 +152,8 @@ class Window:
     attempt: int
     start: float
     end: Optional[float] = None
+    #: How many records existed when the attempt began.
+    first: int = 0
 
 
 @dataclass
@@ -216,17 +218,17 @@ class Watch:
         if self.current is not None and self.current.nodeid == nodeid:
             if self.current.attempt == attempt:
                 return
-        self.current = Window(nodeid, attempt, start if start is not None else self.clock())
+        when = start if start is not None else self.clock()
+        self.current = Window(nodeid, attempt, when, first=len(self.records))
         self.windows.append(self.current)
 
     def end(self, nodeid: str, attempt: int, end: Optional[float] = None) -> list[Crash]:
-        """Close the attempt and scan; returns the crashes it found."""
+        """Close the attempt and scan; returns the crashes found during it."""
         window = self.current
         if window is None or (window.nodeid, window.attempt) != (nodeid, attempt):
-            window = Window(nodeid, attempt, end if end is not None else self.clock())
-            self.windows.append(window)
-            self.current = window
-        before = len(self.records)
+            self.begin(nodeid, attempt, end)
+            window = self.current
+        before = window.first
         self.scan()
         window.end = end if end is not None else self.clock()
         self.current = None
