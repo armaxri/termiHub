@@ -49,6 +49,9 @@ COMMON_MODAL_MARKERS: tuple[str, ...] = (
     # The Open connections dialog (gear menu ▸ Open connections), which stays
     # open under the X server setup it launches (#6277).
     "open-connections-dialog",
+    # The Services stop/restart confirmation, asked while someone is connected:
+    # left open, its overlay blocks every later test in the worker (#6424).
+    "confirm-service-lifecycle-dialog",
     # App-wide overlays.
     "command-palette",
     "shortcuts-overlay",
