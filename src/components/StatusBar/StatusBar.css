@@ -102,39 +102,9 @@
 }
 
 /* An item with a warning (a schedule that will not run): in its short form
-   the icon keeps the warning colour and a "!" badge. */
+   the icon keeps the warning colour, beside the warning count (#6421). */
 .status-bar__item.status-bar__item--warning {
   color: var(--color-warning);
-}
-
-.status-bar__warning-badge {
-  display: none;
-}
-
-.status-bar__slot--compact .status-bar__warning-badge {
-  display: inline;
-  font-weight: var(--font-weight-semibold);
-}
-
-/* An icon carrying a badge (#6415): the "!" sits raised at its top right, a
-   superscript of the icon, and takes no room of its own beyond that corner. */
-.status-bar__icon-badge {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.status-bar__slot--compact .status-bar__icon-badge {
-  /* Room for the badge's overhang, so it never touches the count. */
-  margin-right: var(--spacing-xxs);
-}
-
-.status-bar__icon-badge > .status-bar__warning-badge {
-  position: absolute;
-  top: calc(-1 * var(--spacing-xs));
-  right: calc(-1 * var(--spacing-xs));
-  font-size: var(--font-size-xs);
-  line-height: 1;
 }
 
 /* "+N": the items the bar had no room for (#6390). */
@@ -762,6 +732,12 @@
    gets the success hue; trusted-once the warning hue; not checked yet stays
    in the chip's own colour. The hue is a second cue — the shape and the
    chip's accessible name carry the state. */
+/* The shield's own hover target (#6421): it carries the shield's tooltip. */
+.status-bar__ssh-trust-tip {
+  display: inline-flex;
+  align-items: center;
+}
+
 .status-bar__ssh-trust--trusted {
   color: var(--color-success);
 }
