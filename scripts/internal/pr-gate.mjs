@@ -9,6 +9,15 @@
 // failed or was cancelled; `success` and `skipped` (an area the PR does not
 // touch) pass. Anything else (an unknown or empty result) fails closed.
 //
+// One narrow exception (#6449): a job in RUNNER_STARVATION_TOLERANT whose only
+// non-passing legs were NEVER picked up by a GitHub-hosted runner (GitHub
+// cancels a job it cannot place after ~15-25 min with the annotation "The job
+// was not acquired by Runner of type hosted even after multiple attempts") does
+// not block; it is reported as "not graded" with a warning. Proof is read from
+// the jobs API of this run attempt: conclusion `cancelled`, no runner, no
+// steps, and that annotation. A leg that got a runner and then failed or was
+// cancelled still blocks, and so does any API error (fails closed).
+//
 // Usage (in CI):
 //   NEEDS_JSON='{"tests":{"result":"success"}}' node scripts/internal/pr-gate.mjs
 // Exit codes: 0 all needed jobs passed or were skipped, 1 a needed job did not
@@ -42,11 +51,82 @@ export const GATE_EXCLUDED = {
 const PASSING = new Set(["success", "skipped"]);
 
 /**
+ * Gated jobs whose legs may be excused when GitHub never scheduled them (#6449),
+ * keyed by job id, with the prefix their leg (check run) names start with. Keep
+ * this list short: every entry is a grade a PR can merge without.
+ */
+export const RUNNER_STARVATION_TOLERANT = {
+  "terminal-glyph-checks": {
+    legPrefix: "Terminal Glyph Checks (",
+    reason: "hosted macOS arm64 capacity; develop's post-merge run grades it (#6449)",
+  },
+};
+
+/** GitHub's annotation on a job no hosted runner ever acquired. */
+export const NOT_ACQUIRED_RE = /was not acquired by Runner/i;
+
+/**
+ * True when a leg (a jobs-API job) was never run: cancelled, no runner, no
+ * steps, and carrying GitHub's "not acquired by Runner" failure annotation.
+ * @param {{conclusion?: string, runner_name?: string|null, steps?: unknown[]}} leg
+ * @param {{annotation_level?: string, message?: string}[]} annotations
+ */
+export function isUnscheduledLeg(leg, annotations) {
+  return (
+    leg?.conclusion === "cancelled" &&
+    !leg.runner_name &&
+    (leg.steps?.length ?? 0) === 0 &&
+    (annotations ?? []).some(
+      (a) => a?.annotation_level === "failure" && NOT_ACQUIRED_RE.test(a?.message ?? "")
+    )
+  );
+}
+
+/** Needed jobs that may need the jobs API: tolerant and `cancelled`. */
+export function starvationCandidates(needs, tolerant = RUNNER_STARVATION_TOLERANT) {
+  return Object.keys(needs ?? {}).filter(
+    (job) => job in tolerant && needs[job]?.result === "cancelled"
+  );
+}
+
+/**
+ * Decide which candidate jobs were cancelled only because GitHub never
+ * scheduled them. A job qualifies when it has at least one non-passing leg and
+ * every non-passing leg is unscheduled.
+ * @param {string[]} candidates job ids from starvationCandidates
+ * @param {{id: number, name: string, conclusion?: string}[]} runJobs this attempt's jobs
+ * @param {Map<number, object[]>} annotationsByLegId check-run annotations per leg id
+ * @returns {Map<string, string[]>} job id -> names of the unscheduled legs
+ */
+export function findUnscheduled(
+  candidates,
+  runJobs,
+  annotationsByLegId,
+  tolerant = RUNNER_STARVATION_TOLERANT
+) {
+  const out = new Map();
+  for (const job of candidates) {
+    const { legPrefix } = tolerant[job];
+    const legs = runJobs.filter((j) => String(j.name ?? "").startsWith(legPrefix));
+    const bad = legs.filter((j) => !PASSING.has(j.conclusion));
+    if (bad.length === 0) continue;
+    if (bad.every((j) => isUnscheduledLeg(j, annotationsByLegId.get(j.id)))) {
+      out.set(
+        job,
+        bad.map((j) => j.name)
+      );
+    }
+  }
+  return out;
+}
+
+/**
  * Evaluate the `needs` context of the gate job.
  * @param {Record<string, {result?: string}>} needs
- * @returns {{ok: boolean, rows: {job: string, result: string, ok: boolean}[]}}
+ * @param {Map<string, string[]>} [unscheduled] from findUnscheduled: excused jobs
+ * @returns {{ok: boolean, rows: {job: string, result: string, ok: boolean, notGraded?: string[]}[]}}
  */
-export function evaluateNeeds(needs) {
+export function evaluateNeeds(needs, unscheduled = new Map()) {
   if (!needs || typeof needs !== "object" || Array.isArray(needs)) {
     throw new Error("needs must be an object keyed by job id");
   }
@@ -54,6 +134,8 @@ export function evaluateNeeds(needs) {
     .sort()
     .map((job) => {
       const result = String(needs[job]?.result ?? "");
+      const notGraded = result === "cancelled" ? unscheduled.get(job) : undefined;
+      if (notGraded) return { job, result, ok: true, notGraded };
       return { job, result: result || "(none)", ok: PASSING.has(result) };
     });
   if (rows.length === 0) {
@@ -69,7 +151,16 @@ export function formatReport({ ok, rows }) {
     "",
     "| Job | Result | Gate |",
     "| --- | --- | --- |",
-    ...rows.map((r) => `| ${r.job} | ${r.result} | ${r.ok ? "ok" : "BLOCKS"} |`),
+    ...rows.map(
+      (r) =>
+        `| ${r.job} | ${r.result} | ${
+          r.notGraded
+            ? `not graded: never scheduled (${r.notGraded.join(", ")})`
+            : r.ok
+              ? "ok"
+              : "BLOCKS"
+        } |`
+    ),
     "",
   ];
   if (!ok) {
@@ -150,7 +241,55 @@ export function expectedGateNeeds(jobs, excluded = GATE_EXCLUDED) {
   return [...jobs.keys()].filter((id) => id !== GATE_JOB_ID && !(id in excluded)).sort();
 }
 
-export function main(env = process.env, log = console.log) {
+/** GET a GitHub REST endpoint with the run's token. */
+async function githubGet(env, pathAndQuery) {
+  const api = env.GITHUB_API_URL || "https://api.github.com";
+  const res = await fetch(`${api}${pathAndQuery}`, {
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+  });
+  if (!res.ok) throw new Error(`GET ${pathAndQuery}: HTTP ${res.status}`);
+  return res.json();
+}
+
+/**
+ * Read this run attempt's jobs and the annotations of the candidates' failed
+ * legs, then call findUnscheduled. Throws on any API error (caller fails closed).
+ */
+export async function resolveUnscheduled(candidates, env, get = githubGet) {
+  const { GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: runId } = env;
+  const attempt = env.GITHUB_RUN_ATTEMPT || "1";
+  if (!env.GITHUB_TOKEN || !repo || !runId) {
+    throw new Error("GITHUB_TOKEN, GITHUB_REPOSITORY and GITHUB_RUN_ID are required");
+  }
+  const runJobs = [];
+  for (let page = 1; page <= 10; page++) {
+    const body = await get(
+      env,
+      `/repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100&page=${page}`
+    );
+    const jobs = body?.jobs ?? [];
+    runJobs.push(...jobs);
+    if (jobs.length < 100) break;
+  }
+  const annotationsByLegId = new Map();
+  for (const job of candidates) {
+    const { legPrefix } = RUNNER_STARVATION_TOLERANT[job];
+    for (const leg of runJobs) {
+      if (!String(leg.name ?? "").startsWith(legPrefix) || PASSING.has(leg.conclusion)) continue;
+      annotationsByLegId.set(
+        leg.id,
+        await get(env, `/repos/${repo}/check-runs/${leg.id}/annotations`)
+      );
+    }
+  }
+  return findUnscheduled(candidates, runJobs, annotationsByLegId);
+}
+
+export async function main(env = process.env, log = console.log, get = githubGet) {
   let needs;
   try {
     needs = JSON.parse(env.NEEDS_JSON ?? "");
@@ -158,9 +297,19 @@ export function main(env = process.env, log = console.log) {
     log("::error::NEEDS_JSON is missing or not valid JSON (pass ${{ toJSON(needs) }})");
     return 2;
   }
+  let unscheduled = new Map();
+  const candidates = starvationCandidates(needs);
+  if (candidates.length > 0) {
+    try {
+      unscheduled = await resolveUnscheduled(candidates, env, get);
+    } catch (e) {
+      // Fail closed: without proof the leg never ran, `cancelled` blocks.
+      log(`::warning::${GATE_JOB_NAME}: could not check for unscheduled legs (${e.message})`);
+    }
+  }
   let evaluation;
   try {
-    evaluation = evaluateNeeds(needs);
+    evaluation = evaluateNeeds(needs, unscheduled);
   } catch (e) {
     log(`::error::${e.message}`);
     return 2;
@@ -168,6 +317,13 @@ export function main(env = process.env, log = console.log) {
   const report = formatReport(evaluation);
   log(report);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${report}\n`);
+  for (const r of evaluation.rows.filter((row) => row.notGraded)) {
+    const why = RUNNER_STARVATION_TOLERANT[r.job]?.reason ?? "";
+    log(
+      `::warning::${GATE_JOB_NAME}: '${r.job}' not graded on this PR: GitHub never scheduled ` +
+        `${r.notGraded.join(", ")} (${why}). Re-run the failed jobs to grade it.`
+    );
+  }
   for (const r of evaluation.rows.filter((row) => !row.ok)) {
     log(`::error::${GATE_JOB_NAME}: needed job '${r.job}' finished with '${r.result}'`);
   }
@@ -175,5 +331,5 @@ export function main(env = process.env, log = console.log) {
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exit(main());
+  process.exit(await main());
 }
