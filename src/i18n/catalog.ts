@@ -762,6 +762,7 @@ const en = {
   // ── Automation history: one panel, unified origin labels (#5818) ────────
   "automationHistory.empty.filtered": "No runs of this automation yet.",
   "automationHistory.last": "Last: {outcome} · {time}",
+  "automationHistory.lastFailed": "{count} failed",
   "automationHistory.origin.you": "You",
   "automationHistory.origin.hotkey": "Hotkey",
   "automationHistory.origin.trigger": "Trigger",

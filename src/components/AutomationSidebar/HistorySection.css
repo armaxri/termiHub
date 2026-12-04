@@ -293,6 +293,51 @@
   cursor: pointer;
 }
 
+/* Its parts (#6448): "Last: Completed · 12:01", then older failures since the
+   History was last open. Each wraps whole with the "·" before it; the parts sit
+   one separator to the left and the line clips that strip, so no line starts
+   with a "·" (as .automation-history__parts). */
+.automation-history__last-line {
+  --automation-history-sep: 1.25em;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.automation-history__last-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-left: calc(-1 * var(--automation-history-sep));
+  white-space: nowrap;
+}
+
+.automation-history__last-part {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.automation-history__last-part::before {
+  content: "·";
+  flex-shrink: 0;
+  width: var(--automation-history-sep);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* Never cut, in words and the error tone. */
+.automation-history__last-failed {
+  flex-shrink: 0;
+  color: var(--color-error);
+}
+
+/* The dot stays on the first line when the failures wrap to a second. */
+.automation-history__last > :first-child {
+  align-self: flex-start;
+  margin-top: 0.4em;
+}
+
 .automation-history__last:focus-visible {
   outline: none;
   box-shadow: var(--shadow-focus);

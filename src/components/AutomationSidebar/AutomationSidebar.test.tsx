@@ -1052,6 +1052,28 @@ describe("sections", () => {
     expect(query("automation-history-last")).toBeNull();
   });
 
+  it("names an earlier failure behind a completed run until the History was open (#6448)", async () => {
+    await render();
+    const completed: AutomationRun = {
+      ...failedRun("workflow-1"),
+      id: "r-ok",
+      status: "completed",
+      error: undefined,
+      endedAt: "2026-11-24T11:00:00Z",
+    };
+    act(() => useAppStore.setState({ automationRuns: [completed, failedRun("workflow-1")] }));
+    const last = query("automation-history-last")!;
+    expect(last.getAttribute("aria-label")).toMatch(/^Last: Completed · .+ · 1 failed$/);
+    expect(query("automation-history-last-failed")!.textContent).toBe("1 failed");
+    // Seen once the History was open: closed again, it names the newest run alone.
+    click("automation-history-last");
+    click("automation-history-toggle");
+    expect(query("automation-history-last")!.getAttribute("aria-label")).toMatch(
+      /^Last: Completed · [^·]+$/
+    );
+    expect(query("automation-history-last-failed")).toBeNull();
+  });
+
   it("opens a closed list on the automation just saved (#6418)", async () => {
     await render();
     click("automation-list-toggle");

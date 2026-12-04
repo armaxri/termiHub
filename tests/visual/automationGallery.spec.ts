@@ -930,9 +930,11 @@ for (const viewport of WINDOWS) {
         await shot(page, "sidebar--narrow", SIDEBAR);
         expect(await page.evaluate(namesShorterThanFirstWord)).toEqual([]);
         expect(await page.evaluate(cutRowLines)).toEqual([]);
-        // The closed History's newest run, whole however narrow (#6431).
+        // The closed History's newest run, whole however narrow (#6431), and the
+        // earlier failure it would hide, on a line of its own without a leading "·" (#6448).
         const last = page.locator(id("automation-history-last"));
-        await expect(last).toHaveText("Last: Completed · 12:01");
+        await expect(last).toHaveAttribute("aria-label", "Last: Completed · 12:01 · 1 failed");
+        await expect(page.locator(id("automation-history-last-failed"))).toHaveText("1 failed");
         expect(await last.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       });
 
@@ -1585,8 +1587,10 @@ for (const viewport of WINDOWS) {
         const first = await page.locator(id("schedule-item-s1")).boundingBox();
         expect(first!.y + first!.height).toBeLessThanOrEqual(section!.y + section!.height + 0.5);
         // #6431: the closed History still says how the newest run went.
-        await expect(page.locator(id("automation-history-last"))).toHaveText(
-          "Last: Completed · 12:01"
+        // #6448: and the earlier run that failed, which the newest one would hide.
+        await expect(page.locator(id("automation-history-last"))).toHaveAttribute(
+          "aria-label",
+          "Last: Completed · 12:01 · 1 failed"
         );
         await shot(page, "schedules--list-room", SIDEBAR);
       });
