@@ -39,6 +39,11 @@ export interface TabTitleParts {
   head: string;
   /** The trailing part that is never truncated; empty for a short title. */
   tail: string;
+  /**
+   * The head carries nothing the other tabs do not share (#6410): it is shown
+   * as a bare "…" before the tail (`…central 8`), not ellipsized from its end.
+   */
+  elided?: boolean;
 }
 
 /**
@@ -157,6 +162,28 @@ function tabTitleLeads(title: string): string[] {
   return leads;
 }
 
+/** How many leading code points `a` and `b` share. */
+function sharedPrefixLength(a: readonly string[], b: readonly string[]): number {
+  let n = 0;
+  while (n < a.length && n < b.length && a[n] === b[n]) n++;
+  return n;
+}
+
+/**
+ * Whether every other tab starts with the same lead as `title` (#6410): with
+ * "Prod…" on every tab the start tells no tab apart, so a narrow tab drops it
+ * and shows only "…" and its distinguishing end. The start is kept whenever
+ * some other tab starts differently within the lead.
+ */
+export function tabTitleLeadShared(title: string, others: readonly string[]): boolean {
+  if (others.length === 0) return false;
+  const chars = Array.from(title);
+  const lead = tabTitleLeads(title)[0];
+  const leadLength = Array.from(lead).length;
+  if (leadLength === 0) return false;
+  return others.every((other) => sharedPrefixLength(chars, Array.from(other)) >= leadLength);
+}
+
 /** A title fitted to its tab: the split to render and the room it needs at least. */
 export interface TabTitleFit {
   parts: TabTitleParts;
@@ -198,6 +225,9 @@ function distinguishingTail(
  *    `…central 4`): the end that tells tabs apart outlasts the start;
  * 3. shorter tails that do not tell it apart, then no tail at all.
  *
+ * When every other tab starts the same way (#6410), the start tells nothing
+ * apart and is dropped: "…" and the longest tail that fits (`…central 8`).
+ *
  * `floor` is the width the tab should give the title at least: a short lead,
  * "…" and the distinguishing tail — or, when that would leave a full strip
  * fewer than {@link TAB_STRIP_MIN_TABS} tabs, down to `floorCap` pixels, but
@@ -212,6 +242,9 @@ export function fitTabTitle(
 ): TabTitleFit {
   const options = tabTitleTailOptions(title);
   const whole = width(title);
+  if (tabTitleLeadShared(title, others)) {
+    return fitSharedLeadTitle(options, whole, width, others, available);
+  }
   const cuts = tabTitleLeads(title).map((lead) =>
     lead.length < title.length ? width(lead + ELLIPSIS) : whole
   );
@@ -241,6 +274,33 @@ export function fitTabTitle(
     options.slice(at + 1).find((o) => fits(o, cuts[0])) ??
     options[options.length - 1];
   return { parts, floor };
+}
+
+/**
+ * {@link fitTabTitle} for a title whose start every other tab shares (#6410):
+ * "…" and the longest tail that fits, down to the distinguishing one, then
+ * shorter tails. The floor is "…" and the distinguishing tail.
+ */
+function fitSharedLeadTitle(
+  options: readonly TabTitleParts[],
+  whole: number,
+  width: (text: string) => number,
+  others: readonly string[],
+  available: number
+): TabTitleFit {
+  const distinct = distinguishingTail(options, others) ?? options[0];
+  const at = options.indexOf(distinct);
+  const cut = width(ELLIPSIS);
+  const need = (o: TabTitleParts) => Math.min(whole, cut + (o.tail ? width(o.tail) : 0));
+  const floor = need(distinct);
+  if (whole <= available) return { parts: options[0], floor };
+  const tailed = options.filter((o) => o.tail);
+  const parts =
+    tailed.slice(0, at + 1).find((o) => need(o) <= available) ??
+    tailed.slice(at + 1).find((o) => need(o) <= available);
+  // Not even "…" and the shortest tail fit: the plain end-ellipsized title.
+  if (!parts) return { parts: options[options.length - 1], floor };
+  return { parts: { ...parts, elided: true }, floor };
 }
 
 /**

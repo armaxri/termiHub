@@ -1,14 +1,19 @@
-import { useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import {
   Button,
   DropdownMenuContent,
   DropdownMenuRoot,
   DropdownMenuTrigger,
+  EmptyState,
   MenuItemIndicator,
+  MenuLabel,
   MenuRadioGroup,
   MenuRadioItem,
+  MenuSeparator,
+  SearchInput,
 } from "@/components/ui";
+import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
@@ -23,6 +28,11 @@ export interface TabListMenuProps {
   activeTabId: string | null;
   /** How many tabs are not fully visible in the strip. */
   hiddenCount: number;
+  /**
+   * The ids of the tabs not fully visible in the strip (#6410): the list
+   * shows them first, under "N more", the tabs in view after them.
+   */
+  hiddenIds?: readonly string[];
   /** The title the strip shows for a tab. */
   titleOf: (tab: TerminalTab) => string;
   /** A terminal tab's connection status, if any. */
@@ -43,29 +53,44 @@ function TabKindIcon({ tab }: { tab: TerminalTab }) {
   );
 }
 
-/** A terminal row's connection state: its status glyph, named in the hint. */
+/** From this many tabs on, the list has a filter field (#6410). */
+export const TAB_LIST_FILTER_MIN_TABS = 15;
+
+/**
+ * A terminal row's connection state (#6410): the status glyph alone while
+ * connected — the dot is enough, and "Connected" on every row is noise — and
+ * named in text for every other state, the one a user is looking for.
+ */
 function StatusHint({ status }: { status: TabStatus }) {
   const Icon = STATUS_ICON[status];
+  const connected = status === "connected";
   return (
     <span className="tab-list-menu__state">
       <span className={`tab__state-dot tab__state-dot--${status}`}>
         <Icon size={ICON_SIZE.xs} aria-hidden />
       </span>
-      {STATUS_LABELS[status]}
+      {connected ? <span className="sr-only">{STATUS_LABELS[status]}</span> : STATUS_LABELS[status]}
     </span>
   );
+}
+
+function tabFilterFields(title: string): ReadonlyArray<string> {
+  return [title];
 }
 
 /**
  * The "⌄ N more" button at the end of an overflowing tab strip (#6393). It
  * opens a list of every tab in the panel (icon, full title, connection state),
  * the current one ticked; picking one switches to it, and the strip scrolls it
- * into view.
+ * into view. The N tabs not in view come first, under "N more", so the list
+ * matches the button (#6410); the tabs in view follow. A long list (from
+ * {@link TAB_LIST_FILTER_MIN_TABS} tabs) has a filter field.
  */
 export function TabListMenu({
   tabs,
   activeTabId,
   hiddenCount,
+  hiddenIds,
   titleOf,
   statusOf,
   onSelect,
@@ -74,6 +99,8 @@ export function TabListMenu({
   // A pick hands focus to the picked tab's content, so the menu must not pull
   // it back to the button as it closes.
   const pickedRef = useRef(false);
+  const [query, setQuery] = useState("");
+  const filterable = tabs.length >= TAB_LIST_FILTER_MIN_TABS;
 
   const handleValueChange = (tabId: string) => {
     const tab = tabs.find((t) => t.id === tabId);
@@ -82,8 +109,54 @@ export function TabListMenu({
     onSelect(tab);
   };
 
+  const groups = useMemo(() => {
+    const q = filterable ? query.trim() : "";
+    const shown = q ? tabs.filter((t) => itemMatchesQuery(titleOf(t), tabFilterFields, q)) : tabs;
+    // Without ids (older callers) every tab is one group, as before.
+    if (!hiddenIds) return { hidden: [], inView: shown };
+    const hidden = new Set(hiddenIds);
+    return {
+      hidden: shown.filter((t) => hidden.has(t.id)),
+      inView: shown.filter((t) => !hidden.has(t.id)),
+    };
+  }, [tabs, hiddenIds, query, filterable, titleOf]);
+
+  const row = (tab: TerminalTab) => {
+    const title = titleOf(tab);
+    const status = statusOf(tab);
+    return (
+      <MenuRadioItem
+        key={tab.id}
+        value={tab.id}
+        data-testid={`tab-bar-more-item-${tab.id}`}
+        icon={
+          <span className="tab-list-menu__tick">
+            <MenuItemIndicator>
+              <Check size={ICON_SIZE.sm} />
+            </MenuItemIndicator>
+          </span>
+        }
+        hint={status ? <StatusHint status={status} /> : undefined}
+      >
+        <TabKindIcon tab={tab} />
+        <span className="tab-list-menu__title" title={title}>
+          {title}
+        </span>
+      </MenuRadioItem>
+    );
+  };
+
+  const grouped = hiddenIds !== undefined;
+  // While filtering, the "N more" heading would not match the rows under it.
+  const filtering = filterable && query.trim() !== "";
+
   return (
-    <DropdownMenuRoot onOpenChange={(open) => open && onOpen?.()}>
+    <DropdownMenuRoot
+      onOpenChange={(open) => {
+        if (open) onOpen?.();
+        else setQuery("");
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
@@ -108,32 +181,48 @@ export function TabListMenu({
           pickedRef.current = false;
         }}
       >
+        {filterable && (
+          <div className="tab-list-menu__filter">
+            <SearchInput
+              size="sm"
+              placeholder="Filter tabs…"
+              aria-label="Filter tabs"
+              value={query}
+              onValueChange={setQuery}
+              // Typing goes to the field, not the menu's type-ahead; Down
+              // moves on to the first listed tab.
+              onKeyDown={(e) => {
+                if (e.key === "Escape") return;
+                e.stopPropagation();
+                if (e.key !== "ArrowDown") return;
+                e.preventDefault();
+                e.currentTarget
+                  .closest<HTMLElement>("[role=menu]")
+                  ?.querySelector<HTMLElement>("[role=menuitemradio]")
+                  ?.focus();
+              }}
+              autoFocus
+              data-testid="tab-bar-more-filter"
+              clearLabel="Clear tab filter"
+            />
+          </div>
+        )}
         <MenuRadioGroup value={activeTabId ?? ""} onValueChange={handleValueChange}>
-          {tabs.map((tab) => {
-            const title = titleOf(tab);
-            const status = statusOf(tab);
-            return (
-              <MenuRadioItem
-                key={tab.id}
-                value={tab.id}
-                data-testid={`tab-bar-more-item-${tab.id}`}
-                icon={
-                  <span className="tab-list-menu__tick">
-                    <MenuItemIndicator>
-                      <Check size={ICON_SIZE.sm} />
-                    </MenuItemIndicator>
-                  </span>
-                }
-                hint={status ? <StatusHint status={status} /> : undefined}
-              >
-                <TabKindIcon tab={tab} />
-                <span className="tab-list-menu__title" title={title}>
-                  {title}
-                </span>
-              </MenuRadioItem>
-            );
-          })}
+          {grouped && groups.hidden.length > 0 && (
+            <MenuLabel data-testid="tab-bar-more-hidden-label">
+              {filtering ? "Not in view" : `${hiddenCount} more`}
+            </MenuLabel>
+          )}
+          {groups.hidden.map(row)}
+          {grouped && groups.hidden.length > 0 && groups.inView.length > 0 && <MenuSeparator />}
+          {grouped && groups.inView.length > 0 && (
+            <MenuLabel data-testid="tab-bar-more-in-view-label">In view</MenuLabel>
+          )}
+          {groups.inView.map(row)}
         </MenuRadioGroup>
+        {groups.hidden.length + groups.inView.length === 0 && (
+          <EmptyState title="No matching tabs" />
+        )}
       </DropdownMenuContent>
     </DropdownMenuRoot>
   );

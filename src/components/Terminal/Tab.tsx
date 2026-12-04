@@ -327,8 +327,12 @@ export function Tab({
     transition,
     opacity: isDragging ? 0.3 : 1,
     ...(tabColor ? { borderLeft: `3px solid ${tabColor}` } : {}),
+    // A full strip's tabs share its width (#6410): `--tab-fill-width` (set on
+    // the strip, see `useTabStripOverflow`) raises every tab's minimum.
     ...(titleFloor > 0
-      ? { minWidth: `max(var(--tab-min-width), min(${titleFloor}px, var(--tab-max-width)))` }
+      ? {
+          minWidth: `max(var(--tab-min-width), min(${titleFloor}px, var(--tab-max-width)), var(--tab-fill-width, 0px))`,
+        }
       : {}),
   };
 
@@ -398,6 +402,7 @@ export function Tab({
       onDoubleClick={onRename ? () => onRename() : undefined}
       title={tabTooltip}
       data-testid={`tab-${tab.id}`}
+      data-title-floor={titleFloor > 0 ? titleFloor : undefined}
       {...attributes}
       {...listeners}
       // Tablist semantics (#2071): override dnd-kit's default `role="button"` /
