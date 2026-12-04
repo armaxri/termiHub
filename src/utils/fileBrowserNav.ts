@@ -99,8 +99,10 @@ export interface CollapseCrumbsInput {
  * then as many of the leaf's nearest ancestors as fit. When not even the
  * leaf's direct parent fits in full but enough room is left, the parent stays
  * as a middle-truncated segment of that width (#5624) instead of folding. A
- * leaf that is wider than the row on its own keeps only the "…" beside it and
- * wraps in CSS (#5833), so the current folder is never cut.
+ * leaf that is wider than the row on its own keeps the root (when it fits
+ * beside a {@link MIN_TRUNCATED_CRUMB_WIDTH} leaf) and the "…" beside it and
+ * ends in an ellipsis in CSS (#6387): the bar is always one line, and the leaf
+ * is cut only once every middle segment is folded.
  */
 export function collapseCrumbs({
   available,
@@ -111,13 +113,20 @@ export function collapseCrumbs({
   const n = widths.length;
   const none = { hiddenStart: 0, hiddenEnd: 0 };
   if (available === null || n <= 2) return none;
-  // Sub-pixel rounding in measured widths must not collapse a path that fits.
-  const slack = 0.5;
+  // Floating-point noise in the measured widths must not collapse a path that
+  // fits. Kept tiny: anything wider would overflow the row and cut the leaf.
+  const slack = 0.05;
   const total = widths.reduce((sum, w) => sum + w, 0);
   if (total <= available + slack) return none;
 
   let budget = available + slack - ellipsisWidth - widths[n - 1];
-  const showRoot = widths[0] <= budget;
+  // A leaf wider than the row on its own ends in an ellipsis (#6387): the root
+  // (drive / share / filesystem) still stays beside it while the leaf keeps a
+  // legible minimum, so only the middle folds before the leaf is cut.
+  const leafCut = budget < 0;
+  const showRoot = leafCut
+    ? widths[0] + ellipsisWidth + minTruncatedWidth <= available + slack
+    : widths[0] <= budget;
   if (showRoot) budget -= widths[0];
   let tailStart = n - 1;
   for (let i = n - 2; i >= 1; i--) {

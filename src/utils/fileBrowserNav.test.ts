@@ -253,7 +253,7 @@ describe("collapseCrumbs", () => {
     expect(hidden(139)).toEqual({ hiddenStart: 1, hiddenEnd: 4 });
   });
 
-  it("drops the root before the leaf when even that does not fit", () => {
+  it("drops the root when not even a minimum leaf fits beside it", () => {
     expect(hidden(75)).toEqual({ hiddenStart: 0, hiddenEnd: 4 });
   });
 
@@ -284,14 +284,34 @@ describe("collapseCrumbs", () => {
     ).toEqual({ hiddenStart: 1, hiddenEnd: 1, parentWidth: 60 });
   });
 
-  it("folds every other segment before cutting a leaf wider than the row (#5833)", () => {
-    // The leaf alone (300) is wider than the row: only "…" stays beside it.
+  it("folds every middle segment before cutting a leaf wider than the row (#6387)", () => {
+    // The leaf alone (300) is wider than the row: the root and "…" stay beside it.
     expect(
       collapseCrumbs({ available: 200, widths: [10, 40, 40, 60, 300], ellipsisWidth })
-    ).toEqual({ hiddenStart: 0, hiddenEnd: 4 });
+    ).toEqual({ hiddenStart: 1, hiddenEnd: 4 });
   });
 
-  it("never folds a two-segment path (the leaf wraps instead)", () => {
+  it("keeps a Windows drive beside a cut leaf down to the minimum leaf width (#6387)", () => {
+    // "C:" 15 + "…" 20 + a 64px minimum leaf = 99.
+    const win = [15, 40, 40, 300];
+    expect(collapseCrumbs({ available: 99, widths: win, ellipsisWidth })).toEqual({
+      hiddenStart: 1,
+      hiddenEnd: 3,
+    });
+    expect(collapseCrumbs({ available: 98, widths: win, ellipsisWidth })).toEqual({
+      hiddenStart: 0,
+      hiddenEnd: 3,
+    });
+  });
+
+  it("collapses a path that overflows by under a pixel (#6387)", () => {
+    // 200.4 of segments in a 200px row: folding beats a cut leaf.
+    expect(
+      collapseCrumbs({ available: 200, widths: [10, 40, 40, 60, 50.4], ellipsisWidth })
+    ).not.toEqual({ hiddenStart: 0, hiddenEnd: 0 });
+  });
+
+  it("never folds a two-segment path (the leaf ends in an ellipsis instead)", () => {
     expect(collapseCrumbs({ available: 10, widths: [10, 300], ellipsisWidth })).toEqual({
       hiddenStart: 0,
       hiddenEnd: 0,
