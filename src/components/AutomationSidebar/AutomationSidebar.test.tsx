@@ -975,6 +975,41 @@ describe("sections", () => {
     expect(query("automation-history-toggle")!.getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("closes the list to leave its room, and still counts what is in it (#6418)", async () => {
+    await render();
+    const toggle = () => query("automation-list-toggle")!;
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(toggle().getAttribute("aria-controls")!)).toBe(
+      query("automation-list")
+    );
+    expect(query("automation-list-header")!.textContent).toContain("All automations (3)");
+    click("automation-list-toggle");
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(query("automation-list")).toBeNull();
+    expect(query("automation-search")).toBeNull();
+    expect(query("automation-list-header")!.textContent).toContain("(3)");
+    // Kept for the session, like the sections below it.
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render();
+    expect(query("automation-list")).toBeNull();
+    click("automation-list-toggle");
+    expect(rowIds()).toHaveLength(3);
+  });
+
+  it("opens a closed list on the automation just saved (#6418)", async () => {
+    await render();
+    click("automation-list-toggle");
+    act(() => useAutomationSections.getState().markSaved("workflow-1"));
+    expect(query("automation-item-workflow-1")).not.toBeNull();
+  });
+
+  it("has no list header while there are no automations (#6418)", async () => {
+    await render([]);
+    expect(query("automation-list-header")).toBeNull();
+    expect(query("automation-empty")).not.toBeNull();
+  });
+
   it("offers Clear only while the runs it clears are in view", async () => {
     await render();
     expect(query("automation-history-clear")).toBeNull();
