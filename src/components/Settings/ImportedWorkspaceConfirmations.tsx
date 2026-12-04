@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Trash2 } from "lucide-react";
-import { Button, ConfirmDialog } from "@/components/ui";
+import { BreakableToken, Button, ConfirmDialog } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { loadWorkspace } from "@/services/workspaceApi";
@@ -218,7 +218,8 @@ export function ImportedWorkspaceConfirmations() {
                   <span className="settings-panel__list-item-body">
                     {row.usage && (
                       <span className="settings-panel__list-item-meta">
-                        {row.usage.tabLabel} · {row.usage.kind === "command" ? "runs" : "opens"}
+                        <BreakableToken text={row.usage.tabLabel} /> ·{" "}
+                        {row.usage.kind === "command" ? "runs" : "opens"}
                       </span>
                     )}
                     <code>{label}</code>

@@ -4,6 +4,7 @@ import { useEditorView, useEditorViews } from "@/components/ServiceEditor/editor
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
 import { RunLocationSelect } from "@/components/RunLocationSelect";
 import {
+  BreakableToken,
   Button,
   Checkbox,
   Field,
@@ -491,7 +492,11 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
         <p className="service-editor__sentence" data-testid="server-dialog-address-preview">
           {preview.copy ? (
             <>
-              {t("server.editor.address")} <code>{preview.copy}</code> · {preview.reach}
+              {t("server.editor.address")}{" "}
+              <code>
+                <BreakableToken text={preview.copy} />
+              </code>{" "}
+              · <BreakableToken text={preview.reach} />
             </>
           ) : (
             preview.reach

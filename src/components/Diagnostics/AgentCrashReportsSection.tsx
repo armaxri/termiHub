@@ -1,4 +1,4 @@
-import { Checkbox } from "@/components/ui";
+import { BreakableToken, Checkbox } from "@/components/ui";
 import type { AgentCrashReports } from "@/types/diagnostics";
 import { formatBytes } from "@/utils/formatters";
 
@@ -78,7 +78,7 @@ function AgentRows({ agent, name, excluded, onToggle }: AgentRowsProps) {
   if (status !== null) {
     return (
       <li className="diagnostics__row" data-testid={`diagnostics-agent-${agent.agentId}`}>
-        <span className="diagnostics__name">{name}</span>
+        <BreakableToken className="diagnostics__name" text={name} />
         <span className="diagnostics__meta">{status}</span>
       </li>
     );
@@ -99,7 +99,7 @@ function AgentRows({ agent, name, excluded, onToggle }: AgentRowsProps) {
                 data-testid={id}
               />
               <label htmlFor={id} className="diagnostics__name">
-                {name}: {report.name}
+                <BreakableToken text={`${name}: ${report.name}`} />
               </label>
             </span>
             <span className="diagnostics__meta">

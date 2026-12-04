@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { FileText, ShieldCheck, ShieldAlert } from "lucide-react";
-import { Button, toast } from "@/components/ui";
+import { BreakableToken, Button, toast } from "@/components/ui";
 import { open as openFileDialog } from "@/services/nativeDialog";
 import { localReadFile } from "@/services/api";
 import {
@@ -96,7 +96,9 @@ export function ScriptSourceField({
         <>
           <div className="automation-step__source-path">
             <FileText size={ICON_SIZE.xs} aria-hidden="true" />
-            <code data-testid={`automation-editor-step-source-path-${path}`}>{sourcePath}</code>
+            <code data-testid={`automation-editor-step-source-path-${path}`}>
+              <BreakableToken text={sourcePath} />
+            </code>
           </div>
           <p
             className={

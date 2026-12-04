@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { save } from "@/services/nativeDialog";
-import { Modal, Button, toast } from "@/components/ui";
+import { BreakableToken, Button, Modal, toast } from "@/components/ui";
 import {
   exportDiagnosticsBundle,
   listAgentCrashReports,
@@ -188,7 +188,7 @@ export function DiagnosticsExportDialog() {
         <ul className="diagnostics__list" data-testid="diagnostics-export-files">
           {entries.map((e) => (
             <li key={e.name} className="diagnostics__row">
-              <span className="diagnostics__name">{e.name}</span>
+              <BreakableToken className="diagnostics__name" text={e.name} />
               <span className="diagnostics__meta">
                 {e.description} · {formatBytes(e.size)}
               </span>

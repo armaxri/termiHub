@@ -1,5 +1,5 @@
 import { CircleDot, KeyRound } from "lucide-react";
-import { Button } from "@/components/ui";
+import { BreakableToken, Button } from "@/components/ui";
 import { t } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -25,7 +25,8 @@ export function RecordingBar() {
       <div className="recording-bar recording-bar--active" data-testid="recording-bar-editor">
         <CircleDot size={ICON_SIZE.sm} aria-hidden="true" />
         <span className="recording-bar__text" role="status">
-          Recording into {target}: type in {recording.tabTitle}.
+          Recording into <BreakableToken text={target} />: type in{" "}
+          <BreakableToken text={recording.tabTitle} />.
           {recording.atPrompt && ` ${t("recording.promptNote")}`}
         </span>
         <Button variant="ghost" size="sm" onClick={cancel} data-testid="recording-bar-cancel">
@@ -55,7 +56,8 @@ export function RecordingBar() {
       <div className="recording-bar" data-testid="recording-bar-unsaved">
         <CircleDot size={ICON_SIZE.sm} aria-hidden="true" />
         <span className="recording-bar__text">
-          The recording in {take.tabTitle} is not saved. It is lost when you close termiHub.
+          The recording in <BreakableToken text={take.tabTitle} /> is not saved. It is lost when you
+          close termiHub.
         </span>
         <Button variant="ghost" size="sm" onClick={discard} data-testid="recording-bar-discard">
           Discard recording

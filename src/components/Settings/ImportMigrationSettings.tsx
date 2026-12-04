@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Archive, FileDown, FileInput, FileSpreadsheet } from "lucide-react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { readTextFile } from "@tauri-apps/plugin-fs";
-import { Button, toast } from "@/components/ui";
+import { BreakableToken, Button, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { discoverMobaxtermConfigs, importInventoryHosts } from "@/services/api";
@@ -192,7 +192,7 @@ export function ImportMigrationSettings() {
           {discovery.status === "found" && (
             <>
               Found MobaXterm configuration at{" "}
-              <span className="import-migration__path">{discovery.path}</span>
+              <BreakableToken className="import-migration__path" text={discovery.path} />
             </>
           )}
           {discovery.status === "none" &&

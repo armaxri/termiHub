@@ -1,6 +1,6 @@
 import type { KeyboardEventHandler, ReactNode, RefObject, FocusEvent } from "react";
 import { AlertTriangle } from "lucide-react";
-import { TOAST_AVOID_FORM_PROPS, TOAST_AVOID_PROPS } from "@/components/ui";
+import { BreakableToken, TOAST_AVOID_FORM_PROPS, TOAST_AVOID_PROPS } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { focusRovingTab, rovingTabIndexFromKey } from "@/utils/rovingTablist";
 import type { EditorView } from "./editorView";
@@ -74,7 +74,7 @@ export function ServiceEditorShell({
     >
       <div className="service-editor__header">
         <h2 className="service-editor__title" data-testid={`${testId}-title`}>
-          {title}
+          <BreakableToken text={title} />
         </h2>
         <p className="service-editor__subtitle" data-testid={`${testId}-subtitle`}>
           {subtitle}

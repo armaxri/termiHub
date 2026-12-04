@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Hand, KeyRound } from "lucide-react";
-import { Button } from "@/components/ui";
+import { BreakableToken, Button } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { getActiveTab, useAppStore } from "@/store/appStore";
 import { useLayoutRenderTree, useLayoutTabGroups } from "@/store/layoutSelectors";
@@ -93,7 +93,12 @@ export function WaitingRunBar() {
             )}
             <span className="waiting-run__text" role="status">
               <span className="waiting-run__title">
-                {tf("automation.wait.title", { name: wait.automationName, tab: wait.tabTitle })}
+                <BreakableToken
+                  text={tf("automation.wait.title", {
+                    name: wait.automationName,
+                    tab: wait.tabTitle,
+                  })}
+                />
               </span>{" "}
               <span data-testid={`automation-wait-message-${wait.tabId}`}>
                 {waitText(wait, hidden)}

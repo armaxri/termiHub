@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import {
-  Modal,
+  BreakableToken,
   Button,
   Checkbox,
   EmptyState,
   Field,
+  Modal,
   RadioGroup,
   Select,
   StatusDot,
@@ -245,10 +246,16 @@ export function RunTargetsDialog({
       <ul className="run-targets__confirm-list" data-testid="run-targets-confirm-list">
         {tabIds.map((id) => (
           <li key={id}>
-            <span className="run-targets__confirm-title">{terminalOf.get(id)?.title ?? id}</span>
-            <span className="run-targets__confirm-where">
-              {[terminalOf.get(id)?.where, terminalOf.get(id)?.group].filter(Boolean).join(" · ")}
-            </span>
+            <BreakableToken
+              className="run-targets__confirm-title"
+              text={terminalOf.get(id)?.title ?? id}
+            />
+            <BreakableToken
+              className="run-targets__confirm-where"
+              text={[terminalOf.get(id)?.where, terminalOf.get(id)?.group]
+                .filter(Boolean)
+                .join(" · ")}
+            />
           </li>
         ))}
       </ul>
@@ -258,7 +265,7 @@ export function RunTargetsDialog({
           <ol>
             {runPreview(automation, library).map((line, i) => (
               <li key={i} className={i < RUN_PREVIEW_STEPS ? undefined : "run-targets__more"}>
-                {line}
+                <BreakableToken text={line} />
               </li>
             ))}
           </ol>

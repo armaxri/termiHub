@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Zap } from "lucide-react";
-import { Button } from "@/components/ui";
+import { BreakableToken, Button } from "@/components/ui";
 import { useAutomationEditor } from "./automationEditorStore";
 import { clock } from "@/utils/clock";
 
@@ -25,8 +25,8 @@ export function EditorAsideBar() {
     <div className="recording-bar" data-testid="automation-editor-aside">
       <Zap size={ICON_SIZE.sm} aria-hidden="true" />
       <span className="recording-bar__text" role="status">
-        {name ? `“${name}”` : "The new automation"} is still open. Your changes are kept, not saved
-        yet.
+        {name ? <BreakableToken text={`“${name}”`} /> : "The new automation"} is still open. Your
+        changes are kept, not saved yet.
       </span>
       <Button
         ref={back}

@@ -1,6 +1,7 @@
 import type { RestoredStart } from "@/types/backup";
 import { startKey, startKind, startLines } from "@/utils/restoredStarts";
 import { showExactly } from "@/utils/showExactly";
+import { BreakableToken } from "@/components/ui";
 
 /** More entries than this start folded. */
 const OPEN_UP_TO = 3;
@@ -24,11 +25,14 @@ export function BackupSwitchedOff({ entries }: { entries: RestoredStart[] }) {
       <ul>
         {entries.map((entry) => (
           <li key={startKey(entry)} data-testid={`backup-restore-off-${startKey(entry)}`}>
-            <span className="backup-restore__name">{showExactly(entry.name)}</span>{" "}
-            <span className="backup-restore__detail">
-              {[startKind(entry), ...startLines(entry)].join(" · ")}
-              {entry.onHere && " · on here now"}
-            </span>
+            <BreakableToken className="backup-restore__name" text={showExactly(entry.name)} />{" "}
+            <BreakableToken
+              className="backup-restore__detail"
+              text={
+                [startKind(entry), ...startLines(entry)].join(" · ") +
+                (entry.onHere ? " · on here now" : "")
+              }
+            />
           </li>
         ))}
       </ul>

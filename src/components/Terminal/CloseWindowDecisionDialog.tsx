@@ -16,7 +16,7 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import { Button, Modal, Select, toast } from "@/components/ui";
+import { BreakableToken, Button, Modal, Select, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { getLayoutTabGroups } from "@/store/layoutSelectors";
 import { getAllLeaves } from "@/utils/panelTree";
@@ -359,7 +359,7 @@ export function CloseWindowDecisionDialog() {
           <div className="close-window-decision__row" data-testid="close-window-decision-recording">
             <CircleDot className="li close-window-decision__row-icon" aria-hidden="true" />
             <span className="close-window-decision__row-name close-window-decision__row-name--wrap">
-              Recording in {recording.tabTitle}
+              Recording in <BreakableToken text={recording.tabTitle} />
             </span>
             <span className="close-window-decision__pill close-window-decision__pill--terminate">
               <Trash2 className="li" aria-hidden="true" /> Will be lost
@@ -382,7 +382,9 @@ export function CloseWindowDecisionDialog() {
           >
             <Zap className="li close-window-decision__row-icon" aria-hidden="true" />
             <span className="close-window-decision__row-name close-window-decision__row-name--wrap">
-              “{run.name}” {run.waiting ? "waits for you" : "is running"} in {run.tabTitle}
+              <BreakableToken text={`“${run.name}”`} />{" "}
+              {run.waiting ? "waits for you" : "is running"} in{" "}
+              <BreakableToken text={run.tabTitle} />
             </span>
             <span className="close-window-decision__pill close-window-decision__pill--terminate">
               <Ban className="li" aria-hidden="true" /> Will be stopped
@@ -397,7 +399,9 @@ export function CloseWindowDecisionDialog() {
           >
             <Server className="li close-window-decision__row-icon" aria-hidden="true" />
             <span className="close-window-decision__row-name close-window-decision__row-name--wrap">
-              “{service.name}”{service.agent ? ` on agent ${service.agent}` : ""}
+              <BreakableToken
+                text={`“${service.name}”${service.agent ? ` on agent ${service.agent}` : ""}`}
+              />
               {service.open > 0
                 ? ` · ${service.open} open connection${service.open === 1 ? "" : "s"}`
                 : ""}

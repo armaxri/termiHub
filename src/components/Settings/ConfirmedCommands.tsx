@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
-import { Button, ConfirmDialog } from "@/components/ui";
+import { BreakableToken, Button, ConfirmDialog } from "@/components/ui";
 import {
   listConfirmedLocalCommands,
   revokeConfirmedLocalCommands,
@@ -90,7 +90,7 @@ export function ConfirmedCommands() {
       {groups.map((group) => (
         <div key={group.automationId} className="confirmed-commands__group">
           <div className="confirmed-commands__head">
-            <span className="confirmed-commands__name">{automationLabel(group)}</span>
+            <BreakableToken className="confirmed-commands__name" text={automationLabel(group)} />
             {group.commands.length > 1 && (
               <Button
                 variant="ghost"
