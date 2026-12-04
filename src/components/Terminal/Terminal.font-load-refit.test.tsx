@@ -37,6 +37,7 @@ const h = vi.hoisted(() => {
     webglFails: false,
     xterm: null as null | {
       resize: (cols: number, rows: number) => void;
+      clearTextureAtlas: ReturnType<typeof vi.fn>;
     },
   };
   /** What a fit proposes: xterm's *measured* cell, not the font's real one. */
@@ -211,6 +212,8 @@ function deferred() {
 const fontsDesc = Object.getOwnPropertyDescriptor(document, "fonts");
 /** The pending load of the terminal web font. */
 let fontLoad = deferred();
+/** `document.fonts` "loadingdone" listeners the terminal registered. */
+let fontsLoadingDone: Array<() => void> = [];
 
 let rafCallbacks: Array<() => void> = [];
 const originalRAF = globalThis.requestAnimationFrame;
@@ -273,6 +276,7 @@ beforeEach(() => {
   h.state.fontLoaded = false;
   h.state.measuredHeight = h.FALLBACK_HEIGHT;
   fontLoad = deferred();
+  fontsLoadingDone = [];
   Object.defineProperty(document, "fonts", {
     configurable: true,
     value: {
@@ -280,7 +284,9 @@ beforeEach(() => {
       get ready() {
         return fontLoad.promise;
       },
-      addEventListener: vi.fn(),
+      addEventListener: vi.fn((type: string, cb: () => void) => {
+        if (type === "loadingdone") fontsLoadingDone.push(cb);
+      }),
       removeEventListener: vi.fn(),
     },
   });
@@ -363,5 +369,44 @@ describe("Terminal follows the loaded web font (#5082)", () => {
     const grid = h.loadedGrid();
     expect(h.state.xterm).toMatchObject({ rows: grid.rows });
     expect(mockResizeTerminal).toHaveBeenLastCalledWith("session-font", grid.cols, grid.rows);
+  });
+});
+
+/**
+ * #6380: the WebGL renderer rasterises each glyph once into a texture atlas and
+ * reuses it. Glyphs first drawn before the web font loaded (the prompt, the
+ * first log lines) were drawn with a fallback face, and nothing redrew them:
+ * the bundled faces share their advance with the fallbacks, so the re-measure
+ * reports no change. The terminal showed `-` and `:` from another font.
+ */
+describe("Terminal redraws glyphs drawn before the web font loaded (#6380)", () => {
+  it("clears the glyph atlas when the font loads, even if the cell is unchanged", async () => {
+    await mountConnected();
+    const xterm = h.state.xterm;
+    expect(xterm?.clearTextureAtlas).not.toHaveBeenCalled();
+
+    // Same metrics as the fallback: only the glyph shapes change.
+    await act(async () => {
+      fontLoad.resolve();
+      await fontLoad.promise;
+    });
+    await settle();
+
+    expect(xterm?.clearTextureAtlas).toHaveBeenCalled();
+  });
+
+  it("clears the glyph atlas again when a later face (bold) finishes loading", async () => {
+    await mountConnected();
+    await act(async () => {
+      fontLoad.resolve();
+      await fontLoad.promise;
+    });
+    await settle();
+    const xterm = h.state.xterm;
+    xterm?.clearTextureAtlas.mockClear();
+
+    act(() => fontsLoadingDone.forEach((cb) => cb()));
+
+    expect(xterm?.clearTextureAtlas).toHaveBeenCalledTimes(1);
   });
 });
