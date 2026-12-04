@@ -77,11 +77,16 @@ export interface CrumbCollapse {
   parentWidth?: number;
   /**
    * Set when the leaf (current folder) is wider than the room it gets, so it
-   * is cut (#6396): no "…" is rendered then (the leaf takes its room; only the
-   * root stays beside it), the leaf is middle-truncated so its end stays
-   * visible, and it carries the full path as its own tooltip.
+   * is cut (#6396): it is middle-truncated so its end stays visible, and it
+   * carries the full path as its own tooltip.
    */
   leafCut?: true;
+  /**
+   * Set when the leaf does not fit even beside the "…" alone (#6396): the "…"
+   * is not rendered then, so the leaf takes its room and only the root stays
+   * beside it. The folded ancestors stay reachable through Up and the editor.
+   */
+  foldDropped?: true;
 }
 
 /** Narrowest a middle-truncated parent segment may get before it is folded instead. */
@@ -109,7 +114,10 @@ export interface CollapseCrumbsInput {
  * leaf too wide for the row beside the "…" is cut (`leafCut`, #6387): every
  * ancestor folds, and only the root stays beside it (when it fits beside a
  * {@link MIN_TRUNCATED_CRUMB_WIDTH} leaf) — the "…" goes too, so the leaf gets
- * its room (#6396). The bar is always one line.
+ * its room (`foldDropped`, #6396). The root outranks a whole leaf (#6396): when
+ * the leaf and the "…" fit but the root does not, the root stays and the leaf
+ * is cut, as long as it keeps that minimum width. So keeping the drive never
+ * hangs on a pixel of font metrics. The bar is always one line.
  */
 export function collapseCrumbs({
   available,
@@ -134,7 +142,11 @@ export function collapseCrumbs({
     // ancestor and drop the "…" too, so the leaf gets that room. The root
     // (drive / share / filesystem) stays while the leaf keeps a legible minimum.
     const showRoot = widths[0] + minTruncatedWidth <= available + slack;
-    return { hiddenStart: showRoot ? 1 : 0, hiddenEnd: n - 1, leafCut: true };
+    return { hiddenStart: showRoot ? 1 : 0, hiddenEnd: n - 1, leafCut: true, foldDropped: true };
+  }
+  if (widths[0] > budget && available + slack - ellipsisWidth - widths[0] >= minTruncatedWidth) {
+    // The root outranks a whole leaf (#6396): keep it and cut the leaf a little.
+    return { hiddenStart: 1, hiddenEnd: n - 1, leafCut: true };
   }
   const showRoot = widths[0] <= budget;
   if (showRoot) budget -= widths[0];

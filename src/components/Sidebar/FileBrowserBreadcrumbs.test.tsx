@@ -320,10 +320,24 @@ describe("CollapsingBreadcrumbs", () => {
       expect(visible()).toEqual([LEAF]);
     });
 
-    it("navigates to the root from the '…' menu", async () => {
-      // The whole leaf and "…" fit, the root beside them does not.
+    it("keeps the root and cuts the leaf a little rather than fold the root (#6396)", () => {
+      // The whole leaf and "…" fit (379), the root beside them does not (397):
+      // the root stays and the leaf gives way, keeping well over its minimum.
       width.value = 385;
-      const onNavigate = render(DEEP);
+      render(DEEP);
+      expect(visible()).toEqual(["/", "…", LEAF]);
+      const leaf = container.querySelector<HTMLElement>(
+        `[data-testid="file-browser-crumb-${LEAF}"]`
+      )!;
+      expect(leaf.querySelector(".file-browser__crumb-tail")).not.toBeNull();
+      expect(leaf.getAttribute("title")).toBe(DEEP);
+    });
+
+    it("navigates to the root from the '…' menu", async () => {
+      // A short leaf and "…" fit, but not a root beside a minimum-width leaf.
+      width.value = 55;
+      const onNavigate = render(`${DEEP}/ab`);
+      expect(visible()).toEqual(["…", "ab"]);
       await openFold();
       await act(async () => {
         document.querySelector<HTMLElement>('[data-testid="file-browser-crumb-menu-/"]')!.click();

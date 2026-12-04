@@ -122,12 +122,9 @@
   color: var(--text-primary);
 }
 
-/* The chevron's glyph sits inside ~4px of its own box on each side; trim 1px
-   of that so the "…" hit area costs no room a narrow bar needs (#6396). */
 .file-browser__crumb-sep {
   color: var(--text-secondary);
   flex-shrink: 0;
-  margin: 0 -1px;
 }
 
 .file-browser__crumb {

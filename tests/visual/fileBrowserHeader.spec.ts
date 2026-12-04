@@ -29,6 +29,12 @@ const UNFOLDED = "short-local";
 /** Cells with at most two segments: nothing to fold (#6387). */
 const UNFOLDABLE = ["single-long-narrow", "drive-root-narrow"];
 /** Cells whose leaf alone is wider than the bar: it ends in an ellipsis (#6387). */
+/**
+ * Cells whose leaf fits beside the "…" but only just: the root outranks a
+ * whole leaf (#6396), so whether the leaf gives a few pixels depends on the
+ * platform's font metrics. Either way the root and "…" stay.
+ */
+const TIGHT_LEAVES = ["issue-windows-narrow"];
 const WIDE_LEAVES = [
   "long-leaf",
   "deep-long-leaf-narrow",
@@ -182,9 +188,16 @@ test("the file browser header keeps long paths legible and its actions on one ro
       expect
         .soft(c.leafLabel, `${where}: the leaf folder stays visible`)
         .toBe(c.path.split("/").filter(Boolean).pop());
-      expect
-        .soft(c.leafWhole, `${where}: only a too-wide leaf is cut`)
-        .toBe(!WIDE_LEAVES.includes(c.id));
+      if (!TIGHT_LEAVES.includes(c.id)) {
+        expect
+          .soft(c.leafWhole, `${where}: only a too-wide leaf is cut`)
+          .toBe(!WIDE_LEAVES.includes(c.id));
+      }
+      if (!c.leafWhole) {
+        // Any cut leaf shows its end and carries the full path (#6396).
+        expect.soft(c.leafTitle, `${where}: a cut leaf's tooltip is the path`).toBe(c.path);
+        expect.soft(c.leafEndVisible, `${where}: a cut leaf's end stays visible`).toBe(true);
+      }
       expect.soft(c.leafLines, `${where}: the leaf is one line`).toBe(1);
       expect.soft(c.copyInBar, `${where}: "Copy path" sits in the bar`).toBe(true);
       if (!UNFOLDABLE.includes(c.id)) {
@@ -401,7 +414,9 @@ test("the path bar is always exactly one line, down to the minimum sidebar width
     const nav = bar.querySelector<HTMLElement>("[data-testid=file-browser-current-path]")!;
     const one = parseFloat(getComputedStyle(bar).minHeight);
     const bad: string[] = [];
-    for (let w = 200; w <= 360; w++) {
+    // From a little under the minimum, so a cut leaf beside the drive is exercised
+    // on every platform (#6396).
+    for (let w = 190; w <= 360; w++) {
       sidebar.style.width = `${w}px`;
       await frames();
       const barBox = bar.getBoundingClientRect();
@@ -415,8 +430,17 @@ test("the path bar is always exactly one line, down to the minimum sidebar width
         !!leaf &&
         (leaf.scrollWidth > leaf.clientWidth + 1 ||
           (!!head && head.scrollWidth > head.clientWidth + 1));
-      if (cut && groups.length > 2) {
-        bad.push(`${w}px: the leaf is cut while ${groups.length - 2} other segment(s) show`);
+      // Beside a cut leaf only the root may stay, and the "…" when the leaf
+      // gave way to keep the root (#6396).
+      const fold = nav.querySelector("[data-testid=file-browser-crumb-overflow]") ? 1 : 0;
+      // The drive never folds at these widths: the leaf gives way first (#6396).
+      if ((groups[0]?.textContent ?? "").trim() !== "C:") bad.push(`${w}px: the drive folded`);
+      const tail = leaf?.querySelector<HTMLElement>(".file-browser__crumb-tail");
+      if (cut && (!tail || tail.getBoundingClientRect().right > barBox.right + 0.5)) {
+        bad.push(`${w}px: the cut leaf hides its end`);
+      }
+      if (cut && groups.length > 2 + fold) {
+        bad.push(`${w}px: the leaf is cut while ${groups.length - 2 - fold} ancestor(s) show`);
       }
       for (const g of Array.from(
         nav.querySelectorAll<HTMLElement>(":scope > .file-browser__crumb-group")

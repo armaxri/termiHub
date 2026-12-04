@@ -11,7 +11,7 @@ import {
 } from "@/components/ui";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { collapseCrumbs, splitPathSegments, type PathCrumb } from "@/utils/fileBrowserNav";
-import { splitForMiddleTruncation } from "@/utils/middleTruncation";
+import { MIDDLE_TRUNCATION_TAIL_CHARS, splitForMiddleTruncation } from "@/utils/middleTruncation";
 import { useFileDropTarget } from "./fileBrowserDnd";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -48,7 +48,15 @@ export interface CollapsingBreadcrumbsProps {
  * tail (the shared {@link splitForMiddleTruncation}), so CSS shortens it in
  * the middle ("5-a-rather-lo…bar-check").
  */
-function CrumbText({ label, truncated }: { label: string; truncated?: boolean }) {
+function CrumbText({
+  label,
+  truncated,
+  tailChars = MIDDLE_TRUNCATION_TAIL_CHARS,
+}: {
+  label: string;
+  truncated?: boolean;
+  tailChars?: number;
+}) {
   if (label === "/") {
     return (
       <>
@@ -57,7 +65,9 @@ function CrumbText({ label, truncated }: { label: string; truncated?: boolean })
       </>
     );
   }
-  const { head, tail } = truncated ? splitForMiddleTruncation(label) : { head: label, tail: "" };
+  const { head, tail } = truncated
+    ? splitForMiddleTruncation(label, tailChars)
+    : { head: label, tail: "" };
   if (tail) {
     return (
       <>
@@ -67,6 +77,16 @@ function CrumbText({ label, truncated }: { label: string; truncated?: boolean })
     );
   }
   return <>{label}</>;
+}
+
+/**
+ * How many end characters a cut leaf keeps (#6396). A short folder name (at
+ * most twice the default tail) would not split at all and lose its end to a
+ * plain ellipsis, so it keeps a third of its length instead (at least 3).
+ */
+function leafTailChars(label: string): number {
+  const length = Array.from(label).length;
+  return Math.min(MIDDLE_TRUNCATION_TAIL_CHARS, Math.max(3, Math.floor(length / 3)));
 }
 
 interface CrumbProps {
@@ -128,7 +148,11 @@ function Crumb({
       data-testid={`${testIdPrefix}-crumb-${label}`}
       data-drop-highlight={highlight ?? undefined}
     >
-      <CrumbText label={label} truncated={truncated} />
+      <CrumbText
+        label={label}
+        truncated={truncated}
+        tailChars={isLeaf ? leafTailChars(label) : undefined}
+      />
     </button>
   );
 }
@@ -249,7 +273,7 @@ export function CollapsingBreadcrumbs({
     });
   }, [crumbs, measureWidth]);
 
-  const { hiddenStart, hiddenEnd, parentWidth, leafCut } =
+  const { hiddenStart, hiddenEnd, parentWidth, leafCut, foldDropped } =
     metrics && metrics.widths.length === crumbs.length && metrics.widths.every((w) => w > 0)
       ? collapseCrumbs({ available: width, ...metrics })
       : { hiddenStart: 0, hiddenEnd: 0 };
@@ -295,7 +319,7 @@ export function CollapsingBreadcrumbs({
       data-collapsed={hidden.length > 0 ? hidden.length : undefined}
     >
       {crumbs.slice(0, hiddenStart).map((c, i) => renderCrumb(c, i, i > 0))}
-      {hidden.length > 0 && !leafCut && (
+      {hidden.length > 0 && !foldDropped && (
         <span className="file-browser__crumb-group" key="collapsed">
           {hiddenStart > 0 && <Sep />}
           <CollapsedCrumbs
