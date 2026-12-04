@@ -22,8 +22,9 @@ describe("splitTabTitle for a host (#6421)", () => {
   });
 
   it("leaves titles that are not a user@host as they were", () => {
-    // A file name is no host, even with dots in it.
-    expect(splitTabTitle("tabTitleTruncation.test.ts").tail).toBe(".test.ts");
+    // A file name is no host, even with dots in it. Its tail starts after a
+    // separator, like any name's (#6413): the dot goes into the "…".
+    expect(splitTabTitle("tabTitleTruncation.test.ts").tail).toBe("test.ts");
     expect(splitTabTitle("Production database replica eu-central 4").tail).toBe("eu-central 4");
   });
 });
