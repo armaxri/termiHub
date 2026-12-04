@@ -81,6 +81,7 @@ import { LocalShellStatus, SerialStatus, SshStatus, TelnetStatus } from "./Sessi
 import { MonitoringMetricRows } from "./MonitoringMetricRows";
 import { MonitoringRefreshSubmenu } from "./MonitoringRefreshSubmenu";
 import { StatusBarLayoutProvider, StatusBarSlot, useStatusBarCollapse } from "./StatusBarLayout";
+import { metricOnHost } from "./metricHost";
 import {
   StatusBarOverflowButton,
   StatusBarOverflowPanel,
@@ -972,6 +973,13 @@ function MonitoringStatus() {
   const hostLabel = monitorHostLabel(activeTabConnectionType, monitoringHost);
   // In "+N" the metrics are listed under the host they describe (#6415).
   const metricGroup = hostLabel ? hostWithoutUser(hostLabel) : "Host stats";
+  // Each metric names that host too (#6421): beside an icon-only host chip,
+  // "Disk 91%" alone does not say whose disk.
+  const metricHost = hostLabel ? hostWithoutUser(hostLabel) : null;
+  const named = (text: string, detail?: string) => {
+    const name = metricOnHost(text, metricHost);
+    return { name, title: detail ? `${name} · ${detail}` : name };
+  };
   // Connected but no sample yet (#5840): say whether it is loading, failing or
   // unsupported, instead of a bare host chip.
   const statslessChip = monitoringStats
@@ -1091,13 +1099,23 @@ function MonitoringStatus() {
               <UnavailableStat
                 label="CPU"
                 stats={monitoringStats}
+                host={metricHost}
                 testId="monitoring-cpu"
                 staleModifier={staleModifier}
               />
             ) : monitoringSampleCount < 2 ? null : (
               <span
                 className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.cpuUsagePercent)}${staleModifier}`}
-                title={`CPU: ${monitoringStats.cpuUsagePercent.toFixed(1)}%`}
+                role="group"
+                aria-label={
+                  named(`CPU ${formatStatusPercent(monitoringStats.cpuUsagePercent)}`).name
+                }
+                title={
+                  named(
+                    `CPU ${formatStatusPercent(monitoringStats.cpuUsagePercent)}`,
+                    `${monitoringStats.cpuUsagePercent.toFixed(1)}%`
+                  ).title
+                }
                 data-testid="monitoring-cpu"
                 data-status-warning={
                   statusStatSeveritySafe(monitoringStats.cpuUsagePercent) === "normal"
@@ -1114,13 +1132,23 @@ function MonitoringStatus() {
               <UnavailableStat
                 label="Mem"
                 stats={monitoringStats}
+                host={metricHost}
                 testId="monitoring-mem"
                 staleModifier={staleModifier}
               />
             ) : (
               <span
                 className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.memoryUsedPercent)}${staleModifier}`}
-                title={`Memory: ${formatKb(monitoringStats.memoryTotalKb - monitoringStats.memoryAvailableKb)} / ${formatKb(monitoringStats.memoryTotalKb)}`}
+                role="group"
+                aria-label={
+                  named(`Mem ${formatStatusPercent(monitoringStats.memoryUsedPercent)}`).name
+                }
+                title={
+                  named(
+                    `Mem ${formatStatusPercent(monitoringStats.memoryUsedPercent)}`,
+                    `${formatKb(monitoringStats.memoryTotalKb - monitoringStats.memoryAvailableKb)} / ${formatKb(monitoringStats.memoryTotalKb)}`
+                  ).title
+                }
                 data-testid="monitoring-mem"
                 data-status-warning={
                   statusStatSeveritySafe(monitoringStats.memoryUsedPercent) === "normal"
@@ -1137,13 +1165,23 @@ function MonitoringStatus() {
               <UnavailableStat
                 label="Disk"
                 stats={monitoringStats}
+                host={metricHost}
                 testId="monitoring-disk"
                 staleModifier={staleModifier}
               />
             ) : (
               <span
                 className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.diskUsedPercent)}${staleModifier}`}
-                title={`Disk: ${formatKb(monitoringStats.diskUsedKb)} / ${formatKb(monitoringStats.diskTotalKb)}`}
+                role="group"
+                aria-label={
+                  named(`Disk ${formatStatusPercent(monitoringStats.diskUsedPercent)}`).name
+                }
+                title={
+                  named(
+                    `Disk ${formatStatusPercent(monitoringStats.diskUsedPercent)}`,
+                    `${formatKb(monitoringStats.diskUsedKb)} / ${formatKb(monitoringStats.diskTotalKb)}`
+                  ).title
+                }
                 data-testid="monitoring-disk"
                 data-status-warning={
                   statusStatSeveritySafe(monitoringStats.diskUsedPercent) === "normal"
@@ -1167,7 +1205,16 @@ function MonitoringStatus() {
               !isMetricUnavailable(monitoringStats, "swap") && (
                 <span
                   className={`status-bar__item monitoring-status__stat monitoring-status__stat--${statusStatSeveritySafe(monitoringStats.swapUsedPercent)}${staleModifier}`}
-                  title={`Swap: ${formatKb(monitoringStats.swapUsedKb)} / ${formatKb(monitoringStats.swapTotalKb)}`}
+                  role="group"
+                  aria-label={
+                    named(`Swap ${formatStatusPercent(monitoringStats.swapUsedPercent)}`).name
+                  }
+                  title={
+                    named(
+                      `Swap ${formatStatusPercent(monitoringStats.swapUsedPercent)}`,
+                      `${formatKb(monitoringStats.swapUsedKb)} / ${formatKb(monitoringStats.swapTotalKb)}`
+                    ).title
+                  }
                   data-testid="monitoring-swap"
                   data-status-warning={
                     statusStatSeveritySafe(monitoringStats.swapUsedPercent) === "normal"
@@ -1191,15 +1238,28 @@ function MonitoringStatus() {
               <UnavailableStat
                 label="Net"
                 stats={monitoringStats}
+                host={metricHost}
                 testId="monitoring-net"
                 staleModifier={staleModifier}
               />
             ) : (
               <span
                 className={`status-bar__item monitoring-status__stat${staleModifier}`}
-                title={`Network: ${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} down / ${
-                  formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
-                } up`}
+                role="group"
+                aria-label={
+                  named(
+                    `Network ${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} down, ${
+                      formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
+                    } up`
+                  ).name
+                }
+                title={
+                  named(
+                    `Network ${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} down, ${
+                      formatRate(monitoringStats.netTxBytesPerSec) || "0 B/s"
+                    } up`
+                  ).title
+                }
                 data-testid="monitoring-net"
               >
                 {`Net ↓${formatRate(monitoringStats.netRxBytesPerSec) || "0 B/s"} ↑${

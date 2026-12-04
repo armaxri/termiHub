@@ -60,6 +60,7 @@ function Harness({ items }: { items: FakeItem[] }) {
     overflowAppListRef,
     overflowGroupListRef,
     overflowButtonRef,
+    shownInGroup,
   } = useStatusBarCollapse(barRef, centerRef);
   const overflow = useOverflowPopover(hidden.length > 0, overflowButtonRef);
   return (
@@ -113,6 +114,7 @@ function Harness({ items }: { items: FakeItem[] }) {
             appListRef={overflowAppListRef}
             groupListRef={overflowGroupListRef}
             hidden={hidden}
+            shownInGroup={shownInGroup}
             buttonRef={overflowButtonRef}
           />
         </StatusBarLayoutProvider>
@@ -380,5 +382,61 @@ describe("StatusBarLayout (#6390)", () => {
     // Nothing of the host hidden: no heading.
     resize(1000);
     expect(screen.getByTestId("status-bar-overflow-host").hidden).toBe(true);
+  });
+
+  it("lists the host's metrics still in the bar under its heading, as shown in the bar (#6421)", async () => {
+    const host = "build-server.example.com";
+    const items: FakeItem[] = [
+      { id: "ssh", priority: 100, compactPriority: 85, width: 200, labelWidth: 170 },
+      { id: "cpu", priority: 44, width: 60, group: host },
+      { id: "swap", priority: 20, width: 60, group: host },
+      { id: "services", priority: 36, width: 60 },
+    ];
+    render(<Harness items={items} />);
+    resize(300);
+    expect(inPopover("item-cpu")).toBe(false);
+    expect(inPopover("item-swap")).toBe(true);
+    const section = screen.getByTestId("status-bar-overflow-host");
+    const mirrors = section.querySelectorAll<HTMLElement>(
+      "[data-testid=status-bar-overflow-shown]"
+    );
+    expect(mirrors).toHaveLength(1);
+    expect(mirrors[0].textContent).toBe("cpu (shown in bar)");
+    // A copy, not a second control: it is not counted, focused or clicked.
+    expect(mirrors[0].closest(".status-bar__slot")).toBeNull();
+    expect(mirrors[0].querySelector("button, [tabindex]")).toBeNull();
+    expect(screen.getByTestId("status-bar-overflow").textContent).toBe("+2");
+    // It follows the number in the bar.
+    await act(async () => {
+      screen.getByTestId("item-cpu").textContent = "cpu 99%";
+      await Promise.resolve();
+    });
+    expect(mirrors[0].textContent).toBe("cpu 99% (shown in bar)");
+    // Every metric back in the bar: no heading, no copies.
+    resize(1000);
+    expect(section.hidden).toBe(true);
+    expect(section.querySelectorAll("[data-testid=status-bar-overflow-shown]")).toHaveLength(0);
+  });
+
+  it("lists the app's items under an App heading, apart from the host's (#6421)", () => {
+    const host = "build-server.example.com";
+    const items: FakeItem[] = [
+      { id: "ssh", priority: 100, compactPriority: 85, width: 200, labelWidth: 170 },
+      { id: "cpu", priority: 44, width: 60, group: host },
+      { id: "services", priority: 36, width: 60 },
+      { id: "plugins", priority: 34, width: 60 },
+    ];
+    render(<Harness items={items} />);
+    resize(280);
+    const app = screen.getByTestId("status-bar-overflow-app-group");
+    expect(app.hidden).toBe(false);
+    expect(app.getAttribute("role")).toBe("group");
+    expect(screen.getByTestId("status-bar-overflow-app-heading").textContent).toBe("App");
+    expect(app.contains(screen.getByTestId("item-services"))).toBe(true);
+    expect(app.contains(screen.getByTestId("item-plugins"))).toBe(true);
+    expect(app.contains(screen.getByTestId("item-cpu"))).toBe(false);
+    // Nothing of the app hidden: no App heading.
+    resize(1000);
+    expect(app.hidden).toBe(true);
   });
 });
