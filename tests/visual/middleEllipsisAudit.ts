@@ -73,5 +73,20 @@ export function middleEllipsisProblems(): string[] {
         );
     }
   }
+  // #6403 review: a scheme is shown whole or dropped, never as a stub
+  // (`tft… 192.168.1.20:6969`): a scheme on the label's line is never clipped.
+  const schemes = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      ".service-address__scheme, .middle-ellipsis--whole-head > .middle-ellipsis__head"
+    )
+  );
+  for (const scheme of schemes) {
+    const line = scheme.parentElement!.getBoundingClientRect();
+    const box = scheme.getBoundingClientRect();
+    if (box.width === 0 || box.top >= line.bottom - 1) continue; // dropped: off the line
+    const clipped = scheme.scrollWidth > scheme.clientWidth + 1 || box.right > line.right + 1;
+    if (clipped)
+      problems.push(`"${scheme.parentElement!.textContent}": the scheme is cut to a stub`);
+  }
   return problems;
 }
