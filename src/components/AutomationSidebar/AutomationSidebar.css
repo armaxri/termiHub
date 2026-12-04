@@ -22,6 +22,24 @@
 }
 
 /*
+ * Scroll edge (#6403 review): a row cut by the bottom of a scrolled list
+ * ("Nightly cleanup" above the Schedules header, a run's details above the
+ * status bar) fades out instead of reading as hidden under what follows. The
+ * fade sticks to the bottom of the view while there is more below and rests
+ * after the last row (adding its own height) once the end is in view.
+ */
+.automation-sidebar__list::after,
+.automation-history__list::after {
+  content: "";
+  position: sticky;
+  bottom: 0;
+  display: block;
+  height: var(--spacing-lg);
+  background: linear-gradient(transparent, var(--sidebar-bg));
+  pointer-events: none;
+}
+
+/*
  * An open section and the list share the room fairly (B-034, #6115): half each,
  * and a short list gives what it does not need to the section. Where max-content
  * is not understood, the split stays half and half.

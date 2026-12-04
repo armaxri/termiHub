@@ -183,12 +183,35 @@
   text-overflow: ellipsis;
 }
 
-/* Beside a short host, which is never cut (#6388), only the scheme gives way. */
-.service-address__scheme {
-  flex: 0 1 auto;
-  min-width: 1ch;
+/* Beside a short host, which is never cut (#6388), only the scheme gives way:
+   whole, never as a stub like `tft…` (#6403 review). The parts are laid out
+   from the right (port, host, scheme), so the scheme is the one that wraps
+   onto a second line, which the one-line box hides. */
+.service-address--whole-scheme,
+.middle-ellipsis--whole-head {
+  flex-direction: row-reverse;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-content: flex-start;
+  height: 1lh;
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.service-address--whole-scheme > [data-part="port"],
+.middle-ellipsis--whole-head > .middle-ellipsis__tail {
+  order: 1;
+}
+
+.service-address--whole-scheme > [data-part="host"] {
+  order: 2;
+}
+
+.service-address__scheme,
+.middle-ellipsis--whole-head > .middle-ellipsis__head {
+  order: 3;
+  flex: 0 0 auto;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .service-address__fixed {

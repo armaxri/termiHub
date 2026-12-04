@@ -9,6 +9,7 @@ import {
   Tooltip,
   TooltipLines,
 } from "@/components/ui";
+import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { collapseCrumbs, splitPathSegments, type PathCrumb } from "@/utils/fileBrowserNav";
 import { MIDDLE_TRUNCATION_TAIL_CHARS, splitForMiddleTruncation } from "@/utils/middleTruncation";
@@ -57,6 +58,8 @@ function CrumbText({
   truncated?: boolean;
   tailChars?: number;
 }) {
+  // The tail starts right at the drawn "…" (#6405).
+  const closeGap = useCloseEllipsisGap(label);
   if (label === "/") {
     return (
       <>
@@ -72,7 +75,9 @@ function CrumbText({
     return (
       <>
         <span className="file-browser__crumb-head">{head}</span>
-        <span className="file-browser__crumb-tail">{tail}</span>
+        <span className="file-browser__crumb-tail" ref={closeGap}>
+          {tail}
+        </span>
       </>
     );
   }

@@ -66,8 +66,8 @@ interface CellReport {
   fold: { width: number; height: number; gapBefore: number; gapAfter: number } | null;
   /** Computed colour and weight of the root marker (drive icon or "C:" text, #6396). */
   root: { color: string; weight: string } | null;
-  /** Up: disabled, and its computed background and opacity (#6396). */
-  up: { disabled: boolean; background: string; opacity: number };
+  /** Up: disabled, and its computed background, colour and opacity (#6396, #6404). */
+  up: { disabled: boolean; background: string; color: string; opacity: number };
   /** The in-place "Copy path" button is rendered inside the bar (#5833). */
   copyInBar: boolean;
   issues: string[];
@@ -173,6 +173,7 @@ test("the file browser header keeps long paths legible and its actions on one ro
           up: {
             disabled: upBtn.disabled,
             background: upStyle.backgroundColor,
+            color: upStyle.color,
             opacity: parseFloat(upStyle.opacity),
           },
           issues,
@@ -244,7 +245,9 @@ test("the file browser header keeps long paths legible and its actions on one ro
     expect
       .soft(driveTop.up.background, `${theme}: disabled Up has no raised background`)
       .toBe(enabledUp.background);
-    expect.soft(driveTop.up.opacity, `${theme}: disabled Up is dimmed`).toBeLessThanOrEqual(0.5);
+    // #6404: dimmed through the --text-disabled colour, not opacity (UI-026).
+    expect.soft(driveTop.up.color, `${theme}: disabled Up is dimmed`).not.toBe(enabledUp.color);
+    expect.soft(driveTop.up.opacity, `${theme}: disabled Up has no stacked opacity`).toBe(1);
 
     // #6396: hovering "…" lights up its background.
     const fold = page.locator(
@@ -455,6 +458,35 @@ test("the path bar is always exactly one line, down to the minimum sidebar width
     return bad;
   });
   expect.soft(sweep, "the #6387 path stays one line at every width").toEqual([]);
+
+  // #6405: wherever the leaf's parent is middle-truncated, its tail starts
+  // right at the drawn "…", with no blank space between them.
+  const gaps: string[] = [];
+  let truncatedSeen = 0;
+  for (let w = 200; w <= 360; w += 4) {
+    await page.evaluate(async (width) => {
+      const cell = document.querySelector<HTMLElement>(
+        "[data-testid=fbg-cell-issue-windows-narrow]"
+      )!;
+      cell.querySelector<HTMLElement>(".fbg-sidebar")!.style.width = `${width}px`;
+      // The collapse re-renders after the resize; let it and the gap close settle.
+      for (let i = 0; i < 2; i++) {
+        await new Promise<void>((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => r()))
+        );
+        await new Promise((r) => setTimeout(r, 30));
+      }
+    }, w);
+    truncatedSeen += await page.locator(".file-browser__crumb-tail").count();
+    gaps.push(...(await page.evaluate(middleEllipsisProblems)).map((p) => `${w}px: ${p}`));
+  }
+  await page.evaluate(() => {
+    document
+      .querySelector<HTMLElement>("[data-testid=fbg-cell-issue-windows-narrow] .fbg-sidebar")!
+      .style.removeProperty("width");
+  });
+  expect(truncatedSeen, "some width keeps a middle-truncated parent").toBeGreaterThan(0);
+  expect.soft(gaps, "no gap after a path segment's ellipsis").toEqual([]);
 
   const file = join(SCREENS, "file-browser-header", "one-line-dark.png");
   await gallery.screenshot({ path: file });

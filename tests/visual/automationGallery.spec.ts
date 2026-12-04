@@ -1213,7 +1213,7 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("automation-run-name-r3"))).toHaveText("Release");
         await expect(page.locator(id("automation-run-tag-r3"))).toHaveText("by hotkey");
         expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
-        await expect(page.locator(id("automation-history-clear"))).toHaveText("Clear these runs…");
+        await expect(page.locator(id("automation-history-clear"))).toHaveText("Clear runs…");
         await shot(page, "run--history-filtered", SIDEBAR);
       });
 
