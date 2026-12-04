@@ -133,7 +133,13 @@ import {
 } from "./terminalConnectionPlan";
 import { callWaiter } from "@/utils/callWaiter";
 import { errorMessage } from "@/utils/errorMessage";
-import { DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, DEFAULT_SCROLLBACK } from "./terminalDefaults";
+import {
+  DEFAULT_FONT_FAMILY,
+  DEFAULT_FONT_SIZE,
+  DEFAULT_LINE_HEIGHT,
+  DEFAULT_SCROLLBACK,
+  DEFAULT_TERMINAL_FACE,
+} from "./terminalDefaults";
 import { clock } from "@/utils/clock";
 
 /** Encodes the scrollback lines termiHub writes itself (the exit line, #5955). */
@@ -141,8 +147,6 @@ const textEncoder = new TextEncoder();
 
 const HORIZONTAL_SCROLL_COLS = 500;
 
-const DEFAULT_FONT_FAMILY =
-  "'MesloLGS Nerd Font Mono', 'MesloLGS NF', 'CaskaydiaCove Nerd Font', 'FiraCode Nerd Font', 'Hack Nerd Font', 'Cascadia Code', 'Fira Code', Menlo, Monaco, 'Courier New', monospace";
 const DEFAULT_CURSOR_STYLE = "block" as const;
 const DEFAULT_CURSOR_BLINK = true;
 
@@ -2074,8 +2078,17 @@ export function Terminal({
     // loaded font fits 39, the bottom rows below the pane until the next
     // window resize (#5082). Make xterm measure the loaded font first.
     // `force`: re-fit even when the cell is unchanged (the initial load).
+    //
+    // The WebGL renderer also caches every glyph it has rasterised. A glyph
+    // first drawn before the font loaded (the prompt, the first log lines)
+    // was drawn with a fallback face, and the bundled faces share their
+    // advance with those fallbacks, so the re-measure reports no change and
+    // nothing redraws it: `-` and `:` kept another font's shape (#6380).
+    // Clearing the atlas makes every glyph rasterise again with the font
+    // that is loaded now.
     const refitForLoadedFont = (force: boolean) => {
       if (connectAbort.signal.aborted) return;
+      xterm.clearTextureAtlas();
       const changed = remeasureCharSize(xterm);
       if (!changed && !force) return;
       if (changed) frontendLog("terminal", `font cell re-measured tab=${tabId}`);
@@ -2097,7 +2110,7 @@ export function Terminal({
     const onFontsLoaded = () => refitForLoadedFont(false);
     if (typeof document !== "undefined" && document.fonts) {
       void document.fonts
-        .load(`${baseFontSize}px "MesloLGS Nerd Font Mono"`)
+        .load(`${baseFontSize}px "${DEFAULT_TERMINAL_FACE}"`)
         // The re-fit below still runs against whatever font is in place.
         .catch((err: unknown) =>
           frontendLog("terminal", `terminal font failed to load: ${errorMessage(err)}`)

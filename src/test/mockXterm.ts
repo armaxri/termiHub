@@ -84,6 +84,7 @@ export class MockXTerm {
   writeln: Mock = vi.fn();
   reset: Mock = vi.fn();
   refresh: Mock = vi.fn();
+  clearTextureAtlas: Mock = vi.fn();
   scrollToBottom: Mock = vi.fn();
   scrollToLine: Mock = vi.fn();
   scrollLines: Mock = vi.fn();

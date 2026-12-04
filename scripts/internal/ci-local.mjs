@@ -75,6 +75,11 @@ export const CI_LOCAL_JOBS = {
     omitted: "Frontend Code Quality: the advisory knip reports (default + --production)",
   },
   "visual-checks": { gates: ["Frontend: rendered visual checks"] },
+  // The same glyph specs the rendered visual checks run, on the local OS only.
+  "terminal-glyph-checks": {
+    gates: ["Frontend: rendered visual checks"],
+    omitted: "Terminal Glyph Checks: the Windows/macOS legs other than this machine's OS",
+  },
   "bundle-size": { gates: ["Frontend: bundle size budget"] },
   rustdoc: { gates: ["Rust: rustdoc (-D warnings)"] },
   "plugin-fuzz-check": { gates: ["Plugin IPC fuzz crate (fmt + clippy)"] },

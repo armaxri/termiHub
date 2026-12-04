@@ -30,6 +30,8 @@ const DIR = join(SCREENS, "settings-nav-overflow");
 
 /** The Settings tab width the narrow-settings surface check narrows to (MT-UI-54). */
 const NARROW_SETTINGS = 420;
+/** A Settings tab too narrow to name the active tab beside its icons. */
+const VERY_NARROW_SETTINGS = 300;
 
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
@@ -159,7 +161,7 @@ test.describe("compact settings strip at 800x600", () => {
     await gradeStrip(page, "800x600");
   });
 
-  test("a category in the More menu opens and marks More as selected", async ({ page }) => {
+  test("a category picked from More moves into the strip as the selected tab", async ({ page }) => {
     await boot(page);
     await openSettings(page, "general");
     const inMenu = await moreMenuCategories(page);
@@ -167,18 +169,125 @@ test.describe("compact settings strip at 800x600", () => {
     const last = inMenu[inMenu.length - 1];
     await page.locator(`[data-testid=settings-more-category-${last}]`).click();
     await settle(page);
-    await expect(page.locator(MORE)).toHaveAttribute("data-active", "true");
-    await expect(page.locator(`[data-testid=settings-nav-${last}]`)).toHaveAttribute(
-      "aria-selected",
-      "true"
-    );
+    const tab = page.locator(`[data-testid=settings-nav-${last}]`);
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    // #6399: the picked category shows in the strip with the tabs' underline,
+    // not as a highlighted More drawn with a focus box.
+    await expect(tab).toBeVisible();
+    expect((await stripState(page)).clipped, "the promoted tab is whole").toEqual([]);
+    await expect(page.locator(MORE)).not.toHaveAttribute("data-active", "true");
+    const underline = await tab.evaluate((el) => getComputedStyle(el).borderBottomColor);
+    const accent = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.color = "var(--accent-color)";
+      document.body.appendChild(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    expect(underline, "the promoted tab is underlined like any selected tab").toBe(accent);
+    // A mouse pick leaves no keyboard focus ring behind (:focus-visible only).
+    const outline = await page.evaluate(() => {
+      const el = document.activeElement;
+      return el instanceof HTMLElement && el !== document.body
+        ? getComputedStyle(el).outlineStyle
+        : "none";
+    });
+    expect(outline, "no focus ring after a mouse pick").toBe("none");
     await page.screenshot({ path: join(DIR, "800x600--active-in-more.png") });
-    // Opening it again shows the open category as the chosen one.
+
+    // Opening More again marks the open category's row: ticked and highlighted.
     await page.locator(MORE).click();
-    await expect(page.locator(`[data-testid=settings-more-category-${last}]`)).toHaveAttribute(
-      "aria-checked",
-      "true"
+    const row = page.locator(`[data-testid=settings-more-category-${last}]`);
+    await expect(row).toHaveAttribute("aria-checked", "true");
+    await page.mouse.move(0, 0);
+    const other = page.locator(`[data-testid=settings-more-category-${inMenu[0]}]`);
+    const [rowBg, otherBg] = await Promise.all([
+      row.evaluate((el) => getComputedStyle(el).backgroundColor),
+      other.evaluate((el) => getComputedStyle(el).backgroundColor),
+    ]);
+    expect(rowBg, "the open category's row is highlighted").not.toBe(otherBg);
+    await expect(row.locator("svg").last()).toBeVisible();
+    await page.screenshot({ path: join(DIR, "800x600--more-open-active.png") });
+  });
+
+  test("the active tab shows its name next to its icon", async ({ page }) => {
+    await boot(page);
+    await openSettings(page, "appearance");
+    const label = page.locator(
+      `${SETTINGS_PANEL} [data-testid=settings-nav-appearance] .settings-nav__label`
     );
+    await expect(label).toBeVisible();
+    await expect(label).toHaveText("Appearance");
+    const state = await stripState(page);
+    expect(state.clipped, "the labelled tab leaves no icon cut off").toEqual([]);
+    expect(state.whole.length, "most icons still fit beside the label").toBeGreaterThanOrEqual(6);
+    await page.screenshot({ path: join(DIR, "800x600--labelled.png") });
+  });
+
+  test("the keyboard focus shows a control's name in a tooltip", async ({ page }) => {
+    await boot(page);
+    await openSettings(page, "general");
+    await page.locator(`${SETTINGS_PANEL} [data-testid=settings-nav-general]`).focus();
+    await page.keyboard.press("Tab");
+    await expect(page.locator(MORE)).toBeFocused();
+    await expect(page.getByRole("tooltip")).toHaveText("More categories");
+  });
+
+  test("Escape and a click outside close the More menu", async ({ page }) => {
+    await boot(page);
+    await openSettings(page, "general");
+    const menu = page.locator("[data-testid^=settings-more-category-]").first();
+    await page.locator(MORE).click();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await page.locator(MORE).click();
+    await expect(menu).toBeVisible();
+    await page.mouse.click(400, 500);
+    await expect(menu).toHaveCount(0);
+  });
+
+  test("a search that matches a category in More points at More", async ({ page }) => {
+    await boot(page);
+    await openSettings(page, "general");
+    const inMenu = await moreMenuCategories(page);
+    await page.keyboard.press("Escape");
+    const target = inMenu[inMenu.length - 1];
+    const label = await page
+      .locator(`${SETTINGS_PANEL} [data-testid=settings-nav-${target}]`)
+      .getAttribute("aria-label");
+    await page.locator(`${SETTINGS_PANEL} [aria-label="Search settings"]`).fill(label ?? "");
+    await settle(page);
+    await expect(page.locator(MORE)).not.toHaveClass(/settings-nav__item--dimmed/);
+    await page.locator(MORE).click();
+    await expect(page.locator(`[data-testid=settings-more-category-${target}]`)).not.toHaveClass(
+      /settings-nav__more-item--dimmed/
+    );
+  });
+});
+
+test.describe("compact settings strip in a short window", () => {
+  test.use({ viewport: { width: 800, height: 500 } });
+
+  test("the More menu fits the window and scrolls to its last item", async ({ page }) => {
+    await boot(page);
+    await openSettings(page, "general");
+    const inMenu = await moreMenuCategories(page);
+    expect(inMenu.length).toBeGreaterThan(0);
+    const content = page.locator(".ui-menu__content");
+    const box = await content.boundingBox();
+    expect(box, "the menu is open").not.toBeNull();
+    expect(box!.y, "the menu starts inside the window").toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height, "the menu ends inside the window").toBeLessThanOrEqual(500);
+    await page.screenshot({ path: join(DIR, "800x500--more-open.png") });
+    const lastItem = page.locator(
+      `[data-testid=settings-more-category-${inMenu[inMenu.length - 1]}]`
+    );
+    await lastItem.scrollIntoViewIfNeeded();
+    await expect(lastItem).toBeInViewport();
+    const itemBox = await lastItem.boundingBox();
+    expect(itemBox!.y + itemBox!.height).toBeLessThanOrEqual(box!.y + box!.height + 1);
   });
 });
 
@@ -190,5 +299,18 @@ test.describe("compact settings strip in a narrow settings tab", () => {
     await openSettings(page, "general");
     await narrowSettingsTo(page, NARROW_SETTINGS);
     await gradeStrip(page, `narrow-${NARROW_SETTINGS}`);
+  });
+
+  test("an unlabelled icon names itself in a tooltip on keyboard focus", async ({ page }) => {
+    await boot(page);
+    await openSettings(page, "general");
+    await narrowSettingsTo(page, VERY_NARROW_SETTINGS);
+    await page.locator(`${SETTINGS_PANEL} [data-testid=settings-nav-general]`).focus();
+    await page.keyboard.press("ArrowRight");
+    const tab = page.locator(`${SETTINGS_PANEL} [data-testid=settings-nav-appearance]`);
+    await expect(tab).toBeFocused();
+    await expect(tab.locator(".settings-nav__label")).toBeHidden();
+    await expect(page.getByRole("tooltip")).toHaveText("Appearance");
+    await page.screenshot({ path: join(DIR, `narrow-${VERY_NARROW_SETTINGS}--tooltip.png`) });
   });
 });

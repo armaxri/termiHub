@@ -35,6 +35,14 @@ export function normalizeDirPath(path: string): string {
 }
 
 /**
+ * True when `path` is a root with no parent: `/`, a drive root (`C:/`, `C:\`,
+ * bare `C:`) or a UNC share root (`//server/share`, `\\server\share`).
+ */
+export function isRootDir(path: string): boolean {
+  return isRoot(normalizeDirPath(path));
+}
+
+/**
  * The final segment (file or folder name) of a POSIX or Windows path. Trailing
  * separators are ignored (`/a/b/` → `b`). A root, or an empty path, is returned
  * unchanged because it has no name segment.

@@ -284,24 +284,53 @@ describe("collapseCrumbs", () => {
     ).toEqual({ hiddenStart: 1, hiddenEnd: 1, parentWidth: 60 });
   });
 
-  it("folds every middle segment before cutting a leaf wider than the row (#6387)", () => {
-    // The leaf alone (300) is wider than the row: the root and "…" stay beside it.
+  it("shows only the root and a cut leaf when the leaf alone is too wide (#6387, #6396)", () => {
+    // The leaf alone (300) is wider than the row: every ancestor folds and the
+    // "…" goes too, so the leaf keeps that room (#6396).
     expect(
       collapseCrumbs({ available: 200, widths: [10, 40, 40, 60, 300], ellipsisWidth })
-    ).toEqual({ hiddenStart: 1, hiddenEnd: 4 });
+    ).toEqual({ hiddenStart: 1, hiddenEnd: 4, leafCut: true, foldDropped: true });
   });
 
-  it("keeps a Windows drive beside a cut leaf down to the minimum leaf width (#6387)", () => {
-    // "C:" 15 + "…" 20 + a 64px minimum leaf = 99.
+  it("keeps a Windows drive beside a cut leaf down to the minimum leaf width (#6396)", () => {
+    // "C:" 15 + a 64px minimum leaf = 79; no "…" beside a cut leaf.
     const win = [15, 40, 40, 300];
-    expect(collapseCrumbs({ available: 99, widths: win, ellipsisWidth })).toEqual({
+    expect(collapseCrumbs({ available: 79, widths: win, ellipsisWidth })).toEqual({
       hiddenStart: 1,
       hiddenEnd: 3,
+      leafCut: true,
+      foldDropped: true,
     });
-    expect(collapseCrumbs({ available: 98, widths: win, ellipsisWidth })).toEqual({
+    expect(collapseCrumbs({ available: 78, widths: win, ellipsisWidth })).toEqual({
       hiddenStart: 0,
       hiddenEnd: 3,
+      leafCut: true,
+      foldDropped: true,
     });
+  });
+
+  it("keeps the root and cuts the leaf rather than fold the root (#6396)", () => {
+    // "C:" 15 + "…" 20 + leaf 107 = 142 > 140: the root stays, the leaf gives
+    // 2px (a font-metrics difference must not drop the drive, #6387's path).
+    const win = [15, 44, 61, 41, 136, 107];
+    expect(collapseCrumbs({ available: 140, widths: win, ellipsisWidth })).toEqual({
+      hiddenStart: 1,
+      hiddenEnd: 5,
+      leafCut: true,
+    });
+    // Only once the leaf would drop below its minimum does the root fold.
+    expect(collapseCrumbs({ available: 100, widths: [15, 44, 70], ellipsisWidth })).toEqual({
+      hiddenStart: 1,
+      hiddenEnd: 2,
+      leafCut: true,
+    });
+    expect(collapseCrumbs({ available: 98, widths: [15, 44, 70], ellipsisWidth }).hiddenStart).toBe(
+      0
+    );
+  });
+
+  it("does not flag a leaf that fits beside the fold (#6396)", () => {
+    expect(collapseCrumbs({ available: 139, widths, ellipsisWidth }).leafCut).toBeUndefined();
   });
 
   it("collapses a path that overflows by under a pixel (#6387)", () => {
@@ -311,8 +340,13 @@ describe("collapseCrumbs", () => {
     ).not.toEqual({ hiddenStart: 0, hiddenEnd: 0 });
   });
 
-  it("never folds a two-segment path (the leaf ends in an ellipsis instead)", () => {
+  it("never folds a two-segment path (the leaf is cut instead)", () => {
     expect(collapseCrumbs({ available: 10, widths: [10, 300], ellipsisWidth })).toEqual({
+      hiddenStart: 0,
+      hiddenEnd: 0,
+      leafCut: true,
+    });
+    expect(collapseCrumbs({ available: 400, widths: [10, 300], ellipsisWidth })).toEqual({
       hiddenStart: 0,
       hiddenEnd: 0,
     });

@@ -39,6 +39,8 @@ const iconMap: Record<CatId, LucideIcon> = {
 
 /** Every compact icon (tab or More) is this wide in the fake layout. */
 const ITEM = 40;
+/** The active tab's label (with its gap) is this wide in the fake layout; 0 = no layout. */
+let labelWidth = 0;
 
 let container: HTMLDivElement;
 let root: Root;
@@ -96,6 +98,8 @@ beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
     configurable: true,
     get(this: HTMLElement) {
+      if (this.classList.contains("settings-nav__label-measure")) return labelWidth;
+      if (this.classList.contains("settings-nav__item--labelled")) return ITEM + labelWidth;
       return this.classList.contains("settings-nav__item") && !this.hidden ? ITEM : 0;
     },
   });
@@ -105,6 +109,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  labelWidth = 0;
   act(() => root.unmount());
   container.remove();
   if (offsetWidth) Object.defineProperty(HTMLElement.prototype, "offsetWidth", offsetWidth);
@@ -164,16 +169,14 @@ describe("SettingsNav compact strip overflow (#6389)", () => {
     expect(onChange).toHaveBeenCalledWith("portable");
   });
 
-  it("marks More as selected while the open category is in it", async () => {
+  it("marks More as selected while the open category has no room in the strip", () => {
     render("portable");
-    ro.resize(175);
+    ro.resize(70); // room for More alone
+    expect(shownTabs()).toEqual([]);
     const more = q("settings-more-categories")!;
     expect(more.dataset.active).toBe("true");
     expect(more.classList.contains("settings-nav__item--active")).toBe(true);
     expect(more.getAttribute("aria-label")).toBe("More categories (Portable mode open)");
-    await openMore();
-    expect(q("settings-more-category-portable")?.getAttribute("aria-checked")).toBe("true");
-    expect(q("settings-more-category-plugins")?.getAttribute("aria-checked")).toBe("false");
   });
 
   it("dims More during a search unless its menu holds a match", () => {
@@ -190,35 +193,51 @@ describe("SettingsNav compact strip overflow (#6389)", () => {
     expect(q("settings-nav-terminal")?.getAttribute("aria-label")).toBe("Terminal");
   });
 
-  it("moves the focus onto More when an arrow key opens a category in it", () => {
+  it("keeps the focus on the active tab when an arrow key opens a category from More", () => {
     const onChange = vi.fn();
-    render("security", onChange);
+    render("terminal", onChange);
     ro.resize(175);
-    const tab = q("settings-nav-security")!;
+    const tab = q("settings-nav-terminal")!;
     act(() => tab.focus());
     press(tab, "ArrowRight");
+    expect(onChange).toHaveBeenLastCalledWith("security");
+    render("security", onChange);
+    press(q("settings-nav-security")!, "ArrowRight");
     expect(onChange).toHaveBeenLastCalledWith("plugins");
     render("plugins", onChange);
-    expect(document.activeElement).toBe(q("settings-more-categories"));
+    // Plugins is promoted into the strip's last slot and takes the focus.
+    expect(document.activeElement).toBe(q("settings-nav-plugins"));
+  });
+
+  it("moves the focus onto More when the open category has no room in the strip", () => {
+    const onChange = vi.fn();
+    render("general", onChange);
+    ro.resize(70);
+    const more = q("settings-more-categories")!;
+    act(() => more.focus());
+    press(more, "ArrowRight");
+    expect(onChange).toHaveBeenLastCalledWith("terminal");
+    render("terminal", onChange);
+    expect(document.activeElement).toBe(more);
   });
 
   it("moves through the categories with Left/Right on More, back onto a tab", () => {
     const onChange = vi.fn();
-    render("plugins", onChange);
+    render("general", onChange);
     ro.resize(175);
     const more = q("settings-more-categories")!;
     act(() => more.focus());
     press(more, "ArrowRight");
-    expect(onChange).toHaveBeenLastCalledWith("portable");
+    expect(onChange).toHaveBeenLastCalledWith("terminal");
     press(more, "ArrowLeft");
-    expect(onChange).toHaveBeenLastCalledWith("security");
-    render("security", onChange);
-    expect(document.activeElement).toBe(q("settings-nav-security"));
+    expect(onChange).toHaveBeenLastCalledWith("keyboard");
+    render("terminal", onChange);
+    expect(document.activeElement).toBe(q("settings-nav-terminal"));
   });
 
   it("keeps More in the Tab order and the hidden active tab out of it", () => {
     render("portable");
-    ro.resize(175);
+    ro.resize(70);
     expect(q("settings-more-categories")?.tabIndex).toBe(0);
     expect(shownTabs().every((id) => q(`settings-nav-${id}`)?.tabIndex === -1)).toBe(true);
   });
@@ -226,6 +245,98 @@ describe("SettingsNav compact strip overflow (#6389)", () => {
   it("has no axe violations with the More button", async () => {
     render("portable");
     ro.resize(175);
+    await checkA11y(container);
+  });
+});
+
+describe("SettingsNav compact strip polish (#6399)", () => {
+  it("promotes the open category from More into the strip's last slot", async () => {
+    render("portable");
+    ro.resize(175);
+    expect(shownTabs()).toEqual(["general", "terminal", "portable"]);
+    // The strip carries the selection; More does not stand in for it.
+    const more = q("settings-more-categories")!;
+    expect(more.dataset.active).toBeUndefined();
+    expect(more.classList.contains("settings-nav__item--active")).toBe(false);
+    expect(q("settings-nav-portable")?.classList).toContain("settings-nav__item--active");
+    // The menu still lists it in its place, ticked, and the tab it displaced.
+    await openMore();
+    const items = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-testid^=settings-more-category-]")
+    );
+    expect(items.map((el) => el.textContent)).toEqual([
+      "Security",
+      "Plugins",
+      "Portable mode",
+      "Keyboard",
+    ]);
+    const active = q("settings-more-category-portable")!;
+    expect(active.getAttribute("aria-checked")).toBe("true");
+    expect(active.classList).toContain("settings-nav__more-item--active");
+    expect(q("settings-more-category-plugins")?.classList).not.toContain(
+      "settings-nav__more-item--active"
+    );
+  });
+
+  it("names the active tab in text when its label fits", () => {
+    labelWidth = 60;
+    render("terminal");
+    ro.resize(6 * ITEM + 60);
+    const tab = q("settings-nav-terminal")!;
+    expect(tab.classList).toContain("settings-nav__item--labelled");
+    expect(shownTabs()).toEqual(categories.map((c) => c.id));
+    expect(q("settings-nav-general")?.classList).not.toContain("settings-nav__item--labelled");
+  });
+
+  it("drops the label rather than squeeze the strip into a few icons", () => {
+    labelWidth = 60;
+    render("terminal");
+    ro.resize(250);
+    expect(q("settings-nav-terminal")?.classList).not.toContain("settings-nav__item--labelled");
+    expect(shownTabs()).toEqual(categories.map((c) => c.id));
+  });
+
+  it("shows no label during a search, when the matches stand out instead", () => {
+    labelWidth = 60;
+    render("terminal", vi.fn(), new Set<CatId>(["terminal"]));
+    ro.resize(6 * ITEM + 60);
+    expect(q("settings-nav-terminal")?.classList).not.toContain("settings-nav__item--labelled");
+  });
+
+  it("shows an icon's name in a tooltip when the keyboard focuses it", async () => {
+    const onChange = vi.fn();
+    render("general", onChange);
+    ro.resize(175);
+    const tab = q("settings-nav-general")!;
+    act(() => tab.focus());
+    press(tab, "ArrowRight");
+    render("terminal", onChange);
+    expect(document.activeElement).toBe(q("settings-nav-terminal"));
+    for (let i = 0; i < 10 && !document.querySelector('[role="tooltip"]'); i++) {
+      await act(async () => {
+        await nextFrame();
+      });
+    }
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Terminal");
+  });
+
+  it("undims More when a search matches only a category in it", async () => {
+    render("general", vi.fn(), new Set<CatId>(["portable"]));
+    ro.resize(175);
+    expect(q("settings-more-categories")?.classList).not.toContain("settings-nav__item--dimmed");
+    await openMore();
+    expect(q("settings-more-category-portable")?.classList).not.toContain(
+      "settings-nav__more-item--dimmed"
+    );
+    expect(q("settings-more-category-plugins")?.classList).toContain(
+      "settings-nav__more-item--dimmed"
+    );
+  });
+
+  it("has no axe violations with a promoted, labelled tab", async () => {
+    labelWidth = 60;
+    render("portable");
+    ro.resize(300);
     await checkA11y(container);
   });
 });
