@@ -164,8 +164,9 @@ async function measureBar(page: Page) {
 }
 
 /**
- * The host's visible text: whether it is cut, and if so whether the element
- * that cuts it draws an end ellipsis (a flex box never does).
+ * The host's visible text (#6390): when cut, an element inside draws an
+ * ellipsis (a flex box never does) and the end of the name stays visible, as in
+ * tabs; the user@ is left to the SSH chip; the full host is in the title.
  */
 async function hostCut(page: Page) {
   return page.evaluate((host) => {
@@ -173,19 +174,34 @@ async function hostCut(page: Page) {
       "[data-testid=status-bar] [data-testid=monitoring-host]"
     );
     if (!button || !button.checkVisibility({ visibilityProperty: true })) return null;
-    const candidates = [button, ...Array.from(button.querySelectorAll<HTMLElement>("*"))];
-    const cutter = candidates.find(
-      (el) => (el.textContent ?? "").includes(host) && el.scrollWidth > el.clientWidth + 1
+    if (button.closest("[data-testid=status-bar-overflow-panel]")) return null;
+    const parts = Array.from(button.querySelectorAll<HTMLElement>("*"));
+    const cutter = parts.find(
+      (el) =>
+        getComputedStyle(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1
     );
     const style = cutter ? getComputedStyle(cutter) : null;
     const names = [
       button.getAttribute("title"),
       button.getAttribute("aria-label"),
-      ...Array.from(button.querySelectorAll("[title]")).map((e) => e.getAttribute("title")),
+      ...parts.map((e) => e.getAttribute("title")),
     ];
+    const text = (button.innerText ?? "").trim();
     return {
       cut: !!cutter,
-      ellipsis: !!style && style.textOverflow === "ellipsis" && !style.display.includes("flex"),
+      ellipsis: !!style && !style.display.includes("flex"),
+      // A part that is never clipped holds the end of the name.
+      endShown: parts.some((el) => {
+        const t = el.textContent ?? "";
+        return (
+          el.children.length === 0 &&
+          t.length >= 6 &&
+          host.endsWith(t) &&
+          el.scrollWidth <= el.clientWidth + 1 &&
+          getComputedStyle(el).textOverflow !== "ellipsis"
+        );
+      }),
+      userShown: text.includes("@"),
       named: names.some((n) => !!n && n.includes(host)),
     };
   }, BUSY_HOST);
@@ -256,9 +272,13 @@ for (const viewport of WINDOWS) {
 
       const host = await hostCut(page);
       if (host?.cut) {
-        expect(host.ellipsis, "the cut host ends in an ellipsis").toBe(true);
+        expect.soft(host.ellipsis, "the cut host shows an ellipsis").toBe(true);
+        expect.soft(host.endShown, "the cut host keeps its end (middle cut)").toBe(true);
       }
-      if (host) expect(host.named, "the full host is in the tooltip").toBe(true);
+      if (host) {
+        expect.soft(host.named, "the full host is in the tooltip").toBe(true);
+        expect.soft(host.userShown, "the host leaves user@ to the SSH chip").toBe(false);
+      }
 
       // Which host and session this is outranks the numbers (#6390 review): the
       // SSH target and the host keep readable text while any metric shows.
@@ -294,6 +314,40 @@ for (const viewport of WINDOWS) {
         expect.soft(colours[0], "the warning icon is not the plain colour").not.toBe(colours[1]);
       }
 
+      // Warnings (a schedule that will not run, Disk 91%) stay in the bar until
+      // the session and host themselves leave it; a warning metric outranks a
+      // normal one.
+      if (shownIds.has("status-bar-ssh") || shownIds.has("monitoring-host")) {
+        for (const id of ["schedule-status", "monitoring-disk"]) {
+          expect.soft(shownIds.has(id), `${id} (a warning) stays while SSH/host show`).toBe(true);
+        }
+      }
+      if (["monitoring-cpu", "monitoring-mem"].some((id) => shownIds.has(id))) {
+        expect.soft(shownIds.has("monitoring-disk"), "Disk 91% outranks normal metrics").toBe(true);
+      }
+      // A count shrunk to its icon keeps its number, and neutral counts shrink
+      // together.
+      const counts = await page.evaluate(() =>
+        ["services-indicator", "plugins-indicator", "agent-updates-indicator"].map((testId) => {
+          const el = document.querySelector<HTMLElement>(
+            `[data-testid=status-bar] [data-testid="${testId}"]`
+          );
+          if (!el || el.closest("[data-testid=status-bar-overflow-panel]")) return null;
+          const compact = !!el.closest(".status-bar__slot--compact");
+          // What is seen: a short form's label is there for screen readers only.
+          const seen = el.cloneNode(true) as HTMLElement;
+          if (compact) seen.querySelectorAll(".status-bar__label").forEach((l) => l.remove());
+          return { testId, compact, text: (seen.textContent ?? "").trim() };
+        })
+      );
+      const inBar = counts.filter((c) => c !== null);
+      for (const count of inBar) {
+        expect.soft(count.text, `${count.testId} shows its number`).toMatch(/\d/);
+      }
+      expect
+        .soft(new Set(inBar.map((c) => c.compact)).size, "neutral counts shrink together")
+        .toBeLessThanOrEqual(1);
+
       const hidden = bar.items.filter((item) => !item.shown).map((item) => item.testId);
       const overflow = page.locator("[data-testid=status-bar-overflow]");
       if (hidden.length === 0) {
@@ -306,6 +360,18 @@ for (const viewport of WINDOWS) {
         .locator("[data-testid=status-bar-overflow-panel] .status-bar__slot")
         .count();
       await expect(overflow).toHaveText(`+${slots}`);
+      // "+N" says when it holds a warning.
+      const hidesWarning = await page.evaluate(
+        () =>
+          document.querySelector(
+            "[data-testid=status-bar-overflow-panel] [data-status-warning]"
+          ) !== null
+      );
+      if (hidesWarning) {
+        await expect
+          .soft(overflow, "+N flags a hidden warning")
+          .toHaveAttribute("data-warning", "true");
+      }
       await overflow.click();
       const panel = page.locator("[data-testid=status-bar-overflow-panel]");
       await expect(panel).toBeVisible();
@@ -327,6 +393,16 @@ for (const viewport of WINDOWS) {
         };
       });
       expect(inside.inWindow, "the popover is inside the window").toBe(true);
+      // App and build information (the update / branch chip) sits in its own
+      // section, apart from the status items.
+      const updateHidden = await panel.locator("[data-testid=update-indicator]").count();
+      if (updateHidden > 0) {
+        await expect
+          .soft(
+            panel.locator("[data-testid=status-bar-overflow-app] [data-testid=update-indicator]")
+          )
+          .toHaveCount(1);
+      }
       // One item per row, each with words saying what it is, nothing cut.
       const rows = await panel.evaluate((el) =>
         Array.from(
