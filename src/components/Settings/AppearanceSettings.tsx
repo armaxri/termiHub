@@ -16,7 +16,11 @@ import {
   toast,
 } from "@/components/ui";
 import type { SelectOption } from "@/components/ui";
-import { DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT } from "@/components/Terminal/terminalDefaults";
+import {
+  DEFAULT_FONT_FAMILY,
+  DEFAULT_FONT_SIZE,
+  DEFAULT_LINE_HEIGHT,
+} from "@/components/Terminal/terminalDefaults";
 import { DefaultNumberInput, formatSettingNumber, isAtDefault } from "./DefaultNumberInput";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { DefaultTextInput } from "./DefaultTextInput";
@@ -59,9 +63,6 @@ const BUILTIN_THEME_OPTIONS: SelectOption[] = [
 
 /** Built-in ids usable as a base for a brand-new custom theme. */
 const BUILTIN_BASE_IDS = new Set(["dark", "light", "solarized-dark", "solarized-light"]);
-
-const DEFAULT_FONT_FAMILY =
-  "'MesloLGS Nerd Font Mono', 'MesloLGS NF', 'CaskaydiaCove Nerd Font', 'FiraCode Nerd Font', 'Hack Nerd Font', 'Cascadia Code', 'Fira Code', Menlo, Monaco, 'Courier New', monospace";
 
 /** The default chain as readable text for the Font family hint (no CSS quotes). */
 const DEFAULT_FONT_CHAIN_TEXT = DEFAULT_FONT_FAMILY.replace(/'/g, "");

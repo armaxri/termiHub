@@ -18,6 +18,7 @@ import type { FileBrowserAction } from "./FileBrowserActions";
 import { FileSortSubmenu, type FileSort } from "./FileSortSubmenu";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { isRootDir } from "@/utils/paths";
 /** What {@link buildFileBrowserActions} needs to know about the browser. */
 export interface FileBrowserActionsInput {
   mode: "local" | "session";
@@ -60,10 +61,11 @@ export interface FileBrowserActionsInput {
   onSort: (sort: FileSort) => void;
 }
 
-/** Whether `path` is a filesystem root ("/" or a bare drive like "C:/"). */
-export function isRootPath(path: string): boolean {
-  return path === "/" || /^[A-Za-z]:\/?$/.test(path);
-}
+/**
+ * Whether `path` is a filesystem root with no parent: "/", a drive root in
+ * either separator ("C:/", "C:\\") or a UNC share root (#6396).
+ */
+export const isRootPath = isRootDir;
 
 /**
  * The file browser's header actions (#5520), in display order. Inline (icon)

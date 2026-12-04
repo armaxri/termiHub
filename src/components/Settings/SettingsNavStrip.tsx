@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, MoreHorizontal, type LucideIcon } from "lucide-react";
 import {
   DropdownMenuContent,
@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/Menu";
 import { Tooltip, TooltipProvider } from "@/components/ui/Tooltip";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { useStripFit } from "./useStripFit";
+import { useStripLayout } from "./useStripFit";
 
 /** One category of a {@link SettingsNavStrip}. */
 export interface CategoryItem {
@@ -25,8 +25,11 @@ export interface SettingsNavStripProps {
   activeCategory: string;
   onCategoryChange: (category: string) => void;
   highlightedCategories?: Set<string>;
-  /** Renders one category tab; `overflowed` tabs stay in the DOM, hidden. */
-  renderItem: (cat: CategoryItem, overflowed: boolean) => ReactNode;
+  /**
+   * Renders one category tab; `overflowed` tabs stay in the DOM, hidden, and a
+   * `labelled` one shows its label beside its icon.
+   */
+  renderItem: (cat: CategoryItem, overflowed: boolean, labelled: boolean) => ReactNode;
   /** The tabs' arrow-key handler, which the More button shares for Left/Right. */
   onArrowKey: (e: React.KeyboardEvent) => void;
 }
@@ -34,15 +37,18 @@ export interface SettingsNavStripProps {
 /**
  * The compact, icon-only category strip of a narrow Settings panel or
  * connection editor (#6389). It shows as many whole icons as fit and puts the
- * rest into a trailing "More" (⋯) menu that lists them with icon and label;
- * when the open category is one of them, More shows as selected. The strip
- * never scrolls and never shows an icon cut in half.
+ * rest into a trailing "More" (⋯) menu that lists them with icon and label.
+ * The strip never scrolls and never shows an icon cut in half.
+ *
+ * The open category always shows in the strip (#6399): picked from More, it
+ * takes the strip's last slot and keeps its row in the menu, ticked. Where
+ * there is room the open tab also shows its name. Only with no room for a
+ * single icon does More stand in for it, shown as selected.
  *
  * The overflowed tabs stay in the tab list, hidden, so the list still names
  * every category (test harnesses enumerate it). Keyboard: Tab reaches the
- * active tab (or More when the active category is in the menu); Left/Right on
- * either move through every category, and the focus follows onto More when
- * the next category is in the menu; Enter, Space or Down on More opens it.
+ * active tab (or More when the active category has no room); Left/Right on
+ * either move through every category; Enter, Space or Down on More opens it.
  */
 export function SettingsNavStrip({
   categories,
@@ -55,31 +61,49 @@ export function SettingsNavStrip({
 }: SettingsNavStripProps) {
   const stripRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
-  const shown = useStripFit(stripRef, categories.length);
-  const overflow = categories.slice(shown);
-  const activeInMore = overflow.some((c) => c.id === activeCategory);
-  const activeLabel = overflow.find((c) => c.id === activeCategory)?.label;
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const activeIndex = categories.findIndex((c) => c.id === activeCategory);
+  // During a search the matches stand out, not the page shown before it (#5860).
+  const label = highlightedCategories ? undefined : categories[activeIndex]?.label;
+  const layout = useStripLayout(stripRef, labelRef, categories.length, activeIndex, label);
+  const overflow = layout.menu.map((i) => categories[i]);
+  const activeInMore = activeIndex >= 0 && !layout.shown[activeIndex];
+  const activeLabel = activeInMore ? categories[activeIndex].label : undefined;
   // During a search, More stands out when the menu holds a match.
   const moreDimmed =
     highlightedCategories !== undefined && !overflow.some((c) => highlightedCategories.has(c.id));
   const moreLabel = activeLabel ? `More categories (${activeLabel} open)` : "More categories";
 
-  useFocusFollowsActive(stripRef, moreRef, activeCategory, activeInMore);
+  const lastInput = useLastInput();
+  const noteKey = useFocusFollowsActive(stripRef, moreRef, activeCategory, activeInMore);
 
   return (
     <TooltipProvider>
-      <div className="settings-nav-strip" ref={stripRef} data-testid="settings-category-strip">
+      <div
+        className="settings-nav-strip"
+        ref={stripRef}
+        data-testid="settings-category-strip"
+        onKeyDownCapture={noteKey}
+      >
         <div
           className="settings-nav settings-nav--compact"
           role="tablist"
           aria-label="Settings categories"
           data-testid="settings-category-nav"
         >
-          {categories.map((cat, index) => renderItem(cat, index >= shown))}
+          {categories.map((cat, index) =>
+            renderItem(cat, !layout.shown[index], layout.labelled && index === activeIndex)
+          )}
         </div>
+        {/* Measures the open category's label, to know whether it fits. */}
+        <span className="settings-nav__label-measure" ref={labelRef} aria-hidden="true">
+          {label}
+        </span>
         {overflow.length > 0 && (
-          <DropdownMenuRoot>
-            <Tooltip content={moreLabel} side="bottom">
+          <DropdownMenuRoot onOpenChange={setMenuOpen}>
+            {/* Closed while the menu is open: it would cover the menu's top rows. */}
+            <Tooltip content={moreLabel} side="bottom" open={menuOpen ? false : undefined}>
               <DropdownMenuTrigger asChild>
                 <button
                   ref={moreRef}
@@ -103,7 +127,22 @@ export function SettingsNavStrip({
                 </button>
               </DropdownMenuTrigger>
             </Tooltip>
-            <DropdownMenuContent align="end" sideOffset={4}>
+            <DropdownMenuContent
+              align="end"
+              sideOffset={4}
+              onCloseAutoFocus={(e) => {
+                // After a mouse pick, put the focus back without the keyboard
+                // focus ring (#6399); a keyboard close keeps the ring.
+                if (lastInput.current !== "pointer") return;
+                e.preventDefault();
+                const strip = stripRef.current;
+                const target =
+                  strip?.querySelector<HTMLElement>(
+                    '[role="tab"][aria-selected="true"]:not([hidden])'
+                  ) ?? moreRef.current;
+                if (target) quietFocus(target);
+              }}
+            >
               <MenuRadioGroup value={activeCategory} onValueChange={onCategoryChange}>
                 {overflow.map((cat) => {
                   const Icon = iconMap[cat.id];
@@ -114,7 +153,16 @@ export function SettingsNavStrip({
                       key={cat.id}
                       value={cat.id}
                       icon={<Icon size={ICON_SIZE.sm} aria-hidden="true" />}
-                      className={dimmed ? "settings-nav__more-item--dimmed" : undefined}
+                      className={
+                        [
+                          cat.id === activeCategory && !highlightedCategories
+                            ? "settings-nav__more-item--active"
+                            : "",
+                          dimmed ? "settings-nav__more-item--dimmed" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || undefined
+                      }
                       data-testid={`settings-more-category-${cat.id}`}
                     >
                       {cat.label}
@@ -135,24 +183,83 @@ export function SettingsNavStrip({
 
 /**
  * Keep the keyboard focus on the active category's control while it is in the
- * strip: an arrow key that opens a category in the More menu moves the focus
- * onto More, and one that comes back moves it onto the tab (roving focus).
- * Does nothing while the focus is elsewhere, so a click or a link that changes
- * the category never steals it.
+ * strip (roving focus): an arrow key moves it onto the newly active tab, also
+ * when that tab was just promoted out of More and the one that held the focus
+ * went into it (#6399), or onto More when the active category has no room.
+ * Does nothing unless the focus is in the strip or an arrow key was pressed
+ * there, so a click or a link that changes the category never steals it.
+ *
+ * Returns the strip's capture-phase key handler, which notes the arrow key.
  */
 function useFocusFollowsActive(
   stripRef: React.RefObject<HTMLDivElement | null>,
   moreRef: React.RefObject<HTMLButtonElement | null>,
   activeCategory: string,
   activeInMore: boolean
-): void {
+): (e: React.KeyboardEvent) => void {
+  const arrowed = useRef(false);
   useEffect(() => {
     const strip = stripRef.current;
     const focused = document.activeElement;
-    if (!strip || !(focused instanceof HTMLElement) || !strip.contains(focused)) return;
+    const keyed = arrowed.current;
+    arrowed.current = false;
+    if (!strip) return;
+    if (!keyed && !(focused instanceof HTMLElement && strip.contains(focused))) return;
     const target = activeInMore
       ? moreRef.current
       : strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
     if (target && target !== focused) target.focus();
   }, [stripRef, moreRef, activeCategory, activeInMore]);
+  return useCallback(
+    (e: React.KeyboardEvent) => {
+      // Menu rows are portaled but bubble here through React; only the strip's own.
+      const inStrip = e.target instanceof Node && stripRef.current?.contains(e.target);
+      // Left/Right move the category from a tab or More; Up/Down only from a
+      // tab (on More, Down opens the menu).
+      const sideways = e.key === "ArrowLeft" || e.key === "ArrowRight";
+      const onTab = e.target instanceof HTMLElement && e.target.getAttribute("role") === "tab";
+      arrowed.current = Boolean(inStrip) && (sideways || (onTab && e.key.startsWith("Arrow")));
+    },
+    [stripRef]
+  );
+}
+
+/**
+ * Whether the user last pressed a key or a pointer: Radix gives the menu's
+ * close no way to tell a mouse pick from Enter on an item.
+ */
+function useLastInput(): React.RefObject<"pointer" | "keyboard"> {
+  const last = useRef<"pointer" | "keyboard">("keyboard");
+  useEffect(() => {
+    const onPointer = () => {
+      last.current = "pointer";
+    };
+    const onKey = () => {
+      last.current = "keyboard";
+    };
+    document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, []);
+  return last;
+}
+
+/**
+ * Focus `el` without its keyboard focus ring: a script focus after a click
+ * still matches `:focus-visible` in Chromium and WebKit. The ring comes back
+ * with the next key pressed on it; leaving it ends the quiet state.
+ */
+function quietFocus(el: HTMLElement): void {
+  el.dataset.quietFocus = "true";
+  const end = () => {
+    delete el.dataset.quietFocus;
+    el.removeEventListener("keydown", end);
+    el.removeEventListener("blur", end);
+  };
+  el.addEventListener("keydown", end);
+  el.addEventListener("blur", end);
+  el.focus();
 }

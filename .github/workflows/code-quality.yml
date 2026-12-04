@@ -625,6 +625,56 @@ jobs:
           path: tests/visual/test-results/
           if-no-files-found: warn
 
+  # The terminal glyph grade (#6380) on the Windows and macOS font stacks.
+  # `-` drew as a cell-wide dash and `:` faint on Windows; the visual-checks job
+  # above grades the same rows in Linux Chromium only, and font rasterising is
+  # per platform (DirectWrite on Windows, the engine WebView2 uses; CoreText on
+  # macOS). Runs just the glyph specs, so it stays a few minutes. The real
+  # WebView2 / WKWebView grade (incl. 1.5x / 2x WebGL) is the display-critical
+  # lane's test_terminal_glyph_geometry.py.
+  terminal-glyph-checks:
+    name: Terminal Glyph Checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.frontend != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+        with:
+          cache: "true"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install headless Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run the terminal glyph checks
+        run: pnpm test:visual glyphGeometry terminalGlyphs
+
+      - name: Upload glyph rows
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: terminal-glyph-rows-${{ matrix.os }}
+          path: tests/visual/test-results/
+          if-no-files-found: warn
+
   # Frontend bundle-size budget (audit findings TOOL-013, CI-012; #3757).
   #
   # Builds the frontend and grades the total on-disk size of dist/ against a
@@ -2196,6 +2246,7 @@ jobs:
       - rdp-sidecar-quality
       - frontend-quality
       - visual-checks
+      - terminal-glyph-checks
       - shellcheck
       - actionlint
       - cmd-scripts-windows

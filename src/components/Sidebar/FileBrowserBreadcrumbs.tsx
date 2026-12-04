@@ -7,10 +7,12 @@ import {
   MenuItem,
   MenuSeparator,
   Tooltip,
+  TooltipLines,
 } from "@/components/ui";
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { collapseCrumbs, splitPathSegments, type PathCrumb } from "@/utils/fileBrowserNav";
+import { MIDDLE_TRUNCATION_TAIL_CHARS, splitForMiddleTruncation } from "@/utils/middleTruncation";
 import { useFileDropTarget } from "./fileBrowserDnd";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -40,16 +42,22 @@ export interface CollapsingBreadcrumbsProps {
   onCopyPath?: () => void;
 }
 
-/** Characters a middle-truncated segment keeps at its end (#5624). */
-const TRUNCATED_TAIL = 8;
-
 /**
  * A segment's visible text. The POSIX root is a drive glyph rather than a bare
  * "/" that reads as stray punctuation (#5624); its name stays for assistive
  * tech. A `truncated` segment splits into an ellipsizing head and a fixed
- * tail, so CSS shortens it in the middle ("5-a-rather-lo…bar-check").
+ * tail (the shared {@link splitForMiddleTruncation}), so CSS shortens it in
+ * the middle ("5-a-rather-lo…bar-check").
  */
-function CrumbText({ label, truncated }: { label: string; truncated?: boolean }) {
+function CrumbText({
+  label,
+  truncated,
+  tailChars = MIDDLE_TRUNCATION_TAIL_CHARS,
+}: {
+  label: string;
+  truncated?: boolean;
+  tailChars?: number;
+}) {
   // The tail starts right at the drawn "…" (#6405).
   const closeGap = useCloseEllipsisGap(label);
   if (label === "/") {
@@ -60,17 +68,30 @@ function CrumbText({ label, truncated }: { label: string; truncated?: boolean })
       </>
     );
   }
-  if (truncated && label.length > TRUNCATED_TAIL + 4) {
+  const { head, tail } = truncated
+    ? splitForMiddleTruncation(label, tailChars)
+    : { head: label, tail: "" };
+  if (tail) {
     return (
       <>
-        <span className="file-browser__crumb-head">{label.slice(0, -TRUNCATED_TAIL)}</span>
+        <span className="file-browser__crumb-head">{head}</span>
         <span className="file-browser__crumb-tail" ref={closeGap}>
-          {label.slice(-TRUNCATED_TAIL)}
+          {tail}
         </span>
       </>
     );
   }
   return <>{label}</>;
+}
+
+/**
+ * How many end characters a cut leaf keeps (#6396). A short folder name (at
+ * most twice the default tail) would not split at all and lose its end to a
+ * plain ellipsis, so it keeps a third of its length instead (at least 3).
+ */
+function leafTailChars(label: string): number {
+  const length = Array.from(label).length;
+  return Math.min(MIDDLE_TRUNCATION_TAIL_CHARS, Math.max(3, Math.floor(length / 3)));
 }
 
 interface CrumbProps {
@@ -81,8 +102,15 @@ interface CrumbProps {
   onEdit?: () => void;
   testIdPrefix: string;
   dropTargets: boolean;
-  /** Shown middle-truncated (the leaf's direct parent in a tight row, #5624). */
+  /**
+   * Shown middle-truncated: the leaf's direct parent in a tight row (#5624),
+   * or a leaf wider than its room (#6396).
+   */
   truncated?: boolean;
+  /** Native tooltip of a truncated segment (its name, or the full path for the leaf). */
+  tooltip?: string;
+  /** The filesystem / drive / share root: one marker style for icon and text (#6396). */
+  isRoot?: boolean;
 }
 
 /**
@@ -101,6 +129,8 @@ function Crumb({
   testIdPrefix,
   dropTargets,
   truncated,
+  tooltip,
+  isRoot,
 }: CrumbProps) {
   const dropId = dropTargets ? `crumb:${path}` : `${testIdPrefix}-crumb:${path}`;
   const { setNodeRef, highlight } = useFileDropTarget(dropId, path, undefined, !dropTargets);
@@ -110,20 +140,24 @@ function Crumb({
     <button
       ref={setNodeRef}
       type="button"
-      className={`file-browser__crumb${editsPath ? " file-browser__crumb--edit" : ""}${
-        highlight ? ` file-browser__crumb--drop-${highlight}` : ""
-      }`}
+      className={`file-browser__crumb${isRoot ? " file-browser__crumb--root" : ""}${
+        editsPath ? " file-browser__crumb--edit" : ""
+      }${highlight ? ` file-browser__crumb--drop-${highlight}` : ""}`}
       onClick={() => (isLeaf ? onEdit?.() : onNavigate(path))}
       disabled={isLeaf && !onEdit}
       aria-current={isLeaf ? "location" : undefined}
       aria-description={editsPath ? "Edit path" : undefined}
       aria-label={label === "/" ? "Root folder (/)" : undefined}
-      title={truncated ? label : undefined}
+      title={truncated ? tooltip : undefined}
       // Per-segment id so a drag can target one ancestor (`dragTo`, #4007).
       data-testid={`${testIdPrefix}-crumb-${label}`}
       data-drop-highlight={highlight ?? undefined}
     >
-      <CrumbText label={label} truncated={truncated} />
+      <CrumbText
+        label={label}
+        truncated={truncated}
+        tailChars={isLeaf ? leafTailChars(label) : undefined}
+      />
     </button>
   );
 }
@@ -133,21 +167,31 @@ function Sep() {
   return <ChevronRight size={ICON_SIZE.xs} className="file-browser__crumb-sep" aria-hidden />;
 }
 
-/** The "…" segment: a menu of the folded ancestors, nearest the root first. */
+/**
+ * The "…" segment: a menu of the folded ancestors, nearest the root first. Its
+ * tooltip names the full path, so what is folded is readable without opening
+ * the menu (#6396).
+ */
 function CollapsedCrumbs({
   hidden,
+  currentPath,
   onNavigate,
   onCopyPath,
   testIdPrefix,
 }: {
   hidden: PathCrumb[];
+  currentPath: string;
   onNavigate: (path: string) => void;
   onCopyPath?: () => void;
   testIdPrefix: string;
 }) {
   return (
     <DropdownMenuRoot>
-      <Tooltip content="Show collapsed folders" side="bottom">
+      <Tooltip
+        content={<TooltipLines lines={["Show collapsed folders", currentPath]} />}
+        side="bottom"
+        data-testid={`${testIdPrefix}-crumb-overflow-tooltip`}
+      >
         <DropdownMenuTrigger asChild>
           <button
             type="button"
@@ -234,7 +278,7 @@ export function CollapsingBreadcrumbs({
     });
   }, [crumbs, measureWidth]);
 
-  const { hiddenStart, hiddenEnd, parentWidth } =
+  const { hiddenStart, hiddenEnd, parentWidth, leafCut, foldDropped } =
     metrics && metrics.widths.length === crumbs.length && metrics.widths.every((w) => w > 0)
       ? collapseCrumbs({ available: width, ...metrics })
       : { hiddenStart: 0, hiddenEnd: 0 };
@@ -242,13 +286,15 @@ export function CollapsingBreadcrumbs({
   const last = crumbs.length - 1;
 
   const renderCrumb = (crumb: PathCrumb, i: number, sep: boolean) => {
-    const truncated = parentWidth !== undefined && i === hiddenEnd && i !== last;
+    const truncatedParent = parentWidth !== undefined && i === hiddenEnd && i !== last;
+    const truncatedLeaf = !!leafCut && i === last;
+    const truncated = truncatedParent || truncatedLeaf;
     return (
       <span
         className={`file-browser__crumb-group${i === last ? " file-browser__crumb-group--leaf" : ""}${
           truncated ? " file-browser__crumb-group--truncated" : ""
         }`}
-        style={truncated ? { maxWidth: `${parentWidth}px` } : undefined}
+        style={truncatedParent ? { maxWidth: `${parentWidth}px` } : undefined}
         key={crumb.path}
       >
         {sep && <Sep />}
@@ -261,6 +307,8 @@ export function CollapsingBreadcrumbs({
           testIdPrefix={testIdPrefix}
           dropTargets={dropTargets}
           truncated={truncated}
+          tooltip={truncatedLeaf ? currentPath : crumb.label}
+          isRoot={i === 0 && crumbs.length > 1}
         />
       </span>
     );
@@ -276,11 +324,12 @@ export function CollapsingBreadcrumbs({
       data-collapsed={hidden.length > 0 ? hidden.length : undefined}
     >
       {crumbs.slice(0, hiddenStart).map((c, i) => renderCrumb(c, i, i > 0))}
-      {hidden.length > 0 && (
+      {hidden.length > 0 && !foldDropped && (
         <span className="file-browser__crumb-group" key="collapsed">
           {hiddenStart > 0 && <Sep />}
           <CollapsedCrumbs
             hidden={hidden}
+            currentPath={currentPath}
             onNavigate={onNavigate}
             onCopyPath={onCopyPath}
             testIdPrefix={testIdPrefix}
