@@ -393,8 +393,21 @@ pub struct SpawnOptions {
 /// than a cached snapshot: shells and WSL distributions come from the same
 /// detection the connection editors use, and each container runtime is probed
 /// for availability before its images are listed.
+///
+/// The container probes spawn `docker` / `podman`, which can take tens of
+/// seconds, so the whole enumeration runs off the main thread (#6423).
 #[tauri::command]
-pub fn list_spawn_options() -> SpawnOptions {
+pub async fn list_spawn_options() -> SpawnOptions {
+    crate::utils::blocking_probe::run_blocking_probe(
+        "spawn options",
+        SpawnOptions::default(),
+        detect_spawn_options,
+    )
+    .await
+}
+
+/// The blocking enumeration behind [`list_spawn_options`].
+fn detect_spawn_options() -> SpawnOptions {
     let docker_available = crate::utils::docker_detect::is_docker_available();
     let podman_available = crate::utils::docker_detect::is_podman_available();
     SpawnOptions {
@@ -442,7 +455,7 @@ mod tests {
 
     #[test]
     fn list_spawn_options_holds_its_invariants() {
-        let options = list_spawn_options();
+        let options = detect_spawn_options();
 
         // An unavailable runtime must never report images: the picker uses the
         // availability flag to decide whether to render the section at all.
