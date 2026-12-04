@@ -131,7 +131,9 @@ class TestNetworkToolsLive(NetworkToolsUi, SidebarUi, SettingsUi, TabsUi, System
         )
         self.wait(lambda: self.driver.exists("ping-chart"), what="the ping latency chart")
 
-        # Stopping finalizes the summary stats (Sent / Received / loss).
+        # Stopping finalizes the summary stats (Sent / Received / loss). stop_ping
+        # waits for the run to end, so this reads the backend's closing stats, not
+        # the live ones, and the teardown's stop_ping finds nothing left (#6362).
         self.stop_ping()
         self.wait(
             lambda: re.search(r"Sent:\s*[1-9]", self.driver.get_text("ping-stats") or ""),

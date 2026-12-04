@@ -85,27 +85,30 @@ export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
   // trips the warning. Recomputed only when the host/ports inputs change.
   const probeEstimate = useMemo(() => estimateScanProbes(host, ports), [host, ports]);
 
-  const subscribe = useCallback(async ({ matchesTask, register, finish }: NetworkTaskContext) => {
+  const subscribe = useCallback(async ({ forTask, register, finish }: NetworkTaskContext) => {
     register(
-      await onScanResult((p) => {
-        if (!matchesTask(p.taskId)) return;
-        const row = { host: p.host, port: p.port, state: p.state, latencyMs: p.latencyMs };
-        setResults((prev) => [...prev, row]);
-        setResultsByAddress((prev) => insertSortedByHost(prev, row, scanRowHost, byPort));
-      })
+      await onScanResult((p) =>
+        forTask(p.taskId, () => {
+          const row = { host: p.host, port: p.port, state: p.state, latencyMs: p.latencyMs };
+          setResults((prev) => [...prev, row]);
+          setResultsByAddress((prev) => insertSortedByHost(prev, row, scanRowHost, byPort));
+        })
+      )
     );
     register(
-      await onScanComplete((p) => {
-        if (!matchesTask(p.taskId)) return;
-        setSummary(p.summary);
-        finish("completed");
-      })
+      await onScanComplete((p) =>
+        forTask(p.taskId, () => {
+          setSummary(p.summary);
+          finish("completed");
+        })
+      )
     );
     register(
-      await onScanError((p) => {
-        if (!matchesTask(p.taskId)) return;
-        finish("error", p.error);
-      })
+      await onScanError((p) =>
+        forTask(p.taskId, () => {
+          finish("error", p.error);
+        })
+      )
     );
   }, []);
 

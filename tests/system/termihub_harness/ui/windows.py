@@ -145,7 +145,7 @@ class WindowsUi(HarnessMixin):
         )
 
     def wait_for_terminal_text(
-        self, driver: Driver, tab_id: str, needle: str
+        self, driver: Driver, tab_id: str, needle: str, *, timeout: Optional[float] = None
     ) -> str:
         """Poll a terminal tab in ``driver``'s window until it contains ``needle``."""
 
@@ -153,7 +153,10 @@ class WindowsUi(HarnessMixin):
             text = driver.read_terminal(tab_id)
             return text if needle in text else None
 
-        return self.wait(read, what=f"{needle!r} in window {driver.window_label!r}")
+        what = f"{needle!r} in window {driver.window_label!r}"
+        if timeout is None:
+            return self.wait(read, what=what)
+        return self.wait(read, timeout=timeout, what=what)
 
     def send_to_terminal(self, driver: Driver, tab_id: str, command: str) -> None:
         """Type ``command`` into a terminal tab of ``driver``'s window (retrying).
@@ -167,6 +170,18 @@ class WindowsUi(HarnessMixin):
             return True
 
         self.wait(send, what=f"window {driver.window_label!r} to accept terminal input")
+
+    def echo_in_terminal(self, driver: Driver, tab_id: str, marker: str) -> str:
+        """Echo ``marker`` once in a terminal tab of ``driver``'s window; wait for it.
+
+        The marker is typed split (``echo MW_''X``, one word in pwsh and in
+        bash), so only the echo's output matches, never the typed line. It is
+        typed once: lost input here has no known cause, so it fails visibly and
+        the app log's ``Sending input`` line shows what was written (#6361).
+        """
+        head, tail = marker[: len(marker) // 2], marker[len(marker) // 2 :]
+        self.send_to_terminal(driver, tab_id, f"echo {head}''{tail}")
+        return self.wait_for_terminal_text(driver, tab_id, marker)
 
     def request_close(self, driver: Driver) -> None:
         """Ask ``driver``'s window to close through the OS close path (#1903)."""

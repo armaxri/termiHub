@@ -442,4 +442,51 @@ mod tests {
             "at least one streamed result carries a latency: {received:?}"
         );
     }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn unlimited_ping_runs_until_cancelled() {
+        // #6362: an unlimited ping (count = None) must never end by itself — not
+        // after a few replies, not after a timed-out echo. Only the cancel token
+        // ends it, and then it still returns its closing stats.
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let cancel = CancellationToken::new();
+        let run = tokio::spawn(ping_stream(
+            "127.0.0.1",
+            10,
+            None,
+            move |r| {
+                let _ = tx.send(r);
+            },
+            cancel.clone(),
+        ));
+
+        for _ in 0..5 {
+            tokio::time::timeout(Duration::from_secs(10), rx.recv())
+                .await
+                .expect("a reply streams in within the timeout")
+                .expect("the stream is still running");
+        }
+        assert!(!run.is_finished(), "an unlimited ping ended by itself");
+
+        cancel.cancel();
+        let stats = tokio::time::timeout(Duration::from_secs(10), run)
+            .await
+            .expect("a cancelled ping returns promptly")
+            .expect("ping task joins")
+            .expect("a cancelled ping returns its stats");
+        assert!(
+            stats.sent >= 5,
+            "closing stats count the sent pings: {stats:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn tcp_probe_of_an_unreachable_host_times_out_without_error() {
+        // A lost probe is a `timed_out` result, never an `Err` — an `Err` would
+        // end a running ping stream (#6362). 192.0.2.1 is TEST-NET-1 (RFC 5737).
+        let r = tcp_ping(IpAddr::from_str("192.0.2.1").unwrap(), 1, 100)
+            .await
+            .expect("an unreachable host is a result, not an error");
+        assert!(r.latency_ms.is_some() || r.timed_out, "{r:?}");
+    }
 }

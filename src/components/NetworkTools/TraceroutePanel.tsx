@@ -35,24 +35,27 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
   const hostError = validateHost(host);
   const canRun = !hostError && !maxHopsError;
 
-  const subscribe = useCallback(async ({ matchesTask, register, finish }: NetworkTaskContext) => {
+  const subscribe = useCallback(async ({ forTask, register, finish }: NetworkTaskContext) => {
     register(
-      await onTracerouteHop((p) => {
-        if (!matchesTask(p.taskId)) return;
-        setHops((prev) => [...prev, p.hop]);
-      })
+      await onTracerouteHop((p) =>
+        forTask(p.taskId, () => {
+          setHops((prev) => [...prev, p.hop]);
+        })
+      )
     );
     register(
-      await onTracerouteComplete((p) => {
-        if (!matchesTask(p.taskId)) return;
-        finish("completed");
-      })
+      await onTracerouteComplete((p) =>
+        forTask(p.taskId, () => {
+          finish("completed");
+        })
+      )
     );
     register(
-      await onTracerouteError((p) => {
-        if (!matchesTask(p.taskId)) return;
-        finish("error", p.error);
-      })
+      await onTracerouteError((p) =>
+        forTask(p.taskId, () => {
+          finish("error", p.error);
+        })
+      )
     );
   }, []);
 

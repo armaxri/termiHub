@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Optional
 
+from ..bridge import BridgeError
 from .base import HarnessMixin
 
 
@@ -57,9 +58,24 @@ class NetworkToolsUi(HarnessMixin):
         self.driver.click("ping-start")
 
     def stop_ping(self) -> None:
-        """Stop a running ping, if the Stop button is present."""
-        if self.driver.exists("ping-stop"):
+        """Stop a running ping, if one is running, and wait until it has ended.
+
+        A Stop is only finished once the backend's canceled-complete event has
+        flipped the panel back to Start. Until then ``ping-stop`` is still shown
+        (with live stats), so a caller that returns early races the next
+        ``stop_ping`` against that event: ``exists`` sees Stop, the button then
+        vanishes, and the click fails with "no element" (#6362). Waiting for
+        Start here closes that window, and a Stop that vanished between the
+        check and the click means the run had already ended.
+        """
+        if not self.driver.exists("ping-stop"):
+            return
+        try:
             self.driver.click("ping-stop")
+        except BridgeError as exc:
+            if "no element" not in str(exc):
+                raise
+        self.wait(lambda: self.driver.exists("ping-start"), what="the ping run to end")
 
     def run_port_scan(self, host: str, ports: str) -> None:
         """Open the Port Scanner panel and scan ``ports`` (e.g. ``"80,8080"``) on ``host``."""
