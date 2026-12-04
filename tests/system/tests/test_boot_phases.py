@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from termihub_harness import boot_phases, webview_warmup
 from termihub_harness.boot_phases import Phase
+from termihub_harness.orchestrator import REPO_ROOT
+
+WORKFLOW = REPO_ROOT / ".github" / "workflows" / "system-integration.yml"
 
 #: The two lines a stalled cold Windows launch left (run 45843794373), plus the
 #: phase line the app now writes before building its main window.
@@ -97,3 +102,37 @@ def test_warmup_rejects_a_non_positive_budget():
 def test_warmup_budget_covers_the_slowest_measured_cold_launch():
     # The two timed-out cold launches would have connected at ~35-40 s.
     assert webview_warmup.COLD_START_BUDGET >= 2 * 40
+
+
+#: The first step of each Windows job that launches the app, which the warm-up
+#: must precede (#6427 display grades, #6437 bulk lane).
+FIRST_WINDOWS_LAUNCH = {
+    "system-integration": "Run the integration lane (macOS/Windows, native display)",
+    "display-grades": "Run the display-critical grades (macOS/Windows, native display)",
+}
+
+
+def _job_body(text: str, job: str) -> str:
+    """The body of top-level ``job`` in the workflow text."""
+    starts = {m.group(1): m for m in re.finditer(r"^  ([A-Za-z0-9_-]+):\s*$", text, re.M)}
+    following = [m.start() for m in starts.values() if m.start() > starts[job].start()]
+    return text[starts[job].end() : min(following, default=len(text))]
+
+
+def _step(body: str, name: str) -> str:
+    """The text of the step called ``name`` in a job body."""
+    step = body[body.index(f"      - name: {name}\n") :]
+    end = step.find("\n      - name:", 1)
+    return step if end == -1 else step[:end]
+
+
+@pytest.mark.parametrize("job", sorted(FIRST_WINDOWS_LAUNCH))
+def test_windows_jobs_warm_the_webview_before_their_first_launch(job):
+    body = _job_body(WORKFLOW.read_text(encoding="utf-8"), job)
+    steps = re.findall(r"^      - name: (.+)$", body, re.M)
+    warmup = "Warm up the WebView2 runtime (Windows)"
+    launch = FIRST_WINDOWS_LAUNCH[job]
+    assert warmup in steps, f"{job} has no WebView2 warm-up step"
+    assert steps.index(launch) == steps.index(warmup) + 1, steps
+    # The launch step still runs when only the warm-up failed.
+    assert "steps.webview_warmup.outcome == 'failure'" in _step(body, launch)
