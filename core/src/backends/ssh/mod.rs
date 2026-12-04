@@ -32,6 +32,7 @@ pub mod prompt_owner;
 pub use crate::backends::proxy_dial as proxy;
 pub mod remote_cwd;
 pub mod remote_shell;
+pub mod resize_nudge;
 pub mod session_pool;
 pub mod shell_exit;
 // In-process SFTP-only SSH server for files-only tests (#5160), exposed like
@@ -190,7 +191,7 @@ impl Drop for ConnectedState {
 impl Ssh {
     /// Create a new disconnected `Ssh` instance backed by the russh connector.
     pub fn new() -> Self {
-        Self::with_connector(Box::new(RusshSshConnector))
+        Self::with_connector(Box::new(RusshSshConnector::default()))
     }
 
     /// Create a new disconnected `Ssh` instance with a custom connector (for testing).

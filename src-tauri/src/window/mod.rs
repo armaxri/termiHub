@@ -523,6 +523,15 @@ mod tests {
             "default capability must grant core:window:allow-destroy so the \
              close-window flow can actually close the window (#2089); got {permissions:?}"
         );
+        // The close flow hides the window before destroying it, and shows it
+        // again if the destroy fails (#6368).
+        for needed in ["core:window:allow-hide", "core:window:allow-show"] {
+            assert!(
+                permissions.contains(&needed),
+                "default capability must grant {needed} for the hide-settle-destroy \
+                 window teardown (#6368); got {permissions:?}"
+            );
+        }
 
         let windows: Vec<&str> = capability["windows"]
             .as_array()

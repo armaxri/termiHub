@@ -325,6 +325,21 @@ class OsInput:
         owner = self.owner_at(x, y)
         return owner is not None and owner not in self._allowed
 
+    def require_uncovered(self, x: float, y: float, what: str) -> None:
+        """Refuse a click that must land at exactly ``(x, y)`` under another app's window.
+
+        A grade aimed at one spot (a word in a terminal row) cannot step aside
+        like :meth:`ScreenMapper.exposed_point`. A system alert over it took
+        the double-click, so nothing was selected and the copy grades read a
+        stale clipboard (#6367): name the cover instead. Sends no input.
+        """
+        if self.covered_at(x, y):
+            under = self.describe_point(x, y) or "?"
+            raise GlobalInjectionRefused(
+                f"{what} at ({x:.0f}, {y:.0f}) lies under a window of another app "
+                f"({under}); a click there would reach that window, not the test instance"
+            )
+
     def describe_desktop(self) -> str:
         """Every visible top-level window and the input state (diagnostics).
 

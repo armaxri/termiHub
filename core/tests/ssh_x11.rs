@@ -173,7 +173,7 @@ async fn x11_forwarding_degrades_gracefully_without_x_server() {
     config.enable_x11_forwarding = true;
 
     let alive = Arc::new(AtomicBool::new(true));
-    let handle = RusshSshConnector
+    let handle = RusshSshConnector::default()
         .open_shell(&config, alive.clone(), None)
         .await
         .expect("connect must succeed even though X11 forwarding cannot start");

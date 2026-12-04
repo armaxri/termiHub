@@ -488,6 +488,18 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install socat
 
+      - name: Keep the macOS crash dialog off the test desktop (#6367)
+        # A test app that crashes (run 47240681658: a WebKit segfault while the
+        # multi-window grade closed a window) leaves the "quit unexpectedly"
+        # alert on screen for the rest of the job. It floats above the pinned
+        # test window, so every later real click there lands on the alert: the
+        # OS-input grades' double-click selected nothing (the copy grades read
+        # a stale clipboard) and a native drag aimed at the terminal dropped on
+        # it. The crash report (.ips) is still written and collected; only the
+        # dialog is off. Runner-only: the developer's own defaults are untouched.
+        if: runner.os == 'macOS'
+        run: defaults write com.apple.CrashReporter DialogType -string none
+
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
@@ -1056,6 +1068,12 @@ jobs:
         # bulk lane's note (#3664).
         shell: bash
         run: scripts/internal/build-system-test-app.sh --debug
+
+      - name: Keep the macOS crash dialog off the test desktop (#6367)
+        # As in the integration lane: a crashed test app's alert would float
+        # over the pinned test window for the rest of the job.
+        if: runner.os == 'macOS'
+        run: defaults write com.apple.CrashReporter DialogType -string none
 
       - name: Provision the native sshd fixture (Windows)
         # CI-020 / TIN-007: Win32-OpenSSH as its own service on a loopback port,

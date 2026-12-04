@@ -10,6 +10,12 @@ const destroy = vi.fn(() => Promise.resolve());
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({ destroy, label: "win-2" }),
 }));
+// The window goes through the hide-settle-destroy teardown (#6368); its timing
+// is covered in destroyWindow.test.ts, so here it destroys at once.
+const destroyWindowSafely = vi.fn((win: { destroy: () => Promise<void> }) => win.destroy());
+vi.mock("@/utils/destroyWindow", () => ({
+  destroyWindowSafely: (win: { destroy: () => Promise<void> }) => destroyWindowSafely(win),
+}));
 
 const endWindowSessions = vi.fn(() => Promise.resolve());
 const moveWindowSessionsToWindow = vi.fn(() => Promise.resolve());
@@ -167,6 +173,8 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
 
     expect(moveWindowSessionsToWindow).toHaveBeenCalledWith({ kind: "existing", label: "win-1" });
     expect(destroy).toHaveBeenCalledTimes(1);
+    // Never a bare destroy right after the dialog unmounts (#6368).
+    expect(destroyWindowSafely).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().pendingWindowClose).toBeNull();
   });
 

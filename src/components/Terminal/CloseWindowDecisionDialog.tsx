@@ -23,6 +23,7 @@ import { getAllLeaves } from "@/utils/panelTree";
 import { cancelQuit, quitWindowReady } from "@/services/api";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendError } from "@/utils/frontendLog";
+import { destroyWindowSafely } from "@/utils/destroyWindow";
 import { windowDisplayName } from "@/types/window";
 import type {
   WindowCloseDirtyEditor,
@@ -120,7 +121,7 @@ export function CloseWindowDecisionDialog() {
     }
     await endWindowSessions();
     setRequest(null);
-    await getCurrentWindow().destroy();
+    await destroyWindowSafely(getCurrentWindow());
   };
 
   const count = request.sessions.length;
@@ -157,7 +158,7 @@ export function CloseWindowDecisionDialog() {
     // so it is not left running once it finishes starting (#5112).
     await endStartingConnects();
     setRequest(null);
-    await getCurrentWindow().destroy();
+    await destroyWindowSafely(getCurrentWindow());
   };
 
   /** Leave the close (or the quit) and save the recording first (#5818). */
@@ -188,7 +189,7 @@ export function CloseWindowDecisionDialog() {
     ) {
       // Nothing is left that closing would lose, so close as asked.
       setRequest(null);
-      await getCurrentWindow().destroy();
+      await destroyWindowSafely(getCurrentWindow());
       return;
     }
     setRequest({ ...request, dirtyEditors: remaining });
