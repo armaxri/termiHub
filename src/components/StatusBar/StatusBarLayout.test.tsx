@@ -1,0 +1,292 @@
+/**
+ * The status bar's collapse (#6390): with a measured width, items show as
+ * icons only lowest priority first, then move into the "+N" popover, and come
+ * back when the bar widens. jsdom has no layout, so each fake item states its
+ * widths and the bar's width is set by the test.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, useRef, type ReactElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { TooltipProvider } from "@/components/ui";
+import { installResizeObserverMock, type ResizeObserverMock } from "@/test/resizeObserver";
+import { StatusBarLayoutProvider, StatusBarSlot, useStatusBarCollapse } from "./StatusBarLayout";
+import {
+  StatusBarOverflowButton,
+  StatusBarOverflowPanel,
+  useOverflowPopover,
+} from "./StatusBarOverflow";
+
+interface FakeItem {
+  id: string;
+  priority: number;
+  /** Width with the label; the label itself is `labelWidth` of it. */
+  width: number;
+  labelWidth?: number;
+  onClick?: () => void;
+  /** Renders nothing, like an indicator with nothing to show. */
+  empty?: boolean;
+}
+
+/** Item widths, by element: what `getBoundingClientRect` reports. */
+function widthOf(el: Element): number {
+  if (el.classList.contains("status-bar__slot")) {
+    const item = el.querySelector<HTMLElement>("[data-width]");
+    if (!item) return 0;
+    const full = Number(item.dataset.width);
+    const label = Number(item.dataset.labelWidth ?? 0);
+    return el.classList.contains("status-bar__slot--compact") ? full - label : full;
+  }
+  if (el.classList.contains("status-bar__label")) {
+    return Number((el.parentElement as HTMLElement).dataset.labelWidth ?? 0);
+  }
+  if (el.getAttribute("data-testid") === "status-bar-overflow") return 30;
+  return 0;
+}
+
+let barWidth = 1000;
+
+function Harness({ items }: { items: FakeItem[] }) {
+  const barRef = useRef<HTMLElement>(null);
+  const centerRef = useRef<HTMLDivElement>(null);
+  const { layout, hidden, overflowListRef, overflowButtonRef } = useStatusBarCollapse(
+    barRef,
+    centerRef
+  );
+  const overflow = useOverflowPopover(hidden.length > 0, overflowButtonRef);
+  return (
+    <TooltipProvider>
+      <footer ref={barRef} data-testid="bar">
+        <StatusBarLayoutProvider value={layout}>
+          <div className="status-bar__section">
+            {items.map((item) => (
+              <StatusBarSlot key={item.id} id={item.id} priority={item.priority} label={item.id}>
+                {item.empty ? null : (
+                  <button
+                    type="button"
+                    className="status-bar__item"
+                    data-testid={`item-${item.id}`}
+                    data-width={item.width}
+                    data-label-width={item.labelWidth}
+                    onClick={item.onClick}
+                  >
+                    {item.labelWidth !== undefined ? (
+                      <span className="status-bar__label">{item.id} label</span>
+                    ) : (
+                      item.id
+                    )}
+                  </button>
+                )}
+              </StatusBarSlot>
+            ))}
+            <StatusBarOverflowButton
+              hidden={hidden}
+              open={overflow.open}
+              panelId={overflow.panelId}
+              onToggle={overflow.onToggle}
+              buttonRef={overflowButtonRef}
+            />
+          </div>
+          <div ref={centerRef} />
+          <StatusBarOverflowPanel
+            open={overflow.open}
+            panelId={overflow.panelId}
+            hasItems={hidden.length > 0}
+            onClose={overflow.onClose}
+            listRef={overflowListRef}
+            buttonRef={overflowButtonRef}
+          />
+        </StatusBarLayoutProvider>
+      </footer>
+    </TooltipProvider>
+  );
+}
+
+const ITEMS: FakeItem[] = [
+  { id: "ssh", priority: 100, width: 200, labelWidth: 170 },
+  { id: "monitoring", priority: 90, width: 300, labelWidth: 50 },
+  { id: "schedules", priority: 50, width: 120, labelWidth: 100 },
+  { id: "persistent", priority: 45, width: 30 },
+];
+
+let ro: ResizeObserverMock;
+/** Pending animation frames; {@link resize} runs them. */
+let frames: FrameRequestCallback[] = [];
+let container: HTMLDivElement;
+let root: Root | null = null;
+
+function render(element: ReactElement) {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => root!.render(element));
+}
+
+const screen = {
+  getByTestId(testId: string): HTMLElement {
+    const el = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+    if (!el) throw new Error(`no ${testId}`);
+    return el;
+  },
+  queryByTestId(testId: string): HTMLElement | null {
+    return document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  },
+};
+
+function keyDown(target: Element, key: string) {
+  act(() => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  });
+}
+
+function pointerDown(target: Element) {
+  act(() => {
+    target.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  });
+}
+
+/** The bar is now `width` wide; let the layout run. */
+function resize(width: number) {
+  barWidth = width;
+  ro.resize(width);
+  // A layout can change the DOM and ask for another frame: run them all.
+  for (let i = 0; i < 10 && frames.length > 0; i++) {
+    const pending = frames;
+    frames = [];
+    act(() => pending.forEach((cb) => cb(0)));
+  }
+}
+
+function slotOf(testId: string): HTMLElement {
+  return screen.getByTestId(testId).closest(".status-bar__slot") as HTMLElement;
+}
+
+function isCompact(testId: string): boolean {
+  return slotOf(testId).classList.contains("status-bar__slot--compact");
+}
+
+function inPopover(testId: string): boolean {
+  return slotOf(testId).closest("[data-testid=status-bar-overflow-panel]") !== null;
+}
+
+describe("StatusBarLayout (#6390)", () => {
+  beforeEach(() => {
+    ro = installResizeObserverMock();
+    barWidth = 1000;
+    frames = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal("cancelAnimationFrame", () => undefined);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const width = widthOf(this);
+      return { x: 0, y: 0, top: 0, left: 0, bottom: 0, right: width, width, height: 0 } as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.dataset.testid === "bar" ? barWidth : 0;
+    });
+  });
+
+  afterEach(() => {
+    act(() => root?.unmount());
+    root = null;
+    container.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    ro.restore();
+  });
+
+  it("shows every item whole when the bar has room", () => {
+    render(<Harness items={ITEMS} />);
+    resize(1000);
+    for (const item of ITEMS) {
+      expect(isCompact(`item-${item.id}`)).toBe(false);
+      expect(inPopover(`item-${item.id}`)).toBe(false);
+    }
+    expect(screen.queryByTestId("status-bar-overflow")).toBeNull();
+  });
+
+  it("shows the lowest-priority item as its icon first, its label kept for screen readers", () => {
+    render(<Harness items={ITEMS} />);
+    // 650 wide whole; schedules as its icon saves 100.
+    resize(560);
+    expect(isCompact("item-schedules")).toBe(true);
+    expect(isCompact("item-monitoring")).toBe(false);
+    expect(isCompact("item-ssh")).toBe(false);
+    expect(screen.getByTestId("item-schedules").textContent).toBe("schedules label");
+    expect(screen.queryByTestId("status-bar-overflow")).toBeNull();
+  });
+
+  it("moves items into the +N popover, lowest priority first, when icons are not enough", () => {
+    render(<Harness items={ITEMS} />);
+    // All icons: 30 + 250 + 20 + 30 = 330. At 320 the two lowest go.
+    resize(320);
+    expect(inPopover("item-persistent")).toBe(true);
+    expect(inPopover("item-schedules")).toBe(true);
+    expect(inPopover("item-ssh")).toBe(false);
+    expect(inPopover("item-monitoring")).toBe(false);
+    const button = screen.getByTestId("status-bar-overflow");
+    expect(button.textContent).toBe("+2");
+    expect(button.getAttribute("aria-label")).toBe("2 more status items: schedules, persistent");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    // In the popover an item is whole, with its label.
+    expect(isCompact("item-schedules")).toBe(false);
+  });
+
+  it("opens the popover with the hidden items working, and Escape closes it", () => {
+    const onClick = vi.fn();
+    const items = ITEMS.map((item) => (item.id === "schedules" ? { ...item, onClick } : item));
+    render(<Harness items={items} />);
+    resize(320);
+    const button = screen.getByTestId("status-bar-overflow");
+    const panel = screen.getByTestId("status-bar-overflow-panel");
+    expect(panel.getAttribute("data-open")).toBe("false");
+    act(() => button.click());
+    expect(panel.getAttribute("data-open")).toBe("true");
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(button.getAttribute("aria-controls")).toBe(panel.id);
+    // Keyboard reachable: focus lands on the first item in it.
+    expect(document.activeElement).toBe(screen.getByTestId("item-schedules"));
+    act(() => screen.getByTestId("item-schedules").click());
+    expect(onClick).toHaveBeenCalledOnce();
+    keyDown(screen.getByTestId("item-schedules"), "Escape");
+    expect(panel.getAttribute("data-open")).toBe("false");
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("closes the popover on a click outside it", () => {
+    render(<Harness items={ITEMS} />);
+    resize(320);
+    act(() => screen.getByTestId("status-bar-overflow").click());
+    const panel = screen.getByTestId("status-bar-overflow-panel");
+    expect(panel.getAttribute("data-open")).toBe("true");
+    pointerDown(document.body);
+    expect(panel.getAttribute("data-open")).toBe("false");
+  });
+
+  it("puts every item back, with its label, when the bar widens again", () => {
+    render(<Harness items={ITEMS} />);
+    resize(320);
+    expect(inPopover("item-schedules")).toBe(true);
+    resize(1000);
+    for (const item of ITEMS) {
+      expect(isCompact(`item-${item.id}`)).toBe(false);
+      expect(inPopover(`item-${item.id}`)).toBe(false);
+    }
+    expect(screen.queryByTestId("status-bar-overflow")).toBeNull();
+    // Back in bar order.
+    const order = Array.from(screen.getByTestId("bar").querySelectorAll("[data-width]")).map((el) =>
+      el.getAttribute("data-testid")
+    );
+    expect(order).toEqual(ITEMS.map((item) => `item-${item.id}`));
+  });
+
+  it("does not count an item that renders nothing", () => {
+    const items = [...ITEMS, { id: "empty", priority: 1, width: 500, empty: true }];
+    render(<Harness items={items} />);
+    resize(660);
+    expect(screen.queryByTestId("status-bar-overflow")).toBeNull();
+    for (const item of ITEMS) expect(isCompact(`item-${item.id}`)).toBe(false);
+  });
+});

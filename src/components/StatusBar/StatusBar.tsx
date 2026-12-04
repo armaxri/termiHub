@@ -55,8 +55,6 @@ import { pluginsIndicatorCopy } from "@/components/Plugins/pluginPresentation";
 import {
   Tooltip,
   Spinner,
-  EmptyState,
-  SearchInput,
   toast,
   DropdownMenuContent,
   DropdownMenuRoot,
@@ -82,6 +80,13 @@ import { PluginStatusBarWidgets } from "./PluginStatusBarWidgets";
 import { LocalShellStatus, SerialStatus, SshStatus, TelnetStatus } from "./SessionChips";
 import { MonitoringMetricRows } from "./MonitoringMetricRows";
 import { MonitoringRefreshSubmenu } from "./MonitoringRefreshSubmenu";
+import { StatusBarLayoutProvider, StatusBarSlot, useStatusBarCollapse } from "./StatusBarLayout";
+import {
+  StatusBarOverflowButton,
+  StatusBarOverflowPanel,
+  useOverflowPopover,
+} from "./StatusBarOverflow";
+import { EditorStatusItems } from "./EditorStatusItems";
 
 /**
  * Backend code for a monitor whose remote agent is too old to monitor an
@@ -104,7 +109,6 @@ import { isMonitoringEnabledForTab, resolveStatusBarMetrics } from "./statusBarM
 import { sshTunnelVia } from "@/components/RemoteDesktop/graphicalStages";
 import { isFrozenMonitorBadge, monitorStatusBadge } from "@/utils/reconnectStatus";
 import { errorMessage } from "@/utils/errorMessage";
-import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./StatusBar.css";
 import {
@@ -112,8 +116,6 @@ import {
   connectionStateWord,
   connectionVerb,
 } from "@/utils/connectionStateCopy";
-
-const INDENT_SIZES = [1, 2, 4, 8] as const;
 
 /**
  * Format a kB count (as reported by the system monitor) into a human-readable,
@@ -148,115 +150,123 @@ function typeSupportsMonitoring(
  */
 export function StatusBar() {
   const editorStatus = useAppStore((s) => s.editorStatus);
-  const editorActions = useAppStore((s) => s.editorActions);
   const chordPending = useAppStore((s) => s.chordPending);
 
-  const indentLabel = editorStatus
-    ? editorStatus.insertSpaces
-      ? `Spaces: ${editorStatus.tabSize}`
-      : `Tab size: ${editorStatus.tabSize}`
-    : "";
+  const barRef = useRef<HTMLElement>(null);
+  const centerRef = useRef<HTMLDivElement>(null);
+  const { layout, hidden, overflowListRef, overflowButtonRef } = useStatusBarCollapse(
+    barRef,
+    centerRef
+  );
+  const overflow = useOverflowPopover(hidden.length > 0, overflowButtonRef);
 
   return (
     // A toast keep-clear zone (#5830): the stack starts above the status bar,
     // so a toast never hides its lock indicator or any other item.
     <footer
+      ref={barRef}
       className="status-bar"
       data-testid="status-bar"
       aria-label="Status bar"
       {...TOAST_AVOID_PROPS}
     >
-      <div className="status-bar__section status-bar__section--left">
-        <WindowIndicator />
-        <BroadcastStatus />
-        <ScheduleStatus />
-        <PortableBadge />
-        <SshStatus />
-        <SerialStatus />
-        <TelnetStatus />
-        <LocalShellStatus />
-        <RemoteDesktopStatus />
-        <MonitoringStatus />
-        <PersistentSessionsIndicator />
-        <ServicesIndicator />
-        <PluginsIndicator />
-        <AgentUpdatesIndicator />
-        <TransferQueueIndicator />
-        <PluginStatusBarWidgets position="left" />
-      </div>
-      <div className="status-bar__section status-bar__section--center">
-        {chordPending && (
-          <span className="status-bar__item" data-testid="chord-pending-indicator">
-            ({chordPending}) was pressed. Waiting for second key…
-          </span>
-        )}
-      </div>
-      <div className="status-bar__section status-bar__section--right">
-        {/* Pinned first in the right group so the lock never moves (#5628). */}
-        <CredentialStoreIndicator />
-        <PluginStatusBarWidgets position="right" />
-        <HighlightingIndicator />
-        <UpdateIndicator />
-        {editorStatus && (
-          <>
-            <span className="status-bar__item">
-              Ln {editorStatus.line}, Col {editorStatus.column}
+      <StatusBarLayoutProvider value={layout}>
+        {/* Priorities (#6390): the higher an item, the longer it keeps its
+            label and its place in the bar when the window narrows. */}
+        <div className="status-bar__section status-bar__section--left">
+          <StatusBarSlot id="window" priority={40} label="Window">
+            <WindowIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot id="broadcast" priority={85} label="Broadcast">
+            <BroadcastStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="schedules" priority={50} label="Schedules">
+            <ScheduleStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="portable" priority={30} label="Portable mode">
+            <PortableBadge />
+          </StatusBarSlot>
+          <StatusBarSlot id="ssh" priority={100} label="SSH connection">
+            <SshStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="serial" priority={100} label="Serial connection">
+            <SerialStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="telnet" priority={100} label="Telnet connection">
+            <TelnetStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="local-shell" priority={100} label="Local shell">
+            <LocalShellStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="remote-desktop" priority={100} label="Remote desktop">
+            <RemoteDesktopStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="monitoring" priority={90} label="Host stats">
+            <MonitoringStatus />
+          </StatusBarSlot>
+          <StatusBarSlot id="persistent-sessions" priority={45} label="Background sessions">
+            <PersistentSessionsIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot id="services" priority={55} label="Services">
+            <ServicesIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot id="plugins" priority={35} label="Plugins">
+            <PluginsIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot id="agents" priority={60} label="Agents">
+            <AgentUpdatesIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot id="transfers" priority={65} label="Transfers">
+            <TransferQueueIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot id="plugin-widgets-left" priority={20} label="Plugin widgets">
+            <PluginStatusBarWidgets position="left" />
+          </StatusBarSlot>
+          <StatusBarOverflowButton
+            hidden={hidden}
+            open={overflow.open}
+            panelId={overflow.panelId}
+            onToggle={overflow.onToggle}
+            buttonRef={overflowButtonRef}
+          />
+        </div>
+        <div ref={centerRef} className="status-bar__section status-bar__section--center">
+          {chordPending && (
+            <span className="status-bar__item" data-testid="chord-pending-indicator">
+              ({chordPending}) was pressed. Waiting for second key…
             </span>
-            <DropdownMenuRoot>
-              <Tooltip content="Select indentation" side="top">
-                <DropdownMenuTrigger asChild>
-                  <button
-                    className="status-bar__item status-bar__item--interactive"
-                    aria-label="Select indentation"
-                    data-testid="status-bar-tab-size"
-                  >
-                    {indentLabel}
-                  </button>
-                </DropdownMenuTrigger>
-              </Tooltip>
-              <DropdownMenuContent side="top" align="start" sideOffset={4}>
-                <MenuLabel>Indent using spaces</MenuLabel>
-                {INDENT_SIZES.map((size) => (
-                  <MenuItem
-                    key={`spaces-${size}`}
-                    onSelect={() => editorActions?.setIndent(size, true)}
-                    data-testid={`indent-spaces-${size}`}
-                  >
-                    {size} {size === 1 ? "Space" : "Spaces"}
-                  </MenuItem>
-                ))}
-                <MenuSeparator />
-                <MenuLabel>Indent using tabs</MenuLabel>
-                {INDENT_SIZES.map((size) => (
-                  <MenuItem
-                    key={`tabs-${size}`}
-                    onSelect={() => editorActions?.setIndent(size, false)}
-                    data-testid={`indent-tabs-${size}`}
-                  >
-                    Tab size: {size}
-                  </MenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenuRoot>
-            <span className="status-bar__item">{editorStatus.encoding}</span>
-            <Tooltip content="Toggle line endings" side="top">
-              <button
-                className="status-bar__item status-bar__item--interactive"
-                onClick={() => editorActions?.toggleEol()}
-                aria-label="Toggle line endings"
-                data-testid="status-bar-eol"
-              >
-                {editorStatus.eol}
-              </button>
-            </Tooltip>
-            <LanguageSelector
-              currentLanguage={editorStatus.language}
-              languages={editorStatus.availableLanguages}
-              onSelect={(id) => editorActions?.setLanguage(id)}
-            />
-          </>
-        )}
-      </div>
+          )}
+        </div>
+        <div className="status-bar__section status-bar__section--right">
+          {/* Pinned first in the right group so the lock never moves (#5628). */}
+          <StatusBarSlot id="credential-store" priority={95} side="right" label="Credential store">
+            <CredentialStoreIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot
+            id="plugin-widgets-right"
+            priority={20}
+            side="right"
+            label="Plugin widgets"
+          >
+            <PluginStatusBarWidgets position="right" />
+          </StatusBarSlot>
+          <StatusBarSlot id="highlighting" priority={25} side="right" label="Highlighting">
+            <HighlightingIndicator />
+          </StatusBarSlot>
+          <StatusBarSlot id="update" priority={70} side="right" label="Update">
+            <UpdateIndicator />
+          </StatusBarSlot>
+          {editorStatus && <EditorStatusItems editorStatus={editorStatus} />}
+        </div>
+        <StatusBarOverflowPanel
+          open={overflow.open}
+          panelId={overflow.panelId}
+          hasItems={hidden.length > 0}
+          onClose={overflow.onClose}
+          listRef={overflowListRef}
+          buttonRef={overflowButtonRef}
+        />
+      </StatusBarLayoutProvider>
     </footer>
   );
 }
@@ -282,7 +292,7 @@ function WindowIndicator() {
       title={name}
     >
       <AppWindow size={ICON_SIZE.xs} />
-      {name}
+      <span className="status-bar__label">{name}</span>
     </span>
   );
 }
@@ -348,7 +358,7 @@ function RemoteDesktopStatus() {
       title={`Remote desktop: ${label}`}
     >
       <Monitor size={ICON_SIZE.xs} />
-      {label}
+      <span className="status-bar__label">{label}</span>
     </span>
   );
 }
@@ -408,7 +418,7 @@ function HighlightingIndicator() {
         onClick={() => setSessionHighlighting(sessionId, !effective)}
       >
         <Highlighter size={ICON_SIZE.xs} />
-        Highlighting: {effective ? "ON" : "OFF"}
+        <span className="status-bar__label">Highlighting: {effective ? "ON" : "OFF"}</span>
       </button>
     </Tooltip>
   );
@@ -471,7 +481,7 @@ function ServicesIndicator() {
         onClick={showServicesView}
       >
         <Server size={ICON_SIZE.xs} />
-        {text.join(" · ")}
+        <span className="status-bar__label">{text.join(" · ")}</span>
       </button>
     </Tooltip>
   );
@@ -504,7 +514,7 @@ function PluginsIndicator() {
         onClick={() => setSidebarView("plugins")}
       >
         <Puzzle size={ICON_SIZE.xs} aria-hidden="true" />
-        {text}
+        <span className="status-bar__label">{text}</span>
       </button>
     </Tooltip>
   );
@@ -581,7 +591,7 @@ function AgentUpdatesIndicator() {
         onClick={() => setSidebarView("connections")}
       >
         <HardDrive size={ICON_SIZE.xs} />
-        {agentLabel}
+        <span className="status-bar__label">{agentLabel}</span>
         {updatesAvailable > 0 && (
           <span className="status-bar__agent-updates" data-testid="agent-updates-count">
             <ArrowUpCircle size={ICON_SIZE.xs} />
@@ -1229,21 +1239,22 @@ function MonitoringDetailDropdown({
         <DropdownMenuTrigger asChild>
           <button
             className="status-bar__item status-bar__item--interactive monitoring-status__host"
-            // Intentional no-tooltip (#1163): the visible label already shows the
-            // hostname, so a normal-state hover would only duplicate it. Keep a
-            // title only while connecting / reconnecting, where it conveys
-            // transient state the collapsed spinner label does not spell out.
+            // The host may be cut or shown as its icon only (#6390), so the
+            // title names it whole; while connecting / reconnecting it says so,
+            // which the collapsed spinner label does not spell out.
             title={
               isReconnecting
                 ? `${connectionStateWord("reconnecting")} to ${host ?? "monitor"}…`
                 : loading
                   ? `${connectionStateWord("connecting")} to ${host ?? "monitor"}…`
-                  : undefined
+                  : (host ?? undefined)
             }
             data-testid="monitoring-host"
           >
             {showSpinner ? <Spinner size="xs" label={null} /> : <Activity size={ICON_SIZE.xs} />}
-            {host}
+            <span className="status-bar__label ui-truncate monitoring-status__host-label">
+              {host}
+            </span>
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -1407,98 +1418,4 @@ function MonitoringDetailDropdown({
   );
 }
 
-/**
- * Languages whose name or id matches the search text (case- and
- * diacritic-insensitive substring, through the shared {@link itemMatchesQuery},
- * #4582). An empty search keeps every language.
- */
-export function filterLanguages<L extends { id: string; name: string }>(
-  languages: L[],
-  search: string
-): L[] {
-  const q = search.trim();
-  if (!q) return languages;
-  return languages.filter((l) => itemMatchesQuery(l, languageFields, q));
-}
-
-function languageFields(l: { id: string; name: string }): ReadonlyArray<string> {
-  return [l.name, l.id];
-}
-
-/**
- * Language selector dropdown with search filtering.
- */
-function LanguageSelector({
-  currentLanguage,
-  languages,
-  onSelect,
-}: {
-  currentLanguage: string;
-  languages: { id: string; name: string }[];
-  onSelect: (languageId: string) => void;
-}) {
-  const [search, setSearch] = useState("");
-  const [open, setOpen] = useState(false);
-
-  const displayName = languages.find((l) => l.id === currentLanguage)?.name ?? currentLanguage;
-
-  const filtered = useMemo(() => filterLanguages(languages, search), [languages, search]);
-
-  return (
-    <DropdownMenuRoot
-      open={open}
-      onOpenChange={(isOpen) => {
-        setOpen(isOpen);
-        if (!isOpen) setSearch("");
-      }}
-    >
-      <Tooltip content="Select language mode" side="top">
-        <DropdownMenuTrigger asChild>
-          <button
-            className="status-bar__item status-bar__item--interactive"
-            aria-label="Select language mode"
-            data-testid="status-bar-language"
-          >
-            {displayName}
-          </button>
-        </DropdownMenuTrigger>
-      </Tooltip>
-      <DropdownMenuContent
-        width="wide"
-        side="top"
-        align="end"
-        sideOffset={4}
-        onCloseAutoFocus={(e) => e.preventDefault()}
-      >
-        <div className="lang-menu__search-wrapper">
-          <SearchInput
-            size="sm"
-            placeholder="Search languages…"
-            aria-label="Search languages"
-            value={search}
-            onValueChange={setSearch}
-            onKeyDown={(e) => e.stopPropagation()}
-            autoFocus
-            data-testid="lang-menu-search"
-            clearLabel="Clear language search"
-          />
-        </div>
-        <div className="lang-menu__list">
-          {filtered.map((lang) => (
-            <MenuItem
-              key={lang.id}
-              onSelect={() => onSelect(lang.id)}
-              data-testid={`lang-${lang.id}`}
-            >
-              {lang.name}
-              {lang.id !== lang.name.toLowerCase() && (
-                <span className="lang-menu__item-id">{lang.id}</span>
-              )}
-            </MenuItem>
-          ))}
-          {filtered.length === 0 && <EmptyState title="No matching languages" />}
-        </div>
-      </DropdownMenuContent>
-    </DropdownMenuRoot>
-  );
-}
+export { filterLanguages } from "./EditorStatusItems";

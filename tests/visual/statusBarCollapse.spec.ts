@@ -27,6 +27,9 @@ declare global {
 
 const DIR = join(SCREENS, "status-bar");
 const WINDOWS = [
+  // Narrower than the app's minimum window: it forces the "+N" stage, so the
+  // popover is graded too.
+  { width: 560, height: 500 },
   { width: 800, height: 600 },
   { width: 1280, height: 800 },
 ];
@@ -43,6 +46,8 @@ const ITEMS = [
   "schedule-status",
   "services-indicator",
   "agent-updates-indicator",
+  "plugins-indicator",
+  "persistent-sessions-indicator",
 ];
 
 const STATES = {
@@ -82,6 +87,40 @@ async function boot(page: Page): Promise<void> {
     },
     { host: BUSY_HOST, sessionId: BUSY_SESSION_ID }
   );
+  // Installed plugins and a background session: the store holds them, so
+  // they are seeded there.
+  await page.evaluate(() => {
+    const store = window.__visual.store as unknown as {
+      setState(partial: Record<string, unknown>): void;
+    };
+    const plugin = (id: string, state: string) => ({
+      manifest: {
+        id,
+        name: id,
+        version: "1.0.0",
+        author: "",
+        description: "",
+        license: "MIT",
+        apiVersion: "1.0",
+        platforms: ["macos"],
+        permissions: [],
+        extensions: {},
+      },
+      state,
+      installedAt: 0,
+    });
+    store.setState({
+      plugins: [plugin("visual-a", "active"), plugin("visual-b", "disabled")],
+      persistentSessions: {
+        "conn-bg": {
+          connectionId: "conn-bg",
+          sessionId: "bg-1",
+          state: "running",
+          attachedTabIds: [],
+        },
+      },
+    });
+  });
   // Every item is somewhere: in the bar, or behind the overflow button.
   await page.locator("[data-testid=monitoring-net]").first().waitFor({ state: "attached" });
   await page.locator("[data-testid=agent-updates-indicator]").first().waitFor({
@@ -194,7 +233,10 @@ for (const viewport of WINDOWS) {
       }
       // What the bar leaves out is behind "+N", where N counts it.
       await expect(overflow).toBeVisible();
-      await expect(overflow).toHaveText(`+${hidden.length}`);
+      const slots = await page
+        .locator("[data-testid=status-bar-overflow-panel] .status-bar__slot")
+        .count();
+      await expect(overflow).toHaveText(`+${slots}`);
       await overflow.click();
       const panel = page.locator("[data-testid=status-bar-overflow-panel]");
       await expect(panel).toBeVisible();

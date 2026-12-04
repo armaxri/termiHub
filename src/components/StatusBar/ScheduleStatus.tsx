@@ -39,7 +39,7 @@ export function ScheduleStatus() {
         onClick={showSchedulesInSidebar}
       >
         <CalendarClock size={ICON_SIZE.xs} />
-        {label}
+        <span className="status-bar__label">{label}</span>
       </button>
     </Tooltip>
   );

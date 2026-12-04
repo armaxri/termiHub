@@ -71,7 +71,9 @@ export function SshStatus() {
           title={chip.tooltip}
         >
           <Route size={ICON_SIZE.xs} aria-hidden />
-          SSH: {chip.label}
+          <span className="status-bar__label ui-truncate status-bar__ssh-label">
+            SSH: {chip.label}
+          </span>
           <TrustIcon
             size={ICON_SIZE.xs}
             aria-hidden
@@ -131,7 +133,7 @@ export function LocalShellStatus() {
     >
       {/* The same glyph as the tab and sidebar (#6321): pwsh's, not `>_`. */}
       <TabConnectionIcon tab={{ config, connectionId }} size={ICON_SIZE.xs} />
-      {chip.label}
+      <span className="status-bar__label">{chip.label}</span>
     </span>
   );
 }
@@ -147,7 +149,7 @@ export function SerialStatus() {
   return (
     <span className="status-bar__item" data-testid="status-bar-serial" title={chip.tooltip}>
       <Cable size={ICON_SIZE.xs} />
-      {chip.label}
+      <span className="status-bar__label">{chip.label}</span>
     </span>
   );
 }
@@ -168,7 +170,7 @@ export function TelnetStatus() {
       title={chip.tooltip}
     >
       <TerminalSquare size={ICON_SIZE.xs} aria-hidden />
-      {chip.label}
+      <span className="status-bar__label">{chip.label}</span>
       <UnencryptedBadge data-testid="status-bar-telnet-unencrypted" />
     </span>
   );

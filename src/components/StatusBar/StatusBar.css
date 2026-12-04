@@ -1,4 +1,6 @@
 .status-bar {
+  /* Anchors the "+N" overflow popover (#6390). */
+  position: relative;
   display: flex;
   align-items: center;
   height: var(--status-bar-height);
@@ -20,6 +22,8 @@
 
 .status-bar__section--left {
   flex: 1;
+  /* Shrinks with the window; the collapse layout keeps its items inside (#6390). */
+  min-width: 0;
   justify-content: flex-start;
 }
 
@@ -29,7 +33,82 @@
 
 .status-bar__section--right {
   flex: 1;
+  min-width: 0;
   justify-content: flex-end;
+}
+
+/* One status item's own node (#6390, StatusBarLayout.tsx): in the bar, or
+   moved into the overflow popover. Its anchor leaves no box of its own. */
+.status-bar__slot-anchor {
+  display: contents;
+}
+
+.status-bar__slot {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.status-bar__slot:empty,
+.status-bar__slot:has(> .status-bar__plugin-widget:only-child:empty) {
+  display: none;
+}
+
+/* Icon only (#6390): the label stays for assistive technology, and the
+   item's tooltip or title holds the full text. */
+.status-bar__slot--compact .status-bar__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+/* "+N": the items the bar had no room for (#6390). */
+.status-bar__overflow {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-bar__overflow-panel {
+  position: absolute;
+  bottom: calc(100% + var(--spacing-xs));
+  z-index: var(--z-popover);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--spacing-sm));
+  padding: var(--spacing-xs);
+  background-color: var(--bg-dropdown);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-dropdown);
+}
+
+/* Closed, it stays laid out but unseen, so its items keep their measured
+   size and cannot be reached. */
+.status-bar__overflow-panel[data-open="false"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.status-bar__overflow-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-xs);
+}
+
+/* An item wider than the window wraps here instead of being cut. */
+.status-bar__overflow-list > .status-bar__slot {
+  flex-wrap: wrap;
+  max-width: 100%;
+  min-height: var(--status-bar-height);
+}
+
+.status-bar__overflow-list .monitoring-status {
+  flex-wrap: wrap;
 }
 
 .status-bar__item {
@@ -102,9 +181,19 @@
   display: flex;
   align-items: center;
   gap: var(--spacing-xs);
+  min-width: 0;
   max-width: 200px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+/* The host text itself is what ends in an ellipsis (#6390): a flex box never
+   draws one. */
+.monitoring-status__host-label {
+  min-width: 0;
+}
+
+/* The SSH chip's target, cut with an ellipsis (#6390); its title has it whole. */
+.status-bar__ssh-label {
+  max-width: 240px;
 }
 
 .monitoring-status__stat {

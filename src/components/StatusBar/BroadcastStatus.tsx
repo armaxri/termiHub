@@ -51,7 +51,7 @@ export function BroadcastStatus() {
         onClick={stopBroadcast}
       >
         <Radio size={ICON_SIZE.xs} />
-        {label}
+        <span className="status-bar__label">{label}</span>
       </button>
     </Tooltip>
   );
