@@ -92,6 +92,29 @@ const CELLS: HeaderCell[] = [
     mode: "local",
     width: 200,
   },
+  {
+    // The maintainer's screenshot (#6387): the leaf wrapped a lone letter.
+    id: "issue-windows-narrow",
+    title: "Windows path from #6387, narrow",
+    path: "C:/Users/someone/work/PcsRemoteServer_dev0/pcsremoteserver",
+    mode: "local",
+    width: 200,
+  },
+  {
+    id: "long-leaf-narrow",
+    title: "Remote leaf wider than the bar, narrow",
+    path: "/srv/a-folder-name-that-is-much-wider-than-the-whole-sidebar-path-bar",
+    mode: "session",
+    width: 200,
+  },
+  {
+    id: "single-long-narrow",
+    title: "One long folder under a drive, narrow",
+    path: "D:/an-extremely-long-single-folder-name-that-cannot-fit",
+    mode: "local",
+    width: 200,
+  },
+  { id: "drive-root-narrow", title: "Drive root, narrow", path: "C:/", mode: "local", width: 200 },
 ];
 
 const noop = () => {};
