@@ -35,4 +35,11 @@ describe("scroll edges of the Automations sidebar (#6403 review)", () => {
       expect(body).toMatch(/pointer-events:\s*none/u);
     });
   }
+
+  it("fades a list kept short by an open section over two lines (#6448)", () => {
+    const body = rulesFor(
+      '.automation-sidebar:has(> [data-open="true"]) > .automation-sidebar__list::after'
+    );
+    expect(body).toMatch(/height:\s*calc\(2 \* var\(--spacing-lg\)\)/u);
+  });
 });
