@@ -147,6 +147,16 @@ export function middleEllipsisProblems(): string[] {
         // The status bar fits its own labels into its items (#6390).
         !head.parentElement?.classList.contains("status-bar__label");
       if (end !== null && name) problems.push(...nameCutProblems(head, tail as HTMLElement, label));
+      // #6439: the tail is the name's distinguishing end (a file's
+      // extension): its label never clips it, the head gives way instead.
+      const tailRight = tail.getBoundingClientRect().right;
+      for (const box of name ? [head.parentElement, head.parentElement?.parentElement] : []) {
+        if (!box || getComputedStyle(box).overflowX === "visible") continue;
+        if (tailRight > box.getBoundingClientRect().right + 1) {
+          problems.push(`"${label}": the tail is cut off by its label`);
+          break;
+        }
+      }
     }
   }
   // #6403 review: a scheme is shown whole or dropped, never as a stub
