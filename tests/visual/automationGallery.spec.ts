@@ -678,6 +678,26 @@ test.beforeAll(() => {
   );
 });
 
+/**
+ * #6413: names of at most 20 characters that are cut on a selected, running or
+ * failed automation row. Runs in the page.
+ */
+function watchedNamesCut(): string[] {
+  const rows = document.querySelectorAll<HTMLElement>(
+    ".automation-item--selected, .automation-item:has([data-testid^=automation-running-]), " +
+      ".automation-item:has([data-testid^=automation-failed-])"
+  );
+  const cut: string[] = [];
+  for (const row of Array.from(rows)) {
+    const name = row.querySelector<HTMLElement>(".sidebar-list-item__name");
+    const text = (name?.textContent ?? "").trim();
+    if (!name || Array.from(text).length > 20) continue;
+    const parts = [name, ...Array.from(name.querySelectorAll<HTMLElement>(".ui-truncate__head"))];
+    if (parts.some((el) => el.scrollWidth > el.clientWidth + 1)) cut.push(`"${text}" is cut`);
+  }
+  return cut;
+}
+
 for (const viewport of WINDOWS) {
   for (const theme of THEMES) {
     const where = `${viewport.width}x${viewport.height}--${theme}`;
@@ -696,6 +716,9 @@ for (const viewport of WINDOWS) {
         expect.soft(issues, state).toEqual([]);
         // #6388: no gap after "…", no word cut in two.
         expect.soft(await page.evaluate(middleEllipsisProblems), state).toEqual([]);
+        // #6413: the row the user watches (selected, running, failed) keeps a
+        // name of up to 20 characters whole.
+        expect.soft(await page.evaluate(watchedNamesCut), state).toEqual([]);
         const box = (await page.locator(root).first().boundingBox())!;
         expect.soft(box.x, state).toBeGreaterThanOrEqual(0);
         expect.soft(box.x + box.width, state).toBeLessThanOrEqual(viewport.width);
