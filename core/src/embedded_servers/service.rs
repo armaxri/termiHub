@@ -19,7 +19,7 @@
 
 use std::net::SocketAddr;
 use std::sync::mpsc::{RecvTimeoutError, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
 
@@ -347,6 +347,14 @@ impl EmbeddedServerService {
         let shutdown = ShutdownSignal::new();
         let stats = AtomicServerStats::with_activity(Arc::clone(&self.activity));
         let error_slot: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+        let started_at_slot: Arc<OnceLock<String>> = Arc::new(OnceLock::new());
+        announce_occupancy_changes(
+            &stats,
+            self.events.clone(),
+            config.id.clone(),
+            shutdown.clone(),
+            Arc::clone(&started_at_slot),
+        );
 
         // One-slot channel the server thread uses to confirm (or reject) its real
         // bind. `Running` is only emitted after this confirmation, so a late bind
@@ -393,6 +401,7 @@ impl EmbeddedServerService {
         match decide_bind_outcome(ready_rx.recv_timeout(BIND_CONFIRM_TIMEOUT)) {
             BindOutcome::Running(local_addr) => {
                 let started_at = chrono::Utc::now().to_rfc3339();
+                let _ = started_at_slot.set(started_at.clone());
                 let snapshot = stats.snapshot();
                 self.active = Some(ActiveServer {
                     shutdown,
@@ -678,6 +687,40 @@ fn field(
 ///
 /// Kept as a free function so the payload contract (real stats + `started_at`
 /// carried through, not zeroed — GAP G6, #1145) can be unit-tested.
+/// Announce on `events` the moment the server's first client arrives or its
+/// last one leaves, with the live counters, so a host shows it at once instead
+/// of on its next poll (#6429). A stopped server announces nothing more: the
+/// transfers it cuts off end after its `Stopped` state.
+///
+/// The listener holds only a weak handle on `stats`, which owns it.
+fn announce_occupancy_changes(
+    stats: &Arc<AtomicServerStats>,
+    events: EventChannel,
+    server_id: String,
+    shutdown: ShutdownSignal,
+    started_at: Arc<OnceLock<String>>,
+) {
+    let weak = Arc::downgrade(stats);
+    stats.on_occupancy_change(Box::new(move || {
+        if shutdown.is_triggered() {
+            return;
+        }
+        let Some(stats) = weak.upgrade() else {
+            return;
+        };
+        events.emit(ServiceEvent::new(
+            STATUS_EVENT_KIND,
+            build_status_state(
+                &server_id,
+                ServerStatus::Running,
+                None,
+                stats.snapshot(),
+                started_at.get().cloned(),
+            ),
+        ));
+    }));
+}
+
 pub(super) fn build_status_state(
     server_id: &str,
     status: ServerStatus,
@@ -1144,5 +1187,70 @@ mod tests {
             "a failed start must not leave a live server"
         );
         drop(listener);
+    }
+
+    // ── #6429: the host learns at once that the last client left ──────────────
+
+    /// Wait (bounded) for the next `status` event, or `None` if none arrives.
+    async fn next_state(rx: &mut ServiceEventReceiver) -> Option<ServerState> {
+        let event = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .ok()?
+            .ok()?;
+        assert_eq!(event.kind, STATUS_EVENT_KIND);
+        serde_json::from_value(event.payload).ok()
+    }
+
+    #[tokio::test]
+    async fn finished_tftp_download_announces_nobody_connected_at_once() {
+        // A stop pressed right after a TFTP download asked "Someone is connected"
+        // (#6429): the host only re-read the count on its next poll. The service
+        // now announces the moment its first client arrives and its last leaves.
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::write(dir.path().join("boot.txt"), b"boot image").expect("write file");
+        let cfg = EmbeddedServerConfig {
+            id: "srv-tftp".to_string(),
+            server_type: ServerType::Tftp,
+            root_directory: dir.path().to_string_lossy().into_owned(),
+            ..http_config(0)
+        };
+        let mut svc = EmbeddedServerService::new(ServerType::Tftp);
+        let mut rx = svc.subscribe_events();
+        svc.start_with(cfg).expect("start TFTP server");
+        assert_eq!(recv_state(&mut rx).await.status, ServerStatus::Starting);
+        assert_eq!(recv_state(&mut rx).await.status, ServerStatus::Running);
+        let server = svc.local_addr().expect("bound address");
+
+        // A real RRQ: the server answers from the transfer's own port, and the
+        // final ACK ends the transfer.
+        let client = std::net::UdpSocket::bind("127.0.0.1:0").expect("bind client");
+        client
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .expect("client timeout");
+        client
+            .send_to(b"\x00\x01boot.txt\x00octet\x00", server)
+            .expect("send RRQ");
+        let mut buf = [0u8; 516];
+        let (n, transfer) = client.recv_from(&mut buf).expect("DATA 1");
+        assert_eq!(&buf[4..n], b"boot image");
+        client
+            .send_to(&[0, 4, 0, 1], transfer)
+            .expect("send the final ACK");
+
+        let arrived = next_state(&mut rx).await.expect("the client's arrival");
+        assert_eq!(arrived.status, ServerStatus::Running);
+        assert_eq!(arrived.stats.total_connections, 1);
+        let left = next_state(&mut rx)
+            .await
+            .expect("the last client leaving is announced, not left to a poll");
+        assert_eq!(left.status, ServerStatus::Running);
+        assert_eq!(left.stats.active_connections, 0, "nobody is connected");
+        assert_eq!(left.stats.total_connections, 1);
+        assert!(left.started_at.is_some());
+        assert_eq!(svc.state().expect("state").stats.active_connections, 0);
+
+        svc.stop().await.expect("stop");
+        assert_eq!(recv_state(&mut rx).await.status, ServerStatus::Stopping);
+        assert_eq!(recv_state(&mut rx).await.status, ServerStatus::Stopped);
     }
 }
