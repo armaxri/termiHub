@@ -705,6 +705,22 @@ jobs:
           fi
           echo "TERMIHUB_SYSTEM_SSH_TARGET=native" >>"$GITHUB_ENV"
 
+      - name: Warm up the WebView2 runtime (Windows)
+        # #6437: the bulk lane's first launch on each xdist worker meets the
+        # same cold WebView2 runtime as the display grades (#6427, see the
+        # `display-grades` job). In 18 nightlies (45209577885..47395913234)
+        # the lane's slowest app-connect was its first launch, 5.6-29.5 s
+        # against a p50 of ~2 s and the 35 s limit; 46019773647 reached
+        # 29.5 s. Warming the runtime here keeps that first launch off the
+        # 35 s limit, so a cold start never surfaces as a rerun charged to
+        # whichever suite launched first. The OS-input step after the bulk
+        # step already starts warm (its launches: 2.3-3.5 s max).
+        id: webview_warmup
+        if: runner.os == 'Windows'
+        shell: bash
+        working-directory: tests/system
+        run: uv run --frozen python -m termihub_harness.webview_warmup
+
       - name: Run the integration lane (macOS/Windows, native display)
         # No Xvfb — the runner has a real (or headless-native) display and drives
         # the app's own webview (WKWebView / WebView2) through the bridge. The
@@ -762,8 +778,11 @@ jobs:
         # Skip guard (#4315): fails on a skip reason the allowlist does not
         # expect for `bulk-macos` / `bulk-windows` (the Docker-less runners'
         # fixture skips ARE expected there), on more skips than the baseline,
-        # and when the lane ran nothing — see the Linux step.
-        if: runner.os != 'Linux'
+        # and when the lane ran nothing — see the Linux step. Still runs when
+        # only the warm-up failed, so the lane shows whether launches recovered.
+        if: >-
+          !cancelled() && runner.os != 'Linux'
+          && (success() || steps.webview_warmup.outcome == 'failure')
         shell: bash
         env:
           TERMIHUB_XDIST_WORKERS: "2"
