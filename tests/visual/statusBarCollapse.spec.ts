@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 import { BUSY_HOST, BUSY_SESSION_ID } from "./harness/interactionIds";
+import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
@@ -346,6 +347,8 @@ for (const viewport of WINDOWS) {
       for (const t of tails) {
         expect.soft(t.tail, `${t.testId} keeps the whole domain`).toMatch(/^example\.com(:22)?$/u);
       }
+      // No stray space after a "…" in the bar (#6405, #6415).
+      expect.soft(await page.evaluate(middleEllipsisProblems), "gaps after …").toEqual([]);
       // Below 800px no fragment of the head shows (#6415): the SSH chip keeps
       // the domain end, the host chip beside it the same host, as its icon.
       if (viewport.width < 800) {
@@ -574,6 +577,9 @@ for (const viewport of WINDOWS) {
         expect.soft(row.cut, `"${row.text}" is not cut in the popover`).toBe(false);
       }
       expect(inside.cut, "items cut inside the popover").toEqual([]);
+      expect
+        .soft(await page.evaluate(middleEllipsisProblems), "gaps after … (popover)")
+        .toEqual([]);
       await settle(page);
       await page.screenshot({ path: join(DIR, `overflow--${size}.png`) });
 
