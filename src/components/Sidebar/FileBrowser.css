@@ -55,6 +55,14 @@
   flex-shrink: 0;
 }
 
+/* An unavailable header action (Up at a root, #6396) stays flat and dims:
+   the shared disabled look's raised box read as a pressed, active button. */
+.file-browser__actions .ui-btn--ghost[disabled] {
+  background: transparent;
+  border-color: transparent;
+  opacity: 0.4;
+}
+
 /* Divider between the pinned navigation (Up, Refresh) and the create / upload
    icons, so Upload never reads as a second Up (#5832). */
 .file-browser__actions-divider {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getBasename, joinPath, normalizeDirPath, parentDir } from "./paths";
+import { getBasename, isRootDir, joinPath, normalizeDirPath, parentDir } from "./paths";
 
 describe("getBasename", () => {
   it.each([
@@ -75,6 +75,16 @@ describe("parentDir", () => {
   ])("parentDir(%j) → %j", (path, expected) => {
     expect(parentDir(path)).toBe(expected);
   });
+});
+
+describe("isRootDir (#6396)", () => {
+  it.each(["/", "//", "C:/", "C:", "C:\\", "d:\\\\", "//server/share", "\\\\server\\share"])(
+    "%j is a root",
+    (path) => expect(isRootDir(path)).toBe(true)
+  );
+  it.each(["/a", "C:/Users", "//server/share/dir", "name", ""])("%j is not a root", (path) =>
+    expect(isRootDir(path)).toBe(false)
+  );
 });
 
 describe("joinPath", () => {
