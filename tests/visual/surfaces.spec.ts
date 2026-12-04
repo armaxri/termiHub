@@ -226,6 +226,9 @@ async function cutNameIssues(
     const where = `${kind.kind} row "${text.slice(0, 40)}"`;
     const name = page.locator(rows).nth(index).locator(kind.name).first();
     // Hover the start of the name: on hover the row's actions overlay its end.
+    // In view first: a hover that scrolls it there would leave `box` stale, and
+    // the move below would land on whatever took its place (#6431).
+    await name.scrollIntoViewIfNeeded();
     const box = await name.boundingBox();
     const y = (box?.height ?? 16) / 2;
     const reached = await name

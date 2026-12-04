@@ -4,10 +4,17 @@
  * those itself, so without them a night without a run would leave no trace here.
  * All **pure**.
  */
-import { summarizeAttempt, type AttemptSummary } from "@/components/Schedules/scheduleStatus";
-import { t } from "@/i18n/catalog";
+import type { StatusTone } from "@/components/ui";
+import {
+  attemptLabel,
+  attemptTone,
+  summarizeAttempt,
+  type AttemptSummary,
+} from "@/components/Schedules/scheduleStatus";
+import { t, tf } from "@/i18n/catalog";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { ScheduleView } from "@/types/schedule";
+import { automationRunStatusLabel, automationRunTone, historyRowTime } from "./historyFormat";
 
 /** What the schedule that started a run says about it. */
 export interface RunSchedule {
@@ -141,4 +148,42 @@ export function nestCalledRuns(entries: readonly HistoryEntry[]): HistoryEntry[]
   for (const entry of entries)
     if (entry.kind === "run" && !placed.has(entry.run.id)) place(entry, 0);
   return out;
+}
+
+/** What the closed History says about its newest entry (#6431). */
+export interface LastHistorySummary {
+  /** "Last: Failed · 01:00": its outcome and time as its row writes them. */
+  text: string;
+  tone: StatusTone;
+}
+
+/**
+ * The closed History's line about its newest entry (#6431), a run or a
+ * scheduled time at which nothing ran. Runs come newest first, as
+ * {@link mergeHistory} takes them; `null` with nothing to show.
+ */
+export function lastHistorySummary(
+  runs: readonly AutomationRun[],
+  gaps: readonly ScheduleGap[],
+  now: Date = new Date()
+): LastHistorySummary | null {
+  const run = runs[0];
+  const gap = gaps[0];
+  if (gap && (!run || time(gap.at) > time(run.endedAt))) {
+    return {
+      text: tf("automationHistory.last", {
+        outcome: attemptLabel(gap.summary.kind),
+        time: historyRowTime(gap.summary.when, now),
+      }),
+      tone: attemptTone(gap.summary.kind),
+    };
+  }
+  if (!run) return null;
+  return {
+    text: tf("automationHistory.last", {
+      outcome: automationRunStatusLabel(run.status),
+      time: historyRowTime(run.endedAt, now),
+    }),
+    tone: automationRunTone(run.status),
+  };
 }
