@@ -5,6 +5,9 @@
   line-height: 1.5;
   color: var(--text-secondary);
   white-space: pre-wrap;
+  /* The deliberate last resort (#6406): the bundled license texts are
+     hundreds of KB of prose with long URLs; splitting them into <wbr>
+     pieces would cost far more than it gives in a scroll box. */
   overflow-wrap: anywhere;
   user-select: text;
 }

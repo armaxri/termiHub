@@ -33,13 +33,13 @@
 .agent-update-banner__title {
   min-width: 0;
   font-weight: var(--font-weight-semibold);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .agent-update-banner__note {
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .agent-update-banner__actions {

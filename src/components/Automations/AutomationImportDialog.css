@@ -9,7 +9,7 @@
 
 .automation-import {
   gap: var(--spacing-md);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .automation-import__entry {
@@ -19,6 +19,12 @@
 
 .automation-import__entry p {
   margin: 0;
+}
+
+/* The text beside the icon: a long name breaks at its joints inside the
+   dialog instead of widening the list (#6406). */
+.automation-import__entry > div {
+  min-width: 0;
 }
 
 .automation-import__entry > svg {

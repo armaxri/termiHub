@@ -37,7 +37,7 @@
 }
 
 .run-targets__confirm-list li {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .run-targets__confirm-title {
@@ -70,5 +70,5 @@
   max-height: 160px;
   overflow: auto;
   font-family: var(--font-mono);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }

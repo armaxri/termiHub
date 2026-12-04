@@ -18,7 +18,7 @@
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-semibold);
   color: var(--text-primary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .service-editor__subtitle {
@@ -139,7 +139,7 @@
   background: var(--bg-secondary);
   font-size: var(--font-size-sm);
   color: var(--text-primary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .service-editor__sentence code {

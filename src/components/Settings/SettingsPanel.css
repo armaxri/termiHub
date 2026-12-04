@@ -144,7 +144,7 @@
 
 .settings-panel__section-header > :is(h3, h4) {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .settings-panel__section-actions {
@@ -544,7 +544,7 @@
 .settings-panel__list-item-meta {
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* The biometric-unlock protection note sits just under its toggle row (#5752). */
@@ -582,7 +582,7 @@
 
 .confirmed-commands__name {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-size: var(--font-size-sm);
   color: var(--text-primary);
 }

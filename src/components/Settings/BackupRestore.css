@@ -90,7 +90,7 @@
 
 /* What starts by itself and arrives switched off (#6056). */
 .backup-restore__off {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-size: var(--font-size-sm);
   color: var(--text-primary);
 }

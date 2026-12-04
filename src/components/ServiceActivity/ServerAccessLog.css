@@ -60,7 +60,7 @@
 }
 
 .server-activity__transfer .server-activity__mono {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   white-space: normal;
 }
 

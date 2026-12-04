@@ -25,7 +25,8 @@
 .diagnostics__name {
   font-family: var(--font-mono);
   color: var(--text-primary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 
 .diagnostics__meta {
@@ -50,6 +51,9 @@
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
   white-space: pre-wrap;
+  /* The deliberate last resort (#6406): a raw crash report (backtraces, hex
+     addresses, base64) in a scroll box; it holds long runs with no joint, and
+     can be large, so it is not split into <wbr> pieces. */
   overflow-wrap: anywhere;
 }
 

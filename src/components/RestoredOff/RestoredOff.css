@@ -38,7 +38,7 @@
 }
 
 .restored-off__name {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-size: var(--font-size-sm);
   color: var(--text-primary);
   cursor: pointer;
@@ -53,14 +53,14 @@
 .restored-off__starts {
   margin: 0;
   padding: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
   list-style: none;
 }
 
 .restored-off__steps {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
 }
@@ -81,7 +81,7 @@
 
 .restored-off__error {
   margin: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-size: var(--font-size-sm);
   color: var(--color-error);
 }

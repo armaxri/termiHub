@@ -26,7 +26,7 @@
 
   flex: 1 1 var(--waiting-run-text-min);
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .waiting-run__title {
