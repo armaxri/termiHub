@@ -70,12 +70,106 @@ export function ellipsisGap(head: HTMLElement): number {
   return Math.max(0, room - fits);
 }
 
+/** A joint a name may be cut at: a space or a separator (#6413). */
+const JOINT = /[\s./:_-]/u;
+
+/**
+ * The shortest prefix (in UTF-16 units) a name's head keeps when cut (#6413):
+ * its first word up to {@link MIN_HEAD_WORD_CHARS} characters, else
+ * {@link MIN_HEAD_CHARS} — never just `Depl…`.
+ */
+export function minHeadEnd(text: string): number {
+  const firstSpace = text.search(/\s/u);
+  // A head with no space is one token: keeping all of it would never cut it.
+  if (firstSpace > 0 && firstSpace <= MIN_HEAD_WORD_CHARS) return firstSpace;
+  return Math.min(MIN_HEAD_CHARS, text.length);
+}
+
+/** A first word up to this long is kept whole by a cut head (#6413). */
+export const MIN_HEAD_WORD_CHARS = 10;
+/** A cut head never shows fewer characters than this (#6413). */
+export const MIN_HEAD_CHARS = 6;
+/** How far back a cut may move to land at a joint (#6413). */
+export const SNAP_CHARS = 4;
+
+/**
+ * Where a name's head should end when the browser would end it after `fits`
+ * characters (#6413): moved back by at most {@link SNAP_CHARS} to the end of a
+ * word or segment (before a space or a separator: `api.staging…`), or by twice
+ * that to the end of a whole word (`Edge…`, never `Edge gatewa…`), never after a space (`Production…`, not `Production …`),
+ * and never before {@link minHeadEnd}. Offsets are UTF-16 units of `text`.
+ */
+export function snapHeadEnd(text: string, fits: number): number {
+  const min = minHeadEnd(text);
+  if (fits <= min) return min;
+  const wordEnd = (end: number, joint: RegExp) =>
+    joint.test(text[end] ?? "") && !JOINT.test(text[end - 1] ?? "");
+  // A joint within reach; a space (a whole word) a little further.
+  for (const [reach, joint] of [
+    [SNAP_CHARS, JOINT],
+    [SNAP_CHARS * 2, /\s/u],
+  ] as const) {
+    for (let end = fits; end >= Math.max(min, fits - reach); end--) {
+      if (wordEnd(end, joint)) return end;
+    }
+  }
+  let end = fits;
+  while (end > min && /\s/u.test(text[end - 1] ?? "")) end--;
+  return end;
+}
+
+/**
+ * Cut a name's head at a word's end (#6413): the head's box is narrowed to the
+ * snapped prefix plus "…" (or widened to its minimum), so the browser draws
+ * the "…" exactly there and the tail follows it with no gap. Returns `false`
+ * when the head is not cut or cannot be measured (jsdom).
+ */
+function snapHead(head: HTMLElement): boolean {
+  head.style.maxWidth = "";
+  head.style.minWidth = "";
+  if (head.scrollWidth <= head.clientWidth) return false;
+  const node = head.firstChild;
+  if (!node || node.nodeType !== Node.TEXT_NODE || node.nextSibling) return false;
+  if (typeof document.createRange !== "function") return false;
+  const range = document.createRange();
+  if (typeof range.getBoundingClientRect !== "function") return false;
+  const box = head.getBoundingClientRect();
+  const ellipsis = textWidthIn(head, "…");
+  const text = node.textContent ?? "";
+  const prefixWidth = (end: number) => {
+    if (end === 0) return 0;
+    range.setStart(node, 0);
+    range.setEnd(node, end);
+    return range.getBoundingClientRect().right - box.left;
+  };
+  // The longest prefix (whole code points) that leaves room for "…".
+  let fits = 0;
+  for (let i = 0; i < text.length; ) {
+    const next = i + ((text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1);
+    if (prefixWidth(next) > box.width - ellipsis + 0.01) break;
+    fits = next;
+    i = next;
+  }
+  const end = snapHeadEnd(text, fits);
+  const width = `${(prefixWidth(end) + ellipsis + 0.5).toFixed(2)}px`;
+  // Exactly the prefix and "…": no blank space before the tail either (#6405).
+  if (end <= fits) head.style.maxWidth = width;
+  else head.style.minWidth = width;
+  return true;
+}
+
 /**
  * Move `tail` back over the blank space after its head's "…" (the head is the
- * tail's previous sibling). Clears the shift when there is no gap.
+ * tail's previous sibling). Clears the shift when there is no gap. A tail
+ * marked `data-cut="word"` (a name, #6413) has its head cut at a word's end
+ * instead, which leaves no gap to close.
  */
 export function closeEllipsisGap(tail: HTMLElement): void {
   const head = tail.previousElementSibling;
+  if (tail.dataset.cut === "word" && head instanceof HTMLElement && snapHead(head)) {
+    if (tail.style.transform !== "") tail.style.transform = "";
+    return;
+  }
   const gap = head instanceof HTMLElement ? ellipsisGap(head) : 0;
   const transform = gap > 0.25 ? `translateX(${-gap.toFixed(2)}px)` : "";
   if (tail.style.transform !== transform) tail.style.transform = transform;

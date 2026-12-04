@@ -5,7 +5,7 @@
  * character 6px wide, the head 50px wide.
  */
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { closeEllipsisGap, ellipsisGap } from "./ellipsisGap";
+import { closeEllipsisGap, ellipsisGap, minHeadEnd, snapHeadEnd } from "./ellipsisGap";
 
 const CHAR = 6;
 
@@ -106,5 +106,30 @@ describe("ellipsisGap (#6405)", () => {
     document.body.appendChild(row);
     closeEllipsisGap(tail);
     expect(tail.style.transform).toBe("");
+  });
+});
+
+describe("snapHeadEnd: a name's head ends at a word (#6413)", () => {
+  const cutAt = (text: string, fits: number) => text.slice(0, snapHeadEnd(text, fits));
+
+  it("moves a mid-word cut back to the end of the word", () => {
+    expect(cutAt("Edge gateway in the Frankfurt datacenter rack", 14)).toBe("Edge gateway");
+    expect(cutAt("Edge gateway in the Frankfurt datacenter rack", 11)).toBe("Edge");
+    expect(cutAt("api.staging.example.com/v2", 14)).toBe("api.staging");
+    expect(cutAt("a-workspace-with-a-reasonably-", 20)).toBe("a-workspace-with-a");
+  });
+
+  it("drops the space before the ellipsis", () => {
+    expect(cutAt("Production database replica", 11)).toBe("Production");
+  });
+
+  it("never keeps less than the first word, or six characters", () => {
+    expect(cutAt("Deploy staging", 4)).toBe("Deploy");
+    expect(minHeadEnd("Edge gateway")).toBe(4);
+    expect(minHeadEnd("a-workspace-with-a-reasonably-long-name")).toBe(6);
+  });
+
+  it("keeps a cut that has no word end within reach", () => {
+    expect(cutAt("Supercalifragilisticexpialidocious and more", 20)).toBe("Supercalifragilistic");
   });
 });

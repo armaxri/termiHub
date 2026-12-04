@@ -286,6 +286,8 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
             ref={nameRef}
             className={`sidebar-list-item__name ui-truncate${middleName ? " ui-truncate--middle" : ""}`}
             data-testid={nameTestId}
+            // Its tooltip starts with the full name (#6413).
+            data-full-text-tooltip=""
           >
             {middleName ? <MiddleCutText text={name as string} /> : name}
           </span>

@@ -344,7 +344,8 @@ export function ServiceListItem({
               className="service-row__machine-icon"
               aria-hidden="true"
             />
-            <MiddleEllipsis text={model.machine} />
+            {/* The tooltip names the machine in full. */}
+            <MiddleEllipsis text={model.machine} fullTextTooltip />
           </span>
         </Tooltip>
       )}

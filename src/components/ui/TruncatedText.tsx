@@ -54,7 +54,7 @@ export function MiddleCutText({
   return (
     <>
       <span className="ui-truncate__head">{head}</span>
-      <span className="ui-truncate__tail" ref={closeGap}>
+      <span className="ui-truncate__tail" data-cut="word" ref={closeGap}>
         {tail}
       </span>
     </>
@@ -115,13 +115,15 @@ export function TruncatedText({
     <span
       className={["ui-truncate", "ui-truncate--middle", className ?? ""].filter(Boolean).join(" ")}
       data-testid={testId}
+      // The audit reads it: a cut label shows its full text on hover (#6413).
+      data-full-text-tooltip={noTooltip ? undefined : ""}
       onPointerEnter={handlePointerEnter}
     >
       {/* Only the head is clipped, so it is what the tooltip measures. */}
       <span ref={ref} className="ui-truncate__head">
         {parts.head}
       </span>
-      <span className="ui-truncate__tail" ref={closeGap}>
+      <span className="ui-truncate__tail" data-cut="word" ref={closeGap}>
         {parts.tail}
       </span>
     </span>
@@ -130,6 +132,8 @@ export function TruncatedText({
       ref={ref}
       className={["ui-truncate", className ?? ""].filter(Boolean).join(" ")}
       data-testid={testId}
+      // The audit reads it: a cut label shows its full text on hover (#6413).
+      data-full-text-tooltip={noTooltip ? undefined : ""}
       onPointerEnter={handlePointerEnter}
     >
       {children}

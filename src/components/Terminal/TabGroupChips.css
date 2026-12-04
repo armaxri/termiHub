@@ -103,10 +103,25 @@
 /* With one group no chip shows, so the control names itself (#5849). */
 .tab-group-chips__add--labelled {
   width: auto;
+  /* A narrow toolbar shortens the words with "…" rather than clipping them
+     ("New tab gr", #6413); the icon and the tooltip stay. It is a command,
+     not a name, so it is cut at its end. */
+  flex-shrink: 1;
+  min-width: 0;
   gap: var(--spacing-xs);
   padding: 0 var(--spacing-sm);
   font-size: var(--font-size-sm);
   white-space: nowrap;
+}
+
+.tab-group-chips__add-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab-group-chips__add--labelled > svg {
+  flex-shrink: 0;
 }
 
 .tab-group-chips__add:hover {

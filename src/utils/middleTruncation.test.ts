@@ -123,7 +123,10 @@ describe("splitForMiddleTruncation: never a gap, never a cut word (#6388)", () =
     }
     for (const text of tokens) {
       const { tail } = splitForMiddleTruncation(text);
-      expect(Array.from(tail).length, text).toBeLessThanOrEqual(MIDDLE_TRUNCATION_TAIL_CHARS);
+      // Whole segments (#6413): up to twice the tail, plus a kept "/".
+      expect(Array.from(tail).length, text).toBeLessThanOrEqual(
+        middleTruncationWordsBudget(MIDDLE_TRUNCATION_TAIL_CHARS) + 1
+      );
     }
   });
 
@@ -162,8 +165,8 @@ describe("splitForMiddleTruncation: never a gap, never a cut word (#6388)", () =
       wholeHead: true,
     });
     expect(splitForMiddleTruncation("[::1]:8080")).toEqual({ head: "[::1]:8080", tail: "" });
-    // A long host still keeps only its end.
-    expect(splitForMiddleTruncation("build-server-01.example.com:22").tail).toBe("e.com:22");
+    // A long host keeps only its end, in whole segments (#6413).
+    expect(splitForMiddleTruncation("build-server-01.example.com:22").tail).toBe("example.com:22");
   });
 });
 
@@ -183,5 +186,26 @@ describe("splitNameForMiddleTruncation (#6413)", () => {
 
   it("leaves a very short name whole", () => {
     expect(splitNameForMiddleTruncation("Dev")).toEqual({ head: "Dev", tail: "" });
+  });
+});
+
+describe("splitForMiddleTruncation: whole segments in a token's tail (#6413)", () => {
+  it("starts the tail after a separator", () => {
+    expect(splitForMiddleTruncation("a-workspace-with-a-reasonably-long-name").tail).toBe(
+      "long-name"
+    );
+  });
+
+  it("keeps a URL's last path segment whole, with its slash", () => {
+    expect(splitForMiddleTruncation("api.staging.example.com/v2/health/readiness").tail).toBe(
+      "/readiness"
+    );
+    expect(splitForMiddleTruncation("documentation.internal.example.com/status").tail).toBe(
+      "/status"
+    );
+  });
+
+  it("falls back to the plain cut in a token without separators", () => {
+    expect(splitForMiddleTruncation("abcdefghijklmnopqrstuvwxyz").tail).toBe("stuvwxyz");
   });
 });

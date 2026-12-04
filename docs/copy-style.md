@@ -224,6 +224,13 @@ not fit, **a name loses its middle and prose loses its end.**
   its end (`Depl…staging`). Use `TruncatedText` with `keepEnd`, `MiddleCutText`
   inside an element that clips itself, `TreeLabel` in the sidebar trees or `MiddleEllipsis`;
   they close the gap after the "…" (`useCloseEllipsisGap`).
+- **Both sides of the "…" land at a joint.** The head ends at the end of a word or segment
+  (a space or one of `. - / : _`), never mid-word and never with a space before the "…"
+  (`Production…datacenter`, `api.staging…/readiness`); the tail starts after one and keeps
+  whole segments (`…long-name`, `…example.com:22`), and a path or URL keeps its last segment
+  with its slash. The head never shows less than its first word (or six characters):
+  `Deploy…staging`, never `Depl…staging`. A row the user watches (selected, running, failed
+  automation) makes room for its name: state words such as "Running" go on the line below.
 - **Prose** — descriptions, messages, reasons, hints — is cut at its end, where a sentence
   reads naturally up to the "…". Where the row's name wraps (services), the description wraps
   too, up to two lines, before its end is cut.
@@ -231,7 +238,9 @@ not fit, **a name loses its middle and prose loses its end.**
   title or the label's own tooltip), and the full text stays in the DOM for screen readers.
 
 The rendered visual checks enforce it: `tests/visual/middleEllipsisAudit.ts` flags a name
-label the browser cut at its end, a gap after the "…" and a word cut in two at the tail.
+label the browser cut at its end, a gap after the "…", a word cut in two on either side when a
+joint was within reach, a space before the "…", a head shorter than its first word, and a cut
+name without its full text as tooltip and accessible text.
 
 ## US spelling
 

@@ -5,3 +5,9 @@
   host lose their middle (`Production databa…datacenter`), so the end that tells
   similar names apart stays visible. Descriptions are still cut at their end; a
   service's description now takes up to two lines before it is cut (#6413).
+- A cut name now ends at a whole word or segment on both sides of the "…"
+  (`api.staging…/readiness`), never with a space before it, and always keeps at
+  least its first word. A running or failed automation shows "Running" or
+  "Failed" on the line under its name, so the name keeps its room. The "New tab
+  group" button shortens its words with "…" in a narrow window instead of
+  clipping them (#6413).

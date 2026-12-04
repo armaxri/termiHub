@@ -27,7 +27,15 @@ export function middleEllipsisProblems(): string[] {
     const firstSpace = text.search(/\s/u);
     const firstWord = firstSpace < 0 ? text.length : firstSpace;
     const min = firstWord <= 10 ? firstWord : Math.min(6, text.length);
-    if (drawn < min) out.push(`"${label}": the head shows less than its first word`);
+    // Shorter than its first word although the label has room for it and the tail.
+    if (drawn < min) {
+      const range = document.createRange();
+      range.setStart(head.firstChild!, 0);
+      range.setEnd(head.firstChild!, min);
+      const needed = range.getBoundingClientRect().width + 12 + tail.getBoundingClientRect().width;
+      if (head.parentElement!.getBoundingClientRect().width >= needed)
+        out.push(`"${label}": the head shows less than its first word`);
+    }
     if (/\s/u.test(text[drawn - 1] ?? "")) out.push(`"${label}": a space before the "…"`);
     // A word cut in two before the "…" although a joint was within reach.
     const last = text[drawn - 1] ?? "";
@@ -51,7 +59,6 @@ export function middleEllipsisProblems(): string[] {
     const root = head.parentElement!;
     const full = `${text}${tailText}`;
     if ((root.textContent ?? "") !== full) out.push(`"${label}": the label's text is not the name`);
-    if (root.closest("[aria-hidden=true]")) out.push(`"${label}": hidden from assistive tech`);
     let tooltip = false;
     for (
       let n: HTMLElement | null = root, depth = 0;

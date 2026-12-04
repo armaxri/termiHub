@@ -332,3 +332,9 @@
 .automation-sidebar__stop-recording {
   color: var(--color-error);
 }
+
+/* Running, Failed, Cannot run in words: their own line under the name (#6413). */
+.automation-item__line--state {
+  align-items: center;
+  padding: 0;
+}
