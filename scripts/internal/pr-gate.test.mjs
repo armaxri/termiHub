@@ -7,11 +7,15 @@ import {
   GATE_EXCLUDED,
   GATE_JOB_ID,
   GATE_JOB_NAME,
+  RUNNER_STARVATION_TOLERANT,
   evaluateNeeds,
   expectedGateNeeds,
+  findUnscheduled,
   formatReport,
+  isUnscheduledLeg,
   main,
   parseWorkflowJobs,
+  starvationCandidates,
 } from "./pr-gate.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -57,15 +61,15 @@ describe("formatReport", () => {
 });
 
 describe("main", () => {
-  const run = (env) => {
+  const run = async (env, get) => {
     const logs = [];
-    const code = main(env, (l) => logs.push(l));
+    const code = await main(env, (l) => logs.push(l), get);
     return { code, out: logs.join("\n") };
   };
 
-  it("exits 0 for a passing needs context and writes the step summary", () => {
+  it("exits 0 for a passing needs context and writes the step summary", async () => {
     const summary = path.join(mkdtempSync(path.join(tmpdir(), "pr-gate-")), "summary.md");
-    const { code } = run({
+    const { code } = await run({
       NEEDS_JSON: JSON.stringify({ tests: { result: "skipped" } }),
       GITHUB_STEP_SUMMARY: summary,
     });
@@ -73,8 +77,8 @@ describe("main", () => {
     expect(readFileSync(summary, "utf8")).toContain("PR Gate: passed");
   });
 
-  it("exits 1 and annotates each failing job", () => {
-    const { code, out } = run({
+  it("exits 1 and annotates each failing job", async () => {
+    const { code, out } = await run({
       NEEDS_JSON: JSON.stringify({ tests: { result: "cancelled" }, x: { result: "success" } }),
     });
     expect(code).toBe(1);
@@ -82,10 +86,139 @@ describe("main", () => {
     expect(out).not.toContain("job 'x'");
   });
 
-  it("exits 2 on missing or malformed NEEDS_JSON", () => {
-    expect(run({}).code).toBe(2);
-    expect(run({ NEEDS_JSON: "{nope" }).code).toBe(2);
-    expect(run({ NEEDS_JSON: "{}" }).code).toBe(2);
+  it("exits 2 on missing or malformed NEEDS_JSON", async () => {
+    expect((await run({})).code).toBe(2);
+    expect((await run({ NEEDS_JSON: "{nope" })).code).toBe(2);
+    expect((await run({ NEEDS_JSON: "{}" })).code).toBe(2);
+  });
+});
+
+// #6449: a tolerant leg GitHub never scheduled must not block; anything else must.
+describe("unscheduled legs (#6449)", () => {
+  const run = async (env, get) => {
+    const logs = [];
+    const code = await main(env, (l) => logs.push(l), get);
+    return { code, out: logs.join("\n") };
+  };
+  const GLYPH = "terminal-glyph-checks";
+  const NOT_ACQUIRED = {
+    annotation_level: "failure",
+    message: "The job was not acquired by Runner of type hosted even after multiple attempts",
+  };
+  const SUPERSEDED = {
+    annotation_level: "failure",
+    message: "Canceling since a higher priority waiting request for code-quality exists",
+  };
+  const win = {
+    id: 1,
+    name: "Terminal Glyph Checks (windows-latest)",
+    conclusion: "success",
+    runner_name: "r1",
+    steps: [{}],
+  };
+  const macNever = {
+    id: 2,
+    name: "Terminal Glyph Checks (macos-latest)",
+    conclusion: "cancelled",
+    runner_name: null,
+    steps: [],
+  };
+  const macRan = { ...macNever, runner_name: "GitHub Actions 7", steps: [{}, {}] };
+  const macFailed = { ...macRan, conclusion: "failure" };
+  const other = {
+    id: 3,
+    name: "Run Tests (ubuntu-latest)",
+    conclusion: "cancelled",
+    runner_name: null,
+    steps: [],
+  };
+
+  it("tolerates only the allowlisted glyph job", () => {
+    expect(Object.keys(RUNNER_STARVATION_TOLERANT)).toEqual([GLYPH]);
+    expect(
+      starvationCandidates({ [GLYPH]: { result: "cancelled" }, tests: { result: "cancelled" } })
+    ).toEqual([GLYPH]);
+    expect(starvationCandidates({ [GLYPH]: { result: "failure" } })).toEqual([]);
+    expect(starvationCandidates(null)).toEqual([]);
+  });
+
+  it("recognises a never-scheduled leg only with all the evidence", () => {
+    expect(isUnscheduledLeg(macNever, [NOT_ACQUIRED])).toBe(true);
+    expect(isUnscheduledLeg(macNever, [SUPERSEDED])).toBe(false);
+    expect(isUnscheduledLeg(macNever, [])).toBe(false);
+    expect(isUnscheduledLeg(macNever, undefined)).toBe(false);
+    expect(isUnscheduledLeg(macRan, [NOT_ACQUIRED])).toBe(false);
+    expect(isUnscheduledLeg(macFailed, [NOT_ACQUIRED])).toBe(false);
+  });
+
+  it("excuses the job only when every non-passing leg is unscheduled", () => {
+    const ann = new Map([[2, [NOT_ACQUIRED]]]);
+    expect(findUnscheduled([GLYPH], [win, macNever, other], ann)).toEqual(
+      new Map([[GLYPH, ["Terminal Glyph Checks (macos-latest)"]]])
+    );
+    expect(findUnscheduled([GLYPH], [win, macRan], ann).size).toBe(0);
+    expect(findUnscheduled([GLYPH], [win, macNever], new Map([[2, [SUPERSEDED]]])).size).toBe(0);
+    const winNever = { ...macNever, id: 4, name: "Terminal Glyph Checks (windows-latest)" };
+    expect(
+      findUnscheduled(
+        [GLYPH],
+        [winNever, macRan],
+        new Map([
+          [4, [NOT_ACQUIRED]],
+          [2, [NOT_ACQUIRED]],
+        ])
+      ).size
+    ).toBe(0);
+    expect(findUnscheduled([GLYPH], [win], ann).size).toBe(0);
+  });
+
+  it("evaluateNeeds passes an excused cancel and reports it as not graded", () => {
+    const r = evaluateNeeds(
+      { [GLYPH]: { result: "cancelled" }, tests: { result: "success" } },
+      new Map([[GLYPH, ["Terminal Glyph Checks (macos-latest)"]]])
+    );
+    expect(r.ok).toBe(true);
+    expect(formatReport(r)).toContain("not graded: never scheduled");
+    // An excuse never turns a failure into a pass.
+    const f = evaluateNeeds({ [GLYPH]: { result: "failure" } }, new Map([[GLYPH, ["x"]]]));
+    expect(f.ok).toBe(false);
+  });
+
+  const ENV = {
+    GITHUB_TOKEN: "t",
+    GITHUB_REPOSITORY: "o/r",
+    GITHUB_RUN_ID: "9",
+    GITHUB_RUN_ATTEMPT: "1",
+  };
+  const fakeGet = (jobs, annotations) => async (_env, p) => {
+    if (p.includes("/attempts/1/jobs")) return { jobs };
+    const id = Number(p.match(/check-runs\/(\d+)\/annotations/)[1]);
+    return annotations[id] ?? [];
+  };
+
+  it("main passes with a warning when the macOS leg was never scheduled", async () => {
+    const { code, out } = await run(
+      { ...ENV, NEEDS_JSON: JSON.stringify({ [GLYPH]: { result: "cancelled" } }) },
+      fakeGet([win, macNever], { 2: [NOT_ACQUIRED] })
+    );
+    expect(code).toBe(0);
+    expect(out).toContain("::warning::PR Gate: 'terminal-glyph-checks' not graded");
+  });
+
+  it("main still blocks a leg that ran, and fails closed on API errors", async () => {
+    const needs = JSON.stringify({ [GLYPH]: { result: "cancelled" } });
+    expect(
+      (await run({ ...ENV, NEEDS_JSON: needs }, fakeGet([win, macRan], { 2: [NOT_ACQUIRED] }))).code
+    ).toBe(1);
+    const boom = async () => {
+      throw new Error("HTTP 403");
+    };
+    const r = await run({ ...ENV, NEEDS_JSON: needs }, boom);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("could not check for unscheduled legs (HTTP 403)");
+    expect(
+      (await run({ NEEDS_JSON: needs }, fakeGet([win, macNever], { 2: [NOT_ACQUIRED] }))).code
+    ).toBe(1);
   });
 });
 

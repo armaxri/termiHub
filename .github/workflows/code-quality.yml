@@ -632,6 +632,12 @@ jobs:
   # macOS). Runs just the glyph specs, so it stays a few minutes. The real
   # WebView2 / WKWebView grade (incl. 1.5x / 2x WebGL) is the display-critical
   # lane's test_terminal_glyph_geometry.py.
+  #
+  # The macOS leg sits in GitHub's capacity-constrained macOS arm64 pool: ~1 in 5
+  # PR runs it is never placed on a runner and GitHub cancels it after ~15-25 min
+  # ("not acquired by Runner", #6449). The PR Gate reports such a leg as not
+  # graded instead of blocking (RUNNER_STARVATION_TOLERANT in pr-gate.mjs); a leg
+  # that ran and failed still blocks. develop's post-merge run grades it again.
   terminal-glyph-checks:
     name: Terminal Glyph Checks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -2234,10 +2240,18 @@ jobs:
   # here or to GATE_EXCLUDED in scripts/internal/pr-gate.mjs; pr-gate.test.mjs
   # enforces it) and fails if any failed or was cancelled — skipped passes.
   # `always()` (not `!cancelled()`) so a cancelled run still reports a failure
-  # instead of a skipped (= passing) gate.
+  # instead of a skipped (= passing) gate. One exception (#6449): a leg of a job in
+  # RUNNER_STARVATION_TOLERANT that GitHub never placed on a hosted runner
+  # ("not acquired by Runner", no runner, no steps) is reported "not graded" with
+  # a warning instead of blocking; the script proves that from this attempt's
+  # jobs API + annotations (hence actions/checks: read) and fails closed on error.
   pr-gate:
     name: PR Gate
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      checks: read
     needs:
       - changes
       - rust-quality
@@ -2273,4 +2287,5 @@ jobs:
       - name: Evaluate needed jobs
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/internal/pr-gate.mjs
