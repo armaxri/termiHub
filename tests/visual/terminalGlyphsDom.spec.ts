@@ -1,19 +1,22 @@
 /**
  * The terminal paints `-` as a hyphen and `:` at full weight (#6380).
  *
- * The old default face, MesloLGS (Apple's Menlo design), draws its hyphen
- * across 86 % of the glyph advance, and xterm floors the cell to whole device
- * pixels. At 1x and 1.5x that stroke fills the cell and runs into the digits
- * beside it, so `2026-12-04` read `2026–12–04`; on Windows its colon dots were
- * also hinted down to 2x1 pixels, lighter than a single period.
+ * Two causes made `2026-12-04` read `2026–12–04` with faint colons:
  *
- * The check paints a log line with the default font settings at 1x and 1.5x,
- * screenshots the row and grades its ink (tests/visual/glyphGeometry.ts): the
- * hyphen ink must stay under 60 % of its cell without touching a neighbour,
- * and each colon must carry at least one period's ink. This file grades the
- * DOM renderer; terminalGlyphs.spec.ts the WebGL one.
- * The real WebView2 / WKWebView / WebKitGTK grade of the same line is
- * tests/system/tests/test_terminal_glyph_geometry.py.
+ * - the old default face, MesloLGS (Apple's Menlo design), draws its hyphen
+ *   across 86 % of the advance; in xterm's cell, floored to whole device
+ *   pixels, it filled the cell at 1x and 1.5x and ran into its neighbours;
+ * - the WebGL renderer kept glyphs it rasterised before the web font loaded
+ *   (the first output) in its texture atlas, drawn with a fallback face.
+ *
+ * The check paints a log line with the default font settings and grades the
+ * row's ink (tests/visual/glyphGeometry.ts): the hyphen ink must stay under
+ * 60 % of its cell without touching a neighbour, and each colon must carry at
+ * least one period's ink. The same line is graded in the real WebView2 /
+ * WKWebView / WebKitGTK by tests/system/tests/test_terminal_glyph_geometry.py.
+ *
+ * This file grades the DOM renderer at 1x and 1.5x; terminalGlyphs.spec.ts
+ * the WebGL one.
  */
 
 import { test } from "@playwright/test";

@@ -36,6 +36,12 @@ export interface CellInk {
   touchesNeighbour: boolean;
 }
 
+/** Below this channel distance from the background the row is taken as unpainted. */
+export const MIN_TEXT_CONTRAST = 64;
+
+/** The graded row shows no text yet (the renderer has not painted it). */
+export class UnpaintedRowError extends Error {}
+
 /** The coverage (0..1) of every pixel: its distance from the background over the row peak. */
 function coverage(row: RowPixels, bg: [number, number, number]): Float32Array {
   const out = new Float32Array(row.width * row.height);
@@ -52,7 +58,10 @@ function coverage(row: RowPixels, bg: [number, number, number]): Float32Array {
     out[i] = d;
     if (d > peak) peak = d;
   }
-  if (peak > 0) for (let i = 0; i < out.length; i++) out[i] /= peak;
+  if (peak < MIN_TEXT_CONTRAST) {
+    throw new UnpaintedRowError(`the row has no text (peak contrast ${peak.toFixed(0)})`);
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= peak;
   return out;
 }
 

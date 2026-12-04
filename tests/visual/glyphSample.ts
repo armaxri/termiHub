@@ -7,12 +7,22 @@
 
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
-import { gradeGlyphs, measureRow, type RowPixels } from "./glyphGeometry";
+import { writeFileSync } from "node:fs";
+
+import {
+  gradeGlyphs,
+  measureRow,
+  UnpaintedRowError,
+  type CellInk,
+  type GlyphVerdict,
+  type RowPixels,
+} from "./glyphGeometry";
 
 /** The graded line: hyphens between digits and letters, colons, periods. */
 export const GLYPH_SAMPLE = '2026-12-04 09:33:26 INFO: a-b-c 127.0.0.1:50927 - "GET /x-y HTTP/1.1"';
 
 export interface RowShot {
+  tabId: string;
   renderer: string | undefined;
   fontFamily: string;
   dpr: number;
@@ -75,6 +85,7 @@ export async function paintSample(page: Page): Promise<RowShot> {
         parseInt(hex.slice(i, i + 2), 16)
       ) as [number, number, number];
       return {
+        tabId: id,
         renderer: el.dataset.terminalRenderer,
         fontFamily: xterm.options.fontFamily ?? "",
         dpr: window.devicePixelRatio,
@@ -107,6 +118,78 @@ export async function decodePng(page: Page, png: Buffer): Promise<RowPixels> {
   return { ...decoded, data: Uint8ClampedArray.from(decoded.data) };
 }
 
+/**
+ * Read row 0 back from the WebGL canvas itself (#4970's technique): repaint and
+ * copy in the animation frame the renderer draws in, while its drawing buffer
+ * still holds the pixels. A page screenshot of the WebGL canvas at a
+ * fractional device pixel ratio comes back blank in headless Chromium.
+ */
+async function readWebglRow(page: Page, shot: RowShot): Promise<RowPixels> {
+  const row = await page.evaluate(
+    ({ id, width, height }) =>
+      new Promise<{ width: number; height: number; data: number[] }>((resolve, reject) => {
+        interface XtermLike {
+          rows: number;
+          refresh(start: number, end: number): void;
+        }
+        const el = document.querySelector<HTMLElement>(`[data-testid="terminal-renderer-${id}"]`);
+        const xterm = (el as (HTMLElement & { _xtermInstance?: XtermLike }) | null)?._xtermInstance;
+        const canvas = Array.from(
+          el?.querySelectorAll<HTMLCanvasElement>(".xterm-screen > canvas") ?? []
+        ).find((c) => c.classList.length === 0);
+        if (!xterm || !canvas) {
+          reject(new Error("no WebGL canvas"));
+          return;
+        }
+        xterm.refresh(0, xterm.rows - 1);
+        requestAnimationFrame(() => {
+          const copy = document.createElement("canvas");
+          copy.width = width;
+          copy.height = height;
+          const ctx = copy.getContext("2d");
+          if (!ctx) {
+            reject(new Error("no 2d context"));
+            return;
+          }
+          ctx.drawImage(canvas, 0, 0);
+          resolve({ width, height, data: Array.from(ctx.getImageData(0, 0, width, height).data) });
+        });
+      }),
+    {
+      id: shot.tabId,
+      width: Math.round(GLYPH_SAMPLE.length * shot.cellWidth),
+      height: Math.round(shot.clip.height * shot.dpr),
+    }
+  );
+  return { ...row, data: Uint8ClampedArray.from(row.data) };
+}
+
+/** Encode device pixels as a PNG (through the page) for the run's artifacts. */
+async function encodePng(page: Page, row: RowPixels): Promise<Buffer> {
+  const b64 = await page.evaluate(
+    async ({ width, height, data }) => {
+      const canvas = new OffscreenCanvas(width, height);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("no 2d context");
+      ctx.putImageData(new ImageData(Uint8ClampedArray.from(data), width, height), 0, 0);
+      const blob = await canvas.convertToBlob({ type: "image/png" });
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let bin = "";
+      for (const b of bytes) bin += String.fromCharCode(b);
+      return btoa(bin);
+    },
+    { width: row.width, height: row.height, data: Array.from(row.data) }
+  );
+  return Buffer.from(b64, "base64");
+}
+
+/** The sample row's device pixels: the WebGL canvas read back, or a DOM screenshot. */
+async function captureRow(page: Page, shot: RowShot): Promise<RowPixels> {
+  if (shot.renderer === "webgl") return readWebglRow(page, shot);
+  const png = await page.screenshot({ clip: shot.clip, animations: "disabled" });
+  return decodePng(page, png);
+}
+
 /** Paint the sample at `dpr`, grade it and fail with the numbers behind it. */
 export async function gradeSample(
   page: Page,
@@ -121,15 +204,31 @@ export async function gradeSample(
   );
   expect(shot.renderer).toBe(renderer);
   expect(shot.dpr).toBe(dpr);
+  // The renderer paints on a later frame (and again after a font load clears
+  // its glyph atlas): grade the first painted row that reads the same twice.
+  let graded: { row: RowPixels; cells: CellInk[]; verdict: GlyphVerdict } | undefined;
+  let last = "";
+  for (let attempt = 0; attempt < 40 && !graded; attempt++) {
+    await page.waitForTimeout(100);
+    const row = await captureRow(page, shot);
+    try {
+      const cells = measureRow(row, GLYPH_SAMPLE, shot.cellWidth, shot.background);
+      const verdict = gradeGlyphs(cells);
+      const key = JSON.stringify(cells);
+      if (key === last) graded = { row, cells, verdict };
+      last = key;
+    } catch (err) {
+      if (!(err instanceof UnpaintedRowError)) throw err;
+      last = "";
+    }
+  }
+  if (!graded) throw new Error("the sample row never painted a stable frame");
+  const { cells, verdict } = graded;
   // Saved next to the run's other screenshots (uploaded by CI for review).
-  const png = await page.screenshot({
-    clip: shot.clip,
-    animations: "disabled",
-    path: info.outputPath(`glyph-row-${renderer}-${dpr}x.png`),
-  });
-  const row = await decodePng(page, png);
-  const cells = measureRow(row, GLYPH_SAMPLE, shot.cellWidth, shot.background);
-  const verdict = gradeGlyphs(cells);
+  writeFileSync(
+    info.outputPath(`glyph-row-${renderer}-${dpr}x.png`),
+    await encodePng(page, graded.row)
+  );
   await info.attach("glyph-verdict.json", {
     body: JSON.stringify({ ...shot, ...verdict, cells }, null, 2),
     contentType: "application/json",
