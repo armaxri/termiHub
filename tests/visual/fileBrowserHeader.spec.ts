@@ -6,8 +6,9 @@
  * sidebar, that the leaf folder stays visible while the middle of a long path
  * folds into "…", that the full path stays the tooltip, and that the action
  * row stays one line; then screenshots each theme and the overflow menu.
- * #5833: the leaf is never cut: a leaf wider than the bar wraps onto more
- * lines, and the bar carries an in-place "Copy path" button.
+ * #5833: the bar carries an in-place "Copy path" button. #6387: the bar is
+ * always one line; a leaf wider than the bar on its own ends in an ellipsis
+ * (it used to wrap) once the whole middle is folded.
  */
 
 import { join } from "node:path";
@@ -22,8 +23,13 @@ const THEMES = ["dark", "light", "solarized-dark", "solarized-light"] as const;
 const UNFOLDED = "short-local";
 /** Cells with at most two segments: nothing to fold (#6387). */
 const UNFOLDABLE = ["single-long-narrow", "drive-root-narrow"];
-/** Cells whose leaf alone is wider than the bar: it wraps, never ellipsizes (#5833). */
-const WIDE_LEAVES = ["long-leaf", "deep-long-leaf-narrow"];
+/** Cells whose leaf alone is wider than the bar: it ends in an ellipsis (#6387). */
+const WIDE_LEAVES = [
+  "long-leaf",
+  "deep-long-leaf-narrow",
+  "long-leaf-narrow",
+  "single-long-narrow",
+];
 
 test.use({ viewport: { width: 1000, height: 900 } });
 
@@ -116,10 +122,10 @@ test("the file browser header keeps long paths legible and its actions on one ro
       expect
         .soft(c.leafLabel, `${where}: the leaf folder stays visible`)
         .toBe(c.path.split("/").filter(Boolean).pop());
-      expect.soft(c.leafWhole, `${where}: the leaf shows its whole name`).toBe(true);
-      if (WIDE_LEAVES.includes(c.id)) {
-        expect.soft(c.leafLines, `${where}: a too-wide leaf wraps`).toBeGreaterThan(1);
-      }
+      expect
+        .soft(c.leafWhole, `${where}: only a too-wide leaf is cut`)
+        .toBe(!WIDE_LEAVES.includes(c.id));
+      expect.soft(c.leafLines, `${where}: the leaf is one line`).toBe(1);
       expect.soft(c.copyInBar, `${where}: "Copy path" sits in the bar`).toBe(true);
       if (!UNFOLDABLE.includes(c.id)) {
         expect.soft(c.collapsed, `${where}: a long path folds its middle`).toBe(c.id !== UNFOLDED);
@@ -271,6 +277,12 @@ test("the path bar is always exactly one line, down to the minimum sidebar width
       await frames();
       const barBox = bar.getBoundingClientRect();
       if (barBox.height > one + 0.5) bad.push(`${w}px: bar is ${barBox.height}px tall`);
+      // The leaf is only cut once the middle is fully folded (#6387).
+      const groups = nav.querySelectorAll<HTMLElement>(":scope > .file-browser__crumb-group");
+      const leaf = groups[groups.length - 1]?.querySelector<HTMLElement>(".file-browser__crumb");
+      if (leaf && leaf.scrollWidth > leaf.clientWidth + 1 && groups.length > 3) {
+        bad.push(`${w}px: the leaf is cut while ${groups.length - 3} parent(s) still show`);
+      }
       for (const g of Array.from(
         nav.querySelectorAll<HTMLElement>(":scope > .file-browser__crumb-group")
       )) {
