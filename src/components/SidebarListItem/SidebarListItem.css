@@ -222,10 +222,18 @@
   color: var(--color-error);
 }
 
-/* The user's short description of the item (#5757): one muted line under the
-   name, ellipsized with the full text in a tooltip. */
+/* The user's short description of the item (#5757), muted under the name. It
+   is prose, so it is cut at its end (#6413), but only after two lines: one
+   line cut "Browse through Build Box (SOCKS5)" to "…Build Box (SO…" and a
+   selected row's "…announce a releas…". The full text is in a tooltip. */
 .sidebar-list-item__description {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.3;
   color: var(--text-secondary);
 }
 

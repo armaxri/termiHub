@@ -230,10 +230,13 @@ not fit, **a name loses its middle and prose loses its end.**
   whole segments (`…long-name`, `…example.com:22`), and a path or URL keeps its last segment
   with its slash. The head never shows less than its first word (or six characters):
   `Deploy…staging`, never `Depl…staging`. A row the user watches (selected, running, failed
-  automation) makes room for its name: state words such as "Running" go on the line below.
+  automation) makes room for its name: state words such as "Running" and "Failed" go on the line
+  below. Where a row cannot hold two head words and the tail (an agent's name in a narrow
+  sidebar), the tail goes to a second line (`ui-truncate--wrap`) instead of `Edge…rack`. A
+  dotted host keeps its registrable domain and port (`splitHostForTruncation`), in a list and in
+  the status bar alike.
 - **Prose** — descriptions, messages, reasons, hints — is cut at its end, where a sentence
-  reads naturally up to the "…". Where the row's name wraps (services), the description wraps
-  too, up to two lines, before its end is cut.
+  reads naturally up to the "…". A row's description wraps to two lines before its end is cut.
 - **Never a cut without the whole:** a cut label shows its full text on hover (its row's
   title or the label's own tooltip), and the full text stays in the DOM for screen readers.
 
@@ -265,7 +268,7 @@ A row in a sidebar or list (connections, automations, agents, tunnels,
 services, HTTP monitors, plugins) shows:
 
 - **The name the user gave the item.**
-- **Its short description**, when the user wrote one: muted, one line, under the name. A
+- **Its short description**, when the user wrote one: muted, under the name, up to two lines. A
   description is optional, single line and at most 80 characters
   (`ITEM_DESCRIPTION_MAX_LENGTH` in `src/utils/itemDescription.ts`). No description, no line.
 - **A compact state marker, only when the state needs attention:** running, error or failed,

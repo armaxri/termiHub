@@ -78,13 +78,18 @@ const JOINT = /[\s./:_-]/u;
  * its first word up to {@link MIN_HEAD_WORD_CHARS} characters, else
  * {@link MIN_HEAD_CHARS} — never just `Depl…`.
  */
-export function minHeadEnd(text: string): number {
+export function minHeadEnd(text: string, words: 1 | 2 = 1): number {
+  // Two words, when they are short enough to keep together (#6413).
+  const two = /^\S+\s+\S+(?=\s)/u.exec(text);
+  if (words === 2 && two && two[0].length <= MIN_HEAD_TWO_WORDS_CHARS) return two[0].length;
   const firstSpace = text.search(/\s/u);
   // A head with no space is one token: keeping all of it would never cut it.
   if (firstSpace > 0 && firstSpace <= MIN_HEAD_WORD_CHARS) return firstSpace;
   return Math.min(MIN_HEAD_CHARS, text.length);
 }
 
+/** Two first words up to this long are kept by a cut head that may wrap its tail (#6413). */
+export const MIN_HEAD_TWO_WORDS_CHARS = 20;
 /** A first word up to this long is kept whole by a cut head (#6413). */
 export const MIN_HEAD_WORD_CHARS = 10;
 /** A cut head never shows fewer characters than this (#6413). */
@@ -99,8 +104,8 @@ export const SNAP_CHARS = 4;
  * that to the end of a whole word (`Edge…`, never `Edge gatewa…`), never after a space (`Production…`, not `Production …`),
  * and never before {@link minHeadEnd}. Offsets are UTF-16 units of `text`.
  */
-export function snapHeadEnd(text: string, fits: number): number {
-  const min = minHeadEnd(text);
+export function snapHeadEnd(text: string, fits: number, words: 1 | 2 = 1): number {
+  const min = minHeadEnd(text, words);
   if (fits <= min) return min;
   const wordEnd = (end: number, joint: RegExp) =>
     joint.test(text[end] ?? "") && !JOINT.test(text[end - 1] ?? "");
@@ -127,31 +132,41 @@ export function snapHeadEnd(text: string, fits: number): number {
 function snapHead(head: HTMLElement): boolean {
   head.style.maxWidth = "";
   head.style.minWidth = "";
-  if (head.scrollWidth <= head.clientWidth) return false;
   const node = head.firstChild;
   if (!node || node.nodeType !== Node.TEXT_NODE || node.nextSibling) return false;
   if (typeof document.createRange !== "function") return false;
   const range = document.createRange();
   if (typeof range.getBoundingClientRect !== "function") return false;
-  const box = head.getBoundingClientRect();
-  const ellipsis = textWidthIn(head, "…");
   const text = node.textContent ?? "";
+  const ellipsis = () => textWidthIn(head, "…");
   const prefixWidth = (end: number) => {
     if (end === 0) return 0;
     range.setStart(node, 0);
     range.setEnd(node, end);
-    return range.getBoundingClientRect().right - box.left;
+    return range.getBoundingClientRect().right - head.getBoundingClientRect().left;
   };
+  // A label whose tail may wrap under its head (`ui-truncate--wrap`) keeps two
+  // head words on its first line: the head's basis is that much, so the tail
+  // goes to the next line rather than leave `Edge…rack` (#6413).
+  const wraps = head.parentElement?.classList.contains("ui-truncate--wrap") ?? false;
+  const words = wraps ? 2 : 1;
+  if (wraps) {
+    const basis = `${(prefixWidth(minHeadEnd(text, 2)) + ellipsis() + 0.5).toFixed(2)}px`;
+    if (head.style.flexBasis !== basis) head.style.flexBasis = basis;
+  }
+  if (head.scrollWidth <= head.clientWidth) return false;
+  const box = head.getBoundingClientRect();
+  const ellipsisWidth = ellipsis();
   // The longest prefix (whole code points) that leaves room for "…".
   let fits = 0;
   for (let i = 0; i < text.length; ) {
     const next = i + ((text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1);
-    if (prefixWidth(next) > box.width - ellipsis + 0.01) break;
+    if (prefixWidth(next) > box.width - ellipsisWidth + 0.01) break;
     fits = next;
     i = next;
   }
-  const end = snapHeadEnd(text, fits);
-  const width = `${(prefixWidth(end) + ellipsis + 0.5).toFixed(2)}px`;
+  const end = snapHeadEnd(text, fits, words);
+  const width = `${(prefixWidth(end) + ellipsisWidth + 0.5).toFixed(2)}px`;
   // Exactly the prefix and "…": no blank space before the tail either (#6405).
   if (end <= fits) head.style.maxWidth = width;
   else head.style.minWidth = width;

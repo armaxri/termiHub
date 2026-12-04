@@ -138,8 +138,6 @@ import { connectionStateHeading, connectionStateWord } from "@/utils/connectionS
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
-/** End characters an agent's cut name keeps: half the usual (#6413). */
-const AGENT_NAME_KEEP_END = MIDDLE_TRUNCATION_TAIL_CHARS / 2;
 const EMPTY_SESSIONS: AgentSessionInfo[] = [];
 const EMPTY_DEFINITIONS: AgentDefinitionInfo[] = [];
 const EMPTY_FOLDERS: AgentFolderInfo[] = [];
@@ -1894,11 +1892,11 @@ export function AgentNode({
                 <span className="connection-list__group-text">
                   {/* A name loses its middle (#6413); the header's title names it. */}
                   <TruncatedText
-                    className="connection-list__group-title"
+                    className="connection-list__group-title ui-truncate--wrap"
                     data-testid={`agent-name-${agent.id}`}
-                    // The header shares its line with the agent's actions: a
-                    // short tail leaves the head room to read (#6413).
-                    keepEnd={AGENT_NAME_KEEP_END}
+                    // Cut like the same name in Services, and on two lines
+                    // when one cannot hold two head words and the tail (#6413).
+                    keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
                     noTooltip
                   >
                     {agent.name}

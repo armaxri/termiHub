@@ -11,3 +11,6 @@
   "Failed" on the line under its name, so the name keeps its room. The "New tab
   group" button shortens its words with "…" in a narrow window instead of
   clipping them (#6413).
+- In a narrow sidebar an agent's long name takes a second line rather than
+  shrinking to a few letters, a failed automation says "Failed" under its name,
+  and a row's description wraps to two lines before it is cut (#6413).

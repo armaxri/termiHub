@@ -130,18 +130,22 @@ export function middleEllipsisProblems(): string[] {
         problems.push(`"${label}": a word is cut in two at the tail`);
       const end = ellipsisEnd(head);
       const start = tail.getBoundingClientRect().left;
-      if (end !== null && Math.abs(start - end) > 1)
+      // A tail on the line under its head (`ui-truncate--wrap`, #6413) has no gap.
+      const wrapped = tail.getBoundingClientRect().top >= head.getBoundingClientRect().bottom - 1;
+      if (end !== null && !wrapped && Math.abs(start - end) > 1)
         problems.push(
           `"${label}": the tail starts ${(start - end).toFixed(1)}px from the "…" (#6405)`
         );
-      // #6413: a name (every middle cut but a tab title and a path segment,
-      // which fit themselves) is cut at a word's end on both sides of the "…", never
+      // #6413: a name (every middle cut but a tab title, a path segment and a
+      // status bar label, which fit themselves) is cut at a word's end on both sides of the "…", never
       // after a space, never shorter than its first word, and its full text
       // is its accessible text and its tooltip.
       const name =
         headClass !== "tab__title-head" &&
         headClass !== "file-browser__crumb-head" &&
-        !head.parentElement?.classList.contains("middle-ellipsis--whole-head");
+        !head.parentElement?.classList.contains("middle-ellipsis--whole-head") &&
+        // The status bar fits its own labels into its items (#6390).
+        !head.parentElement?.classList.contains("status-bar__label");
       if (end !== null && name) problems.push(...nameCutProblems(head, tail as HTMLElement, label));
     }
   }

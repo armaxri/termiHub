@@ -212,12 +212,15 @@ export function AutomationRow({
         }}
       >
         <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
-        {compact ? null : t("automation.marker.failed")}
+        {/* On its own line it has room for the word, however narrow (#6413). */}
+        {t("automation.marker.failed")}
       </button>
     </Tooltip>
   ) : null;
   const runningOnLine = running && !iconOnly;
-  const failedOnLine = failed && !compact;
+  // Failed always takes the line under the name: beside it, even as an icon,
+  // it left a narrow sidebar's name only "Nigh…" (#6413).
+  const failedOnLine = failed;
   const lineMarkers =
     runningOnLine || failedOnLine ? (
       <div className="automation-item__line automation-item__line--state">
