@@ -109,6 +109,8 @@ const STATES = {
   "run--failed": "A run failed: see which step and why, and what to do.",
   "run--history": "Find out what ran, when, where and how it ended.",
   "run--history-filtered": "One automation's runs: tell each run apart without opening it.",
+  "run--history-list-closed":
+    "The list was closed for the History: see the automations are still there.",
   "run--history-room": "Look through the recent runs at the smallest window: several at once.",
   "editor--triggers-deleted": "The connection a trigger watched was deleted: see and fix it.",
   "schedules--list": "See what runs by itself and when; turn one off.",
@@ -1278,6 +1280,17 @@ for (const viewport of WINDOWS) {
         const last = await list.locator(".automation-history__row").last().boundingBox();
         const pane = await page.locator(SIDEBAR).boundingBox();
         expect(last!.y + last!.height).toBeLessThanOrEqual(pane!.y + pane!.height - 8);
+      });
+
+      test("history, the list closed (#6418)", async ({ page }) => {
+        await boot(page, theme);
+        await page.locator(id("automation-history-toggle")).click();
+        await page.locator(id("automation-list-toggle")).click();
+        await expect(page.locator(id("automation-list"))).toHaveCount(0);
+        await expect(page.locator(id("automation-list-header"))).toContainText("(6)");
+        const shown = await page.evaluate(wholeHistoryRows);
+        expect(shown).toBeGreaterThanOrEqual(6);
+        await shot(page, "run--history-list-closed", SIDEBAR);
       });
 
       /** Boot with these schedules and open their section. */
