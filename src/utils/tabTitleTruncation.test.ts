@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  fitTabTitle,
   splitTabTitle,
+  tabTitleTailOptions,
   tabSerialPort,
   tabTooltipTitle,
   TAB_TITLE_TAIL_CHARS,
@@ -126,5 +128,67 @@ describe("agent setup tabs (#5980)", () => {
       head: "Setup: sys-pr-agent-24ef8dc4",
       tail: " (2)",
     });
+  });
+});
+
+describe("fitTabTitle (#6403)", () => {
+  /** A monospace stand-in for the tab font: every character 6px wide. */
+  const width = (text: string) => Array.from(text).length * 6;
+  const TITLE = "Production database replica eu-central 4";
+
+  it("offers whole-word tails, longest first, then none", () => {
+    expect(tabTitleTailOptions(TITLE).map((o) => o.tail)).toEqual(["eu-central 4", "4", ""]);
+    for (const o of tabTitleTailOptions(TITLE)) expect(o.head + o.tail).toBe(TITLE);
+  });
+
+  it("keeps the agent shell suffix whole or drops it, never cuts it", () => {
+    expect(tabTitleTailOptions("Raspberry Pi in the lab · bash (2)").map((o) => o.tail)).toEqual([
+      " · bash (2)",
+      " (2)",
+      "",
+    ]);
+  });
+
+  it("never drops the unique end of an id-like name", () => {
+    expect(tabTitleTailOptions("sys-pr-telnet-0d8db725").map((o) => o.tail)).toEqual(["0d8db725"]);
+  });
+
+  it("leaves a title that fits as it is split", () => {
+    expect(fitTabTitle(TITLE, width(TITLE), width).parts).toEqual(splitTabTitle(TITLE));
+  });
+
+  it("keeps the whole tail while the first word still shows before it", () => {
+    const room = width("Production…") + width("eu-central 4");
+    expect(fitTabTitle(TITLE, room, width).parts.tail).toBe("eu-central 4");
+  });
+
+  it("shortens the tail to fewer whole words before giving up the first word", () => {
+    const room = width("Production…") + width("eu-central 4") - 1;
+    expect(fitTabTitle(TITLE, room, width).parts).toEqual({
+      head: "Production database replica eu-central ",
+      tail: "4",
+    });
+  });
+
+  it("drops the tail before the head's first word", () => {
+    const room = width("Production…4") - 1;
+    expect(fitTabTitle(TITLE, room, width).parts).toEqual({ head: TITLE, tail: "" });
+  });
+
+  it("asks for room for the first word, the ellipsis and the shortest tail", () => {
+    expect(fitTabTitle(TITLE, 0, width).floor).toBe(width("Production…4"));
+  });
+
+  it("caps the first word a floor keeps", () => {
+    const long = "Productiondatabasereplica in eu-central 4";
+    expect(fitTabTitle(long, 0, width).floor).toBe(width("Productionda…4"));
+  });
+
+  it("asks an id-like name for a few leading characters and its whole tail", () => {
+    expect(fitTabTitle("sys-pr-telnet-0d8db725", 0, width).floor).toBe(width("sys-…0d8db725"));
+  });
+
+  it("asks a short title only for its own width", () => {
+    expect(fitTabTitle("zsh", 0, width).floor).toBe(width("zsh"));
   });
 });

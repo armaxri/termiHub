@@ -102,7 +102,10 @@ describe("flexible tab width (#5557)", () => {
     // #5980: 240px cut "sys-pr-agent-24ef8dc4 · bash" with the strip half empty.
     expect(px("--tab-max-width")).toBe(360);
     const tab = ruleBody(tabBarCss, ".tab");
-    expect(tab).toMatch(/min-width:\s*var\(--tab-min-width\);/);
+    // #6403: a long title may raise the floor, never above the max width.
+    expect(tab).toMatch(
+      /min-width:\s*max\(var\(--tab-min-width\),\s*min\(var\(--tab-title-floor, 0px\),\s*var\(--tab-max-width\)\)\);/
+    );
     expect(tab).toMatch(/max-width:\s*var\(--tab-max-width\);/);
     // Sized to content (basis auto), shrinkable when the strip is full, never
     // stretched to fill it.

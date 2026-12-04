@@ -7,8 +7,41 @@
  * middle-truncated label whose head is actually ellipsized on screen, its
  * visible tail must not start with a space, and a label with spaces must be
  * cut between two words.
+ *
+ * #6405: the browser's `text-overflow: ellipsis` drops whole characters, so
+ * the "…" can end up to a character short of the head's box. The tail must
+ * start right at the drawn "…" (within ~1px), not at the end of the head's box.
+ * Where the "…" is drawn is worked out the way the browser places it: after
+ * the longest prefix of the head that leaves room for the ellipsis.
  */
 export function middleEllipsisProblems(): string[] {
+  /** Where the "…" the browser draws in `head` ends (x), or `null` if none. */
+  const ellipsisEnd = (head: HTMLElement): number | null => {
+    const node = head.firstChild;
+    if (!node || node.nodeType !== Node.TEXT_NODE || node.nextSibling) return null;
+    const box = head.getBoundingClientRect();
+    const probe = document.createElement("span");
+    probe.textContent = "\u2026";
+    probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre;left:0;top:0";
+    head.appendChild(probe);
+    const ellipsis = probe.getBoundingClientRect().width;
+    probe.remove();
+    const text = node.textContent ?? "";
+    const range = document.createRange();
+    let end = box.left;
+    // Code point by code point: the last one whose end leaves room for "…".
+    for (let i = 0; i < text.length; ) {
+      const step = (text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1;
+      range.setStart(node, 0);
+      range.setEnd(node, i + step);
+      const right = range.getBoundingClientRect().right;
+      if (right - box.left + ellipsis > box.width + 0.01) break;
+      end = right;
+      i += step;
+    }
+    // A box narrower than "…" itself clips it at its end.
+    return Math.min(end + ellipsis, box.right);
+  };
   /** Every middle-truncated label in the app: its head and tail classes. */
   const pairs: [string, string][] = [
     ["middle-ellipsis__head", "middle-ellipsis__tail"],
@@ -31,6 +64,12 @@ export function middleEllipsisProblems(): string[] {
       const prose = /\s/u.test(`${headText}${tailText}`.trim());
       if (prose && /\S$/u.test(headText) && /^\S/u.test(tailText))
         problems.push(`"${label}": a word is cut in two at the tail`);
+      const end = ellipsisEnd(head);
+      const start = tail.getBoundingClientRect().left;
+      if (end !== null && Math.abs(start - end) > 1)
+        problems.push(
+          `"${label}": the tail starts ${(start - end).toFixed(1)}px from the "…" (#6405)`
+        );
     }
   }
   return problems;
