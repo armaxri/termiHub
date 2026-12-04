@@ -9,7 +9,7 @@
  *
  * Pure (no DOM, no Playwright) so the same code reads a screenshot taken by
  * the visual lane and the user's own screenshot in the analyser's self-test.
- * The system lane's Python twin is `termihub_harness.pixel_grades.glyph_geometry`.
+ * The system lane's Python twin is `termihub_harness.glyph_geometry`.
  */
 
 /** One row of device pixels: RGBA, `width` x `height`, row-major. */
