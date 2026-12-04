@@ -250,22 +250,35 @@ export function fitTabTitle(
   );
   const need = (o: TabTitleParts, cut: number) =>
     Math.min(whole, cut + (o.tail ? width(o.tail) : 0));
-  const distinct = distinguishingTail(options, others) ?? options[0];
-  const at = options.indexOf(distinct);
+  let distinct = distinguishingTail(options, others) ?? options[0];
   // The floor keeps the shortest lead that still has letters (not "…" alone),
   // less where the strip is narrow — never less than "…" and the tail.
   const roomy = need(distinct, cuts[Math.max(0, cuts.length - 2)]);
   // Never less than one letter and "…": with only room for "…" the browser
   // draws a sliver of the first letter instead.
-  const least = need(distinct, width(Array.from(title)[0] + ELLIPSIS));
+  const chars = Array.from(title);
   // Under a cap, step the lead down a character at a time, so the head ends
   // on a whole letter and "…" (`Pr…central 3`), never on a sliver of one.
-  const chars = Array.from(title);
-  const stepped = [3, 2].map((n) => need(distinct, width(chars.slice(0, n).join("") + ELLIPSIS)));
-  const floor =
-    floorCap === undefined || roomy <= floorCap
-      ? roomy
-      : (stepped.find((w) => w <= floorCap) ?? least);
+  // When even one letter and the tail exceed the cap, the letters kept tell
+  // the tab apart from the tabs that start differently, so a shorter tail
+  // does (`St…4` beside `Pr…4`, #6410): a full strip keeps three tabs.
+  let floor = roomy;
+  if (floorCap !== undefined && roomy > floorCap) {
+    const steps = [3, 2, 1].map((n) => {
+      const lead = chars.slice(0, n).join("");
+      const tail = (o: TabTitleParts) => need(o, width(lead + ELLIPSIS));
+      const same = others.filter((other) => other.startsWith(lead));
+      return { full: tail(distinct), alt: distinguishingTail(options, same), tail };
+    });
+    const step = steps.find((st) => st.full <= floorCap);
+    const alt = step ? undefined : steps.find((st) => st.alt && st.tail(st.alt) <= floorCap);
+    if (step) floor = step.full;
+    else if (alt?.alt) {
+      distinct = alt.alt;
+      floor = alt.tail(alt.alt);
+    } else floor = steps[steps.length - 1].full;
+  }
+  const at = options.indexOf(distinct);
   if (whole <= available) return { parts: options[0], floor };
   const fits = (o: TabTitleParts, cut: number) => need(o, cut) <= available;
   const parts =
