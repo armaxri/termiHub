@@ -29,16 +29,23 @@ four places, each tied to the PIDs of the apps this pytest process launched
   seed for the crash-notice grades do not. It is copied the same way.
 * **panic in the app log**: a ``panicked at`` line, or the app panic hook's
   ``termihub_lib::panic`` line, in the app's captured stdout/stderr.
+* **dead web content process in the app log** (#6373): the app writes
+  ``renderer-process-gone kind=<kind> window=<label>`` at error level when a
+  window's web content process dies while the app keeps running: a WebView2
+  renderer (``ProcessFailed``) on Windows, a WebKitGTK web process
+  (``web-process-terminated``) on Linux, a WKWebView WebContent process on
+  macOS. The app then reloads the page, but the attempt still counts the crash.
 
 Gaps, because the harness cannot see them:
 
 * **Windows**: Windows Error Reporting keeps no report the harness can tie to
   a PID (``LocalDumps`` is not configured on the runners), so only exit codes
-  and panics count. A crashed WebView2 renderer does not end the app, so it is
-  not seen.
+  and panics count. A crashed WebView2 renderer does not end the app; the app's
+  own ``renderer-process-gone`` line covers it, but no dump is kept.
 * **Linux**: core dumps go to ``systemd-coredump`` or ``core_pattern``, which
   the harness does not read; the exit signal covers the app itself. A crashed
-  WebKitGTK web process does not end the app, so it is not seen.
+  WebKitGTK web process does not end the app; the app's own
+  ``renderer-process-gone`` line covers it, but no core dump is kept.
 * **Everywhere**: the exit code of an app that restarted itself (an adopted
   relaunch) belongs to a process the harness did not start, so it is not
   known; its panics and (macOS) crash reports still count. A worker that the
@@ -79,6 +86,7 @@ from .crash_evidence import (
     _cut,
     classify_exit,
     panic_lines,
+    renderer_gone_lines,
     report_pids,
 )
 
@@ -91,7 +99,7 @@ class Crash:
 
     nodeid: str
     attempt: int
-    #: ``exit`` / ``os-report`` / ``app-report`` / ``panic``.
+    #: ``exit`` / ``os-report`` / ``app-report`` / ``panic`` / ``renderer-gone``.
     kind: str
     detail: str
     pid: Optional[int] = None
@@ -297,17 +305,23 @@ class Watch:
         # Keep a partial last line for the next scan.
         cut = data.rfind(b"\n") + 1
         self._offsets[key] = offset + cut
-        lines = panic_lines(data[:cut].decode("utf-8", errors="replace"))
+        text = data[:cut].decode("utf-8", errors="replace")
+        self._add_log_lines(launch, key, "panic", panic_lines(text), "panic")
+        self._add_log_lines(
+            launch, key, "renderer-gone", renderer_gone_lines(text), "renderer-gone"
+        )
+
+    def _add_log_lines(
+        self, launch: Launch, key: str, kind: str, lines: list[str], noun: str
+    ) -> None:
         if not lines:
             return
         nodeid, attempt = self._owner()
         for line in lines[:MAX_PANIC_LINES]:
-            self._add(Crash(nodeid, attempt, "panic", _cut(line), launch.pid, key))
+            self._add(Crash(nodeid, attempt, kind, _cut(line), launch.pid, key))
         if len(lines) > MAX_PANIC_LINES:
             more = len(lines) - MAX_PANIC_LINES
-            self._add(
-                Crash(nodeid, attempt, "panic", f"{more} more panic line(s)", launch.pid, key)
-            )
+            self._add(Crash(nodeid, attempt, kind, f"{more} more {noun} line(s)", launch.pid, key))
 
     def _scan_app_reports(self, launch: Launch) -> None:
         directory = launch.crash_dir

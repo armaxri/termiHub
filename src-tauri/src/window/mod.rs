@@ -39,7 +39,7 @@ pub mod events;
 #[cfg(target_os = "macos")]
 pub mod macos_terminate;
 pub mod quit;
-#[cfg(target_os = "macos")]
+/// Notice, log and recover a window whose web content process died (#4861, #6373).
 pub mod web_content;
 
 use std::collections::HashMap;

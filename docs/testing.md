@@ -1124,15 +1124,16 @@ A crash of the app under test is never noise, and a rerun that passes does not
 excuse it. The harness records every crash of an app it launched, per test and
 per attempt, and fails the run when there was any. There is no allowlist.
 
-It counts four kinds of evidence, each tied to the PIDs of the apps that pytest
+It counts five kinds of evidence, each tied to the PIDs of the apps that pytest
 process launched (never another app's, such as your own termiHub):
 
-| Evidence                                     | macOS                                                                                                                                     | Linux    | Windows                                                                               |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------- |
-| The app ended on its own with a crash status | crash signal (SIGSEGV, SIGBUS, SIGABRT, SIGILL, SIGFPE, SIGTRAP, SIGSYS) or exit 101                                                      | same     | NTSTATUS error (`0xC…`, e.g. `0xC0000005`, `0xC0000409`), `0x80000003`, exit 3 or 101 |
-| OS crash report                              | `.ips` / `.crash` in `~/Library/Logs/DiagnosticReports` for the app or a WebKit helper, matched by `pid` / `parentPid` / `responsiblePid` | not read | not read                                                                              |
-| The app's own crash report                   | `crash-reports/crash-<time>-<pid>.txt` with the app's PID                                                                                 | same     | same                                                                                  |
-| Panic in the captured app log                | `panicked at` or `termihub_lib::panic`                                                                                                    | same     | same                                                                                  |
+| Evidence                                     | macOS                                                                                                                                     | Linux                                     | Windows                                                                               |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------- |
+| The app ended on its own with a crash status | crash signal (SIGSEGV, SIGBUS, SIGABRT, SIGILL, SIGFPE, SIGTRAP, SIGSYS) or exit 101                                                      | same                                      | NTSTATUS error (`0xC…`, e.g. `0xC0000005`, `0xC0000409`), `0x80000003`, exit 3 or 101 |
+| OS crash report                              | `.ips` / `.crash` in `~/Library/Logs/DiagnosticReports` for the app or a WebKit helper, matched by `pid` / `parentPid` / `responsiblePid` | not read                                  | not read                                                                              |
+| The app's own crash report                   | `crash-reports/crash-<time>-<pid>.txt` with the app's PID                                                                                 | same                                      | same                                                                                  |
+| Panic in the captured app log                | `panicked at` or `termihub_lib::panic`                                                                                                    | same                                      | same                                                                                  |
+| Dead web content process (#6373)             | the app's `renderer-process-gone kind=… window=…` log line (WKWebView WebContent ended)                                                   | same (WebKitGTK `web-process-terminated`) | same (WebView2 `ProcessFailed`)                                                       |
 
 A stop or a `kill_hard()` by the harness is not a crash, and neither is an
 exit with 0 or 1. Reports are copied to
@@ -1144,11 +1145,11 @@ adds a "Crash guard" table to the GitHub step summary, and lists the crashes in
 What the harness cannot see:
 
 - **Windows:** Windows Error Reporting keeps no report the harness can tie to a
-  PID, so only exit codes and panics count. A crashed WebView2 renderer does
-  not end the app and is not seen.
+  PID, so only exit codes, panics and the app's `renderer-process-gone` line
+  count. A crashed WebView2 renderer is seen through that line; no dump is kept.
 - **Linux:** core dumps (`systemd-coredump`, `core_pattern`) are not read; the
-  exit signal covers the app itself. A crashed WebKitGTK web process does not
-  end the app and is not seen.
+  exit signal covers the app itself. A crashed WebKitGTK web process is seen
+  through the app's `renderer-process-gone` line; no core dump is kept.
 - **Everywhere:** the exit code of an app that restarted itself belongs to a
   process the harness did not start. Its panics and macOS reports still count.
 

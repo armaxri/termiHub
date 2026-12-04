@@ -2,7 +2,7 @@
 
 The pure classifiers behind :mod:`termihub_harness.crash_guard`: which exit
 status is a crash on each platform, which PIDs a macOS crash report names, and
-which app-log lines record a panic.
+which app-log lines record a panic or a dead web content process.
 """
 
 from __future__ import annotations
@@ -45,7 +45,14 @@ _CRASH_PIDS = re.compile(
 #: A panic in the captured app log: the std hook's line, or the app's own.
 _PANIC = re.compile(r"panicked at|termihub_lib::panic")
 
-#: Panic lines recorded per log scan (the rest are counted).
+#: The app's own line for a dead web content process (WebView2 renderer,
+#: WebKitGTK web process, WKWebView WebContent; #6373). Written by
+#: ``src-tauri/src/window/web_content.rs`` as
+#: ``renderer-process-gone kind=<kind> window=<label>[ key=value…]``.
+RENDERER_GONE_MARKER = "renderer-process-gone"
+_RENDERER_GONE = re.compile(re.escape(RENDERER_GONE_MARKER) + r" kind=\S+")
+
+#: Panic (and renderer-gone) lines recorded per log scan (the rest are counted).
 MAX_PANIC_LINES = 5
 
 #: A recorded detail longer than this is cut.
@@ -139,6 +146,19 @@ def report_pids(path: Path) -> set[int]:
 def panic_lines(text: str) -> list[str]:
     """The lines of ``text`` that record a panic."""
     return [line.strip() for line in text.splitlines() if _PANIC.search(line)]
+
+
+def renderer_gone_lines(text: str) -> list[str]:
+    """The lines of ``text`` in which the app logged a dead web content process.
+
+    Only from the marker on: the log prefix (time, level, target) is dropped.
+    """
+    found = []
+    for line in text.splitlines():
+        match = _RENDERER_GONE.search(line)
+        if match:
+            found.append(line[match.start() :].strip())
+    return found
 
 
 def _cut(text: str) -> str:

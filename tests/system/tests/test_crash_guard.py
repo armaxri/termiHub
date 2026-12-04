@@ -23,7 +23,13 @@ from termihub_harness import crash_guard as cg
 from termihub_harness import rerun_budget as rb
 from termihub_harness import skip_guard as sg
 from termihub_harness.artifacts import ARTIFACT_ROOT
-from termihub_harness.crash_evidence import classify_exit, panic_lines, report_pids
+from termihub_harness.crash_evidence import (
+    RENDERER_GONE_MARKER,
+    classify_exit,
+    panic_lines,
+    renderer_gone_lines,
+    report_pids,
+)
 from termihub_harness.orchestrator import AppInstance
 
 APP_PID = 4711
@@ -136,6 +142,32 @@ def test_panic_lines_find_the_std_and_the_app_hook_lines():
     ]
 
 
+def test_renderer_gone_lines_find_the_apps_marker_on_every_platform():
+    text = (
+        "2026-12-04T01:00:00Z ERROR renderer-watch: renderer-process-gone "
+        "kind=webview2-render-process-exited window=main reason=crashed exit_code=-1073741819\n"
+        "ERROR renderer-watch: renderer-process-gone kind=webkitgtk-web-process-crashed "
+        "window=window-2\n"
+        "renderer-process-gone kind=wkwebview-web-content-terminated window=main\n"
+        "INFO web process terminated on request\n"
+        "INFO a renderer-process-gone mention without a kind is not one\n"
+    )
+    assert renderer_gone_lines(text) == [
+        "renderer-process-gone kind=webview2-render-process-exited window=main "
+        "reason=crashed exit_code=-1073741819",
+        "renderer-process-gone kind=webkitgtk-web-process-crashed window=window-2",
+        "renderer-process-gone kind=wkwebview-web-content-terminated window=main",
+    ]
+
+
+def test_the_renderer_gone_marker_matches_the_app():
+    # The app writes it in src-tauri/src/window/web_content.rs; keep both in step.
+    source = Path(__file__).resolve().parents[3] / "src-tauri/src/window/web_content.rs"
+    assert f'RENDERER_GONE_MARKER: &str = "{RENDERER_GONE_MARKER}";' in source.read_text(
+        encoding="utf-8"
+    )
+
+
 # ── The watch ────────────────────────────────────────────────────────────────
 
 
@@ -239,6 +271,48 @@ def test_a_panic_flood_is_capped(tmp_path):
     found = watch.end(NODE, 1)
     assert len(found) == cg.MAX_PANIC_LINES + 1
     assert found[-1].detail == "4 more panic line(s)"
+
+
+@pytest.mark.parametrize("system", ["Windows", "Linux", "Darwin"])
+def test_a_dead_renderer_in_the_app_log_is_a_crash_of_the_attempt(tmp_path, system):
+    watch = _watch(tmp_path, system=system)
+    _, log = _launch(watch, tmp_path)
+    watch.begin(NODE, 1)
+    log.write_text(
+        "INFO page loaded\n"
+        "ERROR renderer-watch: renderer-process-gone kind=webview2-render-process-exited "
+        "window=main reason=crashed\n",
+        "utf-8",
+    )
+    found = watch.end(NODE, 1)
+    assert [(c.nodeid, c.attempt, c.kind, c.detail, c.pid) for c in found] == [
+        (
+            NODE,
+            1,
+            "renderer-gone",
+            "renderer-process-gone kind=webview2-render-process-exited window=main reason=crashed",
+            APP_PID,
+        )
+    ]
+    # Read once: the next attempt does not inherit it.
+    watch.begin(NODE, 2)
+    assert watch.end(NODE, 2) == []
+
+
+def test_a_renderer_gone_flood_is_capped(tmp_path):
+    watch = _watch(tmp_path, system="Linux")
+    _, log = _launch(watch, tmp_path)
+    watch.begin(NODE, 1)
+    log.write_text(
+        "".join(
+            f"renderer-process-gone kind=webkitgtk-web-process-crashed window=w{i}\n"
+            for i in range(7)
+        ),
+        "utf-8",
+    )
+    found = watch.end(NODE, 1)
+    assert [c.kind for c in found] == ["renderer-gone"] * (cg.MAX_PANIC_LINES + 1)
+    assert found[-1].detail == "2 more renderer-gone line(s)"
 
 
 def test_the_apps_own_crash_report_counts_only_for_its_pid(tmp_path):

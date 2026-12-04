@@ -35,11 +35,15 @@ pub(crate) fn build(
     log_buffer: SharedLogBuffer,
     file_reload_handle: Option<FileLogReloadHandle>,
 ) -> tauri::Builder<tauri::Wry> {
-    // `mut` is only needed when the test-bridge plugin, the macOS web content
-    // handler or the Windows big-icon plugin is added below; other builds never
-    // reassign `builder`.
+    // `mut` is needed whenever a plugin or handler is added below; every
+    // desktop build adds the web content watch (#6373).
     #[cfg_attr(
-        not(any(feature = "test-bridge", target_os = "macos", windows)),
+        not(any(
+            feature = "test-bridge",
+            target_os = "macos",
+            target_os = "linux",
+            windows
+        )),
         allow(unused_mut)
     )]
     let mut builder = tauri::Builder::default()
@@ -139,8 +143,15 @@ pub(crate) fn build(
         builder = builder.plugin(window::big_icon::plugin());
     }
 
-    // macOS: reload a window whose WebKit content process died instead of
-    // leaving it blank for good (#4861).
+    // Linux / Windows: log (with the crash guard's marker) and reload a window
+    // whose WebKitGTK web process / WebView2 renderer died (#6373).
+    #[cfg(any(target_os = "linux", windows))]
+    {
+        builder = builder.plugin(window::web_content::plugin());
+    }
+
+    // macOS: log (with the same marker) and reload a window whose WebKit
+    // content process died instead of leaving it blank for good (#4861, #6373).
     #[cfg(target_os = "macos")]
     {
         builder = builder.on_web_content_process_terminate(
