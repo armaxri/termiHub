@@ -6,6 +6,7 @@ import {
   scrollLeftToReveal,
   snapScrollLeft,
   stepScrollLeft,
+  tabFillWidth,
   tabStripOverflow,
   wheelToHorizontal,
   wholeTabClip,
@@ -28,6 +29,8 @@ export interface TabStripState extends TabStripOverflow {
   clipRight: number;
   /** Room after the last tab so the strip can rest at any tab start. */
   spacer: number;
+  /** The width each tab of a full strip takes so whole tabs fill it (#6410); `0` otherwise. */
+  fill: number;
   /** Scroll the active tab fully into view (e.g. when the tab list opens). */
   revealActive: () => void;
 }
@@ -36,8 +39,11 @@ interface StripGeometry extends TabStripOverflow {
   clipLeft: number;
   clipRight: number;
   spacer: number;
+  fill: number;
   /** Where the last tab ends: tabs that grow or shrink move the active one. */
   contentEnd: number;
+  /** The strip's width: a strip that re-lays out keeps the active tab in view (#6410). */
+  clientWidth: number;
 }
 
 const NO_GEOMETRY: StripGeometry = {
@@ -45,7 +51,9 @@ const NO_GEOMETRY: StripGeometry = {
   clipLeft: 0,
   clipRight: 0,
   spacer: 0,
+  fill: 0,
   contentEnd: 0,
+  clientWidth: 0,
 };
 
 function sameGeometry(a: StripGeometry, b: StripGeometry): boolean {
@@ -53,6 +61,8 @@ function sameGeometry(a: StripGeometry, b: StripGeometry): boolean {
     sameOverflow(a, b) &&
     Math.abs(a.clipLeft - b.clipLeft) < 0.5 &&
     Math.abs(a.clipRight - b.clipRight) < 0.5 &&
+    a.fill === b.fill &&
+    Math.abs(a.clientWidth - b.clientWidth) < 0.5 &&
     // Sub-pixel layout and whole-pixel scrolling jitter these by under 2px.
     Math.abs(a.spacer - b.spacer) < 2 &&
     Math.abs(a.contentEnd - b.contentEnd) < 2
@@ -69,7 +79,7 @@ function tabExtents(scroller: HTMLElement): Map<string, TabExtent> {
   for (const el of scroller.querySelectorAll<HTMLElement>('[role="tab"][data-testid^="tab-"]')) {
     const r = el.getBoundingClientRect();
     const id = (el.dataset.testid ?? "").slice(TAB_TESTID_PREFIX.length);
-    extents.set(id, { left: r.left - origin, right: r.right - origin });
+    extents.set(id, { left: r.left - origin, right: r.right - origin, id });
   }
   return extents;
 }
@@ -86,6 +96,26 @@ function stripView(scroller: HTMLElement): { view: StripViewport; tabs: TabExten
     },
     tabs,
   };
+}
+
+/** A CSS length custom property of `el` in pixels (`120px` → 120), or `fallback`. */
+function cssPx(el: HTMLElement, name: string, fallback: number): number {
+  const value = parseFloat(getComputedStyle(el).getPropertyValue(name));
+  return Number.isFinite(value) ? value : fallback;
+}
+
+/**
+ * Each tab's own minimum width, before the strip's fill (#6410): the tab
+ * minimum, raised by its title's floor (`data-title-floor`, see `Tab`) up to
+ * the tab maximum — the same rule as the tab's inline `min-width`.
+ */
+function tabFloors(scroller: HTMLElement): number[] {
+  const min = cssPx(scroller, "--tab-min-width", 0);
+  const max = cssPx(scroller, "--tab-max-width", Infinity);
+  return [...scroller.querySelectorAll<HTMLElement>('[role="tab"]')].map((tab) => {
+    const floor = Number(tab.dataset.titleFloor) || 0;
+    return Math.max(min, Math.min(floor, max));
+  });
 }
 
 /** Props for {@link useTabStripOverflow}. */
@@ -129,7 +159,9 @@ export function useTabStripOverflow({
       clipLeft: clip.left,
       clipRight: clip.right,
       spacer: overflow.overflowing ? endSpacer(view.clientWidth, tabs) : 0,
+      fill: overflow.overflowing ? tabFillWidth(view.clientWidth, tabFloors(scroller)) : 0,
       contentEnd: tabs.length ? tabs[tabs.length - 1].right : 0,
+      clientWidth: view.clientWidth,
     };
     setGeometry((prev) => {
       if (sameGeometry(prev, next)) return prev;
@@ -177,7 +209,12 @@ export function useTabStripOverflow({
     if (scroller.firstElementChild) observer?.observe(scroller.firstElementChild);
     // A tab whose title floor changes resizes without resizing the list.
     for (const tab of scroller.querySelectorAll('[role="tab"]')) observer?.observe(tab);
+    // A floor that falls below the fill leaves the tab's size alone (#6410).
+    const floors =
+      typeof MutationObserver === "undefined" ? null : new MutationObserver(() => measure());
+    floors?.observe(scroller, { subtree: true, attributeFilter: ["data-title-floor"] });
     return () => {
+      floors?.disconnect();
       clock.clearTimeout(settle);
       scroller.removeEventListener("scroll", onScroll);
       window.removeEventListener("pointerdown", down, true);
@@ -212,8 +249,9 @@ export function useTabStripOverflow({
 
   // The active tab (and a newly added one, which becomes active) is scrolled
   // fully into view, at a tab boundary. Layout effect: before paint, so the
-  // strip never flashes at its old offset. Also re-run when the strip starts
-  // overflowing (the "N more" button that appears then narrows it) and when
+  // strip never flashes at its old offset. Also re-run whenever the strip
+  // re-lays out (#6410): it starts overflowing (the "N more" button that
+  // appears then narrows it), it is resized (a window or split resize), or
   // the tabs change width (a title's floor arriving moves the active tab). A
   // reveal the scroll range cuts short waits for the end spacer (below).
   const revealActive = useCallback(() => {
@@ -232,7 +270,7 @@ export function useTabStripOverflow({
 
   useLayoutEffect(() => {
     revealActive();
-  }, [revealActive, tabsKey, geometry.overflowing, geometry.contentEnd]);
+  }, [revealActive, tabsKey, geometry.overflowing, geometry.contentEnd, geometry.clientWidth]);
 
   // A reveal the scroll range cut short is finished once the strip has grown.
   useLayoutEffect(() => {
@@ -243,6 +281,6 @@ export function useTabStripOverflow({
     if (Math.abs(scroller.scrollLeft - left) <= 0.5) pendingReveal.current = null;
   }, [scrollerRef, geometry]);
 
-  const { contentEnd: _end, ...state } = geometry;
+  const { contentEnd: _end, clientWidth: _width, ...state } = geometry;
   return { ...state, revealActive };
 }

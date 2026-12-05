@@ -518,6 +518,12 @@ for (const win of WINDOWS) {
       // The "Validating plugin…" toast is dismissed once the preview is in,
       // even though the mocked preview answers at once (#4812).
       await page.getByText("Validating plugin…").waitFor({ state: "hidden" });
+      // Which plugin and which version change come first, visible without
+      // scrolling at every size, before the trust question (#6475).
+      await expect(page.locator("[data-testid=plugin-install-identity]")).toBeInViewport({
+        ratio: 1,
+      });
+      await expect(page.locator("[data-testid=plugin-install-version]")).toHaveText(/→/);
       await report.check("dialog/plugin-update-access-diff", "[role=dialog]");
       // The secondary list of access the update no longer requests.
       const removed = page.locator("[data-testid=plugin-install-access-removed]");
