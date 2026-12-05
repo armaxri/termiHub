@@ -38,16 +38,19 @@ const ROW_SELECTOR = [
 
 /**
  * The row a name sits in: the nearest list option, menu item or table row,
- * else the outermost box around it that is still about one row high.
+ * else the outermost box around it that is still about one row high. A box
+ * just as high around the row (a row and its actions button beside it) is
+ * the row too.
  */
 export function rowOf(name: HTMLElement): HTMLElement {
   const marked = name.closest<HTMLElement>(ROW_SELECTOR);
-  if (marked) return marked;
-  const height = name.getBoundingClientRect().height;
-  let row = name;
-  for (let box = name.parentElement; box && box !== document.body; box = box.parentElement) {
-    // A box more than about three names high holds more than this row.
-    if (height > 0 && box.getBoundingClientRect().height > height * 3) break;
+  // A box more than this high holds more than the row.
+  const limit = marked
+    ? marked.getBoundingClientRect().height + 1
+    : name.getBoundingClientRect().height * 3;
+  let row = marked ?? name;
+  for (let box = row.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (limit <= 1 || box.getBoundingClientRect().height > limit) break;
     row = box;
   }
   return row;
@@ -56,14 +59,15 @@ export function rowOf(name: HTMLElement): HTMLElement {
 /**
  * Beside the row, on the side with room for a whole tooltip: right of the
  * row's end, else left of its start. A row with no room on either side (a
- * dialog as wide as the window) gets it above or below, where there is more
- * room. The offset is measured from the name, so the tooltip clears the row.
+ * dialog as wide as the window) gets it above: it lies on the row before,
+ * never on the next one the pointer moves to (Radix still flips it below a
+ * row at the window's top). The offset is measured from the name, so the
+ * tooltip clears the row.
  */
 export function rowTooltipPlacement(name: HTMLElement): RowTooltipPlacement {
   const row = rowOf(name).getBoundingClientRect();
   const own = name.getBoundingClientRect();
   const width = window.innerWidth || document.documentElement.clientWidth;
-  const height = window.innerHeight || document.documentElement.clientHeight;
   const needed = TOOLTIP_MAX_WIDTH + TOOLTIP_COLLISION_PADDING + ROW_TOOLTIP_GAP;
   if (width - row.right >= needed) {
     return { side: "right", sideOffset: Math.max(0, row.right - own.right) + ROW_TOOLTIP_GAP };
@@ -71,5 +75,5 @@ export function rowTooltipPlacement(name: HTMLElement): RowTooltipPlacement {
   if (row.left >= needed) {
     return { side: "left", sideOffset: Math.max(0, own.left - row.left) + ROW_TOOLTIP_GAP };
   }
-  return { side: own.top >= height - own.bottom ? "top" : "bottom", sideOffset: ROW_TOOLTIP_GAP };
+  return { side: "top", sideOffset: ROW_TOOLTIP_GAP };
 }

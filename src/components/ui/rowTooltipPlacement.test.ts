@@ -56,6 +56,15 @@ describe("rowOf", () => {
     expect(rowOf(name)).toBe(row);
   });
 
+  it("takes in a box just as high around the row: its actions beside it", () => {
+    const { name, row } = list("option");
+    const wrapper = document.createElement("div");
+    row.replaceWith(wrapper);
+    wrapper.appendChild(row);
+    box(wrapper, 0, 40, 320, 24);
+    expect(rowOf(name)).toBe(wrapper);
+  });
+
   it("finds an unmarked row by its height: the box that is still one row", () => {
     const { name, row } = list(null);
     expect(rowOf(name)).toBe(row);
@@ -78,14 +87,11 @@ describe("rowTooltipPlacement", () => {
     expect(rowTooltipPlacement(name)).toEqual({ side: "left", sideOffset: 20 + ROW_TOOLTIP_GAP });
   });
 
-  it("falls back to above or below when neither side has room", () => {
+  it("falls back to above the row, off the next one, when neither side has room", () => {
     setWindow(500, 600);
     const { name, row } = list("option");
     box(row, 100, 40, 300, 24);
     box(name, 120, 44, 200, 16);
-    // More room below the row than above it.
-    expect(rowTooltipPlacement(name)).toEqual({ side: "bottom", sideOffset: ROW_TOOLTIP_GAP });
-    box(name, 120, 500, 200, 16);
-    expect(rowTooltipPlacement(name).side).toBe("top");
+    expect(rowTooltipPlacement(name)).toEqual({ side: "top", sideOffset: ROW_TOOLTIP_GAP });
   });
 });
