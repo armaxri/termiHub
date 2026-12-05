@@ -20,6 +20,16 @@ same side channel — its route line names the SSH host and carrier — and the
 browser's own Download (Save dialog stubbed) brings a file seeded in the SSH
 container back to the local disk through the Transfers queue.
 
+Phase 4 (#4194, #4265): a **direct** VNC connection links a saved SSH
+connection under *File transfer via*. :class:`TestVncLinkedSshFileRoute` grades
+the editor's picker (preselects the SSH connection on the VNC host, warns
+naming both hosts for another one), an OS drop over the linked route, the
+route falling back to "unavailable" once the linked connection is deleted
+(MT-RD-11), and a link without a saved password: nothing is asked at start,
+the Files popover asks, a cancel keeps the reason, Retry with Save uploads and
+stores the password (MT-RD-12). The Docker VNC and SSH fixtures both publish
+on ``127.0.0.1``, which is what makes them "the same host" here.
+
 Integration-only (``-m integration``): it needs the Docker ``vnc`` profile and
 the SSH fixture, so it runs in the nightly lane and skips cleanly without a
 container runtime.
@@ -27,6 +37,7 @@ container runtime.
 
 from __future__ import annotations
 
+import time
 import uuid
 from pathlib import Path
 
@@ -39,9 +50,12 @@ from termihub_harness import (
     SSH_PASSWORD_PORT,
     SSH_PASSWORD_SERVICE,
     SSH_USERNAME,
+    VNC_HOST,
     VNC_PASSWORD,
+    VNC_PORT,
     ConnectionsUi,
     ContainerControl,
+    CredentialStoreUi,
     FilesUi,
     OsDropUi,
     PasswordPromptUi,
@@ -275,3 +289,295 @@ class TestVncFileTransferOverSshTunnel(
             assert ssh.exec("cat", f"{DEST_DIR}/{first.name}") == "first\n"
         finally:
             ssh.exec("sh", "-c", f"rm -rf {DEST_DIR}/{stem}*")
+
+
+#: Master password of the credential store the linked-route suite saves into:
+#: a saved SSH password needs an unlocked store.
+LINKED_MASTER_PASSWORD = "harness-master-pw-4194"
+#: A host that is not the VNC host, for the picker's mismatch warning. Never
+#: connected (``.invalid`` never resolves).
+OTHER_HOST = "other-host.invalid"
+VIA_PICKER = "field-fileTransferVia"
+VIA_WARNING = "field-fileTransferViaHostWarning"
+FILES_RETRY = "remote-desktop-files-retry"
+TOAST_REGION = "toast-region"
+#: How long "nothing is asked at start" is watched for after the session is up.
+QUIET_START_SECONDS = 5.0
+
+
+@pytest.mark.usefixtures("vnc_fixtures", "ssh_password_fixtures")
+class TestVncLinkedSshFileRoute(
+    OsDropUi,
+    RemoteDesktopUi,
+    PasswordPromptUi,
+    CredentialStoreUi,
+    SettingsUi,
+    SidebarUi,
+    TabsUi,
+    ConnectionsUi,
+    SystemTest,
+):
+    """A direct VNC connection's linked SSH file route (#4194, #4265).
+
+    Retires the guided MT-RD-11 and MT-RD-12. The VNC session goes straight to
+    the ``vnc-server`` fixture; files go over a saved SSH connection to the
+    ``ssh-password`` fixture, which the route treats as the same host because
+    both publish on ``127.0.0.1``.
+    """
+
+    request_timeout = LIVE_CONNECT_REQUEST_TIMEOUT
+
+    # -- setup ---------------------------------------------------------------
+    def _prepare(self) -> None:
+        self.enable_experimental_features()
+        self.close_all_tabs()
+        # A saved SSH password (MT-RD-11) and the prompt's Save box (MT-RD-12)
+        # both need an unlocked store.
+        self.setup_master_password_store(LINKED_MASTER_PASSWORD)
+        self.switch_to_connections_sidebar()
+
+    def _save_ssh(self, name: str, *, host: str, port: int, password: str | None) -> str:
+        """Save an SSH connection (never connected) and return its settled id."""
+        self.create_ssh_connection(
+            name,
+            host=host,
+            port=port,
+            username=SSH_USERNAME,
+            auth_method="password",
+            password=password,
+            save_password=password is not None,
+        )
+        conn = self.require_stable_connection(name)
+        self.switch_to_connections_sidebar()
+        return str(conn["id"])
+
+    def _fill_direct_vnc(self, name: str) -> None:
+        """Fill a direct VNC connection with File transfer on, without saving."""
+        self.open_new_connection_editor()
+        self.driver.type("connection-editor-name-input", name)
+        self.select_connection_type("vnc")
+        self.wait(lambda: self.driver.exists("field-host"), what="the VNC connection fields")
+        self.driver.type("field-host", VNC_HOST)
+        self.driver.type("field-port", str(VNC_PORT))
+        self.driver.click("field-fileTransfer")
+        self.wait(
+            lambda: self.driver.exists("field-fileTransferDir"),
+            what="the File Transfer default-folder field",
+        )
+        self.driver.type("field-fileTransferDir", DEST_DIR)
+        self.wait(lambda: self.driver.exists(VIA_PICKER), what="the 'File transfer via' picker")
+
+    def _pick_via(self, connection_id: str) -> None:
+        self._select_when_available(
+            VIA_PICKER, connection_id, what=f"the linked SSH connection {connection_id!r}"
+        )
+        self.wait(
+            lambda: self.driver.get_attribute(VIA_PICKER, "data-value") == connection_id,
+            what=f"the picker to hold {connection_id!r}",
+        )
+
+    def _until_active(self) -> None:
+        """Answer the VNC password prompt if one comes, then wait for the session.
+
+        The first connect asks; a later one may not, because the prompt's Save
+        box (on by default) stored the VNC password once the connect succeeded.
+        """
+        self.wait(
+            lambda: self.password_prompt_open() or self.remote_desktop_phase() == "active",
+            timeout=CONNECT_TIMEOUT,
+            what="the VNC password prompt or the session",
+        )
+        if self.password_prompt_open():
+            self.handle_password_prompt(VNC_PASSWORD)
+        self.wait(
+            lambda: self.remote_desktop_phase() == "active",
+            timeout=CONNECT_TIMEOUT,
+            what="the direct VNC session to become active",
+        )
+
+    def _files_state(self) -> str:
+        """The toolbar Files button's state: active / warning / disabled."""
+        return self.driver.get_attribute(FILES_BTN, "data-state") or ""
+
+    def _ready_route(self) -> str:
+        """Open the Files popover and wait for a ready route line; return its text.
+
+        The linked SSH connect is attended: a host key the instance does not
+        trust yet is put to the user, so it is accepted here when it comes.
+        """
+
+        def ready() -> str | bool:
+            if self._host_key_prompt_open():
+                self.driver.click("ssh-hostkey-accept-remember")
+                return False
+            if not self.driver.exists(FILES_ROUTE):
+                if self.driver.get_attribute(FILES_BTN, "aria-pressed") != "true":
+                    self.driver.click(FILES_BTN)
+                return False
+            text = self.driver.get_text(FILES_ROUTE)
+            return f"on {SSH_HOST}" in text and text
+
+        return self.wait(ready, timeout=CONNECT_TIMEOUT, what="a ready linked file route")
+
+    def _drop_and_read_back(self, tmp_path: Path, stem: str) -> None:
+        """Drop one local file on the screen; assert it lands on the SSH host."""
+        if self.driver.exists("remote-desktop-files-close"):
+            self.driver.click("remote-desktop-files-close")
+        local = tmp_path / f"{stem}.txt"
+        local.write_text(f"{stem}\n", encoding="utf-8")
+        ssh = ContainerControl(SSH_PASSWORD_SERVICE)
+        remote = f"{DEST_DIR}/{local.name}"
+        try:
+            self.os_drop(SURFACE, [local], fy=0.6)
+            toast = self.wait(
+                lambda: (
+                    self.driver.exists(UPLOAD_TOAST)
+                    and "Uploaded" in (text := self.driver.get_text(UPLOAD_TOAST))
+                    and text
+                ),
+                timeout=UPLOAD_TIMEOUT,
+                what="the upload summary toast",
+            )
+            assert f"Uploaded 1 file to {DEST_DIR} on {SSH_HOST}" in toast, toast
+            self.wait(
+                lambda: ssh.exec("sh", "-c", f"cat '{remote}' 2>/dev/null || true")
+                == f"{stem}\n",
+                timeout=UPLOAD_TIMEOUT,
+                what=f"{remote} on the SSH host",
+            )
+        finally:
+            ssh.exec("rm", "-f", remote)
+
+    # -- MT-RD-11 --------------------------------------------------------------
+    def test_linked_ssh_route_preselects_warns_uploads_and_drops_on_delete(
+        self, tmp_path: Path
+    ):
+        """MT-RD-11: a direct VNC connection uploads over a linked SSH connection.
+
+        The picker preselects the saved SSH connection on the VNC host; picking
+        another host's connection warns naming both hosts; the matching one
+        uploads a dropped file to the SSH host; once the linked connection is
+        deleted, a reconnect has no file route and nothing crashes.
+        """
+        self._prepare()
+        other = unique_name("rd11-other")
+        other_id = self._save_ssh(other, host=OTHER_HOST, port=22, password=None)
+        linked = unique_name("rd11-linked")
+        linked_id = self._save_ssh(
+            linked, host=SSH_HOST, port=SSH_PASSWORD_PORT, password=SSH_PASSWORD
+        )
+
+        vnc = unique_name("rd11-vnc")
+        self._fill_direct_vnc(vnc)
+        self.wait(
+            lambda: self.driver.get_attribute(VIA_PICKER, "data-value") == linked_id,
+            what="the picker to preselect the SSH connection on the VNC host",
+        )
+        assert not self.driver.exists(VIA_WARNING), "a matching link must not warn"
+
+        self._pick_via(other_id)
+        warning = self.wait(
+            lambda: self.driver.exists(VIA_WARNING) and self.driver.get_text(VIA_WARNING),
+            what="the other-host warning",
+        )
+        assert OTHER_HOST in warning and VNC_HOST in warning, warning
+
+        self._pick_via(linked_id)
+        self.wait(lambda: not self.driver.exists(VIA_WARNING), what="the warning to clear")
+        self._click_editor_save(True)
+        self._until_active()
+
+        route = self._ready_route()
+        assert DEST_DIR in route, route
+        assert f"linked SSH connection {linked}" in route, route
+        assert "is not the desktop host" not in route, route
+        self._drop_and_read_back(tmp_path, f"rd11-{uuid.uuid4().hex[:8]}")
+
+        # Delete the linked connection; a reconnect then has no file route.
+        self.close_all_tabs()
+        self.connection_context_action(linked, self.CTX_DELETE)
+        self.wait(lambda: self.find_connection(linked) is None, what="the SSH connection to go")
+        self.connect_connection(vnc)
+        self._until_active()
+        self.wait(
+            lambda: self._files_state() == "disabled",
+            timeout=CONNECT_TIMEOUT,
+            what="the Files button to report no file route",
+        )
+        title = self.driver.get_attribute(FILES_BTN, "title") or ""
+        assert "link a saved SSH connection" in title, title
+        assert self.remote_desktop_phase() == "active", "the session survived the lost route"
+        self.close_all_tabs()
+
+    # -- MT-RD-12 --------------------------------------------------------------
+    def test_linked_ssh_without_saved_password_asks_only_on_action(self, tmp_path: Path):
+        """MT-RD-12: a linked SSH connection with no saved password.
+
+        Nothing is asked when the session starts (the Files button shows a
+        warning dot). Opening Files asks; a cancel keeps the reason with no
+        error toast. Retry asks again; with Save on, the route becomes ready and
+        names the host, a dropped file uploads without another prompt, and the
+        password is saved: a later session opens the route without asking.
+        """
+        self._prepare()
+        linked = unique_name("rd12-linked")
+        linked_id = self._save_ssh(linked, host=SSH_HOST, port=SSH_PASSWORD_PORT, password=None)
+        vnc = unique_name("rd12-vnc")
+        self._fill_direct_vnc(vnc)
+        self._pick_via(linked_id)
+        self._click_editor_save(True)
+        self._until_active()
+
+        # Nothing is asked at start; the button carries the warning dot.
+        self.wait(
+            lambda: self._files_state() == "warning",
+            timeout=CONNECT_TIMEOUT,
+            what="the Files button's warning dot",
+        )
+        assert self.driver.exists("remote-desktop-files-warning")
+        deadline = time.monotonic() + QUIET_START_SECONDS
+        while time.monotonic() < deadline:
+            assert not self.password_prompt_open(), "the linked password was asked at start"
+            time.sleep(0.25)
+
+        # Opening Files asks; a cancel keeps the reason and raises no error toast.
+        self.driver.click(FILES_BTN)
+        self.wait(self.password_prompt_open, what="the linked SSH password prompt")
+        who = self.driver.get_text("password-prompt-connection")
+        assert linked in who, who
+        self.cancel_password_prompt()
+        self.wait(lambda: not self.password_prompt_open(), what="the prompt to close")
+        self.wait(lambda: self.driver.exists(FILES_RETRY), what="the route's reason and Retry")
+        reason = self.driver.get_text(FILES_ROUTE)
+        assert reason.strip(), "the cancel left no reason"
+        toasts = self.driver.get_text(TOAST_REGION) if self.driver.exists(TOAST_REGION) else ""
+        for word in ("error", "failed", "could not"):
+            assert word not in toasts.lower(), f"the cancel raised an error toast: {toasts!r}"
+
+        # Retry asks again; enter the password with Save on.
+        self.driver.click(FILES_RETRY)
+        self.wait(self.password_prompt_open, what="the prompt after Retry")
+        self.driver.type("password-prompt-input", SSH_PASSWORD)
+        box = "password-prompt-save-checkbox"
+        self.wait(lambda: self.driver.exists(box), what="the Save password box")
+        if self.driver.get_attribute(box, "aria-checked") != "true":
+            self.driver.click(box)
+        self.driver.click("password-prompt-connect")
+        route = self._ready_route()
+        assert f"linked SSH connection {linked}" in route, route
+
+        # The drop uploads without another prompt.
+        self._drop_and_read_back(tmp_path, f"rd12-{uuid.uuid4().hex[:8]}")
+        assert not self.password_prompt_open(), "the upload asked again"
+
+        # The password is now saved: a new session's route is ready unasked.
+        self.close_all_tabs()
+        self.connect_connection(vnc)
+        self._until_active()
+        self.wait(
+            lambda: self._files_state() == "active",
+            timeout=CONNECT_TIMEOUT,
+            what="the saved password to open the route on its own",
+        )
+        assert not self.password_prompt_open(), "the saved password was asked for again"
+        self.close_all_tabs()

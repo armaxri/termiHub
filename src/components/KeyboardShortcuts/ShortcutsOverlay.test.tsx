@@ -127,9 +127,84 @@ describe("ShortcutsOverlay", () => {
       (el) => el.textContent
     );
     // A global action, the terminal-scoped find, and an editor-delegated clipboard action.
-    expect(hints).toContain("All tabs");
+    expect(hints).toContain("Everywhere");
     expect(hints).toContain("Terminal tabs");
-    expect(hints).toContain("Yields to editors & inputs");
+    expect(hints).toContain("Except in text fields and editors");
+    // No internal words (#6478).
+    expect(hints).not.toContain("All tabs");
+    expect(hints).not.toContain("Yields to editors & inputs");
+  });
+
+  describe("one row per action, and keys that are not set (#6478)", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+      clearOverrides();
+    });
+
+    function render(userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)") {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+      act(() => {
+        root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
+      });
+    }
+
+    function actionNames(): string[] {
+      return Array.from(
+        document.querySelectorAll(".shortcuts-overlay__action"),
+        (td) => td.firstChild?.textContent ?? ""
+      );
+    }
+
+    it("lists no action twice", () => {
+      render();
+      const names = actionNames();
+      expect(new Set(names).size).toBe(names.length);
+      expect(names.filter((n) => n.startsWith("Show keyboard shortcuts"))).toEqual([
+        "Show keyboard shortcuts",
+      ]);
+      expect(
+        document.querySelector('[data-testid="shortcut-row-show-shortcuts-outside-terminal"]')
+      ).toBeNull();
+      expect(
+        document.querySelector('[data-testid="shortcut-row-focus-next-region-anywhere"]')
+      ).toBeNull();
+    });
+
+    it("shows both keys of Show keyboard shortcuts, the terminal one marked", () => {
+      render();
+      const row = document.querySelector('[data-testid="shortcut-row-show-shortcuts"]');
+      const keys = Array.from(row?.querySelectorAll("kbd") ?? [], (k) => k.textContent);
+      expect(keys).toEqual(["F1", "Ctrl+F1"]);
+      expect(row?.querySelector('[data-testid="shortcut-key-show-shortcuts"]')?.textContent).toBe(
+        "Ctrl+F1 in terminals"
+      );
+      expect(
+        row?.querySelector('[data-testid="shortcut-key-show-shortcuts-outside-terminal"]')
+          ?.textContent
+      ).toBe("F1");
+      expect(row?.querySelector(".shortcuts-overlay__scope")?.textContent).toBe("Everywhere");
+    });
+
+    it("finds a row by its second key's name", () => {
+      render();
+      act(() => {
+        const input = document.querySelector<HTMLInputElement>(
+          'input[data-testid="shortcuts-overlay-search"]'
+        )!;
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(input, "not from terminal");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(document.querySelector('[data-testid="shortcut-row-show-shortcuts"]')).not.toBeNull();
+    });
+
+    it('says "Not set" as plain text, not as a key cap', () => {
+      render();
+      const row = document.querySelector('[data-testid="shortcut-row-show-services"]');
+      expect(row?.querySelector("kbd")).toBeNull();
+      expect(row?.querySelector(".shortcuts-overlay__unset")?.textContent).toBe("Not set");
+      expect(document.body.textContent).not.toContain("Unbound");
+    });
   });
 
   it("labels Find in terminal as a terminal-scoped action", () => {
@@ -347,21 +422,23 @@ describe("ShortcutsOverlay", () => {
       const prev = document.querySelector('[data-testid="shortcut-row-focus-prev-region"]');
       expect(next?.textContent).toContain("Focus next region");
       expect(prev?.textContent).toContain("Focus previous region");
-      expect(kbds("focus-next-region")).toEqual(["F6"]);
-      expect(kbds("focus-prev-region")).toEqual(["Shift+F6"]);
-      expect(kbds("focus-next-region-anywhere")).toEqual(["Ctrl+F6"]);
-      expect(kbds("focus-prev-region-anywhere")).toEqual(["Ctrl+Shift+F6"]);
+      // One row each, the key that also works in a terminal beside the bare one (#6478).
+      expect(kbds("focus-next-region")).toEqual(["F6", "Ctrl+F6"]);
+      expect(kbds("focus-prev-region")).toEqual(["Shift+F6", "Ctrl+Shift+F6"]);
     });
 
-    it("marks bare F6 as active outside terminals only", () => {
+    it("marks the key that works in a terminal, and the row works everywhere", () => {
       act(() => {
         root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
       });
-      const scope = (action: string) =>
-        document.querySelector(`[data-testid="shortcut-row-${action}"] .shortcuts-overlay__scope`)
-          ?.textContent;
-      expect(scope("focus-next-region")).toBe("Outside terminals");
-      expect(scope("focus-next-region-anywhere")).toBe("All tabs");
+      const row = document.querySelector('[data-testid="shortcut-row-focus-next-region"]');
+      expect(row?.querySelector(".shortcuts-overlay__scope")?.textContent).toBe("Everywhere");
+      expect(
+        row?.querySelector('[data-testid="shortcut-key-focus-next-region"]')?.textContent
+      ).toBe("F6");
+      expect(
+        row?.querySelector('[data-testid="shortcut-key-focus-next-region-anywhere"]')?.textContent
+      ).toBe("Ctrl+F6 in terminals");
     });
 
     it("shows a user override instead of the default", () => {
@@ -369,7 +446,7 @@ describe("ShortcutsOverlay", () => {
       act(() => {
         root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
       });
-      expect(kbds("focus-next-region")).toEqual(["F7"]);
+      expect(kbds("focus-next-region")).toEqual(["F7", "Ctrl+F6"]);
     });
   });
 });

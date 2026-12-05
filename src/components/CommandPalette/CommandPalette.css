@@ -35,11 +35,48 @@
 }
 
 /* Context-bound command with no applicable target: shown for discoverability
-   but visibly inert (it does nothing on Enter/click). */
+   but visibly inert (it does nothing on Enter/click). The standard disabled
+   colour, no italic; the row says why on its own line (#6478). */
 .command-palette__item--disabled {
-  color: var(--text-secondary);
-  font-style: italic;
+  color: var(--text-disabled);
   cursor: default;
+}
+
+/* Why a row does nothing, said on the row, not only on hover (#6478). Readable
+   secondary text, not the disabled colour, so it can be read. */
+.command-palette__reason {
+  flex-shrink: 0;
+  max-width: 45%;
+  padding-left: var(--spacing-md);
+  overflow: hidden;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The empty-query list's parts: Recent, Commands, …, Connections (#6478). */
+.command-palette__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+}
+
+.command-palette__section + .command-palette__section {
+  margin-top: var(--spacing-sm);
+}
+
+.command-palette__section-label {
+  padding: var(--spacing-xs) var(--spacing-md) 0;
+}
+
+.command-palette__group {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
 }
 
 .command-palette__item--disabled .command-palette__icon,

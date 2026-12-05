@@ -156,6 +156,21 @@ export function ImportMigrationSettings() {
           Move saved connections and folders between termiHub installs as a JSON file, optionally
           with encrypted credentials.
         </p>
+        {/* Everything else moves with a backup; say so, with a way there (#6480). */}
+        <p
+          className="settings-panel__description settings-panel__link-line"
+          data-testid="import-migration-json-backup-line"
+        >
+          To move everything, including settings, use Backup &amp; restore.
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => openSettingsTab({ category: "backup" })}
+            data-testid="import-migration-json-backup-link"
+          >
+            Open backup &amp; restore
+          </Button>
+        </p>
         <div className="credential-vault__actions">
           <Button
             variant="secondary"
