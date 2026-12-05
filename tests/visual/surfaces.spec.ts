@@ -579,12 +579,13 @@ for (const win of WINDOWS) {
       await report.finish();
     });
 
-    for (const { name, action, args } of STORE_DIALOGS) {
+    for (const { name, action, args, focus } of STORE_DIALOGS) {
       test(`${name} dialog`, async ({ page }, testInfo) => {
         const report = new SurfaceReport(page, testInfo, win.name);
         await boot(page);
         await store(page, action, ...args);
         await page.getByRole("dialog").first().waitFor();
+        if (focus) await page.getByTestId(focus).focus();
         // MT-CRED-17: the SSH password prompt keeps the same gap above its field.
         const extra =
           name === "password-prompt"
