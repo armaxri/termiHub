@@ -181,3 +181,26 @@ export function closeEllipsisGap(tail: HTMLElement): void {
   const transform = gap > 0.25 ? `translateX(${-gap.toFixed(2)}px)` : "";
   if (tail.style.transform !== transform) tail.style.transform = transform;
 }
+
+/** How many characters a cut name keeps before its "…" when it gives way (#6452). */
+export const GIVE_WAY_HEAD_CHARS = 4;
+
+/**
+ * The narrowest a label holding a cut name (`CutName`) may get when it gives
+ * way to its neighbours (#6452, tab group chips): its whole tail, the "…" and
+ * the first {@link GIVE_WAY_HEAD_CHARS} characters of its head (`Prod…datacenter
+ * A`), so the tail is never clipped by the label and the head never shrinks to
+ * a stub. `0` when the name is not cut or cannot be measured (jsdom).
+ */
+export function cutNameMinWidth(label: HTMLElement): number {
+  const head = label.querySelector<HTMLElement>(".ui-truncate__head");
+  const tail = head?.nextElementSibling;
+  if (!head || !(tail instanceof HTMLElement)) return 0;
+  const tailWidth = tail.getBoundingClientRect().width;
+  if (tailWidth <= 0) return 0;
+  const start = Array.from(head.textContent ?? "")
+    .slice(0, GIVE_WAY_HEAD_CHARS)
+    .join("")
+    .trimEnd();
+  return Math.ceil(textWidthIn(head, `${start}…`) + tailWidth + 1);
+}

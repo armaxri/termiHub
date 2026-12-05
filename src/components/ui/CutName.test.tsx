@@ -60,3 +60,19 @@ describe("UrlCut", () => {
     expect(label.querySelector(".ui-truncate__tail")).not.toBeNull();
   });
 });
+
+describe("CutName among siblings (#6452)", () => {
+  const PROD = "Kubernetes exec for the Frankfurt production cluster";
+  const STAGING = "Kubernetes exec for the Frankfurt staging cluster";
+
+  it("keeps the word a name parts from its siblings by in the tail", () => {
+    const label = render(<CutName text={PROD} siblings={[PROD, STAGING]} />);
+    expect(label.querySelector(".ui-truncate__tail")?.textContent).toBe("production cluster");
+    expect(label.textContent).toBe(PROD);
+  });
+
+  it("cuts alone without siblings", () => {
+    const label = render(<CutName text={PROD} />);
+    expect(label.querySelector(".ui-truncate__tail")?.textContent).toBe("cluster");
+  });
+});
