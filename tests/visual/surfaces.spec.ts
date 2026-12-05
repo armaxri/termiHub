@@ -504,6 +504,14 @@ for (const win of WINDOWS) {
       );
       await hopSecret.waitFor();
       await hopSecret.scrollIntoViewIfNeeded();
+      // Scrolled to the hop's password, the field still says whose it is: a
+      // lone hop sits in a titled card and its labels name it (#6477).
+      await expect(
+        page.locator(`${VISIBLE_EDITOR} [data-testid=jump-host-card-title-0]`)
+      ).toHaveText("Jump host");
+      await expect(
+        page.locator(`${VISIBLE_EDITOR} [data-testid=jump-host-password-0-label]`)
+      ).toContainText("Jump host password");
       await report.check("editor/stored-hop-secret", VISIBLE_EDITOR);
       await report.finish();
     });
@@ -529,6 +537,33 @@ for (const win of WINDOWS) {
       const removed = page.locator("[data-testid=plugin-install-access-removed]");
       await removed.scrollIntoViewIfNeeded();
       await report.check("dialog/plugin-update-access-diff-removed", "[role=dialog]");
+      await report.finish();
+    });
+
+    test("empty plugins view leads to the plugin index and back", async ({ page }, testInfo) => {
+      // #6476: with nothing installed the Plugins view says what plugins are,
+      // shows no search box, and reaches Browse plugins in one click; Settings
+      // ▸ Plugins says nothing is installed and leads back to the view.
+      const report = new SurfaceReport(page, testInfo, win.name);
+      await boot(page);
+      await showSidebar(page, "plugins");
+      const empty = page.locator("[data-testid=plugin-list-empty]");
+      await expect(empty).toContainText("Plugins add connection types and tools.");
+      await expect(page.locator("[data-testid=plugin-search]")).toHaveCount(0);
+      await report.check("sidebar/plugins-empty", "[data-testid=sidebar]");
+
+      await empty.locator("[data-testid=plugin-browse]").click();
+      const browse = page.locator("[data-testid=settings-plugin-catalog]");
+      await browse.waitFor();
+      await expect(browse.getByRole("heading", { name: "Browse plugins" })).toBeInViewport();
+      await expect(page.locator("[data-testid=plugin-settings-empty]")).toContainText(
+        "No plugins installed yet."
+      );
+      await report.check("settings/plugins-empty", SETTINGS_PANEL);
+
+      await store(page, "setSidebarView", "connections");
+      await page.locator("[data-testid=plugin-settings-open-view]").click();
+      await expect(page.locator("[data-testid=plugin-manager]")).toBeVisible();
       await report.finish();
     });
 
@@ -571,12 +606,13 @@ for (const win of WINDOWS) {
       await report.finish();
     });
 
-    for (const { name, action, args } of STORE_DIALOGS) {
+    for (const { name, action, args, focus } of STORE_DIALOGS) {
       test(`${name} dialog`, async ({ page }, testInfo) => {
         const report = new SurfaceReport(page, testInfo, win.name);
         await boot(page);
         await store(page, action, ...args);
         await page.getByRole("dialog").first().waitFor();
+        if (focus) await page.getByTestId(focus).focus();
         // MT-CRED-17: the SSH password prompt keeps the same gap above its field.
         const extra =
           name === "password-prompt"

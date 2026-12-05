@@ -107,6 +107,28 @@ describe("OlderPasswordImport (#5860)", () => {
     );
   });
 
+  it("never says 'here' without an action while storage is off (#6480)", () => {
+    const openSettingsTab = vi.fn();
+    useAppStore.setState({ openSettingsTab });
+    render("none");
+    expect(query("older-password-import")?.textContent).not.toContain("here");
+    const setup = query("older-password-import-setup-storage") as HTMLButtonElement;
+    expect(setup.textContent).toBe("Set up storage…");
+    act(() => setup.click());
+    expect(openSettingsTab).toHaveBeenCalledWith({ category: "security" });
+  });
+
+  it("offers storage setup when no master password is set yet (#6480)", () => {
+    render("master_password", "unavailable");
+    expect(query("older-password-import-setup-storage")).not.toBeNull();
+  });
+
+  it("shows no storage setup while passwords can be restored (#6480)", () => {
+    render("os_keychain");
+    expect(query("older-password-import-setup-storage")).toBeNull();
+    expect(query("older-password-import-btn")).not.toBeNull();
+  });
+
   it("leads with the old button's name, Export vault (G-006)", () => {
     render("os_keychain");
     expect(query("older-password-import")?.textContent).toContain(

@@ -33,6 +33,9 @@ CLOSE_DIALOG_MOVE = "close-window-decision-move"
 CLOSE_DIALOG_END = "close-window-decision-end"
 CLOSE_DIALOG_CANCEL = "close-window-decision-cancel"
 CLOSE_DIALOG_TERMINATE_ROW = "close-window-decision-outcome-terminate"
+#: A row's outcome under the default Move tabs: the rows follow the focused
+#: button (#6474), so this shows until the destructive button is focused.
+CLOSE_DIALOG_MOVE_ROW = "close-window-decision-outcome-move"
 
 
 def window_tabs(driver: Driver) -> list[dict[str, Any]]:

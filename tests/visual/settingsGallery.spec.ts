@@ -90,6 +90,8 @@ const STATES = {
   "security--password-backup-off": "Passwords are not saved: is there anything to back up?",
   "data--backup": "Back up everything, or restore passwords from an older termiHub's export.",
   "data--import": "Bring connections over from another tool once.",
+  "data--backup-off":
+    "Passwords are not saved: restore an older termiHub's export anyway, or move only connections.",
   "data--backup-dialog":
     "Back up: see that the saved passwords go into the file, and how they are locked.",
   "data--older-export-pick":
@@ -291,6 +293,11 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("password-backup-unavailable"))).toBeVisible();
         await section.scrollIntoViewIfNeeded();
         await shot(page, "security--password-backup-off");
+        // Backup & restore says what is missing next to the way to fix it (#6480).
+        await open(page, "backup");
+        await expect(page.locator(id("older-password-import-setup-storage"))).toBeVisible();
+        await expect(page.locator(id("backup-restore-import-link"))).toBeVisible();
+        await shot(page, "data--backup-off");
       });
 
       test("search", async ({ page }) => {

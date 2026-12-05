@@ -18,6 +18,13 @@ interface JumpHostEntryProps {
   /** Zero-based index, used to make field test ids unique within the chain. */
   index: number;
   /**
+   * Names the hop in every field label ("Jump host" → "Jump host password",
+   * "Hop 2" → "Hop 2 password"), so a hop's fields never read like the
+   * target's once the card title has scrolled away (#6477). Omitted: the
+   * schema's plain labels.
+   */
+  labelPrefix?: string;
+  /**
    * Inline-hop fields sourced from the SSH connection schema (host, port,
    * username, auth method, key path, password) plus the per-hop connect
    * timeout — see {@link jumpHostInlineFields}. Rendered through the shared
@@ -45,6 +52,26 @@ const FIELD_TEST_SLUG: Record<string, string> = {
   password: "password",
   connectTimeoutSecs: "connect-timeout",
 };
+
+/**
+ * Label words for hop fields whose schema label reads badly once prefixed
+ * ("Jump host host", "Jump host method").
+ */
+const PREFIXED_LABEL: Record<string, string> = {
+  host: "address",
+  authMethod: "authentication method",
+};
+
+/**
+ * `prefix` + the field's label with its first letter lowered, keeping an
+ * acronym ("SSH key") as it is: "Jump host password", "Hop 2 connect timeout (s)".
+ */
+function prefixedLabel(prefix: string, key: string, label: string): string {
+  const words = PREFIXED_LABEL[key] ?? label;
+  const keepCase = /^[A-Z]{2}/.test(words);
+  const rest = keepCase ? words : words.charAt(0).toLowerCase() + words.slice(1);
+  return `${prefix} ${rest}`;
+}
 
 /**
  * Read a hop field value in the shape {@link DynamicField} expects. The port
@@ -93,11 +120,14 @@ function fieldPatch(key: string, value: unknown): Partial<JumpHostConfig> {
 export function JumpHostEntry({
   hop,
   index,
+  labelPrefix,
   fields,
   onChange,
   savedConnections,
   storedHopSecrets,
 }: JumpHostEntryProps) {
+  const named = (key: string, label: string) =>
+    labelPrefix ? prefixedLabel(labelPrefix, key, label) : label;
   const tid = (field: string) => `jump-host-${field}-${index}`;
   const mode: "saved" | "inline" = hop.connectionId ? "saved" : "inline";
   // A referenced connection that is no longer in the list (deleted/renamed).
@@ -141,7 +171,7 @@ export function JumpHostEntry({
     return (
       <DynamicField
         key={field.key}
-        field={field}
+        field={labelPrefix ? { ...field, label: named(field.key, field.label) } : field}
         value={value}
         onChange={(next) => onChange(fieldPatch(field.key, next))}
         testId={tid(slug)}
@@ -158,7 +188,7 @@ export function JumpHostEntry({
     <>
       <Field
         variant="settings"
-        label="Source"
+        label={named("source", "Source")}
         // What the chosen source means for this connection (#6036).
         hint={t(
           mode === "saved"
@@ -174,7 +204,7 @@ export function JumpHostEntry({
           orientation="horizontal"
           value={mode}
           onValueChange={(v) => (v === "saved" ? selectSaved() : selectInline())}
-          aria-label="Jump host source"
+          aria-label={labelPrefix ? named("source", "Source") : "Jump host source"}
           options={[
             {
               value: "saved",
@@ -200,7 +230,7 @@ export function JumpHostEntry({
       {mode === "saved" ? (
         <Field
           variant="settings"
-          label="Connection"
+          label={named("connectionId", "Connection")}
           error={
             refAmbiguous
               ? "A connection with this id exists in more than one connection file, so it cannot " +
@@ -212,7 +242,7 @@ export function JumpHostEntry({
           <Select
             value={hop.connectionId ?? ""}
             onChange={(v) => onChange({ connectionId: v })}
-            aria-label="Connection"
+            aria-label={named("connectionId", "Connection")}
             data-testid={`jump-host-connection-${index}`}
           >
             {refMissing && (

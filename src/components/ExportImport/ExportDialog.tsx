@@ -3,6 +3,8 @@ import { save } from "@/services/nativeDialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { exportConnectionsEncrypted } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
+import { useProjectedConnections } from "@/store/useProjectedConnections";
+import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
 import { Modal, Button, RadioGroup } from "@/components/ui";
 import "./ExportDialog.css";
@@ -10,10 +12,29 @@ import { errorMessage } from "@/utils/errorMessage";
 
 type ExportMode = "plain" | "encrypted";
 
+function counted(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/**
+ * What goes into the file (#6480): every saved connection with its folders and
+ * the remote agents, never automations or settings. Connections loaded from an
+ * external file are not the app's own and are not exported.
+ */
+export function exportScopeText(connections: number, folders: number, agents: number): string {
+  const parts = [counted(connections, "connection", "connections")];
+  if (folders > 0) parts[0] += ` in ${counted(folders, "folder", "folders")}`;
+  if (agents > 0) parts.push(counted(agents, "remote agent", "remote agents"));
+  return `Exports ${parts.join(" and ")}. Automations and settings are not included.`;
+}
+
 export function ExportDialog() {
   const open = useAppStore((s) => s.exportDialogOpen);
   const setOpen = useAppStore((s) => s.setExportDialogOpen);
   const storeMode = useAppStore((s) => s.credentialStoreStatus?.mode ?? "none");
+  const { connections, folders } = useProjectedConnections();
+  const { remoteAgents } = useProjectedAgents();
+  const ownConnections = connections.filter((c) => !c.sourceFile).length;
 
   const [mode, setMode] = useState<ExportMode>("plain");
   const [password, setPassword] = useState("");
@@ -104,8 +125,14 @@ export function ExportDialog() {
         </>
       }
     >
+      <p className="export-dialog__scope" data-testid="export-scope">
+        {exportScopeText(ownConnections, folders.length, remoteAgents.length)}
+      </p>
+
+      {/* Each option carries its own description, under its own label (#6480). */}
       <RadioGroup
         className="export-dialog__fieldset"
+        variant="cards"
         value={mode}
         onValueChange={(v) => setMode(v as ExportMode)}
         aria-label="Export mode"
@@ -113,28 +140,33 @@ export function ExportDialog() {
           {
             value: "plain",
             label: "Without credentials",
+            description: (
+              <span data-testid="export-plain-hint">
+                Shared credentials are exported by name only: the importing machine asks for their
+                secrets.
+              </span>
+            ),
             "data-testid": "export-mode-plain",
           },
           {
             value: "encrypted",
             label: "With credentials (encrypted)",
+            description: (
+              <span data-testid="export-encrypted-hint">
+                Passwords and shared credentials go into the file, locked with a password you
+                choose.
+              </span>
+            ),
             "data-testid": "export-mode-encrypted",
           },
         ]}
       />
 
-      {mode === "plain" && (
-        <p className="export-dialog__warning" data-testid="export-plain-hint">
-          Shared credentials are exported by name only — the importing machine asks for their
-          secrets. Choose "With credentials" to include them.
-        </p>
-      )}
-
       {mode === "encrypted" && (
         <div className="export-dialog__password-section">
           <p className="export-dialog__warning" data-testid="export-warning">
-            Credentials, including the shared credentials these connections use, will be encrypted
-            with AES-256-GCM. You will need this password to import them on another machine.
+            The credentials are encrypted with AES-256-GCM. You need this password to import them on
+            another machine.
           </p>
           {needsMasterPassword && (
             <PasswordInput

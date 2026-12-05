@@ -16,6 +16,16 @@
  *
  * #6413: names are cut in their middle, prose at its end. A name label (see
  * `names` below) that the browser cut at its end is a problem too.
+ *
+ * #6484: where the browser draws the "…" is worked out with the width it
+ * really reserves for it (its shaped advance, rounded up to 1/64 px), so a head
+ * squeezed a fraction of a pixel below its snapped width, which drops a
+ * character and leaves its width blank (`Kubernete…  production cluster`), is
+ * flagged as a gap.
+ *
+ * #6471: a cut head always draws its "…". A head squeezed narrower than its
+ * first character and "…" (a long sibling-aware tail in a narrow row) shows a
+ * bare stub, `Kproduction cluster`, with no sign that anything was cut.
  */
 export function middleEllipsisProblems(): string[] {
   const JOINT = /[\s./:_-]/u;
@@ -74,6 +84,8 @@ export function middleEllipsisProblems(): string[] {
   };
   /** How many UTF-16 units of `head` the browser draws before its "…" (set by `ellipsisEnd`). */
   let drawn = 0;
+  /** The width of "…" in the head `ellipsisEnd` measured last. */
+  let ellipsisWidth = 0;
   /** Where the "…" the browser draws in `head` ends (x), or `null` if none. */
   const ellipsisEnd = (head: HTMLElement): number | null => {
     drawn = 0;
@@ -84,8 +96,16 @@ export function middleEllipsisProblems(): string[] {
     probe.textContent = "\u2026";
     probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre;left:0;top:0";
     head.appendChild(probe);
-    const ellipsis = probe.getBoundingClientRect().width;
+    // #6484: Chromium reserves the "…" at its shaped advance rounded up to a
+    // layout unit (1/64 px), about 0.1px wider than the span's: a head that
+    // leaves room only for the span's "…" loses its last character to it.
+    const style = getComputedStyle(head);
+    const ctx = new OffscreenCanvas(1, 1).getContext("2d")!;
+    ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const shaped = Math.ceil(ctx.measureText("\u2026").width * 64 - 1e-6) / 64;
+    const ellipsis = Math.max(probe.getBoundingClientRect().width, shaped);
     probe.remove();
+    ellipsisWidth = ellipsis;
     const text = node.textContent ?? "";
     const range = document.createRange();
     let end = box.left;
@@ -146,6 +166,21 @@ export function middleEllipsisProblems(): string[] {
         !head.parentElement?.classList.contains("middle-ellipsis--whole-head") &&
         // The status bar fits its own labels into its items (#6390).
         !head.parentElement?.classList.contains("status-bar__label");
+      // #6471: a cut head draws its "…": one narrower than "…" is clipped
+      // bare (`Kproduction cluster`). A name keeps at least one character
+      // before it too; a host in the status bar may give way to "…" alone
+      // in its short form (#6415). A label kept for screen readers only
+      // (clipped to nothing, the status bar's short form) draws nothing.
+      const holder = head.parentElement!;
+      const shown =
+        holder.getBoundingClientRect().width > 1 && getComputedStyle(holder).clip === "auto";
+      if (
+        end !== null &&
+        drawn === 0 &&
+        shown &&
+        (name || head.getBoundingClientRect().width + 0.01 < ellipsisWidth)
+      )
+        problems.push(`"${label}": the cut head has no room for its "…" (#6471)`);
       if (end !== null && name) problems.push(...nameCutProblems(head, tail as HTMLElement, label));
       // #6439: the tail is the name's distinguishing end (a file's
       // extension): its label never clips it, the head gives way instead.

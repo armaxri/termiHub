@@ -101,7 +101,9 @@ job from inside the terminal.
 | Keyboard shortcuts                                              | `F1`                         | `Cmd+K Cmd+S` / `Ctrl+F1`                       |
 | Focus next / previous region ([F6](#moving-between-regions-f6)) | `F6` / `Shift+F6`            | `Cmd+F6` / `Ctrl+F6` (add `Shift` for previous) |
 
-The shortcuts overlay marks the bare keys as active "Outside terminals". A
+The shortcuts overlay lists each pair on one row, "Show keyboard shortcuts"
+with `F1` and `Ctrl+F1` "in terminals", so no action appears twice. A key that
+is not set reads "Not set", as plain text. A
 rebound key on one of these actions still yields while a terminal has focus.
 In Settings the pair reads "Show keyboard shortcuts (also from terminal)" and
 "Show keyboard shortcuts (not from terminal)", and every yielding row says that
@@ -160,8 +162,8 @@ this order:
   are passed through to the program running in the terminal (Midnight
   Commander, editors, …), so they never move focus out of a terminal. Use
   <kbd>Ctrl</kbd>+<kbd>F6</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F6</kbd>
-  there instead; those work everywhere. The shortcuts overlay marks the bare
-  keys as active "Outside terminals".
+  there instead; those work everywhere. The shortcuts overlay lists both on
+  one row and marks the modifier variant "in terminals".
 - macOS uses <kbd>Cmd</kbd> rather than <kbd>Ctrl</kbd> for the variants that
   work in a terminal, because <kbd>Ctrl</kbd>+<kbd>F6</kbd> is the system's
   "move focus to the floating window" key.

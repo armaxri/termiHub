@@ -6,7 +6,9 @@ import { Button } from "@/components/ui";
 import {
   CREDENTIAL_STORAGE_CHOICES,
   credentialRestoreStorageOffText,
+  SET_UP_CREDENTIAL_STORAGE_LABEL,
 } from "@/utils/credentialStorageCopy";
+import { openCredentialStorageSetup } from "@/components/CredentialStorage/openCredentialStorageSetup";
 import { CredentialVaultImportDialog } from "./CredentialVaultImportDialog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./BackupRestore.css";
@@ -25,7 +27,9 @@ function unavailableReason(mode: CredentialStorageMode, status: string | undefin
  * with Settings ▸ Security ▸ Export vault (PROD-063). Backing up is one flow
  * since #5860 (R-052): passwords go into the backup with everything else; this
  * keeps the older files readable. A locked master-password store is unlocked
- * through the shared unlock flow first.
+ * through the shared unlock flow first. While passwords cannot go anywhere, the
+ * section says why and offers the way to set storage up instead (#6480): no
+ * "here" without an action next to it.
  */
 export function OlderPasswordImport() {
   const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
@@ -44,25 +48,45 @@ export function OlderPasswordImport() {
 
   return (
     <div className="backup-restore__older" data-testid="older-password-import">
-      <p className="settings-panel__description">
-        Have a file from Export vault in an older termiHub? Restore the passwords in it here.
-      </p>
       {reason ? (
-        <p className="settings-panel__description" data-testid="older-password-import-unavailable">
-          {reason}
-        </p>
-      ) : (
-        <div className="credential-vault__actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<KeyRound size={ICON_SIZE.sm} />}
-            onClick={() => void openImport()}
-            data-testid="older-password-import-btn"
+        <>
+          <p className="settings-panel__description">
+            Have a file from Export vault in an older termiHub?
+          </p>
+          <p
+            className="settings-panel__description"
+            data-testid="older-password-import-unavailable"
           >
-            Restore passwords from an older export…
-          </Button>
-        </div>
+            {reason}
+          </p>
+          <div className="credential-vault__actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={openCredentialStorageSetup}
+              data-testid="older-password-import-setup-storage"
+            >
+              {SET_UP_CREDENTIAL_STORAGE_LABEL}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="settings-panel__description">
+            Have a file from Export vault in an older termiHub? Restore the passwords in it here.
+          </p>
+          <div className="credential-vault__actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<KeyRound size={ICON_SIZE.sm} />}
+              onClick={() => void openImport()}
+              data-testid="older-password-import-btn"
+            >
+              Restore passwords from an older export…
+            </Button>
+          </div>
+        </>
       )}
       <CredentialVaultImportDialog open={open} onOpenChange={setOpen} modeLabel={storeLabel} />
     </div>
