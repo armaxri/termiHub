@@ -148,7 +148,7 @@ export function TabListMenu({
   };
 
   const grouped = hiddenIds !== undefined;
-  // While filtering, the "N more" heading would not match the rows under it.
+  // While filtering, the heading counts the matches not in view (#6443).
   const filtering = filterable && query.trim() !== "";
 
   return (
@@ -168,7 +168,9 @@ export function TabListMenu({
           title="Show all tabs"
           data-testid="tab-bar-more"
         >
-          {`${hiddenCount} more`}
+          {/* A narrow strip shows "+N" (#6443): its tabs keep the room. */}
+          <span className="tab-bar__more-count">{hiddenCount}</span>
+          <span className="tab-bar__more-word"> more</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -211,7 +213,7 @@ export function TabListMenu({
         <MenuRadioGroup value={activeTabId ?? ""} onValueChange={handleValueChange}>
           {grouped && groups.hidden.length > 0 && (
             <MenuLabel data-testid="tab-bar-more-hidden-label">
-              {filtering ? "Not in view" : `${hiddenCount} more`}
+              {`${filtering ? groups.hidden.length : hiddenCount} more`}
             </MenuLabel>
           )}
           {groups.hidden.map(row)}
