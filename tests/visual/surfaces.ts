@@ -191,12 +191,13 @@ export const STORE_DIALOGS: ReadonlyArray<{
 
 /**
  * Tests per window: settings, imported confirmations, sidebars, sidebar rows,
- * unlock, shortcuts, the connection editor with stored secrets, the plugin
- * update dialog with an access diff, the MobaXterm import from Settings, the
- * Settings create-file prompt, and STORE_DIALOGS; plus the one narrow Settings
- * tab test and one overflow-menu parity test per sidebar.
+ * unlock, shortcuts, the connection editor with stored secrets, its key and
+ * credential pickers, the plugin detail tab, the first-run empty connections
+ * list, the plugin update dialog with an access diff, the MobaXterm import
+ * from Settings, the Settings create-file prompt, and STORE_DIALOGS; plus the
+ * one narrow Settings tab test and one overflow-menu parity test per sidebar.
  */
-export const EXPECTED_TESTS = WINDOWS.length * (10 + STORE_DIALOGS.length) + 1 + SIDEBARS.length;
+export const EXPECTED_TESTS = WINDOWS.length * (13 + STORE_DIALOGS.length) + 1 + SIDEBARS.length;
 
 const RESULTS = join(import.meta.dirname, "test-results");
 /** Where every surface's screenshot goes (uploaded as a CI artifact). */
