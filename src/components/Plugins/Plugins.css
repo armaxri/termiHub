@@ -42,6 +42,22 @@
   background: var(--border-secondary);
 }
 
+/* Nothing installed (#6476): what plugins are, plus both install routes. */
+.plugin-manager__empty {
+  padding: var(--spacing-lg) var(--spacing-md);
+}
+
+.plugin-manager__empty .ui-empty__actions {
+  align-self: stretch;
+}
+
+.plugin-manager__empty-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  width: 100%;
+}
+
 .plugin-row {
   display: flex;
   align-items: center;

@@ -532,6 +532,33 @@ for (const win of WINDOWS) {
       await report.finish();
     });
 
+    test("empty plugins view leads to the plugin index and back", async ({ page }, testInfo) => {
+      // #6476: with nothing installed the Plugins view says what plugins are,
+      // shows no search box, and reaches Browse plugins in one click; Settings
+      // ▸ Plugins says nothing is installed and leads back to the view.
+      const report = new SurfaceReport(page, testInfo, win.name);
+      await boot(page);
+      await showSidebar(page, "plugins");
+      const empty = page.locator("[data-testid=plugin-list-empty]");
+      await expect(empty).toContainText("Plugins add connection types and tools.");
+      await expect(page.locator("[data-testid=plugin-search]")).toHaveCount(0);
+      await report.check("sidebar/plugins-empty", "[data-testid=sidebar]");
+
+      await empty.locator("[data-testid=plugin-browse]").click();
+      const browse = page.locator("[data-testid=settings-plugin-catalog]");
+      await browse.waitFor();
+      await expect(browse.getByRole("heading", { name: "Browse plugins" })).toBeInViewport();
+      await expect(page.locator("[data-testid=plugin-settings-empty]")).toContainText(
+        "No plugins installed yet."
+      );
+      await report.check("settings/plugins-empty", SETTINGS_PANEL);
+
+      await store(page, "setSidebarView", "connections");
+      await page.locator("[data-testid=plugin-settings-open-view]").click();
+      await expect(page.locator("[data-testid=plugin-manager]")).toBeVisible();
+      await report.finish();
+    });
+
     test("mobaxterm import from settings", async ({ page }, testInfo) => {
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page, { mobaxtermImport: true });
