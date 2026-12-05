@@ -38,7 +38,7 @@ describe("scroll edges of the Automations sidebar (#6403 review)", () => {
 
   it("fades a list kept short by an open section over two lines (#6448)", () => {
     const body = rulesFor(
-      '.automation-sidebar:has(> [data-open="true"]) > .automation-sidebar__list::after'
+      '.automation-sidebar:has(> [data-open="true"])\n  > .automation-sidebar__list:has(> .sidebar-list-item:nth-child(2))::after'
     );
     expect(body).toMatch(/height:\s*calc\(2 \* var\(--spacing-lg\)\)/u);
   });
