@@ -115,9 +115,13 @@ export function RowLines({
                   aria-label={tf("automation.blocked.turnOnLabel", {
                     setting: LOCAL_PROGRAMS_SETTING_LABEL,
                   })}
-                  onClick={() => openSettingsTab({ category: "security" })}
-                  data-testid={`automation-blocked-turn-on-${id}`}
                   {...keepOffRow}
+                  onClick={(e) => {
+                    // The row acts on clicks: this one is the link's alone.
+                    e.stopPropagation();
+                    openSettingsTab({ category: "security" });
+                  }}
+                  data-testid={`automation-blocked-turn-on-${id}`}
                 >
                   {reason.action}
                 </button>
