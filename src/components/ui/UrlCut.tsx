@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef } from "react";
 
 import { textWidthIn } from "@/utils/ellipsisGap";
-import { splitUrlForTruncation } from "@/utils/urlTruncation";
+import { chooseUrlCut, splitUrlForTruncation } from "@/utils/urlTruncation";
 import { CutName } from "./TruncatedText";
 import "./ui.css";
 
@@ -12,10 +12,10 @@ export interface UrlCutProps {
 }
 
 /**
- * Fit `root` into its label (#6439): the whole URL on one line, else without
- * the path's middle, else without the subdomains too (each dropped to a
- * "…"); and when not even that fits, the path goes to a second line, each
- * line dropping its middle only if it must. Works on the DOM directly and in
+ * Fit `root` into its label (#6439) as {@link chooseUrlCut} decides: the
+ * whole URL on one line, else without the path's middle, else the full host
+ * over the path on a second line (#6503), else without the subdomains too
+ * (each dropped piece drawn as a "…"). Works on the DOM directly and in
  * one go, so the label is never painted, or observed, in between.
  */
 function fit(root: HTMLElement): void {
@@ -31,32 +31,29 @@ function fit(root: HTMLElement): void {
   const ellipsis = textWidthIn(root, "\u2026");
   // jsdom measures nothing: keep the whole URL.
   if (ellipsis === 0) return;
-  const hostWidth = (dropped: boolean) => (host ? (dropped ? ellipsis : width(host)) : 0);
-  const pathWidth = (dropped: boolean) => (path ? (dropped ? ellipsis : width(path)) : 0);
-  const line1 = (dropHost: boolean) =>
-    width(piece("url-cut__head")) + hostWidth(dropHost) + width(piece("url-cut__domain"));
-  const line2 = (dropPath: boolean) => pathWidth(dropPath) + width(piece("url-cut__last"));
-  const apply = (dropHost: boolean, dropPath: boolean, wrap: boolean) => {
-    const narrow = `${(ellipsis + 0.5).toFixed(2)}px`;
-    if (host && dropHost) host.style.width = narrow;
-    if (path && dropPath) path.style.width = narrow;
-    if (wrap) root.dataset.wrap = "";
-  };
-  for (const [dropHost, dropPath] of [
-    [false, false],
-    [false, true],
-    [true, true],
-  ]) {
-    if (line1(dropHost) + line2(dropPath) <= room) return apply(dropHost, dropPath, false);
-  }
-  const wraps = !!piece("url-cut__path");
-  apply(line1(false) > room || !wraps, line2(false) > room, wraps);
+  const cut = chooseUrlCut(
+    {
+      head: width(piece("url-cut__head")),
+      host: width(host),
+      domain: width(piece("url-cut__domain")),
+      path: width(path),
+      last: width(piece("url-cut__last")),
+      ellipsis,
+      wraps: !!piece("url-cut__path"),
+    },
+    room
+  );
+  const narrow = `${(ellipsis + 0.5).toFixed(2)}px`;
+  if (host && cut.dropHost) host.style.width = narrow;
+  if (path && cut.dropPath) path.style.width = narrow;
+  if (cut.wrap) root.dataset.wrap = "";
 }
 
 /**
  * A URL shown as a name (an HTTP monitor without one, #6439): it keeps its
  * registrable domain and its last path segment, and loses its middle —
- * `api…example.com/…/readiness`, never `api.staging…/readiness`. The whole
+ * `api…example.com/…/readiness`, never `api.staging…/readiness`; the full host
+ * keeps a line of its own while it fits one (#6503). The whole
  * URL stays the label's text. A URL that cannot be cut this way is cut like
  * any name ({@link CutName}). Goes inside a label that clips itself and names
  * the URL in full on hover.
