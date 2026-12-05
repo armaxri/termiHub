@@ -99,6 +99,26 @@ function cutCount(selector: string): number {
   ).length;
 }
 
+/**
+ * The tab-group chips whose tail does not show whole (#6491): the tail runs
+ * past its chip, or the chip past the strip's edge. A chip that does not fit
+ * belongs in the strip's "N more" menu instead.
+ */
+function clippedChipTails(): string[] {
+  const strip = document.querySelector<HTMLElement>("[data-testid=tab-group-chips]");
+  if (!strip) return ["no tab-group chip strip"];
+  const edge = strip.getBoundingClientRect().right;
+  return Array.from(strip.querySelectorAll<HTMLElement>(".tab-group-chip")).flatMap((chip) => {
+    const chipRight = chip.getBoundingClientRect().right;
+    const tail = chip.querySelector<HTMLElement>(".ui-truncate__tail");
+    const tailRight = tail ? tail.getBoundingClientRect().right : chipRight;
+    const name = chip.title;
+    if (chipRight > edge + 0.5) return [`${name}: chip runs past the strip`];
+    if (tailRight > chipRight + 0.5) return [`${name}: tail runs past its chip`];
+    return [];
+  });
+}
+
 /** Audit the page, require a cut name, and screenshot the surface. */
 async function check(page: Page, surface: string, names: string, root = "body"): Promise<void> {
   await settle(page);
@@ -186,9 +206,35 @@ test("tab group chips and the tab list cut a long name in its middle", async ({ 
   }
   await settle(page);
   await check(page, "tab-group-chips", ".tab-group-chip__name", ".tab-group-chips, body");
+  expect.soft(await page.evaluate(clippedChipTails), "tab-group-chips: whole tails").toEqual([]);
   await page.locator("[data-testid=tab-bar-more]").click();
   await page.locator("[data-testid=tab-bar-more-menu]").waitFor();
   await check(page, "tab-list-menu", ".tab-list-menu__title", "[data-testid=tab-bar-more-menu]");
+});
+
+test("tab group chips that do not fit move into the N more menu", async ({ page }) => {
+  await boot(page);
+  // Longer than the menu is wide, so its rows are cut too.
+  const long = `${LONG} and the standby in the Amsterdam datacenter, morning shift`;
+  const first = (await store(page, "addTabGroup", `${long} A`)) as string;
+  for (const site of ["B", "C", "D"]) await store(page, "addTabGroup", `${long} ${site}`);
+  await store(page, "setActiveTabGroup", first);
+  await settle(page);
+  expect.soft(await page.evaluate(clippedChipTails), "tab-group-overflow: whole tails").toEqual([]);
+  const more = page.locator("[data-testid=tab-group-more]");
+  await expect(more).toBeVisible();
+  await page
+    .locator(".tab-group-chips, body")
+    .first()
+    .screenshot({ path: join(DIR, "tab-group-overflow.png") });
+  await more.click();
+  await page.locator("[data-testid=tab-group-more-menu]").waitFor();
+  await check(
+    page,
+    "tab-group-more-menu",
+    "[data-testid=tab-group-more-menu] .tab-list-menu__title",
+    "[data-testid=tab-group-more-menu]"
+  );
 });
 
 test("file names keep their end in the file browser", async ({ page }) => {
