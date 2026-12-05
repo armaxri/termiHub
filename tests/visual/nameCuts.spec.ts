@@ -401,6 +401,14 @@ test("an agent name on two lines is not also cut on its first", async ({ page })
 const KUBE_PRODUCTION = "Kubernetes exec for the Frankfurt production cluster";
 const KUBE_STAGING = "Kubernetes exec for the Frankfurt staging cluster";
 
+/**
+ * The same pair, with parting words short enough that an automation or
+ * schedule row at the minimum sidebar width has room for them, a head and its "…".
+ * The long pair gets the plain cut there (#6471), which keeps only `cluster`.
+ */
+const KUBE_PROD_SHORT = "Kubernetes exec for the Frankfurt prod cluster";
+const KUBE_STAGE_SHORT = "Kubernetes exec for the Frankfurt stage cluster";
+
 /** The tails the names of `selector` keep when cut (the part after the "…"). */
 function tails(selector: string): string[] {
   return Array.from(document.querySelectorAll<HTMLElement>(selector)).map(
@@ -408,16 +416,27 @@ function tails(selector: string): string[] {
   );
 }
 
+/** Every name of `selector` is cut, and no two keep the same tail. */
+async function expectDistinctCuts(page: Page, surface: string, names: string): Promise<void> {
+  const kept = await page.evaluate(tails, names);
+  expect
+    .soft(kept.every(Boolean), `${surface}: every name is cut (${kept.join(" | ")})`)
+    .toBe(true);
+  expect.soft(new Set(kept).size, `${surface}: the cut names stay distinct`).toBe(kept.length);
+}
+
 /** Each of a shared-prefix pair keeps the word that tells it apart (#6461). */
-async function expectPartingWords(page: Page, surface: string, names: string): Promise<void> {
+async function expectPartingWords(
+  page: Page,
+  surface: string,
+  names: string,
+  words: readonly [string, string] = ["production cluster", "staging cluster"]
+): Promise<void> {
   const kept = await page.evaluate(tails, names);
   expect
     .soft(kept, `${surface}: each name keeps the word where it parts`)
     .toEqual(
-      expect.arrayContaining([
-        expect.stringContaining("production cluster"),
-        expect.stringContaining("staging cluster"),
-      ])
+      expect.arrayContaining([expect.stringContaining(words[0]), expect.stringContaining(words[1])])
     );
 }
 
@@ -475,13 +494,13 @@ test("sibling names in automations and schedules keep the word where they part",
   });
   await boot(page, {
     automationData: {
-      automations: [automation("a-prod", KUBE_PRODUCTION), automation("a-stag", KUBE_STAGING)],
+      automations: [automation("a-prod", KUBE_PROD_SHORT), automation("a-stag", KUBE_STAGE_SHORT)],
       runs: [],
       schedules: {
         paused: false,
         schedules: [
-          schedule("s-prod", KUBE_PRODUCTION, "a-prod"),
-          schedule("s-stag", KUBE_STAGING, "a-stag"),
+          schedule("s-prod", KUBE_PROD_SHORT, "a-prod"),
+          schedule("s-stag", KUBE_STAGE_SHORT, "a-stag"),
         ],
       },
     },
@@ -493,8 +512,11 @@ test("sibling names in automations and schedules keep the word where they part",
   await page.locator(automations).first().waitFor();
   await page.locator(schedules).first().waitFor();
   await settle(page);
-  await expectPartingWords(page, "automations-siblings", automations);
-  await expectPartingWords(page, "schedules-siblings", schedules);
+  const parting = ["prod cluster", "stage cluster"] as const;
+  await expectPartingWords(page, "automations-siblings", automations, parting);
+  await expectPartingWords(page, "schedules-siblings", schedules, parting);
+  await expectDistinctCuts(page, "automations-siblings", automations);
+  await expectDistinctCuts(page, "schedules-siblings", schedules);
   await check(page, "automations-siblings", automations, "[data-testid=sidebar]");
 });
 
