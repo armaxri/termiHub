@@ -192,7 +192,10 @@ describe("RemoteDesktopOverlay", () => {
         render("authFailed", { message: raw });
         const el = query("remote-desktop-overlay-error");
         expect(el?.querySelector(".ui-connect-progress__error")).toBeNull();
-        expect(el?.textContent?.split("rejected").length).toBe(3); // hint + Details only
+        // Shown once: the hint, plus the server's words inside the closed Details.
+        expect(el?.querySelectorAll(".terminal-connection-overlay__hint-text")).toHaveLength(1);
+        const details = query("terminal-connection-error-details") as HTMLDetailsElement;
+        expect(details.open).toBe(false);
         expect(query("terminal-connection-error-details")?.textContent).toContain(raw);
       });
 
