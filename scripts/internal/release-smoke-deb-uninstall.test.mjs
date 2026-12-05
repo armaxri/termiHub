@@ -99,27 +99,32 @@ function run(afterRemove) {
   return { out: result.stdout + result.stderr, status: result.status, stub };
 }
 
-describe("release-smoke-deb-uninstall.sh purge step (#6303)", () => {
-  it("passes when remove already made dpkg forget a package without conffiles", () => {
-    const { out } = run("");
-    expect(out).toContain("PASS: remove left no config-files state behind (nothing to purge)");
-    expect(out).not.toMatch(/apt-get purge .* failed/);
-    expect(out).toContain("PASS: dpkg -s no longer knows termi-hub");
-    expect(out).toContain("PASS: purge: all 1 installed files are gone");
-  });
+// The script is a Linux-only .deb smoke, and the stubs need a POSIX PATH and
+// bash, so Windows skips it (#6459). Linux and macOS still grade it.
+describe.skipIf(process.platform === "win32")(
+  "release-smoke-deb-uninstall.sh purge step (#6303)",
+  () => {
+    it("passes when remove already made dpkg forget a package without conffiles", () => {
+      const { out } = run("");
+      expect(out).toContain("PASS: remove left no config-files state behind (nothing to purge)");
+      expect(out).not.toMatch(/apt-get purge .* failed/);
+      expect(out).toContain("PASS: dpkg -s no longer knows termi-hub");
+      expect(out).toContain("PASS: purge: all 1 installed files are gone");
+    });
 
-  it("purges config-files state that remove left behind", () => {
-    const { out } = run("config-files");
-    expect(out).toContain(
-      "PASS: apt-get purge termi-hub succeeded (state after remove: config-files)"
-    );
-    expect(out).toContain("PASS: dpkg -s no longer knows termi-hub");
-    expect(out).toContain("PASS: dpkg -L no longer knows termi-hub");
-  });
+    it("purges config-files state that remove left behind", () => {
+      const { out } = run("config-files");
+      expect(out).toContain(
+        "PASS: apt-get purge termi-hub succeeded (state after remove: config-files)"
+      );
+      expect(out).toContain("PASS: dpkg -s no longer knows termi-hub");
+      expect(out).toContain("PASS: dpkg -L no longer knows termi-hub");
+    });
 
-  it("keeps the user's data", () => {
-    const { out } = run("");
-    expect(out).toMatch(/PASS: the sentinel in .*config survived/);
-    expect(out).toMatch(/PASS: the sentinel in .*data survived/);
-  });
-});
+    it("keeps the user's data", () => {
+      const { out } = run("");
+      expect(out).toMatch(/PASS: the sentinel in .*config survived/);
+      expect(out).toMatch(/PASS: the sentinel in .*data survived/);
+    });
+  }
+);
