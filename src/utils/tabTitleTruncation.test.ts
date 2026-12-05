@@ -3,6 +3,7 @@ import {
   fitTabTitle,
   splitTabTitle,
   tabTitleLeadShared,
+  tabTitleMinLead,
   tabTitleTailOptions,
   tabSerialPort,
   tabTooltipTitle,
@@ -203,13 +204,12 @@ describe("fitTabTitle (#6403)", () => {
     );
   });
 
-  it("lowers the floor so a narrow strip keeps three tabs, never below a letter, … and the end", () => {
+  it("keeps four letters of a start that differs under a cap, with a shorter end (#6443)", () => {
     const others = ["Staging database replica us-east 4"];
     const roomy = width("Prod…central 4");
-    // Two letters fewer: "Pr…central 4", a whole letter before "…".
-    expect(fitTabTitle(TITLE, 0, width, others, roomy - 12).floor).toBe(width("Pr…central 4"));
-    expect(fitTabTitle(TITLE, 0, width, others, roomy - 9).floor).toBe(width("Pr…central 4"));
-    expect(fitTabTitle(TITLE, 0, width, others, 0).floor).toBe(width("P…central 4"));
+    // No other "Prod…" tab ends in 4: "Prod…4", never "P…central 4".
+    expect(fitTabTitle(TITLE, 0, width, others, roomy - 12).floor).toBe(width("Prod…4"));
+    expect(fitTabTitle(TITLE, 0, width, others, 0).floor).toBe(width("Prod…4"));
     expect(fitTabTitle(TITLE, 0, width, others, 999).floor).toBe(roomy);
   });
 
@@ -233,7 +233,8 @@ describe("fitTabTitle (#6403)", () => {
         tail: "eu-central 4",
         elided: true,
       });
-      expect(fit.floor).toBe(width("…4"));
+      // The floor keeps a word with the number (#6443): `…central 4`, not `…4`.
+      expect(fit.floor).toBe(width("…central 4"));
     });
 
     it("gives the room to the longest tail that fits, down to the distinguishing one", () => {
@@ -264,34 +265,69 @@ describe("fitTabTitle (#6403)", () => {
     });
   });
 
-  it("drops the lead for a bare … before giving up the distinguishing end (#6410)", () => {
+  it("keeps a start that differs and trims the end instead (#6443)", () => {
     const title = "Production database replica eu-central 5";
     const others = [
       "Staging database replica us-east 5",
       "Production database replica eu-central 4",
     ];
-    // "P…central 5" is over the cap, "…central 5" is not: the end stays whole.
+    // "Prod…central 5" is over the cap: "Prod…5" tells it from "Prod…4" and
+    // "Stag…5", where a bare "…central 5" would hide production vs staging.
     const cap = width("…central 5");
     const fit = fitTabTitle(title, cap, width, others, cap);
-    expect(fit.floor).toBe(cap);
-    expect(fit.parts).toEqual({
-      head: "Production database replica eu-",
-      tail: "central 5",
-      elided: true,
-    });
+    expect(fit.floor).toBe(width("Prod…5"));
+    expect(fit.parts).toEqual({ head: "Production database replica eu-central ", tail: "5" });
   });
 
-  it("lets a distinguishing start stand in for the tail under a tight cap (#6410)", () => {
+  it("never cuts a start that differs below four letters, even over the cap (#6443)", () => {
     const title = "Staging database replica us-east 4";
     const others = [
       "Production database replica eu-central 4",
       "Staging database replica us-east 5",
       "Production database replica eu-central 5",
     ];
-    // "S…east 4" does not fit the cap, but "St…4" does: no other "St…" ends in 4.
-    const fit = fitTabTitle(title, width("St…4"), width, others, width("St…4"));
-    expect(fit.floor).toBe(width("St…4"));
+    const fit = fitTabTitle(title, width("Stag…4"), width, others, width("St…4"));
+    expect(fit.floor).toBe(width("Stag…4"));
     expect(fit.parts).toEqual({ head: "Staging database replica us-east ", tail: "4" });
+    // Narrower than that the tab keeps its start, ellipsized from its end.
+    expect(fitTabTitle(title, width("St…4"), width, others).parts.elided).toBeUndefined();
+  });
+
+  it("keeps four letters before the end of a squeezed file name (#6443)", () => {
+    const file = "quarterly-report-amsterdam-v7.pdf";
+    const { tail } = splitTabTitle(file);
+    const others = ["Minutes of the infrastructure review meeting 2026-12-08.md"];
+    expect(fitTabTitle(file, 0, width, others, 0).floor).toBe(width(`quar…${tail}`));
+  });
+
+  it("keeps a short first word whole as the least start (#6443)", () => {
+    expect(tabTitleMinLead("DB primary eu 4")).toBe("DB");
+    expect(tabTitleMinLead("Production database")).toBe("Prod");
+    expect(tabTitleMinLead("q4-report.pdf")).toBe("q4-r");
+    expect(tabTitleMinLead("zsh")).toBe("zsh");
+  });
+
+  it("keeps four start letters and a whole end in wider fonts, never on a pixel's margin (#6441)", () => {
+    // Linux CI draws these titles about a twentieth wider than macOS, in
+    // fractional pixels: whatever room is short, the start stays four letters
+    // and the end shown is whole and tells the tab apart.
+    const wide = (text: string) => Array.from(text).length * 6.375;
+    const title = "Production database replica eu-central 5";
+    const others = [1, 2, 3, 4, 5]
+      .flatMap((n) => [
+        `Production database replica eu-central ${n}`,
+        `Staging database replica us-east ${n}`,
+      ])
+      .filter((t) => t !== title);
+    const full = wide("Prod…central 5");
+    for (const available of [full + 0.5, full, full - 0.5, wide("…central 5"), wide("Prod…5")]) {
+      const { parts } = fitTabTitle(title, available, wide, others, available);
+      expect(parts.elided, `at ${available}px`).toBeUndefined();
+      expect(["central 5", "5"], `at ${available}px`).toContain(parts.tail);
+      expect(parts.head.startsWith("Prod")).toBe(true);
+    }
+    expect(fitTabTitle(title, full - 0.5, wide, others).parts.tail).toBe("5");
+    expect(fitTabTitle(title, full, wide, others).parts.tail).toBe("central 5");
   });
 
   it("asks a short title only for its own width", () => {

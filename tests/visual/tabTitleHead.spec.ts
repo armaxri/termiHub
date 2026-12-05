@@ -268,64 +268,67 @@ test("tabs that share the last word keep enough of their end to tell them apart"
   expectDistinguishingEnds(tabs, titles, "shared numbers");
 });
 
-test("tabs whose starts differ keep their first word (#6410)", async ({ page }) => {
-  await boot(page, { terminal: true });
-  const titles = [1, 2, 3, 4, 5].flatMap((n) => [
-    `Production database replica eu-central ${n}`,
-    `Staging database replica us-east ${n}`,
-  ]);
-  const ids = await addTabs(page, titles);
-  const tabs = await visibleTitles(page, ids);
-  await page.screenshot({ path: join(DIR, "mixed-starts--800x600.png") });
-  expectWholeTabs(tabs, "mixed starts");
-  expect(tabs.length, "three whole tabs are visible").toBeGreaterThanOrEqual(3);
-  for (const t of tabs) {
-    // "Pr…" beside "St…" tells the tabs apart: the start stays.
-    expect(t.elided, `"${t.full}" dropped its distinguishing start`).toBe(false);
-    expect(
-      t.headShown.startsWith(t.full.slice(0, 2)),
-      `"${t.full}" shows "${t.headShown}|${t.tailShown}"`
-    ).toBe(true);
-  }
-  expectDistinguishingEnds(tabs, titles, "mixed starts");
-});
-
 const MIXED_TITLES = [1, 2, 3, 4, 5].flatMap((n) => [
   `Production database replica eu-central ${n}`,
   `Staging database replica us-east ${n}`,
 ]);
 
-/** The whole tabs of a strip of tabs whose starts differ, at `width`x600. */
-async function mixedStrip(page: Page, width: number) {
+/**
+ * The whole tabs of a strip of tabs whose starts differ, at `width`x600. Each
+ * keeps at least four letters of its start (#6443): "Prod…" beside "Stag…",
+ * never "P…" beside "Sta…" nor a bare "…" — production vs staging is what
+ * tells these tabs apart — and what each tab shows tells it apart.
+ */
+async function mixedStrip(page: Page, width: number, spacing = 0) {
   await page.setViewportSize({ width, height: 600 });
   await boot(page, { terminal: true });
+  // Wider text, as Linux CI's font rendering draws it (#6441): no fit may
+  // rest on a pixel or two of room.
+  if (spacing) await page.addStyleTag({ content: `.tab__title{letter-spacing:${spacing}px}` });
   const ids = await addTabs(page, MIXED_TITLES);
   const tabs = await visibleTitles(page, ids);
-  await page.screenshot({ path: join(DIR, `mixed-starts--${width}x600.png`) });
+  const suffix = spacing ? "--wide" : "";
+  await page.screenshot({ path: join(DIR, `mixed-starts--${width}x600${suffix}.png`) });
   expectWholeTabs(tabs, `mixed starts at ${width}px`);
   expect(tabs.length, "three whole tabs are visible").toBeGreaterThanOrEqual(3);
-  // What each tab shows tells it apart from the others.
   const shown = tabs.map(
     (t) => `${t.headShown.split(String.fromCharCode(0)).join("")}|${t.tailShown}`
   );
+  for (const [i, t] of tabs.entries()) {
+    expect(t.elided, `"${t.full}" dropped its distinguishing start`).toBe(false);
+    expect(t.headShown.startsWith(t.full.slice(0, 4)), `"${t.full}" shows "${shown[i]}"`).toBe(
+      true
+    );
+    // The tail, when there is one, is shown whole.
+    expect(t.tailShown, `"${t.full}" tail is clipped`).toBe(t.tail);
+  }
   expect(new Set(shown).size, shown.join(" / ")).toBe(shown.length);
   return tabs;
 }
 
-test("a narrower strip of tabs whose starts differ keeps three tabs and their ends (#6410)", async ({
+test("tabs whose starts differ keep a meaningful start (#6410, #6443)", async ({ page }) => {
+  await mixedStrip(page, 800);
+});
+
+test("a narrower strip of tabs whose starts differ keeps three tabs and their starts (#6443)", async ({
   page,
 }) => {
-  // Narrower than 800px, as wider fonts (Linux CI) make an 800px strip: a
-  // tab gives up its first letters for a bare "…" before its distinguishing
-  // end (`…central 5`, never `Pr…5` while that fits).
-  const tabs = await mixedStrip(page, 780);
-  expectDistinguishingEnds(tabs, MIXED_TITLES, "mixed starts at 780px");
+  // Narrower than 800px, as wider fonts (Linux CI) make an 800px strip: the
+  // end gives way before the start does (`Prod…5`, not `P…central 5`).
+  await mixedStrip(page, 780);
 });
 
 test("a strip too narrow for the ends still keeps three tabs apart by their starts (#6410)", async ({
   page,
 }) => {
-  // Three 120px tabs still fit at 760px, but not with "…central 5": the start
-  // that differs ("St…" beside "Pr…") tells the tabs apart with a shorter end.
   await mixedStrip(page, 760);
 });
+
+for (const width of [800, 780, 760]) {
+  test(`tabs whose starts differ keep their start in a wider font at ${width}px (#6441)`, async ({
+    page,
+  }) => {
+    // 0.3px a letter is wider than CI's fonts draw these titles.
+    await mixedStrip(page, width, 0.3);
+  });
+}
