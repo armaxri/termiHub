@@ -354,7 +354,10 @@ async fn a_helper_that_never_gets_there_times_out() {
     assert_eq!(last.state, GraphicalState::ConnectFailed);
     let message = last.message.as_deref().unwrap_or("");
     // It names the step that hung, never the helper (#6481).
-    assert!(message.contains("did not finish connecting within"), "{last:?}");
+    assert!(
+        message.contains("did not finish connecting within"),
+        "{last:?}"
+    );
     assert!(!message.contains("helper"), "{last:?}");
     assert!(!h.sink.states().contains(&GraphicalState::Active));
     assert_eq!(h.ctl.dials.load(Ordering::SeqCst), 1);
