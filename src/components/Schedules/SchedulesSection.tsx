@@ -11,6 +11,7 @@ import {
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useDeleteConfirm } from "@/hooks/useDeleteConfirm";
+import { useSiblingNames } from "@/hooks/useSiblingNames";
 import type { ScheduleView } from "@/types/schedule";
 import { errorMessage } from "@/utils/errorMessage";
 import { t } from "@/i18n/catalog";
@@ -52,6 +53,8 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   const contentId = useId();
   const open = collapse?.expanded ?? true;
   const schedules = useAppStore((s) => s.schedules);
+  // The names the list shows side by side: each is cut against them (#6461).
+  const scheduleNames = useSiblingNames(schedules.map((s) => s.name));
   const paused = useAppStore((s) => s.schedulesPaused);
   const setScheduleEnabled = useAppStore((s) => s.setScheduleEnabled);
   const setSchedulesPaused = useAppStore((s) => s.setSchedulesPaused);
@@ -269,6 +272,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
               paused={paused}
               action={labels.actionLabel(s.action)}
               targets={labels.targets(s.targets).label}
+              siblingNames={scheduleNames}
               blocked={labels.blockedReason(s)}
               repairable={labels.targets(s.targets).gone !== null}
               onRepair={() => openScheduleEditor({ scheduleId: s.id, startAtConnections: true })}

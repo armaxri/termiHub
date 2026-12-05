@@ -606,11 +606,11 @@ export function CommandPalette(): React.ReactElement {
                       />
                     )}
                   </span>
-                  <span className="command-palette__label" title={entry.label}>
+                  <span className="command-palette__label">
                     {entry.kind === "automation" || entry.kind === "broadcast-pick" ? (
                       <span className="command-palette__verb">Run </span>
                     ) : null}
-                    <CutName text={entry.label} />
+                    <CutName text={entry.label} tooltip />
                   </span>
                   {entry.kind === "command" ? (
                     entry.accelerator ? (
@@ -671,8 +671,8 @@ function paletteShortcutHint(): string {
  */
 function PaletteTarget({ text }: { text: string }) {
   return (
-    <span className="command-palette__target" title={text}>
-      <CutName text={text} />
+    <span className="command-palette__target">
+      <CutName text={text} tooltip />
     </span>
   );
 }

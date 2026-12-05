@@ -76,6 +76,8 @@ export interface VisualScenario {
   sshType?: boolean;
   /** Answer these commands with these values (#6056, #6057). */
   answers?: Record<string, unknown>;
+  /** More saved connections for the `connections` region (#6461). */
+  extraConnections?: unknown[];
   /** The allowed programs (#6057). */
   allowedPrograms?: string[];
   /** The file the open dialog picks, and its text (#5818). */
@@ -1011,6 +1013,7 @@ function regionView(region: string, populated: boolean): unknown {
       ...(scenario.storedSecrets ? STORED_SECRET_ROWS : []),
       ...(scenario.choiceHelp ? CHOICE_HELP_ROWS : []),
       ...(scenario.iconStyles ? ICON_STYLE_ROWS : []),
+      ...(scenario.extraConnections ?? []),
     ];
     return {
       folders: [...wire.folders, ...(scenario.iconStyles ? ICON_STYLE_FOLDERS : [])],

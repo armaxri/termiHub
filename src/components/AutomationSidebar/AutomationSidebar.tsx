@@ -16,6 +16,7 @@ import { useDeleteConfirm } from "@/hooks/useDeleteConfirm";
 import { useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { nameDescriptionTagsFields, useListFilter } from "@/hooks/useListFilter";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { t, tf } from "@/i18n/catalog";
@@ -99,6 +100,8 @@ export function AutomationSidebar() {
   const setSchedulesOpen = useAutomationSections((s) => s.setSchedulesOpen);
 
   const { query, setQuery, filtered } = useListFilter(automations, nameDescriptionTagsFields);
+  // The names the list shows side by side: each is cut against them (#6461).
+  const automationNames = useSiblingNames(filtered.map((a) => a.name));
   // Search from the closed list's header (#6431): it opens the list and its search.
   const searchRef = useRef<HTMLInputElement>(null);
   const [searchOnOpen, setSearchOnOpen] = useState(false);
@@ -474,6 +477,7 @@ export function AutomationSidebar() {
               actions={actions}
               justSaved={justSaved?.id === automation.id}
               rowProps={nav.getItemProps(index)}
+              siblingNames={automationNames}
             />
           ))}
         </div>

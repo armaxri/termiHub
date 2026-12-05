@@ -102,8 +102,8 @@ function FolderAppearanceForm({
     >
       <div className="folder-appearance__preview" data-testid="folder-appearance-preview">
         <FolderIcon iconColor={iconColor} iconEmoji={emojiError ? undefined : iconEmoji} />
-        <span className="folder-appearance__name" title={folder.name}>
-          <CutName text={folder.name} />
+        <span className="folder-appearance__name">
+          <CutName text={folder.name} tooltip />
         </span>
       </div>
       <ConnectionIconStyleSettings

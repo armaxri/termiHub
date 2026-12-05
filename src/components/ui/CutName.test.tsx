@@ -1,8 +1,8 @@
 /**
  * #6439: names in dialogs, menus and file lists are cut in their middle — the
- * label keeps its box and its title, `CutName` gives it a head and a tail.
+ * label keeps its box, `CutName` gives it a head and a tail.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -40,6 +40,67 @@ describe("CutName", () => {
   it("renders a short name as plain text", () => {
     const label = render(<CutName text="notes.md" />);
     expect(label.innerHTML).toBe("notes.md");
+  });
+
+  it("marks a cut name for the shared tooltip only when asked (#6462)", () => {
+    const name = "quarterly-report-for-the-datacenter-final.pdf";
+    expect(render(<CutName text={name} />).querySelector("[data-full-text-tooltip]")).toBeNull();
+    const label = render(<CutName text={name} tooltip />);
+    expect(label.querySelector(".ui-truncate--middle[data-full-text-tooltip]")).not.toBeNull();
+    expect(label.querySelector("[title]")).toBeNull();
+  });
+
+  it("names a short name with a tooltip in a plain title (#6462)", () => {
+    const label = render(<CutName text="notes.md" tooltip="notes.md — symbolic link" />);
+    expect(label.textContent).toBe("notes.md");
+    expect(label.querySelector("[title]")?.getAttribute("title")).toBe("notes.md — symbolic link");
+  });
+});
+
+describe("CutName among siblings in a narrow label (#6471)", () => {
+  const PROD = "Kubernetes exec for the Frankfurt production cluster";
+  const STAGING = "Kubernetes exec for the Frankfurt staging cluster";
+  /** A monospace layout, 7px per code point, in a label `chars` wide; the head is cut. */
+  function layout(chars: number) {
+    const width = (el: Element) => Array.from(el.textContent ?? "").length * 7;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return { width: width(this), left: 0, right: width(this) } as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return width(this);
+    });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.classList.contains("ui-truncate--middle")) return chars * 7;
+      return this.classList.contains("ui-truncate__head") ? 7 : width(this);
+    });
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("cuts the name alone when its sibling tail would leave the head `K` with no `…`", () => {
+    layout(19);
+    const label = render(<CutName text={PROD} siblings={[PROD, STAGING]} />);
+    const tail = label.querySelector<HTMLElement>(".ui-truncate__tail");
+    expect(tail?.textContent).toBe("cluster");
+    expect(tail?.dataset.siblingTail).toBe("production cluster");
+    expect(label.textContent).toBe(PROD);
+  });
+
+  it("keeps the sibling tail while the head still has room for `K…`", () => {
+    layout(20);
+    const label = render(<CutName text={PROD} siblings={[PROD, STAGING]} />);
+    expect(label.querySelector(".ui-truncate__tail")?.textContent).toBe("production cluster");
+  });
+
+  it("keeps the sibling tail where nothing can be measured", () => {
+    const label = render(<CutName text={PROD} siblings={[PROD, STAGING]} />);
+    expect(label.querySelector(".ui-truncate__tail")?.textContent).toBe("production cluster");
   });
 });
 
