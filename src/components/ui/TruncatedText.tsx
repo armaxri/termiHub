@@ -149,7 +149,10 @@ export function CutName({
     tailStart === undefined
       ? splitName(text, keepEnd, undefined, siblings).tail !== ""
       : tailStart > 0 && tailStart < text.length;
-  if (!cut) return <>{text}</>;
+  const content = typeof tooltip === "string" ? tooltip : text;
+  // Too short to split: the label cuts it at its end if at all, and a plain
+  // `title` still names it in full then.
+  if (!cut) return tooltip === false ? <>{text}</> : <span title={content}>{text}</span>;
   const name = (
     <span
       ref={ref}
@@ -163,12 +166,7 @@ export function CutName({
   );
   if (!armed) return name;
   return (
-    <Tooltip
-      content={typeof tooltip === "string" ? tooltip : text}
-      side="top"
-      open={open}
-      onOpenChange={handleOpenChange}
-    >
+    <Tooltip content={content} side="top" open={open} onOpenChange={handleOpenChange}>
       {name}
     </Tooltip>
   );
