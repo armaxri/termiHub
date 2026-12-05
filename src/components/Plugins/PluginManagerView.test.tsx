@@ -147,11 +147,54 @@ describe("PluginManagerView (#1997)", () => {
     expect(container.querySelector(".plugin-manager__sep")?.textContent).toBe("Installed (3)");
   });
 
-  it("shows an empty state when nothing is installed", () => {
+  describe("nothing installed (#6476)", () => {
+    it("says what plugins are and offers both install routes", () => {
+      render();
+      const empty = container.querySelector('[data-testid="plugin-list-empty"]')!;
+      expect(empty.textContent).toContain("No plugins installed");
+      expect(empty.textContent).toContain("Plugins add connection types and tools.");
+      expect(empty.querySelector('[data-testid="plugin-browse"]')?.textContent).toBe(
+        "Browse plugins…"
+      );
+      expect(empty.querySelector('[data-testid="plugin-install-from-file"]')?.textContent).toBe(
+        "Install from file…"
+      );
+    });
+
+    it("shows no search box and no footer over the empty list", () => {
+      render();
+      expect(container.querySelector('[data-testid="plugin-search"]')).toBeNull();
+      expect(container.querySelector(".plugin-manager__footer")).toBeNull();
+      // Each action exists once.
+      expect(container.querySelectorAll('[data-testid="plugin-browse"]')).toHaveLength(1);
+      expect(container.querySelectorAll('[data-testid="plugin-install-from-file"]')).toHaveLength(
+        1
+      );
+    });
+
+    it("opens Settings ▸ Plugins at Browse plugins in one click", () => {
+      const openSettingsTab = vi.fn();
+      useAppStore.setState({ openSettingsTab });
+      render();
+      act(() => {
+        container
+          .querySelector<HTMLButtonElement>('[data-testid="plugin-browse"]')!
+          .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(openSettingsTab).toHaveBeenCalledWith({
+        category: "plugins",
+        section: "plugin-browse",
+      });
+    });
+  });
+
+  it("keeps both install routes in the footer once plugins are installed (#6476)", () => {
+    useAppStore.setState({ plugins: [plugin("k8s", "Kubernetes Exec", "1.2.0", "active")] });
     render();
-    expect(container.querySelector('[data-testid="plugin-list-empty"]')?.textContent).toBe(
-      "No plugins installed"
-    );
+    const footer = container.querySelector(".plugin-manager__footer")!;
+    expect(footer.querySelector('[data-testid="plugin-browse"]')).not.toBeNull();
+    expect(footer.querySelector('[data-testid="plugin-install-from-file"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="plugin-search"]')).not.toBeNull();
   });
 
   it("filters the list by the search query", async () => {
