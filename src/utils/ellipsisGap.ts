@@ -13,6 +13,8 @@
  * the longest prefix of the head's text that leaves room for the ellipsis.
  */
 
+import { siblingTailLeavesHeadRoom } from "./middleTruncation";
+
 /** The width of `text` in `el`'s font (and letter-spacing), in CSS pixels. */
 export function textWidthIn(el: HTMLElement, text: string): number {
   const probe = document.createElement("span");
@@ -166,13 +168,59 @@ function snapHead(head: HTMLElement): boolean {
 }
 
 /**
+ * Who hears whether a tail's sibling-aware split leaves its head room
+ * (#6471), keyed by the tail; see {@link onSiblingTailRoom}.
+ */
+const siblingRoomListeners = new WeakMap<HTMLElement, (fits: boolean) => void>();
+
+/**
+ * Tell `listener` whether the sibling-aware tail named by `tail`'s
+ * `data-sibling-tail` leaves its head room for its first character and "…"
+ * (#6471), each time the tail is re-measured; `null` stops it. The label
+ * shows the plain cut while it does not.
+ */
+export function onSiblingTailRoom(
+  tail: HTMLElement,
+  listener: ((fits: boolean) => void) | null
+): void {
+  if (listener) siblingRoomListeners.set(tail, listener);
+  else siblingRoomListeners.delete(tail);
+}
+
+/**
+ * Whether a label with `head` cut in it has room for `siblingTail` and at
+ * least the head's first character and "…" (#6471). The head's own widths
+ * must be reset, so it asks for its whole text and its label gives the room
+ * it really has. `true` when the head is not cut (the whole name shows,
+ * whichever its split) or the layout cannot be measured (jsdom).
+ */
+export function siblingTailHasRoom(head: HTMLElement, siblingTail: string): boolean {
+  if (head.scrollWidth <= head.clientWidth) return true;
+  const room = head.parentElement?.clientWidth ?? 0;
+  if (room <= 0) return true;
+  return siblingTailLeavesHeadRoom(head.textContent ?? "", siblingTail, room, (text) =>
+    textWidthIn(head, text)
+  );
+}
+
+/**
  * Move `tail` back over the blank space after its head's "…" (the head is the
  * tail's previous sibling). Clears the shift when there is no gap. A tail
  * marked `data-cut="word"` (a name, #6413) has its head cut at a word's end
- * instead, which leaves no gap to close.
+ * instead, which leaves no gap to close. A tail with `data-sibling-tail` tells
+ * its {@link onSiblingTailRoom} listener whether that tail fits first.
  */
 export function closeEllipsisGap(tail: HTMLElement): void {
   const head = tail.previousElementSibling;
+  // A sibling-aware tail gives way to the plain one when it would leave the
+  // head no room for its "…" (#6471).
+  const siblingTail = tail.dataset.siblingTail;
+  const listener = siblingRoomListeners.get(tail);
+  if (siblingTail !== undefined && listener && head instanceof HTMLElement) {
+    head.style.maxWidth = "";
+    head.style.minWidth = "";
+    listener(siblingTailHasRoom(head, siblingTail));
+  }
   if (tail.dataset.cut === "word" && head instanceof HTMLElement && snapHead(head)) {
     if (tail.style.transform !== "") tail.style.transform = "";
     return;
