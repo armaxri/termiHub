@@ -347,3 +347,48 @@ test("a sibling tail never leaves its head without its ellipsis (#6471)", async 
   const problems = await page.evaluate(middleEllipsisProblems);
   expect(problems.some((p) => p.includes('no room for its "…" (#6471)'))).toBe(true);
 });
+
+test("a squeezed head never leaves a gap after its ellipsis (#6484)", async ({ page }) => {
+  await page.goto("/tests/visual/harness/sibling-cuts.html");
+  await page.locator("[data-testid=sibling-cuts-gallery]").waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await settle(page);
+  // The gallery's 180px row gave its head 0.4px less than its snapped width
+  // (`Kubernete…  production cluster`): the #6471 test audits it with the rest.
+
+  // The audit catches the gap: a head with room for `Kubernetes` and the "…"
+  // as a span lays it out, but not as the browser reserves it, draws
+  // `Kubernete…` and leaves the width of `s` blank before its tail.
+  const planted = await page.evaluate(() => {
+    const row = document.createElement("div");
+    row.title = "Kubernetes exec for the Frankfurt production cluster";
+    row.style.cssText = "display:flex;overflow:hidden;white-space:nowrap;font-size:13px";
+    row.innerHTML =
+      '<span class="ui-truncate ui-truncate--middle ui-truncate--fill">' +
+      '<span class="ui-truncate__head">Kubernetes exec for the Frankfurt </span>' +
+      '<span class="ui-truncate__tail">production cluster</span></span>';
+    document.body.appendChild(row);
+    const head = row.querySelector<HTMLElement>(".ui-truncate__head")!;
+    const tail = row.querySelector<HTMLElement>(".ui-truncate__tail")!;
+    const range = document.createRange();
+    range.setStart(head.firstChild!, 0);
+    range.setEnd(head.firstChild!, "Kubernetes".length);
+    const probe = document.createElement("span");
+    probe.textContent = "…";
+    probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+    head.appendChild(probe);
+    const spanEllipsis = probe.getBoundingClientRect().width;
+    probe.remove();
+    // A layout unit (1/64 px) more than the prefix and the span's "…".
+    const headWidth = range.getBoundingClientRect().width + spanEllipsis + 1 / 64;
+    row.style.width = `${headWidth + tail.getBoundingClientRect().width}px`;
+    return head.getBoundingClientRect().width;
+  });
+  expect(planted).toBeGreaterThan(0);
+  const problems = await page.evaluate(middleEllipsisProblems);
+  expect(
+    problems.some(
+      (p) => p.startsWith('"Kubernetes exec for the Frankfurt |') && p.includes("(#6405)")
+    )
+  ).toBe(true);
+});
