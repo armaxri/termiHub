@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { splitUrlForTruncation } from "./urlTruncation";
+import { chooseUrlCut, splitUrlForTruncation } from "./urlTruncation";
 
 const join = (text: string) => Object.values(splitUrlForTruncation(text) ?? {}).join("");
 
@@ -63,5 +63,39 @@ describe("splitUrlForTruncation (#6439)", () => {
     expect(splitUrlForTruncation("192.168.1.20/a/b/c")).toBeNull();
     expect(splitUrlForTruncation("localhost:8080/a/b")).toBeNull();
     expect(splitUrlForTruncation("Production database replica")).toBeNull();
+  });
+});
+
+describe("chooseUrlCut (#6503)", () => {
+  // `api` `.staging.` `example.com/` `v2/health` `/readiness`, "…" is 5 wide.
+  const widths = { head: 20, host: 50, domain: 80, path: 120, last: 60, ellipsis: 5, wraps: true };
+  // Line 1 whole: 150, host cut: 105. Line 2 whole: 180, path cut: 65.
+
+  it("keeps the whole URL when it fits", () => {
+    expect(chooseUrlCut(widths, 330)).toEqual({ dropHost: false, dropPath: false, wrap: false });
+  });
+
+  it("drops the path's middle first", () => {
+    expect(chooseUrlCut(widths, 215)).toEqual({ dropHost: false, dropPath: true, wrap: false });
+  });
+
+  it("keeps the full host on its own line before dropping the subdomains", () => {
+    // `api.staging.example.com/` fits alone, `/…/readiness` below it.
+    expect(chooseUrlCut(widths, 170)).toEqual({ dropHost: false, dropPath: true, wrap: true });
+    // The whole path fits on the second line.
+    expect(chooseUrlCut(widths, 190)).toEqual({ dropHost: false, dropPath: false, wrap: true });
+  });
+
+  it("drops the subdomains only when the full host does not fit a line", () => {
+    expect(chooseUrlCut(widths, 145)).toEqual({ dropHost: true, dropPath: true, wrap: true });
+    expect(chooseUrlCut({ ...widths, wraps: false }, 170)).toEqual({
+      dropHost: true,
+      dropPath: true,
+      wrap: false,
+    });
+  });
+
+  it("puts the path on a second line when not even the cut URL fits", () => {
+    expect(chooseUrlCut(widths, 100)).toEqual({ dropHost: true, dropPath: true, wrap: true });
   });
 });
