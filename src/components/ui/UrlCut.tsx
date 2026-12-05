@@ -72,11 +72,26 @@ export function UrlCut({ text }: UrlCutProps): React.ReactElement {
     fit(root);
     if (typeof ResizeObserver === "undefined") return;
     // The label's room comes from its row; the label follows its content.
-    const observer = new ResizeObserver(() => fit(root));
+    // Refit on the next frame, never inside the callback (#6495): the fit
+    // resizes the label it observes, which the browser reports as a
+    // "ResizeObserver loop completed with undelivered notifications" error.
+    let frame: number | null = null;
+    const refit = () => {
+      frame = null;
+      fit(root);
+    };
+    const observer = new ResizeObserver(() => {
+      if (frame !== null) return;
+      if (typeof requestAnimationFrame !== "function") return refit();
+      frame = requestAnimationFrame(refit);
+    });
     observer.observe(label);
     if (label.parentElement) observer.observe(label.parentElement);
     void document.fonts?.ready?.then(() => fit(root));
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
   }, [text]);
 
   if (!parts) return <CutName text={text} />;
