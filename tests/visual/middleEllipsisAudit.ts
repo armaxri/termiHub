@@ -16,6 +16,10 @@
  *
  * #6413: names are cut in their middle, prose at its end. A name label (see
  * `names` below) that the browser cut at its end is a problem too.
+ *
+ * #6471: a cut head always draws its "…". A head squeezed narrower than its
+ * first character and "…" (a long sibling-aware tail in a narrow row) shows a
+ * bare stub, `Kproduction cluster`, with no sign that anything was cut.
  */
 export function middleEllipsisProblems(): string[] {
   const JOINT = /[\s./:_-]/u;
@@ -129,6 +133,10 @@ export function middleEllipsisProblems(): string[] {
       if (prose && /[^\s.-]$/u.test(headText) && /^\S/u.test(tailText))
         problems.push(`"${label}": a word is cut in two at the tail`);
       const end = ellipsisEnd(head);
+      // #6471: the head draws at least one character and its "…": a head too
+      // narrow for both is clipped bare, with no "…" at all.
+      if (end !== null && drawn === 0)
+        problems.push(`"${label}": the cut head has no room for its "…" (#6471)`);
       const start = tail.getBoundingClientRect().left;
       // A tail on the line under its head (`ui-truncate--wrap`, #6413) has no gap.
       const wrapped = tail.getBoundingClientRect().top >= head.getBoundingClientRect().bottom - 1;
