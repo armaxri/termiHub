@@ -1,7 +1,11 @@
 import { useCallback, useState } from "react";
 import { Plus, Save, RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { useActiveTabGroupId, useLayoutTabGroups } from "@/store/layoutSelectors";
+import {
+  getAllTabsAcrossGroupTrees,
+  useActiveTabGroupId,
+  useLayoutTabGroups,
+} from "@/store/layoutSelectors";
 import { toast, ConfirmDialog, EmptyState } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { exportWorkspaces, importWorkspaces } from "@/services/workspaceApi";
@@ -13,7 +17,7 @@ import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { exportImportActions } from "@/components/Sidebar/ExportImportButtons";
 import type { WorkspaceSummary } from "@/types/workspace";
 import { WorkspaceListItem } from "./WorkspaceListItem";
-import { updateDropsTabs, useActiveWorkspaceSummary, useOpenTabCount } from "./activeWorkspace";
+import { updateDropsTabs, useActiveWorkspaceSummary } from "./activeWorkspace";
 import { SaveWorkspaceDialog, SaveWorkspaceScope } from "./SaveWorkspaceDialog";
 import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import "./WorkspaceSidebar.css";
@@ -30,9 +34,8 @@ export function WorkspaceSidebar() {
   const saveCurrentAsWorkspace = useAppStore((s) => s.saveCurrentAsWorkspace);
   const tabGroups = useLayoutTabGroups();
   const activeTabGroupId = useActiveTabGroupId();
-  // The workspace the open tabs come from (#6523), and how many tabs are open.
+  // The workspace the open tabs come from (#6523).
   const activeWorkspace = useActiveWorkspaceSummary();
-  const openTabCount = useOpenTabCount();
 
   const [showSaveDialog, setShowSaveDialog] = useState(false);
   // The save that is waiting on an overwrite confirmation because its name
@@ -142,7 +145,12 @@ export function WorkspaceSidebar() {
 
   // Save the open layout back into the active workspace (#6523), keeping its
   // id, name and description so no near-duplicate is created.
-  const [pendingUpdate, setPendingUpdate] = useState<WorkspaceSummary | null>(null);
+  // The update waiting on confirmation because it would drop tabs, with how
+  // many tabs are open now.
+  const [pendingUpdate, setPendingUpdate] = useState<{
+    workspace: WorkspaceSummary;
+    openTabs: number;
+  } | null>(null);
   const updateActive = useCallback(
     async (workspace: WorkspaceSummary) => {
       const saved = await persistWorkspace(
@@ -160,12 +168,13 @@ export function WorkspaceSidebar() {
   const handleUpdateActive = useCallback((): void | Promise<void> => {
     if (!activeWorkspace) return;
     // Fewer tabs open than the workspace holds: confirm before dropping them.
-    if (updateDropsTabs(activeWorkspace, openTabCount)) {
-      setPendingUpdate(activeWorkspace);
+    const openTabs = getAllTabsAcrossGroupTrees().length;
+    if (updateDropsTabs(activeWorkspace, openTabs)) {
+      setPendingUpdate({ workspace: activeWorkspace, openTabs });
       return;
     }
     return updateActive(activeWorkspace);
-  }, [activeWorkspace, openTabCount, updateActive]);
+  }, [activeWorkspace, updateActive]);
 
   const handleConfirmOverwrite = useCallback((): Promise<void> | undefined => {
     if (!pendingOverwrite) return undefined;
@@ -342,12 +351,13 @@ export function WorkspaceSidebar() {
       <ConfirmDialog
         open={pendingUpdate !== null}
         variant="danger"
-        title={pendingUpdate ? `Update "${pendingUpdate.name}"?` : "Update workspace?"}
+        title={pendingUpdate ? `Update "${pendingUpdate.workspace.name}"?` : "Update workspace?"}
         description="Replace the workspace's saved layout with the open tabs."
         message={
           pendingUpdate
-            ? `"${pendingUpdate.name}" holds ${pendingUpdate.connectionCount} tabs, but only ` +
-              `${openTabCount} ${openTabCount === 1 ? "is" : "are"} open. Updating removes the ` +
+            ? `"${pendingUpdate.workspace.name}" holds ${pendingUpdate.workspace.connectionCount} ` +
+              `tabs, but only ${pendingUpdate.openTabs} ` +
+              `${pendingUpdate.openTabs === 1 ? "is" : "are"} open. Updating removes the ` +
               `others from the workspace.`
             : ""
         }
@@ -356,7 +366,7 @@ export function WorkspaceSidebar() {
         confirmErrorToast={false}
         testIdBase="confirm-update-workspace"
         data-testid="confirm-update-workspace-dialog"
-        onConfirm={() => (pendingUpdate ? updateActive(pendingUpdate) : undefined)}
+        onConfirm={() => (pendingUpdate ? updateActive(pendingUpdate.workspace) : undefined)}
         onCancel={() => setPendingUpdate(null)}
       />
       <ConfirmDialog

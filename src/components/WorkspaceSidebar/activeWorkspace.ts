@@ -1,7 +1,5 @@
 import { useAppStore } from "@/store/appStore";
 import { useActiveWorkspace } from "@/services/workspaceSettings";
-import { getComposedLayout } from "@/store/layoutHelpers";
-import { countTabsInTree } from "@/utils/panelTree";
 import type { WorkspaceSummary } from "@/types/workspace";
 
 /**
@@ -28,21 +26,6 @@ export function useActiveWorkspaceSummary(): WorkspaceSummary | null {
   const activeName = useAppStore((s) => s.activeWorkspaceName);
   const info = useActiveWorkspace();
   return findActiveWorkspace(workspaces, info?.id, activeName);
-}
-
-/**
- * React hook: how many tabs this window has open, across every tab group. The
- * active group's live tree counts, not its stored copy.
- */
-export function useOpenTabCount(): number {
-  return useAppStore((s) => {
-    const layout = getComposedLayout(s);
-    return layout.tabGroups.reduce(
-      (n, g) =>
-        n + countTabsInTree(g.id === layout.activeTabGroupId ? layout.rootPanel : g.rootPanel),
-      0
-    );
-  });
 }
 
 /**
