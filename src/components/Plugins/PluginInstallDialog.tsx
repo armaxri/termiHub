@@ -66,20 +66,59 @@ export interface PluginInstallDialogProps {
   onClose: () => void;
 }
 
-/** Title-case a plugin's primary type for the meta line (e.g. "Terminal Backend"). */
-function typeTitle(manifest: PluginManifest): string {
-  return pluginTypeLabel(manifest.extensions).replace(/\b\w/g, (c) => c.toUpperCase());
+/** The plugin's primary type in sentence case for the identity header (e.g. "Terminal backend"). */
+function typeLabel(manifest: PluginManifest): string {
+  const label = pluginTypeLabel(manifest.extensions);
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-/** The primary-button label for a given trust level and trust-checkbox state. */
-function installButtonLabel(level: PluginTrustInfo["level"], trustPublisher: boolean): string {
+/**
+ * What confirming does to this computer (#6475): a fresh install, an update
+ * (or downgrade, which the backend confirms separately) of an installed copy,
+ * or a reinstall of the same version.
+ */
+export type PluginInstallKind = "install" | "update" | "reinstall";
+
+/** Classify the install from the installed copy's version, if any. */
+export function pluginInstallKind(
+  installedVersion: string | undefined,
+  incomingVersion: string
+): PluginInstallKind {
+  if (installedVersion === undefined) return "install";
+  return installedVersion === incomingVersion ? "reinstall" : "update";
+}
+
+const KIND_VERB: Record<PluginInstallKind, { verb: string; gerund: string }> = {
+  install: { verb: "install", gerund: "installing" },
+  update: { verb: "update", gerund: "updating" },
+  reinstall: { verb: "reinstall", gerund: "reinstalling" },
+};
+
+/** Capitalize the first letter, for a verb that starts a label. */
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * The primary-button label for a given trust level, trust-checkbox state and
+ * install kind (#6475). Each label names its effect on its own, so it reads
+ * right without looking at the "Trust this publisher" checkbox.
+ */
+export function installButtonLabel(
+  level: PluginTrustInfo["level"],
+  trustPublisher: boolean,
+  kind: PluginInstallKind = "install"
+): string {
+  const { verb } = KIND_VERB[kind];
   switch (level) {
     case "verified":
-      return "Install & Enable";
+      return capitalize(verb);
     case "signed":
-      return trustPublisher ? "Trust & Install" : "Install once";
+      return trustPublisher
+        ? `Trust publisher and ${verb}`
+        : `${capitalize(verb)} without trusting publisher`;
     case "untrusted":
-      return "Install anyway";
+      return `${capitalize(verb)} anyway`;
     case "tampered":
       return "Close";
   }
@@ -114,6 +153,12 @@ function installButtonLabel(level: PluginTrustInfo["level"], trustPublisher: boo
  * On an update or re-install the dialog also shows the access diff against the
  * installed copy (#4418): what the package asks for that the installed version
  * did not, and what it no longer requests.
+ *
+ * Layout (#6475): the plugin's identity (name, version or from → to, publisher,
+ * type, file) comes first, for every trust level, so the user knows which
+ * plugin the trust decision is about. The call-outs follow as one block in
+ * priority order: added access (the strongest), provenance with the trust
+ * checkbox, then the neutral sandbox note.
  */
 export function PluginInstallDialog({
   filePath,
@@ -139,6 +184,12 @@ export function PluginInstallDialog({
   const blocked = trust.isBlocked || unavailable;
   const isNative = pluginHasNativeCode(manifest.extensions);
   const platforms = pluginPlatformSupport(manifest, hostPlatform);
+  const kind = pluginInstallKind(installedVersion, manifest.version);
+  const { verb, gerund } = KIND_VERB[kind];
+  const versionText =
+    installedVersion !== undefined && installedVersion !== manifest.version
+      ? `${installedVersion} → ${manifest.version}`
+      : manifest.version;
 
   const runInstall = async (confirmations: PluginInstallConfirmations) => {
     // installPlugin / enablePlugin own their own pending → success/error toasts
@@ -190,8 +241,8 @@ export function PluginInstallDialog({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title="Install plugin"
-      description={`Review ${manifest.name} before installing`}
+      title={`${capitalize(verb)} ${manifest.name}`}
+      description={`Review ${manifest.name} before ${gerund}`}
       data-testid="plugin-install-dialog"
       footer={
         blocked ? (
@@ -209,12 +260,32 @@ export function PluginInstallDialog({
               errorToast={false}
               data-testid="plugin-install-confirm"
             >
-              {installButtonLabel(trust.level, trustPublisher)}
+              {installButtonLabel(trust.level, trustPublisher, kind)}
             </Button>
           </>
         )
       }
     >
+      <header className="plugin-install__identity" data-testid="plugin-install-identity">
+        <Package className="plugin-install__identity-icon" aria-hidden="true" />
+        <div className="plugin-install__identity-body">
+          <div className="plugin-install__identity-line">
+            <span className="plugin-install__identity-name" data-testid="plugin-install-name">
+              {manifest.name}
+            </span>
+            <span className="plugin-install__identity-version" data-testid="plugin-install-version">
+              {versionText}
+            </span>
+          </div>
+          <div className="plugin-install__identity-sub" data-testid="plugin-install-publisher">
+            by {manifest.author} · {typeLabel(manifest)}
+          </div>
+          <div className="plugin-install__file" data-testid="plugin-install-file">
+            <BreakableToken text={getBasename(filePath)} />
+          </div>
+        </div>
+      </header>
+
       {unavailable && (
         <div
           className="plugin-install__banner plugin-install__banner--danger"
@@ -239,90 +310,62 @@ export function PluginInstallDialog({
         </>
       )}
 
-      {!unavailable && (
-        <div
-          className={`plugin-install__banner plugin-install__banner--${banner.tone}`}
-          data-testid={`plugin-install-trust-${trust.level}`}
-        >
-          <BannerIcon className="plugin-install__banner-icon" aria-hidden="true" />
-          <div>
-            <span className="plugin-install__banner-title">{banner.title}</span>{" "}
-            <span className="plugin-install__banner-desc">— {banner.description}</span>
-            {trust.level === "signed" && (
-              <label className="plugin-install__trust-check" htmlFor="plugin-trust-publisher">
-                <Checkbox
-                  id="plugin-trust-publisher"
-                  checked={trustPublisher}
-                  onCheckedChange={setTrustPublisher}
-                  data-testid="plugin-install-trust-publisher"
-                />
-                <span>
-                  <span className="plugin-install__trust-check-name">Trust this publisher</span>{" "}
-                  <span className="plugin-install__banner-desc">
-                    — pin the key so future updates verify automatically
+      <div className="plugin-install__callouts" data-testid="plugin-install-callouts">
+        {!blocked && accessDiff && installedVersion !== undefined && (
+          <PluginAccessDiffSection
+            diff={accessDiff}
+            installedVersion={installedVersion}
+            incomingVersion={manifest.version}
+          />
+        )}
+
+        {!unavailable && (
+          <div
+            className={`plugin-install__banner plugin-install__banner--${banner.tone}`}
+            data-testid={`plugin-install-trust-${trust.level}`}
+          >
+            <BannerIcon className="plugin-install__banner-icon" aria-hidden="true" />
+            <div>
+              <span className="plugin-install__banner-title">{banner.title}</span>{" "}
+              <span className="plugin-install__banner-desc">— {banner.description}</span>
+              {trust.level === "signed" && (
+                <label className="plugin-install__trust-check" htmlFor="plugin-trust-publisher">
+                  <Checkbox
+                    id="plugin-trust-publisher"
+                    checked={trustPublisher}
+                    onCheckedChange={setTrustPublisher}
+                    data-testid="plugin-install-trust-publisher"
+                  />
+                  <span>
+                    <span className="plugin-install__trust-check-name">Trust this publisher</span>{" "}
+                    <span className="plugin-install__banner-desc">
+                      — pin the key so future updates verify automatically
+                    </span>
                   </span>
-                </span>
-              </label>
-            )}
+                </label>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {!blocked && isNative && (
-        <div className="plugin-install__native" data-testid="plugin-install-native-warning">
-          <Cpu className="plugin-install__native-icon" aria-hidden="true" />
-          <div>
-            <span className="plugin-install__native-title">Native code — runs sandboxed</span>{" "}
-            <span className="plugin-install__native-desc">
-              — this plugin includes a native terminal backend. It runs in a separate, sandboxed
-              process that can only use its own data folder and the access listed below; termiHub
-              checks every network or file request it makes. It still controls what appears in its
-              terminal, so only install native plugins from sources you trust.
-            </span>
+        {!blocked && isNative && (
+          <div className="plugin-install__native" data-testid="plugin-install-native-warning">
+            <Cpu className="plugin-install__native-icon" aria-hidden="true" />
+            <div>
+              <span className="plugin-install__native-title">Native code — runs sandboxed</span>{" "}
+              <span className="plugin-install__native-desc">
+                — this plugin includes a native terminal backend. It runs in a separate, sandboxed
+                process that can only use its own data folder and the access listed below; termiHub
+                checks every network or file request it makes. It still controls what appears in its
+                terminal, so only install native plugins from sources you trust.
+              </span>
+            </div>
           </div>
-        </div>
-      )}
-
-      {!blocked && accessDiff && installedVersion !== undefined && (
-        <PluginAccessDiffSection
-          diff={accessDiff}
-          installedVersion={installedVersion}
-          incomingVersion={manifest.version}
-        />
-      )}
+        )}
+      </div>
 
       {!blocked && (
         <>
-          <div className="plugin-install__meta">
-            <div className="plugin-install__row">
-              <span className="plugin-install__label">File</span>
-              <span className="plugin-install__file">
-                <Package aria-hidden="true" />
-                <BreakableToken text={getBasename(filePath)} />
-              </span>
-            </div>
-            <div className="plugin-install__row">
-              <span className="plugin-install__label">Plugin</span>
-              <span>{manifest.name}</span>
-            </div>
-            <div className="plugin-install__row">
-              <span className="plugin-install__label">Version</span>
-              <span data-testid="plugin-install-version">
-                {installedVersion !== undefined && installedVersion !== manifest.version
-                  ? `${installedVersion} → ${manifest.version}`
-                  : manifest.version}
-              </span>
-            </div>
-            <div className="plugin-install__row">
-              <span className="plugin-install__label">Author</span>
-              <span>{manifest.author}</span>
-            </div>
-            <div className="plugin-install__row">
-              <span className="plugin-install__label">Type</span>
-              <span>{typeTitle(manifest)}</span>
-            </div>
-          </div>
-
           {platforms && (
             <>
               <div className="ui-section-label plugin-install__perm-title">Supported platforms</div>
