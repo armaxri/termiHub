@@ -396,3 +396,104 @@ test("an agent name on two lines is not also cut on its first", async ({ page })
   // shared tooltip (#6466).
   await hoverShot(page, "agent-names", ".connection-list__group-title", "[data-testid=sidebar]");
 });
+
+/** Two names that share their start and part at one word (#6461). */
+const KUBE_PRODUCTION = "Kubernetes exec for the Frankfurt production cluster";
+const KUBE_STAGING = "Kubernetes exec for the Frankfurt staging cluster";
+
+/** The tails the names of `selector` keep when cut (the part after the "…"). */
+function tails(selector: string): string[] {
+  return Array.from(document.querySelectorAll<HTMLElement>(selector)).map(
+    (el) => el.querySelector(".ui-truncate__tail")?.textContent ?? ""
+  );
+}
+
+/** Each of a shared-prefix pair keeps the word that tells it apart (#6461). */
+async function expectPartingWords(page: Page, surface: string, names: string): Promise<void> {
+  const kept = await page.evaluate(tails, names);
+  expect
+    .soft(kept, `${surface}: each name keeps the word where it parts`)
+    .toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("production cluster"),
+        expect.stringContaining("staging cluster"),
+      ])
+    );
+}
+
+test("sibling names in the connection tree keep the word where they part", async ({ page }) => {
+  const connection = (id: string, name: string) => ({
+    id,
+    name,
+    folderId: null,
+    config: { type: "local", config: {} },
+  });
+  await boot(page, {
+    extraConnections: [
+      connection("kube-production", KUBE_PRODUCTION),
+      connection("kube-staging", KUBE_STAGING),
+    ],
+  });
+  await showSidebar(page, "connections");
+  const labels = "[data-testid^=connection-item-kube-] .connection-tree__label";
+  await page.locator(labels).first().waitFor();
+  await settle(page);
+  await expectPartingWords(page, "connection-tree-siblings", labels);
+  // A tree row names itself in its native title, so the label has no tooltip
+  // to hover (#6413): audit and screenshot the tree at rest.
+  expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
+  expect.soft(await page.evaluate(cutCount, labels), "the pair is cut").toBe(2);
+  await page
+    .locator("[data-testid=sidebar]")
+    .screenshot({ path: join(DIR, "connection-tree-siblings.png") });
+});
+
+test("sibling names in automations and schedules keep the word where they part", async ({
+  page,
+}) => {
+  const STAMP = "2026-10-01T12:00:00Z";
+  const automation = (id: string, name: string) => ({
+    id,
+    name,
+    tags: [],
+    steps: [{ kind: "send-command", command: "kubectl get pods" }],
+    triggers: [],
+    createdAt: STAMP,
+    updatedAt: STAMP,
+  });
+  const schedule = (id: string, name: string, automationId: string) => ({
+    id,
+    name,
+    running: false,
+    action: { kind: "automation", automationId },
+    targets: { kind: "connections", connectionIds: [] },
+    rule: { kind: "daily", time: "02:00" },
+    missedRuns: "skip",
+    enabled: true,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+  });
+  await boot(page, {
+    automationData: {
+      automations: [automation("a-prod", KUBE_PRODUCTION), automation("a-stag", KUBE_STAGING)],
+      runs: [],
+      schedules: {
+        paused: false,
+        schedules: [
+          schedule("s-prod", KUBE_PRODUCTION, "a-prod"),
+          schedule("s-stag", KUBE_STAGING, "a-stag"),
+        ],
+      },
+    },
+  });
+  await showSidebar(page, "automations");
+  await page.locator("[data-testid=schedules-section-toggle]").click();
+  const automations = "[data-testid^=automation-name-]";
+  const schedules = "[data-testid^=schedule-name-]";
+  await page.locator(automations).first().waitFor();
+  await page.locator(schedules).first().waitFor();
+  await settle(page);
+  await expectPartingWords(page, "automations-siblings", automations);
+  await expectPartingWords(page, "schedules-siblings", schedules);
+  await check(page, "automations-siblings", automations, "[data-testid=sidebar]");
+});
