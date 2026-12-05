@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
-import { closeEllipsisGap } from "@/utils/ellipsisGap";
+import { closeEllipsisGap, onSiblingTailRoom } from "@/utils/ellipsisGap";
 
 /**
  * Every mounted middle-truncation tail, keyed by its head: one shared
@@ -75,17 +75,30 @@ function watched(tail: HTMLElement): Element[] {
  * re-measured when the head resizes or when `text` (the label) changes. A
  * tail marked `data-cut="word"` has its head cut at a word's end instead
  * (#6413), re-measured when the label or its container resizes.
+ * `onSiblingRoom` hears, on each measure, whether a tail marked
+ * `data-sibling-tail` leaves its head room for its "…" (#6471).
  */
-export function useCloseEllipsisGap(text: string): (tail: HTMLElement | null) => void {
+export function useCloseEllipsisGap(
+  text: string,
+  onSiblingRoom?: (fits: boolean) => void
+): (tail: HTMLElement | null) => void {
   const tailRef = useRef<HTMLElement | null>(null);
   const watchedRef = useRef<Element[]>([]);
+  const onSiblingRoomRef = useRef(onSiblingRoom);
+  useLayoutEffect(() => {
+    onSiblingRoomRef.current = onSiblingRoom;
+  }, [onSiblingRoom]);
 
   const ref = useCallback((tail: HTMLElement | null) => {
     const previous = tailRef.current;
-    if (previous) for (const el of watchedRef.current) unwatch(el, previous);
+    if (previous) {
+      for (const el of watchedRef.current) unwatch(el, previous);
+      onSiblingTailRoom(previous, null);
+    }
     watchedRef.current = [];
     tailRef.current = tail;
     if (!tail) return;
+    onSiblingTailRoom(tail, (fits) => onSiblingRoomRef.current?.(fits));
     watchedRef.current = watched(tail);
     for (const el of watchedRef.current) watch(el, tail);
   }, []);
