@@ -268,7 +268,6 @@ function TabGroupChip({
           onDoubleClick={onRename}
           onKeyDown={handleKeyDown}
           aria-keyshortcuts={canClose ? "Delete" : undefined}
-          title={group.name}
           data-testid={`tab-group-chip-${group.id}`}
           data-tab-group-id={group.id}
         >
@@ -276,7 +275,8 @@ function TabGroupChip({
             <span className="tab-group-chip__dot" style={{ backgroundColor: group.color }} />
           )}
           <span className="tab-group-chip__name" ref={nameRef}>
-            <CutName text={group.name} siblings={siblingNames} />
+            {/* Above the chip: beside it, it would lie on the next chips. */}
+            <CutName text={group.name} siblings={siblingNames} tooltip side="top" />
           </span>
           {/* Pointer-only close glyph, hidden from assistive tech (A11Y2-011):
               keyboard users press Delete on the chip or use "Close group". */}

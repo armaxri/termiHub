@@ -96,8 +96,8 @@ export function SessionRestoreDialog(): React.ReactElement | null {
                 aria-label={`Restore ${tab.title}`}
                 data-testid={`session-restore-tab-checkbox-${index}`}
               />
-              <span className="session-restore__tab-title" title={tab.title}>
-                <CutName text={tab.title} />
+              <span className="session-restore__tab-title">
+                <CutName text={tab.title} tooltip />
               </span>
               {unreachable && (
                 <span

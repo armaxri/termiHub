@@ -106,8 +106,8 @@ function PaneRow({
       ) : (
         <File size={ICON_SIZE.sm} className="transfer-pane__icon" aria-hidden="true" />
       )}
-      <span className="transfer-pane__name" title={entry.name}>
-        <CutName text={entry.name} />
+      <span className="transfer-pane__name">
+        <CutName text={entry.name} tooltip />
       </span>
       {!entry.isDirectory && <span className="transfer-pane__size">{formatBytes(entry.size)}</span>}
     </div>

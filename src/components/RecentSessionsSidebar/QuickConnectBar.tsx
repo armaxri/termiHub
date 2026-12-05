@@ -178,8 +178,8 @@ export function QuickConnectBar({ history, defaultUser, onConnect }: QuickConnec
                 }}
                 data-testid={`quick-connect-suggestion-${entry.dedupKey}`}
               >
-                <span className="recent-sessions__autocomplete-title" title={entry.title}>
-                  <CutName text={entry.title} />
+                <span className="recent-sessions__autocomplete-title">
+                  <CutName text={entry.title} tooltip />
                 </span>
                 <span className="recent-sessions__autocomplete-time">
                   {formatRelativeTime(new Date(entry.lastUsed).toISOString())}

@@ -1,6 +1,6 @@
 /**
  * #6439: names in dialogs, menus and file lists are cut in their middle — the
- * label keeps its box and its title, `CutName` gives it a head and a tail.
+ * label keeps its box, `CutName` gives it a head and a tail.
  */
 import { describe, expect, it } from "vitest";
 import { act, type ReactNode } from "react";
@@ -40,6 +40,20 @@ describe("CutName", () => {
   it("renders a short name as plain text", () => {
     const label = render(<CutName text="notes.md" />);
     expect(label.innerHTML).toBe("notes.md");
+  });
+
+  it("marks a cut name for the shared tooltip only when asked (#6462)", () => {
+    const name = "quarterly-report-for-the-datacenter-final.pdf";
+    expect(render(<CutName text={name} />).querySelector("[data-full-text-tooltip]")).toBeNull();
+    const label = render(<CutName text={name} tooltip />);
+    expect(label.querySelector(".ui-truncate--middle[data-full-text-tooltip]")).not.toBeNull();
+    expect(label.querySelector("[title]")).toBeNull();
+  });
+
+  it("names a short name with a tooltip in a plain title (#6462)", () => {
+    const label = render(<CutName text="notes.md" tooltip="notes.md — symbolic link" />);
+    expect(label.textContent).toBe("notes.md");
+    expect(label.querySelector("[title]")?.getAttribute("title")).toBe("notes.md — symbolic link");
   });
 });
 

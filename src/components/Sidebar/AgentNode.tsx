@@ -54,6 +54,7 @@ import {
   Button,
   StatusDot,
   Tooltip,
+  TooltipLines,
   toast,
   ContextMenuContent,
   ContextMenuRoot,
@@ -130,6 +131,7 @@ import {
   treeRowPaddingLeft,
 } from "./TreeRow";
 import { TwoLineName } from "@/components/ui/TwoLineName";
+import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { errorMessage } from "@/utils/errorMessage";
 import { toastConnectCanceled } from "@/utils/connectCanceledToast";
 import { tf } from "@/i18n/catalog";
@@ -145,12 +147,13 @@ const NO_SERIAL_PORTS: string[] = [];
 /**
  * The agent header's hover help (#5770): the name, then the address and the
  * agent version. The header itself shows only the name, the state dot and a
- * version badge when an update needs attention.
+ * version badge when an update needs attention. Shown in the shared tooltip,
+ * leading with the full name (#6466).
  */
-export function agentHeaderTooltip(
+export function agentHeaderTooltipLines(
   agent: Pick<RemoteAgentDefinition, "name" | "config">,
   version?: string
-): string {
+): string[] {
   const lines = [
     agent.name,
     tf("agent.tooltip.address", {
@@ -160,7 +163,29 @@ export function agentHeaderTooltip(
     }),
   ];
   if (version) lines.push(tf("agent.tooltip.version", { version }));
-  return lines.join("\n");
+  return lines;
+}
+
+/** {@link agentHeaderTooltipLines} as one text, a line each. */
+export function agentHeaderTooltip(
+  agent: Pick<RemoteAgentDefinition, "name" | "config">,
+  version?: string
+): string {
+  return agentHeaderTooltipLines(agent, version).join("\n");
+}
+
+/** Gap in px between the agent header's end and its tooltip. */
+const AGENT_TOOLTIP_GAP = 6;
+
+/**
+ * How far the agent header's tooltip sits from its name: beside the header's
+ * end, so it never covers the header's actions or the rows below (#6063).
+ */
+function distanceToHeaderEnd(name: HTMLElement | null): number {
+  const header = name?.closest(".connection-list__group-header");
+  if (!name || !header) return AGENT_TOOLTIP_GAP;
+  const rest = header.getBoundingClientRect().right - name.getBoundingClientRect().right;
+  return Math.max(0, rest) + AGENT_TOOLTIP_GAP;
 }
 
 /** A live agent session's status as a marker word (`exited` → `Exited`). */
@@ -1186,6 +1211,9 @@ export function AgentNode({
   // loading, the badge stays hidden ("unknown") rather than flashing incompatible.
   const desktopVersion = useDesktopVersion();
   const agentVersion = agent.capabilities?.agentVersion;
+  const headerTooltipLines = agentHeaderTooltipLines(agent, agentVersion);
+  const headerTextRef = useRef<HTMLSpanElement | null>(null);
+  const [headerTooltipOffset, setHeaderTooltipOffset] = useState(AGENT_TOOLTIP_GAP);
   const agentUpdateState = isConnected
     ? resolveAgentUpdateState(agentVersion, desktopVersion)
     : "unknown";
@@ -1859,7 +1887,9 @@ export function AgentNode({
           <div
             className="connection-list__group-header connection-list__group-header--agent"
             data-testid={`agent-header-${agent.id}`}
-            title={agentHeaderTooltip(agent, agentVersion)}
+            // The tooltip's details for keyboard and screen-reader users; the
+            // name is the header's own text (#6466).
+            aria-description={rowTooltipDescription(headerTooltipLines.slice(1))}
             {...attributes}
             {...listeners}
             onKeyDown={handleHeaderKeyDown}
@@ -1888,23 +1918,39 @@ export function AgentNode({
                 {/* The name and the user's description (#5770) share one text
                     column, so the description starts exactly under the name,
                     like a connection row's (R-047, #5851). */}
-                <span className="connection-list__group-text">
-                  {/* Whole words on the first line, only the second cut, in
-                      its middle (#6413, #6439); the header's title names it. */}
-                  <TwoLineName
-                    className="connection-list__group-title"
-                    data-testid={`agent-name-${agent.id}`}
-                    text={agent.name}
-                  />
-                  {agent.description && (
-                    <span
-                      className="connection-list__group-description"
-                      data-testid={`agent-description-${agent.id}`}
-                    >
-                      {agent.description}
-                    </span>
-                  )}
-                </span>
+                <Tooltip
+                  side="right"
+                  align="start"
+                  sideOffset={headerTooltipOffset}
+                  onOpenChange={(open) => {
+                    if (open) setHeaderTooltipOffset(distanceToHeaderEnd(headerTextRef.current));
+                  }}
+                  data-testid={`agent-header-tooltip-${agent.id}`}
+                  content={<TooltipLines lines={headerTooltipLines} />}
+                >
+                  <span
+                    ref={headerTextRef}
+                    className="connection-list__group-text"
+                    // Its tooltip starts with the full name (#6413, #6466).
+                    data-full-text-tooltip=""
+                  >
+                    {/* Whole words on the first line, only the second cut, in
+                        its middle (#6413, #6439); the tooltip names it. */}
+                    <TwoLineName
+                      className="connection-list__group-title"
+                      data-testid={`agent-name-${agent.id}`}
+                      text={agent.name}
+                    />
+                    {agent.description && (
+                      <span
+                        className="connection-list__group-description"
+                        data-testid={`agent-description-${agent.id}`}
+                      >
+                        {agent.description}
+                      </span>
+                    )}
+                  </span>
+                </Tooltip>
                 {/* The version is in the tooltip; the badge shows only when
                     the agent needs attention (#5770). */}
                 {agentUpdateState !== "up-to-date" && (

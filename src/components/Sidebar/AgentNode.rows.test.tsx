@@ -9,7 +9,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
-import { AgentNode, agentHeaderTooltip, agentSessionStatusLabel } from "./AgentNode";
+import {
+  AgentNode,
+  agentHeaderTooltip,
+  agentHeaderTooltipLines,
+  agentSessionStatusLabel,
+} from "./AgentNode";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 
@@ -158,14 +163,27 @@ describe("AgentNode — names, not settings (#5770)", () => {
     const header = q(`agent-header-${AGENT_ID}`)!;
     expect(header.textContent).toContain("Build box");
     expect(header.textContent).not.toContain("build.example.com");
-    expect(header.getAttribute("title")).toBe("Build box\nci@build.example.com:2222");
+    // The shared tooltip, not a native title, names it (#6466); the details
+    // stay reachable as the header's accessible description.
+    expect(header.hasAttribute("title")).toBe(false);
+    expect(header.getAttribute("aria-description")).toBe("ci@build.example.com:2222");
+  });
+
+  it("names the agent in full in the shared tooltip (#6466)", () => {
+    renderAgent(makeAgent());
+    const name = q(`agent-name-${AGENT_ID}`)!;
+    const trigger = name.closest("[data-full-text-tooltip]");
+    expect(trigger?.classList.contains("connection-list__group-text")).toBe(true);
+    expect(container.querySelector("[title*='build.example.com']")).toBeNull();
   });
 
   it("hides the version badge of an up-to-date agent, keeps it when an update is due", () => {
     type Caps = RemoteAgentDefinition["capabilities"];
     renderAgent(makeAgent({ capabilities: { agentVersion: "1.4.0" } as Caps }));
     expect(q(`agent-version-badge-${AGENT_ID}`)).toBeNull();
-    expect(q(`agent-header-${AGENT_ID}`)?.getAttribute("title")).toContain("Agent version 1.4.0");
+    expect(q(`agent-header-${AGENT_ID}`)?.getAttribute("aria-description")).toContain(
+      "Agent version 1.4.0"
+    );
 
     renderAgent(makeAgent({ capabilities: { agentVersion: "1.2.0" } as Caps }));
     expect(q(`agent-version-badge-${AGENT_ID}`)?.textContent).toContain("v1.2.0");
@@ -201,6 +219,13 @@ describe("agentHeaderTooltip / agentSessionStatusLabel", () => {
     expect(agentHeaderTooltip(makeAgent(), "1.2.3")).toBe(
       "Build box\nci@build.example.com:2222\nAgent version 1.2.3"
     );
+  });
+
+  it("leads the tooltip lines with the full name", () => {
+    expect(agentHeaderTooltipLines(makeAgent())).toEqual([
+      "Build box",
+      "ci@build.example.com:2222",
+    ]);
   });
 
   it("capitalises the status word", () => {

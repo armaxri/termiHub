@@ -11,6 +11,10 @@
  * last path segment (`api…example.com/…/readiness`), and an agent's name that
  * wraps to a second line is not also cut on its first.
  *
+ * #6462: each surface also gets a `<surface>-hover.png`: the first cut name
+ * hovered, with the shared tooltip showing it in full, so a reviewer can grade
+ * the tooltip too (a native `title` is never drawn in a screenshot).
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts nameCuts`.
  * The shots land in `test-results/screens/name-cuts/`.
  */
@@ -99,7 +103,138 @@ function cutCount(selector: string): number {
   ).length;
 }
 
-/** Audit the page, require a cut name, and screenshot the surface. */
+/**
+ * Mark the first of `selector`'s labels that is cut (or, with `any`, the first
+ * at all); its full text, or null.
+ */
+function markFirstCut([selector, any]: readonly [string, boolean]): string | null {
+  const labels = Array.from(document.querySelectorAll<HTMLElement>(selector));
+  const cut = labels.find(
+    (el) =>
+      any ||
+      [el, ...Array.from(el.querySelectorAll<HTMLElement>('[class*="__head"]'))].some(
+        (box) => box.scrollWidth > box.clientWidth + 1
+      )
+  );
+  if (!cut) return null;
+  cut.setAttribute("data-hover-target", "");
+  return cut.textContent;
+}
+
+/**
+ * Hover the first cut name of `names` (#6462), wait for the shared tooltip to
+ * show its full text, and save `<surface>-hover.png`: the surface and the
+ * tooltip together. With `any`, the first name is hovered even if it is not
+ * cut (a label that moves to a second line instead).
+ */
+async function hoverShot(
+  page: Page,
+  surface: string,
+  names: string,
+  root: string,
+  any = false
+): Promise<void> {
+  const full = await page.evaluate(markFirstCut, [names, any] as const);
+  expect.soft(full, `${surface}: a name to hover`).not.toBeNull();
+  if (!full) return;
+  const name = page.locator("[data-hover-target]").first();
+  await name.scrollIntoViewIfNeeded();
+  // The row after the hovered one, when the list marks its rows (#6493).
+  const nextRow = await name.evaluate((el) => {
+    let row = el.closest(
+      "[role=option],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=row],li,tr"
+    );
+    // A box just as high around it (the row and its actions) is the row.
+    const height = row?.getBoundingClientRect().height ?? 0;
+    while (row?.parentElement && row.parentElement.getBoundingClientRect().height <= height + 1) {
+      row = row.parentElement;
+    }
+    const next = row?.nextElementSibling?.getBoundingClientRect();
+    return next ? { x: next.x, y: next.y, width: next.width, height: next.height } : null;
+  });
+  const box = (await name.boundingBox())!;
+  const y = box.y + Math.min(box.height / 2, 8);
+  // Hover the start of the name: a row's actions may overlay its end. The
+  // first contact arms the tooltip; Radix opens it on the next move.
+  await page.mouse.move(box.x + 4, y);
+  await page.mouse.move(box.x + 8, y);
+  const tooltip = page.locator(".ui-tooltip__content").filter({ hasText: full.trim() }).first();
+  const shown = await tooltip
+    .waitFor({ state: "visible", timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
+  expect.soft(shown, `${surface}: hovering a cut name shows it in full`).toBe(true);
+  await page.evaluate(() =>
+    document.querySelector("[data-hover-target]")?.removeAttribute("data-hover-target")
+  );
+  if (!shown) return;
+  // Wait out the tooltip's fade-in so the shot shows it settled.
+  await page.waitForTimeout(250);
+  // The whole tooltip lies inside the window, and every line of its text
+  // inside the tooltip (#6493): a long URL wraps rather than running past the
+  // tooltip's edge, where neither a reader nor the hover shot sees it.
+  const view = page.viewportSize()!;
+  const extent = await tooltip.evaluate((el) => {
+    const own = el.getBoundingClientRect();
+    const box = { left: own.left, top: own.top, right: own.right, bottom: own.bottom };
+    const out = { ...box };
+    // Every drawn line of text; not Radix's hidden copy for screen readers
+    // (`role=tooltip`, one unwrapped line in a clipped 1px box).
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.parentElement?.closest("[role=tooltip]")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const line of Array.from(range.getClientRects())) {
+        out.left = Math.min(out.left, line.left);
+        out.top = Math.min(out.top, line.top);
+        out.right = Math.max(out.right, line.right);
+        out.bottom = Math.max(out.bottom, line.bottom);
+      }
+    }
+    return { box, text: out };
+  });
+  const { box: tip, text } = extent;
+  expect
+    .soft(
+      tip.left >= 0 &&
+        tip.top >= 0 &&
+        tip.right <= view.width + 0.5 &&
+        tip.bottom <= view.height + 0.5,
+      `${surface}: the tooltip lies inside the window (${JSON.stringify(tip)})`
+    )
+    .toBe(true);
+  expect
+    .soft(
+      text.right <= tip.right + 0.5 && text.bottom <= tip.bottom + 0.5,
+      `${surface}: the tooltip's text lies inside it (${JSON.stringify(extent)})`
+    )
+    .toBe(true);
+  if (nextRow) {
+    // Beside the row or above it, never on the row the pointer moves to next.
+    const covers =
+      tip.left < nextRow.x + nextRow.width &&
+      tip.right > nextRow.x &&
+      tip.top < nextRow.y + nextRow.height &&
+      tip.bottom > nextRow.y;
+    expect.soft(covers, `${surface}: the tooltip leaves the next row in view`).toBe(false);
+  }
+  const boxes = [await page.locator(root).first().boundingBox(), await tooltip.boundingBox()];
+  const pad = 8;
+  const x0 = Math.max(0, Math.min(...boxes.map((b) => b!.x)) - pad);
+  const y0 = Math.max(0, Math.min(...boxes.map((b) => b!.y)) - pad);
+  const x1 = Math.min(view.width, Math.max(...boxes.map((b) => b!.x + b!.width)) + pad);
+  const y1 = Math.min(view.height, Math.max(...boxes.map((b) => b!.y + b!.height)) + pad);
+  await page.screenshot({
+    path: join(DIR, `${surface}-hover.png`),
+    clip: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
+  });
+  // Rest the pointer again, like a real one leaving in steps.
+  await page.mouse.move(view.width - 1, view.height - 1, { steps: 4 });
+  await expect(page.locator(".ui-tooltip__content")).toHaveCount(0);
+}
+
+/** Audit the page, require a cut name, and screenshot the surface at rest and hovered. */
 async function check(page: Page, surface: string, names: string, root = "body"): Promise<void> {
   await settle(page);
   const problems = await page.evaluate(middleEllipsisProblems);
@@ -111,6 +246,7 @@ async function check(page: Page, surface: string, names: string, root = "body"):
     .locator(root)
     .first()
     .screenshot({ path: join(DIR, `${surface}.png`) });
+  await hoverShot(page, surface, names, root);
 }
 
 test("dialogs cut a long name in its middle", async ({ page }) => {
@@ -277,6 +413,15 @@ test("a monitor's URL keeps its domain and its last segment", async ({ page }) =
   expect.soft(shown.lastWhole, "the last segment is never cut").toBe(true);
   expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
   await page.locator("[data-testid=sidebar]").screenshot({ path: join(DIR, "monitor-url.png") });
+  // At this width the path moves to a second line rather than being cut: the
+  // row's tooltip still names the whole URL.
+  await hoverShot(
+    page,
+    "monitor-url",
+    "[data-testid=monitor-url-mon-api]",
+    "[data-testid=sidebar]",
+    true
+  );
 });
 
 test("an agent name on two lines is not also cut on its first", async ({ page }) => {
@@ -308,4 +453,7 @@ test("an agent name on two lines is not also cut on its first", async ({ page })
   }
   expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
   await page.locator("[data-testid=sidebar]").screenshot({ path: join(DIR, "agent-names.png") });
+  // The header names the agent in full, with its address and version, in the
+  // shared tooltip (#6466).
+  await hoverShot(page, "agent-names", ".connection-list__group-title", "[data-testid=sidebar]");
 });

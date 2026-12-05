@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { Tooltip, TooltipProvider } from "./Tooltip";
+import { Tooltip, TooltipLines, TooltipProvider } from "./Tooltip";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -111,5 +111,33 @@ describe("Tooltip", () => {
     });
     // Radix associates the visible tooltip with its trigger for screen readers.
     expect(trigger.getAttribute("aria-describedby")).toBeTruthy();
+  });
+  it("wraps a long URL at its joints, inside the tooltip (#6493)", () => {
+    const url = "https://api.staging.example.com/v2/health/readiness";
+    render(
+      withProvider(
+        <Tooltip content={url} data-testid="tt-url">
+          <button aria-label="Monitor">icon</button>
+        </Tooltip>
+      )
+    );
+    const trigger = document.querySelector("button") as HTMLButtonElement;
+    act(() => {
+      trigger.focus();
+      trigger.dispatchEvent(new FocusEvent("focus", { bubbles: true }));
+    });
+    const content = document.querySelector('[data-testid="tt-url"]');
+    const token = content?.querySelector(".ui-wrap-token");
+    expect(token?.textContent).toBe(url);
+    expect(token?.querySelectorAll("wbr").length).toBeGreaterThan(3);
+  });
+
+  it("wraps each line of multi-line help at its joints (#6493)", () => {
+    render(<TooltipLines lines={["build-01.staging.example.com", "Agent 1.2.3"]} />);
+    const lines = container.querySelectorAll(".ui-tooltip__line");
+    expect(lines).toHaveLength(2);
+    expect(lines[0].classList.contains("ui-wrap-token")).toBe(true);
+    expect(lines[0].textContent).toBe("build-01.staging.example.com");
+    expect(lines[0].querySelectorAll("wbr").length).toBeGreaterThan(0);
   });
 });

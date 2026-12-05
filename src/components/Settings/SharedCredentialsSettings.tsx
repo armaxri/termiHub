@@ -196,8 +196,8 @@ function SharedCredentialRow({
     <li className="shared-credentials__row" data-testid={`shared-credential-${credential.id}`}>
       <KeyRound size={ICON_SIZE.sm} className="shared-credentials__icon" aria-hidden />
       <div className="shared-credentials__text">
-        <span className="shared-credentials__name" title={credential.name}>
-          <CutName text={credential.name} />
+        <span className="shared-credentials__name">
+          <CutName text={credential.name} tooltip />
         </span>
         <span
           className="shared-credentials__meta"
