@@ -579,24 +579,35 @@ for (const win of WINDOWS) {
       await report.finish();
     });
 
-    for (const { name, action, args } of STORE_DIALOGS) {
+    for (const { name, action, args, scenario } of STORE_DIALOGS) {
       test(`${name} dialog`, async ({ page }, testInfo) => {
         const report = new SurfaceReport(page, testInfo, win.name);
-        await boot(page);
+        await boot(page, scenario);
         await store(page, action, ...args);
         await page.getByRole("dialog").first().waitFor();
         // MT-CRED-17: the SSH password prompt keeps the same gap above its field.
-        const extra =
-          name === "password-prompt"
-            ? await page.evaluate(stackedGapIssues, {
-                testIds: [
-                  "password-prompt-notice",
-                  "password-prompt-description",
-                  "password-prompt-input",
-                ],
-                minGap: 4,
-              })
-            : [];
+        const extra = name.startsWith("password-prompt")
+          ? await page.evaluate(stackedGapIssues, {
+              testIds: [
+                ...(name === "password-prompt" ? ["password-prompt-notice"] : []),
+                "password-prompt-description",
+                "password-prompt-input",
+              ],
+              minGap: 4,
+            })
+          : [];
+        // The fixture never contradicts itself (#6513): a rejected saved
+        // password offers to replace it and never says passwords aren't saved.
+        if (name === "password-prompt") {
+          await expect(page.locator("[data-testid=password-prompt-save-label]")).toContainText(
+            "Replace saved password"
+          );
+          await expect(page.locator("[data-testid=password-prompt-storage-off]")).toHaveCount(0);
+        }
+        if (name === "password-prompt-storage-off") {
+          await expect(page.locator("[data-testid=password-prompt-storage-off]")).toBeVisible();
+          await expect(page.locator("[data-testid=password-prompt-notice]")).toHaveCount(0);
+        }
         await report.check(`dialog/${name}`, "[role=dialog]", extra);
         await report.finish();
       });

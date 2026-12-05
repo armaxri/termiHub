@@ -6,6 +6,8 @@
 
 import { join } from "node:path";
 
+import type { VisualScenario } from "./harness/mockBackend";
+
 /** Default window, a mid size, and the app's minimum window (tauri.conf.json). */
 export const WINDOWS = [
   { name: "1280x800", width: 1280, height: 800 },
@@ -111,15 +113,40 @@ export const SIDEBAR_ROWS: readonly SidebarRowKind[] = [
   },
 ];
 
-/** Dialogs opened by one app-store action (the unlock and shortcuts tests are separate). */
-export const STORE_DIALOGS: ReadonlyArray<{ name: string; action: string; args: unknown[] }> = [
+/**
+ * Dialogs opened by one app-store action (the unlock and shortcuts tests are
+ * separate), each booted with its own scenario when it needs one.
+ */
+export const STORE_DIALOGS: ReadonlyArray<{
+  name: string;
+  action: string;
+  args: unknown[];
+  scenario?: VisualScenario;
+}> = [
   { name: "command-palette", action: "setCommandPaletteOpen", args: [true] },
   { name: "customize-layout", action: "setLayoutDialogOpen", args: [true] },
   { name: "export", action: "setExportDialogOpen", args: [true] },
   {
+    // A saved password the server rejected: it only exists with storage on,
+    // so the box reads "Replace saved password" (#6513).
     name: "password-prompt",
     action: "requestPassword",
-    args: ["build.example.com", "ci", "The saved password was rejected by the server."],
+    args: [
+      "build.example.com",
+      "ci",
+      "The saved password was rejected. It is kept — enter the password to connect.",
+      "password",
+      { label: "Build server", savedRejected: true },
+    ],
+    scenario: { credentialStore: { mode: "os_keychain", status: "unlocked" } },
+  },
+  {
+    // Storage off by choice: no saved password to speak of, and one line
+    // says passwords aren't saved (#6513).
+    name: "password-prompt-storage-off",
+    action: "requestPassword",
+    args: ["build.example.com", "ci", "", "password", { label: "Build server" }],
+    scenario: { credentialStore: { mode: "none", status: "unavailable" } },
   },
   {
     // The window-close decision with every row kind, the #4501 move summary and
