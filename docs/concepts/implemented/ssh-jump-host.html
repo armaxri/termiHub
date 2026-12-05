@@ -533,10 +533,12 @@
 
         <h4>Multi-Hop Chaining</h4>
         <p>
-          Clicking "Add another hop" appends an additional jump host entry. A lone hop renders as a
-          plain field group; as soon as there are two or more hops, each renders as a
-          <strong>numbered, removable hop card</strong> ("Hop 1 (outermost)", "Hop 2
-          (intermediate)", …, "Hop N (innermost)") with its own Remove control. Hops are ordered
+          Clicking "Add another hop" appends an additional jump host entry. Every hop renders as a
+          <strong>titled, removable hop card</strong>: a lone hop is titled "Jump host"; in a chain
+          the cards are numbered ("Hop 1 (outermost)", "Hop 2 (intermediate)", …, "Hop N
+          (innermost)"). Each hop's field labels name the hop ("Jump host password", "Hop 2
+          password"), so they never read like the target's fields (#6477). The connection path sits
+          above the cards; a plain explanation and "Add another hop" follow them. Hops are ordered
           from outermost (first connection) to innermost (closest to target). A
           <strong>"Connection path"</strong> summary line (<code
             >You → edge-gateway → internal-bastion → target</code
