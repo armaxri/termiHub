@@ -273,6 +273,26 @@ describe("SchedulesSection (PROD-043)", () => {
       expect(state.contains(query("schedule-enable-s1"))).toBe(true);
     });
 
+    it("wraps state and cadence as units, never with a leading '·' (#6448)", async () => {
+      await render([on()]);
+      const state = query("schedule-status-s1")!;
+      const rule = query("schedule-rule-s1")!.closest(".schedules__part")!;
+      // Each is a part; the "·" before it is drawn by CSS, so a line the cadence
+      // starts on clips it instead of opening with it.
+      expect(state.classList.contains("schedules__part")).toBe(true);
+      expect(state.parentElement).toBe(rule.parentElement);
+      expect(rule.textContent).not.toContain("·");
+      const css = readFileSync(
+        join(dirname(fileURLToPath(import.meta.url)), "Schedules.css"),
+        "utf8"
+      );
+      expect(css).toMatch(/\.schedules__part::before \{[^}]*content: "·";/);
+      expect(css).toMatch(/\.schedules__parts-line \{[^}]*overflow: hidden;/);
+      expect(css).toMatch(
+        /\.schedules__parts \{[^}]*margin-left: calc\(-1 \* var\(--schedules-sep\)\);/
+      );
+    });
+
     it("cuts a long connection name in its middle, never inside a wrap (#6327)", async () => {
       await render([on()]);
       const what = query("schedule-what-s1")!;

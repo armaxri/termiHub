@@ -197,7 +197,7 @@ export function PluginManagerView() {
             {filtered.length === 0 ? (
               <EmptyState title="No plugins match your search" data-testid="plugin-list-empty" />
             ) : (
-              filtered.map((plugin) => {
+              filtered.map((plugin, _index, rows) => {
                 const { manifest, state } = plugin;
                 const dot = pluginDotState(state);
                 const TypeIcon = pluginTypeIcon(manifest.extensions);
@@ -253,7 +253,10 @@ export function PluginManagerView() {
                       </span>
                       <span className="plugin-row__text">
                         <span className="plugin-row__name" title={manifest.name}>
-                          <CutName text={manifest.name} />
+                          <CutName
+                            text={manifest.name}
+                            siblings={rows.map((row) => row.manifest.name)}
+                          />
                         </span>
                         {description && (
                           <span

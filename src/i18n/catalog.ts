@@ -677,6 +677,9 @@ const en = {
   "automation.stop.target": "Stop on {target}",
   "automation.triggers.on": "Triggers on · {triggers}",
   "automation.triggers.off": "Triggers off · {triggers}",
+  "automation.triggers.blocked": "Triggers on, start nothing · {triggers}",
+  "automation.triggers.blockedHint":
+    "It cannot run, so its triggers start nothing now. You can still switch them.",
   "automation.triggers.switchHint":
     "Switches its triggers on or off. You can still run it yourself.",
   "automation.triggers.onState": "Triggers on",
@@ -718,7 +721,6 @@ const en = {
   "automation.startBlocked.one": "The trigger {trigger} will not work: {reason}.",
   "automation.startBlocked.row": "{trigger} will not start it: {reason}.",
   "automation.triggers.none": "No trigger can start it: {reason}.",
-  "automation.triggers.cannotRun": "it cannot run",
   "automation.triggers.noneState": "No trigger can start it",
   "automation.trigger.hotkey": "hotkey {keys}",
   "automation.trigger.onConnect": "connecting to {connections}",
@@ -762,6 +764,7 @@ const en = {
   // ── Automation history: one panel, unified origin labels (#5818) ────────
   "automationHistory.empty.filtered": "No runs of this automation yet.",
   "automationHistory.last": "Last: {outcome} · {time}",
+  "automationHistory.lastFailed": "{count} failed",
   "automationHistory.origin.you": "You",
   "automationHistory.origin.hotkey": "Hotkey",
   "automationHistory.origin.trigger": "Trigger",

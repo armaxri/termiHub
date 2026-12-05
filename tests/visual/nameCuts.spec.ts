@@ -236,6 +236,8 @@ test("the plugin list cuts a long plugin name in its middle", async ({ page }) =
 });
 
 test("transfer pane rows keep the end of a long file name", async ({ page }) => {
+  // Two 420px panes side by side are 912px wide: the whole gallery in view (#6452).
+  await page.setViewportSize({ width: 960, height: 1000 });
   await page.goto("/tests/visual/harness/transfer-pane-paths.html");
   await page.locator("[data-testid=transfer-pane-paths-gallery]").waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));

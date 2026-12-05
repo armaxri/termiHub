@@ -191,6 +191,7 @@ export function HistoryRunRow({
       data-testid={`automation-run-${run.id}`}
       data-origin={run.origin}
       data-status={run.status}
+      data-expanded={expanded ? "true" : "false"}
       data-depth={depth}
       style={depth > 0 ? ({ "--automation-history-depth": depth } as CSSProperties) : undefined}
     >

@@ -57,6 +57,13 @@
   min-height: 150px;
 }
 
+/* Kept that short, a row is cut mid-line (#6448): the fade below it is two
+   lines tall, so the cut row reads as continuing, not as half a sentence. */
+.automation-sidebar:has(> [data-open="true"])
+  > .automation-sidebar__list:has(> .sidebar-list-item:nth-child(2))::after {
+  height: calc(2 * var(--spacing-lg));
+}
+
 .automation-sidebar > [data-open="true"] {
   flex: 1 1 0;
   max-height: none;
@@ -185,6 +192,20 @@
   --text-muted: var(--text-muted-on-selection);
   --sidebar-list-item-surface: color-mix(in srgb, var(--accent-color) 18%, var(--sidebar-bg));
   background: var(--bg-selected);
+}
+
+/* It cannot run (#6448): on, the switch's track takes the muted tone instead of
+   the accent, as a switch that cannot act. It still switches. Colour tokens,
+   never opacity (UI-026). */
+.automation-item__arm-toggle[data-blocked="true"] .ui-toggle[data-state="checked"] {
+  border-color: var(--text-muted);
+  background: var(--text-muted);
+}
+
+.automation-item__arm-toggle[data-blocked="true"]
+  .ui-toggle[data-state="checked"]
+  .ui-toggle__thumb::after {
+  border-color: var(--text-muted);
 }
 
 /* Off, the track has the row's own tone here; its edge shows it (C-026). */
