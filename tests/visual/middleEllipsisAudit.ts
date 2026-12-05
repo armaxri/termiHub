@@ -16,6 +16,10 @@
  *
  * #6413: names are cut in their middle, prose at its end. A name label (see
  * `names` below) that the browser cut at its end is a problem too.
+ *
+ * #6471: a cut head always draws its "…". A head squeezed narrower than its
+ * first character and "…" (a long sibling-aware tail in a narrow row) shows a
+ * bare stub, `Kproduction cluster`, with no sign that anything was cut.
  */
 export function middleEllipsisProblems(): string[] {
   const JOINT = /[\s./:_-]/u;
@@ -74,6 +78,8 @@ export function middleEllipsisProblems(): string[] {
   };
   /** How many UTF-16 units of `head` the browser draws before its "…" (set by `ellipsisEnd`). */
   let drawn = 0;
+  /** The width of "…" in the head `ellipsisEnd` measured last. */
+  let ellipsisWidth = 0;
   /** Where the "…" the browser draws in `head` ends (x), or `null` if none. */
   const ellipsisEnd = (head: HTMLElement): number | null => {
     drawn = 0;
@@ -86,6 +92,7 @@ export function middleEllipsisProblems(): string[] {
     head.appendChild(probe);
     const ellipsis = probe.getBoundingClientRect().width;
     probe.remove();
+    ellipsisWidth = ellipsis;
     const text = node.textContent ?? "";
     const range = document.createRange();
     let end = box.left;
@@ -146,6 +153,21 @@ export function middleEllipsisProblems(): string[] {
         !head.parentElement?.classList.contains("middle-ellipsis--whole-head") &&
         // The status bar fits its own labels into its items (#6390).
         !head.parentElement?.classList.contains("status-bar__label");
+      // #6471: a cut head draws its "…": one narrower than "…" is clipped
+      // bare (`Kproduction cluster`). A name keeps at least one character
+      // before it too; a host in the status bar may give way to "…" alone
+      // in its short form (#6415). A label kept for screen readers only
+      // (clipped to nothing, the status bar's short form) draws nothing.
+      const holder = head.parentElement!;
+      const shown =
+        holder.getBoundingClientRect().width > 1 && getComputedStyle(holder).clip === "auto";
+      if (
+        end !== null &&
+        drawn === 0 &&
+        shown &&
+        (name || head.getBoundingClientRect().width + 0.01 < ellipsisWidth)
+      )
+        problems.push(`"${label}": the cut head has no room for its "…" (#6471)`);
       if (end !== null && name) problems.push(...nameCutProblems(head, tail as HTMLElement, label));
       // #6439: the tail is the name's distinguishing end (a file's
       // extension): its label never clips it, the head gives way instead.

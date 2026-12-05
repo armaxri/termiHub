@@ -497,3 +497,41 @@ test("sibling names in automations and schedules keep the word where they part",
   await expectPartingWords(page, "schedules-siblings", schedules);
   await check(page, "automations-siblings", automations, "[data-testid=sidebar]");
 });
+
+test("a sibling tail never leaves its head without its ellipsis (#6471)", async ({ page }) => {
+  await page.goto("/tests/visual/harness/sibling-cuts.html");
+  await page.locator("[data-testid=sibling-cuts-gallery]").waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await check(page, "sibling-cuts", ".sibling-cuts__row", "[data-testid=sibling-cuts-gallery]");
+  // Every row shows its "…": the sibling tail where the head keeps `K…`, the
+  // plain tail where it would not.
+  const tails = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>(".sibling-cuts__row")).map((row) => ({
+      width: Number(row.dataset.width),
+      name: row.title,
+      tail: row.querySelector(".ui-truncate__tail")?.textContent ?? "",
+    }))
+  );
+  const prod = tails.filter((t) => t.name.includes("production"));
+  expect(prod.find((t) => t.width === 200)?.tail).toBe("production cluster");
+  expect(prod.find((t) => t.width === 110)?.tail).toBe("cluster");
+
+  // The audit catches the bare stub: a head squeezed below `K…` by its tail.
+  const flagged = await page.evaluate(() => {
+    const row = document.createElement("div");
+    row.title = "Kubernetes exec for the Frankfurt production cluster";
+    row.style.cssText = "display:flex;overflow:hidden;white-space:nowrap;font-size:13px";
+    row.innerHTML =
+      '<span class="ui-truncate ui-truncate--middle ui-truncate--fill">' +
+      '<span class="ui-truncate__head">Kubernetes exec for the Frankfurt </span>' +
+      '<span class="ui-truncate__tail">production cluster</span></span>';
+    document.body.appendChild(row);
+    const tail = row.querySelector<HTMLElement>(".ui-truncate__tail")!;
+    // Room for the tail and a sliver of the head: `K`, no "…".
+    row.style.width = `${Math.ceil(tail.getBoundingClientRect().width) + 6}px`;
+    return row.getBoundingClientRect().width;
+  });
+  expect(flagged).toBeGreaterThan(0);
+  const problems = await page.evaluate(middleEllipsisProblems);
+  expect(problems.some((p) => p.includes('no room for its "…" (#6471)'))).toBe(true);
+});
