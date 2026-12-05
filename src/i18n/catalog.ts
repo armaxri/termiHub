@@ -33,8 +33,13 @@ const en = {
     "Check that the host and port are correct and reachable, and that the VNC server is running.",
   "connection.hint.timeout.unknown":
     "The connection timed out. Check that the host is reachable, the address and port are correct, and that no firewall is blocking the connection.",
+  // A rejected sign-in names only what that protocol signs in with (#6481,
+  // #6485): SSH may use a key, Telnet and FTP never do.
   "connection.hint.auth.remote":
-    "The server rejected the credentials. Check the username, password, or key and try again.",
+    "The server rejected the sign-in. Check the user name, password or key.",
+  "connection.hint.auth.telnet":
+    "The server rejected the sign-in. Check the user name and password.",
+  "connection.hint.auth.ftp": "The server rejected the sign-in. Check the user name and password.",
   // Remote desktops sign in with a password, never a key (#6481).
   "connection.hint.auth.rdp":
     "The server rejected the sign-in. Check the user name, domain and password.",

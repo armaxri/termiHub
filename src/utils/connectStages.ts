@@ -85,6 +85,8 @@ export function connectTypeLabel(sessionType: string): string {
       return "VNC";
     case "sftp":
       return "SFTP";
+    case "ftp":
+      return "FTP";
     case "":
       return "Terminal";
     default:

@@ -6,7 +6,9 @@ import { Button, ContentOverlay } from "@/components/ui";
 import type { TerminalExitInfo } from "@/types/terminal";
 import type { SessionEndCause } from "@/types/generated/SessionEndCause";
 import { t } from "@/i18n/catalog";
-import { CredentialReentry } from "./CredentialReentry";
+import { backendFamilyFromSessionType, connectionErrorHint } from "@/utils/connectionErrorHints";
+import { CredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
+import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
 import { DisconnectStrip, type DisconnectStripTone } from "./DisconnectStrip";
 import {
   disconnectCauseLine,
@@ -175,6 +177,8 @@ export function TerminalDisconnectOverlay({
     transport === "telnet" ? t("drop.autoReconnectOffTelnet") : t("drop.autoReconnectOff");
   // The error text is part of each failure overlay's accessible description.
   const errorTextId = useId();
+  // Whether "Update credentials" shows after a rejected sign-in (#6485).
+  const canReenter = useCredentialReentryTarget(tabId) !== null;
 
   // A user-started reconnect returns focus to the terminal once the session is
   // back, unless the user has moved focus elsewhere meanwhile (#4513).
@@ -263,6 +267,17 @@ export function TerminalDisconnectOverlay({
     // Every reconnect attempt failed (#6159): the connection failed, and
     // Retry tries it again.
     const errorHeading = isAuthFailed ? "Authentication failed" : connectionStateHeading("failed");
+    // A rejected sign-in says its reason once, in the protocol's hint, with the
+    // server's own words behind "Details" (#6485, as #6481 for remote desktops).
+    const authHint = isAuthFailed
+      ? connectionErrorHint(
+          backendFamilyFromSessionType(connectionIdentityForTabId(tabId)?.sessionType ?? ""),
+          "auth"
+        )
+      : null;
+    // After a rejected sign-in the fix is new credentials, so "Update
+    // credentials" is the primary, focused action and Retry is secondary.
+    const reentryPrimary = isAuthFailed && canReenter;
     return (
       <DisconnectStrip variant="failed" cause={cause} tone="error" onDismiss={handleDismiss}>
         <ContentOverlay
@@ -275,12 +290,12 @@ export function TerminalDisconnectOverlay({
           }
           heading={errorHeading}
           announce="assertive"
-          announcement={`${errorHeading}. ${disconnectError}`}
-          describedBy={errorTextId}
+          announcement={`${errorHeading}. ${authHint ? authHint.text : disconnectError}`}
+          describedBy={authHint ? undefined : errorTextId}
           autoFocusPrimaryAction={isActive}
           subheading={
             isAuthFailed
-              ? `Check your credentials, then reconnect. ${SCROLLBACK_KEPT}`
+              ? SCROLLBACK_KEPT
               : [
                   isLinkDrop(cause) && cause ? disconnectCauseLine(cause, { device }) : null,
                   "All reconnect attempts were exhausted.",
@@ -291,7 +306,7 @@ export function TerminalDisconnectOverlay({
           }
           actions={
             <Button
-              variant="primary"
+              variant={reentryPrimary ? "secondary" : "primary"}
               size="sm"
               icon={<RefreshCw size={ICON_SIZE.sm} />}
               onClick={handleReconnect}
@@ -301,17 +316,23 @@ export function TerminalDisconnectOverlay({
             </Button>
           }
         >
-          <div
-            className="terminal-disconnect-overlay__error-box"
-            data-testid="terminal-disconnect-error-box"
-          >
-            <span id={errorTextId} className="terminal-disconnect-overlay__error-text">
-              {disconnectError}
-            </span>
-          </div>
+          {authHint ? (
+            <ConnectFailureHint hint={authHint} />
+          ) : (
+            <div
+              className="terminal-disconnect-overlay__error-box"
+              data-testid="terminal-disconnect-error-box"
+            >
+              <span id={errorTextId} className="terminal-disconnect-overlay__error-text">
+                {disconnectError}
+              </span>
+            </div>
+          )}
           {/* A rejected credential (SM-005): offer to enter a new one inline
-                rather than only re-sending the rejected one (#3089). */}
-          {isAuthFailed && <CredentialReentry tabId={tabId} />}
+                rather than only re-sending the rejected one (#3089), as the
+                primary action (#6485). */}
+          {isAuthFailed && <CredentialReentry tabId={tabId} primary={reentryPrimary} />}
+          {authHint && <ConnectErrorDetails error={disconnectError} />}
         </ContentOverlay>
       </DisconnectStrip>
     );

@@ -45,6 +45,7 @@ export type BackendFamily =
   | "local"
   | "rdp"
   | "vnc"
+  | "ftp"
   | "unknown";
 
 /**
@@ -158,6 +159,8 @@ export function backendFamilyFromSessionType(sessionType: string): BackendFamily
       return "rdp";
     case "vnc":
       return "vnc";
+    case "ftp":
+      return "ftp";
     default:
       return "unknown";
   }
@@ -177,6 +180,8 @@ const TIMEOUT_HINTS: Record<BackendFamily, MessageId> = {
   local: "connection.hint.timeout.local",
   rdp: "connection.hint.timeout.rdp",
   vnc: "connection.hint.timeout.vnc",
+  // An FTP timeout has the generic reachability causes.
+  ftp: "connection.hint.timeout.unknown",
   unknown: "connection.hint.timeout.unknown",
 };
 
@@ -211,8 +216,11 @@ export function connectionErrorHint(
       // Remote desktops sign in with a password, never a key (#6481).
       if (family === "rdp") return { text: t("connection.hint.auth.rdp") };
       if (family === "vnc") return { text: t("connection.hint.auth.vnc") };
-      // Credentials only exist on the remote-login backends.
-      return family === "ssh" || family === "telnet" || family === "unknown"
+      // Telnet and FTP sign in with a user name and password, never a key (#6485).
+      if (family === "telnet") return { text: t("connection.hint.auth.telnet") };
+      if (family === "ftp") return { text: t("connection.hint.auth.ftp") };
+      // Credentials only exist on the remote-login backends; SSH may use a key.
+      return family === "ssh" || family === "unknown"
         ? { text: t("connection.hint.auth.remote") }
         : null;
     case "agent-auth":

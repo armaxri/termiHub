@@ -323,7 +323,14 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
           onEdit={connectionId ? handleEdit : undefined}
           onClose={handleClose}
           reentry={
-            <CredentialReentry tabId={tabId} target={reentryTarget} onSubmit={handleReenter} />
+            reentryTarget ? (
+              <CredentialReentry
+                tabId={tabId}
+                target={reentryTarget}
+                onSubmit={handleReenter}
+                primary
+              />
+            ) : null
           }
         />
       )}
@@ -344,6 +351,10 @@ interface FailureScreenProps {
   onRetry: () => void;
   onEdit?: () => void;
   onClose: () => void;
+  /**
+   * Inline password re-entry, the screen's primary action after a rejected
+   * sign-in (#6485); `null` when there is nothing to re-enter.
+   */
   reentry: React.ReactNode;
 }
 
@@ -364,11 +375,20 @@ function FailureScreen({
 }: FailureScreenProps) {
   const phase = restingConnectPhase(failure.aborted, failure.kind);
   const heading = restingConnectHeading(phase, failure.kind);
-  const networkFailure =
-    phase === "failed" && isNetworkErrorKind(failure.kind) && failure.message !== "";
   const hint = failure.aborted
     ? null
     : connectionErrorHint(backendFamilyFromSessionType(sessionType), failure.kind, getPlatform());
+  // A rejected sign-in says its reason once, in the hint (#6485, as #6481 for
+  // remote desktops); like a network failure's OS detail (#5183), the
+  // server's own words go behind "Details".
+  const authFailure = phase === "failed" && failure.kind === "auth";
+  const detailsOnly =
+    phase === "failed" &&
+    failure.message !== "" &&
+    (isNetworkErrorKind(failure.kind) || (authFailure && hint !== null));
+  // After a rejected sign-in the fix is a new password, so "Update
+  // credentials" is the primary, focused action and Retry is secondary.
+  const authReentry = authFailure && reentry ? reentry : null;
   const selfExplaining = phase === "failed" && isSelfExplainingErrorKind(failure.kind);
   return (
     <ConnectProgress
@@ -379,11 +399,14 @@ function FailureScreen({
       typeIcon={typeIcon}
       startedAt={startedAt}
       // A rejected host key is said once, by the heading and its hint (#5662).
-      error={networkFailure || selfExplaining ? undefined : failure.message}
+      error={detailsOnly || selfExplaining ? undefined : failure.message}
       announcement={[
         `${heading}.`,
         `${title}:`,
-        selfExplaining ? (hint?.text ?? failure.message) : failure.message,
+        // The reason is announced in the words it is shown in.
+        selfExplaining || (authFailure && detailsOnly)
+          ? (hint?.text ?? failure.message)
+          : failure.message,
       ].join(" ")}
       autoFocusPrimaryAction={isVisible}
       // Only the client's own deadline knows how long it waited.
@@ -397,6 +420,7 @@ function FailureScreen({
           onRetry={onRetry}
           onEdit={phase === "aborted" ? undefined : onEdit}
           onClose={onClose}
+          retrySecondary={authReentry !== null}
           testIds={{
             retry: "file-browser-tab-retry",
             edit: "file-browser-tab-edit",
@@ -407,8 +431,8 @@ function FailureScreen({
       data-testid="file-browser-tab-error"
     >
       <ConnectFailureHint hint={hint} />
-      {networkFailure && <ConnectErrorDetails error={failure.message} />}
-      {failure.kind === "auth" && reentry}
+      {authReentry}
+      {detailsOnly && <ConnectErrorDetails error={failure.message} />}
     </ConnectProgress>
   );
 }
