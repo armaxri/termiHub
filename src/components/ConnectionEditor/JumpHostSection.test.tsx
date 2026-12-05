@@ -284,7 +284,9 @@ describe("JumpHostSection", () => {
           {
             key: "connection",
             label: "Connection",
-            fields: [{ key: "username", label: "SSH user", fieldType: { type: "text" } }],
+            fields: [
+              { key: "username", label: "SSH user", fieldType: { type: "text" }, required: false },
+            ],
           },
         ],
       },
