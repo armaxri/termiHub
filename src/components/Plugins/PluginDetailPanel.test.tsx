@@ -346,6 +346,60 @@ describe("PluginDetailPanel (#1997)", () => {
     );
   });
 
+  describe("why the host disabled a plugin (#6515)", () => {
+    const reason = () => container.querySelector('[data-testid="plugin-detail-disabled-reason"]');
+
+    it("shows the reason for a plugin the host disabled after crashes", () => {
+      useAppStore.setState({
+        plugins: [{ ...plugin("disabled"), errorMessage: "Disabled after 3 crashes" }],
+      });
+      render();
+      expect(reason()?.textContent).toBe("Disabled after 3 crashes");
+      // A warning notice above the actions, not the error block.
+      expect(container.querySelector('[data-testid="plugin-detail-error"]')).toBeNull();
+      expect(container.querySelector('[data-testid="plugin-action-enable"]')).not.toBeNull();
+    });
+
+    it("shows nothing extra for a plugin the user disabled", () => {
+      useAppStore.setState({ plugins: [plugin("disabled")] });
+      render();
+      expect(reason()).toBeNull();
+    });
+  });
+
+  describe("declared folders and connection limits (#6517)", () => {
+    const paths = () => container.querySelector('[data-testid="plugin-detail-filesystem-paths"]');
+    const policy = () => container.querySelector('[data-testid="plugin-detail-connection-policy"]');
+
+    it("lists the declared folders, resolved, and the connection policy", () => {
+      useAppStore.setState({
+        plugins: [
+          {
+            ...plugin("active", {
+              permissions: ["terminal", "network", "filesystem"],
+              filesystemPaths: ["${home}/.kube", "/var/log/kube"],
+              connectionPolicy: { maxConnections: 16, allowLocalNetwork: true },
+            }),
+            resolvedFilesystemPaths: [{ declared: "${home}/.kube", resolved: "/home/u/.kube" }],
+          },
+        ],
+      });
+      render();
+      const items = [...(paths()?.querySelectorAll("li") ?? [])].map((li) => li.textContent);
+      expect(items).toEqual(["${home}/.kube → /home/u/.kube", "/var/log/kube"]);
+      expect(policy()?.textContent).toContain("max 16 connections, local network allowed");
+      expect(container.textContent).toContain("Files");
+      expect(container.textContent).not.toContain("FileSystem");
+    });
+
+    it("shows nothing extra for a plugin that declares neither", () => {
+      useAppStore.setState({ plugins: [plugin("active")] });
+      render();
+      expect(paths()).toBeNull();
+      expect(policy()).toBeNull();
+    });
+  });
+
   describe("supported platforms (#3507)", () => {
     const backend = (libraries?: Record<string, string>) => ({
       extensions: {
