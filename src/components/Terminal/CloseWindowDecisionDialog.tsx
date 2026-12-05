@@ -27,6 +27,7 @@ import { destroyWindowSafely } from "@/utils/destroyWindow";
 import { windowDisplayName } from "@/types/window";
 import type {
   WindowCloseDirtyEditor,
+  WindowCloseRequest,
   WindowCloseOtherTab,
   WindowCloseSessionRow,
 } from "@/types/window";
@@ -88,6 +89,11 @@ export function CloseWindowDecisionDialog() {
   // starts on it, so Enter keeps the sessions. Without it, the Modal starts on
   // the first control of the body, never on the destructive one.
   const moveRef = useRef<HTMLButtonElement>(null);
+  const endRef = useRef<HTMLButtonElement>(null);
+  // The action the rows describe (#6474): the one the user is about to take,
+  // so the focused or hovered button. It belongs to one request, so a new
+  // close starts on the default again.
+  const [preview, setPreview] = useState<{ request: WindowCloseRequest; action: RowAction }>();
 
   if (!request) return null;
 
@@ -211,6 +217,26 @@ export function CloseWindowDecisionDialog() {
   };
   const moveLabel =
     others.length === 1 && selected ? `Move tabs to ${windowDisplayName(selected)}` : "Move tabs";
+  const destination = selected ? windowDisplayName(selected) : "";
+
+  // The rows follow the focused or hovered button: Move by default (Enter
+  // moves), the close outcome while the destructive button is focused or
+  // hovered, and always when there is nowhere to move to.
+  const rowAction: RowAction = !showMove
+    ? "close"
+    : preview?.request === request
+      ? preview.action
+      : "move";
+  const previewAction = (action: RowAction) => setPreview({ request, action });
+  /** On mouse leave, the rows go back to the focused button's outcome. */
+  const previewFocused = () =>
+    previewAction(document.activeElement === endRef.current ? "close" : "move");
+  // Sessions the destructive button ends: every non-persistent one and every
+  // connection still starting. Persistent ones only detach (#6474).
+  const endedCount = request.sessions.filter(
+    (session) => session.starting || session.outcome !== "detach"
+  ).length;
+  const closeVerb = isQuit ? "Quit" : "Close";
 
   return (
     <Modal
@@ -239,7 +265,15 @@ export function CloseWindowDecisionDialog() {
           >
             Cancel
           </Button>
-          <Button variant="danger" onClick={handleEnd} data-testid="close-window-decision-end">
+          <Button
+            ref={endRef}
+            variant="danger"
+            onClick={handleEnd}
+            onFocus={() => previewAction("close")}
+            onMouseEnter={() => previewAction("close")}
+            onMouseLeave={previewFocused}
+            data-testid="close-window-decision-end"
+          >
             {recording ? (
               <>
                 <Trash2 className="li close-window-decision__button-icon" aria-hidden="true" />{" "}
@@ -253,7 +287,11 @@ export function CloseWindowDecisionDialog() {
             ) : count > 0 ? (
               <>
                 <Power className="li close-window-decision__button-icon" aria-hidden="true" />{" "}
-                {isQuit ? "Quit" : "Close"} &amp; end sessions
+                {endedCount > 0
+                  ? `${closeVerb} and end ${endedCount} session${endedCount === 1 ? "" : "s"}`
+                  : isQuit
+                    ? "Quit"
+                    : "Close window"}
               </>
             ) : (
               <>
@@ -268,6 +306,9 @@ export function CloseWindowDecisionDialog() {
               variant="primary"
               onClick={handleMove}
               disabled={moveBlocked}
+              onFocus={() => previewAction("move")}
+              onMouseEnter={() => previewAction("move")}
+              onMouseLeave={previewFocused}
               data-testid="close-window-decision-move"
             >
               <ArrowRight className="li" aria-hidden="true" /> {moveLabel}
@@ -278,44 +319,48 @@ export function CloseWindowDecisionDialog() {
     >
       <div className="close-window-decision__lead">
         <TriangleAlert className="li close-window-decision__lead-icon" aria-hidden="true" />
-        <p>
+        <div className="close-window-decision__lead-lines">
           {count > 0 && (
-            <>
-              This window owns {sessionCountPhrase(liveCount, startingCount)}.{" "}
-              {showMove
-                ? `Choose what happens to ${count === 1 ? "it" : "them"} before it closes.`
-                : outcomeSentence(request.sessions, runs.length, isQuit)}
-            </>
+            <p data-testid="close-window-decision-lead-sessions">
+              This window owns {sessionCountPhrase(liveCount, startingCount)}.
+            </p>
           )}
-          {count > 0 && dirtyCount > 0 && " "}
-          {dirtyCount > 0 &&
-            (showMove ? (
-              <>
-                {dirtyCount} unsaved editor{dirtyCount === 1 ? "" : "s"}: moving keeps{" "}
-                {dirtyCount === 1 ? "it" : "them"}, closing discards{" "}
-                {dirtyCount === 1 ? "it" : "them"}.
-              </>
-            ) : (
-              <>
-                {dirtyCount} unsaved editor{dirtyCount === 1 ? "" : "s"} will be discarded.
-              </>
-            ))}
-          {recording && (count > 0 || dirtyCount > 0) && " "}
-          {recording && <>The recording is not saved and will be lost.</>}
+          {count > 0 && showMove && (
+            <p data-testid="close-window-decision-lead-move">
+              {moveSentence(liveCount, startingCount)}
+            </p>
+          )}
+          {count > 0 && (
+            <p data-testid="close-window-decision-lead-close">
+              {outcomeSentence(request.sessions, showMove ? 0 : runs.length, isQuit)}
+            </p>
+          )}
+          {dirtyCount > 0 && (
+            <p data-testid="close-window-decision-lead-editors">
+              {showMove ? (
+                <>
+                  {dirtyCount} unsaved editor{dirtyCount === 1 ? "" : "s"}: moving keeps{" "}
+                  {dirtyCount === 1 ? "it" : "them"}, closing discards{" "}
+                  {dirtyCount === 1 ? "it" : "them"}.
+                </>
+              ) : (
+                <>
+                  {dirtyCount} unsaved editor{dirtyCount === 1 ? "" : "s"} will be discarded.
+                </>
+              )}
+            </p>
+          )}
+          {recording && <p>The recording is not saved and will be lost.</p>}
           {runs.length > 0 && (count === 0 || showMove) && (
-            <>
-              {" "}
+            <p>
               {automationCount(runs.length)} will be stopped
               {showMove ? ", also when the tabs move" : ""}.
-            </>
+            </p>
           )}
           {services.length > 0 && (
-            <span data-testid="close-window-decision-services">
-              {" "}
-              {servicesAtQuitSentence(services)}
-            </span>
+            <p data-testid="close-window-decision-services">{servicesAtQuitSentence(services)}</p>
           )}
-        </p>
+        </div>
       </div>
 
       {showMove && moveBlocked && (
@@ -353,8 +398,26 @@ export function CloseWindowDecisionDialog() {
       )}
 
       <div className="close-window-decision__rows">
+        {(count > 0 || dirtyCount > 0) && (
+          <p
+            className="close-window-decision__rows-caption"
+            data-testid="close-window-decision-rows-caption"
+            aria-live="polite"
+          >
+            {rowAction === "move"
+              ? `If you move the tabs to ${destination}:`
+              : isQuit
+                ? "If you quit:"
+                : "If you close the window:"}
+          </p>
+        )}
         {request.sessions.map((session) => (
-          <SessionRow key={session.tabId} session={session} />
+          <SessionRow
+            key={session.tabId}
+            session={session}
+            action={rowAction}
+            destination={destination}
+          />
         ))}
         {recording && (
           <div className="close-window-decision__row" data-testid="close-window-decision-recording">
@@ -423,7 +486,7 @@ export function CloseWindowDecisionDialog() {
               <CutName text={editor.title} />
             </span>
             <span className="close-window-decision__row-type">editor</span>
-            {!showMove ? (
+            {rowAction === "close" ? (
               <span
                 className="close-window-decision__pill close-window-decision__pill--terminate"
                 data-testid="close-window-decision-outcome-discard"
@@ -468,6 +531,17 @@ export function CloseWindowDecisionDialog() {
       </div>
     </Modal>
   );
+}
+
+/** Which button's outcome the rows show (#6474). */
+type RowAction = "move" | "close";
+
+/** What moving does to the sessions: they move, a connection still starting ends (#5112). */
+function moveSentence(liveCount: number, startingCount: number): string {
+  if (startingCount === 0) return `Moving the tabs keeps ${liveCount === 1 ? "it" : "them"}.`;
+  const starting = startingCount === 1 ? "the one still starting" : "the ones still starting";
+  if (liveCount === 0) return `Moving the tabs ends ${startingCount === 1 ? "it" : "them"}.`;
+  return `Moving the tabs keeps the open ${liveCount === 1 ? "session" : "sessions"} and ends ${starting}.`;
 }
 
 /** `1 automation` / `2 automations`. */
@@ -596,11 +670,20 @@ function locateTab(tabId: string): { groupId: string; panelId: string } | null {
 }
 
 /**
- * One per-session row: icon, name, connection type, and the outcome pill. A
- * connection still starting (#5112) says so: it is ended, and closed at once if
- * it finishes starting afterwards.
+ * One per-session row: icon, name, connection type, and the outcome pill of
+ * the action the user is about to take (#6474): it moves to `destination`, or
+ * closing detaches or ends it. A connection still starting (#5112) says so: it
+ * is ended either way, and closed at once if it finishes starting afterwards.
  */
-function SessionRow({ session }: { session: WindowCloseSessionRow }) {
+function SessionRow({
+  session,
+  action,
+  destination,
+}: {
+  session: WindowCloseSessionRow;
+  action: RowAction;
+  destination: string;
+}) {
   const Icon = session.connectionType === "ssh" ? Network : Terminal;
   return (
     <div className="close-window-decision__row" data-testid="close-window-decision-row">
@@ -615,6 +698,13 @@ function SessionRow({ session }: { session: WindowCloseSessionRow }) {
           data-testid="close-window-decision-outcome-starting"
         >
           <LoaderCircle className="li" aria-hidden="true" /> Still starting — will be ended
+        </span>
+      ) : action === "move" ? (
+        <span
+          className="close-window-decision__pill close-window-decision__pill--detach"
+          data-testid="close-window-decision-outcome-move"
+        >
+          <ArrowRight className="li" aria-hidden="true" /> Moves to {destination}
         </span>
       ) : session.outcome === "detach" ? (
         <span

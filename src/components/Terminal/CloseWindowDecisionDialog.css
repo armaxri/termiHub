@@ -157,3 +157,19 @@
   margin-top: var(--spacing-xxs);
   color: var(--color-warning);
 }
+
+/* One line per consequence (#6474). */
+.close-window-decision__lead-lines p {
+  margin: 0;
+}
+
+.close-window-decision__lead-lines p + p {
+  margin-top: var(--spacing-xxs);
+}
+
+/* Names the action whose outcome the rows show (#6474). */
+.close-window-decision__rows-caption {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
