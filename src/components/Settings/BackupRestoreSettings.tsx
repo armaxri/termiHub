@@ -40,21 +40,6 @@ export function BackupRestoreSettings() {
         Save your connections, settings and saved passwords to one passphrase-locked file, and
         restore it on any computer.
       </p>
-      {/* The narrower moves live on the other page; say so, with a way there (#6480). */}
-      <p
-        className="settings-panel__description settings-panel__link-line"
-        data-testid="backup-restore-import-link-line"
-      >
-        To move only connections or automations, use Import &amp; migration.
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => openSettingsTab({ category: "import" })}
-          data-testid="backup-restore-import-link"
-        >
-          Open import &amp; migration
-        </Button>
-      </p>
       <div className="credential-vault__actions">
         <Button
           variant="secondary"
@@ -75,6 +60,21 @@ export function BackupRestoreSettings() {
           Restore…
         </Button>
       </div>
+      {/* The narrower moves live on the other page; say so, with a way there (#6480). */}
+      <p
+        className="settings-panel__description settings-panel__link-line"
+        data-testid="backup-restore-import-link-line"
+      >
+        To move only connections or automations, use Import &amp; migration.
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => openSettingsTab({ category: "import" })}
+          data-testid="backup-restore-import-link"
+        >
+          Open import &amp; migration
+        </Button>
+      </p>
       {entries.length > 0 && (
         <div className="backup-restore__still-off" data-testid="backup-restored-off">
           <span>{restoredOffText(entries.length)}</span>
