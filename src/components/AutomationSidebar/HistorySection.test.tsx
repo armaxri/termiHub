@@ -155,7 +155,8 @@ describe("HistorySection (#5818, slice 9)", () => {
       /\.automation-history__run\[data-expanded="true"\] > \.automation-history__row \{([^}]*)\}/
     );
     expect(pinned?.[1]).toMatch(/position: sticky;/);
-    expect(pinned?.[1]).toMatch(/top: 0;/);
+    // Flush with the list's top edge, over its padding: no strip of details above it.
+    expect(pinned?.[1]).toMatch(/top: calc\(-1 \* var\(--spacing-xxs\)\);/);
   });
 
   describe("the name on its own line, outcome and time under it (#6247, history-1)", () => {

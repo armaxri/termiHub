@@ -46,10 +46,12 @@
 
 /* An opened entry's title row stays on top while its details scroll under it
    (#6448): an entry taller than the list keeps its name in view down to its
-   buttons. Opaque, so the details do not show through it. */
+   buttons. Opaque, so the details do not show through it, and flush with the
+   list's top edge: pinned below the list's top padding, it let a strip of the
+   details show above it. */
 .automation-history__run[data-expanded="true"] > .automation-history__row {
   position: sticky;
-  top: 0;
+  top: calc(-1 * var(--spacing-xxs));
   z-index: var(--z-base);
   background: var(--sidebar-bg);
 }
