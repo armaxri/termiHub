@@ -119,7 +119,7 @@ export interface TriggerState {
   /**
    * The automation cannot run at all (#6448): the line names its triggers
    * without repeating why ("Cannot run" and the reason stand above it), and the
-   * switch shows that they start nothing.
+   * line warns that they cannot start it (#6492).
    */
   blocked?: boolean;
 }
