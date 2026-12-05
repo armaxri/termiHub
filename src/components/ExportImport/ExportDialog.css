@@ -7,21 +7,6 @@
   padding: 0;
 }
 
-.export-dialog__radio-label {
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  user-select: none;
-}
-
-.export-dialog__radio-label input[type="radio"] {
-  margin: 0;
-  cursor: pointer;
-}
-
 .export-dialog__password-section {
   display: flex;
   flex-direction: column;
@@ -39,4 +24,11 @@
   font-size: var(--font-size-xs);
   color: var(--color-error);
   margin: 0;
+}
+
+.export-dialog__scope {
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  margin: 0 0 var(--spacing-sm);
+  line-height: 1.4;
 }

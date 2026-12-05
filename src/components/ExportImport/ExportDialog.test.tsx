@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
-import { ExportDialog } from "./ExportDialog";
+import { ExportDialog, exportScopeText } from "./ExportDialog";
 
 vi.mock("@/services/api", () => ({
   exportConnectionsEncrypted: vi.fn(),
@@ -80,6 +80,51 @@ describe("ExportDialog", () => {
     act(() => root.render(<ExportDialog />));
 
     expect(query("export-plain-hint")?.textContent).toContain("Shared credentials");
+  });
+
+  it("puts each option's description inside its own option (#6480)", () => {
+    useAppStore.setState({ exportDialogOpen: true });
+    act(() => root.render(<ExportDialog />));
+
+    const plain = query("export-mode-plain")!;
+    const encrypted = query("export-mode-encrypted")!;
+    expect(plain.contains(query("export-plain-hint"))).toBe(true);
+    expect(encrypted.contains(query("export-encrypted-hint"))).toBe(true);
+    expect(encrypted.contains(query("export-plain-hint"))).toBe(false);
+    // Both descriptions are always shown, so each can be read before choosing.
+    act(() => encrypted.click());
+    expect(plain.contains(query("export-plain-hint"))).toBe(true);
+  });
+
+  it("says what the file holds (#6480)", () => {
+    useAppStore.setState({ exportDialogOpen: true });
+    act(() => root.render(<ExportDialog />));
+
+    expect(query("export-scope")?.textContent).toContain(
+      "Automations and settings are not included."
+    );
+  });
+
+  describe("exportScopeText (#6480)", () => {
+    it("counts connections, folders and remote agents", () => {
+      expect(exportScopeText(12, 3, 2)).toBe(
+        "Exports 12 connections in 3 folders and 2 remote agents. " +
+          "Automations and settings are not included."
+      );
+    });
+
+    it("uses the singular for one of each", () => {
+      expect(exportScopeText(1, 1, 1)).toBe(
+        "Exports 1 connection in 1 folder and 1 remote agent. " +
+          "Automations and settings are not included."
+      );
+    });
+
+    it("leaves out folders and agents when there are none", () => {
+      expect(exportScopeText(4, 0, 0)).toBe(
+        "Exports 4 connections. Automations and settings are not included."
+      );
+    });
   });
 
   describe("master-password re-authentication (#3598)", () => {
