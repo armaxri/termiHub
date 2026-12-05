@@ -282,7 +282,14 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
           data-testid={tooltipTestId}
           content={
             <span className="sidebar-list-item__tooltip">
-              <span className="sidebar-list-item__tooltip-name">{nameTooltip ?? name}</span>
+              <span className="sidebar-list-item__tooltip-name">
+                {/* A URL as its name wraps at its joints, inside the tooltip (#6493). */}
+                {typeof (nameTooltip ?? name) === "string" ? (
+                  <BreakableToken text={(nameTooltip ?? name) as string} />
+                ) : (
+                  (nameTooltip ?? name)
+                )}
+              </span>
               {tooltipLines.map((line, i) => (
                 <BreakableToken className="sidebar-list-item__tooltip-line" key={i} text={line} />
               ))}
