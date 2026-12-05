@@ -145,7 +145,10 @@ test("a full strip truncates titles in the middle, keeping their ends (#5827)", 
         const t = tail.getBoundingClientRect();
         const r = tab.getBoundingClientRect();
         return {
-          headClipped: head.scrollWidth > head.clientWidth + 1,
+          // Ellipsized by the browser, or dropped for "…" because every tab
+          // shares it (#6410).
+          headClipped:
+            head.scrollWidth > head.clientWidth + 1 || head.querySelector(".sr-only") !== null,
           tailWhole: tail.scrollWidth <= tail.clientWidth + 1,
           tailInside: t.width > 0 && t.left >= r.left - 1 && t.right <= r.right + 1,
           tail: tail.textContent,

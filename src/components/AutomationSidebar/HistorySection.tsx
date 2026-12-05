@@ -14,7 +14,7 @@ import {
 } from "@/components/ui";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { errorMessage } from "@/utils/errorMessage";
-import { t } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { HistoryGapRow } from "./HistoryGapRow";
 import { HistoryRunRow } from "./HistoryRunRow";
 import { lastHistorySummary, mergeHistory, scheduleGaps, schedulesOfRuns } from "./historyEntries";
@@ -26,6 +26,7 @@ import {
   runsSharingAMinute,
 } from "./historyFormat";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useAutomationSections } from "./automationSections";
 import "./HistorySection.css";
 
 /** The select value that shows every automation's runs. */
@@ -185,8 +186,14 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
   }, [options, automationId, filterName]);
 
   const total = automationRuns.length + allGaps.length;
-  // Closed, it still says how the newest run went (#6431).
-  const last = open ? null : lastHistorySummary(automationRuns, allGaps);
+  // Closed, it still says how the newest run went (#6431), and what failed
+  // before it since the History was last open (#6448).
+  const seenAt = useAutomationSections((s) => s.historySeenAt);
+  const last = open ? null : lastHistorySummary(automationRuns, allGaps, undefined, seenAt);
+  const lastFailed =
+    last && last.failed > 0
+      ? tf("automationHistory.lastFailed", { count: String(last.failed) })
+      : null;
   const clearDisabled = entries.length === 0;
   // One wording from the header action to the dialog's button, with the count
   // of what goes (#6318).
@@ -244,10 +251,28 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
           type="button"
           className="automation-history__last"
           onClick={() => collapse?.onChange(true)}
+          aria-label={lastFailed ? `${last.text} · ${lastFailed}` : last.text}
           data-testid="automation-history-last"
         >
           <StatusDot tone={last.tone} size="sm" ariaHidden />
-          <TruncatedText>{last.text}</TruncatedText>
+          {/* Each part wraps whole with the "·" before it; the line clips the one
+              that would lead a line, as on the run rows (#6448). */}
+          <span className="automation-history__last-line">
+            <span className="automation-history__last-parts">
+              <span className="automation-history__last-part">
+                <TruncatedText>{last.text}</TruncatedText>
+              </span>{" "}
+              {lastFailed ? (
+                // Never cut: an earlier failure is why the line is worth reading.
+                <span
+                  className="automation-history__last-part automation-history__last-failed"
+                  data-testid="automation-history-last-failed"
+                >
+                  {lastFailed}
+                </span>
+              ) : null}
+            </span>
+          </span>
         </button>
       ) : null}
       {open && (total > 0 || automationId) ? (

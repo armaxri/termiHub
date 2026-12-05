@@ -128,7 +128,7 @@ export function PluginAccessDiffSection({
     <section className="plugin-access-diff" data-testid="plugin-install-access-diff">
       {adds && (
         <div
-          className="plugin-install__banner plugin-install__banner--warning"
+          className="plugin-install__banner plugin-install__banner--warning plugin-install__banner--emphasis"
           data-testid="plugin-install-access-more"
         >
           <ShieldPlus className="plugin-install__banner-icon" aria-hidden="true" />

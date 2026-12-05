@@ -155,20 +155,35 @@ export interface LastHistorySummary {
   /** "Last: Failed · 01:00": its outcome and time as its row writes them. */
   text: string;
   tone: StatusTone;
+  /**
+   * The older entries that failed since the History was last open (#6448), so
+   * a completed newest run never hides an earlier failure; `0` with none.
+   */
+  failed: number;
 }
 
 /**
  * The closed History's line about its newest entry (#6431), a run or a
- * scheduled time at which nothing ran. Runs come newest first, as
- * {@link mergeHistory} takes them; `null` with nothing to show.
+ * scheduled time at which nothing ran, and how many older ones failed unseen
+ * (#6448): those that ended after `seenAt`, the last time the History was open
+ * (`null`: not yet this session, so every failure counts). Runs come newest
+ * first, as {@link mergeHistory} takes them; `null` with nothing to show.
  */
 export function lastHistorySummary(
   runs: readonly AutomationRun[],
   gaps: readonly ScheduleGap[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  seenAt: string | null = null
 ): LastHistorySummary | null {
   const run = runs[0];
   const gap = gaps[0];
+  const seen = seenAt === null ? -Infinity : time(seenAt);
+  const failedRuns = runs.filter(
+    (r) => automationRunTone(r.status) === "error" && time(r.endedAt) > seen
+  );
+  const failedGaps = gaps.filter(
+    (g) => attemptTone(g.summary.kind) === "error" && time(g.at) > seen
+  );
   if (gap && (!run || time(gap.at) > time(run.endedAt))) {
     return {
       text: tf("automationHistory.last", {
@@ -176,6 +191,7 @@ export function lastHistorySummary(
         time: historyRowTime(gap.summary.when, now),
       }),
       tone: attemptTone(gap.summary.kind),
+      failed: failedRuns.length + failedGaps.filter((g) => g !== gap).length,
     };
   }
   if (!run) return null;
@@ -185,5 +201,6 @@ export function lastHistorySummary(
       time: historyRowTime(run.endedAt, now),
     }),
     tone: automationRunTone(run.status),
+    failed: failedRuns.filter((r) => r !== run).length + failedGaps.length,
   };
 }

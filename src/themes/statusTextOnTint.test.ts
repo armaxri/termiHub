@@ -305,7 +305,9 @@ describe("status tints keep their labels at AA in every built-in theme (#5740)",
     expect(keys).toContain(
       "components/Terminal/TerminalReconnectStrip.css :: .terminal-reconnect-strip"
     );
-    expect(keys).toContain("components/Plugins/Plugins.css :: .plugin-install__native-desc");
+    // The plugin install dialog's native-code note lost its tint in #6475; the
+    // plugin detail panel's error block stays graded.
+    expect(keys).toContain("components/Plugins/Plugins.css :: .plugin-detail__error");
     expect(keys).toContain(
       "components/ServiceEditor/ServiceEditor.css :: .service-editor__warning-link"
     );

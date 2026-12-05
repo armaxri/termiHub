@@ -100,6 +100,7 @@ describe("the closed History's summary (#6431)", () => {
     expect(lastHistorySummary([failed], [], now)).toEqual({
       text: expect.stringMatching(/^Last: Failed · \S+/),
       tone: "error",
+      failed: 0,
     });
   });
 
@@ -113,5 +114,32 @@ describe("the closed History's summary (#6431)", () => {
 
   it("says nothing without a run", () => {
     expect(lastHistorySummary([], [], now)).toBeNull();
+  });
+
+  describe("an older failure the newest entry hides (#6448)", () => {
+    const completed = { ...run("r2", 12), status: "completed" } as AutomationRun;
+    const failedToStart = scheduleGaps(
+      [schedule("s1", [{ at: at(3), outcome: "failed", message: "x" }])],
+      names
+    );
+
+    it("counts the failed runs and scheduled times behind a completed run", () => {
+      const last = lastHistorySummary([completed, failed], failedToStart, now);
+      expect(last?.text).toMatch(/^Last: Completed · \S+/);
+      expect(last?.tone).toBe("success");
+      expect(last?.failed).toBe(2);
+    });
+
+    it("never counts the newest entry itself", () => {
+      expect(lastHistorySummary([failed], [], now)?.failed).toBe(0);
+      const gapOnly = lastHistorySummary([], failedToStart, now);
+      expect(gapOnly?.tone).toBe("error");
+      expect(gapOnly?.failed).toBe(0);
+    });
+
+    it("counts only what failed after the History was last open", () => {
+      expect(lastHistorySummary([completed, failed], failedToStart, now, at(2))?.failed).toBe(1);
+      expect(lastHistorySummary([completed, failed], failedToStart, now, at(4))?.failed).toBe(0);
+    });
   });
 });

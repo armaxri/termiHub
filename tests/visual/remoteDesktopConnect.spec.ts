@@ -124,6 +124,15 @@ test("an RDP tab says what the helper is doing until the server accepted the log
   });
   await expect(page.locator("[data-testid=remote-desktop-overlay-connecting]")).toHaveCount(0);
   await expect(page.locator("[data-testid=remote-desktop-overlay-first-frame]")).toHaveCount(0);
+  // #6481: the reason once, no key, and new credentials as the focused primary action.
+  const rejected = page.locator("[data-testid=remote-desktop-overlay-error]");
+  await expect(rejected).toContainText("Check the user name, domain and password.");
+  await expect(rejected).not.toContainText(/\bkey\b/i);
+  await expect(rejected.locator(".ui-connect-progress__error")).toHaveCount(0);
+  await expect(page.locator("[data-testid=terminal-credential-reentry-open-btn]")).toHaveText(
+    "Update credentials"
+  );
+  await expect(page.locator("[data-testid=terminal-credential-reentry-open-btn]")).toBeFocused();
   await shoot(page, "logon-rejected", "remote-desktop-overlay-error");
 });
 
@@ -133,10 +142,10 @@ test("a helper that never gets there fails as timed out, with what to check", as
   await state(page, {
     state: "connectFailed",
     code: "timeout",
-    message:
-      "Connection to desk.example timed out after 60s while the remote desktop helper connected and signed in.",
+    message: "desk.example did not finish signing in within 60 s.",
   });
   const error = page.locator("[data-testid=remote-desktop-overlay-error]");
-  await expect(error).toContainText("timed out");
+  await expect(error).toContainText("Timed out");
+  await expect(error).toContainText("Network Level Authentication");
   await shoot(page, "timed-out", "remote-desktop-overlay-error");
 });

@@ -148,9 +148,11 @@ export function RowLines({
           className={
             triggers.effective
               ? "automation-item__line automation-item__line--on"
-              : triggers.on
-                ? "automation-item__line automation-item__line--warning"
-                : "automation-item__line"
+              : triggers.blocked
+                ? "automation-item__line automation-item__line--blocked"
+                : triggers.on
+                  ? "automation-item__line automation-item__line--warning"
+                  : "automation-item__line"
           }
         >
           {triggers.effective ? (
@@ -182,7 +184,7 @@ export function RowLines({
                     longer starts it. */}
                 <span
                   className={
-                    triggers.on
+                    triggers.on && !triggers.blocked
                       ? "automation-item__triggers-head ui-visually-hidden"
                       : "automation-item__triggers-head"
                   }
@@ -197,8 +199,22 @@ export function RowLines({
             </Tooltip>
           )}
           {/* The span is the tooltip's anchor: Toggle forwards no ref. */}
-          <Tooltip content={t("automation.triggers.switchHint")} side="top">
-            <span className="automation-item__arm-toggle" {...keepOffRow}>
+          {/* It cannot run: the switch keeps its state, but its on shows that
+              the triggers start nothing (#6448; colour tokens, UI-026). */}
+          <Tooltip
+            content={t(
+              triggers.blocked
+                ? "automation.triggers.blockedHint"
+                : "automation.triggers.switchHint"
+            )}
+            side="top"
+          >
+            <span
+              className="automation-item__arm-toggle"
+              data-blocked={triggers.blocked ? "true" : undefined}
+              data-testid={`automation-arm-toggle-wrap-${id}`}
+              {...keepOffRow}
+            >
               <Toggle
                 checked={triggers.on}
                 onCheckedChange={onSetTriggers}

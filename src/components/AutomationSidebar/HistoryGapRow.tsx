@@ -37,6 +37,7 @@ export function HistoryGapRow({ gap, expanded, onToggle }: HistoryGapRowProps) {
       role="listitem"
       data-testid={`automation-gap-${gap.id}`}
       data-kind={summary.kind}
+      data-expanded={expanded ? "true" : "false"}
     >
       <button
         type="button"

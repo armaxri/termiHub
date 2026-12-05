@@ -284,10 +284,14 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
           className="tab-bar__scroller scrollbar-in-layout"
           ref={scrollerRef}
           // Whole tabs only (#6403 review): a tab cut by either edge is hidden.
+          // A full strip's whole tabs share its width (#6410).
           style={
-            overflow.clipLeft || overflow.clipRight
-              ? { clipPath: `inset(0 ${overflow.clipRight}px 0 ${overflow.clipLeft}px)` }
-              : undefined
+            {
+              ...(overflow.clipLeft || overflow.clipRight
+                ? { clipPath: `inset(0 ${overflow.clipRight}px 0 ${overflow.clipLeft}px)` }
+                : {}),
+              ...(overflow.fill > 0 ? { "--tab-fill-width": `${overflow.fill}px` } : {}),
+            } as React.CSSProperties
           }
           data-testid="tab-bar-scroller"
         >
@@ -409,6 +413,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
           tabs={tabs}
           activeTabId={activeTabId}
           hiddenCount={overflow.hiddenCount}
+          hiddenIds={overflow.hiddenIds}
           titleOf={(tab) => getTabDisplayTitle(tab, allTabs)}
           statusOf={statusOf}
           onSelect={activateFromKeyboard}
