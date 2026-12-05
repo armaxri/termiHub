@@ -1581,10 +1581,15 @@ async fn establish<S: GraphicalEventSink>(mut e: Establishing<S>) {
                     deadline = tokio::time::Instant::now() + e.limit;
                     continue;
                 }
+                // Name the step that hung, in the user's words (#6481); the hint
+                // under it says what to check.
+                let step = if current == GraphicalState::Authenticating {
+                    "signing in"
+                } else {
+                    "connecting"
+                };
                 let message = format!(
-                    "Connection to {} timed out after {}s while the remote desktop helper connected \
-                     and signed in. Check that the host and port are correct, the server is \
-                     running, and no firewall is blocking the connection.",
+                    "{} did not finish {step} within {} s.",
                     e.host,
                     e.limit.as_secs()
                 );

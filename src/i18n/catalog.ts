@@ -25,10 +25,21 @@ const en = {
     "The connection timed out. Check that Docker is running and that the container is reachable.",
   "connection.hint.timeout.local":
     "Starting the local shell timed out. Check that the configured shell exists and is executable.",
+  // A remote desktop that never finished: it hung while connecting (address,
+  // port, firewall) or while signing in (the server's security settings, #6481).
+  "connection.hint.timeout.rdp":
+    "Check that the host and port are correct and reachable. If it stops while signing in, check the server's Network Level Authentication (NLA) and security layer settings.",
+  "connection.hint.timeout.vnc":
+    "Check that the host and port are correct and reachable, and that the VNC server is running.",
   "connection.hint.timeout.unknown":
     "The connection timed out. Check that the host is reachable, the address and port are correct, and that no firewall is blocking the connection.",
   "connection.hint.auth.remote":
     "The server rejected the credentials. Check the username, password, or key and try again.",
+  // Remote desktops sign in with a password, never a key (#6481).
+  "connection.hint.auth.rdp":
+    "The server rejected the sign-in. Check the user name, domain and password.",
+  "connection.hint.auth.vnc":
+    "The server rejected the sign-in. Check the password, and the user name if the server asks for one.",
   "connection.hint.agentAuth.title": "SSH agent not ready",
   "connection.hint.agentAuth.ssh":
     'Open the connection editor and use the "Set up SSH agent" button, or run:',
@@ -68,7 +79,7 @@ const en = {
   "connection.details.copied": "Error copied to clipboard",
 
   // ── Credential re-entry on an auth failure (terminal overlays, #3089) ───
-  "credentialReentry.open": "Update Credentials",
+  "credentialReentry.open": "Update credentials",
   "credentialReentry.target": "New credentials for {target}",
   "credentialReentry.password.label": "Password",
   "credentialReentry.passphrase.label": "Key passphrase",

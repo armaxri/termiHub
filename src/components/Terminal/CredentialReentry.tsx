@@ -40,6 +40,12 @@ interface CredentialReentryProps {
    * fresh shell ({@link reconnectWithReenteredCredentials}).
    */
   onSubmit?: CredentialReentrySubmit;
+  /**
+   * Make "Update credentials" the screen's primary action (#6481): the filled
+   * button the overlay focuses, so Enter opens the form instead of retrying
+   * the rejected credentials.
+   */
+  primary?: boolean;
 }
 
 interface CredentialReentryFormProps {
@@ -213,13 +219,14 @@ function CredentialReentryForm({
  * Inline credential re-entry for a tab whose credentials the server rejected
  * (#3089). Rendered by the terminal overlays only for a structurally-detected
  * auth failure; renders nothing when the tab's auth method has no secret to
- * re-enter. Collapsed to an "Update Credentials" button until opened; Cancel
+ * re-enter. Collapsed to an "Update credentials" button until opened; Cancel
  * collapses it again and leaves the tab in its auth-failed state.
  */
 export function CredentialReentry({
   tabId,
   target: targetOverride,
   onSubmit,
+  primary = false,
 }: CredentialReentryProps) {
   const config = useAppStore((s) => s.tabContent[tabId]?.config);
   const connectionId = useAppStore((s) => s.tabContent[tabId]?.connectionId);
@@ -235,9 +242,10 @@ export function CredentialReentry({
   if (!open) {
     return (
       <Button
-        variant="secondary"
+        variant={primary ? "primary" : "secondary"}
         size="sm"
         onClick={() => setOpen(true)}
+        data-primary-action={primary || undefined}
         data-testid="terminal-credential-reentry-open-btn"
       >
         {t("credentialReentry.open")}
