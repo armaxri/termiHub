@@ -362,6 +362,19 @@
   --banner-tone: var(--color-error);
 }
 
+/* The call-out that changes the risk — an update asking for more access —
+   is the strongest one in the dialog (#6475): thicker edge, deeper tint. */
+.plugin-install__banner--emphasis {
+  border-left-width: 5px;
+  background: color-mix(in srgb, var(--banner-tone) 16%, transparent);
+}
+
+/* --text-secondary misses AA on a warning tint (#5744); this banner's prose
+   is the risk itself, so it reads in --text-primary. */
+.plugin-install__banner--emphasis .plugin-install__banner-desc {
+  color: var(--text-primary);
+}
+
 .plugin-install__banner-icon {
   width: var(--icon-md);
   height: var(--icon-md);
@@ -396,19 +409,19 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* Native-code warning — shown when the package ships a native
-   terminal backend (Rust dynamic library). Warning tone, separate from the
-   provenance banner so it is impossible to miss. */
+/* Native-code note — shown when the package ships a native terminal backend
+   (Rust dynamic library). A neutral note (#6475): it explains the sandbox and
+   does not change the risk, so it sits below the trust and access call-outs
+   and must not look as loud as them. */
 .plugin-install__native {
   display: flex;
   align-items: flex-start;
   gap: var(--spacing-sm);
   padding: var(--spacing-sm-md) var(--spacing-md);
   margin-bottom: var(--spacing-md);
-  border: 1px solid var(--color-warning);
-  border-left-width: 3px;
+  border: 1px solid var(--border-primary);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+  background: var(--bg-secondary);
   font-size: var(--font-size-sm);
   line-height: 1.4;
 }
@@ -416,62 +429,94 @@
 .plugin-install__native-icon {
   width: var(--icon-md);
   height: var(--icon-md);
-  color: var(--color-warning);
+  color: var(--text-secondary);
   flex: 0 0 auto;
   margin-top: 1px;
 }
 
 .plugin-install__native-title {
   font-weight: var(--font-weight-semibold);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint and border keeps
-     the status cue, the label uses --text-primary. */
   color: var(--text-primary);
 }
 
 .plugin-install__native-desc {
-  /* #5744: --text-secondary misses AA on the warning tint (Dark, Light, Solarized Dark). */
-  color: var(--text-primary);
+  color: var(--text-secondary);
   /* Static prose: kept as the last resort, like the banner text above (#6392). */
   overflow-wrap: anywhere;
 }
 
-.plugin-install__meta {
+/* Identity header (#6475): which plugin this is, before any trust question. */
+.plugin-install__identity {
   display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xxs);
+  align-items: flex-start;
+  gap: var(--spacing-sm-md);
   padding-bottom: var(--spacing-md);
   margin-bottom: var(--spacing-md);
   border-bottom: 1px solid var(--border-secondary);
-  font-size: var(--font-size-sm);
 }
 
-.plugin-install__row {
+.plugin-install__identity-icon {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  color: var(--text-secondary);
+  flex: 0 0 auto;
+  margin-top: var(--spacing-xxs);
+}
+
+.plugin-install__identity-body {
   display: flex;
-  gap: var(--spacing-sm);
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+  min-width: 0;
 }
 
+.plugin-install__identity-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--spacing-sm);
+}
+
+/* The plugin's own name: a long one wraps rather than widening the dialog. */
+.plugin-install__identity-name {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.plugin-install__identity-version {
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.plugin-install__identity-sub {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* Row label, used by the signer-change dialog's key rows. */
 .plugin-install__label {
   color: var(--text-secondary);
   min-width: 64px;
   flex: 0 0 auto;
 }
 
+/* The call-outs as one block in priority order: added access, provenance,
+   sandbox note (#6475). */
+.plugin-install__callouts > :last-child {
+  margin-bottom: var(--spacing-md);
+}
+
 .plugin-install__file {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs-sm);
   font-family: var(--font-mono);
-  color: var(--text-accent);
-  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
   /* The package name wraps at its joints (BreakableToken, #6392). */
   min-width: 0;
   overflow-wrap: break-word;
-}
-
-.plugin-install__file svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  flex: 0 0 auto;
 }
 
 .plugin-install__perm-title {
