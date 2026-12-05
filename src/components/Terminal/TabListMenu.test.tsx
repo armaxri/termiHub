@@ -130,7 +130,7 @@ describe("TabListMenu (#6410)", () => {
       filter.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(document.querySelector('[data-testid="tab-bar-more-hidden-label"]')?.textContent).toBe(
-      "6 more"
+      "Matches not in view (6)"
     );
   });
 
@@ -140,5 +140,8 @@ describe("TabListMenu (#6410)", () => {
     expect(more.querySelector(".tab-bar__more-count")?.textContent).toBe("2");
     expect(more.querySelector(".tab-bar__more-word")?.textContent).toBe(" more");
     expect(more.textContent).toContain("2 more");
+    // "+2" or "2 more", it is named and titled the same (#6443).
+    expect(more.getAttribute("aria-label")).toBe("2 more tabs");
+    expect(more.getAttribute("title")).toBe("2 more tabs");
   });
 });
