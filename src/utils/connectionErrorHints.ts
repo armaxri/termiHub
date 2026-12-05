@@ -37,7 +37,15 @@ import { sshAgentStartCommand } from "@/utils/sshAgentSetup";
  * its guidance is correct for any backend and never names a backend-specific
  * component.
  */
-export type BackendFamily = "ssh" | "telnet" | "serial" | "docker" | "local" | "unknown";
+export type BackendFamily =
+  | "ssh"
+  | "telnet"
+  | "serial"
+  | "docker"
+  | "local"
+  | "rdp"
+  | "vnc"
+  | "unknown";
 
 /**
  * The typed category of a connection failure, derived **only** from the
@@ -146,6 +154,10 @@ export function backendFamilyFromSessionType(sessionType: string): BackendFamily
       return "docker";
     case "local":
       return "local";
+    case "rdp":
+      return "rdp";
+    case "vnc":
+      return "vnc";
     default:
       return "unknown";
   }
@@ -163,6 +175,8 @@ const TIMEOUT_HINTS: Record<BackendFamily, MessageId> = {
   serial: "connection.hint.timeout.serial",
   docker: "connection.hint.timeout.docker",
   local: "connection.hint.timeout.local",
+  rdp: "connection.hint.timeout.rdp",
+  vnc: "connection.hint.timeout.vnc",
   unknown: "connection.hint.timeout.unknown",
 };
 
@@ -194,6 +208,9 @@ export function connectionErrorHint(
     case "timeout":
       return { text: t(TIMEOUT_HINTS[family]) };
     case "auth":
+      // Remote desktops sign in with a password, never a key (#6481).
+      if (family === "rdp") return { text: t("connection.hint.auth.rdp") };
+      if (family === "vnc") return { text: t("connection.hint.auth.vnc") };
       // Credentials only exist on the remote-login backends.
       return family === "ssh" || family === "telnet" || family === "unknown"
         ? { text: t("connection.hint.auth.remote") }

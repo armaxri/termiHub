@@ -352,12 +352,28 @@ async fn a_helper_that_never_gets_there_times_out() {
     pass(60).await;
     let last = h.sink.last();
     assert_eq!(last.state, GraphicalState::ConnectFailed);
-    assert!(
-        last.message.as_deref().unwrap_or("").contains("timed out"),
-        "{last:?}"
-    );
+    let message = last.message.as_deref().unwrap_or("");
+    // It names the step that hung, never the helper (#6481).
+    assert!(message.contains("did not finish connecting within"), "{last:?}");
+    assert!(!message.contains("helper"), "{last:?}");
     assert!(!h.sink.states().contains(&GraphicalState::Active));
     assert_eq!(h.ctl.dials.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_logon_that_never_finishes_times_out_while_signing_in() {
+    let h = open(SETTINGS()).await;
+    h.ctl.phase.send_replace(GraphicalState::Authenticating);
+    pass(60).await;
+    let last = h.sink.last();
+    assert_eq!(last.state, GraphicalState::ConnectFailed);
+    assert!(
+        last.message
+            .as_deref()
+            .unwrap_or("")
+            .contains("did not finish signing in within"),
+        "{last:?}"
+    );
 }
 
 #[tokio::test(start_paused = true)]

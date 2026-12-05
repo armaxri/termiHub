@@ -12,7 +12,10 @@ export interface RemoteDesktopFailureActions {
   onCloseTab: () => void;
   /** Present only for a tab opened from a saved connection. */
   onEditConnection?: () => void;
-  /** Inline password re-entry for an auth failure. */
+  /**
+   * Inline password re-entry for an auth failure, the screen's primary action
+   * (#6481); `null` when the tab has no config to re-enter credentials for.
+   */
   credentialReentry: ReactNode;
 }
 
@@ -46,6 +49,8 @@ export function useRemoteDesktopFailureActions(
   return {
     onCloseTab,
     onEditConnection: connectionId ? onEdit : undefined,
-    credentialReentry: <CredentialReentry tabId={tabId} target={target} onSubmit={onSubmit} />,
+    credentialReentry: target ? (
+      <CredentialReentry tabId={tabId} target={target} onSubmit={onSubmit} primary />
+    ) : null,
   };
 }

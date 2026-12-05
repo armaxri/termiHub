@@ -24,6 +24,8 @@ function render(
     aborted: boolean;
     editable: boolean;
     via: string | null;
+    protocol: string;
+    reentry: boolean;
   }> = {}
 ) {
   const onCancel = vi.fn();
@@ -46,7 +48,15 @@ function render(
         errorKind={overrides.errorKind}
         aborted={overrides.aborted}
         via={overrides.via ?? null}
-        credentialReentry={<div data-testid="fake-credential-reentry" />}
+        protocol={overrides.protocol}
+        isActive
+        credentialReentry={
+          overrides.reentry === false ? null : (
+            <button type="button" data-primary-action data-testid="fake-credential-reentry">
+              Update credentials
+            </button>
+          )
+        }
       />
     );
   });
@@ -148,10 +158,9 @@ describe("RemoteDesktopOverlay", () => {
       const el = query("remote-desktop-overlay-error");
       expect(el?.querySelector(".ui-connect-progress")?.getAttribute("data-phase")).toBe("failed");
       expect(el?.textContent).toContain("Connection failed");
-      expect(el?.textContent).toContain("bad password");
-      expect(el?.textContent).toContain("The server rejected the credentials");
+      expect(el?.textContent).toContain("Check the user name, domain and password");
       expect(query("fake-credential-reentry")).not.toBeNull();
-      // No Reconnect loop: the primary action is Retry, beside Close tab.
+      // No Reconnect loop: Retry sits beside Close tab.
       expect(query("remote-desktop-reconnect")).toBeNull();
       expect(query("remote-desktop-retry")?.textContent).toBe("Retry");
       expect(query("remote-desktop-close-tab")?.textContent).toBe("Close tab");
@@ -161,6 +170,40 @@ describe("RemoteDesktopOverlay", () => {
       expect(onEditConnection).toHaveBeenCalledOnce();
       act(() => query("remote-desktop-close-tab")?.click());
       expect(onCloseTab).toHaveBeenCalledOnce();
+    });
+
+    // #6481: a rejected sign-in leads to new credentials, not a blind retry.
+    describe("rejected sign-in (#6481)", () => {
+      it("makes credential re-entry the focused primary action and Retry secondary", () => {
+        render("authFailed", { message: "The server rejected the user name or password." });
+        expect(document.activeElement).toBe(query("fake-credential-reentry"));
+        expect(query("remote-desktop-retry")?.className).toContain("ui-btn--secondary");
+        expect(query("remote-desktop-retry")?.className).not.toContain("ui-btn--primary");
+      });
+
+      it("keeps Retry primary when there is nothing to re-enter", () => {
+        render("authFailed", { message: "rejected", reentry: false });
+        expect(query("remote-desktop-retry")?.className).toContain("ui-btn--primary");
+        expect(document.activeElement).toBe(query("remote-desktop-retry"));
+      });
+
+      it("states the reason once, with the server's words behind Details", () => {
+        const raw = "The server rejected the user name or password.";
+        render("authFailed", { message: raw });
+        const el = query("remote-desktop-overlay-error");
+        expect(el?.querySelector(".ui-connect-progress__error")).toBeNull();
+        expect(el?.textContent?.split("rejected").length).toBe(3); // hint + Details only
+        expect(query("terminal-connection-error-details")?.textContent).toContain(raw);
+      });
+
+      it.each(["rdp", "vnc"])("never mentions a key on %s", (protocol) => {
+        render("authFailed", { message: "rejected", protocol });
+        const hint = query("remote-desktop-overlay-error")?.querySelector(
+          ".terminal-connection-overlay__hint-text"
+        );
+        expect(hint?.textContent).toMatch(/rejected the sign-in/);
+        expect(hint?.textContent).not.toMatch(/\bkey\b/i);
+      });
     });
 
     it("connect failure without a typed code: generic heading and the backend reason", () => {
@@ -221,7 +264,7 @@ describe("RemoteDesktopOverlay", () => {
         errorKind: connectionErrorKindFromCode("auth_failed"),
       });
       expect(query("remote-desktop-overlay-error")?.textContent).toContain(
-        "The server rejected the credentials"
+        "The server rejected the sign-in"
       );
     });
 

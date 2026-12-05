@@ -11,7 +11,16 @@ import {
 } from "./connectionErrorHints";
 import { parseBackendError } from "./backendErrorCode";
 
-const FAMILIES: BackendFamily[] = ["ssh", "telnet", "serial", "docker", "local", "unknown"];
+const FAMILIES: BackendFamily[] = [
+  "ssh",
+  "telnet",
+  "serial",
+  "docker",
+  "local",
+  "rdp",
+  "vnc",
+  "unknown",
+];
 
 /** Resolve just the hint text (or null) for a (family, kind). */
 function hintText(family: BackendFamily, kind: ConnectionErrorKind): string | null {
@@ -25,6 +34,8 @@ describe("backendFamilyFromSessionType", () => {
     expect(backendFamilyFromSessionType("serial")).toBe("serial");
     expect(backendFamilyFromSessionType("docker")).toBe("docker");
     expect(backendFamilyFromSessionType("local")).toBe("local");
+    expect(backendFamilyFromSessionType("rdp")).toBe("rdp");
+    expect(backendFamilyFromSessionType("vnc")).toBe("vnc");
   });
 
   it("falls back to 'unknown' for empty or unrecognised types", () => {
@@ -35,7 +46,7 @@ describe("backendFamilyFromSessionType", () => {
 });
 
 describe("connectionErrorHint — timeout", () => {
-  const families: BackendFamily[] = ["ssh", "telnet", "serial", "docker", "local", "unknown"];
+  const families = FAMILIES;
 
   it("returns a hint for every backend family", () => {
     for (const family of families) {
@@ -66,6 +77,32 @@ describe("connectionErrorHint — timeout", () => {
 
   it("gives docker container guidance", () => {
     expect(hintText("docker", "timeout") ?? "").toMatch(/docker|container/i);
+  });
+
+  // #6481: a remote desktop that hangs while signing in points at its security settings.
+  it("gives RDP reachability and security-layer guidance, VNC a server check", () => {
+    expect(hintText("rdp", "timeout")).toMatch(/reachable/i);
+    expect(hintText("rdp", "timeout")).toMatch(/NLA/);
+    expect(hintText("vnc", "timeout")).toMatch(/VNC server/);
+  });
+});
+
+describe("connectionErrorHint — auth (#6481)", () => {
+  it("never mentions a key for a remote desktop", () => {
+    for (const family of ["rdp", "vnc"] as const) {
+      expect(hintText(family, "auth")).not.toMatch(/\bkey\b/i);
+      expect(hintText(family, "timeout")).not.toMatch(/\bkey\b/i);
+    }
+  });
+
+  it("asks RDP for the user name, domain and password", () => {
+    expect(hintText("rdp", "auth")).toBe(
+      "The server rejected the sign-in. Check the user name, domain and password."
+    );
+  });
+
+  it("keeps the key for SSH", () => {
+    expect(hintText("ssh", "auth")).toMatch(/key/);
   });
 });
 
@@ -119,7 +156,7 @@ describe("connectionErrorHint — every kind for every family", () => {
   // device kinds stay on serial; the ssh-agent remedy stays on SSH (#2088).
   const EXPECTED: Record<ConnectionErrorKind, BackendFamily[]> = {
     timeout: FAMILIES,
-    auth: ["ssh", "telnet", "unknown"],
+    auth: ["ssh", "telnet", "rdp", "vnc", "unknown"],
     "agent-auth": ["ssh"],
     "not-found": ["serial", "docker"],
     permission: ["serial"],
