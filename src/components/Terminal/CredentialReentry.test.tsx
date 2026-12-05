@@ -444,6 +444,112 @@ describe("connection-failed overlay — credential re-entry", () => {
   });
 });
 
+// #6485: after a rejected sign-in the fix is new credentials, so "Update
+// credentials" is the focused primary action, Retry is secondary, and the
+// reason is said once with the server's words behind "Details".
+describe("rejected sign-in — re-entry is the primary action (#6485)", () => {
+  function telnetTab(): string {
+    const config = { type: "telnet", config: { host: "srv", port: 23 } } as ConnectionConfig;
+    return useAppStore.getState().addTab("Server", "telnet", config);
+  }
+
+  function renderConnectFailure(tabId: string, sessionType: string, raw: string) {
+    useAppStore.getState().setTerminalSpawnError(tabId, raw, "auth");
+    act(() => {
+      root.render(
+        withTooltip(
+          <TerminalConnectionOverlay
+            tabId={tabId}
+            panelId="p"
+            tabTitle="Server"
+            sessionType={sessionType}
+            isVisible
+          />
+        )
+      );
+    });
+  }
+
+  const overlay = () => q("terminal-connection-overlay") as HTMLElement;
+  const hints = () => overlay().querySelectorAll(".terminal-connection-overlay__hint-text");
+
+  it("connect failure: Update credentials is focused and primary, Retry secondary", async () => {
+    const tabId = sshTab(PASSWORD, { connectionId: "conn-1" });
+    renderConnectFailure(tabId, "ssh", "Permission denied (password).");
+    await flushSessionRegion();
+    const reentry = q("terminal-credential-reentry-open-btn");
+    expect(reentry?.className).toContain("ui-btn--primary");
+    expect(document.activeElement).toBe(reentry);
+    expect(q("terminal-connection-retry-btn")?.className).toContain("ui-btn--secondary");
+  });
+
+  it("connect failure: the reason is said once, the server's words behind Details", async () => {
+    const tabId = sshTab(KEY, { connectionId: "conn-1" });
+    renderConnectFailure(tabId, "ssh", "Permission denied (publickey).");
+    await flushSessionRegion();
+    expect(overlay().querySelector(".ui-connect-progress__error")).toBeNull();
+    expect(hints()).toHaveLength(1);
+    // SSH may sign in with a key, so its hint keeps it.
+    expect(hints()[0].textContent).toBe(
+      "The server rejected the sign-in. Check the user name, password or key."
+    );
+    const details = q("terminal-connection-error-details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain("Permission denied (publickey).");
+  });
+
+  it("connect failure: Retry stays primary when there is nothing to re-enter", async () => {
+    const tabId = sshTab({ host: "srv", username: "alice", authMethod: "agent" });
+    renderConnectFailure(tabId, "ssh", "Permission denied (publickey).");
+    await flushSessionRegion();
+    expect(q("terminal-credential-reentry-open-btn")).toBeNull();
+    expect(q("terminal-connection-retry-btn")?.className).toContain("ui-btn--primary");
+    expect(document.activeElement).toBe(q("terminal-connection-retry-btn"));
+  });
+
+  it("Telnet: the hint asks for the user name and password, never a key", async () => {
+    const tabId = telnetTab();
+    renderConnectFailure(tabId, "telnet", "Login incorrect");
+    await flushSessionRegion();
+    expect(hints()).toHaveLength(1);
+    expect(hints()[0].textContent).toBe(
+      "The server rejected the sign-in. Check the user name and password."
+    );
+    expect(overlay().textContent).not.toMatch(/\bkey\b/i);
+  });
+
+  it("disconnect overlay: Update credentials is focused and primary, reason once", async () => {
+    const tabId = sshTab(PASSWORD, { connectionId: "conn-1" });
+    harness.transport.setSession(tabId, authFailed("Permission denied (password)."));
+    act(() => {
+      root.render(withTooltip(<TerminalDisconnectOverlay tabId={tabId} isActive />));
+    });
+    await flushSessionRegion();
+    const reentry = q("terminal-credential-reentry-open-btn");
+    expect(reentry?.className).toContain("ui-btn--primary");
+    expect(document.activeElement).toBe(reentry);
+    expect(q("terminal-disconnect-reconnect-btn")?.className).toContain("ui-btn--secondary");
+    expect(q("terminal-disconnect-error-box")).toBeNull();
+    expect(document.body.textContent).toContain(
+      "The server rejected the sign-in. Check the user name, password or key."
+    );
+    const details = q("terminal-connection-error-details") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain("Permission denied (password).");
+  });
+
+  it("disconnect overlay: Retry stays primary when there is nothing to re-enter", async () => {
+    const tabId = sshTab({ host: "srv", username: "alice", authMethod: "agent" });
+    harness.transport.setSession(tabId, authFailed());
+    act(() => {
+      root.render(withTooltip(<TerminalDisconnectOverlay tabId={tabId} isActive />));
+    });
+    await flushSessionRegion();
+    expect(q("terminal-credential-reentry-open-btn")).toBeNull();
+    expect(q("terminal-disconnect-reconnect-btn")?.className).toContain("ui-btn--primary");
+  });
+});
+
 describe("credential re-entry first-use storage chooser (#5187)", () => {
   beforeEach(() => {
     useAppStore.setState({

@@ -37,7 +37,16 @@ import { sshAgentStartCommand } from "@/utils/sshAgentSetup";
  * its guidance is correct for any backend and never names a backend-specific
  * component.
  */
-export type BackendFamily = "ssh" | "telnet" | "serial" | "docker" | "local" | "unknown";
+export type BackendFamily =
+  | "ssh"
+  | "telnet"
+  | "serial"
+  | "docker"
+  | "local"
+  | "rdp"
+  | "vnc"
+  | "ftp"
+  | "unknown";
 
 /**
  * The typed category of a connection failure, derived **only** from the
@@ -146,6 +155,12 @@ export function backendFamilyFromSessionType(sessionType: string): BackendFamily
       return "docker";
     case "local":
       return "local";
+    case "rdp":
+      return "rdp";
+    case "vnc":
+      return "vnc";
+    case "ftp":
+      return "ftp";
     default:
       return "unknown";
   }
@@ -163,6 +178,10 @@ const TIMEOUT_HINTS: Record<BackendFamily, MessageId> = {
   serial: "connection.hint.timeout.serial",
   docker: "connection.hint.timeout.docker",
   local: "connection.hint.timeout.local",
+  rdp: "connection.hint.timeout.rdp",
+  vnc: "connection.hint.timeout.vnc",
+  // An FTP timeout has the generic reachability causes.
+  ftp: "connection.hint.timeout.unknown",
   unknown: "connection.hint.timeout.unknown",
 };
 
@@ -194,8 +213,14 @@ export function connectionErrorHint(
     case "timeout":
       return { text: t(TIMEOUT_HINTS[family]) };
     case "auth":
-      // Credentials only exist on the remote-login backends.
-      return family === "ssh" || family === "telnet" || family === "unknown"
+      // Remote desktops sign in with a password, never a key (#6481).
+      if (family === "rdp") return { text: t("connection.hint.auth.rdp") };
+      if (family === "vnc") return { text: t("connection.hint.auth.vnc") };
+      // Telnet and FTP sign in with a user name and password, never a key (#6485).
+      if (family === "telnet") return { text: t("connection.hint.auth.telnet") };
+      if (family === "ftp") return { text: t("connection.hint.auth.ftp") };
+      // Credentials only exist on the remote-login backends; SSH may use a key.
+      return family === "ssh" || family === "unknown"
         ? { text: t("connection.hint.auth.remote") }
         : null;
     case "agent-auth":

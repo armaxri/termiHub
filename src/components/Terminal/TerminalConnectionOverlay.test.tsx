@@ -588,7 +588,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
 
   it("shows an auth hint for the auth kind on SSH", async () => {
     expect(await renderFailure("Authentication failed", "auth", "ssh")).toContain(
-      "rejected the credentials"
+      "rejected the sign-in"
     );
   });
 

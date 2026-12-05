@@ -22,6 +22,12 @@ export interface AutomationSectionsState {
   /** The automation the history is narrowed to; `null` shows every run. */
   historyAutomationId: string | null;
   /**
+   * When the History was last closed after being open (ISO), or `null` when it
+   * was not open yet this session: its closed summary counts the failures
+   * since then as unseen (#6448).
+   */
+  historySeenAt: string | null;
+  /**
    * The automation saved last, so its row can be marked (#5687); `seq` tells two
    * saves of the same one apart.
    */
@@ -55,6 +61,7 @@ export const useAutomationSections = create<AutomationSectionsState>((set) => ({
   schedulesOpen: false,
   historyOpen: false,
   historyAutomationId: null,
+  historySeenAt: null,
   saved: null,
   // The saved row shows: a closed list opens on it.
   markSaved: (id) => set((s) => ({ listOpen: true, saved: { id, seq: (s.saved?.seq ?? 0) + 1 } })),
@@ -65,13 +72,22 @@ export const useAutomationSections = create<AutomationSectionsState>((set) => ({
   setListOpen: (listOpen) => set({ listOpen }),
   // One at a time: the open one needs the room (B-034).
   setSchedulesOpen: (schedulesOpen) =>
-    set(schedulesOpen ? { schedulesOpen, historyOpen: false } : { schedulesOpen }),
+    set((s) =>
+      schedulesOpen ? { schedulesOpen, historyOpen: false, ...seenOnClose(s) } : { schedulesOpen }
+    ),
   setHistoryOpen: (historyOpen) =>
-    set(historyOpen ? { historyOpen, schedulesOpen: false } : { historyOpen }),
+    set((s) =>
+      historyOpen ? { historyOpen, schedulesOpen: false } : { historyOpen, ...seenOnClose(s) }
+    ),
   setHistoryAutomationId: (historyAutomationId) => set({ historyAutomationId }),
   showHistoryOf: (historyAutomationId) =>
     set({ historyOpen: true, schedulesOpen: false, historyAutomationId }),
 }));
+
+/** Closing an open History: what it showed until now has been seen (#6448). */
+function seenOnClose(s: AutomationSectionsState): Partial<AutomationSectionsState> {
+  return s.historyOpen ? { historySeenAt: new Date().toISOString() } : {};
+}
 
 /** Show the Automations view with its Schedules section open. */
 export function showSchedulesInSidebar(): void {

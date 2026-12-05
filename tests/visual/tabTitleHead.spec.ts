@@ -279,12 +279,16 @@ const MIXED_TITLES = [1, 2, 3, 4, 5].flatMap((n) => [
  * never "P…" beside "Sta…" nor a bare "…" — production vs staging is what
  * tells these tabs apart — and what each tab shows tells it apart.
  */
-async function mixedStrip(page: Page, width: number) {
+async function mixedStrip(page: Page, width: number, spacing = 0) {
   await page.setViewportSize({ width, height: 600 });
   await boot(page, { terminal: true });
+  // Wider text, as Linux CI's font rendering draws it (#6441): no fit may
+  // rest on a pixel or two of room.
+  if (spacing) await page.addStyleTag({ content: `.tab__title{letter-spacing:${spacing}px}` });
   const ids = await addTabs(page, MIXED_TITLES);
   const tabs = await visibleTitles(page, ids);
-  await page.screenshot({ path: join(DIR, `mixed-starts--${width}x600.png`) });
+  const suffix = spacing ? "--wide" : "";
+  await page.screenshot({ path: join(DIR, `mixed-starts--${width}x600${suffix}.png`) });
   expectWholeTabs(tabs, `mixed starts at ${width}px`);
   expect(tabs.length, "three whole tabs are visible").toBeGreaterThanOrEqual(3);
   const shown = tabs.map(
@@ -319,3 +323,12 @@ test("a strip too narrow for the ends still keeps three tabs apart by their star
 }) => {
   await mixedStrip(page, 760);
 });
+
+for (const width of [800, 780, 760]) {
+  test(`tabs whose starts differ keep their start in a wider font at ${width}px (#6441)`, async ({
+    page,
+  }) => {
+    // 0.3px a letter is wider than CI's fonts draw these titles.
+    await mixedStrip(page, width, 0.3);
+  });
+}

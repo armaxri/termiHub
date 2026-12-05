@@ -307,6 +307,29 @@ describe("fitTabTitle (#6403)", () => {
     expect(tabTitleMinLead("zsh")).toBe("zsh");
   });
 
+  it("keeps four start letters and a whole end in wider fonts, never on a pixel's margin (#6441)", () => {
+    // Linux CI draws these titles about a twentieth wider than macOS, in
+    // fractional pixels: whatever room is short, the start stays four letters
+    // and the end shown is whole and tells the tab apart.
+    const wide = (text: string) => Array.from(text).length * 6.375;
+    const title = "Production database replica eu-central 5";
+    const others = [1, 2, 3, 4, 5]
+      .flatMap((n) => [
+        `Production database replica eu-central ${n}`,
+        `Staging database replica us-east ${n}`,
+      ])
+      .filter((t) => t !== title);
+    const full = wide("Prod…central 5");
+    for (const available of [full + 0.5, full, full - 0.5, wide("…central 5"), wide("Prod…5")]) {
+      const { parts } = fitTabTitle(title, available, wide, others, available);
+      expect(parts.elided, `at ${available}px`).toBeUndefined();
+      expect(["central 5", "5"], `at ${available}px`).toContain(parts.tail);
+      expect(parts.head.startsWith("Prod")).toBe(true);
+    }
+    expect(fitTabTitle(title, full - 0.5, wide, others).parts.tail).toBe("5");
+    expect(fitTabTitle(title, full, wide, others).parts.tail).toBe("central 5");
+  });
+
   it("asks a short title only for its own width", () => {
     expect(fitTabTitle("zsh", 0, width).floor).toBe(width("zsh"));
   });

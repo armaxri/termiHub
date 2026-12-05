@@ -62,7 +62,9 @@ export interface ContentOverlayProps {
    * flag so background tabs never steal focus. Focus is only taken from the
    * page body or from inside the overlay's host (the nearest
    * `[data-overlay-host]` ancestor, else the overlay's parent), never from a
-   * control elsewhere such as a dialog or the sidebar.
+   * control elsewhere such as a dialog or the sidebar. A body control marked
+   * `data-primary-action` (credential re-entry after a rejected sign-in,
+   * #6481) takes precedence over the first action.
    */
   autoFocusPrimaryAction?: boolean;
   /** Extra class on the body wrapper for per-surface tweaks (e.g. a max-width). */
@@ -106,7 +108,9 @@ export function ContentOverlay({
   useEffect(() => {
     if (!autoFocusPrimaryAction) return;
     const body = bodyRef.current;
-    const primary = actionsRef.current?.querySelector<HTMLElement>("button:not(:disabled)");
+    const primary =
+      body?.querySelector<HTMLElement>("[data-primary-action]:not(:disabled)") ??
+      actionsRef.current?.querySelector<HTMLElement>("button:not(:disabled)");
     if (!body || !primary || !isFocusUnclaimed(body)) return;
     primary.focus();
     // Re-run when the announced content changes (a new variant in the same

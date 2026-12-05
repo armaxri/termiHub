@@ -479,5 +479,5 @@ class TestRdpConnectErrors(_RdpSuite):
         text = self.wait_for_error(
             "Connection failed", "the authentication-failed overlay", action=self.RETRY
         )
-        assert "rejected the credentials" in text, text
+        assert "rejected the sign-in" in text, text
         assert self.driver.exists("terminal-credential-reentry-open-btn")
