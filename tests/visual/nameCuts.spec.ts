@@ -173,8 +173,17 @@ async function hoverShot(
   await expect(page.locator(".ui-tooltip__content")).toHaveCount(0);
 }
 
-/** Audit the page, require a cut name, and screenshot the surface at rest and hovered. */
-async function check(page: Page, surface: string, names: string, root = "body"): Promise<void> {
+/**
+ * Audit the page, require a cut name, and screenshot the surface at rest and,
+ * unless `hover` is false, hovered.
+ */
+async function check(
+  page: Page,
+  surface: string,
+  names: string,
+  root = "body",
+  hover = true
+): Promise<void> {
   await settle(page);
   const problems = await page.evaluate(middleEllipsisProblems);
   expect.soft(problems, `${surface}: names are cut in their middle`).toEqual([]);
@@ -185,7 +194,7 @@ async function check(page: Page, surface: string, names: string, root = "body"):
     .locator(root)
     .first()
     .screenshot({ path: join(DIR, `${surface}.png`) });
-  await hoverShot(page, surface, names, root);
+  if (hover) await hoverShot(page, surface, names, root);
 }
 
 test("dialogs cut a long name in its middle", async ({ page }) => {
@@ -401,7 +410,14 @@ test("a sibling tail never leaves its head without its ellipsis (#6471)", async 
   await page.goto("/tests/visual/harness/sibling-cuts.html");
   await page.locator("[data-testid=sibling-cuts-gallery]").waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await check(page, "sibling-cuts", ".sibling-cuts__row", "[data-testid=sibling-cuts-gallery]");
+  // No hover shot: the gallery is static markup with no shared tooltip.
+  await check(
+    page,
+    "sibling-cuts",
+    ".sibling-cuts__row",
+    "[data-testid=sibling-cuts-gallery]",
+    false
+  );
   // Every row shows its "…": the sibling tail where the head keeps `K…`, the
   // plain tail where it would not.
   const tails = await page.evaluate(() =>
