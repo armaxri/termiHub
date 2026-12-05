@@ -341,13 +341,43 @@ describe("FileBrowserTab", () => {
       );
     });
 
+    // #6485: a rejected sign-in leads to a new password, not a blind retry.
+    it("a rejected sign-in makes Update credentials the focused primary action", async () => {
+      vi.useRealTimers();
+      mockedCreateTerminal.mockRejectedValueOnce({ code: "auth_failed", message: "530 Login" });
+      await mount();
+      const reentry = q("terminal-credential-reentry-open-btn");
+      expect(reentry?.className).toContain("ui-btn--primary");
+      expect(document.activeElement).toBe(reentry);
+      expect(q("file-browser-tab-retry")?.className).toContain("ui-btn--secondary");
+      expect(q("file-browser-tab-retry")?.className).not.toContain("ui-btn--primary");
+    });
+
+    it("a rejected sign-in states its reason once, never a key, raw text behind Details", async () => {
+      vi.useRealTimers();
+      mockedCreateTerminal.mockRejectedValueOnce({
+        code: "auth_failed",
+        message: "530 Login incorrect.",
+      });
+      await mount();
+      const el = q("file-browser-tab-error");
+      expect(el?.querySelector(".ui-connect-progress__error")).toBeNull();
+      const hints = el?.querySelectorAll(".terminal-connection-overlay__hint-text") ?? [];
+      expect(hints).toHaveLength(1);
+      expect(hints[0].textContent).toBe(
+        "The server rejected the sign-in. Check the user name and password."
+      );
+      expect(el?.textContent).not.toMatch(/\bkey\b/i);
+      const details = q("terminal-connection-error-details") as HTMLDetailsElement;
+      expect(details.open).toBe(false);
+      expect(details.textContent).toContain("530 Login incorrect.");
+    });
+
     it("a rejected password offers re-entry that retries with the new password", async () => {
       vi.useRealTimers();
       mockedCreateTerminal.mockRejectedValueOnce({ code: "auth_failed", message: "530 Login" });
       await mount();
-      expect(q("file-browser-tab-error")?.textContent).toContain(
-        "The server rejected the credentials"
-      );
+      expect(q("file-browser-tab-error")?.textContent).toContain("The server rejected the sign-in");
       act(() => q("terminal-credential-reentry-open-btn")?.click());
       const input = q("terminal-credential-reentry-secret") as HTMLInputElement;
       act(() => {
