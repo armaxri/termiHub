@@ -33,6 +33,7 @@ import type { Automation } from "@/types/generated/Automation";
 import type { SavedConnection } from "@/types/connection";
 import "./CommandPalette.css";
 import { useComboboxListNav } from "@/hooks/useComboboxListNav";
+import { paletteRecents, rememberPaletteEntry } from "./paletteRecents";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
@@ -61,6 +62,8 @@ type PaletteEntry =
        * find/clear) are disabled and non-activatable when false.
        */
       available: boolean;
+      /** Why it is unavailable, said on its row (#6478). */
+      unavailableReason?: string;
       /** What else finds it; never shown. */
       aliases: string[];
       /** Its glyph; the generic command glyph when it has none (#6158). */
@@ -127,7 +130,51 @@ type PaletteEntry =
 /** The palette's sub-picker, or null for the root command list. */
 type PaletteMode = "root" | "broadcast";
 
-/** What commands were called before, by action id. */
+/** A labelled part of the list; `label` is null for a ranked, unlabelled list. */
+interface PaletteSection {
+  id: string;
+  label: string | null;
+  entries: PaletteEntry[];
+}
+
+/** Said when a command has no reason of its own. */
+const GENERIC_UNAVAILABLE = "Not available here";
+
+/**
+ * The empty-query list in labelled parts (#6478): what was picked lately, then
+ * the commands (the ones that can run first), automations, workspaces and
+ * connections. A recent entry is listed once, under "Recent".
+ */
+function emptyQuerySections(entries: PaletteEntry[], recentKeys: readonly string[]) {
+  const byKey = new Map(entries.map((entry) => [entry.key, entry]));
+  const recent = recentKeys.flatMap((key) => byKey.get(key) ?? []);
+  const rest = entries.filter((entry) => !recentKeys.includes(entry.key));
+  const commands = rest.filter((e) => e.kind === "command" || e.kind === "broadcast");
+  const sections: PaletteSection[] = [
+    { id: "recent", label: "Recent", entries: recent },
+    {
+      id: "commands",
+      label: "Commands",
+      entries: [
+        ...commands.filter((e) => !isDisabled(e)),
+        ...commands.filter((e) => isDisabled(e)),
+      ],
+    },
+    {
+      id: "automations",
+      label: "Automations",
+      entries: rest.filter((e) => e.kind === "automation"),
+    },
+    { id: "workspaces", label: "Workspaces", entries: rest.filter((e) => e.kind === "workspace") },
+    {
+      id: "connections",
+      label: "Connections",
+      entries: rest.filter((e) => e.kind === "connection"),
+    },
+  ];
+  return sections.filter((section) => section.entries.length > 0);
+}
+
 /** Words that find the Services view (#6028): what it was called, and its parts. */
 const SERVICE_WORDS = [
   "Show services",
@@ -175,7 +222,8 @@ function disabledReason(entry: PaletteEntry): string | undefined {
   if (!isDisabled(entry)) return undefined;
   if (entry.kind === "broadcast") return entry.unavailableReason;
   if (entry.kind === "automation") return entry.blocked ?? undefined;
-  return "Unavailable in the current context";
+  if (entry.kind === "command") return entry.unavailableReason ?? GENERIC_UNAVAILABLE;
+  return GENERIC_UNAVAILABLE;
 }
 
 /**
@@ -298,6 +346,7 @@ export function CommandPalette(): React.ReactElement {
       label: cmd.id === "toggle-macro-recording" ? recordLabel : cmd.label,
       accelerator: cmd.accelerator,
       available: cmd.available,
+      unavailableReason: cmd.unavailableReason,
       aliases: [...(COMMAND_ALIASES[cmd.id] ?? []), cmd.label],
       icon: cmd.icon,
       run: cmd.run,
@@ -424,13 +473,19 @@ export function CommandPalette(): React.ReactElement {
     serviceModels,
   ]);
 
-  // Ranked results. An empty query returns every entry in declaration order.
-  const results = useMemo<PaletteEntry[]>(() => {
-    if (query.trim() === "") return entries;
-    return matchSorter(entries, query, {
-      keys: ["label", secondaryMatchKeys],
-    });
-  }, [entries, query]);
+  // Ranked results. An empty root query lists every entry in labelled parts,
+  // what was picked lately first (#6478); a sub-picker lists its own in order.
+  const sections = useMemo<PaletteSection[]>(() => {
+    if (query.trim() !== "") {
+      const ranked = matchSorter(entries, query, { keys: ["label", secondaryMatchKeys] });
+      return [{ id: "results", label: null, entries: ranked }];
+    }
+    if (mode !== "root") return [{ id: "results", label: null, entries }];
+    return emptyQuerySections(entries, paletteRecents());
+    // `open` re-reads the recent picks each time the palette opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries, query, mode, open]);
+  const results = useMemo(() => sections.flatMap((section) => section.entries), [sections]);
 
   // Reset the query (and, via the nav hook's reset key, the selection) each
   // time the palette opens.
@@ -448,6 +503,7 @@ export function CommandPalette(): React.ReactElement {
       // palette open so the user sees it did nothing (and why, via the disabled
       // affordance) rather than silently dismissing.
       if (isDisabled(entry)) return;
+      if (entry.kind !== "broadcast-pick") rememberPaletteEntry(entry.key);
       // Entering a sub-picker keeps the palette open with a fresh query.
       if (entry.kind === "broadcast") {
         setMode("broadcast");
@@ -501,6 +557,98 @@ export function CommandPalette(): React.ReactElement {
     onUnhandledKeyDown: handleUnhandledKeyDown,
   });
 
+  // Arrowing onto an entry that does nothing says why (#6478).
+  const activeEntry = nav.activeIndex >= 0 ? results[nav.activeIndex] : undefined;
+  const activeReason = activeEntry ? disabledReason(activeEntry) : undefined;
+
+  const renderOption = (entry: PaletteEntry, index: number) => {
+    const disabled = isDisabled(entry);
+    // The option's role and state are spelled out so the a11y lint sees them.
+    const { role: _role, "aria-selected": selected, ...optionProps } = nav.getOptionProps(index);
+    // An automation says it on its target line; the others on a line of their own.
+    const reason = disabled && entry.kind !== "automation" ? disabledReason(entry) : undefined;
+    const reasonId = reason ? `${optionProps.id}-reason` : undefined;
+    return (
+      <li
+        key={entry.key}
+        role="option"
+        aria-selected={selected}
+        {...optionProps}
+        aria-disabled={disabled || undefined}
+        aria-describedby={reasonId}
+        className={`command-palette__item${
+          index === nav.activeIndex ? " command-palette__item--active" : ""
+        }${disabled ? " command-palette__item--disabled" : ""}`}
+        data-testid={`command-palette-item-${entry.key}`}
+      >
+        <span className="command-palette__icon" aria-hidden="true">
+          {entry.kind === "command" ? (
+            <CommandGlyph icon={entry.icon} />
+          ) : entry.kind === "broadcast" ? (
+            <Radio size={ICON_SIZE.md} />
+          ) : entry.kind === "automation" || entry.kind === "broadcast-pick" ? (
+            <Zap size={ICON_SIZE.md} />
+          ) : entry.kind === "workspace" ? (
+            <LayoutGrid size={ICON_SIZE.md} />
+          ) : (
+            <ConnectionIcon
+              config={entry.connection.config}
+              customIcon={entry.connection.icon}
+              iconColor={entry.connection.iconColor}
+              iconEmoji={entry.connection.iconEmoji}
+              size={ICON_SIZE.md}
+            />
+          )}
+        </span>
+        <span className="command-palette__label" title={entry.label}>
+          {entry.kind === "automation" || entry.kind === "broadcast-pick" ? (
+            <span className="command-palette__verb">Run </span>
+          ) : null}
+          <CutName text={entry.label} />
+        </span>
+        {reason ? (
+          <span
+            id={reasonId}
+            className="command-palette__reason"
+            data-testid={`command-palette-reason-${entry.key}`}
+          >
+            {reason}
+          </span>
+        ) : null}
+        {entry.kind === "command" ? (
+          entry.accelerator ? (
+            <span className="command-palette__accelerator">{entry.accelerator}</span>
+          ) : null
+        ) : entry.kind === "automation" ? (
+          <>
+            <PaletteTarget
+              text={`${
+                entry.blocked !== null
+                  ? `Cannot run: ${entry.blockedShort}`
+                  : runTarget === null
+                    ? anyTerminal
+                      ? "asks where"
+                      : "open a terminal first"
+                    : automationDoes(entry.automation, runTarget)
+              }${entry.triggersOff ? " · triggers off" : ""}`}
+            />
+            <span className="command-palette__type">Automation</span>
+          </>
+        ) : entry.kind === "broadcast" || entry.kind === "broadcast-pick" ? (
+          <span className="command-palette__type">Broadcast</span>
+        ) : entry.kind === "workspace" ? (
+          <span className="command-palette__type">Workspace</span>
+        ) : (
+          <span className="command-palette__type">
+            {/* The type's own name ("SSH"), sentence case like the rest (#6183). */}
+            {connectionTypes.find((ct) => ct.typeId === entry.connection.config.type)
+              ?.displayName ?? entry.connection.config.type}
+          </span>
+        )}
+      </li>
+    );
+  };
+
   return (
     <Modal
       open={open}
@@ -550,6 +698,15 @@ export function CommandPalette(): React.ReactElement {
         >
           {results.length === 1 ? "1 result" : `${results.length} results`}
         </span>
+        {/* Why the highlighted entry does nothing, for a screen reader (#6478). */}
+        <span
+          className="sr-only"
+          role="status"
+          aria-live="polite"
+          data-testid="command-palette-unavailable"
+        >
+          {activeEntry && activeReason ? `${activeEntry.label}: ${activeReason}` : ""}
+        </span>
         {results.length === 0 ? (
           <EmptyState
             title={
@@ -566,82 +723,25 @@ export function CommandPalette(): React.ReactElement {
             className="command-palette__list"
             aria-label="Commands and connections"
           >
-            {results.map((entry, index) => {
-              const disabled = isDisabled(entry);
-              // The option's role and state are spelled out so the a11y lint sees them.
-              const {
-                role: _role,
-                "aria-selected": selected,
-                ...optionProps
-              } = nav.getOptionProps(index);
+            {sections.map((section, sectionIndex) => {
+              const offset = sections
+                .slice(0, sectionIndex)
+                .reduce((sum, previous) => sum + previous.entries.length, 0);
+              const options = section.entries.map((entry, i) => renderOption(entry, offset + i));
+              if (section.label === null) return options;
+              const labelId = `${LIST_ID}-section-${section.id}`;
               return (
-                <li
-                  key={entry.key}
-                  role="option"
-                  aria-selected={selected}
-                  {...optionProps}
-                  aria-disabled={disabled || undefined}
-                  className={`command-palette__item${
-                    index === nav.activeIndex ? " command-palette__item--active" : ""
-                  }${disabled ? " command-palette__item--disabled" : ""}`}
-                  title={disabledReason(entry)}
-                  data-testid={`command-palette-item-${entry.key}`}
-                >
-                  <span className="command-palette__icon" aria-hidden="true">
-                    {entry.kind === "command" ? (
-                      <CommandGlyph icon={entry.icon} />
-                    ) : entry.kind === "broadcast" ? (
-                      <Radio size={ICON_SIZE.md} />
-                    ) : entry.kind === "automation" || entry.kind === "broadcast-pick" ? (
-                      <Zap size={ICON_SIZE.md} />
-                    ) : entry.kind === "workspace" ? (
-                      <LayoutGrid size={ICON_SIZE.md} />
-                    ) : (
-                      <ConnectionIcon
-                        config={entry.connection.config}
-                        customIcon={entry.connection.icon}
-                        iconColor={entry.connection.iconColor}
-                        iconEmoji={entry.connection.iconEmoji}
-                        size={ICON_SIZE.md}
-                      />
-                    )}
-                  </span>
-                  <span className="command-palette__label" title={entry.label}>
-                    {entry.kind === "automation" || entry.kind === "broadcast-pick" ? (
-                      <span className="command-palette__verb">Run </span>
-                    ) : null}
-                    <CutName text={entry.label} />
-                  </span>
-                  {entry.kind === "command" ? (
-                    entry.accelerator ? (
-                      <span className="command-palette__accelerator">{entry.accelerator}</span>
-                    ) : null
-                  ) : entry.kind === "automation" ? (
-                    <>
-                      <PaletteTarget
-                        text={`${
-                          entry.blocked !== null
-                            ? `Cannot run: ${entry.blockedShort}`
-                            : runTarget === null
-                              ? anyTerminal
-                                ? "asks where"
-                                : "open a terminal first"
-                              : automationDoes(entry.automation, runTarget)
-                        }${entry.triggersOff ? " · triggers off" : ""}`}
-                      />
-                      <span className="command-palette__type">Automation</span>
-                    </>
-                  ) : entry.kind === "broadcast" || entry.kind === "broadcast-pick" ? (
-                    <span className="command-palette__type">Broadcast</span>
-                  ) : entry.kind === "workspace" ? (
-                    <span className="command-palette__type">Workspace</span>
-                  ) : (
-                    <span className="command-palette__type">
-                      {/* The type's own name ("SSH"), sentence case like the rest (#6183). */}
-                      {connectionTypes.find((ct) => ct.typeId === entry.connection.config.type)
-                        ?.displayName ?? entry.connection.config.type}
-                    </span>
-                  )}
+                <li key={section.id} role="none" className="command-palette__section">
+                  <div
+                    id={labelId}
+                    className="ui-section-label command-palette__section-label"
+                    data-testid={`command-palette-section-${section.id}`}
+                  >
+                    {section.label}
+                  </div>
+                  <ul role="group" aria-labelledby={labelId} className="command-palette__group">
+                    {options}
+                  </ul>
                 </li>
               );
             })}
