@@ -5,7 +5,13 @@
  * character 6px wide, the head 50px wide.
  */
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { closeEllipsisGap, ellipsisGap, minHeadEnd, snapHeadEnd } from "./ellipsisGap";
+import {
+  closeEllipsisGap,
+  cutNameMinWidth,
+  ellipsisGap,
+  minHeadEnd,
+  snapHeadEnd,
+} from "./ellipsisGap";
 
 const CHAR = 6;
 
@@ -131,5 +137,57 @@ describe("snapHeadEnd: a name's head ends at a word (#6413)", () => {
 
   it("keeps a cut that has no word end within reach", () => {
     expect(cutAt("Supercalifragilisticexpialidocious and more", 20)).toBe("Supercalifragilistic");
+  });
+});
+
+describe("cutNameMinWidth (#6452)", () => {
+  function label(head: string, tail?: string, tailWidth = 0): HTMLElement {
+    const el = document.createElement("span");
+    const h = document.createElement("span");
+    h.className = "ui-truncate__head";
+    h.textContent = head;
+    el.appendChild(h);
+    if (tail !== undefined) {
+      const t = document.createElement("span");
+      t.textContent = tail;
+      t.getBoundingClientRect = () => ({ width: tailWidth }) as DOMRect;
+      el.appendChild(t);
+    }
+    document.body.appendChild(el);
+    return el;
+  }
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("is 0 for a name that is not cut", () => {
+    const el = document.createElement("span");
+    el.textContent = "Main";
+    expect(cutNameMinWidth(el)).toBe(0);
+    expect(cutNameMinWidth(label("Production"))).toBe(0);
+  });
+
+  it("is 0 when the tail cannot be measured (no layout)", () => {
+    expect(cutNameMinWidth(label("Production database ", "datacenter A"))).toBe(0);
+  });
+
+  it("keeps the whole tail plus a few head characters and the ellipsis", () => {
+    const probes: string[] = [];
+    const proto = HTMLElement.prototype;
+    const original = proto.getBoundingClientRect;
+    const spy = vi.spyOn(proto, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.style.position === "absolute") {
+        probes.push(this.textContent ?? "");
+        return { width: 30 } as DOMRect;
+      }
+      return original.call(this);
+    });
+    const width = cutNameMinWidth(label("Production database ", "datacenter A", 70));
+    spy.mockRestore();
+    expect(probes).toEqual(["Prod…"]);
+    expect(width).toBe(101);
   });
 });

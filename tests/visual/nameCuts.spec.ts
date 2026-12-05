@@ -11,6 +11,10 @@
  * last path segment (`api…example.com/…/readiness`), and an agent's name that
  * wraps to a second line is not also cut on its first.
  *
+ * #6462: each surface also gets a `<surface>-hover.png`: the first cut name
+ * hovered, with the shared tooltip showing it in full, so a reviewer can grade
+ * the tooltip too (a native `title` is never drawn in a screenshot).
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts nameCuts`.
  * The shots land in `test-results/screens/name-cuts/`.
  */
@@ -99,7 +103,77 @@ function cutCount(selector: string): number {
   ).length;
 }
 
-/** Audit the page, require a cut name, and screenshot the surface. */
+/**
+ * Mark the first of `selector`'s labels that is cut (or, with `any`, the first
+ * at all); its full text, or null.
+ */
+function markFirstCut([selector, any]: readonly [string, boolean]): string | null {
+  const labels = Array.from(document.querySelectorAll<HTMLElement>(selector));
+  const cut = labels.find(
+    (el) =>
+      any ||
+      [el, ...Array.from(el.querySelectorAll<HTMLElement>('[class*="__head"]'))].some(
+        (box) => box.scrollWidth > box.clientWidth + 1
+      )
+  );
+  if (!cut) return null;
+  cut.setAttribute("data-hover-target", "");
+  return cut.textContent;
+}
+
+/**
+ * Hover the first cut name of `names` (#6462), wait for the shared tooltip to
+ * show its full text, and save `<surface>-hover.png`: the surface and the
+ * tooltip together. With `any`, the first name is hovered even if it is not
+ * cut (a label that moves to a second line instead).
+ */
+async function hoverShot(
+  page: Page,
+  surface: string,
+  names: string,
+  root: string,
+  any = false
+): Promise<void> {
+  const full = await page.evaluate(markFirstCut, [names, any] as const);
+  expect.soft(full, `${surface}: a name to hover`).not.toBeNull();
+  if (!full) return;
+  const name = page.locator("[data-hover-target]").first();
+  await name.scrollIntoViewIfNeeded();
+  const box = (await name.boundingBox())!;
+  const y = box.y + Math.min(box.height / 2, 8);
+  // Hover the start of the name: a row's actions may overlay its end. The
+  // first contact arms the tooltip; Radix opens it on the next move.
+  await page.mouse.move(box.x + 4, y);
+  await page.mouse.move(box.x + 8, y);
+  const tooltip = page.locator(".ui-tooltip__content").filter({ hasText: full.trim() }).first();
+  const shown = await tooltip
+    .waitFor({ state: "visible", timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
+  expect.soft(shown, `${surface}: hovering a cut name shows it in full`).toBe(true);
+  await page.evaluate(() =>
+    document.querySelector("[data-hover-target]")?.removeAttribute("data-hover-target")
+  );
+  if (!shown) return;
+  // Wait out the tooltip's fade-in so the shot shows it settled.
+  await page.waitForTimeout(250);
+  const boxes = [await page.locator(root).first().boundingBox(), await tooltip.boundingBox()];
+  const view = page.viewportSize()!;
+  const pad = 8;
+  const x0 = Math.max(0, Math.min(...boxes.map((b) => b!.x)) - pad);
+  const y0 = Math.max(0, Math.min(...boxes.map((b) => b!.y)) - pad);
+  const x1 = Math.min(view.width, Math.max(...boxes.map((b) => b!.x + b!.width)) + pad);
+  const y1 = Math.min(view.height, Math.max(...boxes.map((b) => b!.y + b!.height)) + pad);
+  await page.screenshot({
+    path: join(DIR, `${surface}-hover.png`),
+    clip: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
+  });
+  // Rest the pointer again, like a real one leaving in steps.
+  await page.mouse.move(view.width - 1, view.height - 1, { steps: 4 });
+  await expect(page.locator(".ui-tooltip__content")).toHaveCount(0);
+}
+
+/** Audit the page, require a cut name, and screenshot the surface at rest and hovered. */
 async function check(page: Page, surface: string, names: string, root = "body"): Promise<void> {
   await settle(page);
   const problems = await page.evaluate(middleEllipsisProblems);
@@ -111,6 +185,7 @@ async function check(page: Page, surface: string, names: string, root = "body"):
     .locator(root)
     .first()
     .screenshot({ path: join(DIR, `${surface}.png`) });
+  await hoverShot(page, surface, names, root);
 }
 
 test("dialogs cut a long name in its middle", async ({ page }) => {
@@ -236,6 +311,8 @@ test("the plugin list cuts a long plugin name in its middle", async ({ page }) =
 });
 
 test("transfer pane rows keep the end of a long file name", async ({ page }) => {
+  // Two 420px panes side by side are 912px wide: the whole gallery in view (#6452).
+  await page.setViewportSize({ width: 960, height: 1000 });
   await page.goto("/tests/visual/harness/transfer-pane-paths.html");
   await page.locator("[data-testid=transfer-pane-paths-gallery]").waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -275,6 +352,15 @@ test("a monitor's URL keeps its domain and its last segment", async ({ page }) =
   expect.soft(shown.lastWhole, "the last segment is never cut").toBe(true);
   expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
   await page.locator("[data-testid=sidebar]").screenshot({ path: join(DIR, "monitor-url.png") });
+  // At this width the path moves to a second line rather than being cut: the
+  // row's tooltip still names the whole URL.
+  await hoverShot(
+    page,
+    "monitor-url",
+    "[data-testid=monitor-url-mon-api]",
+    "[data-testid=sidebar]",
+    true
+  );
 });
 
 test("an agent name on two lines is not also cut on its first", async ({ page }) => {
@@ -306,4 +392,108 @@ test("an agent name on two lines is not also cut on its first", async ({ page })
   }
   expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
   await page.locator("[data-testid=sidebar]").screenshot({ path: join(DIR, "agent-names.png") });
+  // The header names the agent in full, with its address and version, in the
+  // shared tooltip (#6466).
+  await hoverShot(page, "agent-names", ".connection-list__group-title", "[data-testid=sidebar]");
+});
+
+/** Two names that share their start and part at one word (#6461). */
+const KUBE_PRODUCTION = "Kubernetes exec for the Frankfurt production cluster";
+const KUBE_STAGING = "Kubernetes exec for the Frankfurt staging cluster";
+
+/** The tails the names of `selector` keep when cut (the part after the "…"). */
+function tails(selector: string): string[] {
+  return Array.from(document.querySelectorAll<HTMLElement>(selector)).map(
+    (el) => el.querySelector(".ui-truncate__tail")?.textContent ?? ""
+  );
+}
+
+/** Each of a shared-prefix pair keeps the word that tells it apart (#6461). */
+async function expectPartingWords(page: Page, surface: string, names: string): Promise<void> {
+  const kept = await page.evaluate(tails, names);
+  expect
+    .soft(kept, `${surface}: each name keeps the word where it parts`)
+    .toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("production cluster"),
+        expect.stringContaining("staging cluster"),
+      ])
+    );
+}
+
+test("sibling names in the connection tree keep the word where they part", async ({ page }) => {
+  const connection = (id: string, name: string) => ({
+    id,
+    name,
+    folderId: null,
+    config: { type: "local", config: {} },
+  });
+  await boot(page, {
+    extraConnections: [
+      connection("kube-production", KUBE_PRODUCTION),
+      connection("kube-staging", KUBE_STAGING),
+    ],
+  });
+  await showSidebar(page, "connections");
+  const labels = "[data-testid^=connection-item-kube-] .connection-tree__label";
+  await page.locator(labels).first().waitFor();
+  await settle(page);
+  await expectPartingWords(page, "connection-tree-siblings", labels);
+  // A tree row names itself in its native title, so the label has no tooltip
+  // to hover (#6413): audit and screenshot the tree at rest.
+  expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
+  expect.soft(await page.evaluate(cutCount, labels), "the pair is cut").toBe(2);
+  await page
+    .locator("[data-testid=sidebar]")
+    .screenshot({ path: join(DIR, "connection-tree-siblings.png") });
+});
+
+test("sibling names in automations and schedules keep the word where they part", async ({
+  page,
+}) => {
+  const STAMP = "2026-10-01T12:00:00Z";
+  const automation = (id: string, name: string) => ({
+    id,
+    name,
+    tags: [],
+    steps: [{ kind: "send-command", command: "kubectl get pods" }],
+    triggers: [],
+    createdAt: STAMP,
+    updatedAt: STAMP,
+  });
+  const schedule = (id: string, name: string, automationId: string) => ({
+    id,
+    name,
+    running: false,
+    action: { kind: "automation", automationId },
+    targets: { kind: "connections", connectionIds: [] },
+    rule: { kind: "daily", time: "02:00" },
+    missedRuns: "skip",
+    enabled: true,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+  });
+  await boot(page, {
+    automationData: {
+      automations: [automation("a-prod", KUBE_PRODUCTION), automation("a-stag", KUBE_STAGING)],
+      runs: [],
+      schedules: {
+        paused: false,
+        schedules: [
+          schedule("s-prod", KUBE_PRODUCTION, "a-prod"),
+          schedule("s-stag", KUBE_STAGING, "a-stag"),
+        ],
+      },
+    },
+  });
+  await showSidebar(page, "automations");
+  await page.locator("[data-testid=schedules-section-toggle]").click();
+  const automations = "[data-testid^=automation-name-]";
+  const schedules = "[data-testid^=schedule-name-]";
+  await page.locator(automations).first().waitFor();
+  await page.locator(schedules).first().waitFor();
+  await settle(page);
+  await expectPartingWords(page, "automations-siblings", automations);
+  await expectPartingWords(page, "schedules-siblings", schedules);
+  await check(page, "automations-siblings", automations, "[data-testid=sidebar]");
 });

@@ -3,7 +3,9 @@ import { Tooltip } from "./Tooltip";
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import {
   MIDDLE_TRUNCATION_TAIL_CHARS,
+  splitNameAmongSiblings,
   splitNameForMiddleTruncation,
+  type MiddleTruncationParts,
 } from "@/utils/middleTruncation";
 import "./ui.css";
 
@@ -28,10 +30,32 @@ export interface TruncatedTextProps {
    */
   keepEnd?: number;
   /**
+   * With `keepEnd`: the names shown beside this one (a list's rows). A name
+   * sharing their start keeps the word where it parts from them (#6452).
+   */
+  siblings?: readonly string[];
+  /**
    * Never show the hover tooltip: the caller already names the text in full,
    * e.g. a tree row's native `title` (#6413), so two tooltips never stack.
    */
   noTooltip?: boolean;
+}
+
+/**
+ * How a name is split: at the caller's measured `tailStart`, among its
+ * `siblings` (#6452), or on its own.
+ */
+function splitName(
+  text: string,
+  keepEnd: number,
+  tailStart?: number,
+  siblings?: readonly string[]
+): MiddleTruncationParts {
+  if (tailStart !== undefined)
+    return { head: text.slice(0, tailStart), tail: text.slice(tailStart) };
+  return siblings && siblings.length > 1
+    ? splitNameAmongSiblings(text, siblings, keepEnd)
+    : splitNameForMiddleTruncation(text, keepEnd);
 }
 
 /**
@@ -44,16 +68,19 @@ export function MiddleCutText({
   text,
   keepEnd = MIDDLE_TRUNCATION_TAIL_CHARS,
   tailStart,
+  siblings,
 }: {
   text: string;
   keepEnd?: number;
   /** Where the tail starts, when the caller measured it (#6439). */
   tailStart?: number;
+  /**
+   * The names shown beside this one (a list's rows, a strip's chips): a name
+   * sharing their start keeps the word where it parts from them (#6452).
+   */
+  siblings?: readonly string[];
 }): React.ReactElement {
-  const { head, tail } =
-    tailStart === undefined
-      ? splitNameForMiddleTruncation(text, keepEnd)
-      : { head: text.slice(0, tailStart), tail: text.slice(tailStart) };
+  const { head, tail } = splitName(text, keepEnd, tailStart, siblings);
   // The tail starts right at the drawn "…" (#6405).
   const closeGap = useCloseEllipsisGap(tail ? `${head}|${tail}` : "");
   if (!tail) return <>{text}</>;
@@ -75,28 +102,73 @@ export interface CutNameProps {
   keepEnd?: number;
   /** Where the tail starts, when the caller measured it; overrides `keepEnd`. */
   tailStart?: number;
+  /**
+   * The names shown beside this one (a list's rows, a strip's chips, may
+   * include this one): a name sharing their start keeps the word where it
+   * parts from them, `Kube…production cluster` (#6452).
+   */
+  siblings?: readonly string[];
+  /**
+   * Name the full text in the shared {@link Tooltip} once a hover finds the
+   * name cut (#6462), instead of the label's native `title`, which is drawn
+   * outside the app (no theme, no screenshot). Leave it off inside a row that
+   * already shows the name in its own tooltip. A string is shown instead of
+   * the name (e.g. a file name with its link target).
+   */
+  tooltip?: boolean | string;
 }
 
 /**
  * A name inside a label that clips itself and names it in full on hover (a
  * dialog row, a menu item, a file list, #6439): cut in its middle, never at
- * its end (#6413). The label keeps its own class, box and `title`; this is
- * its content. A name too short to split renders as plain text.
+ * its end (#6413). The label keeps its own class and box; this is its
+ * content. With `tooltip` it names itself in full in the shared tooltip, so
+ * the label needs no `title` (#6462). A name too short to split renders as plain text.
  */
 export function CutName({
   text,
   keepEnd = MIDDLE_TRUNCATION_TAIL_CHARS,
   tailStart,
+  siblings,
+  tooltip = false,
 }: CutNameProps): React.ReactElement {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const [armed, setArmed] = useState(false);
+  const [open, setOpen] = useState(false);
+  // Only the head is clipped, so it is what the tooltip measures.
+  const isCut = useCallback(() => {
+    const head = ref.current?.querySelector<HTMLElement>(".ui-truncate__head");
+    return !!head && head.scrollWidth > head.clientWidth;
+  }, []);
+  const handlePointerEnter = useCallback(() => {
+    if (tooltip !== false && !armed && isCut()) setArmed(true);
+  }, [tooltip, armed, isCut]);
+  const handleOpenChange = useCallback((next: boolean) => setOpen(next && isCut()), [isCut]);
+
   const cut =
     tailStart === undefined
-      ? splitNameForMiddleTruncation(text, keepEnd).tail !== ""
+      ? splitName(text, keepEnd, undefined, siblings).tail !== ""
       : tailStart > 0 && tailStart < text.length;
-  if (!cut) return <>{text}</>;
-  return (
-    <span className="ui-truncate ui-truncate--middle ui-truncate--fill">
-      <MiddleCutText text={text} keepEnd={keepEnd} tailStart={tailStart} />
+  const content = typeof tooltip === "string" ? tooltip : text;
+  // Too short to split: the label cuts it at its end if at all, and a plain
+  // `title` still names it in full then.
+  if (!cut) return tooltip === false ? <>{text}</> : <span title={content}>{text}</span>;
+  const name = (
+    <span
+      ref={ref}
+      className="ui-truncate ui-truncate--middle ui-truncate--fill"
+      // The audit reads it: a cut name shows its full text on hover (#6413).
+      data-full-text-tooltip={tooltip !== false ? "" : undefined}
+      onPointerEnter={tooltip !== false ? handlePointerEnter : undefined}
+    >
+      <MiddleCutText text={text} keepEnd={keepEnd} tailStart={tailStart} siblings={siblings} />
     </span>
+  );
+  if (!armed) return name;
+  return (
+    <Tooltip content={content} side="top" open={open} onOpenChange={handleOpenChange}>
+      {name}
+    </Tooltip>
   );
 }
 
@@ -120,12 +192,13 @@ export function TruncatedText({
   className,
   "data-testid": testId,
   keepEnd = 0,
+  siblings,
   noTooltip = false,
 }: TruncatedTextProps): React.ReactElement {
   const ref = useRef<HTMLSpanElement | null>(null);
   const parts =
     keepEnd > 0 && typeof children === "string"
-      ? splitNameForMiddleTruncation(children, keepEnd)
+      ? splitName(children, keepEnd, undefined, siblings)
       : null;
   const middle = parts !== null && parts.tail !== "";
   // The tail starts right at the drawn "…" (#6405).

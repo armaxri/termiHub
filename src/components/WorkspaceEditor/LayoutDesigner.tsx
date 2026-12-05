@@ -449,11 +449,8 @@ function LeafPanel({
         ) : (
           node.tabs.map((tab, tabIdx) => (
             <div key={tabIdx} className="layout-tab">
-              <span
-                className="layout-tab__name"
-                title={tab.title ?? tab.connectionRef ?? "Inline connection"}
-              >
-                <CutName text={tab.title ?? tab.connectionRef ?? "Inline connection"} />
+              <span className="layout-tab__name">
+                <CutName text={tab.title ?? tab.connectionRef ?? "Inline connection"} tooltip />
               </span>
               <Tooltip content="Remove tab" side="top">
                 <button

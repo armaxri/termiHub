@@ -419,8 +419,8 @@ export function CloseWindowDecisionDialog() {
             data-testid="close-window-decision-dirty-row"
           >
             <FileWarning className="li close-window-decision__row-icon" aria-hidden="true" />
-            <span className="close-window-decision__row-name" title={editor.title}>
-              <CutName text={editor.title} />
+            <span className="close-window-decision__row-name">
+              <CutName text={editor.title} tooltip />
             </span>
             <span className="close-window-decision__row-type">editor</span>
             {!showMove ? (
@@ -605,8 +605,8 @@ function SessionRow({ session }: { session: WindowCloseSessionRow }) {
   return (
     <div className="close-window-decision__row" data-testid="close-window-decision-row">
       <Icon className="li close-window-decision__row-icon" aria-hidden="true" />
-      <span className="close-window-decision__row-name" title={session.title}>
-        <CutName text={session.title} />
+      <span className="close-window-decision__row-name">
+        <CutName text={session.title} tooltip />
       </span>
       <span className="close-window-decision__row-type">{session.connectionType}</span>
       {session.starting ? (

@@ -1,6 +1,6 @@
 /**
  * #6439: names in dialogs, menus and file lists are cut in their middle — the
- * label keeps its box and its title, `CutName` gives it a head and a tail.
+ * label keeps its box, `CutName` gives it a head and a tail.
  */
 import { describe, expect, it } from "vitest";
 import { act, type ReactNode } from "react";
@@ -41,6 +41,20 @@ describe("CutName", () => {
     const label = render(<CutName text="notes.md" />);
     expect(label.innerHTML).toBe("notes.md");
   });
+
+  it("marks a cut name for the shared tooltip only when asked (#6462)", () => {
+    const name = "quarterly-report-for-the-datacenter-final.pdf";
+    expect(render(<CutName text={name} />).querySelector("[data-full-text-tooltip]")).toBeNull();
+    const label = render(<CutName text={name} tooltip />);
+    expect(label.querySelector(".ui-truncate--middle[data-full-text-tooltip]")).not.toBeNull();
+    expect(label.querySelector("[title]")).toBeNull();
+  });
+
+  it("names a short name with a tooltip in a plain title (#6462)", () => {
+    const label = render(<CutName text="notes.md" tooltip="notes.md — symbolic link" />);
+    expect(label.textContent).toBe("notes.md");
+    expect(label.querySelector("[title]")?.getAttribute("title")).toBe("notes.md — symbolic link");
+  });
 });
 
 describe("UrlCut", () => {
@@ -58,5 +72,21 @@ describe("UrlCut", () => {
     const label = render(<UrlCut text="Production database replica in the Frankfurt datacenter" />);
     expect(label.querySelector(".url-cut")).toBeNull();
     expect(label.querySelector(".ui-truncate__tail")).not.toBeNull();
+  });
+});
+
+describe("CutName among siblings (#6452)", () => {
+  const PROD = "Kubernetes exec for the Frankfurt production cluster";
+  const STAGING = "Kubernetes exec for the Frankfurt staging cluster";
+
+  it("keeps the word a name parts from its siblings by in the tail", () => {
+    const label = render(<CutName text={PROD} siblings={[PROD, STAGING]} />);
+    expect(label.querySelector(".ui-truncate__tail")?.textContent).toBe("production cluster");
+    expect(label.textContent).toBe(PROD);
+  });
+
+  it("cuts alone without siblings", () => {
+    const label = render(<CutName text={PROD} />);
+    expect(label.querySelector(".ui-truncate__tail")?.textContent).toBe("cluster");
   });
 });

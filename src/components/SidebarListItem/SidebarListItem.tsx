@@ -37,6 +37,12 @@ export interface SidebarListItemProps extends React.HTMLAttributes<HTMLDivElemen
    */
   nameTooltip?: React.ReactNode;
   /**
+   * The names the list's rows show (may include this one): a string name
+   * sharing their start keeps the word where it parts from them, so
+   * `Kube…production cluster` and `Kube…staging cluster` stay apart (#6461).
+   */
+  nameSiblings?: readonly string[];
+  /**
    * Action controls (compose from the shared Button primitive). Revealed on
    * hover/focus as an overlay on the row's trailing edge, so while hidden they
    * reserve no width and the name gets the whole row (#4709). When the overlay
@@ -181,6 +187,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
       name,
       nameTestId,
       nameTooltip,
+      nameSiblings,
       actions,
       primaryAction,
       moreActionsLabel,
@@ -267,6 +274,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
     const tooltipLines = (tooltip ?? []).filter((line) => line.trim() !== "");
     const shownDescription = description?.trim() ? description.trim() : null;
     // A name loses its middle, never its distinguishing end (#6413).
+    // Siblings only move where the tail starts, never whether there is one.
     const middleName = typeof name === "string" && splitNameForMiddleTruncation(name).tail !== "";
     const nameEl =
       tooltipLines.length > 0 ? (
@@ -296,7 +304,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
             // Its tooltip starts with the full name (#6413).
             data-full-text-tooltip=""
           >
-            {middleName ? <MiddleCutText text={name as string} /> : name}
+            {middleName ? <MiddleCutText text={name as string} siblings={nameSiblings} /> : name}
           </span>
         </Tooltip>
       ) : (
@@ -305,6 +313,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
           data-testid={nameTestId}
           tooltip={nameTooltip}
           keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
+          siblings={nameSiblings}
         >
           {name}
         </TruncatedText>
