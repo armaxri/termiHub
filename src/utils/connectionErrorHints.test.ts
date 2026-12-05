@@ -19,6 +19,7 @@ const FAMILIES: BackendFamily[] = [
   "local",
   "rdp",
   "vnc",
+  "ftp",
   "unknown",
 ];
 
@@ -36,6 +37,7 @@ describe("backendFamilyFromSessionType", () => {
     expect(backendFamilyFromSessionType("local")).toBe("local");
     expect(backendFamilyFromSessionType("rdp")).toBe("rdp");
     expect(backendFamilyFromSessionType("vnc")).toBe("vnc");
+    expect(backendFamilyFromSessionType("ftp")).toBe("ftp");
   });
 
   it("falls back to 'unknown' for empty or unrecognised types", () => {
@@ -104,6 +106,14 @@ describe("connectionErrorHint — auth (#6481)", () => {
   it("keeps the key for SSH", () => {
     expect(hintText("ssh", "auth")).toMatch(/key/);
   });
+
+  // #6485: Telnet and FTP sign in with a user name and password only.
+  it.each(["telnet", "ftp"] as const)("asks %s for the user name and password, no key", (f) => {
+    expect(hintText(f, "auth")).toBe(
+      "The server rejected the sign-in. Check the user name and password."
+    );
+    expect(hintText(f, "auth")).not.toMatch(/\bkey\b/i);
+  });
 });
 
 describe("connectionErrorKindFromCode", () => {
@@ -156,7 +166,7 @@ describe("connectionErrorHint — every kind for every family", () => {
   // device kinds stay on serial; the ssh-agent remedy stays on SSH (#2088).
   const EXPECTED: Record<ConnectionErrorKind, BackendFamily[]> = {
     timeout: FAMILIES,
-    auth: ["ssh", "telnet", "rdp", "vnc", "unknown"],
+    auth: ["ssh", "telnet", "rdp", "vnc", "ftp", "unknown"],
     "agent-auth": ["ssh"],
     "not-found": ["serial", "docker"],
     permission: ["serial"],
