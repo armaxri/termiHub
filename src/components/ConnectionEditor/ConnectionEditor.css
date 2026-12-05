@@ -258,6 +258,28 @@
   margin-bottom: var(--spacing-sm);
 }
 
+/* The plain explanation sits between the hop cards and "Add another hop" (#6477). */
+.jump-host__hint {
+  margin-bottom: var(--spacing-xs);
+}
+
+/* The OpenSSH jargon lives in a tooltip on this term (#6477). */
+.jump-host__term {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
+}
+
+.jump-host__term:focus-visible {
+  outline: 1px solid var(--focus-border);
+  outline-offset: 1px;
+}
+
 .jump-host__add-hop:hover {
   text-decoration: underline;
 }

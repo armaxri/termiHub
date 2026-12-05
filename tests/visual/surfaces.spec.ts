@@ -504,6 +504,14 @@ for (const win of WINDOWS) {
       );
       await hopSecret.waitFor();
       await hopSecret.scrollIntoViewIfNeeded();
+      // Scrolled to the hop's password, the field still says whose it is: a
+      // lone hop sits in a titled card and its labels name it (#6477).
+      await expect(
+        page.locator(`${VISIBLE_EDITOR} [data-testid=jump-host-card-title-0]`)
+      ).toHaveText("Jump host");
+      await expect(
+        page.locator(`${VISIBLE_EDITOR} [data-testid=jump-host-password-0-label]`)
+      ).toContainText("Jump host password");
       await report.check("editor/stored-hop-secret", VISIBLE_EDITOR);
       await report.finish();
     });
