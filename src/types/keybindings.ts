@@ -80,6 +80,18 @@ export interface KeyBinding {
    * held modifiers and requires at least two of them (#4524).
    */
   modifierOnly?: boolean;
+  /**
+   * The user-facing action this binding is a second key for (#6478): a pair
+   * where one key yields to a focused terminal and the other works there too
+   * (F1 and Ctrl+F1). Settings keeps one row per binding so each key can be
+   * changed; the shortcuts overlay lists the pair once, on this action's row.
+   */
+  sameActionAs?: string;
+  /**
+   * The action's name where it is listed once, without telling its keys apart
+   * (the shortcuts overlay, the command palette). Defaults to {@link label}.
+   */
+  displayLabel?: string;
 }
 
 /** A user override for a keybinding. */
