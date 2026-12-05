@@ -6,8 +6,9 @@
  *  - Quick-action / New-monitor rows render the `Button` primitive (ghost, full
  *    width) plus the thin `network-sidebar__list-action` layout modifier, keep their
  *    `data-testid`, and still trigger their action.
- *  - The Refresh and Stop icon-only controls render as ghost `Button`s wrapped in
- *    a `Tooltip`, keeping their `aria-label` with no bare `title` leak.
+ *  - The Refresh control is a labelled ghost `Button` (#6503); the Stop icon-only
+ *    control is a ghost `Button` wrapped in a `Tooltip`. Both keep their
+ *    `aria-label` with no bare `title` leak.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -114,7 +115,7 @@ describe("NetworkToolsSidebar — Button primitive migration (#1109)", () => {
     expect(openTab).toHaveBeenCalledWith("http-monitor");
   });
 
-  it("renders the Refresh control as a ghost icon Button keeping its aria-label", async () => {
+  it("renders the Refresh control as a labelled ghost Button (#6503)", async () => {
     await act(async () => {
       root.render(withTooltip(<NetworkToolsSidebar />));
     });
@@ -125,6 +126,9 @@ describe("NetworkToolsSidebar — Button primitive migration (#1109)", () => {
     );
     expect(refresh).not.toBeNull();
     expect(refresh?.classList.contains("ui-btn--ghost")).toBe(true);
+    // A visible label, not an icon the user has to hover to read.
+    expect(refresh?.classList.contains("ui-btn--icon-only")).toBe(false);
+    expect(refresh?.textContent).toBe("Refresh");
     // The tooltip must not leak into the accessible name as a bare title.
     expect(refresh?.getAttribute("title")).toBeNull();
   });
