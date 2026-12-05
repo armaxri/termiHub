@@ -191,8 +191,8 @@ export function ConnectionPathDialog({ open, connection, onClose }: ConnectionPa
             >
               <div className="connection-path-dialog__row">
                 <Icon size={ICON_SIZE.sm} className="connection-path-dialog__icon" />
-                <span className="connection-path-dialog__label" title={node.label}>
-                  <CutName text={node.label} />
+                <span className="connection-path-dialog__label">
+                  <CutName text={node.label} tooltip />
                 </span>
                 <span className="connection-path-dialog__detail">{node.detail}</span>
                 {spin && reducedMotion && (
