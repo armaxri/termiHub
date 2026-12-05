@@ -2292,19 +2292,6 @@
   display: flex;
 }
 
-/* The cut is measured right after its boxes are reset (ellipsisGap.ts,
-   UrlCut): a box that eases between widths would be measured at its old one.
-   The reduced-motion safety net gives every element a one-frame transition of
-   all its properties (animations.css), so these opt out. */
-.ui-truncate__head,
-.ui-truncate__tail,
-.url-cut,
-.url-cut *,
-.ui-two-lines,
-.ui-two-lines * {
-  transition-property: none;
-}
-
 .ui-truncate__head {
   flex: 0 1 auto;
   min-width: 0;
