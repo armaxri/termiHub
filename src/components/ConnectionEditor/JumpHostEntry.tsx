@@ -54,10 +54,11 @@ const FIELD_TEST_SLUG: Record<string, string> = {
 };
 
 /**
- * Label words for hop fields whose schema label is too terse once prefixed
- * ("Jump host method" says little; "Jump host authentication method" says it all).
+ * Label words for hop fields whose schema label reads badly once prefixed
+ * ("Jump host host", "Jump host method").
  */
 const PREFIXED_LABEL: Record<string, string> = {
+  host: "address",
   authMethod: "authentication method",
 };
 

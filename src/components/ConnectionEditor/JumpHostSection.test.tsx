@@ -264,7 +264,7 @@ describe("JumpHostSection", () => {
 
   it("names a lone hop in every field label (Jump host password, …)", () => {
     render([{ ...HOP, authMethod: "password" }], vi.fn());
-    expect(labelFor("jump-host-host-0")).toContain("Jump host host");
+    expect(labelFor("jump-host-host-0")).toContain("Jump host address");
     expect(labelFor("jump-host-username-0")).toContain("Jump host username");
     expect(labelFor("jump-host-password-0")).toContain("Jump host password");
     expect(labelFor("jump-host-connect-timeout-0")).toContain("Jump host connect timeout");
@@ -284,12 +284,12 @@ describe("JumpHostSection", () => {
           {
             key: "connection",
             label: "Connection",
-            fields: [{ key: "host", label: "SSH host", fieldType: { type: "text" } }],
+            fields: [{ key: "username", label: "SSH user", fieldType: { type: "text" } }],
           },
         ],
       },
     });
-    expect(labelFor("jump-host-host-0")).toContain("Jump host SSH host");
+    expect(labelFor("jump-host-username-0")).toContain("Jump host SSH user");
   });
 
   it("orders the section: path, hops, plain help, then 'Add another hop'", () => {
