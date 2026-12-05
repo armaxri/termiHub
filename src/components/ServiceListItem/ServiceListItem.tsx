@@ -31,6 +31,7 @@ import {
   StatusDot,
   toast,
   Tooltip,
+  TwoLineName,
 } from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
 import { errorMessage } from "@/utils/errorMessage";
@@ -435,17 +436,20 @@ export function ServiceListItem({
           className={["service-row", className ?? ""].filter(Boolean).join(" ")}
           testId={ids.rowTestId}
           nameTestId={ids.nameTestId}
+          // At most two lines (#6469): the first breaks after a word or a joint
+          // (`- _ . /`), only the second loses its middle; the row's tooltip
+          // leads with the whole name.
           name={
             nameMark ? (
               <span className="service-row__marked-name">
                 {nameMark}
-                <BreakableToken text={model.name} />
+                <TwoLineName text={model.name} joints />
               </span>
             ) : (
-              // Never cut (#6028): a long name wraps at its joints only (#6392).
-              <BreakableToken text={model.name} />
+              <TwoLineName text={model.name} joints />
             )
           }
+          nameTooltip={<BreakableToken text={model.name} />}
           // A file server's protocol names it ("HTTP"); a tunnel's type is a
           // setting, in its tooltip (#5770).
           nameSuffix={
