@@ -44,6 +44,7 @@ describe("connectStages", () => {
 
   it("labels types and reads targets from the config", () => {
     expect(connectTypeLabel("telnet")).toBe("Telnet");
+    expect(connectTypeLabel("ftp")).toBe("FTP");
     expect(connectTypeLabel("kube-exec")).toBe("Kube-exec");
     expect(connectTargetOf("telnet", { host: "192.168.0.42", port: 23 })).toEqual({
       target: "192.168.0.42",
