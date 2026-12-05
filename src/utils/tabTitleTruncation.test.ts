@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   fitTabTitle,
   splitTabTitle,
+  tabTitleLeadShared,
+  tabTitleMinLead,
   tabTitleTailOptions,
   tabSerialPort,
   tabTooltipTitle,
@@ -186,7 +188,7 @@ describe("fitTabTitle (#6403)", () => {
   });
 
   it("keeps a tail shared by another tab only beside a longer one", () => {
-    const others = ["Production database replica us-east 4"];
+    const others = ["Staging database replica us-east 4"];
     // "4" is shared, so "central 4" stays and the first word gives way.
     const room = width("Prod…central 4");
     expect(fitTabTitle(TITLE, room, width, others).parts.tail).toBe("central 4");
@@ -194,21 +196,20 @@ describe("fitTabTitle (#6403)", () => {
 
   it("asks for a short lead, the ellipsis and the distinguishing tail", () => {
     expect(fitTabTitle(TITLE, 0, width).floor).toBe(width("Prod…4"));
-    const others = ["Production database replica eu-central 5", "Production database us-east 4"];
+    const others = ["Staging database replica eu-central 5", "Staging database us-east 4"];
     expect(fitTabTitle(TITLE, 0, width, others).floor).toBe(width("Prod…central 4"));
     // "4" does not match the end of "14".
-    expect(fitTabTitle(TITLE, 0, width, ["Production database replica eu-central 14"]).floor).toBe(
+    expect(fitTabTitle(TITLE, 0, width, ["Staging database replica eu-central 14"]).floor).toBe(
       width("Prod…4")
     );
   });
 
-  it("lowers the floor so a narrow strip keeps three tabs, never below a letter, … and the end", () => {
-    const others = ["Production database replica us-east 4"];
+  it("keeps four letters of a start that differs under a cap, with a shorter end (#6443)", () => {
+    const others = ["Staging database replica us-east 4"];
     const roomy = width("Prod…central 4");
-    // Two letters fewer: "Pr…central 4", a whole letter before "…".
-    expect(fitTabTitle(TITLE, 0, width, others, roomy - 12).floor).toBe(width("Pr…central 4"));
-    expect(fitTabTitle(TITLE, 0, width, others, roomy - 9).floor).toBe(width("Pr…central 4"));
-    expect(fitTabTitle(TITLE, 0, width, others, 0).floor).toBe(width("P…central 4"));
+    // No other "Prod…" tab ends in 4: "Prod…4", never "P…central 4".
+    expect(fitTabTitle(TITLE, 0, width, others, roomy - 12).floor).toBe(width("Prod…4"));
+    expect(fitTabTitle(TITLE, 0, width, others, 0).floor).toBe(width("Prod…4"));
     expect(fitTabTitle(TITLE, 0, width, others, 999).floor).toBe(roomy);
   });
 
@@ -220,6 +221,90 @@ describe("fitTabTitle (#6403)", () => {
 
   it("asks an id-like name for a few leading characters and its whole tail", () => {
     expect(fitTabTitle("sys-pr-telnet-0d8db725", 0, width).floor).toBe(width("sys-…0d8db725"));
+  });
+
+  describe("a start every other tab shares (#6410)", () => {
+    const others = [5, 6, 7].map((n) => `Production database replica eu-central ${n}`);
+
+    it("is dropped: a narrow tab shows only … and its end", () => {
+      const fit = fitTabTitle(TITLE, width("Prod…central 4"), width, others);
+      expect(fit.parts).toEqual({
+        head: "Production database replica ",
+        tail: "eu-central 4",
+        elided: true,
+      });
+      // The floor keeps a word with the number (#6443): `…central 4`, not `…4`.
+      expect(fit.floor).toBe(width("…central 4"));
+    });
+
+    it("gives the room to the longest tail that fits, down to the distinguishing one", () => {
+      expect(fitTabTitle(TITLE, width("…central 4"), width, others).parts.tail).toBe("central 4");
+      expect(fitTabTitle(TITLE, width("…4"), width, others).parts.tail).toBe("4");
+    });
+
+    it("keeps a tail beside a tab that ends the same way", () => {
+      const mixed = [...others, "Production database replica us-east 4"];
+      expect(fitTabTitle(TITLE, 0, width, mixed).floor).toBe(width("…central 4"));
+    });
+
+    it("is kept where it tells a tab apart", () => {
+      const fit = fitTabTitle(TITLE, width("Prod…4"), width, [...others, "Staging db 9"]);
+      expect(fit.parts.elided).toBeUndefined();
+      expect(tabTitleLeadShared(TITLE, [...others, "Staging db 9"])).toBe(false);
+      expect(tabTitleLeadShared(TITLE, [])).toBe(false);
+    });
+
+    it("is shown whole when the whole title fits", () => {
+      expect(fitTabTitle(TITLE, width(TITLE), width, others).parts).toEqual(splitTabTitle(TITLE));
+    });
+
+    it("drops a shared id-like start too", () => {
+      const ids = ["sys-pr-telnet-0d8db725", "sys-pr-telnet-91aa03c2"];
+      const fit = fitTabTitle(ids[0], width("sys-…0d8db725"), width, [ids[1]]);
+      expect(fit.parts).toMatchObject({ tail: "0d8db725", elided: true });
+    });
+  });
+
+  it("keeps a start that differs and trims the end instead (#6443)", () => {
+    const title = "Production database replica eu-central 5";
+    const others = [
+      "Staging database replica us-east 5",
+      "Production database replica eu-central 4",
+    ];
+    // "Prod…central 5" is over the cap: "Prod…5" tells it from "Prod…4" and
+    // "Stag…5", where a bare "…central 5" would hide production vs staging.
+    const cap = width("…central 5");
+    const fit = fitTabTitle(title, cap, width, others, cap);
+    expect(fit.floor).toBe(width("Prod…5"));
+    expect(fit.parts).toEqual({ head: "Production database replica eu-central ", tail: "5" });
+  });
+
+  it("never cuts a start that differs below four letters, even over the cap (#6443)", () => {
+    const title = "Staging database replica us-east 4";
+    const others = [
+      "Production database replica eu-central 4",
+      "Staging database replica us-east 5",
+      "Production database replica eu-central 5",
+    ];
+    const fit = fitTabTitle(title, width("Stag…4"), width, others, width("St…4"));
+    expect(fit.floor).toBe(width("Stag…4"));
+    expect(fit.parts).toEqual({ head: "Staging database replica us-east ", tail: "4" });
+    // Narrower than that the tab keeps its start, ellipsized from its end.
+    expect(fitTabTitle(title, width("St…4"), width, others).parts.elided).toBeUndefined();
+  });
+
+  it("keeps four letters before the end of a squeezed file name (#6443)", () => {
+    const file = "quarterly-report-amsterdam-v7.pdf";
+    const { tail } = splitTabTitle(file);
+    const others = ["Minutes of the infrastructure review meeting 2026-12-08.md"];
+    expect(fitTabTitle(file, 0, width, others, 0).floor).toBe(width(`quar…${tail}`));
+  });
+
+  it("keeps a short first word whole as the least start (#6443)", () => {
+    expect(tabTitleMinLead("DB primary eu 4")).toBe("DB");
+    expect(tabTitleMinLead("Production database")).toBe("Prod");
+    expect(tabTitleMinLead("q4-report.pdf")).toBe("q4-r");
+    expect(tabTitleMinLead("zsh")).toBe("zsh");
   });
 
   it("asks a short title only for its own width", () => {
