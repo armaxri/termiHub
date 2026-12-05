@@ -71,6 +71,9 @@
      tab "<agent-name-with-id> · bash" and its "Setup: <agent>" tab whole. */
   --tab-min-width: 120px;
   --tab-max-width: 360px;
+  /* A full strip's whole tabs share its width (#6410): set on the strip by
+     useTabStripOverflow, 0 elsewhere. */
+  --tab-fill-width: 0px;
   /* A menu listing names (the tab list, #6439) stops growing here and cuts the
      names in their middle, never wider than the window. */
   --menu-names-max-width: 480px;

@@ -6,6 +6,7 @@ import {
   scrollLeftToReveal,
   snapScrollLeft,
   stepScrollLeft,
+  tabFillWidth,
   tabStripOverflow,
   wholeTabClip,
   wheelToHorizontal,
@@ -27,13 +28,32 @@ describe("tabStripOverflow (#6393)", () => {
 
   it("marks only the end while scrolled to the start", () => {
     const o = tabStripOverflow({ scrollLeft: 0, clientWidth: 400, scrollWidth: 1200 }, strip(10));
-    expect(o).toEqual({ overflowing: true, hiddenStart: false, hiddenEnd: true, hiddenCount: 7 });
+    expect(o).toEqual({
+      overflowing: true,
+      hiddenStart: false,
+      hiddenEnd: true,
+      hiddenCount: 7,
+      hiddenIds: [],
+    });
   });
 
   it("marks both sides in the middle and counts partly visible tabs as hidden", () => {
     const o = tabStripOverflow({ scrollLeft: 300, clientWidth: 400, scrollWidth: 1200 }, strip(10));
     // Visible 300–700: tabs 3, 4 whole; 2 and 5 cut.
-    expect(o).toEqual({ overflowing: true, hiddenStart: true, hiddenEnd: true, hiddenCount: 8 });
+    expect(o).toEqual({
+      overflowing: true,
+      hiddenStart: true,
+      hiddenEnd: true,
+      hiddenCount: 8,
+      hiddenIds: [],
+    });
+  });
+
+  it("names the tabs not wholly in view, in strip order (#6410)", () => {
+    const tabs = strip(6).map((t, i) => ({ ...t, id: `t${i}` }));
+    const o = tabStripOverflow({ scrollLeft: 300, clientWidth: 400, scrollWidth: 720 }, tabs);
+    // Visible 300–700: tabs 3, 4 whole; 2 and 5 cut.
+    expect(o.hiddenIds).toEqual(["t0", "t1", "t2", "t5"]);
   });
 
   it("marks only the start while scrolled to the end", () => {
@@ -104,5 +124,27 @@ describe("wheelToHorizontal (#6393)", () => {
   it("leaves horizontal gestures and empty deltas to the browser", () => {
     expect(wheelToHorizontal(50, 10, 0, 400)).toBeNull();
     expect(wheelToHorizontal(0, 0, 0, 400)).toBeNull();
+  });
+});
+
+describe("tabFillWidth (#6410)", () => {
+  it("shares a full strip evenly among as many tabs as fit at the widest minimum", () => {
+    // 422px at 120px tabs: three fit, 62px left over — each takes 140px.
+    expect(tabFillWidth(422, [120, 120, 120, 120, 120])).toBe(140);
+    // A wider minimum sets how many fit.
+    expect(tabFillWidth(422, [120, 150, 120, 120])).toBe(211);
+  });
+
+  it("leaves tabs alone when they all fit, or nothing is known", () => {
+    expect(tabFillWidth(422, [120, 120, 120])).toBe(0);
+    expect(tabFillWidth(422, [])).toBe(0);
+    expect(tabFillWidth(0, [120, 120])).toBe(0);
+  });
+
+  it("never asks a tab for less than its own minimum", () => {
+    const floors = [133, 120, 140, 128, 131, 139];
+    expect(tabFillWidth(422, floors)).toBeGreaterThanOrEqual(Math.max(...floors));
+    // A tab wider than the strip: one per view.
+    expect(tabFillWidth(100, [150, 150])).toBe(100);
   });
 });
