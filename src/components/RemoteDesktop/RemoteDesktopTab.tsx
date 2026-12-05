@@ -644,8 +644,8 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
               <span className="rd-clipboard__files-label">Remote files</span>
               <div className="rd-clipboard__files-list">
                 {clipboardFiles.map((f) => (
-                  <span key={f.index} className="rd-clipboard__file" title={f.name}>
-                    <CutName text={`${f.name}${f.isDir ? "/" : ""}`} />
+                  <span key={f.index} className="rd-clipboard__file">
+                    <CutName text={`${f.name}${f.isDir ? "/" : ""}`} tooltip />
                   </span>
                 ))}
               </div>

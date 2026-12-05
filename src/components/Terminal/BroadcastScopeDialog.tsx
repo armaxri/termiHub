@@ -246,8 +246,8 @@ export function BroadcastScopeDialog({
             <ul className="broadcast-scope-dialog__list" data-testid="broadcast-group-members">
               {groupResolution.tabIds.map((tabId) => (
                 <li key={tabId} className="broadcast-scope-dialog__row">
-                  <span className="broadcast-scope-dialog__row-title" title={titleOf(tabId)}>
-                    <CutName text={titleOf(tabId)} />
+                  <span className="broadcast-scope-dialog__row-title">
+                    <CutName text={titleOf(tabId)} tooltip />
                   </span>
                 </li>
               ))}
@@ -311,8 +311,8 @@ export function BroadcastScopeDialog({
                       data-testid={`broadcast-target-${tab.id}`}
                     />
                     <label htmlFor={rowId} className="broadcast-scope-dialog__row-label">
-                      <span className="broadcast-scope-dialog__row-title" title={tab.title}>
-                        <CutName text={tab.title} />
+                      <span className="broadcast-scope-dialog__row-title">
+                        <CutName text={tab.title} tooltip />
                       </span>
                       <span className="broadcast-scope-dialog__row-type">
                         {typeLabel(tab.connectionType)}
