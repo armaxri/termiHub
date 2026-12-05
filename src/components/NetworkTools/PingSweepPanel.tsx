@@ -197,35 +197,6 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
     <form className="network-panel" data-testid="ping-sweep-panel">
       <div className="network-panel__header">
         <span className="network-panel__title">Ping sweep</span>
-        <div className="network-panel__actions">
-          {status === "running" ? (
-            <Button
-              variant="danger"
-              size="sm"
-              icon={<StopCircle size={ICON_SIZE.sm} />}
-              pendingLabel="Stopping…"
-              errorToast={false}
-              onClick={stop}
-              data-testid="ping-sweep-stop"
-            >
-              Stop
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Play size={ICON_SIZE.sm} />}
-              pendingLabel="Starting…"
-              errorToast={false}
-              type="submit"
-              disabled={!canRun}
-              onClick={handleRun}
-              data-testid="ping-sweep-run"
-            >
-              Start
-            </Button>
-          )}
-        </div>
       </div>
 
       <div className="network-panel__form">
@@ -279,6 +250,35 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
           onChange={setOrder}
           data-testid="ping-sweep-order"
         />
+        <div className="network-panel__actions network-panel__actions--run">
+          {status === "running" ? (
+            <Button
+              variant="danger"
+              size="sm"
+              icon={<StopCircle size={ICON_SIZE.sm} />}
+              pendingLabel="Stopping…"
+              errorToast={false}
+              onClick={stop}
+              data-testid="ping-sweep-stop"
+            >
+              Stop
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Play size={ICON_SIZE.sm} />}
+              pendingLabel="Starting…"
+              errorToast={false}
+              type="submit"
+              disabled={!canRun}
+              onClick={handleRun}
+              data-testid="ping-sweep-run"
+            >
+              Start
+            </Button>
+          )}
+        </div>
       </div>
 
       {error && <div className="network-panel__error">{error}</div>}

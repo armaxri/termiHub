@@ -119,7 +119,40 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
     <form className="network-panel" data-testid="traceroute-panel">
       <div className="network-panel__header">
         <span className="network-panel__title">Traceroute</span>
-        <div className="network-panel__actions">
+      </div>
+
+      <div className="network-panel__form">
+        <Field
+          className="network-panel__field"
+          label="Host"
+          htmlFor="traceroute-host"
+          error={hostError ?? undefined}
+        >
+          <Input
+            ref={hostRef}
+            id="traceroute-host"
+            value={host}
+            onChange={(e) => setHost(e.target.value)}
+            placeholder="example.com"
+            error={!!hostError}
+            data-testid="traceroute-host"
+          />
+        </Field>
+        <Field
+          className="network-panel__field network-panel__field--small"
+          label="Max hops"
+          htmlFor="traceroute-max-hops"
+          error={maxHopsError ?? undefined}
+        >
+          <NumberInput
+            id="traceroute-max-hops"
+            value={maxHops}
+            onValueChange={setMaxHops}
+            error={!!maxHopsError}
+            data-testid="traceroute-max-hops"
+          />
+        </Field>
+        <div className="network-panel__actions network-panel__actions--run">
           <Button
             variant="secondary"
             size="sm"
@@ -157,39 +190,6 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
             </Button>
           )}
         </div>
-      </div>
-
-      <div className="network-panel__form">
-        <Field
-          className="network-panel__field"
-          label="Host"
-          htmlFor="traceroute-host"
-          error={hostError ?? undefined}
-        >
-          <Input
-            ref={hostRef}
-            id="traceroute-host"
-            value={host}
-            onChange={(e) => setHost(e.target.value)}
-            placeholder="example.com"
-            error={!!hostError}
-            data-testid="traceroute-host"
-          />
-        </Field>
-        <Field
-          className="network-panel__field network-panel__field--small"
-          label="Max hops"
-          htmlFor="traceroute-max-hops"
-          error={maxHopsError ?? undefined}
-        >
-          <NumberInput
-            id="traceroute-max-hops"
-            value={maxHops}
-            onValueChange={setMaxHops}
-            error={!!maxHopsError}
-            data-testid="traceroute-max-hops"
-          />
-        </Field>
       </div>
 
       {error && <div className="network-panel__error">{error}</div>}

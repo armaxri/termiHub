@@ -47,6 +47,7 @@ import type { StatusTone } from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
 import { UrlCut } from "@/components/ui/UrlCut";
 import { isMonitorStale } from "./monitorStaleness";
+import { NETWORK_TOOL_ICON } from "./networkToolIcon";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 import {
   monitorNextSteps,
@@ -75,13 +76,15 @@ interface QuickActionProps {
 
 function QuickAction({ label, tool }: QuickActionProps) {
   const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
+  // The tool's own icon, the same one its tab shows (#6479).
+  const Icon = NETWORK_TOOL_ICON[tool];
   return (
     <Button
       variant="ghost"
       size="sm"
       fullWidth
       className="network-sidebar__list-action"
-      icon={<Play size={ICON_SIZE.xs} />}
+      icon={<Icon size={ICON_SIZE.xs} />}
       onClick={() => openNetworkDiagnosticTab(tool)}
       data-testid={`network-quick-action-${tool}`}
     >
