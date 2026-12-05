@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Plus, Save } from "lucide-react";
+import { Plus, Save, RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useActiveTabGroupId, useLayoutTabGroups } from "@/store/layoutSelectors";
 import { toast, ConfirmDialog, EmptyState } from "@/components/ui";
@@ -13,6 +13,7 @@ import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { exportImportActions } from "@/components/Sidebar/ExportImportButtons";
 import type { WorkspaceSummary } from "@/types/workspace";
 import { WorkspaceListItem } from "./WorkspaceListItem";
+import { updateDropsTabs, useActiveWorkspaceSummary, useOpenTabCount } from "./activeWorkspace";
 import { SaveWorkspaceDialog, SaveWorkspaceScope } from "./SaveWorkspaceDialog";
 import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import "./WorkspaceSidebar.css";
@@ -29,6 +30,9 @@ export function WorkspaceSidebar() {
   const saveCurrentAsWorkspace = useAppStore((s) => s.saveCurrentAsWorkspace);
   const tabGroups = useLayoutTabGroups();
   const activeTabGroupId = useActiveTabGroupId();
+  // The workspace the open tabs come from (#6523), and how many tabs are open.
+  const activeWorkspace = useActiveWorkspaceSummary();
+  const openTabCount = useOpenTabCount();
 
   const [showSaveDialog, setShowSaveDialog] = useState(false);
   // The save that is waiting on an overwrite confirmation because its name
@@ -95,11 +99,17 @@ export function WorkspaceSidebar() {
   // Persist the current layout as a workspace. `overwriteId` reuses an existing
   // workspace's id so the save is a true update rather than a duplicate (UX-027).
   const persistWorkspace = useCallback(
-    async (name: string, scope: SaveWorkspaceScope, description?: string, overwriteId?: string) => {
+    async (
+      name: string,
+      scope: SaveWorkspaceScope,
+      description?: string,
+      overwriteId?: string
+    ): Promise<boolean> => {
       try {
         await saveCurrentAsWorkspace(name, scope, description, overwriteId);
         setPendingOverwrite(null);
         setShowSaveDialog(false);
+        return true;
       } catch (err) {
         // Keep the dialog open so the user does not falsely believe the save
         // succeeded (disk full / permission / lock poisoned would otherwise
@@ -107,6 +117,7 @@ export function WorkspaceSidebar() {
         const message = errorMessage(err);
         frontendLog("workspace", `Failed to save workspace "${name}": ${message}`);
         toast.error(`Failed to save workspace: ${message}`);
+        return false;
       }
     },
     [saveCurrentAsWorkspace]
@@ -129,10 +140,37 @@ export function WorkspaceSidebar() {
     [workspaces, persistWorkspace]
   );
 
+  // Save the open layout back into the active workspace (#6523), keeping its
+  // id, name and description so no near-duplicate is created.
+  const [pendingUpdate, setPendingUpdate] = useState<WorkspaceSummary | null>(null);
+  const updateActive = useCallback(
+    async (workspace: WorkspaceSummary) => {
+      const saved = await persistWorkspace(
+        workspace.name,
+        "all",
+        workspace.description,
+        workspace.id
+      );
+      setPendingUpdate(null);
+      // toast-policy: no-in-place-surface — the open tabs look the same after the update
+      if (saved) toast.success(`Updated workspace "${workspace.name}"`);
+    },
+    [persistWorkspace]
+  );
+  const handleUpdateActive = useCallback((): void | Promise<void> => {
+    if (!activeWorkspace) return;
+    // Fewer tabs open than the workspace holds: confirm before dropping them.
+    if (updateDropsTabs(activeWorkspace, openTabCount)) {
+      setPendingUpdate(activeWorkspace);
+      return;
+    }
+    return updateActive(activeWorkspace);
+  }, [activeWorkspace, openTabCount, updateActive]);
+
   const handleConfirmOverwrite = useCallback((): Promise<void> | undefined => {
     if (!pendingOverwrite) return undefined;
     const { id, name, scope, description } = pendingOverwrite;
-    return persistWorkspace(name, scope, description, id);
+    return persistWorkspace(name, scope, description, id).then(() => undefined);
   }, [pendingOverwrite, persistWorkspace]);
 
   const loadWorkspaces = useAppStore((s) => s.loadWorkspaces);
@@ -226,10 +264,23 @@ export function WorkspaceSidebar() {
             primary: true,
             testId: "workspace-new-btn",
           },
+          // With an active workspace, saving offers both paths (#6523).
+          ...(activeWorkspace
+            ? [
+                {
+                  id: "update-active",
+                  label: `Update "${activeWorkspace.name}"`,
+                  shortLabel: "Update",
+                  icon: <RefreshCw size={ICON_SIZE.sm} />,
+                  onClick: () => void handleUpdateActive(),
+                  testId: "workspace-update-active-btn",
+                },
+              ]
+            : []),
           {
             id: "save-current",
-            label: "Save current layout",
-            shortLabel: "Save current",
+            label: activeWorkspace ? "Save as new workspace" : "Save current layout",
+            shortLabel: activeWorkspace ? "Save as new" : "Save current",
             icon: <Save size={ICON_SIZE.sm} />,
             onClick: () => setShowSaveDialog(true),
             testId: "workspace-save-current-btn",
@@ -270,6 +321,7 @@ export function WorkspaceSidebar() {
                 onDuplicate={handleDuplicate}
                 onDelete={handleDelete}
                 launchDisabled={launchingWorkspaceId !== null}
+                active={workspace.id === activeWorkspace?.id}
                 rowRef={ref}
                 rowProps={itemProps}
               />
@@ -282,9 +334,31 @@ export function WorkspaceSidebar() {
           tabGroupCount={tabGroups.length}
           activeGroupName={activeGroupName}
           onSave={handleSaveCurrent}
+          updateName={activeWorkspace?.name}
+          onUpdate={activeWorkspace ? handleUpdateActive : undefined}
           onCancel={() => setShowSaveDialog(false)}
         />
       )}
+      <ConfirmDialog
+        open={pendingUpdate !== null}
+        variant="danger"
+        title={pendingUpdate ? `Update "${pendingUpdate.name}"?` : "Update workspace?"}
+        description="Replace the workspace's saved layout with the open tabs."
+        message={
+          pendingUpdate
+            ? `"${pendingUpdate.name}" holds ${pendingUpdate.connectionCount} tabs, but only ` +
+              `${openTabCount} ${openTabCount === 1 ? "is" : "are"} open. Updating removes the ` +
+              `others from the workspace.`
+            : ""
+        }
+        confirmLabel="Update"
+        confirmVariant="danger"
+        confirmErrorToast={false}
+        testIdBase="confirm-update-workspace"
+        data-testid="confirm-update-workspace-dialog"
+        onConfirm={() => (pendingUpdate ? updateActive(pendingUpdate) : undefined)}
+        onCancel={() => setPendingUpdate(null)}
+      />
       <ConfirmDialog
         open={pendingOverwrite !== null}
         variant="danger"

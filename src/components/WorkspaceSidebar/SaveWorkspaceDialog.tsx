@@ -13,6 +13,14 @@ interface SaveWorkspaceDialogProps {
   /** Name of the currently active tab group (shown in "active only" label). */
   activeGroupName: string;
   onSave: (name: string, scope: SaveWorkspaceScope, description?: string) => void | Promise<void>;
+  /**
+   * Name of the active workspace (#6523). With `onUpdate`, the footer offers
+   * "Update <name>" beside "Save as new", so a changed layout can go back into
+   * it instead of becoming a near-duplicate.
+   */
+  updateName?: string;
+  /** Save the open layout back into the active workspace. */
+  onUpdate?: () => void | Promise<void>;
   onCancel: () => void;
 }
 
@@ -20,8 +28,11 @@ export function SaveWorkspaceDialog({
   tabGroupCount,
   activeGroupName,
   onSave,
+  updateName,
+  onUpdate,
   onCancel,
 }: SaveWorkspaceDialogProps) {
+  const canUpdate = updateName !== undefined && onUpdate !== undefined;
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [scope, setScope] = useState<SaveWorkspaceScope>("all");
@@ -51,6 +62,16 @@ export function SaveWorkspaceDialog({
           <Button variant="secondary" onClick={onCancel}>
             Cancel
           </Button>
+          {canUpdate && (
+            <Button
+              variant="secondary"
+              onClick={onUpdate}
+              errorToast={false}
+              data-testid="save-workspace-update"
+            >
+              {`Update "${updateName}"`}
+            </Button>
+          )}
           <Button
             type="submit"
             form={FORM_ID}
@@ -60,7 +81,7 @@ export function SaveWorkspaceDialog({
             errorToast={false}
             data-testid="save-workspace-confirm"
           >
-            Save
+            {canUpdate ? "Save as new" : "Save"}
           </Button>
         </>
       }

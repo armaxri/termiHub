@@ -1280,6 +1280,9 @@ const en = {
   "workspace.tooltip.tab": "Opens {count} tab",
   "workspace.tooltip.tabs": "Opens {count} tabs",
   "workspace.tooltip.tabsInGroups": "Opens {count} tabs in {groups} groups",
+  // The active workspace (#6523).
+  "workspace.tooltip.active": "Active: the open tabs come from this workspace",
+  "workspace.activeMarker": "Active",
   "agent.tooltip.address": "{user}@{host}:{port}",
   "agent.tooltip.version": "Agent version {version}",
   "recent.marker.pinned": "Pinned",
