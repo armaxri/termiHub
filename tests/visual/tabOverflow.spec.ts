@@ -12,6 +12,9 @@
  * whole tabs share the strip's width (no gap before "N more"); every inactive
  * tab has one text colour, hovered or not; and the active tab stays in view
  * when the strip is resized.
+ *
+ * #6443: a narrow strip's button reads "+N", and its tabs keep a word with
+ * their number.
  */
 
 import { mkdirSync } from "node:fs";
@@ -306,6 +309,25 @@ test("a full strip keeps the active tab in view and offers the rest in a list", 
   await page.setViewportSize({ width: 640, height: 600 });
   expectFullyVisible(await measure(page, target), "the active tab after a resize");
   await page.screenshot({ path: join(DIR, "tab-strip--640x600--resized.png") });
+  // A narrow strip (#6443): the button shrinks to "+N" and a tab whose start
+  // every tab shares keeps a word with its number (`…central 7`, not `…7`).
+  const shown = await more.evaluate((el) => {
+    const count = el.querySelector<HTMLElement>(".tab-bar__more-count")!;
+    const plus = getComputedStyle(count, "::before").content.replace(/"/gu, "");
+    return `${plus}${el.innerText.trim()}`;
+  });
+  expect(shown).toMatch(/^\+\d+$/u);
+  const tails = await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>("[data-testid=tab-bar-scroller]")!;
+    const view = scroller.getBoundingClientRect();
+    return Array.from(scroller.querySelectorAll<HTMLElement>("[role=tab]"))
+      .filter((t) => {
+        const r = t.getBoundingClientRect();
+        return r.left >= view.left - 1 && r.right <= view.right + 1;
+      })
+      .map((t) => t.querySelector(".tab__title-tail")?.textContent ?? "");
+  });
+  for (const tail of tails) expect(tail, `the tail "${tail}" has no word`).toMatch(/\p{L}/u);
 });
 
 test("a long tab list can be filtered (#6410)", async ({ page }) => {

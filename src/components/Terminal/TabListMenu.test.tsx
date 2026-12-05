@@ -116,4 +116,29 @@ describe("TabListMenu (#6410)", () => {
       "tab-bar-more-item-t12",
     ]);
   });
+
+  it("heads a filtered list with the number of matches not in view (#6443)", async () => {
+    const hidden = Array.from({ length: 10 }, (_, i) => `t${i + 6}`);
+    await open(TAB_LIST_FILTER_MIN_TABS + 1, undefined, hidden);
+    const filter = document.querySelector<HTMLInputElement>(
+      'input[data-testid="tab-bar-more-filter"], [data-testid="tab-bar-more-filter"] input'
+    )!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      // "replica 1" matches t1 (in view) and t10…t15 (not in view).
+      setter.call(filter, "replica 1");
+      filter.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(document.querySelector('[data-testid="tab-bar-more-hidden-label"]')?.textContent).toBe(
+      "6 more"
+    );
+  });
+
+  it('keeps the button\'s count in its own element, for the narrow "+N" (#6443)', async () => {
+    await open(5, undefined, ["t3", "t4"]);
+    const more = container.querySelector<HTMLElement>('[data-testid="tab-bar-more"]')!;
+    expect(more.querySelector(".tab-bar__more-count")?.textContent).toBe("2");
+    expect(more.querySelector(".tab-bar__more-word")?.textContent).toBe(" more");
+    expect(more.textContent).toContain("2 more");
+  });
 });
