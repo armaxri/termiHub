@@ -79,6 +79,14 @@
   gap: var(--spacing-xs);
 }
 
+/* The run actions (Start/Stop, Export, Send) end the field row (#6479): after
+   the last field in DOM and tab order, right-aligned beside the inputs they
+   act on rather than above them in the header. */
+.network-panel__actions--run {
+  margin-left: auto;
+  align-self: flex-end;
+}
+
 /* Form layout */
 .network-panel__form {
   display: flex;

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { Button } from "@/components/ui";
+import { useAppStore } from "@/store/appStore";
 import { RestoredOffDialog } from "@/components/RestoredOff/RestoredOffDialog";
 import { useRestoredOff } from "@/components/RestoredOff/useRestoredOff";
 import { BackupExportDialog } from "./BackupExportDialog";
@@ -30,6 +31,7 @@ export function BackupRestoreSettings() {
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [offOpen, setOffOpen] = useState(false);
   const { entries, setEntries } = useRestoredOff();
+  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
 
   return (
     <div className="settings-panel__section" data-testid="backup-restore-settings">
@@ -58,6 +60,21 @@ export function BackupRestoreSettings() {
           Restore…
         </Button>
       </div>
+      {/* The narrower moves live on the other page; say so, with a way there (#6480). */}
+      <p
+        className="settings-panel__description settings-panel__link-line"
+        data-testid="backup-restore-import-link-line"
+      >
+        To move only connections or automations, use Import &amp; migration.
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => openSettingsTab({ category: "import" })}
+          data-testid="backup-restore-import-link"
+        >
+          Open import &amp; migration
+        </Button>
+      </p>
       {entries.length > 0 && (
         <div className="backup-restore__still-off" data-testid="backup-restored-off">
           <span>{restoredOffText(entries.length)}</span>

@@ -1,0 +1,310 @@
+/**
+ * The network-tool panels (#6479): ping, port scan and DNS lookup, idle,
+ * running, with results and failed, at 800x600 and 1280x800, dark and light.
+ * Each run button ends its field row, after the last input, and each tool tab
+ * shows the tool's own icon, never the terminal's. Screenshots and
+ * `index.json` land in screens/network-tools/ for review.
+ */
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { VisualHandle } from "./harness/visualHandle";
+import type { VisualScenario } from "./harness/mockBackend";
+import { auditLayout } from "./layoutAudit";
+import { SCREENS } from "./surfaces";
+import { styledPrimitiveClasses } from "./uiClasses";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+    __VISUAL_SCENARIO__?: VisualScenario;
+  }
+}
+
+const STYLED_CLASSES = styledPrimitiveClasses();
+const DIR = join(SCREENS, "network-tools");
+const WINDOWS = [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+];
+const THEMES = ["dark", "light"];
+const id = (testId: string) => `[data-testid="${testId}"]`;
+const TASK = "task-1";
+
+const STATES = {
+  "ping--idle": "Ping before a run: the host, interval and count, then Start.",
+  "ping--running": "A ping in progress: replies so far, the live stats, and Stop.",
+  "ping--results": "A finished ping: every reply, the latency graph and the closing stats.",
+  "ping--error": "A ping that failed: the host could not be resolved.",
+  "port-scan--idle": "A port scan before a run: host, ports, timeout and concurrency, then Start.",
+  "port-scan--running": "A port scan in progress: the ports found so far, and Stop.",
+  "port-scan--results": "A finished port scan: open, closed and filtered ports, and the summary.",
+  "port-scan--error": "A port scan that failed: the host could not be resolved.",
+  "dns--idle": "A DNS lookup before a run: the name, record type and server, then Look up.",
+  "dns--results": "A DNS lookup's records with their TTLs and the query time.",
+  "dns--error": "A DNS lookup that failed: the name does not exist.",
+} as const;
+type State = keyof typeof STATES;
+
+const DNS_RESULT = {
+  queryMs: 23,
+  records: [
+    { recordType: "A", name: "example.com", value: "93.184.215.14", ttl: 3600 },
+    { recordType: "A", name: "example.com", value: "93.184.215.15", ttl: 3600 },
+    {
+      recordType: "AAAA",
+      name: "example.com",
+      value: "2606:2800:21f:cb07:6820:80da:af6b:8b2c",
+      ttl: 3600,
+    },
+  ],
+};
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+/** Boot the app and open one tool's tab. */
+async function boot(
+  page: Page,
+  theme: string,
+  tool: string,
+  scenario: Pick<VisualScenario, "answers" | "rejects"> = {}
+): Promise<void> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript((s) => {
+    window.__VISUAL_SCENARIO__ = { populated: true, ...s };
+  }, scenario);
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator(id("sidebar")).waitFor();
+  await page.evaluate(
+    ({ t, tool: name }) => {
+      const store = window.__visual.store.getState() as unknown as {
+        setSidebarView(view: string): void;
+        openNetworkDiagnosticTab(tool: string): void;
+      };
+      store.setSidebarView("network-tools");
+      store.openNetworkDiagnosticTab(name);
+      window.__visual.applyTheme(t);
+    },
+    { t: theme, tool }
+  );
+  await page.locator(id(`network-diagnostic-${tool}`)).waitFor();
+  await settle(page);
+}
+
+async function emit(page: Page, event: string, payload: unknown): Promise<void> {
+  await page.evaluate(([e, p]) => window.__visual.emit(e as string, p), [event, payload]);
+}
+
+/** Every field of the panel's form comes before its run button (#6479). */
+async function expectRunAfterFields(page: Page, run: string): Promise<void> {
+  const ordered = await page.evaluate((runSelector) => {
+    const button = document.querySelector(runSelector);
+    const fields = document.querySelectorAll(
+      ".network-panel__form input, .network-panel__form [role='combobox']"
+    );
+    if (!button || fields.length === 0) return false;
+    return [...fields].every(
+      (field) => field.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  }, run);
+  expect(ordered, `${run} follows every field`).toBe(true);
+}
+
+/** The tool's tab shows a lucide icon of its own, not a connection icon. */
+async function expectToolIcon(page: Page, cls: string): Promise<void> {
+  const icon = page.locator(".tab--active [data-testid^='tab-icon-']");
+  await expect(icon).toHaveAttribute("class", new RegExp(cls));
+}
+
+const ping = (seq: number, latencyMs: number | null) => ({
+  taskId: TASK,
+  result: {
+    seq,
+    latencyMs,
+    ttl: latencyMs === null ? null : 56,
+    timedOut: latencyMs === null,
+    tcpFallback: false,
+  },
+});
+const LATENCIES = [12.4, 13.1, 11.8, null, 14.6, 12.9, 13.3, 12.2];
+
+const scan = (port: number, state: string, latencyMs: number | null = null) => ({
+  taskId: TASK,
+  host: "192.168.1.10",
+  port,
+  state,
+  latencyMs,
+});
+const PORTS = [
+  scan(22, "open", 1.2),
+  scan(80, "open", 0.9),
+  scan(443, "open", 1.1),
+  scan(3306, "closed"),
+  scan(8080, "filtered"),
+];
+
+test.beforeAll(() => {
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(
+    join(DIR, "index.json"),
+    `${JSON.stringify(
+      Object.entries(STATES).map(([name, situation]) => ({
+        name,
+        situation,
+        screenshots: WINDOWS.flatMap((w) =>
+          THEMES.map((theme) => `${name}--${w.width}x${w.height}--${theme}.png`)
+        ),
+      })),
+      null,
+      2
+    )}\n`
+  );
+});
+
+for (const viewport of WINDOWS) {
+  const size = `${viewport.width}x${viewport.height}`;
+  for (const theme of THEMES) {
+    test.describe(`network tools at ${size}, ${theme}`, () => {
+      test.use({ viewport });
+
+      async function shot(page: Page, state: State): Promise<void> {
+        await settle(page);
+        await page.screenshot({ path: join(DIR, `${state}--${size}--${theme}.png`) });
+        const issues = await page.evaluate(auditLayout, {
+          root: ".network-panel",
+          styledClasses: STYLED_CLASSES,
+        });
+        expect.soft(issues, state).toEqual([]);
+      }
+
+      async function startPing(page: Page): Promise<void> {
+        await boot(page, theme, "ping", { answers: { network_ping_start: TASK } });
+        await page.locator(id("ping-host")).fill("example.com");
+        await page.locator(id("ping-start")).click();
+        await page.locator(id("ping-stop")).waitFor();
+      }
+
+      test("ping", async ({ page }) => {
+        await boot(page, theme, "ping");
+        await expectToolIcon(page, "lucide-activity");
+        await expectRunAfterFields(page, id("ping-start"));
+        // Tab from the last field reaches Start (#6479).
+        await page.locator(id("ping-host")).fill("example.com");
+        await page.locator(id("ping-count")).focus();
+        await page.keyboard.press("Tab");
+        await expect(page.locator(id("ping-start"))).toBeFocused();
+        await page.locator(id("ping-host")).focus();
+        await shot(page, "ping--idle");
+      });
+
+      test("ping running and finished", async ({ page }) => {
+        await startPing(page);
+        for (const [i, ms] of LATENCIES.slice(0, 5).entries()) {
+          await emit(page, "network-ping-result", ping(i + 1, ms));
+        }
+        await expect(page.locator(id("ping-stats"))).toBeVisible();
+        await shot(page, "ping--running");
+        for (const [i, ms] of LATENCIES.slice(5).entries()) {
+          await emit(page, "network-ping-result", ping(i + 6, ms));
+        }
+        await emit(page, "network-ping-complete", {
+          taskId: TASK,
+          canceled: false,
+          stats: {
+            sent: 8,
+            received: 7,
+            lossPercent: 12.5,
+            minMs: 11.8,
+            avgMs: 12.9,
+            maxMs: 14.6,
+            jitterMs: 0.8,
+          },
+        });
+        await expect(page.locator(id("ping-start"))).toBeVisible();
+        await shot(page, "ping--results");
+      });
+
+      test("ping failed", async ({ page }) => {
+        await startPing(page);
+        await emit(page, "network-ping-error", {
+          taskId: TASK,
+          error: "Could not resolve host nowhere.invalid",
+        });
+        await expect(page.locator(".network-panel__error")).toContainText("Could not resolve");
+        await shot(page, "ping--error");
+      });
+
+      async function startScan(page: Page): Promise<void> {
+        await boot(page, theme, "port-scanner", { answers: { network_port_scan: TASK } });
+        await page.locator(id("port-scanner-host")).fill("192.168.1.10");
+        await page.locator(id("port-scanner-ports")).fill("22,80,443,3306,8080");
+        await page.locator(id("port-scanner-run")).click();
+        await expect(page.locator(id("port-scanner-run"))).toHaveCount(0);
+      }
+
+      test("port scan", async ({ page }) => {
+        await boot(page, theme, "port-scanner");
+        await expectToolIcon(page, "lucide-scan-line");
+        await expectRunAfterFields(page, id("port-scanner-run"));
+        await page.locator(id("port-scanner-host")).focus();
+        await shot(page, "port-scan--idle");
+      });
+
+      test("port scan running and finished", async ({ page }) => {
+        await startScan(page);
+        for (const result of PORTS.slice(0, 2)) await emit(page, "network-scan-result", result);
+        await expect(page.locator(id("port-scanner-footer"))).toBeVisible();
+        await shot(page, "port-scan--running");
+        for (const result of PORTS.slice(2)) await emit(page, "network-scan-result", result);
+        await emit(page, "network-scan-complete", {
+          taskId: TASK,
+          summary: { total: 5, open: 3, closed: 1, filtered: 1, elapsedMs: 1840 },
+        });
+        await expect(page.locator(id("port-scanner-footer"))).toContainText("3 open");
+        await shot(page, "port-scan--results");
+      });
+
+      test("port scan failed", async ({ page }) => {
+        await startScan(page);
+        await emit(page, "network-scan-error", {
+          taskId: TASK,
+          error: "Could not resolve host nowhere.invalid",
+        });
+        await expect(page.locator(".network-panel__error")).toContainText("Could not resolve");
+        await shot(page, "port-scan--error");
+      });
+
+      test("dns", async ({ page }) => {
+        await boot(page, theme, "dns-lookup", { answers: { network_dns_lookup: DNS_RESULT } });
+        await expectToolIcon(page, "lucide-globe");
+        await expectRunAfterFields(page, id("dns-run"));
+        await page.locator(id("dns-hostname")).fill("example.com");
+        await shot(page, "dns--idle");
+        await page.locator(id("dns-run")).click();
+        await expect(page.locator(".network-panel")).toContainText("93.184.215.14");
+        await shot(page, "dns--results");
+      });
+
+      test("dns failed", async ({ page }) => {
+        await boot(page, theme, "dns-lookup", {
+          rejects: { network_dns_lookup: "No records found for nowhere.invalid (NXDOMAIN)" },
+        });
+        await page.locator(id("dns-hostname")).fill("nowhere.invalid");
+        await page.locator(id("dns-run")).click();
+        await expect(page.locator(".network-panel__error")).toContainText("NXDOMAIN");
+        await shot(page, "dns--error");
+      });
+    });
+  }
+}

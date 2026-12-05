@@ -3,9 +3,12 @@ import { splitHostForTruncation } from "./hostTruncation";
 import {
   MIDDLE_TRUNCATION_TAIL_CHARS,
   middleTruncationWordsBudget,
+  minCutHead,
   siblingTailBudget,
+  siblingTailLeavesHeadRoom,
   splitForMiddleTruncation,
   splitNameAmongSiblings,
+  splitNameAmongSiblingsWithin,
   splitNameForMiddleTruncation,
 } from "./middleTruncation";
 
@@ -291,5 +294,72 @@ describe("splitNameAmongSiblings (#6452)", () => {
     expect(splitNameAmongSiblings(host, [host, "socks5://localhost:1081"])).toEqual(
       splitNameForMiddleTruncation(host)
     );
+  });
+});
+
+describe('a sibling tail leaves its head room for its "…" (#6471)', () => {
+  const PROD = "Kubernetes exec for the Frankfurt production cluster";
+  const STAGING = "Kubernetes exec for the Frankfurt staging cluster";
+  const both = [PROD, STAGING];
+  /** A monospace label: 7px per code point. */
+  const measure = (text: string) => Array.from(text).length * 7;
+  /** What a head squeezed into `room` minus its tail draws: "K" and no room for "…". */
+  const drawn = (head: string, tail: string, room: number) => {
+    const headRoom = room - measure(tail);
+    if (measure(head) <= headRoom) return head + tail;
+    const chars = Math.floor((headRoom - measure("…")) / 7);
+    // Too narrow for even one character and "…": the browser clips the text bare.
+    if (chars < 1)
+      return (
+        Array.from(head)
+          .slice(0, Math.floor(headRoom / 7))
+          .join("") + tail
+      );
+    // The real cut never ends its head on a space (snapHeadEnd).
+    return `${Array.from(head).slice(0, chars).join("").trimEnd()}…${tail}`;
+  };
+
+  it("reproduces the bare stub: the sibling tail squeezes the head to `K`", () => {
+    // The selected automation row at minimum sidebar width: room for 19 characters.
+    const room = 19 * 7;
+    const { head, tail } = splitNameAmongSiblings(PROD, both);
+    expect(drawn(head, tail, room)).toBe("Kproduction cluster");
+    expect(siblingTailLeavesHeadRoom(head, tail, room, measure)).toBe(false);
+  });
+
+  it("falls back to the plain cut when the head would get less than `K…`", () => {
+    const room = 19 * 7;
+    const parts = splitNameAmongSiblingsWithin(PROD, both, room, measure);
+    expect(parts).toEqual(splitNameForMiddleTruncation(PROD));
+    expect(drawn(parts.head, parts.tail, room)).toBe("Kubernetes…cluster");
+  });
+
+  it("keeps the sibling tail while the head still draws its first character and `…`", () => {
+    const room = 20 * 7;
+    const parts = splitNameAmongSiblingsWithin(PROD, both, room, measure);
+    expect(parts.tail).toBe("production cluster");
+    expect(drawn(parts.head, parts.tail, room)).toBe("K…production cluster");
+  });
+
+  it("keeps the sibling split when the whole name fits", () => {
+    const room = measure(PROD);
+    expect(splitNameAmongSiblingsWithin(PROD, both, room, measure)).toEqual(
+      splitNameAmongSiblings(PROD, both)
+    );
+  });
+
+  it("never leaves a cut head without its `…` at any width", () => {
+    for (let chars = 12; chars < Array.from(PROD).length; chars++) {
+      const room = chars * 7;
+      const parts = splitNameAmongSiblingsWithin(PROD, both, room, measure);
+      const shown = drawn(parts.head, parts.tail, room);
+      // Only a plain tail too wide for its label is left, which is no sibling's doing.
+      if (measure(minCutHead(parts.head)) + measure(parts.tail) > room) continue;
+      expect(shown, `room ${chars}`).toContain("…");
+    }
+  });
+
+  it("keeps the first code point whole in the minimum head", () => {
+    expect(minCutHead("🚀 Launch")).toBe("🚀…");
   });
 });

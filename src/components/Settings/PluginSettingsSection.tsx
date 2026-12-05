@@ -3,7 +3,7 @@ import { Check, Puzzle } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useKeyedDebouncedCallback } from "@/hooks/useDebounce";
 import type { InstalledPlugin, JsonValue } from "@/types/plugin";
-import { EmptyState } from "@/components/ui";
+import { Button, EmptyState } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { ConnectionSettingsForm } from "@/components/DynamicForm";
@@ -117,12 +117,21 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
   );
 
   if (configurable.length === 0) {
+    // Say which empty it is (#6476): nothing installed reads differently from
+    // installed plugins that simply declare no settings.
+    const none = plugins.length === 0;
     return (
       <div className="settings-panel__category" data-testid="plugin-settings-section">
         <SettingsSectionHeading>Installed plugins</SettingsSectionHeading>
         <EmptyState
           variant="panel"
-          title="No installed plugin has configurable settings."
+          title={none ? "No plugins installed yet." : "Installed plugins have no settings."}
+          description={
+            none
+              ? "Browse plugins below, or install one from a file in the Plugins view."
+              : "Enable, disable or remove them in the Plugins view."
+          }
+          action={<OpenPluginsViewButton />}
           data-testid="plugin-settings-empty"
         />
       </div>
@@ -135,6 +144,9 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
       <p className="settings-panel__description">
         Configure settings for installed plugins that declare them. Changes are saved automatically.
       </p>
+      <div className="plugin-settings__view-link">
+        <OpenPluginsViewButton />
+      </div>
 
       {configurable.map((plugin) => (
         <PluginSettingsGroup
@@ -151,6 +163,29 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
         />
       ))}
     </div>
+  );
+}
+
+/**
+ * Shows the Plugins sidebar view, where installed plugins are listed and
+ * managed (#6476). Selecting the view that already shows would close the
+ * sidebar, so an open Plugins view is left as it is.
+ */
+function OpenPluginsViewButton() {
+  const showPluginsView = useCallback(() => {
+    const { sidebarView, sidebarCollapsed, setSidebarView } = useAppStore.getState();
+    if (sidebarView !== "plugins" || sidebarCollapsed) setSidebarView("plugins");
+  }, []);
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      icon={<Puzzle size={ICON_SIZE.sm} />}
+      onClick={showPluginsView}
+      data-testid="plugin-settings-open-view"
+    >
+      Show the plugin list
+    </Button>
   );
 }
 
