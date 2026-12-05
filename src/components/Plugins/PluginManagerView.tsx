@@ -182,9 +182,9 @@ export function PluginManagerView() {
             title="No plugins installed"
             description="Plugins add connection types and tools."
             role={null}
-            className="plugin-manager__empty"
+            className="plugin-manager__no-plugins"
             action={
-              <div className="plugin-manager__empty-actions">
+              <div className="plugin-manager__install-routes">
                 {browseButton}
                 {installButton}
               </div>
