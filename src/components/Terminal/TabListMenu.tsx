@@ -128,8 +128,8 @@ export function TabListMenu({
                 hint={status ? <StatusHint status={status} /> : undefined}
               >
                 <TabKindIcon tab={tab} />
-                <span className="tab-list-menu__title" title={title}>
-                  <CutName text={title} />
+                <span className="tab-list-menu__title">
+                  <CutName text={title} tooltip />
                 </span>
               </MenuRadioItem>
             );

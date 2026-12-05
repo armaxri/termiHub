@@ -113,8 +113,8 @@ export function FileBookmarksDialog({
                     data-testid="file-bookmark-rename-input"
                   />
                 ) : (
-                  <span className="file-bookmarks__name" title={b.name}>
-                    <CutName text={b.name} />
+                  <span className="file-bookmarks__name">
+                    <CutName text={b.name} tooltip />
                   </span>
                 )}
                 <span className="file-bookmarks__path" title={b.path}>

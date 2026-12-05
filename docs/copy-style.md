@@ -233,9 +233,20 @@ not fit, **a name loses its middle and prose loses its end.**
   automation) makes room for its name: state words such as "Running" and "Failed" go on the line
   below. A name that may take two lines (an agent's in a narrow sidebar, `TwoLineName`) keeps
   whole words on its first line and is cut only on its second, never `Edge gateway in…` over
-  `datacenter rack`. A label too narrow for the first word and the tail gives the head less,
+  `datacenter rack`. A service's name in the Services view takes two lines at most the same
+  way and may also break after a joint (`- _ . /`): `grafana-prod-eu-` over
+  `central-1_metrics…probe` ([#6469](https://github.com/armaxri/termiHub/issues/6469)).
+  A label too narrow for the first word and the tail gives the head less,
   never the tail: a file keeps its extension (`Minut…2026-12-04.md`). A dotted host keeps its
   registrable domain and port (`splitHostForTruncation`), in a list and in the status bar alike.
+- **Siblings keep the word they differ by** ([#6452](https://github.com/armaxri/termiHub/issues/6452)).
+  Names in one list that share their start (`Kubernetes exec for the Frankfurt production
+cluster`, `… staging cluster`) each keep the word where they part in their tail and lose
+  the shared start instead: `Kube…production cluster` beside `Kube…staging cluster`, never
+  `Kubernetes…cluster` beside `Kubern…staging cluster`. Pass the list's names as `siblings` to
+  `CutName`, `MiddleCutText` or `TruncatedText` (`splitNameAmongSiblings`). Tab group chips
+  that do not fit give way by cutting their names further, and chips that still run past the
+  strip's edge fade out there (`useEdgeOverflowMarks`), never clipped mid-word.
   A URL shown as a name (`UrlCut`) keeps its registrable domain and its last path segment and
   drops the path's middle first, then the subdomains after the first label
   (`api…example.com/…/readiness`); when even that does not fit, its path goes to a second line.
