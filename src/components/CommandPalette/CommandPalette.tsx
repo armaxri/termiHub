@@ -322,6 +322,8 @@ export function CommandPalette(): React.ReactElement {
 
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<PaletteMode>("root");
+  // What was picked lately, read each time the palette opens (#6478).
+  const [recentKeys, setRecentKeys] = useState<readonly string[]>(paletteRecents);
 
   // All entries (commands first, then connections) in declaration order — the
   // order shown when the query is empty.
@@ -481,10 +483,8 @@ export function CommandPalette(): React.ReactElement {
       return [{ id: "results", label: null, entries: ranked }];
     }
     if (mode !== "root") return [{ id: "results", label: null, entries }];
-    return emptyQuerySections(entries, paletteRecents());
-    // `open` re-reads the recent picks each time the palette opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entries, query, mode, open]);
+    return emptyQuerySections(entries, recentKeys);
+  }, [entries, query, mode, recentKeys]);
   const results = useMemo(() => sections.flatMap((section) => section.entries), [sections]);
 
   // Reset the query (and, via the nav hook's reset key, the selection) each
@@ -493,6 +493,7 @@ export function CommandPalette(): React.ReactElement {
     if (open) {
       setQuery("");
       setMode("root");
+      setRecentKeys(paletteRecents());
     }
   }, [open]);
 
