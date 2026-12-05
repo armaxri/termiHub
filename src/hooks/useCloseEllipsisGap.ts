@@ -10,11 +10,40 @@ const tailsByHead = new Map<Element, Set<HTMLElement>>();
 let observer: ResizeObserver | null = null;
 let fontsHooked = false;
 
+/** Tails waiting for the next frame's re-measure (#6495). */
+const pendingTails = new Set<HTMLElement>();
+let frame: number | null = null;
+
+function flushPending(): void {
+  frame = null;
+  const tails = Array.from(pendingTails);
+  pendingTails.clear();
+  for (const tail of tails) if (tail.isConnected) closeEllipsisGap(tail);
+}
+
+/**
+ * Re-measure `tail` on the next animation frame, once however many of its
+ * boxes resized (#6495). Never inside the observer's callback: cutting a head
+ * at a word's end resizes the label and its container, which this observer
+ * also watches and which sit above the tail that fired it. Resizing them in
+ * the callback makes the browser drop their notifications and report
+ * "ResizeObserver loop completed with undelivered notifications".
+ */
+function scheduleClose(tail: HTMLElement): void {
+  pendingTails.add(tail);
+  if (frame !== null) return;
+  if (typeof requestAnimationFrame !== "function") {
+    flushPending();
+    return;
+  }
+  frame = requestAnimationFrame(flushPending);
+}
+
 function sharedObserver(): ResizeObserver | null {
   if (typeof ResizeObserver === "undefined") return null;
   observer ??= new ResizeObserver((entries) => {
     for (const entry of entries) {
-      for (const tail of tailsByHead.get(entry.target) ?? []) closeEllipsisGap(tail);
+      for (const tail of tailsByHead.get(entry.target) ?? []) scheduleClose(tail);
     }
   });
   // A web font loading after the first measure changes every width.

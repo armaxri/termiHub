@@ -144,6 +144,7 @@ describe("New service ▸ a kind (#6258)", () => {
 
     expect(q("service-new-server-http")).toBeNull();
     expect(q("server-editor")).toBeNull();
-    expect(document.activeElement).toBe(trigger);
+    // Radix restores the focus on a timer, which a loaded runner can delay.
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 });

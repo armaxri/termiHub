@@ -55,7 +55,11 @@ interface RemoteDesktopOverlayProps {
   errorKind?: ConnectionErrorKind;
   /** The user aborted the connect or reconnect (#5377). */
   aborted?: boolean;
-  /** Inline credential re-entry, shown on an auth failure (#5377). */
+  /**
+   * Inline credential re-entry, shown on an auth failure (#5377). When given,
+   * it is the screen's primary action and Retry is secondary (#6481); render
+   * it with `primary` so its button is the filled, focused one.
+   */
   credentialReentry?: ReactNode;
   /**
    * Whether this tab is the active (visible) one. Moves focus to **Reconnect**
@@ -193,19 +197,31 @@ export function RemoteDesktopOverlay({
     const phase = restingConnectPhase(state === "closed", kind);
     const heading = restingConnectHeading(phase, kind);
     const error = phase === "aborted" ? ABORTED_CONNECT_MESSAGE : (message ?? "");
-    const networkFailure = phase === "failed" && isNetworkErrorKind(kind) && error !== "";
     const hint =
       phase === "aborted"
         ? null
         : connectionErrorHint(backendFamilyFromSessionType(protocol), kind, getPlatform());
+    // A rejected sign-in says its reason once, in the hint (#6481); like a
+    // network failure's OS detail (#5183), the server's own words go behind
+    // "Details".
+    const detailsOnly =
+      phase === "failed" &&
+      error !== "" &&
+      (isNetworkErrorKind(kind) || (kind === "auth" && hint !== null));
+    // After a rejected sign-in the fix is new credentials, so "Update
+    // credentials" is the primary, focused action and Retry, which would send
+    // the same ones again, is secondary (#6481).
+    const reentry = kind === "auth" && credentialReentry ? credentialReentry : null;
+    // The reason is announced in the words it is shown in.
+    const spokenReason = kind === "auth" && detailsOnly && hint ? hint.text : error;
     return (
       <div className="rd-overlay" data-testid="remote-desktop-overlay-error">
         <ConnectProgress
           {...common}
           phase={phase}
           heading={heading}
-          error={networkFailure || !error ? undefined : error}
-          announcement={[`${heading}.`, `${host}:`, error].join(" ").trim()}
+          error={detailsOnly || !error ? undefined : error}
+          announcement={[`${heading}.`, `${host}:`, spokenReason].join(" ").trim()}
           autoFocusPrimaryAction={isActive}
           timeText=""
           actions={
@@ -213,6 +229,7 @@ export function RemoteDesktopOverlay({
               onRetry={onReconnect}
               onEdit={phase === "aborted" ? undefined : onEditConnection}
               onClose={onCloseTab}
+              retrySecondary={reentry !== null}
               testIds={{
                 retry: "remote-desktop-retry",
                 edit: "remote-desktop-edit",
@@ -222,8 +239,8 @@ export function RemoteDesktopOverlay({
           }
         >
           <ConnectFailureHint hint={hint} />
-          {networkFailure && <ConnectErrorDetails error={error} />}
-          {kind === "auth" && credentialReentry}
+          {reentry}
+          {detailsOnly && <ConnectErrorDetails error={error} />}
         </ConnectProgress>
       </div>
     );

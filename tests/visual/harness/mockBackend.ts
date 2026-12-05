@@ -113,8 +113,9 @@ export interface VisualScenario {
   /**
    * `create_connection` never resolves, so a tab stays on its connect overlay
    * (#5068) — except host `fail.example` (rejects: auth refused),
-   * `timeout.example` (rejects with the typed `timeout` code) and
-   * `refused.example` (rejects with the typed `refused` code, #5183).
+   * `timeout.example` (rejects with the typed `timeout` code),
+   * `refused.example` (rejects with the typed `refused` code, #5183) and
+   * `rejected.example` (rejects with the typed `auth_failed` code, #6485).
    */
   connectOverlay?: boolean;
   /** Seed one live SSH host monitor ({@link MONITOR_KEY}) for Open Connections (#4949). */
@@ -1403,6 +1404,13 @@ export function handleCommand(cmd: string, args: Args): unknown {
           return Promise.reject({
             code: "connection_failed",
             message: "Permission denied (publickey,password).",
+          });
+        }
+        if (host === "rejected.example") {
+          // A rejected sign-in: the typed `auth_failed` code (#6485).
+          return Promise.reject({
+            code: "auth_failed",
+            message: "Permission denied (password).",
           });
         }
         if (host === "refused.example") {

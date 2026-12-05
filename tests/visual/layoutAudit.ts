@@ -13,6 +13,8 @@
  *                        characters of room (a name shown as `te…`);
  * - `text-overlap`    — a line of text overlapping an interactive control's box
  *                        (including its focus ring) or another element's text;
+ *                        what scrolls under an opaque sticky element is hidden,
+ *                        not overlapped;
  * - `unstyled-class`  — a class a `ui/` primitive emits, which some stylesheet in
  *                        the repo styles, but which no LOADED stylesheet defines
  *                        (the CSS lives in a chunk that has not been loaded).
@@ -262,6 +264,34 @@ export function auditLayout({ root, styledClasses }: AuditArgs): LayoutIssue[] {
     getComputedStyle(head).textOverflow === "ellipsis" &&
     head.scrollWidth > head.clientWidth &&
     tail.style.transform.startsWith("translateX(-");
+  /**
+   * Opaque sticky elements: what scrolls under one is hidden by it, not overlapped
+   * (a pinned History title row, #6448). Positioned, they paint over the content
+   * that scrolls beneath them.
+   */
+  const stickies = all.filter((el) => {
+    const cs = getComputedStyle(el);
+    if (cs.position !== "sticky") return false;
+    const alpha = cs.backgroundColor.match(/rgba?\(([^)]+)\)/)?.[1].split(/[\s,/]+/)[3];
+    return (
+      cs.backgroundImage !== "none" ||
+      (cs.backgroundColor !== "transparent" && (alpha === undefined || parseFloat(alpha) === 1))
+    );
+  });
+  /** The part of `rect` no opaque sticky element (outside `el`) covers, or null. */
+  const uncovered = (el: Element, rect: DOMRect): DOMRect | null => {
+    const { left, right } = rect;
+    let { top, bottom } = rect;
+    for (const s of stickies) {
+      if (s.contains(el) || el.contains(s)) continue;
+      const sb = r(s);
+      if (sb.left > left + TOL || sb.right < right - TOL) continue;
+      if (sb.top <= top + TOL && sb.bottom > top) top = Math.max(top, sb.bottom);
+      else if (sb.bottom >= bottom - TOL && sb.top < bottom) bottom = Math.min(bottom, sb.top);
+      if (bottom - top <= TOL) return null;
+    }
+    return new DOMRect(left, top, right - left, bottom - top);
+  };
   const overlaps = (a: DOMRect, c: DOMRect, min: number): boolean =>
     Math.min(a.right, c.right) - Math.max(a.left, c.left) > min &&
     Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top) > min;
@@ -282,12 +312,14 @@ export function auditLayout({ root, styledClasses }: AuditArgs): LayoutIssue[] {
     range.selectNodeContents(node);
     for (const raw of Array.from(range.getClientRects())) {
       // The owner clips its own text too (an ellipsis-truncated label).
-      const rect = visiblePart(owner, raw, true);
+      const seen = visiblePart(owner, raw, true);
+      const rect = seen && uncovered(owner, seen);
       if (rect) lines.push({ owner, rect, text: text.slice(0, 30) });
     }
   }
   const controlBoxes = controls.flatMap((el) => {
-    const rect = transparent(el) ? null : visiblePart(el, inflate(el));
+    const seen = transparent(el) ? null : visiblePart(el, inflate(el));
+    const rect = seen && uncovered(el, seen);
     return rect ? [{ el, rect }] : [];
   });
   const reported = new Set<string>();

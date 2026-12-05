@@ -504,6 +504,14 @@ for (const win of WINDOWS) {
       );
       await hopSecret.waitFor();
       await hopSecret.scrollIntoViewIfNeeded();
+      // Scrolled to the hop's password, the field still says whose it is: a
+      // lone hop sits in a titled card and its labels name it (#6477).
+      await expect(
+        page.locator(`${VISIBLE_EDITOR} [data-testid=jump-host-card-title-0]`)
+      ).toHaveText("Jump host");
+      await expect(
+        page.locator(`${VISIBLE_EDITOR} [data-testid=jump-host-password-0-label]`)
+      ).toContainText("Jump host password");
       await report.check("editor/stored-hop-secret", VISIBLE_EDITOR);
       await report.finish();
     });
@@ -518,6 +526,12 @@ for (const win of WINDOWS) {
       // The "Validating plugin…" toast is dismissed once the preview is in,
       // even though the mocked preview answers at once (#4812).
       await page.getByText("Validating plugin…").waitFor({ state: "hidden" });
+      // Which plugin and which version change come first, visible without
+      // scrolling at every size, before the trust question (#6475).
+      await expect(page.locator("[data-testid=plugin-install-identity]")).toBeInViewport({
+        ratio: 1,
+      });
+      await expect(page.locator("[data-testid=plugin-install-version]")).toHaveText(/→/);
       await report.check("dialog/plugin-update-access-diff", "[role=dialog]");
       // The secondary list of access the update no longer requests.
       const removed = page.locator("[data-testid=plugin-install-access-removed]");
