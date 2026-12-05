@@ -210,6 +210,15 @@ AUTOMATED_IDS: dict[str, str] = {
     "MT-RD-10": (
         "test_vnc_file_transfer.py::test_os_drop_uploads_files_and_a_folder_and_keeps_both"
     ),
+    # #4927: a direct VNC connection's linked SSH file route on the Docker fixtures.
+    "MT-RD-11": (
+        "test_vnc_file_transfer.py::"
+        "test_linked_ssh_route_preselects_warns_uploads_and_drops_on_delete"
+    ),
+    "MT-RD-12": (
+        "test_vnc_file_transfer.py::"
+        "test_linked_ssh_without_saved_password_asks_only_on_action"
+    ),
     # #4964: traced through a two-router Docker chain, unprivileged (IP_RECVERR).
     "MT-NET-16": "test_network_tools_traceroute.py::test_traceroute_hops_stream_in_and_complete",
     # #4962: two real WSL distributions on the WSL lane (wsl-live.yml).
