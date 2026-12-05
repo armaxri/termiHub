@@ -1,6 +1,6 @@
 /**
- * An opened History entry scrolls into view (B-034): its name on top, unless
- * that leaves its last line, the one with what to do next, out of view (#6431).
+ * An opened History entry scrolls into view (B-034): its name on top, also when
+ * the entry is taller than the list (#6448): the title row then stays pinned.
  */
 import { describe, it, expect, afterEach } from "vitest";
 import { act, useRef } from "react";
@@ -55,12 +55,12 @@ describe("useRevealWhenOpened", () => {
     expect(openAt(250, 120)).toBe(150);
   });
 
-  it("brings the end of an entry taller than the list into view (#6431)", () => {
-    // Name on top would leave its last 60px (the action row) under the list's end.
-    expect(openAt(250, 260)).toBe(210);
+  it("puts an entry taller than the list with its name on top too (#6448)", () => {
+    // Its end used to come into view instead, which scrolled the name away.
+    expect(openAt(250, 260)).toBe(150);
   });
 
-  it("ends the entry above the list's bottom fade", () => {
-    expect(openAt(250, 260, "16px")).toBe(226);
+  it("does not trade the name for the list's bottom fade", () => {
+    expect(openAt(250, 260, "16px")).toBe(150);
   });
 });

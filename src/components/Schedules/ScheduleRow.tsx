@@ -132,18 +132,22 @@ export function ScheduleRow({
           {/* The switch sits on the state line it changes, so the name keeps the
               header's width beside only Edit and More (#6327, rows-1). */}
           <span className="schedules__line schedules__line--state">
-            <span>
-              <span
-                className="schedules__state"
-                data-state={!s.enabled ? "off" : paused ? "paused" : "on"}
-                data-testid={`schedule-status-${s.id}`}
-              >
-                {state}
-              </span>
-              {/* The state and the cadence each wrap whole: never "Every" at a
-                  line's end and "minute" alone on the next (#6342, rows-3). */}{" "}
-              <span className="schedules__rule">
-                · <span data-testid={`schedule-rule-${s.id}`}>{describeRule(s.rule)}</span>
+            {/* The state and the cadence each wrap whole: never "Every" at a
+                line's end and "minute" alone on the next (#6342, rows-3), and
+                never a "·" opening the cadence's line (#6448): each part carries
+                the "·" before it, and the line clips the one leading a line. */}
+            <span className="schedules__parts-line">
+              <span className="schedules__parts">
+                <span
+                  className="schedules__part schedules__state"
+                  data-state={!s.enabled ? "off" : paused ? "paused" : "on"}
+                  data-testid={`schedule-status-${s.id}`}
+                >
+                  {state}
+                </span>{" "}
+                <span className="schedules__part schedules__rule">
+                  <span data-testid={`schedule-rule-${s.id}`}>{describeRule(s.rule)}</span>
+                </span>
               </span>
             </span>
             <Toggle
