@@ -178,7 +178,7 @@ export function ScheduleRow({
           >
             {beforeAction.trim() && <span>{beforeAction.trim()} </span>}
             <span className="schedules__what-action" data-testid={`schedule-what-action-${s.id}`}>
-              <CutName text={action} siblings={actionSiblings} />
+              <CutName text={action} siblings={actionSiblings} tooltip />
             </span>{" "}
             {afterAction?.trim() && (
               <span className="schedules__what-joint">{afterAction.trim()}</span>

@@ -495,6 +495,28 @@ test("sibling names in automations and schedules keep the word where they part",
   await settle(page);
   await expectPartingWords(page, "automations-siblings", automations);
   await expectPartingWords(page, "schedules-siblings", schedules);
+  // Their sublines name the same automations: each keeps the word it parts
+  // at too, never a shared "Kubernetes exec for…" (#6494).
+  const sublines = "[data-testid^=schedule-what-action-]";
+  await expectPartingWords(page, "schedule-sublines-siblings", sublines);
+  const shown = await page.evaluate(
+    (selector) =>
+      Array.from(document.querySelectorAll<HTMLElement>(selector)).map((el) => {
+        const head = el.querySelector<HTMLElement>(".ui-truncate__head");
+        const tail = el.querySelector(".ui-truncate__tail")?.textContent ?? "";
+        const cut = !!head && head.scrollWidth > head.clientWidth + 1;
+        return { cut, tail };
+      }),
+    sublines
+  );
+  expect.soft(shown.length, "both schedules show their automation").toBe(2);
+  expect
+    .soft(
+      shown.every((s) => s.cut),
+      "the sublines are cut at the minimum width"
+    )
+    .toBe(true);
+  expect.soft(new Set(shown.map((s) => s.tail)).size, "sibling sublines read differently").toBe(2);
   await check(page, "automations-siblings", automations, "[data-testid=sidebar]");
 });
 
