@@ -3,6 +3,7 @@ import { monitorServiceState, serviceStateDot } from "@/utils/serviceState";
 import { t, tf } from "@/i18n/catalog";
 import { hostChoice, type HostChoice } from "@/utils/hostChoice";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
+import { useSiblingNames } from "@/hooks/useSiblingNames";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import "./NetworkTools.css";
@@ -107,6 +108,8 @@ interface MonitorRowProps {
   /** Whether the agent it runs on is connected. */
   agentConnected: boolean;
   onNextStep: (step: MonitorNextStep["id"], id: string) => void;
+  /** The list's monitor names, for a named row's sibling-aware cut (#6461). */
+  siblingNames?: readonly string[];
 }
 
 /** Tone and accessible name of a monitor's status dot. */
@@ -160,6 +163,7 @@ function MonitorRow({
   onOpen,
   onEdit,
   runsOn,
+  siblingNames,
   host,
   agentConnected,
   onNextStep,
@@ -233,6 +237,7 @@ function MonitorRow({
             )
           }
           nameTooltip={label}
+          nameSiblings={siblingNames}
           tooltip={monitorRowTooltip(monitor, now, runsOn)}
           tooltipTestId={`monitor-tooltip-${config.id}`}
           description={description}
@@ -395,6 +400,8 @@ function MonitorRow({
  */
 export function NetworkToolsSidebar() {
   const httpMonitors = useAppStore((s) => s.httpMonitors);
+  // The names the list shows side by side: each is cut against them (#6461).
+  const monitorNames = useSiblingNames(httpMonitors.map(monitorRowName));
   const setHttpMonitors = useAppStore((s) => s.setHttpMonitors);
   const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
   const { remoteAgents } = useProjectedAgents();
@@ -594,6 +601,7 @@ export function NetworkToolsSidebar() {
             onOpen={handleOpenMonitor}
             onEdit={handleEditMonitor}
             runsOn={runsOnOf(m)}
+            siblingNames={monitorNames}
           />
         ))}
         <Button
