@@ -22,8 +22,16 @@ interface SaveWorkspaceDialogProps {
    * it instead of becoming a near-duplicate.
    */
   updateName?: string;
-  /** Save the open layout back into the active workspace. */
-  onUpdate?: () => void | Promise<void>;
+  /**
+   * The active workspace's saved description (#6558). Pre-fills Description
+   * while Update is offered, so the field shows what Update will keep.
+   */
+  updateDescription?: string;
+  /**
+   * Save the open layout back into the active workspace, with the Capture
+   * choice and the Description as shown in the dialog (#6558).
+   */
+  onUpdate?: (scope: SaveWorkspaceScope, description?: string) => void | Promise<void>;
   onCancel: () => void;
 }
 
@@ -32,12 +40,13 @@ export function SaveWorkspaceDialog({
   activeGroupName,
   onSave,
   updateName,
+  updateDescription,
   onUpdate,
   onCancel,
 }: SaveWorkspaceDialogProps) {
   const canUpdate = updateName !== undefined && onUpdate !== undefined;
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
+  const [description, setDescription] = useState(canUpdate ? (updateDescription ?? "") : "");
   const [scope, setScope] = useState<SaveWorkspaceScope>("all");
 
   const showScopeSelector = tabGroupCount > 1;
@@ -60,6 +69,12 @@ export function SaveWorkspaceDialog({
     );
   }, [name, description, scope, showScopeSelector, onSave]);
 
+  // Update applies the same Description and Capture fields as Save as new
+  // (#6558), so nothing the user typed is silently dropped.
+  const handleUpdate = useCallback((): void | Promise<void> => {
+    return onUpdate?.(showScopeSelector ? scope : "all", normalizeItemDescription(description));
+  }, [onUpdate, description, scope, showScopeSelector]);
+
   return (
     <Modal
       open
@@ -72,9 +87,16 @@ export function SaveWorkspaceDialog({
             Cancel
           </Button>
           {canUpdate && (
+            // While Update is the primary action it is also the form's submit
+            // button, so Enter in any field runs it (#6558). It precedes
+            // "Save as new" in tree order, which makes it the form's default
+            // button. Once a name is typed it turns into a plain button and
+            // Enter runs "Save as new" instead.
             <Button
+              type={updateIsPrimary ? "submit" : "button"}
+              form={updateIsPrimary ? FORM_ID : undefined}
               variant={updateIsPrimary ? "primary" : "secondary"}
-              onClick={onUpdate}
+              onClick={handleUpdate}
               errorToast={false}
               data-testid="save-workspace-update"
             >
