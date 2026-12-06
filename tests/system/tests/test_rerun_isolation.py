@@ -27,7 +27,6 @@ import shutil
 import subprocess
 import sys
 import textwrap
-import uuid
 from pathlib import Path
 
 import pytest
@@ -66,7 +65,7 @@ class FakeDriver:
         return ""
 
 
-class TestLeavesTabThenFails{tag}(TabsUi, SystemTest):
+class TestLeavesTabThenFails(TabsUi, SystemTest):
     @pytest.fixture(scope="class", autouse=True)
     @classmethod
     def _system_test_app(cls, request):
@@ -130,7 +129,7 @@ class FakeDriver:
             self.dirty = False
 
 
-class TestLeavesDialogThenFails{tag}(TabsUi, SystemTest):
+class TestLeavesDialogThenFails(TabsUi, SystemTest):
     @pytest.fixture(scope="class", autouse=True)
     @classmethod
     def _system_test_app(cls, request):
@@ -157,12 +156,7 @@ def _run_suite(tmp_path: Path, *, reset: bool, stuck: bool = False, modal: bool 
     suite, reset_src = (MODAL_SUITE, MODAL_RESET) if modal else (SUITE, RESET)
     test_file = tmp_path / "test_rerun_suite.py"
     test_file.write_text(
-        # A per-run class name gives each run its own failure-bundle dir: the
-        # bundle path is derived from the node id, and under xdist another
-        # worker's run of the same suite would otherwise read or delete it.
-        textwrap.dedent(suite).format(
-            stuck=stuck, reset=reset_src if reset else "", tag=uuid.uuid4().hex[:8]
-        ),
+        textwrap.dedent(suite).format(stuck=stuck, reset=reset_src if reset else ""),
         encoding="utf-8",
     )
     env = {**os.environ}
