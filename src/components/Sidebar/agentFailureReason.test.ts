@@ -27,7 +27,7 @@ describe("agentFailureReason (#6160)", () => {
   it("shows an unclassified failure's own message, with its details", () => {
     expect(reason("Broken pipe (os error 32)")).toEqual({
       text: "Broken pipe (os error 32)",
-      steps: [{ id: "details", label: "Details" }],
+      steps: [{ id: "details", label: "Show error" }],
     });
   });
 
@@ -42,7 +42,7 @@ describe("agentFailureReason (#6160)", () => {
     );
     expect(labels).toEqual({
       edit: "Edit connection",
-      details: "Details",
+      details: "Show error",
       setup: "Set up agent",
       update: "Update agent",
       "force-reconnect": "Force reconnect",
