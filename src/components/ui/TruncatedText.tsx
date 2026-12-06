@@ -35,6 +35,13 @@ export interface TruncatedTextProps {
    */
   siblings?: readonly string[];
   /**
+   * Cut a string label in its middle with the tail starting at this index,
+   * when the caller knows where its distinguishing end begins: a file path
+   * keeps its file name and loses its directories (#6516). Overrides
+   * `keepEnd`.
+   */
+  tailStart?: number;
+  /**
    * Never show the hover tooltip: the caller already names the text in full,
    * e.g. a tree row's native `title` (#6413), so two tooltips never stack.
    */
@@ -193,16 +200,22 @@ export function TruncatedText({
   "data-testid": testId,
   keepEnd = 0,
   siblings,
+  tailStart,
   noTooltip = false,
 }: TruncatedTextProps): React.ReactElement {
   const ref = useRef<HTMLSpanElement | null>(null);
+  const atTail =
+    typeof children === "string" &&
+    tailStart !== undefined &&
+    tailStart > 0 &&
+    tailStart < children.length;
   const split = useNameSplit(
     typeof children === "string" ? children : "",
     keepEnd,
-    undefined,
+    atTail ? tailStart : undefined,
     siblings
   );
-  const parts = keepEnd > 0 && typeof children === "string" ? split.parts : null;
+  const parts = typeof children === "string" && (atTail || keepEnd > 0) ? split.parts : null;
   const middle = parts !== null && parts.tail !== "";
   // The tail starts right at the drawn "…" (#6405).
   const closeGap = useCloseEllipsisGap(
