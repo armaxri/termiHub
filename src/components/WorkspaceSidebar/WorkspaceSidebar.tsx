@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Plus, Save, RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import {
+  activeTreeTabs,
   getAllTabsAcrossGroupTrees,
   useActiveTabGroupId,
   useLayoutTabGroups,
@@ -24,6 +25,13 @@ import "./WorkspaceSidebar.css";
 import { errorMessage } from "@/utils/errorMessage";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+
+/** What an update of the active workspace captures and saves (#6558). */
+interface UpdateEdits {
+  scope: SaveWorkspaceScope;
+  description?: string;
+}
+
 export function WorkspaceSidebar() {
   const workspaces = useAppStore((s) => s.workspaces);
   const deleteWorkspace = useAppStore((s) => s.deleteWorkspaceFromBackend);
@@ -144,19 +152,22 @@ export function WorkspaceSidebar() {
   );
 
   // Save the open layout back into the active workspace (#6523), keeping its
-  // id, name and description so no near-duplicate is created.
+  // id and name so no near-duplicate is created. From the save dialog the
+  // Capture choice and the edited description come along (#6558); the toolbar
+  // button captures every group and keeps the saved description.
   // The update waiting on confirmation because it would drop tabs, with how
   // many tabs are open now.
   const [pendingUpdate, setPendingUpdate] = useState<{
     workspace: WorkspaceSummary;
     openTabs: number;
+    edits: UpdateEdits;
   } | null>(null);
   const updateActive = useCallback(
-    async (workspace: WorkspaceSummary) => {
+    async (workspace: WorkspaceSummary, edits: UpdateEdits) => {
       const saved = await persistWorkspace(
         workspace.name,
-        "all",
-        workspace.description,
+        edits.scope,
+        edits.description,
         workspace.id
       );
       setPendingUpdate(null);
@@ -165,16 +176,27 @@ export function WorkspaceSidebar() {
     },
     [persistWorkspace]
   );
-  const handleUpdateActive = useCallback((): void | Promise<void> => {
-    if (!activeWorkspace) return;
-    // Fewer tabs open than the workspace holds: confirm before dropping them.
-    const openTabs = getAllTabsAcrossGroupTrees().length;
-    if (updateDropsTabs(activeWorkspace, openTabs)) {
-      setPendingUpdate({ workspace: activeWorkspace, openTabs });
-      return;
-    }
-    return updateActive(activeWorkspace);
-  }, [activeWorkspace, updateActive]);
+  const handleUpdateActive = useCallback(
+    (edits?: UpdateEdits): void | Promise<void> => {
+      if (!activeWorkspace) return;
+      const resolved: UpdateEdits = edits ?? {
+        scope: "all",
+        description: activeWorkspace.description,
+      };
+      // Fewer tabs captured than the workspace holds: confirm before dropping
+      // them. "Active group only" captures just that group's tabs.
+      const openTabs =
+        resolved.scope === "active"
+          ? activeTreeTabs(useAppStore.getState()).length
+          : getAllTabsAcrossGroupTrees().length;
+      if (updateDropsTabs(activeWorkspace, openTabs)) {
+        setPendingUpdate({ workspace: activeWorkspace, openTabs, edits: resolved });
+        return;
+      }
+      return updateActive(activeWorkspace, resolved);
+    },
+    [activeWorkspace, updateActive]
+  );
 
   const handleConfirmOverwrite = useCallback((): Promise<void> | undefined => {
     if (!pendingOverwrite) return undefined;
@@ -344,7 +366,12 @@ export function WorkspaceSidebar() {
           activeGroupName={activeGroupName}
           onSave={handleSaveCurrent}
           updateName={activeWorkspace?.name}
-          onUpdate={activeWorkspace ? handleUpdateActive : undefined}
+          updateDescription={activeWorkspace?.description}
+          onUpdate={
+            activeWorkspace
+              ? (scope, description) => handleUpdateActive({ scope, description })
+              : undefined
+          }
           onCancel={() => setShowSaveDialog(false)}
         />
       )}
@@ -366,7 +393,9 @@ export function WorkspaceSidebar() {
         confirmErrorToast={false}
         testIdBase="confirm-update-workspace"
         data-testid="confirm-update-workspace-dialog"
-        onConfirm={() => (pendingUpdate ? updateActive(pendingUpdate.workspace) : undefined)}
+        onConfirm={() =>
+          pendingUpdate ? updateActive(pendingUpdate.workspace, pendingUpdate.edits) : undefined
+        }
         onCancel={() => setPendingUpdate(null)}
       />
       <ConfirmDialog
