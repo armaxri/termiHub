@@ -369,6 +369,40 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
       expect(copiedTo()).toEqual(["/home/report.pdf", "/home/notes.txt", "/home/new.txt"]);
     });
 
+    it("labels the confirm Continue when Choose for each item is picked", async () => {
+      await renderLocal();
+      await osDrop(threeFiles);
+      expect(byTestId("file-move-conflict-confirm").textContent).toBe("Upload");
+      await click(byTestId("file-batch-conflict-per-item"));
+      expect(byTestId("file-move-conflict-confirm").textContent).toBe("Continue");
+    });
+
+    // #6542: ticking the opt-out leaves focus on it; Enter there must not run
+    // "Upload and replace" for every remaining file.
+    it("Enter on 'Do the same for the rest' replaces nothing and keeps the prompt open", async () => {
+      await renderLocal();
+      await osDrop(threeFiles);
+      await click(byTestId("file-batch-conflict-per-item"));
+      await click(byTestId("file-move-conflict-confirm"));
+      const box = byTestId("file-move-conflict-apply-to-rest");
+      await click(box);
+      expect(box.getAttribute("aria-checked")).toBe("true");
+      await act(async () => {
+        box.focus();
+        box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await flushAsync();
+      expect(dialog().textContent).toContain('Conflict 1 of 2. "report.pdf" already exists');
+      expect(copiedTo()).toEqual([]);
+      // Enter from the dialog body does not bulk-replace either while ticked.
+      await act(async () => {
+        dialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await flushAsync();
+      expect(dialog()).not.toBeNull();
+      expect(copiedTo()).toEqual([]);
+    });
+
     it("asks once, not per file, when the folder cannot be listed", async () => {
       await renderLocal();
       // The folder showed, but the batch's exists-check cannot list it.

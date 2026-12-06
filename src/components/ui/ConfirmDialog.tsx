@@ -55,6 +55,39 @@ export interface ConfirmAlternateAction {
   testIdSuffix?: string;
 }
 
+/**
+ * Controls whose own keyboard behaviour (Enter or Space activates, toggles,
+ * opens or adds a line) must not double as the dialog's Enter-to-confirm.
+ * Single-line text inputs are deliberately absent: Enter in one submits, which
+ * is what a body-slot form inside a confirmation expects.
+ */
+const OWN_ENTER_MEANING_SELECTOR = [
+  "button",
+  "a[href]",
+  "select",
+  "textarea",
+  'input[type="checkbox"]',
+  'input[type="radio"]',
+  'input[type="button"]',
+  'input[type="submit"]',
+  'input[type="reset"]',
+  '[role="button"]',
+  '[role="checkbox"]',
+  '[role="radio"]',
+  '[role="switch"]',
+  '[role="combobox"]',
+  '[role="listbox"]',
+  '[role="option"]',
+  '[role="menuitem"]',
+  '[role="tab"]',
+  '[contenteditable="true"]',
+].join(", ");
+
+/** Whether Enter on `target` belongs to that control rather than the dialog. */
+function hasOwnEnterMeaning(target: HTMLElement | null): boolean {
+  return Boolean(target?.closest?.(OWN_ENTER_MEANING_SELECTOR));
+}
+
 /** Props for the shared {@link ConfirmDialog} primitive. */
 export interface ConfirmDialogProps {
   /** Whether the dialog is open (controlled). */
@@ -115,8 +148,11 @@ export interface ConfirmDialogProps {
    */
   confirmErrorToast?: boolean;
   /**
-   * Whether pressing Enter anywhere in the dialog confirms (defaults to `true`;
-   * Enter on the focused Cancel button still cancels). Set `false` for a
+   * Whether pressing Enter in the dialog confirms (defaults to `true`). Enter
+   * never confirms from a focused control that has its own Enter or Space
+   * meaning — Cancel and the other action buttons, a checkbox, radio, switch,
+   * select or multi-line text field (#6542) — so ticking an opt-out and pressing
+   * Enter cannot run a destructive confirm. Set `false` for a
    * high-stakes confirmation that must take a deliberate activation of the
    * confirm button — Enter then never confirms from the dialog body.
    */
@@ -172,8 +208,9 @@ export interface ConfirmDialogProps {
  * The single shared confirmation dialog for destructive/irreversible actions.
  * Composes {@link Modal} + {@link Button} (+ optional {@link Checkbox}) so every
  * confirm surface shares one look, motion, and safe-default behavior: the
- * Cancel button is focused on open, and Enter confirms only when Cancel does
- * not hold focus. Prefer this over hand-rolling a per-feature confirm shell.
+ * Cancel button is focused on open, and Enter confirms only from the confirm
+ * button itself or a plain text field — never from Cancel, another action
+ * button, or a body control with its own Enter/Space meaning (#6542). Prefer this over hand-rolling a per-feature confirm shell.
  *
  * Carries a plain {@link ConfirmDialogProps.message | message} for the common
  * case; a {@link ConfirmDialogProps.children | children} body slot lets a
@@ -210,8 +247,7 @@ export function ConfirmDialog({
   // description, so a screen reader announces the consequence with it (#6155).
   const isDanger =
     variant === "danger" || confirmVariant === "danger" || confirmVariant === "danger-filled";
-  const alternateBtnRef = useRef<HTMLButtonElement>(null);
-  const secondaryBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const confirmBtnRef = useRef<HTMLButtonElement>(null);
 
   // Resolve the title accent icon: a caller-supplied `icon` wins, otherwise the
   // danger/warn variants fall back to an alert triangle. `default` has no icon.
@@ -252,16 +288,9 @@ export function ConfirmDialog({
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           if (!confirmOnEnter) return;
-          if (document.activeElement === cancelBtnRef.current) return;
-          // Enter on the focused alternate choice activates that choice only.
-          if (alternateBtnRef.current && document.activeElement === alternateBtnRef.current) return;
-          if (secondaryBtnRefs.current.some((b) => b !== null && b === document.activeElement)) {
-            return;
-          }
-          // Enter on a Select in the body opens or picks in that control; it
-          // must not also confirm the dialog (#3209).
           const target = e.target as HTMLElement | null;
-          if (target?.closest?.('[role="combobox"], [role="listbox"]')) return;
+          // Enter on the focused confirm button confirms, whatever else is set.
+          if (target !== confirmBtnRef.current && hasOwnEnterMeaning(target)) return;
           e.preventDefault();
           onConfirm();
         }
@@ -279,9 +308,6 @@ export function ConfirmDialog({
           {secondaryActions?.map((action, i) => (
             <Button
               key={action.testIdSuffix ?? i}
-              ref={(el) => {
-                secondaryBtnRefs.current[i] = el;
-              }}
               variant={action.variant ?? "secondary"}
               onClick={action.onClick}
               data-testid={`${testIdBase}-${action.testIdSuffix ?? `secondary-${i}`}`}
@@ -291,7 +317,6 @@ export function ConfirmDialog({
           ))}
           {alternateAction && (
             <Button
-              ref={alternateBtnRef}
               variant={alternateAction.variant ?? "secondary"}
               onClick={alternateAction.onClick}
               data-testid={`${testIdBase}-alternate`}
@@ -300,6 +325,7 @@ export function ConfirmDialog({
             </Button>
           )}
           <Button
+            ref={confirmBtnRef}
             variant={confirmVariant}
             icon={confirmIcon}
             onClick={onConfirm}

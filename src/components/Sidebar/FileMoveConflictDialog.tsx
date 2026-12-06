@@ -118,7 +118,9 @@ function BatchConflictDialog({
           ? `${conflicts.length} of ${pending.total} items already exist in ${pending.destDir}: ${conflictSummary(conflicts)}.`
           : ""
       }
-      confirmLabel={choice === "replace" ? `${verb} and replace` : verb}
+      confirmLabel={
+        choice === "replace" ? `${verb} and replace` : choice === "perItem" ? "Continue" : verb
+      }
       confirmVariant={choice === "replace" ? "danger" : "primary"}
       cancelLabel={`Cancel ${verb.toLowerCase()}`}
       testIdBase="file-move-conflict"
@@ -180,6 +182,9 @@ function BatchItemConflictDialog({
       }
       testIdBase="file-move-conflict"
       data-testid="file-move-conflict-dialog"
+      // With "the rest" ticked the confirm replaces every remaining file, so it
+      // takes a deliberate activation of the button — never a stray Enter (#6542).
+      confirmOnEnter={!(hasRest && applyToRest)}
       onConfirm={() => answer("replace")}
       onCancel={() => onAnswer({ choice: "cancel" })}
     />
