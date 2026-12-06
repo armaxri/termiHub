@@ -430,9 +430,24 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     id: "a11yCursorBlink",
     label: "Cursor blink",
-    description: "Whether the terminal cursor blinks (set under Terminal)",
+    description: "Whether the terminal cursor blinks (the same setting as under Terminal)",
     category: "accessibility",
     keywords: ["cursor", "blink", "blinking", "flash", "motion", "accessibility"],
+  },
+  {
+    id: "a11yCursorStyle",
+    label: "Cursor style",
+    description: "Block, underline or bar terminal cursor (set under Terminal)",
+    category: "accessibility",
+    keywords: [
+      "cursor",
+      "cursor style",
+      "block",
+      "underline",
+      "bar",
+      "visibility",
+      "accessibility",
+    ],
   },
   {
     id: "interfaceZoom",

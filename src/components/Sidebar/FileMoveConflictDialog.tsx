@@ -56,6 +56,18 @@ function writeMessage(pending: PendingFileWriteConflict): string {
 type BatchChoice = "skip" | "keepBoth" | "replace" | "perItem";
 
 /**
+ * The batch dialog's confirm label. When every item already exists, "Skip"
+ * writes nothing, so the button says "Skip all" rather than promising an
+ * upload that will not happen (#6561).
+ */
+function batchConfirmLabel(choice: BatchChoice, verb: string, allConflict: boolean): string {
+  if (choice === "replace") return `${verb} and replace`;
+  if (choice === "perItem") return "Continue";
+  if (choice === "skip" && allConflict) return "Skip all";
+  return verb;
+}
+
+/**
  * The one question a multi-file upload or drop asks about its existing names
  * (#6521): replace, keep both or skip them all, or choose per file.
  */
@@ -91,6 +103,7 @@ function BatchConflictDialog({
     );
   }
   const conflicts = pending?.conflicts ?? [];
+  const allConflict = pending !== null && conflicts.length >= pending.total;
   const options = [
     { value: "skip", label: "Skip them", "data-testid": "file-batch-conflict-skip" },
     ...(pending?.allowKeepBoth
@@ -119,9 +132,7 @@ function BatchConflictDialog({
           ? `${conflicts.length} of ${pending.total} items already exist in ${pending.destDir}: ${conflictSummary(conflicts)}.`
           : ""
       }
-      confirmLabel={
-        choice === "replace" ? `${verb} and replace` : choice === "perItem" ? "Continue" : verb
-      }
+      confirmLabel={batchConfirmLabel(choice, verb, allConflict)}
       confirmVariant={choice === "replace" ? "danger" : "primary"}
       cancelLabel={`Cancel ${verb.toLowerCase()}`}
       testIdBase="file-move-conflict"

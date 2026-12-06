@@ -640,3 +640,13 @@
   align-items: center;
   gap: var(--spacing-xs);
 }
+
+/* Settings ▸ Accessibility: a row that leads to another page reads as a link
+   to it, in the link color with a trailing chevron (#6559). */
+.ui-btn.accessibility-link-row__action {
+  color: var(--text-link);
+  padding-right: var(--spacing-xs);
+}
+.ui-btn.accessibility-link-row__action:hover:not([aria-disabled="true"]) {
+  color: var(--text-link);
+}

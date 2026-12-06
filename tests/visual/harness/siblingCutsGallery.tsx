@@ -5,7 +5,8 @@
  * sibling-aware tail itself. A tail that keeps the word the names part by is
  * longer than the plain one; where it would leave the head no room for its
  * first character and "…" (`Kproduction cluster`), the name is cut as it is
- * alone. Audited and screenshotted by tests/visual/nameCuts.spec.ts.
+ * alone. Each cut name shows itself in full in the shared tooltip (#6462).
+ * Audited, hovered and screenshotted by tests/visual/nameCuts.spec.ts.
  */
 
 import React from "react";
@@ -13,7 +14,7 @@ import ReactDOM from "react-dom/client";
 
 import "../../../src/styles/global.css";
 import { applyTheme } from "../../../src/themes/engine";
-import { CutName } from "../../../src/components/ui";
+import { CutName, TooltipProvider } from "../../../src/components/ui";
 
 applyTheme("dark");
 
@@ -45,7 +46,7 @@ function Gallery(): React.ReactElement {
               outline: "1px dashed var(--border-primary, #444)",
             }}
           >
-            <CutName text={name} siblings={SIBLINGS} />
+            <CutName text={name} siblings={SIBLINGS} tooltip />
           </div>
         ))
       )}
@@ -53,4 +54,8 @@ function Gallery(): React.ReactElement {
   );
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(<Gallery />);
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <TooltipProvider>
+    <Gallery />
+  </TooltipProvider>
+);

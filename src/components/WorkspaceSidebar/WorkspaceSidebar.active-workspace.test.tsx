@@ -195,4 +195,39 @@ describe("WorkspaceSidebar — Update <name> (#6523)", () => {
     expect(save).toHaveBeenCalledWith("sshtest", "all", "Lab hosts", "ws-1");
     expect(q("save-workspace-dialog")).toBeNull();
   });
+
+  it("Update from the save dialog saves the edited description (#6558)", async () => {
+    render();
+    act(() => q("workspace-save-current-btn")!.click());
+    const desc = q("save-workspace-description") as HTMLInputElement;
+    expect(desc.value).toBe("Lab hosts");
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setter.call(desc, "Lab and staging hosts");
+      desc.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    act(() => q("save-workspace-update")!.click());
+    await flush();
+    expect(save).toHaveBeenCalledWith("sshtest", "all", "Lab and staging hosts", "ws-1");
+  });
+
+  it("keeps the edited description through the drop-tabs confirmation (#6558)", async () => {
+    openTabs.mockReturnValue(1);
+    render();
+    act(() => q("workspace-save-current-btn")!.click());
+    const desc = q("save-workspace-description") as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setter.call(desc, "Edited");
+      desc.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => q("save-workspace-update")!.click());
+    await flush();
+    expect(save).not.toHaveBeenCalled();
+
+    act(() => q("confirm-update-workspace-confirm")!.click());
+    await flush();
+    expect(save).toHaveBeenCalledWith("sshtest", "all", "Edited", "ws-1");
+  });
 });

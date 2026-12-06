@@ -76,6 +76,8 @@ export interface AutomationRowProps {
   justSaved?: boolean;
   /** Roving-tabindex props of the row (ref included). */
   rowProps: FlatRovingItemProps<HTMLDivElement>;
+  /** The list's automation names, for the name's sibling-aware cut (#6461). */
+  siblingNames?: readonly string[];
 }
 
 /**
@@ -103,6 +105,7 @@ export function AutomationRow({
   actions,
   justSaved = false,
   rowProps,
+  siblingNames,
 }: AutomationRowProps) {
   const { id, name } = automation;
   const { ref, ...rovingProps } = rowProps;
@@ -334,6 +337,7 @@ export function AutomationRow({
           data-just-saved={justSaved ? "true" : undefined}
           testId={`automation-item-${id}`}
           name={name}
+          nameSiblings={siblingNames}
           nameTestId={`automation-name-${id}`}
           description={automation.description}
           descriptionTestId={`automation-description-${id}`}

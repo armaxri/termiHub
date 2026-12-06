@@ -87,13 +87,13 @@ describe("KeyboardSettings editing (#5842)", () => {
     vi.useRealTimers();
   });
 
-  it("shows a visible Change label and a plain Default marker on every unchanged row", async () => {
+  it("shows a visible Change label and no Default tag on an unchanged row (#6561)", async () => {
     await render();
     expect(byTestId("keybinding-change-toggle-sidebar")?.textContent).toBe("Change");
-    const marker = byTestId("keybinding-default-toggle-sidebar");
-    expect(marker?.textContent).toBe("Default");
-    expect(marker?.tagName).toBe("SPAN");
+    expect(byTestId("keybinding-default-toggle-sidebar")).toBeNull();
     expect(byTestId("keybinding-reset-toggle-sidebar")).toBeNull();
+    const row = byTestId("keybinding-row-toggle-sidebar");
+    expect(row?.textContent).not.toContain("Default");
   });
 
   it("records a new chord after clicking Change", async () => {
@@ -214,7 +214,8 @@ describe("KeyboardSettings editing (#5842)", () => {
     expect(byTestId("keybinding-default-toggle-sidebar")).toBeNull();
     await act(async () => reset!.click());
     expect(getEffectiveCombo("toggle-sidebar")).toEqual(before);
-    expect(byTestId("keybinding-default-toggle-sidebar")).not.toBeNull();
+    expect(byTestId("keybinding-reset-toggle-sidebar")).toBeNull();
+    expect(byTestId("keybinding-default-toggle-sidebar")).toBeNull();
   });
 
   it("offers Undo when Backspace clears a binding while recording", async () => {

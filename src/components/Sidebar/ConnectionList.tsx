@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { useSiblingNames } from "@/hooks/useSiblingNames";
 import {
   DndContext,
   DragOverlay,
@@ -198,6 +199,8 @@ interface TreeNodeProps extends TreeNavProps {
   selectedConnectionIds: Set<string>;
   onConnectionClick: (connectionId: string, event: React.MouseEvent) => void;
   depth: number;
+  /** The names shown at this folder's level, for its label's cut (#6461). */
+  siblingNames?: readonly string[];
 }
 
 function TreeNode({
@@ -228,6 +231,7 @@ function TreeNode({
   onRowFocus,
   moveActions,
   folderRename,
+  siblingNames,
 }: TreeNodeProps) {
   const [creatingSubfolder, setCreatingSubfolder] = useState(false);
   // Under an active filter, matched folders are force-expanded regardless of
@@ -242,6 +246,11 @@ function TreeNode({
   const visibleConnections = filter
     ? connections.filter((c) => filter.matchingConnectionIds.has(c.id))
     : connections;
+  // The names its children show side by side: each is cut against them (#6461).
+  const childNames = useSiblingNames(
+    visibleChildFolders.map((f) => f.name),
+    visibleConnections.map((c) => c.name)
+  );
 
   const { setNodeRef, isOver } = useDroppable({
     id: folder.id,
@@ -281,6 +290,7 @@ function TreeNode({
             <TreeFolderRow
               buttonRef={setRowNode}
               label={folder.name}
+              labelSiblings={siblingNames}
               icon={<FolderIcon iconColor={folder.iconColor} iconEmoji={folder.iconEmoji} />}
               expanded={expanded}
               indentPx={treeRowPaddingLeft(depth)}
@@ -381,6 +391,7 @@ function TreeNode({
               onRowFocus={onRowFocus}
               moveActions={moveActions}
               folderRename={folderRename}
+              siblingNames={childNames}
             />
           ))}
           {visibleConnections.map((conn) => (
@@ -388,6 +399,7 @@ function TreeNode({
               key={conn.id}
               connection={conn}
               depth={depth + 1}
+              siblingNames={childNames}
               isSelected={selectedConnectionIds.has(conn.id)}
               onConnect={onConnect}
               onEdit={onEdit}
@@ -422,11 +434,14 @@ interface ConnectionItemProps extends Pick<
   onDuplicate: (connectionId: string) => void;
   onPingHost: (connection: SavedConnection) => void;
   onConnectionClick: (connectionId: string, event: React.MouseEvent) => void;
+  /** The names shown at this row's level, for its name's cut (#6461). */
+  siblingNames?: readonly string[];
 }
 
 function ConnectionItem({
   connection,
   depth,
+  siblingNames,
   isSelected,
   onConnect,
   onEdit,
@@ -594,7 +609,7 @@ function ConnectionItem({
               />
               {connection.description ? (
                 <span className="connection-tree__text">
-                  <TreeLabel>{connection.name}</TreeLabel>
+                  <TreeLabel siblings={siblingNames}>{connection.name}</TreeLabel>
                   <span
                     className="connection-tree__description"
                     data-testid={`connection-description-${connection.id}`}
@@ -603,7 +618,7 @@ function ConnectionItem({
                   </span>
                 </span>
               ) : (
-                <TreeLabel>{connection.name}</TreeLabel>
+                <TreeLabel siblings={siblingNames}>{connection.name}</TreeLabel>
               )}
               {pluginIssue && (
                 <Tooltip content={pluginIssue.message} side="top">
@@ -2087,6 +2102,11 @@ function RootDropZone({
     ? rootConnections.filter((c) => filter.matchingConnectionIds.has(c.id))
     : rootConnections;
   const hasVisibleResults = visibleRootFolders.length + visibleRootConnections.length > 0;
+  // The names the root level shows side by side: each is cut against them (#6461).
+  const rootNames = useSiblingNames(
+    visibleRootFolders.map((f) => f.name),
+    visibleRootConnections.map((c) => c.name)
+  );
   // As for New Subfolder: open the input only once the menu has closed (#5323).
   const newFolderMenu = useOpenAfterMenuClose(onNewFolder);
   const { active } = useDndContext();
@@ -2146,6 +2166,7 @@ function RootDropZone({
               onRowFocus={onRowFocus}
               moveActions={moveActions}
               folderRename={folderRename}
+              siblingNames={rootNames}
             />
           ))}
           {visibleRootConnections.map((conn) => (
@@ -2153,6 +2174,7 @@ function RootDropZone({
               key={conn.id}
               connection={conn}
               depth={0}
+              siblingNames={rootNames}
               isSelected={selectedConnectionIds.has(conn.id)}
               onConnect={onConnect}
               onEdit={onEdit}

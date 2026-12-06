@@ -93,3 +93,66 @@ describe("FileMoveConflictDialog layout (#6547)", () => {
     expect(group.classList.contains("ui-radio-group")).toBe(true);
   });
 });
+
+describe("FileMoveConflictDialog batch confirm label (#6561)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  const confirmLabel = () =>
+    Array.from(dialog().querySelectorAll(".ui-modal__foot button")).pop()?.textContent;
+
+  it("says Skip all when every item exists and Skip is chosen", () => {
+    const onBatchAnswer = vi.fn();
+    render(
+      <FileMoveConflictDialog
+        pending={{ ...batch, total: 2 }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        onBatchAnswer={onBatchAnswer}
+      />
+    );
+    expect(confirmLabel()).toBe("Skip all");
+    act(() => {
+      (dialog().querySelectorAll(".ui-modal__foot button")[1] as HTMLElement).click();
+    });
+    expect(onBatchAnswer).toHaveBeenCalledWith({ choice: "skip" });
+  });
+
+  it("keeps the verb when some items are still written", () => {
+    render(
+      <FileMoveConflictDialog
+        pending={batch}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        onBatchAnswer={vi.fn()}
+      />
+    );
+    expect(confirmLabel()).toBe("Upload");
+  });
+
+  it("names replace when every item exists and Replace is chosen", () => {
+    render(
+      <FileMoveConflictDialog
+        pending={{ ...batch, total: 2 }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        onBatchAnswer={vi.fn()}
+      />
+    );
+    act(() => {
+      (
+        document.querySelector('[data-testid="file-batch-conflict-replace"]') as HTMLElement
+      ).click();
+    });
+    expect(confirmLabel()).toBe("Upload and replace");
+  });
+});

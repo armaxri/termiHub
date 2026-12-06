@@ -190,3 +190,51 @@ describe("SidebarListItem", () => {
     });
   });
 });
+
+describe("SidebarListItem — sibling-aware name cut (#6461)", () => {
+  const PRODUCTION = "Kubernetes exec for the Frankfurt production cluster";
+  const STAGING = "Kubernetes exec for the Frankfurt staging cluster";
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const tail = () => container.querySelector(".ui-truncate__tail")?.textContent ?? null;
+
+  it("keeps the word where the name parts from its siblings", () => {
+    act(() =>
+      root.render(
+        <SidebarListItem name={PRODUCTION} nameSiblings={[PRODUCTION, STAGING]} actions={null} />
+      )
+    );
+    expect(tail()).toBe("production cluster");
+  });
+
+  it("does the same in a row whose name opens the row's tooltip", () => {
+    act(() =>
+      root.render(
+        withTooltip(
+          <SidebarListItem
+            name={STAGING}
+            nameSiblings={[PRODUCTION, STAGING]}
+            tooltip={["Runs kubectl"]}
+            actions={null}
+          />
+        )
+      )
+    );
+    expect(tail()).toBe("staging cluster");
+  });
+
+  it("cuts the name alone without siblings", () => {
+    act(() => root.render(<SidebarListItem name={PRODUCTION} actions={null} />));
+    expect(tail()).toBe("cluster");
+  });
+});

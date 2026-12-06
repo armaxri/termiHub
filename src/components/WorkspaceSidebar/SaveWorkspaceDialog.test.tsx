@@ -114,4 +114,103 @@ describe("SaveWorkspaceDialog", () => {
     render(<SaveWorkspaceDialog {...baseProps} />);
     expect(document.querySelector('[data-testid="save-workspace-new-name-hint"]')).toBeNull();
   });
+
+  describe("Update carries the dialog's fields (#6558)", () => {
+    const q = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+
+    function submitForm() {
+      const form = q("save-workspace-form") as HTMLFormElement;
+      act(() => {
+        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+    }
+
+    it("pre-fills Description with the active workspace's description", () => {
+      render(
+        <SaveWorkspaceDialog
+          {...baseProps}
+          updateName="sshtest"
+          updateDescription="Lab hosts"
+          onUpdate={vi.fn()}
+        />
+      );
+      expect((q("save-workspace-description") as HTMLInputElement).value).toBe("Lab hosts");
+    });
+
+    it("does not pre-fill Description without an active workspace", () => {
+      render(<SaveWorkspaceDialog {...baseProps} updateDescription="Lab hosts" />);
+      expect((q("save-workspace-description") as HTMLInputElement).value).toBe("");
+    });
+
+    it("passes the typed description and the Capture choice to onUpdate", () => {
+      const onUpdate = vi.fn();
+      render(
+        <SaveWorkspaceDialog
+          {...baseProps}
+          tabGroupCount={2}
+          updateName="sshtest"
+          updateDescription="Lab hosts"
+          onUpdate={onUpdate}
+        />
+      );
+      typeInto(q("save-workspace-description") as HTMLInputElement, "  New notes  ");
+      act(() => (q("save-workspace-scope-active") as HTMLElement).click());
+      act(() => (q("save-workspace-update") as HTMLButtonElement).click());
+      expect(onUpdate).toHaveBeenCalledWith("active", "New notes");
+    });
+
+    it("passes an emptied description as undefined so Update clears it", () => {
+      const onUpdate = vi.fn();
+      render(
+        <SaveWorkspaceDialog
+          {...baseProps}
+          updateName="sshtest"
+          updateDescription="Lab hosts"
+          onUpdate={onUpdate}
+        />
+      );
+      typeInto(q("save-workspace-description") as HTMLInputElement, "");
+      act(() => (q("save-workspace-update") as HTMLButtonElement).click());
+      expect(onUpdate).toHaveBeenCalledWith("all", undefined);
+    });
+
+    it("Enter runs Update while no new name is typed", () => {
+      const onUpdate = vi.fn();
+      const onSave = vi.fn();
+      render(
+        <SaveWorkspaceDialog
+          {...baseProps}
+          onSave={onSave}
+          updateName="sshtest"
+          updateDescription="Lab hosts"
+          onUpdate={onUpdate}
+        />
+      );
+      const update = q("save-workspace-update") as HTMLButtonElement;
+      expect(update.type).toBe("submit");
+      submitForm();
+      expect(onUpdate).toHaveBeenCalledTimes(1);
+      expect(onUpdate).toHaveBeenCalledWith("all", "Lab hosts");
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it("Enter runs Save as new once a name is typed", () => {
+      const onUpdate = vi.fn();
+      const onSave = vi.fn();
+      render(
+        <SaveWorkspaceDialog
+          {...baseProps}
+          onSave={onSave}
+          updateName="sshtest"
+          onUpdate={onUpdate}
+        />
+      );
+      typeInto(q("save-workspace-name") as HTMLInputElement, "copy");
+      expect((q("save-workspace-update") as HTMLButtonElement).type).toBe("button");
+      submitForm();
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(onSave).toHaveBeenCalledWith("copy", "all", undefined);
+      expect(onUpdate).not.toHaveBeenCalled();
+    });
+  });
 });
