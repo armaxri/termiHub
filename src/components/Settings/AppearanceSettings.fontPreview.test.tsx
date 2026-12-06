@@ -7,6 +7,10 @@ import { DEFAULT_FONT_FAMILY } from "@/components/Terminal/terminalDefaults";
 import { darkTheme } from "@/themes/dark";
 import { lightTheme } from "@/themes/light";
 import { AppearanceSettings } from "./AppearanceSettings";
+import {
+  __resetActiveWorkspaceForTest,
+  setActiveWorkspaceLocal,
+} from "@/services/workspaceSettings";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn(), open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-fs", () => ({ writeTextFile: vi.fn(), readTextFile: vi.fn() }));
@@ -50,6 +54,7 @@ describe("AppearanceSettings — font preview and warnings (#6525)", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    __resetActiveWorkspaceForTest();
   });
 
   it("previews the default chain at the default size and line height", () => {
@@ -82,6 +87,7 @@ describe("AppearanceSettings — font preview and warnings (#6525)", () => {
     const hint = q("settings-font-family-hint");
     expect(hint?.textContent).toContain("CSS font list");
     expect(hint?.className).not.toContain("warning");
+    expect(q("settings-font-family-warning")).toBeNull();
   });
 
   it("warns in place that a typed font is not installed and names the fallback", () => {
@@ -92,11 +98,13 @@ describe("AppearanceSettings — font preview and warnings (#6525)", () => {
       monospace: true,
     };
     render({ ...base, fontFamily: "JetBrains Mono" });
-    const hint = q("settings-font-family-hint");
-    expect(hint?.textContent).toContain(
+    const warning = q("settings-font-family-warning");
+    expect(warning?.textContent).toBe(
       "'JetBrains Mono' isn't installed — using 'DejaVuSansM Nerd Font Mono'."
     );
-    expect(hint?.className).toContain("warning");
+    expect(warning?.className).toContain("warning");
+    // The CSS font list hint stays visible beside the warning.
+    expect(q("settings-font-family-hint")?.textContent).toContain("CSS font list");
   });
 
   it("warns that a proportional font misaligns columns", () => {
@@ -110,6 +118,29 @@ describe("AppearanceSettings — font preview and warnings (#6525)", () => {
     expect(q("settings-font-family-hint")?.textContent).toContain(
       "Not a monospace font — columns may not line up."
     );
+  });
+
+  it("says a workspace can override the previewed settings", () => {
+    render(base);
+    expect(q("appearance-font-preview-caption")?.textContent).toContain(
+      "A workspace can override them."
+    );
+  });
+
+  it("previews the active workspace's theme and font overrides", () => {
+    setActiveWorkspaceLocal({
+      id: "ws-1",
+      name: "Prod",
+      settings: { theme: "light", fontFamily: "Menlo", fontSize: 20 },
+    });
+    render({ ...base, theme: "dark", fontFamily: "Courier", fontSize: 12 });
+    const sample = q("appearance-font-preview")?.querySelector("pre");
+    expect(sample?.style.fontFamily.startsWith("Menlo, ")).toBe(true);
+    expect(sample?.style.fontSize).toBe("20px");
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = lightTheme.colors.terminalBg;
+    expect(sample?.style.backgroundColor).toBe(probe.style.backgroundColor);
+    expect(q("appearance-font-preview-caption")?.textContent).toContain("workspace Prod");
   });
 
   it("hides the preview when a search shows none of the font fields", () => {

@@ -45,7 +45,11 @@ import { fontWarnings } from "./fontCheck";
 import { useFontResolution } from "./useFontResolution";
 import { SettingsField } from "./SettingsField";
 import { WorkspaceOverrideNotice } from "./WorkspaceOverrideNotice";
-import { applyEffectiveTheme } from "@/services/workspaceSettings";
+import {
+  applyEffectiveTheme,
+  resolveEffectiveSettings,
+  useActiveWorkspace,
+} from "@/services/workspaceSettings";
 import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import { useUndoableDeleteOptOut } from "@/hooks/useUndoableDeleteOptOut";
 import { showUndoToast } from "@/utils/undoableDelete";
@@ -90,6 +94,13 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
   /** The family the terminal really draws with, for the font warnings (#6525). */
   const fontResolution = useFontResolution(settings.fontFamily);
   const fontWarning = fontResolution ? fontWarnings(fontResolution).join(" ") : "";
+
+  /**
+   * The font preview shows what the terminal really uses: these settings with
+   * the active workspace's theme and font overrides on top (#6525).
+   */
+  const activeWorkspace = useActiveWorkspace();
+  const previewSettings = resolveEffectiveSettings(settings, activeWorkspace?.settings);
 
   /** Themes contributed by active theme plugins (#1996), shown under a separator. */
   const pluginThemes = useAppStore((s) => s.pluginThemes);
@@ -376,8 +387,20 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
       {show("fontFamily") && (
         <SettingsField
           label="Font family"
-          hint={fontWarning || "Terminal font, as a CSS font list. Empty uses the default chain."}
-          hintVariant={fontWarning ? "warning" : "default"}
+          hint={
+            <>
+              {fontWarning && (
+                <span
+                  className="settings-form__hint--warning"
+                  role="status"
+                  data-testid="settings-font-family-warning"
+                >
+                  {fontWarning}
+                </span>
+              )}
+              Terminal font, as a CSS font list. Empty uses the default chain.
+            </>
+          }
           help={
             <>
               Default chain:{" "}
@@ -460,10 +483,11 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
       )}
       {(show("fontFamily") || show("fontSize") || show("lineHeight")) && (
         <FontPreview
-          fontFamily={settings.fontFamily}
-          fontSize={settings.fontSize ?? DEFAULT_FONT_SIZE}
-          lineHeight={settings.lineHeight ?? DEFAULT_LINE_HEIGHT}
-          theme={resolveTheme(settings.theme, customThemes)}
+          fontFamily={previewSettings.fontFamily}
+          fontSize={previewSettings.fontSize ?? DEFAULT_FONT_SIZE}
+          lineHeight={previewSettings.lineHeight ?? DEFAULT_LINE_HEIGHT}
+          theme={resolveTheme(previewSettings.theme, customThemes)}
+          workspaceName={activeWorkspace?.name}
         />
       )}
     </div>
