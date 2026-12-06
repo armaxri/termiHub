@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Tooltip } from "./Tooltip";
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import {
@@ -156,12 +156,34 @@ export interface CutNameProps {
   tooltip?: boolean | string;
 }
 
+/** The rows whose focus shows a cut name's tooltip: menu items and list options. */
+const FOCUS_ROW_SELECTOR =
+  '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]';
+
+/**
+ * Whether the latest input came from the keyboard. A menu also moves focus to
+ * the row under the pointer, and `:focus-visible` can match that focus too
+ * (after a filter field had it), so the input itself decides (#6462).
+ */
+let keyboardInput = false;
+let inputTracked = false;
+function trackInputModality(): void {
+  if (inputTracked || typeof document === "undefined") return;
+  inputTracked = true;
+  const opts = { capture: true, passive: true } as const;
+  document.addEventListener("keydown", () => (keyboardInput = true), opts);
+  for (const type of ["pointerdown", "pointermove", "mousedown"]) {
+    document.addEventListener(type, () => (keyboardInput = false), opts);
+  }
+}
+
 /**
  * A name inside a label that clips itself and names it in full on hover (a
  * dialog row, a menu item, a file list, #6439): cut in its middle, never at
  * its end (#6413). The label keeps its own class and box; this is its
  * content. With `tooltip` it names itself in full in the shared tooltip, so
- * the label needs no `title` (#6462). A name too short to split renders as plain text.
+ * the label needs no `title` (#6462); inside a menu row or list option it
+ * also does so while that row has keyboard focus. A name too short to split renders as plain text.
  */
 export function CutName({
   text,
@@ -182,6 +204,27 @@ export function CutName({
     if (tooltip !== false && !armed && isCut()) setArmed(true);
   }, [tooltip, armed, isCut]);
   const handleOpenChange = useCallback((next: boolean) => setOpen(next && isCut()), [isCut]);
+  // A keyboard user reaches the name through its menu row: the row taking
+  // keyboard focus names a cut name in full too, and losing it hides it again.
+  useEffect(() => {
+    if (tooltip === false) return undefined;
+    const row = ref.current?.closest<HTMLElement>(FOCUS_ROW_SELECTOR);
+    if (!row) return undefined;
+    trackInputModality();
+    const onFocus = () => {
+      // A menu also focuses the row under the pointer; hover handles that one.
+      if (!isCut() || !keyboardInput) return;
+      setArmed(true);
+      setOpen(true);
+    };
+    const onBlur = () => setOpen(false);
+    row.addEventListener("focus", onFocus);
+    row.addEventListener("blur", onBlur);
+    return () => {
+      row.removeEventListener("focus", onFocus);
+      row.removeEventListener("blur", onBlur);
+    };
+  }, [tooltip, isCut]);
 
   const cut =
     tailStart === undefined
