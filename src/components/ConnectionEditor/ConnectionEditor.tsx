@@ -139,6 +139,7 @@ import {
 } from "@/utils/agentGraphicalTunnel";
 import { resolveAgentGraphicalSettings } from "@/utils/agentGraphicalSecret";
 import { holdTypedGraphicalSecret } from "@/utils/graphicalSecret";
+import { holdGraphicalSecretUntilConnected } from "@/utils/graphicalSecretOnceConnected";
 import { partitionConnectionTypes } from "@/utils/pluginConnectionTypes";
 import { isWindows } from "@/utils/platform";
 import "./ConnectionEditor.css";
@@ -1586,16 +1587,24 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
     // Open the same tab the sidebar would: a graphical type (VNC/RDP) gets its
     // canvas, a terminal-less type (FTP) its browser — not a terminal (#4017).
+    const contentType = connectionTabContentType(
+      useAppStore.getState().connectionTypes,
+      saved.config.type
+    );
     const tabId = addTab(saved.name, saved.config.type, config, {
       connectionId,
       terminalOptions: saved.terminalOptions,
-      contentType: connectionTabContentType(
-        useAppStore.getState().connectionTypes,
-        saved.config.type
-      ),
+      contentType,
     });
     if (typedSecret) {
-      void persistSecretOnceConnected(tabId, typedSecret).then((outcome) => {
+      // A remote-desktop tab never reports a terminal session lifecycle: its
+      // own connect success is the signal (#5197). Waiting on the terminal one
+      // dropped a typed VNC/RDP password unsaved (#6566).
+      const held =
+        contentType === "remote-desktop"
+          ? holdGraphicalSecretUntilConnected(tabId, typedSecret)
+          : persistSecretOnceConnected(tabId, typedSecret);
+      void held.then((outcome) => {
         if (outcome === "failed") {
           frontendLog("connection_editor", `Failed to store the typed credential for ${tabId}`);
         } else if (outcome === "discarded") {
