@@ -110,6 +110,17 @@ function runSearch(
 }
 
 /**
+ * Identify the terminal's current selection by its buffer range, or `undefined`
+ * when nothing is selected. Used to tell the search's own selection apart from
+ * one the user made (#6552).
+ */
+function selectionKey(xterm: XTerm): string | undefined {
+  const pos = xterm.getSelectionPosition();
+  if (!pos) return undefined;
+  return `${pos.start.x},${pos.start.y}-${pos.end.x},${pos.end.y}`;
+}
+
+/**
  * Minimum spacing between two paste triggers for the *same* terminal tab. A
  * duplicated/bounced OS mouse signal (seen on Windows right-click, #2595) fires
  * the paste action more than once for a single gesture, inserting the clipboard
@@ -268,8 +279,12 @@ interface TerminalRegistryContextType {
   findNext: (tabId: string, query: string, options?: ISearchOptions) => boolean;
   /** Search backward in the terminal. */
   findPrevious: (tabId: string, query: string, options?: ISearchOptions) => boolean;
-  /** Clear search decorations in the terminal. */
-  clearSearchDecorations: (tabId: string) => void;
+  /**
+   * Clear search decorations in the terminal. With `clearSearchSelection`, the
+   * selection the last search step made is cleared too, but only while it is
+   * still exactly that match: a selection the user made is left alone (#6552).
+   */
+  clearSearchDecorations: (tabId: string, options?: { clearSearchSelection?: boolean }) => void;
   /**
    * Fit the terminal to its current container dimensions. A terminal that is
    * off screen is not fitted: the fit is deferred to its next show (#4872).
@@ -306,6 +321,10 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
     new Map<string, Set<(results: ISearchResultChangeEvent) => void>>()
   );
   const searchResultsDisposableRef = useRef(new Map<string, IDisposable>());
+  // Per tab, the selection range the last successful search step selected, so a
+  // search reset can clear the search's own selection without touching one the
+  // user made (#6552).
+  const searchSelectionRef = useRef(new Map<string, string>());
   // Per-tab timestamp of the last accepted paste, used to drop a bounced/duplicated
   // paste trigger for the same tab within PASTE_DEBOUNCE_MS (#2595).
   const lastPasteAtRef = useRef(new Map<string, number>());
@@ -364,6 +383,7 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
     searchResultsDisposableRef.current.get(tabId)?.dispose();
     searchResultsDisposableRef.current.delete(tabId);
     searchResultsListenersRef.current.delete(tabId);
+    searchSelectionRef.current.delete(tabId);
     lastPasteAtRef.current.delete(tabId);
   }, []);
 
@@ -795,28 +815,57 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const findNext = useCallback(
-    (tabId: string, query: string, options?: ISearchOptions): boolean => {
+  /** Clear the selection the last search step made, if it is still the selection. */
+  const clearSearchOwnedSelection = useCallback((tabId: string) => {
+    const owned = searchSelectionRef.current.get(tabId);
+    searchSelectionRef.current.delete(tabId);
+    const xterm = xtermRegistryRef.current.get(tabId);
+    if (!owned || !xterm || !xterm.hasSelection()) return;
+    if (selectionKey(xterm) === owned) xterm.clearSelection();
+  }, []);
+
+  const runTabSearch = useCallback(
+    (
+      tabId: string,
+      direction: "findNext" | "findPrevious",
+      query: string,
+      options?: ISearchOptions
+    ): boolean => {
       const addon = searchAddonRegistryRef.current.get(tabId);
       if (!addon || !query) return false;
-      return runSearch(addon, "findNext", query, options);
+      if (!isValidSearchPattern(query, options)) clearSearchOwnedSelection(tabId);
+      const found = runSearch(addon, direction, query, options);
+      // Remember the match the addon just selected, so a later reset can tell
+      // the search's selection apart from the user's own (#6552).
+      const xterm = xtermRegistryRef.current.get(tabId);
+      const key = found && xterm?.hasSelection() ? selectionKey(xterm) : undefined;
+      if (key) searchSelectionRef.current.set(tabId, key);
+      else searchSelectionRef.current.delete(tabId);
+      return found;
     },
-    []
+    [clearSearchOwnedSelection]
+  );
+
+  const findNext = useCallback(
+    (tabId: string, query: string, options?: ISearchOptions): boolean =>
+      runTabSearch(tabId, "findNext", query, options),
+    [runTabSearch]
   );
 
   const findPrevious = useCallback(
-    (tabId: string, query: string, options?: ISearchOptions): boolean => {
-      const addon = searchAddonRegistryRef.current.get(tabId);
-      if (!addon || !query) return false;
-      return runSearch(addon, "findPrevious", query, options);
-    },
-    []
+    (tabId: string, query: string, options?: ISearchOptions): boolean =>
+      runTabSearch(tabId, "findPrevious", query, options),
+    [runTabSearch]
   );
 
-  const clearSearchDecorations = useCallback((tabId: string) => {
-    const addon = searchAddonRegistryRef.current.get(tabId);
-    if (addon) addon.clearDecorations();
-  }, []);
+  const clearSearchDecorations = useCallback(
+    (tabId: string, options?: { clearSearchSelection?: boolean }) => {
+      const addon = searchAddonRegistryRef.current.get(tabId);
+      if (addon) addon.clearDecorations();
+      if (options?.clearSearchSelection) clearSearchOwnedSelection(tabId);
+    },
+    [clearSearchOwnedSelection]
+  );
 
   const ctx = useMemo(
     () => ({
