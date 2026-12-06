@@ -4,6 +4,11 @@
      covers the notice's Reconnect / Cancel button (#5823). */
   top: calc(4px + var(--terminal-top-notice-inset));
   right: 16px;
+  /* Never wider than the pane (less the right inset and as much on the left):
+     in a narrow pane the field shrinks instead of being cut off by the pane's
+     left edge. */
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
   z-index: var(--z-float);
   display: flex;
   align-items: center;
@@ -20,9 +25,12 @@
 
 /* Width override for the shared ui/Input (which is 100% wide by default); the
    remaining skin (border, background, radius, focus ring) comes from ui-input.
-   Scoped to the search bar so it wins over the equal-specificity .ui-input. */
+   Scoped to the search bar so it wins over the equal-specificity .ui-input.
+   It is the one item that shrinks when the pane is too narrow for the bar. */
 .terminal-search-bar .terminal-search-bar__input {
   width: 180px;
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 /* "current / total" match summary. A FIXED width sized for the longest message
