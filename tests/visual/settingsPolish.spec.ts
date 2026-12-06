@@ -113,7 +113,8 @@ test("appearance shows no disabled theme actions and an empty font family (#5561
   ).toEqual([]);
   const font = page.locator("[data-testid=settings-font-family-input]");
   await expect(font).toHaveValue("");
-  await expect(font).toHaveAttribute("placeholder", "Default font chain");
+  // Beside the installed-font picker the text field names itself (#6536).
+  await expect(font).toHaveAttribute("placeholder", "or type a CSS font list");
   const overflow = await font.evaluate(
     (el) => (el as HTMLInputElement).scrollWidth > (el as HTMLInputElement).clientWidth
   );
@@ -146,6 +147,19 @@ test("appearance warns that a typed font is not installed (#6525)", async ({ pag
   expect(font.startsWith('"No Such Font Mono"')).toBe(true);
   await settle(page);
   await page.screenshot({ path: join(SCREENS, "settings-polish", "appearance-missing-font.png") });
+});
+
+test("appearance lists installed monospace fonts to pick from (#6536)", async ({ page }) => {
+  await boot(page);
+  await openSettings(page, "appearance");
+  const picker = page.locator(`${SETTINGS_PANEL} [data-testid=settings-font-family-picker]`);
+  await expect(picker).toContainText("Default font chain");
+  await picker.click();
+  const list = page.locator("[data-testid=settings-font-family-picker-listbox]");
+  await expect(list).toBeVisible();
+  await expect(list.getByRole("option", { name: "Default font chain" })).toBeVisible();
+  await settle(page);
+  await page.screenshot({ path: join(SCREENS, "settings-polish", "appearance-font-picker.png") });
 });
 
 test("the keyboard table shows no reset on default rows (#5561)", async ({ page }) => {

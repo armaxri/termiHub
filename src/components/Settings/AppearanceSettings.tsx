@@ -23,7 +23,6 @@ import {
 } from "@/components/Terminal/terminalDefaults";
 import { DefaultNumberInput, formatSettingNumber, isAtDefault } from "./DefaultNumberInput";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
-import { DefaultTextInput } from "./DefaultTextInput";
 import {
   createCustomTheme,
   customThemeId,
@@ -43,6 +42,8 @@ import { ThemeSwatchStrip } from "./ThemeSwatchStrip";
 import { FontPreview } from "./FontPreview";
 import { fontWarnings } from "./fontCheck";
 import { useFontResolution } from "./useFontResolution";
+import { useInstalledMonospaceFonts } from "./useInstalledMonospaceFonts";
+import { FontFamilyInput } from "./FontFamilyInput";
 import { SettingsField } from "./SettingsField";
 import { WorkspaceOverrideNotice } from "./WorkspaceOverrideNotice";
 import {
@@ -94,6 +95,8 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
   /** The family the terminal really draws with, for the font warnings (#6525). */
   const fontResolution = useFontResolution(settings.fontFamily);
   const fontWarning = fontResolution ? fontWarnings(fontResolution).join(" ") : "";
+  /** Installed monospace fonts for the Font family picker (#6536). */
+  const installedFonts = useInstalledMonospaceFonts();
 
   /**
    * The font preview shows what the terminal really uses: these settings with
@@ -398,7 +401,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
                   {fontWarning}
                 </span>
               )}
-              Terminal font, as a CSS font list. Empty uses the default chain.
+              Pick an installed font or type a CSS font list. Empty uses the default chain.
             </>
           }
           help={
@@ -418,9 +421,9 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
             />
           }
         >
-          <DefaultTextInput
+          <FontFamilyInput
             value={settings.fontFamily}
-            defaultLabel="Default font chain"
+            fonts={installedFonts}
             onChange={(v) => onChange({ ...settings, fontFamily: v })}
             data-testid="settings-font-family"
           />
