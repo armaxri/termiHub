@@ -184,15 +184,22 @@ test("the wired connect overlay renders telnet, SSH, failed and timed-out in Dar
   await page.evaluate(() => {
     window.__VISUAL_HOLD_CONNECT__ = false;
   });
-  const failed = await openTab(page, "fail.example", {
-    type: "ssh",
-    config: { host: "fail.example", port: 22, username: "admin" },
-  });
+  // A saved connection, like every failure a user sees from the sidebar, so
+  // the screenshot shows its Edit connection button (#6513).
+  const failed = await openTab(
+    page,
+    "fail.example",
+    { type: "ssh", config: { host: "fail.example", port: 22, username: "admin" } },
+    "saved-failed"
+  );
   await progress(page, failed, "authenticate", null);
   await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
     "Connection failed"
   );
   await expect.poll(async () => (await stepStates(page))[3]).toBe("Authenticate:failed");
+  await expect(page.locator(`${OVERLAY} [data-testid=terminal-connection-edit-btn]`)).toHaveText(
+    "Edit connection"
+  );
   await shoot(page, "failed", testInfo);
 
   await openTab(page, "timeout.example", {
