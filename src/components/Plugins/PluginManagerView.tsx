@@ -252,7 +252,11 @@ export function PluginManagerView() {
                         <TypeIcon aria-hidden="true" />
                       </span>
                       <span className="plugin-row__text">
-                        <span className="plugin-row__name" title={manifest.name}>
+                        <span
+                          className="plugin-row__name"
+                          // The row's tooltip leads with the full name (#6462).
+                          data-full-text-tooltip=""
+                        >
                           <CutName
                             text={manifest.name}
                             siblings={rows.map((row) => row.manifest.name)}

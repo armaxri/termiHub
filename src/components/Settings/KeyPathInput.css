@@ -71,13 +71,28 @@
 }
 
 .key-path-input__option {
+  display: flex;
+  flex-direction: column;
   padding: var(--spacing-xs) var(--spacing-sm);
   font-size: var(--font-size-sm);
   color: var(--text-primary);
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+/* The file name over its path, each with the row's whole width: a narrow
+   editor cuts the path's directories in its middle and keeps the file name
+   (#6516), never the name before the path. */
+.key-path-input__option-name,
+.key-path-input__option-path {
+  display: flex;
+  min-width: 0;
+}
+
+.key-path-input__option-path {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
 }
 
 .key-path-input__option:hover,
@@ -85,10 +100,4 @@
   /* #5249: secondary text here sits on --bg-hover / --bg-active. */
   --text-secondary: var(--text-secondary-on-selection);
   background: var(--bg-active);
-}
-
-.key-path-input__option-path {
-  color: var(--text-secondary);
-  margin-left: var(--spacing-sm);
-  font-size: var(--font-size-xs);
 }

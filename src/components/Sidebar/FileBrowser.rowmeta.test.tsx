@@ -221,7 +221,8 @@ describe("FileBrowser – Modified / Size columns (#5623, #2798 regression)", ()
     await renderLocalAt("/home");
     const name = rowButton("bigfile.bin")?.querySelector(".file-browser__name");
     expect(name?.textContent).toBe("bigfile.bin");
-    expect(name?.getAttribute("title")).toBe("bigfile.bin");
+    // A cut name shows its full text in the shared tooltip on hover (#6462).
+    expect(name?.querySelector("[data-full-text-tooltip]")).not.toBeNull();
   });
 
   it("says whose filesystem it shows: This computer", async () => {

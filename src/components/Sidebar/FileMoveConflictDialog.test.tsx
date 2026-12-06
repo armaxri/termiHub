@@ -1,0 +1,95 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import React, { act } from "react";
+import { createRoot, Root } from "react-dom/client";
+import { FileMoveConflictDialog } from "./FileMoveConflictDialog";
+import type {
+  PendingFileBatchConflict,
+  PendingFileWriteConflict,
+} from "@/hooks/useFileMoveTransfer";
+
+let container: HTMLDivElement;
+let root: Root;
+
+function render(ui: React.ReactElement) {
+  act(() => {
+    root.render(ui);
+  });
+}
+
+const dialog = () =>
+  document.querySelector('[data-testid="file-move-conflict-dialog"]') as HTMLElement;
+
+const perItem: PendingFileWriteConflict = {
+  kind: "write",
+  verb: "Upload",
+  destDir: "/srv",
+  name: "notes.txt",
+  conflicts: ["notes.txt"],
+  keepBothName: "notes (1).txt",
+  batch: { index: 1, total: 2 },
+};
+
+const batch: PendingFileBatchConflict = {
+  kind: "batch",
+  verb: "Upload",
+  destDir: "/srv",
+  total: 3,
+  conflicts: ["a.txt", "b.txt"],
+  allowKeepBoth: true,
+};
+
+describe("FileMoveConflictDialog layout (#6547)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  it("gives the four-button per-item prompt the wide dialog", () => {
+    render(
+      <FileMoveConflictDialog
+        pending={perItem}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        onBatchAnswer={vi.fn()}
+      />
+    );
+    expect(dialog().classList.contains("ui-modal--lg")).toBe(true);
+    const labels = Array.from(dialog().querySelectorAll(".ui-modal__foot button")).map(
+      (b) => b.textContent
+    );
+    expect(labels).toEqual(["Cancel upload", "Skip", "Keep both", "Upload and replace"]);
+  });
+
+  it("keeps a single-item prompt at the default width", () => {
+    render(
+      <FileMoveConflictDialog
+        pending={{ ...perItem, batch: undefined }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        onBatchAnswer={vi.fn()}
+      />
+    );
+    expect(dialog().classList.contains("ui-modal--lg")).toBe(false);
+  });
+
+  it("spaces the batch question's choices apart from its message", () => {
+    render(
+      <FileMoveConflictDialog
+        pending={batch}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        onBatchAnswer={vi.fn()}
+      />
+    );
+    const group = dialog().querySelector('[role="radiogroup"]')!;
+    expect(group.classList.contains("file-move-conflict__choices")).toBe(true);
+    expect(group.classList.contains("ui-radio-group")).toBe(true);
+  });
+});

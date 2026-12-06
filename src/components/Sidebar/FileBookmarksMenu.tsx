@@ -133,7 +133,7 @@ function BookmarkEntries({
                 <Bookmark size={ICON_SIZE.sm} aria-hidden="true" />
               )}
               <span className="file-bookmarks__name">
-                <CutName text={b.name} />
+                <CutName text={b.name} tooltip />
               </span>
             </MenuItem>
           ))}

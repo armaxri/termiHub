@@ -39,6 +39,8 @@ import {
 
 /** Per-test knobs the spec sets before the app boots. */
 export interface VisualScenario {
+  /** Settings fields laid over the fresh-install document (#6525). */
+  settingsOverrides?: Record<string, unknown>;
   /** Credential store mode/status reported at startup. */
   credentialStore?: {
     mode: "master_password" | "os_keychain" | "none";
@@ -1018,6 +1020,7 @@ function settingsFor(scenario: VisualScenario): unknown {
       ? { workflowLocalProcessAllowlist: scenario.allowedPrograms }
       : {}),
     ...(scenario.localProcessAsk ? { workflowLocalProcessEnabled: true } : {}),
+    ...scenario.settingsOverrides,
   };
 }
 

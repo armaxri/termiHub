@@ -211,7 +211,7 @@ function useChipOverflow(
       const id = chip.dataset.tabGroupId ?? "";
       const min = parseFloat(chip.style.minWidth);
       const width = min > 0 ? min : chip.getBoundingClientRect().width;
-      widths.current.set(id, { name: chip.title, width });
+      widths.current.set(id, { name: chip.dataset.tabGroupName ?? "", width });
     }
     const more = strip.querySelector<HTMLElement>(".tab-group-chips__more");
     if (more) moreWidth.current = more.getBoundingClientRect().width || moreWidth.current;
@@ -378,15 +378,15 @@ function TabGroupChip({
           onDoubleClick={onRename}
           onKeyDown={handleKeyDown}
           aria-keyshortcuts={canClose ? "Delete" : undefined}
-          title={group.name}
           data-testid={`tab-group-chip-${group.id}`}
           data-tab-group-id={group.id}
+          data-tab-group-name={group.name}
         >
           {group.color && (
             <span className="tab-group-chip__dot" style={{ backgroundColor: group.color }} />
           )}
           <span className="tab-group-chip__name" ref={nameRef}>
-            <CutName text={group.name} siblings={siblingNames} />
+            <CutName text={group.name} siblings={siblingNames} tooltip />
           </span>
           {/* Pointer-only close glyph, hidden from assistive tech (A11Y2-011):
               keyboard users press Delete on the chip or use "Close group". */}

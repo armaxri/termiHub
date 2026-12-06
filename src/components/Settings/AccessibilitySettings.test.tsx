@@ -9,7 +9,9 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { AppSettings } from "@/types/connection";
 import { AccessibilitySettings } from "./AccessibilitySettings";
-import { SETTINGS_REGISTRY } from "./settingsRegistry";
+import { SETTINGS_REGISTRY, filterSettings } from "./settingsRegistry";
+import { useAppStore } from "@/store/appStore";
+import { mockReducedMotion, type ReducedMotionMock } from "@/test/reducedMotion";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -79,5 +81,115 @@ describe("AccessibilitySettings", () => {
       );
     });
     expect(screenReaderToggle()).toBeNull();
+  });
+
+  describe("assistance controls beyond screen reader mode (#6550)", () => {
+    const query = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    let motion: ReducedMotionMock | undefined;
+
+    afterEach(() => {
+      motion?.restore();
+      motion = undefined;
+    });
+
+    function zoomInput(): HTMLInputElement {
+      return query("settings-interface-zoom-input") as HTMLInputElement;
+    }
+
+    function setValue(el: HTMLInputElement, value: string) {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      act(() => {
+        setter.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+
+    it("keeps screen reader mode first", () => {
+      renderWith(defaultSettings);
+      const headings = Array.from(container.querySelectorAll("h3, h2, h4")).map(
+        (h) => h.textContent
+      );
+      expect(headings[0]).toBe("Accessibility");
+      expect(headings).toEqual(expect.arrayContaining(["Motion", "Size", "Contrast"]));
+    });
+
+    it("shows Follow system by default and states the system's current value", () => {
+      motion = mockReducedMotion(true);
+      renderWith(defaultSettings);
+      expect(query("settings-reduce-motion")!.textContent).toContain("Follow system");
+      expect(query("settings-reduce-motion-hint")!.textContent).toContain("reduced motion");
+    });
+
+    it("reflects an explicit reduce-motion choice and resets it to the default", () => {
+      const start: AppSettings = { ...defaultSettings, reduceMotion: "off" };
+      const onChange = renderWith(start);
+      expect(query("settings-reduce-motion")!.textContent).toContain("Off");
+      act(() => query("settings-reduce-motion-reset")!.click());
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ reduceMotion: undefined }));
+    });
+
+    it("shows the interface zoom as a percentage, 100 % when unset", () => {
+      renderWith(defaultSettings);
+      expect(zoomInput().value).toBe("100");
+      renderWith({ ...defaultSettings, interfaceZoom: 1.25 });
+      expect(zoomInput().value).toBe("125");
+    });
+
+    it("stores a typed zoom percentage as a factor and ignores partial entries", () => {
+      const onChange = renderWith(defaultSettings);
+      setValue(zoomInput(), "1");
+      expect(onChange).not.toHaveBeenCalled();
+      setValue(zoomInput(), "150");
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ interfaceZoom: 1.5 }));
+    });
+
+    it("emits strongerTerminalContrast when toggled on", () => {
+      const onChange = renderWith(defaultSettings);
+      act(() => query("settings-stronger-terminal-contrast")!.click());
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ strongerTerminalContrast: true })
+      );
+    });
+
+    it.each([
+      ["settings-a11y-text-size-link", "appearance", "14 px"],
+      ["settings-a11y-theme-link", "appearance", "contrast-checked"],
+      ["settings-a11y-cursor-blink-link", "terminal", "blinks"],
+    ])("links %s to the page that owns it", (testId, category, hintText) => {
+      useAppStore.setState(useAppStore.getInitialState());
+      renderWith({ ...defaultSettings, fontSize: 14 });
+      expect(query(`${testId}-hint`)!.textContent).toContain(hintText);
+      act(() => query(testId)!.click());
+      expect(useAppStore.getState().pendingSettingsCategory).toBe(category);
+    });
+
+    it.each([
+      ["reduce motion", "reduceMotion"],
+      ["animation", "reduceMotion"],
+      ["zoom", "interfaceZoom"],
+      ["font size", "a11yTextSize"],
+      ["high contrast", "strongerTerminalContrast"],
+      ["theme", "a11yTheme"],
+      ["blink", "a11yCursorBlink"],
+    ])("settings search for %s finds %s under Accessibility", (q, id) => {
+      const hit = filterSettings(q).find((s) => s.id === id);
+      expect(hit?.category).toBe("accessibility");
+    });
+
+    it("renders only the searched item", () => {
+      act(() => {
+        root.render(
+          <AccessibilitySettings
+            settings={defaultSettings}
+            onChange={vi.fn()}
+            visibleFields={new Set(["interfaceZoom"])}
+          />
+        );
+      });
+      expect(query("settings-interface-zoom-input")).not.toBeNull();
+      expect(query("settings-reduce-motion")).toBeNull();
+      expect(query("settings-a11y-text-size-link")).toBeNull();
+      expect(screenReaderToggle()).toBeNull();
+    });
   });
 });

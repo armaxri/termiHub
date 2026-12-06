@@ -218,8 +218,8 @@ export function AgentRunningSessionsDialog({
 /** A running session's name, cut in its middle and named in full on hover (#6439). */
 function RunningSessionTitle({ title }: { title: string }) {
   return (
-    <span className="running-sessions__title" title={title}>
-      <CutName text={title} />
+    <span className="running-sessions__title">
+      <CutName text={title} tooltip />
     </span>
   );
 }

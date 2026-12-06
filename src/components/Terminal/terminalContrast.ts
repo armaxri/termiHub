@@ -19,3 +19,14 @@
  * exactly as authored wherever it is readable.
  */
 export const TERMINAL_MIN_CONTRAST_RATIO = 3;
+
+/**
+ * The stronger floor for Settings ▸ Accessibility ▸ Stronger terminal contrast
+ * (#6550): 7:1, the WCAG 1.4.6 enhanced (AAA) ratio for normal text.
+ */
+export const TERMINAL_STRONG_CONTRAST_RATIO = 7;
+
+/** The `minimumContrastRatio` for the "Stronger terminal contrast" setting. */
+export function terminalMinContrastRatio(stronger: boolean | undefined): number {
+  return stronger ? TERMINAL_STRONG_CONTRAST_RATIO : TERMINAL_MIN_CONTRAST_RATIO;
+}

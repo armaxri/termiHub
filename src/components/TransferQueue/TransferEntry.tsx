@@ -247,8 +247,8 @@ export function TransferEntryRow({
           <span className="transfer-row__dir" title={dirTitle} aria-label={dirTitle}>
             {isUpload ? <ArrowUp size={ICON_SIZE.xs} /> : <ArrowDown size={ICON_SIZE.xs} />}
           </span>
-          <span className="transfer-row__name" title={entry.name} data-testid="transfer-row-name">
-            <CutName text={entry.name} />
+          <span className="transfer-row__name" data-testid="transfer-row-name">
+            <CutName text={entry.name} tooltip />
           </span>
           {meta && (
             <span className="transfer-row__pct" data-testid="transfer-row-bytes">
@@ -286,8 +286,8 @@ export function TransferEntryRow({
         {isUpload ? <ArrowUp size={ICON_SIZE.sm} /> : <ArrowDown size={ICON_SIZE.sm} />}
       </span>
 
-      <span className="transfer-row__name" title={entry.name} data-testid="transfer-row-name">
-        <CutName text={entry.name} />
+      <span className="transfer-row__name" data-testid="transfer-row-name">
+        <CutName text={entry.name} tooltip />
       </span>
 
       {location && (

@@ -97,7 +97,8 @@ def measure_keyboard_editing(driver: Any) -> dict:
     """Drive the open Keyboard shortcuts category; every change is reset again."""
     m: dict = {
         "rows": [_measure_row(driver, a) for a in SAMPLE_ROWS],
-        "labels": {a: _text(driver, f"keybinding-label-{a}") for a in HELP_PAIR},
+        # The whole action cell: the name plus where the key works (#6549).
+        "labels": {a: _text(driver, f"keybinding-action-{a}") for a in HELP_PAIR},
     }
     keys_id = f"keybinding-keys-{RECORD_ACTION}"
     before = _text(driver, keys_id)

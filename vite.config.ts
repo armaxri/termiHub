@@ -4,6 +4,7 @@ import { fileURLToPath } from "url";
 
 import { resolveDevPort } from "./scripts/internal/dev-local.mjs";
 import { coveragePlugins } from "./scripts/internal/vite-coverage-plugin.mjs";
+import { reducedMotionOverride } from "./scripts/internal/reduced-motion-override-postcss.mjs";
 
 const host = process.env.TAURI_DEV_HOST;
 // Per-checkout dev port: TERMIHUB_DEV_PORT > dev.local.json's dev_port > 1420.
@@ -52,6 +53,14 @@ export default defineConfig(async () => ({
   // an empty list unless TERMIHUB_FRONTEND_COVERAGE=1, so dev and release builds
   // are unchanged. It must precede react() so it sees the TypeScript source.
   plugins: [...(await coveragePlugins(fileURLToPath(new URL(".", import.meta.url)))), react()],
+  // Settings ▸ Accessibility ▸ Reduce motion overrides the OS preference
+  // (#6550): every `prefers-reduced-motion` block in src/ CSS also answers to
+  // the `data-reduce-motion` attribute on <html>.
+  css: {
+    postcss: {
+      plugins: [reducedMotionOverride()],
+    },
+  },
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

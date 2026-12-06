@@ -52,11 +52,12 @@ describe("TabGroupChips — sibling-aware cuts and overflow (#6452)", () => {
       container.querySelectorAll(".tab-group-chip__name .ui-truncate__tail")
     ).map((t) => t.textContent);
     expect(tails).toEqual(["production cluster", "staging cluster"]);
-    // The whole name stays the chip's title and its text for screen readers.
-    const chip = Array.from(container.querySelectorAll<HTMLElement>(".tab-group-chip")).find(
-      (c) => c.title === prod
+    // The whole name stays the chip's text for screen readers; a cut name
+    // shows it in the shared tooltip on hover (#6462).
+    const name = Array.from(container.querySelectorAll<HTMLElement>(".tab-group-chip__name")).find(
+      (n) => n.textContent === prod
     );
-    expect(chip?.querySelector(".tab-group-chip__name")?.textContent).toBe(prod);
+    expect(name?.querySelector("[data-full-text-tooltip]")).not.toBeNull();
   });
 
   it("marks no overflowing edge when the chips fit", async () => {

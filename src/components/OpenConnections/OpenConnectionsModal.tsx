@@ -1670,8 +1670,8 @@ function TransferRow({ transfer, onCancel }: TransferRowProps) {
         )}
       </span>
       <div className="oc-transfer__body">
-        <span className="oc-row__title" title={fileName}>
-          <CutName text={fileName} />
+        <span className="oc-row__title">
+          <CutName text={fileName} tooltip />
         </span>
         <Progress
           className="oc-transfer__progress"
@@ -1770,8 +1770,8 @@ function ConnectionRow({
       <span className="oc-row__icon">{icon}</span>
       {reason ? (
         <span className="oc-row__main">
-          <span className="oc-row__title" title={title}>
-            <CutName text={title} />
+          <span className="oc-row__title">
+            <CutName text={title} tooltip />
             {detail && <span className="oc-row__detail">{detail}</span>}
           </span>
           <span className="oc-row__reason" title={reason} data-testid="oc-row-reason">
@@ -1779,8 +1779,8 @@ function ConnectionRow({
           </span>
         </span>
       ) : (
-        <span className="oc-row__title" title={title}>
-          <CutName text={title} />
+        <span className="oc-row__title">
+          <CutName text={title} tooltip />
           {detail && <span className="oc-row__detail">{detail}</span>}
         </span>
       )}

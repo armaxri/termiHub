@@ -11,6 +11,10 @@
  * last path segment (`api…example.com/…/readiness`), and an agent's name that
  * wraps to a second line is not also cut on its first.
  *
+ * #6462: each surface also gets a `<surface>-hover.png`: the first cut name
+ * hovered, with the shared tooltip showing it in full, so a reviewer can grade
+ * the tooltip too (a native `title` is never drawn in a screenshot).
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts nameCuts`.
  * The shots land in `test-results/screens/name-cuts/`.
  */
@@ -100,6 +104,76 @@ function cutCount(selector: string): number {
 }
 
 /**
+ * Mark the first of `selector`'s labels that is cut (or, with `any`, the first
+ * at all); its full text, or null.
+ */
+function markFirstCut([selector, any]: readonly [string, boolean]): string | null {
+  const labels = Array.from(document.querySelectorAll<HTMLElement>(selector));
+  const cut = labels.find(
+    (el) =>
+      any ||
+      [el, ...Array.from(el.querySelectorAll<HTMLElement>('[class*="__head"]'))].some(
+        (box) => box.scrollWidth > box.clientWidth + 1
+      )
+  );
+  if (!cut) return null;
+  cut.setAttribute("data-hover-target", "");
+  return cut.textContent;
+}
+
+/**
+ * Hover the first cut name of `names` (#6462), wait for the shared tooltip to
+ * show its full text, and save `<surface>-hover.png`: the surface and the
+ * tooltip together. With `any`, the first name is hovered even if it is not
+ * cut (a label that moves to a second line instead).
+ */
+async function hoverShot(
+  page: Page,
+  surface: string,
+  names: string,
+  root: string,
+  any = false
+): Promise<void> {
+  const full = await page.evaluate(markFirstCut, [names, any] as const);
+  expect.soft(full, `${surface}: a name to hover`).not.toBeNull();
+  if (!full) return;
+  const name = page.locator("[data-hover-target]").first();
+  await name.scrollIntoViewIfNeeded();
+  const box = (await name.boundingBox())!;
+  const y = box.y + Math.min(box.height / 2, 8);
+  // Hover the start of the name: a row's actions may overlay its end. The
+  // first contact arms the tooltip; Radix opens it on the next move.
+  await page.mouse.move(box.x + 4, y);
+  await page.mouse.move(box.x + 8, y);
+  const tooltip = page.locator(".ui-tooltip__content").filter({ hasText: full.trim() }).first();
+  const shown = await tooltip
+    .waitFor({ state: "visible", timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
+  expect.soft(shown, `${surface}: hovering a cut name shows it in full`).toBe(true);
+  await page.evaluate(() =>
+    document.querySelector("[data-hover-target]")?.removeAttribute("data-hover-target")
+  );
+  if (!shown) return;
+  // Wait out the tooltip's fade-in so the shot shows it settled.
+  await page.waitForTimeout(250);
+  const boxes = [await page.locator(root).first().boundingBox(), await tooltip.boundingBox()];
+  const view = page.viewportSize()!;
+  const pad = 8;
+  const x0 = Math.max(0, Math.min(...boxes.map((b) => b!.x)) - pad);
+  const y0 = Math.max(0, Math.min(...boxes.map((b) => b!.y)) - pad);
+  const x1 = Math.min(view.width, Math.max(...boxes.map((b) => b!.x + b!.width)) + pad);
+  const y1 = Math.min(view.height, Math.max(...boxes.map((b) => b!.y + b!.height)) + pad);
+  await page.screenshot({
+    path: join(DIR, `${surface}-hover.png`),
+    clip: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
+  });
+  // Rest the pointer again, like a real one leaving in steps.
+  await page.mouse.move(view.width - 1, view.height - 1, { steps: 4 });
+  await expect(page.locator(".ui-tooltip__content")).toHaveCount(0);
+}
+
+/**
  * The tab-group chips whose tail does not show whole (#6491): the tail runs
  * past its chip, or the chip past the strip's edge. A chip that does not fit
  * belongs in the strip's "N more" menu instead.
@@ -112,15 +186,24 @@ function clippedChipTails(): string[] {
     const chipRight = chip.getBoundingClientRect().right;
     const tail = chip.querySelector<HTMLElement>(".ui-truncate__tail");
     const tailRight = tail ? tail.getBoundingClientRect().right : chipRight;
-    const name = chip.title;
+    const name = chip.dataset.tabGroupName ?? "";
     if (chipRight > edge + 0.5) return [`${name}: chip runs past the strip`];
     if (tailRight > chipRight + 0.5) return [`${name}: tail runs past its chip`];
     return [];
   });
 }
 
-/** Audit the page, require a cut name, and screenshot the surface. */
-async function check(page: Page, surface: string, names: string, root = "body"): Promise<void> {
+/**
+ * Audit the page, require a cut name, and screenshot the surface at rest and,
+ * unless `hover` is false, hovered.
+ */
+async function check(
+  page: Page,
+  surface: string,
+  names: string,
+  root = "body",
+  hover = true
+): Promise<void> {
   await settle(page);
   const problems = await page.evaluate(middleEllipsisProblems);
   expect.soft(problems, `${surface}: names are cut in their middle`).toEqual([]);
@@ -131,6 +214,7 @@ async function check(page: Page, surface: string, names: string, root = "body"):
     .locator(root)
     .first()
     .screenshot({ path: join(DIR, `${surface}.png`) });
+  if (hover) await hoverShot(page, surface, names, root);
 }
 
 test("dialogs cut a long name in its middle", async ({ page }) => {
@@ -323,6 +407,15 @@ test("a monitor's URL keeps its domain and its last segment", async ({ page }) =
   expect.soft(shown.lastWhole, "the last segment is never cut").toBe(true);
   expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
   await page.locator("[data-testid=sidebar]").screenshot({ path: join(DIR, "monitor-url.png") });
+  // At this width the path moves to a second line rather than being cut: the
+  // row's tooltip still names the whole URL.
+  await hoverShot(
+    page,
+    "monitor-url",
+    "[data-testid=monitor-url-mon-api]",
+    "[data-testid=sidebar]",
+    true
+  );
 });
 
 test("a monitor's URL uses its row and keeps its full host where it fits (#6503)", async ({
@@ -406,13 +499,23 @@ test("an agent name on two lines is not also cut on its first", async ({ page })
   }
   expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
   await page.locator("[data-testid=sidebar]").screenshot({ path: join(DIR, "agent-names.png") });
+  // The header names the agent in full, with its address and version, in the
+  // shared tooltip (#6466).
+  await hoverShot(page, "agent-names", ".connection-list__group-title", "[data-testid=sidebar]");
 });
 
 test("a sibling tail never leaves its head without its ellipsis (#6471)", async ({ page }) => {
   await page.goto("/tests/visual/harness/sibling-cuts.html");
   await page.locator("[data-testid=sibling-cuts-gallery]").waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await check(page, "sibling-cuts", ".sibling-cuts__row", "[data-testid=sibling-cuts-gallery]");
+  // No hover shot: the gallery is static markup with no shared tooltip.
+  await check(
+    page,
+    "sibling-cuts",
+    ".sibling-cuts__row",
+    "[data-testid=sibling-cuts-gallery]",
+    false
+  );
   // Every row shows its "…": the sibling tail where the head keeps `K…`, the
   // plain tail where it would not.
   const tails = await page.evaluate(() =>

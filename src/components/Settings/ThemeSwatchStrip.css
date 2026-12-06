@@ -1,0 +1,14 @@
+/* Colour chips before each theme option (#6525). Fills are inline theme data. */
+.theme-swatch-strip {
+  display: inline-flex;
+  flex-shrink: 0;
+  overflow: hidden;
+  vertical-align: middle;
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-sm);
+}
+
+.theme-swatch-strip__chip {
+  width: var(--spacing-sm);
+  height: var(--spacing-md);
+}
