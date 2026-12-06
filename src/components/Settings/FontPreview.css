@@ -21,3 +21,11 @@
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
 }
+
+/* A wide (CJK) character spans exactly two cells, as in the terminal grid. */
+.font-preview__wide {
+  display: inline-block;
+  width: 2ch;
+  overflow: visible;
+  text-align: center;
+}

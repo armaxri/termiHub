@@ -14,8 +14,11 @@ export interface FontPreviewProps {
   theme: ThemeDefinition;
 }
 
-/** One run of sample text, optionally in an ANSI colour of the theme. */
-type Run = [text: string, color?: keyof ThemeColors];
+/**
+ * One run of sample text, optionally in an ANSI colour of the theme, or
+ * `"wide"` for two-column characters.
+ */
+type Run = [text: string, style?: keyof ThemeColors | "wide"];
 
 /**
  * Sample terminal output: a prompt with a Nerd Font branch glyph, a box-drawn
@@ -34,7 +37,7 @@ const SAMPLE: Run[][] = [
   [["┌──────────┬───────┐"]],
   [["│ name     │ size  │"]],
   [["├──────────┼───────┤"]],
-  [["│ 日本.txt │ 2 KB  │"]],
+  [["│ "], ["日本", "wide"], [".txt │ 2 KB  │"]],
   [["│ notes.md │ 14 KB │"]],
   [["└──────────┴───────┘"]],
   [[" ", "ansiYellow"], ["src  "], [" done", "ansiGreen"], ["  "], [" 1 error", "ansiRed"]],
@@ -62,7 +65,7 @@ export function FontPreview({ fontFamily, fontSize, lineHeight, theme }: FontPre
       <pre className="font-preview__sample" style={style} aria-hidden="true">
         {SAMPLE.map((line, i) => (
           <span key={i} className="font-preview__line">
-            {line.map(([text, color], j) => renderRun(text, color ? colors[color] : undefined, j))}
+            {line.map(([text, kind], j) => renderRun(text, kind, colors, j))}
             {"\n"}
           </span>
         ))}
@@ -74,13 +77,25 @@ export function FontPreview({ fontFamily, fontSize, lineHeight, theme }: FontPre
   );
 }
 
-/** A sample run, coloured when the theme gives it a colour. */
-function renderRun(text: string, color: string | undefined, key: number): ReactNode {
-  return color ? (
-    <span key={key} style={{ color }}>
+/**
+ * A sample run. A wide character gets two cells, as the terminal draws it, so
+ * the table lines up whatever the fallback CJK face's advance is.
+ */
+function renderRun(text: string, kind: Run[1], colors: ThemeColors, key: number): ReactNode {
+  if (kind === "wide") {
+    return (
+      <span key={key}>
+        {Array.from(text).map((ch, i) => (
+          <span key={i} className="font-preview__wide">
+            {ch}
+          </span>
+        ))}
+      </span>
+    );
+  }
+  return (
+    <span key={key} style={kind ? { color: colors[kind] } : undefined}>
       {text}
     </span>
-  ) : (
-    <span key={key}>{text}</span>
   );
 }
