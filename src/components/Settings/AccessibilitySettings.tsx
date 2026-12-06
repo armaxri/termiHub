@@ -47,6 +47,22 @@ interface AccessibilitySettingsProps {
   visibleFields?: Set<string>;
 }
 
+/** The built-in high-contrast themes (#6569), by setting value. */
+const HIGH_CONTRAST_THEME_NAMES: Record<string, string> = {
+  "high-contrast-dark": "High contrast dark",
+  "high-contrast-light": "High contrast light",
+};
+
+/**
+ * The Theme and colors hint: names the high-contrast theme in use, or points
+ * to the two high-contrast themes (#6569).
+ */
+function themeHint(theme: AppSettings["theme"]): string {
+  const inUse = theme ? HIGH_CONTRAST_THEME_NAMES[theme] : undefined;
+  if (inUse) return `You are using ${inUse}. Change the theme under Appearance.`;
+  return "Every built-in theme is contrast-checked. For stronger contrast across the whole app, pick High contrast dark or High contrast light under Appearance.";
+}
+
 /** "Cmd+= / Cmd+- / Cmd+0", or the action names where no shortcut is bound. */
 function zoomShortcutText(): string {
   const keys = ["zoom-in", "zoom-out", "zoom-reset"].map(getActionAccelerator);
@@ -232,7 +248,7 @@ export function AccessibilitySettings({
           {show("a11yTheme") && (
             <AccessibilityLinkRow
               label="Theme and colors"
-              hint="Every built-in theme is contrast-checked. Pick a theme under Appearance."
+              hint={themeHint(settings.theme)}
               category="appearance"
               action="Appearance settings"
               data-testid="settings-a11y-theme-link"
