@@ -130,6 +130,43 @@ describe("ConfirmDialog", () => {
     ).toBeTruthy();
   });
 
+  it("renders at the default modal width unless a size is given (#6547)", () => {
+    render(
+      <ConfirmDialog
+        open
+        title="Replace?"
+        message="It exists."
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        data-testid="my-confirm"
+      />
+    );
+    const dialog = document.querySelector('[data-testid="my-confirm"]')!;
+    expect(dialog.classList.contains("ui-modal")).toBe(true);
+    expect(dialog.classList.contains("ui-modal--lg")).toBe(false);
+  });
+
+  it("forwards size=lg to the modal so a wide action row fits one line (#6547)", () => {
+    render(
+      <ConfirmDialog
+        open
+        size="lg"
+        title="Replace?"
+        message="It exists."
+        secondaryActions={[{ label: "Skip", onClick: vi.fn(), testIdSuffix: "skip" }]}
+        alternateAction={{ label: "Keep both", onClick: vi.fn() }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        data-testid="my-confirm"
+      />
+    );
+    const dialog = document.querySelector('[data-testid="my-confirm"]')!;
+    expect(dialog.classList.contains("ui-modal--lg")).toBe(true);
+    // All four actions still render in the one footer.
+    const foot = dialog.querySelector(".ui-modal__foot")!;
+    expect(foot.querySelectorAll("button")).toHaveLength(4);
+  });
+
   it("renders a children-only body with no message", () => {
     render(
       <ConfirmDialog

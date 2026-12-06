@@ -8,6 +8,7 @@ import {
   type PendingFileConflict,
   type PendingFileWriteConflict,
 } from "@/hooks/useFileMoveTransfer";
+import "./FileMoveConflictDialog.css";
 
 interface FileMoveConflictDialogProps {
   /** The move/copy or rename/upload/New File awaiting confirmation, or `null` when closed. */
@@ -129,6 +130,7 @@ function BatchConflictDialog({
       onCancel={cancel}
     >
       <RadioGroup
+        className="file-move-conflict__choices"
         aria-label="Items that already exist"
         value={choice}
         onValueChange={(v) => setChoice(v as BatchChoice)}
@@ -182,6 +184,10 @@ function BatchItemConflictDialog({
       }
       testIdBase="file-move-conflict"
       data-testid="file-move-conflict-dialog"
+      // Four actions (Cancel, Skip, Keep both, Replace) do not fit the default
+      // width on one row; the wider dialog keeps the primary action beside its
+      // alternatives instead of wrapping it onto a row of its own (#6547).
+      size="lg"
       // With "the rest" ticked the confirm replaces every remaining file, so it
       // takes a deliberate activation of the button — never a stray Enter (#6542).
       confirmOnEnter={!(hasRest && applyToRest)}
