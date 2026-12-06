@@ -1,13 +1,25 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useId } from "react";
 import { X, ChevronUp, ChevronDown, CaseSensitive, Regex, WholeWord } from "lucide-react";
 import type { ISearchResultChangeEvent } from "@xterm/addon-search";
 import { useAppStore } from "@/store/appStore";
 import { Button, Input, Tooltip } from "@/components/ui";
 import { useTerminalRegistry } from "./TerminalRegistry";
+import { escapeRegExp, isValidSearchPattern } from "./terminalSearchPattern";
 import "./TerminalSearchBar.css";
 import { isImeComposing } from "@/utils/imeComposition";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+
+/**
+ * The last query typed per tab, so closing and reopening the bar (or the bar
+ * remounting when its panel moves) keeps the query instead of making the user
+ * retype it (#6527).
+ */
+const lastQueryByTab = new Map<string, string>();
+
+/** Shown in the count slot while a regex pattern does not compile. */
+const INVALID_PATTERN_TEXT = "Invalid pattern";
+
 interface TerminalSearchBarProps {
   tabId: string;
 }
@@ -25,23 +37,49 @@ function formatMatchCount(results: ISearchResultChangeEvent | null): string {
 export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
   const visible = useAppStore((s) => s.terminalSearchVisible[tabId] ?? false);
   const setVisible = useAppStore((s) => s.setTerminalSearchVisible);
-  const { findNext, findPrevious, clearSearchDecorations, focusTerminal, onSearchResults } =
-    useTerminalRegistry();
+  const {
+    findNext,
+    findPrevious,
+    clearSearchDecorations,
+    focusTerminal,
+    onSearchResults,
+    getTerminalSelection,
+  } = useTerminalRegistry();
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => lastQueryByTab.get(tabId) ?? "");
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [useRegex, setUseRegex] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
   const [results, setResults] = useState<ISearchResultChangeEvent | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const countId = useId();
 
-  // Focus input when search bar becomes visible
+  // Read through a ref so toggling regex mode does not re-run the open effect.
+  const useRegexRef = useRef(useRegex);
+  useRegexRef.current = useRegex;
+
+  // An incomplete regex (`(`, `[`, a trailing `\`) must never reach the addon,
+  // which compiles it without a try/catch (#6527).
+  const invalid = query !== "" && !isValidSearchPattern(query, { regex: useRegex, caseSensitive });
+
   useEffect(() => {
-    if (visible) {
-      // Delay slightly so the element is rendered
-      requestAnimationFrame(() => inputRef.current?.focus());
+    lastQueryByTab.set(tabId, query);
+  }, [tabId, query]);
+
+  // On open: pre-fill a single-line terminal selection (escaped in regex mode),
+  // otherwise keep the last query; then focus and select it so typing replaces it.
+  useEffect(() => {
+    if (!visible) return;
+    const selection = getTerminalSelection(tabId);
+    if (selection && !/[\r\n]/.test(selection)) {
+      setQuery(useRegexRef.current ? escapeRegExp(selection) : selection);
     }
-  }, [visible]);
+    // Delay slightly so the element is rendered
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    });
+  }, [visible, tabId, getTerminalSelection]);
 
   // Reflect the addon's match count (current index + total) in the UI.
   useEffect(() => onSearchResults(tabId, setResults), [tabId, onSearchResults]);
@@ -55,17 +93,19 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
   }, [query, tabId, clearSearchDecorations]);
 
   const handleFindNext = useCallback(() => {
-    if (query) findNext(tabId, query, { caseSensitive, regex: useRegex, wholeWord });
-  }, [tabId, query, caseSensitive, useRegex, wholeWord, findNext]);
+    if (query && !invalid) findNext(tabId, query, { caseSensitive, regex: useRegex, wholeWord });
+  }, [tabId, query, invalid, caseSensitive, useRegex, wholeWord, findNext]);
 
   const handleFindPrevious = useCallback(() => {
-    if (query) findPrevious(tabId, query, { caseSensitive, regex: useRegex, wholeWord });
-  }, [tabId, query, caseSensitive, useRegex, wholeWord, findPrevious]);
+    if (query && !invalid) {
+      findPrevious(tabId, query, { caseSensitive, regex: useRegex, wholeWord });
+    }
+  }, [tabId, query, invalid, caseSensitive, useRegex, wholeWord, findPrevious]);
 
+  // The query is kept (not cleared) so reopening the bar restores it.
   const handleClose = useCallback(() => {
     setVisible(tabId, false);
     clearSearchDecorations(tabId);
-    setQuery("");
     focusTerminal(tabId);
   }, [tabId, setVisible, clearSearchDecorations, focusTerminal]);
 
@@ -88,14 +128,29 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
     [handleClose, handleFindNext, handleFindPrevious]
   );
 
-  // Trigger search on query/option changes
+  // Trigger search on query/option changes. An invalid pattern clears the old
+  // highlights and count instead of searching.
   useEffect(() => {
-    if (visible && query) {
-      findNext(tabId, query, { caseSensitive, regex: useRegex, wholeWord });
+    if (!visible || !query) return;
+    if (invalid) {
+      clearSearchDecorations(tabId);
+      setResults(null);
+      return;
     }
-  }, [query, caseSensitive, useRegex, wholeWord, visible, tabId, findNext]);
+    findNext(tabId, query, { caseSensitive, regex: useRegex, wholeWord });
+  }, [
+    query,
+    invalid,
+    caseSensitive,
+    useRegex,
+    wholeWord,
+    visible,
+    tabId,
+    findNext,
+    clearSearchDecorations,
+  ]);
 
-  const matchCount = formatMatchCount(query ? results : null);
+  const matchCount = invalid ? INVALID_PATTERN_TEXT : formatMatchCount(query ? results : null);
 
   if (!visible) return null;
 
@@ -109,9 +164,21 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Find…"
+        aria-label="Find in terminal"
+        error={invalid}
+        aria-describedby={invalid ? countId : undefined}
         spellCheck={false}
       />
-      <span className="terminal-search-bar__count" aria-live="polite" role="status">
+      <span
+        id={countId}
+        className={
+          invalid
+            ? "terminal-search-bar__count terminal-search-bar__count--invalid"
+            : "terminal-search-bar__count"
+        }
+        aria-live="polite"
+        role="status"
+      >
         {matchCount}
       </span>
       <Tooltip content="Match case" side="bottom">
