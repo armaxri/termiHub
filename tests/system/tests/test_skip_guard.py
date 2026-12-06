@@ -860,3 +860,26 @@ def test_os_input_macos_admits_the_portable_profile_skips_of_nightly_47037918720
         "os-input-macos", collected=25, skips=skips, allowlist=sg.load_allowlist()
     )
     assert verdict.ok, verdict.problems
+
+
+def _vnc_no_runtime_skips(count: int) -> list:
+    return [
+        sg.Skip(
+            f"tests/test_vnc_file_transfer.py::T::test_{index}",
+            "VNC container fixtures unavailable: no container runtime available — need "
+            "Docker or Podman (override the choice with CONTAINER_CMD=podman)",
+        )
+        for index in range(count)
+    ]
+
+
+@pytest.mark.parametrize("lane", ["bulk-macos", "bulk-windows"])
+def test_the_vnc_container_cap_admits_the_14_skips_of_nightly_47660052004(lane):
+    """#6565: #6483's two TestVncLinkedSshFileRoute suites raised the VNC
+    no-container skips to 14 on macOS and Windows; the 15th still fails."""
+    allowlist = sg.load_allowlist()
+    verdict = sg.evaluate(lane, collected=500, skips=_vnc_no_runtime_skips(14), allowlist=allowlist)
+    assert verdict.ok, verdict.problems
+    verdict = sg.evaluate(lane, collected=500, skips=_vnc_no_runtime_skips(15), allowlist=allowlist)
+    assert not verdict.ok
+    assert any("5176-no-linux-containers-vnc.json" in problem for problem in verdict.problems)
