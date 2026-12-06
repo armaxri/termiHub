@@ -46,7 +46,7 @@ export interface TabListMenuProps {
 
 /** One row's leading icon: the tab's kind, or a terminal's connection icon. */
 function TabKindIcon({ tab }: { tab: TerminalTab }) {
-  const Icon = nonTerminalTabIcon(tab.contentType);
+  const Icon = nonTerminalTabIcon(tab.contentType, tab.networkDiagnosticMeta?.tool);
   return Icon ? (
     <Icon size={ICON_SIZE.sm} className="tab-list-menu__icon" aria-hidden />
   ) : (
@@ -148,7 +148,7 @@ export function TabListMenu({
   };
 
   const grouped = hiddenIds !== undefined;
-  // While filtering, the "N more" heading would not match the rows under it.
+  // While filtering, the heading counts the matches not in view (#6443).
   const filtering = filterable && query.trim() !== "";
 
   return (
@@ -164,11 +164,14 @@ export function TabListMenu({
           size="xs"
           className="tab-bar__more"
           icon={<ChevronDown size={ICON_SIZE.sm} />}
-          aria-label={`Show all ${tabs.length} tabs, ${hiddenCount} not in view`}
-          title="Show all tabs"
+          // The same words whether the strip shows "8 more" or "+8" (#6443).
+          aria-label={`${hiddenCount} more tabs`}
+          title={`${hiddenCount} more tabs`}
           data-testid="tab-bar-more"
         >
-          {`${hiddenCount} more`}
+          {/* A narrow strip shows "+N" (#6443): its tabs keep the room. */}
+          <span className="tab-bar__more-count">{hiddenCount}</span>
+          <span className="tab-bar__more-word"> more</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -211,7 +214,7 @@ export function TabListMenu({
         <MenuRadioGroup value={activeTabId ?? ""} onValueChange={handleValueChange}>
           {grouped && groups.hidden.length > 0 && (
             <MenuLabel data-testid="tab-bar-more-hidden-label">
-              {filtering ? "Not in view" : `${hiddenCount} more`}
+              {filtering ? `Matches not in view (${groups.hidden.length})` : `${hiddenCount} more`}
             </MenuLabel>
           )}
           {groups.hidden.map(row)}

@@ -154,8 +154,12 @@ describe("Settings categories share one section heading style (#5634)", () => {
         });
         const content = container.querySelector("[data-testid='settings-panel-content']");
         // Lazily-loaded categories (Editor) render once their chunk resolves;
-        // poll inside act so the late render stays wrapped.
-        for (let i = 0; i < 100 && !content?.querySelector("h3"); i++) {
+        // poll inside act so the late render stays wrapped. Editor shows an
+        // eager heading before its chunk (#6548), so also wait out the fallback.
+        const loading = () =>
+          !content?.querySelector("h3") ||
+          content.querySelector(".settings-panel__lazy-fallback") !== null;
+        for (let i = 0; i < 100 && loading(); i++) {
           await act(async () => {
             await new Promise((resolve) => setTimeout(resolve, 10));
           });

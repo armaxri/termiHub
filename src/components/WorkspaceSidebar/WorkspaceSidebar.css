@@ -53,3 +53,23 @@
   cursor: pointer;
   accent-color: var(--accent-color);
 }
+
+/* The active workspace (#6523): an accent bar on the row's leading edge and an
+   "Active" marker after the name. */
+.sidebar-list-item.workspace-list-item--active {
+  box-shadow: inset 2px 0 0 var(--accent-color);
+}
+
+.workspace-list-item__active {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--spacing-xxs);
+  margin-left: var(--spacing-xs);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.workspace-list-item__active svg {
+  color: var(--text-accent);
+}

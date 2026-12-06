@@ -156,42 +156,6 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
     <form className="network-panel" data-testid="dns-lookup-panel">
       <div className="network-panel__header">
         <span className="network-panel__title">DNS lookup</span>
-        <div className="network-panel__actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<ExportIcon size={ICON_SIZE.sm} />}
-            disabled={records.length === 0}
-            onClick={handleExport}
-            data-testid="dns-export"
-          >
-            Export
-          </Button>
-          {running && (
-            <Button
-              variant="danger"
-              size="sm"
-              icon={<StopCircle size={ICON_SIZE.sm} />}
-              onClick={handleCancel}
-              data-testid="dns-cancel"
-            >
-              Stop
-            </Button>
-          )}
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<Play size={ICON_SIZE.sm} />}
-            pendingLabel="Looking up…"
-            errorToast={false}
-            type="submit"
-            disabled={!!hostnameError}
-            onClick={handleRun}
-            data-testid="dns-run"
-          >
-            Run
-          </Button>
-        </div>
       </div>
 
       <div className="network-panel__form">
@@ -237,6 +201,42 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
             data-testid="dns-server"
           />
         </Field>
+        <div className="network-panel__actions network-panel__actions--run">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<ExportIcon size={ICON_SIZE.sm} />}
+            disabled={records.length === 0}
+            onClick={handleExport}
+            data-testid="dns-export"
+          >
+            Export
+          </Button>
+          {running && (
+            <Button
+              variant="danger"
+              size="sm"
+              icon={<StopCircle size={ICON_SIZE.sm} />}
+              onClick={handleCancel}
+              data-testid="dns-cancel"
+            >
+              Stop
+            </Button>
+          )}
+          <Button
+            variant="primary"
+            size="sm"
+            icon={<Play size={ICON_SIZE.sm} />}
+            pendingLabel="Looking up…"
+            errorToast={false}
+            type="submit"
+            disabled={!!hostnameError}
+            onClick={handleRun}
+            data-testid="dns-run"
+          >
+            Run
+          </Button>
+        </div>
       </div>
 
       {error && <div className="network-panel__error">{error}</div>}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Automation } from "@/types/generated/Automation";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
-import { missingCalleeStep, runBlockedReason } from "./runBlocked";
+import { blockedReasonParts, missingCalleeStep, runBlockedReason } from "./runBlocked";
 
 const automation = (id: string, steps: AutomationStep[]): Automation => ({
   id,
@@ -41,6 +41,34 @@ describe("runBlockedReason (A-016)", () => {
   it("names the step of a newer version, also through a call, before anything else", () => {
     expect(reason([program, future], false)).toMatch(/^Step 2 \(future-step\)/);
     expect(reason([calls("b")], true, [automation("b", [future])])).toContain("“Automation b”");
+  });
+});
+
+describe("blockedReasonParts (#6492)", () => {
+  const securityOff = runBlockedReason(automation("a", [program]), () => undefined, {
+    experimental: true,
+    localPrograms: false,
+  })!;
+
+  it("ends the local-programs reason with a full stop, then its action", () => {
+    expect(securityOff).toBe(
+      "It starts a program on this computer, and Settings ▸ Security ▸ Allow automations " +
+        "to run local programs is off. Turn it on."
+    );
+  });
+
+  it("splits off the action, keeping the reason's own full stop", () => {
+    expect(blockedReasonParts(securityOff)).toEqual({
+      text:
+        "It starts a program on this computer, and Settings ▸ Security ▸ Allow automations " +
+        "to run local programs is off.",
+      action: "Turn it on.",
+    });
+  });
+
+  it("leaves any other reason whole, without an action", () => {
+    const other = runBlockedReason(automation("a", [program]), () => undefined, false)!;
+    expect(blockedReasonParts(other)).toEqual({ text: other, action: null });
   });
 });
 

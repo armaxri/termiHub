@@ -75,7 +75,19 @@ vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 // carries its help text via a native `title`, not this primitive.
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
-  return { ...actual, Tooltip: ({ children }: { children: React.ReactNode }) => children };
+  const { cloneElement } = await import("react");
+  // The tooltip's text lands on its trigger as `data-tooltip`, so a test can read it.
+  const Tooltip = ({
+    content,
+    children,
+  }: {
+    content: React.ReactNode;
+    children: React.ReactElement;
+  }) =>
+    cloneElement(children as React.ReactElement<Record<string, unknown>>, {
+      "data-tooltip": String(content),
+    });
+  return { ...actual, Tooltip };
 });
 
 // --- helpers -----------------------------------------------------------------
@@ -215,7 +227,7 @@ describe("AgentNode — row state + name presentation (#5621)", () => {
   it("shows red + Reconnect when the agent carries a lastError", () => {
     renderAgent(makeAgent({ lastError: "Failed to reconnect after 10 attempts" }));
     expectFailed();
-    expect(reconnectButton()?.getAttribute("title")).toContain("Failed to reconnect");
+    expect(reconnectButton()?.getAttribute("data-tooltip")).toContain("Failed to reconnect");
   });
 
   it("Connect runs the normal connect path", async () => {

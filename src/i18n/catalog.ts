@@ -693,9 +693,9 @@ const en = {
   "automation.stop.target": "Stop on {target}",
   "automation.triggers.on": "Triggers on · {triggers}",
   "automation.triggers.off": "Triggers off · {triggers}",
-  "automation.triggers.blocked": "Triggers on, start nothing · {triggers}",
+  "automation.triggers.blocked": "Triggers are on but cannot start it · {triggers}",
   "automation.triggers.blockedHint":
-    "It cannot run, so its triggers start nothing now. You can still switch them.",
+    "It cannot run, so its triggers cannot start it now. You can still switch them.",
   "automation.triggers.switchHint":
     "Switches its triggers on or off. You can still run it yourself.",
   "automation.triggers.onState": "Triggers on",
@@ -754,8 +754,9 @@ const en = {
     "Step {step} runs “{name}”, which has a step ({kind}) from a newer termiHub. Update termiHub or delete the step.",
   "automation.blocked.localProcess":
     "It starts a program on this computer, which is experimental. Turn on {path}.",
-  "automation.blocked.localPrograms":
-    "It starts a program on this computer, and {path} is off. Turn it on.",
+  "automation.blocked.localPrograms": "It starts a program on this computer, and {path} is off.",
+  "automation.blocked.turnOn": "Turn it on.",
+  "automation.blocked.turnOnLabel": "Turn on {setting} in Settings ▸ Security",
   "automation.blocked.label": "Cannot run. Edit {name}",
   "automation.marker.blocked": "Cannot run",
   "automation.marker.waiting": "Waiting for you",
@@ -780,7 +781,11 @@ const en = {
   // ── Automation history: one panel, unified origin labels (#5818) ────────
   "automationHistory.empty.filtered": "No runs of this automation yet.",
   "automationHistory.last": "Last: {outcome} · {time}",
-  "automationHistory.lastFailed": "{count} failed",
+  "automationHistory.lastFailed.one": "1 new failure",
+  "automationHistory.lastFailed.many": "{count} new failures",
+  "automationHistory.lastFailed.hint": "Failed since you last opened History",
+  "automationHistory.outcome.tolerated.one": "Completed, 1 step failed",
+  "automationHistory.outcome.tolerated.many": "Completed, {count} steps failed",
   "automationHistory.origin.you": "You",
   "automationHistory.origin.hotkey": "Hotkey",
   "automationHistory.origin.trigger": "Trigger",
@@ -1280,6 +1285,9 @@ const en = {
   "workspace.tooltip.tab": "Opens {count} tab",
   "workspace.tooltip.tabs": "Opens {count} tabs",
   "workspace.tooltip.tabsInGroups": "Opens {count} tabs in {groups} groups",
+  // The active workspace (#6523).
+  "workspace.tooltip.active": "Active: the open tabs come from this workspace",
+  "workspace.activeMarker": "Active",
   "agent.tooltip.address": "{user}@{host}:{port}",
   "agent.tooltip.version": "Agent version {version}",
   "recent.marker.pinned": "Pinned",

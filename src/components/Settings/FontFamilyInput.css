@@ -1,0 +1,7 @@
+/* The Font family setting (#6536): the installed-font picker above the
+   free-text CSS list, both spanning the field. */
+.font-family-input {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}

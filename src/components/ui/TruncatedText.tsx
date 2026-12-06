@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Tooltip } from "./Tooltip";
 import {
   rowTooltipPlacement,
@@ -40,6 +40,13 @@ export interface TruncatedTextProps {
    */
   siblings?: readonly string[];
   /**
+   * Cut a string label in its middle with the tail starting at this index,
+   * when the caller knows where its distinguishing end begins: a file path
+   * keeps its file name and loses its directories (#6516). Overrides
+   * `keepEnd`.
+   */
+  tailStart?: number;
+  /**
    * Never show the hover tooltip: the caller already names the text in full,
    * e.g. a tree row's native `title` (#6413), so two tooltips never stack.
    */
@@ -64,6 +71,38 @@ function splitName(
 }
 
 /**
+ * How a name is split, and the sibling-aware tail it may fall back from
+ * (#6471): a tail that keeps the word a name parts from its siblings by
+ * (#6452) is longer than the plain one, and in a narrow label it could leave
+ * the head no room for its "…" (`Kproduction cluster`). The tail element
+ * carries that tail as `data-sibling-tail`; while the measure says it does
+ * not fit, the name is cut as it is alone (`Kubernetes…cluster`).
+ */
+function useNameSplit(
+  text: string,
+  keepEnd: number,
+  tailStart?: number,
+  siblings?: readonly string[]
+): {
+  parts: MiddleTruncationParts;
+  siblingTail: string | undefined;
+  onSiblingRoom: (fits: boolean) => void;
+} {
+  const [siblingFits, setSiblingFits] = useState(true);
+  const sibling = splitName(text, keepEnd, tailStart, siblings);
+  const plain =
+    tailStart === undefined && siblings && siblings.length > 1
+      ? splitNameForMiddleTruncation(text, keepEnd)
+      : sibling;
+  const grows = sibling.tail !== "" && sibling.tail !== plain.tail;
+  return {
+    parts: grows && !siblingFits ? plain : sibling,
+    siblingTail: grows ? sibling.tail : undefined,
+    onSiblingRoom: setSiblingFits,
+  };
+}
+
+/**
  * The head and tail of a name cut in its middle (#6413), for a caller that
  * owns the clipping element itself (e.g. a name that is a tooltip trigger):
  * the parent gets `ui-truncate ui-truncate--middle`, these go inside it. A
@@ -85,14 +124,20 @@ export function MiddleCutText({
    */
   siblings?: readonly string[];
 }): React.ReactElement {
-  const { head, tail } = splitName(text, keepEnd, tailStart, siblings);
+  const { parts, siblingTail, onSiblingRoom } = useNameSplit(text, keepEnd, tailStart, siblings);
+  const { head, tail } = parts;
   // The tail starts right at the drawn "…" (#6405).
-  const closeGap = useCloseEllipsisGap(tail ? `${head}|${tail}` : "");
+  const closeGap = useCloseEllipsisGap(tail ? `${head}|${tail}` : "", onSiblingRoom);
   if (!tail) return <>{text}</>;
   return (
     <>
       <span className="ui-truncate__head">{head}</span>
-      <span className="ui-truncate__tail" data-cut="word" ref={closeGap}>
+      <span
+        className="ui-truncate__tail"
+        data-cut="word"
+        data-sibling-tail={siblingTail}
+        ref={closeGap}
+      >
         {tail}
       </span>
     </>
@@ -129,12 +174,34 @@ export interface CutNameProps {
   side?: TooltipSide | "row";
 }
 
+/** The rows whose focus shows a cut name's tooltip: menu items and list options. */
+const FOCUS_ROW_SELECTOR =
+  '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]';
+
+/**
+ * Whether the latest input came from the keyboard. A menu also moves focus to
+ * the row under the pointer, and `:focus-visible` can match that focus too
+ * (after a filter field had it), so the input itself decides (#6462).
+ */
+let keyboardInput = false;
+let inputTracked = false;
+function trackInputModality(): void {
+  if (inputTracked || typeof document === "undefined") return;
+  inputTracked = true;
+  const opts = { capture: true, passive: true } as const;
+  document.addEventListener("keydown", () => (keyboardInput = true), opts);
+  for (const type of ["pointerdown", "pointermove", "mousedown"]) {
+    document.addEventListener(type, () => (keyboardInput = false), opts);
+  }
+}
+
 /**
  * A name inside a label that clips itself and names it in full on hover (a
  * dialog row, a menu item, a file list, #6439): cut in its middle, never at
  * its end (#6413). The label keeps its own class and box; this is its
  * content. With `tooltip` it names itself in full in the shared tooltip, so
- * the label needs no `title` (#6462). A name too short to split renders as plain text.
+ * the label needs no `title` (#6462); inside a menu row or list option it
+ * also does so while that row has keyboard focus. A name too short to split renders as plain text.
  */
 export function CutName({
   text,
@@ -165,6 +232,28 @@ export function CutName({
     },
     [isCut, side]
   );
+  // A keyboard user reaches the name through its menu row: the row taking
+  // keyboard focus names a cut name in full too, and losing it hides it again.
+  useEffect(() => {
+    if (tooltip === false) return undefined;
+    const row = ref.current?.closest<HTMLElement>(FOCUS_ROW_SELECTOR);
+    if (!row) return undefined;
+    trackInputModality();
+    const onFocus = () => {
+      // A menu also focuses the row under the pointer; hover handles that one.
+      if (!isCut() || !keyboardInput) return;
+      if (side === "row" && ref.current) setPlacement(rowTooltipPlacement(ref.current));
+      setArmed(true);
+      setOpen(true);
+    };
+    const onBlur = () => setOpen(false);
+    row.addEventListener("focus", onFocus);
+    row.addEventListener("blur", onBlur);
+    return () => {
+      row.removeEventListener("focus", onFocus);
+      row.removeEventListener("blur", onBlur);
+    };
+  }, [tooltip, isCut, side]);
 
   const cut =
     tailStart === undefined
@@ -223,16 +312,28 @@ export function TruncatedText({
   "data-testid": testId,
   keepEnd = 0,
   siblings,
+  tailStart,
   noTooltip = false,
 }: TruncatedTextProps): React.ReactElement {
   const ref = useRef<HTMLSpanElement | null>(null);
-  const parts =
-    keepEnd > 0 && typeof children === "string"
-      ? splitName(children, keepEnd, undefined, siblings)
-      : null;
+  const atTail =
+    typeof children === "string" &&
+    tailStart !== undefined &&
+    tailStart > 0 &&
+    tailStart < children.length;
+  const split = useNameSplit(
+    typeof children === "string" ? children : "",
+    keepEnd,
+    atTail ? tailStart : undefined,
+    siblings
+  );
+  const parts = typeof children === "string" && (atTail || keepEnd > 0) ? split.parts : null;
   const middle = parts !== null && parts.tail !== "";
   // The tail starts right at the drawn "…" (#6405).
-  const closeGap = useCloseEllipsisGap(middle ? `${parts.head}|${parts.tail}` : "");
+  const closeGap = useCloseEllipsisGap(
+    middle ? `${parts.head}|${parts.tail}` : "",
+    split.onSiblingRoom
+  );
   const [armed, setArmed] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -265,7 +366,12 @@ export function TruncatedText({
       <span ref={ref} className="ui-truncate__head">
         {parts.head}
       </span>
-      <span className="ui-truncate__tail" data-cut="word" ref={closeGap}>
+      <span
+        className="ui-truncate__tail"
+        data-cut="word"
+        data-sibling-tail={split.siblingTail}
+        ref={closeGap}
+      >
         {parts.tail}
       </span>
     </span>

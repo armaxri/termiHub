@@ -1,7 +1,7 @@
 /**
  * A failed agent connect says why in its row and in a background toast, and
  * opens no dialog by itself (#6184). The full error stays one click away:
- * the row's and the toast's Details.
+ * the row's and the toast's Show error.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -151,7 +151,7 @@ describe("AgentNode — a failed connect shows the row and a toast, no dialog (#
     expect(q(`agent-reason-${AGENT_ID}`)?.textContent).toContain("Could not reach edge.example.");
   });
 
-  it("raises an error toast that names the agent and the reason, with Details", async () => {
+  it("raises an error toast that names the agent and the reason, with Show error", async () => {
     renderAgent(makeAgent());
     await failConnect("[thub-code:auth_failed] permission denied");
     const error = await toastError();
@@ -159,8 +159,8 @@ describe("AgentNode — a failed connect shows the row and a toast, no dialog (#
     const [title, options] = error.mock.calls[0];
     expect(title).toBe("Could not connect to Edge gateway");
     expect(options?.description).toBe("edge.example refused the sign-in.");
-    expect(options?.action?.label).toBe("Details");
-    // The toast's Details opens the full error.
+    expect(options?.action?.label).toBe("Show error");
+    // The toast's Show error opens the full error.
     await act(async () => {
       (options?.action as { onClick: () => void }).onClick();
     });
@@ -175,7 +175,7 @@ describe("AgentNode — a failed connect shows the row and a toast, no dialog (#
     expect(q(`agent-reason-step-setup-${AGENT_ID}`)).not.toBeNull();
   });
 
-  it("the row's Details still opens the full error", async () => {
+  it("the row's Show error still opens the full error", async () => {
     renderAgent(makeAgent());
     await failConnect("Broken pipe (os error 32)");
     expect(dialog()).toBeNull();

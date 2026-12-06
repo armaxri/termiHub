@@ -23,7 +23,7 @@ Divergences from the original, by design:
   not pinned here (the categorization itself is covered by the
   ``classifyAgentError`` / ``ConnectionErrorDialog`` unit tests). This port
   asserts the real outcome: a failed connect shows its reason row (no dialog
-  opens by itself, #6184), the row's Details opens the error, which is not a
+  opens by itself, #6184), the row's Show error opens the error, which is not a
   host-key failure, and it dismisses.
 * **The SSH host-key prompt** (#1959) raised by the handshake on the first
   connect to the container is accepted while waiting for the reason row

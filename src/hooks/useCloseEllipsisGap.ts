@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
-import { closeEllipsisGap } from "@/utils/ellipsisGap";
+import { closeEllipsisGap, onSiblingTailRoom } from "@/utils/ellipsisGap";
 
 /**
  * Every mounted middle-truncation tail, keyed by its head: one shared
@@ -10,11 +10,40 @@ const tailsByHead = new Map<Element, Set<HTMLElement>>();
 let observer: ResizeObserver | null = null;
 let fontsHooked = false;
 
+/** Tails waiting for the next frame's re-measure (#6495). */
+const pendingTails = new Set<HTMLElement>();
+let frame: number | null = null;
+
+function flushPending(): void {
+  frame = null;
+  const tails = Array.from(pendingTails);
+  pendingTails.clear();
+  for (const tail of tails) if (tail.isConnected) closeEllipsisGap(tail);
+}
+
+/**
+ * Re-measure `tail` on the next animation frame, once however many of its
+ * boxes resized (#6495). Never inside the observer's callback: cutting a head
+ * at a word's end resizes the label and its container, which this observer
+ * also watches and which sit above the tail that fired it. Resizing them in
+ * the callback makes the browser drop their notifications and report
+ * "ResizeObserver loop completed with undelivered notifications".
+ */
+function scheduleClose(tail: HTMLElement): void {
+  pendingTails.add(tail);
+  if (frame !== null) return;
+  if (typeof requestAnimationFrame !== "function") {
+    flushPending();
+    return;
+  }
+  frame = requestAnimationFrame(flushPending);
+}
+
 function sharedObserver(): ResizeObserver | null {
   if (typeof ResizeObserver === "undefined") return null;
   observer ??= new ResizeObserver((entries) => {
     for (const entry of entries) {
-      for (const tail of tailsByHead.get(entry.target) ?? []) closeEllipsisGap(tail);
+      for (const tail of tailsByHead.get(entry.target) ?? []) scheduleClose(tail);
     }
   });
   // A web font loading after the first measure changes every width.
@@ -75,17 +104,30 @@ function watched(tail: HTMLElement): Element[] {
  * re-measured when the head resizes or when `text` (the label) changes. A
  * tail marked `data-cut="word"` has its head cut at a word's end instead
  * (#6413), re-measured when the label or its container resizes.
+ * `onSiblingRoom` hears, on each measure, whether a tail marked
+ * `data-sibling-tail` leaves its head room for its "…" (#6471).
  */
-export function useCloseEllipsisGap(text: string): (tail: HTMLElement | null) => void {
+export function useCloseEllipsisGap(
+  text: string,
+  onSiblingRoom?: (fits: boolean) => void
+): (tail: HTMLElement | null) => void {
   const tailRef = useRef<HTMLElement | null>(null);
   const watchedRef = useRef<Element[]>([]);
+  const onSiblingRoomRef = useRef(onSiblingRoom);
+  useLayoutEffect(() => {
+    onSiblingRoomRef.current = onSiblingRoom;
+  }, [onSiblingRoom]);
 
   const ref = useCallback((tail: HTMLElement | null) => {
     const previous = tailRef.current;
-    if (previous) for (const el of watchedRef.current) unwatch(el, previous);
+    if (previous) {
+      for (const el of watchedRef.current) unwatch(el, previous);
+      onSiblingTailRoom(previous, null);
+    }
     watchedRef.current = [];
     tailRef.current = tail;
     if (!tail) return;
+    onSiblingTailRoom(tail, (fits) => onSiblingRoomRef.current?.(fits));
     watchedRef.current = watched(tail);
     for (const el of watchedRef.current) watch(el, tail);
   }, []);

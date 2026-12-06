@@ -226,3 +226,47 @@ export function splitNameAmongSiblings(
   if (start === tailStart) return parts;
   return { head: chars.slice(0, start).join(""), tail: chars.slice(start).join("") };
 }
+
+/**
+ * The narrowest a cut head may draw (#6471): its first character and "…"
+ * (`K…`). A head narrower than that shows a bare stub with no sign of the cut.
+ */
+export function minCutHead(head: string): string {
+  return `${Array.from(head)[0] ?? ""}…`;
+}
+
+/**
+ * Whether a sibling-aware `tail` leaves its `head` room for at least
+ * {@link minCutHead} in a label `room` wide (#6471). `measure` gives a text's
+ * width in the label's font. A long sibling tail (`production cluster`) in a
+ * narrow row would otherwise squeeze the head to `K` with no "…" at all.
+ */
+export function siblingTailLeavesHeadRoom(
+  head: string,
+  tail: string,
+  room: number,
+  measure: (text: string) => number
+): boolean {
+  return measure(minCutHead(head)) + measure(tail) <= room + 0.5;
+}
+
+/**
+ * {@link splitNameAmongSiblings} for a label `room` wide (#6471): a
+ * sibling-aware tail is kept only while the head still has room for its
+ * first character and "…"; otherwise the name is cut as it is alone
+ * ({@link splitNameForMiddleTruncation}), whose shorter tail leaves the head
+ * room. A name that fits whole keeps the sibling split (nothing is cut).
+ */
+export function splitNameAmongSiblingsWithin(
+  text: string,
+  siblings: readonly string[],
+  room: number,
+  measure: (text: string) => number,
+  tailChars: number = MIDDLE_TRUNCATION_TAIL_CHARS
+): MiddleTruncationParts {
+  const parts = splitNameAmongSiblings(text, siblings, tailChars);
+  if (measure(text) <= room + 0.5) return parts;
+  const plain = splitNameForMiddleTruncation(text, tailChars);
+  if (parts.tail === plain.tail) return parts;
+  return siblingTailLeavesHeadRoom(parts.head, parts.tail, room, measure) ? parts : plain;
+}

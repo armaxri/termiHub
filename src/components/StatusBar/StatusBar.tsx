@@ -76,6 +76,7 @@ import { PortableBadge } from "./PortableBadge";
 import { UpdateIndicator } from "./UpdateIndicator";
 import { BroadcastStatus } from "./BroadcastStatus";
 import { ScheduleStatus } from "./ScheduleStatus";
+import { WorkspaceStatus } from "./WorkspaceStatus";
 import { PluginStatusBarWidgets } from "./PluginStatusBarWidgets";
 import { LocalShellStatus, SerialStatus, SshStatus, TelnetStatus } from "./SessionChips";
 import { MonitoringMetricRows } from "./MonitoringMetricRows";
@@ -187,6 +188,11 @@ export function StatusBar() {
         <div className="status-bar__section status-bar__section--left">
           <StatusBarSlot id="window" priority={25} compactPriority={15} label="Window">
             <WindowIndicator />
+          </StatusBarSlot>
+          {/* The active workspace (#6523): its name shortens with the neutral
+              counts and leaves just after them. */}
+          <StatusBarSlot id="workspace" priority={39} compactPriority={24} label="Workspace">
+            <WorkspaceStatus />
           </StatusBarSlot>
           <StatusBarSlot id="broadcast" priority={86} compactPriority={70} label="Broadcast">
             <BroadcastStatus />

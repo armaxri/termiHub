@@ -76,7 +76,19 @@ vi.mock("@/components/AgentUpdateBanner", () => ({
 // require the app-root provider.
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
-  return { ...actual, Tooltip: ({ children }: { children: React.ReactNode }) => children };
+  const { cloneElement } = await import("react");
+  // The tooltip's text lands on its trigger as `data-tooltip`, so a test can read it.
+  const Tooltip = ({
+    content,
+    children,
+  }: {
+    content: React.ReactNode;
+    children: React.ReactElement;
+  }) =>
+    cloneElement(children as React.ReactElement<Record<string, unknown>>, {
+      "data-tooltip": String(content),
+    });
+  return { ...actual, Tooltip };
 });
 
 // --- helpers -----------------------------------------------------------------
@@ -272,7 +284,7 @@ describe("AgentNode — header presentation (#2524)", () => {
       renderAgent(makeAgent({ connectionState: "disconnected", lastError: "boom" }));
       const reconnect = container.querySelector(`[data-testid="agent-reconnect-${AGENT_ID}"]`);
       expect(reconnect?.textContent).toBe("");
-      expect(reconnect?.getAttribute("title")).toBe("Reconnect — boom");
+      expect(reconnect?.getAttribute("data-tooltip")).toBe("Reconnect — boom");
     });
 
     it("puts the description in the name's text column (R-047, #5851)", () => {
