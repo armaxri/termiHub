@@ -3,7 +3,10 @@
  * registrable domain and its last path segment, and drops what lies between
  * — the path's middle first, then the subdomains after the first one:
  * `api.staging.example.com/v2/health/readiness` narrows to
- * `api.staging.example.com/…/readiness`, then to `api…example.com/…/readiness`.
+ * `api.staging.example.com/…/readiness`. The host names the server, so it
+ * keeps its subdomains while it fits a line of its own (#6503): the path goes
+ * to a second line first, and only then the URL narrows to
+ * `api…example.com/…/readiness`.
  * The same domain rule as a host label (`splitHostForTruncation`, #6415).
  */
 import { registrableDomain, SHORT_HOST_CHARS } from "./hostTruncation";
@@ -58,5 +61,53 @@ export function splitUrlForTruncation(text: string): UrlTruncationParts | null {
     domain: `${domainName}${port}${lastSlash > 0 ? "/" : ""}`,
     pathMiddle,
     last: lastSlash > 0 ? path.slice(lastSlash) : path,
+  };
+}
+
+/** The drawn widths of a URL's pieces ({@link UrlTruncationParts}), in px. */
+export interface UrlCutWidths {
+  head: number;
+  /** The subdomains (`hostMiddle`); 0 when there are none. */
+  host: number;
+  domain: number;
+  /** The path's middle (`pathMiddle`); 0 when there is none. */
+  path: number;
+  last: number;
+  /** The "…" a dropped piece is drawn as. */
+  ellipsis: number;
+  /** Whether the path may go to a second line (the URL has one). */
+  wraps: boolean;
+}
+
+/** What a URL drops to fit, and whether its path takes a second line. */
+export interface UrlCut {
+  dropHost: boolean;
+  dropPath: boolean;
+  wrap: boolean;
+}
+
+/**
+ * How a URL is cut to fit `room` px (see the module comment), in order: whole
+ * on one line; without the path's middle; the full host on the first line and
+ * the path on a second (cut only if it must); without the subdomains too; and
+ * last the cut host over the path, each line dropping its middle only if it
+ * must.
+ */
+export function chooseUrlCut(w: UrlCutWidths, room: number): UrlCut {
+  const line1 = (dropHost: boolean) =>
+    w.head + (w.host ? (dropHost ? w.ellipsis : w.host) : 0) + w.domain;
+  const line2 = (dropPath: boolean) => (w.path ? (dropPath ? w.ellipsis : w.path) : 0) + w.last;
+  const oneLine = (dropHost: boolean, dropPath: boolean) =>
+    line1(dropHost) + line2(dropPath) <= room;
+  if (oneLine(false, false)) return { dropHost: false, dropPath: false, wrap: false };
+  if (oneLine(false, true)) return { dropHost: false, dropPath: true, wrap: false };
+  if (w.wraps && line1(false) <= room) {
+    return { dropHost: false, dropPath: line2(false) > room, wrap: true };
+  }
+  if (oneLine(true, true)) return { dropHost: true, dropPath: true, wrap: false };
+  return {
+    dropHost: line1(false) > room || !w.wraps,
+    dropPath: line2(false) > room,
+    wrap: w.wraps,
   };
 }

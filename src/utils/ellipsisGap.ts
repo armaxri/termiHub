@@ -286,13 +286,16 @@ export function closeEllipsisGap(tail: HTMLElement): void {
   if (tail.style.transform !== transform) tail.style.transform = transform;
 }
 
-/** How many characters a cut name keeps before its "…" when it gives way (#6452). */
-export const GIVE_WAY_HEAD_CHARS = 4;
+/**
+ * How many characters a cut name keeps before its "…" when it gives way
+ * (#6452): two, so a crowded strip keeps every chip's whole tail (#6491).
+ */
+export const GIVE_WAY_HEAD_CHARS = 2;
 
 /**
  * The narrowest a label holding a cut name (`CutName`) may get when it gives
  * way to its neighbours (#6452, tab group chips): its whole tail, the "…" and
- * the first {@link GIVE_WAY_HEAD_CHARS} characters of its head (`Prod…datacenter
+ * the first {@link GIVE_WAY_HEAD_CHARS} characters of its head (`Pr…datacenter
  * A`), so the tail is never clipped by the label and the head never shrinks to
  * a stub. `0` when the name is not cut or cannot be measured (jsdom).
  */
