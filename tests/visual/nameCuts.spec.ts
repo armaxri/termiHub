@@ -325,6 +325,58 @@ test("a monitor's URL keeps its domain and its last segment", async ({ page }) =
   await page.locator("[data-testid=sidebar]").screenshot({ path: join(DIR, "monitor-url.png") });
 });
 
+test("a monitor's URL uses its row and keeps its full host where it fits (#6503)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await boot(page);
+  await showSidebar(page, "network-tools", false);
+  await page.locator("[data-testid=monitor-url-mon-api]").waitFor();
+  await settle(page);
+  const rows = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>("[data-testid^=monitor-url-]")).map(
+      (label) => {
+        const sidebar = document.querySelector<HTMLElement>("[data-testid=sidebar]")!;
+        const row = label.closest<HTMLElement>(".sidebar-list-item")!;
+        const host = label.querySelector<HTMLElement>("[data-drop=host]");
+        // The first line as written: the scheme and host up to the domain.
+        const firstLine = ["url-cut__head", "url-cut__drop[data-drop=host]", "url-cut__domain"]
+          .map((cls) => label.querySelector(`.${cls}`)?.textContent ?? "")
+          .join("");
+        const probe = document.createElement("span");
+        probe.textContent = firstLine;
+        probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+        label.querySelector(".url-cut")?.appendChild(probe);
+        const firstLineWidth = probe.getBoundingClientRect().width;
+        probe.remove();
+        return {
+          text: label.textContent ?? "",
+          hostCut: !!host && host.style.width !== "",
+          hostFits: firstLineWidth <= label.clientWidth,
+          // How far the row stops short of the sidebar's trailing edge.
+          rowInset: sidebar.getBoundingClientRect().right - row.getBoundingClientRect().right,
+        };
+      }
+    )
+  );
+  expect(rows.length, "the mock has monitors named by their URL").toBeGreaterThan(0);
+  for (const row of rows) {
+    expect
+      .soft(row.hostCut && row.hostFits, `${row.text}: the full host fits, not cut`)
+      .toBe(false);
+    expect.soft(row.rowInset, `${row.text}: the row runs to the sidebar's edge`).toBeLessThan(2);
+  }
+  // At this width api.staging.example.com fits whole.
+  expect.soft(rows.find((r) => r.text.startsWith("api."))?.hostCut).toBe(false);
+
+  const refresh = page.locator("[data-testid=network-refresh-monitors]");
+  await expect.soft(refresh, "Refresh is labelled, not an icon only").toHaveText("Refresh");
+  await expect.soft(refresh).toBeInViewport();
+  await page
+    .locator("[data-testid=network-monitors-section]")
+    .screenshot({ path: join(DIR, "monitor-url-wide.png") });
+});
+
 test("an agent name on two lines is not also cut on its first", async ({ page }) => {
   await boot(page);
   await showSidebar(page, "connections");
