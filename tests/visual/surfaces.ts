@@ -122,6 +122,8 @@ export const STORE_DIALOGS: ReadonlyArray<{
   action: string;
   args: unknown[];
   scenario?: VisualScenario;
+  /** A control to focus before the screenshot (its data-testid). */
+  focus?: string;
 }> = [
   { name: "command-palette", action: "setCommandPaletteOpen", args: [true] },
   { name: "customize-layout", action: "setLayoutDialogOpen", args: [true] },
@@ -152,6 +154,48 @@ export const STORE_DIALOGS: ReadonlyArray<{
     // The window-close decision with every row kind, the #4501 move summary and
     // the #4500 note on typed secrets that reopen empty.
     name: "close-window",
+    action: "setPendingWindowClose",
+    args: [
+      {
+        sessions: [
+          {
+            tabId: "t1",
+            sessionId: "s1",
+            title: "build.example.com",
+            connectionType: "ssh",
+            contentType: "terminal",
+            outcome: "detach",
+          },
+          {
+            tabId: "t2",
+            sessionId: "s2",
+            title: "zsh",
+            connectionType: "local",
+            contentType: "terminal",
+            outcome: "terminate",
+          },
+        ],
+        otherWindows: [{ label: "main" }, { label: "win-3" }],
+        dirtyEditors: [
+          { tabId: "e1", title: "deploy.yaml", movable: true },
+          { tabId: "c1", title: "Edit: prod-db", movable: true, clearedSecrets: ["Password"] },
+        ],
+        otherTabs: [
+          { tabId: "e2", title: "hosts", contentType: "editor", movable: true },
+          { tabId: "st", title: "Settings", contentType: "settings", movable: true },
+          { tabId: "lv", title: "Logs", contentType: "log-viewer", movable: true },
+          { tabId: "tv", title: "Transfers", contentType: "transfer-view", movable: false },
+        ],
+      },
+    ],
+  },
+  {
+    // The window-close decision with every row kind, the #4501 move summary and
+    // the #4500 note on typed secrets that reopen empty.
+    name: "close-window-closing",
+    // #6474: the rows follow the focused button, so the close outcome shows
+    // while the destructive one is focused.
+    focus: "close-window-decision-end",
     action: "setPendingWindowClose",
     args: [
       {

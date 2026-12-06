@@ -270,7 +270,7 @@ export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettings
                       {g.id}
                     </span>
                     <span
-                      className="settings-panel__file-path settings-panel__file-path--disabled"
+                      className="settings-panel__file-path settings-panel__file-path--secondary"
                       style={{ fontFamily: "monospace" }}
                     >
                       {g.name}

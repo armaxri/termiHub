@@ -124,7 +124,12 @@ export function TabTitle({
         )}
       </span>
       {parts.tail && (
-        <span className="tab__title-tail" ref={closeGap} data-testid={`tab-title-tail-${tabId}`}>
+        <span
+          className="tab__title-tail"
+          data-cut="word"
+          ref={closeGap}
+          data-testid={`tab-title-tail-${tabId}`}
+        >
           {parts.tail}
         </span>
       )}

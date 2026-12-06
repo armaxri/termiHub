@@ -17,6 +17,7 @@ import { PortScannerPanel } from "./PortScannerPanel";
 import { DnsLookupPanel } from "./DnsLookupPanel";
 import { WolPanel } from "./WolPanel";
 import { HttpMonitorPanel } from "./HttpMonitorPanel";
+import { PingSweepPanel } from "./PingSweepPanel";
 
 vi.mock("@/services/networkApi", () => {
   const unlisten = () => {};
@@ -37,6 +38,11 @@ vi.mock("@/services/networkApi", () => {
     onScanResult: vi.fn(onEvent),
     onScanComplete: vi.fn(onEvent),
     onScanError: vi.fn(onEvent),
+    networkPingSweep: vi.fn(() => Promise.resolve("task-1")),
+    networkPingSweepCancel: vi.fn(() => Promise.resolve()),
+    onSweepResult: vi.fn(onEvent),
+    onSweepComplete: vi.fn(onEvent),
+    onSweepError: vi.fn(onEvent),
     networkDnsLookup: vi.fn(() => Promise.resolve({ records: [], queryMs: 1 })),
     networkWolSend: vi.fn(() => Promise.resolve()),
     networkWolDevicesList: vi.fn(() => Promise.resolve([])),
@@ -191,5 +197,45 @@ describe("Network Tools — keyboard interaction (#1341)", () => {
     await render(<HttpMonitorPanel />);
     const url = container.querySelector<HTMLInputElement>('[data-testid="http-monitor-url"]')!;
     expect(document.activeElement).toBe(url);
+  });
+});
+
+/**
+ * The run button ends the field row (#6479): every input of a tool comes
+ * before its Start/Run/Send in DOM order, so Tab from the last field reaches it.
+ */
+describe("Network Tools — run button follows the inputs (#6479)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  const panels: [string, () => React.ReactElement, string][] = [
+    ["Ping", () => <PingPanel />, "ping-start"],
+    ["Ping sweep", () => <PingSweepPanel />, "ping-sweep-run"],
+    ["Port scanner", () => <PortScannerPanel />, "port-scanner-run"],
+    ["DNS lookup", () => <DnsLookupPanel />, "dns-run"],
+    ["Traceroute", () => <TraceroutePanel />, "traceroute-run"],
+    ["Wake-on-LAN", () => <WolPanel />, "wol-send"],
+  ];
+
+  it.each(panels)("%s: every field precedes the run button", async (_name, panel, runId) => {
+    await render(panel());
+    const run = container.querySelector(`[data-testid="${runId}"]`)!;
+    expect(run).not.toBeNull();
+    const fields = container.querySelectorAll(
+      ".network-panel__form input, .network-panel__form [role='combobox']"
+    );
+    expect(fields.length).toBeGreaterThan(0);
+    for (const field of fields) {
+      expect(field.compareDocumentPosition(run) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 });

@@ -37,6 +37,7 @@ import { readTerminalPrompt } from "@/services/passwordPrompt";
 import { bufferToLogicalLines } from "@/utils/terminalBuffer";
 import { getXtermTheme } from "@/themes";
 import { isFitReady, isProposedFitSafe } from "./safeFit";
+import { isValidSearchPattern } from "./terminalSearchPattern";
 import { errorMessage } from "@/utils/errorMessage";
 import { clock } from "@/utils/clock";
 
@@ -80,6 +81,32 @@ function buildSearchDecorations(): ISearchDecorationOptions {
     activeMatchBackground: active,
     activeMatchColorOverviewRuler: active,
   };
+}
+
+/**
+ * Run one search step on `addon`, never letting it throw (#6527). An invalid
+ * regex is rejected up front (and stale highlights cleared) because the addon
+ * compiles the term with no try/catch; anything else the addon throws is caught
+ * and logged at debug level so a search can never crash the terminal panel.
+ */
+function runSearch(
+  addon: SearchAddon,
+  direction: "findNext" | "findPrevious",
+  query: string,
+  options?: ISearchOptions
+): boolean {
+  if (!isValidSearchPattern(query, options)) {
+    addon.clearDecorations();
+    return false;
+  }
+  try {
+    // Always pass decorations: the addon only highlights all matches and emits
+    // the `onDidChangeResults` count event when decorations are set.
+    return addon[direction](query, { ...options, decorations: buildSearchDecorations() });
+  } catch (err) {
+    frontendLog("terminal-search", `${direction} failed: ${errorMessage(err)}`);
+    return false;
+  }
 }
 
 /**
@@ -772,9 +799,7 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
     (tabId: string, query: string, options?: ISearchOptions): boolean => {
       const addon = searchAddonRegistryRef.current.get(tabId);
       if (!addon || !query) return false;
-      // Always pass decorations: the addon only highlights all matches and emits
-      // the `onDidChangeResults` count event when decorations are set.
-      return addon.findNext(query, { ...options, decorations: buildSearchDecorations() });
+      return runSearch(addon, "findNext", query, options);
     },
     []
   );
@@ -783,7 +808,7 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
     (tabId: string, query: string, options?: ISearchOptions): boolean => {
       const addon = searchAddonRegistryRef.current.get(tabId);
       if (!addon || !query) return false;
-      return addon.findPrevious(query, { ...options, decorations: buildSearchDecorations() });
+      return runSearch(addon, "findPrevious", query, options);
     },
     []
   );

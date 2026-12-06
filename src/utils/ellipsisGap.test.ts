@@ -140,6 +140,32 @@ describe("snapHeadEnd: a name's head ends at a word (#6413)", () => {
   });
 });
 
+describe("a name's head squeezed below its snapped width (#6484)", () => {
+  it("is cut again at the width the row really gave it, so no gap opens", () => {
+    stubLayout();
+    const { head, tail } = label("Production database replica ", 70);
+    tail.dataset.cut = "word";
+    Object.defineProperty(head.parentElement!, "clientWidth", { value: 200 });
+    // 70px fits `Production` (60px) and "…" (6px); once narrowed, the flex row
+    // gives the head 65.9px, a fraction short of the 66px those need, and the
+    // browser would draw `Productio…` with the width of `n` blank after it.
+    head.getBoundingClientRect = () => rect(100, head.style.maxWidth ? 65.9 : 70);
+    closeEllipsisGap(tail);
+    expect(head.style.maxWidth).toBe("60px");
+    expect(head.style.minWidth).toBe("");
+  });
+
+  it("keeps the snapped width when the row gives the head all of it", () => {
+    stubLayout();
+    const { head, tail } = label("Production database replica ", 70);
+    tail.dataset.cut = "word";
+    Object.defineProperty(head.parentElement!, "clientWidth", { value: 200 });
+    head.getBoundingClientRect = () => rect(100, head.style.maxWidth ? 66.5 : 70);
+    closeEllipsisGap(tail);
+    expect(head.style.maxWidth).toBe("66.5px");
+  });
+});
+
 describe("cutNameMinWidth (#6452)", () => {
   function label(head: string, tail?: string, tailWidth = 0): HTMLElement {
     const el = document.createElement("span");
@@ -187,7 +213,7 @@ describe("cutNameMinWidth (#6452)", () => {
     });
     const width = cutNameMinWidth(label("Production database ", "datacenter A", 70));
     spy.mockRestore();
-    expect(probes).toEqual(["Prod…"]);
+    expect(probes).toEqual(["Pr…"]);
     expect(width).toBe(101);
   });
 });

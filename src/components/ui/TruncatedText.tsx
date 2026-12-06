@@ -66,6 +66,38 @@ function splitName(
 }
 
 /**
+ * How a name is split, and the sibling-aware tail it may fall back from
+ * (#6471): a tail that keeps the word a name parts from its siblings by
+ * (#6452) is longer than the plain one, and in a narrow label it could leave
+ * the head no room for its "…" (`Kproduction cluster`). The tail element
+ * carries that tail as `data-sibling-tail`; while the measure says it does
+ * not fit, the name is cut as it is alone (`Kubernetes…cluster`).
+ */
+function useNameSplit(
+  text: string,
+  keepEnd: number,
+  tailStart?: number,
+  siblings?: readonly string[]
+): {
+  parts: MiddleTruncationParts;
+  siblingTail: string | undefined;
+  onSiblingRoom: (fits: boolean) => void;
+} {
+  const [siblingFits, setSiblingFits] = useState(true);
+  const sibling = splitName(text, keepEnd, tailStart, siblings);
+  const plain =
+    tailStart === undefined && siblings && siblings.length > 1
+      ? splitNameForMiddleTruncation(text, keepEnd)
+      : sibling;
+  const grows = sibling.tail !== "" && sibling.tail !== plain.tail;
+  return {
+    parts: grows && !siblingFits ? plain : sibling,
+    siblingTail: grows ? sibling.tail : undefined,
+    onSiblingRoom: setSiblingFits,
+  };
+}
+
+/**
  * The head and tail of a name cut in its middle (#6413), for a caller that
  * owns the clipping element itself (e.g. a name that is a tooltip trigger):
  * the parent gets `ui-truncate ui-truncate--middle`, these go inside it. A
@@ -87,14 +119,20 @@ export function MiddleCutText({
    */
   siblings?: readonly string[];
 }): React.ReactElement {
-  const { head, tail } = splitName(text, keepEnd, tailStart, siblings);
+  const { parts, siblingTail, onSiblingRoom } = useNameSplit(text, keepEnd, tailStart, siblings);
+  const { head, tail } = parts;
   // The tail starts right at the drawn "…" (#6405).
-  const closeGap = useCloseEllipsisGap(tail ? `${head}|${tail}` : "");
+  const closeGap = useCloseEllipsisGap(tail ? `${head}|${tail}` : "", onSiblingRoom);
   if (!tail) return <>{text}</>;
   return (
     <>
       <span className="ui-truncate__head">{head}</span>
-      <span className="ui-truncate__tail" data-cut="word" ref={closeGap}>
+      <span
+        className="ui-truncate__tail"
+        data-cut="word"
+        data-sibling-tail={siblingTail}
+        ref={closeGap}
+      >
         {tail}
       </span>
     </>
@@ -171,13 +209,19 @@ export function TruncatedText({
     tailStart !== undefined &&
     tailStart > 0 &&
     tailStart < children.length;
-  const parts =
-    typeof children === "string" && (atTail || keepEnd > 0)
-      ? splitName(children, keepEnd, atTail ? tailStart : undefined, siblings)
-      : null;
+  const split = useNameSplit(
+    typeof children === "string" ? children : "",
+    keepEnd,
+    atTail ? tailStart : undefined,
+    siblings
+  );
+  const parts = typeof children === "string" && (atTail || keepEnd > 0) ? split.parts : null;
   const middle = parts !== null && parts.tail !== "";
   // The tail starts right at the drawn "…" (#6405).
-  const closeGap = useCloseEllipsisGap(middle ? `${parts.head}|${parts.tail}` : "");
+  const closeGap = useCloseEllipsisGap(
+    middle ? `${parts.head}|${parts.tail}` : "",
+    split.onSiblingRoom
+  );
   const [armed, setArmed] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -210,7 +254,12 @@ export function TruncatedText({
       <span ref={ref} className="ui-truncate__head">
         {parts.head}
       </span>
-      <span className="ui-truncate__tail" data-cut="word" ref={closeGap}>
+      <span
+        className="ui-truncate__tail"
+        data-cut="word"
+        data-sibling-tail={split.siblingTail}
+        ref={closeGap}
+      >
         {parts.tail}
       </span>
     </span>
