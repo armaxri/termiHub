@@ -84,10 +84,11 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
   // Reflect the addon's match count (current index + total) in the UI.
   useEffect(() => onSearchResults(tabId, setResults), [tabId, onSearchResults]);
 
-  // Clear decorations and the stale count when the query becomes empty.
+  // Clear decorations, the search's own selection and the stale count when the
+  // query becomes empty (#6552).
   useEffect(() => {
     if (!query) {
-      clearSearchDecorations(tabId);
+      clearSearchDecorations(tabId, { clearSearchSelection: true });
       setResults(null);
     }
   }, [query, tabId, clearSearchDecorations]);
@@ -129,11 +130,11 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
   );
 
   // Trigger search on query/option changes. An invalid pattern clears the old
-  // highlights and count instead of searching.
+  // highlights, the selected match and the count instead of searching (#6552).
   useEffect(() => {
     if (!visible || !query) return;
     if (invalid) {
-      clearSearchDecorations(tabId);
+      clearSearchDecorations(tabId, { clearSearchSelection: true });
       setResults(null);
       return;
     }
