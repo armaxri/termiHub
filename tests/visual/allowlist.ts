@@ -22,7 +22,15 @@ export interface AllowEntry {
   match: RegExp;
 }
 
-export const ALLOWLIST: AllowEntry[] = [];
+export const ALLOWLIST: AllowEntry[] = [
+  {
+    // The key picker cuts an option's path with no full-text tooltip.
+    issue: 6516,
+    kind: "overflow",
+    surface: /^editor\/key-picker-open$/,
+    match: /^span\.key-path-input__option-path /,
+  },
+];
 
 const STRICT = (process.env.VISUAL_STRICT ?? "").split(",").filter(Boolean);
 

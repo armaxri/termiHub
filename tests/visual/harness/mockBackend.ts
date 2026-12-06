@@ -29,6 +29,13 @@ import {
   VISUAL_SESSION_ID,
 } from "./interactionIds";
 import { MOBAXTERM_CANDIDATES, MOBAXTERM_PREVIEW } from "./mobaxtermImportPreview";
+import { HOST_PLATFORM, INSTALLED_PLUGINS } from "./installedPlugins";
+import {
+  EDITOR_PICKER_ROWS,
+  NAMED_CREDENTIALS,
+  SSH_DIR_ENTRIES,
+  SSH_KEY_VALID,
+} from "./editorPickers";
 
 /** Per-test knobs the spec sets before the app boots. */
 export interface VisualScenario {
@@ -72,6 +79,13 @@ export interface VisualScenario {
    * with an update whose preview carries an access diff (#4418).
    */
   pluginUpdate?: boolean;
+  /** `list_plugins` answers with one plugin of each detail-tab shape (#6513). */
+  installedPlugins?: boolean;
+  /**
+   * Seed key files in `~/.ssh`, shared credentials, and two SSH connections
+   * for the editor's key and credential pickers, and offer the SSH type (#6513).
+   */
+  editorPickers?: boolean;
   /** Offer the SSH connection type, so an SSH connection's editor shows its type (#6117). */
   sshType?: boolean;
   /** Answer these commands with these values (#6056, #6057). */
@@ -1015,6 +1029,7 @@ function regionView(region: string, populated: boolean): unknown {
       ...(scenario.storedSecrets ? STORED_SECRET_ROWS : []),
       ...(scenario.choiceHelp ? CHOICE_HELP_ROWS : []),
       ...(scenario.iconStyles ? ICON_STYLE_ROWS : []),
+      ...(scenario.editorPickers ? EDITOR_PICKER_ROWS : []),
     ];
     return {
       folders: [...wire.folders, ...(scenario.iconStyles ? ICON_STYLE_FOLDERS : [])],
@@ -1252,8 +1267,15 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "list_restored_off":
     case "list_confirmed_local_commands":
     case "interpreters_among":
-    case "list_plugins":
       return [];
+    case "list_plugins":
+      return scenario.installedPlugins ? INSTALLED_PLUGINS : [];
+    case "get_plugin_host_platform":
+      return scenario.installedPlugins ? HOST_PLATFORM : null;
+    case "list_named_credentials":
+      return scenario.editorPickers ? NAMED_CREDENTIALS : [];
+    case "validate_ssh_key":
+      return scenario.editorPickers ? SSH_KEY_VALID : null;
     case "list_available_shells":
       return ["bash", "zsh"];
     case "vscode_available":
@@ -1298,7 +1320,7 @@ export function handleCommand(cmd: string, args: Args): unknown {
       if (scenario.statusBarBusy) {
         return [{ ...STORED_SECRET_TYPES[0], capabilities: { ...CAPABILITIES, monitoring: true } }];
       }
-      if (scenario.sshType) return STORED_SECRET_TYPES.slice(0, 1);
+      if (scenario.sshType || scenario.editorPickers) return STORED_SECRET_TYPES.slice(0, 1);
       return scenario.fileListing ? [LOCAL_BROWSABLE_TYPE] : [];
     case "list_stored_field_secret_keys":
       return STORED_SECRET_KEYS[String(args?.connectionId ?? "")] ?? { fields: [], hops: [] };
@@ -1389,6 +1411,9 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "get_log_file_path":
       return "/home/visual/.local/share/termihub/termihub.log";
     case "local_list_dir":
+      if (scenario.editorPickers && String(args?.path ?? "").endsWith("/.ssh")) {
+        return SSH_DIR_ENTRIES;
+      }
       return scenario.fileListing ? LOCAL_ENTRIES : [];
     case "session_monitoring_set_interval":
       (window.__VISUAL_MONITOR_INTERVALS__ ??= []).push(`${args?.sessionId}:${args?.intervalMs}`);
