@@ -200,6 +200,13 @@ export interface ConfirmDialogProps {
    * `confirm-delete-confirm`) without every consumer sharing one id.
    */
   testIdBase?: string;
+  /**
+   * Dialog width, forwarded to {@link Modal}'s `size` (defaults to `"md"`).
+   * Use `"lg"` when the action row carries more buttons than the default
+   * width fits on one line (e.g. the four-way per-file upload prompt, #6547),
+   * so the primary action is not wrapped onto a row of its own.
+   */
+  size?: "md" | "lg";
   /** Test hook forwarded to the modal content. */
   "data-testid"?: string;
 }
@@ -236,6 +243,7 @@ export function ConfirmDialog({
   alternateAction,
   secondaryActions,
   testIdBase = "confirm-dialog",
+  size = "md",
   onConfirm,
   onCancel,
   onDismiss,
@@ -281,6 +289,7 @@ export function ConfirmDialog({
       open={open}
       onOpenChange={(isOpen) => !isOpen && (onDismiss ?? onCancel)()}
       title={titleNode}
+      size={size}
       description={description}
       role={isDanger ? "alertdialog" : "dialog"}
       describedById={message != null && message !== false ? messageId : undefined}
