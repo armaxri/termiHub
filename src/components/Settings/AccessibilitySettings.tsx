@@ -30,6 +30,13 @@ export const REDUCE_MOTION_LABELS: Record<ReduceMotionChoice, string> = {
   off: "Off",
 };
 
+/** How the hint names each terminal cursor style. */
+const CURSOR_STYLE_TEXT: Record<NonNullable<AppSettings["cursorStyle"]>, string> = {
+  block: "a block",
+  underline: "an underline",
+  bar: "a bar",
+};
+
 const MIN_ZOOM_PERCENT = zoomToPercent(MIN_INTERFACE_ZOOM);
 const MAX_ZOOM_PERCENT = zoomToPercent(MAX_INTERFACE_ZOOM);
 const DEFAULT_ZOOM_PERCENT = zoomToPercent(DEFAULT_INTERFACE_ZOOM);
@@ -51,8 +58,9 @@ function zoomShortcutText(): string {
  * Accessibility settings (A11Y-006, #6550): the one place a user who needs
  * assistance finds every relevant control. Screen reader mode, the Reduce
  * motion override, the interface size and the stronger terminal contrast live
- * here; text size, theme and cursor blink stay on their own pages and are
- * shown as rows that link there, so no state is duplicated.
+ * here. Cursor blink is a plain on/off, so it is a toggle here too, bound to
+ * the same setting as Settings ▸ Terminal (#6559); text size, theme and cursor
+ * style stay on their own pages and are shown as rows that link there.
  */
 export function AccessibilitySettings({
   settings,
@@ -61,7 +69,7 @@ export function AccessibilitySettings({
 }: AccessibilitySettingsProps) {
   const systemReduced = useSystemPrefersReducedMotion();
   const show = (field: string) => !visibleFields || visibleFields.has(field);
-  const showMotion = show("reduceMotion") || show("a11yCursorBlink");
+  const showMotion = show("reduceMotion") || show("a11yCursorBlink") || show("a11yCursorStyle");
   const showSize = show("interfaceZoom") || show("a11yTextSize");
   const showContrast = show("strongerTerminalContrast") || show("a11yTheme");
 
@@ -120,14 +128,25 @@ export function AccessibilitySettings({
             </SettingsField>
           )}
           {show("a11yCursorBlink") && (
-            <AccessibilityLinkRow
+            <SettingsField
               label="Cursor blink"
-              hint={`The terminal cursor ${
-                (settings.cursorBlink ?? true) ? "blinks" : "does not blink"
-              }. Change it under Terminal.`}
+              hint="A blinking cursor can distract. The same setting as under Terminal."
+              hintTestId="settings-a11y-cursor-blink-hint"
+            >
+              <Toggle
+                checked={settings.cursorBlink ?? true}
+                onCheckedChange={(checked) => onChange({ ...settings, cursorBlink: checked })}
+                data-testid="settings-a11y-cursor-blink"
+              />
+            </SettingsField>
+          )}
+          {show("a11yCursorStyle") && (
+            <AccessibilityLinkRow
+              label="Cursor style"
+              hint={`The terminal cursor is ${CURSOR_STYLE_TEXT[settings.cursorStyle ?? "block"]}. Change it under Terminal.`}
               category="terminal"
-              action="Open terminal"
-              data-testid="settings-a11y-cursor-blink-link"
+              action="Terminal settings"
+              data-testid="settings-a11y-cursor-style-link"
             />
           )}
         </div>
@@ -183,7 +202,7 @@ export function AccessibilitySettings({
                 settings.fontSize ?? DEFAULT_FONT_SIZE
               } px. Change it, and the line height, under Appearance.`}
               category="appearance"
-              action="Open appearance"
+              action="Appearance settings"
               data-testid="settings-a11y-text-size-link"
             />
           )}
@@ -215,7 +234,7 @@ export function AccessibilitySettings({
               label="Theme and colors"
               hint="Every built-in theme is contrast-checked. Pick a theme under Appearance."
               category="appearance"
-              action="Open appearance"
+              action="Appearance settings"
               data-testid="settings-a11y-theme-link"
             />
           )}
