@@ -5,6 +5,9 @@ import { Modal, Button, Input, RadioGroup } from "@/components/ui";
 /** id linking the footer submit Button to the body <form> (they render in separate Modal regions). */
 const FORM_ID = "save-workspace-form";
 
+/** id of the hint explaining why "Save as new" is disabled (#6523). */
+const NEW_NAME_HINT_ID = "save-workspace-new-name-hint";
+
 export type SaveWorkspaceScope = "all" | "active";
 
 interface SaveWorkspaceDialogProps {
@@ -38,6 +41,12 @@ export function SaveWorkspaceDialog({
   const [scope, setScope] = useState<SaveWorkspaceScope>("all");
 
   const showScopeSelector = tabGroupCount > 1;
+  const hasName = name.trim() !== "";
+  // With an active workspace and no new name yet, "Update" is the one action
+  // that works, so it carries the primary emphasis and a hint says why
+  // "Save as new" is disabled. Typing a name hands the emphasis back.
+  const updateIsPrimary = canUpdate && !hasName;
+  const showNewNameHint = canUpdate && !hasName;
 
   // The single action for both entry points. Returning onSave's promise lets the
   // submit Button drive its async pending affordance on BOTH Enter and click
@@ -64,7 +73,7 @@ export function SaveWorkspaceDialog({
           </Button>
           {canUpdate && (
             <Button
-              variant="secondary"
+              variant={updateIsPrimary ? "primary" : "secondary"}
               onClick={onUpdate}
               errorToast={false}
               data-testid="save-workspace-update"
@@ -75,8 +84,9 @@ export function SaveWorkspaceDialog({
           <Button
             type="submit"
             form={FORM_ID}
-            variant="primary"
-            disabled={!name.trim()}
+            variant={updateIsPrimary ? "secondary" : "primary"}
+            disabled={!hasName}
+            aria-describedby={showNewNameHint ? NEW_NAME_HINT_ID : undefined}
             onClick={handleSave}
             errorToast={false}
             data-testid="save-workspace-confirm"
@@ -96,7 +106,17 @@ export function SaveWorkspaceDialog({
             placeholder="Workspace name"
             autoFocus
             data-testid="save-workspace-name"
+            aria-describedby={showNewNameHint ? NEW_NAME_HINT_ID : undefined}
           />
+          {showNewNameHint && (
+            <span
+              id={NEW_NAME_HINT_ID}
+              className="ui-field__hint"
+              data-testid="save-workspace-new-name-hint"
+            >
+              Enter a new name to save a copy
+            </span>
+          )}
         </div>
 
         <div className="save-workspace-dialog__field">

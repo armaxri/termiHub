@@ -71,5 +71,5 @@
 }
 
 .workspace-list-item__active svg {
-  color: var(--accent-color);
+  color: var(--text-accent);
 }
