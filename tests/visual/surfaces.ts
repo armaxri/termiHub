@@ -6,6 +6,8 @@
 
 import { join } from "node:path";
 
+import type { VisualScenario } from "./harness/mockBackend";
+
 /** Default window, a mid size, and the app's minimum window (tauri.conf.json). */
 export const WINDOWS = [
   { name: "1280x800", width: 1280, height: 800 },
@@ -111,11 +113,15 @@ export const SIDEBAR_ROWS: readonly SidebarRowKind[] = [
   },
 ];
 
-/** Dialogs opened by one app-store action (the unlock and shortcuts tests are separate). */
+/**
+ * Dialogs opened by one app-store action (the unlock and shortcuts tests are
+ * separate), each booted with its own scenario when it needs one.
+ */
 export const STORE_DIALOGS: ReadonlyArray<{
   name: string;
   action: string;
   args: unknown[];
+  scenario?: VisualScenario;
   /** A control to focus before the screenshot (its data-testid). */
   focus?: string;
 }> = [
@@ -123,9 +129,26 @@ export const STORE_DIALOGS: ReadonlyArray<{
   { name: "customize-layout", action: "setLayoutDialogOpen", args: [true] },
   { name: "export", action: "setExportDialogOpen", args: [true] },
   {
+    // A saved password the server rejected: it only exists with storage on,
+    // so the box reads "Replace saved password" (#6513).
     name: "password-prompt",
     action: "requestPassword",
-    args: ["build.example.com", "ci", "The saved password was rejected by the server."],
+    args: [
+      "build.example.com",
+      "ci",
+      "The saved password was rejected. It is kept — enter the password to connect.",
+      "password",
+      { label: "Build server", savedRejected: true },
+    ],
+    scenario: { credentialStore: { mode: "os_keychain", status: "unlocked" } },
+  },
+  {
+    // Storage off by choice: no saved password to speak of, and one line
+    // says passwords aren't saved (#6513).
+    name: "password-prompt-storage-off",
+    action: "requestPassword",
+    args: ["build.example.com", "ci", "", "password", { label: "Build server" }],
+    scenario: { credentialStore: { mode: "none", status: "unavailable" } },
   },
   {
     // The window-close decision with every row kind, the #4501 move summary and
@@ -212,12 +235,13 @@ export const STORE_DIALOGS: ReadonlyArray<{
 
 /**
  * Tests per window: settings, imported confirmations, sidebars, sidebar rows,
- * unlock, shortcuts, the connection editor with stored secrets, the plugin
- * update dialog with an access diff, the MobaXterm import from Settings, the
- * Settings create-file prompt, and STORE_DIALOGS; plus the one narrow Settings
- * tab test and one overflow-menu parity test per sidebar.
+ * unlock, shortcuts, the connection editor with stored secrets, its key and
+ * credential pickers, the plugin detail tab, the first-run empty connections
+ * list, the plugin update dialog with an access diff, the MobaXterm import
+ * from Settings, the Settings create-file prompt, and STORE_DIALOGS; plus the
+ * one narrow Settings tab test and one overflow-menu parity test per sidebar.
  */
-export const EXPECTED_TESTS = WINDOWS.length * (10 + STORE_DIALOGS.length) + 1 + SIDEBARS.length;
+export const EXPECTED_TESTS = WINDOWS.length * (13 + STORE_DIALOGS.length) + 1 + SIDEBARS.length;
 
 const RESULTS = join(import.meta.dirname, "test-results");
 /** Where every surface's screenshot goes (uploaded as a CI artifact). */

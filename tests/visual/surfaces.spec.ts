@@ -26,6 +26,8 @@ import { allowedBy, ALLOWLIST, type AllowEntry } from "./allowlist";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { STORED_SECRET_CONNECTIONS } from "./harness/storedSecretIds";
+import { EDITOR_PICKER_CONNECTIONS } from "./harness/editorPickers";
+import { INSTALLED_PLUGIN_IDS } from "./harness/installedPlugins";
 import {
   cutNames,
   oneRowHeaderIssues,
@@ -516,6 +518,113 @@ for (const win of WINDOWS) {
       await report.finish();
     });
 
+    test("connection editor key and credential pickers", async ({ page }, testInfo) => {
+      // #6513: the SSH key picker lists the private keys in ~/.ssh, a picked
+      // key validates, and the shared-credential source picker offers only
+      // credentials of the kind the auth method needs.
+      const report = new SurfaceReport(page, testInfo, win.name);
+      await boot(page, {
+        editorPickers: true,
+        credentialStore: { mode: "master_password", status: "unlocked" },
+      });
+      await store(page, "openConnectionEditorTab", EDITOR_PICKER_CONNECTIONS.key);
+      const editor = page.locator(VISIBLE_EDITOR);
+      const keyInput = editor.locator("[data-testid$=key-path-input]");
+      await keyInput.waitFor();
+      await keyInput.scrollIntoViewIfNeeded();
+      await keyInput.focus();
+      const options = editor.locator("[data-testid$=key-path-dropdown] [role=option]");
+      // Public keys, known_hosts and config are not offered.
+      await expect(options).toHaveText([
+        /^id_ed25519/,
+        /^id_rsa_legacy-build-server-2019/,
+        /^work_github_ed25519/,
+      ]);
+      // The open list paints over the fields below it (the audit has no notion
+      // of an opaque popup), so it audits the list; "picked" audits the editor.
+      await report.check(
+        "editor/key-picker-open",
+        `${VISIBLE_EDITOR} [data-testid$=key-path-dropdown]`
+      );
+      await options.first().dispatchEvent("mousedown");
+      await expect(editor.locator("[data-testid$=key-path-validation]")).toHaveText(
+        "Valid OpenSSH private key."
+      );
+      await report.check("editor/key-picker-picked", VISIBLE_EDITOR);
+
+      const source = editor.locator("[data-testid=named-credential-select]");
+      await source.scrollIntoViewIfNeeded();
+      await source.click();
+      const listbox = page.locator("[data-testid=named-credential-select-listbox]");
+      await expect(listbox.getByRole("option")).toHaveText([
+        "This connection's passphrase",
+        "Deploy key passphrase",
+      ]);
+      await report.check("editor/passphrase-source-open", VISIBLE_EDITOR);
+      await page.keyboard.press("Escape");
+      await expect(listbox).toHaveCount(0);
+
+      // A password connection whose shared credential was deleted.
+      await store(page, "openConnectionEditorTab", EDITOR_PICKER_CONNECTIONS.missing);
+      const missing = page.locator(`${VISIBLE_EDITOR} [data-testid=named-credential-picker]`);
+      await missing.waitFor();
+      await missing.scrollIntoViewIfNeeded();
+      await expect(missing).toContainText("no longer exists");
+      await report.check("editor/password-source-missing", VISIBLE_EDITOR);
+      await missing.locator("[data-testid=named-credential-select]").click();
+      await expect(listbox.getByRole("option")).toHaveText([
+        "This connection's password",
+        "Ops team password",
+        "Lab machines (shared by the whole hardware-in-the-loop rack)",
+        "Missing shared credential",
+      ]);
+      await report.check("editor/password-source-open", VISIBLE_EDITOR);
+      await report.finish();
+    });
+
+    test("plugin detail tab", async ({ page }, testInfo) => {
+      // #6513: an active plugin with folders and a connection policy, one the
+      // host disabled after crashes, and one whose manifest no longer validates.
+      const report = new SurfaceReport(page, testInfo, win.name);
+      await boot(page, { installedPlugins: true });
+      await showSidebar(page, "plugins");
+      const detail = page.locator("[data-testid=plugin-detail]");
+      const cases = [
+        { kind: "active", action: "plugin-action-disable", name: "Kubernetes Exec" },
+        { kind: "disabled", action: "plugin-action-enable", name: "Syslog Highlighter" },
+        { kind: "invalid", action: "plugin-action-uninstall", name: "Old Serial Tools" },
+      ] as const;
+      for (const { kind, action, name } of cases) {
+        await store(page, "selectPlugin", INSTALLED_PLUGIN_IDS[kind]);
+        await expect(detail).toContainText(name);
+        await expect(detail.locator(`[data-testid=${action}]`)).toBeVisible();
+        if (kind === "invalid") {
+          await expect(detail.locator("[data-testid=plugin-detail-invalid-hint]")).toBeVisible();
+          await expect(detail.locator("[data-testid=plugin-action-retry]")).toHaveCount(0);
+        }
+        await report.check(`plugin/detail-${kind}`, "[data-testid=plugin-detail]");
+      }
+      await report.finish();
+    });
+
+    test("first-run empty connections list", async ({ page }, testInfo) => {
+      // #6513: nothing saved yet — the list says so and offers a first connection.
+      const report = new SurfaceReport(page, testInfo, win.name);
+      await boot(page, { populated: false });
+      await showSidebar(page, "connections");
+      const minWidth = await sidebarMinWidth(page);
+      for (const width of SIDEBAR_WIDTHS) {
+        await store(
+          page,
+          "setSidebarWidth",
+          width.width === "aria-valuemin" ? minWidth : width.width
+        );
+        await expect(page.locator("[data-testid=connections-empty-new-connection]")).toBeVisible();
+        await report.check(`sidebar/connections-first-run@${width.name}`, "[data-testid=sidebar]");
+      }
+      await report.finish();
+    });
+
     test("plugin update dialog with an access diff", async ({ page }, testInfo) => {
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page, { pluginUpdate: true });
@@ -606,25 +715,36 @@ for (const win of WINDOWS) {
       await report.finish();
     });
 
-    for (const { name, action, args, focus } of STORE_DIALOGS) {
+    for (const { name, action, args, scenario, focus } of STORE_DIALOGS) {
       test(`${name} dialog`, async ({ page }, testInfo) => {
         const report = new SurfaceReport(page, testInfo, win.name);
-        await boot(page);
+        await boot(page, scenario);
         await store(page, action, ...args);
         await page.getByRole("dialog").first().waitFor();
         if (focus) await page.getByTestId(focus).focus();
         // MT-CRED-17: the SSH password prompt keeps the same gap above its field.
-        const extra =
-          name === "password-prompt"
-            ? await page.evaluate(stackedGapIssues, {
-                testIds: [
-                  "password-prompt-notice",
-                  "password-prompt-description",
-                  "password-prompt-input",
-                ],
-                minGap: 4,
-              })
-            : [];
+        const extra = name.startsWith("password-prompt")
+          ? await page.evaluate(stackedGapIssues, {
+              testIds: [
+                ...(name === "password-prompt" ? ["password-prompt-notice"] : []),
+                "password-prompt-description",
+                "password-prompt-input",
+              ],
+              minGap: 4,
+            })
+          : [];
+        // The fixture never contradicts itself (#6513): a rejected saved
+        // password offers to replace it and never says passwords aren't saved.
+        if (name === "password-prompt") {
+          await expect(page.locator("[data-testid=password-prompt-save-label]")).toContainText(
+            "Replace saved password"
+          );
+          await expect(page.locator("[data-testid=password-prompt-storage-off]")).toHaveCount(0);
+        }
+        if (name === "password-prompt-storage-off") {
+          await expect(page.locator("[data-testid=password-prompt-storage-off]")).toBeVisible();
+          await expect(page.locator("[data-testid=password-prompt-notice]")).toHaveCount(0);
+        }
         await report.check(`dialog/${name}`, "[role=dialog]", extra);
         await report.finish();
       });

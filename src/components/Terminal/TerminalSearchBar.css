@@ -36,3 +36,9 @@
   white-space: nowrap;
   user-select: none;
 }
+
+/* "Invalid pattern" (#6527): an incomplete regex is flagged in the error colour
+   instead of silently finding nothing. */
+.terminal-search-bar__count--invalid {
+  color: var(--color-error);
+}

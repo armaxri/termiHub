@@ -75,6 +75,14 @@ describe("LanguagePackagesSettings", () => {
     expect(builtInBadges.length).toBeGreaterThan(0);
   });
 
+  it("never paints package names with the disabled token (#6533)", () => {
+    render();
+    // The names are secondary labels of active rows, not disabled entries.
+    expect(container.querySelector(".settings-panel__file-path--disabled")).toBeNull();
+    const names = container.querySelectorAll(".settings-panel__file-path--secondary");
+    expect(names.length).toBeGreaterThan(0);
+  });
+
   it("shows empty state when no user packages are installed", () => {
     render();
     expect(container.textContent).toContain("No additional packages installed.");

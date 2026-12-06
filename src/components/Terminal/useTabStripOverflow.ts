@@ -98,6 +98,18 @@ function stripView(scroller: HTMLElement): { view: StripViewport; tabs: TabExten
   };
 }
 
+/**
+ * The scroller's width to the sub-pixel (#6443): `clientWidth` rounds, so a
+ * strip 412.47px wide reads 412 and a tab starting at 411 showed a 1.47px
+ * sliver that no clip hid. Falls back to `clientWidth` when the scroller has
+ * a border or scrollbar (its box is then wider than its content).
+ */
+function exactClientWidth(scroller: HTMLElement): number {
+  if (scroller.offsetWidth !== scroller.clientWidth) return scroller.clientWidth;
+  const width = scroller.getBoundingClientRect().width;
+  return width > 0 ? width : scroller.clientWidth;
+}
+
 /** A CSS length custom property of `el` in pixels (`120px` → 120), or `fallback`. */
 function cssPx(el: HTMLElement, name: string, fallback: number): number {
   const value = parseFloat(getComputedStyle(el).getPropertyValue(name));
@@ -155,7 +167,10 @@ export function useTabStripOverflow({
     if (!scroller) return;
     const { view, tabs } = stripView(scroller);
     const overflow = tabStripOverflow(view, tabs);
-    const clip = overflow.overflowing ? wholeTabClip(view, tabs) : { left: 0, right: 0 };
+    // The clip hides what is really on screen, to the sub-pixel (#6443).
+    const clip = overflow.overflowing
+      ? wholeTabClip({ ...view, clientWidth: exactClientWidth(scroller) }, tabs)
+      : { left: 0, right: 0 };
     const next: StripGeometry = {
       ...overflow,
       clipLeft: clip.left,
