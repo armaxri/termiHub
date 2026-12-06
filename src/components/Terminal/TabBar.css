@@ -6,6 +6,8 @@
   background-color: var(--tab-bg);
   border-bottom: 1px solid var(--border-secondary);
   overflow: hidden;
+  /* The "N more" button turns into "+N" in a narrow strip (#6443). */
+  container: tab-bar / inline-size;
 }
 
 /* The strip scrolls inside this viewport, which also holds the edge fades
@@ -75,10 +77,23 @@
   margin: 0;
   padding: 0 var(--spacing-sm);
   border: none;
-  border-left: 1px solid var(--border-secondary);
+  /* One contrast step above the strip's own lines (#6443): it reads on dark. */
+  border-left: 1px solid var(--border-primary);
   border-radius: 0;
   background: var(--tab-bg);
   white-space: nowrap;
+}
+
+/* A narrow strip (#6443): "+8" instead of "8 more", so two tabs keep the
+   words that tell them apart (`…central 6`, not `…6`). */
+@container tab-bar (max-width: 400px) {
+  .tab-bar__more-count::before {
+    content: "+";
+  }
+
+  .tab-bar__more-word {
+    display: none;
+  }
 }
 
 .tab-bar .tab-bar__more:hover:not([aria-disabled="true"]) {

@@ -69,6 +69,33 @@ describe("ConfirmDialog", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it("renders secondary actions after Cancel; Enter on one never confirms (#6521)", () => {
+    const onConfirm = vi.fn();
+    const onSkip = vi.fn();
+    render(
+      <ConfirmDialog
+        open
+        title="T"
+        message="M"
+        cancelLabel="Cancel upload"
+        secondaryActions={[{ label: "Skip", onClick: onSkip, testIdSuffix: "skip" }]}
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />
+    );
+    const skip = document.querySelector('[data-testid="confirm-dialog-skip"]') as HTMLElement;
+    const cancel = document.querySelector('[data-testid="confirm-dialog-cancel"]') as HTMLElement;
+    expect(skip.textContent).toBe("Skip");
+    expect(cancel.compareDocumentPosition(skip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    act(() => {
+      skip.focus();
+      skip.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(onConfirm).not.toHaveBeenCalled();
+    act(() => skip.click());
+    expect(onSkip).toHaveBeenCalledTimes(1);
+  });
+
   it("fires onCancel when the cancel button is clicked", () => {
     const onCancel = vi.fn();
     render(<ConfirmDialog open title="T" message="M" onConfirm={vi.fn()} onCancel={onCancel} />);

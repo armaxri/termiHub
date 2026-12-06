@@ -9,10 +9,16 @@ import {
   FileDown,
   Palette,
   Pencil,
+  Search,
+  SquareSplitHorizontal,
+  SquareSplitVertical,
+  TextSelect,
 } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useTerminalRegistry } from "@/components/Terminal/TerminalRegistry";
+import { useAppStore } from "@/store/appStore";
+import { getActionAccelerator } from "@/services/keybindings";
 import {
   toast,
   useModalPortalContainer,
@@ -76,15 +82,23 @@ export interface TerminalContextMenuProps {
   onToggleHorizontalScrolling: () => void;
   onRename: () => void;
   onSetColor: () => void;
+  /**
+   * The panel holding this terminal. When given, the menu offers Split right /
+   * Split down, which make this panel active and split it. The zoom overlay
+   * omits it: splitting the layout behind a zoomed terminal is not visible.
+   */
+  panelId?: string;
   /** The terminal (search bar + slot). */
   children: React.ReactNode;
 }
 
 /**
  * The right-click surface of a terminal (#4915): the terminal context menu
- * (Copy selection / Paste / Copy all, Rename, Save to file, Clear terminal,
- * Horizontal scrolling, Set color…), or Quick Copy/Paste when that is the
- * configured behaviour. Used by the in-panel terminal and the zoom overlay so
+ * (Copy selection / Paste / Select all; Find… / Copy all / Save to file… /
+ * Clear terminal; Split right / Split down; Rename… / Set color… / Horizontal
+ * scrolling), or Quick Copy/Paste when that is the configured behaviour. Each
+ * row with a keyboard action shows its current accelerator, so the menu teaches
+ * the faster path and follows a rebinding (#6524). Used by the in-panel terminal and the zoom overlay so
  * both offer the same menu. With app mouse reporting on, a plain right-click
  * belongs to the app and Shift+right-click to termiHub (#3801).
  */
@@ -97,6 +111,7 @@ export function TerminalContextMenu({
   onToggleHorizontalScrolling,
   onRename,
   onSetColor,
+  panelId,
   children,
 }: TerminalContextMenuProps) {
   const {
@@ -107,8 +122,25 @@ export function TerminalContextMenu({
     clearTerminalSelection,
     copySelectionToClipboard,
     pasteToTerminal,
+    selectAllInTerminal,
     isMouseReportingActive,
   } = useTerminalRegistry();
+  const setTerminalSearchVisible = useAppStore((s) => s.setTerminalSearchVisible);
+  const setActivePanel = useAppStore((s) => s.setActivePanel);
+  const splitPanel = useAppStore((s) => s.splitPanel);
+  // Find… opens the search bar, which focuses its own field; the menu must not
+  // pull focus back to the terminal as it closes.
+  const keepFocusOnCloseRef = useRef(false);
+
+  const handleSplit = useCallback(
+    (direction: "horizontal" | "vertical") => {
+      if (!panelId) return;
+      // splitPanel acts on the active panel; the right-clicked one may not be it.
+      setActivePanel(panelId);
+      splitPanel(direction);
+    },
+    [panelId, setActivePanel, splitPanel]
+  );
   const rightClickRouting = useTerminalRightClickRouting(isMouseReportingActive);
   // Inside the zoom overlay the menu must portal into the dialog, which disables
   // pointer events outside its content (#1868); elsewhere this is null (body).
@@ -196,46 +228,115 @@ export function TerminalContextMenu({
           {children}
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent container={portalContainer}>
+      <ContextMenuContent
+        container={portalContainer}
+        onCloseAutoFocus={(e) => {
+          if (keepFocusOnCloseRef.current) {
+            keepFocusOnCloseRef.current = false;
+            e.preventDefault();
+          }
+        }}
+      >
+        {/* Mounted only while open, so each opening reads the current bindings. */}
         {menuSelection && (
           <MenuItem
+            icon={<Copy size={ICON_SIZE.sm} />}
+            shortcut={getActionAccelerator("copy")}
             onSelect={() => copySelectionToClipboard(tabId)}
             data-testid="terminal-context-copy-selection"
           >
-            <Copy size={ICON_SIZE.sm} /> Copy selection
+            Copy selection
           </MenuItem>
         )}
-        <MenuItem onSelect={() => pasteToTerminal(tabId)} data-testid="terminal-context-paste">
-          <ClipboardPaste size={ICON_SIZE.sm} /> Paste
+        <MenuItem
+          icon={<ClipboardPaste size={ICON_SIZE.sm} />}
+          shortcut={getActionAccelerator("paste")}
+          onSelect={() => pasteToTerminal(tabId)}
+          data-testid="terminal-context-paste"
+        >
+          Paste
         </MenuItem>
         <MenuItem
+          icon={<TextSelect size={ICON_SIZE.sm} />}
+          shortcut={getActionAccelerator("select-all")}
+          onSelect={() => selectAllInTerminal(tabId)}
+          data-testid="terminal-context-select-all"
+        >
+          Select all
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem
+          icon={<Search size={ICON_SIZE.sm} />}
+          shortcut={getActionAccelerator("find-in-terminal")}
+          onSelect={() => {
+            // The search bar pre-fills a single-line selection on open (#6527).
+            keepFocusOnCloseRef.current = true;
+            setTerminalSearchVisible(tabId, true);
+          }}
+          data-testid="terminal-context-find"
+        >
+          Find…
+        </MenuItem>
+        <MenuItem
+          icon={<ClipboardCopy size={ICON_SIZE.sm} />}
           onSelect={() => copyTerminalToClipboard(tabId)}
           data-testid="terminal-context-copy-all"
         >
-          <ClipboardCopy size={ICON_SIZE.sm} /> Copy all
+          Copy all
         </MenuItem>
+        <MenuItem
+          icon={<FileDown size={ICON_SIZE.sm} />}
+          onSelect={() => saveTerminalToFile(tabId)}
+          data-testid="terminal-context-save"
+        >
+          Save to file…
+        </MenuItem>
+        <MenuItem
+          icon={<Eraser size={ICON_SIZE.sm} />}
+          shortcut={getActionAccelerator("clear-terminal")}
+          onSelect={() => clearTerminal(tabId)}
+          data-testid="terminal-context-clear"
+        >
+          Clear terminal
+        </MenuItem>
+        {panelId && (
+          <>
+            <MenuSeparator />
+            <MenuItem
+              icon={<SquareSplitHorizontal size={ICON_SIZE.sm} />}
+              shortcut={getActionAccelerator("split-right")}
+              onSelect={() => handleSplit("horizontal")}
+              data-testid="terminal-context-split-right"
+            >
+              Split right
+            </MenuItem>
+            <MenuItem
+              icon={<SquareSplitVertical size={ICON_SIZE.sm} />}
+              shortcut={getActionAccelerator("split-down")}
+              onSelect={() => handleSplit("vertical")}
+              data-testid="terminal-context-split-down"
+            >
+              Split down
+            </MenuItem>
+          </>
+        )}
         <MenuSeparator />
-        <MenuItem onSelect={onRename} data-testid="tab-context-rename">
-          <Pencil size={ICON_SIZE.sm} /> Rename
+        <MenuItem
+          icon={<Pencil size={ICON_SIZE.sm} />}
+          onSelect={onRename}
+          data-testid="tab-context-rename"
+        >
+          Rename…
         </MenuItem>
-        <MenuSeparator />
-        <MenuItem onSelect={() => saveTerminalToFile(tabId)}>
-          <FileDown size={ICON_SIZE.sm} /> Save to file
+        <MenuItem icon={<Palette size={ICON_SIZE.sm} />} onSelect={onSetColor}>
+          Set color…
         </MenuItem>
-        <MenuItem onSelect={() => clearTerminal(tabId)}>
-          <Eraser size={ICON_SIZE.sm} /> Clear terminal
-        </MenuItem>
-        <MenuSeparator />
         <MenuCheckboxItem checked={horizontalScrolling} onSelect={onToggleHorizontalScrolling}>
           <MenuItemIndicator>
             <Check size={ICON_SIZE.sm} />
           </MenuItemIndicator>
           <ArrowRightLeft size={ICON_SIZE.sm} /> Horizontal scrolling
         </MenuCheckboxItem>
-        <MenuSeparator />
-        <MenuItem onSelect={onSetColor}>
-          <Palette size={ICON_SIZE.sm} /> Set color…
-        </MenuItem>
       </ContextMenuContent>
     </ContextMenuRoot>
   );

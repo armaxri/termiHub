@@ -176,7 +176,7 @@ describe("TabBar overflow (#6393)", () => {
     expect(fadeShown("end")).toBe(false);
     const more = q("tab-bar-more");
     expect(more?.textContent).toContain("7 more");
-    expect(more?.getAttribute("aria-label")).toBe("Show all 10 tabs, 7 not in view");
+    expect(more?.getAttribute("aria-label")).toBe("7 more tabs");
   });
 
   it("scrolls a newly activated tab into view, at a tab boundary (#6403 review)", () => {

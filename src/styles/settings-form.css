@@ -440,3 +440,11 @@
 .settings-panel__file-path--disabled {
   color: var(--text-disabled);
 }
+
+/* #6533: a row's secondary label (a language package's or grammar's display
+   name). It is not disabled, so it must stay readable: it sits on the raised
+   --bg-tertiary row (--bg-hover on hover), where the secondary-on-selection
+   variant passes AA in every built-in theme. --text-disabled was 1.3-2.1:1. */
+.settings-panel__file-path--secondary {
+  color: var(--text-secondary-on-selection);
+}
