@@ -10,8 +10,8 @@
  *   / Keep both / Upload and replace, and "Do the same for the rest".
  *
  * The footer buttons must stay inside the dialog with their labels whole. The
- * batch footer stays on one row; the per-item footer's four buttons wrap today
- * (#6547), which the spec records as an annotation.
+ * batch footer stays on one row, and so do the per-item footer's four buttons
+ * (#6547).
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -151,7 +151,9 @@ for (const viewport of [
         await shoot(page, "batch-question");
 
         await page.locator(id("file-batch-conflict-per-item")).click();
-        await dialog.getByRole("button", { name: "Upload", exact: true }).click();
+        // With "Choose for each item" picked the confirm reads "Continue" (#6554).
+        await expect(page.locator(id("file-move-conflict-confirm"))).toHaveText("Continue");
+        await page.locator(id("file-move-conflict-confirm")).click();
 
         await expect(dialog).toContainText("Conflict 1 of 2.");
         await expect(dialog).toContainText('"notes.md" already exists in /home/visual');
@@ -163,14 +165,8 @@ for (const viewport of [
         expect(item.labels).toEqual(
           expect.arrayContaining(["Cancel upload", "Skip", "Keep both", "Upload and replace"])
         );
-        // The four buttons wrap Upload and replace onto a second row today, at
-        // every size (#6547). Recorded, not asserted, until that lands.
-        if (item.tops.length !== 1) {
-          test.info().annotations.push({
-            type: "known issue #6547",
-            description: `per-item footer spans ${item.tops.length} rows: ${item.labels.join(", ")}`,
-          });
-        }
+        // All four buttons share one row at every size (#6547, fixed by #6554).
+        expect.soft(item.tops.length, `per-item footer on one row: ${item.labels}`).toBe(1);
         expect.soft(item.outside, "per-item footer buttons inside the dialog").toEqual([]);
         expect.soft(item.cut, "per-item footer labels whole").toEqual([]);
         await shoot(page, "per-item-prompt");

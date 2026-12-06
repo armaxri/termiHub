@@ -63,15 +63,19 @@ async function bootTerminal(page: Page, theme: string): Promise<string> {
         ) as string
   );
   await page.waitForFunction(() => window.__VISUAL_INVOKED__?.includes("create_connection"));
-  const lines = [
-    "$ make deploy",
-    "building web tier ... ok",
-    "error: upstream timed out",
-    "retrying in 5s",
-    "error: upstream timed out",
-    "deploy finished with 2 errors",
-    "$ ",
-  ].join("\r\n");
+  // Each emit first clears the screen and the scrollback, so a repeated emit
+  // (below) still leaves one copy and the search finds exactly 2 matches.
+  const lines =
+    "\x1b[H\x1b[2J\x1b[3J" +
+    [
+      "$ make deploy",
+      "building web tier ... ok",
+      "error: upstream timed out",
+      "retrying in 5s",
+      "error: upstream timed out",
+      "deploy finished with 2 errors",
+      "$ ",
+    ].join("\r\n");
   const text = () =>
     page.evaluate((sel) => {
       interface XtermLike {
