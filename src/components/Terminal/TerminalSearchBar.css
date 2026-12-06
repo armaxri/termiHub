@@ -26,9 +26,12 @@
 }
 
 /* "current / total" match summary. Fixed min-width so the toggle buttons do not
-   shift as the count text changes width between searches. */
+   shift as the count text changes width between searches. It also holds
+   "Invalid pattern" (Geist at --font-size-xs needs ~6.7em): the bar is
+   right-anchored, so a wider count would jolt the field left while a regex is
+   half typed (#6543). */
 .terminal-search-bar__count {
-  min-width: 52px;
+  min-width: 6.9em;
   padding: 0 var(--spacing-xxs);
   font-size: var(--font-size-xs);
   color: var(--text-muted);
