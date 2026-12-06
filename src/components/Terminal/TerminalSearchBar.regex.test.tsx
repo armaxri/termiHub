@@ -18,6 +18,9 @@ import { useAppStore } from "@/store/appStore";
 import { PanelErrorBoundary } from "@/components/SplitView/PanelErrorBoundary";
 import { TerminalPortalProvider, useTerminalRegistry } from "./TerminalRegistry";
 import { TerminalSearchBar } from "./TerminalSearchBar";
+import { readFileSync } from "fs";
+import { join, dirname } from "path";
+import { fileURLToPath } from "url";
 
 vi.mock("@/themes", () => ({
   applyTheme: vi.fn(),
@@ -205,5 +208,56 @@ describe("TerminalRegistry search guard (#6527)", () => {
 
     expect(registry.findNext(tabId, "foo")).toBe(false);
     expect(registry.findPrevious(tabId, "foo")).toBe(false);
+  });
+});
+
+const searchBarCss = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "TerminalSearchBar.css"),
+  "utf8"
+);
+
+/** Body of the first CSS rule whose selector is exactly `selector`. */
+function cssRule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(searchBarCss);
+  if (!match) throw new Error(`No CSS rule for ${selector}`);
+  return match[1];
+}
+
+describe("count slot keeps its width (#6544)", () => {
+  it("reserves a fixed width so the input never moves when the text changes", () => {
+    const rule = cssRule(".terminal-search-bar__count");
+    // A fixed width sized for "Invalid pattern" (15 characters), not a mere
+    // min-width that lets the longer message grow the right-anchored bar.
+    expect(rule).toMatch(/(?:^|\s)width:\s*15ch;/);
+    expect(rule).not.toMatch(/min-width/);
+    expect(rule).toMatch(/flex:\s*none;/);
+    // The invalid modifier only recolours; it must not change the box.
+    expect(cssRule(".terminal-search-bar__count--invalid")).not.toMatch(
+      /width|padding|margin|font-size|flex/
+    );
+  });
+
+  it("the count element keeps the width-reserving class across count, No results and Invalid pattern", async () => {
+    await renderBar();
+    const count = () => container.querySelector('[role="status"]')!;
+
+    await typeQuery("foo");
+    const element = count();
+    expect(element.classList.contains("terminal-search-bar__count")).toBe(true);
+
+    await typeQuery("nothing-matches-this");
+    expect(count().textContent).toBe("No results");
+    expect(count()).toBe(element);
+    expect(element.classList.contains("terminal-search-bar__count")).toBe(true);
+
+    await enableRegex();
+    await typeQuery("(");
+    expect(count().textContent).toBe("Invalid pattern");
+    expect(count()).toBe(element);
+    expect(element.classList.contains("terminal-search-bar__count")).toBe(true);
+    expect(element.classList.contains("terminal-search-bar__count--invalid")).toBe(true);
+    // The input stays the element right before the count slot.
+    expect(element.previousElementSibling).toBe(input());
   });
 });
