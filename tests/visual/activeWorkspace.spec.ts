@@ -1,0 +1,135 @@
+/**
+ * The active workspace (#6523) in the rendered app: its sidebar row is marked
+ * (accent bar, "Active", `aria-current`), the status bar names it with the
+ * settings it overrides, and the toolbar offers "Update" beside "Save as new".
+ * Gallery state "workspace active": shots land in
+ * `test-results/screens/active-workspace/`.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { VisualHandle } from "./harness/visualHandle";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const id = (testId: string) => `[data-testid="${testId}"]`;
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+/** Boot with `ws-2` ("sshtest") active, overriding the font size, on the Workspaces view. */
+async function openWithActiveWorkspace(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.__VISUAL_SCENARIO__ = {
+      populated: true,
+      answers: {
+        get_active_workspace: { id: "ws-2", name: "sshtest", settings: { fontSize: 15 } },
+      },
+    };
+  });
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  await page.evaluate(() => {
+    const state = window.__visual.store.getState() as unknown as {
+      sidebarView: string;
+      setSidebarView(view: string): void;
+    };
+    if (state.sidebarView !== "workspaces") state.setSidebarView("workspaces");
+  });
+  await page.locator(id("workspace-list")).waitFor();
+}
+
+for (const viewport of [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+
+  test(`the active workspace is marked and named (${size})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openWithActiveWorkspace(page);
+
+    // Only the active row is marked.
+    const active = page.locator(id("workspace-item-ws-2"));
+    await expect(active).toHaveAttribute("aria-current", "true");
+    await expect(page.locator(id("workspace-item-ws-1"))).not.toHaveAttribute("aria-current");
+    const marker = page.locator(id("workspace-active-ws-2"));
+    await expect(marker).toBeVisible();
+    await expect(marker).toHaveText("Active");
+    await expect(page.locator(id("workspace-active-ws-1"))).toHaveCount(0);
+
+    // The marker sits inside its row, after the whole name, and is not cut.
+    const rowBox = (await active.boundingBox())!;
+    const markerBox = (await marker.boundingBox())!;
+    const nameBox = (await page.locator(id("workspace-name-ws-2")).boundingBox())!;
+    expect(markerBox.x + markerBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
+    expect(markerBox.x).toBeGreaterThanOrEqual(nameBox.x + nameBox.width - 0.5);
+    expect(
+      await marker.evaluate((el) => el.scrollWidth <= Math.ceil(el.getBoundingClientRect().width))
+    ).toBe(true);
+
+    // The accent bar: an inset shadow on the leading edge.
+    const shadow = await active.evaluate((el) => getComputedStyle(el).boxShadow);
+    expect(shadow).toMatch(/inset/);
+
+    // The status bar names it, with what it overrides (at the wide window the
+    // whole item fits; at the minimum one it may shorten or fold into "+N").
+    const status = page.locator(id("workspace-status"));
+    if (viewport.width >= 1280) {
+      await expect(status).toBeVisible();
+      await expect(status).toContainText("sshtest");
+      await expect(status).toContainText("overrides font size");
+    } else {
+      await expect(status).toHaveCount(1);
+    }
+
+    for (const theme of ["dark", "light"] as const) {
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      await settle(page);
+      await page.locator(id("workspace-sidebar")).screenshot({
+        path: join(SCREENS, "active-workspace", `sidebar-${size}-${theme}.png`),
+      });
+      await page.locator(id("status-bar")).screenshot({
+        path: join(SCREENS, "active-workspace", `status-bar-${size}-${theme}.png`),
+      });
+    }
+  });
+}
+
+test("the save dialog offers Update beside Save as new (1280x800)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openWithActiveWorkspace(page);
+  // A narrow sidebar folds the save actions into the "⋯" menu.
+  const save = page.locator(id("workspace-save-current-btn"));
+  if (!(await save.isVisible())) {
+    await page.getByRole("button", { name: "More workspace actions" }).click();
+    await page.getByRole("menu").waitFor();
+  }
+  await expect(page.locator(id("workspace-update-active-btn"))).toContainText('Update "sshtest"');
+  await save.click();
+  const dialog = page.locator(id("save-workspace-dialog"));
+  await expect(dialog).toBeVisible();
+  await expect(page.locator(id("save-workspace-update"))).toHaveText('Update "sshtest"');
+  await expect(page.locator(id("save-workspace-confirm"))).toHaveText("Save as new");
+  for (const theme of ["dark", "light"] as const) {
+    await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+    await settle(page);
+    await dialog.screenshot({
+      path: join(SCREENS, "active-workspace", `save-dialog-${theme}.png`),
+    });
+  }
+});
