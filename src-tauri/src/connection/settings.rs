@@ -258,6 +258,19 @@ settings_union! {
 }
 
 settings_union! {
+    /// Whether the app reduces motion (#6550). Overrides the OS
+    /// `prefers-reduced-motion` preference unless it is `System`.
+    ReduceMotion {
+        /// Follow the operating system's "reduce motion" setting (the default).
+        System = "system",
+        /// Always reduce motion, whatever the operating system says.
+        On = "on",
+        /// Never reduce motion, whatever the operating system says.
+        Off = "off",
+    }
+}
+
+settings_union! {
     /// Where credentials are persisted.
     CredentialStorageMode {
         /// Encrypted with a user-provided master password.
@@ -409,6 +422,26 @@ pub struct AppSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub screen_reader_mode: Option<bool>,
+    /// Reduce-motion override (#6550): follow the OS preference (`None` or
+    /// `"system"`), or force reduced motion `"on"` / `"off"`. Owned by the
+    /// frontend `AppSettings.reduceMotion`; the backend only persists it.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<ReduceMotion>", optional))]
+    pub reduce_motion: Option<ReduceMotion>,
+    /// Persisted interface zoom factor (#6550), `1.0` = 100 %. The zoom
+    /// shortcuts and Settings ▸ Accessibility both change it. `None` → 100 %.
+    /// Owned by the frontend `AppSettings.interfaceZoom`; the backend only
+    /// persists it so the zoom level survives a restart.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub interface_zoom: Option<f64>,
+    /// Raise the terminal's minimum glyph contrast from the default 3:1 to
+    /// 7:1 (#6550). `None`/`Some(false)` keeps the default. Owned by the
+    /// frontend `AppSettings.strongerTerminalContrast`; the backend only
+    /// persists it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub stronger_terminal_contrast: Option<bool>,
     #[serde(default = "default_true")]
     pub power_monitoring_enabled: bool,
     #[serde(default = "default_true")]
@@ -800,6 +833,9 @@ impl Default for AppSettings {
             cursor_style: None,
             cursor_blink: None,
             screen_reader_mode: None,
+            reduce_motion: None,
+            interface_zoom: None,
+            stronger_terminal_contrast: None,
             power_monitoring_enabled: true,
             file_browser_enabled: true,
             close_live_session_confirm: None,
@@ -2931,6 +2967,37 @@ mod tests {
         let bad = r#"{"version":"1","externalConnectionFiles":[],"statusBarMetrics":"cpu"}"#;
         let lenient: AppSettings = serde_json::from_str(bad).unwrap();
         assert!(lenient.status_bar_metrics.is_none());
+    }
+
+    #[test]
+    fn accessibility_settings_default_absent_and_survive_save_load() {
+        // #6550: reduce-motion override, interface zoom and stronger terminal
+        // contrast are absent-means-default and must persist once set.
+        let settings = AppSettings::default();
+        assert!(settings.reduce_motion.is_none());
+        assert!(settings.interface_zoom.is_none());
+        assert!(settings.stronger_terminal_contrast.is_none());
+
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let incoming = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "reduceMotion": "on",
+            "interfaceZoom": 1.25,
+            "strongerTerminalContrast": true
+        }"#;
+        let settings: AppSettings = serde_json::from_str(incoming).unwrap();
+        storage.save(&settings).unwrap();
+        let reloaded = storage.load_with_recovery().unwrap().data;
+        assert_eq!(reloaded.reduce_motion, Some(ReduceMotion::On));
+        assert_eq!(reloaded.interface_zoom, Some(1.25));
+        assert_eq!(reloaded.stronger_terminal_contrast, Some(true));
+
+        // An unknown reduce-motion value falls back to the default.
+        let bad = r#"{"version":"1","externalConnectionFiles":[],"reduceMotion":"sometimes"}"#;
+        let lenient: AppSettings = serde_json::from_str(bad).unwrap();
+        assert!(lenient.reduce_motion.is_none());
     }
 
     #[test]
