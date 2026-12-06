@@ -211,11 +211,13 @@ async function cutNameIssues(
   const cut = await page.evaluate(cutNames, { rows, name: kind.name });
   const issues: LayoutIssue[] = [];
   const hidden = cut.filter((c) => c.cut);
-  if (kind.wraps && hidden.length > 0) {
+  // A two-line name is cut only on its second line (#6469).
+  const oneLine = hidden.filter((c) => !c.folded);
+  if (kind.twoLines && oneLine.length > 0) {
     issues.push({
       kind: "expectation",
       where: `${kind.kind} rows`,
-      detail: `${hidden.length} names are cut; they wrap`,
+      detail: `${oneLine.length} names are cut on one line; they take two first`,
     });
   }
   // #6439: every row kind proves its full-text tooltip on a name that is cut

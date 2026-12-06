@@ -185,3 +185,26 @@ describe("the run slot holds one icon (#6326, svc-r3)", () => {
     expect(start.textContent).toBe("");
   });
 });
+
+describe("a long name takes at most two lines (#6469)", () => {
+  it("renders the name as a two-line name that breaks at joints", () => {
+    render(tunnel());
+    const name = q("tunnel-name-t")!;
+    const label = name.querySelector<HTMLElement>(".ui-two-lines")!;
+    expect(label).not.toBeNull();
+    expect(label.dataset.full).toBe("sys-pr-follow-tunnel-9b52b202");
+    expect(name.textContent).toBe("sys-pr-follow-tunnel-9b52b202");
+  });
+
+  it("names it in full in the row's shared tooltip, not a native title", () => {
+    render(tunnel());
+    const name = q("tunnel-name-t")!;
+    expect(name.hasAttribute("data-full-text-tooltip")).toBe(true);
+    expect(name.querySelector("[title]")).toBeNull();
+  });
+
+  it("no longer lets the CSS wrap the name onto more lines", () => {
+    expect(rule(".service-row .sidebar-list-item__name")).not.toMatch(/overflow-wrap/);
+    expect(rule(".service-row__marked-name")).toMatch(/display:\s*flex/);
+  });
+});

@@ -247,6 +247,8 @@ export interface CutName {
   titled: boolean;
   /** Whether part of it is hidden; else it is whole but takes two lines (#6439). */
   cut: boolean;
+  /** Whether it takes two lines (cut or not). */
+  folded: boolean;
 }
 
 /**
@@ -276,7 +278,7 @@ export function cutNames({ rows, name }: CutNameArgs): CutName[] {
       if ((n.getAttribute("title") ?? "").includes(text)) titled = true;
       if (n === rowEl || titled) break;
     }
-    out.push({ index, text, titled, cut });
+    out.push({ index, text, titled, cut, folded });
   });
   return out;
 }

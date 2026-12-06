@@ -55,8 +55,11 @@ export interface SidebarRowKind {
   name: string;
   /** Selector of the row's action controls, inside the row. */
   actions: string;
-  /** Its name wraps (#6028): it is never cut, at any width. */
-  wraps?: boolean;
+  /**
+   * Its name takes two lines before it is cut (#6469): a cut name keeps its
+   * first line whole and loses only the middle of its second.
+   */
+  twoLines?: boolean;
 }
 
 export const SIDEBAR_ROWS: readonly SidebarRowKind[] = [
@@ -80,7 +83,7 @@ export const SIDEBAR_ROWS: readonly SidebarRowKind[] = [
     row: "[data-testid^=tunnel-item-]",
     name: ".sidebar-list-item__name",
     actions: ".sidebar-list-item__actions button",
-    wraps: true,
+    twoLines: true,
   },
   {
     kind: "service",
@@ -88,7 +91,7 @@ export const SIDEBAR_ROWS: readonly SidebarRowKind[] = [
     row: "[data-testid^=server-item-]",
     name: ".sidebar-list-item__name",
     actions: ".sidebar-list-item__actions button",
-    wraps: true,
+    twoLines: true,
   },
   {
     kind: "http-monitor",
