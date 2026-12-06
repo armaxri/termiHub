@@ -78,6 +78,26 @@ describe("TerminalSearchBar (Button migration)", () => {
     expect(buttonByLabel("Close search").className).toContain("ui-btn");
   });
 
+  it("names the Enter / Shift+Enter keys in the Previous and Next tooltips (#6561)", async () => {
+    await render();
+    const previous = buttonByLabel("Previous match");
+    const next = buttonByLabel("Next match");
+    expect(previous.getAttribute("aria-keyshortcuts")).toBe("Shift+Enter");
+    expect(next.getAttribute("aria-keyshortcuts")).toBe("Enter");
+
+    await act(async () => previous.focus());
+    await flush();
+    expect(
+      document.querySelector('[data-testid="terminal-search-previous-tooltip"]')?.textContent
+    ).toContain("Previous (Shift+Enter)");
+
+    await act(async () => next.focus());
+    await flush();
+    expect(
+      document.querySelector('[data-testid="terminal-search-next-tooltip"]')?.textContent
+    ).toContain("Next (Enter)");
+  });
+
   it("renders the query field as the shared ui/Input primitive", async () => {
     await render();
     const field = container.querySelector<HTMLInputElement>(".terminal-search-bar__input")!;

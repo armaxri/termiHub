@@ -211,22 +211,29 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
           aria-pressed={useRegex}
         />
       </Tooltip>
-      <Tooltip content="Previous" side="bottom">
+      {/* The tooltips name the keys the field already answers to (#6561). */}
+      <Tooltip
+        content="Previous (Shift+Enter)"
+        side="bottom"
+        data-testid="terminal-search-previous-tooltip"
+      >
         <Button
           variant="ghost"
           size="sm"
           icon={<ChevronUp size={ICON_SIZE.sm} />}
           onClick={handleFindPrevious}
           aria-label="Previous match"
+          aria-keyshortcuts="Shift+Enter"
         />
       </Tooltip>
-      <Tooltip content="Next" side="bottom">
+      <Tooltip content="Next (Enter)" side="bottom" data-testid="terminal-search-next-tooltip">
         <Button
           variant="ghost"
           size="sm"
           icon={<ChevronDown size={ICON_SIZE.sm} />}
           onClick={handleFindNext}
           aria-label="Next match"
+          aria-keyshortcuts="Enter"
         />
       </Tooltip>
       <Tooltip content="Close" side="bottom">
