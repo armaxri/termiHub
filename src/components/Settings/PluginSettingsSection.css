@@ -51,3 +51,8 @@
     transition: none;
   }
 }
+
+/* "Open the Plugins view" under the intro: where the list is managed (#6476). */
+.plugin-settings__view-link {
+  margin-bottom: var(--spacing-md);
+}

@@ -1,8 +1,9 @@
 /**
- * The network-tool panels (#6479): ping, port scan and DNS lookup, idle,
- * running, with results and failed, at 800x600 and 1280x800, dark and light.
- * Each run button ends its field row, after the last input, and each tool tab
- * shows the tool's own icon, never the terminal's. Screenshots and
+ * The network-tool panels (#6479, #6502): ping, port scan, DNS lookup, ping
+ * sweep, traceroute, open ports and Wake-on-LAN, idle, running, with results
+ * and failed, at 800x600 and 1280x800, dark and light. Each run button ends
+ * its field row, after the last input, and each tool tab shows the tool's own
+ * icon, never the terminal's. Screenshots and
  * `index.json` land in screens/network-tools/ for review.
  */
 
@@ -46,6 +47,22 @@ const STATES = {
   "dns--idle": "A DNS lookup before a run: the name, record type and server, then Look up.",
   "dns--results": "A DNS lookup's records with their TTLs and the query time.",
   "dns--error": "A DNS lookup that failed: the name does not exist.",
+  "ping-sweep--idle":
+    "A ping sweep before a run: range, timeout, concurrency and order, then Start.",
+  "ping-sweep--running": "A ping sweep in progress: the hosts up so far, and Stop.",
+  "ping-sweep--results": "A finished ping sweep: the hosts that answered, and the up/down summary.",
+  "ping-sweep--error": "A ping sweep that failed: the range could not be parsed.",
+  "traceroute--idle": "A traceroute before a run: the host and max hops, then Start.",
+  "traceroute--running": "A traceroute in progress: the hops so far, and Stop.",
+  "traceroute--results": "A finished traceroute: every hop, a silent one, and the footer.",
+  "traceroute--error": "A traceroute that failed: the host could not be resolved.",
+  "open-ports--running": "Open ports while the first listing loads, right after the tab opens.",
+  "open-ports--results": "The listening TCP and UDP ports with their processes, and Refresh.",
+  "open-ports--empty": "Open ports when nothing is listening.",
+  "open-ports--error": "Open ports when the listing failed.",
+  "wol--idle": "Wake-on-LAN before a send: MAC, broadcast and port, no saved devices.",
+  "wol--results": "Wake-on-LAN after a send: the sent confirmation and two saved devices.",
+  "wol--error": "Wake-on-LAN when the send failed.",
 } as const;
 type State = keyof typeof STATES;
 
@@ -77,7 +94,7 @@ async function boot(
   page: Page,
   theme: string,
   tool: string,
-  scenario: Pick<VisualScenario, "answers" | "rejects"> = {}
+  scenario: Pick<VisualScenario, "answers" | "rejects" | "pending"> = {}
 ): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript((s) => {
@@ -104,6 +121,13 @@ async function boot(
 
 async function emit(page: Page, event: string, payload: unknown): Promise<void> {
   await page.evaluate(([e, p]) => window.__visual.emit(e as string, p), [event, payload]);
+}
+
+/** Tab from a panel's last field reaches its run button (#6479). */
+async function expectTabReachesRun(page: Page, last: string, run: string): Promise<void> {
+  await page.locator(last).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator(run)).toBeFocused();
 }
 
 /** Every field of the panel's form comes before its run button (#6479). */
@@ -152,6 +176,58 @@ const PORTS = [
   scan(443, "open", 1.1),
   scan(3306, "closed"),
   scan(8080, "filtered"),
+];
+
+const sweep = (host: string, latencyMs: number, hostname: string | null = null) => ({
+  taskId: TASK,
+  host,
+  latencyMs,
+  hostname,
+});
+const SWEEP = [
+  sweep("192.168.1.1", 0.8, "router.lan"),
+  sweep("192.168.1.10", 1.4, "nas.lan"),
+  sweep("192.168.1.23", 3.2),
+  sweep("192.168.1.42", 12.7, "printer.lan"),
+  sweep("192.168.1.77", 2.1),
+];
+
+type Rtt = number | null;
+const hop = (n: number, ip: string | null, rttMs: [Rtt, Rtt, Rtt]) => ({
+  taskId: TASK,
+  hop: { hop: n, ip, host: null, rttMs },
+});
+const HOPS = [
+  hop(1, "192.168.1.1", [0.9, 0.8, 1.0]),
+  hop(2, "10.20.0.1", [7.4, 7.9, 7.2]),
+  hop(3, null, [null, null, null]),
+  hop(4, "72.14.215.85", [14.1, 13.8, 14.6]),
+  hop(5, "93.184.215.14", [21.3, 20.9, 21.8]),
+];
+
+const OPEN_PORTS = [
+  { protocol: "TCP", localAddr: "0.0.0.0:22", pid: 412, process: "sshd" },
+  { protocol: "TCP", localAddr: "127.0.0.1:5432", pid: 1881, process: "postgres" },
+  { protocol: "TCP", localAddr: "[::]:8080", pid: 30412, process: "node" },
+  { protocol: "UDP", localAddr: "0.0.0.0:5353", pid: 288, process: "mDNSResponder" },
+  { protocol: "UDP", localAddr: "0.0.0.0:68", pid: null, process: null },
+];
+
+const WOL_DEVICES = [
+  {
+    id: "wol-1",
+    name: "Office NAS",
+    mac: "AA:BB:CC:DD:EE:01",
+    broadcast: "192.168.1.255",
+    port: 9,
+  },
+  {
+    id: "wol-2",
+    name: "Workstation",
+    mac: "AA:BB:CC:DD:EE:02",
+    broadcast: "255.255.255.255",
+    port: 9,
+  },
 ];
 
 test.beforeAll(() => {
@@ -304,6 +380,153 @@ for (const viewport of WINDOWS) {
         await page.locator(id("dns-run")).click();
         await expect(page.locator(".network-panel__error")).toContainText("NXDOMAIN");
         await shot(page, "dns--error");
+      });
+
+      async function startSweep(page: Page): Promise<void> {
+        await boot(page, theme, "ping-sweep", { answers: { network_ping_sweep: TASK } });
+        await page.locator(id("ping-sweep-host")).fill("192.168.1.0/24");
+        await page.locator(id("ping-sweep-run")).click();
+        await page.locator(id("ping-sweep-stop")).waitFor();
+      }
+
+      test("ping sweep", async ({ page }) => {
+        await boot(page, theme, "ping-sweep");
+        await expectToolIcon(page, "lucide-radar");
+        await expectRunAfterFields(page, id("ping-sweep-run"));
+        await page.locator(id("ping-sweep-host")).fill("192.168.1.0/24");
+        await expectTabReachesRun(page, id("ping-sweep-order"), id("ping-sweep-run"));
+        await page.locator(id("ping-sweep-host")).focus();
+        await shot(page, "ping-sweep--idle");
+      });
+
+      test("ping sweep running and finished", async ({ page }) => {
+        await startSweep(page);
+        for (const result of SWEEP.slice(0, 3)) await emit(page, "network-sweep-result", result);
+        await expect(page.locator(id("ping-sweep-footer"))).toContainText("3 up so far");
+        await shot(page, "ping-sweep--running");
+        for (const result of SWEEP.slice(3)) await emit(page, "network-sweep-result", result);
+        await emit(page, "network-sweep-complete", {
+          taskId: TASK,
+          canceled: false,
+          summary: { total: 254, up: 5, down: 249, elapsedMs: 3120 },
+        });
+        await expect(page.locator(id("ping-sweep-footer"))).toContainText("5 up, 249 down");
+        await shot(page, "ping-sweep--results");
+      });
+
+      test("ping sweep failed", async ({ page }) => {
+        await startSweep(page);
+        await emit(page, "network-sweep-error", {
+          taskId: TASK,
+          error: "Invalid range 192.168.1.0/24: no usable addresses on this interface",
+        });
+        await expect(page.locator(".network-panel__error")).toContainText("Invalid range");
+        await shot(page, "ping-sweep--error");
+      });
+
+      async function startTrace(page: Page): Promise<void> {
+        await boot(page, theme, "traceroute", { answers: { network_traceroute: TASK } });
+        await page.locator(id("traceroute-host")).fill("example.com");
+        await page.locator(id("traceroute-run")).click();
+        await expect(page.locator(id("traceroute-run"))).toHaveCount(0);
+      }
+
+      test("traceroute", async ({ page }) => {
+        await boot(page, theme, "traceroute");
+        await expectToolIcon(page, "lucide-route");
+        await expectRunAfterFields(page, id("traceroute-run"));
+        await page.locator(id("traceroute-host")).fill("example.com");
+        // Export is disabled until there are hops, so Tab skips it to Start.
+        await expectTabReachesRun(page, id("traceroute-max-hops"), id("traceroute-run"));
+        await page.locator(id("traceroute-host")).focus();
+        await shot(page, "traceroute--idle");
+      });
+
+      test("traceroute running and finished", async ({ page }) => {
+        await startTrace(page);
+        for (const result of HOPS.slice(0, 3)) await emit(page, "network-traceroute-hop", result);
+        await expect(page.locator(id("traceroute-footer"))).toContainText("Tracing");
+        await shot(page, "traceroute--running");
+        for (const result of HOPS.slice(3)) await emit(page, "network-traceroute-hop", result);
+        await emit(page, "network-traceroute-complete", { taskId: TASK });
+        await expect(page.locator(id("traceroute-footer"))).toContainText("Trace complete: 5 hops");
+        await shot(page, "traceroute--results");
+      });
+
+      test("traceroute failed", async ({ page }) => {
+        await startTrace(page);
+        await emit(page, "network-traceroute-error", {
+          taskId: TASK,
+          error: "Could not resolve host nowhere.invalid",
+        });
+        await expect(page.locator(".network-panel__error")).toContainText("Could not resolve");
+        await shot(page, "traceroute--error");
+      });
+
+      // Open ports lists on open, so it has no idle state: its first listing
+      // is the running one. The mock holds that listing back to capture it.
+      test("open ports loading", async ({ page }) => {
+        await boot(page, theme, "open-ports", { pending: ["network_open_ports"] });
+        await expectToolIcon(page, "lucide-ethernet-port");
+        await expect(page.locator(id("open-ports-placeholder"))).toContainText("Listing");
+        await shot(page, "open-ports--running");
+      });
+
+      test("open ports", async ({ page }) => {
+        await boot(page, theme, "open-ports", { answers: { network_open_ports: OPEN_PORTS } });
+        await expect(page.locator(".network-panel")).toContainText("mDNSResponder");
+        await expect(page.locator(id("open-ports-refresh"))).toBeEnabled();
+        await shot(page, "open-ports--results");
+      });
+
+      test("open ports empty", async ({ page }) => {
+        await boot(page, theme, "open-ports", { answers: { network_open_ports: [] } });
+        await expect(page.locator(".network-panel")).toContainText("0 listening port(s)");
+        await shot(page, "open-ports--empty");
+      });
+
+      test("open ports failed", async ({ page }) => {
+        await boot(page, theme, "open-ports", {
+          rejects: { network_open_ports: "Permission denied reading the socket table" },
+        });
+        await expect(page.locator(".network-panel__error")).toContainText("Permission denied");
+        await shot(page, "open-ports--error");
+      });
+
+      async function fillWol(page: Page): Promise<void> {
+        await page.locator(id("wol-mac")).fill("AA:BB:CC:DD:EE:01");
+        await page.locator(id("wol-broadcast")).fill("192.168.1.255");
+      }
+
+      test("wol", async ({ page }) => {
+        await boot(page, theme, "wol", { answers: { network_wol_devices_list: [] } });
+        await expectToolIcon(page, "lucide-power");
+        await expectRunAfterFields(page, id("wol-send"));
+        await fillWol(page);
+        await expectTabReachesRun(page, id("wol-port"), id("wol-send"));
+        await expect(page.locator(id("wol-devices-empty"))).toBeVisible();
+        await page.locator(id("wol-mac")).focus();
+        await shot(page, "wol--idle");
+      });
+
+      test("wol sent", async ({ page }) => {
+        await boot(page, theme, "wol", { answers: { network_wol_devices_list: WOL_DEVICES } });
+        await fillWol(page);
+        await page.locator(id("wol-send")).click();
+        await expect(page.locator(".network-panel__info")).toContainText("Magic packet sent");
+        await expect(page.locator(".wol-device-row")).toHaveCount(2);
+        await shot(page, "wol--results");
+      });
+
+      test("wol failed", async ({ page }) => {
+        await boot(page, theme, "wol", {
+          answers: { network_wol_devices_list: WOL_DEVICES },
+          rejects: { network_wol_send: "Failed to send magic packet: Network is unreachable" },
+        });
+        await fillWol(page);
+        await page.locator(id("wol-send")).click();
+        await expect(page.locator(".network-panel__error")).toContainText("unreachable");
+        await shot(page, "wol--error");
       });
     });
   }

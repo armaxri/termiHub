@@ -157,9 +157,12 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const closeTab = useAppStore((s) => s.closeTab);
   const pendingSettingsCategory = useAppStore((s) => s.pendingSettingsCategory);
   const pendingSettingsPluginId = useAppStore((s) => s.pendingSettingsPluginId);
+  const pendingSettingsSection = useAppStore((s) => s.pendingSettingsSection);
 
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>("general");
   const [focusPluginId, setFocusPluginId] = useState<string | null>(null);
+  // A `data-settings-anchor` to scroll to once its category has rendered (#6476).
+  const [focusSection, setFocusSection] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isCompact, setIsCompact] = useState(false);
   const [showSavedAck, setShowSavedAck] = useState(false);
@@ -302,15 +305,35 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   // the requested category and, for Plugins, remember which plugin to focus.
   // Clearing the store fields prevents re-applying on the next unrelated open.
   useEffect(() => {
-    if (!pendingSettingsCategory && !pendingSettingsPluginId) return;
+    if (!pendingSettingsCategory && !pendingSettingsPluginId && !pendingSettingsSection) return;
     if (pendingSettingsCategory) {
       setActiveCategory(pendingSettingsCategory as SettingsCategory);
     }
     if (pendingSettingsPluginId) {
       setFocusPluginId(pendingSettingsPluginId);
     }
-    useAppStore.setState({ pendingSettingsCategory: null, pendingSettingsPluginId: null });
-  }, [pendingSettingsCategory, pendingSettingsPluginId]);
+    if (pendingSettingsSection) {
+      // A section link names a part of a page: end any search so it shows.
+      setSearchQuery("");
+      setFocusSection(pendingSettingsSection);
+    }
+    useAppStore.setState({
+      pendingSettingsCategory: null,
+      pendingSettingsPluginId: null,
+      pendingSettingsSection: null,
+    });
+  }, [pendingSettingsCategory, pendingSettingsPluginId, pendingSettingsSection]);
+
+  // Scroll a deep-linked section into view once its category has rendered
+  // (#6476: the Plugins view's "Browse plugins…" lands on Browse plugins).
+  useEffect(() => {
+    if (!focusSection) return;
+    const anchors = contentRef.current?.querySelectorAll<HTMLElement>("[data-settings-anchor]");
+    const el = Array.from(anchors ?? []).find((a) => a.dataset.settingsAnchor === focusSection);
+    if (!el) return;
+    el.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    setFocusSection(null);
+  }, [focusSection, activeCategory]);
 
   // Debounced save for General/Appearance/Terminal settings. Accepts either a full
   // replacement document or a functional updater `(prev) => next` (#2680): the

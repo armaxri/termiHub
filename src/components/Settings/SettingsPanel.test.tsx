@@ -286,4 +286,35 @@ describe("SettingsPanel — dirty state on revert to default", () => {
     expect(container.textContent).toContain("Add shell hook to new sessions automatically");
     expect(container.textContent).not.toContain("Shell integration by Default");
   });
+
+  // #6476: the Plugins view's "Browse plugins…" lands on the plugin index.
+  it("opens a deep-linked section: Plugins ▸ Browse plugins", async () => {
+    seedSettings(SPARSE_SETTINGS);
+    // The Plugins page lists trusted publishers and other lists on mount.
+    const base = mockedInvoke.getMockImplementation()!;
+    mockedInvoke.mockImplementation((cmd, ...rest) =>
+      cmd.startsWith("list_") ? Promise.resolve([]) : base(cmd, ...rest)
+    );
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      useAppStore.setState({
+        pendingSettingsCategory: "plugins",
+        pendingSettingsSection: "plugin-browse",
+      });
+      render();
+      await act(async () => {});
+
+      const browse = container.querySelector("[data-testid='settings-plugin-catalog']");
+      expect(browse).not.toBeNull();
+      expect(scrolled).toContain(browse);
+      // Consumed once, so the next plain open does not scroll again.
+      expect(useAppStore.getState().pendingSettingsSection).toBeNull();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
 });

@@ -22,6 +22,7 @@ import "./PluginCatalogSettings.css";
 import { isImeComposing } from "@/utils/imeComposition";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { PLUGIN_BROWSE_ANCHOR } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Shown when the index URL setting is unset — mirrors the backend default. */
@@ -164,7 +165,11 @@ export function PluginCatalogSettings() {
 
   return (
     <div className="settings-panel__category">
-      <div className="settings-panel__section" data-testid="settings-plugin-catalog">
+      <div
+        className="settings-panel__section"
+        data-testid="settings-plugin-catalog"
+        data-settings-anchor={PLUGIN_BROWSE_ANCHOR}
+      >
         <SettingsSectionHeading>Browse plugins</SettingsSectionHeading>
         <p className="settings-panel__description">
           termiHub can list plugins from a curated plugin index. The index is only fetched when you
