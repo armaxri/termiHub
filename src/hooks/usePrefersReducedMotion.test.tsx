@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 import { mockReducedMotion, type ReducedMotionMock } from "@/test/reducedMotion";
+import { applyReduceMotionAttribute, REDUCE_MOTION_ATTRIBUTE } from "@/utils/reduceMotion";
 
 function Probe() {
   return <span data-testid="probe">{usePrefersReducedMotion() ? "reduced" : "full"}</span>;
@@ -26,6 +27,7 @@ describe("usePrefersReducedMotion", () => {
     container.remove();
     motion?.restore();
     motion = undefined;
+    document.documentElement.removeAttribute(REDUCE_MOTION_ATTRIBUTE);
   });
 
   it("reports false when the OS allows full motion", () => {
@@ -46,5 +48,29 @@ describe("usePrefersReducedMotion", () => {
     expect(read()).toBe("reduced");
     act(() => motion!.set(false));
     expect(read()).toBe("full");
+  });
+
+  describe("in-app Reduce motion override (#6550)", () => {
+    it("reports reduced when the setting is On although the OS allows motion", () => {
+      motion = mockReducedMotion(false);
+      applyReduceMotionAttribute("on");
+      expect(render()()).toBe("reduced");
+    });
+
+    it("reports full motion when the setting is Off although the OS asks to reduce", () => {
+      motion = mockReducedMotion(true);
+      applyReduceMotionAttribute("off");
+      expect(render()()).toBe("full");
+    });
+
+    it("re-renders live when the override changes, and follows the OS again on system", async () => {
+      motion = mockReducedMotion(true);
+      const read = render();
+      expect(read()).toBe("reduced");
+      await act(async () => applyReduceMotionAttribute("off"));
+      expect(read()).toBe("full");
+      await act(async () => applyReduceMotionAttribute("system"));
+      expect(read()).toBe("reduced");
+    });
   });
 });
