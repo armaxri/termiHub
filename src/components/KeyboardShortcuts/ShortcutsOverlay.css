@@ -63,3 +63,25 @@
   font-size: var(--font-size-xs);
   color: var(--text-primary);
 }
+
+/* An action with two keys lists both on its row (#6478). */
+.shortcuts-overlay__key {
+  display: inline-flex;
+  align-items: baseline;
+  margin-right: var(--spacing-sm);
+  white-space: nowrap;
+}
+
+.shortcuts-overlay__key-note {
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  white-space: pre;
+}
+
+/* No key: plain muted text, never a key cap (#6478). */
+.shortcuts-overlay__unset {
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}

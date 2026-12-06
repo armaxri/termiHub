@@ -1,8 +1,8 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import { ArrowLeftRight, Plus, Trash2, AlertTriangle, FileDown } from "lucide-react";
 import type { JumpHostConfig } from "@/types/connection";
 import type { SettingsSchema } from "@/types/schema";
-import { Checkbox, Field } from "@/components/ui";
+import { Checkbox, Field, Tooltip } from "@/components/ui";
 import { jumpHostInlineFields, type SavedConnectionOption } from "@/utils/jumpHost";
 import type { StoredSecretsControl } from "@/components/DynamicForm/storedSecrets";
 import { JumpHostEntry } from "./JumpHostEntry";
@@ -44,13 +44,28 @@ function positionLabel(index: number, total: number): string {
   return "intermediate";
 }
 
+/** Card title for a hop: "Jump host" alone, "Hop 2 (innermost)" in a chain. */
+function hopTitle(index: number, total: number): string {
+  if (total === 1) return "Jump host";
+  return `Hop ${index + 1} (${positionLabel(index, total)})`;
+}
+
 /**
- * "Jump Host" section of the SSH connection editor.
+ * Prefix for a hop's field labels, so a scrolled-to field still says which host
+ * it belongs to (#6477): "Jump host password", or "Hop 2 password" in a chain.
+ */
+function hopLabelPrefix(index: number, total: number): string {
+  return total === 1 ? "Jump host" : `Hop ${index + 1}`;
+}
+
+/**
+ * "Jump host" section of the SSH connection editor.
  *
- * Supports one or more inline hops (OpenSSH `-J` style), ordered outermost →
- * innermost. A single hop renders as a plain field group; multiple hops render
- * as numbered, removable cards. Referencing a saved connection as a hop is a
- * later phase; this writes inline hops to the SSH config's `proxyJump` array.
+ * Supports one or more hops (OpenSSH `-J` style), ordered outermost →
+ * innermost. Every hop, even a lone one, renders in a titled, removable card and
+ * its field labels name the hop, so its fields never look like the target's
+ * (#6477). The connection path comes first, then the hops, the explanation and
+ * the "Add another hop" action. Writes the SSH config's `proxyJump` array.
  */
 export function JumpHostSection({
   value,
@@ -113,11 +128,11 @@ export function JumpHostSection({
     [onChange, hops]
   );
 
-  const multi = hops.length > 1;
+  const titleIdBase = useId();
 
   return (
     <div className="settings-panel__category" data-testid="jump-host-section">
-      <h3 className="settings-panel__category-title">Jump Host</h3>
+      <h3 className="settings-panel__category-title">Jump host</h3>
 
       <Field
         variant="settings"
@@ -152,26 +167,26 @@ export function JumpHostSection({
 
       {enabled && (
         <>
+          {/* The route first, so the user sees where the hops sit (#6477). */}
+          <JumpHostPathDisplay hops={hops.map(displayHost)} target={targetHost ?? ""} />
+
           {hops.map((hop, i) => {
-            const entry = (
-              <JumpHostEntry
-                key={i}
-                hop={hop}
-                index={i}
-                fields={inlineFields}
-                onChange={(patch) => updateHop(i, patch)}
-                savedConnections={savedConnections}
-                storedHopSecrets={storedHopSecrets}
-              />
-            );
-            // A lone hop renders as a plain field group; multiple hops get a
-            // numbered, removable card around the same entry.
-            if (!multi) return entry;
+            const titleId = `${titleIdBase}-hop-${i}`;
             return (
-              <div className="jump-host__card" key={i} data-testid={`jump-host-card-${i}`}>
+              <div
+                className="jump-host__card"
+                key={i}
+                role="group"
+                aria-labelledby={titleId}
+                data-testid={`jump-host-card-${i}`}
+              >
                 <div className="jump-host__card-head">
-                  <span className="ui-section-label jump-host__card-title">
-                    Hop {i + 1} ({positionLabel(i, hops.length)})
+                  <span
+                    className="ui-section-label jump-host__card-title"
+                    id={titleId}
+                    data-testid={`jump-host-card-title-${i}`}
+                  >
+                    {hopTitle(i, hops.length)}
                   </span>
                   <button
                     type="button"
@@ -183,10 +198,35 @@ export function JumpHostSection({
                     Remove
                   </button>
                 </div>
-                {entry}
+                <JumpHostEntry
+                  hop={hop}
+                  index={i}
+                  labelPrefix={hopLabelPrefix(i, hops.length)}
+                  fields={inlineFields}
+                  onChange={(patch) => updateHop(i, patch)}
+                  savedConnections={savedConnections}
+                  storedHopSecrets={storedHopSecrets}
+                />
               </div>
             );
           })}
+
+          <p className="settings-form__hint jump-host__hint" data-testid="jump-host-hint">
+            termiHub signs in to the jump {hops.length > 1 ? "hosts" : "host"} first, then connects
+            to the target from there. Each jump host must allow TCP forwarding.{" "}
+            <Tooltip
+              content="The same as OpenSSH's -J option (ProxyJump). Hops are listed from the first one you reach to the last one before the target."
+              data-testid="jump-host-hint-openssh-tooltip"
+            >
+              <button
+                type="button"
+                className="jump-host__term"
+                data-testid="jump-host-hint-openssh"
+              >
+                OpenSSH equivalent
+              </button>
+            </Tooltip>
+          </p>
 
           <button
             type="button"
@@ -197,14 +237,6 @@ export function JumpHostSection({
             <Plus size={ICON_SIZE.xs} aria-hidden />
             Add another hop
           </button>
-
-          <p className="settings-form__hint">
-            The target connects through {multi ? "these jump hosts" : "this jump host"} (OpenSSH{" "}
-            <code>-J</code> / ProxyJump), ordered outermost → innermost. Each bastion only forwards
-            the connection — it needs TCP forwarding enabled.
-          </p>
-
-          <JumpHostPathDisplay hops={hops.map(displayHost)} target={targetHost ?? ""} />
 
           {warnings.map((w, i) => (
             <p

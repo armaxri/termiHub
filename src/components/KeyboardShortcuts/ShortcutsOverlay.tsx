@@ -20,12 +20,12 @@ const shortcutFields: ListFilterFields<KeyBinding> = (binding) => [
   binding.category,
 ];
 
-/** Human-readable "Active in" hint derived from an action's scope. */
+/** Where an action works, in plain words (#6478). */
 const SCOPE_HINTS: Record<ShortcutScope, string> = {
-  global: "All tabs",
+  global: "Everywhere",
   terminal: "Terminal tabs",
-  "editor-delegated": "Yields to editors & inputs",
-  "yields-to-terminal": "Outside terminals",
+  "editor-delegated": "Except in text fields and editors",
+  "yields-to-terminal": "Not inside a terminal",
   "remote-desktop": "Focused remote desktop",
   "file-browser": "Focused file browser",
 };
@@ -53,15 +53,66 @@ interface ShortcutsOverlayProps {
   onOpenChange: (open: boolean) => void;
 }
 
+/** One user-facing action: its own binding and the second keys it shares (#6478). */
+interface ShortcutRow {
+  binding: KeyBinding;
+  companions: KeyBinding[];
+}
+
+/** A key the row lists, and where it works when the row has keys for both places. */
+interface RowKey {
+  action: string;
+  text: string;
+  note: string | null;
+}
+
 /**
- * Display text for an action's binding on the running platform: the user
- * override when one exists, else the platform default (#4711). Formatting goes
- * through the display formatter (`formatComboForDisplay`), never the
- * persistence serializer.
+ * The keys of a row on the running platform: the user override when one exists,
+ * else the platform default (#4711), alternates included ("Cmd+P / Cmd+Shift+P",
+ * #5084). When one key yields to a focused terminal and another works there too
+ * (F1 and Ctrl+F1), the second says "in terminals" (#6478). Unbound keys are left
+ * out; a row with none says "Not set".
  */
-function currentPlatformBindingText(action: string): string {
-  // Lists alternate defaults too, e.g. "Cmd+P / Cmd+Shift+P" (#5084).
-  return formatActionBindings(action) ?? "Unbound";
+function rowKeys({ binding, companions }: ShortcutRow): RowKey[] {
+  const members = [binding, ...companions];
+  const yields = members.some((b) => b.scope === "yields-to-terminal");
+  const ordered = yields
+    ? [
+        ...members.filter((b) => b.scope === "yields-to-terminal"),
+        ...members.filter((b) => b.scope !== "yields-to-terminal"),
+      ]
+    : members;
+  return ordered.flatMap((b) => {
+    const text = formatActionBindings(b.action);
+    if (text === null) return [];
+    const note = yields && members.length > 1 && b.scope !== "yields-to-terminal";
+    return [{ action: b.action, text, note: note ? "in terminals" : null }];
+  });
+}
+
+/** Where a row works: everywhere when one of its keys does. */
+function rowScope({ binding, companions }: ShortcutRow): ShortcutScope {
+  const scopes = [binding, ...companions].map((b) => b.scope ?? "global");
+  return scopes.includes("global") ? "global" : scopes[0];
+}
+
+/**
+ * One row per user-facing action (#6478): a binding that is a second key for
+ * another action is listed on that action's row. A row shows when its action or
+ * one of its second keys matches the search.
+ */
+function shortcutRows(all: KeyBinding[], matching: KeyBinding[]): ShortcutRow[] {
+  const shown = new Set(matching.map((b) => b.action));
+  return all
+    .filter((b) => b.sameActionAs === undefined)
+    .map((binding) => ({
+      binding,
+      companions: all.filter((b) => b.sameActionAs === binding.action),
+    }))
+    .filter(
+      ({ binding, companions }) =>
+        shown.has(binding.action) || companions.some((b) => shown.has(b.action))
+    );
 }
 
 /**
@@ -87,11 +138,12 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
     openSettingsTab({ category: "keyboard" });
   };
 
-  const groupedBindings = CATEGORY_ORDER.map((cat) => ({
+  const rows = shortcutRows(bindings, filteredBindings);
+  const groupedRows = CATEGORY_ORDER.map((cat) => ({
     category: cat,
     label: CATEGORY_LABELS[cat],
-    bindings: filteredBindings.filter((b) => b.category === cat),
-  })).filter((g) => g.bindings.length > 0 && isShortcutCategoryVisible(g.category, experimental));
+    rows: rows.filter((r) => r.binding.category === cat),
+  })).filter((g) => g.rows.length > 0 && isShortcutCategoryVisible(g.category, experimental));
 
   return (
     <Modal
@@ -131,26 +183,44 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
           </tr>
         </thead>
         <tbody>
-          {groupedBindings.map((group) => (
+          {groupedRows.map((group) => (
             <Fragment key={group.category}>
               <tr className="shortcuts-overlay__group-row">
                 <td colSpan={2} className="ui-section-label shortcuts-overlay__group-label">
                   {group.label}
                 </td>
               </tr>
-              {group.bindings.map((binding) => (
-                <tr key={binding.action} data-testid={`shortcut-row-${binding.action}`}>
-                  <td className="shortcuts-overlay__action">
-                    {binding.label}
-                    <span className="shortcuts-overlay__scope">
-                      {SCOPE_HINTS[binding.scope ?? "global"]}
-                    </span>
-                  </td>
-                  <td className="shortcuts-overlay__binding">
-                    <kbd>{currentPlatformBindingText(binding.action)}</kbd>
-                  </td>
-                </tr>
-              ))}
+              {group.rows.map((row) => {
+                const { binding } = row;
+                const keys = rowKeys(row);
+                return (
+                  <tr key={binding.action} data-testid={`shortcut-row-${binding.action}`}>
+                    <td className="shortcuts-overlay__action">
+                      {binding.displayLabel ?? binding.label}
+                      <span className="shortcuts-overlay__scope">{SCOPE_HINTS[rowScope(row)]}</span>
+                    </td>
+                    <td className="shortcuts-overlay__binding">
+                      {keys.length === 0 ? (
+                        // Plain text, not a key cap: no key is called "Not set" (#6478).
+                        <span className="shortcuts-overlay__unset">Not set</span>
+                      ) : (
+                        keys.map((key) => (
+                          <span
+                            key={key.action}
+                            className="shortcuts-overlay__key"
+                            data-testid={`shortcut-key-${key.action}`}
+                          >
+                            <kbd>{key.text}</kbd>
+                            {key.note && (
+                              <span className="shortcuts-overlay__key-note"> {key.note}</span>
+                            )}
+                          </span>
+                        ))
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </Fragment>
           ))}
         </tbody>

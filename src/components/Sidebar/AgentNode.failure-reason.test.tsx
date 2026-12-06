@@ -126,7 +126,7 @@ describe("AgentNode — a failed agent says why in its row (#6160)", () => {
     renderAgent(makeAgent({ lastError: "[thub-code:unreachable] connect timed out" }));
     expect(reasonRow()?.textContent).toContain("Could not reach edge.example.");
     expect(q(`agent-reason-step-edit-${AGENT_ID}`)?.textContent).toBe("Edit connection");
-    expect(q(`agent-reason-step-details-${AGENT_ID}`)?.textContent).toBe("Details");
+    expect(q(`agent-reason-step-details-${AGENT_ID}`)?.textContent).toBe("Show error");
   });
 
   it("offers Set up agent for a host without the agent", () => {
@@ -135,7 +135,7 @@ describe("AgentNode — a failed agent says why in its row (#6160)", () => {
     expect(q(`agent-reason-step-setup-${AGENT_ID}`)).not.toBeNull();
   });
 
-  it("Details opens the full error", () => {
+  it("Show error opens the full error", () => {
     renderAgent(makeAgent({ lastError: "Broken pipe (os error 32)" }));
     act(() => q(`agent-reason-step-details-${AGENT_ID}`)!.click());
     expect(q("connection-error-dialog")).not.toBeNull();

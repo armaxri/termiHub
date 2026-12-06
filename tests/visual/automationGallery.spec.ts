@@ -269,7 +269,7 @@ const RUNS = [
   run({
     id: "r6",
     origin: "run-by-automation",
-    startedByName: "History caller ec8811fa",
+    startedByName: "Nightly backup of the Frankfurt replica",
     endedAt: "2026-10-01T12:01:13Z",
   }),
   run({ id: "r2", origin: "palette", endedAt: "2026-10-01T12:01:12Z" }),
@@ -829,6 +829,13 @@ for (const viewport of WINDOWS) {
       test("sidebar", async ({ page }) => {
         await boot(page, theme);
         await expect(page.locator("[role=treeitem]")).toHaveCount(LIBRARY.length);
+        // #6492: the reason ends with a full stop; "Turn it on." is a link.
+        await expect(page.locator(id("automation-blocked-reason-full"))).toContainText(
+          "is off. Turn it on."
+        );
+        await expect(page.locator(id("automation-blocked-turn-on-full"))).toHaveClass(
+          "automation-item__link"
+        );
         await shot(page, "sidebar--filled", SIDEBAR);
         for (const automationId of ["full", "off-hotkey"]) {
           await page.locator(id(`automation-arm-toggle-${automationId}`)).click();
@@ -924,15 +931,30 @@ for (const viewport of WINDOWS) {
         // #6431: "Cannot run" in words under the name too, not a bare ⊘ beside it,
         // and the trigger line wraps as prose instead of "Trigger… Connecting to…".
         await expect(page.locator(id("automation-blocked-full"))).toHaveText("Cannot run");
+        // #6448: said once; the trigger line names the triggers, its switch shows blocked.
+        await expect(page.locator(id("automation-item-full"))).not.toContainText("it cannot run");
+        await expect(page.locator(id("automation-armed-full"))).toContainText(
+          "Triggers are on but cannot start it"
+        );
+        // #6492: a warning mark on the line, and the switch in its usual colour.
+        await expect(page.locator(id("automation-armed-warning-full"))).toBeVisible();
+        await expect(page.locator(id("automation-arm-toggle-wrap-full"))).toHaveAttribute(
+          "data-blocked",
+          "true"
+        );
         await expect(page.locator(id("automation-armed-off-trigger"))).toHaveText(
           "Triggers off · Connecting to Build Box"
         );
         await shot(page, "sidebar--narrow", SIDEBAR);
         expect(await page.evaluate(namesShorterThanFirstWord)).toEqual([]);
         expect(await page.evaluate(cutRowLines)).toEqual([]);
-        // The closed History's newest run, whole however narrow (#6431).
+        // The closed History's newest run, whole however narrow (#6431), and the
+        // earlier failure it would hide, on a line of its own without a leading "·" (#6448).
         const last = page.locator(id("automation-history-last"));
-        await expect(last).toHaveText("Last: Completed · 12:01");
+        await expect(last).toHaveAttribute("aria-label", "Last: Completed · 12:01 · 1 new failure");
+        await expect(page.locator(id("automation-history-last-failed"))).toHaveText(
+          "1 new failure"
+        );
         expect(await last.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       });
 
@@ -1349,6 +1371,16 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("automation-run-tag-r4"))).toHaveText("on output match");
         // The trigger's "by" / "from" is never cut, nor the nested run's text moved (#6326).
         await expect(page.locator(id("automation-run-tag-prefix-r6"))).toHaveText("by ");
+        // #6492: the caller by its name, never an internal id.
+        await expect(page.locator(id("automation-run-tag-r6"))).not.toContainText(/[0-9a-f]{8}/);
+        // #6492: steps failed but the run went on: said so, beside a warning icon.
+        await expect(page.locator(id("automation-run-outcome-r4"))).toHaveText(
+          "Completed, 1 step failed"
+        );
+        await expect(page.locator(id("automation-run-outcome-icon-r4"))).toHaveAttribute(
+          "data-tone",
+          "warning"
+        );
         expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
         await shot(page, "run--history", SIDEBAR);
       });
@@ -1545,9 +1577,15 @@ for (const viewport of WINDOWS) {
         const gap = page.locator("[data-testid^='automation-gap-toggle-s1']");
         await gap.click();
         await page.locator("[data-testid^='automation-gap-reason-s1']").waitFor();
-        // #6431: the opened entry's buttons show whole, not half under the list's end.
-        expect(await page.evaluate(wholeInList, ".automation-history__actions")).toBeNull();
+        // #6448: the opened entry's title row on top, its details under it.
+        const title = "[data-testid^='automation-gap-toggle-s1']";
+        expect(await page.evaluate(wholeInList, title)).toBeNull();
         await shot(page, "schedules--history", SIDEBAR);
+        // Scrolled down to its buttons (#6431), they show whole and the title row
+        // stays pinned on top (#6448).
+        await page.locator(".automation-history__actions").first().scrollIntoViewIfNeeded();
+        expect(await page.evaluate(wholeInList, ".automation-history__actions")).toBeNull();
+        expect(await page.evaluate(wholeInList, title)).toBeNull();
       });
 
       test("schedules, with room left for the list (#6115)", async ({ page }) => {
@@ -1585,8 +1623,10 @@ for (const viewport of WINDOWS) {
         const first = await page.locator(id("schedule-item-s1")).boundingBox();
         expect(first!.y + first!.height).toBeLessThanOrEqual(section!.y + section!.height + 0.5);
         // #6431: the closed History still says how the newest run went.
-        await expect(page.locator(id("automation-history-last"))).toHaveText(
-          "Last: Completed · 12:01"
+        // #6448: and the earlier run that failed, which the newest one would hide.
+        await expect(page.locator(id("automation-history-last"))).toHaveAttribute(
+          "aria-label",
+          "Last: Completed · 12:01 · 1 new failure"
         );
         await shot(page, "schedules--list-room", SIDEBAR);
       });

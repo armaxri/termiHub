@@ -224,7 +224,7 @@ describe("JumpHostSection", () => {
     ]);
   });
 
-  it("renders the inline fields populated from the hop (single hop, no card)", () => {
+  it("renders the inline fields populated from the hop", () => {
     render([HOP], vi.fn());
     expect((query("jump-host-host-0") as HTMLInputElement).value).toBe("bastion.example.com");
     expect((query("jump-host-port-0") as HTMLInputElement).value).toBe("2222");
@@ -232,8 +232,98 @@ describe("JumpHostSection", () => {
     expect(query("jump-host-auth-method-0")?.getAttribute("data-value")).toBe("key");
     expect(query("jump-host-key-path-0")).toBeTruthy();
     expect(query("jump-host-password-0")).toBeNull();
-    // A single hop is not wrapped in a numbered card.
-    expect(query("jump-host-card-0")).toBeNull();
+  });
+
+  // ── A lone hop stays distinct from the target's fields (#6477) ──────
+
+  /** The visible label text of the field whose control has test id `testId`. */
+  function labelFor(testId: string): string {
+    // The DynamicField wrapper holds the label; the (mocked) password input
+    // carries no id, so read the label from the wrapper rather than `for=`.
+    const label = query(`dynamic-${testId}`)?.querySelector("label");
+    return label?.textContent ?? "";
+  }
+
+  it("wraps a lone hop in a titled, removable 'Jump host' group", () => {
+    const onChange = vi.fn();
+    render([HOP], onChange);
+    const card = query("jump-host-card-0");
+    expect(card).toBeTruthy();
+    expect(card?.getAttribute("role")).toBe("group");
+    const title = query("jump-host-card-title-0");
+    expect(title?.textContent).toBe("Jump host");
+    expect(card?.getAttribute("aria-labelledby")).toBe(title?.id);
+    // The fields sit inside the card.
+    expect(card?.contains(query("jump-host-host-0"))).toBe(true);
+    // Removing the only hop turns jump hosts off.
+    act(() => {
+      (query("jump-host-remove-0") as HTMLButtonElement).click();
+    });
+    expect(onChange).toHaveBeenCalledWith(undefined);
+  });
+
+  it("names a lone hop in every field label (Jump host password, …)", () => {
+    render([{ ...HOP, authMethod: "password" }], vi.fn());
+    expect(labelFor("jump-host-host-0")).toContain("Jump host address");
+    expect(labelFor("jump-host-username-0")).toContain("Jump host username");
+    expect(labelFor("jump-host-password-0")).toContain("Jump host password");
+    expect(labelFor("jump-host-connect-timeout-0")).toContain("Jump host connect timeout");
+    expect(container.textContent).toContain("Jump host authentication method");
+  });
+
+  it("names each hop of a chain in its field labels (Hop 2 password)", () => {
+    render([HOP, { ...HOP2, authMethod: "password" }], vi.fn());
+    expect(labelFor("jump-host-username-0")).toContain("Hop 1 username");
+    expect(labelFor("jump-host-password-1")).toContain("Hop 2 password");
+  });
+
+  it("keeps an acronym's case in a prefixed label", () => {
+    render([HOP], vi.fn(), {
+      sshSchema: {
+        groups: [
+          {
+            key: "connection",
+            label: "Connection",
+            fields: [
+              { key: "username", label: "SSH user", fieldType: { type: "text" }, required: false },
+            ],
+          },
+        ],
+      },
+    });
+    expect(labelFor("jump-host-username-0")).toContain("Jump host SSH user");
+  });
+
+  it("orders the section: path, hops, plain help, then 'Add another hop'", () => {
+    render([HOP], vi.fn());
+    const order = ["jump-host-path", "jump-host-card-0", "jump-host-hint", "jump-host-add-hop"].map(
+      (id) => query(id) as HTMLElement
+    );
+    for (let i = 1; i < order.length; i++) {
+      expect(
+        order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    }
+  });
+
+  it("explains jump hosts in plain words and keeps the OpenSSH jargon in a tooltip", () => {
+    render([HOP], vi.fn());
+    const hint = query("jump-host-hint")?.textContent ?? "";
+    expect(hint).toContain("signs in to the jump host first");
+    expect(hint).toContain("TCP forwarding");
+    expect(hint).not.toContain("ProxyJump");
+    expect(hint).not.toContain("outermost");
+    const term = query("jump-host-hint-openssh") as HTMLElement;
+    act(() => {
+      term.focus();
+    });
+    const tip = document.querySelector('[data-testid="jump-host-hint-openssh-tooltip"]');
+    expect(tip?.textContent).toContain("ProxyJump");
+  });
+
+  it("titles the section in sentence case", () => {
+    render(undefined, vi.fn());
+    expect(container.querySelector("h3")?.textContent).toBe("Jump host");
   });
 
   it("renders the inline fields via the shared schema-driven DynamicField", () => {

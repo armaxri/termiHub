@@ -23,7 +23,7 @@ export interface AgentFailureReason {
    * keeps it on one line instead of breaking it at a hyphen (#6392).
    */
   host?: string;
-  /** What helps, in the order shown; Details (the full error) is always last. */
+  /** What helps, in the order shown; Show error (the full error) is always last. */
   steps: AgentFailureStep[];
 }
 
@@ -32,7 +32,8 @@ const STEP_LABELS: Record<AgentFailureStepId, string> = {
   setup: "Set up agent",
   update: "Update agent",
   "force-reconnect": "Force reconnect",
-  details: "Details",
+  // Says what it opens: the full error, not a log or the settings (#6526).
+  details: "Show error",
 };
 
 /** The sentence and the step that helps, per kind of failure; `null`: its own message. */

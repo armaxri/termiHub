@@ -29,6 +29,12 @@ export interface RowNotice {
 
 export interface KeybindingRowProps {
   binding: KeyBinding;
+  /** The row's visible name; both keys of a two-key action share one (#6549). */
+  name?: string;
+  /** Where this key of a two-key action works, when the scope note does not say. */
+  pairNote?: string | null;
+  /** The next row is this action's second key: no divider between them. */
+  joinsNext?: boolean;
   isRecording: boolean;
   /** What the last recording of this row ran into, if anything. */
   notice: RowNotice | null;
@@ -153,6 +159,9 @@ function recordingLabel(modifierOnly: boolean, preview: string): string {
  */
 export function KeybindingRow({
   binding,
+  name = binding.label,
+  pairNote = null,
+  joinsNext = false,
   isRecording,
   notice,
   onStartRecording,
@@ -261,9 +270,23 @@ export function KeybindingRow({
 
   return (
     <Fragment>
-      <tr data-testid={`keybinding-row-${binding.action}`}>
-        <td className="keyboard-settings__action-cell">
-          <span data-testid={`keybinding-label-${binding.action}`}>{binding.label}</span>
+      <tr
+        className={joinsNext ? "keyboard-settings__row--pair-lead" : undefined}
+        data-testid={`keybinding-row-${binding.action}`}
+      >
+        <td
+          className="keyboard-settings__action-cell"
+          data-testid={`keybinding-action-${binding.action}`}
+        >
+          <span data-testid={`keybinding-label-${binding.action}`}>{name}</span>
+          {pairNote && (
+            <small
+              className="keyboard-settings__scope-note"
+              data-testid={`keybinding-pair-note-${binding.action}`}
+            >
+              {pairNote}
+            </small>
+          )}
           {yieldsToTerminal && (
             <small
               className="keyboard-settings__scope-note"

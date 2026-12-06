@@ -317,6 +317,17 @@ describe("BackupRestoreSettings", () => {
     );
   });
 
+  it("points to Import & migration for moving only connections (#6480)", () => {
+    const openSettingsTab = vi.fn();
+    useAppStore.setState({ openSettingsTab });
+    render("os_keychain");
+    expect(query("backup-restore-import-link-line")?.textContent).toContain(
+      "To move only connections or automations, use Import & migration."
+    );
+    act(() => query("backup-restore-import-link")!.click());
+    expect(openSettingsTab).toHaveBeenCalledWith({ category: "import" });
+  });
+
   it("includes keychain credentials behind OS verification when available", async () => {
     vi.mocked(getOsAuthInfo).mockResolvedValue(OS_AUTH_AVAILABLE);
     render("os_keychain");

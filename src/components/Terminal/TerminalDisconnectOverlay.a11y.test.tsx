@@ -64,10 +64,12 @@ describe("TerminalDisconnectOverlay announcements (#4331)", () => {
     expect(liveRegion()?.textContent).toBe("Connection failed. connection timed out");
   });
 
-  it("announces an authentication failure assertively", async () => {
+  it("announces an authentication failure assertively, in the words it shows (#6485)", async () => {
     await renderWith(authFailed("Permission denied (publickey)"), true);
     expect(liveRegion()?.getAttribute("role")).toBe("alert");
-    expect(liveRegion()?.textContent).toBe("Authentication failed. Permission denied (publickey)");
+    expect(liveRegion()?.textContent).toBe(
+      "Authentication failed. The server rejected the sign-in. Check the user name, password or key."
+    );
   });
 
   it("announces a lost session assertively with its cause", async () => {

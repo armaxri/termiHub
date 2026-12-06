@@ -159,7 +159,6 @@ describe("Terminal ▸ Command marks (R-093)", () => {
       "settings-right-click-behavior",
       "settings-terminal-inline-images",
       "settings-terminal-combine-emoji",
-      "settings-ask-open-saved-file-in-tab",
       "settings-terminal-command-decorations",
       "settings-default-shell-integration",
     ]) {

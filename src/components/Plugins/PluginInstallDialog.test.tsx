@@ -104,7 +104,7 @@ describe("PluginInstallDialog (#1997/#2036)", () => {
     expect(text).toContain("Kubernetes Exec");
     expect(text).toContain("1.2.0");
     expect(text).toContain("k8s-contrib");
-    expect(text).toContain("Terminal Backend");
+    expect(text).toContain("Terminal backend");
     expect(document.querySelector('[data-testid="plugin-install-perm-terminal"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="plugin-install-perm-filesystem"]')).not.toBeNull();
     expect(text).toContain("read and write files");

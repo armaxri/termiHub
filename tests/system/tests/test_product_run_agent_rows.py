@@ -266,10 +266,10 @@ class TestProductRunAgentRows(
         with self.step(
             "agent-rows.not-installed",
             "An agent whose host has no agent yet: a neutral row with Set up agent and no "
-            "dialog opened by itself; its Details opens a neutral dialog naming the host, "
+            "dialog opened by itself; its Show error opens a neutral dialog naming the host, "
             "starting on Set up agent (#5851, R-094, R-095, #6184)",
             expect="#5851: the dialog 'Agent not installed on 127.0.0.1' (opened from the "
-            "row's Details) with a blue info icon (no red triangle) and Set up agent focused; "
+            "row's Show error) with a blue info icon (no red triangle) and Set up agent focused; "
             "then the row with a grey dot, an upload icon and 'The agent is not installed on "
             "… yet. Set up agent'",
         ):

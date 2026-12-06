@@ -17,6 +17,12 @@
  * #6413: names are cut in their middle, prose at its end. A name label (see
  * `names` below) that the browser cut at its end is a problem too.
  *
+ * #6484: where the browser draws the "…" is worked out with the width it
+ * really reserves for it (its shaped advance, rounded up to 1/64 px), so a head
+ * squeezed a fraction of a pixel below its snapped width, which drops a
+ * character and leaves its width blank (`Kubernete…  production cluster`), is
+ * flagged as a gap.
+ *
  * #6471: a cut head always draws its "…". A head squeezed narrower than its
  * first character and "…" (a long sibling-aware tail in a narrow row) shows a
  * bare stub, `Kproduction cluster`, with no sign that anything was cut.
@@ -90,7 +96,14 @@ export function middleEllipsisProblems(): string[] {
     probe.textContent = "\u2026";
     probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre;left:0;top:0";
     head.appendChild(probe);
-    const ellipsis = probe.getBoundingClientRect().width;
+    // #6484: Chromium reserves the "…" at its shaped advance rounded up to a
+    // layout unit (1/64 px), about 0.1px wider than the span's: a head that
+    // leaves room only for the span's "…" loses its last character to it.
+    const style = getComputedStyle(head);
+    const ctx = new OffscreenCanvas(1, 1).getContext("2d")!;
+    ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const shaped = Math.ceil(ctx.measureText("\u2026").width * 64 - 1e-6) / 64;
+    const ellipsis = Math.max(probe.getBoundingClientRect().width, shaped);
     probe.remove();
     ellipsisWidth = ellipsis;
     const text = node.textContent ?? "";

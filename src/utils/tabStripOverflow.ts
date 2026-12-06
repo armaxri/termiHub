@@ -13,6 +13,8 @@
 export interface TabExtent {
   left: number;
   right: number;
+  /** The tab's id, to name the tabs not in view (#6410). */
+  id?: string;
 }
 
 /** The scroll state of the strip's viewport. */
@@ -32,10 +34,18 @@ export interface TabStripOverflow {
   hiddenEnd: boolean;
   /** Tabs not wholly inside the viewport. */
   hiddenCount: number;
+  /** The ids of those tabs, in strip order: the tab list groups them (#6410). */
+  hiddenIds: readonly string[];
 }
 
 /** Sub-pixel tolerance: layouts round, so 1px of slack is "fully visible". */
 const SLACK = 1;
+
+/**
+ * How much of the strip a still-fitting fill may leave unused (#6507): more
+ * than a digit of the "N more" label, so `9 more` → `10 more` cannot flip it.
+ */
+const FILL_HYSTERESIS_PX = 16;
 
 /** Pixels one wheel "line" scrolls when the event reports lines, not pixels. */
 export const WHEEL_LINE_PX = 16;
@@ -46,6 +56,7 @@ export const NO_OVERFLOW: TabStripOverflow = {
   hiddenStart: false,
   hiddenEnd: false,
   hiddenCount: 0,
+  hiddenIds: [],
 };
 
 /** Derives the strip's overflow state from its viewport and tab extents. */
@@ -54,12 +65,13 @@ export function tabStripOverflow(view: StripViewport, tabs: TabExtent[]): TabStr
   if (!overflowing) return NO_OVERFLOW;
   const start = view.scrollLeft;
   const end = view.scrollLeft + view.clientWidth;
-  const hiddenCount = tabs.filter((t) => t.left < start - SLACK || t.right > end + SLACK).length;
+  const hidden = tabs.filter((t) => t.left < start - SLACK || t.right > end + SLACK);
   return {
     overflowing,
     hiddenStart: view.scrollLeft > SLACK,
     hiddenEnd: view.scrollLeft + view.clientWidth < view.scrollWidth - SLACK,
-    hiddenCount,
+    hiddenCount: hidden.length,
+    hiddenIds: hidden.flatMap((t) => (t.id === undefined ? [] : [t.id])),
   };
 }
 
@@ -69,7 +81,8 @@ export function sameOverflow(a: TabStripOverflow, b: TabStripOverflow): boolean 
     a.overflowing === b.overflowing &&
     a.hiddenStart === b.hiddenStart &&
     a.hiddenEnd === b.hiddenEnd &&
-    a.hiddenCount === b.hiddenCount
+    a.hiddenCount === b.hiddenCount &&
+    a.hiddenIds.join("\n") === b.hiddenIds.join("\n")
   );
 }
 
@@ -175,4 +188,31 @@ export function wheelToHorizontal(
   if (deltaMode === 1) return deltaY * WHEEL_LINE_PX;
   if (deltaMode === 2) return deltaY * pageWidth;
   return deltaY;
+}
+
+/**
+ * The width every tab of a full strip takes so whole tabs fill it (#6410):
+ * the strip shows whole tabs only, so tabs at their own minimum left up to a
+ * tab's width empty before "N more" while titles were cut short. As many tabs
+ * as fit at the widest minimum share the strip evenly instead. `floors` are
+ * the tabs' own minimum widths; `0` when there are none. `previous` is the
+ * fill the strip has now, kept while it fits and leaves at most
+ * `FILL_HYSTERESIS_PX` of the strip unused (#6507).
+ */
+export function tabFillWidth(clientWidth: number, floors: readonly number[], previous = 0): number {
+  const widest = Math.max(0, ...floors);
+  if (widest <= 0 || clientWidth <= 0) return 0;
+  const fit = Math.max(1, Math.floor((clientWidth + SLACK) / widest));
+  // Every tab fits at its minimum: the strip does not overflow.
+  if (fit >= floors.length) return 0;
+  const fill = Math.floor(clientWidth / fit);
+  // Hysteresis (#6507): the "N more" label's width follows the hidden count,
+  // the strip's width follows the label and the hidden count follows the
+  // fill. Re-filling on every pixel the label gives back flipped the strip
+  // between two layouts forever (`20 more` ↔ `21 more`, React #185), so a
+  // fill that still fits is kept until the strip has grown by more than that.
+  if (previous >= widest && previous < fill && clientWidth - fit * previous <= FILL_HYSTERESIS_PX) {
+    return previous;
+  }
+  return fill;
 }

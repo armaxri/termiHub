@@ -66,17 +66,13 @@ describe("RemoteDesktopOverlay resting-state announcement (#4514)", () => {
     expect(region.textContent).toBe(spoken);
   });
 
-  it("announces an auth failure assertively with the backend message (#5377)", () => {
+  it("announces an auth failure assertively, in the words it shows (#5377, #6481)", () => {
     render("authFailed", "Invalid password");
     const region = liveRegion();
     expect(region.getAttribute("role")).toBe("alert");
-    expect(region.textContent).toBe("Connection failed. rd-host: Invalid password");
-    const body = container.querySelector(".ui-content-overlay") as HTMLElement;
-    const description = (body.getAttribute("aria-describedby") ?? "")
-      .split(" ")
-      .map((id) => document.getElementById(id)?.textContent ?? "")
-      .join(" ");
-    expect(description).toContain("Invalid password");
+    expect(region.textContent).toBe(
+      "Connection failed. rd-host: The server rejected the sign-in. Check the user name, domain and password."
+    );
   });
 
   it.each([

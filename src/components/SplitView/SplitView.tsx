@@ -1033,6 +1033,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
               }
               onRename={() => setRenameTabId(tab.id)}
               onSetColor={() => setColorPickerTabId(tab.id)}
+              panelId={panel.id}
             >
               <TerminalSearchBar tabId={tab.id} />
               <TerminalSlot

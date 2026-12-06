@@ -121,13 +121,29 @@ describe("KeyboardSettings polish (#5561)", () => {
   it("names the two shortcut-help rows by what they do", async () => {
     await render();
     const label = (action: string) => byTestId(`keybinding-label-${action}`)?.textContent;
-    // R-137 (#5842): the pair says where each one works.
-    expect(label("show-shortcuts")).toBe("Show keyboard shortcuts (also from terminal)");
-    expect(label("show-shortcuts-outside-terminal")).toBe(
-      "Show keyboard shortcuts (not from terminal)"
+    const cell = (action: string) => byTestId(`keybinding-action-${action}`)?.textContent;
+    // #6549: one action, one name; the sub-line says where each key works (R-137).
+    expect(label("show-shortcuts")).toBe("Show keyboard shortcuts");
+    expect(label("show-shortcuts-outside-terminal")).toBe("Show keyboard shortcuts");
+    expect(byTestId("keybinding-pair-note-show-shortcuts")?.textContent).toBe(
+      "Also works in a focused terminal"
     );
     expect(byTestId("keybinding-scope-note-show-shortcuts-outside-terminal")).not.toBeNull();
     expect(byTestId("keybinding-scope-note-show-shortcuts")).toBeNull();
+    expect(cell("show-shortcuts")).not.toBe(cell("show-shortcuts-outside-terminal"));
+  });
+
+  it("joins the two rows of a pair and keeps them together (#6549)", async () => {
+    await render();
+    const row = (action: string) => byTestId(`keybinding-row-${action}`)!;
+    expect(row("focus-next-region").nextElementSibling).toBe(row("focus-next-region-anywhere"));
+    expect(row("focus-prev-region").nextElementSibling).toBe(row("focus-prev-region-anywhere"));
+    expect(row("focus-next-region").classList).toContain("keyboard-settings__row--pair-lead");
+    expect(row("show-shortcuts").classList).toContain("keyboard-settings__row--pair-lead");
+    expect(row("show-shortcuts-outside-terminal").classList).not.toContain(
+      "keyboard-settings__row--pair-lead"
+    );
+    expect(row("toggle-sidebar").classList).not.toContain("keyboard-settings__row--pair-lead");
   });
 });
 

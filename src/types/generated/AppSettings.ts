@@ -9,6 +9,7 @@ import type { FileLogLevel } from "./FileLogLevel";
 import type { KeybindingOverrideEntry } from "./KeybindingOverrideEntry";
 import type { LayoutConfig } from "./LayoutConfig";
 import type { LineEnding } from "./LineEnding";
+import type { ReduceMotion } from "./ReduceMotion";
 import type { RestoreLastSessionMode } from "./RestoreLastSessionMode";
 import type { RightClickBehavior } from "./RightClickBehavior";
 import type { SerialPortScanPrefix } from "./SerialPortScanPrefix";
@@ -50,7 +51,27 @@ lineHeight?: number, defaultHorizontalScrolling?: boolean, scrollbackBuffer?: nu
  * the frontend `AppSettings.screenReaderMode`; the backend only persists it
  * so the toggle survives a restart (#2261).
  */
-screenReaderMode?: boolean, powerMonitoringEnabled: boolean, fileBrowserEnabled: boolean, 
+screenReaderMode?: boolean, 
+/**
+ * Reduce-motion override (#6550): follow the OS preference (`None` or
+ * `"system"`), or force reduced motion `"on"` / `"off"`. Owned by the
+ * frontend `AppSettings.reduceMotion`; the backend only persists it.
+ */
+reduceMotion?: ReduceMotion, 
+/**
+ * Persisted interface zoom factor (#6550), `1.0` = 100 %. The zoom
+ * shortcuts and Settings ▸ Accessibility both change it. `None` → 100 %.
+ * Owned by the frontend `AppSettings.interfaceZoom`; the backend only
+ * persists it so the zoom level survives a restart.
+ */
+interfaceZoom?: number, 
+/**
+ * Raise the terminal's minimum glyph contrast from the default 3:1 to
+ * 7:1 (#6550). `None`/`Some(false)` keeps the default. Owned by the
+ * frontend `AppSettings.strongerTerminalContrast`; the backend only
+ * persists it.
+ */
+strongerTerminalContrast?: boolean, powerMonitoringEnabled: boolean, fileBrowserEnabled: boolean, 
 /**
  * When closing a tab, split panel or tab group that holds a live session
  * asks for confirmation (#5844): `"always"`, only for the close-tab /

@@ -42,6 +42,7 @@ from termihub_harness.ui.windows import (
     CLOSE_DIALOG_CANCEL,
     CLOSE_DIALOG_END,
     CLOSE_DIALOG_MOVE,
+    CLOSE_DIALOG_MOVE_ROW,
     CLOSE_DIALOG_TERMINATE_ROW,
     find_tab_by_session,
     last_session_window_tab_count,
@@ -230,7 +231,9 @@ class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SystemTest):
         # A window that would lose a non-persistent session asks first (#1903).
         self.request_close(second)
         self.wait(lambda: second.exists(CLOSE_DIALOG), what="the close decision dialog")
-        assert second.exists(CLOSE_DIALOG_TERMINATE_ROW), "local shell should read 'terminated'"
+        # The rows follow the focused Move tabs (#6474): the shell moves.
+        assert second.exists(CLOSE_DIALOG_MOVE_ROW), "local shell should read 'Moves to …'"
+        assert not second.exists(CLOSE_DIALOG_TERMINATE_ROW)
 
         # Cancel keeps the window and its session.
         second.click(CLOSE_DIALOG_CANCEL)
@@ -278,6 +281,8 @@ class TestLastWindowQuitPolicy(TerminalUi, SystemTest):
         # to move it to, so the decision dialog offers only Close & end.
         self.wait(lambda: self.driver.exists(CLOSE_DIALOG_END), what="the close decision dialog")
         assert not self.driver.exists(CLOSE_DIALOG_MOVE)
+        # Without a move, the rows show the close outcome (#6474).
+        assert self.driver.exists(CLOSE_DIALOG_TERMINATE_ROW), "local shell should read 'ended'"
         self.driver.click(CLOSE_DIALOG_END)
 
         self.driver.wait_until_closed()

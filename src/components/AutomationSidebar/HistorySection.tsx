@@ -14,18 +14,20 @@ import {
 } from "@/components/ui";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { errorMessage } from "@/utils/errorMessage";
-import { t } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { HistoryGapRow } from "./HistoryGapRow";
 import { HistoryRunRow } from "./HistoryRunRow";
 import { lastHistorySummary, mergeHistory, scheduleGaps, schedulesOfRuns } from "./historyEntries";
 import {
   automationFilterOptions,
+  automationRunCallerName,
   clearHistoryWords,
   distinguishingTailLengths,
   runsOfAutomation,
   runsSharingAMinute,
 } from "./historyFormat";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useAutomationSections } from "./automationSections";
 import "./HistorySection.css";
 
 /** The select value that shows every automation's runs. */
@@ -121,7 +123,20 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
     () => new Set(entries.flatMap((e) => (e.kind === "run" ? [e.run.id] : []))),
     [entries]
   );
-  const knownRunIds = useMemo(() => new Set(automationRuns.map((r) => r.id)), [automationRuns]);
+  const runsById = useMemo(
+    () => new Map(automationRuns.map((r) => [r.id, r] as const)),
+    [automationRuns]
+  );
+  const knownRunIds = useMemo(() => new Set(runsById.keys()), [runsById]);
+  // A nested run names its caller as the caller is called now (#6492).
+  const withCallerName = useCallback(
+    (run: (typeof automationRuns)[number]) => {
+      if (run.origin !== "run-by-automation") return run;
+      const name = automationRunCallerName(run, runsById, names);
+      return name === run.startedByName ? run : { ...run, startedByName: name };
+    },
+    [runsById, names]
+  );
   const [reveal, setReveal] = useState<string | null>(null);
   const focusRun = useCallback((runId: string) => {
     const toggle = document.querySelector<HTMLElement>(
@@ -185,8 +200,17 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
   }, [options, automationId, filterName]);
 
   const total = automationRuns.length + allGaps.length;
-  // Closed, it still says how the newest run went (#6431).
-  const last = open ? null : lastHistorySummary(automationRuns, allGaps);
+  // Closed, it still says how the newest run went (#6431), and what failed
+  // before it since the History was last open (#6448).
+  const seenAt = useAutomationSections((s) => s.historySeenAt);
+  const last = open ? null : lastHistorySummary(automationRuns, allGaps, undefined, seenAt);
+  // Says since when: new since the History was last open (#6492).
+  const lastFailed =
+    last && last.failed > 0
+      ? last.failed === 1
+        ? t("automationHistory.lastFailed.one")
+        : tf("automationHistory.lastFailed.many", { count: String(last.failed) })
+      : null;
   const clearDisabled = entries.length === 0;
   // One wording from the header action to the dialog's button, with the count
   // of what goes (#6318).
@@ -244,10 +268,29 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
           type="button"
           className="automation-history__last"
           onClick={() => collapse?.onChange(true)}
+          aria-label={lastFailed ? `${last.text} · ${lastFailed}` : last.text}
           data-testid="automation-history-last"
         >
           <StatusDot tone={last.tone} size="sm" ariaHidden />
-          <TruncatedText>{last.text}</TruncatedText>
+          {/* Each part wraps whole with the "·" before it; the line clips the one
+              that would lead a line, as on the run rows (#6448). */}
+          <span className="automation-history__last-line">
+            <span className="automation-history__last-parts">
+              <span className="automation-history__last-part">
+                <TruncatedText>{last.text}</TruncatedText>
+              </span>{" "}
+              {lastFailed ? (
+                // Never cut: an earlier failure is why the line is worth reading.
+                <span
+                  className="automation-history__last-part automation-history__last-failed"
+                  title={t("automationHistory.lastFailed.hint")}
+                  data-testid="automation-history-last-failed"
+                >
+                  {lastFailed}
+                </span>
+              ) : null}
+            </span>
+          </span>
         </button>
       ) : null}
       {open && (total > 0 || automationId) ? (
@@ -305,7 +348,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
             entry.kind === "run" ? (
               <HistoryRunRow
                 key={entry.run.id}
-                run={entry.run}
+                run={withCallerName(entry.run)}
                 schedule={entry.schedule}
                 depth={entry.depth}
                 expanded={expanded.has(entry.run.id)}

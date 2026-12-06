@@ -57,6 +57,13 @@
   min-height: 150px;
 }
 
+/* Kept that short, a row is cut mid-line (#6448): the fade below it is two
+   lines tall, so the cut row reads as continuing, not as half a sentence. */
+.automation-sidebar:has(> [data-open="true"])
+  > .automation-sidebar__list:has(> .sidebar-list-item:nth-child(2))::after {
+  height: calc(2 * var(--spacing-lg));
+}
+
 .automation-sidebar > [data-open="true"] {
   flex: 1 1 0;
   max-height: none;

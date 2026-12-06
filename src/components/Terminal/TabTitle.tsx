@@ -29,9 +29,12 @@ export interface TabTitleProps {
   onFloorChange: (floor: number) => void;
 }
 
+/** What an elided head shows (#6410): its start is shared by every other tab. */
+const ELLIPSIS = "\u2026";
+
 /** Whether two splits are the same. */
 function sameParts(a: TabTitleParts, b: TabTitleParts): boolean {
-  return a.head === b.head && a.tail === b.tail;
+  return a.head === b.head && a.tail === b.tail && !a.elided === !b.elided;
 }
 
 /**
@@ -39,7 +42,8 @@ function sameParts(a: TabTitleParts, b: TabTitleParts): boolean {
  * that stays whole. The head has priority (#6403): the split is re-fitted to
  * the room the tab has, so a narrow tab reads `Production…4` — a tail that
  * does not fit gives way a word at a time and is dropped before the head's
- * first word — and the tab is asked to stay wide enough for that much.
+ * first word — and the tab is asked to stay wide enough for that much. A
+ * start every other tab shares is dropped instead (#6410): `…central 8`.
  */
 export function TabTitle({
   title,
@@ -109,10 +113,23 @@ export function TabTitle({
         </Tooltip>
       )}
       <span className="tab__title-head" ref={headRef} data-testid={`tab-title-head-${tabId}`}>
-        {parts.head}
+        {parts.elided ? (
+          <>
+            {/* The dropped start stays in the tab's accessible name. */}
+            <span aria-hidden="true">{ELLIPSIS}</span>
+            <span className="sr-only">{parts.head}</span>
+          </>
+        ) : (
+          parts.head
+        )}
       </span>
       {parts.tail && (
-        <span className="tab__title-tail" ref={closeGap} data-testid={`tab-title-tail-${tabId}`}>
+        <span
+          className="tab__title-tail"
+          data-cut="word"
+          ref={closeGap}
+          data-testid={`tab-title-tail-${tabId}`}
+        >
           {parts.tail}
         </span>
       )}

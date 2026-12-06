@@ -184,15 +184,22 @@ test("the wired connect overlay renders telnet, SSH, failed and timed-out in Dar
   await page.evaluate(() => {
     window.__VISUAL_HOLD_CONNECT__ = false;
   });
-  const failed = await openTab(page, "fail.example", {
-    type: "ssh",
-    config: { host: "fail.example", port: 22, username: "admin" },
-  });
+  // A saved connection, like every failure a user sees from the sidebar, so
+  // the screenshot shows its Edit connection button (#6513).
+  const failed = await openTab(
+    page,
+    "fail.example",
+    { type: "ssh", config: { host: "fail.example", port: 22, username: "admin" } },
+    "saved-failed"
+  );
   await progress(page, failed, "authenticate", null);
   await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
     "Connection failed"
   );
   await expect.poll(async () => (await stepStates(page))[3]).toBe("Authenticate:failed");
+  await expect(page.locator(`${OVERLAY} [data-testid=terminal-connection-edit-btn]`)).toHaveText(
+    "Edit connection"
+  );
   await shoot(page, "failed", testInfo);
 
   await openTab(page, "timeout.example", {
@@ -259,4 +266,80 @@ test("the connect ring's animations run without any JS timer (full motion)", asy
   const second = await read();
   expect(second.cometTime).toBeGreaterThan(first.cometTime);
   expect(second.fillTime).toBeGreaterThan(first.fillTime);
+});
+
+// #6485: a rejected sign-in on SSH, Telnet and FTP says its reason once, never
+// asks Telnet or FTP for a key, and makes "Update credentials" the focused
+// primary action with Retry secondary.
+test("a rejected sign-in leads to new credentials on SSH, Telnet and FTP", async ({
+  page,
+}, testInfo) => {
+  await boot(page);
+  await page.evaluate(() => {
+    window.__VISUAL_HOLD_CONNECT__ = false;
+  });
+  const reentry = (scope: string) =>
+    page.locator(`${scope} [data-testid=terminal-credential-reentry-open-btn]`);
+
+  await openTab(page, "rejected.example", {
+    type: "ssh",
+    config: { host: "rejected.example", port: 22, username: "admin", authMethod: "password" },
+  });
+  await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
+    "Connection failed"
+  );
+  await expect(page.locator(OVERLAY)).toContainText(
+    "The server rejected the sign-in. Check the user name, password or key."
+  );
+  await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
+  ).toContainText("Permission denied (password).");
+  await expect(reentry(OVERLAY)).toHaveText("Update credentials");
+  await expect(reentry(OVERLAY)).toBeFocused();
+  await expect(page.locator(`${OVERLAY} [data-testid=terminal-connection-retry-btn]`)).toHaveClass(
+    /ui-btn--secondary/
+  );
+  await shoot(page, "ssh-sign-in-rejected", testInfo);
+
+  await openTab(page, "rejected.example", {
+    type: "telnet",
+    config: { host: "rejected.example", port: 23 },
+  });
+  await expect(page.locator(OVERLAY)).toContainText(
+    "The server rejected the sign-in. Check the user name and password."
+  );
+  await expect(page.locator(OVERLAY)).not.toContainText(/\bkey\b/i);
+  await shoot(page, "telnet-sign-in-rejected", testInfo);
+
+  await page.evaluate(() =>
+    window.__visual.store
+      .getState()
+      .addTab(
+        "rejected.example",
+        "ftp",
+        { type: "ftp", config: { host: "rejected.example", port: 21 } },
+        { contentType: "file-browser" }
+      )
+  );
+  const ftp = page.locator("[data-testid=file-browser-tab-error]");
+  await expect(ftp).toContainText(
+    "The server rejected the sign-in. Check the user name and password."
+  );
+  await expect(ftp).not.toContainText(/\bkey\b/i);
+  await expect(ftp.locator(".ui-connect-progress__error")).toHaveCount(0);
+  await expect(reentry("[data-testid=file-browser-tab-error]")).toBeFocused();
+  await expect(page.locator("[data-testid=file-browser-tab-retry]")).toHaveClass(
+    /ui-btn--secondary/
+  );
+  for (const theme of THEMES) {
+    await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+    await settle(page);
+    const file = join(SCREENS, "connect-overlay", `ftp-sign-in-rejected-${theme}.png`);
+    await ftp.screenshot({ path: file });
+    await testInfo.attach(`connect overlay ftp-sign-in-rejected (${theme})`, {
+      path: file,
+      contentType: "image/png",
+    });
+  }
 });

@@ -69,10 +69,35 @@ describe("LanguagePackagesSettings", () => {
 
   it("shows built-in packages as always active", () => {
     render();
-    // Built-in badges should appear
-    const badges = container.querySelectorAll(".settings-panel__badge");
-    const builtInBadges = Array.from(badges).filter((b) => b.textContent === "built-in");
-    expect(builtInBadges.length).toBeGreaterThan(0);
+    // Built-in chips should appear
+    const chips = container.querySelectorAll(".ui-chip");
+    const builtInChips = Array.from(chips).filter((b) => b.textContent === "built-in");
+    expect(builtInChips.length).toBeGreaterThan(0);
+  });
+
+  it("renders the built-in chip as the neutral shared Chip, not the amber warning badge (#6544)", () => {
+    render();
+    for (const testId of ["lang-pkg-builtin-cmake", "lang-pkg-available-builtin-cmake"]) {
+      const chip = query(testId);
+      expect(chip).not.toBeNull();
+      expect(chip!.textContent).toBe("built-in");
+      expect(chip!.classList.contains("ui-chip")).toBe(true);
+      expect(chip!.classList.contains("settings-panel__badge")).toBe(false);
+    }
+    // No warning-styled badge carries a neutral status anywhere in the panel.
+    const amber = Array.from(container.querySelectorAll(".settings-panel__badge")).map(
+      (b) => b.textContent
+    );
+    expect(amber).not.toContain("built-in");
+    expect(amber).not.toContain("installed");
+  });
+
+  it("never paints package names with the disabled token (#6533)", () => {
+    render();
+    // The names are secondary labels of active rows, not disabled entries.
+    expect(container.querySelector(".settings-panel__file-path--disabled")).toBeNull();
+    const names = container.querySelectorAll(".settings-panel__file-path--secondary");
+    expect(names.length).toBeGreaterThan(0);
   });
 
   it("shows empty state when no user packages are installed", () => {
@@ -100,10 +125,9 @@ describe("LanguagePackagesSettings", () => {
     // Should show uninstall button
     expect(query("lang-pkg-uninstall-astro")).not.toBeNull();
     // Should show installed badge in the package browser
-    const installedBadges = Array.from(container.querySelectorAll(".settings-panel__badge")).filter(
-      (b) => b.textContent === "installed"
-    );
-    expect(installedBadges.length).toBeGreaterThan(0);
+    const installedChip = query("lang-pkg-available-installed-astro");
+    expect(installedChip?.textContent).toBe("installed");
+    expect(installedChip?.classList.contains("ui-chip")).toBe(true);
     // Should not show install button for astro
     expect(query("lang-pkg-install-astro")).toBeNull();
   });

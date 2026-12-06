@@ -1,4 +1,4 @@
-import { useState, useCallback, useLayoutEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { ArrowLeft, ArrowRight, Layers, Palette, X } from "lucide-react";
 import { DndContext, DragEndEvent, useSensor, useSensors } from "@dnd-kit/core";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
@@ -24,6 +24,11 @@ import "./TabGroupChips.css";
 import { CutName } from "@/components/ui/TruncatedText";
 import { useEdgeOverflowMarks } from "@/hooks/useEdgeOverflowMarks";
 import { cutNameMinWidth } from "@/utils/ellipsisGap";
+import { chipsInView } from "@/utils/chipOverflow";
+import { TabGroupOverflowMenu } from "./TabGroupOverflowMenu";
+
+/** The "N more" button's width before it was ever measured (CSS pixels). */
+const MORE_WIDTH_ESTIMATE = 64;
 
 /**
  * Toolbar chip area for workspace-level tab groups.
@@ -35,6 +40,10 @@ import { cutNameMinWidth } from "@/utils/ellipsisGap";
  * icon after them. Either way its glyph is a stack, never a "+": the toolbar's
  * only "+" opens a new terminal. The control stays rendered in both states
  * because dropping a dragged tab on it moves the tab into a new group.
+ *
+ * Chips shrink to their narrowest (a two-character head, "…" and the whole
+ * tail) before any leaves the strip; the chips that still do not fit move into
+ * an "N more" menu, so no chip ever shows with its tail clipped (#6491).
  */
 export function TabGroupChips() {
   const tabGroups = useLayoutTabGroups();
@@ -53,6 +62,18 @@ export function TabGroupChips() {
   const showChips = tabGroups.length > 1;
   // Chips past the strip's edge fade out there, never a clipped "Product…c" (#6452).
   const overflowRef = useEdgeOverflowMarks<HTMLDivElement>();
+  const { hiddenIds, stripRef } = useChipOverflow(tabGroups, activeTabGroupId, showChips);
+  const setStrip = useCallback(
+    (el: HTMLDivElement | null) => {
+      stripRef.current = el;
+      overflowRef(el);
+    },
+    [overflowRef, stripRef]
+  );
+  const visibleGroups = useMemo(() => {
+    const hidden = new Set(hiddenIds);
+    return tabGroups.filter((g) => !hidden.has(g.id));
+  }, [tabGroups, hiddenIds]);
 
   const sensors = useSensors(
     useSensor(ReleaseScopedPointerSensor, { activationConstraint: { distance: 5 } })
@@ -81,35 +102,46 @@ export function TabGroupChips() {
   const renameGroup = tabGroups.find((g) => g.id === renameGroupId);
 
   return (
-    <div className="tab-group-chips" data-testid="tab-group-chips" ref={overflowRef}>
+    <div className="tab-group-chips" data-testid="tab-group-chips" ref={setStrip}>
       {showChips && (
         <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
           <SortableContext
-            items={tabGroups.map((g) => g.id)}
+            items={visibleGroups.map((g) => g.id)}
             strategy={horizontalListSortingStrategy}
           >
-            {tabGroups.map((group, index) => (
-              <TabGroupChip
-                key={group.id}
-                group={group}
-                siblingNames={tabGroups.map((g) => g.name)}
-                isActive={group.id === activeTabGroupId}
-                canClose={tabGroups.length > 1}
-                isDropTarget={!!draggingTabId && group.id !== activeTabGroupId}
-                onClick={() => setActiveTabGroup(group.id)}
-                onClose={(e) => handleClose(group.id, e)}
-                onRename={() => setRenameGroupId(group.id)}
-                onSetColor={() => setColorGroupId(group.id)}
-                onMoveLeft={index > 0 ? () => reorderTabGroups(index, index - 1) : undefined}
-                onMoveRight={
-                  index < tabGroups.length - 1
-                    ? () => reorderTabGroups(index, index + 1)
-                    : undefined
-                }
-              />
-            ))}
+            {visibleGroups.map((group) => {
+              const index = tabGroups.indexOf(group);
+              return (
+                <TabGroupChip
+                  key={group.id}
+                  group={group}
+                  siblingNames={tabGroups.map((g) => g.name)}
+                  isActive={group.id === activeTabGroupId}
+                  canClose={tabGroups.length > 1}
+                  isDropTarget={!!draggingTabId && group.id !== activeTabGroupId}
+                  onClick={() => setActiveTabGroup(group.id)}
+                  onClose={(e) => handleClose(group.id, e)}
+                  onRename={() => setRenameGroupId(group.id)}
+                  onSetColor={() => setColorGroupId(group.id)}
+                  onMoveLeft={index > 0 ? () => reorderTabGroups(index, index - 1) : undefined}
+                  onMoveRight={
+                    index < tabGroups.length - 1
+                      ? () => reorderTabGroups(index, index + 1)
+                      : undefined
+                  }
+                />
+              );
+            })}
           </SortableContext>
         </DndContext>
+      )}
+      {showChips && hiddenIds.length > 0 && (
+        <TabGroupOverflowMenu
+          groups={tabGroups}
+          activeGroupId={activeTabGroupId}
+          hiddenIds={hiddenIds}
+          onSelect={setActiveTabGroup}
+        />
       )}
       <Tooltip content={newTabGroupLabel} side="bottom">
         <button
@@ -148,6 +180,84 @@ export function TabGroupChips() {
       />
     </div>
   );
+}
+
+/**
+ * Which chips leave the strip for the "N more" menu (#6491). Each chip is
+ * counted at its narrowest: a cut chip's `min-width` (set by the chip), a chip
+ * whose name is not cut at its own width (it does not shrink). Widths of chips
+ * out of the strip are remembered from when they were in it; a chip renamed
+ * while out of it brings every chip back for one measuring pass (in a layout
+ * effect, so it never paints).
+ */
+function useChipOverflow(
+  tabGroups: readonly TabGroup[],
+  activeId: string | null,
+  showChips: boolean
+): { hiddenIds: readonly string[]; stripRef: React.MutableRefObject<HTMLDivElement | null> } {
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const widths = useRef(new Map<string, { name: string; width: number }>());
+  const moreWidth = useRef(MORE_WIDTH_ESTIMATE);
+  const [hiddenIds, setHiddenIds] = useState<readonly string[]>([]);
+
+  const fit = useCallback(() => {
+    const strip = stripRef.current;
+    const update = (next: readonly string[]) =>
+      setHiddenIds((prev) =>
+        prev.length === next.length && prev.every((id, i) => id === next[i]) ? prev : next
+      );
+    if (!strip || !showChips) return update([]);
+    for (const chip of strip.querySelectorAll<HTMLElement>(".tab-group-chip[data-tab-group-id]")) {
+      const id = chip.dataset.tabGroupId ?? "";
+      const min = parseFloat(chip.style.minWidth);
+      const width = min > 0 ? min : chip.getBoundingClientRect().width;
+      widths.current.set(id, { name: chip.dataset.tabGroupName ?? "", width });
+    }
+    const more = strip.querySelector<HTMLElement>(".tab-group-chips__more");
+    if (more) moreWidth.current = more.getBoundingClientRect().width || moreWidth.current;
+    const known = tabGroups.map((g) => {
+      const w = widths.current.get(g.id);
+      return w && w.name === g.name ? w.width : undefined;
+    });
+    if (known.some((w) => w === undefined)) return update([]);
+    const style = getComputedStyle(strip);
+    const px = (v: string) => parseFloat(v) || 0;
+    const gap = px(style.columnGap);
+    const add = strip.querySelector<HTMLElement>(".tab-group-chips__add");
+    const room =
+      strip.clientWidth -
+      px(style.paddingLeft) -
+      px(style.paddingRight) -
+      (add ? add.getBoundingClientRect().width + gap : 0);
+    const inView = chipsInView({
+      widths: known as number[],
+      activeIndex: tabGroups.findIndex((g) => g.id === activeId),
+      room,
+      gap,
+      moreWidth: moreWidth.current,
+    });
+    update(tabGroups.filter((_, i) => !inView[i]).map((g) => g.id));
+  }, [tabGroups, activeId, showChips]);
+
+  // Re-fit after every render that changed the chips or which are shown.
+  useLayoutEffect(() => fit(), [fit, hiddenIds]);
+
+  useEffect(() => {
+    const strip = stripRef.current;
+    const resize = typeof ResizeObserver === "function" ? new ResizeObserver(() => fit()) : null;
+    if (strip) resize?.observe(strip);
+    let live = true;
+    // The chips re-measure their names once the fonts load; fit after them.
+    void document.fonts?.ready.then(() => {
+      if (live) fit();
+    });
+    return () => {
+      live = false;
+      resize?.disconnect();
+    };
+  }, [fit]);
+
+  return { hiddenIds, stripRef };
 }
 
 /**
@@ -270,6 +380,7 @@ function TabGroupChip({
           aria-keyshortcuts={canClose ? "Delete" : undefined}
           data-testid={`tab-group-chip-${group.id}`}
           data-tab-group-id={group.id}
+          data-tab-group-name={group.name}
         >
           {group.color && (
             <span className="tab-group-chip__dot" style={{ backgroundColor: group.color }} />

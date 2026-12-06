@@ -691,6 +691,29 @@ describe("markers", () => {
     click("automation-blocked-workflow-1");
     expect(useAutomationEditor.getState().editing).not.toBeNull();
   });
+
+  it("says that it cannot run once, and warns that its triggers cannot start it (#6448, #6492)", async () => {
+    await render([
+      {
+        ...steps,
+        triggers: [{ kind: "hotkey", binding: "F9" }],
+        steps: [{ kind: "run-local-process", program: "make", args: [] }],
+      },
+    ]);
+    const row = query("automation-item-workflow-1")!;
+    // "Cannot run" and the reason; the trigger line does not say it a third time.
+    expect(row.textContent).not.toMatch(/it cannot run/i);
+    expect(query("automation-armed-workflow-1")!.textContent).toBe(
+      "Triggers are on but cannot start it · Hotkey F9"
+    );
+    // A warning mark, not the muted look of a switch that is off (#6492).
+    expect(query("automation-armed-warning-workflow-1")).not.toBeNull();
+    expect(query("automation-arm-toggle-wrap-workflow-1")!.getAttribute("data-blocked")).toBe(
+      "true"
+    );
+    // It still switches: the state is the user's.
+    expect(query("automation-arm-toggle-workflow-1")!.hasAttribute("disabled")).toBe(false);
+  });
 });
 
 describe("row actions", () => {
@@ -1050,6 +1073,31 @@ describe("sections", () => {
     click("automation-history-last");
     expect(query("automation-history-list")).not.toBeNull();
     expect(query("automation-history-last")).toBeNull();
+  });
+
+  it("names an earlier failure behind a completed run until the History was open (#6448)", async () => {
+    await render();
+    const completed: AutomationRun = {
+      ...failedRun("workflow-1"),
+      id: "r-ok",
+      status: "completed",
+      error: undefined,
+      endedAt: "2026-11-24T11:00:00Z",
+    };
+    act(() => useAppStore.setState({ automationRuns: [completed, failedRun("workflow-1")] }));
+    const last = query("automation-history-last")!;
+    expect(last.getAttribute("aria-label")).toMatch(/^Last: Completed · .+ · 1 new failure$/);
+    const failed = query("automation-history-last-failed")!;
+    expect(failed.textContent).toBe("1 new failure");
+    // Since when, in its tooltip (#6492).
+    expect(failed.getAttribute("title")).toBe("Failed since you last opened History");
+    // Seen once the History was open: closed again, it names the newest run alone.
+    click("automation-history-last");
+    click("automation-history-toggle");
+    expect(query("automation-history-last")!.getAttribute("aria-label")).toMatch(
+      /^Last: Completed · [^·]+$/
+    );
+    expect(query("automation-history-last-failed")).toBeNull();
   });
 
   it("opens a closed list on the automation just saved (#6418)", async () => {

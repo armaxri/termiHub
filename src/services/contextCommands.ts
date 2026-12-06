@@ -40,6 +40,11 @@ export interface ContextCommand {
   isAvailable: () => boolean;
   /** Execute the command against the currently-focused panel/terminal. */
   run: () => void;
+  /**
+   * Why the command has nothing to act on, shown on its palette row while it
+   * is unavailable (#6478): "No tab open". A generic reason is used without it.
+   */
+  unavailableReason?: string;
 }
 
 /** Resolve the active leaf panel from live store state, or null when none. */
@@ -123,11 +128,23 @@ function switchToTab(n: number): void {
   if (panel && tab) useAppStore.getState().setActiveTab(tab.id, panel.id);
 }
 
+/** Why a context command has nothing to act on (#6478). */
+const NO_TAB = "No tab open";
+const ONE_TAB = "Only one tab open";
+const NO_PANEL_THERE = "No panel on that side";
+const NO_TERMINAL = "No terminal tab selected";
+const NO_MARKS = "This shell sends no prompt marks";
+const ONE_GROUP = "Only one tab group";
+
 /** "Switch to tab 1"…"9" (#6161). */
 const SWITCH_TO_TAB_COMMANDS: Record<string, ContextCommand> = Object.fromEntries(
   Array.from({ length: 9 }, (_, i) => [
     `switch-to-tab-${i + 1}`,
-    { isAvailable: () => nthTab(i + 1) !== null, run: () => switchToTab(i + 1) },
+    {
+      isAvailable: () => nthTab(i + 1) !== null,
+      run: () => switchToTab(i + 1),
+      unavailableReason: NO_TAB,
+    },
   ])
 );
 
@@ -290,20 +307,49 @@ function cycleTabGroup(delta: 1 | -1): void {
  * both the keyboard handler and the command palette so the two never diverge.
  */
 export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
-  "close-tab": { isAvailable: () => !!activeLeaf()?.activeTabId, run: closeActiveTab },
-  "next-tab": { isAvailable: hasMultipleTabs, run: () => cycleTab(1) },
+  "close-tab": {
+    isAvailable: () => !!activeLeaf()?.activeTabId,
+    run: closeActiveTab,
+    unavailableReason: NO_TAB,
+  },
+  "next-tab": { isAvailable: hasMultipleTabs, run: () => cycleTab(1), unavailableReason: ONE_TAB },
   ...SWITCH_TO_TAB_COMMANDS,
   // Reopen the newest closed tab (#6161), without its startup command (#6065).
-  "reopen-closed-tab": { isAvailable: hasClosedTab, run: () => void reopenLastClosedTab() },
-  "prev-tab": { isAvailable: hasMultipleTabs, run: () => cycleTab(-1) },
-  "focus-up": { isAvailable: () => canFocusPanel("up"), run: () => focusPanel("up") },
-  "focus-down": { isAvailable: () => canFocusPanel("down"), run: () => focusPanel("down") },
-  "focus-left": { isAvailable: () => canFocusPanel("left"), run: () => focusPanel("left") },
-  "focus-right": { isAvailable: () => canFocusPanel("right"), run: () => focusPanel("right") },
-  "clear-terminal": { isAvailable: () => activeTerminalTab() !== null, run: clearActiveTerminal },
+  "reopen-closed-tab": {
+    isAvailable: hasClosedTab,
+    run: () => void reopenLastClosedTab(),
+    unavailableReason: "No closed tab to reopen",
+  },
+  "prev-tab": { isAvailable: hasMultipleTabs, run: () => cycleTab(-1), unavailableReason: ONE_TAB },
+  "focus-up": {
+    isAvailable: () => canFocusPanel("up"),
+    run: () => focusPanel("up"),
+    unavailableReason: NO_PANEL_THERE,
+  },
+  "focus-down": {
+    isAvailable: () => canFocusPanel("down"),
+    run: () => focusPanel("down"),
+    unavailableReason: NO_PANEL_THERE,
+  },
+  "focus-left": {
+    isAvailable: () => canFocusPanel("left"),
+    run: () => focusPanel("left"),
+    unavailableReason: NO_PANEL_THERE,
+  },
+  "focus-right": {
+    isAvailable: () => canFocusPanel("right"),
+    run: () => focusPanel("right"),
+    unavailableReason: NO_PANEL_THERE,
+  },
+  "clear-terminal": {
+    isAvailable: () => activeTerminalTab() !== null,
+    run: clearActiveTerminal,
+    unavailableReason: NO_TERMINAL,
+  },
   "find-in-terminal": {
     isAvailable: () => activeTerminalTab() !== null,
     run: findInActiveTerminal,
+    unavailableReason: NO_TERMINAL,
   },
   // Clipboard actions delegate to the focused terminal via the command bridge
   // (copy the current selection, paste the clipboard, select the whole buffer),
@@ -313,54 +359,80 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
   copy: {
     isAvailable: () => activeTerminalTab() !== null,
     run: () => dispatchToActiveTerminal("termihub:copy-selection"),
+    unavailableReason: NO_TERMINAL,
   },
   paste: {
     isAvailable: () => activeTerminalTab() !== null,
     run: () => dispatchToActiveTerminal("termihub:paste"),
+    unavailableReason: NO_TERMINAL,
   },
   "select-all": {
     isAvailable: () => activeTerminalTab() !== null,
     run: () => dispatchToActiveTerminal("termihub:select-all"),
+    unavailableReason: NO_TERMINAL,
   },
   // OSC 133 command marks (#3415): available only once the focused terminal's
   // shell has emitted prompt marks, so the palette greys them out otherwise.
   "jump-prev-prompt": {
     isAvailable: activeTerminalHasCommandMarks,
     run: () => dispatchToActiveTerminal("termihub:jump-prev-prompt"),
+    unavailableReason: NO_MARKS,
   },
   "jump-next-prompt": {
     isAvailable: activeTerminalHasCommandMarks,
     run: () => dispatchToActiveTerminal("termihub:jump-next-prompt"),
+    unavailableReason: NO_MARKS,
   },
   "select-last-command-output": {
     isAvailable: activeTerminalHasCommandMarks,
     run: () => dispatchToActiveTerminal("termihub:select-last-command-output"),
+    unavailableReason: NO_MARKS,
   },
   "copy-last-command-output": {
     isAvailable: activeTerminalHasCommandMarks,
     run: () => dispatchToActiveTerminal("termihub:copy-last-command-output"),
+    unavailableReason: NO_MARKS,
   },
   "move-tab-to-new-window": {
     isAvailable: () => activeTerminalTab() !== null,
     run: moveActiveTabToNewWindow,
+    unavailableReason: NO_TERMINAL,
   },
-  "close-panel": { isAvailable: canCloseActivePanel, run: closeActivePanel },
+  "close-panel": {
+    isAvailable: canCloseActivePanel,
+    run: closeActivePanel,
+    unavailableReason: "Only one panel open",
+  },
   "toggle-session-logging": {
     isAvailable: () => !!activeTerminalTab()?.sessionId,
     run: () => {
       if (!activeTerminalTab()?.sessionId) return;
       window.dispatchEvent(new CustomEvent(TOGGLE_SESSION_LOGGING_EVENT));
     },
+    unavailableReason: "No terminal session selected",
   },
   "continue-automation": {
     isAvailable: () => useAppStore.getState().automationWaits.length > 0,
     run: continueWaitingAutomation,
+    unavailableReason: "No automation is waiting",
   },
   "play-macro": { isAvailable: () => true, run: runOrStopAutomation },
   // The Services (#6028, slice 6).
   "show-services": { isAvailable: () => true, run: showServicesView },
   "stop-all-services": { isAvailable: () => true, run: stopAllServices },
-  "close-tab-group": { isAvailable: hasMultipleTabGroups, run: closeActiveTabGroup },
-  "next-tab-group": { isAvailable: hasMultipleTabGroups, run: () => cycleTabGroup(1) },
-  "prev-tab-group": { isAvailable: hasMultipleTabGroups, run: () => cycleTabGroup(-1) },
+  "close-tab-group": {
+    isAvailable: hasMultipleTabGroups,
+    run: closeActiveTabGroup,
+    unavailableReason: ONE_GROUP,
+  },
+  "next-tab-group": {
+    isAvailable: hasMultipleTabGroups,
+    run: () => cycleTabGroup(1),
+    unavailableReason: ONE_GROUP,
+  },
+  "prev-tab-group": {
+    isAvailable: hasMultipleTabGroups,
+    run: () => cycleTabGroup(-1),
+    unavailableReason: ONE_GROUP,
+  },
 };

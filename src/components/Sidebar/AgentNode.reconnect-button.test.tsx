@@ -68,11 +68,22 @@ vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 
 // The header's other action buttons wrap their icons in the Radix-backed
 // Tooltip, which needs a TooltipProvider. Stub it to a passthrough so these
-// isolated renders don't require the app-root provider — the Reconnect button
-// carries its help text via a native `title`, not this primitive.
+// isolated renders don't require the app-root provider.
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
-  return { ...actual, Tooltip: ({ children }: { children: React.ReactNode }) => children };
+  const { cloneElement } = await import("react");
+  // The tooltip's text lands on its trigger as `data-tooltip`, so a test can read it.
+  const Tooltip = ({
+    content,
+    children,
+  }: {
+    content: React.ReactNode;
+    children: React.ReactElement;
+  }) =>
+    cloneElement(children as React.ReactElement<Record<string, unknown>>, {
+      "data-tooltip": String(content),
+    });
+  return { ...actual, Tooltip };
 });
 
 // --- helpers -----------------------------------------------------------------
@@ -152,8 +163,8 @@ describe("AgentNode — Reconnect button (G3, #1236)", () => {
 
     const btn = reconnectButton();
     expect(btn).not.toBeNull();
-    // Tooltip content is mirrored onto the accessible title attribute.
-    expect(btn!.getAttribute("title")).toContain(error);
+    // The shared Tooltip (shown on hover and on keyboard focus, #6526) carries it.
+    expect(btn!.getAttribute("data-tooltip")).toContain(error);
   });
 
   it("invokes the connect path when clicked", async () => {

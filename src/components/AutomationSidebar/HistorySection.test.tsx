@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
+import { readFileSync } from "fs";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
 import { HistorySection } from "./HistorySection";
 import { withTooltip } from "@/test/tooltip";
 import { checkA11y } from "@/test/axe";
@@ -138,6 +141,24 @@ describe("HistorySection (#5818, slice 9)", () => {
     expect(row.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("marks an opened entry, whose title row the list keeps pinned (#6448)", () => {
+    render(RUNS);
+    const entry = query("automation-run-run-2")!;
+    expect(entry.getAttribute("data-expanded")).toBe("false");
+    act(() => query("automation-run-toggle-run-2")!.click());
+    expect(entry.getAttribute("data-expanded")).toBe("true");
+    const css = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "HistorySection.css"),
+      "utf8"
+    );
+    const pinned = css.match(
+      /\.automation-history__run\[data-expanded="true"\] > \.automation-history__row \{([^}]*)\}/
+    );
+    expect(pinned?.[1]).toMatch(/position: sticky;/);
+    // Flush with the list's top edge, over its padding: no strip of details above it.
+    expect(pinned?.[1]).toMatch(/top: calc\(-1 \* var\(--spacing-xxs\)\);/);
+  });
+
   describe("the name on its own line, outcome and time under it (#6247, history-1)", () => {
     it("gives the name the first line and puts outcome and time on the second", () => {
       render(RUNS);
@@ -178,7 +199,7 @@ describe("HistorySection (#5818, slice 9)", () => {
       expect(said("run-1")).toBe("Completed");
       expect(said("run-2")).toBe("Failed");
       expect(said("run-3")).toBe("Stopped");
-      expect(said("run-4")).toBe("Completed · 2 failed");
+      expect(said("run-4")).toBe("Completed, 2 steps failed");
       // No coloured dot alone: each outcome has its own icon, and tones differ.
       expect(query("automation-run-run-1")!.querySelector(".status-dot")).toBeNull();
       const icon = (id: string) => query(`automation-run-outcome-icon-${id}`)!;
@@ -340,6 +361,37 @@ describe("HistorySection (#5818, slice 9)", () => {
     // The caller's run opens, and takes the focus.
     expect(query("automation-run-toggle-run-caller")!.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(query("automation-run-toggle-run-caller"));
+  });
+
+  it("names the caller as it is called now, never a stale or internal name (#6492)", () => {
+    const caller = run({
+      id: "run-caller",
+      automationId: "a-caller",
+      automationName: "caller ec8811fa",
+      origin: "manual",
+    });
+    const nested = run({
+      id: "run-nested",
+      automationName: "Callee",
+      origin: "run-by-automation",
+      startedByRunId: "run-caller",
+      startedByName: "caller ec8811fa",
+    });
+    useAppStore.setState({
+      automations: [{ id: "a-caller", name: "Release" } as never],
+    });
+    render([nested, caller]);
+    expect(query("automation-run-tag-run-nested")!.textContent).toBe("by Release");
+    act(() => query("automation-run-toggle-run-nested")!.click());
+    expect(query("automation-run-origin-run-nested")!.textContent).toBe("Release");
+  });
+
+  it("marks a completed run with failed steps as a warning, in words (#6492)", () => {
+    render([run({ id: "r-one", continuedFailures: 1 })]);
+    expect(query("automation-run-outcome-r-one")!.textContent).toBe("Completed, 1 step failed");
+    const icon = query("automation-run-outcome-icon-r-one")!;
+    expect(icon.dataset.tone).toBe("warning");
+    expect(icon.getAttribute("class")).toContain("triangle-alert");
   });
 
   it("shows a called run under its caller, one step in (#6342)", () => {

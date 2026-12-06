@@ -48,6 +48,7 @@ import type { StatusTone } from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
 import { UrlCut } from "@/components/ui/UrlCut";
 import { isMonitorStale } from "./monitorStaleness";
+import { NETWORK_TOOL_ICON } from "./networkToolIcon";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 import {
   monitorNextSteps,
@@ -76,13 +77,15 @@ interface QuickActionProps {
 
 function QuickAction({ label, tool }: QuickActionProps) {
   const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
+  // The tool's own icon, the same one its tab shows (#6479).
+  const Icon = NETWORK_TOOL_ICON[tool];
   return (
     <Button
       variant="ghost"
       size="sm"
       fullWidth
       className="network-sidebar__list-action"
-      icon={<Play size={ICON_SIZE.xs} />}
+      icon={<Icon size={ICON_SIZE.xs} />}
       onClick={() => openNetworkDiagnosticTab(tool)}
       data-testid={`network-quick-action-${tool}`}
     >
@@ -574,16 +577,18 @@ export function NetworkToolsSidebar() {
       <div className="network-sidebar__section" data-testid="network-monitors-section">
         <div className="ui-section-label network-sidebar__section-title">
           Monitors
-          <Tooltip content="Refresh monitors" side="bottom">
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              aria-label="Refresh monitors"
-              icon={<RefreshCw size={ICON_SIZE.xs} />}
-              onClick={refreshMonitors}
-            />
-          </Tooltip>
+          {/* Labelled, not icon-only (#6503); the name says what it refreshes. */}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="network-sidebar__section-action"
+            aria-label="Refresh monitors"
+            data-testid="network-refresh-monitors"
+            icon={<RefreshCw size={ICON_SIZE.xs} />}
+            onClick={refreshMonitors}
+          >
+            Refresh
+          </Button>
         </div>
         {httpMonitors.length === 0 && <EmptyState title="No monitors running" />}
         {httpMonitors.map((m) => (

@@ -40,6 +40,12 @@ interface CredentialReentryProps {
    * fresh shell ({@link reconnectWithReenteredCredentials}).
    */
   onSubmit?: CredentialReentrySubmit;
+  /**
+   * Make "Update credentials" the screen's primary action (#6481): the filled
+   * button the overlay focuses, so Enter opens the form instead of retrying
+   * the rejected credentials.
+   */
+  primary?: boolean;
 }
 
 interface CredentialReentryFormProps {
@@ -210,34 +216,43 @@ function CredentialReentryForm({
 }
 
 /**
+ * The re-entry target for a terminal tab's own config, or `null` when its auth
+ * method has no secret to re-enter. The overlays read it to know whether
+ * "Update credentials" will show, and so whether it is the primary action
+ * (#6485).
+ */
+export function useCredentialReentryTarget(tabId: string): CredentialReentryTarget | null {
+  const config = useAppStore((s) => s.tabContent[tabId]?.config);
+  const connectionId = useAppStore((s) => s.tabContent[tabId]?.connectionId);
+  return useMemo(() => credentialReentryTarget(config, connectionId), [config, connectionId]);
+}
+
+/**
  * Inline credential re-entry for a tab whose credentials the server rejected
  * (#3089). Rendered by the terminal overlays only for a structurally-detected
  * auth failure; renders nothing when the tab's auth method has no secret to
- * re-enter. Collapsed to an "Update Credentials" button until opened; Cancel
+ * re-enter. Collapsed to an "Update credentials" button until opened; Cancel
  * collapses it again and leaves the tab in its auth-failed state.
  */
 export function CredentialReentry({
   tabId,
   target: targetOverride,
   onSubmit,
+  primary = false,
 }: CredentialReentryProps) {
-  const config = useAppStore((s) => s.tabContent[tabId]?.config);
-  const connectionId = useAppStore((s) => s.tabContent[tabId]?.connectionId);
   const storeStatus = useAppStore((s) => s.credentialStoreStatus);
   const [open, setOpen] = useState(false);
-  const derived = useMemo(
-    () => credentialReentryTarget(config, connectionId),
-    [config, connectionId]
-  );
+  const derived = useCredentialReentryTarget(tabId);
   const target = targetOverride !== undefined ? targetOverride : derived;
 
   if (!target) return null;
   if (!open) {
     return (
       <Button
-        variant="secondary"
+        variant={primary ? "primary" : "secondary"}
         size="sm"
         onClick={() => setOpen(true)}
+        data-primary-action={primary || undefined}
         data-testid="terminal-credential-reentry-open-btn"
       >
         {t("credentialReentry.open")}

@@ -268,10 +268,34 @@
 
 /* The state and the cadence each move to the next line whole (#6342); only
    one longer than a whole line breaks inside. */
-.schedules__state,
-.schedules__rule {
-  display: inline-block;
+/* State · cadence (#6448): each part wraps whole with the "·" before it. The
+   parts sit one separator to the left and the line clips that strip, so the
+   "·" leading a line (the first, or one after a wrap) is never seen. */
+.schedules__parts-line {
+  --schedules-sep: 1.25em;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.schedules__parts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: calc(-1 * var(--schedules-sep));
+}
+
+.schedules__part {
+  display: inline-flex;
+  min-width: 0;
   max-width: 100%;
+}
+
+.schedules__part::before {
+  content: "·";
+  flex-shrink: 0;
+  width: var(--schedules-sep);
+  color: var(--text-secondary);
+  text-align: center;
 }
 
 .schedules__state[data-state="on"] {

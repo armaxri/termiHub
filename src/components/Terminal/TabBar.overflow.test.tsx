@@ -40,7 +40,8 @@ vi.mock("./RenameDialog", () => ({ RenameDialog: () => null }));
 
 const PANEL_ID = "panel-1";
 const TAB_W = 120;
-const VIEW_W = 400;
+/** The strip's width; a test may resize it (#6410). */
+let VIEW_W = 400;
 const FADE_W = 24;
 
 function makeTab(id: string, isActive: boolean): TerminalTab {
@@ -175,7 +176,7 @@ describe("TabBar overflow (#6393)", () => {
     expect(fadeShown("end")).toBe(false);
     const more = q("tab-bar-more");
     expect(more?.textContent).toContain("7 more");
-    expect(more?.getAttribute("aria-label")).toBe("Show all 10 tabs, 7 not in view");
+    expect(more?.getAttribute("aria-label")).toBe("7 more tabs");
   });
 
   it("scrolls a newly activated tab into view, at a tab boundary (#6403 review)", () => {
@@ -218,6 +219,23 @@ describe("TabBar overflow (#6393)", () => {
     expect(scroller().scrollLeft).toBe(2 * TAB_W);
   });
 
+  it("keeps the active tab in view when the strip is resized (#6410)", () => {
+    render(makeTabs(10, 9));
+    expect(scroller().scrollLeft).toBe(10 * TAB_W - VIEW_W);
+    // The panel narrows (a split, a window resize): the strip re-lays out.
+    VIEW_W = 300;
+    try {
+      act(() => {
+        scroller().dispatchEvent(new Event("scroll"));
+      });
+      const active = q("tab-t9")!.getBoundingClientRect();
+      expect(active.left).toBeGreaterThanOrEqual(0);
+      expect(active.right).toBeLessThanOrEqual(VIEW_W);
+    } finally {
+      VIEW_W = 400;
+    }
+  });
+
   it("clips a tab cut by the end of the strip and counts it as hidden (#6403 review)", () => {
     render(makeTabs(10, 0));
     // 400px of 120px tabs: three whole ones, the fourth (360–480) cut at 400.
@@ -237,8 +255,21 @@ describe("TabBar overflow (#6393)", () => {
     const menu = document.querySelector('[data-testid="tab-bar-more-menu"]');
     expect(menu).not.toBeNull();
     const items = Array.from(document.querySelectorAll('[data-testid^="tab-bar-more-item-"]'));
+    // Tabs 1–3 are in view (120–480): the seven others come first, under the
+    // button's own "7 more", then the ones in view (#6410).
+    const order = ["t0", "t4", "t5", "t6", "t7", "t8", "t9", "t1", "t2", "t3"];
+    expect(items.map((el) => el.getAttribute("data-testid"))).toEqual(
+      order.map((id) => `tab-bar-more-item-${id}`)
+    );
+    const tabs = makeTabs(10, 3);
     expect(items.map((el) => el.textContent)).toEqual(
-      makeTabs(10, 3).map((t) => expect.stringContaining(t.title))
+      order.map((id) => expect.stringContaining(tabs.find((t) => t.id === id)!.title))
+    );
+    expect(document.querySelector('[data-testid="tab-bar-more-hidden-label"]')?.textContent).toBe(
+      more.textContent?.trim()
+    );
+    expect(document.querySelector('[data-testid="tab-bar-more-in-view-label"]')?.textContent).toBe(
+      "In view"
     );
     const current = document.querySelector('[data-testid="tab-bar-more-item-t3"]')!;
     expect(current.getAttribute("aria-checked")).toBe("true");

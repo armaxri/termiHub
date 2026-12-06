@@ -8,7 +8,7 @@ import {
   type LanguagePackageInfo,
 } from "@/utils/monacoLanguagePackages";
 import { registerAdditionalLanguagePackages } from "@/utils/monacoCustomLanguages";
-import { Button, Tooltip, EmptyState, SearchInput } from "@/components/ui";
+import { Button, Chip, Tooltip, EmptyState, SearchInput } from "@/components/ui";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -122,12 +122,12 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
                     {pkg.id}
                   </span>
                   <span
-                    className="settings-panel__file-path settings-panel__file-path--disabled"
+                    className="settings-panel__file-path settings-panel__file-path--secondary"
                     style={{ fontFamily: "monospace" }}
                   >
                     {pkg.name}
                   </span>
-                  <span className="settings-panel__badge">built-in</span>
+                  <Chip label="built-in" data-testid={`lang-pkg-builtin-${pkg.id}`} />
                 </li>
               ))}
 
@@ -144,7 +144,7 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
                       {pkg.id}
                     </span>
                     <span
-                      className="settings-panel__file-path settings-panel__file-path--disabled"
+                      className="settings-panel__file-path settings-panel__file-path--secondary"
                       style={{ fontFamily: "monospace" }}
                     >
                       {pkg.name}
@@ -213,15 +213,18 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
                       {pkg.id}
                     </span>
                     <span
-                      className="settings-panel__file-path settings-panel__file-path--disabled"
+                      className="settings-panel__file-path settings-panel__file-path--secondary"
                       style={{ fontFamily: "monospace" }}
                     >
                       {pkg.name}
                     </span>
                     {isBuiltin ? (
-                      <span className="settings-panel__badge">built-in</span>
+                      <Chip label="built-in" data-testid={`lang-pkg-available-builtin-${pkg.id}`} />
                     ) : isInstalled ? (
-                      <span className="settings-panel__badge">installed</span>
+                      <Chip
+                        label="installed"
+                        data-testid={`lang-pkg-available-installed-${pkg.id}`}
+                      />
                     ) : (
                       <Tooltip content={`Install ${pkg.name}`}>
                         <Button

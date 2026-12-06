@@ -777,6 +777,10 @@ fn session_services(_config: *const PluginSessionConfig) -> Option<PluginHostSer
 #[no_mangle]
 pub extern "C" fn termihub_plugin_shutdown() {}
 
+/// How many `EINTR`s in a row [`read_up_to`] / [`write_all_noting_errno`]
+/// re-issue before treating the interruption as a failure (#6482).
+const MAX_EINTR: usize = 1024;
+
 /// Fill `buf` from `stream`; on a failure, how many bytes arrived, why (`end
 /// of stream` when the peer closed it) and the OS error the failed call left
 /// (`None` for an end of stream).
@@ -785,10 +789,15 @@ fn read_up_to(
     buf: &mut [u8],
 ) -> Result<(), (usize, String, Option<std::io::Error>)> {
     let mut got = 0;
+    let mut interrupts = 0;
     while got < buf.len() {
         match stream.read(&mut buf[got..]) {
             Ok(0) => return Err((got, "end of stream".to_owned(), None)),
             Ok(n) => got += n,
+            // A signal interrupted the call (#6482): re-issue it (bounded).
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted && interrupts < MAX_EINTR => {
+                interrupts += 1;
+            }
             Err(e) => {
                 let os = std::io::Error::last_os_error();
                 return Err((got, e.to_string(), Some(os)));
@@ -803,10 +812,15 @@ fn write_all_noting_errno(
     stream: &mut impl Write,
     mut data: &[u8],
 ) -> Result<(), (String, Option<std::io::Error>)> {
+    let mut interrupts = 0;
     while !data.is_empty() {
         match stream.write(data) {
             Ok(0) => return Err(("wrote 0 bytes".to_owned(), None)),
             Ok(n) => data = &data[n..],
+            // A signal interrupted the call (#6482): re-issue it (bounded).
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted && interrupts < MAX_EINTR => {
+                interrupts += 1;
+            }
             Err(e) => {
                 let os = std::io::Error::last_os_error();
                 return Err((e.to_string(), Some(os)));
