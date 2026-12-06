@@ -54,8 +54,12 @@ describe("fontListFor", () => {
 describe("pickedFont", () => {
   const fonts = ["Fira Code", "Menlo"];
 
-  it("matches the setting's first family case-insensitively", () => {
-    expect(pickedFont(`'fira code', monospace`, fonts)).toBe("Fira Code");
+  it("matches a single-family setting case-insensitively", () => {
+    expect(pickedFont(`'fira code'`, fonts)).toBe("Fira Code");
+  });
+
+  it("treats a longer font list as the user's own", () => {
+    expect(pickedFont(`'Fira Code', monospace`, fonts)).toBeUndefined();
   });
 
   it("is undefined for an empty setting or a family not in the list", () => {
