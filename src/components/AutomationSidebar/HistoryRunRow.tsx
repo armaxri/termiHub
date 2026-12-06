@@ -5,6 +5,7 @@ import {
   ChevronRight,
   CircleStop,
   CornerDownRight,
+  TriangleAlert,
   XCircle,
   Zap,
 } from "lucide-react";
@@ -15,8 +16,8 @@ import { formatAbsoluteTime } from "@/utils/formatters";
 import { useRevealWhenOpened } from "./useRevealWhenOpened";
 import { HistoryRunDetails } from "./HistoryRunDetails";
 import {
-  automationRunStatusLabel,
-  automationRunTone,
+  automationRunRowOutcome,
+  automationRunRowTone,
   automationRunTrigger,
   automationRunTriggerParts,
   historyRowTime,
@@ -110,11 +111,11 @@ export function HistoryRunRow({
   // How it started, on every row, filtered or not: one row model (#6318).
   const trigger = automationRunTrigger(run, schedule?.name);
   const triggerParts = automationRunTriggerParts(run, schedule?.name);
-  const OutcomeIcon = OUTCOME_ICON[run.status];
-  const outcome = `${automationRunStatusLabel(run.status)}${
-    // Short on the row, which shares a line; the details say the rest.
-    run.continuedFailures ? ` · ${run.continuedFailures} failed` : ""
-  }`;
+  // Completed with failed steps is a warning, in words and by its icon (#6492).
+  const tone = automationRunRowTone(run);
+  const OutcomeIcon =
+    tone === "warning" && run.status === "completed" ? TriangleAlert : OUTCOME_ICON[run.status];
+  const outcome = automationRunRowOutcome(run);
 
   // Today's runs by their time alone: the trigger needs the room more (#6326).
   const time = historyRowTime(run.endedAt, undefined, showSeconds);
@@ -216,7 +217,7 @@ export function HistoryRunRow({
           size={ICON_SIZE.xs}
           aria-hidden="true"
           className="automation-history__outcome-icon"
-          data-tone={automationRunTone(run.status)}
+          data-tone={tone}
           data-testid={`automation-run-outcome-icon-${run.id}`}
         />
         <span className="automation-history__main">

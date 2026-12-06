@@ -147,6 +147,8 @@ export function useTabStripOverflow({
   const [geometry, setGeometry] = useState<StripGeometry>(NO_GEOMETRY);
   const pointerDown = useRef(false);
   const pendingReveal = useRef<number | null>(null);
+  // The fill last applied: the next one keeps it while it still fits (#6507).
+  const fillRef = useRef(0);
 
   const measure = useCallback(() => {
     const scroller = scrollerRef.current;
@@ -159,10 +161,13 @@ export function useTabStripOverflow({
       clipLeft: clip.left,
       clipRight: clip.right,
       spacer: overflow.overflowing ? endSpacer(view.clientWidth, tabs) : 0,
-      fill: overflow.overflowing ? tabFillWidth(view.clientWidth, tabFloors(scroller)) : 0,
+      fill: overflow.overflowing
+        ? tabFillWidth(view.clientWidth, tabFloors(scroller), fillRef.current)
+        : 0,
       contentEnd: tabs.length ? tabs[tabs.length - 1].right : 0,
       clientWidth: view.clientWidth,
     };
+    fillRef.current = next.fill;
     setGeometry((prev) => {
       if (sameGeometry(prev, next)) return prev;
       // Keep the jitter out of the values that re-run the reveal.

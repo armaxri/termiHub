@@ -20,6 +20,7 @@ import { HistoryRunRow } from "./HistoryRunRow";
 import { lastHistorySummary, mergeHistory, scheduleGaps, schedulesOfRuns } from "./historyEntries";
 import {
   automationFilterOptions,
+  automationRunCallerName,
   clearHistoryWords,
   distinguishingTailLengths,
   runsOfAutomation,
@@ -122,7 +123,20 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
     () => new Set(entries.flatMap((e) => (e.kind === "run" ? [e.run.id] : []))),
     [entries]
   );
-  const knownRunIds = useMemo(() => new Set(automationRuns.map((r) => r.id)), [automationRuns]);
+  const runsById = useMemo(
+    () => new Map(automationRuns.map((r) => [r.id, r] as const)),
+    [automationRuns]
+  );
+  const knownRunIds = useMemo(() => new Set(runsById.keys()), [runsById]);
+  // A nested run names its caller as the caller is called now (#6492).
+  const withCallerName = useCallback(
+    (run: (typeof automationRuns)[number]) => {
+      if (run.origin !== "run-by-automation") return run;
+      const name = automationRunCallerName(run, runsById, names);
+      return name === run.startedByName ? run : { ...run, startedByName: name };
+    },
+    [runsById, names]
+  );
   const [reveal, setReveal] = useState<string | null>(null);
   const focusRun = useCallback((runId: string) => {
     const toggle = document.querySelector<HTMLElement>(
@@ -190,9 +204,12 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
   // before it since the History was last open (#6448).
   const seenAt = useAutomationSections((s) => s.historySeenAt);
   const last = open ? null : lastHistorySummary(automationRuns, allGaps, undefined, seenAt);
+  // Says since when: new since the History was last open (#6492).
   const lastFailed =
     last && last.failed > 0
-      ? tf("automationHistory.lastFailed", { count: String(last.failed) })
+      ? last.failed === 1
+        ? t("automationHistory.lastFailed.one")
+        : tf("automationHistory.lastFailed.many", { count: String(last.failed) })
       : null;
   const clearDisabled = entries.length === 0;
   // One wording from the header action to the dialog's button, with the count
@@ -266,6 +283,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                 // Never cut: an earlier failure is why the line is worth reading.
                 <span
                   className="automation-history__last-part automation-history__last-failed"
+                  title={t("automationHistory.lastFailed.hint")}
                   data-testid="automation-history-last-failed"
                 >
                   {lastFailed}
@@ -330,7 +348,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
             entry.kind === "run" ? (
               <HistoryRunRow
                 key={entry.run.id}
-                run={entry.run}
+                run={withCallerName(entry.run)}
                 schedule={entry.schedule}
                 depth={entry.depth}
                 expanded={expanded.has(entry.run.id)}
