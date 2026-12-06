@@ -56,6 +56,7 @@ import {
   withoutFieldSecretFields,
 } from "@/utils/fieldSecrets";
 import type { ConnectionTypeInfo } from "@/services/api";
+import type { SettingsSchema } from "@/types/schema";
 import { normalizeAgentTypeId } from "@/utils/agentSessionType";
 import { newId } from "@/services/transport/ids";
 import {
@@ -231,6 +232,16 @@ const DEFAULT_STORAGE_FILE = "__default__";
  * (#3557): the connection's own password and its "save" toggle.
  */
 const SHARED_CREDENTIAL_HIDDEN_FIELDS = ["password", "savePassword"] as const;
+
+/**
+ * The field the shared-credential picker follows. With key auth it sits under
+ * "Key path", so the key comes before where its passphrase comes from (#6561);
+ * otherwise (or when the schema has no key path) right under the auth method.
+ */
+function credentialPickerAnchor(authMethod: unknown, schema: SettingsSchema): string {
+  const hasKeyPath = schema.groups.some((g) => g.fields.some((f) => f.key === "keyPath"));
+  return authMethod === "key" && hasKeyPath ? "keyPath" : "authMethod";
+}
 
 /**
  * What {@link ConnectionEditor}'s save step returns: the saved entry and the id
@@ -2163,7 +2174,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           afterField={
             sharedCredentialsSupported
               ? {
-                  key: "authMethod",
+                  key: credentialPickerAnchor(connSettings.authMethod, currentSchema),
                   node: (
                     <NamedCredentialPicker
                       authMethod={
