@@ -8,7 +8,8 @@
  * - a thicker focus ring;
  * - a wider selected-row bar with a full outline;
  * - hovered and keyboard-highlighted rows, options and menu items outlined;
- * - a visible border on every button, including ghost (toolbar) buttons.
+ * - a visible border on every button, including ghost (toolbar) buttons;
+ * - one sidebar/panel edge, not two lines of different greys.
  * Graded in src/themes/highContrastThemes.test.ts.
  */
 :root[data-contrast="high"] {
@@ -49,4 +50,11 @@
 
 :root[data-contrast="high"] .ui-btn--primary {
   border-color: var(--text-primary);
+}
+
+/* The sidebar's edge sits right beside the panel's left edge (--panel-border).
+   In these themes both borders are strong, so two different greys would read
+   as a double line (MT-UI-13): draw the sidebar edge in the panel colour. */
+:root[data-contrast="high"] .sidebar {
+  border-right-color: var(--panel-border);
 }
