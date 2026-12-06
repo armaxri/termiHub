@@ -6,12 +6,16 @@
  * through the real TerminalRegistry, inside the real PanelErrorBoundary. The
  * addon compiles the term with `RegExp(term)` and no try/catch, so a mocked
  * registry could never reproduce the throw.
+ *
+ * The #6552 block also checks that an invalid or emptied pattern clears the
+ * match the search selected, but never a selection the user made.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { SearchAddon } from "@xterm/addon-search";
+import type { FitAddon } from "@xterm/addon-fit";
 import { flushAsync as flush } from "@/test/flushAsync";
 import { withTooltip } from "@/test/tooltip";
 import { useAppStore } from "@/store/appStore";
@@ -205,5 +209,95 @@ describe("TerminalRegistry search guard (#6527)", () => {
 
     expect(registry.findNext(tabId, "foo")).toBe(false);
     expect(registry.findPrevious(tabId, "foo")).toBe(false);
+  });
+});
+
+describe("search-owned selection on an invalid or empty pattern (#6552)", () => {
+  type Range = { start: { x: number; y: number }; end: { x: number; y: number } };
+  let selection: Range | undefined;
+
+  /**
+   * Back the unopened terminal's selection with a plain variable, so the real
+   * addon's `select` / `clearSelection` calls are observable, and register the
+   * terminal so the registry can see its selection.
+   */
+  async function renderBarWithSelection() {
+    selection = undefined;
+    vi.spyOn(xterm, "select").mockImplementation((column, row, length) => {
+      selection = { start: { x: column, y: row }, end: { x: column + length, y: row } };
+    });
+    vi.spyOn(xterm, "clearSelection").mockImplementation(() => {
+      selection = undefined;
+    });
+    vi.spyOn(xterm, "hasSelection").mockImplementation(() => selection !== undefined);
+    vi.spyOn(xterm, "getSelectionPosition").mockImplementation(() => selection);
+    await renderBar();
+    await act(async () => {
+      registry.register(tabId, document.createElement("div"), xterm, {
+        fit: vi.fn(),
+      } as unknown as FitAddon);
+    });
+  }
+
+  it("an invalid regex clears the match the search selected", async () => {
+    await renderBarWithSelection();
+    await enableRegex();
+    await typeQuery("bar");
+    expect(selection).toEqual({ start: { x: 0, y: 1 }, end: { x: 3, y: 1 } });
+
+    await typeQuery("bar(");
+
+    expect(countText()).toBe("Invalid pattern");
+    expect(selection).toBeUndefined();
+  });
+
+  it("clearing the query clears the match the search selected", async () => {
+    await renderBarWithSelection();
+    await typeQuery("baz");
+    expect(selection).toBeDefined();
+
+    await typeQuery("");
+
+    expect(selection).toBeUndefined();
+  });
+
+  it("keeps a selection the user made after the search", async () => {
+    await renderBarWithSelection();
+    await enableRegex();
+    await typeQuery("foo");
+    // The user drags a different selection in the terminal.
+    const own: Range = { start: { x: 4, y: 0 }, end: { x: 7, y: 0 } };
+    selection = own;
+
+    await typeQuery("foo(");
+    expect(countText()).toBe("Invalid pattern");
+    expect(selection).toEqual(own);
+
+    await typeQuery("");
+    expect(selection).toEqual(own);
+  });
+
+  it("Enter on an invalid pattern also clears the search's selection", async () => {
+    await renderBarWithSelection();
+    await enableRegex();
+    await typeQuery("foo");
+    expect(selection).toBeDefined();
+
+    expect(registry.findNext(tabId, "foo(", { regex: true })).toBe(false);
+    expect(selection).toBeUndefined();
+  });
+
+  it("closing the bar keeps the found match selected", async () => {
+    await renderBarWithSelection();
+    await typeQuery("foo");
+    const found = selection;
+    expect(found).toBeDefined();
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[aria-label="Close search"]')!.click();
+    });
+    await flush();
+
+    expect(selection).toEqual(found);
   });
 });
