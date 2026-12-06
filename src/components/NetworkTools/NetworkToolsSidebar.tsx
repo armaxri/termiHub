@@ -570,16 +570,18 @@ export function NetworkToolsSidebar() {
       <div className="network-sidebar__section" data-testid="network-monitors-section">
         <div className="ui-section-label network-sidebar__section-title">
           Monitors
-          <Tooltip content="Refresh monitors" side="bottom">
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              aria-label="Refresh monitors"
-              icon={<RefreshCw size={ICON_SIZE.xs} />}
-              onClick={refreshMonitors}
-            />
-          </Tooltip>
+          {/* Labelled, not icon-only (#6503); the name says what it refreshes. */}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="network-sidebar__section-action"
+            aria-label="Refresh monitors"
+            data-testid="network-refresh-monitors"
+            icon={<RefreshCw size={ICON_SIZE.xs} />}
+            onClick={refreshMonitors}
+          >
+            Refresh
+          </Button>
         </div>
         {httpMonitors.length === 0 && <EmptyState title="No monitors running" />}
         {httpMonitors.map((m) => (

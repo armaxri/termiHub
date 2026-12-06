@@ -147,4 +147,43 @@ describe("tabFillWidth (#6410)", () => {
     // A tab wider than the strip: one per view.
     expect(tabFillWidth(100, [150, 150])).toBe(100);
   });
+
+  describe("keeps the fill it has while that still fits (#6507)", () => {
+    // Seven 120px tabs fit an 886–889px strip.
+    const floors = Array.from({ length: 27 }, () => 120);
+
+    it("does not flip back when the strip gives back a few pixels", () => {
+      // Nightly 47528878439: `21 more` is 3px narrower than `20 more`, so the
+      // strip went 886 → 889 → 886 … and the fill 126 → 127 → 126 forever.
+      expect(tabFillWidth(886, floors)).toBe(126);
+      expect(tabFillWidth(889, floors, 126)).toBe(126);
+      expect(tabFillWidth(886, floors, 126)).toBe(126);
+    });
+
+    it("settles in one pass from either state of the old flip", () => {
+      // Whatever fill a pass leaves, the strip's two widths then keep it.
+      for (const [width, previous] of [
+        [886, 127],
+        [889, 126],
+        [889, 0],
+      ]) {
+        const once = tabFillWidth(width, floors, previous);
+        const narrow = tabFillWidth(886, floors, once);
+        expect(tabFillWidth(889, floors, narrow)).toBe(narrow);
+        expect(tabFillWidth(886, floors, narrow)).toBe(narrow);
+      }
+    });
+
+    it("re-fills once the strip has grown by more than a digit of the label", () => {
+      expect(tabFillWidth(889 + 7 * 3, floors, 126)).toBe(130);
+    });
+
+    it("shrinks at once when the fill no longer fits", () => {
+      expect(tabFillWidth(880, floors, 127)).toBe(125);
+    });
+
+    it("drops a fill below the widest minimum", () => {
+      expect(tabFillWidth(889, [...floors, 130], 126)).toBe(148);
+    });
+  });
 });

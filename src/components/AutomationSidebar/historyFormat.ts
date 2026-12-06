@@ -257,6 +257,53 @@ export function automationRunTargets(run: AutomationRun): string[] {
   return run.targetLabel ? [run.targetLabel] : [];
 }
 
+/**
+ * A run's outcome as its row says it (#6492): "Completed", or "Completed, 1
+ * step failed" when steps failed and the run went on, never the bare "1
+ * failed" that read as the whole run beside a green check.
+ */
+export function automationRunRowOutcome(
+  run: Pick<AutomationRun, "status" | "continuedFailures">
+): string {
+  const failed = run.continuedFailures ?? 0;
+  const status = automationRunStatusLabel(run.status);
+  if (failed === 0) return status;
+  if (run.status !== "completed") {
+    // Short on the row, which shares a line; the details say the rest.
+    return `${status} · ${failed} step${failed === 1 ? "" : "s"} failed`;
+  }
+  return failed === 1
+    ? t("automationHistory.outcome.tolerated.one")
+    : tf("automationHistory.outcome.tolerated.many", { count: String(failed) });
+}
+
+/**
+ * The tone of a run's row (#6492): a completed run in which steps failed is a
+ * warning, not a success.
+ */
+export function automationRunRowTone(
+  run: Pick<AutomationRun, "status" | "continuedFailures">
+): StatusTone {
+  return run.status === "completed" && (run.continuedFailures ?? 0) > 0
+    ? "warning"
+    : automationRunTone(run.status);
+}
+
+/**
+ * The name of the automation that started `run` (#6492): the caller's current
+ * name when its run is still in the history and its automation still exists,
+ * else the name the run recorded. `undefined` when neither is known.
+ */
+export function automationRunCallerName(
+  run: Pick<AutomationRun, "startedByRunId" | "startedByName">,
+  runs: ReadonlyMap<string, Pick<AutomationRun, "automationId" | "automationName">>,
+  names: ReadonlyMap<string, string>
+): string | undefined {
+  const caller = run.startedByRunId ? runs.get(run.startedByRunId) : undefined;
+  if (caller) return names.get(caller.automationId) ?? caller.automationName;
+  return run.startedByName;
+}
+
 /** "1 step failed, the run went on". */
 export function toleratedText(count: number): string {
   return `${count} step${count === 1 ? "" : "s"} failed, the run went on`;

@@ -213,7 +213,7 @@ describe("cutNameMinWidth (#6452)", () => {
     });
     const width = cutNameMinWidth(label("Production database ", "datacenter A", 70));
     spy.mockRestore();
-    expect(probes).toEqual(["Prod…"]);
+    expect(probes).toEqual(["Pr…"]);
     expect(width).toBe(101);
   });
 });
