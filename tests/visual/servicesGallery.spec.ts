@@ -77,7 +77,8 @@ const STATES = {
   "tunnels--stop": "Stop a tunnel that is in use: what happens?",
   "tunnels--delete": "Delete a running tunnel: what happens?",
   "tunnels--edit": "Change the port of a tunnel.",
-  "tunnels--narrow": "The narrowest sidebar, long names: read everything.",
+  "tunnels--narrow":
+    "The narrowest sidebar, long names: two lines at most, the whole name on hover.",
   "tunnels--hover": "Change, copy or delete a running tunnel.",
   "tunnels--menu": "The same, from its menu.",
   "servers--shared": "A folder you shared for now: how long does it stay?",
@@ -91,7 +92,8 @@ const STATES = {
   "servers--error": "A server did not start: why, and what now?",
   "servers--not-reachable": "The agent is gone: does the server still run?",
   "servers--on-agent": "Servers on other machines: where can others open each?",
-  "servers--narrow": "The narrowest sidebar, long names: read everything.",
+  "servers--narrow":
+    "The narrowest sidebar, long names: two lines at most, the whole name on hover.",
   "servers--hover": "Open, change or delete a running server.",
   "servers--menu": "The same, from its menu.",
   "servers--mixed": "Fifteen servers: which work right now, which need you?",
@@ -261,6 +263,8 @@ function data(tunnels: Row[], servers: Row[]): NonNullable<VisualScenario["servi
 }
 
 const LONG = "Postgres on the production database replica in Frankfurt";
+/** An id-like name: no spaces, it takes two lines at its joints (#6469). */
+const LONG_ID = "grafana-prod-eu-central-1_metrics-exporter.internal/v2-readiness-probe";
 const WIDE = (port: number): Fields => ({
   tunnelType: {
     type: "local",
@@ -499,6 +503,7 @@ const TUNNEL_ROWS: Partial<Record<State, Row[]>> = {
       state: AGENT,
     },
     { id: "l3", name: "Proxy", type: "dynamic", status: "connected" },
+    { id: "l4", name: LONG_ID, status: "connected", over: { host: ON_LAB } },
   ],
   "tunnels--hover": tunnelsIn("connected"),
   "tunnels--menu": tunnelsIn("connected"),
@@ -651,6 +656,7 @@ const SERVER_ROWS: Partial<Record<State, Row[]>> = {
       state: AGENT,
     },
     { id: "l3", name: "Boot", type: "tftp", status: "running", over: { bindHost: "0.0.0.0" } },
+    { id: "l4", name: LONG_ID, status: "running", over: { host: ON_LAB } },
   ],
   "servers--hover": serversIn("running"),
   "servers--menu": serversIn("running"),
@@ -988,6 +994,14 @@ function rowProblems(): string[] {
         if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
           problems.push(`${name}: ${part} is cut`);
       }
+    }
+    // #6469: a name takes two lines at most; the rest is cut in its middle.
+    const label = row.querySelector<HTMLElement>(".sidebar-list-item__name .ui-two-lines");
+    if (!label) problems.push(`${name}: the name is not a two-line name`);
+    else {
+      const lineHeight = parseFloat(getComputedStyle(label).lineHeight);
+      const lines = Math.round(label.getBoundingClientRect().height / lineHeight);
+      if (lines > 2) problems.push(`${name}: the name takes ${lines} lines`);
     }
     const word = row.querySelector(".service-row__state")?.textContent ?? "";
     const dot = row.querySelector(".status-dot");
