@@ -48,6 +48,11 @@ export interface ConfirmAlternateAction {
   onClick: () => void | Promise<void>;
   /** Button variant (defaults to `"secondary"`). */
   variant?: ButtonVariant;
+  /**
+   * Test id suffix for a {@link ConfirmDialogProps.secondaryActions} button
+   * (its test id is `${testIdBase}-${testIdSuffix}`; defaults to `secondary-<index>`).
+   */
+  testIdSuffix?: string;
 }
 
 /** Props for the shared {@link ConfirmDialog} primitive. */
@@ -125,6 +130,13 @@ export interface ConfirmDialogProps {
    */
   alternateAction?: ConfirmAlternateAction;
   /**
+   * Further non-default choices, rendered after Cancel and before
+   * {@link ConfirmDialogProps.alternateAction | alternateAction} (e.g. "Skip"
+   * beside "Cancel upload" on a multi-file upload's per-file prompt, #6521).
+   * Enter never triggers them.
+   */
+  secondaryActions?: ConfirmAlternateAction[];
+  /**
    * Invoked when the user confirms. Returning a `Promise` drives the confirm
    * Button's async (pending → success/error) lifecycle.
    */
@@ -185,6 +197,7 @@ export function ConfirmDialog({
   confirmOnEnter = true,
   dontAskAgain,
   alternateAction,
+  secondaryActions,
   testIdBase = "confirm-dialog",
   onConfirm,
   onCancel,
@@ -198,6 +211,7 @@ export function ConfirmDialog({
   const isDanger =
     variant === "danger" || confirmVariant === "danger" || confirmVariant === "danger-filled";
   const alternateBtnRef = useRef<HTMLButtonElement>(null);
+  const secondaryBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   // Resolve the title accent icon: a caller-supplied `icon` wins, otherwise the
   // danger/warn variants fall back to an alert triangle. `default` has no icon.
@@ -241,6 +255,9 @@ export function ConfirmDialog({
           if (document.activeElement === cancelBtnRef.current) return;
           // Enter on the focused alternate choice activates that choice only.
           if (alternateBtnRef.current && document.activeElement === alternateBtnRef.current) return;
+          if (secondaryBtnRefs.current.some((b) => b !== null && b === document.activeElement)) {
+            return;
+          }
           // Enter on a Select in the body opens or picks in that control; it
           // must not also confirm the dialog (#3209).
           const target = e.target as HTMLElement | null;
@@ -259,6 +276,19 @@ export function ConfirmDialog({
           >
             {cancelLabel}
           </Button>
+          {secondaryActions?.map((action, i) => (
+            <Button
+              key={action.testIdSuffix ?? i}
+              ref={(el) => {
+                secondaryBtnRefs.current[i] = el;
+              }}
+              variant={action.variant ?? "secondary"}
+              onClick={action.onClick}
+              data-testid={`${testIdBase}-${action.testIdSuffix ?? `secondary-${i}`}`}
+            >
+              {action.label}
+            </Button>
+          ))}
           {alternateAction && (
             <Button
               ref={alternateBtnRef}

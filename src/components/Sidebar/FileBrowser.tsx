@@ -108,7 +108,7 @@ import { FileBookmarksManageDialog, FileBookmarksSubmenu } from "./FileBookmarks
 import { FileBrowserActions } from "./FileBrowserActions";
 import { buildFileBrowserActions } from "./fileBrowserHeaderActions";
 import { useFileRowDnd } from "./fileBrowserDnd";
-import { useFileMoveTransfer } from "@/hooks/useFileMoveTransfer";
+import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
 import { useFileDragOut } from "@/hooks/useFileDragOut";
 import { useFileBookmarkScope, useFileBrowserOwnerTab } from "@/hooks/useFileBookmarkScope";
 import { fileBrowserHost } from "@/utils/fileBrowserHost";
@@ -1407,22 +1407,26 @@ export function FileBrowser() {
     requestTransfer,
     requestPaste,
     requestWrite,
+    requestWriteBatch,
+    answerBatch,
     pendingConflict,
     confirmConflict,
     keepBothConflict,
     cancelConflict,
   } = useFileMoveTransfer({ mode, sessionId: sessionFileBrowserId, pasteEntry });
 
-  // Upload (session pane) or OS drop (either pane) of one local file or
-  // folder into the current folder, through the same exists-check and
-  // "Upload and Replace?" prompt as a move/paste, with Replace / Keep Both /
-  // Skip (#5157). Resolves once that file is done, so a multi-file drop
-  // prompts one name at a time.
-  const guardedUpload = useCallback(
-    async (localPath: string) => {
+  // Upload (session pane) or OS drop (either pane) of local files or folders
+  // into the current folder, through the same exists-check and "Upload and
+  // replace?" prompt as a move/paste, with Replace / Keep both / Skip (#5157).
+  // Several files are checked as one batch: one question covers all their
+  // existing names, with Cancel stopping the rest (#6521).
+  const buildUploadRequest = useCallback(
+    async (localPath: string): Promise<FileWriteRequest | null> => {
       const name = getBasename(localPath) || (mode === "local" ? "file" : "upload");
       // Dropping a local file onto its own folder is a no-op, not a conflict.
-      if (mode === "local" && normalizeDirPath(localPath) === joinPath(currentPath, name)) return;
+      if (mode === "local" && normalizeDirPath(localPath) === joinPath(currentPath, name)) {
+        return null;
+      }
       // Only shapes the "Keep Both" name; an unreadable path counts as a file.
       const stat = await withLoggedFallback(
         localStat(localPath),
@@ -1431,34 +1435,38 @@ export function FileBrowser() {
         `stat of ${localPath} before upload`,
         "debug"
       );
-      const isDirectory = stat?.isDirectory ?? false;
-      await requestWrite({
+      return {
         verb: "Upload",
         destDir: currentPath,
         name,
-        isDirectory,
+        isDirectory: stat?.isDirectory ?? false,
         allowKeepBoth: true,
         // The upload legs own their progress/success/error feedback.
         run: (destName) => uploadFileFromPath(localPath, { destName }),
-      });
+      };
     },
-    [mode, currentPath, requestWrite, uploadFileFromPath]
+    [mode, currentPath, uploadFileFromPath]
   );
 
-  const handleOsDrop = useCallback(
-    async (paths: string[]) => {
-      for (const path of paths) {
-        await guardedUpload(path);
+  const guardedUploadMany = useCallback(
+    async (localPaths: string[]) => {
+      const requests: FileWriteRequest[] = [];
+      for (const localPath of localPaths) {
+        const request = await buildUploadRequest(localPath);
+        if (request) requests.push(request);
       }
+      await requestWriteBatch(requests);
     },
-    [guardedUpload]
+    [buildUploadRequest, requestWriteBatch]
   );
+
+  const handleOsDrop = guardedUploadMany;
 
   const { isDragOver } = useOsFileDrop(containerRef, handleOsDrop);
 
   const handleUploadClick = useCallback(
-    () => uploadFile(guardedUpload),
-    [uploadFile, guardedUpload]
+    () => uploadFile(guardedUploadMany),
+    [uploadFile, guardedUploadMany]
   );
 
   // Drag rows out of the window onto the OS file manager (#3457).
@@ -2310,6 +2318,7 @@ export function FileBrowser() {
         onConfirm={confirmConflict}
         onKeepBoth={keepBothConflict}
         onCancel={cancelConflict}
+        onBatchAnswer={answerBatch}
       />
       {/* Transfers are listed only in the docked Transfers panel (#5625); the
           sidebar shows a one-line summary of this session's that opens it. */}
