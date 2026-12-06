@@ -30,8 +30,11 @@
 
 use crate::version::AbiVersion;
 
-/// The bytes that introduce an embedded ABI marker. Chosen to be long and
-/// specific enough never to occur by accident in a compiled library.
+/// The bytes that introduce an embedded ABI marker. Long and specific, but a
+/// compiled library can still carry a stray copy that is not a marker (#6568:
+/// the arm64 Linux test fixture holds one followed by the text `"char"`). The
+/// packer therefore accepts a copy only when a well-formed version follows it:
+/// `00 MM 00 mm` with a major of 1 to 255 and a minor of 0 to 255.
 ///
 /// The scanner lives in the packer, not here: this crate is linked into every
 /// plugin, and a runtime copy of the magic in a plugin would be a second,

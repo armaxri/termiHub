@@ -105,6 +105,14 @@ pub(super) fn check_backend_abi(
 }
 
 /// Every ABI marker in `bytes` (a library's raw contents), in file order.
+///
+/// A candidate counts only when the magic is followed by a **well-formed**
+/// version (see [`parse_marker_version`]). The magic can also turn up where it
+/// is not a marker — the arm64 Linux test fixture carries a second copy followed
+/// by the ASCII text `"char"` (#6568) — and such a stray copy must not make a
+/// legitimate library ambiguous. Real markers that disagree (a universal binary
+/// with mismatched slices) are still all reported, so the caller still refuses
+/// them.
 fn find_abi_markers(bytes: &[u8]) -> Vec<AbiVersion> {
     let magic = &ABI_MARKER_MAGIC[..];
     let mut found = Vec::new();
@@ -114,15 +122,36 @@ fn find_abi_markers(bytes: &[u8]) -> Vec<AbiVersion> {
         .and_then(|rest| rest.windows(magic.len()).position(|w| w == magic))
     {
         let at = start + offset + magic.len();
-        if let Some(&[a, b, c, d]) = bytes.get(at..at + 4) {
-            found.push(AbiVersion::new(
-                u16::from_be_bytes([a, b]),
-                u16::from_be_bytes([c, d]),
-            ));
+        if let Some(version) = bytes.get(at..at + 4).and_then(parse_marker_version) {
+            found.push(version);
         }
         start = at;
     }
     found
+}
+
+/// Decode the 4 version bytes that follow [`ABI_MARKER_MAGIC`], or `None` when
+/// they cannot be a real marker's version.
+///
+/// The on-disk format is frozen (major then minor, big-endian `u16`s — see
+/// `termihub_plugin_api::abi_marker`), so it cannot gain a terminator or a
+/// checksum without breaking the markers in plugins already built. Instead the
+/// parse is strict about the values a real marker can hold:
+///
+/// * **major `1..=255`** — major `0` is the pre-1.0 exact-match era, which never
+///   embedded a marker, and a plugin ABI major past 255 is not a version this
+///   contract will reach;
+/// * **minor `0..=255`** — minors are append-only steps within a major.
+///
+/// So a real version is always `00 MM 00 mm` with `MM != 0`. Text, pointers or
+/// other data after a stray magic have non-zero high bytes and are ignored:
+/// `"char"` (`63 68 61 72`), which the scanner used to read as `25448.24946`,
+/// does not parse.
+fn parse_marker_version(bytes: &[u8]) -> Option<AbiVersion> {
+    match *bytes {
+        [0, major @ 1..=u8::MAX, 0, minor] => Some(AbiVersion::new(major.into(), minor.into())),
+        _ => None,
+    }
 }
 
 /// Recursively collect `(package path, filesystem path)` for every library file
@@ -195,6 +224,99 @@ mod tests {
         truncated.extend_from_slice(&ABI_MARKER_MAGIC);
         truncated.extend_from_slice(&[0, 1]);
         assert!(find_abi_markers(&truncated).is_empty());
+    }
+
+    /// The exact bytes from the arm64 Linux fixture (#6568): one real 1.1
+    /// marker plus a stray copy of the magic followed by the text `"char"`,
+    /// which the old scanner read as version `25448.24946`.
+    fn arm64_fixture_bytes() -> Vec<u8> {
+        let mut bytes = b"\x7fELF rodata ".to_vec();
+        bytes.extend_from_slice(&abi_marker(V1_1));
+        bytes.extend_from_slice(b" debug info ");
+        bytes.extend_from_slice(&ABI_MARKER_MAGIC);
+        bytes.extend_from_slice(b"char");
+        bytes.extend_from_slice(b"\0more strings\0");
+        bytes
+    }
+
+    #[test]
+    fn a_stray_magic_followed_by_text_is_not_a_marker() {
+        let bytes = arm64_fixture_bytes();
+        // Sanity: the stray copy decodes to the reported bogus version.
+        assert_eq!(
+            AbiVersion::new(u16::from_be_bytes(*b"ch"), u16::from_be_bytes(*b"ar")).to_string(),
+            "25448.24946"
+        );
+        assert_eq!(find_abi_markers(&bytes), vec![V1_1]);
+
+        // Order does not matter: a stray copy before the real marker too.
+        let mut before = ABI_MARKER_MAGIC.to_vec();
+        before.extend_from_slice(b"char");
+        before.extend_from_slice(&abi_marker(V1_1));
+        assert_eq!(find_abi_markers(&before), vec![V1_1]);
+    }
+
+    #[test]
+    fn a_library_with_a_stray_magic_packs() {
+        let src = source(&[(
+            "backend/aarch64-unknown-linux-gnu/libtermihub_test_plugin.so",
+            arm64_fixture_bytes(),
+        )]);
+        assert_eq!(check_backend_abi(src.path(), "1.1").unwrap(), vec![]);
+    }
+
+    #[test]
+    fn only_stray_magic_copies_is_unverified_not_ambiguous() {
+        let mut bytes = ABI_MARKER_MAGIC.to_vec();
+        bytes.extend_from_slice(b"char");
+        bytes.extend_from_slice(&ABI_MARKER_MAGIC);
+        bytes.extend_from_slice(&[0xff, 0xff, 0xff, 0xff]);
+        let src = source(&[("backend/libp.so", bytes)]);
+        assert!(matches!(
+            check_backend_abi(src.path(), "1.1").unwrap().as_slice(),
+            [PackWarning::UnverifiedLibraryAbi { .. }]
+        ));
+    }
+
+    #[test]
+    fn two_different_real_markers_are_still_ambiguous_despite_a_stray_copy() {
+        let mut bytes = library(&[V1_1, V1_0]);
+        bytes.extend_from_slice(&ABI_MARKER_MAGIC);
+        bytes.extend_from_slice(b"char");
+        assert_eq!(find_abi_markers(&bytes), vec![V1_1, V1_0]);
+        let src = source(&[("backend/libp.dylib", bytes)]);
+        match check_backend_abi(src.path(), "1.1") {
+            Err(PluginPackError::AmbiguousLibraryAbi { found, .. }) => {
+                assert_eq!(found, vec!["1.1".to_owned(), "1.0".to_owned()]);
+            }
+            other => panic!("expected AmbiguousLibraryAbi, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn marker_version_parse_is_strict() {
+        assert_eq!(parse_marker_version(&[0, 1, 0, 0]), Some(V1_0));
+        assert_eq!(parse_marker_version(&[0, 1, 0, 1]), Some(V1_1));
+        assert_eq!(
+            parse_marker_version(&[0, 255, 0, 255]),
+            Some(AbiVersion::new(255, 255))
+        );
+        // Every version the export macro can produce for the current major.
+        for minor in 0..=u8::MAX {
+            let v = AbiVersion::new(1, minor.into());
+            let marker = abi_marker(v);
+            assert_eq!(
+                parse_marker_version(&marker[ABI_MARKER_MAGIC.len()..]),
+                Some(v)
+            );
+        }
+        // Major 0 (pre-1.0, never marked), out-of-range halves, text, short.
+        assert_eq!(parse_marker_version(&[0, 0, 0, 1]), None);
+        assert_eq!(parse_marker_version(&[1, 0, 0, 1]), None);
+        assert_eq!(parse_marker_version(&[0, 1, 1, 0]), None);
+        assert_eq!(parse_marker_version(b"char"), None);
+        assert_eq!(parse_marker_version(&[0xff; 4]), None);
+        assert_eq!(parse_marker_version(&[0, 1, 0]), None);
     }
 
     #[test]
