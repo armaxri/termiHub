@@ -78,6 +78,8 @@ export interface VisualScenario {
   answers?: Record<string, unknown>;
   /** Reject these commands with these errors, as the backend does on a failure (#6479). */
   rejects?: Record<string, unknown>;
+  /** Never answer these commands, to hold a panel in its loading state (#6502). */
+  pending?: string[];
   /** The allowed programs (#6057). */
   allowedPrograms?: string[];
   /** The file the open dialog picks, and its text (#5818). */
@@ -1148,6 +1150,7 @@ export function handleCommand(cmd: string, args: Args): unknown {
   if (scenario.answers && cmd in scenario.answers) return scenario.answers[cmd];
   // mockIPC awaits this, so a throw rejects the command.
   if (scenario.rejects && cmd in scenario.rejects) throw scenario.rejects[cmd];
+  if (scenario.pending?.includes(cmd)) return new Promise(() => {});
 
   switch (cmd) {
     // ── projection substrate ──
