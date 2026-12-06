@@ -104,9 +104,15 @@ describe("FontFamilyInput (#6536)", () => {
     expect(onChange).toHaveBeenCalledWith("Iosevka, monospace");
   });
 
+  it("labels the text field apart from the picker's default entry", () => {
+    render(undefined, FONTS);
+    expect(input()?.placeholder).toBe("or type a CSS font list");
+  });
+
   it("shows only the text field where fonts cannot be measured", () => {
     render(undefined, null);
     expect(picker()).toBeNull();
     expect(input()).not.toBeNull();
+    expect(input()?.placeholder).toBe("Default font chain");
   });
 });

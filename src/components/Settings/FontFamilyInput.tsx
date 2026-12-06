@@ -27,6 +27,8 @@ export interface FontFamilyInputProps {
  * that writes the CSS font list for the user, above the free-text CSS list for
  * power users. Each font is listed in its own face. A setting the list does
  * not cover (a longer list, a font not offered) shows as "Custom font list".
+ * Beside the picker the text field reads "or type a CSS font list", so the two
+ * controls do not both read "Default font chain".
  */
 export function FontFamilyInput({
   value,
@@ -71,7 +73,7 @@ export function FontFamilyInput({
       )}
       <DefaultTextInput
         value={value}
-        defaultLabel="Default font chain"
+        defaultLabel={fonts ? "or type a CSS font list" : "Default font chain"}
         onChange={onChange}
         aria-label={ariaLabel}
         aria-describedby={ariaDescribedBy}

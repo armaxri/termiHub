@@ -113,7 +113,8 @@ test("appearance shows no disabled theme actions and an empty font family (#5561
   ).toEqual([]);
   const font = page.locator("[data-testid=settings-font-family-input]");
   await expect(font).toHaveValue("");
-  await expect(font).toHaveAttribute("placeholder", "Default font chain");
+  // Beside the installed-font picker the text field names itself (#6536).
+  await expect(font).toHaveAttribute("placeholder", "or type a CSS font list");
   const overflow = await font.evaluate(
     (el) => (el as HTMLInputElement).scrollWidth > (el as HTMLInputElement).clientWidth
   );
