@@ -26,6 +26,8 @@ export interface PaletteCommand {
    * applicable target, and the palette disables them with a clear affordance.
    */
   available: boolean;
+  /** Why it is unavailable, shown on its row (#6478); unset when it is available. */
+  unavailableReason?: string;
   /** The command's own glyph in the palette row (#6158). */
   icon: LucideIcon;
   /** Execute the command. */
@@ -85,11 +87,14 @@ export function buildCommands(): PaletteCommand[] {
   for (const binding of getDefaultBindings()) {
     const runner = getRunner(binding.action);
     if (!runner) continue;
+    const available = runner.isAvailable();
     commands.push({
       id: binding.action,
-      label: binding.label,
+      // One name for an action with two keys (#6478).
+      label: binding.displayLabel ?? binding.label,
       accelerator: getActionAccelerator(binding.action),
-      available: runner.isAvailable(),
+      available,
+      unavailableReason: available ? undefined : runner.unavailableReason,
       icon: commandIcon(binding.action),
       run: runner.run,
     });

@@ -35,9 +35,12 @@ import {
   CircleHelp,
   CircleStop,
   SquareSplitHorizontal,
+  LayoutGrid,
+  ServerCrash,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { TerminalTab } from "@/types/terminal";
+import { networkToolIcon } from "@/components/NetworkTools/networkToolIcon";
 import { TabStatus } from "@/utils/tabStatus";
 import { TabConnectionIcon } from "./TabConnectionIcon";
 import {
@@ -108,11 +111,18 @@ export const STATUS_ICON: Record<TabStatus, LucideIcon> = {
 };
 
 /**
- * The icon of a non-terminal tab by content type (settings, editors, …), or
- * `null` for a terminal tab, which shows its connection icon instead. Shared
- * with the tab-list menu (#6393).
+ * The icon of a non-terminal tab by content type (settings, editors, network
+ * tools, …), or `null` for a tab that shows its connection icon instead.
+ * Shared with the tab-list menu (#6393).
  */
-export function nonTerminalTabIcon(contentType: TerminalTab["contentType"]): LucideIcon | null {
+export function nonTerminalTabIcon(
+  contentType: TerminalTab["contentType"],
+  networkTool?: NonNullable<TerminalTab["networkDiagnosticMeta"]>["tool"]
+): LucideIcon | null {
+  // Every tool tab gets its own icon, never the terminal's `>_` (#6479).
+  if (contentType === "network-diagnostic") return networkToolIcon(networkTool);
+  if (contentType === "workspace-editor") return LayoutGrid;
+  if (contentType === "agent-error") return ServerCrash;
   return contentType === "settings"
     ? SettingsIcon
     : contentType === "log-viewer"
@@ -327,12 +337,16 @@ export function Tab({
     transition,
     opacity: isDragging ? 0.3 : 1,
     ...(tabColor ? { borderLeft: `3px solid ${tabColor}` } : {}),
+    // A full strip's tabs share its width (#6410): `--tab-fill-width` (set on
+    // the strip, see `useTabStripOverflow`) raises every tab's minimum.
     ...(titleFloor > 0
-      ? { minWidth: `max(var(--tab-min-width), min(${titleFloor}px, var(--tab-max-width)))` }
+      ? {
+          minWidth: `max(var(--tab-min-width), min(${titleFloor}px, var(--tab-max-width)), var(--tab-fill-width))`,
+        }
       : {}),
   };
 
-  const NonTerminalIcon = nonTerminalTabIcon(tab.contentType);
+  const NonTerminalIcon = nonTerminalTabIcon(tab.contentType, tab.networkDiagnosticMeta?.tool);
   const isTerminalTab = tab.contentType === "terminal";
 
   // Keyboard handling on the focused tab itself (`e.target === e.currentTarget`,
@@ -398,6 +412,7 @@ export function Tab({
       onDoubleClick={onRename ? () => onRename() : undefined}
       title={tabTooltip}
       data-testid={`tab-${tab.id}`}
+      data-title-floor={titleFloor > 0 ? titleFloor : undefined}
       {...attributes}
       {...listeners}
       // Tablist semantics (#2071): override dnd-kit's default `role="button"` /

@@ -138,14 +138,34 @@ describe("triggers", () => {
           effective: false,
           text: "No trigger can start it: step 1 waits for you.",
         });
-        const hotkey = automation({ triggers: [{ kind: "hotkey", binding: "F9" }] });
-        expect(triggerState(hotkey, { ...context, blocked: true })?.text).toBe(
-          "No trigger can start it: it cannot run."
-        );
         const gone = automation({ triggers: [{ kind: "on-connect", connectionIds: ["x"] }] });
         expect(triggerState(gone, context)?.text).toBe(
           "No trigger can start it: its connection was deleted."
         );
+      });
+    });
+
+    describe("of one that cannot run (#6448)", () => {
+      const hotkey = automation({ triggers: [{ kind: "hotkey", binding: "F9" }] });
+
+      it("names its triggers once, not why it cannot run again", () => {
+        expect(triggerState(hotkey, { ...context, blocked: true })).toEqual({
+          on: true,
+          effective: false,
+          blocked: true,
+          text: "Triggers are on but cannot start it · Hotkey F9",
+          triggersLength: "Hotkey F9".length,
+        });
+      });
+
+      it("says off as off", () => {
+        const off = automation({ triggers: hotkey.triggers, triggersEnabled: false });
+        expect(triggerState(off, { ...context, blocked: true })).toMatchObject({
+          on: false,
+          effective: false,
+          blocked: true,
+          text: "Triggers off · Hotkey F9",
+        });
       });
     });
 

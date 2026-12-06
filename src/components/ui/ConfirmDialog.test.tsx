@@ -69,6 +69,33 @@ describe("ConfirmDialog", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
+  it("renders secondary actions after Cancel; Enter on one never confirms (#6521)", () => {
+    const onConfirm = vi.fn();
+    const onSkip = vi.fn();
+    render(
+      <ConfirmDialog
+        open
+        title="T"
+        message="M"
+        cancelLabel="Cancel upload"
+        secondaryActions={[{ label: "Skip", onClick: onSkip, testIdSuffix: "skip" }]}
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />
+    );
+    const skip = document.querySelector('[data-testid="confirm-dialog-skip"]') as HTMLElement;
+    const cancel = document.querySelector('[data-testid="confirm-dialog-cancel"]') as HTMLElement;
+    expect(skip.textContent).toBe("Skip");
+    expect(cancel.compareDocumentPosition(skip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    act(() => {
+      skip.focus();
+      skip.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(onConfirm).not.toHaveBeenCalled();
+    act(() => skip.click());
+    expect(onSkip).toHaveBeenCalledTimes(1);
+  });
+
   it("fires onCancel when the cancel button is clicked", () => {
     const onCancel = vi.fn();
     render(<ConfirmDialog open title="T" message="M" onConfirm={vi.fn()} onCancel={onCancel} />);
@@ -101,6 +128,43 @@ describe("ConfirmDialog", () => {
     expect(
       field!.compareDocumentPosition(confirmBtn!) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+  });
+
+  it("renders at the default modal width unless a size is given (#6547)", () => {
+    render(
+      <ConfirmDialog
+        open
+        title="Replace?"
+        message="It exists."
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        data-testid="my-confirm"
+      />
+    );
+    const dialog = document.querySelector('[data-testid="my-confirm"]')!;
+    expect(dialog.classList.contains("ui-modal")).toBe(true);
+    expect(dialog.classList.contains("ui-modal--lg")).toBe(false);
+  });
+
+  it("forwards size=lg to the modal so a wide action row fits one line (#6547)", () => {
+    render(
+      <ConfirmDialog
+        open
+        size="lg"
+        title="Replace?"
+        message="It exists."
+        secondaryActions={[{ label: "Skip", onClick: vi.fn(), testIdSuffix: "skip" }]}
+        alternateAction={{ label: "Keep both", onClick: vi.fn() }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        data-testid="my-confirm"
+      />
+    );
+    const dialog = document.querySelector('[data-testid="my-confirm"]')!;
+    expect(dialog.classList.contains("ui-modal--lg")).toBe(true);
+    // All four actions still render in the one footer.
+    const foot = dialog.querySelector(".ui-modal__foot")!;
+    expect(foot.querySelectorAll("button")).toHaveLength(4);
   });
 
   it("renders a children-only body with no message", () => {
@@ -341,9 +405,10 @@ describe("ConfirmDialog", () => {
     expect(document.querySelector('[data-testid="confirm-dialog-title-icon"]')).toBeNull();
   });
 
-  // WAI-ARIA: Space activates a checkbox, Enter does not. Enter inside the
-  // dialog stays the confirm shortcut rather than ticking the opt-out.
-  it("confirms rather than ticking the opt-out when Enter is pressed on it", () => {
+  // #6542: Enter on a focused body control with its own Enter/Space meaning
+  // (here the opt-out checkbox) never confirms — ticking the box then pressing
+  // Enter must not run a destructive confirm.
+  it("does not confirm or tick the opt-out when Enter is pressed on it", () => {
     const onConfirm = vi.fn();
     const onChange = vi.fn();
     render(
@@ -351,7 +416,7 @@ describe("ConfirmDialog", () => {
         open
         title="T"
         message="M"
-        dontAskAgain={{ checked: false, onChange }}
+        dontAskAgain={{ checked: true, onChange }}
         onConfirm={onConfirm}
         onCancel={vi.fn()}
       />
@@ -362,7 +427,50 @@ describe("ConfirmDialog", () => {
       box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     expect(onChange).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("does not confirm on Enter from a radio, switch or textarea in the body", () => {
+    const onConfirm = vi.fn();
+    render(
+      <ConfirmDialog open title="T" message="M" onConfirm={onConfirm} onCancel={vi.fn()}>
+        <button type="button" role="radio" aria-checked="true" data-testid="body-radio" />
+        <button type="button" role="switch" aria-checked="false" data-testid="body-switch" />
+        <textarea data-testid="body-textarea" />
+        <button type="button" data-testid="body-button" />
+      </ConfirmDialog>
+    );
+    for (const id of ["body-radio", "body-switch", "body-textarea", "body-button"]) {
+      const el = document.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+      act(() => el.focus());
+      act(() => {
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+    }
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("still confirms on Enter from a single-line text input or the confirm button", () => {
+    const onConfirm = vi.fn();
+    render(
+      <ConfirmDialog open title="T" message="M" onConfirm={onConfirm} onCancel={vi.fn()}>
+        <input type="text" data-testid="body-input" />
+      </ConfirmDialog>
+    );
+    const input = document.querySelector('[data-testid="body-input"]') as HTMLInputElement;
+    act(() => input.focus());
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
     expect(onConfirm).toHaveBeenCalledTimes(1);
+    const confirmBtn = document.querySelector(
+      '[data-testid="confirm-dialog-confirm"]'
+    ) as HTMLButtonElement;
+    act(() => confirmBtn.focus());
+    act(() => {
+      confirmBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(onConfirm).toHaveBeenCalledTimes(2);
   });
 
   it("never confirms on Enter when confirmOnEnter is false", () => {

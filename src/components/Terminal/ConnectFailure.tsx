@@ -150,24 +150,30 @@ export interface ConnectFailureActionsProps {
   onClose: () => void;
   /** Test ids of the three buttons. */
   testIds: { retry: string; edit: string; close: string };
+  /**
+   * Show Retry as a secondary action because another control on the screen is
+   * the fix (credential re-entry after a rejected sign-in, #6481).
+   */
+  retrySecondary?: boolean;
 }
 
 /**
  * The resting-screen actions, worded and styled exactly like a terminal tab's
- * (#5377): **Retry** (primary), **Edit connection** for a saved connection,
- * and **Close tab**.
+ * (#5377): **Retry** (primary unless `retrySecondary`), **Edit connection**
+ * for a saved connection, and **Close tab**.
  */
 export function ConnectFailureActions({
   onRetry,
   onEdit,
   onClose,
   testIds,
+  retrySecondary = false,
 }: ConnectFailureActionsProps) {
   return (
     <>
       <Button
         size="sm"
-        variant="primary"
+        variant={retrySecondary ? "secondary" : "primary"}
         icon={<RefreshCw size={ICON_SIZE.sm} />}
         onClick={onRetry}
         data-testid={testIds.retry}

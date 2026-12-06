@@ -272,7 +272,7 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
       await osDrop(["/tmp/notes.txt", "/tmp/other.txt"]);
       // One prompt at a time: the second file waits for the first decision.
       expect(callsTo("local_copy_start")).toHaveLength(0);
-      await click(byTestId("file-move-conflict-cancel"));
+      await click(byTestId("file-move-conflict-skip"));
       await flushAsync();
       const copies = callsTo("local_copy_start");
       expect(copies).toHaveLength(1);
@@ -280,6 +280,144 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
         srcPath: "/tmp/other.txt",
         destPath: "/home/other.txt",
       });
+    });
+  });
+
+  describe("multi-file drop with name conflicts (#6521)", () => {
+    const threeFiles = ["/tmp/report.pdf", "/tmp/notes.txt", "/tmp/new.txt"];
+    const copiedTo = () =>
+      callsTo("local_copy_start").map(([, args]) => (args as { destPath: string }).destPath);
+
+    it("asks one question for both existing names and copies nothing yet", async () => {
+      await renderLocal();
+      await osDrop(threeFiles);
+      expect(copiedTo()).toEqual([]);
+      expect(dialog().textContent).toContain("Some items already exist");
+      expect(dialog().textContent).toContain(
+        '2 of 3 items already exist in /home: "report.pdf", "notes.txt".'
+      );
+      expect(byTestId("file-move-conflict-cancel").textContent).toBe("Cancel upload");
+      // The listing is read once for the whole batch.
+      expect(callsTo("local_list_dir").length).toBeGreaterThan(0);
+    });
+
+    it("Skip them (the default) copies only the new file, with no further prompt", async () => {
+      await renderLocal();
+      await osDrop(threeFiles);
+      await click(byTestId("file-move-conflict-confirm"));
+      await flushAsync();
+      expect(dialog()).toBeNull();
+      expect(copiedTo()).toEqual(["/home/new.txt"]);
+    });
+
+    it("Replace them copies all three over the existing names", async () => {
+      await renderLocal();
+      await osDrop(threeFiles);
+      await click(byTestId("file-batch-conflict-replace"));
+      expect(byTestId("file-move-conflict-confirm").textContent).toBe("Upload and replace");
+      await click(byTestId("file-move-conflict-confirm"));
+      await flushAsync();
+      expect(dialog()).toBeNull();
+      expect(copiedTo()).toEqual(["/home/report.pdf", "/home/notes.txt", "/home/new.txt"]);
+    });
+
+    it("Keep both copies the existing names under free names", async () => {
+      await renderLocal();
+      await osDrop(threeFiles);
+      await click(byTestId("file-batch-conflict-keep-both"));
+      await click(byTestId("file-move-conflict-confirm"));
+      await flushAsync();
+      expect(dialog()).toBeNull();
+      expect(copiedTo()).toEqual(["/home/report (1).pdf", "/home/notes (1).txt", "/home/new.txt"]);
+    });
+
+    it("Cancel upload copies nothing", async () => {
+      await renderLocal();
+      await osDrop(threeFiles);
+      await click(byTestId("file-move-conflict-cancel"));
+      await flushAsync();
+      expect(dialog()).toBeNull();
+      expect(copiedTo()).toEqual([]);
+    });
+
+    it("Choose for each item asks per file with its position; Cancel stops the rest", async () => {
+      await renderLocal();
+      await osDrop(threeFiles);
+      await click(byTestId("file-batch-conflict-per-item"));
+      await click(byTestId("file-move-conflict-confirm"));
+      expect(dialog().textContent).toContain('Conflict 1 of 2. "report.pdf" already exists');
+      await click(byTestId("file-move-conflict-skip"));
+      expect(dialog().textContent).toContain('Conflict 2 of 2. "notes.txt" already exists');
+      // The last conflict has no "rest" to apply the choice to.
+      expect(byTestId("file-move-conflict-apply-to-rest")).toBeNull();
+      await click(byTestId("file-move-conflict-cancel"));
+      await flushAsync();
+      expect(dialog()).toBeNull();
+      // new.txt came after the cancelled file, so it was not copied either.
+      expect(copiedTo()).toEqual([]);
+    });
+
+    it("'Do the same for the rest' answers the remaining conflicts", async () => {
+      await renderLocal();
+      await osDrop(threeFiles);
+      await click(byTestId("file-batch-conflict-per-item"));
+      await click(byTestId("file-move-conflict-confirm"));
+      await click(byTestId("file-move-conflict-apply-to-rest"));
+      await click(byTestId("file-move-conflict-confirm"));
+      await flushAsync();
+      expect(dialog()).toBeNull();
+      expect(copiedTo()).toEqual(["/home/report.pdf", "/home/notes.txt", "/home/new.txt"]);
+    });
+
+    it("labels the confirm Continue when Choose for each item is picked", async () => {
+      await renderLocal();
+      await osDrop(threeFiles);
+      expect(byTestId("file-move-conflict-confirm").textContent).toBe("Upload");
+      await click(byTestId("file-batch-conflict-per-item"));
+      expect(byTestId("file-move-conflict-confirm").textContent).toBe("Continue");
+    });
+
+    // #6542: ticking the opt-out leaves focus on it; Enter there must not run
+    // "Upload and replace" for every remaining file.
+    it("Enter on 'Do the same for the rest' replaces nothing and keeps the prompt open", async () => {
+      await renderLocal();
+      await osDrop(threeFiles);
+      await click(byTestId("file-batch-conflict-per-item"));
+      await click(byTestId("file-move-conflict-confirm"));
+      const box = byTestId("file-move-conflict-apply-to-rest");
+      await click(box);
+      expect(box.getAttribute("aria-checked")).toBe("true");
+      await act(async () => {
+        box.focus();
+        box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await flushAsync();
+      expect(dialog().textContent).toContain('Conflict 1 of 2. "report.pdf" already exists');
+      expect(copiedTo()).toEqual([]);
+      // Enter from the dialog body does not bulk-replace either while ticked.
+      await act(async () => {
+        dialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await flushAsync();
+      expect(dialog()).not.toBeNull();
+      expect(copiedTo()).toEqual([]);
+    });
+
+    it("asks once, not per file, when the folder cannot be listed", async () => {
+      await renderLocal();
+      // The folder showed, but the batch's exists-check cannot list it.
+      mockedInvoke.mockImplementation((cmd: string) => {
+        if (cmd === "local_list_dir") return Promise.reject(new Error("permission denied"));
+        if (cmd === "local_stat") return Promise.reject(new Error("not found"));
+        return Promise.resolve(null);
+      });
+      await osDrop(threeFiles);
+      expect(dialog().textContent).toContain("Could not check /home for existing items");
+      expect(dialog().textContent).toContain("Upload all 3 items anyway?");
+      await click(byTestId("file-move-conflict-confirm"));
+      await flushAsync();
+      expect(dialog()).toBeNull();
+      expect(copiedTo()).toEqual(["/home/report.pdf", "/home/notes.txt", "/home/new.txt"]);
     });
   });
 });

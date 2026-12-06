@@ -5,6 +5,16 @@
  * sides with tabs scrolled off, that a "N more" button lists every tab and
  * switches to the one picked, and that a vertical mouse wheel scrolls the strip
  * sideways.
+ *
+ * #6410: the list puts the tabs not in view first, under the button's own
+ * "N more"; a connected row shows only its dot; a list of 15 tabs or more has
+ * a filter field; the button is a solid end of the strip behind a separator;
+ * whole tabs share the strip's width (no gap before "N more"); every inactive
+ * tab has one text colour, hovered or not; and the active tab stays in view
+ * when the strip is resized.
+ *
+ * #6443: a narrow strip's button reads "+N", and its tabs keep a word with
+ * their number.
  */
 
 import { mkdirSync } from "node:fs";
@@ -140,6 +150,29 @@ test("a full strip keeps the active tab in view and offers the rest in a list", 
   await expect(more, "an overflowing strip has a tab-list button").toBeVisible();
   await expect(more).toHaveText(/\d+ more/);
 
+  // Whole tabs share the strip: no tab-sized gap before "N more" (#6410).
+  const gap = await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>("[data-testid=tab-bar-scroller]")!;
+    const box = scroller.getBoundingClientRect();
+    const inset = /inset\(\s*\S+\s+([\d.]+)px\s+\S+\s+([\d.]+)px/u.exec(scroller.style.clipPath);
+    const left = box.left + (inset ? parseFloat(inset[2]) : 0);
+    const right = box.right - (inset ? parseFloat(inset[1]) : 0);
+    const whole = Array.from(scroller.querySelectorAll<HTMLElement>("[role=tab]"))
+      .map((t) => t.getBoundingClientRect())
+      .filter((r) => r.left >= left - 1 && r.right <= right + 1);
+    return { empty: box.right - Math.max(...whole.map((r) => r.right)), count: whole.length };
+  });
+  expect(gap.count, "three whole tabs fit").toBeGreaterThanOrEqual(3);
+  expect(gap.empty, "room left empty before the tab-list button").toBeLessThanOrEqual(gap.count);
+
+  // The button is a solid end of the strip behind a separator (#6410).
+  const button = await more.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { background: style.backgroundColor, separator: style.borderLeftWidth };
+  });
+  expect(button.background, "the button has a solid background").not.toBe("rgba(0, 0, 0, 0)");
+  expect(button.separator, "a separator sets the button off the tabs").toBe("1px");
+
   // Activating a far-away tab (shortcut / palette path: the store) scrolls it in.
   await page.evaluate(
     ([tabId]) => {
@@ -168,7 +201,28 @@ test("a full strip keeps the active tab in view and offers the rest in a list", 
     })!;
     return tab.dataset.testid!;
   });
+  // One rule for inactive tabs (#6410): the same colour hovered or not, never
+  // the active tab's, and never dimmed by opacity (UI-026).
+  const colours = async () =>
+    page.evaluate(() =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>("[data-testid=tab-bar-scroller] [role=tab]")
+      ).map((t) => ({
+        id: t.dataset.testid!,
+        active: t.getAttribute("aria-selected") === "true",
+        title: getComputedStyle(t.querySelector(".tab__title")!).color,
+        opacity: getComputedStyle(t).opacity,
+      }))
+    );
+  const before = await colours();
+  const inactive = new Set(before.filter((t) => !t.active).map((t) => t.title));
+  expect([...inactive], "inactive tabs share one colour").toHaveLength(1);
   await page.locator(`[data-testid="${neighbour}"]`).hover();
+  const during = await colours();
+  const activeColour = during.find((t) => t.active)!.title;
+  const hoveredColour = during.find((t) => t.id === neighbour)!.title;
+  expect(hoveredColour, "a hovered inactive tab looks active").not.toBe(activeColour);
+  for (const t of during) expect(t.opacity, `${t.id} is dimmed by opacity`).toBe("1");
   const close = page.locator(`[data-testid="${neighbour}"] .tab__close`);
   await expect(close).toHaveCSS("opacity", "1");
   const hovered = await page.evaluate((testId) => {
@@ -198,6 +252,43 @@ test("a full strip keeps the active tab in view and offers the rest in a list", 
   for (const title of TITLES) {
     await expect(menu.getByText(title, { exact: true })).toBeVisible();
   }
+  // The tabs not in view come first, under the button's own count (#6410).
+  const listed = await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>("[data-testid=tab-bar-scroller]")!;
+    const box = scroller.getBoundingClientRect();
+    const inView = new Set(
+      Array.from(scroller.querySelectorAll<HTMLElement>("[role=tab]"))
+        .filter((t) => {
+          const r = t.getBoundingClientRect();
+          return r.left >= box.left - 1 && r.right <= box.right + 1;
+        })
+        .map((t) => t.dataset.testid!.slice("tab-".length))
+    );
+    const rows = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-testid^=tab-bar-more-item-]")
+    ).map((r) => r.dataset.testid!.slice("tab-bar-more-item-".length));
+    // What a row shows beside its title, without visually hidden text.
+    const states = Array.from(document.querySelectorAll<HTMLElement>(".tab-list-menu__state")).map(
+      (el) => {
+        const copy = el.cloneNode(true) as HTMLElement;
+        copy.querySelectorAll(".sr-only").forEach((n) => n.remove());
+        return copy.textContent ?? "";
+      }
+    );
+    return {
+      rows,
+      inView: rows.map((id) => inView.has(id)),
+      label: document.querySelector("[data-testid=tab-bar-more-hidden-label]")?.textContent,
+      states,
+    };
+  });
+  const hiddenRows = listed.inView.indexOf(true);
+  expect(hiddenRows, "tabs not in view are listed first").toBeGreaterThan(0);
+  expect(listed.inView.slice(hiddenRows).every(Boolean), "then the tabs in view").toBe(true);
+  expect(listed.label, "the group is headed by the button's count").toBe(`${hiddenRows} more`);
+  await expect(more).toHaveText(`${hiddenRows} more`);
+  // Every tab is connected: the dot says so, without "Connected" on each row.
+  expect(listed.states.filter((t) => t.trim() !== "")).toEqual([]);
   await expect(page.locator(`[data-testid="tab-bar-more-item-${first}"]`)).toHaveAttribute(
     "aria-checked",
     "true"
@@ -212,6 +303,46 @@ test("a full strip keeps the active tab in view and offers the rest in a list", 
   const picked = await measure(page, target);
   expectFullyVisible(picked, "tab picked from the list");
   await page.screenshot({ path: join(DIR, "tab-strip--800x600--picked.png") });
+
+  // The window narrows: the strip re-lays out and keeps the active tab in
+  // view (#6410), not only right after it was picked.
+  await page.setViewportSize({ width: 640, height: 600 });
+  expectFullyVisible(await measure(page, target), "the active tab after a resize");
+  await page.screenshot({ path: join(DIR, "tab-strip--640x600--resized.png") });
+  // A narrow strip (#6443): the button shrinks to "+N" and a tab whose start
+  // every tab shares keeps a word with its number (`…central 7`, not `…7`).
+  const shown = await more.evaluate((el) => {
+    const count = el.querySelector<HTMLElement>(".tab-bar__more-count")!;
+    const plus = getComputedStyle(count, "::before").content.replace(/"/gu, "");
+    return `${plus}${el.innerText.trim()}`;
+  });
+  expect(shown).toMatch(/^\+\d+$/u);
+  const tails = await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>("[data-testid=tab-bar-scroller]")!;
+    const view = scroller.getBoundingClientRect();
+    return Array.from(scroller.querySelectorAll<HTMLElement>("[role=tab]"))
+      .filter((t) => {
+        const r = t.getBoundingClientRect();
+        return r.left >= view.left - 1 && r.right <= view.right + 1;
+      })
+      .map((t) => t.querySelector(".tab__title-tail")?.textContent ?? "");
+  });
+  for (const tail of tails) expect(tail, `the tail "${tail}" has no word`).toMatch(/\p{L}/u);
+});
+
+test("a long tab list can be filtered (#6410)", async ({ page }) => {
+  mkdirSync(DIR, { recursive: true });
+  await boot(page, { terminal: true });
+  const titles = Array.from({ length: 16 }, (_, i) => `Production database replica ${i + 1}`);
+  const ids = await addTabs(page, titles);
+  await page.locator("[data-testid=tab-bar-more]").click();
+  const field = page.locator("[data-testid=tab-bar-more-filter]");
+  await expect(field, "15 tabs or more have a filter field").toBeVisible();
+  await expect(field).toBeFocused();
+  await field.fill("replica 12");
+  await expect(page.locator("[data-testid^=tab-bar-more-item-]")).toHaveCount(1);
+  await expect(page.locator(`[data-testid="tab-bar-more-item-${ids[11]}"]`)).toBeVisible();
+  await page.screenshot({ path: join(DIR, "tab-list--filtered.png") });
 });
 
 test("a strip that fits shows neither fades nor the tab-list button", async ({ page }) => {

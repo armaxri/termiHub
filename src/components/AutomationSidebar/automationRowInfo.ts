@@ -116,6 +116,12 @@ export interface TriggerState {
    * (#6249, R-012) and wraps the line between words when it is narrow (#6431).
    */
   triggersLength?: number;
+  /**
+   * The automation cannot run at all (#6448): the line names its triggers
+   * without repeating why ("Cannot run" and the reason stand above it), and the
+   * line warns that they cannot start it (#6492).
+   */
+  blocked?: boolean;
 }
 
 /** What can start it by itself, in words: "hotkey F8", "connecting to prod". */
@@ -158,17 +164,16 @@ export function triggerState(
     const reason = triggerBlocked(trigger, automation, resolve, connectionName);
     if (reason !== null) broken.set(trigger, reason);
   }
-  const working = blocked
-    ? []
-    : triggerPhrases(
-        automation.triggers.filter((trigger) => !broken.has(trigger)),
-        connectionName
-      );
+  const working = triggerPhrases(
+    automation.triggers.filter((trigger) => !broken.has(trigger)),
+    connectionName
+  );
   if (working.length === 0) {
-    const reason = blocked
-      ? t("automation.triggers.cannotRun")
-      : joinWords([...new Set(broken.values())]);
-    return { on, effective: false, text: tf("automation.triggers.none", { reason }) };
+    const reason = joinWords([...new Set(broken.values())]);
+    const none = tf("automation.triggers.none", { reason });
+    return blocked
+      ? { on, effective: false, blocked: true, text: none }
+      : { on, effective: false, text: none };
   }
   // One short line, the trigger named as the import dialog names it ("Hotkey
   // F9"); that it still runs by hand is the switch's tooltip (#6183, files-3).
@@ -177,6 +182,12 @@ export function triggerState(
     ? tf("automation.triggers.on", { triggers: named(working.join(", ")) })
     : tf("automation.triggers.off", { triggers: named(joinWords(working)) });
   const list = named(on ? working.join(", ") : joinWords(working));
+  if (blocked) {
+    // It cannot run: the row says so above, once (#6448). The line keeps what
+    // would start it, and says that it does not now.
+    const line = on ? tf("automation.triggers.blocked", { triggers: list }) : text;
+    return { on, effective: false, blocked: true, text: line, triggersLength: list.length };
+  }
   if (!on || broken.size === 0) {
     return { on, effective: on, text, triggersLength: text.endsWith(list) ? list.length : 0 };
   }

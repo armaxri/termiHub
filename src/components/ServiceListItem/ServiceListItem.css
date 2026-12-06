@@ -285,10 +285,12 @@
   color: var(--text-primary);
 }
 
+/* A next step: padded, so two in a row are apart and easy to hit (#6526). */
 .service-row__next {
   background: none;
   border: none;
-  padding: 0;
+  border-radius: var(--radius-sm);
+  padding: 0 var(--spacing-xs);
   color: var(--text-link);
   font: inherit;
   cursor: pointer;
@@ -296,6 +298,7 @@
 }
 
 .service-row__next:hover {
+  background: var(--bg-hover);
   color: var(--text-primary);
 }
 

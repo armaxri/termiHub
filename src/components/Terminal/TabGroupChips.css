@@ -26,6 +26,9 @@
     background-color var(--transition-fast),
     border-color var(--transition-fast);
   user-select: none;
+  /* A name too short to cut keeps its chip whole: the strip moves chips that
+     do not fit into its "N more" menu instead (#6491). */
+  flex-shrink: 0;
 }
 
 .tab-group-chip:hover {
@@ -67,34 +70,43 @@
    the strip's edge clipped ("Product…c"). A name too short to cut keeps its
    chip whole. */
 .tab-group-chip:has(.ui-truncate--middle) {
+  flex-shrink: 1;
   min-width: 0;
 }
 
-/* Chips that still do not fit scroll; the edge they run past fades out, so a
-   chip is never just cut off there (#6452). */
+/* "⌄ N more" after the chips that fit: opens every group, as the tab strip's
+   list does (#6491). */
+.tab-group-chips__more {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Chips that do not fit move into the "N more" menu (#6491). Only an active
+   chip wider than the whole strip still scrolls; the edge it runs past fades
+   out, so it is never just cut off there (#6452). */
 .tab-group-chips[data-overflow-end] {
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
 }
 
 .tab-group-chips[data-overflow-start] {
-  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent);
-  mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent);
+  -webkit-mask-image: linear-gradient(to left, black calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to left, black calc(100% - 24px), transparent);
 }
 
 .tab-group-chips[data-overflow-start][data-overflow-end] {
   -webkit-mask-image: linear-gradient(
     to right,
     transparent,
-    #000 24px,
-    #000 calc(100% - 24px),
+    black 24px,
+    black calc(100% - 24px),
     transparent
   );
   mask-image: linear-gradient(
     to right,
     transparent,
-    #000 24px,
-    #000 calc(100% - 24px),
+    black 24px,
+    black calc(100% - 24px),
     transparent
   );
 }

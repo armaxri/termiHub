@@ -5,6 +5,9 @@
  * apart. The head has priority: each visible tab shows at least the first word
  * of its title, a tail that does not fit is shortened to fewer whole words or
  * dropped (before the head is), and no visible tail starts mid-word.
+ *
+ * #6410: a start every tab shares ("Prod…" on every tab) tells none apart, so
+ * it is dropped: `…central 8`. The start stays where it distinguishes.
  */
 
 import { mkdirSync } from "node:fs";
@@ -110,7 +113,11 @@ async function visibleTitles(page: Page, ids: string[]) {
         const visible = r.left >= view.left - 1 && r.right <= view.right + 1;
         const hidden = r.right <= view.left + 1 || r.left >= view.right - 1;
         const title = tab.querySelector<HTMLElement>(".tab__title")!.getBoundingClientRect();
-        const head = tab.querySelector<HTMLElement>(".tab__title-head");
+        const outer = tab.querySelector<HTMLElement>(".tab__title-head");
+        // A start every tab shares is dropped (#6410): the head shows a bare
+        // "…" and keeps the start for assistive tech only.
+        const hiddenHead = outer?.querySelector<HTMLElement>(".sr-only") ?? null;
+        const head = hiddenHead ? outer!.querySelector<HTMLElement>("[aria-hidden=true]") : outer;
         const tail = tab.querySelector<HTMLElement>(".tab__title-tail");
         const headBox = head?.getBoundingClientRect();
         const headClip = headBox
@@ -127,7 +134,8 @@ async function visibleTitles(page: Page, ids: string[]) {
           cut: !visible && !hidden,
           active: tab.getAttribute("aria-selected") === "true",
           full: tab.getAttribute("title") ?? "",
-          head: head?.textContent ?? "",
+          elided: hiddenHead !== null,
+          head: (hiddenHead ?? head)?.textContent ?? "",
           tail: tail?.textContent ?? "",
           headShown: shown(head, headClip),
           tailShown: shown(tail, title),
@@ -176,7 +184,9 @@ function expectWholeTabs(tabs: Awaited<ReturnType<typeof visibleTitles>>, when: 
   ).toEqual([]);
 }
 
-test("ten long prose tabs at 800x600 each show the first word of their title", async ({ page }) => {
+test("ten long prose tabs sharing their start at 800x600 show … and their ends", async ({
+  page,
+}) => {
   mkdirSync(DIR, { recursive: true });
   await boot(page, { terminal: true });
   const ids = await addTabs(page, TITLES);
@@ -184,16 +194,18 @@ test("ten long prose tabs at 800x600 each show the first word of their title", a
   await page.screenshot({ path: join(DIR, "ten-tabs--800x600.png") });
   expectWholeTabs(tabs, "at the end");
   // 422px of strip beside "N more" and a 120px tab minimum: at most three
-  // fit; the floor ("Production…9") keeps that many (#6403 review).
+  // fit; the floor keeps that many (#6403 review).
   expect(tabs.length, "three whole tabs are visible").toBeGreaterThanOrEqual(3);
   for (const t of tabs) {
-    // At least the start of the first word: up to ten characters while room
-    // allows, four in a full strip ("Prod…9") (#6403 review).
-    const firstWord = t.full.split(/\s+/u)[0].slice(0, 4);
-    expect(
-      t.headShown.startsWith(firstWord),
-      `"${t.full}" shows "${t.headShown}|${t.tailShown}"`
-    ).toBe(true);
+    // Every tab starts "Production database replica eu-central": that start
+    // tells none apart, so it is dropped for the end that does (#6410).
+    expect(t.elided, `"${t.full}" shows "${t.headShown}|${t.tailShown}"`).toBe(true);
+    expect(t.headShown, `"${t.full}" shows "${t.headShown}|${t.tailShown}"`).toBe("\u2026");
+    // The room the start leaves goes to the end: `…central 8`, not just `…8`
+    // (the active tab gives some of it to its close button).
+    if (!t.active) {
+      expect(t.tailShown, `"${t.full}" shows only "…${t.tailShown}"`).toMatch(/^\S*central \d+$/u);
+    }
     // The tail, when there is one, is shown whole: it never starts mid-word.
     if (t.tail) {
       expect(t.tailShown, `"${t.full}" tail is clipped`).toBe(t.tail);
@@ -250,8 +262,73 @@ test("tabs that share the last word keep enough of their end to tell them apart"
   await page.screenshot({ path: join(DIR, "shared-numbers--800x600.png") });
   expectWholeTabs(tabs, "shared numbers");
   // Three whole tabs fit, each with the end that tells it apart
-  // (`Prod…central 3` beside `Prod…east 3`), the active one included.
+  // (`…central 3` beside `…east 3`), the active one included.
   expect(tabs.length, "three whole tabs are visible").toBeGreaterThanOrEqual(3);
   expect(tabs.some((t) => t.active)).toBe(true);
   expectDistinguishingEnds(tabs, titles, "shared numbers");
 });
+
+const MIXED_TITLES = [1, 2, 3, 4, 5].flatMap((n) => [
+  `Production database replica eu-central ${n}`,
+  `Staging database replica us-east ${n}`,
+]);
+
+/**
+ * The whole tabs of a strip of tabs whose starts differ, at `width`x600. Each
+ * keeps at least four letters of its start (#6443): "Prod…" beside "Stag…",
+ * never "P…" beside "Sta…" nor a bare "…" — production vs staging is what
+ * tells these tabs apart — and what each tab shows tells it apart.
+ */
+async function mixedStrip(page: Page, width: number, spacing = 0) {
+  await page.setViewportSize({ width, height: 600 });
+  await boot(page, { terminal: true });
+  // Wider text, as Linux CI's font rendering draws it (#6441): no fit may
+  // rest on a pixel or two of room.
+  if (spacing) await page.addStyleTag({ content: `.tab__title{letter-spacing:${spacing}px}` });
+  const ids = await addTabs(page, MIXED_TITLES);
+  const tabs = await visibleTitles(page, ids);
+  const suffix = spacing ? "--wide" : "";
+  await page.screenshot({ path: join(DIR, `mixed-starts--${width}x600${suffix}.png`) });
+  expectWholeTabs(tabs, `mixed starts at ${width}px`);
+  expect(tabs.length, "three whole tabs are visible").toBeGreaterThanOrEqual(3);
+  const shown = tabs.map(
+    (t) => `${t.headShown.split(String.fromCharCode(0)).join("")}|${t.tailShown}`
+  );
+  for (const [i, t] of tabs.entries()) {
+    expect(t.elided, `"${t.full}" dropped its distinguishing start`).toBe(false);
+    expect(t.headShown.startsWith(t.full.slice(0, 4)), `"${t.full}" shows "${shown[i]}"`).toBe(
+      true
+    );
+    // The tail, when there is one, is shown whole.
+    expect(t.tailShown, `"${t.full}" tail is clipped`).toBe(t.tail);
+  }
+  expect(new Set(shown).size, shown.join(" / ")).toBe(shown.length);
+  return tabs;
+}
+
+test("tabs whose starts differ keep a meaningful start (#6410, #6443)", async ({ page }) => {
+  await mixedStrip(page, 800);
+});
+
+test("a narrower strip of tabs whose starts differ keeps three tabs and their starts (#6443)", async ({
+  page,
+}) => {
+  // Narrower than 800px, as wider fonts (Linux CI) make an 800px strip: the
+  // end gives way before the start does (`Prod…5`, not `P…central 5`).
+  await mixedStrip(page, 780);
+});
+
+test("a strip too narrow for the ends still keeps three tabs apart by their starts (#6410)", async ({
+  page,
+}) => {
+  await mixedStrip(page, 760);
+});
+
+for (const width of [800, 780, 760]) {
+  test(`tabs whose starts differ keep their start in a wider font at ${width}px (#6441)`, async ({
+    page,
+  }) => {
+    // 0.3px a letter is wider than CI's fonts draw these titles.
+    await mixedStrip(page, width, 0.3);
+  });
+}

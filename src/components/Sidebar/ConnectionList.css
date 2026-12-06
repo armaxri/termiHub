@@ -588,6 +588,25 @@
   padding-right: var(--spacing-md);
 }
 
+/* The reason's next steps, on their own line under it (#6526). */
+.agent-node__steps {
+  display: block;
+  margin-top: var(--spacing-xxs);
+}
+
+.agent-node__steps .service-row__next {
+  padding-top: var(--spacing-xxs);
+  padding-bottom: var(--spacing-xxs);
+}
+
+.agent-node__steps .service-row__step:first-child .service-row__next {
+  margin-left: calc(-1 * var(--spacing-xs));
+}
+
+.agent-node__step-sep {
+  color: var(--text-secondary);
+}
+
 /* The action in an agent's empty state (#5851): an inline text link, like the
    Connections empty state's. `--text-link` meets AA on the sidebar (R-139). */
 .agent-node__link {

@@ -107,7 +107,9 @@ Scrollbars are styled globally (`src/styles/global.css`: a persistent, visible
 thumb on every platform, per #3144) — never re-style scrollbars in a component
 (the only named exception is the terminal's gutter scrollbar, documented in the
 concept and allow-listed in `tokenDiscipline.test.ts`). Use `--transition-*` tokens for all motion;
-wrap motion in `@media (prefers-reduced-motion: reduce)`; use the shared enter/exit
+wrap motion in `@media (prefers-reduced-motion: reduce)` (the build makes every such block
+also obey Settings ▸ Accessibility ▸ Reduce motion, #6550 — read motion in script through
+`usePrefersReducedMotion()`, never `matchMedia` directly); use the shared enter/exit
 (fade + 8px rise) for overlays and toasts.
 
 ### 6. List rows show names, not settings

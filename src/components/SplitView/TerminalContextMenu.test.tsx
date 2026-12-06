@@ -14,6 +14,7 @@ const registry = {
   copySelectionToClipboard: vi.fn(),
   copyTerminalToClipboard: vi.fn(),
   pasteToTerminal: vi.fn(() => Promise.resolve()),
+  selectAllInTerminal: vi.fn(),
   saveTerminalToFile: vi.fn(),
   clearTerminal: vi.fn(),
   isMouseReportingActive: vi.fn(() => false),
@@ -27,16 +28,29 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
   writeText: vi.fn(() => Promise.resolve()),
 }));
 
+const store = {
+  setTerminalSearchVisible: vi.fn(),
+  setActivePanel: vi.fn(),
+  splitPanel: vi.fn(),
+};
+vi.mock("@/store/appStore", () => ({
+  useAppStore: <T,>(selector: (s: typeof store) => T) => selector(store),
+}));
+
 let settings: { rightClickBehavior?: "contextMenu" | "quickAction" } = {};
 vi.mock("@/store/useProjectedSettings", () => ({
   useProjectedSettings: () => settings,
 }));
 
 let windows = false;
-vi.mock("@/utils/platform", () => ({
+vi.mock("@/utils/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/platform")>()),
   isWindows: () => windows,
+  // Accelerators render in the Windows/Linux form, independent of the host.
+  isMac: () => false,
 }));
 
+import { clearOverrides, getActionAccelerator, setOverride } from "@/services/keybindings";
 import { TerminalContextMenu, useTerminalQuickActionMode } from "./TerminalContextMenu";
 
 let container: HTMLDivElement;
@@ -58,7 +72,7 @@ function rightClick(el: HTMLElement) {
   });
 }
 
-function Harness({ tabId = "t1" }: { tabId?: string }) {
+function Harness({ tabId = "t1", panelId }: { tabId?: string; panelId?: string }) {
   const quickAction = useTerminalQuickActionMode();
   return (
     <TerminalContextMenu
@@ -70,6 +84,7 @@ function Harness({ tabId = "t1" }: { tabId?: string }) {
       onToggleHorizontalScrolling={vi.fn()}
       onRename={vi.fn()}
       onSetColor={vi.fn()}
+      panelId={panelId}
     >
       <div data-testid="term">terminal</div>
     </TerminalContextMenu>
@@ -80,12 +95,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   settings = {};
   windows = false;
+  clearOverrides();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
 });
 
 afterEach(() => {
+  clearOverrides();
   act(() => root.unmount());
   container.remove();
 });
@@ -136,5 +153,118 @@ describe("TerminalContextMenu", () => {
 
     expect(q("terminal-context-paste")).not.toBeNull();
     expect(registry.pasteToTerminal).not.toHaveBeenCalled();
+  });
+
+  const shortcut = (testId: string) =>
+    q(testId)!.querySelector(".ui-menu__shortcut")?.textContent ?? undefined;
+
+  const select = (testId: string) => {
+    act(() => {
+      q(testId)!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+  };
+
+  it("groups the items as Copy/Paste/Select all, Find…/Copy all/Save/Clear, Split, Rename (#6524)", () => {
+    registry.getTerminalSelection.mockReturnValue("picked");
+    act(() => root.render(<Harness panelId="p1" />));
+    rightClick(q("term")!);
+
+    const menu = document.querySelector<HTMLElement>(".ui-menu__content")!;
+    const rows = Array.from(menu.children).map((el) =>
+      el.getAttribute("role") === "separator" ? "|" : (el.textContent ?? "").trim()
+    );
+    const labels = rows.map((r) => (r === "|" ? r : r.replace(/(Cmd|Ctrl|Shift|Alt|\+).*$/, "")));
+    expect(labels).toEqual([
+      "Copy selection",
+      "Paste",
+      "Select all",
+      "|",
+      "Find…",
+      "Copy all",
+      "Save to file…",
+      "Clear terminal",
+      "|",
+      "Split right",
+      "Split down",
+      "|",
+      "Rename…",
+      "Set color…",
+      "Horizontal scrolling",
+    ]);
+  });
+
+  it("shows each bound action's accelerator from the keybindings registry", () => {
+    registry.getTerminalSelection.mockReturnValue("picked");
+    act(() => root.render(<Harness panelId="p1" />));
+    rightClick(q("term")!);
+
+    const bound: Array<[string, string]> = [
+      ["terminal-context-copy-selection", "copy"],
+      ["terminal-context-paste", "paste"],
+      ["terminal-context-select-all", "select-all"],
+      ["terminal-context-find", "find-in-terminal"],
+      ["terminal-context-clear", "clear-terminal"],
+      ["terminal-context-split-right", "split-right"],
+      ["terminal-context-split-down", "split-down"],
+    ];
+    for (const [testId, action] of bound) {
+      const expected = getActionAccelerator(action);
+      expect(expected).toBeTruthy();
+      expect(shortcut(testId)).toBe(expected);
+    }
+    // Rows without a keyboard action invent no shortcut.
+    expect(shortcut("terminal-context-copy-all")).toBeUndefined();
+    expect(shortcut("terminal-context-save")).toBeUndefined();
+  });
+
+  it("follows a user rebinding", () => {
+    setOverride("find-in-terminal", { key: "F3" });
+    setOverride("split-right", { key: "F7", ctrl: true });
+    act(() => root.render(<Harness panelId="p1" />));
+    rightClick(q("term")!);
+
+    expect(shortcut("terminal-context-find")).toBe("F3");
+    expect(shortcut("terminal-context-split-right")).toBe("Ctrl+F7");
+  });
+
+  it("Find… opens this tab's search bar", () => {
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+    select("terminal-context-find");
+
+    expect(store.setTerminalSearchVisible).toHaveBeenCalledWith("t1", true);
+  });
+
+  it("Select all selects this tab's terminal buffer", () => {
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+    select("terminal-context-select-all");
+
+    expect(registry.selectAllInTerminal).toHaveBeenCalledWith("t1");
+  });
+
+  it("Split right / Split down activate this panel before splitting it", () => {
+    act(() => root.render(<Harness panelId="p1" />));
+    rightClick(q("term")!);
+    select("terminal-context-split-right");
+
+    expect(store.setActivePanel).toHaveBeenCalledWith("p1");
+    expect(store.splitPanel).toHaveBeenCalledWith("horizontal");
+    expect(store.setActivePanel.mock.invocationCallOrder[0]).toBeLessThan(
+      store.splitPanel.mock.invocationCallOrder[0]
+    );
+
+    rightClick(q("term")!);
+    select("terminal-context-split-down");
+    expect(store.splitPanel).toHaveBeenLastCalledWith("vertical");
+  });
+
+  it("offers no split without a panel (the zoom overlay)", () => {
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+
+    expect(q("terminal-context-find")).not.toBeNull();
+    expect(q("terminal-context-split-right")).toBeNull();
+    expect(q("terminal-context-split-down")).toBeNull();
   });
 });

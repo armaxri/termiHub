@@ -1,7 +1,38 @@
 import { AppSettings } from "@/types/connection";
-import { Toggle } from "@/components/ui";
+import { Select, Toggle } from "@/components/ui";
+import { DEFAULT_FONT_SIZE } from "@/components/Terminal/terminalDefaults";
+import { useSystemPrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import { getActionAccelerator } from "@/services/keybindings";
+import {
+  DEFAULT_INTERFACE_ZOOM,
+  MAX_INTERFACE_ZOOM,
+  MIN_INTERFACE_ZOOM,
+  percentToZoom,
+  zoomToPercent,
+  zoomToSetting,
+} from "@/utils/interfaceZoom";
+import {
+  DEFAULT_REDUCE_MOTION,
+  REDUCE_MOTION_CHOICES,
+  resolveReduceMotion,
+  type ReduceMotionChoice,
+} from "@/utils/reduceMotion";
+import { AccessibilityLinkRow } from "./AccessibilityLinkRow";
+import { DefaultNumberInput } from "./DefaultNumberInput";
+import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { SettingsField } from "./SettingsField";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+
+/** Visible label of each Reduce motion choice. */
+export const REDUCE_MOTION_LABELS: Record<ReduceMotionChoice, string> = {
+  system: "Follow system",
+  on: "On",
+  off: "Off",
+};
+
+const MIN_ZOOM_PERCENT = zoomToPercent(MIN_INTERFACE_ZOOM);
+const MAX_ZOOM_PERCENT = zoomToPercent(MAX_INTERFACE_ZOOM);
+const DEFAULT_ZOOM_PERCENT = zoomToPercent(DEFAULT_INTERFACE_ZOOM);
 
 interface AccessibilitySettingsProps {
   settings: AppSettings;
@@ -9,36 +40,187 @@ interface AccessibilitySettingsProps {
   visibleFields?: Set<string>;
 }
 
+/** "Cmd+= / Cmd+- / Cmd+0", or the action names where no shortcut is bound. */
+function zoomShortcutText(): string {
+  const keys = ["zoom-in", "zoom-out", "zoom-reset"].map(getActionAccelerator);
+  if (keys.every((k) => k)) return `Shortcuts: ${keys.join(" / ")}.`;
+  return "The Zoom in, Zoom out and Reset zoom shortcuts change it too.";
+}
+
 /**
- * Accessibility settings section. Surfaces assistive-technology options — today
- * the terminal screen-reader mode — under a clearly-named, discoverable category
- * rather than leaving them buried in Terminal settings (A11Y-006).
+ * Accessibility settings (A11Y-006, #6550): the one place a user who needs
+ * assistance finds every relevant control. Screen reader mode, the Reduce
+ * motion override, the interface size and the stronger terminal contrast live
+ * here; text size, theme and cursor blink stay on their own pages and are
+ * shown as rows that link there, so no state is duplicated.
  */
 export function AccessibilitySettings({
   settings,
   onChange,
   visibleFields,
 }: AccessibilitySettingsProps) {
+  const systemReduced = useSystemPrefersReducedMotion();
   const show = (field: string) => !visibleFields || visibleFields.has(field);
+  const showMotion = show("reduceMotion") || show("a11yCursorBlink");
+  const showSize = show("interfaceZoom") || show("a11yTextSize");
+  const showContrast = show("strongerTerminalContrast") || show("a11yTheme");
 
   return (
-    <div className="settings-panel__category">
-      <SettingsSectionHeading>Accessibility</SettingsSectionHeading>
+    <>
       {show("screenReaderMode") && (
-        <SettingsField
-          label="Screen reader mode"
-          hint="Let screen readers such as VoiceOver, NVDA and JAWS read terminal output."
-          help="Adds some rendering overhead, so turn it on only if you use a screen reader."
-          hintTestId="settings-screen-reader-mode-hint"
-          helpTestId="settings-screen-reader-mode-help"
-        >
-          <Toggle
-            checked={settings.screenReaderMode ?? false}
-            onCheckedChange={(checked) => onChange({ ...settings, screenReaderMode: checked })}
-            data-testid="settings-screen-reader-mode"
-          />
-        </SettingsField>
+        <div className="settings-panel__category">
+          <SettingsSectionHeading>Accessibility</SettingsSectionHeading>
+          <SettingsField
+            label="Screen reader mode"
+            hint="Let screen readers such as VoiceOver, NVDA and JAWS read terminal output."
+            help="Adds some rendering overhead, so turn it on only if you use a screen reader."
+            hintTestId="settings-screen-reader-mode-hint"
+            helpTestId="settings-screen-reader-mode-help"
+          >
+            <Toggle
+              checked={settings.screenReaderMode ?? false}
+              onCheckedChange={(checked) => onChange({ ...settings, screenReaderMode: checked })}
+              data-testid="settings-screen-reader-mode"
+            />
+          </SettingsField>
+        </div>
       )}
-    </div>
+
+      {showMotion && (
+        <div className="settings-panel__category">
+          <SettingsSectionHeading>Motion</SettingsSectionHeading>
+          {show("reduceMotion") && (
+            <SettingsField
+              label="Reduce motion"
+              hint={`Your system currently asks for ${systemReduced ? "reduced" : "full"} motion.`}
+              hintTestId="settings-reduce-motion-hint"
+              help="Reduced motion stops animations and transitions. Follow system uses your operating system's setting; On and Off override it."
+              helpTestId="settings-reduce-motion-help"
+              labelAccessory={
+                <SettingDefaultMarker
+                  isDefault={settings.reduceMotion === undefined}
+                  onReset={() => onChange({ ...settings, reduceMotion: undefined })}
+                  name="Reduce motion"
+                  defaultText={REDUCE_MOTION_LABELS[DEFAULT_REDUCE_MOTION]}
+                  data-testid="settings-reduce-motion"
+                />
+              }
+            >
+              <Select
+                value={resolveReduceMotion(settings)}
+                onChange={(value) =>
+                  onChange({ ...settings, reduceMotion: value as ReduceMotionChoice })
+                }
+                options={REDUCE_MOTION_CHOICES.map((value) => ({
+                  value,
+                  label: REDUCE_MOTION_LABELS[value],
+                }))}
+                data-testid="settings-reduce-motion"
+              />
+            </SettingsField>
+          )}
+          {show("a11yCursorBlink") && (
+            <AccessibilityLinkRow
+              label="Cursor blink"
+              hint={`The terminal cursor ${
+                (settings.cursorBlink ?? true) ? "blinks" : "does not blink"
+              }. Change it under Terminal.`}
+              category="terminal"
+              action="Open terminal"
+              data-testid="settings-a11y-cursor-blink-link"
+            />
+          )}
+        </div>
+      )}
+
+      {showSize && (
+        <div className="settings-panel__category">
+          <SettingsSectionHeading>Size</SettingsSectionHeading>
+          {show("interfaceZoom") && (
+            <SettingsField
+              label="Interface size"
+              hint={`Zoom for the whole window. ${zoomShortcutText()}`}
+              hintTestId="settings-interface-zoom-hint"
+              labelAccessory={
+                <SettingDefaultMarker
+                  isDefault={settings.interfaceZoom === undefined}
+                  onReset={() => onChange({ ...settings, interfaceZoom: undefined })}
+                  name="Interface size"
+                  defaultText={`${DEFAULT_ZOOM_PERCENT} %`}
+                  data-testid="settings-interface-zoom"
+                />
+              }
+            >
+              <DefaultNumberInput
+                min={MIN_ZOOM_PERCENT}
+                max={MAX_ZOOM_PERCENT}
+                step={10}
+                unit="%"
+                value={
+                  settings.interfaceZoom === undefined
+                    ? undefined
+                    : zoomToPercent(settings.interfaceZoom)
+                }
+                defaultValue={DEFAULT_ZOOM_PERCENT}
+                onChange={(percent) => {
+                  if (percent === undefined) {
+                    onChange({ ...settings, interfaceZoom: undefined });
+                    return;
+                  }
+                  // Ignore partial entries ("1" on the way to "150") so typing
+                  // does not zoom the window through every prefix.
+                  if (percent < MIN_ZOOM_PERCENT || percent > MAX_ZOOM_PERCENT) return;
+                  onChange({ ...settings, interfaceZoom: zoomToSetting(percentToZoom(percent)) });
+                }}
+                data-testid="settings-interface-zoom"
+              />
+            </SettingsField>
+          )}
+          {show("a11yTextSize") && (
+            <AccessibilityLinkRow
+              label="Text size"
+              hint={`The terminal font is ${
+                settings.fontSize ?? DEFAULT_FONT_SIZE
+              } px. Change it, and the line height, under Appearance.`}
+              category="appearance"
+              action="Open appearance"
+              data-testid="settings-a11y-text-size-link"
+            />
+          )}
+        </div>
+      )}
+
+      {showContrast && (
+        <div className="settings-panel__category">
+          <SettingsSectionHeading>Contrast</SettingsSectionHeading>
+          {show("strongerTerminalContrast") && (
+            <SettingsField
+              label="Stronger terminal contrast"
+              hint="Raise the minimum contrast of terminal text from 3:1 to 7:1."
+              hintTestId="settings-stronger-terminal-contrast-hint"
+              help="Only text that falls below the ratio is adjusted; theme colors that already pass stay as they are."
+              helpTestId="settings-stronger-terminal-contrast-help"
+            >
+              <Toggle
+                checked={settings.strongerTerminalContrast ?? false}
+                onCheckedChange={(checked) =>
+                  onChange({ ...settings, strongerTerminalContrast: checked })
+                }
+                data-testid="settings-stronger-terminal-contrast"
+              />
+            </SettingsField>
+          )}
+          {show("a11yTheme") && (
+            <AccessibilityLinkRow
+              label="Theme and colors"
+              hint="Every built-in theme is contrast-checked. Pick a theme under Appearance."
+              category="appearance"
+              action="Open appearance"
+              data-testid="settings-a11y-theme-link"
+            />
+          )}
+        </div>
+      )}
+    </>
   );
 }

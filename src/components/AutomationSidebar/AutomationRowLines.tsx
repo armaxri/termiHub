@@ -3,6 +3,9 @@ import type React from "react";
 import { BreakableToken, Button, Toggle, Tooltip } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { describeLeftOut } from "@/services/automationFileIo";
+import { useAppStore } from "@/store/appStore";
+import { LOCAL_PROGRAMS_SETTING_LABEL } from "@/utils/localProcessGate";
+import { blockedReasonParts } from "@/utils/runBlocked";
 import type { AutomationRunTarget } from "./AutomationRow";
 import type { TriggerState } from "./automationRowInfo";
 
@@ -50,6 +53,9 @@ export function RowLines({
   onSetTriggers,
 }: RowLinesProps) {
   const several = targets.length > 1;
+  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
+  // "Turn it on." is a link to the switch, as the row's other actions (#6492).
+  const reason = blocked === null ? null : blockedReasonParts(blocked);
   return (
     <>
       {targets.length > 0 && (
@@ -99,7 +105,28 @@ export function RowLines({
         >
           <Ban size={ICON_SIZE.xs} aria-hidden="true" />
           <span className="automation-item__line-text">
-            <BreakableToken text={blocked} />
+            <BreakableToken text={reason?.text ?? blocked} />
+            {reason?.action ? (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  className="automation-item__link"
+                  aria-label={tf("automation.blocked.turnOnLabel", {
+                    setting: LOCAL_PROGRAMS_SETTING_LABEL,
+                  })}
+                  {...keepOffRow}
+                  onClick={(e) => {
+                    // The row acts on clicks: this one is the link's alone.
+                    e.stopPropagation();
+                    openSettingsTab({ category: "security" });
+                  }}
+                  data-testid={`automation-blocked-turn-on-${id}`}
+                >
+                  {reason.action}
+                </button>
+              </>
+            ) : null}
           </span>
         </div>
       )}
@@ -155,6 +182,13 @@ export function RowLines({
         >
           {triggers.effective ? (
             <Zap size={ICON_SIZE.xs} aria-hidden="true" />
+          ) : triggers.blocked && triggers.on ? (
+            // On, but they cannot start it: a warning, not a switch that is off (#6492).
+            <TriangleAlert
+              size={ICON_SIZE.xs}
+              aria-hidden="true"
+              data-testid={`automation-armed-warning-${id}`}
+            />
           ) : (
             <ZapOff size={ICON_SIZE.xs} aria-hidden="true" />
           )}
@@ -182,7 +216,7 @@ export function RowLines({
                     longer starts it. */}
                 <span
                   className={
-                    triggers.on
+                    triggers.on && !triggers.blocked
                       ? "automation-item__triggers-head ui-visually-hidden"
                       : "automation-item__triggers-head"
                   }
@@ -197,8 +231,23 @@ export function RowLines({
             </Tooltip>
           )}
           {/* The span is the tooltip's anchor: Toggle forwards no ref. */}
-          <Tooltip content={t("automation.triggers.switchHint")} side="top">
-            <span className="automation-item__arm-toggle" {...keepOffRow}>
+          {/* It cannot run: the switch keeps its state and its usual colour, so
+              it never reads as disabled; the line's warning mark says that the
+              triggers cannot start it (#6448, #6492). */}
+          <Tooltip
+            content={t(
+              triggers.blocked
+                ? "automation.triggers.blockedHint"
+                : "automation.triggers.switchHint"
+            )}
+            side="top"
+          >
+            <span
+              className="automation-item__arm-toggle"
+              data-blocked={triggers.blocked ? "true" : undefined}
+              data-testid={`automation-arm-toggle-wrap-${id}`}
+              {...keepOffRow}
+            >
               <Toggle
                 checked={triggers.on}
                 onCheckedChange={onSetTriggers}

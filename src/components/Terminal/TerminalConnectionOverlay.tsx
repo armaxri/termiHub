@@ -29,7 +29,7 @@ import {
 } from "@/utils/connectionErrorHints";
 import { t } from "@/i18n/catalog";
 import { formatElapsed } from "@/utils/formatters";
-import { CredentialReentry } from "./CredentialReentry";
+import { CredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
 import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
 import { markTerminalRefocusPending } from "./terminalRefocus";
 import { MAX_AGENT_SPAWN_ATTEMPTS } from "./terminalConnectionPlan";
@@ -202,6 +202,8 @@ export function TerminalConnectionOverlay({
   const platform = getPlatform();
   const backendFamily = backendFamilyFromSessionType(sessionType);
   const hint = connectionErrorHint(backendFamily, errorKind, platform);
+  // Whether "Update credentials" shows after a rejected sign-in (#6485).
+  const canReenter = useCredentialReentryTarget(tabId) !== null;
   const hintCopyTestId =
     errorKind === "agent-auth"
       ? "terminal-connection-agent-copy-btn"
@@ -355,7 +357,18 @@ export function TerminalConnectionOverlay({
   // Mark the stage it stopped at — only when it is actually known (a reported
   // stage, an agent session, or a single-step type).
   const failedAt: StepId | undefined = viaAgent ? "start" : reported;
-  const networkFailure = phase === "failed" && isNetworkErrorKind(errorKind) && error !== "";
+  // A rejected sign-in says its reason once, in the hint (#6485, as #6481 for
+  // remote desktops); like a network failure's OS detail (#5183), the
+  // server's own words go behind "Details".
+  const authFailure = phase === "failed" && errorKind === "auth";
+  const detailsOnly =
+    phase === "failed" &&
+    error !== "" &&
+    (isNetworkErrorKind(errorKind) || (authFailure && hint !== null));
+  // After a rejected sign-in the fix is new credentials, so "Update
+  // credentials" is the primary, focused action and Retry, which would send
+  // the same ones again, is secondary (#6485).
+  const reentryPrimary = authFailure && canReenter;
   const hostKeyRejected = phase === "failed" && errorKind === "host-key-rejected";
   const selfExplaining = phase === "failed" && isSelfExplainingErrorKind(errorKind);
   const showSteps = failedAt !== undefined || steps.length === 1;
@@ -376,14 +389,15 @@ export function TerminalConnectionOverlay({
         heading={headings[phase]}
         stages={showSteps ? buildStages(steps, failedAt, true) : undefined}
         // `error` is already the store's display string, not a raw IPC error.
-        // A network failure leads with its hint and keeps the OS-level detail
-        // behind a disclosure below it (#5183).
+        // A network failure or a rejected sign-in leads with its hint and keeps
+        // the raw detail behind a disclosure below it (#5183, #6485).
         // A rejected host key is said once, by the heading and its hint (#5662).
-        error={networkFailure || selfExplaining ? undefined : error}
+        error={detailsOnly || selfExplaining ? undefined : error}
         announcement={[
           `${headings[phase]}.`,
           `${tabTitle}:`,
-          selfExplaining ? (hint?.text ?? error) : error,
+          // The reason is announced in the words it is shown in.
+          selfExplaining || (authFailure && detailsOnly) ? (hint?.text ?? error) : error,
         ].join(" ")}
         autoFocusPrimaryAction={isVisible}
         // Only the client's own deadline knows how long it waited.
@@ -410,7 +424,7 @@ export function TerminalConnectionOverlay({
             ) : (
               <Button
                 size="sm"
-                variant="primary"
+                variant={reentryPrimary ? "secondary" : "primary"}
                 icon={<RefreshCw size={ICON_SIZE.sm} />}
                 onClick={handleRetry}
                 data-testid="terminal-connection-retry-btn"
@@ -442,10 +456,11 @@ export function TerminalConnectionOverlay({
         }
       >
         <ConnectFailureHint hint={hint} copyTestId={hintCopyTestId} />
-        {networkFailure && <ConnectErrorDetails error={error} />}
-        {/* The server rejected the credentials (typed `auth_failed` kind):
-            offer to enter new ones inline and reconnect (#3089). */}
-        {errorKind === "auth" && <CredentialReentry tabId={tabId} />}
+        {/* The server rejected the sign-in (typed `auth_failed` kind): offer
+            to enter new credentials inline and reconnect (#3089), as the
+            primary action (#6485). */}
+        {errorKind === "auth" && <CredentialReentry tabId={tabId} primary={reentryPrimary} />}
+        {detailsOnly && <ConnectErrorDetails error={error} />}
       </ConnectProgress>
     </div>
   );

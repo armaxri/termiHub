@@ -74,16 +74,58 @@ export interface PendingFileWriteConflict {
   conflicts: string[] | null;
   /** The free name "Keep Both" writes to, or `null` when it is not offered. */
   keepBothName: string | null;
+  /**
+   * Set when this prompt is one of a multi-file batch's per-file questions
+   * (#6521): which conflict of how many it is. The dialog then shows the
+   * position, a "Do the same for the rest" checkbox and "Cancel upload".
+   */
+  batch?: { index: number; total: number };
+}
+
+/**
+ * A multi-file upload or drop whose destination holds some of its names, or
+ * could not be listed (#6521): one question for the whole batch.
+ */
+export interface PendingFileBatchConflict {
+  kind: "batch";
+  verb: FileWriteVerb;
+  destDir: string;
+  /** How many entries the batch writes. */
+  total: number;
+  /** The batch names already in `destDir`, or `null` when it could not be listed. */
+  conflicts: string[] | null;
+  /** Whether "Keep both" can be offered for every entry. */
+  allowKeepBoth: boolean;
 }
 
 /** Whatever the conflict dialog is currently asking about. */
-export type PendingFileConflict = PendingFileMoveConflict | PendingFileWriteConflict;
+export type PendingFileConflict =
+  | PendingFileMoveConflict
+  | PendingFileWriteConflict
+  | PendingFileBatchConflict;
+
+/**
+ * The answer to a batch question (#6521): what to do with the existing names
+ * — `perItem` asks file by file — or `cancel` to stop the batch. On a per-file
+ * prompt, `applyToRest` repeats the choice for the remaining conflicts.
+ */
+export interface FileBatchAnswer {
+  choice: "replace" | "keepBoth" | "skip" | "perItem" | "cancel";
+  applyToRest?: boolean;
+}
 
 /** Whether a pending conflict is a single-entry write (#5157) rather than a move/copy. */
 export function isWriteConflict(
   pending: PendingFileConflict | null
 ): pending is PendingFileWriteConflict {
   return pending !== null && "kind" in pending && pending.kind === "write";
+}
+
+/** Whether a pending conflict is a multi-file batch question (#6521). */
+export function isBatchConflict(
+  pending: PendingFileConflict | null
+): pending is PendingFileBatchConflict {
+  return pending !== null && "kind" in pending && pending.kind === "batch";
 }
 
 /** Inputs for {@link useFileMoveTransfer}. */
@@ -119,6 +161,16 @@ export interface FileMoveTransfer {
    * Never rejects.
    */
   requestWrite: (request: FileWriteRequest) => Promise<void>;
+  /**
+   * Write several entries into one folder — a multi-file upload or OS drop
+   * (#6521). The folder is listed once; if any names exist (or it cannot be
+   * listed) one question covers the whole batch: replace, keep both or skip
+   * them all, choose per file, or cancel. Resolves once the batch is finished.
+   * Never rejects.
+   */
+  requestWriteBatch: (requests: FileWriteRequest[]) => Promise<void>;
+  /** Answer the pending batch question or one of its per-file prompts (#6521). */
+  answerBatch: (answer: FileBatchAnswer) => void;
   /** The request awaiting overwrite confirmation, if any. */
   pendingConflict: PendingFileConflict | null;
   /** Proceed with the pending request, replacing the conflicting names. */
@@ -150,6 +202,8 @@ export function useFileMoveTransfer({
   // The pending write's request and the resolver of its `requestWrite` promise
   // (not render state: only the dialog's choice handlers read them).
   const pendingWriteRef = useRef<{ request: FileWriteRequest; resolve: () => void } | null>(null);
+  // The resolver of the batch question currently shown (#6521), if any.
+  const batchAnswerRef = useRef<((answer: FileBatchAnswer) => void) | null>(null);
 
   const execute = useCallback(
     async (entries: FileEntry[], destDir: string, operation: FileTransferOperation) => {
@@ -365,7 +419,152 @@ export function useFileMoveTransfer({
     [listDestinationNames, attemptWrite, settlePendingWrite]
   );
 
+  /** Show a batch question and wait for its answer (#6521). */
+  const askBatch = useCallback(
+    (pending: PendingFileBatchConflict | PendingFileWriteConflict) =>
+      new Promise<FileBatchAnswer>((resolve) => {
+        batchAnswerRef.current = resolve;
+        setPendingConflict(pending);
+      }),
+    []
+  );
+
+  const answerBatch = useCallback((answer: FileBatchAnswer) => {
+    const resolve = batchAnswerRef.current;
+    batchAnswerRef.current = null;
+    setPendingConflict(null);
+    resolve?.(answer);
+  }, []);
+
+  /**
+   * Run one write of a batch. Resolves to `"exists"` when a no-clobber write
+   * found the name taken after all (it appeared after the listing, or the
+   * listing missed it — e.g. a case-insensitive filesystem).
+   */
+  const runBatchWrite = useCallback(
+    async (request: FileWriteRequest, name: string, overwrite: boolean) => {
+      try {
+        await request.run(name, overwrite);
+        request.onDone?.(name);
+        return "done" as const;
+      } catch (err) {
+        if (!overwrite && isAlreadyExistsError(err)) return "exists" as const;
+        request.onError?.(err);
+        return "done" as const;
+      }
+    },
+    []
+  );
+
+  const requestWriteBatch = useCallback(
+    async (requests: FileWriteRequest[]): Promise<void> => {
+      if (requests.length === 0) return;
+      if (requests.length === 1) return requestWrite(requests[0]);
+      // A new batch supersedes one still waiting on its question (cancelled).
+      if (batchAnswerRef.current) answerBatch({ choice: "cancel" });
+      const { verb, destDir } = requests[0];
+      const total = requests.length;
+      const allowKeepBoth = requests.every((r) => r.allowKeepBoth);
+      const names = await listDestinationNames(destDir);
+      if (names === null) {
+        // Asked once for the whole batch, not once per file.
+        frontendDurableInfo(
+          "file_browser",
+          `${verb} of ${total} entries into ${destDir} awaits confirmation ` +
+            "(destination not listable)"
+        );
+        const answer = await askBatch({
+          kind: "batch",
+          verb,
+          destDir,
+          total,
+          conflicts: null,
+          allowKeepBoth: false,
+        });
+        if (answer.choice === "cancel") return;
+        for (const request of requests) await runBatchWrite(request, request.name, true);
+        return;
+      }
+      const existing = new Set(names);
+      const conflicts = requests.filter((r) => existing.has(r.name)).map((r) => r.name);
+      let applied: "replace" | "keepBoth" | "skip" | null = null;
+      if (conflicts.length > 0) {
+        frontendDurableInfo(
+          "file_browser",
+          `${verb} of ${total} entries into ${destDir} awaits overwrite confirmation ` +
+            `(conflicts: ${conflicts.join(", ")})`
+        );
+        // A lone conflict goes straight to its per-file prompt.
+        if (conflicts.length > 1) {
+          const answer = await askBatch({
+            kind: "batch",
+            verb,
+            destDir,
+            total,
+            conflicts,
+            allowKeepBoth,
+          });
+          if (answer.choice === "cancel") return;
+          if (answer.choice !== "perItem") applied = answer.choice;
+        }
+      }
+      // Names a "Keep both" copy must avoid: the folder's and the batch's own.
+      const taken = new Set([...names, ...requests.map((r) => r.name)]);
+      let conflictTotal = conflicts.length;
+      let conflictIndex = 0;
+      for (const request of requests) {
+        if (!existing.has(request.name)) {
+          const outcome = await runBatchWrite(request, request.name, false);
+          if (outcome === "done") continue;
+          conflictTotal++;
+        }
+        conflictIndex++;
+        let choice = applied;
+        if (choice === null) {
+          const answer = await askBatch({
+            kind: "write",
+            verb,
+            destDir,
+            name: request.name,
+            conflicts: [request.name],
+            keepBothName: request.allowKeepBoth
+              ? keepBothName(request.name, [...taken], request.isDirectory)
+              : null,
+            batch: { index: conflictIndex, total: conflictTotal },
+          });
+          if (answer.choice === "cancel") {
+            frontendDurableInfo(
+              "file_browser",
+              `${verb} into ${destDir} cancelled at ${request.name}`
+            );
+            return;
+          }
+          if (answer.choice === "perItem") continue;
+          choice = answer.choice;
+          if (answer.applyToRest) applied = choice;
+        }
+        if (choice === "skip") continue;
+        if (choice === "replace" || !request.allowKeepBoth) {
+          if (choice === "replace") await runBatchWrite(request, request.name, true);
+          continue;
+        }
+        // Keep both: a free name, written without overwrite; a racing creator
+        // of that name only moves the copy on to the next free name.
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const free = keepBothName(request.name, [...taken], request.isDirectory);
+          taken.add(free);
+          if ((await runBatchWrite(request, free, false)) === "done") break;
+        }
+      }
+    },
+    [requestWrite, answerBatch, listDestinationNames, askBatch, runBatchWrite]
+  );
+
   const keepBothConflict = useCallback(async () => {
+    if (batchAnswerRef.current) {
+      answerBatch({ choice: "keepBoth" });
+      return;
+    }
     const pending = pendingConflict;
     const write = pendingWriteRef.current;
     setPendingConflict(null);
@@ -377,12 +576,16 @@ export function useFileMoveTransfer({
     // a racing creator of that name re-opens the prompt rather than losing data.
     const finished = await attemptWrite(write.request, pending.keepBothName, false);
     if (finished) settlePendingWrite();
-  }, [pendingConflict, attemptWrite, settlePendingWrite]);
+  }, [pendingConflict, attemptWrite, settlePendingWrite, answerBatch]);
 
   const confirmConflict = useCallback(async () => {
+    if (batchAnswerRef.current) {
+      answerBatch({ choice: "replace" });
+      return;
+    }
     const pending = pendingConflict;
     setPendingConflict(null);
-    if (!pending) return;
+    if (!pending || isBatchConflict(pending)) return;
     if (isWriteConflict(pending)) {
       const write = pendingWriteRef.current;
       if (write) await attemptWrite(write.request, pending.name, true);
@@ -394,17 +597,23 @@ export function useFileMoveTransfer({
       return;
     }
     await execute(pending.entries, pending.destDir, pending.operation);
-  }, [pendingConflict, execute, pasteEntry, attemptWrite, settlePendingWrite]);
+  }, [pendingConflict, execute, pasteEntry, attemptWrite, settlePendingWrite, answerBatch]);
 
   const cancelConflict = useCallback(() => {
+    if (batchAnswerRef.current) {
+      answerBatch({ choice: "cancel" });
+      return;
+    }
     setPendingConflict(null);
     settlePendingWrite();
-  }, [settlePendingWrite]);
+  }, [settlePendingWrite, answerBatch]);
 
   return {
     requestTransfer,
     requestPaste,
     requestWrite,
+    requestWriteBatch,
+    answerBatch,
     pendingConflict,
     confirmConflict,
     keepBothConflict,

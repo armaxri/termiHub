@@ -173,3 +173,28 @@ describe("Terminal — screen-reader mode reflects the setting (A11Y-006)", () =
     expect(xtermInstances[0].options.screenReaderMode).toBe(true);
   });
 });
+
+describe("Terminal — stronger terminal contrast reflects the setting (#6550)", () => {
+  it("keeps the 3:1 contrast floor by default", async () => {
+    renderTerminal();
+    await act(async () => {
+      await wait(20);
+    });
+
+    expect(xtermInstances[0].options.minimumContrastRatio).toBe(3);
+  });
+
+  it("raises the floor to 7:1 when the setting is on, live", async () => {
+    renderTerminal();
+    await act(async () => {
+      await wait(20);
+    });
+
+    await act(async () => {
+      seedSettings({ strongerTerminalContrast: true });
+      await wait(20);
+    });
+
+    expect(xtermInstances[0].options.minimumContrastRatio).toBe(7);
+  });
+});

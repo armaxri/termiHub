@@ -105,7 +105,7 @@ describe("permission text", () => {
       expect(PERMISSION_LABELS[perm]).toBeTruthy();
       expect(PERMISSION_DESCRIPTIONS[perm]).toBeTruthy();
     }
-    expect(PERMISSION_LABELS.filesystem).toBe("FileSystem");
+    expect(PERMISSION_LABELS.filesystem).toBe("Files");
   });
 });
 

@@ -402,6 +402,70 @@ describe("KeyPathInput combobox interactions", () => {
     expect(input().getAttribute("aria-invalid")).toBe("true");
   });
 
+  describe("long key paths (#6516)", () => {
+    function setLayout(el: Element, scroll: number, client: number) {
+      Object.defineProperty(el, "scrollWidth", { configurable: true, value: scroll });
+      Object.defineProperty(el, "clientWidth", { configurable: true, value: client });
+    }
+    function hover(el: Element) {
+      act(() => {
+        el.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
+      });
+      act(() => {
+        el.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+      });
+    }
+    function focusIn(el: Element) {
+      act(() => {
+        el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      });
+    }
+    const tooltipText = () => document.querySelector('[role="tooltip"]')?.textContent ?? null;
+
+    it("cuts an option's path in its directories and keeps the file name whole", () => {
+      render("");
+      focusInput();
+      const option = query("field-keyPath-key-path-option-0")!;
+      const path = option.querySelector(".key-path-input__option-path")!;
+      expect(path.querySelector(".ui-truncate__head")?.textContent).toBe("/home/u/.ssh");
+      expect(path.querySelector(".ui-truncate__tail")?.textContent).toBe("/id_ed25519");
+      // The full name and path stay the option's text for screen readers.
+      expect(option.textContent).toBe("id_ed25519/home/u/.ssh/id_ed25519");
+    });
+
+    it("shows the full path in the shared tooltip when the path is cut", () => {
+      render("");
+      focusInput();
+      const head = () => {
+        const h = query("field-keyPath-key-path-option-0")!.querySelector(
+          ".key-path-input__option-path .ui-truncate__head"
+        )!;
+        setLayout(h, 90, 20);
+        return h;
+      };
+      // The first hover finds the head cut and mounts the tooltip.
+      hover(head());
+      focusIn(head());
+      expect(tooltipText()).toContain("/home/u/.ssh/id_ed25519");
+    });
+
+    it("shows a picked path that does not fit the field in the shared tooltip", () => {
+      const long = "/home/u/.ssh/projects/legacy/id_rsa_legacy-build-server-2019";
+      render(long);
+      setLayout(input(), 600, 200);
+      focusIn(input());
+      expect(tooltipText()).toContain(long);
+    });
+
+    it("shows no tooltip for a picked path that fits the field", () => {
+      // No key file matches it, so the list stays closed.
+      render("/opt/keys/deploy");
+      setLayout(input(), 120, 200);
+      focusIn(input());
+      expect(tooltipText()).toBeNull();
+    });
+  });
+
   describe("WAI-ARIA combobox pattern (#4330 / A11Y2-004)", () => {
     function listbox(): HTMLElement {
       return query("field-keyPath-key-path-dropdown") as HTMLElement;

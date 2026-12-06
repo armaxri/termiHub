@@ -231,4 +231,18 @@ describe("ImportMigrationSettings", () => {
     });
     expect(openSettingsTab).toHaveBeenCalledWith({ category: "backup" });
   });
+
+  it("points from the connections export to Backup & restore (#6480)", async () => {
+    mockedDiscover.mockResolvedValue([]);
+    const openSettingsTab = vi.fn();
+    useAppStore.setState({ openSettingsTab });
+    await renderSettings();
+    expect(q("import-migration-json-backup-line")?.textContent).toContain(
+      "To move everything, including settings, use Backup & restore."
+    );
+    await act(async () => {
+      q("import-migration-json-backup-link")!.click();
+    });
+    expect(openSettingsTab).toHaveBeenCalledWith({ category: "backup" });
+  });
 });

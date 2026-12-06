@@ -248,8 +248,10 @@ cluster`, `… staging cluster`) each keep the word where they part in their tai
   that do not fit give way by cutting their names further, and chips that still run past the
   strip's edge fade out there (`useEdgeOverflowMarks`), never clipped mid-word.
   A URL shown as a name (`UrlCut`) keeps its registrable domain and its last path segment and
-  drops the path's middle first, then the subdomains after the first label
-  (`api…example.com/…/readiness`); when even that does not fit, its path goes to a second line.
+  drops the path's middle first. The host names the server, so while it fits a line of its own
+  the path goes to a second line instead of the host losing its subdomains
+  ([#6503](https://github.com/armaxri/termiHub/issues/6503)); only then are the subdomains after
+  the first label dropped (`api…example.com/…/readiness`).
 - **Everywhere, not only in the sidebars** ([#6439](https://github.com/armaxri/termiHub/issues/6439)):
   names in dialogs, menus, file lists and the command palette are cut the same way. A label that
   clips itself keeps its own box and `title` and holds `CutName`.

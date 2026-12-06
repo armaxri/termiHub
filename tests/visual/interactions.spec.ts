@@ -278,6 +278,20 @@ test("MT-UI-48: the refresh-interval menu opens above Open Connections", async (
       { message: "the refresh-interval menu to open inside the window" }
     )
     .toBe(true);
+  // Radix registers the menu as the top dismissable layer in an effect, one
+  // frame after it is placed: until then the menu has `pointer-events: none`
+  // and the dialog still takes the pointer, so hit-testing would land on the
+  // dialog (#6538). Wait for the menu to become the active layer.
+  await expect
+    .poll(
+      () =>
+        option.evaluate((el) => {
+          const menu = el.closest<HTMLElement>("[role=menu]");
+          return !!menu && getComputedStyle(menu).pointerEvents !== "none";
+        }),
+      { message: "the refresh-interval menu to take pointer events" }
+    )
+    .toBe(true);
   // Every menu item is the topmost element at its own centre: nothing of the
   // dialog (or its scrim) paints over the menu.
   const covered = await page.evaluate((key) => {

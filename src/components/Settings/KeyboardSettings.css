@@ -62,6 +62,11 @@
   border-bottom: 1px solid var(--border-primary);
 }
 
+/* A two-key action's first row: no divider before its second key (#6549). */
+.keyboard-settings__table .keyboard-settings__row--pair-lead td {
+  border-bottom: none;
+}
+
 .keyboard-settings__action-cell {
   width: 40%;
   color: var(--text-primary);

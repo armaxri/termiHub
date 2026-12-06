@@ -216,7 +216,7 @@ def test_grade_trigger_prefix_is_never_cut():
 
 def test_grade_outcome_is_a_visible_word():
     assert outcome_word_problems("Completed", "completed") == []
-    assert outcome_word_problems("Completed · 2 failed", "completed") == []
+    assert outcome_word_problems("Completed, 2 steps failed", "completed") == []
     assert outcome_word_problems("Stopped", "cancelled") == []
     assert outcome_word_problems("", "completed") == [
         "the row's visible outcome reads '', want 'Completed'"
