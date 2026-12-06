@@ -226,3 +226,98 @@ describe("ConnectionEditor — shared named credential (#3557)", () => {
     expect(backend.callsTo("resolve_credential")).toEqual([]);
   });
 });
+
+describe("ConnectionEditor — key path before passphrase source (#6561)", () => {
+  const KEY_TYPE: ConnectionTypeInfo = {
+    ...SSH_TYPE,
+    schema: {
+      groups: [
+        {
+          ...SSH_TYPE.schema.groups[0],
+          fields: [
+            ...SSH_TYPE.schema.groups[0].fields.slice(0, 4),
+            {
+              key: "keyPath",
+              label: "Key path",
+              fieldType: { type: "text" },
+              required: false,
+              visibleWhen: { field: "authMethod", equals: "key" },
+            },
+            ...SSH_TYPE.schema.groups[0].fields.slice(4),
+          ],
+        },
+      ],
+    },
+  };
+  const KEY_CONN: SavedConnection = {
+    ...CONN,
+    id: "ssh-key-shared",
+    config: {
+      type: "ssh",
+      config: {
+        host: "10.0.0.1",
+        username: "ops",
+        authMethod: "key",
+        keyPath: "~/.ssh/id_ed25519",
+        credentialRef: "nc-key",
+      },
+    },
+  };
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    resetRuntimeCache();
+    backend = fakeBackend({
+      ...CONNECTION_EDITOR_MOUNT,
+      list_named_credentials: () => [
+        {
+          credential: { id: "nc-key", name: "Deploy key", kind: "key_passphrase", createdAt: "t" },
+          usages: [],
+        },
+      ],
+      load_connections_and_folders: () => ({
+        connections: [KEY_CONN],
+        folders: [],
+        agents: [],
+        externalErrors: [],
+      }),
+    });
+    useAppStore.setState({
+      ...useAppStore.getInitialState(),
+      connectionTypes: [KEY_TYPE],
+      credentialStoreStatus: { mode: "master_password", status: "unlocked" },
+    });
+    seedConnectionsRegion({ connections: [KEY_CONN] });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  it("renders Key path above Passphrase source", async () => {
+    act(() => {
+      root.render(
+        <TooltipProvider>
+          <ConnectionEditor
+            tabId="tab-shared-key"
+            meta={{ connectionId: KEY_CONN.id, folderId: null }}
+            isVisible={true}
+          />
+        </TooltipProvider>
+      );
+    });
+    await flush();
+
+    const keyPath = query("field-keyPath");
+    const picker = query("named-credential-picker");
+    expect(keyPath).not.toBeNull();
+    expect(picker?.textContent).toContain("Passphrase source");
+    expect(
+      keyPath!.compareDocumentPosition(picker!) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+});

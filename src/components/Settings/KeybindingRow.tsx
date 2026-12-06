@@ -153,8 +153,9 @@ function recordingLabel(modifierOnly: boolean, preview: string): string {
 
 /**
  * One row of Settings ▸ Keyboard shortcuts (#5842): the action, its binding as
- * a visible "Change" control that records a new chord, Clear (with Undo) and
- * the shared Default marker that turns into "Reset to default" once changed.
+ * a visible "Change" control that records a new chord, Clear (with Undo) and,
+ * once changed, the shared "Reset to default" button (#6561: no "Default" tag
+ * on unchanged rows).
  * A refused or conflicting recording explains itself in a line under the row.
  */
 export function KeybindingRow({
@@ -358,14 +359,18 @@ export function KeybindingRow({
                   />
                 </Tooltip>
               )}
-              <SettingDefaultMarker
-                isDefault={!isCustomized}
-                onReset={onReset}
-                name={binding.label}
-                defaultText={defaultText}
-                defaultTestId={`keybinding-default-${binding.action}`}
-                resetTestId={`keybinding-reset-${binding.action}`}
-              />
+              {/* An unchanged row shows nothing here: a "Default" on every row
+                  adds no information (#6561). Only a customised row offers
+                  "Reset to default". */}
+              {isCustomized && (
+                <SettingDefaultMarker
+                  isDefault={false}
+                  onReset={onReset}
+                  name={binding.label}
+                  defaultText={defaultText}
+                  resetTestId={`keybinding-reset-${binding.action}`}
+                />
+              )}
             </>
           )}
         </td>

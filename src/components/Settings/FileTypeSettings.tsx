@@ -158,8 +158,9 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
     <div className="settings-panel__category" data-testid="settings-editor">
       {show("fileLanguageMappings") && (
         <>
-          <SettingsSectionHeading>Editor</SettingsSectionHeading>
-
+          {/* No separate "Editor" heading: the category title already names the
+              page, and an empty heading above this one read as a layout bug
+              (#6561). */}
           {/* User overrides section */}
           <div className="settings-panel__section">
             <div className="settings-panel__section-header">
@@ -180,11 +181,15 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
               )}
             </div>
             <p className="settings-panel__description">
-              Choose the language a file opens in. Your mappings win over the built-in ones.{" "}
-              <SettingsHelpTip name="Custom file type mappings" data-testid="file-type-help">
-                Use an exact filename such as <code>Jenkinsfile</code> or an extension such as{" "}
-                <code>.conf</code>. Letters, digits, dots, dashes, underscores and + only.
-              </SettingsHelpTip>
+              Choose the language a file opens in. Your mappings win over the built-in{" "}
+              {/* The last word and the "?" never wrap apart (#6561). */}
+              <span className="settings-help-tip__nowrap" data-testid="file-type-help-anchor">
+                ones.
+                <SettingsHelpTip name="Custom file type mappings" data-testid="file-type-help">
+                  Use an exact filename such as <code>Jenkinsfile</code> or an extension such as{" "}
+                  <code>.conf</code>. Letters, digits, dots, dashes, underscores and + only.
+                </SettingsHelpTip>
+              </span>
             </p>
 
             {/* Add new mapping */}
