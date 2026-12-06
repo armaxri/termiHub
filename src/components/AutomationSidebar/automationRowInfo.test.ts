@@ -153,7 +153,7 @@ describe("triggers", () => {
           on: true,
           effective: false,
           blocked: true,
-          text: "Triggers on, start nothing · Hotkey F9",
+          text: "Triggers are on but cannot start it · Hotkey F9",
           triggersLength: "Hotkey F9".length,
         });
       });

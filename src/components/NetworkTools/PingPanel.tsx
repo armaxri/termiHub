@@ -243,45 +243,6 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
     <form className="network-panel" data-testid="ping-panel">
       <div className="network-panel__header">
         <span className="network-panel__title">Ping</span>
-        <div className="network-panel__actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<ExportIcon size={ICON_SIZE.sm} />}
-            disabled={results.length === 0}
-            onClick={handleExport}
-            data-testid="ping-export"
-          >
-            Export
-          </Button>
-          {status === "running" ? (
-            <Button
-              variant="danger"
-              size="sm"
-              icon={<StopCircle size={ICON_SIZE.sm} />}
-              pendingLabel="Stopping…"
-              errorToast={false}
-              onClick={handleStop}
-              data-testid="ping-stop"
-            >
-              Stop
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Play size={ICON_SIZE.sm} />}
-              pendingLabel="Starting…"
-              errorToast={false}
-              type="submit"
-              disabled={!canStart}
-              onClick={handleStart}
-              data-testid="ping-start"
-            >
-              Start
-            </Button>
-          )}
-        </div>
       </div>
 
       <div className="network-panel__form">
@@ -330,6 +291,45 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
             data-testid="ping-count"
           />
         </Field>
+        <div className="network-panel__actions network-panel__actions--run">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<ExportIcon size={ICON_SIZE.sm} />}
+            disabled={results.length === 0}
+            onClick={handleExport}
+            data-testid="ping-export"
+          >
+            Export
+          </Button>
+          {status === "running" ? (
+            <Button
+              variant="danger"
+              size="sm"
+              icon={<StopCircle size={ICON_SIZE.sm} />}
+              pendingLabel="Stopping…"
+              errorToast={false}
+              onClick={handleStop}
+              data-testid="ping-stop"
+            >
+              Stop
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Play size={ICON_SIZE.sm} />}
+              pendingLabel="Starting…"
+              errorToast={false}
+              type="submit"
+              disabled={!canStart}
+              onClick={handleStart}
+              data-testid="ping-start"
+            >
+              Start
+            </Button>
+          )}
+        </div>
       </div>
 
       {tcpFallback && (

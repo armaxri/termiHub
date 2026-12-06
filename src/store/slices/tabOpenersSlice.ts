@@ -68,8 +68,10 @@ export interface TabOpenersSlice {
    * to scroll to and highlight (#2000). The target is consumed once by the
    * settings panel via {@link pendingSettingsCategory}/{@link
    * pendingSettingsPluginId}; passing none leaves the current category alone.
+   * An optional `section` scrolls to that part of the category (the element
+   * marked `data-settings-anchor="<section>"`), e.g. Plugins ▸ Browse (#6476).
    */
-  openSettingsTab: (target?: { category?: string; pluginId?: string }) => void;
+  openSettingsTab: (target?: { category?: string; pluginId?: string; section?: string }) => void;
 
   /**
    * Category the Settings panel should switch to when it next reads this, or
@@ -84,6 +86,13 @@ export interface TabOpenersSlice {
    * panel after it applies (#2000).
    */
   pendingSettingsPluginId: string | null;
+
+  /**
+   * Section (a `data-settings-anchor` value) the Settings panel should scroll
+   * to when it next reads this, or `null`. Set by {@link openSettingsTab} and
+   * cleared by the panel after it applies (#6476).
+   */
+  pendingSettingsSection: string | null;
 
   openLogViewerTab: () => void;
 
@@ -217,6 +226,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
 
     pendingSettingsPluginId: null,
 
+    pendingSettingsSection: null,
+
     openSettingsTab: (target) =>
       setAndReseed((state) => {
         // Deep-link target (#2000): a null category leaves the panel's current
@@ -224,6 +235,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         const nav = {
           pendingSettingsCategory: target?.category ?? null,
           pendingSettingsPluginId: target?.pluginId ?? null,
+          pendingSettingsSection: target?.section ?? null,
         };
         const allLeaves = getAllLeaves(state.rootPanel);
 

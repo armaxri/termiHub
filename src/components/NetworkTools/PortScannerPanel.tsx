@@ -218,44 +218,6 @@ export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
     <form className="network-panel" data-testid="port-scanner-panel">
       <div className="network-panel__header">
         <span className="network-panel__title">Port scanner</span>
-        <div className="network-panel__actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<ExportIcon size={ICON_SIZE.sm} />}
-            disabled={results.length === 0}
-            onClick={handleExport}
-            data-testid="port-scanner-export"
-          >
-            Export
-          </Button>
-          {status === "running" ? (
-            <Button
-              variant="danger"
-              size="sm"
-              icon={<StopCircle size={ICON_SIZE.sm} />}
-              pendingLabel="Stopping…"
-              errorToast={false}
-              onClick={stop}
-            >
-              Stop
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Play size={ICON_SIZE.sm} />}
-              pendingLabel="Starting…"
-              errorToast={false}
-              type="submit"
-              disabled={!canRun}
-              onClick={handleRun}
-              data-testid="port-scanner-run"
-            >
-              Start
-            </Button>
-          )}
-        </div>
       </div>
 
       <div className="network-panel__form">
@@ -324,6 +286,44 @@ export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
           onChange={setOrder}
           data-testid="port-scanner-order"
         />
+        <div className="network-panel__actions network-panel__actions--run">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<ExportIcon size={ICON_SIZE.sm} />}
+            disabled={results.length === 0}
+            onClick={handleExport}
+            data-testid="port-scanner-export"
+          >
+            Export
+          </Button>
+          {status === "running" ? (
+            <Button
+              variant="danger"
+              size="sm"
+              icon={<StopCircle size={ICON_SIZE.sm} />}
+              pendingLabel="Stopping…"
+              errorToast={false}
+              onClick={stop}
+            >
+              Stop
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Play size={ICON_SIZE.sm} />}
+              pendingLabel="Starting…"
+              errorToast={false}
+              type="submit"
+              disabled={!canRun}
+              onClick={handleRun}
+              data-testid="port-scanner-run"
+            >
+              Start
+            </Button>
+          )}
+        </div>
       </div>
 
       {error && <div className="network-panel__error">{error}</div>}
