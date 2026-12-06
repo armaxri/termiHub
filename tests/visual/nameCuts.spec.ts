@@ -139,6 +139,19 @@ async function hoverShot(
   if (!full) return;
   const name = page.locator("[data-hover-target]").first();
   await name.scrollIntoViewIfNeeded();
+  // The row after the hovered one, when the list marks its rows (#6493).
+  const nextRow = await name.evaluate((el) => {
+    let row = el.closest(
+      "[role=option],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=row],li,tr"
+    );
+    // A box just as high around it (the row and its actions) is the row.
+    const height = row?.getBoundingClientRect().height ?? 0;
+    while (row?.parentElement && row.parentElement.getBoundingClientRect().height <= height + 1) {
+      row = row.parentElement;
+    }
+    const next = row?.nextElementSibling?.getBoundingClientRect();
+    return next ? { x: next.x, y: next.y, width: next.width, height: next.height } : null;
+  });
   const box = (await name.boundingBox())!;
   const y = box.y + Math.min(box.height / 2, 8);
   // Hover the start of the name: a row's actions may overlay its end. The
@@ -157,8 +170,56 @@ async function hoverShot(
   if (!shown) return;
   // Wait out the tooltip's fade-in so the shot shows it settled.
   await page.waitForTimeout(250);
-  const boxes = [await page.locator(root).first().boundingBox(), await tooltip.boundingBox()];
+  // The whole tooltip lies inside the window, and every line of its text
+  // inside the tooltip (#6493): a long URL wraps rather than running past the
+  // tooltip's edge, where neither a reader nor the hover shot sees it.
   const view = page.viewportSize()!;
+  const extent = await tooltip.evaluate((el) => {
+    const own = el.getBoundingClientRect();
+    const box = { left: own.left, top: own.top, right: own.right, bottom: own.bottom };
+    const out = { ...box };
+    // Every drawn line of text; not Radix's hidden copy for screen readers
+    // (`role=tooltip`, one unwrapped line in a clipped 1px box).
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.parentElement?.closest("[role=tooltip]")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const line of Array.from(range.getClientRects())) {
+        out.left = Math.min(out.left, line.left);
+        out.top = Math.min(out.top, line.top);
+        out.right = Math.max(out.right, line.right);
+        out.bottom = Math.max(out.bottom, line.bottom);
+      }
+    }
+    return { box, text: out };
+  });
+  const { box: tip, text } = extent;
+  expect
+    .soft(
+      tip.left >= 0 &&
+        tip.top >= 0 &&
+        tip.right <= view.width + 0.5 &&
+        tip.bottom <= view.height + 0.5,
+      `${surface}: the tooltip lies inside the window (${JSON.stringify(tip)})`
+    )
+    .toBe(true);
+  expect
+    .soft(
+      text.right <= tip.right + 0.5 && text.bottom <= tip.bottom + 0.5,
+      `${surface}: the tooltip's text lies inside it (${JSON.stringify(extent)})`
+    )
+    .toBe(true);
+  if (nextRow) {
+    // Beside the row or above it, never on the row the pointer moves to next.
+    const covers =
+      tip.left < nextRow.x + nextRow.width &&
+      tip.right > nextRow.x &&
+      tip.top < nextRow.y + nextRow.height &&
+      tip.bottom > nextRow.y;
+    expect.soft(covers, `${surface}: the tooltip leaves the next row in view`).toBe(false);
+  }
+  const boxes = [await page.locator(root).first().boundingBox(), await tooltip.boundingBox()];
   const pad = 8;
   const x0 = Math.max(0, Math.min(...boxes.map((b) => b!.x)) - pad);
   const y0 = Math.max(0, Math.min(...boxes.map((b) => b!.y)) - pad);

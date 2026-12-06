@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Tooltip } from "./Tooltip";
+import {
+  rowTooltipPlacement,
+  type RowTooltipPlacement,
+  type TooltipSide,
+} from "./rowTooltipPlacement";
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import {
   MIDDLE_TRUNCATION_TAIL_CHARS,
@@ -161,6 +166,12 @@ export interface CutNameProps {
    * the name (e.g. a file name with its link target).
    */
   tooltip?: boolean | string;
+  /**
+   * Where the tooltip opens. Defaults to `"row"`: beside the name's row (a list
+   * option, a menu item), so it never lies on the rows above and below
+   * (#6493). A name in a strip of chips passes `"top"`.
+   */
+  side?: TooltipSide | "row";
 }
 
 /** The rows whose focus shows a cut name's tooltip: menu items and list options. */
@@ -198,10 +209,12 @@ export function CutName({
   tailStart,
   siblings,
   tooltip = false,
+  side = "row",
 }: CutNameProps): React.ReactElement {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [armed, setArmed] = useState(false);
   const [open, setOpen] = useState(false);
+  const [placement, setPlacement] = useState<RowTooltipPlacement | null>(null);
   // Only the head is clipped, so it is what the tooltip measures.
   const isCut = useCallback(() => {
     const head = ref.current?.querySelector<HTMLElement>(".ui-truncate__head");
@@ -210,7 +223,15 @@ export function CutName({
   const handlePointerEnter = useCallback(() => {
     if (tooltip !== false && !armed && isCut()) setArmed(true);
   }, [tooltip, armed, isCut]);
-  const handleOpenChange = useCallback((next: boolean) => setOpen(next && isCut()), [isCut]);
+  const handleOpenChange = useCallback(
+    (next: boolean) => {
+      const show = next && isCut();
+      // Measured as it opens: the row may have moved or resized since.
+      if (show && side === "row" && ref.current) setPlacement(rowTooltipPlacement(ref.current));
+      setOpen(show);
+    },
+    [isCut, side]
+  );
   // A keyboard user reaches the name through its menu row: the row taking
   // keyboard focus names a cut name in full too, and losing it hides it again.
   useEffect(() => {
@@ -221,6 +242,7 @@ export function CutName({
     const onFocus = () => {
       // A menu also focuses the row under the pointer; hover handles that one.
       if (!isCut() || !keyboardInput) return;
+      if (side === "row" && ref.current) setPlacement(rowTooltipPlacement(ref.current));
       setArmed(true);
       setOpen(true);
     };
@@ -231,13 +253,14 @@ export function CutName({
       row.removeEventListener("focus", onFocus);
       row.removeEventListener("blur", onBlur);
     };
-  }, [tooltip, isCut]);
+  }, [tooltip, isCut, side]);
 
   const cut =
     tailStart === undefined
       ? splitName(text, keepEnd, undefined, siblings).tail !== ""
       : tailStart > 0 && tailStart < text.length;
   const content = typeof tooltip === "string" ? tooltip : text;
+  const shownSide = side === "row" ? (placement?.side ?? "right") : side;
   // Too short to split: the label cuts it at its end if at all, and a plain
   // `title` still names it in full then.
   if (!cut) return tooltip === false ? <>{text}</> : <span title={content}>{text}</span>;
@@ -254,7 +277,15 @@ export function CutName({
   );
   if (!armed) return name;
   return (
-    <Tooltip content={content} side="top" open={open} onOpenChange={handleOpenChange}>
+    <Tooltip
+      content={content}
+      side={shownSide}
+      // Beside a row, it starts level with the row's top, not centred on it.
+      align={shownSide === "left" || shownSide === "right" ? "start" : "center"}
+      sideOffset={side === "row" ? placement?.sideOffset : undefined}
+      open={open}
+      onOpenChange={handleOpenChange}
+    >
       {name}
     </Tooltip>
   );

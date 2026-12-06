@@ -386,7 +386,8 @@ function TabGroupChip({
             <span className="tab-group-chip__dot" style={{ backgroundColor: group.color }} />
           )}
           <span className="tab-group-chip__name" ref={nameRef}>
-            <CutName text={group.name} siblings={siblingNames} tooltip />
+            {/* Above the chip: beside it, it would lie on the next chips. */}
+            <CutName text={group.name} siblings={siblingNames} tooltip side="top" />
           </span>
           {/* Pointer-only close glyph, hidden from assistive tech (A11Y2-011):
               keyboard users press Delete on the chip or use "Close group". */}

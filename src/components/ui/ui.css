@@ -1045,7 +1045,11 @@
 
 /* ── Tooltip (Radix Tooltip skin) ───────────────────────────────────── */
 .ui-tooltip__content {
-  max-width: 260px;
+  /* Never wider than the room left inside the window (#6493); keep 260px in
+     step with TOOLTIP_MAX_WIDTH (rowTooltipPlacement.ts). */
+  max-width: min(260px, var(--radix-tooltip-content-available-width, 260px));
+  /* A token too long for a line breaks rather than running past the edge. */
+  overflow-wrap: break-word;
   padding: var(--spacing-xs) var(--spacing-sm);
   background: var(--bg-dropdown);
   color: var(--text-primary);

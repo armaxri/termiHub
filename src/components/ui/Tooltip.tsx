@@ -1,5 +1,7 @@
 import React from "react";
 import * as RadixTooltip from "@radix-ui/react-tooltip";
+import { BreakableToken } from "./BreakableToken";
+import { TOOLTIP_COLLISION_PADDING } from "./rowTooltipPlacement";
 import "./ui.css";
 
 /**
@@ -103,6 +105,11 @@ export interface TooltipProps {
   align?: RadixTooltip.TooltipContentProps["align"];
   /** Gap in px between trigger and tooltip. Defaults to `6`. */
   sideOffset?: number;
+  /**
+   * Room in px the tooltip keeps from the window edge (#6493): it shifts and
+   * narrows to stay inside the window. Defaults to `8`.
+   */
+  collisionPadding?: number;
   /** Disable the tooltip without unmounting the trigger. */
   disabled?: boolean;
   /**
@@ -128,6 +135,7 @@ export function Tooltip({
   side = "right",
   align = "center",
   sideOffset = 6,
+  collisionPadding = TOOLTIP_COLLISION_PADDING,
   disabled,
   open,
   onOpenChange,
@@ -158,9 +166,12 @@ export function Tooltip({
             side={side}
             align={align}
             sideOffset={sideOffset}
+            collisionPadding={collisionPadding}
             data-testid={rest["data-testid"]}
           >
-            {content}
+            {/* A long path, host or URL wraps at its joints, never past the
+                tooltip's edge (#6493). */}
+            {typeof content === "string" ? <BreakableToken text={content} /> : content}
             <RadixTooltip.Arrow className="ui-tooltip__arrow" />
           </RadixTooltip.Content>
         </RadixTooltip.Portal>
@@ -177,15 +188,14 @@ export interface TooltipLinesProps {
 
 /**
  * Multi-line tooltip content: the first line is the lead, the rest explain it.
- * For help that is too long for one run of text.
+ * For help that is too long for one run of text. A long path, host or URL in
+ * a line wraps at its joints (#6493).
  */
 export function TooltipLines({ lines }: TooltipLinesProps): React.ReactElement {
   return (
     <span className="ui-tooltip__lines">
       {lines.map((line) => (
-        <span className="ui-tooltip__line" key={line}>
-          {line}
-        </span>
+        <BreakableToken className="ui-tooltip__line" key={line} text={line} />
       ))}
     </span>
   );
