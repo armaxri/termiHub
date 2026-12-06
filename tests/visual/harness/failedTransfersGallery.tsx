@@ -1,0 +1,93 @@
+/**
+ * Gallery of failed Transfers rows (#6543, after #6522): the real
+ * `TransferEntryRow`, wide (the Transfers panel) at a comfortable and a narrow
+ * width, and compact (the transfer view and remote-desktop files list), in the
+ * theme named by `?theme=` (`dark` default, `light`, `solarized-dark`,
+ * `solarized-light`). Audited and screenshotted by
+ * tests/visual/failedTransfers.spec.ts.
+ */
+
+import React from "react";
+import ReactDOM from "react-dom/client";
+
+import "../../../src/styles/global.css";
+import "../../../src/components/TransferQueue/TransferQueue.css";
+import "../../../src/components/TransferView/TransferView.css";
+import { applyTheme } from "../../../src/themes/engine";
+import { TooltipProvider } from "../../../src/components/ui";
+import { TransferEntryRow } from "../../../src/components/TransferQueue/TransferEntry";
+import type { TransferEntry } from "../../../src/types/transfer";
+import { FAILED_TRANSFERS } from "./failedTransfers";
+
+const THEMES = ["dark", "light", "solarized-dark", "solarized-light"];
+const requested = new URLSearchParams(location.search).get("theme") ?? "dark";
+const theme = THEMES.includes(requested) ? requested : "dark";
+applyTheme(theme);
+
+/** One list of rows to render. */
+interface RowCell {
+  id: string;
+  title: string;
+  width: number;
+  compact: boolean;
+}
+
+const CELLS: RowCell[] = [
+  // The panel is docked across the window: 1280 is the default window, 800 the minimum.
+  { id: "wide", title: "Transfers panel, default window", width: 1280, compact: false },
+  { id: "wide-narrow", title: "Transfers panel, minimum window", width: 800, compact: false },
+  { id: "compact", title: "Compact rows", width: 300, compact: true },
+];
+
+const ENTRIES = Object.values(FAILED_TRANSFERS) as TransferEntry[];
+const noop = () => {};
+
+function Cell({ cell }: { cell: RowCell }) {
+  return (
+    <figure className="ftg-cell" data-testid={`ftg-cell-${cell.id}`}>
+      <figcaption className="ftg-caption">
+        {cell.title} · {cell.width}px
+      </figcaption>
+      <div
+        className={cell.compact ? "transfer-view__transfers" : "transfer-queue"}
+        style={{ width: cell.width }}
+      >
+        <div className={cell.compact ? undefined : "transfer-queue__list ftg-list"}>
+          {ENTRIES.map((entry) => (
+            <TransferEntryRow
+              key={entry.id}
+              entry={entry}
+              compact={cell.compact}
+              onPause={noop}
+              onResume={noop}
+              onCancel={noop}
+              onRetry={noop}
+              onRemove={noop}
+            />
+          ))}
+        </div>
+      </div>
+    </figure>
+  );
+}
+
+const GALLERY_CSS = `
+  body { font-family: var(--font-family); color: var(--text-primary); background: var(--bg-primary); }
+  .ftg { display: flex; flex-direction: column; gap: 20px; padding: 48px 20px 20px; width: max-content; background: var(--bg-primary); }
+  .ftg-cell { margin: 0; }
+  .ftg-caption { font-size: 12px; color: var(--text-secondary); margin: 0 0 6px; }
+  .ftg-list, .ftg-cell .transfer-view__transfers { max-height: none; }
+`;
+
+ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+  <React.StrictMode>
+    <style>{GALLERY_CSS}</style>
+    <TooltipProvider>
+      <div className="ftg" data-testid="failed-transfers-gallery" data-theme={theme}>
+        {CELLS.map((c) => (
+          <Cell key={c.id} cell={c} />
+        ))}
+      </div>
+    </TooltipProvider>
+  </React.StrictMode>
+);

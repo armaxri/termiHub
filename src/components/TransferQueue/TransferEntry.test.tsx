@@ -4,9 +4,15 @@ import { createRoot, Root } from "react-dom/client";
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
-import { TransferEntryRow, splitTransferLocation } from "./TransferEntry";
+import {
+  TransferEntryRow,
+  failureReasonText,
+  permanentFailureHint,
+  splitTransferLocation,
+} from "./TransferEntry";
 import { TooltipProvider } from "@/components/ui";
 import type { TransferEntry } from "@/types/transfer";
+import { installResizeObserverMock } from "@/test/resizeObserver";
 
 function entry(overrides: Partial<TransferEntry> = {}): TransferEntry {
   return {
@@ -175,6 +181,142 @@ describe("TransferEntryRow", () => {
     expect(status?.textContent).toContain("2/3");
     expect(query("transfer-retry")).not.toBeNull();
     expect(query("transfer-remove")).not.toBeNull();
+  });
+
+  describe("failure reason (#6522)", () => {
+    const failed = (overrides: Partial<TransferEntry> = {}) =>
+      entry({
+        state: "failed",
+        percent: 62,
+        error: "Connection reset by peer",
+        attempt: 3,
+        maxAttempts: 3,
+        speedBytesPerSec: null,
+        ...overrides,
+      });
+
+    it("shows the reason as visible text under the name, not only in a native title", () => {
+      render(failed());
+      const reason = query("transfer-row-reason");
+      expect(reason?.textContent).toBe("Connection reset by peer.");
+      expect(query("transfer-row")?.classList.contains("transfer-row--with-reason")).toBe(true);
+      expect(container.querySelector("[title='Connection reset by peer']")).toBeNull();
+      expect(query("transfer-row-status")?.hasAttribute("title")).toBe(false);
+    });
+
+    it("ties the reason to the row and to Retry with aria-describedby", () => {
+      render(failed());
+      const reason = query("transfer-row-reason")!;
+      expect(reason.id).not.toBe("");
+      expect(query("transfer-row")?.getAttribute("aria-describedby")).toBe(reason.id);
+      expect(query("transfer-retry")?.getAttribute("aria-describedby")).toBe(reason.id);
+    });
+
+    it("is no tab stop when the reason fits", () => {
+      render(failed());
+      const reason = query("transfer-row-reason")!;
+      expect(reason.hasAttribute("tabindex")).toBe(false);
+    });
+
+    it("becomes a tab stop once a resize cuts the reason, and stops being one when it fits", () => {
+      const ro = installResizeObserverMock();
+      try {
+        render(failed());
+        const reason = query("transfer-row-reason")!;
+        expect(reason.hasAttribute("tabindex")).toBe(false);
+        Object.defineProperty(reason, "scrollHeight", { configurable: true, value: 64 });
+        Object.defineProperty(reason, "clientHeight", { configurable: true, value: 32 });
+        ro.resize(120);
+        expect(reason.tabIndex).toBe(0);
+        act(() => reason.focus());
+        expect(document.activeElement).toBe(reason);
+        Object.defineProperty(reason, "scrollHeight", { configurable: true, value: 32 });
+        ro.resize(400);
+        expect(reason.hasAttribute("tabindex")).toBe(false);
+      } finally {
+        ro.restore();
+      }
+    });
+
+    it("opens the shared tooltip with the whole text on focus when the reason is cut", () => {
+      const long = `Permission denied on /srv/app/${"deep/".repeat(30)}config.yml`;
+      const ro = installResizeObserverMock();
+      try {
+        render(failed({ error: long }));
+        const reason = query("transfer-row-reason")!;
+        Object.defineProperty(reason, "scrollHeight", { configurable: true, value: 64 });
+        Object.defineProperty(reason, "clientHeight", { configurable: true, value: 32 });
+        ro.resize(120);
+        act(() => reason.focus());
+        const tooltip = document.querySelector(".ui-tooltip__content");
+        expect(tooltip?.textContent).toContain(long);
+        expect(tooltip?.textContent).toContain("Retry won't help until the permissions allow it.");
+      } finally {
+        ro.restore();
+      }
+    });
+
+    it("opens no tooltip when the reason fits", () => {
+      render(failed());
+      const reason = query("transfer-row-reason")!;
+      act(() => reason.focus());
+      expect(document.querySelector(".ui-tooltip__content")).toBeNull();
+    });
+
+    it("shows the reason in the compact row too, described the same way", () => {
+      act(() => {
+        root.render(
+          <TooltipProvider>
+            <TransferEntryRow
+              entry={failed({ error: "No space left on device" })}
+              compact
+              {...handlers()}
+            />
+          </TooltipProvider>
+        );
+      });
+      const reason = query("transfer-row-reason")!;
+      expect(reason.textContent).toBe(
+        "No space left on device. Retry won't help until there is free space."
+      );
+      expect(query("transfer-row")?.getAttribute("aria-describedby")).toBe(reason.id);
+      expect(query("transfer-retry")?.getAttribute("aria-describedby")).toBe(reason.id);
+    });
+
+    it("shows no reason line for a failed row without an error or for other states", () => {
+      render(failed({ error: undefined }));
+      expect(query("transfer-row-reason")).toBeNull();
+      expect(query("transfer-row")?.hasAttribute("aria-describedby")).toBe(false);
+      expect(query("transfer-retry")?.hasAttribute("aria-describedby")).toBe(false);
+      render(entry({ state: "cancelled", percent: 10 }));
+      expect(query("transfer-row-reason")).toBeNull();
+    });
+
+    it("hints that Retry won't help only for causes that do not go away", () => {
+      expect(permanentFailureHint("Permission denied")).toMatch(/permissions/);
+      expect(permanentFailureHint("EACCES: access denied")).toMatch(/permissions/);
+      expect(permanentFailureHint("No space left on device")).toMatch(/free space/);
+      expect(permanentFailureHint("No such file or directory")).toMatch(/path exists/);
+      expect(permanentFailureHint("Connection reset by peer")).toBeNull();
+      expect(permanentFailureHint("Operation timed out")).toBeNull();
+    });
+
+    it("builds a sentence from the error and keeps its own end punctuation", () => {
+      expect(failureReasonText(failed({ error: "Host unreachable." }))).toBe("Host unreachable.");
+      expect(failureReasonText(failed({ error: "   " }))).toBeNull();
+      expect(failureReasonText(entry({ state: "paused", error: "Needs a password" }))).toBeNull();
+    });
+
+    it("cuts the reason at its end after two lines, in the error colour", () => {
+      const css = readFileSync(
+        join(dirname(fileURLToPath(import.meta.url)), "TransferQueue.css"),
+        "utf8"
+      );
+      const rule = css.match(/\.transfer-row__reason\s*\{([^}]*)\}/);
+      expect(rule?.[1]).toContain("line-clamp: 2");
+      expect(rule?.[1]).toContain("var(--color-error)");
+      expect(rule?.[1]).not.toContain("nowrap");
+    });
   });
 
   it("cancelled state shows a cancelled status and Retry + Remove", () => {
