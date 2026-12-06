@@ -29,7 +29,27 @@ export function runBlockedReason(
   // Which switch it waits for (#6178): experimental features, then Security.
   return localProcessSwitchOff(switches) === "experimental"
     ? tf("automation.blocked.localProcess", { path: EXPERIMENTAL_SETTING_PATH })
-    : tf("automation.blocked.localPrograms", { path: LOCAL_PROGRAMS_SETTING_PATH });
+    : `${tf("automation.blocked.localPrograms", { path: LOCAL_PROGRAMS_SETTING_PATH })} ${t("automation.blocked.turnOn")}`;
+}
+
+/** A reason of {@link runBlockedReason} split into its words and the switch it asks for. */
+export interface BlockedReasonParts {
+  /** The reason up to its action, with its own full stop. */
+  text: string;
+  /** The action's words ("Turn it on."), shown as a link; `null` when it has none. */
+  action: string | null;
+}
+
+/**
+ * Splits off the "Turn it on." that ends a local-programs reason (#6492), so a
+ * row can show it as a link to Settings ▸ Security like its other actions. Any
+ * other reason comes back whole, without an action.
+ */
+export function blockedReasonParts(reason: string): BlockedReasonParts {
+  const action = t("automation.blocked.turnOn");
+  return reason.endsWith(` ${action}`)
+    ? { text: reason.slice(0, reason.length - action.length - 1), action }
+    : { text: reason, action: null };
 }
 
 /** The same in a few words: "needs a newer termiHub". */
