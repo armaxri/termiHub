@@ -160,10 +160,55 @@ describe("PluginSettingsSection (#2000)", () => {
     expect(query("plugin-settings-has-one")).not.toBeNull();
   });
 
-  it("shows an empty state when no plugin has configurable settings", async () => {
+  it("says installed plugins have no settings when none declares any (#6476)", async () => {
     useAppStore.setState({ plugins: [plugin("plain", undefined)] });
     await render();
-    expect(query("plugin-settings-empty")).not.toBeNull();
+    const empty = query("plugin-settings-empty");
+    expect(empty?.textContent).toContain("Installed plugins have no settings.");
+    expect(empty?.textContent).not.toContain("No plugins installed");
+  });
+
+  it("says nothing is installed, not that settings are missing (#6476)", async () => {
+    useAppStore.setState({ plugins: [] });
+    await render();
+    const empty = query("plugin-settings-empty");
+    expect(empty?.textContent).toContain("No plugins installed yet.");
+    expect(empty?.textContent).not.toContain("settings");
+  });
+
+  describe("Show the plugin list (#6476)", () => {
+    function clickOpenView() {
+      act(() => {
+        query("plugin-settings-open-view")!.dispatchEvent(
+          new MouseEvent("click", { bubbles: true })
+        );
+      });
+    }
+
+    it("shows the Plugins sidebar view from the empty state", async () => {
+      useAppStore.setState({ plugins: [], sidebarView: "connections", sidebarCollapsed: false });
+      await render();
+      clickOpenView();
+      expect(useAppStore.getState().sidebarView).toBe("plugins");
+      expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+    });
+
+    it("leaves an open Plugins view open", async () => {
+      useAppStore.setState({ plugins: [], sidebarView: "plugins", sidebarCollapsed: false });
+      await render();
+      clickOpenView();
+      expect(useAppStore.getState().sidebarView).toBe("plugins");
+      expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+    });
+
+    it("is offered beside configurable plugins too", async () => {
+      useAppStore.setState({
+        plugins: [plugin("alpha", { ns: { type: "string", default: "a", description: "" } })],
+        getPluginSettings: () => Promise.resolve({}),
+      });
+      await render();
+      expect(query("plugin-settings-open-view")).not.toBeNull();
+    });
   });
 
   describe("per-plugin debounced saves (#3022)", () => {

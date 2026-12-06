@@ -147,21 +147,6 @@ export function WolPanel() {
     <form className="network-panel" data-testid="wol-panel">
       <div className="network-panel__header">
         <span className="network-panel__title">Wake-on-LAN</span>
-        <div className="network-panel__actions">
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<Power size={ICON_SIZE.sm} />}
-            pendingLabel="Sending…"
-            errorToast={false}
-            type="submit"
-            disabled={!canSend}
-            onClick={handleSend}
-            data-testid="wol-send"
-          >
-            Send
-          </Button>
-        </div>
       </div>
 
       <div className="network-panel__form">
@@ -209,6 +194,21 @@ export function WolPanel() {
             data-testid="wol-port"
           />
         </Field>
+        <div className="network-panel__actions network-panel__actions--run">
+          <Button
+            variant="primary"
+            size="sm"
+            icon={<Power size={ICON_SIZE.sm} />}
+            pendingLabel="Sending…"
+            errorToast={false}
+            type="submit"
+            disabled={!canSend}
+            onClick={handleSend}
+            data-testid="wol-send"
+          >
+            Send
+          </Button>
+        </div>
       </div>
 
       {sentMessage && <div className="network-panel__info">{sentMessage}</div>}

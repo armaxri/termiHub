@@ -13,8 +13,9 @@ sets the per-item options, answers the password prompt and judges the result.
 MT-RD-13 needs no real host: it opens a VNC and an RDP tab against the Docker
 fixtures and the operator only judges the repaint.
 
-Covered: MT-RD-01..09 and 11..13 (MT-RD-10, an OS drop onto a tunnelled VNC
-session, is graded by ``test_vnc_file_transfer.py`` since #4936).
+Covered: MT-RD-01..09 and 13. ``test_vnc_file_transfer.py`` grades MT-RD-10 (an
+OS drop onto a tunnelled VNC session, #4936) and MT-RD-11/12 (a direct VNC
+connection's linked SSH file route, #4927).
 
 Run with ``./pytest.sh --manual -k guided_remote_desktop -s``.
 """
@@ -184,34 +185,6 @@ class TestGuidedRemoteDesktop(_GuidedRemoteDesktop):
     def test_remote_files_paste_into_linux_file_managers(self):
         """MT-RD-09 (run on X11 and on a pure Wayland session)."""
         self._delayed_render_paste("Nautilus with Ctrl+V (then repeat on Wayland)")
-
-    def test_upload_over_linked_ssh_on_direct_vnc(self):
-        """MT-RD-11."""
-        self.enable_experimental_features()
-        self.close_all_tabs()
-        self.manual_step(
-            "Save an SSH connection to the VNC host with its password. Create a direct VNC "
-            "connection with File transfer on; in 'File transfer via' pick another host's "
-            "SSH connection, then the matching one; save, connect, drop a file. Delete the "
-            "linked SSH connection, reconnect and open Files.",
-            "The picker preselects the matching connection; the other one warns naming both "
-            "hosts; the file lands in ~/Desktop; after the delete transfer is unavailable "
-            "and nothing crashes.",
-        )
-
-    def test_linked_ssh_without_saved_password_asks_on_action(self):
-        """MT-RD-12."""
-        self.enable_experimental_features()
-        self.close_all_tabs()
-        self.manual_step(
-            "Link an SSH connection (password auth, none saved) under 'File transfer via' "
-            "on a direct VNC connection with File transfer on and connect. Wait, open "
-            "Files, cancel the prompt, click Retry and enter the password with Save "
-            "checked, then drop a file.",
-            "Nothing is asked at start (Files shows a warning dot); Files asks, the cancel "
-            "keeps the reason with no error toast; after Retry the route names the host; the "
-            "file uploads without another prompt and the password is now saved.",
-        )
 
 
 @pytest.mark.usefixtures("vnc_fixtures", "rdp_fixtures")

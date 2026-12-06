@@ -1,0 +1,144 @@
+/**
+ * The command palette and the shortcuts overlay say what a keyboard user needs
+ * (#6478), in the rendered app at the minimum window and the usual one, in dark
+ * and light:
+ *
+ * - the empty palette lists its parts under labels (Commands, …, Connections);
+ * - a command that can do nothing here says why on its row, in readable text,
+ *   not italic, and the row's reason stays inside the dialog;
+ * - the shortcuts overlay lists "Show keyboard shortcuts" once, with both keys,
+ *   and a key that is not set reads "Not set" as plain text, not as a key cap.
+ *
+ * Screenshots land in the usual screens/ folder for human review.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { VisualHandle } from "./harness/visualHandle";
+import { auditLayout } from "./layoutAudit";
+import { SCREENS } from "./surfaces";
+import { styledPrimitiveClasses } from "./uiClasses";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const STYLED_CLASSES = styledPrimitiveClasses();
+const PALETTE = "[data-testid=command-palette]";
+const OVERLAY = "[data-testid=shortcuts-overlay]";
+const id = (testId: string) => `[data-testid="${testId}"]`;
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+/** Boot the seeded app in `theme`. */
+async function boot(page: Page, theme: string): Promise<void> {
+  await page.addInitScript(() => {
+    window.__VISUAL_SCENARIO__ = { populated: true };
+  });
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator(id("sidebar")).waitFor();
+  await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+}
+
+/** Open a dialog through its store action. */
+async function openWith(page: Page, action: string): Promise<void> {
+  await page.evaluate((name) => {
+    const state = window.__visual.store.getState() as unknown as Record<
+      string,
+      (open: boolean) => void
+    >;
+    state[name](true);
+  }, action);
+}
+
+for (const viewport of [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+
+  for (const theme of ["dark", "light"]) {
+    test.describe(`command palette at ${size}, ${theme}`, () => {
+      test.use({ viewport });
+
+      async function shoot(page: Page, name: string): Promise<void> {
+        await settle(page);
+        const path = join(SCREENS, "command-palette", `${name}--${size}--${theme}.png`);
+        await page.screenshot({ path });
+        await test.info().attach(`${name} (${size}, ${theme})`, { path, contentType: "image/png" });
+      }
+
+      async function audit(page: Page, root: string, name: string): Promise<void> {
+        const issues = await page.evaluate(auditLayout, { root, styledClasses: STYLED_CLASSES });
+        expect.soft(issues, name).toEqual([]);
+      }
+
+      test("the empty list in labelled parts", async ({ page }) => {
+        await boot(page, theme);
+        await openWith(page, "setCommandPaletteOpen");
+        await page.locator(id("command-palette-input")).waitFor();
+        await expect(page.locator(id("command-palette-section-commands"))).toHaveText("Commands");
+        await expect(page.locator(id("command-palette-section-connections"))).toHaveText(
+          "Connections"
+        );
+        await audit(page, PALETTE, "empty");
+        await shoot(page, "empty");
+      });
+
+      test("a command that cannot run says why on its row", async ({ page }) => {
+        await boot(page, theme);
+        await openWith(page, "setCommandPaletteOpen");
+        // The prompt jump needs a shell that sends prompt marks; the seeded app has none.
+        await page.locator(id("command-palette-input")).fill("jump to previous prompt");
+        const row = page.locator(id("command-palette-item-command:jump-prev-prompt"));
+        await expect(row).toHaveAttribute("aria-disabled", "true");
+        const reason = page.locator(id("command-palette-reason-command:jump-prev-prompt"));
+        await expect(reason).toBeVisible();
+        await expect(reason).not.toHaveText("");
+        // Said to a screen reader as well.
+        await expect(page.locator(id("command-palette-unavailable"))).toContainText(
+          "Jump to previous prompt:"
+        );
+        // Not italic, and the reason sits inside the row and the dialog.
+        expect(await row.evaluate((el) => getComputedStyle(el).fontStyle)).toBe("normal");
+        const rowBox = (await row.boundingBox())!;
+        const reasonBox = (await reason.boundingBox())!;
+        expect.soft(reasonBox.x + reasonBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
+        const clipped = await reason.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+        expect.soft(clipped, "the reason is cut").toBe(false);
+        await audit(page, PALETTE, "disabled");
+        await shoot(page, "disabled-reason");
+      });
+
+      test("the shortcuts overlay lists an action once and keys not set as text", async ({
+        page,
+      }) => {
+        await boot(page, theme);
+        await openWith(page, "setShortcutsOverlayOpen");
+        await page.locator(OVERLAY).waitFor();
+        await expect(page.locator(id("shortcut-row-show-shortcuts"))).toHaveCount(1);
+        await expect(page.locator(id("shortcut-row-show-shortcuts-outside-terminal"))).toHaveCount(
+          0
+        );
+        await expect(page.locator(id("shortcut-row-show-shortcuts")).locator("kbd")).toHaveCount(2);
+        const unset = page.locator(id("shortcut-row-show-services"));
+        await expect(unset.locator("kbd")).toHaveCount(0);
+        await expect(unset.locator(".shortcuts-overlay__unset")).toHaveText("Not set");
+        await audit(page, OVERLAY, "shortcuts");
+        await shoot(page, "shortcuts");
+      });
+    });
+  }
+}

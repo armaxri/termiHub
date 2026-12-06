@@ -122,7 +122,7 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
                     {pkg.id}
                   </span>
                   <span
-                    className="settings-panel__file-path settings-panel__file-path--disabled"
+                    className="settings-panel__file-path settings-panel__file-path--secondary"
                     style={{ fontFamily: "monospace" }}
                   >
                     {pkg.name}
@@ -144,7 +144,7 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
                       {pkg.id}
                     </span>
                     <span
-                      className="settings-panel__file-path settings-panel__file-path--disabled"
+                      className="settings-panel__file-path settings-panel__file-path--secondary"
                       style={{ fontFamily: "monospace" }}
                     >
                       {pkg.name}
@@ -213,7 +213,7 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
                       {pkg.id}
                     </span>
                     <span
-                      className="settings-panel__file-path settings-panel__file-path--disabled"
+                      className="settings-panel__file-path settings-panel__file-path--secondary"
                       style={{ fontFamily: "monospace" }}
                     >
                       {pkg.name}
