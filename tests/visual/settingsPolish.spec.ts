@@ -121,6 +121,33 @@ test("appearance shows no disabled theme actions and an empty font family (#5561
   await page.screenshot({ path: join(SCREENS, "settings-polish", "appearance.png") });
 });
 
+test("appearance previews the terminal font (#6525)", async ({ page }) => {
+  await boot(page);
+  await openSettings(page, "appearance");
+  const preview = page.locator(`${SETTINGS_PANEL} [data-testid=appearance-font-preview]`);
+  await expect(preview).toBeVisible();
+  const hint = page.locator(`${SETTINGS_PANEL} [data-testid=settings-font-family-hint]`);
+  await expect(hint).toContainText("CSS font list");
+  await page.screenshot({ path: join(SCREENS, "settings-polish", "appearance-font-preview.png") });
+});
+
+test("appearance warns that a typed font is not installed (#6525)", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__VISUAL_SCENARIO__ = { settingsOverrides: { fontFamily: "No Such Font Mono" } };
+  });
+  await boot(page);
+  await openSettings(page, "appearance");
+  const hint = page.locator(`${SETTINGS_PANEL} [data-testid=settings-font-family-hint]`);
+  await expect(hint).toContainText(
+    "'No Such Font Mono' isn't installed — using 'DejaVuSansM Nerd Font Mono'."
+  );
+  const preview = page.locator(`${SETTINGS_PANEL} [data-testid=appearance-font-preview] pre`);
+  const font = await preview.evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(font.startsWith('"No Such Font Mono"')).toBe(true);
+  await settle(page);
+  await page.screenshot({ path: join(SCREENS, "settings-polish", "appearance-missing-font.png") });
+});
+
 test("the keyboard table shows no reset on default rows (#5561)", async ({ page }) => {
   await boot(page);
   await openSettings(page, "keyboard");
