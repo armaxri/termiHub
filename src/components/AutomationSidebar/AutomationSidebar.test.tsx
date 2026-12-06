@@ -692,7 +692,7 @@ describe("markers", () => {
     expect(useAutomationEditor.getState().editing).not.toBeNull();
   });
 
-  it("says that it cannot run once, and shows its switch as blocked (#6448)", async () => {
+  it("says that it cannot run once, and warns that its triggers cannot start it (#6448, #6492)", async () => {
     await render([
       {
         ...steps,
@@ -704,8 +704,10 @@ describe("markers", () => {
     // "Cannot run" and the reason; the trigger line does not say it a third time.
     expect(row.textContent).not.toMatch(/it cannot run/i);
     expect(query("automation-armed-workflow-1")!.textContent).toBe(
-      "Triggers on, start nothing · Hotkey F9"
+      "Triggers are on but cannot start it · Hotkey F9"
     );
+    // A warning mark, not the muted look of a switch that is off (#6492).
+    expect(query("automation-armed-warning-workflow-1")).not.toBeNull();
     expect(query("automation-arm-toggle-wrap-workflow-1")!.getAttribute("data-blocked")).toBe(
       "true"
     );
@@ -1084,8 +1086,11 @@ describe("sections", () => {
     };
     act(() => useAppStore.setState({ automationRuns: [completed, failedRun("workflow-1")] }));
     const last = query("automation-history-last")!;
-    expect(last.getAttribute("aria-label")).toMatch(/^Last: Completed · .+ · 1 failed$/);
-    expect(query("automation-history-last-failed")!.textContent).toBe("1 failed");
+    expect(last.getAttribute("aria-label")).toMatch(/^Last: Completed · .+ · 1 new failure$/);
+    const failed = query("automation-history-last-failed")!;
+    expect(failed.textContent).toBe("1 new failure");
+    // Since when, in its tooltip (#6492).
+    expect(failed.getAttribute("title")).toBe("Failed since you last opened History");
     // Seen once the History was open: closed again, it names the newest run alone.
     click("automation-history-last");
     click("automation-history-toggle");

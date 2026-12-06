@@ -41,6 +41,12 @@ export interface TabStripOverflow {
 /** Sub-pixel tolerance: layouts round, so 1px of slack is "fully visible". */
 const SLACK = 1;
 
+/**
+ * How much of the strip a still-fitting fill may leave unused (#6507): more
+ * than a digit of the "N more" label, so `9 more` → `10 more` cannot flip it.
+ */
+const FILL_HYSTERESIS_PX = 16;
+
 /** Pixels one wheel "line" scrolls when the event reports lines, not pixels. */
 export const WHEEL_LINE_PX = 16;
 
@@ -189,13 +195,24 @@ export function wheelToHorizontal(
  * the strip shows whole tabs only, so tabs at their own minimum left up to a
  * tab's width empty before "N more" while titles were cut short. As many tabs
  * as fit at the widest minimum share the strip evenly instead. `floors` are
- * the tabs' own minimum widths; `0` when there are none.
+ * the tabs' own minimum widths; `0` when there are none. `previous` is the
+ * fill the strip has now, kept while it fits and leaves at most
+ * `FILL_HYSTERESIS_PX` of the strip unused (#6507).
  */
-export function tabFillWidth(clientWidth: number, floors: readonly number[]): number {
+export function tabFillWidth(clientWidth: number, floors: readonly number[], previous = 0): number {
   const widest = Math.max(0, ...floors);
   if (widest <= 0 || clientWidth <= 0) return 0;
   const fit = Math.max(1, Math.floor((clientWidth + SLACK) / widest));
   // Every tab fits at its minimum: the strip does not overflow.
   if (fit >= floors.length) return 0;
-  return Math.floor(clientWidth / fit);
+  const fill = Math.floor(clientWidth / fit);
+  // Hysteresis (#6507): the "N more" label's width follows the hidden count,
+  // the strip's width follows the label and the hidden count follows the
+  // fill. Re-filling on every pixel the label gives back flipped the strip
+  // between two layouts forever (`20 more` ↔ `21 more`, React #185), so a
+  // fill that still fits is kept until the strip has grown by more than that.
+  if (previous >= widest && previous < fill && clientWidth - fit * previous <= FILL_HYSTERESIS_PX) {
+    return previous;
+  }
+  return fill;
 }

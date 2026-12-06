@@ -79,6 +79,14 @@
   gap: var(--spacing-xs);
 }
 
+/* The run actions (Start/Stop, Export, Send) end the field row (#6479): after
+   the last field in DOM and tab order, right-aligned beside the inputs they
+   act on rather than above them in the header. */
+.network-panel__actions--run {
+  margin-left: auto;
+  align-self: flex-end;
+}
+
 /* Form layout */
 .network-panel__form {
   display: flex;
@@ -455,10 +463,21 @@
   color: var(--color-warning);
 }
 
-/* The Monitors-header refresh button needs a little breathing room from the
-   section title (the ghost icon `Button` primitive supplies the rest). */
-.network-sidebar__section-title .ui-btn {
-  margin-left: var(--spacing-xs);
+/* The Monitors header's labelled Refresh (#6503) sits at the title's trailing
+   edge, in the title's case and weight rather than the label's caps. */
+.network-sidebar__section-title .network-sidebar__section-action {
+  margin-left: auto;
+  letter-spacing: normal;
+  font-weight: var(--font-weight-normal);
+}
+
+/* Monitor rows run to the sidebar's trailing edge (#6503): the section's
+   padding and the row's own used to inset a URL twice, cutting it with room
+   to spare. The leading padding keeps the dot in line with the actions above,
+   and the hover band spans the sidebar like the other sidebars' rows. */
+.network-sidebar__section > .sidebar-list-item {
+  margin-inline: calc(-1 * var(--spacing-md));
+  padding-left: calc(2 * var(--spacing-md));
 }
 
 /* Port scan warning */
