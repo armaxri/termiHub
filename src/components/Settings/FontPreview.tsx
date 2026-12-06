@@ -12,6 +12,11 @@ export interface FontPreviewProps {
   lineHeight: number;
   /** The resolved current theme, for the terminal background and ANSI colours. */
   theme: ThemeDefinition;
+  /**
+   * Name of the active workspace, whose theme and font overrides the preview
+   * already includes; the caption says so. Omit when no workspace is active.
+   */
+  workspaceName?: string;
 }
 
 /**
@@ -51,7 +56,13 @@ const SAMPLE: Run[][] = [
  * Colours come from the theme definition (data, like the theme swatches); the
  * frame around the sample uses design tokens.
  */
-export function FontPreview({ fontFamily, fontSize, lineHeight, theme }: FontPreviewProps) {
+export function FontPreview({
+  fontFamily,
+  fontSize,
+  lineHeight,
+  theme,
+  workspaceName,
+}: FontPreviewProps) {
   const { colors } = theme;
   const style: CSSProperties = {
     fontFamily: terminalFontFamily(fontFamily),
@@ -70,8 +81,10 @@ export function FontPreview({ fontFamily, fontSize, lineHeight, theme }: FontPre
           </span>
         ))}
       </pre>
-      <figcaption className="font-preview__caption">
-        Preview of terminal text with these settings
+      <figcaption className="font-preview__caption" data-testid="appearance-font-preview-caption">
+        {workspaceName
+          ? `Preview of terminal text in workspace ${workspaceName}, including its overrides`
+          : "Preview of terminal text with these settings. A workspace can override them."}
       </figcaption>
     </figure>
   );

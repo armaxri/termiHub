@@ -17,7 +17,11 @@ import {
  */
 export function useFontResolution(setting: string | undefined): FontResolution | null {
   const [probe] = useState(createBrowserFontProbe);
-  const [fontsLoaded, setFontsLoaded] = useState(0);
+  /** The measurement taken after the faces loaded, tagged with its setting. */
+  const [loaded, setLoaded] = useState<{
+    setting: string | undefined;
+    resolution: FontResolution;
+  } | null>(null);
 
   useEffect(() => {
     if (!probe || typeof document === "undefined" || !document.fonts) return;
@@ -36,17 +40,17 @@ export function useFontResolution(setting: string | undefined): FontResolution |
         )
       )
     ).then(() => {
-      if (live) setFontsLoaded((n) => n + 1);
+      if (live) setLoaded({ setting, resolution: resolveFontSetting(setting, probe) });
     });
     return () => {
       live = false;
     };
   }, [probe, setting]);
 
-  return useMemo(
+  // Measure right away; once the faces have loaded, the effect measures again.
+  const immediate = useMemo(
     () => (probe ? resolveFontSetting(setting, probe) : null),
-    // fontsLoaded re-runs the measurement once the faces have loaded.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [probe, setting, fontsLoaded]
+    [probe, setting]
   );
+  return loaded && loaded.setting === setting ? loaded.resolution : immediate;
 }
