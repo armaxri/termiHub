@@ -301,6 +301,42 @@ describe("SchedulesSection (PROD-043)", () => {
       expect(what.querySelector(".middle-ellipsis")).not.toBeNull();
     });
 
+    it("cuts automations that share their start where they part (#6494)", async () => {
+      const automation = (id: string, name: string) => ({
+        id,
+        name,
+        tags: [],
+        steps: [],
+        triggers: [],
+        createdAt: "",
+        updatedAt: "",
+      });
+      await render([
+        on({ id: "prod", action: { kind: "automation", automationId: "a-prod" } }),
+        on({ id: "stag", action: { kind: "automation", automationId: "a-stag" } }),
+      ]);
+      act(() => {
+        useAppStore.setState({
+          automations: [
+            automation("a-prod", "Kubernetes exec for the Frankfurt production cluster"),
+            automation("a-stag", "Kubernetes exec for the Frankfurt staging cluster"),
+          ],
+        } as never);
+      });
+      await flushAsync();
+      const tail = (id: string) =>
+        query(`schedule-what-action-${id}`)!.querySelector(".ui-truncate__tail")?.textContent;
+      // The cut keeps the word each name parts at, never a shared "Kubernetes exec for…".
+      expect(tail("prod")).toBe("production cluster");
+      expect(tail("stag")).toBe("staging cluster");
+      // The whole name stays in the text, and the line still reads "… on …".
+      const what = query("schedule-what-prod")!;
+      expect(query("schedule-what-action-prod")!.textContent).toBe(
+        "Kubernetes exec for the Frankfurt production cluster"
+      );
+      expect(what.querySelector(".schedules__what-joint")?.textContent).toBe("on");
+    });
+
     it("a coloured dot always means an outcome, never 'on'", async () => {
       await render([
         on({ id: "ok", lastResult: last({}) }),

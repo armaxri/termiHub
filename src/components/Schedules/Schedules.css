@@ -252,11 +252,18 @@
   overflow-wrap: normal;
 }
 
+/* The automation's name is cut in its middle (CutName, #6494): its cut fills
+   this box, which takes at most 60% of the line. */
 .schedules__what-action {
   flex-shrink: 0;
   max-width: 60%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.schedules__what-joint {
+  flex-shrink: 0;
 }
 
 /* The state and the cadence each move to the next line whole (#6342); only

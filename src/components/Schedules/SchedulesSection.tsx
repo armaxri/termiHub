@@ -61,6 +61,8 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   const deleteSchedule = useAppStore((s) => s.deleteSchedule);
   const openScheduleEditor = useAppStore((s) => s.openScheduleEditor);
   const labels = useScheduleLabels();
+  // The automations the rows run, side by side on their sublines (#6494).
+  const actionNames = useSiblingNames(schedules.map((s) => labels.actionLabel(s.action)));
   const [confirming, setConfirming] = useState<ScheduleView | null>(null);
   const [headerRef, headerWidth] = useElementWidth<HTMLElement>();
   const compactHeader = headerWidth !== null && headerWidth < SCHEDULES_HEADER_COMPACT_WIDTH;
@@ -272,6 +274,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
               paused={paused}
               action={labels.actionLabel(s.action)}
               targets={labels.targets(s.targets).label}
+              actionSiblings={actionNames}
               siblingNames={scheduleNames}
               blocked={labels.blockedReason(s)}
               repairable={labels.targets(s.targets).gone !== null}

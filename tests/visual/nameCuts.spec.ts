@@ -685,6 +685,11 @@ test("sibling names in automations and schedules keep the word where they part",
   await expectPartingWords(page, "schedules-siblings", schedules, parting);
   await expectDistinctCuts(page, "automations-siblings", automations);
   await expectDistinctCuts(page, "schedules-siblings", schedules);
+  // Their sublines name the same automations: each keeps the word it parts
+  // at too, never a shared "Kubernetes exec for…" (#6494).
+  const sublines = "[data-testid^=schedule-what-action-]";
+  await expectPartingWords(page, "schedule-sublines-siblings", sublines, parting);
+  await expectDistinctCuts(page, "schedule-sublines-siblings", sublines);
   await check(page, "automations-siblings", automations, "[data-testid=sidebar]");
 });
 

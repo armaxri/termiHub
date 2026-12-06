@@ -1,6 +1,7 @@
 import { History, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import {
   Button,
+  CutName,
   DropdownMenuContent,
   DropdownMenuRoot,
   DropdownMenuTrigger,
@@ -26,6 +27,11 @@ export interface ScheduleRowProps {
   action: string;
   /** The connections' names, or the group's. */
   targets: string;
+  /**
+   * The automations the list's schedules run, for the action's sibling-aware
+   * cut (#6494): two that share their start keep the word they part at.
+   */
+  actionSiblings?: readonly string[];
   /** The list's schedule names, for the name's sibling-aware cut (#6461). */
   siblingNames?: readonly string[];
   /** Why it will not run, or `null`. */
@@ -53,6 +59,7 @@ export function ScheduleRow({
   paused,
   action,
   targets,
+  actionSiblings,
   siblingNames,
   blocked,
   repairable = false,
@@ -66,6 +73,8 @@ export function ScheduleRow({
   const state = scheduleState(s, paused, blocked !== null);
   const last = s.lastResult ? summarizeAttempt(s.lastResult) : null;
   const what = tf("schedule.row.what", { action, targets });
+  // The words around the action ("on"): the action itself is cut on its own.
+  const [beforeAction, afterAction] = t("schedule.row.whatPrefix").split("{action}");
   return (
     <SidebarListItem
       testId={`schedule-item-${s.id}`}
@@ -163,15 +172,21 @@ export function ScheduleRow({
               data-testid={`schedule-enable-${s.id}`}
             />
           </span>
-          {/* One line: a long connection name is cut in its middle, never wrapped
-              inside it; the whole line is in the row's tooltip. */}
+          {/* One line: a long automation or connection name is cut in its
+              middle, never wrapped inside it; the whole line is in the row's
+              tooltip. The automation is cut against the list's others, so two
+              that share their start keep the word they part at (#6494). */}
           <span
             className="schedules__line schedules__line--what"
             data-testid={`schedule-what-${s.id}`}
           >
-            <span className="schedules__what-action">
-              {tf("schedule.row.whatPrefix", { action })}
+            {beforeAction.trim() && <span>{beforeAction.trim()} </span>}
+            <span className="schedules__what-action" data-testid={`schedule-what-action-${s.id}`}>
+              <CutName text={action} siblings={actionSiblings} tooltip />
             </span>{" "}
+            {afterAction?.trim() && (
+              <span className="schedules__what-joint">{afterAction.trim()}</span>
+            )}{" "}
             <MiddleEllipsis text={targets} />
           </span>
           {blocked ? (
