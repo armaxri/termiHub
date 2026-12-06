@@ -189,7 +189,12 @@ for (const viewport of [
           styledClasses: STYLED_CLASSES,
         });
         expect.soft(issues, "transfers panel layout").toEqual([]);
-        await page.mouse.move(2, 2);
+        // Park the pointer on the empty main area. Not the top-left corner: that is the
+        // Connections button, whose tooltip opens when the run is slow and then stays
+        // open over the hover below (Playwright moves once, so Radix's grace area never
+        // closes it), and the reason's own tooltip never shows.
+        await page.mouse.move(viewport.width - 2, viewport.height / 2);
+        await expect(page.locator(TOOLTIP)).toHaveCount(0);
         await settle(page);
         const path = join(SCREENS, "failed-transfers", `panel--${size}--${theme}.png`);
         await page.screenshot({ path });
