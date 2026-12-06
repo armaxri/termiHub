@@ -26,6 +26,8 @@ export interface ScheduleRowProps {
   action: string;
   /** The connections' names, or the group's. */
   targets: string;
+  /** The list's schedule names, for the name's sibling-aware cut (#6461). */
+  siblingNames?: readonly string[];
   /** Why it will not run, or `null`. */
   blocked: string | null;
   /** Choosing another connection would let it run. */
@@ -51,6 +53,7 @@ export function ScheduleRow({
   paused,
   action,
   targets,
+  siblingNames,
   blocked,
   repairable = false,
   onRepair,
@@ -68,6 +71,7 @@ export function ScheduleRow({
       testId={`schedule-item-${s.id}`}
       className={justSaved ? "automation-item--just-saved" : undefined}
       name={s.name}
+      nameSiblings={siblingNames}
       nameTestId={`schedule-name-${s.id}`}
       description={s.description}
       descriptionTestId={`schedule-description-${s.id}`}

@@ -128,6 +128,11 @@ export interface TreeFolderRowProps extends Omit<
    * and is the row's tooltip (#5855), so the dot never reads as an unread badge.
    */
   containsActiveLabel?: string;
+  /**
+   * The names shown at the folder's level (its sibling folders and rows): a
+   * label sharing their start keeps the word where it parts from them (#6461).
+   */
+  labelSiblings?: readonly string[];
 }
 
 /**
@@ -149,6 +154,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
       testId,
       icon,
       containsActiveLabel,
+      labelSiblings,
       ...rest
     },
     ref
@@ -192,7 +198,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
         {/* A name loses its middle, never its distinguishing end (#6413). A cut
             name shows itself whole on hover, like other sidebar rows (#6393),
             unless the row's native title already does. */}
-        <TreeLabel testId={labelTestId} noTooltip={titled}>
+        <TreeLabel testId={labelTestId} noTooltip={titled} siblings={labelSiblings}>
           {label}
         </TreeLabel>
         {containsActiveLabel && (
@@ -216,6 +222,12 @@ export interface TreeLabelProps {
   testId?: string;
   /** The row's own `title` names it in full: no second tooltip (#6393). */
   noTooltip?: boolean;
+  /**
+   * The names shown at the row's level of the tree (its folder's children): a
+   * name sharing their start keeps the word where it parts from them, so
+   * `Kube…production cluster` and `Kube…staging cluster` stay apart (#6461).
+   */
+  siblings?: readonly string[];
 }
 
 /**
@@ -223,7 +235,7 @@ export interface TreeLabelProps {
  * middle when too long, so the end that tells similar names apart stays
  * visible (#6413), the same word-aware cut every name in the app uses.
  */
-export function TreeLabel({ children, testId, noTooltip = true }: TreeLabelProps) {
+export function TreeLabel({ children, testId, noTooltip = true, siblings }: TreeLabelProps) {
   if (typeof children !== "string") {
     return (
       <span className="connection-tree__label" data-testid={testId}>
@@ -236,6 +248,7 @@ export function TreeLabel({ children, testId, noTooltip = true }: TreeLabelProps
       className="connection-tree__label"
       data-testid={testId}
       keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
+      siblings={siblings}
       noTooltip={noTooltip}
     >
       {children}

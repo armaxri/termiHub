@@ -138,6 +138,7 @@ import { tf } from "@/i18n/catalog";
 import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useSiblingNames } from "@/hooks/useSiblingNames";
 
 const EMPTY_SESSIONS: AgentSessionInfo[] = [];
 const EMPTY_DEFINITIONS: AgentDefinitionInfo[] = [];
@@ -349,6 +350,8 @@ interface AgentConnectionItemProps extends AgentItemNavProps {
   agentId: string;
   definition: AgentDefinitionInfo;
   depth: number;
+  /** The names shown at this row's level, for its name's cut (#6461). */
+  siblingNames?: readonly string[];
   isSelected: boolean;
   selectedDefIds: string[];
   onOpen: (def: AgentDefinitionInfo) => void;
@@ -368,6 +371,7 @@ function AgentConnectionItem({
   agentId,
   definition,
   depth,
+  siblingNames,
   isSelected,
   selectedDefIds,
   onOpen,
@@ -497,7 +501,7 @@ function AgentConnectionItem({
               two-line row a local saved connection uses (#5757). */}
           {definition.description ? (
             <span className="connection-tree__text">
-              <TreeLabel>{definition.name}</TreeLabel>
+              <TreeLabel siblings={siblingNames}>{definition.name}</TreeLabel>
               <span
                 className="connection-tree__description"
                 data-testid={`agent-definition-description-${definition.id}`}
@@ -506,7 +510,7 @@ function AgentConnectionItem({
               </span>
             </span>
           ) : (
-            <TreeLabel>{definition.name}</TreeLabel>
+            <TreeLabel siblings={siblingNames}>{definition.name}</TreeLabel>
           )}
           {/* Agent-backed persistence (#2086): the ∞ is reserved for sessions
               that live on the remote agent and survive closing termiHub AND
@@ -718,6 +722,8 @@ interface AgentFolderNodeProps extends AgentTreeNavProps {
   folder: AgentFolderInfo;
   allFolders: AgentFolderInfo[];
   allDefinitions: AgentDefinitionInfo[];
+  /** The names shown at this folder's level, for its label's cut (#6461). */
+  siblingNames?: readonly string[];
   depth: number;
   selectedDefIds: Set<string>;
   allSelectedDefIds: string[];
@@ -738,6 +744,7 @@ function AgentFolderNode({
   folder,
   allFolders,
   allDefinitions,
+  siblingNames,
   depth,
   selectedDefIds,
   allSelectedDefIds,
@@ -796,6 +803,11 @@ function AgentFolderNode({
   const visibleChildDefinitions = filter
     ? childDefinitions.filter((d) => filter.matchingDefinitionIds.has(d.id))
     : childDefinitions;
+  // The names its children show side by side: each is cut against them (#6461).
+  const childNames = useSiblingNames(
+    visibleChildFolders.map((f) => f.name),
+    visibleChildDefinitions.map((d) => d.name)
+  );
 
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `agent-folder:${agentId}:${folder.id}`,
@@ -873,6 +885,7 @@ function AgentFolderNode({
             <TreeFolderRow
               buttonRef={setRowNode}
               label={folder.name}
+              labelSiblings={siblingNames}
               testId={`agent-folder-toggle-${folder.id}`}
               expanded={expanded}
               indentPx={treeRowPaddingLeft(depth)}
@@ -968,6 +981,7 @@ function AgentFolderNode({
               folder={f}
               allFolders={allFolders}
               allDefinitions={allDefinitions}
+              siblingNames={childNames}
               depth={depth + 1}
               selectedDefIds={selectedDefIds}
               allSelectedDefIds={allSelectedDefIds}
@@ -996,6 +1010,7 @@ function AgentFolderNode({
               agentId={agentId}
               definition={def}
               depth={depth + 1}
+              siblingNames={childNames}
               isSelected={selectedDefIds.has(def.id)}
               selectedDefIds={allSelectedDefIds}
               onOpen={onOpenDefinition}
@@ -1852,6 +1867,11 @@ export function AgentNode({
     ? rootDefinitions.filter((d) => filter.matchingDefinitionIds.has(d.id))
     : rootDefinitions;
   const hasFilterMatches = visibleRootFolders.length + visibleRootDefinitions.length > 0;
+  // The names the agent's root level shows side by side (#6461).
+  const rootNames = useSiblingNames(
+    visibleRootFolders.map((f) => f.name),
+    visibleRootDefinitions.map((d) => d.name)
+  );
 
   const treeNav: AgentTreeNavProps = {
     filter,
@@ -2338,7 +2358,10 @@ export function AgentNode({
                         onFocus={() => handleRowFocus(rowIndex)}
                       >
                         <SessionTypeIcon type={session.type} />
-                        <TreeLabel testId={`agent-session-label-${session.sessionId}`}>
+                        <TreeLabel
+                          testId={`agent-session-label-${session.sessionId}`}
+                          siblings={sessionNames}
+                        >
                           {sessionLabels.get(session.sessionId) ?? session.title}
                         </TreeLabel>
                         {/* The session an open tab shows (#5960): an icon,
@@ -2398,6 +2421,7 @@ export function AgentNode({
                   folder={folder}
                   allFolders={agentFolders}
                   allDefinitions={agentDefinitions}
+                  siblingNames={rootNames}
                   depth={1}
                   selectedDefIds={selectedDefIds}
                   allSelectedDefIds={allSelectedDefIds}
@@ -2422,6 +2446,7 @@ export function AgentNode({
                   agentId={agent.id}
                   definition={def}
                   depth={1}
+                  siblingNames={rootNames}
                   isSelected={selectedDefIds.has(def.id)}
                   selectedDefIds={allSelectedDefIds}
                   onOpen={handleOpenDefinition}
