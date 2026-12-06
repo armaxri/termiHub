@@ -108,7 +108,7 @@ describe("FileMoveConflictDialog batch confirm label (#6561)", () => {
   });
 
   const confirmLabel = () =>
-    Array.from(dialog().querySelectorAll(".ui-modal__foot button")).at(-1)?.textContent;
+    Array.from(dialog().querySelectorAll(".ui-modal__foot button")).pop()?.textContent;
 
   it("says Skip all when every item exists and Skip is chosen", () => {
     const onBatchAnswer = vi.fn();

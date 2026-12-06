@@ -85,14 +85,18 @@ describe("TerminalSearchBar (Button migration)", () => {
     expect(previous.getAttribute("aria-keyshortcuts")).toBe("Shift+Enter");
     expect(next.getAttribute("aria-keyshortcuts")).toBe("Enter");
 
-    await act(async () => previous.focus());
-    await flush();
+    act(() => {
+      previous.focus();
+      previous.dispatchEvent(new FocusEvent("focus", { bubbles: true }));
+    });
     expect(
       document.querySelector('[data-testid="terminal-search-previous-tooltip"]')?.textContent
     ).toContain("Previous (Shift+Enter)");
 
-    await act(async () => next.focus());
-    await flush();
+    act(() => {
+      next.focus();
+      next.dispatchEvent(new FocusEvent("focus", { bubbles: true }));
+    });
     expect(
       document.querySelector('[data-testid="terminal-search-next-tooltip"]')?.textContent
     ).toContain("Next (Enter)");
