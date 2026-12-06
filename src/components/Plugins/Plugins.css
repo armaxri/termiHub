@@ -284,7 +284,7 @@
 }
 
 .plugin-detail__item--top .plugin-detail__item-icon {
-  margin-top: 2px;
+  margin-top: var(--spacing-xxs);
 }
 
 .plugin-detail__item-icon--perm {
