@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, ArrowDown, Clock } from "lucide-react";
 import { Progress, Tooltip } from "@/components/ui";
 import { formatThroughput, type TransferEntry, type TransferQueueState } from "@/types/transfer";
@@ -100,28 +100,50 @@ interface FailureReasonProps {
 
 /**
  * Why a transfer failed, as secondary text under its name (#6522). Prose, so it
- * wraps to two lines and is then cut at its end (docs/copy-style.md). It takes
- * keyboard focus, and — only when cut — opens the shared {@link Tooltip} with
- * the whole text on hover or focus. The full text stays in the DOM, so a screen
- * reader reads it whole wherever `aria-describedby` points here.
+ * wraps to two lines and is then cut at its end (docs/copy-style.md). Only when
+ * cut does it take keyboard focus and open the shared {@link Tooltip} with the
+ * whole text on hover or focus; a reason that fits is plain text and no tab
+ * stop. A `ResizeObserver` re-measures it as the row's width changes. The full
+ * text stays in the DOM, so a screen reader reads it whole wherever
+ * `aria-describedby` points here.
  */
 function FailureReason({ id, text }: FailureReasonProps) {
   const ref = useRef<HTMLSpanElement | null>(null);
+  const observerRef = useRef<ResizeObserver | null>(null);
   const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
   const isCut = useCallback(() => {
     const el = ref.current;
     if (!el) return false;
     return el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
   }, []);
+  // The observer's lifetime is owned by the callback ref (see useElementWidth,
+  // #4736): StrictMode's simulated remount does not re-run ref callbacks.
+  const attach = useCallback(
+    (node: HTMLSpanElement | null) => {
+      observerRef.current?.disconnect();
+      observerRef.current = null;
+      ref.current = node;
+      if (!node) return;
+      setCut(isCut());
+      if (typeof ResizeObserver === "undefined") return;
+      const observer = new ResizeObserver(() => setCut(isCut()));
+      observer.observe(node);
+      observerRef.current = observer;
+    },
+    [isCut]
+  );
+  // New text in the same box (a clamped reason keeps its height) is re-measured too.
+  useLayoutEffect(() => setCut(isCut()), [text, isCut]);
   const handleOpenChange = useCallback((next: boolean) => setOpen(next && isCut()), [isCut]);
   return (
     <Tooltip content={text} side="top" open={open} onOpenChange={handleOpenChange}>
       <span
-        ref={ref}
+        ref={attach}
         id={id}
         className="transfer-row__reason"
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable so a keyboard user can open its tooltip (WCAG 1.4.13) when the reason is cut
-        tabIndex={0}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable only when cut, so a keyboard user can open its tooltip (WCAG 1.4.13)
+        tabIndex={cut ? 0 : undefined}
         data-full-text-tooltip=""
         data-testid="transfer-row-reason"
       >

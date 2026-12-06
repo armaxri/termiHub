@@ -250,8 +250,8 @@
 
 .transfer-row--with-reason .transfer-row__reason {
   align-self: flex-start;
-  max-width: calc(100% - 14px - var(--spacing-sm));
-  margin-left: calc(14px + var(--spacing-sm));
+  max-width: calc(100% - var(--icon-sm) - var(--spacing-sm));
+  margin-left: calc(var(--icon-sm) + var(--spacing-sm));
 }
 
 .transfer-row__actions {

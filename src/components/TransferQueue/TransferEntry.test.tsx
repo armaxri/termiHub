@@ -12,6 +12,7 @@ import {
 } from "./TransferEntry";
 import { TooltipProvider } from "@/components/ui";
 import type { TransferEntry } from "@/types/transfer";
+import { installResizeObserverMock } from "@/test/resizeObserver";
 
 function entry(overrides: Partial<TransferEntry> = {}): TransferEntry {
   return {
@@ -211,24 +212,48 @@ describe("TransferEntryRow", () => {
       expect(query("transfer-retry")?.getAttribute("aria-describedby")).toBe(reason.id);
     });
 
-    it("can be reached by keyboard", () => {
+    it("is no tab stop when the reason fits", () => {
       render(failed());
       const reason = query("transfer-row-reason")!;
-      expect(reason.tabIndex).toBe(0);
-      act(() => reason.focus());
-      expect(document.activeElement).toBe(reason);
+      expect(reason.hasAttribute("tabindex")).toBe(false);
+    });
+
+    it("becomes a tab stop once a resize cuts the reason, and stops being one when it fits", () => {
+      const ro = installResizeObserverMock();
+      try {
+        render(failed());
+        const reason = query("transfer-row-reason")!;
+        expect(reason.hasAttribute("tabindex")).toBe(false);
+        Object.defineProperty(reason, "scrollHeight", { configurable: true, value: 64 });
+        Object.defineProperty(reason, "clientHeight", { configurable: true, value: 32 });
+        ro.resize(120);
+        expect(reason.tabIndex).toBe(0);
+        act(() => reason.focus());
+        expect(document.activeElement).toBe(reason);
+        Object.defineProperty(reason, "scrollHeight", { configurable: true, value: 32 });
+        ro.resize(400);
+        expect(reason.hasAttribute("tabindex")).toBe(false);
+      } finally {
+        ro.restore();
+      }
     });
 
     it("opens the shared tooltip with the whole text on focus when the reason is cut", () => {
       const long = `Permission denied on /srv/app/${"deep/".repeat(30)}config.yml`;
-      render(failed({ error: long }));
-      const reason = query("transfer-row-reason")!;
-      Object.defineProperty(reason, "scrollHeight", { configurable: true, value: 64 });
-      Object.defineProperty(reason, "clientHeight", { configurable: true, value: 32 });
-      act(() => reason.focus());
-      const tooltip = document.querySelector(".ui-tooltip__content");
-      expect(tooltip?.textContent).toContain(long);
-      expect(tooltip?.textContent).toContain("Retry won't help until the permissions allow it.");
+      const ro = installResizeObserverMock();
+      try {
+        render(failed({ error: long }));
+        const reason = query("transfer-row-reason")!;
+        Object.defineProperty(reason, "scrollHeight", { configurable: true, value: 64 });
+        Object.defineProperty(reason, "clientHeight", { configurable: true, value: 32 });
+        ro.resize(120);
+        act(() => reason.focus());
+        const tooltip = document.querySelector(".ui-tooltip__content");
+        expect(tooltip?.textContent).toContain(long);
+        expect(tooltip?.textContent).toContain("Retry won't help until the permissions allow it.");
+      } finally {
+        ro.restore();
+      }
     });
 
     it("opens no tooltip when the reason fits", () => {
