@@ -59,6 +59,7 @@ import { useAgentUpdatePendingEvents } from "@/hooks/useAgentUpdatePendingEvents
 import { useSpawnChoiceHandler, useSpawnRequests } from "@/hooks/useSpawnRequests";
 import { useHttpMonitorNotifications } from "@/hooks/useHttpMonitorNotifications";
 import { useWebviewZoom } from "@/hooks/useWebviewZoom";
+import { useAccessibilityPreferences } from "@/hooks/useAccessibilityPreferences";
 import { useReportWindowTabCount } from "@/hooks/useReportWindowTabCount";
 import { useAppQuitRequests } from "@/hooks/useAppQuitRequests";
 import { useSidebarResize } from "@/hooks/useSidebarResize";
@@ -102,6 +103,7 @@ function App() {
   const loadFromBackend = useAppStore((s) => s.loadFromBackend);
   const checkForUpdates = useAppStore((s) => s.checkForUpdates);
   const settings = useProjectedSettings();
+  useAccessibilityPreferences(settings);
   const layoutConfig = useAppStore((s) => s.layoutConfig);
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
   const { sidebarWidth, handleProps, isResizing } = useSidebarResize(layoutConfig.sidebarPosition);

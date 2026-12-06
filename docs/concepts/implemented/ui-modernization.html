@@ -1086,6 +1086,10 @@
             they render as a <strong>static</strong> icon — no rotation, no pulse, nothing that
             blinks — beside a steady text label (&ldquo;Connecting…&rdquo;, &ldquo;Working…&rdquo;)
             that carries the progress signal and is announced as a live status (#4039).
+            Settings ▸ Accessibility ▸ Reduce motion can override the OS preference: the build
+            rewrites every such media block to also answer to <code>data-reduce-motion</code> on
+            <code>&lt;html&gt;</code>, and <code>usePrefersReducedMotion()</code> reads the same
+            attribute, so components keep writing plain media queries (#6550).
           </li>
           <li>
             <strong>Tokens only.</strong> No raw hex, no <code>rgba(0,0,0,…)</code> overlays, no

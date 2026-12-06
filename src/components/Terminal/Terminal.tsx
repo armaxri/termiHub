@@ -100,7 +100,7 @@ import {
   textBeforeCursor,
   type PromptReader,
 } from "@/services/passwordPrompt";
-import { TERMINAL_MIN_CONTRAST_RATIO } from "./terminalContrast";
+import { terminalMinContrastRatio } from "./terminalContrast";
 import {
   CommandMarkTracker,
   type CommandMarksSnapshot,
@@ -1765,8 +1765,9 @@ export function Terminal({
       // Opt-in screen-reader mode (#2071): mirrors output into a live region for
       // assistive technology. Off by default (adds rendering overhead).
       screenReaderMode: appSettings.screenReaderMode ?? false,
-      // ANSI text readability floor, enforced per cell at render time (#5309).
-      minimumContrastRatio: TERMINAL_MIN_CONTRAST_RATIO,
+      // ANSI text readability floor, enforced per cell at render time (#5309);
+      // raised by Settings ▸ Accessibility ▸ Stronger terminal contrast (#6550).
+      minimumContrastRatio: terminalMinContrastRatio(appSettings.strongerTerminalContrast),
       allowProposedApi: true,
     });
 
@@ -2626,6 +2627,7 @@ export function Terminal({
   const cursorStyle = projectedSettings.cursorStyle;
   const scrollbackBuffer = projectedSettings.scrollbackBuffer;
   const screenReaderMode = projectedSettings.screenReaderMode;
+  const strongerContrast = projectedSettings.strongerTerminalContrast;
   const tabTermOpts = useAppStore((s) => s.tabTerminalOptions[tabId]);
 
   useEffect(() => {
@@ -2641,6 +2643,7 @@ export function Terminal({
     xterm.options.scrollback =
       tabTermOpts?.scrollbackBuffer ?? scrollbackBuffer ?? DEFAULT_SCROLLBACK;
     xterm.options.screenReaderMode = screenReaderMode ?? false;
+    xterm.options.minimumContrastRatio = terminalMinContrastRatio(strongerContrast);
 
     // Re-fit after font changes. Off screen the fit is deferred to the next
     // show, like a container change, so the PTY is resized once to the grid
@@ -2668,6 +2671,7 @@ export function Terminal({
     cursorStyle,
     scrollbackBuffer,
     screenReaderMode,
+    strongerContrast,
     tabTermOpts,
     tabId,
   ]);
