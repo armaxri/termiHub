@@ -208,11 +208,11 @@ export function extensionPoints(extensions: PluginExtensions): ExtensionPointInf
   return points;
 }
 
-/** Title-case display name for a permission (e.g. `filesystem` → "FileSystem"). */
+/** Display name for a permission (e.g. `filesystem` → "Files", #6517). */
 export const PERMISSION_LABELS: Record<PluginPermission, string> = {
   terminal: "Terminal",
   network: "Network",
-  filesystem: "FileSystem",
+  filesystem: "Files",
   ui: "UI",
   settings: "Settings",
 };
@@ -225,7 +225,7 @@ export const PERMISSION_LABELS: Record<PluginPermission, string> = {
 export const PERMISSION_DESCRIPTIONS: Record<PluginPermission, string> = {
   terminal: "create and manage terminal sessions",
   network: "make outbound network connections",
-  filesystem: "read and write files (scoped to declared paths)",
+  filesystem: "read and write files in the declared folders",
   ui: "render UI components in designated slots",
   settings: "store and read plugin configuration",
 };

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CircleAlert, Power, Shield, SlidersHorizontal, Trash2 } from "lucide-react";
+import { CircleAlert, Power, Shield, SlidersHorizontal, Trash2, TriangleAlert } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useLayoutRenderTree } from "@/store/layoutSelectors";
 import { getAllLeaves } from "@/utils/panelTree";
@@ -20,6 +20,10 @@ import {
 } from "./pluginPresentation";
 import { pluginPlatformSupport } from "./pluginPlatforms";
 import { PluginPlatformList } from "./PluginPlatformList";
+import { PluginFilesystemPaths } from "./PluginFilesystemPaths";
+import { describeConnectionPolicy } from "./pluginAccessDiff";
+import { autoDisabledReason } from "@/components/Settings/nativePluginSandbox";
+import { usePluginSandbox } from "@/store/usePluginSandbox";
 import { PluginUpdateSection } from "./PluginUpdateSection";
 import { currentIndexOffer, usePluginUpdateStore } from "@/plugins/pluginUpdateStore";
 import { usePluginHostPlatform } from "@/hooks/usePluginHostPlatform";
@@ -84,6 +88,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   const [confirmUninstall, setConfirmUninstall] = useState(false);
   const activeSessions = useActiveSessionCount(plugin);
   const hostPlatform = usePluginHostPlatform();
+  const sandbox = usePluginSandbox();
   const hasIndexOffer = usePluginUpdateStore((s) =>
     plugin ? currentIndexOffer(s.indexOffers, plugin) !== undefined : false
   );
@@ -111,6 +116,19 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   const isEnabled = dot === "enabled";
   const showSettings = hasSettings(manifest);
   const platforms = pluginPlatformSupport(manifest, hostPlatform);
+  // Why the host turned the plugin off, e.g. "Disabled after 3 crashes"
+  // (#6515) — the same reason Settings ▸ Plugins shows on its badge.
+  const disabledReason = isError
+    ? undefined
+    : autoDisabledReason(plugin, sandbox.plugins[manifest.id]);
+  const filesystemPaths = manifest.permissions.includes("filesystem")
+    ? (manifest.filesystemPaths ?? [])
+    : [];
+  const connectionPolicy = manifest.connectionPolicy
+    ? describeConnectionPolicy(manifest.connectionPolicy)
+    : undefined;
+  const showConnectionPolicy =
+    connectionPolicy !== undefined && connectionPolicy !== "host defaults";
 
   const handleUninstall = () => uninstallPlugin(manifest.id);
 
@@ -196,20 +214,61 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
           <div className="ui-section-label plugin-detail__section-title">Permissions</div>
           <div className="plugin-detail__list">
             {manifest.permissions.map((perm) => (
-              <div className="plugin-detail__item" key={perm}>
+              <div
+                className={`plugin-detail__item${
+                  perm === "filesystem" && filesystemPaths.length > 0
+                    ? " plugin-detail__item--top"
+                    : ""
+                }`}
+                key={perm}
+              >
                 <Shield
                   className="plugin-detail__item-icon plugin-detail__item-icon--perm"
                   aria-hidden="true"
                 />
-                <span className="plugin-detail__item-name">{PERMISSION_LABELS[perm]}</span>
-                <span className="plugin-detail__item-desc">— {PERMISSION_DESCRIPTIONS[perm]}</span>
+                <div>
+                  <span className="plugin-detail__item-name">{PERMISSION_LABELS[perm]}</span>{" "}
+                  <span className="plugin-detail__item-desc">
+                    — {PERMISSION_DESCRIPTIONS[perm]}
+                  </span>
+                  {perm === "filesystem" && filesystemPaths.length > 0 && (
+                    <PluginFilesystemPaths
+                      paths={filesystemPaths}
+                      resolved={plugin.resolvedFilesystemPaths}
+                      testId="plugin-detail-filesystem-paths"
+                    />
+                  )}
+                </div>
               </div>
             ))}
+            {showConnectionPolicy && (
+              <div className="plugin-detail__item" data-testid="plugin-detail-connection-policy">
+                <Shield
+                  className="plugin-detail__item-icon plugin-detail__item-icon--perm"
+                  aria-hidden="true"
+                />
+                <div>
+                  <span className="plugin-detail__item-name">Connections</span>{" "}
+                  <span className="plugin-detail__item-desc">— {connectionPolicy}</span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {(manifest.updateUrl || hasIndexOffer) && <PluginUpdateSection plugin={plugin} />}
+
+      {disabledReason && (
+        <div
+          className="plugin-detail__notice"
+          role="status"
+          data-testid="plugin-detail-disabled-reason"
+        >
+          <TriangleAlert className="plugin-detail__notice-icon" aria-hidden="true" />
+          <div>{disabledReason}</div>
+        </div>
+      )}
 
       <div className="plugin-detail__actions">
         {isInvalidManifest ? null : isError ? (

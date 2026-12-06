@@ -598,6 +598,24 @@ for (const win of WINDOWS) {
         await store(page, "selectPlugin", INSTALLED_PLUGIN_IDS[kind]);
         await expect(detail).toContainText(name);
         await expect(detail.locator(`[data-testid=${action}]`)).toBeVisible();
+        if (kind === "active") {
+          // #6517: the declared folders (resolved) and the connection policy.
+          await expect(
+            detail.locator("[data-testid=plugin-detail-filesystem-paths] li")
+          ).toHaveText([
+            "${home}/.kube → /home/visual/.kube",
+            "/var/log/kube-exec-with-a-long-folder-name/",
+          ]);
+          await expect(
+            detail.locator("[data-testid=plugin-detail-connection-policy]")
+          ).toContainText("max 16 connections, local network allowed");
+        }
+        if (kind === "disabled") {
+          // #6515: why the host disabled it.
+          await expect(detail.locator("[data-testid=plugin-detail-disabled-reason]")).toHaveText(
+            "Disabled after 3 crashes"
+          );
+        }
         if (kind === "invalid") {
           await expect(detail.locator("[data-testid=plugin-detail-invalid-hint]")).toBeVisible();
           await expect(detail.locator("[data-testid=plugin-action-retry]")).toHaveCount(0);
