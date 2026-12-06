@@ -276,11 +276,68 @@ describe("TransferEntryRow", () => {
         );
       });
       const reason = query("transfer-row-reason")!;
-      expect(reason.textContent).toBe(
-        "No space left on device. Retry won't help until there is free space."
-      );
-      expect(query("transfer-row")?.getAttribute("aria-describedby")).toBe(reason.id);
-      expect(query("transfer-retry")?.getAttribute("aria-describedby")).toBe(reason.id);
+      const hint = query("transfer-row-hint")!;
+      expect(reason.textContent).toBe("No space left on device.");
+      expect(hint.textContent).toBe("Retry won't help until there is free space.");
+      const ids = `${reason.id} ${hint.id}`;
+      expect(query("transfer-row")?.getAttribute("aria-describedby")).toBe(ids);
+      expect(query("transfer-retry")?.getAttribute("aria-describedby")).toBe(ids);
+    });
+
+    describe("retry hint on its own line (#6553)", () => {
+      const long = `Permission denied on /srv/app/${"deep/".repeat(30)}config.yml`;
+
+      it("renders the hint apart from the reason, so cutting the reason never hides it", () => {
+        render(failed({ error: long }));
+        const reason = query("transfer-row-reason")!;
+        const hint = query("transfer-row-hint")!;
+        expect(reason.textContent).toBe(`${long}.`);
+        expect(reason.textContent).not.toContain("Retry won't help");
+        expect(hint.textContent).toBe("Retry won't help until the permissions allow it.");
+        expect(reason.contains(hint)).toBe(false);
+        expect(query("transfer-row-failure")?.contains(hint)).toBe(true);
+      });
+
+      it("keeps the hint visible and no tab stop while the reason is cut", () => {
+        const ro = installResizeObserverMock();
+        try {
+          render(failed({ error: long }));
+          const reason = query("transfer-row-reason")!;
+          Object.defineProperty(reason, "scrollHeight", { configurable: true, value: 64 });
+          Object.defineProperty(reason, "clientHeight", { configurable: true, value: 32 });
+          ro.resize(120);
+          expect(reason.tabIndex).toBe(0);
+          const hint = query("transfer-row-hint")!;
+          expect(hint.hasAttribute("tabindex")).toBe(false);
+          expect(hint.textContent).toBe("Retry won't help until the permissions allow it.");
+        } finally {
+          ro.restore();
+        }
+      });
+
+      it("describes the row and Retry with both the reason and the hint", () => {
+        render(failed({ error: "Permission denied" }));
+        const ids = `${query("transfer-row-reason")!.id} ${query("transfer-row-hint")!.id}`;
+        expect(query("transfer-row")?.getAttribute("aria-describedby")).toBe(ids);
+        expect(query("transfer-retry")?.getAttribute("aria-describedby")).toBe(ids);
+      });
+
+      it("shows no hint when Retry may help", () => {
+        render(failed());
+        expect(query("transfer-row-reason")).not.toBeNull();
+        expect(query("transfer-row-hint")).toBeNull();
+      });
+
+      it("never clamps or truncates the hint, and styles it with tokens", () => {
+        const css = readFileSync(
+          join(dirname(fileURLToPath(import.meta.url)), "TransferQueue.css"),
+          "utf8"
+        );
+        const rule = css.match(/\.transfer-row__hint\s*\{([^}]*)\}/);
+        expect(rule).not.toBeNull();
+        expect(rule?.[1]).not.toMatch(/line-clamp|nowrap|overflow:\s*hidden|ellipsis/);
+        expect(rule?.[1]).toContain("var(--font-size-xs)");
+      });
     });
 
     it("shows no reason line for a failed row without an error or for other states", () => {
