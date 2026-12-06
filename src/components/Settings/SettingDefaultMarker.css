@@ -21,6 +21,12 @@
   color: var(--text-secondary);
 }
 
+/* Keeps the "?" on the same line as the word before it, so a narrow window
+   never wraps the icon onto a line of its own (#6561). */
+.settings-help-tip__nowrap {
+  white-space: nowrap;
+}
+
 .settings-help-tip__content {
   display: block;
   max-width: var(--settings-help-tip-max-width);

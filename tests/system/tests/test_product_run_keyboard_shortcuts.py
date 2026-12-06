@@ -1,8 +1,8 @@
 """The product run's keyboard-shortcut editing grade (#5842), without an app.
 
 Each row of Settings ▸ Keyboard shortcuts shows a visible "Change" on its
-binding and the plain "Default" marker while unchanged; recording a new chord
-turns the marker into "Reset to default"; Escape (or Cancel) leaves the binding
+binding and no "Default" tag while unchanged (#6561); recording a new chord
+adds "Reset to default"; Escape (or Cancel) leaves the binding
 alone; a taken chord names its owner and offers Cancel · Reassign; a plain
 function key on an action that fires in terminals is refused; clearing offers
 Undo; and the two "Show keyboard shortcuts" rows say where each one works.
@@ -28,8 +28,8 @@ def _row(action):
         "action": action,
         "exists": True,
         "change_text": "Change",
-        "marker": {"kind": "default", "text": "Default", "border": "0px",
-                   "background": "rgba(0, 0, 0, 0)"},
+        "reset_text": None,
+        "row_text": "Toggle sidebarCtrl+BChange",
     }
 
 
@@ -86,15 +86,16 @@ def test_a_row_without_a_visible_change_fails():
     assert any("no visible 'Change'" in p for p in keyboard_shortcut_problems(m))
 
 
-def test_a_pill_default_marker_fails():
+def test_a_default_tag_on_an_unchanged_row_fails():
+    # #6561: "Default" on every row adds no information.
     m = _good()
-    m["rows"][1]["marker"]["border"] = "1px"
-    assert any("has a border" in p for p in keyboard_shortcut_problems(m))
+    m["rows"][1]["row_text"] = "Toggle sidebarCtrl+BChangeDefault"
+    assert any("redundant 'Default'" in p for p in keyboard_shortcut_problems(m))
 
 
 def test_a_reset_on_an_unchanged_row_fails():
     m = _good()
-    m["rows"][2]["marker"] = {"kind": "reset", "text": "Reset to default"}
+    m["rows"][2]["reset_text"] = "Reset to default"
     assert any("unchanged row offers" in p for p in keyboard_shortcut_problems(m))
 
 

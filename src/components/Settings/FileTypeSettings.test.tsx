@@ -104,6 +104,23 @@ describe("FileTypeSettings", () => {
     expect(query("settings-editor")).not.toBeNull();
   });
 
+  it("has no empty Editor heading above Custom file type mappings (#6561)", async () => {
+    await render();
+    const headings = Array.from(container.querySelectorAll("h3, h4")).map((h) =>
+      h.textContent?.trim()
+    );
+    expect(headings).not.toContain("Editor");
+    expect(headings[0]).toBe("Custom file type mappings");
+  });
+
+  it("keeps the help icon on the same line as the word before it (#6561)", async () => {
+    await render();
+    const anchor = query("file-type-help-anchor");
+    expect(anchor?.classList.contains("settings-help-tip__nowrap")).toBe(true);
+    expect(anchor?.textContent).toContain("ones.");
+    expect(anchor?.querySelector('[data-testid="file-type-help"]')).not.toBeNull();
+  });
+
   it("shows empty state when no custom mappings are configured", async () => {
     await render();
     expect(container.textContent).toContain("No custom mappings configured.");
