@@ -6,6 +6,7 @@ import type { ConnectionErrorKind } from "@/utils/connectionErrorHints";
 import { closeTabById, editConnectionForFailure } from "@/utils/connectFailureActions";
 import { passwordReentryTarget, reconnectGraphicalWithPassword } from "@/utils/passwordReentry";
 import type { CredentialReentryInput, CredentialReentryTarget } from "@/utils/credentialReentry";
+import { useAskForRejectedPassword } from "./useAskForRejectedPassword";
 
 /** The failure-screen wiring a remote-desktop overlay needs (#5377). */
 export interface RemoteDesktopFailureActions {
@@ -37,6 +38,8 @@ export function useRemoteDesktopFailureActions(
     () => passwordReentryTarget(config, connectionId, true),
     [config, connectionId]
   );
+  // A server that rejected a connect without a password asks for it (#6566).
+  useAskForRejectedPassword(tabId, errorKind, reconnect);
   const onCloseTab = useCallback(() => closeTabById(tabId), [tabId]);
   const onEdit = useCallback(() => {
     if (connectionId) editConnectionForFailure(connectionId, errorKind);
