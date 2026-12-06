@@ -114,15 +114,16 @@ export function fontListFor(family: string): string {
 }
 
 /**
- * The picked family a font family setting stands for: its first family when
- * that is one of `fonts` (matched case-insensitively), else `undefined`.
+ * The picked family a font family setting stands for: the family when the
+ * setting lists exactly one and it is one of `fonts` (matched
+ * case-insensitively), else `undefined` — a longer list is the user's own.
  */
 export function pickedFont(
   setting: string | undefined,
   fonts: readonly string[]
 ): string | undefined {
-  const first = parseFontFamilyList(setting)[0];
-  if (!first) return undefined;
-  const lower = first.toLowerCase();
+  const families = parseFontFamilyList(setting);
+  if (families.length !== 1) return undefined;
+  const lower = families[0].toLowerCase();
   return fonts.find((f) => f.toLowerCase() === lower);
 }
