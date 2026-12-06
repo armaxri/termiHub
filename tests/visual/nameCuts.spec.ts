@@ -499,9 +499,9 @@ test("an agent name on two lines is not also cut on its first", async ({ page })
   }
   expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
   await page.locator("[data-testid=sidebar]").screenshot({ path: join(DIR, "agent-names.png") });
-  // No hover shot (#6462): the agent header names the agent, with its state
-  // and version, in a native `title`, which a screenshot never draws. Moving
-  // it to the shared row tooltip is #6466.
+  // The header names the agent in full, with its address and version, in the
+  // shared tooltip (#6466).
+  await hoverShot(page, "agent-names", ".connection-list__group-title", "[data-testid=sidebar]");
 });
 
 test("a sibling tail never leaves its head without its ellipsis (#6471)", async ({ page }) => {
