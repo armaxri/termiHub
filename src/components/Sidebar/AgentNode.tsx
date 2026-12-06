@@ -1381,14 +1381,14 @@ export function AgentNode({
         const notInstalled = classified.category === "agent-missing";
         setRowFailure((s) => ({ ...s, failed: !notInstalled, notInstalled }));
         // No dialog opens by itself (#6184): the row says why with the next
-        // step, and a failure also toasts, naming the agent, with Details for
-        // the full error. A host without the agent is no failure: its row
-        // offers Set up agent.
+        // step, and a failure also toasts, naming the agent, with Show error
+        // for the full error (#6526). A host without the agent is no failure:
+        // its row offers Set up agent.
         if (!notInstalled) {
           toast.error(`Could not connect to ${agent.name}`, {
             description: agentFailureReason(classified, agent.config.host).text,
             action: {
-              label: "Details",
+              label: "Show error",
               onClick: () => {
                 setConnectionError(classified);
                 setErrorDialogOpen(true);
@@ -1937,23 +1937,27 @@ export function AgentNode({
               )}
               {isDisconnected && rowPresentation.action === "reconnect" && (
                 // First-class Reconnect after a failure, a drop or auto-reconnect
-                // exhaustion (G3, #1236). The native `title` carries the stored
-                // last error so the user learns *why* the agent went down (matching
-                // the sidebar tree's title-based hover help); clicking re-runs the
+                // exhaustion (G3, #1236). Its tooltip carries the stored last
+                // error so the user learns *why* the agent went down; clicking re-runs the
                 // normal connect path (disconnected → connecting). The async Button
                 // gives pending/success feedback and a toast on failure. An icon,
                 // so the agent's name keeps the row's width (R-015, #5851).
+                // The tooltip shows on keyboard focus as on hover (#6526).
                 <div className="connection-list__group-actions connection-list__group-actions--inline">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    icon={<RefreshCw size={ICON_SIZE.sm} />}
-                    onClick={handleConnect}
-                    aria-label="Reconnect"
-                    title={agent.lastError ? `Reconnect — ${agent.lastError}` : "Reconnect"}
-                    data-testid={`agent-reconnect-${agent.id}`}
-                  />
+                  <Tooltip
+                    content={agent.lastError ? `Reconnect — ${agent.lastError}` : "Reconnect"}
+                    side="top"
+                  >
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      iconOnly
+                      icon={<RefreshCw size={ICON_SIZE.sm} />}
+                      onClick={handleConnect}
+                      aria-label="Reconnect"
+                      data-testid={`agent-reconnect-${agent.id}`}
+                    />
+                  </Tooltip>
                 </div>
               )}
               {isDisconnected && rowPresentation.action === "connect" && (
@@ -1962,16 +1966,17 @@ export function AgentNode({
                 // icon with a tooltip, so it never cuts the name short (#5851).
                 // A plug, as Connect is elsewhere: a triangle reads as Run (R-034).
                 <div className="connection-list__group-actions connection-list__group-actions--inline">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    icon={<Plug size={ICON_SIZE.sm} />}
-                    onClick={handleConnect}
-                    aria-label="Connect"
-                    title="Connect"
-                    data-testid={`agent-connect-${agent.id}`}
-                  />
+                  <Tooltip content="Connect" side="top">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      iconOnly
+                      icon={<Plug size={ICON_SIZE.sm} />}
+                      onClick={handleConnect}
+                      aria-label="Connect"
+                      data-testid={`agent-connect-${agent.id}`}
+                    />
+                  </Tooltip>
                 </div>
               )}
               {isDisconnected && rowPresentation.action === "installing" && (
@@ -1987,16 +1992,17 @@ export function AgentNode({
               {isDisconnected && rowPresentation.action === "setup" && (
                 // The host has no agent yet (#5851): the next step, not a retry.
                 <div className="connection-list__group-actions connection-list__group-actions--inline">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    icon={<Upload size={ICON_SIZE.sm} />}
-                    onClick={() => setSetupDialogOpen(true)}
-                    aria-label="Set up agent"
-                    title={`Set up the agent on ${agent.config.host}`}
-                    data-testid={`agent-setup-${agent.id}`}
-                  />
+                  <Tooltip content={`Set up the agent on ${agent.config.host}`} side="top">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      iconOnly
+                      icon={<Upload size={ICON_SIZE.sm} />}
+                      onClick={() => setSetupDialogOpen(true)}
+                      aria-label="Set up agent"
+                      data-testid={`agent-setup-${agent.id}`}
+                    />
+                  </Tooltip>
                 </div>
               )}
               {isConnected && (
