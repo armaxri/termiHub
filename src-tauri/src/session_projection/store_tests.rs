@@ -1693,3 +1693,72 @@ fn an_exit_without_a_cause_clears_an_earlier_one_and_unknown_tabs_are_ignored() 
     store.set_end_cause("ghost", Some(SessionEndCause::IoError));
     assert!(store.get("ghost").is_none(), "no phantom entry");
 }
+
+#[test]
+fn a_dropped_exit_does_not_land_on_the_reconnect_loop_it_armed() {
+    // #6567: a resilient drop (a serial port that vanished) is folded
+    // `reconnect` at the backend source first; the client's `session.exited`
+    // for the same drop arrives after it, then its `session.reconnect`. The
+    // dropped exit must not show on the running loop in between: a reconnecting
+    // tab is not exited, whichever of the two client writes the region shows.
+    let store = deterministic_store();
+    store.connect("tab-1");
+    store.connected("tab-1");
+    store.reconnect("tab-1");
+    store.set_exit(
+        "tab-1",
+        Some(TerminalExit {
+            reason: TerminalExitReason::Dropped,
+            code: None,
+        }),
+    );
+    let s = store.get("tab-1").unwrap();
+    assert_eq!(s.status, SessionStatus::Reconnecting);
+    assert_eq!(s.exit, None);
+
+    // Also while an attempt is in flight.
+    store.reconnect_attempt("tab-1");
+    assert_eq!(
+        store.reconnect_state("tab-1").map(|r| r.phase),
+        Some(ReconnectPhase::Connecting)
+    );
+    store.set_exit(
+        "tab-1",
+        Some(TerminalExit {
+            reason: TerminalExitReason::Dropped,
+            code: None,
+        }),
+    );
+    assert_eq!(store.get("tab-1").unwrap().exit, None);
+}
+
+#[test]
+fn a_dropped_exit_still_lands_on_an_ended_or_agent_held_reconnect() {
+    // The guard covers only the desktop's own running loop. After it gave up,
+    // the exit is recorded as before.
+    let store = deterministic_store();
+    store.connect("tab-1");
+    store.connected("tab-1");
+    store.dropped("tab-1", None);
+    store.set_exit(
+        "tab-1",
+        Some(TerminalExit {
+            reason: TerminalExitReason::Dropped,
+            code: None,
+        }),
+    );
+    assert!(store.get("tab-1").unwrap().exit.is_some());
+
+    // An agent transport break keeps the loop idle (#2556): its exit is kept.
+    store.connect("tab-2");
+    store.connected("tab-2");
+    store.agent_transport_reconnecting("tab-2", None);
+    store.set_exit(
+        "tab-2",
+        Some(TerminalExit {
+            reason: TerminalExitReason::Dropped,
+            code: None,
+        }),
+    );
+    assert!(store.get("tab-2").unwrap().exit.is_some());
+}

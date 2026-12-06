@@ -654,16 +654,30 @@ class ConnectionsUi(HarnessMixin):
         *,
         port: str,
         connect: bool = False,
+        auto_reconnect: bool = True,
     ) -> None:
         """Fill the editor for a Serial connection and save (or Save and connect).
 
         ``port`` is typed directly into the ``field-port`` combobox, so a path the
         OS does not enumerate (a virtual/socat PTY) works — the field is no longer
-        a detection-only ``<select>`` (#854).
+        a detection-only ``<select>`` (#854). Auto-reconnect is on by default for
+        serial (#5390); ``auto_reconnect=False`` switches it off.
         """
         self.open_serial_editor()
         self.driver.type("connection-editor-name-input", name)
         self.driver.type("field-port", port)
+        if not auto_reconnect:
+            self.wait(
+                lambda: self.driver.exists("field-autoReconnect"),
+                what="the Auto-reconnect toggle",
+            )
+            if self.driver.get_attribute("field-autoReconnect", "aria-checked") != "false":
+                self.driver.click("field-autoReconnect")
+            self.wait(
+                lambda: self.driver.get_attribute("field-autoReconnect", "aria-checked")
+                == "false",
+                what="the Auto-reconnect toggle to be off",
+            )
         self._click_editor_save(connect)
 
     def open_wsl_editor(self) -> None:

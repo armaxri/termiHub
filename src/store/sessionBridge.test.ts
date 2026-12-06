@@ -638,6 +638,24 @@ describe("exit folds — synchronous mount-gate (#2621)", () => {
     expect(transport.dispatched[transport.dispatched.length - 1]?.kind).toBe("session.exited");
   });
 
+  it("does not record the drop that armed a running reconnect loop (#6567)", () => {
+    // A resilient drop mirrors `session.exited` and `session.reconnect`; the
+    // backend source already folded the reconnect, so the exit lands on a
+    // running loop. A reconnecting tab is not exited.
+    mirrorSessionIntent("session.reconnect", "tab-6");
+    mirrorSessionExited("tab-6", { reason: "dropped", code: null }, "device_gone");
+    const life = currentSessionView()["tab-6"];
+    expect(life?.status).toBe("reconnecting");
+    expect(life?.exit).toBeUndefined();
+    expect(regionExited(life)).toBe(false);
+  });
+
+  it("still records a clean exit on a reconnecting tab", () => {
+    mirrorSessionIntent("session.reconnect", "tab-7");
+    mirrorSessionExited("tab-7", { reason: "clean", code: 0 });
+    expect(currentSessionView()["tab-7"]?.exit).toEqual({ reason: "clean", code: 0 });
+  });
+
   it("reconciles the exit fold against the authoritative diff without a flip", async () => {
     // The backend records the same exit; after the diff lands the mount gate stays.
     transport.onDispatch = (intent, sessions) => {

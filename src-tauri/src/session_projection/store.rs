@@ -831,8 +831,27 @@ impl SessionLifecycleStore {
     /// for a tab whose live session had no prior region entry (the frontend
     /// classifies the exit at the `terminal-exit` source before any status intent
     /// for that variant), so the record must exist to carry the cause.
+    ///
+    /// **A drop on a running reconnect loop is not recorded (#6567).** A resilient
+    /// drop is folded `reconnect` at the backend source; the client's
+    /// `session.exited` for that same drop arrives afterwards, followed by its
+    /// `session.reconnect`, which clears `exit` again. Recording it in between
+    /// would show the reconnecting tab as exited for a moment, depending on
+    /// timing. So a dropped exit on a tab whose own loop is waiting or
+    /// attempting is ignored; an agent transport break keeps the loop idle and
+    /// still records it.
     pub fn set_exit(&self, session_id: &str, exit: Option<TerminalExit>) {
         let mut inner = self.lock();
+        if matches!(
+            exit,
+            Some(TerminalExit {
+                reason: TerminalExitReason::Dropped,
+                ..
+            })
+        ) && reconnect_loop_running(&inner, session_id)
+        {
+            return;
+        }
         inner.dirty.insert(session_id.to_string());
         // #5396: the session an agent's reopen gave up on ends with a clean exit
         // right after; the give-up stays the tab's ending, as for #4713.
@@ -1235,6 +1254,17 @@ fn is_reconnecting(inner: &Inner, session_id: &str) -> bool {
         .sessions
         .get(session_id)
         .is_some_and(|s| s.status == SessionStatus::Reconnecting)
+}
+
+/// Whether the desktop's own reconnect loop runs for a session: it is
+/// `Reconnecting` with a backoff window waiting or an attempt in flight. An agent
+/// transport break is `Reconnecting` with an idle loop (#2556) and does not count.
+fn reconnect_loop_running(inner: &Inner, session_id: &str) -> bool {
+    is_reconnecting(inner, session_id)
+        && matches!(
+            reconnect_of(inner, session_id).phase,
+            ReconnectPhase::Waiting | ReconnectPhase::Connecting
+        )
 }
 
 /// The current reconnect-engine state for a session, or `Idle` when unknown.

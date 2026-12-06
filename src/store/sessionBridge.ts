@@ -537,6 +537,10 @@ function sessionExitedFold(
   endCause: SessionEndCause | undefined
 ): SessionLifecycleView {
   const prev = view.sessions[sessionId] ?? projectedConnected();
+  // A drop on a running reconnect loop is the drop that armed it (#6567): it is
+  // not recorded, so a reconnecting tab never reads as exited. Twin of the Rust
+  // `SessionLifecycleStore::set_exit` guard.
+  if (exit.reason === "dropped" && reconnectLoopRunning(prev)) return view;
   // The link's end cause sits beside `exit` (#5831), as on the Rust record.
   const { endCause: _stale, ...rest } = prev;
   const next: ProjectedSessionLifecycle = endCause
@@ -546,6 +550,16 @@ function sessionExitedFold(
     ...view,
     sessions: { ...view.sessions, [sessionId]: next },
   };
+}
+
+/** Whether the desktop's own reconnect loop runs for a session: it is
+ * reconnecting with a backoff window waiting or an attempt in flight. An agent
+ * transport break also shows `reconnecting`, but keeps the loop idle (#2556). */
+function reconnectLoopRunning(projected: ProjectedSessionLifecycle): boolean {
+  return (
+    projected.status === "reconnecting" &&
+    (projected.reconnect.phase === "waiting" || projected.reconnect.phase === "connecting")
+  );
 }
 
 /** The projected lifecycle for a session that has a live entry but whose status is
