@@ -150,6 +150,8 @@ export interface VisualScenario {
    * browser has rows (#5591).
    */
   fileListing?: boolean;
+  /** The `transfers` region (#6543): the Transfers panel's rows, by transfer id. */
+  transfers?: Record<string, unknown>;
 }
 
 declare global {
@@ -1080,6 +1082,8 @@ function regionView(region: string, populated: boolean): unknown {
       clipboard: null,
     };
   }
+  const { transfers } = window.__VISUAL_SCENARIO__ ?? {};
+  if (transfers && region === "transfers") return { queue: transfers, minimized: false };
   if (region === "system-monitors") {
     if (window.__VISUAL_SCENARIO__?.statusBarBusy) return BUSY_MONITORS_VIEW;
     return window.__VISUAL_SCENARIO__?.monitoring ? MONITORS_VIEW : {};
