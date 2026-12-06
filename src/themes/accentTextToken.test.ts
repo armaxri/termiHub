@@ -7,6 +7,8 @@ import { darkTheme } from "./dark";
 import { lightTheme } from "./light";
 import { solarizedDarkTheme } from "./solarized-dark";
 import { solarizedLightTheme } from "./solarized-light";
+import { highContrastDarkTheme } from "./high-contrast-dark";
+import { highContrastLightTheme } from "./high-contrast-light";
 
 /**
  * Accent foreground token discipline (#5727, follow-up to #5702).
@@ -23,7 +25,14 @@ import { solarizedLightTheme } from "./solarized-light";
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const AA_NORMAL_TEXT = 4.5;
-const BUILT_IN_THEMES = [darkTheme, lightTheme, solarizedDarkTheme, solarizedLightTheme];
+const BUILT_IN_THEMES = [
+  darkTheme,
+  lightTheme,
+  solarizedDarkTheme,
+  solarizedLightTheme,
+  highContrastDarkTheme,
+  highContrastLightTheme,
+];
 /** The surfaces each theme tunes its text tokens to reach AA on (#5399). */
 const TEXT_SURFACES = ["bgPrimary", "bgSecondary", "sidebarBg", "bgDropdown"] as const;
 /** WCAG 1.4.11 non-text minimum, for accent icons (e.g. a pressed chip on bgTertiary). */

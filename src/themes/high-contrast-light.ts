@@ -20,6 +20,8 @@ import { ThemeDefinition } from "./types";
  *   tint (any lighter tint of these hues falls below 7:1). The bright colours
  *   therefore step darker within the same hue, which keeps them AAA and still
  *   1.4:1 or more apart from the normal colour.
+ * - `activityBarInactive` sits at 3:1 (WCAG 1.4.11), so the active icon stays
+ *   clearly apart from it (#5192).
  * - `textDisabled` is exempt from WCAG 1.4.3 (inactive controls) and still
  *   reaches AA (4.5:1) on every surface.
  *
@@ -43,7 +45,10 @@ export const highContrastLightTheme: ThemeDefinition = {
     // Activity bar: light, with black icons and the accent bar.
     activityBarBg: "#f0f0f0",
     activityBarActive: "#000000",
-    activityBarInactive: "#3d3d3d",
+    // Inactive icons sit at 3:1 (WCAG 1.4.11), not AAA: the active icon must
+    // stay clearly darker (more than 3x the inactive contrast, #5192), and
+    // black leaves no room below a 7:1 grey. The active item also has a bar.
+    activityBarInactive: "#767676", // 3.99:1
     activityBarIndicator: "#0038a8",
 
     // Sidebar

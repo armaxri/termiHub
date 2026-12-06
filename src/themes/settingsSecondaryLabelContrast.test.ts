@@ -7,6 +7,8 @@ import { darkTheme } from "./dark";
 import { lightTheme } from "./light";
 import { solarizedDarkTheme } from "./solarized-dark";
 import { solarizedLightTheme } from "./solarized-light";
+import { highContrastDarkTheme } from "./high-contrast-dark";
+import { highContrastLightTheme } from "./high-contrast-light";
 
 /**
  * Settings ▸ Editor language-package and custom-grammar names (#6533).
@@ -19,7 +21,14 @@ import { solarizedLightTheme } from "./solarized-light";
  */
 
 const AA_NORMAL_TEXT = 4.5;
-const BUILT_IN_THEMES = [darkTheme, lightTheme, solarizedDarkTheme, solarizedLightTheme];
+const BUILT_IN_THEMES = [
+  darkTheme,
+  lightTheme,
+  solarizedDarkTheme,
+  solarizedLightTheme,
+  highContrastDarkTheme,
+  highContrastLightTheme,
+];
 const ROW_SURFACES = ["bgTertiary", "bgHover"] as const;
 
 describe("settings secondary row label contrast (WCAG 2.2 AA)", () => {

@@ -139,10 +139,13 @@ describe.each(HC_THEMES)("$name (#6569)", (theme) => {
     });
   }
 
-  it("the activity bar icons reach AAA and its indicator 3:1", () => {
-    expect(contrastRatio(c.activityBarActive, c.activityBarBg)).toBeGreaterThanOrEqual(AAA);
-    expect(contrastRatio(c.activityBarInactive, c.activityBarBg)).toBeGreaterThanOrEqual(AAA);
-    expect(contrastRatio(c.activityBarIndicator, c.activityBarBg)).toBeGreaterThanOrEqual(NON_TEXT);
+  it("the activity bar: active icon AAA, inactive 3:1 and clearly apart, bar 3:1", () => {
+    const { activityBarActive: active, activityBarInactive: inactive, activityBarBg: bg } = c;
+    expect(contrastRatio(active, bg)).toBeGreaterThanOrEqual(AAA);
+    // Documented exception: inactive icons stay at 3:1 so the active one stands out.
+    expect(contrastRatio(inactive, bg)).toBeGreaterThanOrEqual(NON_TEXT);
+    expect(contrastRatio(active, inactive)).toBeGreaterThanOrEqual(NON_TEXT);
+    expect(contrastRatio(c.activityBarIndicator, bg)).toBeGreaterThanOrEqual(NON_TEXT);
   });
 
   it("the terminal foreground and cursor reach AAA on the terminal", () => {

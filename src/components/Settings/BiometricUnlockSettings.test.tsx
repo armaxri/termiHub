@@ -18,8 +18,17 @@ import { darkTheme } from "@/themes/dark";
 import { lightTheme } from "@/themes/light";
 import { solarizedDarkTheme } from "@/themes/solarized-dark";
 import { solarizedLightTheme } from "@/themes/solarized-light";
+import { highContrastDarkTheme } from "@/themes/high-contrast-dark";
+import { highContrastLightTheme } from "@/themes/high-contrast-light";
 
-const BUILT_IN_THEMES = [darkTheme, lightTheme, solarizedDarkTheme, solarizedLightTheme];
+const BUILT_IN_THEMES = [
+  darkTheme,
+  lightTheme,
+  solarizedDarkTheme,
+  solarizedLightTheme,
+  highContrastDarkTheme,
+  highContrastLightTheme,
+];
 
 vi.mock("@/services/api", async () => {
   const actual = await vi.importActual<typeof import("@/services/api")>("@/services/api");

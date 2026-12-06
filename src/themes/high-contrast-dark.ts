@@ -15,6 +15,8 @@ import { ThemeDefinition } from "./types";
  * - `ansiBlack` is the black itself. Programs use it for backgrounds and for
  *   "invisible" text, so it cannot contrast with a black terminal; when a
  *   program draws text in it, the terminal's minimum-contrast rule lifts it.
+ * - `activityBarInactive` sits at 3:1 (WCAG 1.4.11), so the active icon stays
+ *   clearly apart from it (#5192).
  * - `textDisabled` is exempt from WCAG 1.4.3 (inactive controls) and still
  *   reaches AA (4.5:1) on every surface, so a disabled label stays legible.
  *
@@ -42,7 +44,10 @@ export const highContrastDarkTheme: ThemeDefinition = {
     // Activity bar
     activityBarBg: "#000000",
     activityBarActive: "#ffffff",
-    activityBarInactive: "#c4c4c4",
+    // Inactive icons sit at 3:1 (WCAG 1.4.11), not AAA: the active icon must
+    // stay clearly brighter (more than 3x the inactive contrast, #5192), and
+    // white leaves no room above a 7:1 grey. The active item also has a bar.
+    activityBarInactive: "#6b6b6b", // 3.94:1
     activityBarIndicator: "#75d6ff",
 
     // Sidebar
@@ -72,7 +77,7 @@ export const highContrastDarkTheme: ThemeDefinition = {
     // Accent / focus: a light cyan accent carries black text (12.82:1); the
     // focus ring is yellow so it never reads as the accent or a selection.
     accentColor: "#75d6ff",
-    accentHover: "#a6e4ff",
+    accentHover: "#c7eeff", // 1.33:1 from the accent, black text 17.10:1
     focusBorder: "#ffcc00",
     textOnAccent: "#000000",
 
