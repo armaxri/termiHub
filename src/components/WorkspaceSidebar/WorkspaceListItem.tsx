@@ -1,19 +1,22 @@
 import type React from "react";
-import { Play, Pencil, Copy, Trash2 } from "lucide-react";
+import { Play, Pencil, Copy, Trash2, Check } from "lucide-react";
 import { Button, Tooltip, Spinner } from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
 import { WorkspaceSummary } from "@/types/workspace";
-import { tf } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
  * The workspace row's tooltip lines (#5770): how many tabs it opens, and in
  * how many groups. The row shows only the name and the description.
  */
-export function workspaceRowTooltip(workspace: WorkspaceSummary): string[] {
+export function workspaceRowTooltip(workspace: WorkspaceSummary, active = false): string[] {
   const count = workspace.connectionCount;
-  if (count === 0) return [];
+  // The active workspace says so first (#6523): the open tabs come from it.
+  const lines = active ? [t("workspace.tooltip.active")] : [];
+  if (count === 0) return lines;
   return [
+    ...lines,
     workspace.groupCount && workspace.groupCount > 1
       ? tf("workspace.tooltip.tabsInGroups", { count, groups: workspace.groupCount })
       : tf(count === 1 ? "workspace.tooltip.tab" : "workspace.tooltip.tabs", { count }),
@@ -32,6 +35,11 @@ interface WorkspaceListItemProps {
    * launch (GAP G6, #1146).
    */
   launchDisabled?: boolean;
+  /**
+   * The open tabs come from this workspace (#6523): the row is marked with an
+   * accent bar and "Active", and carries `aria-current`.
+   */
+  active?: boolean;
   /** Roving-tabindex ref wiring the row into the sidebar's keyboard navigation. */
   rowRef?: (el: HTMLDivElement | null) => void;
   /** Roving-tabindex row props (role, tabIndex, aria-level, onFocus) for keyboard nav. */
@@ -45,6 +53,7 @@ export function WorkspaceListItem({
   onDuplicate,
   onDelete,
   launchDisabled = false,
+  active = false,
   rowRef,
   rowProps,
 }: WorkspaceListItemProps) {
@@ -52,9 +61,23 @@ export function WorkspaceListItem({
     <SidebarListItem
       ref={rowRef}
       {...rowProps}
+      className={active ? "workspace-list-item--active" : undefined}
+      aria-current={active ? "true" : undefined}
+      data-active={active ? "true" : undefined}
       testId={`workspace-item-${workspace.id}`}
       nameTestId={`workspace-name-${workspace.id}`}
       name={workspace.name}
+      nameSuffix={
+        active && (
+          <span
+            className="workspace-list-item__active"
+            data-testid={`workspace-active-${workspace.id}`}
+          >
+            <Check size={ICON_SIZE.xs} aria-hidden="true" />
+            {t("workspace.activeMarker")}
+          </span>
+        )
+      }
       onDoubleClick={() => {
         if (!launchDisabled) onLaunch(workspace.id);
       }}
@@ -123,7 +146,7 @@ export function WorkspaceListItem({
       }
       description={workspace.description}
       descriptionTestId={`workspace-description-${workspace.id}`}
-      tooltip={workspaceRowTooltip(workspace)}
+      tooltip={workspaceRowTooltip(workspace, active)}
       tooltipTestId={`workspace-tooltip-${workspace.id}`}
     />
   );

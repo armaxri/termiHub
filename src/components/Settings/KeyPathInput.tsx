@@ -3,7 +3,8 @@ import { open } from "@/services/nativeDialog";
 import { useSshKeyFiles, SshKeyFile } from "@/hooks/useSshKeyFiles";
 import { useDebouncedCallback } from "@/hooks/useDebounce";
 import { validateSshKey, SshKeyValidation } from "@/services/api";
-import { Input, Tooltip } from "@/components/ui";
+import { Input, Tooltip, TruncatedText } from "@/components/ui";
+import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { FolderOpen } from "lucide-react";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./KeyPathInput.css";
@@ -12,6 +13,14 @@ import { useComboboxListNav } from "@/hooks/useComboboxListNav";
 
 /** Debounce (ms) before validating a typed key path against the backend. */
 const VALIDATION_DEBOUNCE_MS = 300;
+
+/**
+ * Where a key path's file name starts, with its separator (#6516): a cut path
+ * keeps `/id_ed25519` and loses its directories in the middle, never its end.
+ */
+function fileNameStart(path: string): number {
+  return Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+}
 
 interface KeyPathInputProps {
   value: string;
@@ -135,6 +144,14 @@ export function KeyPathInput({
     }
   }, [sshDirPath, onChange]);
 
+  // A key path longer than the field shows in full on hover (#6516): an
+  // editable field scrolls its text instead of cutting it in the middle.
+  const [valueClipped, setValueClipped] = useState(false);
+  const handleValueTooltip = useCallback((next: boolean) => {
+    const el = inputRef.current;
+    setValueClipped(next && el !== null && el.scrollWidth > el.clientWidth + 1);
+  }, []);
+
   const prefix = testIdPrefix ? `${testIdPrefix}-` : "";
   const validationMessage = validation?.message ? validation.message : null;
   const describedBy =
@@ -144,23 +161,31 @@ export function KeyPathInput({
   return (
     <>
       <div className="key-path-input" ref={wrapperRef} onBlur={handleBlur}>
-        <Input
-          ref={inputRef}
-          id={id}
-          className="key-path-input__field"
-          value={value}
-          onChange={(e) => {
-            onChange(e.target.value);
-            if (!isOpen && keyFiles.length > 0) setIsOpen(true);
-          }}
-          onFocus={handleFocus}
-          placeholder={placeholder}
-          {...nav.inputProps}
-          aria-expanded={listVisible}
-          aria-describedby={describedBy}
-          aria-invalid={ariaInvalid || undefined}
-          data-testid={`${prefix}key-path-input`}
-        />
+        <Tooltip
+          content={value}
+          side="top"
+          open={valueClipped && !listVisible}
+          onOpenChange={handleValueTooltip}
+          disabled={value === ""}
+        >
+          <Input
+            ref={inputRef}
+            id={id}
+            className="key-path-input__field"
+            value={value}
+            onChange={(e) => {
+              onChange(e.target.value);
+              if (!isOpen && keyFiles.length > 0) setIsOpen(true);
+            }}
+            onFocus={handleFocus}
+            placeholder={placeholder}
+            {...nav.inputProps}
+            aria-expanded={listVisible}
+            aria-describedby={describedBy}
+            aria-invalid={ariaInvalid || undefined}
+            data-testid={`${prefix}key-path-input`}
+          />
+        </Tooltip>
         {/* Says what it picks, not just "Browse" (#5860, G-011). */}
         <Tooltip content="Choose key file…">
           <button
@@ -205,8 +230,18 @@ export function KeyPathInput({
                   onMouseEnter={() => setActiveIndex(i)}
                   data-testid={`${prefix}key-path-option-${i}`}
                 >
-                  {file.name}
-                  <span className="key-path-input__option-path">{file.path}</span>
+                  {/* The file name over its path (#6516): both are cut in the
+                      middle when they must be and show the full path on hover. */}
+                  <span className="key-path-input__option-name">
+                    <TruncatedText keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS} tooltip={file.path}>
+                      {file.name}
+                    </TruncatedText>
+                  </span>
+                  <span className="key-path-input__option-path">
+                    <TruncatedText tailStart={fileNameStart(file.path)} tooltip={file.path}>
+                      {file.path}
+                    </TruncatedText>
+                  </span>
                 </li>
               );
             })}

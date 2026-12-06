@@ -1,7 +1,7 @@
 /**
  * The Upload button uploads several picked files at once (#6165): each one is
- * its own transfer, through the same name-conflict question as a drop (#5157),
- * decided before the next file starts. Driven through the real FileBrowser on a
+ * its own transfer, through the same name-conflict question as a drop (#5157,
+ * one question for the batch, #6521). Driven through the real FileBrowser on a
  * session pane with the Tauri IPC mocked.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -151,7 +151,7 @@ describe("FileBrowser — Upload several files at once (#6165)", () => {
     // One question at a time: nothing uploads while it waits.
     expect(byTestId("file-move-conflict-dialog").textContent).toContain("Upload and replace?");
     expect(uploads()).toEqual([]);
-    await click(byTestId("file-move-conflict-cancel")); // Skip
+    await click(byTestId("file-move-conflict-skip"));
     await flushAsync();
     expect(uploads()).toEqual([
       { sessionId: "ssh-1", localPath: "/tmp/other.txt", remotePath: "/srv/other.txt" },

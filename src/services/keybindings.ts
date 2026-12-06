@@ -98,6 +98,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   {
     action: "show-shortcuts",
     label: "Show keyboard shortcuts (also from terminal)",
+    displayLabel: "Show keyboard shortcuts",
     category: "general",
     macDefault: [
       { key: "k", meta: true },
@@ -113,6 +114,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     action: "show-shortcuts-outside-terminal",
     label: "Show keyboard shortcuts (not from terminal)",
     category: "general",
+    sameActionAs: "show-shortcuts",
     // Bare F1 is the long-standing "help" key, but terminal programs own it
     // (htop, mc, nano, vim, …): a focused terminal keeps it, the same as F6
     // (#4773, #5194). Ctrl/Cmd variants above open the overlay from a terminal.
@@ -486,6 +488,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     action: "focus-next-region-anywhere",
     label: "Focus next region (also from terminal)",
     category: "navigation",
+    sameActionAs: "focus-next-region",
     // Cmd on macOS: Ctrl+F6 is the system "move focus to floating window" key.
     macDefault: { key: "F6", meta: true },
     winLinuxDefault: { key: "F6", ctrl: true },
@@ -495,6 +498,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     action: "focus-prev-region-anywhere",
     label: "Focus previous region (also from terminal)",
     category: "navigation",
+    sameActionAs: "focus-prev-region",
     macDefault: { key: "F6", meta: true, shift: true },
     winLinuxDefault: { key: "F6", ctrl: true, shift: true },
     configurable: true,

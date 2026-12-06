@@ -37,8 +37,10 @@ def _good():
     return {
         "rows": [_row(a) for a in SAMPLE_ROWS],
         "labels": {
-            "show-shortcuts": "Show keyboard shortcuts (also from terminal)",
-            "show-shortcuts-outside-terminal": "Show keyboard shortcuts (not from terminal)",
+            # The action cell: one name, and where each key works (#6549).
+            "show-shortcuts": "Show keyboard shortcutsAlso works in a focused terminal",
+            "show-shortcuts-outside-terminal":
+                "Show keyboard shortcutsNot in a focused terminal: the program there keeps the key",
         },
         "record": {"before": "Ctrl+B", "after": "Ctrl+Alt+J", "reset_text": "Reset to default"},
         "cancel": {"before": "Ctrl+B", "after": "Ctrl+B", "cancel_button": True},

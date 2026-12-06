@@ -28,7 +28,12 @@ function ReasonText({ reason }: { reason: AgentFailureReason }) {
   );
 }
 
-/** Why an agent's last connect failed, readable without hovering (#6160). */
+/**
+ * Why an agent's last connect failed, readable without hovering (#6160). Its
+ * next steps sit on their own line under the sentence, as padded buttons
+ * apart from each other with a "·", so two of them never read as one link
+ * (#6526).
+ */
 export function AgentReasonLine({ agentId, reason, onStep }: AgentReasonLineProps) {
   return (
     <p
@@ -37,19 +42,27 @@ export function AgentReasonLine({ agentId, reason, onStep }: AgentReasonLineProp
       data-testid={`agent-reason-${agentId}`}
     >
       <ReasonText reason={reason} />
-      {reason.steps.map((step) => (
-        <span key={step.id}>
-          {" "}
-          <button
-            type="button"
-            className="service-row__next"
-            onClick={() => onStep(step.id)}
-            data-testid={`agent-reason-step-${step.id}-${agentId}`}
-          >
-            {step.label}
-          </button>
+      {reason.steps.length > 0 && (
+        <span className="agent-node__steps" data-testid={`agent-reason-steps-${agentId}`}>
+          {reason.steps.map((step, index) => (
+            <span key={step.id} className="service-row__step">
+              {index > 0 && (
+                <span className="agent-node__step-sep" aria-hidden="true">
+                  {" · "}
+                </span>
+              )}
+              <button
+                type="button"
+                className="service-row__next"
+                onClick={() => onStep(step.id)}
+                data-testid={`agent-reason-step-${step.id}-${agentId}`}
+              >
+                {step.label}
+              </button>
+            </span>
+          ))}
         </span>
-      ))}
+      )}
     </p>
   );
 }

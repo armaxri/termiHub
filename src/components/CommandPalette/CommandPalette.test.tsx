@@ -27,6 +27,7 @@ import { OPEN_RUN_AUTOMATION_EVENT } from "@/services/contextCommands";
 import { automationLibraryState } from "@/store/slices/automationStoreState";
 import type { Automation } from "@/types/generated/Automation";
 import { getActionAccelerator } from "@/services/keybindings";
+import { clearPaletteRecents } from "./paletteRecents";
 
 const { connectSpy } = vi.hoisted(() => ({
   connectSpy: vi.fn((_connection: unknown) => Promise.resolve()),
@@ -114,6 +115,7 @@ beforeEach(async () => {
   document.body.appendChild(container);
   root = createRoot(container);
   vi.clearAllMocks();
+  clearPaletteRecents();
   useAppStore.setState({
     ...useAppStore.getInitialState(),
     commandPaletteOpen: true,
@@ -533,6 +535,116 @@ describe("CommandPalette", () => {
     typeInto("close tab");
     keydown("Enter");
     expect(useAppStore.getState().commandPaletteOpen).toBe(true);
+  });
+
+  describe("a disabled command says why (#6478)", () => {
+    const closeTab = () =>
+      document.querySelector<HTMLElement>('[data-testid="command-palette-item-command:close-tab"]');
+
+    it("shows the reason on the row, not only on hover", () => {
+      typeInto("close tab");
+      const reason = closeTab()?.querySelector(".command-palette__reason");
+      expect(reason?.textContent).toBe("No tab open");
+      expect(closeTab()?.getAttribute("title")).toBeNull();
+    });
+
+    it("gives the reason to a screen reader on the option and when arrowed onto", () => {
+      typeInto("close tab");
+      const row = closeTab()!;
+      const describedBy = row.getAttribute("aria-describedby");
+      expect(describedBy).toBeTruthy();
+      expect(document.getElementById(describedBy!)?.textContent).toBe("No tab open");
+      const status = document.querySelector('[data-testid="command-palette-unavailable"]');
+      expect(status?.getAttribute("aria-live")).toBe("polite");
+      expect(status?.textContent).toBe("Close tab: No tab open");
+    });
+
+    it("says nothing while the highlighted entry can run", () => {
+      typeInto("new terminal");
+      expect(
+        document.querySelector('[data-testid="command-palette-unavailable"]')?.textContent
+      ).toBe("");
+      const row = document.querySelector(
+        '[data-testid="command-palette-item-command:new-terminal"]'
+      );
+      expect(row?.querySelector(".command-palette__reason")).toBeNull();
+      expect(row?.hasAttribute("aria-describedby")).toBe(false);
+    });
+
+    it("is drawn in the disabled colour, not italic or faded", () => {
+      const css = readFileSync(
+        join(dirname(fileURLToPath(import.meta.url)), "CommandPalette.css"),
+        "utf8"
+      );
+      const rule = css.match(/\.command-palette__item--disabled\s*\{([^}]*)\}/)?.[1] ?? "";
+      expect(rule).toMatch(/color:\s*var\(--text-disabled\)/);
+      expect(rule).not.toMatch(/italic/);
+      expect(rule).not.toMatch(/opacity/);
+    });
+  });
+
+  describe("the empty list in parts (#6478)", () => {
+    const sectionLabels = () =>
+      Array.from(document.querySelectorAll(".command-palette__section-label"), (el) =>
+        el.textContent?.trim()
+      );
+    const sectionKeys = (id: string) =>
+      Array.from(
+        document.querySelectorAll(
+          `[data-testid="command-palette-section-${id}"] + [role="group"] [role="option"]`
+        ),
+        (el) => el.getAttribute("data-testid")?.replace("command-palette-item-", "")
+      );
+
+    it("labels commands and connections, each group named for a screen reader", () => {
+      expect(sectionLabels()).toEqual(["Commands", "Connections"]);
+      const groups = document.querySelectorAll('[role="listbox"] [role="group"]');
+      expect(groups).toHaveLength(2);
+      for (const group of groups) {
+        const label = document.getElementById(group.getAttribute("aria-labelledby")!);
+        expect(label?.textContent).toBeTruthy();
+      }
+      expect(sectionKeys("connections")).toEqual(["connection:c1", "connection:c2"]);
+    });
+
+    it("lists the commands that can run before the ones that cannot", () => {
+      const commands = Array.from(
+        document.querySelectorAll(
+          '[data-testid="command-palette-section-commands"] + [role="group"] [role="option"]'
+        )
+      );
+      const firstDisabled = commands.findIndex((o) => o.getAttribute("aria-disabled") === "true");
+      expect(firstDisabled).toBeGreaterThan(0);
+      expect(
+        commands.slice(firstDisabled).every((o) => o.getAttribute("aria-disabled") === "true")
+      ).toBe(true);
+    });
+
+    it("shows what was picked lately first, once", async () => {
+      typeInto("staging");
+      keydown("Enter");
+      setStore({ commandPaletteOpen: true });
+      await flushAsync();
+      expect(sectionLabels()[0]).toBe("Recent");
+      expect(sectionKeys("recent")).toEqual(["connection:c2"]);
+      expect(sectionKeys("connections")).toEqual(["connection:c1"]);
+      // The first entry is the recent one.
+      expect(activeLabel()).toBe("Staging Box");
+    });
+
+    it("drops the parts while searching", () => {
+      typeInto("prod");
+      expect(sectionLabels()).toEqual([]);
+      expect(document.querySelector('[role="listbox"] [role="group"]')).toBeNull();
+    });
+  });
+
+  it("names the shortcuts overlay once, without its key's parenthetical (#6478)", () => {
+    typeInto("keyboard shortcuts");
+    const labels = Array.from(document.querySelectorAll(".command-palette__label"), (el) =>
+      el.textContent?.trim()
+    ).filter((l) => l?.startsWith("Show keyboard shortcuts"));
+    expect(labels).toEqual(["Show keyboard shortcuts"]);
   });
 
   it("runs an available context command on Enter and closes", () => {

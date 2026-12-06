@@ -78,6 +78,39 @@ describe("TruncatedText", () => {
     expect(tooltipText()).toContain("a-very-long-workspace-name");
   });
 
+  describe("tailStart: a caller-placed cut (#6516)", () => {
+    it("starts the tail where the caller says, e.g. at a path's file name", () => {
+      act(() =>
+        root.render(
+          withTooltip(
+            <TruncatedText data-testid="txt" tailStart={12}>
+              /home/u/.ssh/id_ed25519
+            </TruncatedText>
+          )
+        )
+      );
+      const el = container.querySelector('[data-testid="txt"]') as HTMLSpanElement;
+      expect(el.classList.contains("ui-truncate--middle")).toBe(true);
+      expect(el.querySelector(".ui-truncate__head")!.textContent).toBe("/home/u/.ssh");
+      expect(el.querySelector(".ui-truncate__tail")!.textContent).toBe("/id_ed25519");
+    });
+
+    it("leaves the label uncut when the tail would be all or nothing", () => {
+      act(() =>
+        root.render(
+          withTooltip(
+            <TruncatedText data-testid="txt" tailStart={0}>
+              id_ed25519
+            </TruncatedText>
+          )
+        )
+      );
+      const el = container.querySelector('[data-testid="txt"]') as HTMLSpanElement;
+      expect(el.classList.contains("ui-truncate--middle")).toBe(false);
+      expect(el.textContent).toBe("id_ed25519");
+    });
+  });
+
   describe("keepEnd: middle truncation (#6214)", () => {
     function renderMiddle(text: string): HTMLSpanElement {
       act(() =>

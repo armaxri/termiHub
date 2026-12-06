@@ -27,6 +27,44 @@ export function textWidthIn(el: HTMLElement, text: string): number {
   return width;
 }
 
+/** One CSS pixel in layout units: the browser lays boxes out in 1/64 px. */
+const LAYOUT_UNIT = 64;
+
+/** `px` rounded up to the next layout unit (1/64 px). */
+function ceilToLayoutUnit(px: number): number {
+  return Math.ceil(px * LAYOUT_UNIT - 1e-6) / LAYOUT_UNIT;
+}
+
+/** Ellipsis widths by font, measured once each (#6484). */
+const ellipsisWidths = new Map<string, number>();
+
+/**
+ * The width the browser reserves for the "…" of `text-overflow: ellipsis` in
+ * `el`'s font, in CSS pixels (#6484). Chromium shapes that "…" apart from the
+ * text, at its unrounded advance rounded up to a layout unit (1/64 px) — about
+ * 0.1px wider than a "…" laid out in a span (7.4375px, not 7.328px, at 13px
+ * Geist). A head that leaves room for the span's "…" only loses its last
+ * character to the ellipsis and leaves that character's width blank before
+ * its tail (`Kubernete…  production cluster`). Measured with a canvas, which
+ * shapes the way the ellipsis is shaped; never narrower than the span's "…".
+ */
+export function ellipsisWidthIn(el: HTMLElement): number {
+  const laidOut = textWidthIn(el, "…");
+  if (typeof OffscreenCanvas === "undefined") return laidOut;
+  const style = getComputedStyle(el);
+  const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  let shaped = ellipsisWidths.get(font);
+  if (shaped === undefined) {
+    const ctx = new OffscreenCanvas(1, 1).getContext("2d");
+    if (!ctx) return laidOut;
+    ctx.font = font;
+    shaped = ceilToLayoutUnit(ctx.measureText("…").width);
+    // A font still loading measures in its fallback: measure it again later.
+    if (document.fonts?.status === "loaded") ellipsisWidths.set(font, shaped);
+  }
+  return Math.max(laidOut, shaped);
+}
+
 /**
  * How far the drawn "…" in `head` ends short of the head's box, in CSS
  * pixels: `0` when the head is not ellipsized or the layout cannot be
@@ -40,7 +78,7 @@ export function ellipsisGap(head: HTMLElement): number {
   const range = document.createRange();
   if (typeof range.getBoundingClientRect !== "function") return 0;
   const box = head.getBoundingClientRect();
-  const ellipsis = textWidthIn(head, "…");
+  const ellipsis = ellipsisWidthIn(head);
   const room = box.width - ellipsis;
   if (room <= 0) return 0;
   const text = node.textContent ?? "";
@@ -142,16 +180,20 @@ function snapHead(head: HTMLElement): boolean {
     return range.getBoundingClientRect().right - head.getBoundingClientRect().left;
   };
   if (head.scrollWidth <= head.clientWidth) return false;
-  const box = head.getBoundingClientRect();
-  const ellipsisWidth = textWidthIn(head, "…");
-  // The longest prefix (whole code points) that leaves room for "…".
-  let fits = 0;
-  for (let i = 0; i < text.length; ) {
-    const next = i + ((text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1);
-    if (prefixWidth(next) > box.width - ellipsisWidth + 0.01) break;
-    fits = next;
-    i = next;
-  }
+  const ellipsisWidth = ellipsisWidthIn(head);
+  // The longest prefix (whole code points) that leaves room for "…" in a box
+  // `width` wide: where the browser draws it.
+  const fitsIn = (width: number) => {
+    let fits = 0;
+    for (let i = 0; i < text.length; ) {
+      const next = i + ((text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1);
+      if (prefixWidth(next) + ellipsisWidth > width + 0.01) break;
+      fits = next;
+      i = next;
+    }
+    return fits;
+  };
+  const fits = fitsIn(head.getBoundingClientRect().width);
   // A label too narrow for the head's first word and the whole tail gives the
   // head less (#6439): the tail, the name's distinguishing end (a file's
   // extension), is never pushed out of the label.
@@ -160,10 +202,24 @@ function snapHead(head: HTMLElement): boolean {
   const tailWidth = tail instanceof HTMLElement ? tail.getBoundingClientRect().width : 0;
   const squeezed = prefixWidth(minHeadEnd(text)) + ellipsisWidth + tailWidth > room + 0.5;
   const end = squeezed ? snapHeadEnd(text.slice(0, fits), fits) : snapHeadEnd(text, fits);
-  const width = `${(prefixWidth(end) + ellipsisWidth + 0.5).toFixed(2)}px`;
+  const needed = (to: number) => ceilToLayoutUnit(prefixWidth(to) + ellipsisWidth);
   // Exactly the prefix and "…": no blank space before the tail either (#6405).
-  if (end <= fits) head.style.maxWidth = width;
-  else head.style.minWidth = width;
+  // A narrowed box keeps half a pixel to spare; a widened one, which pushes
+  // into the tail's room, takes only what the "…" needs (#6484).
+  if (end <= fits) head.style.maxWidth = `${(needed(end) + 0.5).toFixed(6)}px`;
+  else head.style.minWidth = `${needed(end).toFixed(6)}px`;
+  // #6484: the row may still give the head less than that, a fraction of a
+  // pixel short (a flex row squeezed by its tail). The browser would then drop
+  // the last character for its "…" and leave its width blank before the tail
+  // (`Kubernete…  production cluster`): cut the head again at the width it
+  // really got.
+  const given = head.getBoundingClientRect().width;
+  if (needed(end) > given + 0.01) {
+    const refit = fitsIn(given);
+    const again = snapHeadEnd(text.slice(0, refit), refit);
+    head.style.minWidth = "";
+    head.style.maxWidth = `${needed(again).toFixed(6)}px`;
+  }
   return true;
 }
 
@@ -230,13 +286,16 @@ export function closeEllipsisGap(tail: HTMLElement): void {
   if (tail.style.transform !== transform) tail.style.transform = transform;
 }
 
-/** How many characters a cut name keeps before its "…" when it gives way (#6452). */
-export const GIVE_WAY_HEAD_CHARS = 4;
+/**
+ * How many characters a cut name keeps before its "…" when it gives way
+ * (#6452): two, so a crowded strip keeps every chip's whole tail (#6491).
+ */
+export const GIVE_WAY_HEAD_CHARS = 2;
 
 /**
  * The narrowest a label holding a cut name (`CutName`) may get when it gives
  * way to its neighbours (#6452, tab group chips): its whole tail, the "…" and
- * the first {@link GIVE_WAY_HEAD_CHARS} characters of its head (`Prod…datacenter
+ * the first {@link GIVE_WAY_HEAD_CHARS} characters of its head (`Pr…datacenter
  * A`), so the tail is never clipped by the label and the head never shrinks to
  * a stub. `0` when the name is not cut or cannot be measured (jsdom).
  */

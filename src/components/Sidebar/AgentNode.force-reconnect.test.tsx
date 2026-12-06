@@ -58,10 +58,11 @@ vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {
     ...actual,
-    toast: { ...actual.toast, error: (...args: unknown[]) => toastError(...args) },
-    // The header names the agent in the Radix-backed Tooltip (#6466), which
-    // needs a TooltipProvider; a passthrough keeps the isolated render simple.
+    // The header names the agent (#6466) and the row's icon buttons wrap (#6526)
+    // in the Radix-backed Tooltip, which needs a TooltipProvider: a passthrough
+    // keeps this isolated render.
     Tooltip: ({ children }: { children: React.ReactNode }) => children,
+    toast: { ...actual.toast, error: (...args: unknown[]) => toastError(...args) },
   };
 });
 

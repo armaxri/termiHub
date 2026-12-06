@@ -173,8 +173,37 @@ async function hoverShot(
   await expect(page.locator(".ui-tooltip__content")).toHaveCount(0);
 }
 
-/** Audit the page, require a cut name, and screenshot the surface at rest and hovered. */
-async function check(page: Page, surface: string, names: string, root = "body"): Promise<void> {
+/**
+ * The tab-group chips whose tail does not show whole (#6491): the tail runs
+ * past its chip, or the chip past the strip's edge. A chip that does not fit
+ * belongs in the strip's "N more" menu instead.
+ */
+function clippedChipTails(): string[] {
+  const strip = document.querySelector<HTMLElement>("[data-testid=tab-group-chips]");
+  if (!strip) return ["no tab-group chip strip"];
+  const edge = strip.getBoundingClientRect().right;
+  return Array.from(strip.querySelectorAll<HTMLElement>(".tab-group-chip")).flatMap((chip) => {
+    const chipRight = chip.getBoundingClientRect().right;
+    const tail = chip.querySelector<HTMLElement>(".ui-truncate__tail");
+    const tailRight = tail ? tail.getBoundingClientRect().right : chipRight;
+    const name = chip.dataset.tabGroupName ?? "";
+    if (chipRight > edge + 0.5) return [`${name}: chip runs past the strip`];
+    if (tailRight > chipRight + 0.5) return [`${name}: tail runs past its chip`];
+    return [];
+  });
+}
+
+/**
+ * Audit the page, require a cut name, and screenshot the surface at rest and,
+ * unless `hover` is false, hovered.
+ */
+async function check(
+  page: Page,
+  surface: string,
+  names: string,
+  root = "body",
+  hover = true
+): Promise<void> {
   await settle(page);
   const problems = await page.evaluate(middleEllipsisProblems);
   expect.soft(problems, `${surface}: names are cut in their middle`).toEqual([]);
@@ -185,7 +214,7 @@ async function check(page: Page, surface: string, names: string, root = "body"):
     .locator(root)
     .first()
     .screenshot({ path: join(DIR, `${surface}.png`) });
-  await hoverShot(page, surface, names, root);
+  if (hover) await hoverShot(page, surface, names, root);
 }
 
 test("dialogs cut a long name in its middle", async ({ page }) => {
@@ -261,9 +290,35 @@ test("tab group chips and the tab list cut a long name in its middle", async ({ 
   }
   await settle(page);
   await check(page, "tab-group-chips", ".tab-group-chip__name", ".tab-group-chips, body");
+  expect.soft(await page.evaluate(clippedChipTails), "tab-group-chips: whole tails").toEqual([]);
   await page.locator("[data-testid=tab-bar-more]").click();
   await page.locator("[data-testid=tab-bar-more-menu]").waitFor();
   await check(page, "tab-list-menu", ".tab-list-menu__title", "[data-testid=tab-bar-more-menu]");
+});
+
+test("tab group chips that do not fit move into the N more menu", async ({ page }) => {
+  await boot(page);
+  // Longer than the menu is wide, so its rows are cut too.
+  const long = `${LONG} and the standby in the Amsterdam datacenter, morning shift`;
+  const first = (await store(page, "addTabGroup", `${long} A`)) as string;
+  for (const site of ["B", "C", "D"]) await store(page, "addTabGroup", `${long} ${site}`);
+  await store(page, "setActiveTabGroup", first);
+  await settle(page);
+  expect.soft(await page.evaluate(clippedChipTails), "tab-group-overflow: whole tails").toEqual([]);
+  const more = page.locator("[data-testid=tab-group-more]");
+  await expect(more).toBeVisible();
+  await page
+    .locator(".tab-group-chips, body")
+    .first()
+    .screenshot({ path: join(DIR, "tab-group-overflow.png") });
+  await more.click();
+  await page.locator("[data-testid=tab-group-more-menu]").waitFor();
+  await check(
+    page,
+    "tab-group-more-menu",
+    "[data-testid=tab-group-more-menu] .tab-list-menu__title",
+    "[data-testid=tab-group-more-menu]"
+  );
 });
 
 test("file names keep their end in the file browser", async ({ page }) => {
@@ -361,6 +416,58 @@ test("a monitor's URL keeps its domain and its last segment", async ({ page }) =
     "[data-testid=sidebar]",
     true
   );
+});
+
+test("a monitor's URL uses its row and keeps its full host where it fits (#6503)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await boot(page);
+  await showSidebar(page, "network-tools", false);
+  await page.locator("[data-testid=monitor-url-mon-api]").waitFor();
+  await settle(page);
+  const rows = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>("[data-testid^=monitor-url-]")).map(
+      (label) => {
+        const sidebar = document.querySelector<HTMLElement>("[data-testid=sidebar]")!;
+        const row = label.closest<HTMLElement>(".sidebar-list-item")!;
+        const host = label.querySelector<HTMLElement>("[data-drop=host]");
+        // The first line as written: the scheme and host up to the domain.
+        const firstLine = ["url-cut__head", "url-cut__drop[data-drop=host]", "url-cut__domain"]
+          .map((cls) => label.querySelector(`.${cls}`)?.textContent ?? "")
+          .join("");
+        const probe = document.createElement("span");
+        probe.textContent = firstLine;
+        probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+        label.querySelector(".url-cut")?.appendChild(probe);
+        const firstLineWidth = probe.getBoundingClientRect().width;
+        probe.remove();
+        return {
+          text: label.textContent ?? "",
+          hostCut: !!host && host.style.width !== "",
+          hostFits: firstLineWidth <= label.clientWidth,
+          // How far the row stops short of the sidebar's trailing edge.
+          rowInset: sidebar.getBoundingClientRect().right - row.getBoundingClientRect().right,
+        };
+      }
+    )
+  );
+  expect(rows.length, "the mock has monitors named by their URL").toBeGreaterThan(0);
+  for (const row of rows) {
+    expect
+      .soft(row.hostCut && row.hostFits, `${row.text}: the full host fits, not cut`)
+      .toBe(false);
+    expect.soft(row.rowInset, `${row.text}: the row runs to the sidebar's edge`).toBeLessThan(2);
+  }
+  // At this width api.staging.example.com fits whole.
+  expect.soft(rows.find((r) => r.text.startsWith("api."))?.hostCut).toBe(false);
+
+  const refresh = page.locator("[data-testid=network-refresh-monitors]");
+  await expect.soft(refresh, "Refresh is labelled, not an icon only").toHaveText("Refresh");
+  await expect.soft(refresh).toBeInViewport();
+  await page
+    .locator("[data-testid=network-monitors-section]")
+    .screenshot({ path: join(DIR, "monitor-url-wide.png") });
 });
 
 test("an agent name on two lines is not also cut on its first", async ({ page }) => {
@@ -524,7 +631,14 @@ test("a sibling tail never leaves its head without its ellipsis (#6471)", async 
   await page.goto("/tests/visual/harness/sibling-cuts.html");
   await page.locator("[data-testid=sibling-cuts-gallery]").waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  await check(page, "sibling-cuts", ".sibling-cuts__row", "[data-testid=sibling-cuts-gallery]");
+  // No hover shot: the gallery is static markup with no shared tooltip.
+  await check(
+    page,
+    "sibling-cuts",
+    ".sibling-cuts__row",
+    "[data-testid=sibling-cuts-gallery]",
+    false
+  );
   // Every row shows its "…": the sibling tail where the head keeps `K…`, the
   // plain tail where it would not.
   const tails = await page.evaluate(() =>
@@ -556,4 +670,49 @@ test("a sibling tail never leaves its head without its ellipsis (#6471)", async 
   expect(flagged).toBeGreaterThan(0);
   const problems = await page.evaluate(middleEllipsisProblems);
   expect(problems.some((p) => p.includes('no room for its "…" (#6471)'))).toBe(true);
+});
+
+test("a squeezed head never leaves a gap after its ellipsis (#6484)", async ({ page }) => {
+  await page.goto("/tests/visual/harness/sibling-cuts.html");
+  await page.locator("[data-testid=sibling-cuts-gallery]").waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await settle(page);
+  // The gallery's 180px row gave its head 0.4px less than its snapped width
+  // (`Kubernete…  production cluster`): the #6471 test audits it with the rest.
+
+  // The audit catches the gap: a head with room for `Kubernetes` and the "…"
+  // as a span lays it out, but not as the browser reserves it, draws
+  // `Kubernete…` and leaves the width of `s` blank before its tail.
+  const planted = await page.evaluate(() => {
+    const row = document.createElement("div");
+    row.title = "Kubernetes exec for the Frankfurt production cluster";
+    row.style.cssText = "display:flex;overflow:hidden;white-space:nowrap;font-size:13px";
+    row.innerHTML =
+      '<span class="ui-truncate ui-truncate--middle ui-truncate--fill">' +
+      '<span class="ui-truncate__head">Kubernetes exec for the Frankfurt </span>' +
+      '<span class="ui-truncate__tail">production cluster</span></span>';
+    document.body.appendChild(row);
+    const head = row.querySelector<HTMLElement>(".ui-truncate__head")!;
+    const tail = row.querySelector<HTMLElement>(".ui-truncate__tail")!;
+    const range = document.createRange();
+    range.setStart(head.firstChild!, 0);
+    range.setEnd(head.firstChild!, "Kubernetes".length);
+    const probe = document.createElement("span");
+    probe.textContent = "…";
+    probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+    head.appendChild(probe);
+    const spanEllipsis = probe.getBoundingClientRect().width;
+    probe.remove();
+    // A layout unit (1/64 px) more than the prefix and the span's "…".
+    const headWidth = range.getBoundingClientRect().width + spanEllipsis + 1 / 64;
+    row.style.width = `${headWidth + tail.getBoundingClientRect().width}px`;
+    return head.getBoundingClientRect().width;
+  });
+  expect(planted).toBeGreaterThan(0);
+  const problems = await page.evaluate(middleEllipsisProblems);
+  expect(
+    problems.some(
+      (p) => p.startsWith('"Kubernetes exec for the Frankfurt |') && p.includes("(#6405)")
+    )
+  ).toBe(true);
 });

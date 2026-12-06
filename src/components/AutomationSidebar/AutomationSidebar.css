@@ -194,20 +194,6 @@
   background: var(--bg-selected);
 }
 
-/* It cannot run (#6448): on, the switch's track takes the muted tone instead of
-   the accent, as a switch that cannot act. It still switches. Colour tokens,
-   never opacity (UI-026). */
-.automation-item__arm-toggle[data-blocked="true"] .ui-toggle[data-state="checked"] {
-  border-color: var(--text-muted);
-  background: var(--text-muted);
-}
-
-.automation-item__arm-toggle[data-blocked="true"]
-  .ui-toggle[data-state="checked"]
-  .ui-toggle__thumb::after {
-  border-color: var(--text-muted);
-}
-
 /* Off, the track has the row's own tone here; its edge shows it (C-026). */
 .automation-item--selected .ui-toggle[data-state="unchecked"] {
   border-color: var(--text-secondary);

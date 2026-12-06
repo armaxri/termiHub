@@ -17,6 +17,7 @@ const findNext = vi.fn();
 const findPrevious = vi.fn();
 const clearSearchDecorations = vi.fn();
 const focusTerminal = vi.fn();
+const getTerminalSelection = vi.fn((_tabId: string): string | undefined => undefined);
 const onSearchResults = vi.fn(
   (_tabId: string, _listener: (r: { resultIndex: number; resultCount: number }) => void) => vi.fn()
 );
@@ -28,6 +29,7 @@ vi.mock("./TerminalRegistry", () => ({
     clearSearchDecorations,
     focusTerminal,
     onSearchResults,
+    getTerminalSelection,
   }),
 }));
 
@@ -44,6 +46,7 @@ function buttonByLabel(label: string): HTMLButtonElement {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  getTerminalSelection.mockReturnValue(undefined);
   useAppStore.setState({
     terminalSearchVisible: { [TAB_ID]: true },
     setTerminalSearchVisible: vi.fn(),
@@ -215,5 +218,107 @@ describe("TerminalSearchBar match count + whole word (PROD-058)", () => {
     const toggle = buttonByLabel("Match whole word");
     expect(toggle.className).toContain("ui-btn--secondary");
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+describe("TerminalSearchBar accessible name + query memory (#6527)", () => {
+  let tabCounter = 0;
+
+  /** A fresh tab id per test: the last query is remembered per tab. */
+  function freshTab(): string {
+    const id = `memory-tab-${++tabCounter}`;
+    useAppStore.setState({ terminalSearchVisible: { [id]: true } });
+    return id;
+  }
+
+  async function renderTab(id: string) {
+    await act(async () => {
+      root.render(withTooltip(<TerminalSearchBar tabId={id} />));
+    });
+    await flush();
+  }
+
+  function field(): HTMLInputElement {
+    return container.querySelector<HTMLInputElement>(".terminal-search-bar__input")!;
+  }
+
+  async function typeQuery(text: string) {
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value"
+    )!.set!;
+    await act(async () => {
+      setter.call(field(), text);
+      field().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await flush();
+  }
+
+  async function setVisibleFor(id: string, visible: boolean) {
+    await act(async () => {
+      useAppStore.setState({ terminalSearchVisible: { [id]: visible } });
+    });
+    await flush();
+  }
+
+  it("gives the query field an accessible name", async () => {
+    await renderTab(freshTab());
+    expect(field().getAttribute("aria-label")).toBe("Find in terminal");
+  });
+
+  it("keeps the last query when the bar is closed and reopened", async () => {
+    const id = freshTab();
+    await renderTab(id);
+    await typeQuery("needle");
+
+    await act(async () => {
+      buttonByLabel("Close search").click();
+    });
+    await setVisibleFor(id, false);
+    await setVisibleFor(id, true);
+
+    expect(field().value).toBe("needle");
+  });
+
+  it("keeps the last query across a remount of the bar", async () => {
+    const id = freshTab();
+    await renderTab(id);
+    await typeQuery("needle");
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    await renderTab(id);
+
+    expect(field().value).toBe("needle");
+  });
+
+  it("pre-fills a single-line terminal selection on open", async () => {
+    const id = freshTab();
+    getTerminalSelection.mockReturnValue("selected text");
+    await renderTab(id);
+    expect(getTerminalSelection).toHaveBeenCalledWith(id);
+    expect(field().value).toBe("selected text");
+  });
+
+  it("escapes the selection when regex mode is on", async () => {
+    const id = freshTab();
+    await renderTab(id);
+    await act(async () => {
+      buttonByLabel("Use regular expression").click();
+    });
+    await setVisibleFor(id, false);
+    getTerminalSelection.mockReturnValue("a(b)");
+    await setVisibleFor(id, true);
+    expect(field().value).toBe("a\\(b\\)");
+  });
+
+  it("ignores a multi-line selection and keeps the last query", async () => {
+    const id = freshTab();
+    await renderTab(id);
+    await typeQuery("needle");
+    await setVisibleFor(id, false);
+    getTerminalSelection.mockReturnValue("line one\nline two");
+    await setVisibleFor(id, true);
+    expect(field().value).toBe("needle");
   });
 });

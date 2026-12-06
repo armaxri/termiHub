@@ -351,19 +351,24 @@ export function useSessionFileSystem() {
     [sessionFileBrowserId, sessionCurrentPath, refreshSession, transferQueueCapable]
   );
 
-  // `upload` replaces the direct upload of each picked file — the file browser
-  // passes its conflict-checked upload (#5157). Several files can be picked
-  // (#6165): each is uploaded as its own transfer, in turn, so a name conflict
-  // is decided before the next file starts, as for a multi-file drop.
+  // `uploadMany` replaces the direct upload of the picked files — the file
+  // browser passes its conflict-checked batch upload (#5157, #6521), which asks
+  // one question for all existing names. Several files can be picked (#6165):
+  // without `uploadMany` each is uploaded as its own transfer, in turn.
   const uploadFile = useCallback(
-    async (upload?: (localPath: string) => Promise<void>) => {
+    async (uploadMany?: (localPaths: string[]) => Promise<void>) => {
       if (!sessionFileBrowserId) return;
       const localPaths = await pickPathsOrReport("Upload", async () => {
         const { open } = await import("@/services/nativeDialog");
         return open({ title: "Select files to upload", multiple: true });
       });
+      if (localPaths.length === 0) return;
+      if (uploadMany) {
+        await uploadMany(localPaths);
+        return;
+      }
       for (const localPath of localPaths) {
-        await (upload ?? uploadFileFromPath)(localPath);
+        await uploadFileFromPath(localPath);
       }
     },
     [sessionFileBrowserId, uploadFileFromPath]

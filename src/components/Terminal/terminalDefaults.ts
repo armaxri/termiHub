@@ -42,3 +42,14 @@ export const DEFAULT_FONT_FAMILY = [
   "'Courier New'",
   "monospace",
 ].join(", ");
+
+/**
+ * The font list the terminal renders with for a font family setting (#6525).
+ * A user list is followed by the default chain, so a family that is not
+ * installed falls back to the bundled face instead of the browser's default
+ * (often a proportional serif). An empty setting is the default chain itself.
+ */
+export function terminalFontFamily(setting: string | undefined): string {
+  const list = setting?.trim().replace(/,\s*$/, "");
+  return list ? `${list}, ${DEFAULT_FONT_FAMILY}` : DEFAULT_FONT_FAMILY;
+}

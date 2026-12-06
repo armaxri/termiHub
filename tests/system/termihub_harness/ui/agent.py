@@ -3,7 +3,7 @@
 ``AgentUi`` drives the **Remote Agents** subsystem: creating a remote-agent
 definition via the experimental Remote Agents sidebar group, the agent
 context-menu (connect / setup), the reason row a failed connect shows under the
-agent's header (#6160, #6184: no dialog opens by itself; the row's Details opens
+agent's header (#6160, #6184: no dialog opens by itself; the row's Show error opens
 the connection-error dialog), and the agent-setup wizard.
 
 Remote agents are a distinct entity from regular connections — they live in the
@@ -619,7 +619,7 @@ class AgentUi(HarnessMixin):
         self.driver.click(testid)
 
     def open_connect_failure_details(self, name: str) -> str:
-        """Open the full error from the reason row's Details; return the dialog title."""
+        """Open the full error from the reason row's Show error; return the dialog title."""
         self.click_failure_step(name, "details")
         return self.wait(
             lambda: self.driver.get_text(self.ERROR_TITLE) if self.connection_error_present()

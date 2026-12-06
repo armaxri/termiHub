@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { CircleArrowUp, FileUp, RefreshCw } from "lucide-react";
+import { CircleArrowUp, FileUp, Puzzle, RefreshCw, Store } from "lucide-react";
 import { open } from "@/services/nativeDialog";
 import { useAppStore } from "@/store/appStore";
 import type { InstalledPlugin } from "@/types/plugin";
@@ -27,6 +27,7 @@ import {
 import { PluginInstallDialog } from "./PluginInstallDialog";
 import { reviewDownloadedPackage, type DownloadedPackageReview } from "./pluginDownloadReview";
 import "./Plugins.css";
+import { PLUGIN_BROWSE_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { errorMessage } from "@/utils/errorMessage";
 import {
   hasAvailableUpdate,
@@ -47,7 +48,10 @@ const pluginNameFields: ListFilterFields<InstalledPlugin> = (plugin) => [
 
 /**
  * The Plugins sidebar view (#1997): a search box, the installed-plugin list, and
- * a footer "Install from file…" button. Each plugin is a row with a state dot
+ * a footer with both install routes, "Browse plugins…" (Settings ▸ Plugins ▸
+ * Browse plugins) and "Install from file…" (#6476). With nothing installed the
+ * search box and footer give way to an empty state that says what plugins are
+ * and offers the same two actions. Each plugin is a row with a state dot
  * (green enabled / grey disabled / red error), a type icon, its name, and
  * description. The dot and the icon name themselves in a tooltip and as their
  * accessible names (#5931). Selecting a row opens the plugin's detail panel in the main area.
@@ -60,6 +64,7 @@ export function PluginManagerView() {
   const plugins = useAppStore((s) => s.plugins);
   const selectedPluginId = useAppStore((s) => s.selectedPluginId);
   const selectPlugin = useAppStore((s) => s.selectPlugin);
+  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
 
   const updateEntries = usePluginUpdateStore((s) => s.entries);
   const indexOffers = usePluginUpdateStore((s) => s.indexOffers);
@@ -92,6 +97,13 @@ export function PluginManagerView() {
   }, [checkForUpdates, plugins]);
 
   const { query, setQuery, filtered } = useListFilter(plugins, pluginNameFields);
+  const empty = plugins.length === 0;
+
+  // The plugin index lives in Settings ▸ Plugins (#6476); land on its section.
+  const handleBrowse = useCallback(
+    () => openSettingsTab({ category: "plugins", section: PLUGIN_BROWSE_ANCHOR }),
+    [openSettingsTab]
+  );
 
   const handlePickFile = useCallback(async () => {
     let filePath: string | null;
@@ -120,152 +132,191 @@ export function PluginManagerView() {
     }
   }, []);
 
+  const browseButton = (
+    <Button
+      variant="secondary"
+      size="sm"
+      fullWidth
+      icon={<Store size={ICON_SIZE.sm} />}
+      onClick={handleBrowse}
+      data-testid="plugin-browse"
+    >
+      Browse plugins…
+    </Button>
+  );
+  const installButton = (
+    <Button
+      variant="secondary"
+      size="sm"
+      fullWidth
+      icon={<FileUp size={ICON_SIZE.sm} />}
+      onClick={handlePickFile}
+      data-testid="plugin-install-from-file"
+    >
+      Install from file…
+    </Button>
+  );
+
   return (
     <div className="plugin-manager" data-testid="plugin-manager">
-      <div className="plugin-manager__search">
-        <SearchInput
-          size="sm"
-          placeholder="Search plugins…"
-          aria-label="Search plugins"
-          value={query}
-          onValueChange={setQuery}
-          clearLabel="Clear plugin search"
-          data-testid="plugin-search"
-        />
-      </div>
+      {/* A search box over an empty list adds nothing (#6476). */}
+      {!empty && (
+        <div className="plugin-manager__search">
+          <SearchInput
+            size="sm"
+            placeholder="Search plugins…"
+            aria-label="Search plugins"
+            value={query}
+            onValueChange={setQuery}
+            clearLabel="Clear plugin search"
+            data-testid="plugin-search"
+          />
+        </div>
+      )}
 
       <div className="plugin-manager__list" data-testid="plugin-list">
-        <div className="ui-section-label plugin-manager__sep">Installed ({plugins.length})</div>
-        {filtered.length === 0 ? (
+        {empty ? (
           <EmptyState
-            title={plugins.length === 0 ? "No plugins installed" : "No plugins match your search"}
+            variant="card"
+            icon={<Puzzle size={ICON_SIZE.lg} aria-hidden="true" />}
+            title="No plugins installed"
+            description="Plugins add connection types and tools."
+            role={null}
+            className="plugin-manager__no-plugins"
+            action={
+              <div className="plugin-manager__install-routes">
+                {browseButton}
+                {installButton}
+              </div>
+            }
             data-testid="plugin-list-empty"
           />
         ) : (
-          filtered.map((plugin, _index, rows) => {
-            const { manifest, state } = plugin;
-            const dot = pluginDotState(state);
-            const TypeIcon = pluginTypeIcon(manifest.extensions);
-            const typeName = pluginTypeName(manifest.extensions);
-            const dotLabel = pluginDotLabel(state);
-            const isSelected = manifest.id === selectedPluginId;
-            const marker = pluginRowMarker(state);
-            const tooltip = pluginRowTooltip(manifest);
-            const description = manifest.description.trim();
-            return (
-              <Tooltip
-                key={manifest.id}
-                side="right"
-                align="start"
-                data-testid={`plugin-tooltip-${manifest.id}`}
-                content={
-                  <span className="plugin-row__tooltip">
-                    <span className="plugin-row__tooltip-name">{manifest.name}</span>
-                    {/* In full: the row shows two lines of it (#6342). */}
-                    {description && <span>{description}</span>}
-                    {tooltip.map((line) => (
-                      <span key={line}>{line}</span>
-                    ))}
-                  </span>
-                }
-              >
-                {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-description is an ARIA 1.3 global attribute the lint does not know yet; it carries the tooltip lines like every sidebar row (rowTooltipDescription) */}
-                <button
-                  type="button"
-                  className={`plugin-row${isSelected ? " plugin-row--selected" : ""}${
-                    dot === "disabled" ? " plugin-row--disabled" : ""
-                  }`}
-                  onClick={() => selectPlugin(manifest.id)}
-                  aria-description={rowTooltipDescription(tooltip)}
-                  data-testid={`plugin-row-${manifest.id}`}
-                >
-                  {/* #5931: the dot and the type icon say what they mean on
-                      hover and to a screen reader. */}
-                  <StatusDot
-                    tone={pluginDotTone(dot)}
-                    label={dotLabel}
-                    title={dotLabel}
-                    testId={`plugin-state-dot-${manifest.id}`}
-                  />
-                  <span
-                    className="plugin-row__icon"
-                    role="img"
-                    aria-label={typeName}
-                    title={typeName}
-                    data-testid={`plugin-type-icon-${manifest.id}`}
-                  >
-                    <TypeIcon aria-hidden="true" />
-                  </span>
-                  <span className="plugin-row__text">
-                    <span
-                      className="plugin-row__name"
-                      // The row's tooltip leads with the full name (#6462).
-                      data-full-text-tooltip=""
-                    >
-                      <CutName
-                        text={manifest.name}
-                        siblings={rows.map((row) => row.manifest.name)}
-                      />
-                    </span>
-                    {description && (
-                      <span
-                        className="plugin-row__description"
-                        data-testid={`plugin-description-${manifest.id}`}
-                      >
-                        <BreakableToken text={description} />
+          <>
+            <div className="ui-section-label plugin-manager__sep">Installed ({plugins.length})</div>
+            {filtered.length === 0 ? (
+              <EmptyState title="No plugins match your search" data-testid="plugin-list-empty" />
+            ) : (
+              filtered.map((plugin, _index, rows) => {
+                const { manifest, state } = plugin;
+                const dot = pluginDotState(state);
+                const TypeIcon = pluginTypeIcon(manifest.extensions);
+                const typeName = pluginTypeName(manifest.extensions);
+                const dotLabel = pluginDotLabel(state);
+                const isSelected = manifest.id === selectedPluginId;
+                const marker = pluginRowMarker(state);
+                const tooltip = pluginRowTooltip(manifest);
+                const description = manifest.description.trim();
+                return (
+                  <Tooltip
+                    key={manifest.id}
+                    side="right"
+                    align="start"
+                    data-testid={`plugin-tooltip-${manifest.id}`}
+                    content={
+                      <span className="plugin-row__tooltip">
+                        <span className="plugin-row__tooltip-name">{manifest.name}</span>
+                        {/* In full: the row shows two lines of it (#6342). */}
+                        {description && <span>{description}</span>}
+                        {tooltip.map((line) => (
+                          <span key={line}>{line}</span>
+                        ))}
                       </span>
-                    )}
-                  </span>
-                  {hasAvailableUpdate(updateEntries, plugin, indexOffers) && (
-                    <CircleArrowUp
-                      className="plugin-row__update"
-                      aria-label="Update available"
-                      data-testid={`plugin-update-badge-${manifest.id}`}
-                    />
-                  )}
-                  {marker && (
-                    <span
-                      className={`plugin-row__marker${
-                        dot === "error" ? " plugin-row__marker--error" : ""
+                    }
+                  >
+                    {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-description is an ARIA 1.3 global attribute the lint does not know yet; it carries the tooltip lines like every sidebar row (rowTooltipDescription) */}
+                    <button
+                      type="button"
+                      className={`plugin-row${isSelected ? " plugin-row--selected" : ""}${
+                        dot === "disabled" ? " plugin-row--disabled" : ""
                       }`}
-                      data-testid={`plugin-marker-${manifest.id}`}
+                      onClick={() => selectPlugin(manifest.id)}
+                      aria-description={rowTooltipDescription(tooltip)}
+                      data-testid={`plugin-row-${manifest.id}`}
                     >
-                      {marker}
-                    </span>
-                  )}
-                </button>
-              </Tooltip>
-            );
-          })
+                      {/* #5931: the dot and the type icon say what they mean on
+                          hover and to a screen reader. */}
+                      <StatusDot
+                        tone={pluginDotTone(dot)}
+                        label={dotLabel}
+                        title={dotLabel}
+                        testId={`plugin-state-dot-${manifest.id}`}
+                      />
+                      <span
+                        className="plugin-row__icon"
+                        role="img"
+                        aria-label={typeName}
+                        title={typeName}
+                        data-testid={`plugin-type-icon-${manifest.id}`}
+                      >
+                        <TypeIcon aria-hidden="true" />
+                      </span>
+                      <span className="plugin-row__text">
+                        <span
+                          className="plugin-row__name"
+                          // The row's tooltip leads with the full name (#6462).
+                          data-full-text-tooltip=""
+                        >
+                          <CutName
+                            text={manifest.name}
+                            siblings={rows.map((row) => row.manifest.name)}
+                          />
+                        </span>
+                        {description && (
+                          <span
+                            className="plugin-row__description"
+                            data-testid={`plugin-description-${manifest.id}`}
+                          >
+                            <BreakableToken text={description} />
+                          </span>
+                        )}
+                      </span>
+                      {hasAvailableUpdate(updateEntries, plugin, indexOffers) && (
+                        <CircleArrowUp
+                          className="plugin-row__update"
+                          aria-label="Update available"
+                          data-testid={`plugin-update-badge-${manifest.id}`}
+                        />
+                      )}
+                      {marker && (
+                        <span
+                          className={`plugin-row__marker${
+                            dot === "error" ? " plugin-row__marker--error" : ""
+                          }`}
+                          data-testid={`plugin-marker-${manifest.id}`}
+                        >
+                          {marker}
+                        </span>
+                      )}
+                    </button>
+                  </Tooltip>
+                );
+              })
+            )}
+          </>
         )}
       </div>
 
-      <div className="plugin-manager__footer">
-        {updatable && (
-          <Button
-            variant="ghost"
-            size="sm"
-            fullWidth
-            icon={<RefreshCw size={ICON_SIZE.sm} />}
-            onClick={handleCheckUpdates}
-            disabled={checkingAll}
-            errorToast={false}
-            data-testid="plugin-check-updates"
-          >
-            Check for updates
-          </Button>
-        )}
-        <Button
-          variant="secondary"
-          size="sm"
-          fullWidth
-          icon={<FileUp size={ICON_SIZE.sm} />}
-          onClick={handlePickFile}
-          data-testid="plugin-install-from-file"
-        >
-          Install from file…
-        </Button>
-      </div>
+      {!empty && (
+        <div className="plugin-manager__footer">
+          {updatable && (
+            <Button
+              variant="ghost"
+              size="sm"
+              fullWidth
+              icon={<RefreshCw size={ICON_SIZE.sm} />}
+              onClick={handleCheckUpdates}
+              disabled={checkingAll}
+              errorToast={false}
+              data-testid="plugin-check-updates"
+            >
+              Check for updates
+            </Button>
+          )}
+          {browseButton}
+          {installButton}
+        </div>
+      )}
 
       {pending && (
         <PluginInstallDialog
