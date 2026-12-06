@@ -695,17 +695,17 @@ function FileRow({
             <FileEntryIcon entry={entry} />
             <span className="file-browser__body">
               <span className="file-browser__name-line">
-                <span
-                  className="file-browser__name"
-                  title={
-                    entry.isSymlink
-                      ? entry.symlinkTarget
-                        ? `${entry.name} — symbolic link → ${entry.symlinkTarget}`
-                        : `${entry.name} — symbolic link`
-                      : entry.name
-                  }
-                >
-                  <CutName text={entry.name} />
+                <span className="file-browser__name">
+                  <CutName
+                    text={entry.name}
+                    tooltip={
+                      entry.isSymlink
+                        ? entry.symlinkTarget
+                          ? `${entry.name} — symbolic link → ${entry.symlinkTarget}`
+                          : `${entry.name} — symbolic link`
+                        : entry.name
+                    }
+                  />
                 </span>
                 {entry.isSymlink && entry.symlinkTarget && (
                   <span

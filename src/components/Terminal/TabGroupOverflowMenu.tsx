@@ -32,7 +32,8 @@ export interface TabGroupOverflowMenuProps {
  * their narrowest (#6491). Like the tab strip's list (`TabListMenu`), it
  * opens a list of every group, the current one ticked, the N groups out of
  * view first under "N more" and the groups in view after them; picking one
- * switches to it. Each name shows whole, cut only in its middle.
+ * switches to it. Each name shows whole, cut only in its middle; a cut name
+ * shows in full in the shared tooltip on hover and on keyboard focus.
  */
 export function TabGroupOverflowMenu({
   groups,
@@ -69,8 +70,8 @@ export function TabGroupOverflowMenu({
           aria-hidden
         />
       )}
-      <span className="tab-list-menu__title" title={group.name}>
-        <CutName text={group.name} siblings={names} />
+      <span className="tab-list-menu__title">
+        <CutName text={group.name} siblings={names} tooltip />
       </span>
     </MenuRadioItem>
   );

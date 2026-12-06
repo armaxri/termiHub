@@ -24,6 +24,11 @@ export interface TransferControlsProps {
   onReveal?: () => void;
   /** Platform wording for {@link onReveal} ("Reveal in Finder", …). */
   revealLabel?: string;
+  /**
+   * Id of the row's failure reason (#6522): Retry is described by it, so a
+   * screen reader says why the transfer failed together with "Retry transfer".
+   */
+  retryDescribedBy?: string;
 }
 
 const ICON = ICON_SIZE.sm;
@@ -61,6 +66,7 @@ export function TransferControls({
   onRemove,
   onReveal,
   revealLabel = "Show in folder",
+  retryDescribedBy,
 }: TransferControlsProps) {
   return (
     <span className="transfer-row__actions">
@@ -99,6 +105,7 @@ export function TransferControls({
             variant="ghost"
             size="sm"
             aria-label="Retry transfer"
+            aria-describedby={retryDescribedBy}
             data-testid="transfer-retry"
             icon={<RotateCw size={ICON} />}
             onClick={onRetry}

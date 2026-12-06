@@ -60,6 +60,13 @@ describe("TerminalSettings", () => {
     container.remove();
   });
 
+  it("no longer holds Open saved file in tab; it moved to Editor (#6548)", () => {
+    renderWith(defaultSettings);
+    expect(
+      container.querySelector("[data-testid='settings-ask-open-saved-file-in-tab']")
+    ).toBeNull();
+  });
+
   function rightClickTrigger(): HTMLButtonElement {
     return container.querySelector(
       '[data-testid="settings-right-click-behavior"]'

@@ -1,5 +1,6 @@
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, ArrowDown, Clock } from "lucide-react";
-import { Progress } from "@/components/ui";
+import { Progress, Tooltip } from "@/components/ui";
 import { formatThroughput, type TransferEntry, type TransferQueueState } from "@/types/transfer";
 import { formatBytes, formatElapsed } from "@/utils/formatters";
 import { TransferControls } from "./TransferControls";
@@ -53,6 +54,103 @@ function statusLabel(entry: TransferEntry): string {
     default:
       return "";
   }
+}
+
+/**
+ * What a failure's reason means for Retry (#6522): a cause that will not go
+ * away by itself — no permission, no free space, a missing path — gets a hint
+ * so the user does not retry in vain. A transient cause (a dropped connection,
+ * a timeout) gets none: Retry may well help.
+ */
+export function permanentFailureHint(error: string): string | null {
+  const text = error.toLowerCase();
+  if (/permission denied|access (is )?denied|not permitted|eacces|eperm/.test(text)) {
+    return "Retry won't help until the permissions allow it.";
+  }
+  if (/no space|disk full|quota exceeded|enospc|edquot/.test(text)) {
+    return "Retry won't help until there is free space.";
+  }
+  if (/no such file|not found|does not exist|enoent/.test(text)) {
+    return "Retry won't help until the path exists.";
+  }
+  return null;
+}
+
+/**
+ * The visible reason line of a failed row (#6522): the error, then the
+ * {@link permanentFailureHint} when there is one. `null` for every other row,
+ * and for a failed row that carries no error.
+ */
+export function failureReasonText(entry: TransferEntry): string | null {
+  if (entry.state !== "failed" || !entry.error) return null;
+  const reason = entry.error.trim();
+  if (!reason) return null;
+  const hint = permanentFailureHint(reason);
+  const sentence = /[.!?]$/.test(reason) ? reason : `${reason}.`;
+  return hint ? `${sentence} ${hint}` : sentence;
+}
+
+/** Props for {@link FailureReason}. */
+interface FailureReasonProps {
+  /** Id the row and its Retry button point at with `aria-describedby`. */
+  id: string;
+  /** The reason sentence (see {@link failureReasonText}). */
+  text: string;
+}
+
+/**
+ * Why a transfer failed, as secondary text under its name (#6522). Prose, so it
+ * wraps to two lines and is then cut at its end (docs/copy-style.md). Only when
+ * cut does it take keyboard focus and open the shared {@link Tooltip} with the
+ * whole text on hover or focus; a reason that fits is plain text and no tab
+ * stop. A `ResizeObserver` re-measures it as the row's width changes. The full
+ * text stays in the DOM, so a screen reader reads it whole wherever
+ * `aria-describedby` points here.
+ */
+function FailureReason({ id, text }: FailureReasonProps) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  const isCut = useCallback(() => {
+    const el = ref.current;
+    if (!el) return false;
+    return el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+  }, []);
+  // The observer's lifetime is owned by the callback ref (see useElementWidth,
+  // #4736): StrictMode's simulated remount does not re-run ref callbacks.
+  const attach = useCallback(
+    (node: HTMLSpanElement | null) => {
+      observerRef.current?.disconnect();
+      observerRef.current = null;
+      ref.current = node;
+      if (!node) return;
+      setCut(isCut());
+      if (typeof ResizeObserver === "undefined") return;
+      const observer = new ResizeObserver(() => setCut(isCut()));
+      observer.observe(node);
+      observerRef.current = observer;
+    },
+    [isCut]
+  );
+  // New text in the same box (a clamped reason keeps its height) is re-measured too.
+  useLayoutEffect(() => setCut(isCut()), [text, isCut]);
+  const handleOpenChange = useCallback((next: boolean) => setOpen(next && isCut()), [isCut]);
+  return (
+    <Tooltip content={text} side="top" open={open} onOpenChange={handleOpenChange}>
+      <span
+        ref={attach}
+        id={id}
+        className="transfer-row__reason"
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable only when cut, so a keyboard user can open its tooltip (WCAG 1.4.13)
+        tabIndex={cut ? 0 : undefined}
+        data-full-text-tooltip=""
+        data-testid="transfer-row-reason"
+      >
+        {text}
+      </span>
+    </Tooltip>
+  );
 }
 
 /**
@@ -114,6 +212,10 @@ export function TransferEntryRow({
   const state: TransferQueueState = entry.state;
   const location = entry.path ? splitTransferLocation(entry.path, entry.name) : null;
   const revealPath = revealableDownloadPath(entry);
+  const reasonId = useId();
+  const reason = failureReasonText(entry);
+  const describedBy = reason ? reasonId : undefined;
+  const reasonLine = reason ? <FailureReason id={reasonId} text={reason} /> : null;
 
   const controls = (
     <TransferControls
@@ -125,6 +227,7 @@ export function TransferEntryRow({
       onRemove={() => onRemove(entry.id)}
       onReveal={revealPath ? () => revealDownload(revealPath) : undefined}
       revealLabel={revealDownloadLabel()}
+      retryDescribedBy={describedBy}
     />
   );
 
@@ -135,13 +238,17 @@ export function TransferEntryRow({
     const meta =
       entry.percent != null ? `${entry.percent}%` : indeterminate ? byteCountLabel(entry) : "";
     return (
-      <div className="transfer-row transfer-row--compact" data-testid="transfer-row">
+      <div
+        className="transfer-row transfer-row--compact"
+        data-testid="transfer-row"
+        aria-describedby={describedBy}
+      >
         <div className="transfer-row__compact-head">
           <span className="transfer-row__dir" title={dirTitle} aria-label={dirTitle}>
             {isUpload ? <ArrowUp size={ICON_SIZE.xs} /> : <ArrowDown size={ICON_SIZE.xs} />}
           </span>
-          <span className="transfer-row__name" title={entry.name} data-testid="transfer-row-name">
-            <CutName text={entry.name} />
+          <span className="transfer-row__name" data-testid="transfer-row-name">
+            <CutName text={entry.name} tooltip />
           </span>
           {meta && (
             <span className="transfer-row__pct" data-testid="transfer-row-bytes">
@@ -151,7 +258,8 @@ export function TransferEntryRow({
           {status && (
             <span
               className={`transfer-row__status transfer-row__status--${state}`}
-              title={entry.error}
+              // A paused reason is the status text itself; a failed one has its own line (#6522).
+              title={state === "paused" ? entry.error : undefined}
               data-testid="transfer-row-status"
             >
               {state === "queued" && <Clock size={ICON_SIZE.xs} />}
@@ -160,6 +268,7 @@ export function TransferEntryRow({
           )}
           {controls}
         </div>
+        {reasonLine}
         <Progress
           className={`transfer-row__bar transfer-row__bar--${state}`}
           value={entry.percent ?? 0}
@@ -171,14 +280,14 @@ export function TransferEntryRow({
     );
   }
 
-  return (
-    <div className="transfer-row" data-testid="transfer-row">
+  const cells = (
+    <>
       <span className="transfer-row__dir" title={dirTitle} aria-label={dirTitle}>
         {isUpload ? <ArrowUp size={ICON_SIZE.sm} /> : <ArrowDown size={ICON_SIZE.sm} />}
       </span>
 
-      <span className="transfer-row__name" title={entry.name} data-testid="transfer-row-name">
-        <CutName text={entry.name} />
+      <span className="transfer-row__name" data-testid="transfer-row-name">
+        <CutName text={entry.name} tooltip />
       </span>
 
       {location && (
@@ -214,7 +323,8 @@ export function TransferEntryRow({
 
       <span
         className={`transfer-row__status transfer-row__status--${state}`}
-        title={entry.error}
+        // A paused reason is the status text itself; a failed one has its own line (#6522).
+        title={state === "paused" ? entry.error : undefined}
         data-testid="transfer-row-status"
       >
         {state === "queued" && <Clock size={ICON_SIZE.xs} />}
@@ -222,6 +332,27 @@ export function TransferEntryRow({
       </span>
 
       {controls}
+    </>
+  );
+
+  if (reason) {
+    // A failed row with a reason (#6522): the usual cells on one line, the
+    // reason under it, starting below the name.
+    return (
+      <div
+        className="transfer-row transfer-row--with-reason"
+        data-testid="transfer-row"
+        aria-describedby={describedBy}
+      >
+        <div className="transfer-row__line">{cells}</div>
+        {reasonLine}
+      </div>
+    );
+  }
+
+  return (
+    <div className="transfer-row" data-testid="transfer-row">
+      {cells}
     </div>
   );
 }

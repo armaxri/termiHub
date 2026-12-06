@@ -40,6 +40,7 @@ import { Button, Checkbox, ConfirmDialog, Field, Toggle, SearchInput } from "@/c
 import { SettingsField } from "./SettingsField";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { customBindingCount, restoreKeybindings } from "./restoreKeybindings";
+import { orderKeyPairs, pairKeyNote, settingsRowLabel } from "./keybindingPairs";
 import { useJsonFileExport, useJsonFileImport } from "@/hooks/useJsonFile";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
@@ -357,7 +358,8 @@ export function KeyboardSettings({ visibleFields }: KeyboardSettingsProps) {
   const groupedBindings = CATEGORY_ORDER.map((cat) => ({
     category: cat,
     label: CATEGORY_LABELS[cat],
-    bindings: filteredBindings.filter((b) => b.category === cat),
+    // A two-key action's rows stay together (#6549).
+    bindings: orderKeyPairs(filteredBindings.filter((b) => b.category === cat)),
   })).filter((g) => g.bindings.length > 0 && isShortcutCategoryVisible(g.category, experimental));
 
   return (
@@ -425,10 +427,13 @@ export function KeyboardSettings({ visibleFields }: KeyboardSettingsProps) {
               </tr>
             </thead>
             <tbody>
-              {group.bindings.map((binding) => (
+              {group.bindings.map((binding, i) => (
                 <KeybindingRow
                   key={binding.action}
                   binding={binding}
+                  name={settingsRowLabel(binding, bindings)}
+                  pairNote={pairKeyNote(binding, bindings)}
+                  joinsNext={group.bindings[i + 1]?.sameActionAs === binding.action}
                   isRecording={recordingAction === binding.action}
                   notice={notice?.action === binding.action ? notice : null}
                   onStartRecording={() => handleStartRecording(binding)}

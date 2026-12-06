@@ -1,0 +1,5 @@
+/* The batch question's choices sit under the message line, not flush against
+   it (#6547). */
+.file-move-conflict__choices {
+  margin-top: var(--spacing-md);
+}

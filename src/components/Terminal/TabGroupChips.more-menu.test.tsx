@@ -31,7 +31,9 @@ async function render() {
 }
 
 const chips = () =>
-  Array.from(container.querySelectorAll<HTMLElement>(".tab-group-chip")).map((c) => c.title);
+  Array.from(container.querySelectorAll<HTMLElement>(".tab-group-chip")).map(
+    (c) => c.dataset.tabGroupName
+  );
 const more = () => container.querySelector<HTMLElement>('[data-testid="tab-group-more"]');
 
 beforeEach(() => {
@@ -132,5 +134,60 @@ describe("TabGroupChips — overflowing chips move into an 'N more' menu (#6491)
     await flushAsync();
     expect(getActiveTabGroupId()).toBe(dev);
     expect(chips()).toContain("Dev");
+  });
+
+  it("names a cut group name in full in the shared tooltip on hover and keyboard focus", async () => {
+    stripWidth = 300;
+    const long = "Frankfurt production cluster and the standby in the Amsterdam datacenter";
+    const [hiddenId] = addGroups("Ops", `${long} A`, `${long} B`);
+    act(() => useAppStore.getState().setActiveTabGroup(hiddenId));
+    // Every name's head is clipped: wider than its box.
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.classList.contains("ui-truncate__head") ? 500 : 0;
+    });
+    await render();
+    const button = more()!;
+    await act(async () => {
+      button.focus();
+      button.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
+      );
+    });
+    const menu = document.querySelector<HTMLElement>('[data-testid="tab-group-more-menu"]')!;
+    // The full name lives in the app's tooltip, not in a native `title`.
+    expect(menu.querySelector(".tab-list-menu__title[title]")).toBeNull();
+    const row = Array.from(menu.querySelectorAll<HTMLElement>("[role=menuitemradio]")).find((r) =>
+      r.textContent?.endsWith(" B")
+    )!;
+    expect(row.querySelector("[data-full-text-tooltip]")).not.toBeNull();
+    const tooltip = () =>
+      Array.from(document.querySelectorAll<HTMLElement>(".ui-tooltip__content")).find((t) =>
+        t.textContent?.includes(`${long} B`)
+      );
+    expect(tooltip()).toBeUndefined();
+    await flushAsync();
+    // The menu also focuses the row under the pointer: hover handles that.
+    await act(async () => {
+      document.dispatchEvent(new Event("pointermove", { bubbles: true }));
+      row.focus();
+    });
+    await flushAsync();
+    expect(tooltip()).toBeUndefined();
+    await act(async () => row.blur());
+    // A keyboard user moves focus onto row B (the menu's own arrow keys do
+    // that; the key press is what marks the focus as the keyboard's).
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      row.focus();
+    });
+    expect(document.activeElement).toBe(row);
+    await flushAsync();
+    expect(tooltip()).toBeDefined();
+    // Leaving the row hides it again.
+    await act(async () => row.blur());
+    await flushAsync();
+    expect(tooltip()).toBeUndefined();
   });
 });

@@ -21,6 +21,9 @@ vi.mock("@/utils/frontendLog", () => ({
   frontendLog: vi.fn(),
 }));
 
+// The Editor page's lazy Monaco/Shiki chunk is not under test here (#6548).
+vi.mock("./EditorSettingsSection", () => ({ EditorSettingsSection: () => null }));
+
 vi.mock("@/utils/shell-detection", () => ({
   detectAvailableShells: vi.fn().mockResolvedValue([]),
   getWslDistroName: vi.fn(() => null),
@@ -159,6 +162,29 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
     expect(
       container.querySelector("[data-testid='settings-default-x11-forwarding']")
     ).not.toBeNull();
+  });
+
+  it("shows Open saved file in tab on the Editor page (#6548)", async () => {
+    await render();
+    const toggle = "[data-testid='settings-ask-open-saved-file-in-tab']";
+    await act(async () => navItem("editor")!.click());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container.querySelector("[data-testid='settings-editor-opening']")).not.toBeNull();
+    expect(container.querySelector(toggle)).not.toBeNull();
+  });
+
+  it("finds Open saved file in tab on the Editor page by search (#6548)", async () => {
+    await render();
+    await searchSettled("open saved file");
+    expect(
+      container.querySelector("[data-testid='settings-ask-open-saved-file-in-tab']")
+    ).not.toBeNull();
+    expect(navItem("editor")?.className).not.toContain("settings-nav__item--dimmed");
+    expect(
+      container.querySelector("[data-testid='settings-result-path-editor']")?.textContent
+    ).toContain("Terminal ▸ Editor");
   });
 
   it("finds the File browser toggle by its old and new search words (#5786)", async () => {

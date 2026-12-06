@@ -6,8 +6,9 @@
   margin-bottom: var(--spacing-md);
 }
 
-/* A plugin-provided theme option: its name preceded by a puzzle-piece badge. */
-.appearance-settings__plugin-theme {
+/* A theme option: its colour strip (#6525) and, for a plugin theme, a
+   puzzle-piece badge before the name. */
+.appearance-settings__theme-option {
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-xs);

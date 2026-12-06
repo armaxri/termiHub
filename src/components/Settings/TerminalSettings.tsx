@@ -204,23 +204,6 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             />
           </SettingsField>
         )}
-        {show("askOpenSavedFileInTab") && (
-          <SettingsField
-            label="Open saved file in tab"
-            hint="After saving terminal output to a file, offer to open it in a tab."
-            help="When off, the file is saved without asking and is not opened."
-            hintTestId="settings-ask-open-saved-file-in-tab-hint"
-            helpTestId="settings-ask-open-saved-file-in-tab-help"
-          >
-            <Toggle
-              checked={settings.askOpenSavedFileInTab ?? true}
-              onCheckedChange={(checked) =>
-                onChange({ ...settings, askOpenSavedFileInTab: checked })
-              }
-              data-testid="settings-ask-open-saved-file-in-tab"
-            />
-          </SettingsField>
-        )}
         {(show("terminalCommandDecorations") || show("defaultShellIntegration")) && (
           <CommandMarksSettings settings={settings} onChange={onChange} show={show} />
         )}
