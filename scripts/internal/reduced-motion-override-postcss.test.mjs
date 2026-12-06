@@ -11,7 +11,11 @@ const APP_FILE = "/repo/src/components/Example.css";
 
 async function transform(css, file = APP_FILE) {
   const config = await resolveConfig(
-    { configFile: false, logLevel: "silent", css: { postcss: { plugins: [reducedMotionOverride()] } } },
+    {
+      configFile: false,
+      logLevel: "silent",
+      css: { postcss: { plugins: [reducedMotionOverride()] } },
+    },
     "build"
   );
   const { code } = await preprocessCSS(css, file, config);
@@ -67,7 +71,9 @@ describe("reducedMotionOverride (#6550)", () => {
       "@media (prefers-reduced-motion: no-preference) { .fade { transition: opacity 1s; } }"
     );
     expect(out).toContain(':where(:root:not([data-reduce-motion="on"])) .fade');
-    expect(out).toContain(':where(:root[data-reduce-motion="off"]) .fade { transition: opacity 1s; }');
+    expect(out).toContain(
+      ':where(:root[data-reduce-motion="off"]) .fade { transition: opacity 1s; }'
+    );
   });
 
   it("keeps the other media conditions on the forced copy", async () => {
@@ -85,7 +91,7 @@ describe("reducedMotionOverride (#6550)", () => {
     );
     expect(out).toContain(".b { color: red; }");
     expect(out).toContain("from { opacity: 0; }");
-    expect(out).not.toContain(":where(:root:not([data-reduce-motion=\"off\"])) from");
+    expect(out).not.toContain(':where(:root:not([data-reduce-motion="off"])) from');
   });
 
   it("does not rewrite dependency stylesheets", async () => {
