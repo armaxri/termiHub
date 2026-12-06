@@ -518,6 +518,43 @@ struct MediatedTcpStream {
     _guard: Option<StreamDropGuard>,
 }
 
+/// Upper bound on how many times [`retry_interrupted`] re-issues a call that
+/// failed with [`std::io::ErrorKind::Interrupted`] before giving up.
+///
+/// An `EINTR` means a signal arrived mid-syscall (on Linux the sandbox runner
+/// installs a `SIGSYS` handler), not that the socket failed, so the call is
+/// simply re-issued. The bound keeps a pathological signal storm from spinning
+/// the host thread forever; only then does the interruption surface as an error.
+const MAX_INTERRUPTED_RETRIES: usize = 1024;
+
+/// Run `op`, re-issuing it while it fails with
+/// [`std::io::ErrorKind::Interrupted`] (at most [`MAX_INTERRUPTED_RETRIES`]
+/// extra times). Any other outcome is returned unchanged (#6482).
+fn retry_interrupted<T>(mut op: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    let mut retries = 0;
+    loop {
+        match op() {
+            Err(e)
+                if e.kind() == std::io::ErrorKind::Interrupted
+                    && retries < MAX_INTERRUPTED_RETRIES =>
+            {
+                retries += 1;
+            }
+            other => return other,
+        }
+    }
+}
+
+/// [`Read::read`] on `reader`, retrying `EINTR` via [`retry_interrupted`].
+fn read_retrying(reader: &mut impl Read, buf: &mut [u8]) -> std::io::Result<usize> {
+    retry_interrupted(|| reader.read(buf))
+}
+
+/// [`Write::write`] on `writer`, retrying `EINTR` via [`retry_interrupted`].
+fn write_retrying(writer: &mut impl Write, data: &[u8]) -> std::io::Result<usize> {
+    retry_interrupted(|| writer.write(data))
+}
+
 unsafe extern "C" fn tcp_vt_read(
     state: *mut c_void,
     buf: *mut u8,
@@ -534,7 +571,7 @@ unsafe extern "C" fn tcp_vt_read(
         } else {
             unsafe { std::slice::from_raw_parts_mut(buf, len) }
         };
-        stream.read(slice)
+        read_retrying(stream, slice)
     }));
     match result {
         Ok(Ok(n)) => {
@@ -557,7 +594,7 @@ unsafe extern "C" fn tcp_vt_write(
         // borrowed slice for the duration of the call.
         let stream = unsafe { &mut (*state.cast::<MediatedTcpStream>()).stream };
         let bytes = unsafe { data.as_slice() };
-        stream.write(bytes)
+        write_retrying(stream, bytes)
     }));
     match result {
         Ok(Ok(n)) => {
@@ -739,6 +776,104 @@ mod tests {
     fn split_u32_needs_four_bytes() {
         assert_eq!(split_u32(&[1, 0, 0, 0, 7]), Some((1, &[7u8][..])));
         assert!(split_u32(&[1, 0, 0]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod interrupted_tests {
+    //! EINTR handling in the mediated TCP read/write path (#6482): an
+    //! interrupted call is re-issued, never reported as a failure.
+    use super::{read_retrying, retry_interrupted, write_retrying, MAX_INTERRUPTED_RETRIES};
+    use std::io::{Error, ErrorKind, Read, Write};
+
+    /// A reader/writer that fails with `Interrupted` for the first
+    /// `interrupts` calls, then succeeds (or fails with `then_err`).
+    struct Flaky {
+        interrupts: usize,
+        calls: usize,
+        then_err: Option<ErrorKind>,
+        written: Vec<u8>,
+    }
+
+    impl Flaky {
+        fn new(interrupts: usize) -> Self {
+            Self {
+                interrupts,
+                calls: 0,
+                then_err: None,
+                written: Vec::new(),
+            }
+        }
+
+        fn step(&mut self) -> std::io::Result<()> {
+            self.calls += 1;
+            if self.calls <= self.interrupts {
+                return Err(Error::from(ErrorKind::Interrupted));
+            }
+            match self.then_err {
+                Some(kind) => Err(Error::from(kind)),
+                None => Ok(()),
+            }
+        }
+    }
+
+    impl Read for Flaky {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.step()?;
+            buf[..3].copy_from_slice(b"abc");
+            Ok(3)
+        }
+    }
+
+    impl Write for Flaky {
+        fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+            self.step()?;
+            self.written.extend_from_slice(data);
+            Ok(data.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn interrupted_read_is_retried() {
+        let mut r = Flaky::new(1);
+        let mut buf = [0u8; 8];
+        assert_eq!(read_retrying(&mut r, &mut buf).unwrap(), 3);
+        assert_eq!(&buf[..3], b"abc");
+        assert_eq!(r.calls, 2);
+    }
+
+    #[test]
+    fn interrupted_write_is_retried() {
+        let mut w = Flaky::new(1);
+        assert_eq!(write_retrying(&mut w, b"hello").unwrap(), 5);
+        assert_eq!(w.written, b"hello");
+        assert_eq!(w.calls, 2);
+    }
+
+    #[test]
+    fn real_errors_are_not_retried() {
+        let mut r = Flaky::new(0);
+        r.then_err = Some(ErrorKind::ConnectionReset);
+        let mut buf = [0u8; 8];
+        let err = read_retrying(&mut r, &mut buf).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::ConnectionReset);
+        assert_eq!(r.calls, 1);
+    }
+
+    #[test]
+    fn retries_are_bounded() {
+        let mut calls = 0;
+        let err = retry_interrupted::<()>(|| {
+            calls += 1;
+            Err(Error::from(ErrorKind::Interrupted))
+        })
+        .unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::Interrupted);
+        assert_eq!(calls, MAX_INTERRUPTED_RETRIES + 1);
     }
 }
 
