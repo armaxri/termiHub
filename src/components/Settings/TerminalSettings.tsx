@@ -124,6 +124,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             <Toggle
               checked={settings.cursorBlink ?? true}
               onCheckedChange={(checked) => onChange({ ...settings, cursorBlink: checked })}
+              data-testid="settings-cursor-blink"
             />
           </SettingsField>
         )}
