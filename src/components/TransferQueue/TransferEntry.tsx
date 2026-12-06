@@ -77,17 +77,16 @@ export function permanentFailureHint(error: string): string | null {
 }
 
 /**
- * The visible reason line of a failed row (#6522): the error, then the
- * {@link permanentFailureHint} when there is one. `null` for every other row,
- * and for a failed row that carries no error.
+ * The visible reason of a failed row (#6522): the error as a sentence. `null`
+ * for every other row, and for a failed row that carries no error. The
+ * {@link permanentFailureHint} is not part of it: it has its own line so cutting
+ * a long reason never hides it (#6553).
  */
 export function failureReasonText(entry: TransferEntry): string | null {
   if (entry.state !== "failed" || !entry.error) return null;
   const reason = entry.error.trim();
   if (!reason) return null;
-  const hint = permanentFailureHint(reason);
-  const sentence = /[.!?]$/.test(reason) ? reason : `${reason}.`;
-  return hint ? `${sentence} ${hint}` : sentence;
+  return /[.!?]$/.test(reason) ? reason : `${reason}.`;
 }
 
 /** Props for {@link FailureReason}. */
@@ -96,6 +95,8 @@ interface FailureReasonProps {
   id: string;
   /** The reason sentence (see {@link failureReasonText}). */
   text: string;
+  /** The whole text for the tooltip: the reason and, when there is one, its hint. */
+  fullText: string;
 }
 
 /**
@@ -107,7 +108,7 @@ interface FailureReasonProps {
  * text stays in the DOM, so a screen reader reads it whole wherever
  * `aria-describedby` points here.
  */
-function FailureReason({ id, text }: FailureReasonProps) {
+function FailureReason({ id, text, fullText }: FailureReasonProps) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const observerRef = useRef<ResizeObserver | null>(null);
   const [open, setOpen] = useState(false);
@@ -137,7 +138,7 @@ function FailureReason({ id, text }: FailureReasonProps) {
   useLayoutEffect(() => setCut(isCut()), [text, isCut]);
   const handleOpenChange = useCallback((next: boolean) => setOpen(next && isCut()), [isCut]);
   return (
-    <Tooltip content={text} side="top" open={open} onOpenChange={handleOpenChange}>
+    <Tooltip content={fullText} side="top" open={open} onOpenChange={handleOpenChange}>
       <span
         ref={attach}
         id={id}
@@ -150,6 +151,37 @@ function FailureReason({ id, text }: FailureReasonProps) {
         {text}
       </span>
     </Tooltip>
+  );
+}
+
+/** Props for {@link FailureDetails}. */
+interface FailureDetailsProps {
+  /** Id of the reason line. */
+  reasonId: string;
+  /** Id of the hint line. */
+  hintId: string;
+  /** The reason sentence (see {@link failureReasonText}). */
+  reason: string;
+  /** The {@link permanentFailureHint}, or `null` when Retry may help. */
+  hint: string | null;
+}
+
+/**
+ * The failure block of a failed row (#6553): the reason, cut after two lines,
+ * then the "Retry won't help" hint on its own line. The hint is short and never
+ * cut, so the most actionable part of the row stays visible however long the
+ * reason is; the reason's tooltip still carries the whole text.
+ */
+function FailureDetails({ reasonId, hintId, reason, hint }: FailureDetailsProps) {
+  return (
+    <div className="transfer-row__failure" data-testid="transfer-row-failure">
+      <FailureReason id={reasonId} text={reason} fullText={hint ? `${reason} ${hint}` : reason} />
+      {hint && (
+        <span id={hintId} className="transfer-row__hint" data-testid="transfer-row-hint">
+          {hint}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -213,9 +245,13 @@ export function TransferEntryRow({
   const location = entry.path ? splitTransferLocation(entry.path, entry.name) : null;
   const revealPath = revealableDownloadPath(entry);
   const reasonId = useId();
+  const hintId = useId();
   const reason = failureReasonText(entry);
-  const describedBy = reason ? reasonId : undefined;
-  const reasonLine = reason ? <FailureReason id={reasonId} text={reason} /> : null;
+  const hint = reason ? permanentFailureHint(reason) : null;
+  const describedBy = reason ? (hint ? `${reasonId} ${hintId}` : reasonId) : undefined;
+  const reasonLine = reason ? (
+    <FailureDetails reasonId={reasonId} hintId={hintId} reason={reason} hint={hint} />
+  ) : null;
 
   const controls = (
     <TransferControls

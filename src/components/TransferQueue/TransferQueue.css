@@ -248,7 +248,26 @@
   box-shadow: var(--shadow-focus);
 }
 
-.transfer-row--with-reason .transfer-row__reason {
+/* The reason and its hint (#6553): the reason is cut, the hint never is. */
+.transfer-row__failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.transfer-row__failure .transfer-row__reason {
+  max-width: 100%;
+}
+
+.transfer-row__hint {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.transfer-row--with-reason .transfer-row__failure {
   align-self: flex-start;
   max-width: calc(100% - var(--icon-sm) - var(--spacing-sm));
   margin-left: calc(var(--icon-sm) + var(--spacing-sm));
