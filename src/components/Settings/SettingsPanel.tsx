@@ -69,6 +69,7 @@ import { GeneralSettings, type SettingsUpdate } from "./GeneralSettings";
 import { ConnectionDefaultsSettings } from "./ConnectionDefaultsSettings";
 import { SessionSettings } from "./SessionSettings";
 import { SafetyPromptSettings } from "./SafetyPromptSettings";
+import { EditorOpeningSettings } from "./EditorOpeningSettings";
 import { XServerSettings } from "./XServerSettings";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { TerminalSettings } from "./TerminalSettings";
@@ -547,9 +548,16 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     "external-files": () => <ExternalFilesSettings />,
     monitoring: () => <MonitoringSettings />,
     editor: (fields) => (
-      <Suspense fallback={<div className="settings-panel__lazy-fallback" />}>
-        <EditorSettingsSection visibleFields={fields} />
-      </Suspense>
+      <>
+        <EditorOpeningSettings
+          settings={settings}
+          onChange={handleSettingsChange}
+          visibleFields={fields}
+        />
+        <Suspense fallback={<div className="settings-panel__lazy-fallback" />}>
+          <EditorSettingsSection visibleFields={fields} />
+        </Suspense>
+      </>
     ),
     // What is installed and what can be installed first, then the gates (#5860, G-008).
     plugins: () => (
