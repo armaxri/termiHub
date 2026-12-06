@@ -10,7 +10,8 @@
  *                        clips (`overflow: hidden|clip`) or by the window edge,
  *                        or squeezed to nothing;
  * - `truncated-text`  — ellipsis-truncated text left with less than ~4
- *                        characters of room (a name shown as `te…`);
+ *                        characters of room (a name shown as `te…`), unless
+ *                        it is a cut name's head showing its whole first word;
  * - `text-overlap`    — a line of text overlapping an interactive control's box
  *                        (including its focus ring) or another element's text;
  *                        what scrolls under an opaque sticky element is hidden,
@@ -138,6 +139,23 @@ export function auditLayout({ root, styledClasses }: AuditArgs): LayoutIssue[] {
   const vw = document.documentElement.clientWidth;
   const all = Array.from(rootEl.querySelectorAll<HTMLElement>("*")).filter(isRendered);
 
+  // A name's middle-cut head keeps its first word whole (`the…staging
+  // network`, minHeadEnd in src/utils/ellipsisGap.ts, #6413): a short word
+  // shown whole is readable, however few characters it has (#6469).
+  const showsFirstWord = (el: HTMLElement): boolean => {
+    if (!el.matches(".ui-truncate__head")) return false;
+    const node = el.firstChild;
+    if (!node || node.nodeType !== Node.TEXT_NODE) return false;
+    const text = node.textContent ?? "";
+    const firstSpace = text.search(/\s/u);
+    // A head with no space, or a long first word, is cut inside a word.
+    if (firstSpace <= 0 || firstSpace > 10) return false;
+    const range = document.createRange();
+    range.setStart(node, 0);
+    range.setEnd(node, firstSpace);
+    return range.getBoundingClientRect().right <= el.getBoundingClientRect().right + 0.5;
+  };
+
   // ── overflow: nothing sticks out of the surface horizontally ──
   for (const el of all) {
     if (getComputedStyle(el).position === "fixed" || isVisuallyHiddenOnPurpose(el)) continue;
@@ -206,7 +224,7 @@ export function auditLayout({ root, styledClasses }: AuditArgs): LayoutIssue[] {
     // A URL's dropped middle is meant to read "…" alone (#6439).
     if (el.matches(".url-cut__drop")) continue;
     const em = parseFloat(cs.fontSize) || 13;
-    if (el.clientWidth < 4 * em * 0.6) {
+    if (el.clientWidth < 4 * em * 0.6 && !showsFirstWord(el)) {
       issues.push({
         kind: "truncated-text",
         where: describe(el),
