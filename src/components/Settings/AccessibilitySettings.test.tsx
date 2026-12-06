@@ -8,7 +8,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { AppSettings } from "@/types/connection";
+import { useState } from "react";
 import { AccessibilitySettings } from "./AccessibilitySettings";
+import { TerminalSettings } from "./TerminalSettings";
 import { SETTINGS_REGISTRY, filterSettings } from "./settingsRegistry";
 import { useAppStore } from "@/store/appStore";
 import { mockReducedMotion, type ReducedMotionMock } from "@/test/reducedMotion";
@@ -154,7 +156,7 @@ describe("AccessibilitySettings", () => {
     it.each([
       ["settings-a11y-text-size-link", "appearance", "14 px"],
       ["settings-a11y-theme-link", "appearance", "contrast-checked"],
-      ["settings-a11y-cursor-blink-link", "terminal", "blinks"],
+      ["settings-a11y-cursor-style-link", "terminal", "a block"],
     ])("links %s to the page that owns it", (testId, category, hintText) => {
       useAppStore.setState(useAppStore.getInitialState());
       renderWith({ ...defaultSettings, fontSize: 14 });
@@ -171,9 +173,57 @@ describe("AccessibilitySettings", () => {
       ["high contrast", "strongerTerminalContrast"],
       ["theme", "a11yTheme"],
       ["blink", "a11yCursorBlink"],
+      ["cursor style", "a11yCursorStyle"],
     ])("settings search for %s finds %s under Accessibility", (q, id) => {
       const hit = filterSettings(q).find((s) => s.id === id);
       expect(hit?.category).toBe("accessibility");
+    });
+
+    it.each([
+      ["settings-a11y-text-size-link", "Appearance settings"],
+      ["settings-a11y-theme-link", "Appearance settings"],
+      ["settings-a11y-cursor-style-link", "Terminal settings"],
+    ])("names the destination of %s and shows a chevron (#6559)", (testId, text) => {
+      renderWith(defaultSettings);
+      const link = query(testId)!;
+      expect(link.textContent).toBe(text);
+      expect(link.getAttribute("aria-label")).toMatch(new RegExp(`^${text}: `));
+      expect(link.querySelector("svg.lucide-chevron-right")).not.toBeNull();
+      expect(link.className).toContain("accessibility-link-row__action");
+    });
+
+    it("renders cursor blink as a toggle, on by default (#6559)", () => {
+      renderWith(defaultSettings);
+      expect(query("settings-a11y-cursor-blink-link")).toBeNull();
+      expect(query("settings-a11y-cursor-blink")!.getAttribute("aria-checked")).toBe("true");
+      renderWith({ ...defaultSettings, cursorBlink: false });
+      expect(query("settings-a11y-cursor-blink")!.getAttribute("aria-checked")).toBe("false");
+    });
+
+    it("emits cursorBlink: false when the cursor blink toggle is turned off", () => {
+      const onChange = renderWith(defaultSettings);
+      act(() => query("settings-a11y-cursor-blink")!.click());
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ cursorBlink: false }));
+    });
+
+    it("shares cursor blink with Settings ▸ Terminal: both pages show one value", () => {
+      function BothPages() {
+        const [settings, setSettings] = useState<AppSettings>(defaultSettings);
+        return (
+          <>
+            <AccessibilitySettings settings={settings} onChange={setSettings} />
+            <TerminalSettings settings={settings} onChange={setSettings} />
+          </>
+        );
+      }
+      act(() => root.render(<BothPages />));
+      const a11y = () => query("settings-a11y-cursor-blink")!.getAttribute("aria-checked");
+      const terminal = () => query("settings-cursor-blink")!.getAttribute("aria-checked");
+      expect([a11y(), terminal()]).toEqual(["true", "true"]);
+      act(() => query("settings-a11y-cursor-blink")!.click());
+      expect([a11y(), terminal()]).toEqual(["false", "false"]);
+      act(() => query("settings-cursor-blink")!.click());
+      expect([a11y(), terminal()]).toEqual(["true", "true"]);
     });
 
     it("renders only the searched item", () => {

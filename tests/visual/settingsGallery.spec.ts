@@ -101,6 +101,10 @@ const STATES = {
   "advanced--portable": "Find portable mode, folded under Advanced.",
   "terminal--font-link":
     "Change the terminal font: it is not on the Terminal page, but where is it?",
+  "accessibility--page":
+    "Stop the cursor blinking, or find where the text size and theme are set (#6559).",
+  "editor--page": "Change how the built-in editor shows and saves files.",
+  "keyboard--page": "Find or change a keyboard shortcut.",
   "search--old-name": "Search by the old name 'vault': find where backing up passwords went.",
   "search--advanced": "Search by the old group name 'advanced': find what used to be folded there.",
   "search--ssh-default": "Search 'default user': find the SSH default where it lives now.",
@@ -298,6 +302,19 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("older-password-import-setup-storage"))).toBeVisible();
         await expect(page.locator(id("backup-restore-import-link"))).toBeVisible();
         await shot(page, "data--backup-off");
+      });
+
+      test("accessibility, editor and keyboard", async ({ page }) => {
+        await boot(page, theme, "accessibility");
+        await page.locator(id("settings-a11y-cursor-blink")).waitFor();
+        await expect(page.locator(id("settings-a11y-text-size-link"))).toContainText(
+          "Appearance settings"
+        );
+        await shot(page, "accessibility--page");
+        await open(page, "editor");
+        await shot(page, "editor--page");
+        await open(page, "keyboard");
+        await shot(page, "keyboard--page");
       });
 
       test("search", async ({ page }) => {
