@@ -272,7 +272,7 @@ export function FileBrowserActions({
             >
               <Folder size={ICON_SIZE.sm} aria-hidden="true" />
               <span className="file-browser__menu-folder-name">
-                <CutName text={getBasename(folder)} />
+                <CutName text={getBasename(folder)} tooltip />
               </span>
             </MenuLabel>
           )}

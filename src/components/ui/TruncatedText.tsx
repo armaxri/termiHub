@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Tooltip } from "./Tooltip";
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import {
@@ -153,29 +153,110 @@ export interface CutNameProps {
    * parts from them, `Kube…production cluster` (#6452).
    */
   siblings?: readonly string[];
+  /**
+   * Name the full text in the shared {@link Tooltip} once a hover finds the
+   * name cut (#6462), instead of the label's native `title`, which is drawn
+   * outside the app (no theme, no screenshot). Leave it off inside a row that
+   * already shows the name in its own tooltip. A string is shown instead of
+   * the name (e.g. a file name with its link target).
+   */
+  tooltip?: boolean | string;
+}
+
+/** The rows whose focus shows a cut name's tooltip: menu items and list options. */
+const FOCUS_ROW_SELECTOR =
+  '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"]';
+
+/**
+ * Whether the latest input came from the keyboard. A menu also moves focus to
+ * the row under the pointer, and `:focus-visible` can match that focus too
+ * (after a filter field had it), so the input itself decides (#6462).
+ */
+let keyboardInput = false;
+let inputTracked = false;
+function trackInputModality(): void {
+  if (inputTracked || typeof document === "undefined") return;
+  inputTracked = true;
+  const opts = { capture: true, passive: true } as const;
+  document.addEventListener("keydown", () => (keyboardInput = true), opts);
+  for (const type of ["pointerdown", "pointermove", "mousedown"]) {
+    document.addEventListener(type, () => (keyboardInput = false), opts);
+  }
 }
 
 /**
  * A name inside a label that clips itself and names it in full on hover (a
  * dialog row, a menu item, a file list, #6439): cut in its middle, never at
- * its end (#6413). The label keeps its own class, box and `title`; this is
- * its content. A name too short to split renders as plain text.
+ * its end (#6413). The label keeps its own class and box; this is its
+ * content. With `tooltip` it names itself in full in the shared tooltip, so
+ * the label needs no `title` (#6462); inside a menu row or list option it
+ * also does so while that row has keyboard focus. A name too short to split renders as plain text.
  */
 export function CutName({
   text,
   keepEnd = MIDDLE_TRUNCATION_TAIL_CHARS,
   tailStart,
   siblings,
+  tooltip = false,
 }: CutNameProps): React.ReactElement {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const [armed, setArmed] = useState(false);
+  const [open, setOpen] = useState(false);
+  // Only the head is clipped, so it is what the tooltip measures.
+  const isCut = useCallback(() => {
+    const head = ref.current?.querySelector<HTMLElement>(".ui-truncate__head");
+    return !!head && head.scrollWidth > head.clientWidth;
+  }, []);
+  const handlePointerEnter = useCallback(() => {
+    if (tooltip !== false && !armed && isCut()) setArmed(true);
+  }, [tooltip, armed, isCut]);
+  const handleOpenChange = useCallback((next: boolean) => setOpen(next && isCut()), [isCut]);
+  // A keyboard user reaches the name through its menu row: the row taking
+  // keyboard focus names a cut name in full too, and losing it hides it again.
+  useEffect(() => {
+    if (tooltip === false) return undefined;
+    const row = ref.current?.closest<HTMLElement>(FOCUS_ROW_SELECTOR);
+    if (!row) return undefined;
+    trackInputModality();
+    const onFocus = () => {
+      // A menu also focuses the row under the pointer; hover handles that one.
+      if (!isCut() || !keyboardInput) return;
+      setArmed(true);
+      setOpen(true);
+    };
+    const onBlur = () => setOpen(false);
+    row.addEventListener("focus", onFocus);
+    row.addEventListener("blur", onBlur);
+    return () => {
+      row.removeEventListener("focus", onFocus);
+      row.removeEventListener("blur", onBlur);
+    };
+  }, [tooltip, isCut]);
+
   const cut =
     tailStart === undefined
       ? splitName(text, keepEnd, undefined, siblings).tail !== ""
       : tailStart > 0 && tailStart < text.length;
-  if (!cut) return <>{text}</>;
-  return (
-    <span className="ui-truncate ui-truncate--middle ui-truncate--fill">
+  const content = typeof tooltip === "string" ? tooltip : text;
+  // Too short to split: the label cuts it at its end if at all, and a plain
+  // `title` still names it in full then.
+  if (!cut) return tooltip === false ? <>{text}</> : <span title={content}>{text}</span>;
+  const name = (
+    <span
+      ref={ref}
+      className="ui-truncate ui-truncate--middle ui-truncate--fill"
+      // The audit reads it: a cut name shows its full text on hover (#6413).
+      data-full-text-tooltip={tooltip !== false ? "" : undefined}
+      onPointerEnter={tooltip !== false ? handlePointerEnter : undefined}
+    >
       <MiddleCutText text={text} keepEnd={keepEnd} tailStart={tailStart} siblings={siblings} />
     </span>
+  );
+  if (!armed) return name;
+  return (
+    <Tooltip content={content} side="top" open={open} onOpenChange={handleOpenChange}>
+      {name}
+    </Tooltip>
   );
 }
 
