@@ -1,0 +1,23 @@
+/* Live terminal-font preview on Settings > Appearance (#6525). The sample's
+   font, size, line height and colours are set inline from the settings and
+   the current theme; this frame uses tokens only. */
+.font-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin: 0 0 var(--spacing-md);
+}
+
+.font-preview__sample {
+  margin: 0;
+  padding: var(--spacing-sm) var(--spacing-md);
+  overflow-x: auto;
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-sm);
+  white-space: pre;
+}
+
+.font-preview__caption {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}

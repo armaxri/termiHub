@@ -39,6 +39,10 @@ import {
 import type { ThemeDefinition, ThemeImportResult } from "@/themes";
 import { ThemeEditor } from "@/components/ThemeEditor/ThemeEditor";
 import { ThemePreview } from "./ThemePreview";
+import { ThemeSwatchStrip } from "./ThemeSwatchStrip";
+import { FontPreview } from "./FontPreview";
+import { fontWarnings } from "./fontCheck";
+import { useFontResolution } from "./useFontResolution";
 import { SettingsField } from "./SettingsField";
 import { WorkspaceOverrideNotice } from "./WorkspaceOverrideNotice";
 import { applyEffectiveTheme } from "@/services/workspaceSettings";
@@ -82,6 +86,10 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
   /** The custom theme awaiting delete confirmation (#5158). */
   const [pendingDelete, setPendingDelete] = useState<ThemeDefinition | null>(null);
   const themeOptOut = useUndoableDeleteOptOut();
+
+  /** The family the terminal really draws with, for the font warnings (#6525). */
+  const fontResolution = useFontResolution(settings.fontFamily);
+  const fontWarning = fontResolution ? fontWarnings(fontResolution).join(" ") : "";
 
   /** Themes contributed by active theme plugins (#1996), shown under a separator. */
   const pluginThemes = useAppStore((s) => s.pluginThemes);
@@ -237,16 +245,24 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
                   onChange({ ...settings, theme: value as AppSettings["theme"] })
                 }
               >
-                {themeOptions.map((opt) => (
-                  <Tooltip
-                    key={opt.value}
-                    side="right"
-                    content={<ThemePreview theme={resolveTheme(opt.value, customThemes)} />}
-                    data-testid={`appearance-theme-preview-${opt.value}`}
-                  >
-                    <SelectItem value={opt.value}>{opt.label}</SelectItem>
-                  </Tooltip>
-                ))}
+                {themeOptions.map((opt) => {
+                  const theme = resolveTheme(opt.value, customThemes);
+                  return (
+                    <Tooltip
+                      key={opt.value}
+                      side="right"
+                      content={<ThemePreview theme={theme} />}
+                      data-testid={`appearance-theme-preview-${opt.value}`}
+                    >
+                      <SelectItem value={opt.value}>
+                        <span className="appearance-settings__theme-option">
+                          <ThemeSwatchStrip theme={theme} />
+                          {opt.label}
+                        </span>
+                      </SelectItem>
+                    </Tooltip>
+                  );
+                })}
                 {pluginThemes.length > 0 && (
                   <SelectGroup data-testid="appearance-theme-plugins-group">
                     <SelectSeparator />
@@ -259,7 +275,8 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
                         data-testid={`appearance-theme-preview-${theme.id}`}
                       >
                         <SelectItem value={theme.id}>
-                          <span className="appearance-settings__plugin-theme">
+                          <span className="appearance-settings__theme-option">
+                            <ThemeSwatchStrip theme={theme} />
                             <Puzzle
                               className="appearance-settings__plugin-badge"
                               width={13}
@@ -359,7 +376,8 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
       {show("fontFamily") && (
         <SettingsField
           label="Font family"
-          hint="Terminal font, as a CSS font list. Empty uses the default chain."
+          hint={fontWarning || "Terminal font, as a CSS font list. Empty uses the default chain."}
+          hintVariant={fontWarning ? "warning" : "default"}
           help={
             <>
               Default chain:{" "}
@@ -439,6 +457,14 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
             data-testid="settings-line-height"
           />
         </SettingsField>
+      )}
+      {(show("fontFamily") || show("fontSize") || show("lineHeight")) && (
+        <FontPreview
+          fontFamily={settings.fontFamily}
+          fontSize={settings.fontSize ?? DEFAULT_FONT_SIZE}
+          lineHeight={settings.lineHeight ?? DEFAULT_LINE_HEIGHT}
+          theme={resolveTheme(settings.theme, customThemes)}
+        />
       )}
     </div>
   );
