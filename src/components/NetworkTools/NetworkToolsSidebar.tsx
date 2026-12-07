@@ -38,7 +38,7 @@ import {
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
-  EmptyState,
+  SidebarEmptyState,
   MenuItem,
   StatusDot,
   toast,
@@ -590,7 +590,23 @@ export function NetworkToolsSidebar() {
             Refresh
           </Button>
         </div>
-        {httpMonitors.length === 0 && <EmptyState title="No monitors running" />}
+        {httpMonitors.length === 0 && (
+          // The shared sub-section empty (#6579): its button replaces the
+          // "New monitor" row below, so the action shows once.
+          <SidebarEmptyState
+            compact
+            icon={Activity}
+            title="No monitors yet"
+            purpose="A monitor checks a web address at set times and tells you when it stops answering."
+            primaryAction={{
+              label: "New monitor",
+              icon: <Plus size={ICON_SIZE.sm} />,
+              onClick: () => openNetworkDiagnosticTab("http-monitor"),
+              testId: "network-new-monitor",
+            }}
+            data-testid="network-monitors-empty"
+          />
+        )}
         {httpMonitors.map((m) => (
           <MonitorRow
             key={m.config.id}
@@ -609,17 +625,19 @@ export function NetworkToolsSidebar() {
             siblingNames={monitorNames}
           />
         ))}
-        <Button
-          variant="ghost"
-          size="sm"
-          fullWidth
-          className="network-sidebar__list-action"
-          icon={<Plus size={ICON_SIZE.xs} />}
-          onClick={() => openNetworkDiagnosticTab("http-monitor")}
-          data-testid="network-new-monitor"
-        >
-          New monitor
-        </Button>
+        {httpMonitors.length > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            fullWidth
+            className="network-sidebar__list-action"
+            icon={<Plus size={ICON_SIZE.xs} />}
+            onClick={() => openNetworkDiagnosticTab("http-monitor")}
+            data-testid="network-new-monitor"
+          >
+            New monitor
+          </Button>
+        )}
       </div>
 
       {/* Local Utilities */}

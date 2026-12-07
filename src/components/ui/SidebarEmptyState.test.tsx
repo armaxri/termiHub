@@ -1,0 +1,99 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import React, { act } from "react";
+import { createRoot, Root } from "react-dom/client";
+import { Puzzle } from "lucide-react";
+import { SidebarEmptyState } from "./SidebarEmptyState";
+
+let container: HTMLDivElement;
+let root: Root;
+
+function render(ui: React.ReactElement) {
+  act(() => {
+    root.render(ui);
+  });
+}
+
+const q = (selector: string) => container.querySelector<HTMLElement>(selector);
+
+describe("SidebarEmptyState (#6579)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("renders icon, title, purpose and one primary plus one secondary button", () => {
+    const primary = vi.fn();
+    const secondary = vi.fn();
+    render(
+      <SidebarEmptyState
+        icon={Puzzle}
+        title="No plugins yet"
+        purpose="Plugins add connection types and tools."
+        primaryAction={{ label: "Browse plugins", onClick: primary, testId: "p" }}
+        secondaryAction={{ label: "Install from file", onClick: secondary, testId: "s" }}
+        data-testid="empty"
+      />
+    );
+    const empty = q('[data-testid="empty"]')!;
+    expect(empty.classList.contains("ui-empty--sidebar")).toBe(true);
+    // A persistent call to action, not a live region.
+    expect(empty.getAttribute("role")).toBeNull();
+    expect(empty.querySelector(".ui-empty__icon svg")).not.toBeNull();
+    expect(empty.querySelector(".ui-empty__title")?.textContent).toBe("No plugins yet");
+    expect(empty.querySelector(".ui-empty__description")?.textContent).toBe(
+      "Plugins add connection types and tools."
+    );
+    const p = q('[data-testid="p"]')!;
+    const s = q('[data-testid="s"]')!;
+    expect(p.classList.contains("ui-btn--primary")).toBe(true);
+    expect(s.classList.contains("ui-btn--secondary")).toBe(true);
+    act(() => p.click());
+    act(() => s.click());
+    expect(primary).toHaveBeenCalledTimes(1);
+    expect(secondary).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops the icon in the compact sub-section form and keeps the rest", () => {
+    render(
+      <SidebarEmptyState
+        compact
+        icon={Puzzle}
+        title="No monitors yet"
+        purpose="A monitor checks a web address."
+        primaryAction={{ label: "New monitor", onClick: vi.fn(), testId: "p" }}
+        data-testid="empty"
+      />
+    );
+    const empty = q('[data-testid="empty"]')!;
+    expect(empty.classList.contains("ui-empty--sidebar")).toBe(true);
+    expect(empty.classList.contains("ui-empty--sidebar-compact")).toBe(true);
+    expect(empty.querySelector(".ui-empty__icon")).toBeNull();
+    expect(empty.querySelector(".ui-empty__title")?.textContent).toBe("No monitors yet");
+    expect(q('[data-testid="p"]')?.classList.contains("ui-btn--primary")).toBe(true);
+  });
+
+  it("shows the choices in place of the buttons for a pick-a-kind area", () => {
+    render(
+      <SidebarEmptyState
+        icon={Puzzle}
+        title="No services yet"
+        purpose="A service lets you use something through a server."
+        choices={<div data-testid="choices">kinds</div>}
+        data-testid="empty"
+      />
+    );
+    expect(q('[data-testid="empty"] .ui-empty__actions [data-testid="choices"]')).not.toBeNull();
+    expect(container.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("renders no action row without actions", () => {
+    render(<SidebarEmptyState icon={Puzzle} title="No things yet" purpose="Things do stuff." />);
+    expect(q(".ui-empty__actions")).toBeNull();
+  });
+});

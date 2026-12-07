@@ -771,7 +771,7 @@ const en = {
   "automation.tooltip.lastRun": "Last run: {when}",
   "automation.tooltip.moreSteps": "{line} (+{count} more)",
   "automation.more.label": "More actions for {name}",
-  "automation.empty.title": "No automations yet.",
+  "automation.empty.title": "No automations yet",
   "automation.list.title": "All automations",
   "automation.empty.description":
     "Record what you type in a terminal, or create one step by step. Run it with one click, on a trigger or on a schedule.",
@@ -1105,7 +1105,7 @@ const en = {
   "service.agent.server": "1 file server",
   "service.agent.servers": "{count} file servers",
   "service.agent.both": "{tunnels} and {servers}",
-  "service.empty.title": "No services yet.",
+  "service.empty.title": "No services yet",
   "service.empty.text":
     "A service lets you use something through an SSH server, or gives a folder to others.",
   "service.empty.noConnection": "Connecting through SSH needs a saved SSH connection.",

@@ -1668,6 +1668,31 @@
   margin-bottom: var(--spacing-lg);
 }
 
+/* Sidebar: the one first-use empty of a sidebar area (#6579, SidebarEmptyState).
+   Left-aligned like the rows it stands in for: icon, title, purpose, buttons. */
+.ui-empty--sidebar {
+  padding: var(--spacing-md) var(--spacing-sm);
+  gap: var(--spacing-xs);
+}
+
+.ui-empty--sidebar .ui-empty__icon {
+  align-self: flex-start;
+  margin-bottom: var(--spacing-xxs);
+}
+
+.ui-empty--sidebar .ui-empty__title {
+  color: var(--text-primary);
+}
+
+.ui-empty--sidebar .ui-empty__actions {
+  margin-top: var(--spacing-xs);
+}
+
+/* The sub-section form (Remote agents, Monitors, Schedules): no icon, less room. */
+.ui-empty--sidebar.ui-empty--sidebar-compact {
+  padding: var(--spacing-xs) var(--spacing-sm);
+}
+
 /* ── TrustPrompt ────────────────────────────────────────────────────── */
 /* The shared trust-on-first-use dialog for SSH host keys and RDP
    certificates (UISF-007). Composed on the Modal/Button primitives; every

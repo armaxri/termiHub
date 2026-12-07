@@ -1,10 +1,18 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { Activity, ChevronDown, ChevronRight, HardDrive, Plus, Square } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, HardDrive, Plus, Server, Square } from "lucide-react";
 import { MiddleEllipsis, ServiceCounts } from "@/components/ServiceListItem";
 import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
-import { Button, ConfirmDialog, EmptyState, SearchInput, toast, Tooltip } from "@/components/ui";
+import {
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  SearchInput,
+  SidebarEmptyState,
+  toast,
+  Tooltip,
+} from "@/components/ui";
 import type { ToolbarMenuEntry } from "@/components/ui";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
@@ -272,11 +280,13 @@ export function ServicesSidebar() {
         overflowTestId="services-more"
       />
       {entries.length === 0 ? (
-        <EmptyState
-          className="service-empty"
+        // The first step is a choice of kind, so the kinds stand in for the
+        // one primary button (#6579).
+        <SidebarEmptyState
+          icon={Server}
           title={t("service.empty.title")}
-          description={<EmptyText noConnection={noConnection} />}
-          action={<NewButtons groups={groups} />}
+          purpose={<EmptyText noConnection={noConnection} />}
+          choices={<NewButtons groups={groups} />}
           data-testid="services-empty"
         />
       ) : (

@@ -4,7 +4,7 @@
  * The Network Tools sidebar's **Monitors** section only refreshed its list on
  * mount, on the manual Refresh button, and after a stop. So a monitor started
  * (from a panel) while the sidebar was already open never appeared — the list
- * kept showing "No monitors running" until a forced remount or manual refresh.
+ * kept showing "No monitors yet" until a forced remount or manual refresh.
  *
  * The fix subscribes the sidebar to the live `network-http-monitor-check`
  * event and refetches when a check arrives, so a newly started monitor shows
@@ -84,7 +84,7 @@ describe("NetworkToolsSidebar — live monitor updates (#986)", () => {
     });
     await flush();
 
-    expect(container.textContent).toContain("No monitors running");
+    expect(container.textContent).toContain("No monitors yet");
 
     // A monitor is now started elsewhere; the backend begins emitting checks
     // for it, and a fresh list now includes it.
@@ -104,7 +104,7 @@ describe("NetworkToolsSidebar — live monitor updates (#986)", () => {
 
     // The sidebar refetched on the event and the new monitor row appears.
     expect(container.querySelector('[data-testid="monitor-row-mon-1"]')).not.toBeNull();
-    expect(container.textContent).not.toContain("No monitors running");
+    expect(container.textContent).not.toContain("No monitors yet");
   });
 
   it("unsubscribes from the event on unmount", async () => {

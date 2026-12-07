@@ -100,11 +100,32 @@ describe("NetworkToolsSidebar — Button primitive migration (#1109)", () => {
     expect(openTab).toHaveBeenCalledWith("ping");
   });
 
-  it("renders the New Monitor row as the ghost Button primitive with the list modifier", async () => {
+  it("offers New monitor as the empty Monitors section's one primary button (#6579)", async () => {
     await act(async () => {
       root.render(withTooltip(<NetworkToolsSidebar />));
     });
     await flush();
+
+    const empty = container.querySelector('[data-testid="network-monitors-empty"]');
+    expect(empty?.textContent).toContain("No monitors yet");
+    const adds = container.querySelectorAll<HTMLButtonElement>(
+      '[data-testid="network-new-monitor"]'
+    );
+    expect(adds).toHaveLength(1);
+    expect(empty?.contains(adds[0])).toBe(true);
+    expect(adds[0].classList.contains("ui-btn--primary")).toBe(true);
+    act(() => adds[0].click());
+    expect(openTab).toHaveBeenCalledWith("http-monitor");
+  });
+
+  it("renders the New Monitor row as the ghost Button primitive with the list modifier", async () => {
+    vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor("mon-1")]);
+    useAppStore.setState({ httpMonitors: [makeMonitor("mon-1")] });
+    await act(async () => {
+      root.render(withTooltip(<NetworkToolsSidebar />));
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="network-monitors-empty"]')).toBeNull();
 
     const add = container.querySelector<HTMLButtonElement>('[data-testid="network-new-monitor"]');
     expect(add).not.toBeNull();
