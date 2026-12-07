@@ -178,10 +178,16 @@
     background-color var(--transition-fast);
 }
 
-.agent-setup-dialog__source-option:not(.agent-setup-dialog__source-option--disabled):hover {
+.agent-setup-dialog__source-option:hover {
   /* #5249: secondary text here sits on --bg-hover / --bg-active. */
   --text-secondary: var(--text-secondary-on-selection);
   background: var(--bg-hover);
+}
+
+/* A disabled source (#6793) gets no hover look: undo the row-state redirect. */
+.agent-setup-dialog__source-option--disabled:hover {
+  --text-secondary: inherit;
+  background: transparent;
 }
 
 .agent-setup-dialog__source-option--selected {
