@@ -35,6 +35,8 @@ import { RenameDialog } from "./RenameDialog";
 import { errorMessage } from "@/utils/errorMessage";
 import { rovingTabIndexFromKey, focusRovingTab } from "@/utils/rovingTablist";
 import { tabListLabel, usePanePosition } from "@/components/SplitView/paneA11y";
+import { panelMoveTargets } from "@/utils/panelTargets";
+import { moveTabToPanel } from "@/utils/panelMove";
 import "./TabBar.css";
 
 interface TabBarProps {
@@ -194,6 +196,8 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   // tab group, so two same-basename editor tabs are distinguishable even when
   // they live in different split panels.
   const allTabs = useMemo(() => getAllLeaves(rootPanel).flatMap((leaf) => leaf.tabs), [rootPanel]);
+  // The group's other panels for "Move to panel ▸" (#6750), shared by every tab.
+  const moveTargets = useMemo(() => panelMoveTargets(rootPanel, panelId), [rootPanel, panelId]);
 
   // Keyboard alternative to dragging a tab (A11Y2-003, #4329). The moved tab
   // keeps focus: React re-inserts its node, which can blur it, so focus is
@@ -338,6 +342,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
     moveToWindow: (tabId, label) => handleMoveTabToWindow(tabId, { kind: "existing", label }),
     moveBy: moveTabBy,
     moveToNewPanel: (tabId) => splitPanelWithTab(tabId, panelId, panelId, "right"),
+    moveToPanel: (tabId, toPanelId) => moveTabToPanel(tabId, panelId, toPanelId),
     stopRecording: () => stopRecording(),
     stopAutomation: (tabId) => {
       const running = runningAutomationOnTab(macroPlayback, workflowRuns, tabId);
@@ -370,6 +375,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
       moveToWindow: call("moveToWindow"),
       moveBy: call("moveBy"),
       moveToNewPanel: call("moveToNewPanel"),
+      moveToPanel: call("moveToPanel"),
       stopRecording: call("stopRecording"),
       stopAutomation: call("stopAutomation"),
       focusOwningWindow: call("focusOwningWindow"),
@@ -430,6 +436,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
                   runningAutomation={automationByTab.get(tab.id) ?? null}
                   controlledByWindow={controllerByTab.get(tab.id) ?? null}
                   status={statusOf(tab)}
+                  moveTargets={moveTargets}
                 />
               ))}
               {/* After the last tab, inside the list: the tabs overflow the
