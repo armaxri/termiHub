@@ -1782,7 +1782,12 @@ export function Terminal({
 
     const appSettings = currentEffectiveSettings();
     const tabOpts = useAppStore.getState().tabTerminalOptions[tabId];
-    const baseFontSize = tabOpts?.fontSize ?? appSettings.fontSize ?? DEFAULT_FONT_SIZE;
+    // A session-only text size from Cmd/Ctrl + = / - (#6754) comes first.
+    const baseFontSize =
+      useAppStore.getState().tabTextSize[tabId] ??
+      tabOpts?.fontSize ??
+      appSettings.fontSize ??
+      DEFAULT_FONT_SIZE;
     const xterm = new XTerm({
       theme: getXtermTheme(),
       fontFamily: terminalFontFamily(tabOpts?.fontFamily || appSettings.fontFamily),
@@ -2670,6 +2675,7 @@ export function Terminal({
   const strongerContrast = projectedSettings.strongerTerminalContrast;
   const highContrastTheme = useHighContrastThemeActive();
   const tabTermOpts = useAppStore((s) => s.tabTerminalOptions[tabId]);
+  const tabTextSize = useAppStore((s) => s.tabTextSize[tabId]);
 
   useEffect(() => {
     const xterm = xtermRef.current;
@@ -2678,7 +2684,7 @@ export function Terminal({
 
     xterm.options.theme = getXtermTheme();
     xterm.options.fontFamily = terminalFontFamily(tabTermOpts?.fontFamily || fontFamily);
-    xterm.options.fontSize = tabTermOpts?.fontSize ?? fontSize ?? DEFAULT_FONT_SIZE;
+    xterm.options.fontSize = tabTextSize ?? tabTermOpts?.fontSize ?? fontSize ?? DEFAULT_FONT_SIZE;
     xterm.options.cursorBlink = tabTermOpts?.cursorBlink ?? cursorBlink ?? DEFAULT_CURSOR_BLINK;
     xterm.options.cursorStyle = tabTermOpts?.cursorStyle ?? cursorStyle ?? DEFAULT_CURSOR_STYLE;
     xterm.options.scrollback =
@@ -2718,6 +2724,7 @@ export function Terminal({
     strongerContrast,
     highContrastTheme,
     tabTermOpts,
+    tabTextSize,
     tabId,
   ]);
 

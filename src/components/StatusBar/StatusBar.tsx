@@ -73,6 +73,7 @@ import { UnavailableStat } from "./UnavailableStat";
 import { isMetricUnavailable, unavailableTitle } from "./monitoringAvailability";
 import { formatStatusPercent, statusStatSeveritySafe } from "./monitoringSeverity";
 import { PortableBadge } from "./PortableBadge";
+import { InterfaceSizeStatus } from "./InterfaceSizeStatus";
 import { UpdateIndicator } from "./UpdateIndicator";
 import { BroadcastStatus } from "./BroadcastStatus";
 import { ScheduleStatus } from "./ScheduleStatus";
@@ -202,6 +203,9 @@ export function StatusBar() {
           </StatusBarSlot>
           <StatusBarSlot id="portable" priority={20} label="Portable mode">
             <PortableBadge />
+          </StatusBarSlot>
+          <StatusBarSlot id="interface-size" priority={30} label="Interface size">
+            <InterfaceSizeStatus />
           </StatusBarSlot>
           <StatusBarSlot id="ssh" priority={100} compactPriority={90} label="SSH connection">
             <SshStatus />

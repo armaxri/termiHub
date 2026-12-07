@@ -261,6 +261,36 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
     scope: "terminal",
   },
+  // Terminal text size of the focused terminal, for this session only (#6754).
+  // These keys (and their Shift variants, now the interface size) were the
+  // interface zoom before, so the split takes no key away from the shell.
+  {
+    action: "increase-terminal-text",
+    label: "Increase terminal text size",
+    category: "terminal",
+    macDefault: { key: "=", meta: true },
+    winLinuxDefault: { key: "=", ctrl: true },
+    configurable: true,
+    scope: "terminal",
+  },
+  {
+    action: "decrease-terminal-text",
+    label: "Decrease terminal text size",
+    category: "terminal",
+    macDefault: { key: "-", meta: true },
+    winLinuxDefault: { key: "-", ctrl: true },
+    configurable: true,
+    scope: "terminal",
+  },
+  {
+    action: "reset-terminal-text",
+    label: "Reset terminal text size",
+    category: "terminal",
+    macDefault: { key: "0", meta: true },
+    winLinuxDefault: { key: "0", ctrl: true },
+    configurable: true,
+    scope: "terminal",
+  },
   // OSC 133 command marks (#3415). Only meaningful when the shell emits the
   // marks (shell integration); otherwise the keys fall through to the shell.
   // Cmd+Up/Down match macOS terminals (Terminal.app, iTerm2, VS Code); on
@@ -504,35 +534,40 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
   },
   {
+    // "Maximize panel", not "zoom" (#6754): zoom is the text and interface size.
     action: "zoom-panel",
-    label: "Toggle panel zoom",
+    label: "Maximize panel",
     category: "navigation",
     macDefault: { key: "Enter", meta: true, shift: true },
     winLinuxDefault: { key: "Enter", ctrl: true, shift: true },
     configurable: true,
   },
+  // Interface size (CSS zoom of the whole window). The action ids keep their
+  // old "zoom-*" names so a binding the user saved still drives the same
+  // thing; the defaults moved to Shift (#6754) because the plain keys now
+  // change the terminal text size, as in every other terminal.
   {
     action: "zoom-in",
-    label: "Zoom in",
+    label: "Increase interface size",
     category: "navigation",
-    macDefault: { key: "=", meta: true },
-    winLinuxDefault: { key: "=", ctrl: true },
+    macDefault: { key: "=", meta: true, shift: true },
+    winLinuxDefault: { key: "=", ctrl: true, shift: true },
     configurable: true,
   },
   {
     action: "zoom-out",
-    label: "Zoom out",
+    label: "Decrease interface size",
     category: "navigation",
-    macDefault: { key: "-", meta: true },
-    winLinuxDefault: { key: "-", ctrl: true },
+    macDefault: { key: "-", meta: true, shift: true },
+    winLinuxDefault: { key: "-", ctrl: true, shift: true },
     configurable: true,
   },
   {
     action: "zoom-reset",
-    label: "Reset zoom",
+    label: "Reset interface size",
     category: "navigation",
-    macDefault: { key: "0", meta: true },
-    winLinuxDefault: { key: "0", ctrl: true },
+    macDefault: { key: "0", meta: true, shift: true },
+    winLinuxDefault: { key: "0", ctrl: true, shift: true },
     configurable: true,
   },
 
@@ -871,40 +906,64 @@ export function eventKeyMatches(
   return event.key === comboKey || event.key.toLowerCase() === comboKey.toLowerCase();
 }
 
-/** Check if a KeyboardEvent matches a single KeyCombo. */
-export function eventMatchesCombo(event: KeyboardEvent, combo: KeyCombo): boolean {
-  const keyMatches = eventKeyMatches(event, combo.key);
+/**
+ * Keys a layout types without Shift that US layouts type with Shift, mapped to
+ * the US key a binding names. German (and other) layouts have "+" as its own
+ * key, so Ctrl++ there is the Ctrl+= text-size shortcut (#6754).
+ */
+const UNSHIFTED_LAYOUT_ALIAS: Record<string, string> = {
+  "+": "=",
+};
 
-  if (keyMatches) {
-    if (!!combo.ctrl !== event.ctrlKey) return false;
-    if (!!combo.shift !== event.shiftKey) return false;
-    if (!!combo.alt !== event.altKey) return false;
-    if (!!combo.meta !== event.metaKey) return false;
-    return true;
+/**
+ * How well an event matches a combo, so a precise match beats a loose one when
+ * two bindings differ only by Shift (#6754): Ctrl+= (text size) and
+ * Ctrl+Shift+= (interface size). Higher is better; `NONE` does not match.
+ */
+const MATCH = {
+  NONE: 0,
+  /** Shift ignored, or a layout alias: Ctrl+Shift+= ("+") for a Ctrl+= binding. */
+  SHIFT_TOLERANT: 1,
+  /** The produced character and every modifier match. */
+  CHARACTER: 2,
+  /** The physical key (letter/digit `event.code`) and every modifier match. */
+  PHYSICAL: 3,
+} as const;
+
+/** Whether Ctrl, Alt and Meta are as the combo wants (Shift is checked apart). */
+function nonShiftModifiersMatch(event: KeyboardEvent, combo: KeyCombo): boolean {
+  return (
+    !!combo.ctrl === event.ctrlKey && !!combo.alt === event.altKey && !!combo.meta === event.metaKey
+  );
+}
+
+/** How well `event` matches `combo` — one of {@link MATCH}. */
+function comboMatchQuality(event: KeyboardEvent, combo: KeyCombo): number {
+  if (!nonShiftModifiersMatch(event, combo)) return MATCH.NONE;
+
+  if (eventKeyMatches(event, combo.key)) {
+    if (!!combo.shift !== event.shiftKey) return MATCH.NONE;
+    return comboKeyToCode(combo.key) && event.code ? MATCH.PHYSICAL : MATCH.CHARACTER;
   }
 
   // A Shift binding on a punctuation key: the event reports the shifted character.
   if (combo.shift && event.shiftKey && SHIFTED_PUNCT_TO_BASE[event.key] === combo.key) {
-    return (
-      !!combo.ctrl === event.ctrlKey &&
-      !!combo.alt === event.altKey &&
-      !!combo.meta === event.metaKey
-    );
+    return MATCH.CHARACTER;
   }
 
-  // Check shift-equivalence: if the event key is a shifted variant of the combo key,
-  // accept the match with shift allowed even if the combo doesn't require it.
-  if (event.shiftKey && !combo.shift) {
-    const baseKey = SHIFT_KEY_TO_BASE[event.key];
-    if (baseKey && baseKey.toLowerCase() === combo.key.toLowerCase()) {
-      if (!!combo.ctrl !== event.ctrlKey) return false;
-      if (!!combo.alt !== event.altKey) return false;
-      if (!!combo.meta !== event.metaKey) return false;
-      return true;
-    }
+  // A binding without Shift still fires when the key needed Shift (Shift+=
+  // types "+") or sits on its own key in another layout (German "+").
+  if (!combo.shift) {
+    const base = event.shiftKey ? SHIFT_KEY_TO_BASE[event.key] : UNSHIFTED_LAYOUT_ALIAS[event.key];
+    if (base && base.toLowerCase() === combo.key.toLowerCase()) return MATCH.SHIFT_TOLERANT;
   }
 
-  return false;
+  return MATCH.NONE;
+}
+
+/** Check if a KeyboardEvent matches a single KeyCombo. */
+export function eventMatchesCombo(event: KeyboardEvent, combo: KeyCombo): boolean {
+  return comboMatchQuality(event, combo) > MATCH.NONE;
 }
 
 /** Get the effective combo for an action (user override or platform default). */
@@ -970,10 +1029,22 @@ export function formatActionBindings(action: string, mac: boolean = isMac()): st
 
 /**
  * Find which action matches a keyboard event (single-combo bindings only).
+ * The best match wins (see {@link MATCH}): an exact Ctrl+Shift+= binding beats
+ * a Ctrl+= binding that tolerates Shift, and on a German layout the physical
+ * Ctrl+Shift+0 beats the "=" it types. Equal matches go to the first declared.
  * For chord support, use processKeyEvent() instead.
  */
 export function findMatchingAction(event: KeyboardEvent): string | null {
-  return DEFAULT_BINDINGS.find((b) => eventMatchesSingleBinding(event, b.action))?.action ?? null;
+  let best: string | null = null;
+  let bestQuality: number = MATCH.NONE;
+  for (const binding of DEFAULT_BINDINGS) {
+    const quality = singleBindingMatchQuality(event, binding.action);
+    if (quality > bestQuality) {
+      best = binding.action;
+      bestQuality = quality;
+    }
+  }
+  return best;
 }
 
 /**
@@ -982,22 +1053,29 @@ export function findMatchingAction(event: KeyboardEvent): string | null {
  * Chord, unbound and modifier-only bindings never match.
  */
 export function eventMatchesSingleBinding(event: KeyboardEvent, action: string): boolean {
+  return singleBindingMatchQuality(event, action) > MATCH.NONE;
+}
+
+/** The best {@link MATCH} of `event` against `action`'s single-combo bindings. */
+function singleBindingMatchQuality(event: KeyboardEvent, action: string): number {
   const combo = getEffectiveCombo(action);
-  if (!combo) return false;
+  if (!combo) return MATCH.NONE;
 
   // Skip actions the user explicitly unbound: they must not fire, and must
   // not fall back to their platform default.
-  if (isUnboundCombo(combo)) return false;
+  if (isUnboundCombo(combo)) return MATCH.NONE;
 
   // Skip chord bindings (arrays with >1 combo)
-  if (Array.isArray(combo) && combo.length > 1) return false;
+  if (Array.isArray(combo) && combo.length > 1) return MATCH.NONE;
 
   // Modifier-only chords (the remote-desktop release chord) are read
   // directly by their owner, never matched as app shortcuts.
-  if (isModifierOnlyCombo(combo)) return false;
+  if (isModifierOnlyCombo(combo)) return MATCH.NONE;
 
   const single = Array.isArray(combo) ? combo[0] : combo;
-  return [single, ...getEffectiveAlternates(action)].some((c) => eventMatchesCombo(event, c));
+  return Math.max(
+    ...[single, ...getEffectiveAlternates(action)].map((c) => comboMatchQuality(event, c))
+  );
 }
 
 /** Check if a keyboard event matches any application shortcut (non-terminal). */
@@ -1005,11 +1083,42 @@ export function isAppShortcut(event: KeyboardEvent): boolean {
   return findMatchingAction(event) !== null;
 }
 
+/**
+ * The interface size defaults before #6754, per action: `[macOS, Win/Linux]`.
+ * The plain keys now belong to the terminal text size.
+ */
+const LEGACY_INTERFACE_SIZE_DEFAULTS: Record<string, [KeyCombo, KeyCombo]> = {
+  "zoom-in": [
+    { key: "=", meta: true },
+    { key: "=", ctrl: true },
+  ],
+  "zoom-out": [
+    { key: "-", meta: true },
+    { key: "-", ctrl: true },
+  ],
+  "zoom-reset": [
+    { key: "0", meta: true },
+    { key: "0", ctrl: true },
+  ],
+};
+
+/**
+ * Whether a stored override only repeats an interface size default from before
+ * #6754. It is dropped on load so the action takes its new Shift default and
+ * the plain key reaches the terminal text size; a key the user chose is kept.
+ */
+function isStaleInterfaceSizeOverride(action: string, combo: KeyCombo | KeyCombo[]): boolean {
+  const legacy = LEGACY_INTERFACE_SIZE_DEFAULTS[action];
+  if (!legacy || Array.isArray(combo)) return false;
+  return combosEqual(combo, isMac() ? legacy[0] : legacy[1]);
+}
+
 /** Set user overrides from persisted settings. */
 export function setOverrides(entries: KeybindingOverrideEntry[]): void {
   overrides = entries
     .map((e) => ({ action: e.action, combo: parseBinding(e.key) }))
-    .filter((o) => isAcceptableOverride(o.action, o.combo));
+    .filter((o) => isAcceptableOverride(o.action, o.combo))
+    .filter((o) => !isStaleInterfaceSizeOverride(o.action, o.combo));
 }
 
 /**
@@ -1298,6 +1407,9 @@ function eventIsLetterKey(event: KeyboardEvent): boolean {
  * rationale as {@link eventIsLetterKey}.
  */
 function eventIsReservedCtrlPunct(event: KeyboardEvent): boolean {
+  // The German "+" key sits where US has "]" (code BracketRight). Ctrl++ there
+  // is the terminal text size key, not the Ctrl+] escape (#6754).
+  if (event.key === "+") return false;
   if (event.code) return RESERVED_CTRL_PUNCT_CODES.has(event.code);
   return event.key === "\\" || event.key === "[" || event.key === "]";
 }

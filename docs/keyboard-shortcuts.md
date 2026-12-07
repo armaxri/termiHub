@@ -62,6 +62,37 @@ is `Cmd+Alt+W` there, next to Close tab (`Cmd+W`) and Close tab group
   `Cmd+Option+T` (macOS) or `Ctrl+Shift+F8` (Windows/Linux), or `Tab` to a
   toast's close button.
 
+## Terminal text size and interface size
+
+As in other terminals, the plain zoom keys change the **text size of the focused
+terminal**; the **interface size** (sidebar, tabs, dialogs and terminals together)
+moved to the same keys with <kbd>Shift</kbd> (#6754):
+
+| Action                      | macOS         | Windows / Linux |
+| --------------------------- | ------------- | --------------- |
+| Increase terminal text size | `Cmd+=`       | `Ctrl+=`        |
+| Decrease terminal text size | `Cmd+-`       | `Ctrl+-`        |
+| Reset terminal text size    | `Cmd+0`       | `Ctrl+0`        |
+| Increase interface size     | `Cmd+Shift+=` | `Ctrl+Shift+=`  |
+| Decrease interface size     | `Cmd+Shift+-` | `Ctrl+Shift+-`  |
+| Reset interface size        | `Cmd+Shift+0` | `Ctrl+Shift+0`  |
+
+- The terminal text size changes in steps of 1 px, for that tab and this session
+  only; other tabs and the saved font size stay as they are. Reset returns to the
+  effective setting (the connection's font size, else Settings → Appearance).
+  The new size shows briefly in the terminal's bottom-right corner.
+- The interface size is saved as Settings → Accessibility → Interface size. While
+  it is not 100 %, the status bar shows it ("Interface 120 %"); click it to reset.
+- **German and other layouts**: <kbd>Ctrl</kbd>+<kbd>+</kbd> (the unshifted "+"
+  key) increases the text size, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd>
+  resets the interface size even though it types "=". When two bindings differ
+  only by Shift, the exact match wins over the Shift-tolerant one.
+- **Bindings saved before this change**: the actions keep their ids, so a key you
+  chose for Zoom in / Zoom out / Reset zoom now drives the interface size. A saved
+  binding that only repeated the old default (`Cmd/Ctrl+=`, `-`, `0`) is dropped,
+  so the action takes its new Shift default and the plain key reaches the text size.
+- **Toggle panel zoom** is now called **Maximize panel**; its key is unchanged.
+
 ## Terminal toolbar actions
 
 Every terminal toolbar control and "…" menu row runs a keybinding action, so
