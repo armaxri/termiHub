@@ -417,7 +417,8 @@ describe("useKeyboardShortcuts", () => {
   });
 
   describe("close-tab-group", () => {
-    it("opens the confirmation dialog instead of closing immediately when the setting is enabled (default)", () => {
+    it("opens the confirmation dialog instead of closing immediately when the setting is 'always'", () => {
+      seedSettings({ closeLiveSessionConfirm: "always" });
       useAppStore.getState().addTabGroup();
       const groups = layoutState().tabGroups;
       const activeId = layoutState().activeTabGroupId;

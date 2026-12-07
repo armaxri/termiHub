@@ -436,6 +436,7 @@ async fn accepting_once_continues_to_the_credential_verdict_without_remembering(
             subject: None,
             issuer: None,
             changed: false,
+            previous_fingerprints: None,
         }]
     );
 }
@@ -534,7 +535,15 @@ async fn a_changed_certificate_is_reviewed_as_changed() {
     let result = reviewed_verdict(&fake, &trust, &reviewer).await;
 
     assert_untrusted(result, "did not accept");
-    assert!(reviewer.asked.lock().unwrap()[0].changed);
+    {
+        let asked = reviewer.asked.lock().unwrap();
+        assert!(asked[0].changed);
+        // The previously trusted fingerprint comes from the trust store (#6792).
+        assert_eq!(
+            asked[0].previous_fingerprints,
+            Some(vec!["AA:BB".to_string()])
+        );
+    }
     assert_eq!(trust.lookup("rdp.example", "AA:BB"), TrustLookup::Trusted);
     assert_eq!(trust.lookup("rdp.example", "EE:FF"), TrustLookup::Changed);
 }

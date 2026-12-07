@@ -352,6 +352,30 @@ describe("automations that already exist (#6224)", () => {
     expect(savedCalls().map(([, name]) => name)).toEqual(["New"]);
   });
 
+  it("shows the shared choice on All of them, and mixed when the rows differ (#6733)", async () => {
+    await importJson(file);
+    const all = (choice: string) =>
+      query(`automation-import-choice-all-${choice}`)?.getAttribute("aria-checked");
+    expect(query("automation-import-choice-all")?.getAttribute("role")).toBe("group");
+    expect([all("copy"), all("skip"), all("replace")]).toEqual(["true", "false", "false"]);
+    click("automation-import-choice-Deploy-replace");
+    expect([all("copy"), all("skip"), all("replace")]).toEqual(["mixed", "false", "mixed"]);
+    await checkA11y(query("automation-import-choice-dialog")!);
+    // Picking a mixed choice there still sets every row.
+    click("automation-import-choice-all-replace");
+    expect(radio("Deploy", "replace")?.getAttribute("aria-checked")).toBe("true");
+    expect(radio("Backup", "replace")?.getAttribute("aria-checked")).toBe("true");
+    expect([all("copy"), all("skip"), all("replace")]).toEqual(["false", "false", "true"]);
+    // Unchecking it goes back to a copy for all of them.
+    click("automation-import-choice-all-replace");
+    expect(radio("Deploy", "copy")?.getAttribute("aria-checked")).toBe("true");
+    expect(radio("Backup", "copy")?.getAttribute("aria-checked")).toBe("true");
+    expect(all("copy")).toBe("true");
+    // Unchecking Add as copy keeps it: a copy is the choice to go back to.
+    click("automation-import-choice-all-copy");
+    expect(all("copy")).toBe("true");
+  });
+
   it("says that nothing was imported when every one was skipped", async () => {
     await importJson({ version: 1, automations: [automation({})] });
     click("automation-import-choice-Deploy-skip");

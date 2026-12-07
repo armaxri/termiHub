@@ -83,11 +83,51 @@
   color: var(--text-muted);
 }
 
+/* The name has the room first (#6775): it is as wide as it needs up to the
+   whole line, and only then is it cut in its middle. */
+.oc-row__name {
+  display: block;
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The detail beside the name gives way: cut at its end, down to nothing. */
 .oc-row__detail {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   margin-left: var(--spacing-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-muted);
   font-size: var(--font-size-xs);
+}
+
+/* A service's address, reach, machine and traffic (#6775), one line each, under
+   its name as in Services; cut at the end, its title has all of it. */
+.oc-row__info {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.oc-row__info-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.oc-row__info-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Per-row inline control cluster (e.g. monitoring Pause/Interval/Retry, issue 1233). */
@@ -121,6 +161,7 @@
    where --text-muted falls below AA on --bg-hover / --bg-active. */
 .oc-row:hover .oc-row__title--muted,
 .oc-row:hover .oc-row__detail,
+.oc-row:hover .oc-row__info-icon,
 .oc-row:hover .oc-row__window:not(:hover),
 .oc-row:hover .oc-transfer__meta {
   color: var(--text-muted-on-selection);

@@ -1,10 +1,10 @@
 import {
   Terminal,
   SquareTerminal,
-  MonitorCog,
+  Laptop,
   ScreenShare,
   Cable,
-  Network,
+  Router,
   Server,
   Container,
   BicepsFlexed,
@@ -48,18 +48,22 @@ const PENGUIN_ICON: ConnectionIconInfo = { iconNode: labIcons.penguin as IconNod
  * types never borrow the local-shell `>_` glyph (#5622).
  *
  * #5850: the key glyph means saved credentials (OS Keychain indicator,
- * credential chooser), so SSH draws a framed remote terminal instead; Telnet
- * is a network glyph, not the web globe; VNC and RDP share the monitor family
- * with distinct marks (share arrow vs. cog) so the two read apart at a glance.
+ * credential chooser), so SSH draws a framed remote terminal instead.
+ *
+ * #6697: VNC's screen-share monitor and RDP's cog monitor could not be told
+ * apart at 16px, and Telnet's network graph was the Connections activity-bar
+ * glyph. Each now has its own silhouette: Telnet a router (the network gear
+ * telnet talks to), VNC a monitor sharing its screen, RDP a laptop (the
+ * stacked "computer" glyph read as the agents' server glyph).
  */
 const TYPE_ICONS: Record<string, ConnectionIconInfo> = {
   local: TERMINAL_ICON,
   ssh: { component: SquareTerminal, id: "square-terminal" },
   serial: { component: Cable, id: "cable" },
-  telnet: { component: Network, id: "network" },
+  telnet: { component: Router, id: "router" },
   docker: { component: Container, id: "container" },
   vnc: { component: ScreenShare, id: "screen-share" },
-  rdp: { component: MonitorCog, id: "monitor-cog" },
+  rdp: { component: Laptop, id: "laptop" },
   wsl: PENGUIN_ICON,
   remote: { component: Server, id: "server" },
   "remote-session": { component: Server, id: "server" },

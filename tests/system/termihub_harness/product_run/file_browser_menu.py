@@ -7,10 +7,10 @@ current direction (R-079, R-122), near-identical New file / New folder icons
 next to Up / Upload (R-011), and no hint which folder the menu acts on (R-123).
 
 Now the menu opens with a muted line naming its folder; "Show hidden files" is
-a checkbox entry ticked while on; the cwd command reads "Go to terminal
-folder"; "Sort by" shows only while a column header is hidden and names the
-current column; New file / New folder are one "New ▾" menu button, set apart
-from Up and Refresh.
+a checkbox entry ticked while on; the cwd command reads "Show the terminal's
+folder here" (#6698); "Sort by" shows only while a column header is hidden
+and names the current column; New file / New folder are one "New ▾" menu
+button, set apart from Up and Refresh.
 
 :func:`read_menu` and :func:`read_header` read the app over the bridge; the
 ``*_problems`` functions grade those readings without an app.

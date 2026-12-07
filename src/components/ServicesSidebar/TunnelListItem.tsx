@@ -99,6 +99,7 @@ export function TunnelListItem({
     edit: onEdit,
     listenOn: onUsePort,
     sshConnectionId: tunnel.sshConnectionId,
+    restart: onReconnect,
   });
   const running = model.state === "running";
   // Live up/down throughput (PROD-038), smoothed from the cumulative counters.

@@ -6,6 +6,9 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
+import { readFileSync } from "fs";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
 import { createRoot, Root } from "react-dom/client";
 import type { MetricBlock } from "./monitoringHistoryModel";
 
@@ -69,5 +72,47 @@ describe("MonitoringMetricRows (#6183, states-3)", () => {
     act(() => root.render(<MonitoringMetricRows blocks={[block("netRx", "rate", [1, 5, 3])]} />));
     expect(q('[data-testid="monitoring-metric-netRx"] [data-testid="sparkline"]')).not.toBeNull();
     expect(q('[data-testid="monitoring-metric-netRx"] [role="meter"]')).toBeNull();
+  });
+
+  it("states the bars' colour thresholds under them (#6734)", () => {
+    act(() => root.render(<MonitoringMetricRows blocks={[block("cpu", "percent", [45])]} />));
+    const legend = q('[data-testid="monitoring-thresholds"]')!;
+    expect(legend.textContent).toBe("Amber from 70%Red from 90%");
+    // The legend's swatches are the bars' own tones.
+    expect(legend.querySelector(".monitoring-menu__core-fill--warning")).not.toBeNull();
+    expect(legend.querySelector(".monitoring-menu__core-fill--critical")).not.toBeNull();
+    // Its numbers are where the bars actually change colour.
+    act(() =>
+      root.render(
+        <MonitoringMetricRows
+          blocks={[
+            block("a", "percent", [69]),
+            block("b", "percent", [70]),
+            block("c", "percent", [90]),
+          ]}
+        />
+      )
+    );
+    const tone = (key: string) =>
+      q(`[data-testid="monitoring-metric-${key}"] .monitoring-menu__usage-fill`)!.className;
+    expect(tone("a")).toContain("--normal");
+    expect(tone("b")).toContain("--warning");
+    expect(tone("c")).toContain("--critical");
+  });
+
+  it("has no threshold legend without a bar", () => {
+    act(() => root.render(<MonitoringMetricRows blocks={[block("netRx", "rate", [1, 5, 3])]} />));
+    expect(q('[data-testid="monitoring-thresholds"]')).toBeNull();
+  });
+
+  it("keeps each value beside its bar, not across the menu (#6734)", () => {
+    const css = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "StatusBar.css"),
+      "utf8"
+    );
+    const rule = /\.monitoring-menu__metrics\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    // No stretching column pushes the value to the menu's far edge.
+    expect(rule).not.toMatch(/1fr/);
+    expect(rule).toMatch(/justify-content:\s*start/);
   });
 });

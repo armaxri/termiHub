@@ -37,7 +37,9 @@ def read_lifecycle_row(driver: Any, agent_id: str) -> dict[str, Any]:
         "installing": text(f"agent-installing-{agent_id}"),
         "has_connect": driver.exists(f"agent-connect-{agent_id}"),
         "has_reconnect": driver.exists(f"agent-reconnect-{agent_id}"),
-        "has_setup": driver.exists(f"agent-setup-{agent_id}"),
+        # The icon, or the reason line's step that replaces it (#6721).
+        "has_setup": driver.exists(f"agent-setup-{agent_id}")
+        or driver.exists(f"agent-reason-step-setup-{agent_id}"),
         "empty_text": text(f"agent-empty-{agent_id}"),
         "node_text": text(f"agent-node-{agent_id}") or "",
     }

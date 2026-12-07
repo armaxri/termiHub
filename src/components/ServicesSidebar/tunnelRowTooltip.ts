@@ -2,6 +2,7 @@ import { t, tf } from "@/i18n/catalog";
 import { THIS_COMPUTER, type TunnelConfig, type TunnelStats } from "@/types/tunnel";
 import { isPrivateBind } from "@/utils/serviceAddress";
 import { localhostIn, serviceTrafficLine } from "@/utils/serviceTraffic";
+import { serviceStartMode } from "@/utils/serviceModel";
 import { UNREADABLE_HOST } from "@/utils/hostChoice";
 import { tunnelPortMapping } from "@/utils/tunnelSummary";
 import { tunnelTypeHelp } from "@/utils/tunnelTypeHelp";
@@ -25,7 +26,8 @@ export interface TunnelRowTooltipInput {
 
 /**
  * The tunnel row's tooltip lines (#5770): the forwarding (type and ports), what
- * that type does (#6027), the SSH connection it goes through, the machine that hosts it, and — while it
+ * that type does (#6027), the SSH connection it goes through, the machine that hosts it, how it
+ * starts (#6776), and — while it
  * runs — its traffic. The row itself shows only the name, the description and
  * markers that need attention. See docs/copy-style.md -> "List rows".
  */
@@ -51,6 +53,9 @@ export function tunnelRowTooltip(tunnel: TunnelConfig, input: TunnelRowTooltipIn
       : input.host.onAgent
         ? tf("tunnel.tooltip.hostAgent", { agent: input.host.label })
         : t("tunnel.tooltip.hostLocal"),
+    // How it starts (#6776).
+    serviceStartMode(tunnel.autoStart, tunnel.startWithConnection ? input.sshLabel : undefined)
+      .line,
   ];
   // What a browser needs to use a proxy (V-005).
   if (tunnel.tunnelType.type === "dynamic" && !input.host.onAgent) {

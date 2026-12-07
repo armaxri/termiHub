@@ -8,6 +8,9 @@
  *
  * #6410: a start every tab shares ("Prod…" on every tab) tells none apart, so
  * it is dropped: `…central 8`. The start stays where it distinguishes.
+ *
+ * #6736: a duplicate counter ("(2)") has a slot of its own, outside the room
+ * the name is cut to fit, so twin tabs show the same head of their name.
  */
 
 import { mkdirSync } from "node:fs";
@@ -332,3 +335,86 @@ for (const width of [800, 780, 760]) {
     await mixedStrip(page, width, 0.3);
   });
 }
+
+test("a duplicate's counter does not eat into its cut name at 800x600 (#6736)", async ({
+  page,
+}) => {
+  mkdirSync(DIR, { recursive: true });
+  await boot(page, { terminal: true });
+  // The product run's shape: a connection, its second session, another one,
+  // plus two more so the strip is full and every tab is cut.
+  // Each tab opens a saved connection: two sessions of one get "(2)".
+  const ids = await page.evaluate(
+    (all) =>
+      all.map(
+        (title) =>
+          window.__visual.store
+            .getState()
+            .addTab(
+              title,
+              "local",
+              { type: "local", config: {} },
+              { contentType: "terminal", connectionId: `conn-${title}` }
+            ) as string
+      ),
+    [
+      "sys-pr-tab-label-2f3a243a",
+      "sys-pr-tab-label-2f3a243a",
+      "sys-pr-tab-label-a4ed0cbd",
+      "Production database replica eu-central 1",
+      "Production database replica eu-central 2",
+    ]
+  );
+  // The last tab is active, so none of the three carries a close button;
+  // the strip is scrolled back to its start to show them.
+  await page.mouse.move(0, 599);
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>("[data-testid=tab-bar-scroller]")!.scrollLeft = 0;
+  });
+  await page.waitForTimeout(400);
+  await settle(page);
+  const tabs = await page.evaluate(
+    (all) =>
+      all.map((id) => {
+        const tab = document.querySelector<HTMLElement>(`[data-testid="tab-${id}"]`)!;
+        const head = tab.querySelector<HTMLElement>(".tab__title-head")!;
+        const tail = tab.querySelector<HTMLElement>(".tab__title-tail");
+        const counter = tab.querySelector<HTMLElement>(".tab__title-counter");
+        const title = tab.querySelector<HTMLElement>(".tab__title")!.getBoundingClientRect();
+        const box = tab.getBoundingClientRect();
+        const c = counter?.getBoundingClientRect();
+        return {
+          head: head.textContent ?? "",
+          headWidth: head.getBoundingClientRect().width,
+          headCut: head.scrollWidth > head.clientWidth,
+          tail: tail?.textContent ?? "",
+          counter: counter?.textContent ?? "",
+          counterWidth: c?.width ?? 0,
+          // The counter is drawn whole, inside its title and its tab.
+          counterWhole: c
+            ? c.left >= title.left - 0.5 &&
+              c.right <= title.right + 0.5 &&
+              c.right <= box.right + 0.5 &&
+              counter!.scrollWidth <= counter!.clientWidth
+            : true,
+          width: box.width,
+        };
+      }),
+    ids.slice(0, 3)
+  );
+  await page.screenshot({ path: join(DIR, "duplicate-counter--800x600.png") });
+  const [first, twin, other] = tabs;
+  const shown = tabs.map((t) => `${t.head}|${t.tail}${t.counter} (${t.headWidth}px)`).join(" / ");
+  // The strip is full: the names are cut, so the test is about the cut.
+  expect(first.headCut, shown).toBe(true);
+  expect(twin.counter).toBe(" (2)");
+  expect(twin.counterWhole, shown).toBe(true);
+  // Twin tabs show the same head of their name, cut at the same point.
+  expect(twin.head, shown).toBe(first.head);
+  expect(twin.tail, shown).toBe(first.tail);
+  expect(Math.abs(twin.headWidth - first.headWidth), shown).toBeLessThanOrEqual(1);
+  // The third tab's name is cut the same way too.
+  expect(other.head, shown).toBe(first.head);
+  // The duplicate is wider by its counter's slot rather than cut shorter.
+  expect(twin.width - first.width, shown).toBeGreaterThanOrEqual(twin.counterWidth - 1);
+});

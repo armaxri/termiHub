@@ -60,14 +60,43 @@ export function BackupSectionRow({ section, choice, restorable, onChange }: Back
         data-testid={`backup-restore-include-${section.id}`}
       />
       <div className="backup-restore__body">
-        <label htmlFor={id} className="backup-restore__label">
-          <span className="backup-restore__name">{section.label}</span>
-          <span className="backup-restore__detail">
-            {restorable ? sectionSummary(section, included) : section.message}
-            {section.status === "migrated" &&
-              ` · upgraded from format v${section.schemaVersion} to v${section.supportedVersion}`}
-          </span>
-        </label>
+        {/* The select sits on its label's line; the explanation goes below (#6732). */}
+        <div className="backup-restore__head">
+          <label htmlFor={id} className="backup-restore__label">
+            <span className="backup-restore__name">{section.label}</span>
+            <span className="backup-restore__detail">
+              {restorable ? sectionSummary(section, included) : section.message}
+              {section.status === "migrated" &&
+                ` · upgraded from format v${section.schemaVersion} to v${section.supportedVersion}`}
+            </span>
+          </label>
+          {included && (
+            <div className="backup-restore__controls">
+              <Select
+                value={choice?.mode}
+                onChange={(mode) => onChange({ mode: mode as RestoreMode })}
+                aria-label={`How to restore ${section.label}`}
+                data-testid={`backup-restore-mode-${section.id}`}
+                options={[
+                  { value: "merge", label: "Merge", disabled: !section.supportsMerge },
+                  { value: "replace", label: "Replace" },
+                ]}
+              />
+              {showConflicts && (
+                <Select
+                  value={choice?.conflicts}
+                  onChange={(c) => onChange({ conflicts: c as VaultConflictStrategy })}
+                  aria-label={`When ${section.label} already exist`}
+                  data-testid={`backup-restore-conflicts-${section.id}`}
+                  options={[
+                    { value: "skip", label: "Keep mine" },
+                    { value: "overwrite", label: "Use backup" },
+                  ]}
+                />
+              )}
+            </div>
+          )}
+        </div>
         {restorable && !section.supportsMerge && !included && (
           <p className="backup-restore__detail" data-testid={`backup-restore-keep-${section.id}`}>
             {keepCurrentText(section)}
@@ -83,32 +112,6 @@ export function BackupSectionRow({ section, choice, restorable, onChange }: Back
               {note}
             </p>
           ))}
-        {included && (
-          <div className="backup-restore__controls">
-            <Select
-              value={choice?.mode}
-              onChange={(mode) => onChange({ mode: mode as RestoreMode })}
-              aria-label={`How to restore ${section.label}`}
-              data-testid={`backup-restore-mode-${section.id}`}
-              options={[
-                { value: "merge", label: "Merge", disabled: !section.supportsMerge },
-                { value: "replace", label: "Replace" },
-              ]}
-            />
-            {showConflicts && (
-              <Select
-                value={choice?.conflicts}
-                onChange={(c) => onChange({ conflicts: c as VaultConflictStrategy })}
-                aria-label={`When ${section.label} already exist`}
-                data-testid={`backup-restore-conflicts-${section.id}`}
-                options={[
-                  { value: "skip", label: "Keep mine" },
-                  { value: "overwrite", label: "Use backup" },
-                ]}
-              />
-            )}
-          </div>
-        )}
       </div>
     </li>
   );

@@ -7,6 +7,7 @@
 //! the GitHub-hosted Windows runners have it.
 
 use super::*;
+use crate::backends::local_shell_scratch_env::ScratchShellEnv;
 use serial_test::serial;
 use std::time::Duration;
 
@@ -85,7 +86,7 @@ async fn cd_in_git_bash(shell_integration: Option<bool>) -> String {
     if let Some(on) = shell_integration {
         settings["shellIntegration"] = serde_json::Value::Bool(on);
     }
-    let mut shell = LocalShell::new();
+    let mut shell = ScratchShellEnv::new().local_shell();
     shell.connect(settings).await.expect("connect");
     let mut rx = shell.subscribe_output();
     let mut out = String::new();

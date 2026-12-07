@@ -346,8 +346,9 @@ class TestProductRunAutomationEditor(
         with self.step(
             "automation-editor.trigger",
             "A trigger shows its settings under itself; Ctrl+C and the trigger are stored",
-            expect="the open 'When it runs' section: 'When you run it …', the Triggers on switch and "
-            "an On output match card with its connections and pattern",
+            expect="the open 'When it runs' section: the Triggers on switch first, with one line "
+            "saying it lets the triggers start it and you can always run it yourself, then an "
+            "On output match card with its connections and pattern (#6700)",
             screenshot=False,
         ):
             self.require("automation-editor.steps")

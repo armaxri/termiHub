@@ -149,3 +149,44 @@ test("a helper that never gets there fails as timed out, with what to check", as
   await expect(error).toContainText("Network Level Authentication");
   await shoot(page, "timed-out", "remote-desktop-overlay-error");
 });
+
+// #6590: a certificate the user rejected reads like a rejected SSH host key —
+// the decision, what to do next, and Review certificate instead of Retry.
+test("a rejected certificate says so once and offers to review it", async ({ page }) => {
+  await openRdpTab(page);
+  await state(page, { state: "connecting" });
+  await state(page, {
+    state: "connectFailed",
+    code: "host_key_untrusted",
+    message: "you rejected the RDP server certificate (server key sha256:AbCd)",
+  });
+  const error = page.locator("[data-testid=remote-desktop-overlay-error]");
+  await expect(error).toContainText("You rejected the certificate");
+  await expect(error).not.toContainText("Connection failed");
+  await expect(error).not.toContainText("sha256:AbCd");
+  await expect(page.locator("[data-testid=remote-desktop-retry]")).toHaveCount(0);
+  await expect(page.locator("[data-testid=remote-desktop-review-certificate]")).toBeFocused();
+  await shoot(page, "certificate-rejected", "remote-desktop-overlay-error");
+});
+
+// #6590: a missing or damaged RDP helper asks for a reinstall; the developer
+// build instructions stay behind Details, and there is no Retry.
+test("a missing RDP helper asks for a reinstall, not a build", async ({ page }) => {
+  await openRdpTab(page);
+  await state(page, {
+    state: "connectFailed",
+    code: "helper_unavailable",
+    message:
+      "failed to launch RDP helper '/Applications/termiHub.app/Contents/MacOS/termihub-rdp-helper': " +
+      "No such file or directory (os error 2). Build it with scripts/build-rdp-sidecar.sh " +
+      "(or set TERMIHUB_RDP_HELPER).",
+  });
+  const error = page.locator("[data-testid=remote-desktop-overlay-error]");
+  await expect(error).toContainText("termiHub's RDP component is missing or damaged");
+  await expect(error).toContainText("Reinstall termiHub");
+  await expect(page.locator("[data-testid=remote-desktop-retry]")).toHaveCount(0);
+  await expect(page.locator("[data-testid=terminal-connection-error-details]")).not.toHaveAttribute(
+    "open"
+  );
+  await shoot(page, "helper-unavailable", "remote-desktop-overlay-error");
+});

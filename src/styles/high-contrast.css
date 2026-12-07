@@ -15,6 +15,7 @@
 :root[data-contrast="high"] {
   --focus-ring-width: 3px;
   --shadow-focus: 0 0 0 2px var(--bg-primary), 0 0 0 5px var(--focus-border);
+  --shadow-focus-error: 0 0 0 2px var(--bg-primary), 0 0 0 5px var(--color-error);
   --selected-row-shadow:
     inset 4px 0 0 0 var(--selected-row-indicator), inset 0 0 0 2px var(--selected-row-outline);
 }

@@ -48,6 +48,8 @@ export interface ConfirmAlternateAction {
   onClick: () => void | Promise<void>;
   /** Button variant (defaults to `"secondary"`). */
   variant?: ButtonVariant;
+  /** Disable the button (e.g. "Paste as one line" for an over-long paste, #6748). */
+  disabled?: boolean;
   /**
    * Test id suffix for a {@link ConfirmDialogProps.secondaryActions} button
    * (its test id is `${testIdBase}-${testIdSuffix}`; defaults to `secondary-<index>`).
@@ -319,6 +321,7 @@ export function ConfirmDialog({
               key={action.testIdSuffix ?? i}
               variant={action.variant ?? "secondary"}
               onClick={action.onClick}
+              disabled={action.disabled}
               data-testid={`${testIdBase}-${action.testIdSuffix ?? `secondary-${i}`}`}
             >
               {action.label}

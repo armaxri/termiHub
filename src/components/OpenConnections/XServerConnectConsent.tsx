@@ -20,6 +20,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { subscribeGuarded, useTauriSubscription } from "@/hooks/useTauriListener";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 /**
  * Stable id of the connect-time "X11 forwarding unavailable" toast (#5079), so
  * a burst of failing connects (e.g. restoring several X11 tabs) updates one
@@ -95,6 +96,9 @@ export function XServerConnectConsent() {
   const repliedRef = useRef(false);
   // Which provisioning path the current `provisioning` phase is running.
   const driverRef = useRef<Driver>("backend");
+  // A result raised while the dialog is open lands in its status line and
+  // vanishes with it (#5830), so it is raised once the dialog closed (#6718).
+  const afterClose = useToastAfterClose(request !== null || detailsOpen);
 
   // Subscribe to connect-time consent prompts for the lifetime of the app.
   useTauriSubscription(
@@ -152,7 +156,7 @@ export function XServerConnectConsent() {
         onProgress: setProgress,
         onSuccess: () => {
           // toast-policy: background — the X server starts outside termiHub as the dialog closes
-          toast.success("X server ready");
+          afterClose(() => toast.success("X server ready"));
           close();
         },
         onFailure: (typed, raw) => {
@@ -174,7 +178,7 @@ export function XServerConnectConsent() {
           if (!TERMINAL_STEPS.has(p.step)) return;
           if (p.step === "ready") {
             // toast-policy: background — the X server starts outside termiHub as the dialog closes
-            toast.success("X server ready");
+            afterClose(() => toast.success("X server ready"));
             close();
           } else if (p.step === "skipped") {
             close();
@@ -195,7 +199,7 @@ export function XServerConnectConsent() {
     };
     // Only the phase transition should (re)start provisioning; driverRef is read
     // fresh each run and the helper callbacks are stable.
-  }, [phase]);
+  }, [phase, afterClose]);
 
   const handleEnable = async () => {
     if (!request) return;

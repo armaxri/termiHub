@@ -577,6 +577,7 @@ describe("BackupRestoreSettings", () => {
       credentials: null,
       switchedOff: [],
       restartRequired: true,
+      safetyCopy: "/cfg/restore-safety/termihub-before-restore-x.json",
     });
 
     await click("backup-restore-btn");
@@ -614,10 +615,16 @@ describe("BackupRestoreSettings", () => {
     await click("backup-restore-include-sshKnownHosts");
     await click("backup-restore-submit");
 
-    expect(applyBackupRestore).toHaveBeenCalledWith(BACKUP_JSON, PASSPHRASE, {
-      sections: [{ id: "settings", mode: "replace", conflicts: "skip" }],
-      credentials: "skip",
-    });
+    expect(applyBackupRestore).toHaveBeenCalledWith(
+      BACKUP_JSON,
+      PASSPHRASE,
+      {
+        sections: [{ id: "settings", mode: "replace", conflicts: "skip" }],
+        credentials: "skip",
+      },
+      // A safety copy is saved first by default, named after the file (#6811).
+      { safetyCopy: true, source: "backup.json" }
+    );
     expect(restartAfterBackupRestore).toHaveBeenCalled();
   });
 
