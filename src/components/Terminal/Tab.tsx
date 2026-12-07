@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { sessionTabId } from "@/components/SplitView/paneA11y";
@@ -329,6 +329,13 @@ export function Tab({
   // Middle truncation (#5827, #6403): the title asks the tab to stay wide
   // enough for its first word and its shortest distinguishing tail.
   const [titleFloor, setTitleFloor] = useState(0);
+  // A duplicate counter's width (#6736): the tab is that much wider than its
+  // twin, so both cut the name the same way.
+  const [titleReserve, setTitleReserve] = useState(0);
+  const onTitleFloor = useCallback((floor: number, reserve: number) => {
+    setTitleFloor(floor);
+    setTitleReserve(reserve);
+  }, []);
   // Under reduced motion the connecting glyph is static (#4039), so a steady
   // text label beside it carries the "still connecting" signal instead.
   const reducedMotion = usePrefersReducedMotion();
@@ -346,9 +353,10 @@ export function Tab({
     ...(tabColor ? { borderLeft: `3px solid ${tabColor}` } : {}),
     // A full strip's tabs share its width (#6410): `--tab-fill-width` (set on
     // the strip, see `useTabStripOverflow`) raises every tab's minimum.
-    ...(titleFloor > 0
+    ...(titleFloor > 0 || titleReserve > 0
       ? {
-          minWidth: `max(var(--tab-min-width), min(${titleFloor}px, var(--tab-max-width)), var(--tab-fill-width))`,
+          minWidth: `calc(max(var(--tab-min-width), min(${titleFloor}px, var(--tab-max-width)), var(--tab-fill-width)) + ${titleReserve}px)`,
+          maxWidth: `calc(var(--tab-max-width) + ${titleReserve}px)`,
         }
       : {}),
   };
@@ -420,6 +428,7 @@ export function Tab({
       title={tabTooltip}
       data-testid={`tab-${tab.id}`}
       data-title-floor={titleFloor > 0 ? titleFloor : undefined}
+      data-title-reserve={titleReserve > 0 ? titleReserve : undefined}
       {...attributes}
       {...listeners}
       // Tablist semantics (#2071): override dnd-kit's default `role="button"` /
@@ -473,7 +482,7 @@ export function Tab({
         tabId={tab.id}
         isDirty={isDirty}
         otherTitles={otherTitles}
-        onFloorChange={setTitleFloor}
+        onFloorChange={onTitleFloor}
       />
       {isBroadcast && (
         <span
