@@ -471,8 +471,53 @@ impl FileErrorKind {
             | K::UnexpectedEof => Self::ConnectionLost,
             K::TimedOut => Self::Timeout,
             K::Unsupported => Self::NotSupported,
+            K::FileTooLarge => Self::TooLarge,
             _ => Self::Failed,
         }
+    }
+
+    /// A representative [`std::io::ErrorKind`] for this kind — the inverse of
+    /// [`from_io`](Self::from_io) — so a kind that crossed a wire as its slug
+    /// is rebuilt as an I/O error that classifies the same way again (#6611).
+    pub const fn io_kind(self) -> std::io::ErrorKind {
+        use std::io::ErrorKind as K;
+        match self {
+            Self::NotFound => K::NotFound,
+            Self::PermissionDenied => K::PermissionDenied,
+            Self::AlreadyExists => K::AlreadyExists,
+            Self::IsDirectory => K::IsADirectory,
+            Self::TooLarge => K::FileTooLarge,
+            Self::DiskFull => K::StorageFull,
+            Self::ConnectionLost => K::ConnectionAborted,
+            Self::Timeout => K::TimedOut,
+            Self::NotSupported => K::Unsupported,
+            Self::Failed => K::Other,
+        }
+    }
+
+    /// The stable machine slug for this kind, as an agent carries it in the
+    /// `data.file_failure` of a file error and the daemon socket in a
+    /// `WireFileError::Io`'s `io_kind` (#6611). Never rename one: an older
+    /// peer reads an unknown slug as [`Failed`](Self::Failed).
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::NotFound => "not_found",
+            Self::PermissionDenied => "permission_denied",
+            Self::AlreadyExists => "already_exists",
+            Self::IsDirectory => "is_directory",
+            Self::TooLarge => "too_large",
+            Self::DiskFull => "disk_full",
+            Self::ConnectionLost => "connection_lost",
+            Self::Timeout => "timeout",
+            Self::NotSupported => "not_supported",
+            Self::Failed => "failed",
+        }
+    }
+
+    /// The kind named by a wire slug (the inverse of [`code`](Self::code)), or
+    /// `None` for a slug this build does not know — one a newer peer added.
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.code() == code)
     }
 }
 
@@ -528,6 +573,25 @@ impl FileError {
             std::io::ErrorKind::TimedOut,
             message.into(),
         ))
+    }
+
+    /// A failure of `kind` carrying `message`, as rebuilt from a peer that
+    /// sent only the kind and the text (#6611): the typed variants where one
+    /// exists, otherwise an [`Io`](Self::Io) error whose
+    /// [`std::io::ErrorKind`] classifies back to `kind`. A too-large read
+    /// becomes an I/O error of kind
+    /// [`FileTooLarge`](std::io::ErrorKind::FileTooLarge) because its sizes
+    /// are not on the wire; the message still names them.
+    pub fn from_kind(kind: FileErrorKind, message: impl Into<String>) -> Self {
+        let message = message.into();
+        match kind {
+            FileErrorKind::NotFound => Self::NotFound(message),
+            FileErrorKind::PermissionDenied => Self::PermissionDenied(message),
+            FileErrorKind::AlreadyExists => Self::AlreadyExists(message),
+            FileErrorKind::NotSupported => Self::NotSupported,
+            FileErrorKind::Failed => Self::OperationFailed(message),
+            other => Self::Io(std::io::Error::new(other.io_kind(), message)),
+        }
     }
 
     /// The target filesystem is full (#6592).
@@ -879,6 +943,24 @@ mod tests {
         for (err, kind) in cases {
             assert_eq!(err.kind(), kind, "{err}");
         }
+    }
+
+    /// Every kind's slug round-trips, an unknown slug is `None`, and a
+    /// kind rebuilt from its slug and text classifies the same (#6611).
+    #[test]
+    fn file_error_kind_slug_and_rebuild_round_trip() {
+        for kind in FileErrorKind::ALL {
+            assert_eq!(FileErrorKind::from_code(kind.code()), Some(kind));
+            assert_eq!(FileErrorKind::from_io(kind.io_kind()), kind);
+            let rebuilt = FileError::from_kind(kind, "what failed");
+            assert_eq!(rebuilt.kind(), kind, "{rebuilt:?}");
+            if kind != FileErrorKind::NotSupported {
+                assert!(rebuilt.detail().contains("what failed"), "{rebuilt}");
+            }
+        }
+        assert_eq!(FileErrorKind::from_code("from_the_future"), None);
+        assert_eq!(FileErrorKind::DiskFull.code(), "disk_full");
+        assert_eq!(FileErrorKind::IsDirectory.code(), "is_directory");
     }
 
     /// `detail` drops only the generic prefixes (#6592).
