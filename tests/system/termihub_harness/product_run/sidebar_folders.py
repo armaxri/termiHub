@@ -26,12 +26,25 @@ MAX_MARKER_GAP = 12.0
 EPS = 1.0
 
 
+def label_text_rect(measured: dict[str, Any]) -> dict[str, float]:
+    """The box of the label's text: its first visible text child, else the element.
+
+    A section header's label is its whole toggle button, whose box starts at
+    the chevron since #6626 / #6628; the text it shows sits in a child span
+    (#6691). A folder row's label element holds its text itself.
+    """
+    for item in measured.get("items") or []:
+        if item.get("visible") and (item.get("text") or "").strip():
+            return item["rect"]
+    return measured["rect"]
+
+
 def measure_disclosure(driver: Any, test_id: str, label_test_id: str) -> dict[str, Any]:
-    """The chevron and label boxes of one disclosure row (header or folder)."""
+    """The chevron and label-text boxes of one disclosure row (header or folder)."""
     return {
         "id": test_id,
         "chevron": driver.measure_element(f"{test_id}-chevron")["rect"],
-        "label": driver.measure_element(label_test_id)["rect"],
+        "label": label_text_rect(driver.measure_element(label_test_id, "text")),
     }
 
 

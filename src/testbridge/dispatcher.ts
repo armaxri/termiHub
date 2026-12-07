@@ -1162,17 +1162,22 @@ function measureElement(el: Element, descendants?: "buttons" | "text"): Measured
       descendants === "buttons"
         ? Array.from(el.querySelectorAll('button, [role="button"]'))
         : Array.from(el.querySelectorAll("*")).filter(hasOwnText);
-    result.items = nodes.map((node) => ({
-      testId: node.getAttribute("data-testid"),
-      label: node.getAttribute("aria-label"),
-      text: (node.textContent ?? "").trim(),
-      rect: boxOf(node),
-      visible: isRendered(node),
-      overflows: node.scrollWidth > node.clientWidth,
-      // "ellipsis" tells an ellipsized name from a hard cut (#5623).
-      textOverflow:
-        (node.ownerDocument.defaultView ?? window).getComputedStyle(node).textOverflow || "clip",
-    }));
+    result.items = nodes.map((node) => {
+      const style = (node.ownerDocument.defaultView ?? window).getComputedStyle(node);
+      return {
+        testId: node.getAttribute("data-testid"),
+        label: node.getAttribute("aria-label"),
+        text: (node.textContent ?? "").trim(),
+        rect: boxOf(node),
+        visible: isRendered(node),
+        overflows: node.scrollWidth > node.clientWidth,
+        // "ellipsis" tells an ellipsized name from a hard cut (#5623).
+        textOverflow: style.textOverflow || "clip",
+        // A filled primary from a ghost button, read on the button itself:
+        // a toast action's testId sits on its inner label (#6691).
+        background: style.backgroundColor,
+      };
+    });
   }
   return result;
 }

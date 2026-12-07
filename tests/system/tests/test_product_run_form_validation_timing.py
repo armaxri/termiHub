@@ -15,7 +15,8 @@ the reasons; a natively disabled Save would hide them for good (#2467).
 The live grades are hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The first opens a new connection,
 picks SSH, checks that no error shows, then clicks Save and checks that
-Name's and Host's errors show and that nothing was saved. The second does the
+Host's error shows and that nothing was saved. A blank Name is no error since
+#6646: the target names the connection. The second does the
 same for a new automation that types keys. The ``test_grade_*`` functions grade fixed captures
 without an app and run in the normal lane.
 """
@@ -180,7 +181,8 @@ class TestProductRunFormValidationTiming(ProductRunUi, SidebarUi, ConnectionsUi,
             "A new SSH editor shows no error until a field is left or Save is tried; "
             "Save then shows every reason (#5909)",
             expect="#5909 complaint: the new SSH editor opens clean, with no red "
-            "'Name is required.'; after Save, Name and Host each show their error",
+            "'Name is required.'; after Save, Host shows its error (a blank Name is "
+            "named after the target, #6646)",
         ):
             self.switch_to_connections_sidebar()
             self.open_new_connection_editor()
@@ -193,10 +195,10 @@ class TestProductRunFormValidationTiming(ProductRunUi, SidebarUi, ConnectionsUi,
 
             # Save is aria-disabled but clickable on purpose (#5917): force the click.
             self.driver.click("connection-editor-save", force=True)
-            self.wait(lambda: self.driver.exists(NAME_ERROR), what="the Name error after Save")
+            self.wait(lambda: self.driver.exists(HOST_ERROR), what="the Host error after Save")
             attempted = self._shown_errors()
             self.evidence(f"errors after Save {attempted}")
-            problems += save_attempt_problems(attempted, [NAME_ERROR, HOST_ERROR])
+            problems += save_attempt_problems(attempted, [HOST_ERROR])
             assert self.editor_open(), "Save closed the editor of an invalid connection"
             assert not problems, problems
         try:
