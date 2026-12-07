@@ -16,11 +16,20 @@ import { parsePluginTheme } from "./pluginThemes";
 import { COLOR_TOKEN_KEYS } from "./colorTokens";
 import { solarizedDarkTheme } from "./solarized-dark";
 import { solarizedLightTheme } from "./solarized-light";
+import { highContrastDarkTheme } from "./high-contrast-dark";
+import { highContrastLightTheme } from "./high-contrast-light";
 import type { ThemeColors, ThemeDefinition } from "./types";
 
 const TEXT = 4.5;
 const NON_TEXT = 3;
-const THEMES: ThemeDefinition[] = [darkTheme, lightTheme, solarizedDarkTheme, solarizedLightTheme];
+const THEMES: ThemeDefinition[] = [
+  darkTheme,
+  lightTheme,
+  solarizedDarkTheme,
+  solarizedLightTheme,
+  highContrastDarkTheme,
+  highContrastLightTheme,
+];
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** `fg` meets `min` on every surface, in every built-in theme. */

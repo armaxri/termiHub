@@ -12,6 +12,8 @@ import {
 } from "./contrast";
 import { solarizedDarkTheme } from "./solarized-dark";
 import { solarizedLightTheme } from "./solarized-light";
+import { highContrastDarkTheme } from "./high-contrast-dark";
+import { highContrastLightTheme } from "./high-contrast-light";
 import { COLOR_TO_CSS_VAR, applyTheme, getXtermTheme, previewTheme } from "./engine";
 import { COLOR_TOKEN_KEYS } from "./colorTokens";
 import { createCustomTheme, resolveCustomTheme } from "./customThemes";
@@ -41,7 +43,14 @@ const UI_COMPONENT_MIN = 3;
 /** #5853: links keep a margin over AA (graded in themeStateContrast.test.ts). */
 const LINK_MIN = 5;
 
-const BUILT_IN_THEMES = [darkTheme, lightTheme, solarizedDarkTheme, solarizedLightTheme];
+const BUILT_IN_THEMES = [
+  darkTheme,
+  lightTheme,
+  solarizedDarkTheme,
+  solarizedLightTheme,
+  highContrastDarkTheme,
+  highContrastLightTheme,
+];
 const SOLARIZED_THEMES = [solarizedDarkTheme, solarizedLightTheme];
 
 /** Ethan Schoonover's canonical 16 Solarized colours (base03…base3 + 8 accents). */

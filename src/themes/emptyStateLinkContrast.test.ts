@@ -7,6 +7,8 @@ import { darkTheme } from "./dark";
 import { lightTheme } from "./light";
 import { solarizedDarkTheme } from "./solarized-dark";
 import { solarizedLightTheme } from "./solarized-light";
+import { highContrastDarkTheme } from "./high-contrast-dark";
+import { highContrastLightTheme } from "./high-contrast-light";
 
 /**
  * Empty-state text links (R-139, #5702).
@@ -21,7 +23,14 @@ import { solarizedLightTheme } from "./solarized-light";
  */
 
 const AA_NORMAL_TEXT = 4.5;
-const BUILT_IN_THEMES = [darkTheme, lightTheme, solarizedDarkTheme, solarizedLightTheme];
+const BUILT_IN_THEMES = [
+  darkTheme,
+  lightTheme,
+  solarizedDarkTheme,
+  solarizedLightTheme,
+  highContrastDarkTheme,
+  highContrastLightTheme,
+];
 const SURFACES = ["sidebarBg", "bgPrimary", "bgSecondary"] as const;
 
 describe("empty-state link colour contrast (WCAG 2.2 AA)", () => {

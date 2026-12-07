@@ -25,6 +25,8 @@ import { darkTheme } from "@/themes/dark";
 import { lightTheme } from "@/themes/light";
 import { solarizedDarkTheme } from "@/themes/solarized-dark";
 import { solarizedLightTheme } from "@/themes/solarized-light";
+import { highContrastDarkTheme } from "@/themes/high-contrast-dark";
+import { highContrastLightTheme } from "@/themes/high-contrast-light";
 
 const UI_CSS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ui.css"), "utf8");
 const VARIANTS: ButtonVariant[] = ["primary", "secondary", "ghost", "danger", "danger-filled"];
@@ -157,12 +159,16 @@ describe("Button aria-disabled look (#5286)", () => {
     }
   });
 
-  it.each([darkTheme, lightTheme, solarizedDarkTheme, solarizedLightTheme])(
-    "keeps the focus ring at ≥3:1 against the surface in the $id theme",
-    (theme) => {
-      // --shadow-focus = 2px --bg-primary gap + 2px --focus-border ring.
-      const ratio = contrastRatio(theme.colors.focusBorder, theme.colors.bgPrimary);
-      expect(ratio).toBeGreaterThanOrEqual(NON_TEXT_MIN_CONTRAST);
-    }
-  );
+  it.each([
+    darkTheme,
+    lightTheme,
+    solarizedDarkTheme,
+    solarizedLightTheme,
+    highContrastDarkTheme,
+    highContrastLightTheme,
+  ])("keeps the focus ring at ≥3:1 against the surface in the $id theme", (theme) => {
+    // --shadow-focus = 2px --bg-primary gap + 2px --focus-border ring.
+    const ratio = contrastRatio(theme.colors.focusBorder, theme.colors.bgPrimary);
+    expect(ratio).toBeGreaterThanOrEqual(NON_TEXT_MIN_CONTRAST);
+  });
 });

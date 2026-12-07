@@ -3,6 +3,8 @@ import { darkTheme } from "./dark";
 import { lightTheme } from "./light";
 import { solarizedDarkTheme } from "./solarized-dark";
 import { solarizedLightTheme } from "./solarized-light";
+import { highContrastDarkTheme } from "./high-contrast-dark";
+import { highContrastLightTheme } from "./high-contrast-light";
 import {
   customThemeId,
   findCustomTheme,
@@ -156,6 +158,8 @@ export function resolveTheme(
   if (setting === "light") return lightTheme;
   if (setting === "solarized-dark") return solarizedDarkTheme;
   if (setting === "solarized-light") return solarizedLightTheme;
+  if (setting === "high-contrast-dark") return highContrastDarkTheme;
+  if (setting === "high-contrast-light") return highContrastLightTheme;
   if (setting === "system") {
     const prefersDark =
       typeof window !== "undefined" &&
@@ -231,6 +235,9 @@ function setCssVariables(theme: ThemeDefinition): void {
     if (value === null) root.style.removeProperty(token);
     else root.style.setProperty(token, value);
   }
+  // High-contrast chrome (#6569): styles/high-contrast.css keys on this.
+  if (theme.highContrast) root.dataset.contrast = "high";
+  else delete root.dataset.contrast;
   // Tell WebKit which color scheme is active so system UI elements (scrollbars,
   // form controls) render in the matching dark/light style.
   root.style.colorScheme = theme.colorScheme;
