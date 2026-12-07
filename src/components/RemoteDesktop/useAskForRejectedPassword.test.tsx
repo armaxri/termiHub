@@ -112,6 +112,19 @@ describe("useAskForRejectedPassword (#6566)", () => {
     expect(useAppStore.getState().passwordPromptOpen).toBe(false);
   });
 
+  it("leaves a rejected RDP logon to the failure screen's re-entry (#6481)", async () => {
+    const tabId = useAppStore
+      .getState()
+      .addTab(
+        "Desk",
+        "rdp",
+        { type: "rdp", config: { host: "desk.lan", port: 3389, username: "ana" } },
+        { contentType: "remote-desktop", connectionId: "vnc-desk" }
+      );
+    await render(tabId, "auth", vi.fn());
+    expect(useAppStore.getState().passwordPromptOpen).toBe(false);
+  });
+
   it("does not ask for a failure that is not an auth rejection", async () => {
     const tabId = addVncTab({});
     await render(tabId, "refused", vi.fn());

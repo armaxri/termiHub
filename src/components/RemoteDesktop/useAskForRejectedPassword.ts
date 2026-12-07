@@ -12,6 +12,11 @@
  * A rejected password the user did enter is not asked for again here: the
  * failure screen's inline re-entry (#6481) covers it, and asking again would
  * loop on a wrong stored password.
+ *
+ * Only VNC asks. Its authentication is the password alone, so the prompt is
+ * the whole fix. An RDP logon can be rejected for its user name or domain as
+ * well: its failure screen focuses "Update credentials", which edits all three,
+ * and a password-only prompt on top would take that focus away (#6481).
  */
 import { useEffect, useRef } from "react";
 import { useAppStore } from "@/store/appStore";
@@ -42,7 +47,7 @@ export function useAskForRejectedPassword(
     if (errorKind !== "auth" || askedRef.current) return;
     const store = useAppStore.getState();
     const tab = activeTreeTabs(store).find((t) => t.id === tabId);
-    if (!tab) return;
+    if (!tab || tab.config.type !== "vnc") return;
     if (sentPassword((tab.config.config ?? {}) as Record<string, unknown>)) return;
     const target = passwordReentryTarget(tab.config, tab.connectionId, true);
     if (!target) return;
