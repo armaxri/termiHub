@@ -7,6 +7,7 @@ use tempfile::TempDir;
 use super::config::{Automation, AutomationLegacy, LegacySource};
 use super::manager::AutomationManager;
 use super::storage::StoreFile;
+use super::trust::SaveOrigin;
 
 fn manager(dir: &TempDir) -> AutomationManager {
     AutomationManager::with_storage(StoreFile::in_dir(dir.path())).unwrap()
@@ -129,4 +130,64 @@ fn connection_bound_triggers_follow_connection_id_changes() {
             .unwrap(),
         "no matching trigger reports no change"
     );
+}
+
+/// An automation with one of every trigger kind, armed as a file would send it.
+fn armed_with_every_trigger(id: &str, name: &str) -> Automation {
+    let mut a = automation(id, name);
+    a.triggers = serde_json::from_value(serde_json::json!([
+        { "kind": "hotkey", "binding": "Ctrl+Alt+Shift+F9" },
+        { "kind": "on-connect", "connectionIds": ["c"] },
+        { "kind": "on-disconnect", "connectionIds": ["c"] },
+        { "kind": "on-output-match", "connectionIds": ["c"], "pattern": "ok" }
+    ]))
+    .unwrap();
+    a.triggers_enabled = true;
+    a
+}
+
+/// What a file brings starts nothing by itself, whatever the caller sent (#6701):
+/// the backend switches its triggers off, so a hotkey of a file cannot fire before
+/// the user turns it on.
+#[test]
+fn an_imported_automation_arrives_with_its_triggers_off() {
+    let dir = TempDir::new().unwrap();
+    let mgr = manager(&dir);
+    let saved = mgr
+        .save_from(armed_with_every_trigger("in", "Caller"), SaveOrigin::Import)
+        .unwrap();
+    assert!(!saved.triggers_enabled, "the saved copy is switched off");
+    assert!(!manager(&dir).get("in").unwrap().triggers_enabled);
+
+    mgr.save(armed_with_every_trigger("mine", "Mine")).unwrap();
+    let replaced = mgr
+        .save_from(
+            armed_with_every_trigger("mine", "Mine"),
+            SaveOrigin::ImportReplace,
+        )
+        .unwrap();
+    assert!(!replaced.triggers_enabled, "a replace is switched off too");
+    assert!(!manager(&dir).get("mine").unwrap().triggers_enabled);
+}
+
+/// The user turns it on afterwards, and that sticks; their own saves are not touched.
+#[test]
+fn the_user_turns_an_imported_automation_on() {
+    let dir = TempDir::new().unwrap();
+    let mgr = manager(&dir);
+    let imported = mgr
+        .save_from(armed_with_every_trigger("in", "Caller"), SaveOrigin::Import)
+        .unwrap();
+    let mut on = imported.clone();
+    on.triggers_enabled = true;
+    assert!(mgr.save(on).unwrap().triggers_enabled);
+    assert!(manager(&dir).get("in").unwrap().triggers_enabled);
+
+    let copied = mgr
+        .save_from(
+            armed_with_every_trigger("copy", "Copy"),
+            SaveOrigin::CopyOf("in"),
+        )
+        .unwrap();
+    assert!(copied.triggers_enabled, "a copy keeps what it was given");
 }
