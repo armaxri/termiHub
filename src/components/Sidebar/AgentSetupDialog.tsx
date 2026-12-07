@@ -36,6 +36,7 @@ import {
 } from "@/components/ui";
 import { choiceHelp, type ChoiceValue } from "@/utils/choiceHelp";
 import { AgentSetupArchNotice } from "./AgentSetupArchNotice";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./AgentSetupDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import {
@@ -47,7 +48,6 @@ import {
 } from "./agentSetupProgress";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 interface AgentSetupDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
