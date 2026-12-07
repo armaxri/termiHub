@@ -381,8 +381,31 @@ for (const theme of THEMES) {
           inactiveBg: s(inactive).backgroundColor,
         };
       });
-      const focusShadow = await focused.evaluate((el) => getComputedStyle(el).boxShadow);
-      expect(focusShadow).toContain(`${rgb(theme.colors.focusBorder)} 0px 0px 0px 5px`);
+      // The focused tab draws an inset outline (#6640): 3px in high contrast,
+      // pulled inside the tab by a negative offset, so the strip never clips it.
+      const ring = await focused.evaluate((el) => {
+        const s = getComputedStyle(el);
+        const tab = el.getBoundingClientRect();
+        const strip = el.closest("[data-testid=tab-bar]")!.getBoundingClientRect();
+        return {
+          style: s.outlineStyle,
+          width: s.outlineWidth,
+          color: s.outlineColor,
+          offset: s.outlineOffset,
+          shadow: s.boxShadow,
+          inside:
+            tab.left >= strip.left &&
+            tab.right <= strip.right &&
+            tab.top >= strip.top &&
+            tab.bottom <= strip.bottom,
+        };
+      });
+      expect(ring.style, "focus ring style").toBe("solid");
+      expect(ring.width, "focus ring width").toBe("3px");
+      expect(ring.color, "focus ring colour").toBe(rgb(theme.colors.focusBorder));
+      expect(ring.offset, "focus ring offset").toBe("-3px");
+      expect(ring.shadow, "focus ring box-shadow").toBe("none");
+      expect(ring.inside, "focus ring inside the strip").toBe(true);
       expect(
         await contrast(page, read.activeFg, read.activeBg),
         "active tab title"
