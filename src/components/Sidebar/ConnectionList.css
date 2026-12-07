@@ -483,6 +483,28 @@
   background-color: var(--text-accent);
 }
 
+/* #6842: a collapsed folder's size, muted at the row's end. */
+.connection-tree__count {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0 var(--spacing-xs);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* #6842: an expanded folder with nothing in it says so and how to fill it. */
+.connection-tree__empty-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-height: 22px;
+  padding-right: var(--spacing-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-style: italic;
+}
+
 /* #5855: keeps a folder being named in line with the folder rows, whose
    chevron leads. */
 .connection-tree__chevron-spacer {

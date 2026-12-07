@@ -42,7 +42,10 @@ import {
   FolderInput,
   Folder,
   Palette,
+  ArrowDownAZ,
 } from "lucide-react";
+import { connectionCountsByFolder } from "@/utils/connectionTreeTools";
+import { EmptyFolderHint } from "./EmptyFolderHint";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -137,6 +140,7 @@ import {
 } from "./TreeRow";
 import { SidebarGroupHeader } from "./SidebarGroupHeader";
 import { ConnectionsNewMenu } from "./ConnectionsNewMenu";
+import { ConnectionsTreeMenu } from "./ConnectionsTreeMenu";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import "./ConnectionList.css";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -220,6 +224,8 @@ interface TreeNavProps {
 interface TreeBuckets {
   connectionsByFolder: ReadonlyMap<string | null, SavedConnection[]>;
   foldersByParent: ReadonlyMap<string | null, ConnectionFolder[]>;
+  /** Connections in each folder, its subfolders included (#6842). */
+  countsByFolder: ReadonlyMap<string, number>;
 }
 
 const NO_CONNECTIONS: SavedConnection[] = [];
@@ -245,13 +251,15 @@ function bucketTree(folders: ConnectionFolder[], connections: SavedConnection[])
     if (bucket) bucket.push(folder);
     else foldersByParent.set(folder.parentId, [folder]);
   }
-  return { connectionsByFolder, foldersByParent };
+  const countsByFolder = connectionCountsByFolder(folders, connections);
+  return { connectionsByFolder, foldersByParent, countsByFolder };
 }
 
 interface TreeNodeProps extends TreeNavProps {
   folder: ConnectionFolder;
   buckets: TreeBuckets;
-  onToggle: (folderId: string) => void;
+  /** Toggle a folder; `subtree` (Alt+click) sets its whole subtree the same way (#6842). */
+  onToggle: (folderId: string, subtree?: boolean) => void;
   onConnect: (connection: SavedConnection) => void;
   onEdit: (connectionId: string) => void;
   onDelete: (connectionId: string) => void;
@@ -297,6 +305,7 @@ const TreeNode = memo(function TreeNode({
   siblingNames,
 }: TreeNodeProps) {
   const [creatingSubfolder, setCreatingSubfolder] = useState(false);
+  const sortFolderByName = useAppStore((s) => s.sortFolderByName);
   // Under an active filter, matched folders are force-expanded regardless of
   // their stored state (auto-expand matches).
   const expanded = filter ? filter.visibleFolderIds.has(folder.id) : folder.isExpanded;
@@ -395,7 +404,8 @@ const TreeNode = memo(function TreeNode({
                   ? "Contains the active connection"
                   : undefined
               }
-              onClick={() => onToggle(folder.id)}
+              count={expanded ? undefined : (buckets.countsByFolder.get(folder.id) ?? 0)}
+              onClick={(e) => onToggle(folder.id, e.altKey)}
               onKeyDown={(e) => onTreeKeyDown(e, folder.id)}
               onFocus={() => onRowFocus(rowIndex)}
               aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
@@ -434,6 +444,12 @@ const TreeNode = memo(function TreeNode({
               data-testid="context-folder-rename"
             >
               <Pencil size={ICON_SIZE.sm} /> Rename
+            </MenuItem>
+            <MenuItem
+              onSelect={() => sortFolderByName(folder.id)}
+              data-testid="context-folder-sort-by-name"
+            >
+              <ArrowDownAZ size={ICON_SIZE.sm} /> Sort by name
             </MenuItem>
             <PasteMenuItem
               clipboard={moveActions.clipboard}
@@ -495,6 +511,16 @@ const TreeNode = memo(function TreeNode({
               siblingNames={childNames}
             />
           ))}
+          {!filter &&
+            !creatingSubfolder &&
+            childFolders.length === 0 &&
+            connections.length === 0 && (
+              <EmptyFolderHint
+                depth={depth + 1}
+                folderId={folder.id}
+                onNewConnection={() => onNewConnectionInFolder(folder.id)}
+              />
+            )}
           {visibleConnections.map((conn) => {
             const connIndex = getNodeIndex(conn.id);
             return (
@@ -1126,6 +1152,7 @@ export function ConnectionList() {
     return allConnections.filter((c) => !gated.has(c.config.type));
   }, [experimental, allConnections, connectionTypes]);
   const toggleFolder = useAppStore((s) => s.toggleFolder);
+  const setFoldersExpanded = useAppStore((s) => s.setFoldersExpanded);
   const updateConnection = useAppStore((s) => s.updateConnection);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
@@ -1300,11 +1327,31 @@ export function ConnectionList() {
   // inside a still-collapsed subfolder, that subfolder's marked row) (#5706).
   // The folder click also reaches the tree's click-on-empty deselect, so a
   // selection that was on the hidden connection is restored with the reveal.
+  const sortFolderByName = useAppStore((s) => s.sortFolderByName);
+  // Collapse / Expand all (#6842). A search shows its matches expanded whatever
+  // is stored, so the filter is cleared first: the result is the overview the
+  // user asked for, not a stored change hidden behind the filter.
+  const handleSetAllFoldersExpanded = useCallback(
+    (expanded: boolean) => {
+      setFilterQuery("");
+      setLocalCollapsed(false);
+      setFoldersExpanded(
+        folders.map((f) => f.id),
+        expanded
+      );
+    },
+    [folders, setFoldersExpanded]
+  );
   const pendingReveal = useRef<{ folderId: string; reselect: boolean } | null>(null);
   const handleToggleFolder = useCallback(
-    (folderId: string) => {
+    (folderId: string, subtree = false) => {
       if (filter) return;
       const expanding = folders.find((f) => f.id === folderId)?.isExpanded === false;
+      if (subtree) {
+        // Alt+click (#6842): the folder and every folder below it follow suit.
+        setFoldersExpanded([...folderSubtreeIds(folders, folderId)], expanding);
+        return;
+      }
       if (expanding && activeConnectionId && activeConnectionFolderIds.has(folderId)) {
         pendingReveal.current = {
           folderId,
@@ -1317,6 +1364,7 @@ export function ConnectionList() {
       filter,
       folders,
       toggleFolder,
+      setFoldersExpanded,
       activeConnectionId,
       activeConnectionFolderIds,
       selectedConnectionIds,
@@ -2114,14 +2162,22 @@ export function ConnectionList() {
               headerTestId="sidebar-group-header-connections"
               toggleTestId="connection-list-group-toggle"
               actions={
-                <ConnectionsNewMenu
-                  onNewConnection={handleNewConnection}
-                  onNewFolder={() => {
-                    setLocalCollapsed(false);
-                    setCreatingFolder(true);
-                  }}
-                  onImport={handleOpenImportSettings}
-                />
+                <>
+                  <ConnectionsTreeMenu
+                    hasFolders={folders.length > 0}
+                    onCollapseAll={() => handleSetAllFoldersExpanded(false)}
+                    onExpandAll={() => handleSetAllFoldersExpanded(true)}
+                    onSortByName={() => sortFolderByName(null)}
+                  />
+                  <ConnectionsNewMenu
+                    onNewConnection={handleNewConnection}
+                    onNewFolder={() => {
+                      setLocalCollapsed(false);
+                      setCreatingFolder(true);
+                    }}
+                    onImport={handleOpenImportSettings}
+                  />
+                </>
               }
             />
             {!localCollapsed && selectedConnectionIds.size > 1 && (
@@ -2381,7 +2437,8 @@ interface RootDropZoneProps extends TreeNavProps {
   rootConnections: SavedConnection[];
   folders: ConnectionFolder[];
   connections: SavedConnection[];
-  onToggle: (folderId: string) => void;
+  /** Toggle a folder; `subtree` (Alt+click) sets its whole subtree the same way (#6842). */
+  onToggle: (folderId: string, subtree?: boolean) => void;
   onConnect: (connection: SavedConnection) => void;
   onEdit: (connectionId: string) => void;
   onDelete: (connectionId: string) => void;
@@ -2432,6 +2489,7 @@ function RootDropZone({
   moveActions,
   folderRename,
 }: RootDropZoneProps) {
+  const sortFolderByName = useAppStore((s) => s.sortFolderByName);
   const { setNodeRef, isOver } = useDroppable({
     id: "root",
     data: { type: "root" },
@@ -2561,6 +2619,10 @@ function RootDropZone({
           folderId={null}
           testId="context-root-paste"
         />
+        <MenuSeparator />
+        <MenuItem onSelect={() => sortFolderByName(null)} data-testid="context-root-sort-by-name">
+          <ArrowDownAZ size={ICON_SIZE.sm} /> Sort by name
+        </MenuItem>
       </ContextMenuContent>
     </ContextMenuRoot>
   );

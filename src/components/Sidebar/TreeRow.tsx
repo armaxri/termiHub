@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Folder } from "lucide-react";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { TruncatedText } from "@/components/ui/TruncatedText";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
+import { connectionCountLabel } from "@/utils/connectionTreeTools";
 /**
  * Shared row primitives for the connection + agent sidebar trees.
  *
@@ -145,6 +146,12 @@ export interface TreeFolderRowProps extends Omit<
    * label sharing their start keeps the word where it parts from them (#6461).
    */
   labelSiblings?: readonly string[];
+  /**
+   * The number of items inside the folder, counting its subfolders too (#6842).
+   * Shown muted at the row's end and joined to the accessible name as
+   * "Dev, 12 connections"; omit it to show none (an expanded folder).
+   */
+  count?: number;
 }
 
 /**
@@ -171,6 +178,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
       icon,
       containsActiveLabel,
       labelSiblings,
+      count,
       ...rest
     },
     ref
@@ -232,6 +240,18 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
             aria-label={containsActiveLabel}
             data-testid={testId ? `${testId}-active-marker` : undefined}
           />
+        )}
+        {count !== undefined && (
+          <>
+            <span
+              className="connection-tree__count"
+              aria-hidden="true"
+              data-testid={testId ? `${testId}-count` : undefined}
+            >
+              {count}
+            </span>
+            <span className="sr-only">, {connectionCountLabel(count)}</span>
+          </>
         )}
       </button>
     );
