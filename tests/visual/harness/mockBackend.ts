@@ -99,6 +99,11 @@ export interface VisualScenario {
   answers?: Record<string, unknown>;
   /** More saved connections for the `connections` region (#6461). */
   extraConnections?: unknown[];
+  /**
+   * How `duplicate_connection` reports the original's secrets (#6841);
+   * default "copied". The copy itself is folded into the `connections` region.
+   */
+  duplicateSecrets?: "copied" | "none" | "notCopied";
   /** Reject these commands with these errors, as the backend does on a failure (#6479). */
   rejects?: Record<string, unknown>;
   /** Never answer these commands, to hold a panel in its loading state (#6502). */
@@ -1041,6 +1046,40 @@ function settingsFor(scenario: VisualScenario): unknown {
   };
 }
 
+/** A saved connection as the region carries it, as far as the mock reads it. */
+interface ConnectionRow {
+  id: string;
+  folderId: string | null;
+}
+
+/** The copies `duplicate_connection` made (#6841), in order, each after its original. */
+const duplicates: { copy: ConnectionRow; afterId: string | null }[] = [];
+/** Whether the `connections` region changed since it was last sent. */
+let connectionsChanged = false;
+
+/** `connections` with the duplicates placed like the backend places them. */
+function withDuplicates(connections: ConnectionRow[]): ConnectionRow[] {
+  const out = [...connections];
+  for (const { copy, afterId } of duplicates) {
+    const at = afterId === null ? -1 : out.findIndex((c) => c.id === afterId);
+    if (at === -1) out.push(copy);
+    else out.splice(at + 1, 0, copy);
+  }
+  return out;
+}
+
+/** Like the backend's `duplicate_connection`: the copy follows its original in its folder. */
+function duplicateConnection(args: Args, populated: boolean): unknown {
+  const copy = args?.connection as ConnectionRow;
+  const view = regionView("connections", populated) as { connections?: ConnectionRow[] };
+  const original = view.connections?.find((c) => c.id === args?.originalId);
+  const afterId = original && original.folderId === copy.folderId ? original.id : null;
+  duplicates.push({ copy, afterId });
+  connectionsChanged = true;
+  const secrets = window.__VISUAL_SCENARIO__?.duplicateSecrets ?? "copied";
+  return { id: copy.id, secrets };
+}
+
 function regionView(region: string, populated: boolean): unknown {
   const wire = connectionsWire.loadConnectionsAndFolders;
   if (region === "settings") return settingsFor(window.__VISUAL_SCENARIO__ ?? {});
@@ -1056,7 +1095,11 @@ function regionView(region: string, populated: boolean): unknown {
     ];
     return {
       folders: [...wire.folders, ...(scenario.iconStyles ? ICON_STYLE_FOLDERS : [])],
-      connections: [...wire.connections, LONG_CONNECTION, ...extra],
+      connections: withDuplicates([
+        ...wire.connections,
+        LONG_CONNECTION,
+        ...extra,
+      ] as ConnectionRow[]),
     };
   }
   if (region === "agents") {
@@ -1213,7 +1256,19 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return { kind: "snapshot", region, version: ++version, view: regionView(region, populated) };
     }
     case "projection_resync":
+      // A persist's catch-up adopts the region the mock folded it into (#6841).
+      if (args?.region === "connections" && connectionsChanged) {
+        connectionsChanged = false;
+        return {
+          kind: "snapshot",
+          region: "connections",
+          version: ++version,
+          view: regionView("connections", populated),
+        };
+      }
       return null;
+    case "duplicate_connection":
+      return duplicateConnection(args, populated);
     case "projection_unsubscribe":
       return null;
     case "intent_dispatch": {
