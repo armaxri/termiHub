@@ -1,6 +1,7 @@
 import { onAgentSetupProgress } from "@/services/events";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { toast } from "@/components/ui";
+import { settleBackgroundSetupToast } from "@/components/Sidebar/agentSetupToast";
 import { useTauriSubscription } from "./useTauriListener";
 
 /**
@@ -35,6 +36,8 @@ export function useAgentSetupProgressEvents(): void {
     onAgentSetupProgress,
     (agentId: string, step: string, message: string, sessionId?: string | null) => {
       applyProgress(agentId, step, message, sessionId);
+      // A setup whose dialog closed mid-run reports through its one toast (#6721).
+      if (settleBackgroundSetupToast(agentId, step, message)) return;
       const tab = Object.values(useAgentSetupStatus.getState().tabs).find(
         (t) => t.agentId === agentId && t.sessionId === sessionId
       );

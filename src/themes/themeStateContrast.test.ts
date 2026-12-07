@@ -320,7 +320,7 @@ describe("command marks read on the terminal in every theme (#5563, #5854 R-078)
     }
   });
 
-  it("no theme overrides the failure mark's shape, so it holds in all six (#6697)", () => {
+  it("no theme overrides the failure mark's shape or row gap, so it holds in all six (#6697, #6794)", () => {
     const root = document.documentElement;
     for (const theme of BUILT_IN_THEMES) {
       applyTheme(theme.id);
@@ -328,6 +328,8 @@ describe("command marks read on the terminal in every theme (#5563, #5854 R-078)
         "--terminal-command-mark-width",
         "--terminal-command-mark-bang-dot",
         "--terminal-command-mark-bang-gap",
+        "--terminal-command-mark-bang-stem",
+        "--terminal-command-mark-row-gap",
       ]) {
         expect(root.style.getPropertyValue(token), `${theme.id} ${token}`).toBe("");
       }

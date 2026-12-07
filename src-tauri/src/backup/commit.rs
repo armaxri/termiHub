@@ -24,6 +24,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 use super::deferred;
 use super::restore::{prepare, OpenedBackup, PendingSecret, PreparedRestore};
+use super::safety_copy::{self, SafetyCopyRecord, SafetyKeys};
 use super::{restored_off, BackupRestoreRequest, BackupRestoreResult};
 use crate::credential::biometric_slot::SecretSlot;
 use crate::credential::types::CredentialKey;
@@ -401,6 +402,47 @@ fn record_import(
         .map_err(|e| other(format!("Could not record the credential import: {e:#}")))
 }
 
+/// What a restore does besides the restore itself (#6811).
+#[derive(Default)]
+pub struct ApplyExtras<'a> {
+    /// Save a safety copy of everything the restore changes first, its key
+    /// kept in these slots, naming the restored backup as given.
+    pub safety_copy: Option<(&'a dyn SafetyKeys, String)>,
+    /// This restore undoes the restore that saved this safety copy.
+    pub undo_of: Option<SafetyCopyRecord>,
+    /// Credentials to remove (an undo takes back what the restore added).
+    pub remove_credentials: Vec<CredentialKey>,
+}
+
+/// Remove `keys` from the store right away, snapshotting them first so a
+/// failure before the commit puts them back.
+fn remove_credentials(
+    keys: &[CredentialKey],
+    store: Option<&dyn CredentialStore>,
+    snapshots: &mut Vec<CredentialSnapshot>,
+) -> Result<(), VaultError> {
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let store = match store {
+        Some(store) if store.status() == CredentialStoreStatus::Unlocked => store,
+        _ => {
+            return Err(VaultError::StoreLocked {
+                message: "Unlock the credential store first, so the credentials the restore \
+                          added can be removed again."
+                    .to_string(),
+            })
+        }
+    };
+    snapshots.push(CredentialSnapshot::take(keys, store)?);
+    for key in keys {
+        store
+            .remove(key)
+            .map_err(|e| other(format!("Could not remove a restored credential: {e:#}")))?;
+    }
+    Ok(())
+}
+
 /// Apply a restore: stage the chosen stores, import the credentials, then
 /// commit. All-or-nothing: on any failure nothing is committed and the
 /// credential store is rolled back.
@@ -408,18 +450,66 @@ fn record_import(
 /// `store` must be the (already authorized) credential store when
 /// `request.credentials` is set. It is also where legacy plaintext passwords
 /// in a restored section go (see [`import_legacy_secrets`]); without it they
-/// are dropped.
+/// are dropped. Without a safety copy (the tests' entry point; the app goes
+/// through [`apply_with`]).
+#[cfg(test)]
 pub fn apply(
     opened: &OpenedBackup,
     config_dir: &Path,
     request: &BackupRestoreRequest,
     store: Option<&dyn CredentialStore>,
 ) -> Result<BackupRestoreResult, VaultError> {
+    apply_with(opened, config_dir, request, store, ApplyExtras::default())
+}
+
+/// [`apply`], plus a safety copy taken first or an undo carried along
+/// (#6811). The safety copy is written before anything changes and named in
+/// the committed restore, so the next start offers to undo it only once the
+/// restore was applied; an undo travels with its committed restore the same
+/// way, so an interrupted undo is either applied as a whole or not at all.
+pub fn apply_with(
+    opened: &OpenedBackup,
+    config_dir: &Path,
+    request: &BackupRestoreRequest,
+    store: Option<&dyn CredentialStore>,
+    extras: ApplyExtras<'_>,
+) -> Result<BackupRestoreResult, VaultError> {
     let prepared = prepare(opened, config_dir, request)?;
+    let safety = match &extras.safety_copy {
+        Some((keys, source)) => Some((
+            *keys,
+            safety_copy::create(config_dir, opened, request, &prepared, store, *keys, source)?,
+        )),
+        None => None,
+    };
+    let abandon_safety = || {
+        if let Some((keys, record)) = &safety {
+            safety_copy::abandon(config_dir, record, *keys);
+        }
+    };
     let staged = if prepared.files.is_empty() && prepared.dirs.is_empty() {
         None
     } else {
-        Some(stage(config_dir, &prepared)?)
+        match stage(config_dir, &prepared).and_then(|staged| {
+            let marked = match (&safety, &extras.undo_of) {
+                (Some((_, record)), _) => safety_copy::stage(&staged.staging, record),
+                (None, Some(record)) => safety_copy::stage_undo(&staged.staging, record),
+                (None, None) => Ok(()),
+            };
+            match marked {
+                Ok(()) => Ok(staged),
+                Err(e) => {
+                    staged.discard();
+                    Err(e)
+                }
+            }
+        }) {
+            Ok(staged) => Some(staged),
+            Err(e) => {
+                abandon_safety();
+                return Err(e);
+            }
+        }
     };
 
     let mut snapshots: Vec<CredentialSnapshot> = Vec::new();
@@ -472,14 +562,21 @@ pub fn apply(
             &mut snapshots,
             seal.as_ref().map(|_| &mut deferred_entries.0),
         )?;
+        let deferred_removals: &[CredentialKey] = if seal.is_some() {
+            &extras.remove_credentials
+        } else {
+            remove_credentials(&extras.remove_credentials, store, &mut snapshots)?;
+            &[]
+        };
         if let (Some(store), Some((key_id, slot)), Some(staged)) = (store, &seal, &staged) {
-            if !deferred_entries.0.is_empty() {
+            if !deferred_entries.0.is_empty() || !deferred_removals.is_empty() {
                 deferred::seal(
                     store,
                     slot.as_ref(),
                     key_id,
                     &staged.staging,
                     &deferred_entries.0,
+                    deferred_removals,
                 )?;
                 sealed = true;
             }
@@ -502,6 +599,7 @@ pub fn apply(
             if let Some(staged) = staged {
                 staged.discard();
             }
+            abandon_safety();
             return Err(e);
         }
     };
@@ -511,7 +609,16 @@ pub fn apply(
         if let Err(e) = staged.commit(store) {
             roll_back(&snapshots);
             discard_seal(sealed);
+            abandon_safety();
             return Err(e);
+        }
+    } else {
+        // Nothing waits for a restart: the restore (or undo) is complete now.
+        if let Some((_, record)) = &safety {
+            safety_copy::restored(config_dir, record);
+        }
+        if let Some(record) = &extras.undo_of {
+            safety_copy::undone(config_dir, record);
         }
     }
 
@@ -526,5 +633,10 @@ pub fn apply(
         credentials: credentials_result,
         switched_off: prepared.switched_off,
         restart_required,
+        safety_copy: safety.map(|(_, record)| {
+            safety_copy::copy_path(config_dir, &record)
+                .display()
+                .to_string()
+        }),
     })
 }

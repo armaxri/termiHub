@@ -306,14 +306,22 @@ describe("a running tunnel", () => {
   it("says when changes apply, and can be restarted with them", async () => {
     seed(DB, "connected");
     await render({ tunnelId: "db" });
-    // Said always while it runs, not only once something changed (#6117, F-013).
+    // Said always while it runs (#6117, F-013); a restart only when saved
+    // changes wait for one (#6774).
     const subtitle = () => document.querySelector("[data-testid='tunnel-editor-subtitle']");
-    expect(subtitle()?.textContent).toContain("Running. Changes apply when it restarts.");
+    expect(subtitle()?.textContent).toContain("· Running");
+    expect(subtitle()?.textContent).not.toContain("Restart");
+    act(() =>
+      useAppStore.setState((s) => ({
+        tunnelStates: { db: { ...s.tunnelStates.db, restartPending: true } },
+      }))
+    );
+    expect(subtitle()?.textContent).toContain("Running. Restart to apply your changes.");
     // Activity is not where changes are made: the hint stays on Settings (#6259).
     act(() => useEditorViews.getState().show("db", "activity"));
-    expect(subtitle()?.textContent).not.toContain("Changes apply");
+    expect(subtitle()?.textContent).not.toContain("Running");
     act(() => useEditorViews.getState().show("db", "settings"));
-    expect(subtitle()?.textContent).toContain("Running. Changes apply when it restarts.");
+    expect(subtitle()?.textContent).toContain("Restart to apply your changes.");
     type("local-port", "15433");
     expect(text("note")).toBe("Starts only when you start it.");
     expect(text("save")).toBe("Save, apply later");

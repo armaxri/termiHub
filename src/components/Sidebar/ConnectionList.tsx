@@ -78,7 +78,14 @@ import { useRovingListNav } from "@/hooks/useRovingListNav";
 import { computeVisibleTreeNodes, type VisibleTreeNode } from "@/utils/computeVisibleTreeNodes";
 import { experimentalTypeIds } from "@/utils/experimentalTypes";
 import { pluginConnectionIssue } from "@/utils/pluginConnectionTypes";
-import { filterConnectionTree, type ConnectionTreeFilter } from "@/utils/connectionSearch";
+import {
+  connectionMatchField,
+  filterConnectionTree,
+  findMatchRange,
+  matchCountLabel,
+  type ConnectionTreeFilter,
+} from "@/utils/connectionSearch";
+import { connectionConfigHost } from "@/utils/connectionConfigFields";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { agentNameMatchesQuery, agentDefinitionMatchesQuery } from "@/utils/agentTreeSearch";
 import {
@@ -153,9 +160,9 @@ interface ConnectionMoveActions {
   moveToFolder: (connectionId: string, folderId: string | null) => void;
 }
 
-/** Whether the saved connections hold a match for `filter`. */
+/** Whether the saved connections hold a match for `filter` (a folder name counts, #6840). */
 function savedMatch(filter: ConnectionTreeFilter): boolean {
-  return filter.matchingConnectionIds.size > 0;
+  return filter.matchingConnectionIds.size > 0 || filter.matchedFolderIds.size > 0;
 }
 
 /**
@@ -336,6 +343,11 @@ const TreeNode = memo(function TreeNode({
               buttonRef={setRowNode}
               label={folder.name}
               labelSiblings={siblingNames}
+              labelHighlight={
+                filter?.matchedFolderIds.has(folder.id)
+                  ? findMatchRange(folder.name, filter.query)
+                  : null
+              }
               icon={<FolderIcon iconColor={folder.iconColor} iconEmoji={folder.iconEmoji} />}
               expanded={expanded}
               indentPx={treeRowPaddingLeft(depth)}
@@ -399,6 +411,7 @@ const TreeNode = memo(function TreeNode({
           {creatingSubfolder && (
             <InlineFolderInput
               depth={depth + 1}
+              validate={(name) => folderRename.validateNew(folder.id, name)}
               onConfirm={(name) => {
                 onCreateSubfolder(folder.id, name);
                 setCreatingSubfolder(false);
@@ -444,6 +457,7 @@ const TreeNode = memo(function TreeNode({
                 connection={conn}
                 depth={depth + 1}
                 siblingNames={childNames}
+                filterQuery={filter?.query}
                 isSelected={selectedConnectionIds.has(conn.id)}
                 onConnect={onConnect}
                 onEdit={onEdit}
@@ -485,6 +499,29 @@ interface ConnectionItemProps extends Pick<
   onConnectionClick: (connectionId: string, event: React.MouseEvent) => void;
   /** The names shown at this row's level, for its name's cut (#6461). */
   siblingNames?: readonly string[];
+  /** The active filter's normalized query: highlights why the row matched (#6840). */
+  filterQuery?: string;
+}
+
+/**
+ * Why a row matched the filter (#6840): the matched part of its name, and the
+ * line under its name — its description, or its host when the match was on
+ * the host (which the row does not otherwise show), with the matched part.
+ */
+function useFilterHit(connection: SavedConnection, filterQuery: string | undefined) {
+  return useMemo(() => {
+    const field = filterQuery ? connectionMatchField(connection, filterQuery) : null;
+    const onHost = field === "host";
+    const subline = onHost ? connectionConfigHost(connection.config) : connection.description;
+    const query = filterQuery ?? "";
+    return {
+      onHost,
+      subline,
+      nameMatch: field === "name" ? findMatchRange(connection.name, query) : null,
+      sublineMatch:
+        subline && (onHost || field === "description") ? findMatchRange(subline, query) : null,
+    };
+  }, [connection, filterQuery]);
 }
 
 /**
@@ -496,6 +533,7 @@ const ConnectionItem = memo(function ConnectionItem({
   connection,
   depth,
   siblingNames,
+  filterQuery,
   isSelected,
   onConnect,
   onEdit,
@@ -605,6 +643,7 @@ const ConnectionItem = memo(function ConnectionItem({
   }, [pluginIssue, selectPlugin, setSidebarView]);
 
   const jumpHosts = getJumpHosts(connection.config);
+  const filterHit = useFilterHit(connection, filterQuery);
   const [showConnectionPath, setShowConnectionPath] = useState(false);
 
   return (
@@ -637,7 +676,7 @@ const ConnectionItem = memo(function ConnectionItem({
               persistent={persistentCapable}
               reorderOver={isConnectionReorderOver}
               unavailable={pluginIssue !== null}
-              described={!!connection.description}
+              described={!!filterHit.subline}
               title={
                 pluginIssue
                   ? `${connection.name}: ${pluginIssue.message}`
@@ -660,18 +699,39 @@ const ConnectionItem = memo(function ConnectionItem({
                 size={ICON_SIZE.md}
                 testId={`connection-icon-${connection.id}`}
               />
-              {connection.description ? (
+              {filterHit.subline ? (
                 <span className="connection-tree__text">
-                  <TreeLabel siblings={siblingNames}>{connection.name}</TreeLabel>
+                  <TreeLabel siblings={siblingNames} highlight={filterHit.nameMatch}>
+                    {connection.name}
+                  </TreeLabel>
                   <span
                     className="connection-tree__description"
-                    data-testid={`connection-description-${connection.id}`}
+                    data-testid={
+                      filterHit.onHost
+                        ? `connection-host-match-${connection.id}`
+                        : `connection-description-${connection.id}`
+                    }
                   >
-                    {connection.description}
+                    {filterHit.sublineMatch ? (
+                      <>
+                        {filterHit.subline.slice(0, filterHit.sublineMatch.start)}
+                        <mark className="connection-tree__match">
+                          {filterHit.subline.slice(
+                            filterHit.sublineMatch.start,
+                            filterHit.sublineMatch.end
+                          )}
+                        </mark>
+                        {filterHit.subline.slice(filterHit.sublineMatch.end)}
+                      </>
+                    ) : (
+                      filterHit.subline
+                    )}
                   </span>
                 </span>
               ) : (
-                <TreeLabel siblings={siblingNames}>{connection.name}</TreeLabel>
+                <TreeLabel siblings={siblingNames} highlight={filterHit.nameMatch}>
+                  {connection.name}
+                </TreeLabel>
               )}
               {pluginIssue && (
                 <Tooltip content={pluginIssue.message} side="top">
@@ -962,7 +1022,7 @@ export function ConnectionList() {
   const [draggingAgentName, setDraggingAgentName] = useState<string | null>(null);
   const [draggingAgentDef, setDraggingAgentDef] = useState<AgentDefinitionInfo | null>(null);
   const [draggingSelectionCount, setDraggingSelectionCount] = useState(0);
-  /** Pending jump-host delete confirmation (set when the target is referenced). */
+  /** Pending connection / folder delete confirmation. */
   const [deleteConfirm, setDeleteConfirm] = useState<{
     message: string;
     /** True for a delete with an Undo toast: the dialog offers the opt-out. */
@@ -994,8 +1054,7 @@ export function ConnectionList() {
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   // The empty window's welcome holds the one primary "New connection" (#6578).
   const windowEmpty = useWindowEmpty();
-  const deleteConnection = useAppStore((s) => s.deleteConnection);
-  const bulkDeleteConnections = useAppStore((s) => s.bulkDeleteConnections);
+  const deleteConnectionsWithUndo = useAppStore((s) => s.deleteConnectionsWithUndo);
   const deleteFolderWithUndo = useAppStore((s) => s.deleteFolderWithUndo);
   const addFolder = useAppStore((s) => s.addFolder);
   const updateFolder = useAppStore((s) => s.updateFolder);
@@ -1367,27 +1426,30 @@ export function ConnectionList() {
     [openConnectionEditorTab]
   );
 
+  // Folder and connection deletes confirm (unless opted out) and then offer
+  // Undo (#5158, #6837); they share the one "don't ask again" setting.
+  const { shouldConfirm: confirmUndoableDelete, take: takeUndoableOptOut } = folderOptOut;
+
+  // A connection delete offers Undo (#6837). A bulk delete, or one that other
+  // connections reference, always confirms first; a single unreferenced delete
+  // confirms unless the user opted out, like a folder delete (#5158).
   const handleDelete = useCallback(
     (connectionId: string, focusAfter?: FocusTarget) => {
       const bulk = selectedConnectionIds.size > 1 && selectedConnectionIds.has(connectionId);
       const targetIds = bulk ? [...selectedConnectionIds] : [connectionId];
       const doDelete = () => {
-        if (bulk) {
-          bulkDeleteConnections(targetIds);
-          clearConnectionSelection();
-        } else {
-          deleteConnection(connectionId);
-        }
+        deleteConnectionsWithUndo(targetIds);
+        if (bulk) clearConnectionSelection();
+        if (focusAfter) rescueFocusAfterRemoval(focusAfter);
       };
 
-      // Always confirm a delete — it is irreversible (#1343). Build a
-      // count-aware base message, then append a jump-host warning when any
-      // target is still referenced as a saved jump host (#941): deleting it
-      // would silently break those connections' chains.
+      // Build a count-aware base message, then append a jump-host warning when
+      // any target is still referenced as a saved jump host (#941): deleting it
+      // would break those connections' chains once the undo window ends.
       const target = connections.find((c) => c.id === connectionId);
       const baseMessage = bulk
-        ? `Delete ${targetIds.length} connections? This cannot be undone.`
-        : `Delete “${target?.name ?? "this connection"}”? This cannot be undone.`;
+        ? `Delete ${targetIds.length} connections?`
+        : `Delete “${target?.name ?? "this connection"}”?`;
 
       const subject = bulk ? "These connections are" : "This connection is";
       const dependents = findJumpHostDependents(connections, targetIds);
@@ -1406,21 +1468,30 @@ export function ConnectionList() {
         message = `${message} ${lead} used as the file-transfer route by ${routeDependents.length} other connection(s): ${names}.`;
       }
 
+      const referenced = dependents.length > 0 || routeDependents.length > 0;
+      // Only the plain single delete may skip the dialog or offer the opt-out.
+      const optOutAllowed = !bulk && !referenced;
+      if (optOutAllowed && !confirmUndoableDelete) {
+        doDelete();
+        return;
+      }
       setDeleteConfirm({
         message,
+        undoable: optOutAllowed,
         onConfirm: () => {
           setDeleteConfirm(null);
+          if (optOutAllowed && takeUndoableOptOut()) persistUndoableDeleteOptOut();
           doDelete();
-          if (focusAfter) rescueFocusAfterRemoval(focusAfter);
         },
       });
     },
     [
-      deleteConnection,
-      bulkDeleteConnections,
+      deleteConnectionsWithUndo,
       selectedConnectionIds,
       clearConnectionSelection,
       connections,
+      confirmUndoableDelete,
+      takeUndoableOptOut,
     ]
   );
 
@@ -1431,11 +1502,9 @@ export function ConnectionList() {
     [duplicateConnection]
   );
 
-  // A folder delete confirms (unless opted out) and then offers Undo (#5158).
-  const { shouldConfirm: confirmFolderDelete, take: takeFolderOptOut } = folderOptOut;
   const handleDeleteFolder = useCallback(
     (folderId: string, focusAfter?: FocusTarget) => {
-      if (!confirmFolderDelete) {
+      if (!confirmUndoableDelete) {
         deleteFolderWithUndo(folderId);
         if (focusAfter) rescueFocusAfterRemoval(focusAfter);
         return;
@@ -1445,13 +1514,13 @@ export function ConnectionList() {
         undoable: true,
         onConfirm: () => {
           setDeleteConfirm(null);
-          if (takeFolderOptOut()) persistUndoableDeleteOptOut();
+          if (takeUndoableOptOut()) persistUndoableDeleteOptOut();
           deleteFolderWithUndo(folderId);
           if (focusAfter) rescueFocusAfterRemoval(focusAfter);
         },
       });
     },
-    [deleteFolderWithUndo, confirmFolderDelete, takeFolderOptOut, folders, allConnections]
+    [deleteFolderWithUndo, confirmUndoableDelete, takeUndoableOptOut, folders, allConnections]
   );
 
   // Inline folder rename (#5233): the menu's Rename item and F2 on a folder row.
@@ -1818,6 +1887,21 @@ export function ConnectionList() {
   // Only the agents match: Saved shrinks to its header and a muted line, so the
   // matches move up instead of sitting under an empty, half-height section (#6342).
   const savedNoMatch = filter !== null && !savedMatch(filter) && agentsMatch;
+  // "N matches" beside the filter (#6840): the saved rows that matched on their
+  // own plus the agents' matches (a matched agent and its matching connections).
+  const agentMatchCount =
+    experimental && normalizedAgentQuery
+      ? visibleAgents.reduce(
+          (n, a) =>
+            n +
+            (agentNameMatches(a) ? 1 : 0) +
+            (agentDefinitions[a.id] ?? []).filter((d) =>
+              agentDefinitionMatchesQuery(d, normalizedAgentQuery)
+            ).length,
+          0
+        )
+      : 0;
+  const matchCount = filter ? filter.matchCount + agentMatchCount : null;
 
   return (
     <div className="connection-list">
@@ -1833,6 +1917,16 @@ export function ConnectionList() {
           clearLabel="Clear filter"
           clearTestId="connection-filter-clear"
         />
+        {/* Polite, so typing is not interrupted; always mounted, so the first
+            count is announced too (#6840). */}
+        <span
+          className="connection-list__filter-count"
+          role="status"
+          aria-live="polite"
+          data-testid="connection-filter-count"
+        >
+          {matchCount === null ? "" : matchCountLabel(matchCount)}
+        </span>
       </div>
       {nothingMatches && (
         <EmptyState
@@ -2212,6 +2306,7 @@ function RootDropZone({
           {isCreatingFolder && (
             <InlineFolderInput
               depth={0}
+              validate={(name) => folderRename.validateNew(null, name)}
               onConfirm={onCreateFolder}
               onCancel={onCancelCreateFolder}
             />
@@ -2262,6 +2357,7 @@ function RootDropZone({
                 connection={conn}
                 depth={0}
                 siblingNames={rootNames}
+                filterQuery={filter?.query}
                 isSelected={selectedConnectionIds.has(conn.id)}
                 onConnect={onConnect}
                 onEdit={onEdit}

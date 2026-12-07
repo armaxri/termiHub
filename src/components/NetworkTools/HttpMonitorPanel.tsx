@@ -35,6 +35,7 @@ import {
 import { useMonitorEditRequest } from "./monitorEditRequest";
 import { useMonitorShowRequest } from "./monitorShowRequest";
 import { deleteMonitorWithUndo, useShownMonitors } from "./monitorDelete";
+import { savedStatusNow } from "./httpMonitorSaved";
 import type { MonitorNextStep } from "./monitorRow";
 import { t, tf } from "@/i18n/catalog";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
@@ -276,6 +277,8 @@ export function HttpMonitorPanel() {
       const name = normalizeItemDescription(draft.name) ?? draft.url.trim();
       setSaved({
         name,
+        monitorId,
+        ran: true,
         message: tf("monitor.form.saved", { name }),
         detail: t("monitor.form.savedDetail"),
       });
@@ -311,7 +314,7 @@ export function HttpMonitorPanel() {
           : run
             ? "monitor.form.savedStarted"
             : "monitor.form.savedChanges";
-        setSaved({ name, message: tf(key, { name }) });
+        setSaved({ name, monitorId: id, ran: run || wasRunning, message: tf(key, { name }) });
         resetDraft();
         await loadMonitors();
         // A running one's checks show, now with the new settings.
@@ -493,7 +496,7 @@ export function HttpMonitorPanel() {
           draft={draft}
           onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
           agents={agents}
-          saved={saved}
+          saved={savedStatusNow(saved, monitors)}
           urlRef={urlRef}
           onSaveAndRun={shownMode.kind === "new" ? handleStart : () => handleSaveEdit(true)}
           onSave={() => handleSaveEdit(false)}

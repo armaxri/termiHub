@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from "react";
-import { AlertCircle, Power, Ban, Monitor, X } from "lucide-react";
+import { AlertCircle, Power, Ban, Monitor, ShieldCheck, X } from "lucide-react";
 import { Button, ContentOverlay } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
 import { connectTypeLabel } from "@/utils/connectStages";
@@ -10,9 +10,14 @@ import { ABORTED_CONNECT_MESSAGE } from "@/store/reconnectHelpers";
 import {
   backendFamilyFromSessionType,
   connectionErrorHint,
+  isEditableErrorKind,
+  isHintLedErrorKind,
   isNetworkErrorKind,
+  isRetryableErrorKind,
+  isSelfExplainingErrorKind,
   type ConnectionErrorKind,
 } from "@/utils/connectionErrorHints";
+import { t } from "@/i18n/catalog";
 import { getPlatform } from "@/utils/platform";
 import {
   ConnectErrorDetails,
@@ -194,48 +199,76 @@ export function RemoteDesktopOverlay({
   // (#5377): humanised reason, Retry, Edit connection and Close tab.
   if (state === "connectFailed" || state === "authFailed" || (state === "closed" && aborted)) {
     const kind: ConnectionErrorKind = state === "authFailed" ? "auth" : errorKind;
+    const family = backendFamilyFromSessionType(protocol);
     const phase = restingConnectPhase(state === "closed", kind);
-    const heading = restingConnectHeading(phase, kind);
+    const heading = restingConnectHeading(phase, kind, family);
     const error = phase === "aborted" ? ABORTED_CONNECT_MESSAGE : (message ?? "");
-    const hint =
-      phase === "aborted"
-        ? null
-        : connectionErrorHint(backendFamilyFromSessionType(protocol), kind, getPlatform());
+    const hint = phase === "aborted" ? null : connectionErrorHint(family, kind, getPlatform());
     // A rejected sign-in says its reason once, in the hint (#6481); like a
     // network failure's OS detail (#5183), the server's own words go behind
-    // "Details".
+    // "Details". So do the TLS library's words, the RDP helper's path and
+    // build instructions, and the server's security offer, which their hint
+    // explains (#6590).
     const detailsOnly =
       phase === "failed" &&
       error !== "" &&
-      (isNetworkErrorKind(kind) || (kind === "auth" && hint !== null));
+      (isHintLedErrorKind(kind, hint) || (kind === "auth" && hint !== null));
+    // A rejected certificate is the user's own decision: the heading and hint
+    // say it once, as for a rejected SSH host key (#5662, #6590).
+    const selfExplaining = phase === "failed" && isSelfExplainingErrorKind(kind);
+    const certificateRejected = phase === "failed" && kind === "host-key-rejected";
     // After a rejected sign-in the fix is new credentials, so "Update
     // credentials" is the primary, focused action and Retry, which would send
     // the same ones again, is secondary (#6481).
     const reentry = kind === "auth" && credentialReentry ? credentialReentry : null;
-    // The reason is announced in the words it is shown in.
-    const spokenReason = kind === "auth" && detailsOnly && hint ? hint.text : error;
+    // The reason is announced in the words it is shown in: the hint when the
+    // raw text is hidden, except a network failure's, whose OS detail is the
+    // reason (#5183).
+    const spokenByHint = selfExplaining || (detailsOnly && !isNetworkErrorKind(kind));
+    const spokenReason = spokenByHint && hint ? hint.text : error;
+    const canEdit = phase !== "aborted" && isEditableErrorKind(kind);
     return (
       <div className="rd-overlay" data-testid="remote-desktop-overlay-error">
         <ConnectProgress
           {...common}
           phase={phase}
           heading={heading}
-          error={detailsOnly || !error ? undefined : error}
+          error={detailsOnly || selfExplaining || !error ? undefined : error}
           announcement={[`${heading}.`, `${host}:`, spokenReason].join(" ").trim()}
           autoFocusPrimaryAction={isActive}
           timeText=""
           actions={
-            <ConnectFailureActions
-              onRetry={onReconnect}
-              onEdit={phase === "aborted" ? undefined : onEditConnection}
-              onClose={onCloseTab}
-              retrySecondary={reentry !== null}
-              testIds={{
-                retry: "remote-desktop-retry",
-                edit: "remote-desktop-edit",
-                close: "remote-desktop-close-tab",
-              }}
-            />
+            <>
+              {certificateRejected && (
+                // A deliberate reject is not a failure a retry fixes: offer to
+                // review the certificate again — reconnecting re-opens the
+                // trust prompt — like a rejected SSH host key (#5185, #6590).
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<ShieldCheck size={ICON_SIZE.sm} />}
+                  onClick={onReconnect}
+                  data-testid="remote-desktop-review-certificate"
+                >
+                  {t("connection.action.reviewCertificate")}
+                </Button>
+              )}
+              <ConnectFailureActions
+                // No Retry beside Review certificate, nor for a missing or
+                // damaged helper a retry can never fix (#6590).
+                onRetry={
+                  certificateRejected || !isRetryableErrorKind(kind) ? undefined : onReconnect
+                }
+                onEdit={canEdit ? onEditConnection : undefined}
+                onClose={onCloseTab}
+                retrySecondary={reentry !== null}
+                testIds={{
+                  retry: "remote-desktop-retry",
+                  edit: "remote-desktop-edit",
+                  close: "remote-desktop-close-tab",
+                }}
+              />
+            </>
           }
         >
           <ConnectFailureHint hint={hint} />

@@ -6,6 +6,12 @@ import {
   resolveCloseConfirm,
   type CloseLiveSessionConfirm,
 } from "@/utils/closeConfirm";
+import {
+  DEFAULT_SHELL_EXIT_TAB_ACTION,
+  SHELL_EXIT_TAB_ACTION_CHOICES,
+  resolveShellExitTabAction,
+  type ShellExitTabAction,
+} from "@/utils/closeTabOnExit";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { SettingsField } from "./SettingsField";
 import type { SettingsUpdate } from "./GeneralSettings";
@@ -13,10 +19,17 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 /** Visible label of each close-confirm choice, in sentence case. */
 export const CLOSE_CONFIRM_LABELS: Record<CloseLiveSessionConfirm, string> = {
+  running: "Only when a program is running",
   always: "Always",
   shortcut: "Only for keyboard shortcuts",
   pointer: "Only for mouse closes",
   never: "Never",
+};
+
+/** Visible label of each clean-exit choice (#6751). */
+export const SHELL_EXIT_TAB_ACTION_LABELS: Record<ShellExitTabAction, string> = {
+  close: "Close the tab",
+  keep: "Keep the tab open",
 };
 
 interface SafetyPromptSettingsProps {
@@ -41,7 +54,9 @@ export function SafetyPromptSettings({
 
   return (
     <>
-      {(show("closeLiveSessionConfirm") || show("confirmCloseAttachedTab")) && (
+      {(show("closeLiveSessionConfirm") ||
+        show("shellExitTabAction") ||
+        show("confirmCloseAttachedTab")) && (
         <div className="settings-panel__category">
           <SettingsSectionHeading>Close confirmations</SettingsSectionHeading>
 
@@ -50,7 +65,7 @@ export function SafetyPromptSettings({
               label="Ask before closing a live session"
               hint="When closing a tab, panel or group that holds a running session asks first."
               hintTestId="settings-close-live-session-confirm-hint"
-              help="Keyboard shortcuts are the close-tab and close-group shortcuts (e.g. Cmd/Ctrl+W). Mouse closes are the tab X, middle-click, the Close menu item and the panel close button. Tabs with nothing running close at once, with Reopen. Unsaved editors always ask."
+              help="“Only when a program is running” lets a shell sitting at its prompt close at once; it needs shell integration to tell, so a shell without it still asks. Keyboard shortcuts are the close-tab and close-group shortcuts (e.g. Cmd/Ctrl+W). Mouse closes are the tab X, middle-click, the Close menu item and the panel close button. Tabs with nothing running close at once, with Reopen. Unsaved editors always ask."
               helpTestId="settings-close-live-session-confirm-help"
               labelAccessory={
                 <SettingDefaultMarker
@@ -81,6 +96,40 @@ export function SafetyPromptSettings({
             </SettingsField>
           )}
 
+          {show("shellExitTabAction") && (
+            <SettingsField
+              label="When a shell exits normally"
+              hint="What happens to a local or Docker shell tab when you end the shell with exit or Ctrl+D."
+              hintTestId="settings-shell-exit-tab-action-hint"
+              help="Closing offers Reopen. A shell that exits with an error, a dropped connection and an SSH logout always keep the tab, so you can see what happened."
+              helpTestId="settings-shell-exit-tab-action-help"
+              labelAccessory={
+                <SettingDefaultMarker
+                  isDefault={settings.shellExitTabAction === undefined}
+                  onReset={() => onChange((prev) => ({ ...prev, shellExitTabAction: undefined }))}
+                  name="When a shell exits normally"
+                  defaultText={SHELL_EXIT_TAB_ACTION_LABELS[DEFAULT_SHELL_EXIT_TAB_ACTION]}
+                  data-testid="settings-shell-exit-tab-action"
+                />
+              }
+            >
+              <Select
+                value={resolveShellExitTabAction(settings)}
+                onChange={(value) =>
+                  onChange((prev) => ({
+                    ...prev,
+                    shellExitTabAction: value as ShellExitTabAction,
+                  }))
+                }
+                options={SHELL_EXIT_TAB_ACTION_CHOICES.map((value) => ({
+                  value,
+                  label: SHELL_EXIT_TAB_ACTION_LABELS[value],
+                }))}
+                data-testid="settings-shell-exit-tab-action"
+              />
+            </SettingsField>
+          )}
+
           {show("confirmCloseAttachedTab") && (
             <SettingsField
               label="Show a one-time notice when closing a background session tab"
@@ -101,13 +150,34 @@ export function SafetyPromptSettings({
         </div>
       )}
 
+      {show("warnMultiLinePaste") && (
+        <div className="settings-panel__category">
+          <SettingsSectionHeading>Paste confirmations</SettingsSectionHeading>
+          <SettingsField
+            label="Ask before a multi-line paste"
+            hint="Ask before pasting several lines into a terminal that runs each line as it arrives."
+            help="Applies when the program in the terminal has bracketed paste off, as serial consoles, telnet devices and plain sh do. Shells with bracketed paste on receive the paste as text and never ask. Pastes over 5,000 characters always ask."
+            hintTestId="settings-warn-multi-line-paste-hint"
+            helpTestId="settings-warn-multi-line-paste-help"
+          >
+            <Toggle
+              checked={settings.warnMultiLinePaste ?? true}
+              onCheckedChange={(checked) =>
+                onChange((prev) => ({ ...prev, warnMultiLinePaste: checked }))
+              }
+              data-testid="settings-warn-multi-line-paste"
+            />
+          </SettingsField>
+        </div>
+      )}
+
       {show("confirmUndoableDelete") && (
         <div className="settings-panel__category">
           <SettingsSectionHeading>Delete confirmations</SettingsSectionHeading>
           <SettingsField
             label="Confirm before deletes that can be undone"
-            hint="Ask before deleting a connection folder, a custom theme or an idle tunnel or file server."
-            help="The Undo toast appears either way, so the delete can still be undone."
+            hint="Ask before deleting a connection or folder, a custom theme, an idle tunnel or file server."
+            help="The Undo toast appears either way, so the delete can still be undone. Deleting several connections, or one that others use, always asks."
             hintTestId="settings-confirm-undoable-delete-hint"
             helpTestId="settings-confirm-undoable-delete-help"
           >

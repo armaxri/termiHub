@@ -93,6 +93,7 @@ Managed from the Services view.
 | Find in terminal        | Search terminal output (Cmd+F / Ctrl+Shift+F)                                                                                                              | Stable       |
 | Prompt navigation       | Shell integration (OSC 133): jump between prompts, exit-status marks, copy last output                                                                     | Stable       |
 | Inline images           | SIXEL and iTerm2 inline images in the terminal                                                                                                             | Stable       |
+| Copy on select          | Settings ▸ Terminal: selecting text copies it, middle-click pastes (on by default on Linux; yields to programs that use the mouse)                         | Stable       |
 | Themes & layouts        | Dark / Light / Solarized / High contrast / System themes, custom themes (Theme Editor, import/export), plugin themes; Default / Focus / Zen layout presets | Stable       |
 | Connection management   | Folder hierarchies, search, import/export, external files, `${VAR}`                                                                                        | Stable       |
 | Log viewer              | In-app filterable/searchable log tab + durable rotated log file                                                                                            | Stable       |

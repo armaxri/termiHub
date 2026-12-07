@@ -155,4 +155,6 @@ export { ErrorBoundary } from "./ErrorBoundary";
 export type { ErrorBoundaryProps } from "./ErrorBoundary";
 
 export { TrustPrompt } from "./TrustPrompt";
+export { FingerprintText } from "./FingerprintText";
 export type { TrustPromptProps, TrustFact } from "./TrustPrompt";
+export type { FingerprintTextProps } from "./FingerprintText";

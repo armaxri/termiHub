@@ -251,3 +251,94 @@ mod over_the_reconnect_path {
         assert_eq!(region["agentVersion"], json!(RICH_AGENT_VERSION));
     }
 }
+
+/// A fresh connect records the capabilities in the agents region before it
+/// announces `connected` (#6353). Before, only the connecting window's mirror
+/// wrote them after the command returned, so the region read `connected` with
+/// no shells for a moment (and forever in a window that never got the reply).
+mod on_a_fresh_connect {
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    use tauri::{Listener, Manager};
+
+    use super::super::fake_agent_sshd::{FakeAgentSshd, InitBehavior};
+    use super::super::AgentConnectionManager;
+    use super::{json, AgentsStore};
+    use crate::agents_projection::store::AgentConnectionState;
+
+    const AGENT: &str = "agent-fresh";
+
+    /// Ceiling for the connect against the loopback fake agent.
+    const STEP: Duration = Duration::from_secs(30);
+
+    fn trust_all_host_keys() {
+        use termihub_core::backends::ssh::host_key::{
+            set_host_key_verifier, HostKeyInfo, HostKeyVerifier,
+        };
+        struct TrustAll;
+        #[async_trait::async_trait]
+        impl HostKeyVerifier for TrustAll {
+            async fn verify(&self, _info: &HostKeyInfo) -> bool {
+                true
+            }
+        }
+        let _ = set_host_key_verifier(Arc::new(TrustAll));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_region_has_the_capabilities_when_it_reads_connected() {
+        trust_all_host_keys();
+        let server = FakeAgentSshd::serve(InitBehavior::AnswerWithOutputFlow).await;
+        let app = tauri::test::mock_app();
+        let store = Arc::new(AgentsStore::new());
+        store.add(AGENT, "Agent", json!({}), json!({}));
+        app.manage(store.clone());
+
+        // What the region held for the agent when `connected` was announced.
+        type Seen = Vec<(AgentConnectionState, Option<serde_json::Value>)>;
+        let seen: Arc<Mutex<Seen>> = Arc::default();
+        let (sink, observed) = (seen.clone(), store.clone());
+        app.handle().listen_any("agent-state-change", move |event| {
+            let Ok(payload) = serde_json::from_str::<serde_json::Value>(event.payload()) else {
+                return;
+            };
+            if payload["session_id"].as_str() == Some(AGENT)
+                && payload["state"].as_str() == Some("connected")
+            {
+                if let Some(entry) = observed.get(AGENT) {
+                    sink.lock()
+                        .unwrap()
+                        .push((entry.connection_state, entry.capabilities));
+                }
+            }
+        });
+
+        let manager = Arc::new(AgentConnectionManager::new(app.handle().clone()));
+        let (m, cfg) = (manager.clone(), server.agent_config());
+        tokio::time::timeout(
+            STEP,
+            tokio::task::spawn_blocking(move || m.connect_agent(AGENT, &cfg, None)),
+        )
+        .await
+        .expect("connect settles")
+        .expect("connect join")
+        .expect("the fake agent connects");
+
+        let deadline = tokio::time::Instant::now() + STEP;
+        while seen.lock().unwrap().is_empty() && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen.len(), 1, "exactly one `connected` announcement");
+        assert_eq!(seen[0].0, AgentConnectionState::Connected);
+        let caps = seen[0]
+            .1
+            .clone()
+            .expect("`connected` must not be observable before the capabilities");
+        assert_eq!(caps["outputFlow"], json!(true));
+        assert_eq!(caps["agentVersion"], json!("0.0.0-fake"));
+
+        manager.disconnect_agent(AGENT).expect("disconnect");
+    }
+}

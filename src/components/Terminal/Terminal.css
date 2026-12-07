@@ -218,10 +218,16 @@
    #5854: the bar is 5px wide; its hover area (the transparent ::after) covers
    the whole left padding and is at least 24px tall.
    #6697: failure is an exclamation mark (a stem, a gap and a dot), success a
-   solid bar, so colour-blind users tell them apart by shape (WCAG 1.4.1). */
+   solid bar, so colour-blind users tell them apart by shape (WCAG 1.4.1).
+   #6794: a transparent top and bottom border (inside the row height xterm
+   sets, hence border-box) keeps the paint off the row edges, so the marks of
+   adjacent rows never touch; the stem is narrower than the dot. */
 .terminal-container .xterm-decoration.terminal-command-mark {
   left: calc((var(--terminal-command-mark-width) + var(--terminal-command-mark-gutter)) * -1);
   width: var(--terminal-command-mark-width) !important;
+  box-sizing: border-box;
+  border-block: var(--terminal-command-mark-row-gap) solid transparent;
+  background-clip: padding-box;
   border-radius: var(--radius-xs);
   cursor: default;
 }
@@ -244,23 +250,29 @@
   /* An exclamation mark (#6697): two mask layers keep a stem at the top and a
      square dot at the bottom, with a clear gap between them. The broken bar
      reads as "!" (an error symbol) next to the solid success bar, in any
-     colour vision and in greyscale; the old "[" notch still read as colour. */
+     colour vision and in greyscale; the old "[" notch still read as colour.
+     #6794: the stem is narrower than the dot, and the layers sit in the
+     padding box, inside the row gap. */
   -webkit-mask-image: linear-gradient(black, black), linear-gradient(black, black);
   -webkit-mask-size:
-    100% calc(100% - var(--terminal-command-mark-bang-dot) - var(--terminal-command-mark-bang-gap)),
+    var(--terminal-command-mark-bang-stem)
+      calc(100% - var(--terminal-command-mark-bang-dot) - var(--terminal-command-mark-bang-gap)),
     100% var(--terminal-command-mark-bang-dot);
   -webkit-mask-position:
-    top left,
+    top center,
     bottom left;
   -webkit-mask-repeat: no-repeat;
+  -webkit-mask-origin: padding-box;
   mask-image: linear-gradient(black, black), linear-gradient(black, black);
   mask-size:
-    100% calc(100% - var(--terminal-command-mark-bang-dot) - var(--terminal-command-mark-bang-gap)),
+    var(--terminal-command-mark-bang-stem)
+      calc(100% - var(--terminal-command-mark-bang-dot) - var(--terminal-command-mark-bang-gap)),
     100% var(--terminal-command-mark-bang-dot);
   mask-position:
-    top left,
+    top center,
     bottom left;
   mask-repeat: no-repeat;
+  mask-origin: padding-box;
 }
 
 /* Brief highlight of the prompt row after "Jump to Previous/Next Prompt". */

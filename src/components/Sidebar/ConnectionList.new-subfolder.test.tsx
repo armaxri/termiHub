@@ -10,6 +10,9 @@
  *
  * The same bug as #5322 in the agent tree: an input opened while the menu was
  * still closing lost focus to the menu's focus return, and a blur cancels it.
+ *
+ * #6843: creating checks the name against its siblings the way rename does,
+ * and leaving the input with a valid name creates the folder.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -141,6 +144,74 @@ describe("ConnectionList — inline folder creation from menus (#5323)", () => {
       expect(row).not.toBeNull();
       expect(row.getAttribute("aria-level")).toBe("2");
     });
+  });
+
+  it("refuses a subfolder name a sibling already uses, with rename's message (#6843)", async () => {
+    await render([
+      folder("Work", true),
+      { id: "Work/Prod", name: "Prod", parentId: "Work", isExpanded: false },
+    ]);
+    await chooseNewSubfolder("Work");
+    await nameIt("Prod");
+
+    expect(input()).not.toBeNull();
+    expect(q("inline-folder-error")?.textContent).toBe(
+      "“Prod” already exists here. Choose another name."
+    );
+    expect(currentConnectionsView().folders).toHaveLength(2);
+  });
+
+  it("refuses a top-level name another top-level folder uses (#6843)", async () => {
+    await render([folder("Work", true)]);
+    const tree = document.querySelector('[role="tree"][aria-label="Connections"]') as HTMLElement;
+    act(() => {
+      tree.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })
+      );
+    });
+    await flushAsync();
+    act(() => q("context-root-new-folder").click());
+    await settle();
+    await nameIt("Work");
+
+    expect(q("inline-folder-error")?.textContent).toBe(
+      "“Work” already exists here. Choose another name."
+    );
+    expect(currentConnectionsView().folders).toHaveLength(1);
+  });
+
+  it("leaving the input with a valid name creates the subfolder (#6843)", async () => {
+    await render([folder("Work", true)]);
+    await chooseNewSubfolder("Work");
+    typeInto("inline-folder-name-input", "Edge");
+    const elsewhere = document.createElement("button");
+    document.body.appendChild(elsewhere);
+    try {
+      act(() => elsewhere.focus());
+      await flushAsync();
+      expect(input()).toBeNull();
+      const created = currentConnectionsView().folders.filter((f) => f.name === "Edge");
+      expect(created).toHaveLength(1);
+      expect(created[0].parentId).toBe("Work");
+      expect(document.activeElement).toBe(elsewhere);
+    } finally {
+      elsewhere.remove();
+    }
+  });
+
+  it("leaving an empty input cancels New Subfolder (#6843)", async () => {
+    await render([folder("Work", true)]);
+    await chooseNewSubfolder("Work");
+    const elsewhere = document.createElement("button");
+    document.body.appendChild(elsewhere);
+    try {
+      act(() => elsewhere.focus());
+      await flushAsync();
+      expect(input()).toBeNull();
+      expect(currentConnectionsView().folders).toHaveLength(1);
+    } finally {
+      elsewhere.remove();
+    }
   });
 
   it("Escape cancels New Subfolder without creating anything", async () => {

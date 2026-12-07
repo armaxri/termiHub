@@ -15,6 +15,12 @@ export interface ConnectionFolderRenameActions {
   start: (folderId: string) => void;
   /** Reject an empty name or one a sibling folder or connection already uses. */
   validate: (folder: ConnectionFolder, name: string) => string | null;
+  /**
+   * The same check for a new folder under `parentId` (`null` = top level), so
+   * creating a clashing name is refused inline instead of being renamed to
+   * `<name> (1)` by the store (#6843).
+   */
+  validateNew: (parentId: string | null, name: string) => string | null;
   /** Save the new name and put focus back on the folder's row. */
   commit: (folder: ConnectionFolder, name: string) => void;
   /** Leave the input; focus returns to the row unless it left by blur. */
@@ -75,15 +81,24 @@ export function useConnectionFolderRename({
     setRenamingId(folderId);
   }, []);
 
-  const validate = useCallback(
-    (folder: ConnectionFolder, name: string) =>
+  // The names next to a folder under `parentId`, leaving out `exceptId` itself.
+  const siblingError = useCallback(
+    (parentId: string | null, exceptId: string | null, name: string) =>
       folderRenameError(name, [
-        ...folders
-          .filter((f) => f.parentId === folder.parentId && f.id !== folder.id)
-          .map((f) => f.name),
-        ...connections.filter((c) => c.folderId === folder.parentId).map((c) => c.name),
+        ...folders.filter((f) => f.parentId === parentId && f.id !== exceptId).map((f) => f.name),
+        ...connections.filter((c) => c.folderId === parentId).map((c) => c.name),
       ]),
     [folders, connections]
+  );
+
+  const validate = useCallback(
+    (folder: ConnectionFolder, name: string) => siblingError(folder.parentId, folder.id, name),
+    [siblingError]
+  );
+
+  const validateNew = useCallback(
+    (parentId: string | null, name: string) => siblingError(parentId, null, name),
+    [siblingError]
   );
 
   const commit = useCallback(
@@ -139,7 +154,7 @@ export function useConnectionFolderRename({
   }, [focusIntent, renamingId, folders, getNodeIndex, focusRow]);
 
   return useMemo(
-    () => ({ renamingId, start, validate, commit, cancel }),
-    [renamingId, start, validate, commit, cancel]
+    () => ({ renamingId, start, validate, validateNew, commit, cancel }),
+    [renamingId, start, validate, validateNew, commit, cancel]
   );
 }
