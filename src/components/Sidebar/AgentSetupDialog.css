@@ -134,6 +134,17 @@
   word-break: break-word;
 }
 
+/* The running setup's clock, and its stall note (#6692) */
+.agent-setup-dialog__running-elapsed {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-setup-dialog__running-elapsed--stalled {
+  color: var(--color-warning);
+}
+
 /* Detection error */
 .agent-setup-dialog__detection-error {
   display: flex;
