@@ -27,6 +27,27 @@ describe("SidebarEmptyState (#6579)", () => {
     container.remove();
   });
 
+  it("renders a link-styled way in under the buttons (#6578)", () => {
+    const onLink = vi.fn();
+    render(
+      <SidebarEmptyState
+        icon={Puzzle}
+        title="No plugins yet"
+        purpose="Plugins add connection types and tools."
+        primaryAction={{ label: "Browse plugins", onClick: vi.fn(), testId: "p" }}
+        link={{ label: "Learn more…", onClick: onLink, testId: "l" }}
+      />
+    );
+    const link = q('[data-testid="l"]')!;
+    expect(link.classList.contains("ui-btn--ghost")).toBe(true);
+    // The link comes after the button.
+    expect(q('[data-testid="p"]')!.compareDocumentPosition(link)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    act(() => link.click());
+    expect(onLink).toHaveBeenCalledTimes(1);
+  });
+
   it("renders icon, title, purpose and one primary plus one secondary button", () => {
     const primary = vi.fn();
     const secondary = vi.fn();
