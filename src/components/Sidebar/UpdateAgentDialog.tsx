@@ -12,6 +12,7 @@ import {
 } from "@/services/api";
 import type { RemoteAgentConfig } from "@/types/terminal";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./UpdateAgentDialog.css";
 
 /** Props for {@link UpdateAgentDialog}. */
@@ -69,6 +70,9 @@ export function UpdateAgentDialog({
   // Only the coordinated strategy sends other hosts a notice (#1616); the
   // immediate path updates without one (#4037).
   const notifiesOthers = hasOtherHosts && config.updateStrategy === "coordinated";
+  // The result is raised once the dialog has closed: raised while it is open it
+  // would land in the dialog's status line and vanish with it (#6718).
+  const afterClose = useToastAfterClose(open);
 
   const handleConfirm = async (): Promise<void> => {
     frontendLog(
@@ -95,18 +99,22 @@ export function UpdateAgentDialog({
     if (result.kind === "coordinated") {
       const n = result.notifiedClients;
       if (result.applied) {
-        // toast-policy: background — the update runs on after the dialog closes
-        toast.success(
-          n > 0
-            ? `Updating agent on ${agentName} — ${n} other host${n === 1 ? "" : "s"} notified. Reconnecting…`
-            : `Updating agent on ${agentName} — reconnecting…`
+        afterClose(() =>
+          // toast-policy: background — the update runs on after the dialog closes
+          toast.success(
+            n > 0
+              ? `Updating agent on ${agentName} — ${n} other host${n === 1 ? "" : "s"} notified. Reconnecting…`
+              : `Updating agent on ${agentName} — reconnecting…`
+          )
         );
       } else {
         const s = result.activeSessions;
-        // toast-policy: background — the update waits for sessions after the dialog closes
-        toast.info(
-          `Update deferred on ${agentName} — it will apply automatically when the last of ` +
-            `${s} active session${s === 1 ? "" : "s"} disconnects.`
+        afterClose(() =>
+          // toast-policy: background — the update waits for sessions after the dialog closes
+          toast.info(
+            `Update deferred on ${agentName} — it will apply automatically when the last of ` +
+              `${s} active session${s === 1 ? "" : "s"} disconnects.`
+          )
         );
       }
       onUpdated?.(result);
@@ -135,7 +143,7 @@ export function UpdateAgentDialog({
     }
 
     // toast-policy: background — the update runs on after the dialog closes
-    toast.success(`Updating agent on ${agentName}…`);
+    afterClose(() => toast.success(`Updating agent on ${agentName}…`));
     onUpdated?.(result);
     onOpenChange(false);
   };

@@ -102,6 +102,16 @@ class HarnessMixin:
             for name in ("aria-disabled", "data-invalid")
         )
 
+    def row_tooltip(self, row_testid: str) -> str:
+        """A row's tooltip details: its accessible description (#5757, #6710).
+
+        Sidebar rows and the agent header show the shared ``Tooltip``, not a
+        native ``title`` (#6466); its lines are the element's
+        ``aria-description``. The agent header's leaves out the name, which
+        is the header's own text.
+        """
+        return self.driver.get_attribute(row_testid, "aria-description") or ""
+
     def open_modals(self, *markers: str) -> list[str]:
         """Which of :data:`COMMON_MODAL_MARKERS` plus ``markers`` are mounted now."""
         watched = dict.fromkeys((*COMMON_MODAL_MARKERS, *markers))

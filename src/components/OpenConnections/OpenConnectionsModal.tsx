@@ -2,6 +2,8 @@ import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { ServiceRemedies } from "@/components/ServiceActivity/ServiceRemedies";
 import type { ServiceModel } from "@/utils/serviceModel";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
+import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
+import { serviceTrafficLine } from "@/utils/serviceTraffic";
 import {
   Terminal,
   Server,
@@ -24,6 +26,8 @@ import {
   Power,
   Package,
   AppWindow,
+  HardDrive,
+  Square,
 } from "lucide-react";
 import {
   Modal,
@@ -48,7 +52,6 @@ import {
   isAgentHost,
   tunnelHostBadge,
   tunnelHostMachine,
-  reportedReachability,
 } from "@/utils/tunnelHost";
 import {
   isServiceActive,
@@ -148,8 +151,13 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   const closeRef = useRef<HTMLButtonElement>(null);
   const tunnels = useAppStore((s) => s.tunnels);
   // What each service row says and offers, as in Services (#6028, slice 10).
-  const { entries: serviceEntries } = useServiceEntries(false);
+  // Its rows show the address, so this computer's own is read while it is open (#6775).
+  const { entries: serviceEntries } = useServiceEntries(open);
   const serviceModels = new Map(serviceEntries.map(({ model }) => [model.id, model]));
+  // Stop asks only when someone is connected, as in Services (#6775).
+  const lifecycle = useServiceLifecycleConfirm();
+  const stopService = (model: ServiceModel | undefined, run: () => Promise<void>) =>
+    model ? lifecycle.request("stop", model, run) : run();
   const remedies = (id: string, sshConnectionId?: string) => {
     const model = serviceModels.get(id);
     return model ? (
@@ -1231,33 +1239,28 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                   tunnelHost.agentId)
                 : undefined;
               const hostBadge = tunnelHostBadge(tunnelHost, hostAgentName);
-              const hostText = hostBadge.onAgent ? `agent ${hostBadge.label}` : hostBadge.label;
-              // Live stats + reported reachability for a running tunnel (#2199):
-              // agent-hosted tunnels now carry the same up/down bytes + conn
-              // counts as desktop ones, plus the agent's runtime vantage.
-              const isRunning = status === "connected";
-              const statsText =
-                isRunning && state?.stats
-                  ? `↑ ${formatBytes(state.stats.bytesSent)} ↓ ${formatBytes(
-                      state.stats.bytesReceived
-                    )} · ${state.stats.activeConnections} conn`
-                  : undefined;
-              const reach =
-                isRunning && state?.reachableFrom
-                  ? reportedReachability(state.reachableFrom, hostBadge.label, state.boundAddress)
-                  : null;
               const model = serviceModels.get(t.id);
-              const detail = [hostText, statsText, reach?.label].filter(Boolean).join(" · ");
+              // Address, reach, machine and traffic as its row in Services says
+              // them (#6775); only the machine until the model knows it.
+              const hostText = hostBadge.onAgent ? `agent ${hostBadge.label}` : hostBadge.label;
+              const detail = model
+                ? isCompanion(t)
+                  ? model.what
+                  : model.technical
+                : isCompanion(t)
+                  ? `chained · ${hostText}`
+                  : hostText;
               // The reason decides the next step: its own line, not cut (F-001).
               const reason =
                 model?.reason ?? serviceReason(tunnelServiceState(status), state?.error);
-              const detailWithLink = isCompanion(t) ? `chained · ${detail}` : detail;
+              const stop = () => handleKillTunnel(t.id);
               return (
                 <ConnectionRow
                   key={t.id}
                   icon={<ArrowLeftRight size={ICON_SIZE.sm} />}
                   title={t.name}
-                  detail={detailWithLink}
+                  detail={detail}
+                  lines={serviceLines(model)}
                   reason={reason}
                   badge={badge}
                   badgeLabel={model?.stateLabel}
@@ -1267,9 +1270,14 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                       ? undefined
                       : isCompanion(t)
                         ? () => setCompanionStop({ id: t.id, name: t.name })
-                        : () => handleKillTunnel(t.id)
+                        : () => stopService(model, stop)
                   }
-                  killLabel={companion ? "Stop pair" : "Stop"}
+                  killLabel={companion ? "Stop pair" : stopLabel(model)}
+                  killAriaLabel={`${companion ? "Stop pair" : stopLabel(model)} ${t.name}`}
+                  killVariant="secondary"
+                  killIcon={<Square size={ICON_SIZE.xs} />}
+                  data-testid={`open-connections-tunnel-${t.id}`}
+                  killTestId={`open-connections-tunnel-stop-${t.id}`}
                   actions={
                     <>
                       {retries(model) && (
@@ -1292,12 +1300,17 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                   key={s.id}
                   icon={<Server size={ICON_SIZE.sm} />}
                   title={s.name}
-                  detail={`${PROTOCOL_LABELS[s.serverType]} · ${s.bindHost}:${s.port} · ${tunnelHostMachine(
-                    serverHost,
-                    isAgentHost(serverHost)
-                      ? remoteAgents.find((a) => a.id === serverHost.agentId)?.name
-                      : undefined
-                  )}`}
+                  detail={
+                    model
+                      ? model.technical
+                      : `${PROTOCOL_LABELS[s.serverType]} · ${tunnelHostMachine(
+                          serverHost,
+                          isAgentHost(serverHost)
+                            ? remoteAgents.find((a) => a.id === serverHost.agentId)?.name
+                            : undefined
+                        )}`
+                  }
+                  lines={serviceLines(model)}
                   badge={
                     status === "running"
                       ? "up"
@@ -1305,8 +1318,15 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                         ? "notReachable"
                         : "connecting"
                   }
-                  onKill={stops(model) ? () => handleStopEmbeddedServer(s.id) : undefined}
-                  killLabel="Stop"
+                  onKill={
+                    stops(model)
+                      ? () => stopService(model, () => handleStopEmbeddedServer(s.id))
+                      : undefined
+                  }
+                  killLabel={stopLabel(model)}
+                  killAriaLabel={`${stopLabel(model)} ${s.name}`}
+                  killVariant="secondary"
+                  killIcon={<Square size={ICON_SIZE.xs} />}
                   actions={
                     <>
                       {retries(model) && (
@@ -1470,6 +1490,13 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         }}
         onCancel={() => setCompanionStop(null)}
         data-testid="open-connections-companion-stop-confirm"
+      />
+      <ConfirmDialog
+        {...lifecycle.dialogProps}
+        variant="danger"
+        confirmVariant="danger"
+        testIdBase="confirm-service-lifecycle"
+        data-testid="confirm-service-lifecycle-dialog"
       />
       <ConfirmStopSessionDialog
         name={pendingStop?.name ?? null}
@@ -1745,6 +1772,12 @@ interface ConnectionRowProps {
   actions?: React.ReactNode;
   /** Indent the row + show a link badge — a chained companion nested under its parent (#2597). */
   indent?: boolean;
+  /** Lines under the name, each on its own line and cut at its end (#6775). */
+  lines?: React.ReactNode[];
+  /** The kill button's look: red by default, neutral for a service's Stop (#6775). */
+  killVariant?: "danger" | "secondary";
+  /** The kill button's icon. */
+  killIcon?: React.ReactNode;
 }
 
 function ConnectionRow({
@@ -1764,25 +1797,38 @@ function ConnectionRow({
   killAriaLabel,
   actions,
   indent = false,
+  lines = [],
+  killVariant = "danger",
+  killIcon,
 }: ConnectionRowProps) {
+  // The name comes first: the detail beside it gives way, never the name (#6775).
+  const titleLine = (
+    <span className="oc-row__title">
+      <span className="oc-row__name">
+        <CutName text={title} tooltip />
+      </span>
+      {detail && (
+        <span className="oc-row__detail" title={detail}>
+          {detail}
+        </span>
+      )}
+    </span>
+  );
   return (
     <div className={indent ? "oc-row oc-row--indent" : "oc-row"} data-testid={testId}>
       <span className="oc-row__icon">{icon}</span>
-      {reason ? (
+      {reason || lines.length > 0 ? (
         <span className="oc-row__main">
-          <span className="oc-row__title">
-            <CutName text={title} tooltip />
-            {detail && <span className="oc-row__detail">{detail}</span>}
-          </span>
-          <span className="oc-row__reason" title={reason} data-testid="oc-row-reason">
-            {reason}
-          </span>
+          {titleLine}
+          {lines}
+          {reason && (
+            <span className="oc-row__reason" title={reason} data-testid="oc-row-reason">
+              {reason}
+            </span>
+          )}
         </span>
       ) : (
-        <span className="oc-row__title">
-          <CutName text={title} tooltip />
-          {detail && <span className="oc-row__detail">{detail}</span>}
-        </span>
+        titleLine
       )}
       {meta}
       {owningWindow && (
@@ -1806,8 +1852,9 @@ function ConnectionRow({
       {actions}
       {onKill && (
         <Button
-          variant="danger"
+          variant={killVariant}
           size="sm"
+          icon={killIcon}
           className="oc-row__kill"
           onClick={() => onKill()}
           aria-label={killAriaLabel}
@@ -1945,6 +1992,59 @@ function MonitorRowActions({
       </DropdownMenuRoot>
     </span>
   );
+}
+
+/** The word on a service's Stop, as its row in Services says it. */
+function stopLabel(model: ServiceModel | undefined): string {
+  return model?.actions.find((a) => a.id === "stop")?.label ?? "Stop";
+}
+
+/**
+ * What a service row says under its name, as its row in Services does (#6775):
+ * the machine, the address and who reaches it, then the traffic. Each is one
+ * line that is cut at its end; its title has all of it.
+ */
+function serviceLines(model: ServiceModel | undefined): React.ReactNode[] {
+  if (!model) return [];
+  const { address, machine, counters } = model;
+  // An address that opens only on another machine is named by it.
+  const onlyOn = address?.copy ? address.on : undefined;
+  // "Anyone on your network can upload" says who reaches it, too.
+  const reach =
+    model.risk !== undefined && address?.copy !== undefined
+      ? model.risk
+      : onlyOn
+        ? onlyOn === machine
+          ? undefined
+          : address?.reach
+        : address?.reach;
+  const where = [machine, address?.copy, reach].filter((part): part is string => !!part);
+  const lines: React.ReactNode[] = [];
+  if (where.length > 0) {
+    const text = where.join(" · ");
+    lines.push(
+      <span key="where" className="oc-row__info" title={text} data-testid="oc-row-where">
+        {machine !== undefined && (
+          <HardDrive size={ICON_SIZE.xs} className="oc-row__info-icon" aria-hidden="true" />
+        )}
+        <span className="oc-row__info-text">{text}</span>
+      </span>
+    );
+  }
+  if (counters) {
+    const text = serviceTrafficLine({
+      bytesSent: counters.sent,
+      bytesReceived: counters.received,
+      activeConnections: counters.active,
+      totalConnections: counters.total,
+    });
+    lines.push(
+      <span key="traffic" className="oc-row__info" title={text} data-testid="oc-row-traffic">
+        <span className="oc-row__info-text">{text}</span>
+      </span>
+    );
+  }
+  return lines;
 }
 
 /** Whether a service row offers Stop: only where it applies (F-001); unknown ones do. */

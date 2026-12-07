@@ -187,16 +187,19 @@ fn resolve_helper_binary_with(search: &HelperSearch) -> PathBuf {
 /// before writing anything to it.
 ///
 /// A helper that cannot be launched — most commonly a dev checkout where the
-/// sidecar was never built — fails with an actionable message naming
-/// `scripts/build-rdp-sidecar.sh` and [`HELPER_PATH_ENV`].
+/// sidecar was never built — fails with the typed
+/// [`ConnectFailureKind::HelperUnavailable`] (#6590), whose message names
+/// `scripts/build-rdp-sidecar.sh` and [`HELPER_PATH_ENV`] for a developer. The
+/// failure screen leads with user copy ("reinstall termiHub") and keeps that
+/// text behind Details.
 fn spawn_helper(
     helper: &Path,
     override_active: bool,
     expected_sha256: Option<&str>,
 ) -> Result<(tokio::process::Child, integrity::PinnedHelper), SessionError> {
     let pinned = integrity::verify_helper_integrity(helper, override_active, expected_sha256)
-        .map_err(SessionError::SpawnFailed)?;
-    let mut command = pinned.command().map_err(SessionError::SpawnFailed)?;
+        .map_err(helper_unavailable)?;
+    let mut command = pinned.command().map_err(helper_unavailable)?;
     command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -209,13 +212,22 @@ fn spawn_helper(
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
     let child = command.spawn().map_err(|e| {
-        SessionError::SpawnFailed(format!(
+        helper_unavailable(format!(
             "failed to launch RDP helper '{}': {e}. Build it with \
              scripts/build-rdp-sidecar.sh (or set {HELPER_PATH_ENV}).",
             helper.display()
         ))
     })?;
     Ok((child, pinned))
+}
+
+/// The typed failure for an RDP helper that is missing, unreadable, fails its
+/// integrity check or cannot be launched (#6590). The developer-facing detail
+/// (build script, override variable) is logged and kept as the message, which
+/// the failure screen shows only behind Details.
+fn helper_unavailable(message: String) -> SessionError {
+    warn!(%message, "the RDP helper is unavailable");
+    SessionError::classified(ConnectFailureKind::HelperUnavailable, message)
 }
 
 /// Wrap a message as a [`SessionError::Io`] (its inner type is a
@@ -477,7 +489,8 @@ impl SidecarShared {
 /// a deliberate server end [`SessionError::ServerClosed`] (#4321), a server
 /// protocol failure [`SessionError::ProtocolError`] (#4509), a refused /
 /// unreachable / unresolvable host the matching typed [`ConnectFailureKind`]
-/// (#5380), and anything else a connect failure.
+/// (#5380), a rejected certificate or failed TLS upgrade its typed kind
+/// (#6590), and anything else a connect failure.
 fn failure_to_session_error(kind: SidecarFailureKind, message: &str) -> SessionError {
     match kind {
         SidecarFailureKind::Auth => SessionError::AuthFailed,
@@ -498,6 +511,13 @@ fn failure_to_session_error(kind: SidecarFailureKind, message: &str) -> SessionE
             SessionError::classified(ConnectFailureKind::Unreachable, message)
         }
         SidecarFailureKind::Dns => SessionError::classified(ConnectFailureKind::Dns, message),
+        // A certificate the user rejected is the same typed kind as a rejected
+        // SSH host key and a declined Test-connection review (#6590, #6645);
+        // a failed TLS upgrade has its own.
+        SidecarFailureKind::CertificateRejected => {
+            SessionError::classified(ConnectFailureKind::HostKeyUntrusted, message)
+        }
+        SidecarFailureKind::Tls => SessionError::classified(ConnectFailureKind::TlsFailed, message),
     }
 }
 
@@ -963,7 +983,7 @@ impl ConnectionType for SidecarRdp {
         if let Err(e) = pinned.confirm_after_spawn() {
             let _ = child.start_kill();
             let _ = child.wait().await;
-            return Err(SessionError::SpawnFailed(e));
+            return Err(helper_unavailable(e));
         }
         drop(pinned);
 
@@ -1409,9 +1429,13 @@ mod tests {
         path: &Path,
         label: &str,
     ) {
+        // Typed, so the failure screen shows user copy, not this text (#6590).
         let msg = match result {
-            Err(SessionError::SpawnFailed(m)) => m,
-            other => panic!("{label}: expected SpawnFailed, got {other:?}"),
+            Err(SessionError::Classified {
+                kind: ConnectFailureKind::HelperUnavailable,
+                message,
+            }) => message,
+            other => panic!("{label}: expected HelperUnavailable, got {other:?}"),
         };
         assert!(
             msg.contains(&path.display().to_string()),
@@ -1436,7 +1460,7 @@ mod tests {
         let missing = dir.path().join(HELPER_BIN_NAME);
         for (override_active, label) in [(false, "no digest"), (true, "override")] {
             let result = spawn_helper(&missing, override_active, None).map(|_| ());
-            if let Err(SessionError::SpawnFailed(m)) = &result {
+            if let Err(SessionError::Classified { message: m, .. }) = &result {
                 assert!(
                     m.starts_with("failed to launch RDP helper"),
                     "{label}: launch failure: {m}"
@@ -1455,13 +1479,36 @@ mod tests {
         let missing = dir.path().join(HELPER_BIN_NAME);
         let digest = "0".repeat(64);
         let result = spawn_helper(&missing, false, Some(&digest)).map(|_| ());
-        if let Err(SessionError::SpawnFailed(m)) = &result {
+        if let Err(SessionError::Classified { message: m, .. }) = &result {
             assert!(
                 m.contains("for integrity verification"),
                 "fails the integrity read: {m}"
             );
         }
         assert_actionable_missing_helper(result, &missing, "embedded digest");
+    }
+
+    /// A helper whose bytes do not match the embedded digest is the same typed
+    /// `helper_unavailable` as a missing one (#6590): a damaged install the
+    /// user fixes by reinstalling, never by retrying.
+    #[tokio::test]
+    async fn damaged_helper_is_helper_unavailable() {
+        let dir = tempfile::tempdir().unwrap();
+        let damaged = dir.path().join(HELPER_BIN_NAME);
+        std::fs::write(&damaged, b"not the helper").unwrap();
+        let digest = "0".repeat(64);
+        let result = spawn_helper(&damaged, false, Some(&digest)).map(|_| ());
+        match result {
+            Err(err) => {
+                assert_eq!(
+                    err.connect_failure_kind(),
+                    Some(ConnectFailureKind::HelperUnavailable),
+                    "{err:?}"
+                );
+                assert!(err.user_message().contains("integrity check failed"));
+            }
+            Ok(()) => panic!("a damaged helper must not launch"),
+        }
     }
 
     // ── clipboard-fetch progress guard (CORE-014) ─────────────────────────────
@@ -2093,6 +2140,33 @@ mod tests {
                 fatal.user_message(),
                 "RDP TCP connect to h:3389 failed: refused"
             );
+        }
+    }
+
+    /// A rejected certificate and a failed TLS upgrade (#6590) keep their typed
+    /// kinds, so the RDP tab says what happened instead of "Connection failed".
+    #[tokio::test]
+    async fn typed_certificate_and_tls_failures_map_to_classified_kinds() {
+        for (kind, expected, message) in [
+            (
+                SidecarFailureKind::CertificateRejected,
+                ConnectFailureKind::HostKeyUntrusted,
+                "you rejected the RDP server certificate (server key sha256:AA)",
+            ),
+            (
+                SidecarFailureKind::Tls,
+                ConnectFailureKind::TlsFailed,
+                "RDP TLS upgrade failed: received fatal alert: HandshakeFailure",
+            ),
+        ] {
+            let (fatal, _) = fatal_after(vec![SidecarMessage::Failure {
+                kind,
+                message: message.to_string(),
+            }])
+            .await;
+            let fatal = fatal.expect("a typed failure is recorded");
+            assert_eq!(fatal.connect_failure_kind(), Some(expected), "{kind:?}");
+            assert_eq!(fatal.user_message(), message);
         }
     }
 

@@ -152,6 +152,13 @@ describe("Terminal ▸ Command marks (R-093)", () => {
     expect(helpText("settings-terminal-command-decorations-help")).toContain("OSC 133");
   });
 
+  it("tells the marks apart by shape, not colour alone (#6697)", async () => {
+    await render(<TerminalSettings settings={SETTINGS} onChange={vi.fn()} />);
+    const help = helpText("settings-terminal-command-decorations-help");
+    expect(help).toContain("solid green bar");
+    expect(help).toContain("red exclamation mark");
+  });
+
   it("keeps every Terminal hint touched by #5900 to one short line with a help tip", async () => {
     await render(<TerminalSettings settings={SETTINGS} onChange={vi.fn()} />);
     for (const id of [

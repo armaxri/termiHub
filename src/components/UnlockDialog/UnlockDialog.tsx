@@ -10,6 +10,7 @@ import { useOsAuthInfo } from "@/hooks/useOsAuthInfo";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
 import { BreakableToken, Button, ConfirmDialog, Field, Modal, toast } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./UnlockDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -100,6 +101,9 @@ export function UnlockDialog({
   const [confirmReset, setConfirmReset] = useState(false);
   const [biometricPending, setBiometricPending] = useState(false);
   const autoAttempted = useRef(false);
+  // A result raised while the dialog is open lands in its status line and
+  // vanishes with it (#5830), so it is raised once the dialog closed (#6718).
+  const afterClose = useToastAfterClose(open);
   const { info: osAuth, refresh: refreshOsAuth } = useOsAuthInfo();
   const biometric = osAuth?.biometricUnlock;
   const biometricAvailable = Boolean(biometric?.supported && biometric.enabled);
@@ -198,7 +202,9 @@ export function UnlockDialog({
       await resetCredentialStore();
       setConfirmReset(false);
       // toast-policy: explains-outcome — says what to do next after the reset
-      toast.success("Credential store reset — set a new master password to start over");
+      afterClose(() =>
+        toast.success("Credential store reset — set a new master password to start over")
+      );
       onOpenChange(false);
     } catch (err) {
       const message = errorMessage(err);
@@ -207,7 +213,7 @@ export function UnlockDialog({
     } finally {
       setResetting(false);
     }
-  }, [resetting, onOpenChange]);
+  }, [resetting, onOpenChange, afterClose]);
 
   const handleCancel = useCallback(() => {
     onOpenChange(false);
@@ -268,7 +274,7 @@ export function UnlockDialog({
           {!corrupt && (
             <div className="unlock-dialog__forgot-row">
               <Button
-                variant="ghost"
+                variant="link"
                 size="sm"
                 onClick={() => setConfirmReset(true)}
                 data-testid="unlock-dialog-forgot"

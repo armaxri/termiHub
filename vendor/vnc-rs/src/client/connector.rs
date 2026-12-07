@@ -59,7 +59,9 @@ where
                     // now skipped, so an empty list is reachable — a typed error,
                     // never an `assert!` panic.
                     if security_types.is_empty() {
-                        return Err(VncError::Protocol(
+                        // termiHub fork (#6590): typed, so the UI can say what
+                        // to change on the server.
+                        return Err(VncError::UnsupportedSecurity(
                             "server offered no supported security type".to_string(),
                         ));
                     }
@@ -143,8 +145,9 @@ where
                                     .await?;
                             }
                         } else {
+                            // termiHub fork (#6590): typed, see above.
                             let msg = "Security type apart from Vnc Auth has not been implemented";
-                            return Err(VncError::General(msg.to_owned()));
+                            return Err(VncError::UnsupportedSecurity(msg.to_owned()));
                         }
 
                         // get password

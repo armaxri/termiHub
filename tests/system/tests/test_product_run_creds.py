@@ -416,6 +416,9 @@ class TestProductRunBackup(_CredsBase):
             for section in ("connections", "settings", "credentials"):
                 self._toggle(f"backup-restore-include-{section}", True)
             self.shot(label="preview")
+            # The safety copy keeps its key in the OS credential store (#6811); this suite
+            # runs without a private one, so it never writes the user's (or a missing) store.
+            self.driver.click("backup-restore-safety-copy")
             self.driver.click("backup-restore-submit")
             self.adopt_app_self_restart(timeout=120.0)
         with self.step(

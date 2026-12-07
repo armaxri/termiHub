@@ -155,6 +155,15 @@ impl AutomationManager {
             )));
         }
         automation.updated_at = now.clone();
+        // What a file brings starts nothing by itself (#5818, #6701): its triggers,
+        // hotkeys included, are off until the user turns them on, whatever the
+        // caller sent. The frontend switches them off too; this is the guarantee.
+        // One without triggers has nothing to switch off, as in the frontend.
+        if matches!(origin, SaveOrigin::Import | SaveOrigin::ImportReplace)
+            && !automation.triggers.is_empty()
+        {
+            automation.triggers_enabled = false;
+        }
         let before = store
             .automations
             .iter()

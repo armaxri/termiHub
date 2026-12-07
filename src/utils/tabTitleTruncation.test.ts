@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   fitTabTitle,
+  splitTabCounter,
   splitTabTitle,
   tabTitleLeadShared,
   tabTitleMinLead,
@@ -90,6 +91,36 @@ describe("splitTabTitle (#5827)", () => {
       const { head, tail } = splitTabTitle(title);
       expect(head + tail).toBe(title);
     }
+  });
+});
+
+describe("splitTabCounter (#6736)", () => {
+  it("splits the duplicate counter off the name", () => {
+    expect(splitTabCounter("sys-pr-tab-l-a4ed0cbd (2)")).toEqual({
+      name: "sys-pr-tab-l-a4ed0cbd",
+      counter: " (2)",
+    });
+    expect(splitTabCounter("Production replica 4 (12)")).toEqual({
+      name: "Production replica 4",
+      counter: " (12)",
+    });
+  });
+
+  it("leaves a title without a counter, or only a counter, whole", () => {
+    expect(splitTabCounter("web")).toEqual({ name: "web", counter: "" });
+    expect(splitTabCounter("build(2)")).toEqual({ name: "build(2)", counter: "" });
+    expect(splitTabCounter(" (2)")).toEqual({ name: " (2)", counter: "" });
+  });
+
+  it("cuts a twin's name the same way as its sibling's in the same room", () => {
+    const width = (text: string) => text.length * 7;
+    const name = "sys-pr-tab-label-2f3a243a";
+    const twin = splitTabCounter(`${name} (2)`);
+    const room = 120;
+    // The counter takes its own slot: the name gets the same room as the twin's.
+    const a = fitTabTitle(name, room, width, [twin.name]);
+    const b = fitTabTitle(twin.name, room, width, [name]);
+    expect(b).toEqual(a);
   });
 });
 

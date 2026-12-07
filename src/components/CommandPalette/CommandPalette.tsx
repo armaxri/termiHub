@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { matchSorter } from "match-sorter";
+import { matchSorter, defaultBaseSortFn, type RankedItem } from "match-sorter";
 import {
   TerminalSquare,
   LayoutGrid,
@@ -22,7 +22,6 @@ import { tf } from "@/i18n/catalog";
 import { errorMessage } from "@/utils/errorMessage";
 import { buildCommands } from "@/services/commands";
 import { useExperimentalFeatures, useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
-import { isMacroShaped } from "@/store/slices/automationViews";
 import { runBlockedReason, runBlockedShort } from "@/utils/runBlocked";
 import { openRunPicker } from "@/services/contextCommands";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
@@ -68,6 +67,8 @@ type PaletteEntry =
       aliases: string[];
       /** Its glyph; the generic command glyph when it has none (#6158). */
       icon?: LucideIcon;
+      /** Starts, stops or makes a service: listed under "Services" (#6676). */
+      service?: boolean;
       /** Activate the entry. */
       run: () => void;
     }
@@ -140,39 +141,67 @@ interface PaletteSection {
 /** Said when a command has no reason of its own. */
 const GENERIC_UNAVAILABLE = "Not available here";
 
+/** The entries that can run first, then the ones that cannot; otherwise in order. */
+function availableFirst(entries: PaletteEntry[]): PaletteEntry[] {
+  return [...entries.filter((e) => !isDisabled(e)), ...entries.filter((e) => isDisabled(e))];
+}
+
+/** The part of the empty list an entry belongs to, outside "Recent". */
+function sectionOf(entry: PaletteEntry): string {
+  if (entry.kind === "command") return entry.service ? "services" : "commands";
+  if (entry.kind === "broadcast") return "commands";
+  if (entry.kind === "automation") return "automations";
+  if (entry.kind === "workspace") return "workspaces";
+  return "connections";
+}
+
+/**
+ * The parts of the empty list, in the order people usually want them (#6676):
+ * where to go first, then what to run, and the long command and service lists
+ * last.
+ */
+const EMPTY_QUERY_SECTIONS = [
+  { id: "connections", label: "Connections" },
+  { id: "workspaces", label: "Workspaces" },
+  { id: "automations", label: "Automations" },
+  { id: "commands", label: "Commands" },
+  { id: "services", label: "Services" },
+] as const;
+
 /**
  * The empty-query list in labelled parts (#6478): what was picked lately, then
- * the commands (the ones that can run first), automations, workspaces and
- * connections. A recent entry is listed once, under "Recent".
+ * connections, workspaces, automations, commands and services (#6676). In
+ * each part the entries that can run come first. A recent entry is listed
+ * once, under "Recent".
  */
 function emptyQuerySections(entries: PaletteEntry[], recentKeys: readonly string[]) {
   const byKey = new Map(entries.map((entry) => [entry.key, entry]));
   const recent = recentKeys.flatMap((key) => byKey.get(key) ?? []);
   const rest = entries.filter((entry) => !recentKeys.includes(entry.key));
-  const commands = rest.filter((e) => e.kind === "command" || e.kind === "broadcast");
   const sections: PaletteSection[] = [
     { id: "recent", label: "Recent", entries: recent },
-    {
-      id: "commands",
-      label: "Commands",
-      entries: [
-        ...commands.filter((e) => !isDisabled(e)),
-        ...commands.filter((e) => isDisabled(e)),
-      ],
-    },
-    {
-      id: "automations",
-      label: "Automations",
-      entries: rest.filter((e) => e.kind === "automation"),
-    },
-    { id: "workspaces", label: "Workspaces", entries: rest.filter((e) => e.kind === "workspace") },
-    {
-      id: "connections",
-      label: "Connections",
-      entries: rest.filter((e) => e.kind === "connection"),
-    },
+    ...EMPTY_QUERY_SECTIONS.map(({ id, label }) => ({
+      id,
+      label,
+      entries: availableFirst(rest.filter((e) => sectionOf(e) === id)),
+    })),
   ];
   return sections.filter((section) => section.entries.length > 0);
+}
+
+/**
+ * Among equally good matches, an entry that can run beats one that cannot
+ * (#6676), so Enter on the top hit does something; then match-sorter's own
+ * alphabetical tie-break.
+ */
+function availableFirstBaseSort(a: RankedItem<PaletteEntry>, b: RankedItem<PaletteEntry>) {
+  return Number(isDisabled(a.item)) - Number(isDisabled(b.item)) || defaultBaseSortFn(a, b);
+}
+
+/** Whether a recent key points at something that was deleted (#6676). */
+function isGoneTarget(key: string, liveKeys: ReadonlySet<string>): boolean {
+  const stable = ["connection:", "workspace:", "automation:"].some((p) => key.startsWith(p));
+  return stable && !liveKeys.has(key);
 }
 
 /** Words that find the Services view (#6028): what it was called, and its parts. */
@@ -208,13 +237,15 @@ function automationAliases({ name, tags }: Pick<Automation, "name" | "tags">): s
   return [`Run automation: ${name}`, `Run macro: ${name}`, `Run workflow: ${name}`, ...tags];
 }
 
-/** What running an automation in `terminal` does: "types into bash, 5 steps" (B-040). */
+/**
+ * What Enter on an automation does, as the row's trailing hint: "Run in bash"
+ * (B-040). The name leads the row and the step count is the editor's business
+ * (#5519, #6700).
+ */
 function automationDoes(automation: Automation, terminal: string): string {
   const { steps } = automation;
   const local = steps.length > 0 && steps.every((s) => s.kind === "run-local-process");
-  const count = `${steps.length} step${steps.length === 1 ? "" : "s"}`;
-  if (local) return `runs on this computer, ${count}`;
-  return isMacroShaped(automation) ? `types into ${terminal}` : `types into ${terminal}, ${count}`;
+  return local ? "Run on this computer" : `Run in ${terminal}`;
 }
 
 /** Why an entry does nothing. */
@@ -262,8 +293,8 @@ function isDisabled(entry: PaletteEntry): boolean {
  * delegated to `match-sorter`. Connecting reuses {@link useConnectSavedConnection}
  * so the palette shares the sidebar's exact credential flow.
  *
- * An automation's row starts with "Run" and says what Enter does and where ("types
- * 5 steps in prod-web", A-048); without a terminal the run picker asks where. While broadcasting, a "Run
+ * An automation's row starts with its name and ends with what Enter does and
+ * where ("Run in prod-web", A-048, #6700); without a terminal the run picker asks where. While broadcasting, a "Run
  * automation on broadcast group" entry (#3430) opens a sub-picker; the chosen
  * automation runs on the group's connected terminals. Every run goes through
  * `runAutomation`. Backspace on an empty picker query returns to the root list.
@@ -322,11 +353,11 @@ export function CommandPalette(): React.ReactElement {
 
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<PaletteMode>("root");
-  // What was picked lately, read each time the palette opens (#6478).
+  // What was picked lately (#6478), kept in settings and shared by every window
+  // (#6676); read each time the palette opens.
   const [recentKeys, setRecentKeys] = useState<readonly string[]>(paletteRecents);
 
-  // All entries (commands first, then connections) in declaration order — the
-  // order shown when the query is empty.
+  // All entries, by kind; the empty list regroups them (emptyQuerySections).
   // What it does now, not what it can do (C-024).
   const recordLabel = recording
     ? "Stop recording"
@@ -365,6 +396,7 @@ export function CommandPalette(): React.ReactElement {
           available: true,
           aliases: [label, model.technical, model.what],
           icon: Server,
+          service: true,
           run,
         });
         const open = model.counters?.active ?? 0;
@@ -399,6 +431,7 @@ export function CommandPalette(): React.ReactElement {
             accelerator: null,
             available: true,
             aliases: [label, entry.example ?? "", ...entry.words],
+            service: true,
             run: entry.open,
           };
         })
@@ -479,7 +512,10 @@ export function CommandPalette(): React.ReactElement {
   // what was picked lately first (#6478); a sub-picker lists its own in order.
   const sections = useMemo<PaletteSection[]>(() => {
     if (query.trim() !== "") {
-      const ranked = matchSorter(entries, query, { keys: ["label", secondaryMatchKeys] });
+      const ranked = matchSorter(entries, query, {
+        keys: ["label", secondaryMatchKeys],
+        baseSort: availableFirstBaseSort,
+      });
       return [{ id: "results", label: null, entries: ranked }];
     }
     if (mode !== "root") return [{ id: "results", label: null, entries }];
@@ -504,7 +540,10 @@ export function CommandPalette(): React.ReactElement {
       // palette open so the user sees it did nothing (and why, via the disabled
       // affordance) rather than silently dismissing.
       if (isDisabled(entry)) return;
-      if (entry.kind !== "broadcast-pick") rememberPaletteEntry(entry.key);
+      if (entry.kind !== "broadcast-pick") {
+        const liveKeys = new Set(entries.map((e) => e.key));
+        rememberPaletteEntry(entry.key, (key) => isGoneTarget(key, liveKeys));
+      }
       // Entering a sub-picker keeps the palette open with a fresh query.
       if (entry.kind === "broadcast") {
         setMode("broadcast");
@@ -533,7 +572,15 @@ export function CommandPalette(): React.ReactElement {
         void connect(entry.connection);
       }
     },
-    [connect, runAutomation, runTarget, requestLaunchWorkspace, getBroadcastTargetTabIds, setOpen]
+    [
+      connect,
+      entries,
+      runAutomation,
+      runTarget,
+      requestLaunchWorkspace,
+      getBroadcastTargetTabIds,
+      setOpen,
+    ]
   );
 
   // Backspace on an empty sub-picker query returns to the root list.
@@ -602,7 +649,7 @@ export function CommandPalette(): React.ReactElement {
           )}
         </span>
         <span className="command-palette__label">
-          {entry.kind === "automation" || entry.kind === "broadcast-pick" ? (
+          {entry.kind === "broadcast-pick" ? (
             <span className="command-palette__verb">Run </span>
           ) : null}
           <CutName text={entry.label} tooltip />
@@ -628,7 +675,7 @@ export function CommandPalette(): React.ReactElement {
                   ? `Cannot run: ${entry.blockedShort}`
                   : runTarget === null
                     ? anyTerminal
-                      ? "asks where"
+                      ? "Run: asks where"
                       : "open a terminal first"
                     : automationDoes(entry.automation, runTarget)
               }${entry.triggersOff ? " · triggers off" : ""}`}

@@ -3,17 +3,34 @@
  * from a chosen template connection and persists them via the store's bulk-add.
  */
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
-import React, { act } from "react";
+import React, { act, useState } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
 import { useAppStore } from "@/store/appStore";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { FleetOnboardDialog } from "./FleetOnboardDialog";
-import { TooltipProvider } from "@/components/ui";
+import { TooltipProvider, toast } from "@/components/ui";
 import type { ConnectionTypeInfo, InventoryHost, SavedConnection } from "@/types/connection";
 
 vi.mock("@/services/api", () => ({}));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
+
+/** Dialog status lines registered right now (#5830), to tell inline from toast. */
+const liveInlineSinks = { count: 0 };
+vi.mock("@/components/ui/Toast/toast", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/ui/Toast/toast")>();
+  return {
+    ...actual,
+    registerInlineStatusSink: (sink: Parameters<typeof actual.registerInlineStatusSink>[0]) => {
+      liveInlineSinks.count += 1;
+      const unregister = actual.registerInlineStatusSink(sink);
+      return () => {
+        liveInlineSinks.count -= 1;
+        unregister();
+      };
+    },
+  };
+});
 
 function sshConnection(id: string, settings: Record<string, unknown> = {}): SavedConnection {
   return {
@@ -243,5 +260,116 @@ describe("FleetOnboardDialog", () => {
     const built = bulkAddConnections.mock.calls[0][0];
     expect(built).toHaveLength(1);
     expect(built[0].config.config.username).toBe("beta-user");
+  });
+
+  describe("import outcome message (#6708)", () => {
+    /** The dialog under a parent that really closes it, as the settings page does. */
+    function Host({ rows }: { rows: InventoryHost[] }) {
+      const [open, setOpen] = useState(true);
+      return React.createElement(TooltipProvider, {
+        delayDuration: 0,
+        children: React.createElement(FleetOnboardDialog, {
+          open,
+          onOpenChange: setOpen,
+          rows,
+          sourceLabel: "a CSV inventory",
+        }),
+      });
+    }
+
+    /** `toast.info` calls, each with whether a dialog status line was live then. */
+    function spyInfo() {
+      const calls: { message: string; inline: boolean }[] = [];
+      const spy = vi.spyOn(toast, "info").mockImplementation((message) => {
+        calls.push({ message: String(message), inline: liveInlineSinks.count > 0 });
+        return "id";
+      });
+      return { calls, spy };
+    }
+
+    async function renderHost(connections: SavedConnection[], rows: InventoryHost[]) {
+      seedConnectionsRegion({ connections, folders: [] });
+      await act(async () => root.render(React.createElement(Host, { rows })));
+      await flushAsync();
+    }
+
+    const existing = (host: string, id = `existing-${host}`): SavedConnection => ({
+      ...sshConnection(id),
+      config: { type: "ssh", config: { host } },
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it("shows the skipped-hosts message as a toast after the dialog closes", async () => {
+      const { calls } = spyInfo();
+      await renderHost(
+        [sshConnection("prod-template"), existing("web1.internal")],
+        [
+          { host: "web1.internal", label: "Web 1" },
+          { host: "web2.internal", label: "Web 2" },
+        ]
+      );
+      expect(liveInlineSinks.count).toBeGreaterThan(0);
+
+      pickTemplate("prod-template");
+      await act(async () => q("fleet-onboard-import").click());
+      await flushAsync();
+
+      expect(bulkAddConnections).toHaveBeenCalledTimes(1);
+      expect(calls).toEqual([
+        { message: "Skipped 1 host already present in this folder.", inline: false },
+      ]);
+    });
+
+    it("shows the all-exist message as a toast after the dialog closes", async () => {
+      const { calls } = spyInfo();
+      await renderHost(
+        [sshConnection("prod-template"), existing("web1.internal"), existing("web2.internal")],
+        [
+          { host: "web1.internal", label: "Web 1" },
+          { host: "web2.internal", label: "Web 2" },
+        ]
+      );
+
+      pickTemplate("prod-template");
+      await act(async () => q("fleet-onboard-import").click());
+      await flushAsync();
+
+      expect(bulkAddConnections).not.toHaveBeenCalled();
+      expect(calls).toEqual([
+        { message: "All 2 hosts already exist here — nothing to add.", inline: false },
+      ]);
+    });
+
+    it("raises no message when every host is added", async () => {
+      const { calls } = spyInfo();
+      await renderHost(
+        [sshConnection("prod-template")],
+        [{ host: "web1.internal", label: "Web 1" }]
+      );
+
+      pickTemplate("prod-template");
+      await act(async () => q("fleet-onboard-import").click());
+      await flushAsync();
+
+      expect(bulkAddConnections).toHaveBeenCalledTimes(1);
+      expect(calls).toEqual([]);
+    });
+
+    it("raises the message once, even when the dialog unmounts after closing", async () => {
+      const { calls } = spyInfo();
+      await renderHost(
+        [sshConnection("prod-template"), existing("web1.internal")],
+        [{ host: "web1.internal", label: "Web 1" }]
+      );
+
+      pickTemplate("prod-template");
+      await act(async () => q("fleet-onboard-import").click());
+      await flushAsync();
+      act(() => root.unmount());
+      root = createRoot(container);
+
+      expect(calls).toHaveLength(1);
+    });
   });
 });

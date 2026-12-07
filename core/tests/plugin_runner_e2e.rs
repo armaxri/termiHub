@@ -185,6 +185,35 @@ async fn an_idle_runner_is_reaped_and_respawned_lazily() {
     host.unload(&echo.plugin.manifest.id);
 }
 
+/// #6688: a respawn whose startup outlasts the idle timeout is not reaped
+/// before its session registers. The runner's handshake used to count as idle
+/// time, so a cold respawn on a loaded machine was shut down between the
+/// respawn and `CreateSession`. An idle timeout shorter than any respawn makes
+/// that window certain; each round must still get its session.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_respawn_slower_than_the_idle_timeout_still_gets_its_session() {
+    let work = tempfile::TempDir::new().unwrap();
+    let echo = install_echo(work.path());
+    let (host, registry) = host_for(&echo);
+    let host = host.with_runner(
+        PluginRunnerConfig::new(runner_binary()).with_idle_timeout(Duration::from_millis(1)),
+    );
+    host.load(&echo.plugin).unwrap();
+    let handle = host.sandboxed_plugin(&echo.plugin.manifest.id).unwrap();
+    for round in 0..5 {
+        assert!(
+            wait_until(WAIT, || handle.running().is_none()),
+            "round {round}: the session-free runner is reaped"
+        );
+        let mut conn = new_connection(&registry, &echo.type_id);
+        let mut rx = connect(&mut conn, "").await;
+        conn.write(b"again").unwrap();
+        assert_eq!(read_echo(&mut rx).await, "again", "round {round}");
+        conn.disconnect().await.unwrap();
+    }
+    host.unload(&echo.plugin.manifest.id);
+}
+
 #[test]
 fn a_missing_runner_fails_the_load() {
     let work = tempfile::TempDir::new().unwrap();

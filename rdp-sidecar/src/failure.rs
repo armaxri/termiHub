@@ -36,6 +36,11 @@
 //!   code is a credential/privilege rejection ([`AUTH_ERROR_INFO`]), whether it
 //!   arrives during connection finalization or after the session went active.
 //!
+//! A certificate the user rejected in the trust prompt, a prompt nobody
+//! answered and a failed TLS upgrade carry typed markers of their own
+//! ([`CertificateRejected`], [`CertDecisionTimedOut`], [`TlsUpgradeFailed`],
+//! #6590).
+//!
 //! Everything else is [`SidecarFailureKind::Connect`].
 
 use std::fmt;
@@ -297,6 +302,68 @@ impl fmt::Display for ConnectTimedOut {
 
 impl std::error::Error for ConnectTimedOut {}
 
+/// The user rejected the server certificate in the host's trust prompt
+/// (#6590). Carried as the sidecar's fatal error so [`classify`] reports
+/// [`SidecarFailureKind::CertificateRejected`]: the desktop then shows "You
+/// rejected the certificate" with a Review action, like a rejected SSH host
+/// key, instead of a bare connect failure.
+#[derive(Debug)]
+pub struct CertificateRejected {
+    /// The public-key fingerprint of the rejected certificate.
+    pub fingerprint: String,
+}
+
+impl fmt::Display for CertificateRejected {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "you rejected the RDP server certificate (server key {})",
+            self.fingerprint
+        )
+    }
+}
+
+impl std::error::Error for CertificateRejected {}
+
+/// The host never answered the certificate trust prompt within the decision
+/// timeout (#6590). Carried as the sidecar's fatal error so [`classify`]
+/// reports it as [`SidecarFailureKind::Timeout`], the typed timeout every
+/// other connect timeout carries.
+#[derive(Debug)]
+pub struct CertDecisionTimedOut {
+    /// The timeout that elapsed, in whole seconds.
+    pub secs: u64,
+}
+
+impl fmt::Display for CertDecisionTimedOut {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "nobody answered the certificate prompt within {}s",
+            self.secs
+        )
+    }
+}
+
+impl std::error::Error for CertDecisionTimedOut {}
+
+/// The TLS upgrade of the RDP connection failed (#6590): the server broke off
+/// the handshake, or the two sides share no TLS version or cipher. Carried as
+/// the sidecar's fatal error so [`classify`] reports
+/// [`SidecarFailureKind::Tls`].
+#[derive(Debug)]
+pub struct TlsUpgradeFailed(pub std::io::Error);
+
+impl fmt::Display for TlsUpgradeFailed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "RDP TLS upgrade failed: {}", self.0)
+    }
+}
+
+// No `source()`: the display already carries the I/O error, and a chained
+// source would repeat it in the sidecar's `{error:#}` failure message.
+impl std::error::Error for TlsUpgradeFailed {}
+
 /// The TCP dial to an RDP server (or redirect target) failed — its name did
 /// not resolve, or the connect itself failed (#5380). Carried as the source of
 /// the sidecar's fatal error so [`classify`] reports the typed category
@@ -372,11 +439,20 @@ pub fn dial_kind(kind: Option<ConnectFailureKind>) -> SidecarFailureKind {
 }
 
 /// Classify a fatal sidecar error (the whole `anyhow` chain) as auth vs
-/// timeout vs redirection vs a typed TCP dial failure vs any other connect
-/// failure.
+/// timeout vs a rejected certificate vs a failed TLS upgrade vs redirection vs
+/// a typed TCP dial failure vs any other connect failure.
 pub fn classify(error: &anyhow::Error) -> SidecarFailureKind {
-    if error.chain().any(|cause| cause.is::<ConnectTimedOut>()) {
+    if error
+        .chain()
+        .any(|cause| cause.is::<ConnectTimedOut>() || cause.is::<CertDecisionTimedOut>())
+    {
         return SidecarFailureKind::Timeout;
+    }
+    if error.chain().any(|cause| cause.is::<CertificateRejected>()) {
+        return SidecarFailureKind::CertificateRejected;
+    }
+    if error.chain().any(|cause| cause.is::<TlsUpgradeFailed>()) {
+        return SidecarFailureKind::Tls;
     }
     if let Some(dial) = error
         .chain()
@@ -412,7 +488,9 @@ pub fn failure_state(kind: SidecarFailureKind) -> GraphicalState {
         | SidecarFailureKind::Timeout
         | SidecarFailureKind::Refused
         | SidecarFailureKind::Unreachable
-        | SidecarFailureKind::Dns => GraphicalState::ConnectFailed,
+        | SidecarFailureKind::Dns
+        | SidecarFailureKind::CertificateRejected
+        | SidecarFailureKind::Tls => GraphicalState::ConnectFailed,
         SidecarFailureKind::ServerClosed => GraphicalState::ServerClosed,
         SidecarFailureKind::Protocol => GraphicalState::Disconnected,
     }
@@ -555,6 +633,51 @@ mod tests {
 
     fn classify_connector(error: ConnectorError) -> SidecarFailureKind {
         classify(&anyhow::Error::new(error).context("RDP CredSSP / capability exchange failed"))
+    }
+
+    /// A certificate the user rejected in the trust prompt is its own kind
+    /// (#6590), even under the connect step's context, and rests in
+    /// `ConnectFailed` without being an auth failure.
+    #[test]
+    fn rejected_certificate_is_certificate_rejected() {
+        let err = anyhow::Error::new(CertificateRejected {
+            fingerprint: "sha256:AA".to_string(),
+        })
+        .context("RDP certificate trust gate");
+        assert_eq!(classify(&err), SidecarFailureKind::CertificateRejected);
+        assert_eq!(
+            failure_state(SidecarFailureKind::CertificateRejected),
+            GraphicalState::ConnectFailed
+        );
+        assert!(format!("{err:#}").contains("you rejected the RDP server certificate"));
+    }
+
+    /// A trust prompt nobody answered is the typed timeout (#6590), not a
+    /// plain connect failure.
+    #[test]
+    fn unanswered_certificate_prompt_is_timeout() {
+        let err = anyhow::Error::new(CertDecisionTimedOut { secs: 180 });
+        assert_eq!(classify(&err), SidecarFailureKind::Timeout);
+        assert!(err.to_string().contains("180s"), "{err}");
+    }
+
+    /// A failed TLS upgrade is the typed TLS kind (#6590), and its message
+    /// keeps the TLS error once.
+    #[test]
+    fn failed_tls_upgrade_is_tls() {
+        let err = anyhow::Error::new(TlsUpgradeFailed(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "received fatal alert: HandshakeFailure",
+        )));
+        assert_eq!(classify(&err), SidecarFailureKind::Tls);
+        assert_eq!(
+            failure_state(SidecarFailureKind::Tls),
+            GraphicalState::ConnectFailed
+        );
+        assert_eq!(
+            format!("{err:#}"),
+            "RDP TLS upgrade failed: received fatal alert: HandshakeFailure"
+        );
     }
 
     #[test]

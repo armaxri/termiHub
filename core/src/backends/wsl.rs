@@ -22,11 +22,11 @@ use super::wsl_exit::{run_exit_watcher, status_code, WslExit};
 use super::wsl_init_script::{
     choose_delivery, distro_create_args, init_script_contents, source_line, InitDelivery,
 };
+use super::wsl_schema;
 use super::wsl_shell_ready::{wait_for_shell_ready, ReadyTimings};
 use crate::config::WslConfig;
 use crate::connection::{
-    Capabilities, ConnectionType, FieldType, FilePathKind, OutputReceiver, OutputSender,
-    SelectOption, SettingsField, SettingsGroup, SettingsSchema,
+    Capabilities, ConnectionType, OutputReceiver, OutputSender, SettingsSchema,
 };
 use crate::errors::{CoreError, FileError, SessionError};
 use crate::files::{FileBrowser, FileEntry};
@@ -1009,151 +1009,19 @@ impl Default for Wsl {
 #[async_trait::async_trait]
 impl ConnectionType for Wsl {
     fn type_id(&self) -> &str {
-        "wsl"
+        wsl_schema::TYPE_ID
     }
 
     fn display_name(&self) -> &str {
-        "WSL"
+        wsl_schema::DISPLAY_NAME
     }
 
     fn settings_schema(&self) -> SettingsSchema {
-        let distros = detect_wsl_distros();
-
-        let distro_options: Vec<SelectOption> = distros
-            .iter()
-            .map(|d| SelectOption {
-                value: d.clone(),
-                label: d.clone(),
-                description: None,
-            })
-            .collect();
-
-        SettingsSchema {
-            groups: vec![SettingsGroup {
-                collapsed: false,
-                key: "wsl".to_string(),
-                label: "WSL".to_string(),
-                fields: vec![
-                    SettingsField {
-                        key: "distribution".to_string(),
-                        label: "Distribution".to_string(),
-                        description: None,
-                        help_text: None,
-                        field_type: FieldType::Select {
-                            options: distro_options,
-                        },
-                        required: true,
-                        default: distros.first().map(|d| serde_json::json!(d)),
-                        placeholder: None,
-                        supports_env_expansion: false,
-                        supports_tilde_expansion: false,
-                        visible_when: None,
-                    },
-                    SettingsField {
-                        key: "startingDirectory".to_string(),
-                        label: "Starting directory".to_string(),
-                        description: Some(
-                            "Directory to start the shell in (defaults to home)".to_string(),
-                        ),
-                        help_text: None,
-                        field_type: FieldType::FilePath {
-                            kind: FilePathKind::Directory,
-                        },
-                        required: false,
-                        default: None,
-                        placeholder: Some("~ (home directory)".to_string()),
-                        // WSL paths are literal: values are handed to `wsl --cd`
-                        // and resolved by the Linux guest, so host-side `~` /
-                        // `${VAR}` expansion (which resolves against the Windows
-                        // host) would corrupt a valid Linux path. See
-                        // docs/concepts/backlog/wsl-path-expansion-semantics.html.
-                        supports_env_expansion: false,
-                        supports_tilde_expansion: false,
-                        visible_when: None,
-                    },
-                    SettingsField {
-                        key: "initialCommand".to_string(),
-                        label: "Initial command".to_string(),
-                        description: Some("Command to run after the shell starts".to_string()),
-                        help_text: None,
-                        field_type: FieldType::Text,
-                        required: false,
-                        default: None,
-                        placeholder: None,
-                        // Literal: passed verbatim to the WSL guest (see startingDirectory).
-                        supports_env_expansion: false,
-                        supports_tilde_expansion: false,
-                        visible_when: None,
-                    },
-                    SettingsField {
-                        key: "shellIntegration".to_string(),
-                        label: "Command marks (shell hook)".to_string(),
-                        description: Some(
-                            "Type a small hook into the distribution's shell for command marks (OSC 133)"
-                                .to_string(),
-                        ),
-                        help_text: Some(concat!(
-                            "The file browser follows the shell's current directory without ",
-                            "this: termiHub reads it from the shell's process inside the ",
-                            "distribution, and nothing is typed into your shell.\n\n",
-                            "Turn this on for command marks — jumping between prompts, ",
-                            "selecting or copying a command's output, and the success/failure ",
-                            "marker next to each finished command. termiHub then types a ",
-                            "`source` line into bash or zsh once the prompt is up; that line and ",
-                            "a short notice stay visible, and the hook stays in the shell: it is ",
-                            "in the shell's history, its functions show up in `set`, and ",
-                            "PROMPT_COMMAND / precmd and PS1 are extended (bash also gets ",
-                            "`shopt -s checkwinsize`).\n\n",
-                            "WSL connections saved while this was on by default were switched ",
-                            "off once when you updated; turn it back on here if you want it.",
-                        ).to_string()),
-                        field_type: FieldType::Boolean,
-                        required: false,
-                        default: Some(serde_json::json!(false)),
-                        placeholder: None,
-                        supports_env_expansion: false,
-                        supports_tilde_expansion: false,
-                        visible_when: None,
-                    },
-                    SettingsField {
-                        key: "env".to_string(),
-                        label: "Environment variables".to_string(),
-                        description: Some(
-                            "Additional environment variables for the WSL shell".to_string(),
-                        ),
-                        help_text: Some(concat!(
-                            "These are set in the Win32 environment of `wsl.exe` and shared into ",
-                            "the Linux side by adding their names to `WSLENV`, so they are present ",
-                            "in the distribution's shell. Values cross verbatim (no path ",
-                            "translation).",
-                        ).to_string()),
-                        field_type: FieldType::KeyValueList,
-                        required: false,
-                        default: None,
-                        placeholder: None,
-                        // Literal: values cross into the guest verbatim via WSLENV.
-                        supports_env_expansion: false,
-                        supports_tilde_expansion: false,
-                        visible_when: None,
-                    },
-                ],
-            }],
-        }
+        wsl_schema::settings_schema(&detect_wsl_distros())
     }
 
     fn capabilities(&self) -> Capabilities {
-        Capabilities {
-            // A WSL distribution is Linux with `/proc`, monitored via
-            // `wsl.exe -d <distro>` (#3182).
-            monitoring: true,
-            file_browser: true,
-            graphical: false,
-            resize: true,
-            persistent: true,
-            terminal: true,
-            // WSL has no port-forwarding mechanism.
-            tunneling: false,
-        }
+        wsl_schema::capabilities()
     }
 
     async fn connect(&mut self, settings: serde_json::Value) -> Result<(), SessionError> {
@@ -1579,7 +1447,7 @@ mod tests {
     use std::time::Duration;
 
     use super::{init_script_linux_path, wait_for_bytes, *};
-    use crate::connection::validate_settings;
+    use crate::connection::{validate_settings, FieldType};
 
     /// #4102: the PTY is spawned at the `cols`/`rows` the frontend passes.
     #[test]

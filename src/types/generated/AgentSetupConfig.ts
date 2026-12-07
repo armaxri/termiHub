@@ -27,4 +27,19 @@ remotePath?: string,
 /**
  * Whether to install a systemd service.
  */
-installService: boolean, };
+installService: boolean, 
+/**
+ * The host's `uname -s` as detection reported it (#6659). `remote_os` is
+ * the platform of the build the user selected, which may differ.
+ */
+detectedOs?: string, 
+/**
+ * The host's `uname -m` as detection reported it (#6659). Setup refuses a
+ * binary built for another architecture unless `allow_arch_mismatch`.
+ */
+detectedArch?: string, 
+/**
+ * The user explicitly chose to install a build for another platform than
+ * the detected one (#6659). Off unless the user ticked the override.
+ */
+allowArchMismatch: boolean, };

@@ -37,6 +37,7 @@ import {
   SSH_DIR_ENTRIES,
   SSH_KEY_VALID,
 } from "./editorPickers";
+import { BUILTIN_CONNECTION_TYPES, TEST_HOSTS } from "./builtinConnectionTypes";
 
 /** Per-test knobs the spec sets before the app boots. */
 export interface VisualScenario {
@@ -147,7 +148,8 @@ export interface VisualScenario {
    * `refused.example` (rejects with the typed `refused` code, #5183) and
    * `rejected.example` (rejects with the typed `auth_failed` code, #6485),
    * the Docker attach targets `missing-web` (`not_found`), `stopped-web`
-   * (`not_running`) and `docker-down` (`runtime_unavailable`, #6588), and
+   * (`not_running`) and `docker-down` (`runtime_unavailable`, #6588), the
+   * serial port `/dev/tty.missing` (`not_found`, #6631), and
    * the SSH hosts `badkey.example` (`key_unusable`) and `oldswitch.example`
    * (`no_common_algorithm`, #6589).
    */
@@ -175,6 +177,12 @@ export interface VisualScenario {
    * been shown yet, so it comes up as a toast once the crash checks are done.
    */
   firstLaunch?: boolean;
+  /**
+   * `get_connection_types` answers with the real built-in types and their
+   * schemas ({@link BUILTIN_CONNECTION_TYPES}), and `test_connection` answers by
+   * host ({@link TEST_HOSTS}): the editor's Test states (#6648).
+   */
+  builtinTypes?: boolean;
 }
 
 declare global {
@@ -788,6 +796,14 @@ const CHOICE_HELP_TYPES = [
               required: false,
               default: "zrle",
             },
+            // A toggle row, for the editor's toggle-distance check (#6732).
+            {
+              key: "savePassword",
+              label: "Save credentials",
+              description: "Store credentials for automatic login",
+              fieldType: { type: "boolean" },
+              required: false,
+            },
           ],
         },
       ],
@@ -1307,6 +1323,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "get_cli_workspace":
     case "load_last_session":
     case "get_default_shell":
+    // No restore to undo unless a scenario answers one (#6811).
+    case "get_restore_safety_notice":
       return null;
     case "get_session_history":
     case "get_agent_crash_notices":
@@ -1367,6 +1385,7 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "load_connections_and_folders":
       return populated ? wire : { connections: [], folders: [], agents: [], externalErrors: [] };
     case "get_connection_types":
+      if (scenario.builtinTypes) return BUILTIN_CONNECTION_TYPES;
       if (scenario.storedSecrets) return STORED_SECRET_TYPES;
       if (scenario.choiceHelp) return CHOICE_HELP_TYPES;
       if (scenario.statusBarBusy) {
@@ -1491,6 +1510,26 @@ export function handleCommand(cmd: string, args: Args): unknown {
       cancel?.();
       return cancel !== undefined;
     }
+    case "test_connection": {
+      if (!scenario.builtinTypes) return null;
+      const host = (args?.settings as { host?: string } | undefined)?.host;
+      if (host === TEST_HOSTS.refused) {
+        return Promise.reject({
+          code: "refused",
+          message: `${TEST_HOSTS.refused}:23: Connection refused (os error 61)`,
+        });
+      }
+      if (host === TEST_HOSTS.held) {
+        // Pending until `cancel_connecting` names it, as a cancelled test does.
+        const connectId = String(args?.connectId ?? "");
+        return new Promise((_resolve, reject) => {
+          pendingConnects.set(connectId, () =>
+            reject({ code: "cancelled", message: "Connection cancelled" })
+          );
+        });
+      }
+      return null;
+    }
     case "create_connection": {
       if (scenario.connectOverlay) {
         const host = (args?.settings as { host?: string } | undefined)?.host;
@@ -1552,6 +1591,14 @@ export function handleCommand(cmd: string, args: Args): unknown {
             code: "runtime_unavailable",
             message:
               "Selected runtime is Docker but the daemon at unix:///var/run/docker.sock is unreachable: error trying to connect: No such file or directory (os error 2)",
+          });
+        }
+        // A missing serial port (#6631), in the backend's words.
+        const serialPort = (args?.settings as { port?: unknown } | undefined)?.port;
+        if (serialPort === "/dev/tty.missing") {
+          return Promise.reject({
+            code: "not_found",
+            message: "Serial port '/dev/tty.missing' not found",
           });
         }
         if (host === "timeout.example") {

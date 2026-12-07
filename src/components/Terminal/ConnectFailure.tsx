@@ -12,6 +12,7 @@ import { toast } from "@/components/ui";
 import type { ConnectProgressPhase } from "@/components/ui/ConnectProgress";
 import {
   connectionErrorHeading,
+  type BackendFamily,
   type ConnectionErrorHint,
   type ConnectionErrorKind,
 } from "@/utils/connectionErrorHints";
@@ -32,7 +33,7 @@ export async function copyCommand(command: string): Promise<void> {
 }
 
 /** Copy the raw backend error so it can be pasted into a bug report (#5183). */
-async function copyError(error: string): Promise<void> {
+export async function copyError(error: string): Promise<void> {
   await writeClipboard(error);
   // toast-policy: no-in-place-surface — the details are on the clipboard
   toast.success(t("connection.details.copied"));
@@ -124,11 +125,13 @@ export function restingConnectPhase(
 /**
  * The heading of a resting connect screen — the same words as the
  * {@link ConnectProgress} defaults, with a refused / unreachable / unresolvable
- * host naming itself (#5183).
+ * host (#5183) or a missing container / serial port on `family` (#6631)
+ * naming itself.
  */
 export function restingConnectHeading(
   phase: Extract<ConnectProgressPhase, "failed" | "timeout" | "aborted">,
-  kind: ConnectionErrorKind
+  kind: ConnectionErrorKind,
+  family: BackendFamily = "unknown"
 ): string {
   switch (phase) {
     case "aborted":
@@ -136,14 +139,17 @@ export function restingConnectHeading(
     case "timeout":
       return "Timed out";
     case "failed":
-      return connectionErrorHeading(kind) ?? connectionStateHeading("failed");
+      return connectionErrorHeading(kind, family) ?? connectionStateHeading("failed");
   }
 }
 
 /** Props for {@link ConnectFailureActions}. */
 export interface ConnectFailureActionsProps {
-  /** Start a fresh connect attempt. */
-  onRetry: () => void;
+  /**
+   * Start a fresh connect attempt; omitted hides the action, for a failure a
+   * retry cannot fix or one with its own primary action (#6590).
+   */
+  onRetry?: () => void;
   /** Open the saved connection's editor; omitted hides the action. */
   onEdit?: () => void;
   /** Close the tab. */
@@ -171,15 +177,17 @@ export function ConnectFailureActions({
 }: ConnectFailureActionsProps) {
   return (
     <>
-      <Button
-        size="sm"
-        variant={retrySecondary ? "secondary" : "primary"}
-        icon={<RefreshCw size={ICON_SIZE.sm} />}
-        onClick={onRetry}
-        data-testid={testIds.retry}
-      >
-        Retry
-      </Button>
+      {onRetry && (
+        <Button
+          size="sm"
+          variant={retrySecondary ? "secondary" : "primary"}
+          icon={<RefreshCw size={ICON_SIZE.sm} />}
+          onClick={onRetry}
+          data-testid={testIds.retry}
+        >
+          Retry
+        </Button>
+      )}
       {onEdit && (
         <Button
           size="sm"

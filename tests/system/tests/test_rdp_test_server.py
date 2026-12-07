@@ -130,3 +130,36 @@ def test_start_fails_for_a_missing_binary(tmp_path: Path):
     server = RdpTestServer.for_binary(tmp_path / "missing")
     with pytest.raises(RdpTestServerUnavailable, match="cannot start"):
         server.start()
+
+
+#: A stand-in that reports its Client Info only once the test creates a marker
+#: file, like the real server whose report trails the client's logon (#6353).
+_LATE_INFO = textwrap.dedent(
+    """
+    import os, sys, time
+    marker = sys.argv[1]
+    print("listening 4242", flush=True)
+    while not os.path.exists(marker):
+        time.sleep(0.01)
+    print("client-info #1 alice", flush=True)
+    sys.stdin.read()
+    """
+)
+
+
+def test_wait_for_client_infos_waits_for_a_late_report(tmp_path: Path):
+    marker = tmp_path / "logged-on"
+    with RdpTestServer([sys.executable, "-c", _LATE_INFO, str(marker)]) as server:
+        before = len(server.client_infos())
+        # The client has logged on, but the report has not arrived: a point
+        # read right after the success sees nothing (the #6353 failure).
+        assert server.client_infos()[before:] == []
+        marker.touch()
+        assert server.wait_for_client_infos(before) == ["alice"]
+
+
+def test_wait_for_client_infos_returns_only_the_new_ones():
+    with RdpTestServer([sys.executable, "-c", _STAND_IN]) as server:
+        assert server.wait_for_client_infos(0) == ["alice"]
+        with pytest.raises(RdpTestServerUnavailable, match=r"after the first 1 .*got \[\]"):
+            server.wait_for_client_infos(1, timeout=0.2)

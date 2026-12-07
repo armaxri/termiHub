@@ -3,6 +3,7 @@
 import datetime
 import os
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -695,10 +696,11 @@ def pytest_sessionfinish(session, exitstatus):
     collector = getattr(config, "_manual_session", None)
     if collector is None or not collector.records:
         return
-    # ARTIFACT_ROOT is tests/system/artifacts; reports live at tests/reports.
+    # Reports live at tests/reports (ARTIFACT_ROOT can be overridden, so not
+    # derived from it).
     path = write_manual_report(
         collector.records,
-        ARTIFACT_ROOT.parents[1] / "reports",
+        Path(__file__).resolve().parents[1] / "reports",
         started_at=config._manual_started,
         completed_at=datetime.datetime.now(datetime.timezone.utc),
         selected_platform=getattr(config, "_manual_platform", None) or detect_platform(),

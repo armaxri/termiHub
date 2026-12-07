@@ -23,6 +23,7 @@ use crate::terminal::agent_setup_progress::{
     connect_failure_kind, transfer_failure_kind, SetupPlan, UploadThrottle,
     UPLOAD_PROGRESS_INTERVAL,
 };
+use crate::terminal::agent_setup_target;
 use crate::terminal::agent_setup_windows::{
     windows_echo_input, windows_setup_input, windows_setup_script, WINDOWS_ENTER,
     WINDOWS_SETUP_SCRIPT_NAME,
@@ -30,8 +31,7 @@ use crate::terminal::agent_setup_windows::{
 use crate::terminal::backend::RemoteAgentConfig;
 use crate::utils::errors::TerminalError;
 use crate::utils::remote_exec::{
-    detect_binary_arch, detect_remote_info, expected_arch_for_uname, remove_via_sftp,
-    upload_bytes_via_sftp, upload_via_sftp_with_progress,
+    detect_remote_info, remove_via_sftp, upload_bytes_via_sftp, upload_via_sftp_with_progress,
 };
 use crate::utils::ssh_auth::connect_and_authenticate;
 use termihub_core::backends::ssh::handler::SshSession;
@@ -83,10 +83,41 @@ pub struct AgentSetupConfig {
     pub remote_path: Option<String>,
     /// Whether to install a systemd service.
     pub install_service: bool,
+    /// The host's `uname -s` as detection reported it (#6659). `remote_os` is
+    /// the platform of the build the user selected, which may differ.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub detected_os: Option<String>,
+    /// The host's `uname -m` as detection reported it (#6659). Setup refuses a
+    /// binary built for another architecture unless `allow_arch_mismatch`.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub detected_arch: Option<String>,
+    /// The user explicitly chose to install a build for another platform than
+    /// the detected one (#6659). Off unless the user ticked the override.
+    #[serde(default)]
+    pub allow_arch_mismatch: bool,
 }
 
 fn default_linux_os() -> String {
     "Linux".to_string()
+}
+
+/// Whether a `uname -s` names Linux, the only platform with systemd.
+fn is_linux_os(os: &str) -> bool {
+    os.trim().eq_ignore_ascii_case("linux")
+}
+
+impl AgentSetupConfig {
+    /// Whether the setup installs a systemd service: only when asked and only
+    /// for a Linux build on a host not detected as anything else (#6721). The
+    /// wizard offers the option only for Linux (#6692); this keeps the rule
+    /// for any other caller, so a macOS or Windows target never gets one.
+    pub fn installs_systemd_service(&self) -> bool {
+        self.install_service
+            && is_linux_os(&self.remote_os)
+            && self.detected_os.as_deref().is_none_or(is_linux_os)
+    }
 }
 
 /// Information about the remote host's architecture, returned before the setup dialog opens.
@@ -242,6 +273,9 @@ where
             )));
         }
     }
+    // Refuse a binary that cannot run on the detected host (#6659) before
+    // anything touches it.
+    agent_setup_target::check_setup_target(setup_config).map_err(TerminalError::InvalidParams)?;
 
     // Create the visible SSH terminal session via the new SessionManager.
     // We're in a spawn_blocking context, so use block_on for the async call.
@@ -570,7 +604,20 @@ fn run_setup_background(
         );
         return;
     }
-    let script = generate_setup_script(remote_path, setup_config.install_service, upload_path);
+    if setup_config.install_service && !setup_config.installs_systemd_service() {
+        warn!(
+            "Agent setup: ignoring the systemd service for a non-Linux target ({})",
+            setup_config
+                .detected_os
+                .as_deref()
+                .unwrap_or(&setup_config.remote_os)
+        );
+    }
+    let script = generate_setup_script(
+        remote_path,
+        setup_config.installs_systemd_service(),
+        upload_path,
+    );
 
     if bail_if_cancelled(cancel).is_err() {
         rollback_uploaded_binary(&sftp_session, upload_path);
@@ -1070,36 +1117,8 @@ fn resolve_binary(
             }
         }
         AgentBinarySource::LocalFile { path } => {
-            // Only validate ELF arch for Linux targets; macOS Mach-O binaries
-            // return Err from detect_binary_arch, which we silently skip.
-            if let Ok(binary_arch) = detect_binary_arch(path) {
-                if let Some(expected) = expected_arch_for_uname(&setup_config.remote_arch) {
-                    if binary_arch != expected {
-                        let msg = format!(
-                            "Architecture mismatch: binary is {} but remote host is {} ({}).\n\
-                                 Please select the correct binary for the target platform.",
-                            binary_arch, expected, setup_config.remote_arch
-                        );
-                        error!("Agent setup: {}", msg);
-                        emit_failure(
-                            app_handle,
-                            agent_id,
-                            AgentSetupFailureKind::UnsupportedArchitecture,
-                            &msg,
-                        );
-                        inject_setup_error(
-                            is_windows,
-                            sftp_session,
-                            session_manager,
-                            session_id,
-                            &msg,
-                            rt_handle,
-                        );
-                        return None;
-                    }
-                    info!("Agent setup: binary arch {} matches remote", binary_arch);
-                }
-            }
+            // Its architecture was checked against the host before the setup
+            // started (`agent_setup_target`, #6659).
             Some(path.clone())
         }
     }
@@ -1464,6 +1483,9 @@ mod tests {
             remote_arch: "aarch64".to_string(),
             remote_path: Some("/opt/agent".to_string()),
             install_service: true,
+            detected_os: None,
+            detected_arch: None,
+            allow_arch_mismatch: false,
         };
         let json = serde_json::to_string(&config).unwrap();
         let back: AgentSetupConfig = serde_json::from_str(&json).unwrap();
@@ -1485,6 +1507,9 @@ mod tests {
             remote_arch: "arm64".to_string(),
             remote_path: None,
             install_service: false,
+            detected_os: None,
+            detected_arch: None,
+            allow_arch_mismatch: false,
         };
         let json = serde_json::to_string(&config).unwrap();
         let back: AgentSetupConfig = serde_json::from_str(&json).unwrap();
@@ -1501,6 +1526,54 @@ mod tests {
         assert_eq!(back.remote_arch, "aarch64");
     }
 
+    fn service_config(
+        remote_os: &str,
+        detected_os: Option<&str>,
+        install: bool,
+    ) -> AgentSetupConfig {
+        AgentSetupConfig {
+            binary_source: AgentBinarySource::GithubDownload,
+            remote_os: remote_os.to_string(),
+            remote_arch: "x86_64".to_string(),
+            remote_path: None,
+            install_service: install,
+            detected_os: detected_os.map(str::to_string),
+            detected_arch: None,
+            allow_arch_mismatch: false,
+        }
+    }
+
+    #[test]
+    fn a_linux_target_installs_the_requested_systemd_service() {
+        assert!(service_config("Linux", Some("Linux"), true).installs_systemd_service());
+        assert!(service_config("Linux", None, true).installs_systemd_service());
+        assert!(service_config("linux", Some(" Linux\n"), true).installs_systemd_service());
+        assert!(!service_config("Linux", Some("Linux"), false).installs_systemd_service());
+    }
+
+    #[test]
+    fn a_non_linux_target_never_installs_a_systemd_service() {
+        // #6721: the wizard hides the option; the backend ignores it too.
+        assert!(!service_config("Darwin", Some("Darwin"), true).installs_systemd_service());
+        assert!(!service_config("Windows_NT", None, true).installs_systemd_service());
+        // A Linux build forced onto a macOS host: no systemd there either.
+        assert!(!service_config("Linux", Some("Darwin"), true).installs_systemd_service());
+    }
+
+    #[test]
+    fn agent_setup_config_reads_the_detected_platform_and_override() {
+        // Older payloads carry neither: no detected platform, no override.
+        let json = r#"{"binarySource":{"type":"githubDownload"},"remoteArch":"x86_64","installService":false}"#;
+        let back: AgentSetupConfig = serde_json::from_str(json).unwrap();
+        assert!(back.detected_arch.is_none());
+        assert!(!back.allow_arch_mismatch);
+        let json = r#"{"binarySource":{"type":"githubDownload"},"remoteOs":"Linux","remoteArch":"x86_64","installService":false,"detectedOs":"Linux","detectedArch":"riscv64","allowArchMismatch":true}"#;
+        let back: AgentSetupConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(back.detected_os.as_deref(), Some("Linux"));
+        assert_eq!(back.detected_arch.as_deref(), Some("riscv64"));
+        assert!(back.allow_arch_mismatch);
+    }
+
     #[test]
     fn agent_setup_config_local_file_serde_round_trip() {
         let config = AgentSetupConfig {
@@ -1511,6 +1584,9 @@ mod tests {
             remote_arch: "x86_64".to_string(),
             remote_path: None,
             install_service: false,
+            detected_os: None,
+            detected_arch: None,
+            allow_arch_mismatch: false,
         };
         let json = serde_json::to_string(&config).unwrap();
         let back: AgentSetupConfig = serde_json::from_str(&json).unwrap();
@@ -1621,6 +1697,9 @@ mod tests {
             remote_arch: "x86_64".to_string(),
             remote_path: None,
             install_service: false,
+            detected_os: None,
+            detected_arch: None,
+            allow_arch_mismatch: false,
         })
     }
 

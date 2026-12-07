@@ -61,6 +61,21 @@
   gap: var(--spacing-sm);
 }
 
+/* The row for all of them: one tri-state checkbox per choice (#6733). */
+.automation-import-choice__all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+.automation-import-choice__all-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
 .automation-import-choice__note {
   margin: var(--spacing-md) 0 0;
   color: var(--color-warning);

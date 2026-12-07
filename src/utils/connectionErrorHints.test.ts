@@ -6,7 +6,9 @@ import {
   connectionErrorKindFromCode,
   editFieldsForFailure,
   sshKeyReencryptCommand,
+  isEditableErrorKind,
   isHintLedErrorKind,
+  isRetryableErrorKind,
   isNetworkErrorKind,
   isSelfExplainingErrorKind,
   type BackendFamily,
@@ -171,15 +173,16 @@ describe("connectionErrorHint — every kind for every family", () => {
     timeout: FAMILIES,
     auth: ["ssh", "telnet", "rdp", "vnc", "ftp", "unknown"],
     "agent-auth": ["ssh"],
-    "not-found": ["serial", "docker"],
-    permission: ["serial"],
+    "not-found": ["serial", "docker", "local"],
+    permission: ["serial", "local"],
     busy: ["serial"],
     // Only network backends raise these; the copy is family-neutral (#5183).
     refused: FAMILIES,
     unreachable: FAMILIES,
     dns: FAMILIES,
-    // Only SSH has a host key to reject (#5185).
-    "host-key-rejected": ["ssh", "unknown"],
+    // SSH has a host key to reject (#5185); a remote desktop a server
+    // certificate (#6590).
+    "host-key-rejected": ["ssh", "rdp", "vnc", "unknown"],
     // A stopped container; Docker / Podman not running (#6588).
     "not-running": ["docker"],
     "runtime-unavailable": FAMILIES,
@@ -188,6 +191,10 @@ describe("connectionErrorHint — every kind for every family", () => {
     "no-common-algorithm": FAMILIES,
     "proxy-failed": FAMILIES,
     "shell-refused": FAMILIES,
+    // Remote-desktop TLS, helper and security-type failures (#6590).
+    "tls-failed": FAMILIES,
+    "helper-unavailable": FAMILIES,
+    "security-unsupported": FAMILIES,
     other: [],
   };
 
@@ -239,13 +246,27 @@ describe("connectionErrorHint — every kind for every family", () => {
   });
 
   it("gives device guidance for serial not-found and busy", () => {
-    expect(hintText("serial", "not-found")).toContain("Serial port not found");
+    expect(hintText("serial", "not-found")).toMatch(/device is plugged in/);
     expect(hintText("serial", "busy")).toContain("already in use");
   });
 
   it("gives container guidance for docker not-found (#3784)", () => {
-    expect(hintText("docker", "not-found")).toContain("Container not found");
+    expect(hintText("docker", "not-found")).toContain("No container with this name exists");
     expect(hintText("docker", "not-found")).toContain("docker compose up");
+    // "is running" is the stopped-container screen's fact (#6631).
+    expect(hintText("docker", "not-found")).not.toContain("is running");
+  });
+
+  it("names the configured container in the docker not-found hint (#6631)", () => {
+    expect(
+      connectionErrorHint("docker", "not-found", "linux", { containerName: "missing-web" })?.text
+    ).toBe(
+      "No container named 'missing-web' exists. Check the name, or start its Compose project (for example with docker compose up -d)."
+    );
+    // A blank name falls back to the unnamed copy.
+    expect(
+      connectionErrorHint("docker", "not-found", "linux", { containerName: "  " })?.text
+    ).toMatch(/^No container with this name exists/);
   });
 });
 
@@ -335,7 +356,27 @@ describe("Docker attach and runtime failures (#6588)", () => {
     // Without a hint the raw text is all there is, so it stays in view.
     expect(isHintLedErrorKind("not-running", null)).toBe(false);
     expect(isHintLedErrorKind("refused", null)).toBe(true);
-    expect(isHintLedErrorKind("not-found", connectionErrorHint("docker", "not-found"))).toBe(false);
+  });
+
+  // This used to pin `false` on purpose: a missing container kept the generic
+  // "Connection failed" heading and led with the raw 404 text (#6588 changed
+  // only its two siblings). #6631 gives it a heading and a hint that say the
+  // same thing, so it now leads with the hint like the other Docker failures.
+  it("lead a missing container or serial port with the hint (#6631)", () => {
+    for (const family of ["docker", "serial"] as const) {
+      expect(isHintLedErrorKind("not-found", connectionErrorHint(family, "not-found"))).toBe(true);
+    }
+    // Other backends have no curated hint, so the raw text stays in view.
+    expect(isHintLedErrorKind("not-found", connectionErrorHint("ssh", "not-found"))).toBe(false);
+  });
+
+  it("name a missing container or serial port in the heading (#6631)", () => {
+    expect(connectionErrorHeading("not-found", "docker")).toBe("Container not found");
+    expect(connectionErrorHeading("not-found", "serial")).toBe("Serial port not found");
+    for (const family of ["ssh", "telnet", "ftp", "unknown"] as const) {
+      expect(connectionErrorHeading("not-found", family)).toBeNull();
+    }
+    expect(connectionErrorHeading("not-found")).toBeNull();
   });
 
   it("classify the Docker attach envelopes by their code", () => {
@@ -345,7 +386,7 @@ describe("Docker attach and runtime failures (#6588)", () => {
       details: null,
     });
     expect(connectionErrorKindFromCode(missing.code)).toBe("not-found");
-    expect(connectionErrorHint("docker", "not-found")?.text).toMatch(/Container not found/);
+    expect(connectionErrorHeading("not-found", "docker")).toBe("Container not found");
     expect(missing.message).not.toMatch(/Session not found|Failed to spawn/);
   });
 });
@@ -395,6 +436,53 @@ describe("SSH key, algorithm, proxy and shell failures (#6589)", () => {
   });
 });
 
+describe("remote-desktop certificate, TLS, helper and security failures (#6590)", () => {
+  it("names a rejected RDP certificate as a certificate, not a host key", () => {
+    expect(connectionErrorKindFromCode("host_key_untrusted")).toBe("host-key-rejected");
+    expect(connectionErrorHeading("host-key-rejected", "rdp")).toBe("You rejected the certificate");
+    expect(connectionErrorHeading("host-key-rejected", "ssh")).toBe("You rejected the host key");
+    expect(hintText("rdp", "host-key-rejected")).toMatch(/Review the certificate again/);
+    expect(hintText("rdp", "host-key-rejected")).not.toMatch(/host key/);
+    expect(isSelfExplainingErrorKind("host-key-rejected")).toBe(true);
+  });
+
+  const KINDS = [
+    ["tls_failed", "tls-failed", "The secure connection could not be set up"],
+    ["helper_unavailable", "helper-unavailable", "termiHub's RDP component is missing or damaged"],
+    ["security_unsupported", "security-unsupported", "The server's security type isn't supported"],
+  ] as const;
+
+  it("maps each code to its kind and heading, and leads with the hint", () => {
+    for (const [code, kind, heading] of KINDS) {
+      expect(connectionErrorKindFromCode(code)).toBe(kind);
+      expect(connectionErrorHeading(kind, "rdp")).toBe(heading);
+      expect(isHintLedErrorKind(kind, connectionErrorHint("vnc", kind))).toBe(true);
+      expect(isNetworkErrorKind(kind)).toBe(false);
+    }
+  });
+
+  it("points a VNC TLS failure at the connection's TLS settings", () => {
+    expect(hintText("vnc", "tls-failed")).toMatch(/CA bundle/);
+    expect(hintText("rdp", "tls-failed")).toMatch(/security setting/);
+    expect(editFieldsForFailure("tls-failed", "vnc")).toEqual(["tlsCaPath", "tlsVerify"]);
+    expect(editFieldsForFailure("tls-failed", "rdp")).toEqual(["securityMode"]);
+  });
+
+  it("tells the user to reinstall for a missing helper, never to build it", () => {
+    const text = hintText("rdp", "helper-unavailable");
+    expect(text).toMatch(/Reinstall termiHub/);
+    expect(text).not.toMatch(/build-rdp-sidecar|TERMIHUB_RDP_HELPER/);
+    expect(isRetryableErrorKind("helper-unavailable")).toBe(false);
+    expect(isEditableErrorKind("helper-unavailable")).toBe(false);
+    expect(isRetryableErrorKind("tls-failed")).toBe(true);
+  });
+
+  it("names the VNC security types to enable on the server", () => {
+    expect(hintText("vnc", "security-unsupported")).toMatch(/VNC password authentication/);
+    expect(hintText("rdp", "security-unsupported")).not.toMatch(/VNC/);
+  });
+});
+
 describe("editFieldsForFailure (#6589)", () => {
   it("points each SSH kind at the field that fixes it", () => {
     expect(editFieldsForFailure("key-unusable", "ssh")[0]).toBe("keyPath");
@@ -431,5 +519,68 @@ describe("editFieldsForFailure (#6589)", () => {
     for (const family of ["ssh", "telnet", "rdp", "vnc", "ftp"] as const) {
       expect(editFieldsForFailure("auth", family)[0]).toBe("username");
     }
+  });
+});
+
+describe("local shell start failures (#6749)", () => {
+  it("heads a local start failure with shell wording, not 'Connection'", () => {
+    for (const kind of ["not-found", "permission", "other"] as const) {
+      expect(connectionErrorHeading(kind, "local")).toBe("Couldn't start the shell");
+    }
+    // A timeout keeps its own heading; other families are unchanged.
+    expect(connectionErrorHeading("timeout", "local")).toBeNull();
+    expect(connectionErrorHeading("other", "ssh")).toBeNull();
+    expect(connectionErrorHeading("permission", "serial")).toBeNull();
+  });
+
+  it("points a saved connection's missing shell at its Shell setting", () => {
+    expect(
+      connectionErrorHint("local", "not-found", "linux", {
+        shellProgram: "/opt/foo",
+        savedConnection: true,
+      })?.text
+    ).toBe("termiHub could not find /opt/foo. Check the Shell setting of this connection.");
+  });
+
+  it("points a default-shell failure at Settings", () => {
+    for (const savedConnection of [true, false]) {
+      expect(connectionErrorHint("local", "not-found", "macos", { savedConnection })?.text).toBe(
+        "termiHub could not find the default shell. Check the default shell in Settings ▸ General."
+      );
+    }
+  });
+
+  it("asks an unsaved terminal to check the path of its named shell", () => {
+    expect(connectionErrorHint("local", "not-found", "linux", { shellProgram: "fish" })?.text).toBe(
+      "termiHub could not find fish. Check the path, or choose another shell."
+    );
+  });
+
+  it("says a non-executable shell can't be run", () => {
+    expect(
+      connectionErrorHint("local", "permission", "linux", {
+        shellProgram: "/opt/mysh",
+        savedConnection: true,
+      })?.text
+    ).toBe(
+      "termiHub can't run /opt/mysh: it is not an executable program. Check the Shell setting of this connection."
+    );
+  });
+
+  it("leads with the hint and keeps the raw spawn text behind Details", () => {
+    const hint = connectionErrorHint("local", "not-found");
+    expect(isHintLedErrorKind("not-found", hint)).toBe(true);
+  });
+
+  it("opens the editor on the custom shell path, then the shell picker", () => {
+    for (const kind of ["not-found", "permission", "other"] as const) {
+      expect(editFieldsForFailure(kind, "local")).toEqual(["customShellPath", "shell"]);
+    }
+  });
+
+  it("classifies the backend's typed codes, not the message", () => {
+    expect(
+      connectionErrorKindFromCode(parseBackendError({ code: "not_found", message: "x" }).code)
+    ).toBe("not-found");
   });
 });

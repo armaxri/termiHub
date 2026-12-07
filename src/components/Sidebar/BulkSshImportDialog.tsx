@@ -7,6 +7,7 @@ import { importSshConfigConnections } from "@/services/api";
 import {
   buildBulkSshConnections,
   importFolderOptions,
+  presentSshConfigHosts,
   resolveImportFolderId,
   ROOT_FOLDER_VALUE,
 } from "@/services/sshConfigImport";
@@ -42,13 +43,31 @@ function chainSuffix(hops: JumpHostConfig[]): string {
 }
 
 /**
+ * The line under the selection that says what Import does (#6698): why it is
+ * disabled when nothing is selected or every selected host is already there,
+ * and how many selected hosts are skipped.
+ */
+function importSummary(adding: number, skipped: number, selected: number): string {
+  if (selected === 0) return "Select the hosts to import.";
+  const plural = (n: number) => `${n} host${n === 1 ? "" : "s"}`;
+  if (adding === 0) return `All ${plural(skipped)} selected are already in this folder.`;
+  if (skipped === 0) return `Adds ${plural(adding)}.`;
+  return `Adds ${plural(adding)}; skips ${plural(skipped)} already in this folder.`;
+}
+
+/**
  * Bulk importer for whole SSH connections from the user's `~/.ssh/config`
  * (#1731). Reuses the #1722 backend command `import_ssh_config_connections`,
  * which returns every concrete `Host` alias as a resolved connection, and lets
  * the user multi-select several of them, pick a target folder, and create a
  * saved SSH connection per selection in one action (via the store's bulk-add).
  *
- * Names collide-resolve within the chosen folder (` (2)`, ` (3)`, …). A missing
+ * Every host starts selected (#6698), like the other importers. Hosts already
+ * in the chosen folder (same `Host` alias, or the same user, host, port and
+ * jump chain — {@link presentSshConfigHosts}) are marked and skipped while
+ * "Skip hosts already present" is on (the default), so importing the same
+ * config twice adds nothing; with it off, names collide-resolve within the
+ * chosen folder (` (2)`, ` (3)`, …). A missing
  * / empty / unparseable config yields a friendly empty state, never an error
  * toast — the backend already degrades those cases to an empty list.
  */
@@ -62,6 +81,7 @@ export function BulkSshImportDialog({
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [folderId, setFolderId] = useState<string>(ROOT_FOLDER_VALUE);
+  const [skipExisting, setSkipExisting] = useState(true);
 
   const folderOptions = useMemo(() => importFolderOptions(folders), [folders]);
 
@@ -71,9 +91,14 @@ export function BulkSshImportDialog({
     setState({ status: "loading" });
     setSelected(new Set());
     setFolderId(ROOT_FOLDER_VALUE);
+    setSkipExisting(true);
     importSshConfigConnections()
       .then((connections) => {
-        if (!cancelled) setState({ status: "ready", connections: connections ?? [] });
+        if (cancelled) return;
+        const list = connections ?? [];
+        setState({ status: "ready", connections: list });
+        // Start with every host selected, like the other importers (#6698).
+        setSelected(new Set(list.map((c) => c.name)));
       })
       .catch(() => {
         if (!cancelled) setState({ status: "error" });
@@ -83,7 +108,19 @@ export function BulkSshImportDialog({
     };
   }, [open]);
 
-  const connections = state.status === "ready" ? state.connections : [];
+  const connections = useMemo(() => (state.status === "ready" ? state.connections : []), [state]);
+  const present = useMemo(
+    () =>
+      skipExisting
+        ? presentSshConfigHosts(connections, resolveImportFolderId(folderId), existingConnections)
+        : new Set<string>(),
+    [skipExisting, connections, folderId, existingConnections]
+  );
+  // What Import would add: the selection minus the hosts already present.
+  const toImport = connections.filter((c) => selected.has(c.name) && !present.has(c.name));
+  const skippedCount = connections.filter(
+    (c) => selected.has(c.name) && present.has(c.name)
+  ).length;
   const allSelected = connections.length > 0 && selected.size === connections.length;
   const someSelected = selected.size > 0 && !allSelected;
 
@@ -103,10 +140,9 @@ export function BulkSshImportDialog({
   };
 
   const handleImport = () => {
-    const chosen = connections.filter((c) => selected.has(c.name));
-    if (chosen.length === 0) return;
+    if (toImport.length === 0) return;
     const built = buildBulkSshConnections(
-      chosen,
+      toImport,
       resolveImportFolderId(folderId),
       existingConnections
     );
@@ -130,10 +166,10 @@ export function BulkSshImportDialog({
           <Button
             variant="primary"
             onClick={handleImport}
-            disabled={selected.size === 0}
+            disabled={toImport.length === 0}
             data-testid="bulk-ssh-import"
           >
-            {selected.size > 0 ? `Import ${selected.size}` : "Import"}
+            {toImport.length > 0 ? `Import ${toImport.length}` : "Import"}
           </Button>
         </>
       }
@@ -178,6 +214,18 @@ export function BulkSshImportDialog({
             />
           </div>
 
+          <label className="bulk-ssh-import__dedupe">
+            <Checkbox
+              checked={skipExisting}
+              onCheckedChange={(checked) => setSkipExisting(checked === true)}
+              aria-label="Skip hosts that already exist"
+              data-testid="bulk-ssh-import-dedupe"
+            />
+            <span className="bulk-ssh-import__selectall-label">
+              Skip hosts already present in the target folder
+            </span>
+          </label>
+
           <div className="bulk-ssh-import__selectall">
             <Checkbox
               checked={allSelected ? true : someSelected ? "indeterminate" : false}
@@ -189,10 +237,14 @@ export function BulkSshImportDialog({
               {selected.size} of {connections.length} selected
             </span>
           </div>
+          <p className="bulk-ssh-import__summary" data-testid="bulk-ssh-import-summary">
+            {importSummary(toImport.length, skippedCount, selected.size)}
+          </p>
 
           <ul className="ssh-config-import__list" data-testid="bulk-ssh-import-list">
             {connections.map((conn) => {
               const isSelected = selected.has(conn.name);
+              const isPresent = present.has(conn.name);
               return (
                 <li key={conn.name}>
                   <label
@@ -211,6 +263,14 @@ export function BulkSshImportDialog({
                         {targetSummary(conn)}
                         {chainSuffix(conn.proxyJump)}
                       </span>
+                      {isPresent && (
+                        <span
+                          className="bulk-ssh-import__present"
+                          data-testid={`bulk-ssh-import-present-${conn.name}`}
+                        >
+                          Already in this folder, skipped
+                        </span>
+                      )}
                     </span>
                   </label>
                 </li>

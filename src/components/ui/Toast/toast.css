@@ -16,6 +16,40 @@
 }
 
 /*
+ * The stack is laid out in normal flow, not by sonner's absolute offsets
+ * (#6693). sonner places each toast at the summed heights it measured when the
+ * toasts mounted, and does not measure again when the layout changes (the
+ * stack undocks from a dialog, the column narrows or widens, a compact
+ * one-line toast grows back to its full form). A toast that grew then ran
+ * into the next one: their texts showed through each other and a Retry was
+ * half covered. In a flex column every toast takes its real height, with the
+ * gap between, so the stack can never overlap at any window size.
+ * The newest toast sits nearest the anchoring edge, as before: sonner lists it
+ * first, so a bottom-anchored stack runs in reverse.
+ */
+[data-sonner-toaster] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm); /* matches the Toaster `gap={8}` prop */
+}
+[data-sonner-toaster][data-y-position="bottom"] {
+  flex-direction: column-reverse;
+}
+[data-sonner-toaster] [data-sonner-toast] {
+  position: relative;
+  flex: none;
+}
+/* `:root` outranks sonner's own offset rules, whatever order they load in. */
+:root [data-sonner-toaster] [data-sonner-toast][data-mounted="true"][data-expanded="true"],
+:root [data-sonner-toaster] [data-sonner-toast][data-removed="true"][data-expanded="true"] {
+  --y: translateY(0);
+}
+/* Toasts past `visibleToasts` wait off screen without taking a slot. */
+[data-sonner-toaster] [data-sonner-toast][data-visible="false"] {
+  display: none;
+}
+
+/*
  * Beside a tall open dialog the column narrows to fit next to it (#5686);
  * `useToastAvoidInset` sets the class and width on <html>. `!important`
  * because sonner writes its own `--width` inline on the toaster. The default
@@ -32,8 +66,7 @@
  * Docked over a tall dialog (#5715): no room above the dialog nor beside it,
  * so the stack sits top-centre (over the dialog head, clear of its close
  * button) and each toast collapses to one line — icon, ellipsized title,
- * action, close. The description stays in the accessibility tree (visually
- * hidden), so a screen reader still announces the whole message.
+ * action, close. The description follows the title on that line (#6693).
  * Pinned top-right above an editor's form (#5830) uses the same compact form,
  * so the toast fits the editor's title strip instead of covering its fields.
  */
@@ -60,14 +93,30 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/*
+ * The description follows the title on the same line (#6693), so a compact
+ * toast says what a full one says: "Closed 3 tabs  zsh, bash, top" reads the
+ * same here as in the bottom-right stack. The title keeps its room; the
+ * description takes what is left and is ellipsized.
+ */
+:root.th-toast-docked .th-toast [data-content],
+:root.th-toast-pinned .th-toast [data-content] {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--spacing-sm);
+}
+:root.th-toast-docked .th-toast [data-title],
+:root.th-toast-pinned .th-toast [data-title] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
 :root.th-toast-docked .th-toast [data-description],
 :root.th-toast-pinned .th-toast [data-description] {
-  position: absolute;
-  width: 1px;
-  height: 1px;
+  flex: 1 1 0;
+  min-width: 0;
   overflow: hidden;
-  clip-path: inset(50%);
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 :root.th-toast-docked .th-toast [data-button],
 :root.th-toast-pinned .th-toast [data-button] {

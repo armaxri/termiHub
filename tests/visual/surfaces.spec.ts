@@ -313,6 +313,44 @@ async function rowRevealIssues(page: Page, kind: SidebarRowKind): Promise<Layout
   return issues;
 }
 
+/**
+ * #6719: with the field empty, the disabled Unlock must not look like the
+ * secondary Cancel beside it, and "Forgot master password?" must read as a
+ * link (no box, underlined). Runs in the page, so it sees resolved colours.
+ */
+function unlockActionLookIssues(): LayoutIssue[] {
+  const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid=${id}]`);
+  const unlock = byId("unlock-dialog-unlock");
+  const cancel = byId("unlock-dialog-cancel");
+  const forgot = byId("unlock-dialog-forgot");
+  if (!unlock || !cancel || !forgot) {
+    return [{ kind: "expectation", where: "unlock dialog", detail: "an action is missing" }];
+  }
+  const issues: LayoutIssue[] = [];
+  const unlockBg = getComputedStyle(unlock).backgroundColor;
+  if (!(unlock as HTMLButtonElement).disabled) {
+    issues.push({ kind: "expectation", where: "unlock", detail: "Unlock enabled on empty field" });
+  } else if (unlockBg === getComputedStyle(cancel).backgroundColor) {
+    issues.push({
+      kind: "expectation",
+      where: "unlock",
+      detail: `disabled Unlock shares Cancel's fill ${unlockBg}`,
+    });
+  }
+  const link = getComputedStyle(forgot);
+  if (!link.textDecorationLine.includes("underline")) {
+    issues.push({ kind: "expectation", where: "forgot", detail: "reset action is not underlined" });
+  }
+  if (link.backgroundColor !== "rgba(0, 0, 0, 0)" && link.backgroundColor !== "transparent") {
+    issues.push({
+      kind: "expectation",
+      where: "forgot",
+      detail: `reset action has a box fill ${link.backgroundColor}`,
+    });
+  }
+  return issues;
+}
+
 for (const win of WINDOWS) {
   test.describe(`window ${win.name}`, () => {
     test.use({ viewport: { width: win.width, height: win.height } });
@@ -448,11 +486,10 @@ for (const win of WINDOWS) {
       };
       const input = page.locator("[data-testid=unlock-dialog-input]");
       await input.focus();
-      await report.check(
-        "dialog/unlock",
-        "[role=dialog]",
-        await page.evaluate(stackedGapIssues, order)
-      );
+      await report.check("dialog/unlock", "[role=dialog]", [
+        ...(await page.evaluate(stackedGapIssues, order)),
+        ...(await page.evaluate(unlockActionLookIssues)),
+      ]);
       // A wrong password (the mock rejects every unlock) adds the error line.
       await input.fill("not-the-master-password");
       await page.locator("[data-testid=unlock-dialog-unlock]").click();
@@ -631,9 +668,20 @@ for (const win of WINDOWS) {
 
     test("first-run empty connections list", async ({ page }, testInfo) => {
       // #6513: nothing saved yet — the list says so and offers a first connection.
+      // #6578: one obvious first step. The main area welcomes with the one
+      // primary "New connection"; the sidebar card steps its button down and
+      // links to the importers. No file-manager offer covers either yet.
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page, { populated: false });
       await showSidebar(page, "connections");
+      const welcome = page.locator("[data-testid=empty-window-state]");
+      await expect(welcome).toContainText("Start with a connection");
+      await expect(page.locator("[data-testid=empty-window-import-other]")).toBeVisible();
+      await expect(page.locator("[data-testid=empty-window-restore]")).toBeVisible();
+      await expect(page.locator("button.ui-btn--primary:visible")).toHaveText(["New connection"]);
+      await expect(page.locator("[data-testid=connections-empty-import]")).toBeVisible();
+      await expect(page.locator("[data-testid=file-manager-offer]")).toHaveCount(0);
+      await report.check("main/empty-window-first-run", "[data-testid=empty-window-state]");
       const minWidth = await sidebarMinWidth(page);
       for (const width of SIDEBAR_WIDTHS) {
         await store(

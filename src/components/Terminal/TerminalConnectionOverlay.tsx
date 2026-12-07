@@ -65,6 +65,10 @@ interface TerminalConnectionOverlayProps {
   connectionId?: string;
   /** The SSH key path, named in an unusable key's re-encrypt command (#6589). */
   keyPath?: string;
+  /** The existing Docker container, named in a missing container's hint (#6631). */
+  containerName?: string;
+  /** The shell a local connection starts, named in its start-failure hint (#6749). */
+  shellProgram?: string;
 }
 
 /** Seconds after which a still-pending connect is flagged as unusually slow. */
@@ -106,6 +110,8 @@ export function TerminalConnectionOverlay({
   details = [],
   connectionId,
   keyPath,
+  containerName,
+  shellProgram,
 }: TerminalConnectionOverlayProps) {
   const closeTab = useAppStore((s) => s.closeTab);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
@@ -208,7 +214,12 @@ export function TerminalConnectionOverlay({
   // function of (backend family, failure kind) (#2088, I18N-009).
   const platform = getPlatform();
   const backendFamily = backendFamilyFromSessionType(sessionType);
-  const hint = connectionErrorHint(backendFamily, errorKind, platform, { keyPath });
+  const hint = connectionErrorHint(backendFamily, errorKind, platform, {
+    keyPath,
+    containerName,
+    shellProgram,
+    savedConnection: connectionId !== undefined,
+  });
   // Whether "Update credentials" shows after a rejected sign-in (#6485).
   const canReenter = useCredentialReentryTarget(tabId) !== null;
   const hintCopyTestId =
@@ -368,8 +379,9 @@ export function TerminalConnectionOverlay({
   const failedAt: StepId | undefined = viaAgent ? "start" : reported;
   // A rejected sign-in says its reason once, in the hint (#6485, as #6481 for
   // remote desktops); like a network failure's OS detail (#5183), the
-  // server's own words go behind "Details". So does the raw text of a stopped
-  // container or an unavailable Docker / Podman, which its hint names (#6588).
+  // server's own words go behind "Details". So does the raw text of a missing
+  // or stopped container, a missing serial port or an unavailable Docker /
+  // Podman, which its hint names (#6588, #6631).
   const authFailure = phase === "failed" && errorKind === "auth";
   const detailsOnly =
     phase === "failed" &&
@@ -384,8 +396,9 @@ export function TerminalConnectionOverlay({
   const showSteps = failedAt !== undefined || steps.length === 1;
   // Same words as the ConnectProgress defaults; spelled out for the announcement.
   const headings: Record<ConnectProgressPhase, string> = {
-    // A refused / unreachable / unresolvable host names itself (#5183).
-    failed: connectionErrorHeading(errorKind) ?? connectionStateHeading("failed"),
+    // A refused / unreachable / unresolvable host names itself (#5183), as
+    // does a missing container or serial port (#6631).
+    failed: connectionErrorHeading(errorKind, backendFamily) ?? connectionStateHeading("failed"),
     timeout: "Timed out",
     aborted: "Connection aborted",
     connecting: "",

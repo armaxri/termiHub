@@ -157,7 +157,7 @@ class TestProductRunRowsNames(
 
             self.ids["schedule"] = self.schedule_automation(
                 self.ids["macro"], f"Rows schedule {t}", self.ids["conn"],
-                description="Every minute check",
+                description="Smoke-tests the build",
             )
             self.show_automations()
 
@@ -241,7 +241,7 @@ class TestProductRunRowsNames(
             "rows-names.schedule",
             "A schedule row shows its name and description, and answers when, what and where",
             expect="Automations ▸ Schedules: 'Rows schedule …' in full beside only Edit and "
-            "More, 'Every minute check' muted under the name, 'Off until you switch it on · "
+            "More, 'Smoke-tests the build' muted under the name, 'Off until you switch it on · "
             "Every minute' with the switch at that line's end, and 'Rows macro … on "
             "pr-rows-local-…' on one line, a long connection name cut in its middle; nothing "
             "else is cut (#5757, the schedule exception of #6024, #6327)",
@@ -261,7 +261,7 @@ class TestProductRunRowsNames(
             )
             self.evidence(f"row {texts}")
             text = self.row_text(row)
-            shown = [f"Rows schedule {t}", "Every minute check", "·", *texts.values()]
+            shown = [f"Rows schedule {t}", "Smoke-tests the build", "·", *texts.values()]
             left = row_leftover_text(text, shown)
             self.shot(label="schedule")
             assert not problems, problems
@@ -384,7 +384,7 @@ class TestProductRunRowsNames(
             "rows-names.workspace",
             "A workspace row shows its name and description; the tab count is in the tooltip",
             expect="the Workspaces sidebar: 'Rows workspace …' with 'Morning layout' muted "
-            "under it, nothing else (#5770)",
+            "under it and the 'Active' marker (#6523), nothing else (#5770)",
         ):
             self.require("rows-names.items")
             self.switch_to_connections_sidebar()
@@ -409,7 +409,11 @@ class TestProductRunRowsNames(
                 ),
                 what="the workspace to save",
             )
-            self._grade_row(f"workspace-item-{ws['id']}", [name, "Morning layout"], ["Opens"])
+            # Just saved from the current layout, it is the active workspace:
+            # its row carries the "Active" marker (#6523), a state, not a setting.
+            self._grade_row(
+                f"workspace-item-{ws['id']}", [name, "Morning layout", "Active"], ["Opens"]
+            )
             desc = self.driver.get_text(f"workspace-description-{ws['id']}").strip()
             assert desc == "Morning layout", f"the workspace description reads {desc!r}"
             self.shot(label="workspace")
@@ -432,7 +436,9 @@ class TestProductRunRowsNames(
             header = self.agent_header_testid(agent["id"])
             self.wait(lambda: self.driver.exists(header), what="the agent header")
             text = self.row_text(header)
-            tip = self.driver.get_attribute(header, "title") or ""
+            # The shared tooltip since #6466 (no native `title`); its details
+            # are the header's accessible description.
+            tip = self.row_tooltip(header)
             self.evidence(f"agent header {text!r}; tooltip {tip!r}")
             left = row_leftover_text(text, [name, "Connect", "Lab bench"])
             assert left == "", f"the agent row shows settings text: {left!r}"
