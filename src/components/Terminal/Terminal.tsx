@@ -141,6 +141,7 @@ import {
   terminalFontFamily,
 } from "./terminalDefaults";
 import { clock } from "@/utils/clock";
+import { terminalInputLabel } from "@/components/SplitView/paneA11y";
 
 /** Encodes the scrollback lines termiHub writes itself (the exit line, #5955). */
 const textEncoder = new TextEncoder();
@@ -336,6 +337,23 @@ interface TerminalProps {
    * history. Ignored for persistent tabs (they replay via the agent buffer).
    */
   replayScrollbackOnAttach?: boolean;
+  /**
+   * The session's name as its tab shows it. Names the terminal's input,
+   * "Terminal: prod-db", so a screen reader says which session it is in
+   * (#6594). Unset keeps xterm's own "Terminal input".
+   */
+  title?: string;
+}
+
+/**
+ * Name xterm's helper textarea, the terminal's input, after its session
+ * (#6594). xterm names it once at `open()` and never again, so this is the
+ * only writer after that.
+ */
+function labelTerminalInput(xterm: XTerm, title: string | undefined): void {
+  if (!title) return;
+  const input = xterm.textarea ?? xterm.element?.querySelector("textarea") ?? null;
+  input?.setAttribute("aria-label", terminalInputLabel(title));
 }
 
 /**
@@ -359,6 +377,7 @@ export function Terminal({
   persistentConnectionId,
   spawned,
   replayScrollbackOnAttach,
+  title,
 }: TerminalProps) {
   const retryCount = useAppStore((s) => s.terminalRetryCounters[tabId] ?? 0);
   const terminalElRef = useRef<HTMLDivElement | null>(null);
@@ -411,6 +430,10 @@ export function Terminal({
   // creation effect, which does not re-run on visibility changes.
   const webglRendererRef = useRef<WebglRendererController | null>(null);
   const isOnScreenRef = useRef(isOnScreen);
+  // The latest title, for the creation effect, which does not re-run on a
+  // rename (#6594).
+  const titleRef = useRef(title);
+  titleRef.current = title;
   // A fit deferred while the terminal was off screen (#4863). A hidden terminal
   // draws with the DOM renderer, whose cell differs from WebGL's, so fitting it
   // there and again on show cost its PTY two resizes per container change. The
@@ -1833,6 +1856,7 @@ export function Terminal({
     // xterm only handles keydown on this textarea. Rendered per tab as
     // data-testid={`terminal-input-${tabId}`} so split panes stay addressable.
     xtermTextarea?.setAttribute("data-testid", `terminal-input-${tabId}`);
+    labelTerminalInput(xterm, titleRef.current);
 
     // GPU-accelerated rendering (#2078). The WebGL addon replaces xterm's DOM
     // renderer with a WebGL2 canvas renderer — the single biggest render-
@@ -2616,6 +2640,12 @@ export function Terminal({
       scrollbarRef.current?.update();
     }
   }, [horizontalScrolling, tabId]);
+
+  // Keep the input's name in step with the tab's title (#6594).
+  useEffect(() => {
+    const xterm = xtermRef.current;
+    if (xterm) labelTerminalInput(xterm, title);
+  }, [title]);
 
   // React to settings changes on live terminals (per-tab overrides take precedence)
   // Effective = global settings + active workspace overrides (PROD-052).

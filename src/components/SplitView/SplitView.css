@@ -130,3 +130,9 @@
   flex: 1;
   min-height: 0;
 }
+
+/* A tab's panel (#6594): a role and a name only. It takes no box, so the tab
+   content still sizes and positions itself against the terminal area. */
+.split-view__tabpanel {
+  display: contents;
+}
