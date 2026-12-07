@@ -129,11 +129,15 @@ export function WhenItRuns({
 
   return (
     <div ref={rootRef} className="automation-triggers" data-testid="automation-editor-when">
-      <p className="automation-triggers__manual" data-testid="automation-editor-when-manual">
-        {/* A note, not a Run button (#6249, R-011). */}
-        <Info size={ICON_SIZE.sm} aria-hidden="true" /> When you run it: from the sidebar, the
-        command palette or a terminal.
-      </p>
+      {/* With triggers, their switch comes first and its one line says what it
+          turns on, and that running it yourself always works (#6700). */}
+      {triggers.length === 0 && (
+        <p className="automation-triggers__manual" data-testid="automation-editor-when-manual">
+          {/* A note, not a Run button (#6249, R-011). */}
+          <Info size={ICON_SIZE.sm} aria-hidden="true" /> When you run it: from the sidebar, the
+          command palette or a terminal.
+        </p>
+      )}
       {triggers.length > 0 && (
         <Field
           label={t(

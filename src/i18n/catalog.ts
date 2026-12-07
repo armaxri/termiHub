@@ -722,7 +722,7 @@ const en = {
   "automation.triggers.onState": "Triggers on",
   "automation.triggers.offState": "Triggers off",
   "automation.triggers.editorOn":
-    "The triggers below, hotkeys included, can start it. Schedules have their own switch.",
+    "Lets the triggers below, hotkeys included, start it. You can always run it yourself; schedules have their own switch.",
   "automation.triggers.editorOff":
     "Nothing below starts it. You can still run it, and schedules have their own switch.",
   "automation.triggers.toggleOff": "Turn off the triggers of {name}",
