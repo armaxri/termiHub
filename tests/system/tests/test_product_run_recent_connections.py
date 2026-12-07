@@ -27,7 +27,7 @@ from typing import Any, Optional
 
 import pytest
 
-from termihub_harness import SystemTest
+from termihub_harness import ConnectionsUi, SidebarUi, SystemTest, TabsUi
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.store_versions import current_store_version
 from termihub_harness.ui.lookups import connection_item_testid
@@ -118,7 +118,7 @@ def _local_conn(name: str, home: str, zdotdir: str) -> dict[str, Any]:
 
 @pytest.mark.product_run
 @pytest.mark.integration
-class TestProductRunRecentConnections(ProductRunUi, SystemTest):
+class TestProductRunRecentConnections(ProductRunUi, ConnectionsUi, SidebarUi, TabsUi, SystemTest):
     phase = "Recent connections"
 
     def _seed_legacy_twins(self) -> None:
