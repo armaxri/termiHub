@@ -29,7 +29,8 @@ import { tabCommandActivity, tabHasLiveSession } from "@/utils/tabLiveSession";
 import { routeDirtyTabClose } from "@/utils/tabCloseGuard";
 import { reopenPayloadForTab, showReopenToast } from "@/utils/reopenTab";
 import { settingsAskBeforeClose, type TabCloseTrigger } from "@/utils/closeConfirm";
-import { openTabIds, withProbedActivity } from "@/utils/foregroundProbe";
+import { withProbedActivity } from "@/utils/foregroundProbe";
+import { openTabIds } from "@/store/layoutSelectors";
 import type { TerminalTab } from "@/types/terminal";
 
 export type { TabCloseTrigger };

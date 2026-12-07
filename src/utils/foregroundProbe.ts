@@ -22,7 +22,6 @@ import { clock, type TimerHandle } from "@/utils/clock";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { tabCommandActivity } from "@/utils/tabLiveSession";
-import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 
 /** Longest a close waits for the probe before it asks anyway. */
 export const FOREGROUND_PROBE_TIMEOUT_MS = 400;
@@ -37,11 +36,6 @@ export type ProbeableTab = Pick<TerminalTab, "id" | "sessionId" | "connectionTyp
 export type ProbedActivity = ReadonlyMap<string, CommandActivity>;
 
 const NO_ANSWERS: ProbedActivity = new Map();
-
-/** The ids of every tab still open in this window, to re-check after a probe. */
-export function openTabIds(): Set<string> {
-  return new Set(getAllTabsAcrossGroupTrees().map((t) => t.id));
-}
 const UNKNOWN: CommandActivity = { state: "unknown" };
 
 /**
@@ -91,6 +85,20 @@ export async function probeTabActivity(tab: ProbeableTab): Promise<CommandActivi
 }
 
 /**
+ * The probe's answers for those of `tabs` that need one
+ * ({@link needsForegroundProbe}), asked in parallel. Never rejects; it settles
+ * within {@link FOREGROUND_PROBE_TIMEOUT_MS} or so.
+ */
+export async function probeTabsActivity(tabs: readonly ProbeableTab[]): Promise<ProbedActivity> {
+  const pending = tabs.filter(needsForegroundProbe);
+  if (pending.length === 0) return NO_ANSWERS;
+  const answers = await Promise.all(
+    pending.map(async (tab) => [tab.id, await probeTabActivity(tab)] as const)
+  );
+  return new Map(answers);
+}
+
+/**
  * Run `decide` with the probe's answers for those of `tabs` that need one
  * ({@link needsForegroundProbe}): at once, synchronously, when none does or
  * `probe` is false, else once every probe has settled. Probes run in
@@ -107,8 +115,8 @@ export function withProbedActivity(
     decide(NO_ANSWERS, false);
     return;
   }
-  void Promise.all(pending.map(async (tab) => [tab.id, await probeTabActivity(tab)] as const)).then(
-    (answers) => decide(new Map(answers), true),
+  void probeTabsActivity(pending).then(
+    (answers) => decide(answers, true),
     (err: unknown) => frontendLog("terminal", `close after foreground probe: ${errorMessage(err)}`)
   );
 }

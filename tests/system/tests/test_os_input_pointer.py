@@ -389,10 +389,16 @@ class TestOsPointerGrades(
         self.wait(lambda: "torn-off" in torn.read_terminal(tab["id"]), what="its scrollback")
         assert self.tab_count() == 1
         assert find_tab_by_session(self.driver, session_id) is None
-        # Close the torn-off window so later suites see one window again.
+        # Close the torn-off window so later suites see one window again. Its
+        # shell sits idle at the prompt, so under the default close confirm the
+        # window may close without the dialog (#6805).
         torn.close_window()
-        self.wait(lambda: torn.exists(CLOSE_DIALOG_END), what="the torn window's close dialog")
-        torn.click(CLOSE_DIALOG_END)
+        self.wait(
+            lambda: len(self.driver.windows()) == 1 or torn.exists(CLOSE_DIALOG_END),
+            what="the torn window's close dialog",
+        )
+        if len(self.driver.windows()) > 1:
+            torn.click(CLOSE_DIALOG_END)
         self.wait(lambda: len(self.driver.windows()) == 1, what="the torn window to close")
         # Give the main window the OS focus back, as a user's click would.
         self.os_activate()

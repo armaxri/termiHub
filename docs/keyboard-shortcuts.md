@@ -349,8 +349,9 @@ open**.
 live session** on **Only when a program is running** (the default), closing a
 shell that sits at its prompt closes at once. Closing one that runs a program
 asks, and names the program: "“make” is still running in “build”. Closing the
-tab ends it." Closing a panel or tab group counts the running programs apart
-from the other sessions.
+tab ends it." Closing a panel, tab group or window counts the running programs
+apart from the other sessions, and a window whose shells all sit at their
+prompt closes without asking.
 
 termiHub knows a program runs from the shell's command marks (OSC 133), which
 the connection's **Shell integration** setting turns on. A local shell on macOS

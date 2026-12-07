@@ -6,7 +6,7 @@
  */
 import { useAppStore } from "@/store/appStore";
 import { assessBulkClose, closeAfterProbe } from "@/utils/tabGroupCloseGuard";
-import { openTabIds } from "@/utils/foregroundProbe";
+import { openTabIds } from "@/store/layoutSelectors";
 import { reopenPayloadForTab, showReopenToast } from "@/utils/reopenTab";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 
