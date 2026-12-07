@@ -381,16 +381,25 @@ class TestVncLinkedSshFileRoute(
 
         The first connect asks; a later one may not, because the prompt's Save
         box (on by default) stored the VNC password once the connect succeeded.
+        A failed connect fails at once with the overlay's error (#6566).
         """
+        def settled(done: bool) -> bool:
+            # A failed connect fails here at once, with its overlay text (#6566).
+            if not done:
+                self.raise_if_remote_desktop_failed()
+            return done
+
         self.wait(
-            lambda: self.password_prompt_open() or self.remote_desktop_phase() == "active",
+            lambda: settled(
+                self.password_prompt_open() or self.remote_desktop_phase() == "active"
+            ),
             timeout=CONNECT_TIMEOUT,
             what="the VNC password prompt or the session",
         )
         if self.password_prompt_open():
             self.handle_password_prompt(VNC_PASSWORD)
         self.wait(
-            lambda: self.remote_desktop_phase() == "active",
+            lambda: settled(self.remote_desktop_phase() == "active"),
             timeout=CONNECT_TIMEOUT,
             what="the direct VNC session to become active",
         )

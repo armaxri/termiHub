@@ -19,6 +19,7 @@ prompt via :class:`~termihub_harness.ui.PasswordPromptUi`; both are borrowed.
 from __future__ import annotations
 
 import math
+import time
 from typing import TYPE_CHECKING, Any, Iterable, Optional
 
 from .base import HarnessMixin
@@ -117,6 +118,8 @@ class RemoteDesktopUi(HarnessMixin):
         def require_connection(self, name: str) -> dict[str, Any]: ...
 
         def active_tab(self) -> Optional[dict[str, Any]]: ...
+
+        def password_prompt_open(self) -> bool: ...
 
     CANVAS = "remote-desktop-canvas"
     TAB = "remote-desktop-tab"
@@ -287,6 +290,34 @@ class RemoteDesktopUi(HarnessMixin):
         if self.driver.exists(self.TOOLBAR):
             return "active"
         return "none"
+
+    def remote_desktop_error_text(self) -> str:
+        """The failure overlay's text (heading, hint and details), or ``""``."""
+        if not self.driver.exists(self.OVERLAY_ERROR):
+            return ""
+        return " ".join((self.driver.get_text(self.OVERLAY_ERROR) or "").split())
+
+    def raise_if_remote_desktop_failed(self, *, prompt_grace: float = 3.0) -> None:
+        """Fail at once, naming the overlay's error, when the tab's connect failed.
+
+        A wait for a session or a prompt otherwise runs into its full timeout
+        on a connect that already ended (#6566: 90 s x 3 for "password check
+        failed!"). A rejected connect that sent no password opens the password
+        prompt right after the failure overlay, so the prompt gets
+        ``prompt_grace`` seconds to appear before this counts as a failure.
+        """
+        if self.remote_desktop_phase() != "error":
+            return
+        deadline = time.monotonic() + prompt_grace
+        while True:
+            if self.password_prompt_open() or self.remote_desktop_phase() != "error":
+                return
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.2)
+        raise AssertionError(
+            f"the remote-desktop connect failed: {self.remote_desktop_error_text()!r}"
+        )
 
     def remote_desktop_session_id(self) -> Optional[str]:
         """The backend graphical session id of the active tab, if connected."""

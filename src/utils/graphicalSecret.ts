@@ -18,7 +18,10 @@ import { saveAfterStorageChoice } from "@/utils/credentialStorageChoice";
 import { resolveCredential, storeCredential } from "@/services/api";
 import { holdGraphicalSecretUntilConnected } from "@/utils/graphicalSecretOnceConnected";
 import type { RequestPassword } from "@/store/slices/passwordPromptSlice";
-import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
+import {
+  credentialStoreNeedsUnlock,
+  ensureCredentialStoreUnlocked,
+} from "@/utils/ensureCredentialStoreUnlocked";
 import { frontendWarn } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 
@@ -149,4 +152,31 @@ export async function resolveGraphicalSettings({
     };
   }
   return result;
+}
+
+/**
+ * The password stored for a remote-desktop connection that is not set to
+ * "Save password", or `null` (#6566).
+ *
+ * A prompt's Save box stores the password even when the connection's own
+ * option is off, so the next connect must find it. This lookup never asks:
+ * a store locked behind a master password is left locked (a VNC server may
+ * need no password at all), and a failed read counts as nothing stored. The
+ * tab asks for the password if the server then rejects the connect.
+ */
+export async function storedGraphicalPassword(
+  credentialId: string,
+  sourceFile: string | null = null
+): Promise<string | null> {
+  if (credentialStoreNeedsUnlock({ authMethod: "password" })) return null;
+  try {
+    const stored = await resolveCredential(credentialId, "password", sourceFile);
+    return stored ? stored : null;
+  } catch (err) {
+    frontendWarn(
+      "graphical_secret",
+      `Failed to read the saved remote-desktop password: ${errorMessage(err)}`
+    );
+    return null;
+  }
 }
