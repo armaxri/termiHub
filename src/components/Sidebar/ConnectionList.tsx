@@ -199,6 +199,13 @@ interface TreeBuckets {
 }
 
 const NO_CONNECTIONS: SavedConnection[] = [];
+
+/**
+ * The pointer sensor's options, one object for every render (#6585): dnd-kit
+ * memoises a sensor on its options' identity, and a new sensor hands every
+ * draggable row a new internal context, so each row would re-render.
+ */
+const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 8 } };
 const NO_FOLDERS: ConnectionFolder[] = [];
 
 function bucketTree(folders: ConnectionFolder[], connections: SavedConnection[]): TreeBuckets {
@@ -996,9 +1003,7 @@ export function ConnectionList() {
   const moveAgentDefToFolder = useAppStore((s) => s.moveAgentDefToFolder);
   const bulkMoveAgentDefsToFolder = useAppStore((s) => s.bulkMoveAgentDefsToFolder);
 
-  const pointerSensor = useSensor(ReleaseScopedPointerSensor, {
-    activationConstraint: { distance: 8 },
-  });
+  const pointerSensor = useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS);
   const sensors = useSensors(pointerSensor);
 
   const rootFolders = useMemo(() => folders.filter((f) => f.parentId === null), [folders]);

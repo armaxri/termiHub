@@ -8,10 +8,10 @@ import {
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import {
   MIDDLE_TRUNCATION_TAIL_CHARS,
-  splitNameAmongSiblingsCached,
   splitNameForMiddleTruncation,
   type MiddleTruncationParts,
 } from "@/utils/middleTruncation";
+import { splitNameAmongSiblingsCached } from "@/utils/siblingSplitCache";
 import "./ui.css";
 
 /** Props for {@link TruncatedText}. */
