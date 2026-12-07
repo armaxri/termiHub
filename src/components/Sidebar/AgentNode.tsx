@@ -8,7 +8,7 @@
 
 import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useSortable } from "@dnd-kit/sortable";
-import { useDraggable, useDroppable, useDndContext, useDndMonitor } from "@dnd-kit/core";
+import { useDraggable, useDroppable, useDndMonitor } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import {
   ChevronDown,
@@ -139,6 +139,7 @@ import { connectionStateHeading, connectionStateWord } from "@/utils/connectionS
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
+import { useTreeDragSource } from "./treeDragSource";
 
 const EMPTY_SESSIONS: AgentSessionInfo[] = [];
 const EMPTY_DEFINITIONS: AgentDefinitionInfo[] = [];
@@ -825,7 +826,8 @@ function AgentFolderNode({
     },
     [setDropRef, rowRef]
   );
-  const { active } = useDndContext();
+  // Plain drag values, not dnd-kit's per-pointer-move context (#6585).
+  const drag = useTreeDragSource();
 
   const startRename = useCallback(() => {
     renamingRef.current = true;
@@ -864,9 +866,7 @@ function AgentFolderNode({
   }, [renaming]);
 
   const isAgentConnectionOver =
-    isOver &&
-    active?.data.current?.type === "agent-connection" &&
-    active?.data.current?.agentId === agentId;
+    isOver && drag.type === "agent-connection" && drag.agentId === agentId;
 
   return (
     <div>
@@ -1058,11 +1058,10 @@ function AgentRootDropZone({
     id: `agent-root:${agentId}`,
     data: { type: "agent-root", agentId },
   });
-  const { active } = useDndContext();
+  // Plain drag values, not dnd-kit's per-pointer-move context (#6585).
+  const drag = useTreeDragSource();
   const isAgentConnectionOver =
-    isOver &&
-    active?.data.current?.type === "agent-connection" &&
-    active?.data.current?.agentId === agentId;
+    isOver && drag.type === "agent-connection" && drag.agentId === agentId;
 
   return (
     // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys; a click on empty space clears the selection, as Escape on a row does
