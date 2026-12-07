@@ -56,10 +56,27 @@ export function reopenToastMessage(closed: readonly ReopenTabPayload[]): string 
   return `Closed ${closed.length} tabs`;
 }
 
+/**
+ * The closed tabs' titles, told apart (#6693): a title already listed earlier
+ * in the batch gets its place in it, "zsh, zsh (tab 2)", the order in which
+ * "Reopen all" brings them back. Two tabs that read the same otherwise look
+ * like one listed twice.
+ */
+export function distinctTabTitles(titles: readonly string[]): string[] {
+  const seen = new Set<string>();
+  return titles.map((title, i) => {
+    if (!seen.has(title)) {
+      seen.add(title);
+      return title;
+    }
+    return `${title} (tab ${i + 1})`;
+  });
+}
+
 /** The secondary line naming the closed tabs, `undefined` for a single tab. */
 export function reopenToastDescription(closed: readonly ReopenTabPayload[]): string | undefined {
   if (closed.length < 2) return undefined;
-  const listed = closed.slice(0, MAX_LISTED_TITLES).map((p) => p.title);
+  const listed = distinctTabTitles(closed.map((p) => p.title)).slice(0, MAX_LISTED_TITLES);
   const more = closed.length - listed.length;
   return more > 0 ? `${listed.join(", ")} +${more} more` : listed.join(", ");
 }
