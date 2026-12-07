@@ -207,6 +207,7 @@ describe("settingsRegistry", () => {
       for (const id of [
         "closeLiveSessionConfirm",
         "confirmCloseAttachedTab",
+        "warnMultiLinePaste",
         "confirmUndoableDelete",
         "warnLargePortScan",
         "warnLargePingSweep",

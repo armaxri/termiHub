@@ -855,6 +855,27 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     ],
   },
   {
+    id: "warnMultiLinePaste",
+    label: "Ask before a multi-line paste",
+    description:
+      "Ask before pasting several lines into a terminal that runs each line as a command as it arrives (bracketed paste off)",
+    category: "safety-prompts",
+    keywords: [
+      "paste",
+      "multi-line",
+      "multiline",
+      "newline",
+      "line break",
+      "clipboard",
+      "bracketed paste",
+      "confirm",
+      "serial",
+      "telnet",
+      "prompt",
+      "dialog",
+    ],
+  },
+  {
     id: "confirmUndoableDelete",
     label: "Confirm before deletes that can be undone",
     description:
