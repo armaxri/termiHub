@@ -5,6 +5,7 @@ import { useAppStore } from "@/store/appStore";
 import { Button, Input, Tooltip } from "@/components/ui";
 import { useTerminalRegistry } from "./TerminalRegistry";
 import { escapeRegExp, isValidSearchPattern } from "./terminalSearchPattern";
+import { useSearchBarReserve } from "./searchBarReserve";
 import "./TerminalSearchBar.css";
 import { isImeComposing } from "@/utils/imeComposition";
 
@@ -52,6 +53,7 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
   const [wholeWord, setWholeWord] = useState(false);
   const [results, setResults] = useState<ISearchResultChangeEvent | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   const countId = useId();
 
   // Read through a ref so toggling regex mode does not re-run the open effect.
@@ -151,13 +153,16 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
     clearSearchDecorations,
   ]);
 
+  // While open, the terminal starts below the bar instead of under it (#6621).
+  useSearchBarReserve(barRef, visible);
+
   const matchCount = invalid ? INVALID_PATTERN_TEXT : formatMatchCount(query ? results : null);
 
   if (!visible) return null;
 
   return (
     // Not a control: it catches Enter / Escape bubbling up from its field and buttons.
-    <div className="terminal-search-bar" role="presentation" onKeyDown={handleKeyDown}>
+    <div ref={barRef} className="terminal-search-bar" role="presentation" onKeyDown={handleKeyDown}>
       <Input
         ref={inputRef}
         className="terminal-search-bar__input"
