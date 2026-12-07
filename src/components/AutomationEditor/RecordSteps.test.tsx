@@ -133,6 +133,21 @@ describe("Record steps", () => {
     expect(query("automation-editor-save-run")?.textContent).toBe("Save and run in prod-web");
   });
 
+  it("names and runs in the watched terminal for an output trigger (#6700)", async () => {
+    // "a" (active) is prod-web; "b" is db-1, the watched connection's terminal.
+    seedTabs([tab("a", "prod-web"), { ...tab("b", "db-1"), connectionId: "conn-db" }]);
+    const answering = automationWith([{ kind: "send-command", command: "yes" }], {
+      triggers: [{ kind: "on-output-match", connectionIds: ["conn-db"], pattern: "ok?" }],
+    });
+    await open(answering);
+    expect(query("automation-editor-save-run")?.textContent).toBe("Save and run in db-1");
+    click("automation-editor-save-run");
+    await flushAsync();
+    expect(editor.onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ run: true, runTabId: "b" })
+    );
+  });
+
   it("cuts a long terminal name in its middle, keeping the end that tells it apart (#6700)", async () => {
     seedTabs([tab("a", "pr-auto-ssh-ec1a498c")]);
     await open();
