@@ -23,7 +23,21 @@ describe("tunnelRowTooltip (#5770)", () => {
       "Use something on the SSH server's side as if it ran here.",
       "Via bastion",
       "Runs on this computer",
+      "Starts only when you start it.",
     ]);
+  });
+
+  it.each([
+    [true, false, "Starts when termiHub starts."],
+    [false, true, "Starts with sessions to bastion; keeps running after they close."],
+    [
+      true,
+      true,
+      "Starts when termiHub starts and with sessions to bastion; keeps running after they close.",
+    ],
+  ])("says how it starts: termiHub %s, sessions %s (#6776)", (autoStart, withSession, line) => {
+    const tunnel = { ...LOCAL, autoStart, startWithConnection: withSession };
+    expect(tunnelRowTooltip(tunnel, { sshLabel: "bastion", host: LOCAL_HOST })).toContain(line);
   });
 
   it("names the agent that hosts the tunnel", () => {
@@ -46,7 +60,7 @@ describe("tunnelRowTooltip (#5770)", () => {
       reach: "reachable on build-box's network",
       boundAddress: "0.0.0.0:5432",
     });
-    expect(lines.slice(4)).toEqual([
+    expect(lines.slice(5)).toEqual([
       "1 connection now, 4 in all · sent 2.0 KB (1 KB/s) · received 0 B",
       "Bound 0.0.0.0:5432: reachable on build-box's network",
     ]);
