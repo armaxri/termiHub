@@ -63,6 +63,37 @@ async function settle() {
   for (let i = 0; i < 3; i += 1) await flushAsync();
 }
 
+/**
+ * Wait until the closed menu has handed the focus on (#6738). Radix does that
+ * from a `setTimeout(…, 0)` it starts when the menu unmounts, announced by a
+ * `focusScope.autoFocusOnUnmount` event on the menu element; `flushAsync`
+ * only runs timers that are already due, so on a cold run it could return
+ * first, with the focus still on the body. This listener is added before
+ * Radix's own, so by the time it has run and the wait returns, Radix has
+ * moved the focus.
+ */
+function watchFocusHandOff(menu: Element): () => Promise<void> {
+  let handedOff = false;
+  menu.addEventListener("focusScope.autoFocusOnUnmount", () => (handedOff = true), {
+    once: true,
+  });
+  return async () => {
+    await act(async () => {
+      await vi.waitFor(() => expect(handedOff, "the menu never handed the focus on").toBe(true), {
+        timeout: 5000,
+      });
+    });
+    await flushAsync();
+  };
+}
+
+/** The focused element's test id (or its tag), so a failure prints one word. */
+function focused(): string {
+  const el = document.activeElement;
+  if (!el) return "(none)";
+  return el.getAttribute("data-testid") ?? el.tagName.toLowerCase();
+}
+
 setupAgentsRegion();
 
 beforeEach(() => {
@@ -107,21 +138,21 @@ describe("New service ▸ a kind (#6258)", () => {
   it("leaves the focus in the new editor, whose name can be typed at once", async () => {
     await render();
     await openNewMenu();
+    const handOff = watchFocusHandOff(q("service-new-server-http")!.closest('[role="menu"]')!);
     await act(async () => clickLikeAUser(q("service-new-server-http")!));
-    await settle();
+    await handOff();
 
     expect(q("server-editor")).not.toBeNull();
     // The editor asks for the folder first; the menu does not take it back.
-    expect(document.activeElement).toBe(q("server-dialog-root"));
-    expect(document.activeElement).not.toBe(q("service-new-btn"));
+    expect(focused()).toBe("server-dialog-root");
 
     const name = q("server-dialog-name") as HTMLInputElement;
     act(() => name.focus());
-    expect(document.activeElement).toBe(name);
+    expect(focused()).toBe("server-dialog-name");
     typeInto("server-dialog-name", "Team files");
     await flushAsync();
     expect((q("server-dialog-name") as HTMLInputElement).value).toBe("Team files");
-    expect(document.activeElement).toBe(q("server-dialog-name"));
+    expect(focused()).toBe("server-dialog-name");
   });
 
   it("still returns the focus to the button when the menu is closed with Escape", async () => {
