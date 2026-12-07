@@ -145,6 +145,12 @@ describe("New service ▸ a kind (#6258)", () => {
     expect(q("service-new-server-http")).toBeNull();
     expect(q("server-editor")).toBeNull();
     // Radix restores the focus on a timer, which a loaded runner can delay.
-    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+    // Wait inside act(): the focused button opens its tooltip, and that update
+    // (and the tooltip's positioning after it) logged act() warnings with their
+    // long stacks, over the file's console budget (#3356).
+    await act(async () => {
+      await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+    });
+    await settle();
   });
 });
