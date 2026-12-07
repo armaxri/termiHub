@@ -676,6 +676,8 @@ function FileRow({
             role="option"
             aria-selected={isSelected}
             aria-label={fileRowAccessibleName(entry)}
+            // The row's keys, from the shared table in services/localKeys.ts (#6597).
+            aria-keyshortcuts="Enter F2 Backspace Shift+F10"
             tabIndex={tabIndex}
             onKeyDown={openRowMenuFromKeyboard}
             data-testid={`file-row-${entry.name}`}

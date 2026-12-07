@@ -1,0 +1,314 @@
+import { isMac } from "@/utils/platform";
+
+/**
+ * The keys that work inside one focused widget — a tab, a Services row, a tree
+ * row, the command palette — as opposed to the rebindable global bindings in
+ * `keybindings.ts` (#6597).
+ *
+ * These keys are bound by the widget itself, so they never reach a focused
+ * terminal and cannot be rebound. This one table feeds three places, which must
+ * not drift apart:
+ *
+ * - the "In lists and tabs" group of the shortcuts overlay (F1);
+ * - the matching tables in `docs/keyboard-shortcuts.md` (a test compares them);
+ * - the `aria-keyshortcuts` the widgets announce (a test checks that every
+ *   value the code declares has an entry here).
+ *
+ * Keys are written the way `aria-keyshortcuts` writes them (`Shift+F10`,
+ * `Space`, `ArrowLeft`). `Mod` stands for Cmd on macOS and Ctrl elsewhere;
+ * `ContextMenu` is the keyboard's Menu key.
+ */
+
+/** One thing a key does in a widget. */
+export interface LocalKey {
+  /** Stable id, unique within its context (test ids, React keys). */
+  id: string;
+  /** Alternative keys that do it, e.g. `["Delete", "Backspace"]`. */
+  keys: string[];
+  /** What happens, in plain words. */
+  action: string;
+}
+
+/** A widget that answers to its own keys while it has focus. */
+export interface LocalKeyContext {
+  id: LocalKeyContextId;
+  /** Where the keys work, as the overlay shows it ("Focused tab"). */
+  label: string;
+  /** The `docs/keyboard-shortcuts.md` section that lists these keys. */
+  docsSection: string;
+  keys: LocalKey[];
+}
+
+export type LocalKeyContextId =
+  | "tab"
+  | "tabGroupChip"
+  | "serviceRow"
+  | "treeRow"
+  | "palette"
+  | "fileList"
+  | "transferList"
+  | "terminalSearch"
+  | "workspaceGroupTab";
+
+/** Shift+F10 or the Menu key: open the focused item's context menu. */
+function menuKey(action: string): LocalKey {
+  return { id: "menu", keys: ["Shift+F10", "ContextMenu"], action };
+}
+
+export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
+  {
+    id: "tab",
+    label: "Focused tab",
+    docsSection: "Session tab keys",
+    keys: [
+      {
+        id: "move-focus",
+        keys: ["ArrowLeft", "ArrowRight", "Home", "End"],
+        action: "Move to another tab",
+      },
+      {
+        id: "activate",
+        keys: ["Enter", "Space"],
+        action: "Show the tab; a terminal tab takes focus",
+      },
+      {
+        id: "close",
+        keys: ["Delete", "Backspace"],
+        action: "Close the tab, after the same confirmation as its X",
+      },
+      menuKey("Open the tab's context menu"),
+      {
+        id: "reorder",
+        keys: ["Mod+Shift+ArrowLeft", "Mod+Shift+ArrowRight"],
+        action: "Move the tab left / right",
+      },
+    ],
+  },
+  {
+    id: "tabGroupChip",
+    label: "Tab-group chip",
+    docsSection: "Session tab keys",
+    keys: [{ id: "close", keys: ["Delete", "Backspace"], action: "Close the tab group" }],
+  },
+  {
+    id: "serviceRow",
+    label: "Services row",
+    docsSection: "Services list keys",
+    keys: [
+      {
+        id: "move-focus",
+        keys: ["ArrowUp", "ArrowDown", "Home", "End"],
+        action: "Move to another row",
+      },
+      {
+        id: "run",
+        keys: ["Space"],
+        action: "Start, stop or retry the service — whatever its run button offers now",
+      },
+      { id: "edit", keys: ["Enter"], action: "Edit the service" },
+      { id: "delete", keys: ["Delete"], action: "Delete the service" },
+    ],
+  },
+  {
+    id: "treeRow",
+    label: "Connection or agent row",
+    docsSection: "Connection and agent tree keys",
+    keys: [
+      {
+        id: "move-focus",
+        keys: ["ArrowUp", "ArrowDown", "Home", "End"],
+        action: "Move to another row",
+      },
+      {
+        id: "expand",
+        keys: ["ArrowLeft", "ArrowRight"],
+        action: "Collapse / expand a folder, or move to its parent / first child",
+      },
+      { id: "activate", keys: ["Enter", "Space"], action: "Connect, or open / close the folder" },
+      menuKey("Open the row's context menu (the right-click menu)"),
+      {
+        id: "rename",
+        keys: ["F2"],
+        action: "Rename: open the connection's or agent's editor, or rename a folder in place",
+      },
+      {
+        id: "delete",
+        keys: ["Delete", "Backspace"],
+        action: "Delete the row, after the same confirmation (and Undo) as the menu's Delete",
+      },
+      {
+        id: "reorder",
+        keys: ["Mod+Shift+ArrowUp", "Mod+Shift+ArrowDown"],
+        action: "Move the connection or agent up / down",
+      },
+    ],
+  },
+  {
+    id: "palette",
+    label: "Command palette",
+    docsSection: "Command palette keys",
+    keys: [
+      {
+        id: "move-focus",
+        keys: ["ArrowUp", "ArrowDown", "Home", "End"],
+        action: "Move to another result",
+      },
+      { id: "run", keys: ["Enter"], action: "Run the highlighted command or open the connection" },
+      {
+        id: "back",
+        keys: ["Backspace"],
+        action: "With an empty search in a sub-list, go back to the main list",
+      },
+      { id: "close", keys: ["Escape"], action: "Close the palette" },
+    ],
+  },
+  {
+    id: "fileList",
+    label: "File browser list",
+    docsSection: "File browser list keys",
+    keys: [
+      {
+        id: "move-focus",
+        keys: ["ArrowUp", "ArrowDown", "Home", "End"],
+        action: "Move to another row (add Shift to extend the selection)",
+      },
+      { id: "select-all", keys: ["Mod+A"], action: "Select all rows" },
+      { id: "open", keys: ["Enter"], action: "Open the folder, or open the file for editing" },
+      { id: "rename", keys: ["F2"], action: "Rename the row" },
+      { id: "up", keys: ["Backspace"], action: "Go up one folder" },
+      menuKey("Open the row's actions menu (the right-click menu)"),
+      { id: "clear", keys: ["Escape"], action: "Clear the selection" },
+    ],
+  },
+  {
+    id: "transferList",
+    label: "File transfer list",
+    docsSection: "File transfer list keys",
+    keys: [
+      {
+        id: "move-focus",
+        keys: ["ArrowUp", "ArrowDown", "Home", "End"],
+        action: "Move to another row (add Shift to extend the selection)",
+      },
+      { id: "toggle", keys: ["Space"], action: "Select or unselect the row" },
+      { id: "select-all", keys: ["Mod+A"], action: "Select all rows" },
+      { id: "open", keys: ["Enter"], action: "Open the folder" },
+      { id: "up", keys: ["Backspace"], action: "Go up one folder" },
+      { id: "copy", keys: ["F5"], action: "Copy the selection to the other pane" },
+    ],
+  },
+  {
+    id: "terminalSearch",
+    label: "Terminal search field",
+    docsSection: "Terminal search keys",
+    keys: [
+      { id: "next", keys: ["Enter"], action: "Go to the next match" },
+      { id: "previous", keys: ["Shift+Enter"], action: "Go to the previous match" },
+      { id: "close", keys: ["Escape"], action: "Close the search bar" },
+    ],
+  },
+  {
+    id: "workspaceGroupTab",
+    label: "Workspace editor group tab",
+    docsSection: "Workspace editor keys",
+    keys: [
+      {
+        id: "rename",
+        keys: ["F2"],
+        action: "Rename the group (Enter does the same on the selected group)",
+      },
+      { id: "delete", keys: ["Delete"], action: "Remove the group, when there is more than one" },
+    ],
+  },
+];
+
+/** The context with this id. */
+export function localKeyContext(id: LocalKeyContextId): LocalKeyContext {
+  const context = LOCAL_KEY_CONTEXTS.find((c) => c.id === id);
+  if (!context) throw new Error(`Unknown local key context: ${id}`);
+  return context;
+}
+
+const KEY_NAMES: Record<string, string> = {
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  Escape: "Esc",
+  ContextMenu: "Menu key",
+};
+
+/** One part of a combo (`Mod`, `Shift`, `F10`) for display on `mac` or not. */
+function keyPartName(part: string, mac: boolean): string {
+  if (part === "Mod") return mac ? "Cmd" : "Ctrl";
+  return KEY_NAMES[part] ?? part;
+}
+
+/** Split a combo into its modifiers and its key: `Mod+Shift+ArrowLeft` → `Mod+Shift`, `ArrowLeft`. */
+function splitCombo(combo: string): [string, string] {
+  const at = combo.lastIndexOf("+");
+  return at < 0 ? ["", combo] : [combo.slice(0, at), combo.slice(at + 1)];
+}
+
+/**
+ * Alternative combos as display groups, naming the shared modifiers once:
+ * `Mod+Shift+ArrowLeft`, `Mod+Shift+ArrowRight` → `Ctrl+Shift+← / →`.
+ */
+function keyGroups(keys: readonly string[], name: (part: string) => string): string[] {
+  const groups: string[] = [];
+  let previousMods = "";
+  for (const combo of keys) {
+    const [mods, key] = splitCombo(combo);
+    if (mods !== "" && mods === previousMods) {
+      groups[groups.length - 1] += ` / ${name(key)}`;
+    } else {
+      groups.push([...(mods ? mods.split("+") : []), key].map(name).join("+"));
+    }
+    previousMods = mods;
+  }
+  return groups;
+}
+
+/**
+ * A row's keys as the overlay shows them on the running platform, one entry
+ * per key cap: `["←", "→", "Home", "End"]`, `["Cmd+Shift+← / →"]` on macOS.
+ */
+export function formatLocalKeys(keys: readonly string[], mac: boolean = isMac()): string[] {
+  return keyGroups(keys, (part) => keyPartName(part, mac));
+}
+
+/** A key part as `docs/keyboard-shortcuts.md` writes it, for every platform. */
+function markdownPart(part: string): string {
+  if (part === "Mod") return "<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>";
+  if (part === "ContextMenu") return "the Menu key";
+  return `<kbd>${keyPartName(part, false)}</kbd>`;
+}
+
+/**
+ * The markdown rows (`| keys | action |`) for one context, as the docs list
+ * them. A test keeps `docs/keyboard-shortcuts.md` containing each one.
+ */
+export function localKeysMarkdownRows(context: LocalKeyContext): string[] {
+  return context.keys.map(
+    (key) => `| ${keyGroups(key.keys, markdownPart).join(" / ")} | ${key.action} |`
+  );
+}
+
+/**
+ * Every key token any context lists, in `aria-keyshortcuts` syntax — what a
+ * widget may declare. `Mod` combos list both their Ctrl and Meta forms.
+ */
+export function localKeyAriaTokens(context: LocalKeyContext): Set<string> {
+  const tokens = new Set<string>();
+  for (const key of context.keys) {
+    for (const combo of key.keys) {
+      if (combo.includes("Mod+")) {
+        tokens.add(combo.replace("Mod+", "Control+"));
+        tokens.add(combo.replace("Mod+", "Meta+"));
+      } else {
+        tokens.add(combo);
+      }
+    }
+  }
+  return tokens;
+}

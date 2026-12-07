@@ -85,3 +85,11 @@
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
 }
+
+/* "In lists and tabs" (#6597): says once that the group's keys are fixed. */
+.shortcuts-overlay__group-note {
+  font-weight: var(--font-weight-normal);
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text-secondary);
+}
