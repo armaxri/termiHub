@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Folder, Check, X } from "lucide-react";
 import { Button, Input, Tooltip } from "@/components/ui";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -6,8 +6,9 @@ import { isImeComposing } from "@/utils/imeComposition";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
  * How the inline input was dismissed without committing: Escape, the Cancel
- * button, or focus leaving it. A caller returns focus to the tree row on the
- * first two only — a blur means the user already put focus somewhere else.
+ * button, or focus leaving it with an empty or unchanged name (#6843). A caller
+ * returns focus to the tree row on the first two only — a blur means the user
+ * already put focus somewhere else.
  */
 export type InlineFolderCancelReason = "escape" | "button" | "blur";
 
@@ -38,6 +39,19 @@ export function InlineFolderInput({
   const [name, setName] = useState(initialName);
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
+  // Set once the input has confirmed or cancelled, so a blur that follows
+  // (focus leaving the input as it unmounts) never confirms a second time.
+  const doneRef = useRef(false);
+
+  const confirm = (trimmed: string) => {
+    doneRef.current = true;
+    onConfirm(trimmed);
+  };
+
+  const cancel = (reason: InlineFolderCancelReason) => {
+    doneRef.current = true;
+    onCancel(reason);
+  };
 
   const submit = () => {
     const trimmed = name.trim();
@@ -46,7 +60,22 @@ export function InlineFolderInput({
       setError(problem);
       return;
     }
-    if (trimmed) onConfirm(trimmed);
+    if (trimmed) confirm(trimmed);
+  };
+
+  // Leaving the field keeps what was typed, as file trees do (#6843): a valid
+  // name commits, an empty or unchanged one cancels, and an invalid one keeps
+  // the input open with its message.
+  const handleBlur = () => {
+    if (doneRef.current) return;
+    const trimmed = name.trim();
+    if (!trimmed || trimmed === initialName) {
+      cancel("blur");
+      return;
+    }
+    const problem = validate?.(trimmed) ?? null;
+    if (problem) setError(problem);
+    else confirm(trimmed);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -59,7 +88,7 @@ export function InlineFolderInput({
     } else if (e.key === "Escape") {
       e.stopPropagation();
       e.preventDefault();
-      onCancel("escape");
+      cancel("escape");
     }
   };
 
@@ -80,7 +109,7 @@ export function InlineFolderInput({
             if (error) setError(null);
           }}
           onKeyDown={handleKeyDown}
-          onBlur={() => onCancel("blur")}
+          onBlur={handleBlur}
           onFocus={(e) => {
             if (initialName) e.currentTarget.select();
           }}
@@ -113,7 +142,7 @@ export function InlineFolderInput({
             icon={<X size={ICON_SIZE.sm} />}
             onMouseDown={(e) => {
               e.preventDefault();
-              onCancel("button");
+              cancel("button");
             }}
             aria-label="Cancel"
             data-testid="inline-folder-cancel"
