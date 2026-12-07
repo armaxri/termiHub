@@ -10,13 +10,15 @@ import {
 } from "@/utils/backendErrorCode";
 import {
   backendFamilyFromSessionType,
+  connectionErrorHeading,
   connectionErrorHint,
   connectionErrorKindFromCode,
   editFieldsForFailure,
   type BackendFamily,
   type ConnectionErrorKind,
 } from "@/utils/connectionErrorHints";
-import { restingConnectHeading, restingConnectPhase } from "@/components/Terminal/ConnectFailure";
+import { restingConnectHeading } from "@/components/Terminal/ConnectFailure";
+import { connectionStateHeading } from "@/utils/connectionStateCopy";
 import { getPlatform } from "@/utils/platform";
 
 /** A non-empty trimmed string setting, or `undefined`. */
@@ -158,7 +160,8 @@ export function classifyTestFailure(
  * The heading of a failed Test: the connect overlay's (#5183), except a
  * rejected sign-in names itself, and an unaccepted host key or certificate
  * does not claim the user rejected it — a review left unanswered ends the
- * same way (#6645).
+ * same way (#6645). A failure without a heading of its own takes the shared
+ * connection-state word (#6159), like every other surface.
  */
 function testFailureHeading(kind: ConnectionErrorKind, family: BackendFamily): string {
   switch (kind) {
@@ -166,7 +169,9 @@ function testFailureHeading(kind: ConnectionErrorKind, family: BackendFamily): s
       return "Authentication failed";
     case "host-key-rejected":
       return family === "rdp" ? "Certificate not accepted" : "Host key not accepted";
+    case "timeout":
+      return restingConnectHeading("timeout", kind);
     default:
-      return restingConnectHeading(restingConnectPhase(false, kind), kind);
+      return connectionErrorHeading(kind) ?? connectionStateHeading("failed");
   }
 }
