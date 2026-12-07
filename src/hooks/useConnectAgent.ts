@@ -1,13 +1,42 @@
 import { useCallback } from "react";
 import { toast } from "@/components/ui";
+import { agentFailureReason } from "@/components/Sidebar/agentFailureReason";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { classifyAgentError } from "@/utils/classifyAgentError";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
 
+/** Find a rendered element by its exact `data-testid`, without CSS escaping. */
+function findByTestId(testId: string): HTMLElement | undefined {
+  return Array.from(document.querySelectorAll<HTMLElement>("[data-testid]")).find(
+    (el) => el.getAttribute("data-testid") === testId
+  );
+}
+
+/**
+ * Show the agent's row (#6591): open the Connections sidebar if another view
+ * (or none) shows, then scroll the agent's header into view and focus it, so
+ * its reason and next steps are right there. Deferred two frames so the
+ * sidebar has rendered the row.
+ */
+export function revealAgentRow(agentId: string): void {
+  const { sidebarView, sidebarCollapsed, setSidebarView } = useAppStore.getState();
+  // setSidebarView toggles an open view closed, so only call it to open one.
+  if (sidebarView !== "connections" || sidebarCollapsed) setSidebarView("connections");
+  const run = () => {
+    const header = findByTestId(`agent-header-${agentId}`);
+    header?.scrollIntoView?.({ block: "nearest" });
+    header?.focus();
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => requestAnimationFrame(run));
+  } else run();
+}
+
 /**
  * "Connect agent" away from the agent's own row (#6063): asks for what it needs
- * and says why it failed. What waits for the agent goes on by itself.
+ * and says why it failed, in the row's words, with Show agent to go to the row
+ * and its next steps (#6591). What waits for the agent goes on by itself.
  */
 export function useConnectAgent(): (agentId: string) => Promise<void> {
   const { remoteAgents } = useProjectedAgents();
@@ -20,10 +49,11 @@ export function useConnectAgent(): (agentId: string) => Promise<void> {
       try {
         await connectAgentWithCredentials(agent, { requestPassword, connectRemoteAgent });
       } catch (err) {
-        // The agent's own row is in another sidebar view.
+        // The agent's own row is in another sidebar view: Show agent goes there.
         // toast-policy: no-in-place-surface
         toast.error(`Failed to connect ${agent.name}`, {
-          description: classifyAgentError(err).message,
+          description: agentFailureReason(classifyAgentError(err), agent.config.host).text,
+          action: { label: "Show agent", onClick: () => revealAgentRow(agent.id) },
         });
       }
     },

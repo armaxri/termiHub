@@ -19,7 +19,14 @@ import { mockXtermInstances as xtermInstances } from "@/test/mockXterm";
 
 // --- Mocks ---
 
-vi.mock("@xterm/xterm", async () => (await import("@/test/mockXterm")).createMockXtermModule());
+// With xterm's helper textarea, the terminal's input, which #6594 names.
+vi.mock("@xterm/xterm", async () => {
+  const { MockXTerm } = await import("@/test/mockXterm");
+  class MockXTermWithInput extends MockXTerm {
+    textarea: HTMLTextAreaElement = document.createElement("textarea");
+  }
+  return { Terminal: MockXTermWithInput };
+});
 
 vi.mock("@xterm/addon-fit", () => {
   class MockFitAddon {
@@ -123,14 +130,25 @@ afterEach(() => {
 const LOCAL_CONFIG = { type: "local" as const, config: {} };
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
-function renderTerminal(): void {
+function renderTerminal(title?: string): void {
   act(() => {
     root.render(
       <TerminalPortalProvider>
-        <Terminal tabId="tab-1" config={LOCAL_CONFIG} isVisible={true} existingSessionId={null} />
+        <Terminal
+          tabId="tab-1"
+          config={LOCAL_CONFIG}
+          isVisible={true}
+          existingSessionId={null}
+          title={title}
+        />
       </TerminalPortalProvider>
     );
   });
+}
+
+/** The terminal's input: xterm's helper textarea. */
+function terminalInput(): HTMLTextAreaElement {
+  return (xtermInstances[0] as unknown as { textarea: HTMLTextAreaElement }).textarea;
 }
 
 setupSettingsRegion();
@@ -196,5 +214,37 @@ describe("Terminal — stronger terminal contrast reflects the setting (#6550)",
     });
 
     expect(xtermInstances[0].options.minimumContrastRatio).toBe(7);
+  });
+});
+
+describe("Terminal — the input is named after its session (#6594)", () => {
+  it("names the input after the tab's title", async () => {
+    renderTerminal("prod-db");
+    await act(async () => {
+      await wait(20);
+    });
+
+    expect(terminalInput().getAttribute("aria-label")).toBe("Terminal: prod-db");
+  });
+
+  it("renames the input when the tab is renamed", async () => {
+    renderTerminal("prod-db");
+    await act(async () => {
+      await wait(20);
+    });
+
+    renderTerminal("prod-db (primary)");
+    expect(terminalInput().getAttribute("aria-label")).toBe("Terminal: prod-db (primary)");
+    // The same xterm: a rename relabels, it does not rebuild the terminal.
+    expect(xtermInstances).toHaveLength(1);
+  });
+
+  it("leaves xterm's own name when there is no title", async () => {
+    renderTerminal();
+    await act(async () => {
+      await wait(20);
+    });
+
+    expect(terminalInput().hasAttribute("aria-label")).toBe(false);
   });
 });

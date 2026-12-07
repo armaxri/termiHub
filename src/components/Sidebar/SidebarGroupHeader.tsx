@@ -84,7 +84,7 @@ export function SidebarGroupHeader({
       <span className="connection-list__group-title">{title}</span>
     </button>
   );
-  const toggle = hint ? (
+  const tip = hint ? (
     <Tooltip
       content={hint}
       side="top"
@@ -96,6 +96,10 @@ export function SidebarGroupHeader({
   ) : (
     button
   );
+  // A section of the sidebar view (whose title is the h2), so heading
+  // navigation can jump to it (#6598). The heading holds the disclosure
+  // button, as in the WAI accordion pattern.
+  const toggle = <h3 className="connection-list__group-heading">{tip}</h3>;
   if (Array.isArray(actions)) {
     return (
       <ResponsiveToolbar

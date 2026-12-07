@@ -155,9 +155,9 @@ class TestRemoteAgent(
         # The handshake raises the host-key prompt first; the helper accepts it so
         # the connect reaches auth and fails on the password, not the host key.
         reason = self.wait_connect_failure(name)
-        assert "refused the sign-in" in reason, reason
+        assert "rejected the sign-in" in reason, reason
         title = self.open_connect_failure_details(name)
-        assert title.strip() == "Authentication failed", self.connection_error_message()
+        assert title.strip() == "Connection failed", self.connection_error_message()
         self.dismiss_connection_error()
 
     @pytest.mark.native_sshd

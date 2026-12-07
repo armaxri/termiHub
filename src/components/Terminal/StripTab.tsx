@@ -4,6 +4,7 @@ import type { WindowInfo } from "@/types/window";
 import type { TabStatus } from "@/utils/tabStatus";
 import type { RunningAutomationInfo } from "@/utils/automationTabBadge";
 import type { ControllingWindow } from "@/utils/tabOwnership";
+import { sessionTabPanelId } from "@/components/SplitView/paneA11y";
 import { Tab } from "./Tab";
 
 /**
@@ -79,6 +80,8 @@ export const StripTab = memo(function StripTab({
   return (
     <Tab
       tab={tab}
+      // Its content is rendered as this panel by the pane (#6594).
+      tabPanelId={sessionTabPanelId(id)}
       {...shown}
       onActivate={() => actions.activate(id)}
       onKeyboardActivate={() => actions.keyboardActivate(id)}

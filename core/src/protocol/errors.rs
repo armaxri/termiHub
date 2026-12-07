@@ -169,6 +169,40 @@ impl SessionCreateErrorData {
     }
 }
 
+/// Optional structured `data` of a file-operation error (`FILE_NOT_FOUND`,
+/// `PERMISSION_DENIED`, `FILE_ALREADY_EXISTS`, `FILE_OPERATION_FAILED`,
+/// `FILE_BROWSING_NOT_SUPPORTED`) from a `connection.files.*` method
+/// (protocol 0.47.0, #6611).
+///
+/// Carries the failure's [`FileErrorKind`](crate::errors::FileErrorKind) as
+/// its slug, so a disk-full, is-a-folder, too-large or timed-out failure on
+/// an agent host keeps its cause although it shares the generic
+/// `FILE_OPERATION_FAILED` code. Purely additive: the code and message are
+/// unchanged, so an older desktop sees exactly what it did before; an older
+/// agent sends no `data`, and the desktop types the failure by its code.
+pub struct FileErrorData;
+
+impl FileErrorData {
+    /// The `data` member for a failure of `kind`.
+    pub fn for_kind(kind: crate::errors::FileErrorKind) -> serde_json::Value {
+        serde_json::json!({ "file_failure": kind.code() })
+    }
+
+    /// Read the file-failure kind from a JSON-RPC error `data` value.
+    ///
+    /// Tolerant by design: absent data, a different shape, or a slug this
+    /// build does not know (sent by a newer agent) all yield `None`, so the
+    /// caller falls back to typing the failure by its error code.
+    pub fn file_failure_from(
+        data: Option<&serde_json::Value>,
+    ) -> Option<crate::errors::FileErrorKind> {
+        data?
+            .get("file_failure")?
+            .as_str()
+            .and_then(crate::errors::FileErrorKind::from_code)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,6 +349,28 @@ mod tests {
                 "Application code {code} should be in -32099..-32000"
             );
         }
+    }
+
+    /// The file error data carries the kind's slug under `file_failure` and
+    /// parses tolerantly (#6611).
+    #[test]
+    fn file_error_data_carries_the_kind_tolerantly() {
+        use crate::errors::FileErrorKind;
+        let json = FileErrorData::for_kind(FileErrorKind::DiskFull);
+        assert_eq!(json, serde_json::json!({ "file_failure": "disk_full" }));
+        for kind in FileErrorKind::ALL {
+            assert_eq!(
+                FileErrorData::file_failure_from(Some(&FileErrorData::for_kind(kind))),
+                Some(kind)
+            );
+        }
+        assert_eq!(FileErrorData::file_failure_from(None), None);
+        let unknown = serde_json::json!({ "file_failure": "from_the_future" });
+        assert_eq!(FileErrorData::file_failure_from(Some(&unknown)), None);
+        let other_shape = serde_json::json!({ "connect_failure": "busy" });
+        assert_eq!(FileErrorData::file_failure_from(Some(&other_shape)), None);
+        let not_a_string = serde_json::json!({ "file_failure": 7 });
+        assert_eq!(FileErrorData::file_failure_from(Some(&not_a_string)), None);
     }
 
     /// The error data round-trips the kind under `connect_failure`, omits it

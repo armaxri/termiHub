@@ -38,6 +38,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalConnectionOverlay.css";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
 import { clock } from "@/utils/clock";
+import { focusRequestForFailure } from "@/utils/connectFailureActions";
 
 interface TerminalConnectionOverlayProps {
   tabId: string;
@@ -62,6 +63,8 @@ interface TerminalConnectionOverlayProps {
    * the failure screen's **Edit connection** action (#5183).
    */
   connectionId?: string;
+  /** The SSH key path, named in an unusable key's re-encrypt command (#6589). */
+  keyPath?: string;
 }
 
 /** Seconds after which a still-pending connect is flagged as unusually slow. */
@@ -102,6 +105,7 @@ export function TerminalConnectionOverlay({
   target,
   details = [],
   connectionId,
+  keyPath,
 }: TerminalConnectionOverlayProps) {
   const closeTab = useAppStore((s) => s.closeTab);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
@@ -176,14 +180,17 @@ export function TerminalConnectionOverlay({
   }, [tabId, abortTerminalConnect]);
 
   // Edit connection: open the saved connection's editor on the field that most
-  // likely needs fixing — the port for a refused connect, else the host (#5183).
+  // likely needs fixing — the port for a refused connect, the key path for an
+  // unusable key, the serial port or container for a device failure (#5183,
+  // #6589).
   const handleEdit = useCallback(() => {
     if (!connectionId) return;
-    openConnectionEditorTab(connectionId, undefined, {
-      field: errorKind === "refused" ? "port" : "host",
-      nonce: clock.now(),
-    });
-  }, [connectionId, errorKind, openConnectionEditorTab]);
+    openConnectionEditorTab(
+      connectionId,
+      undefined,
+      focusRequestForFailure(errorKind, backendFamilyFromSessionType(sessionType))
+    );
+  }, [connectionId, errorKind, sessionType, openConnectionEditorTab]);
 
   // Retry now (waiting-for-agent): stop parking on the agent and re-run the
   // spawn immediately. retryTerminalSpawn already clears the waiting flag.
@@ -201,13 +208,15 @@ export function TerminalConnectionOverlay({
   // function of (backend family, failure kind) (#2088, I18N-009).
   const platform = getPlatform();
   const backendFamily = backendFamilyFromSessionType(sessionType);
-  const hint = connectionErrorHint(backendFamily, errorKind, platform);
+  const hint = connectionErrorHint(backendFamily, errorKind, platform, { keyPath });
   // Whether "Update credentials" shows after a rejected sign-in (#6485).
   const canReenter = useCredentialReentryTarget(tabId) !== null;
   const hintCopyTestId =
     errorKind === "agent-auth"
       ? "terminal-connection-agent-copy-btn"
-      : "terminal-connection-serial-copy-btn";
+      : errorKind === "key-unusable"
+        ? "terminal-connection-key-copy-btn"
+        : "terminal-connection-serial-copy-btn";
 
   const cls = `terminal-connection-overlay${isVisible ? "" : " terminal-connection-overlay--hidden"}`;
   const steps = stepsFor(sessionType, viaAgent);

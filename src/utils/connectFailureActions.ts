@@ -4,7 +4,12 @@
  */
 import { useAppStore } from "@/store/appStore";
 import { getLayoutRenderTree } from "@/store/layoutSelectors";
-import type { ConnectionErrorKind } from "@/utils/connectionErrorHints";
+import {
+  editFieldsForFailure,
+  type BackendFamily,
+  type ConnectionErrorKind,
+} from "@/utils/connectionErrorHints";
+import type { ConnectionEditorFocusRequest } from "@/types/terminal";
 import { findLeafByTab } from "@/utils/panelTree";
 import { clock } from "@/utils/clock";
 
@@ -15,12 +20,32 @@ export function closeTabById(tabId: string): void {
 }
 
 /**
- * Open the saved connection's editor on the field that most likely needs
- * fixing — the port for a refused connect, else the host (#5183).
+ * The editor focus request for a failure of `kind` on a `family` connection:
+ * the field that most likely needs fixing (#5183, #6589), with the keys to try
+ * when the form does not show it.
  */
-export function editConnectionForFailure(connectionId: string, kind: ConnectionErrorKind): void {
-  useAppStore.getState().openConnectionEditorTab(connectionId, undefined, {
-    field: kind === "refused" ? "port" : "host",
+export function focusRequestForFailure(
+  kind: ConnectionErrorKind,
+  family: BackendFamily
+): ConnectionEditorFocusRequest {
+  const [field, ...alternates] = editFieldsForFailure(kind, family);
+  return {
+    field: field ?? "host",
+    ...(alternates.length > 0 ? { alternates } : {}),
     nonce: clock.now(),
-  });
+  };
+}
+
+/**
+ * Open the saved connection's editor on the field that most likely needs
+ * fixing for this failure (#5183, #6589).
+ */
+export function editConnectionForFailure(
+  connectionId: string,
+  kind: ConnectionErrorKind,
+  family: BackendFamily = "unknown"
+): void {
+  useAppStore
+    .getState()
+    .openConnectionEditorTab(connectionId, undefined, focusRequestForFailure(kind, family));
 }

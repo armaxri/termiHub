@@ -565,7 +565,7 @@ export function NetworkToolsSidebar() {
     <div className="network-sidebar" data-testid="network-tools-sidebar">
       {/* Quick Actions */}
       <div className="network-sidebar__section">
-        <div className="ui-section-label network-sidebar__section-title">Quick actions</div>
+        <h3 className="ui-section-label network-sidebar__section-title">Quick actions</h3>
         <QuickAction label="Ping host…" tool="ping" />
         <QuickAction label="Ping sweep…" tool="ping-sweep" />
         <QuickAction label="Scan ports…" tool="port-scanner" />
@@ -575,8 +575,10 @@ export function NetworkToolsSidebar() {
 
       {/* HTTP Monitors */}
       <div className="network-sidebar__section" data-testid="network-monitors-section">
+        {/* The h3 holds the title only (#6626), so the heading's name is
+            "Monitors" and the Refresh button stays outside it. */}
         <div className="ui-section-label network-sidebar__section-title">
-          Monitors
+          <h3 className="network-sidebar__section-heading">Monitors</h3>
           {/* Labelled, not icon-only (#6503); the name says what it refreshes. */}
           <Button
             variant="ghost"
@@ -642,7 +644,7 @@ export function NetworkToolsSidebar() {
 
       {/* Local Utilities */}
       <div className="network-sidebar__section">
-        <div className="ui-section-label network-sidebar__section-title">Local</div>
+        <h3 className="ui-section-label network-sidebar__section-title">Local</h3>
         <QuickAction label="View open ports" tool="open-ports" />
         <QuickAction label="Traceroute…" tool="traceroute" />
       </div>

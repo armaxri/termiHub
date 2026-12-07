@@ -6,8 +6,10 @@
  *
  * - the batch question: "2 of 3 items already exist in …", a radio list of
  *   what to do with them all, or "Choose for each item";
- * - the per-item prompt that follows: "Conflict 1 of 2", Cancel upload / Skip
- *   / Keep both / Upload and replace, and "Do the same for the rest".
+ * - the per-item prompt that follows: "Conflict 1 of 2", the size and date of
+ *   the existing and the new copy with the newer one marked (#6621), Cancel
+ *   upload / Skip / Keep both / Upload and replace, and "Do the same for the
+ *   rest".
  *
  * The footer buttons must stay inside the dialog with their labels whole. The
  * batch footer stays on one row, and so do the per-item footer's four buttons
@@ -160,6 +162,11 @@ for (const viewport of [
         const applyToRest = page.locator(id("file-move-conflict-apply-to-rest"));
         await expect(applyToRest).toBeVisible();
         await expect(dialog).toContainText("Do the same for the rest");
+        // Size and date of both copies, the newer one marked (#6621).
+        await expect(page.locator(id("file-conflict-existing"))).toContainText("1.8 KB");
+        await expect(page.locator(id("file-conflict-incoming"))).toContainText("2.0 KB");
+        await expect(page.locator(id("file-conflict-incoming-newer"))).toBeVisible();
+        await expect(page.locator(id("file-conflict-existing-newer"))).toHaveCount(0);
         await audit(page, "per-item prompt");
         const item = await footer(page);
         expect(item.labels).toEqual(

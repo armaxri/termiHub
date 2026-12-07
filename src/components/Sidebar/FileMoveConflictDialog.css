@@ -3,3 +3,31 @@
 .file-move-conflict__choices {
   margin-top: var(--spacing-md);
 }
+
+/* The existing and the new copy's size and date (#6621), under the message. */
+.file-conflict-details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--spacing-md);
+  row-gap: var(--spacing-xs);
+  margin: var(--spacing-md) 0 0;
+  font-size: var(--font-size-sm);
+}
+
+.file-conflict-details__row {
+  display: contents;
+}
+
+.file-conflict-details__label {
+  color: var(--text-secondary);
+}
+
+.file-conflict-details__value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+  margin: 0;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}

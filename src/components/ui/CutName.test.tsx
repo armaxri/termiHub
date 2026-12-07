@@ -16,6 +16,17 @@ function render(node: ReactNode): HTMLElement {
   return container.querySelector<HTMLElement>(".label")!;
 }
 
+/**
+ * {@link render} in the document, then the labels' measure: one batch before
+ * paint, of the labels that are in the document (#6584).
+ */
+async function renderMeasured(node: ReactNode): Promise<HTMLElement> {
+  const label = render(node);
+  document.body.appendChild(label.parentElement!);
+  await act(async () => {});
+  return label;
+}
+
 describe("CutName", () => {
   it("splits a long name into a head and a tail that keeps its end", () => {
     const label = render(<CutName text="quarterly-report-for-the-datacenter-final.pdf" />);
@@ -81,25 +92,28 @@ describe("CutName among siblings in a narrow label (#6471)", () => {
     });
   }
 
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = "";
+  });
 
-  it("cuts the name alone when its sibling tail would leave the head `K` with no `…`", () => {
+  it("cuts the name alone when its sibling tail would leave the head `K` with no `…`", async () => {
     layout(19);
-    const label = render(<CutName text={PROD} siblings={[PROD, STAGING]} />);
+    const label = await renderMeasured(<CutName text={PROD} siblings={[PROD, STAGING]} />);
     const tail = label.querySelector<HTMLElement>(".ui-truncate__tail");
     expect(tail?.textContent).toBe("cluster");
     expect(tail?.dataset.siblingTail).toBe("production cluster");
     expect(label.textContent).toBe(PROD);
   });
 
-  it("keeps the sibling tail while the head still has room for `K…`", () => {
+  it("keeps the sibling tail while the head still has room for `K…`", async () => {
     layout(20);
-    const label = render(<CutName text={PROD} siblings={[PROD, STAGING]} />);
+    const label = await renderMeasured(<CutName text={PROD} siblings={[PROD, STAGING]} />);
     expect(label.querySelector(".ui-truncate__tail")?.textContent).toBe("production cluster");
   });
 
-  it("keeps the sibling tail where nothing can be measured", () => {
-    const label = render(<CutName text={PROD} siblings={[PROD, STAGING]} />);
+  it("keeps the sibling tail where nothing can be measured", async () => {
+    const label = await renderMeasured(<CutName text={PROD} siblings={[PROD, STAGING]} />);
     expect(label.querySelector(".ui-truncate__tail")?.textContent).toBe("production cluster");
   });
 });

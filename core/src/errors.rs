@@ -129,11 +129,28 @@ pub enum ConnectFailureKind {
     /// reachable — the Docker daemon or Podman socket (#6588). Nothing about
     /// the connection itself is known to be wrong.
     RuntimeUnavailable,
+    /// The SSH private key the connection names cannot be used (#6589): the
+    /// file is missing or unreadable, it is not a private key, or its format
+    /// or encryption cipher is not supported. Distinct from
+    /// [`AuthFailed`](Self::AuthFailed) (a wrong passphrase): re-entering a
+    /// secret cannot fix it; the key path or the key file must change.
+    KeyUnusable,
+    /// The SSH handshake found no key-exchange, cipher, MAC or host-key
+    /// algorithm both sides support (#6589) — typically an old or locked-down
+    /// server or network device.
+    NoCommonAlgorithm,
+    /// The SOCKS or HTTP proxy the connection goes through refused the
+    /// tunnel, rejected its credentials, or broke off its handshake (#6589).
+    ProxyFailed,
+    /// Sign-in succeeded, but the server refused the session channel, the
+    /// terminal (PTY) or the shell (#6589) — e.g. a `ForceCommand`, a
+    /// restricted account or a session limit.
+    ShellRefused,
 }
 
 impl ConnectFailureKind {
     /// Every kind, for consumers that map a wire slug back to its kind.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 17] = [
         Self::Timeout,
         Self::AgentAuthFailed,
         Self::NotFound,
@@ -147,6 +164,10 @@ impl ConnectFailureKind {
         Self::Dns,
         Self::NotRunning,
         Self::RuntimeUnavailable,
+        Self::KeyUnusable,
+        Self::NoCommonAlgorithm,
+        Self::ProxyFailed,
+        Self::ShellRefused,
     ];
 
     /// The stable machine slug for this kind, as carried in the
@@ -167,6 +188,10 @@ impl ConnectFailureKind {
             Self::Dns => "dns",
             Self::NotRunning => "not_running",
             Self::RuntimeUnavailable => "runtime_unavailable",
+            Self::KeyUnusable => "key_unusable",
+            Self::NoCommonAlgorithm => "no_common_algorithm",
+            Self::ProxyFailed => "proxy_failed",
+            Self::ShellRefused => "shell_refused",
         }
     }
 
@@ -446,8 +471,53 @@ impl FileErrorKind {
             | K::UnexpectedEof => Self::ConnectionLost,
             K::TimedOut => Self::Timeout,
             K::Unsupported => Self::NotSupported,
+            K::FileTooLarge => Self::TooLarge,
             _ => Self::Failed,
         }
+    }
+
+    /// A representative [`std::io::ErrorKind`] for this kind — the inverse of
+    /// [`from_io`](Self::from_io) — so a kind that crossed a wire as its slug
+    /// is rebuilt as an I/O error that classifies the same way again (#6611).
+    pub const fn io_kind(self) -> std::io::ErrorKind {
+        use std::io::ErrorKind as K;
+        match self {
+            Self::NotFound => K::NotFound,
+            Self::PermissionDenied => K::PermissionDenied,
+            Self::AlreadyExists => K::AlreadyExists,
+            Self::IsDirectory => K::IsADirectory,
+            Self::TooLarge => K::FileTooLarge,
+            Self::DiskFull => K::StorageFull,
+            Self::ConnectionLost => K::ConnectionAborted,
+            Self::Timeout => K::TimedOut,
+            Self::NotSupported => K::Unsupported,
+            Self::Failed => K::Other,
+        }
+    }
+
+    /// The stable machine slug for this kind, as an agent carries it in the
+    /// `data.file_failure` of a file error and the daemon socket in a
+    /// `WireFileError::Io`'s `io_kind` (#6611). Never rename one: an older
+    /// peer reads an unknown slug as [`Failed`](Self::Failed).
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::NotFound => "not_found",
+            Self::PermissionDenied => "permission_denied",
+            Self::AlreadyExists => "already_exists",
+            Self::IsDirectory => "is_directory",
+            Self::TooLarge => "too_large",
+            Self::DiskFull => "disk_full",
+            Self::ConnectionLost => "connection_lost",
+            Self::Timeout => "timeout",
+            Self::NotSupported => "not_supported",
+            Self::Failed => "failed",
+        }
+    }
+
+    /// The kind named by a wire slug (the inverse of [`code`](Self::code)), or
+    /// `None` for a slug this build does not know — one a newer peer added.
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.code() == code)
     }
 }
 
@@ -503,6 +573,25 @@ impl FileError {
             std::io::ErrorKind::TimedOut,
             message.into(),
         ))
+    }
+
+    /// A failure of `kind` carrying `message`, as rebuilt from a peer that
+    /// sent only the kind and the text (#6611): the typed variants where one
+    /// exists, otherwise an [`Io`](Self::Io) error whose
+    /// [`std::io::ErrorKind`] classifies back to `kind`. A too-large read
+    /// becomes an I/O error of kind
+    /// [`FileTooLarge`](std::io::ErrorKind::FileTooLarge) because its sizes
+    /// are not on the wire; the message still names them.
+    pub fn from_kind(kind: FileErrorKind, message: impl Into<String>) -> Self {
+        let message = message.into();
+        match kind {
+            FileErrorKind::NotFound => Self::NotFound(message),
+            FileErrorKind::PermissionDenied => Self::PermissionDenied(message),
+            FileErrorKind::AlreadyExists => Self::AlreadyExists(message),
+            FileErrorKind::NotSupported => Self::NotSupported,
+            FileErrorKind::Failed => Self::OperationFailed(message),
+            other => Self::Io(std::io::Error::new(other.io_kind(), message)),
+        }
     }
 
     /// The target filesystem is full (#6592).
@@ -620,6 +709,14 @@ mod tests {
             ConnectFailureKind::RuntimeUnavailable.code(),
             "runtime_unavailable"
         );
+        // SSH key, algorithm, proxy and shell categories (#6589).
+        assert_eq!(ConnectFailureKind::KeyUnusable.code(), "key_unusable");
+        assert_eq!(
+            ConnectFailureKind::NoCommonAlgorithm.code(),
+            "no_common_algorithm"
+        );
+        assert_eq!(ConnectFailureKind::ProxyFailed.code(), "proxy_failed");
+        assert_eq!(ConnectFailureKind::ShellRefused.code(), "shell_refused");
         assert_eq!(with_code("busy", "held"), "[thub-code:busy] held");
     }
 
@@ -846,6 +943,24 @@ mod tests {
         for (err, kind) in cases {
             assert_eq!(err.kind(), kind, "{err}");
         }
+    }
+
+    /// Every kind's slug round-trips, an unknown slug is `None`, and a
+    /// kind rebuilt from its slug and text classifies the same (#6611).
+    #[test]
+    fn file_error_kind_slug_and_rebuild_round_trip() {
+        for kind in FileErrorKind::ALL {
+            assert_eq!(FileErrorKind::from_code(kind.code()), Some(kind));
+            assert_eq!(FileErrorKind::from_io(kind.io_kind()), kind);
+            let rebuilt = FileError::from_kind(kind, "what failed");
+            assert_eq!(rebuilt.kind(), kind, "{rebuilt:?}");
+            if kind != FileErrorKind::NotSupported {
+                assert!(rebuilt.detail().contains("what failed"), "{rebuilt}");
+            }
+        }
+        assert_eq!(FileErrorKind::from_code("from_the_future"), None);
+        assert_eq!(FileErrorKind::DiskFull.code(), "disk_full");
+        assert_eq!(FileErrorKind::IsDirectory.code(), "is_directory");
     }
 
     /// `detail` drops only the generic prefixes (#6592).

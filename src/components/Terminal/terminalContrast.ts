@@ -1,3 +1,8 @@
+import { useSyncExternalStore } from "react";
+// Imported from the engine module (not the `@/themes` barrel) on purpose: the
+// Terminal component tests stub the barrel with only a few functions.
+import { getCurrentTheme, onThemeChange } from "@/themes/engine";
+
 /**
  * Minimum contrast every terminal glyph keeps against its own cell background
  * (#5191, #5309).
@@ -26,7 +31,33 @@ export const TERMINAL_MIN_CONTRAST_RATIO = 3;
  */
 export const TERMINAL_STRONG_CONTRAST_RATIO = 7;
 
-/** The `minimumContrastRatio` for the "Stronger terminal contrast" setting. */
-export function terminalMinContrastRatio(stronger: boolean | undefined): number {
-  return stronger ? TERMINAL_STRONG_CONTRAST_RATIO : TERMINAL_MIN_CONTRAST_RATIO;
+/**
+ * The `minimumContrastRatio` a terminal uses: 7:1 when Settings ▸
+ * Accessibility ▸ Stronger terminal contrast is on (#6550), or when the active
+ * theme is a high-contrast one (`ThemeDefinition.highContrast`, #6569) whatever
+ * the setting says (#6636); 3:1 otherwise. A high-contrast theme tunes its ANSI
+ * palette to 7:1 against the terminal background, but text a program draws on a
+ * coloured cell is only held to this per-cell floor, so the theme needs the
+ * stronger floor to be stronger there too.
+ */
+export function terminalMinContrastRatio(
+  stronger: boolean | undefined,
+  highContrastTheme: boolean | undefined = false
+): number {
+  return stronger || highContrastTheme
+    ? TERMINAL_STRONG_CONTRAST_RATIO
+    : TERMINAL_MIN_CONTRAST_RATIO;
+}
+
+/** Whether the theme applied right now is a high-contrast theme (#6569). */
+export function isHighContrastThemeActive(): boolean {
+  return getCurrentTheme().highContrast === true;
+}
+
+/**
+ * {@link isHighContrastThemeActive}, re-rendering when it flips: a settings or
+ * workspace theme switch, a theme-editor preview, or an OS colour-scheme change.
+ */
+export function useHighContrastThemeActive(): boolean {
+  return useSyncExternalStore(onThemeChange, isHighContrastThemeActive);
 }
