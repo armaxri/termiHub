@@ -27,9 +27,10 @@
   outline: none;
 }
 
-/* A section inside a group: a smaller heading, so the group reads above it. */
+/* A section inside a group keeps the shared heading size (#5634, #6702): the
+   group reads above it from its hint and the wider gap between groups, not
+   from a smaller font. */
 .import-migration__group > h4.settings-section__heading {
-  font-size: var(--font-size-md);
   margin-bottom: var(--spacing-sm);
 }
 

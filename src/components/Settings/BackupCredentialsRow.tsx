@@ -54,42 +54,48 @@ export function BackupCredentialsRow({
         data-testid="backup-restore-include-credentials"
       />
       <div className="backup-restore__body">
-        <label htmlFor="backup-restore-credentials" className="backup-restore__label">
-          <span className="backup-restore__name">Credentials</span>
-          <span className="backup-restore__detail" data-testid="backup-restore-credentials-detail">
-            {detail}
-          </span>
-        </label>
+        {/* The controls sit on the label's line; the explanation goes below (#6732). */}
+        <div className="backup-restore__head">
+          <label htmlFor="backup-restore-credentials" className="backup-restore__label">
+            <span className="backup-restore__name">Credentials</span>
+            <span
+              className="backup-restore__detail"
+              data-testid="backup-restore-credentials-detail"
+            >
+              {detail}
+            </span>
+          </label>
+          {storageOff && (
+            <div className="backup-restore__controls">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onSetUpStorage}
+                data-testid="backup-restore-setup-storage"
+              >
+                {SET_UP_CREDENTIAL_STORAGE_LABEL}
+              </Button>
+            </div>
+          )}
+          {included && preview && preview.conflictCount > 0 && (
+            <div className="backup-restore__controls">
+              <Select
+                value={strategy}
+                onChange={(s) => onStrategyChange(s as VaultConflictStrategy)}
+                aria-label="When a credential already exists"
+                data-testid="backup-restore-conflicts-credentials"
+                options={[
+                  { value: "skip", label: "Keep mine" },
+                  { value: "overwrite", label: "Use backup" },
+                ]}
+              />
+            </div>
+          )}
+        </div>
         {included && preview?.targetMode === "master_password" && (
           <p className="backup-restore__detail" data-testid="backup-restore-credentials-locked">
             {RESTORED_CREDENTIALS_LOCKED_TEXT}
           </p>
-        )}
-        {storageOff && (
-          <div className="backup-restore__controls">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={onSetUpStorage}
-              data-testid="backup-restore-setup-storage"
-            >
-              {SET_UP_CREDENTIAL_STORAGE_LABEL}
-            </Button>
-          </div>
-        )}
-        {included && preview && preview.conflictCount > 0 && (
-          <div className="backup-restore__controls">
-            <Select
-              value={strategy}
-              onChange={(s) => onStrategyChange(s as VaultConflictStrategy)}
-              aria-label="When a credential already exists"
-              data-testid="backup-restore-conflicts-credentials"
-              options={[
-                { value: "skip", label: "Keep mine" },
-                { value: "overwrite", label: "Use backup" },
-              ]}
-            />
-          </div>
         )}
       </div>
     </li>

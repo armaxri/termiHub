@@ -8,9 +8,10 @@ import { clock } from "@/utils/clock";
 
 /**
  * Visual variant of the button. `danger` is the red outline; `danger-filled` is
- * the one destructive primary of a dialog, filled red (#6247).
+ * the one destructive primary of a dialog, filled red (#6247). `link` is a
+ * boxless, underlined tertiary action in the link colour (#6719).
  */
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-filled";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "link" | "danger" | "danger-filled";
 
 /** Control size. `md` (default) is 32px tall; `sm` is 28px; `xs` is 24px. */
 export type ButtonSize = "xs" | "sm" | "md";
@@ -32,6 +33,7 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
   primary: "ui-btn--primary",
   secondary: "ui-btn--secondary",
   ghost: "ui-btn--ghost",
+  link: "ui-btn--link",
   danger: "ui-btn--danger",
   "danger-filled": "ui-btn--danger-filled",
 };

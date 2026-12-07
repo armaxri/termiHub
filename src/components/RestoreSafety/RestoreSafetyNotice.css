@@ -1,0 +1,50 @@
+/* Notice after a restore that can be undone, or after an undo (#6811). */
+.restore-safety {
+  position: fixed;
+  right: var(--spacing-lg);
+  bottom: var(--spacing-xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  width: min(400px, calc(100vw - 2 * var(--spacing-lg)));
+  padding: var(--spacing-md);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  z-index: var(--z-banner);
+  color: var(--text-primary);
+}
+
+.restore-safety__header {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs-sm);
+}
+
+.restore-safety__title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.restore-safety__message,
+.restore-safety__error {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.restore-safety__message {
+  color: var(--text-secondary);
+}
+
+.restore-safety__error {
+  color: var(--color-error);
+}
+
+.restore-safety__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--spacing-sm);
+}

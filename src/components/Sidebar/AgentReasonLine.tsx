@@ -29,7 +29,8 @@ function ReasonText({ reason }: { reason: AgentFailureReason }) {
 }
 
 /**
- * Why an agent's last connect failed, readable without hovering (#6160). Its
+ * Why an agent's last connect failed, readable without hovering (#6160). A
+ * host without the agent is no failure: its line is neutral (#6692). Its
  * next steps sit on their own line under the sentence, as padded buttons
  * apart from each other with a "·", so two of them never read as one link
  * (#6526).
@@ -38,7 +39,7 @@ export function AgentReasonLine({ agentId, reason, onStep }: AgentReasonLineProp
   return (
     <p
       className="agent-node__hint agent-node__reason service-row__reason"
-      data-state="error"
+      data-state={reason.tone}
       data-testid={`agent-reason-${agentId}`}
     >
       <ReasonText reason={reason} />

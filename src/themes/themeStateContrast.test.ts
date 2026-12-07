@@ -298,8 +298,8 @@ describe("switches show on/off without relying on colour (#5853 R-146)", () => {
 describe("command marks read on the terminal in every theme (#5563, #5854 R-078)", () => {
   // The success/failure gutter mark is a non-text indicator on the terminal
   // background (WCAG 2.2 SC 1.4.11). #5563 dropped its 75% opacity, which took
-  // Dark's failure red to ~3.7:1; #5854 widened it and notched the failure
-  // bar, whose thin spine paints the same full-strength token.
+  // Dark's failure red to ~3.7:1; #5854 widened it, and #6697 broke the
+  // failure bar into an exclamation mark that paints the same token.
   for (const theme of BUILT_IN_THEMES) {
     const bg = theme.colors.terminalBg;
     for (const token of ["colorSuccess", "colorError"] as const) {
@@ -318,6 +318,25 @@ describe("command marks read on the terminal in every theme (#5563, #5854 R-078)
       expect(root.style.getPropertyValue("--color-error")).toBe(theme.colors.colorError);
       expect(root.style.getPropertyValue("--terminal-bg")).toBe(theme.colors.terminalBg);
     }
+  });
+
+  it("no theme overrides the failure mark's shape or row gap, so it holds in all six (#6697, #6794)", () => {
+    const root = document.documentElement;
+    for (const theme of BUILT_IN_THEMES) {
+      applyTheme(theme.id);
+      for (const token of [
+        "--terminal-command-mark-width",
+        "--terminal-command-mark-bang-dot",
+        "--terminal-command-mark-bang-gap",
+        "--terminal-command-mark-bang-stem",
+        "--terminal-command-mark-row-gap",
+      ]) {
+        expect(root.style.getPropertyValue(token), `${theme.id} ${token}`).toBe("");
+      }
+    }
+    expect(BUILT_IN_THEMES.map((t) => t.id)).toEqual(
+      expect.arrayContaining(["high-contrast-dark", "high-contrast-light"])
+    );
   });
 
   it("both marks paint the full-strength token with no opacity", () => {

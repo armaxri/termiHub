@@ -226,10 +226,15 @@ describe("StatusBar — monitoring states and host menu (#5840)", () => {
     await renderStatusBar();
     expect(q("monitoring-unsupported")).not.toBeNull();
     expect(q("monitoring-unavailable")).toBeNull();
-    // Why, in a few words, and a way to try again (states-1).
-    expect(q("monitoring-unsupported")!.textContent).toContain("no shell for stats on this host");
+    // What is missing, in a few words (states-1): the stats probe, not a
+    // shell, which the open terminal shows is there (#6696).
+    const text = q("monitoring-unsupported")!.textContent ?? "";
+    expect(text).toContain("the stats probe cannot run on this host");
+    expect(text).not.toMatch(/no shell/i);
     expect(q("monitoring-unsupported-icon")!.getAttribute("data-tone")).toBe("muted");
-    expect(q("monitoring-unsupported-retry")?.tagName).toBe("BUTTON");
+    // A permanent cause: no Retry, which could only fail the same way (#6696).
+    expect(q("monitoring-unsupported-retry")).toBeNull();
+    expect(text).not.toContain("Retry");
   });
 
   it("adds no state chip once stats arrive", async () => {

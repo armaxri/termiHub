@@ -130,12 +130,15 @@ describe("OpenConnectionsModal — Embedded servers section", () => {
     const titles = serverRows().map((r) => r.querySelector(".oc-row__title")?.textContent);
     expect(titles.some((t) => t?.includes("Docs HTTP"))).toBe(true);
     expect(titles.some((t) => t?.includes("Files FTP"))).toBe(true);
-    // The row detail carries the protocol + bind address so the server is
-    // identifiable at a glance.
+    // The row says what it is, and its address and who reaches it as its row
+    // in Services does (#6775): not the raw bind.
     const details = serverRows().map((r) => r.querySelector(".oc-row__detail")?.textContent);
-    expect(details.some((d) => d?.includes("HTTP") && d?.includes("127.0.0.1:8080"))).toBe(true);
-    // And the machine that holds the port (#6028).
-    expect(details.some((d) => d?.includes("this computer"))).toBe(true);
+    expect(details).toContain("HTTP");
+    const where = serverRows().map(
+      (r) => r.querySelector('[data-testid="oc-row-where"]')?.textContent
+    );
+    expect(where).toContain("http://localhost:8080 · only this computer");
+    expect(where.join(" ")).not.toContain("127.0.0.1");
   });
 
   it("stops a single server via the store's stopEmbeddedServer action", async () => {

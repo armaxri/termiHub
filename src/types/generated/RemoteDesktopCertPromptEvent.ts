@@ -8,5 +8,11 @@
  * `changed` distinguishes first contact (`false`) from a *changed* fingerprint
  * for a previously-trusted host (`true`) — the possible-MITM case the dialog
  * warns about prominently.
+ *
+ * `previous_fingerprints` carries the fingerprint(s) termiHub's RDP trust store
+ * remembered for this host when the presented certificate *changed*, so the
+ * dialog can show the previously-trusted one beside the new one (#6792). It
+ * comes from the local trust store only, never from the server, and is absent
+ * on first contact.
  */
-export type RemoteDesktopCertPromptEvent = { session_id: string, host: string, fingerprint: string, subject?: string, issuer?: string, changed: boolean, };
+export type RemoteDesktopCertPromptEvent = { session_id: string, host: string, fingerprint: string, subject?: string, issuer?: string, changed: boolean, previous_fingerprints?: Array<string>, };

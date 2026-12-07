@@ -1,14 +1,20 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { AppSettings } from "@/types/connection";
 import { useAppStore } from "@/store/appStore";
-import { useNetworkToolHistoryStore } from "@/store/networkToolHistoryStore";
-import { clearHttpMonitorHistory } from "@/services/networkHistoryApi";
 import { resolveRestoreMode, type RestoreLastSessionMode } from "@/utils/restoreMode";
-import { Button, Select, Toggle, toast } from "@/components/ui";
+import { Button, InlineStatus, Select, Toggle } from "@/components/ui";
+import { ClearSessionHistoryDialog } from "@/components/RecentSessionsSidebar/ClearSessionHistoryDialog";
+import { ClearNetworkToolHistoryDialog } from "@/components/NetworkTools/ClearNetworkToolHistoryDialog";
 import { SettingsNumberInput } from "./SettingsNumberInput";
 import { SettingsField } from "./SettingsField";
 import type { SettingsUpdate } from "./GeneralSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+
+/** The result of a clear action, shown in place beside its button (#6810). */
+interface ClearResult {
+  kind: "success" | "error";
+  message: string;
+}
 
 interface SessionSettingsProps {
   settings: AppSettings;
@@ -23,8 +29,32 @@ interface SessionSettingsProps {
  */
 export function SessionSettings({ settings, onChange, visibleFields }: SessionSettingsProps) {
   const historyCount = useAppStore((s) => s.sessionHistory.length);
-  const clearSessionHistory = useAppStore((s) => s.clearSessionHistory);
-  const clearNetworkToolHistory = useNetworkToolHistoryStore((s) => s.clear);
+  // Both clears ask first through the same dialogs as their sidebar
+  // counterparts (#6810), and report the result beside the button.
+  const [confirmSessionClear, setConfirmSessionClear] = useState(false);
+  const [confirmNetworkClear, setConfirmNetworkClear] = useState(false);
+  const [sessionClearResult, setSessionClearResult] = useState<ClearResult | null>(null);
+  const [networkClearResult, setNetworkClearResult] = useState<ClearResult | null>(null);
+  const closeSessionConfirm = useCallback(() => setConfirmSessionClear(false), []);
+  const closeNetworkConfirm = useCallback(() => setConfirmNetworkClear(false), []);
+  const onSessionCleared = useCallback(
+    () => setSessionClearResult({ kind: "success", message: "Session history cleared" }),
+    []
+  );
+  const onSessionClearError = useCallback(
+    (message: string) =>
+      setSessionClearResult({ kind: "error", message: `Couldn't clear the history: ${message}` }),
+    []
+  );
+  const onNetworkCleared = useCallback(
+    () => setNetworkClearResult({ kind: "success", message: "Network tool history cleared" }),
+    []
+  );
+  const onNetworkClearError = useCallback(
+    (message: string) =>
+      setNetworkClearResult({ kind: "error", message: `Couldn't clear the history: ${message}` }),
+    []
+  );
 
   // The restore-mode decision now lives in `core::restore_mode` (#2200), so the
   // dropdown value is resolved asynchronously via the `restore_resolve_mode`
@@ -145,19 +175,34 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
           {show("sessionHistoryEnabled") && (
             <SettingsField
               label="Clear session history"
+              layout="inline"
               hint="Remove all recorded sessions, including pinned entries."
             >
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={historyCount === 0}
-                data-testid="settings-clear-session-history"
-                onClick={async () => {
-                  await clearSessionHistory();
-                }}
-              >
-                Clear all history
-              </Button>
+              <div className="settings-form__action-row" role="group">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={historyCount === 0}
+                  data-testid="settings-clear-session-history"
+                  onClick={() => {
+                    setSessionClearResult(null);
+                    setConfirmSessionClear(true);
+                  }}
+                >
+                  Clear all history
+                </Button>
+                <InlineStatus
+                  kind={sessionClearResult?.kind ?? "success"}
+                  message={sessionClearResult?.message ?? null}
+                  testId="settings-clear-session-history-status"
+                />
+                <ClearSessionHistoryDialog
+                  open={confirmSessionClear}
+                  onClose={closeSessionConfirm}
+                  onCleared={onSessionCleared}
+                  onError={onSessionClearError}
+                />
+              </div>
             </SettingsField>
           )}
         </div>
@@ -193,20 +238,34 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
 
           <SettingsField
             label="Clear network tool history"
+            layout="inline"
             hint="Remove every recorded network tool run and HTTP monitor check."
           >
-            <Button
-              variant="secondary"
-              size="sm"
-              data-testid="settings-clear-network-tool-history"
-              onClick={async () => {
-                await Promise.all([clearNetworkToolHistory(), clearHttpMonitorHistory()]);
-                // toast-policy: off-screen — the cleared history lives in the network tools view
-                toast.success("Cleared network tool history");
-              }}
-            >
-              Clear network tool history
-            </Button>
+            <div className="settings-form__action-row" role="group">
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="settings-clear-network-tool-history"
+                onClick={() => {
+                  setNetworkClearResult(null);
+                  setConfirmNetworkClear(true);
+                }}
+              >
+                Clear network tool history
+              </Button>
+              <InlineStatus
+                kind={networkClearResult?.kind ?? "success"}
+                message={networkClearResult?.message ?? null}
+                testId="settings-clear-network-tool-history-status"
+              />
+              <ClearNetworkToolHistoryDialog
+                open={confirmNetworkClear}
+                testIdBase="settings-clear-network-tool-history-confirm"
+                onClose={closeNetworkConfirm}
+                onCleared={onNetworkCleared}
+                onError={onNetworkClearError}
+              />
+            </div>
           </SettingsField>
         </div>
       )}

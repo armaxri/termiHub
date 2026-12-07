@@ -79,6 +79,7 @@ import { resolveLineEnding } from "@/utils/lineEndings";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { dropTransportOf, reconnectedMarker, sessionEndSeparator } from "./dropCopy";
+import { closeTabAfterShellExit } from "@/utils/closeTabOnExit";
 import { connectOverlayIdentity } from "@/utils/connectStages";
 import { createTerminalScrollbar, type TerminalScrollbarController } from "./terminalScrollbar";
 import { applyAgentSpawnFailure } from "./agentStateHandlers";
@@ -95,6 +96,11 @@ import {
 import { createShellRedrawWait } from "./shellRedrawWait";
 import { getRenderedCellWidth, remeasureCharSize } from "./xtermDimensions";
 import { trackUserInput } from "./xtermUserInput";
+import { attachTerminalMouseClipboard } from "./terminalMouseClipboard";
+import { copyTerminalSelection } from "@/components/SplitView/TerminalContextMenu";
+import { writeText as writeClipboardText } from "@tauri-apps/plugin-clipboard-manager";
+import { toast } from "@/components/ui";
+import { getPlatform } from "@/utils/platform";
 import {
   readTerminalPrompt,
   registerTerminalPrompt,
@@ -1413,6 +1419,19 @@ export function Terminal({
             sessionIdRef.current = null;
             unregisterSession(tabId);
             store.setTerminalExited(tabId, { code: exitCode, reason }, endCause);
+            // A restarted shell must prove again that it reports running
+            // commands before an idle prompt closes without asking (#6751).
+            commandMarksRef.current?.endSession();
+            // A shell ended on purpose (`exit`, Ctrl+D) closes its tab (#6751).
+            // Deferred: the tab unmounts this terminal, so not from inside its handler.
+            const exitFacts = {
+              connectionType: config.type,
+              persistent: Boolean(persistentConnectionIdRef.current),
+              exitCode,
+              reason,
+              endCause,
+            };
+            clock.setTimeout(() => closeTabAfterShellExit(tabId, exitFacts), 0);
           },
           shownStream
         );
@@ -1782,7 +1801,12 @@ export function Terminal({
 
     const appSettings = currentEffectiveSettings();
     const tabOpts = useAppStore.getState().tabTerminalOptions[tabId];
-    const baseFontSize = tabOpts?.fontSize ?? appSettings.fontSize ?? DEFAULT_FONT_SIZE;
+    // A session-only text size from Cmd/Ctrl + = / - (#6754) comes first.
+    const baseFontSize =
+      useAppStore.getState().tabTextSize[tabId] ??
+      tabOpts?.fontSize ??
+      appSettings.fontSize ??
+      DEFAULT_FONT_SIZE;
     const xterm = new XTerm({
       theme: getXtermTheme(),
       fontFamily: terminalFontFamily(tabOpts?.fontFamily || appSettings.fontFamily),
@@ -1850,12 +1874,33 @@ export function Terminal({
     // root-element handlers from firing. All deliberate paste routes still work
     // because none dispatch a DOM paste event: Ctrl+V (preventDefaulted +
     // routed), the right-click quick action, and the context-menu "Paste" item
-    // all call pasteToTerminal() directly. There is no middle-click / X11
-    // primary-selection paste support in the terminal to regress (middle-click is
-    // wired only to close tabs).
+    // all call pasteToTerminal() directly. A middle-click's native
+    // primary-selection paste (Linux) is taken by the mouse clipboard below and
+    // re-routed through pasteToTerminal() before being suppressed (#6755).
     const xtermTextarea: HTMLTextAreaElement | null =
       xterm.textarea ?? xterm.element?.querySelector("textarea") ?? null;
+
+    // Copy on select and middle-click paste in the terminal body (#6755). Both
+    // yield to a program with mouse reporting on, like right-click (#3801).
+    const mouseClipboard = xterm.element
+      ? attachTerminalMouseClipboard(xterm.element, {
+          platform: getPlatform(),
+          getSettings: () => currentSettingsView(),
+          isMouseReportingActive: () => xterm.modes.mouseTrackingMode !== "none",
+          getSelection: () => xterm.getSelection() || undefined,
+          copySelection: (text) =>
+            void copyTerminalSelection(text, {
+              writeClipboard: writeClipboardText,
+              // Keep the selection so the user still sees what was copied.
+              clearSelection: () => {},
+              reportError: (message) => toast.error(message),
+            }),
+          paste: (text) => void pasteToTerminal(tabId, text),
+        })
+      : null;
+
     const suppressNativePaste = (e: ClipboardEvent) => {
+      mouseClipboard?.takeNativePaste(e);
       e.preventDefault();
       e.stopImmediatePropagation();
     };
@@ -2405,6 +2450,7 @@ export function Terminal({
       // Remove the native-paste suppressor before disposing xterm so the listener
       // never outlives its textarea (StrictMode double-invoke teardown, #2595).
       xtermTextarea?.removeEventListener("paste", suppressNativePaste, true);
+      mouseClipboard?.dispose();
       xterm.dispose();
       el.remove();
       terminalElRef.current = null;
@@ -2670,6 +2716,7 @@ export function Terminal({
   const strongerContrast = projectedSettings.strongerTerminalContrast;
   const highContrastTheme = useHighContrastThemeActive();
   const tabTermOpts = useAppStore((s) => s.tabTerminalOptions[tabId]);
+  const tabTextSize = useAppStore((s) => s.tabTextSize[tabId]);
 
   useEffect(() => {
     const xterm = xtermRef.current;
@@ -2678,7 +2725,7 @@ export function Terminal({
 
     xterm.options.theme = getXtermTheme();
     xterm.options.fontFamily = terminalFontFamily(tabTermOpts?.fontFamily || fontFamily);
-    xterm.options.fontSize = tabTermOpts?.fontSize ?? fontSize ?? DEFAULT_FONT_SIZE;
+    xterm.options.fontSize = tabTextSize ?? tabTermOpts?.fontSize ?? fontSize ?? DEFAULT_FONT_SIZE;
     xterm.options.cursorBlink = tabTermOpts?.cursorBlink ?? cursorBlink ?? DEFAULT_CURSOR_BLINK;
     xterm.options.cursorStyle = tabTermOpts?.cursorStyle ?? cursorStyle ?? DEFAULT_CURSOR_STYLE;
     xterm.options.scrollback =
@@ -2718,6 +2765,7 @@ export function Terminal({
     strongerContrast,
     highContrastTheme,
     tabTermOpts,
+    tabTextSize,
     tabId,
   ]);
 

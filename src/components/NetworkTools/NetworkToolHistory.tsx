@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { Braces, ChevronDown, ChevronRight, Eye, RotateCcw, Trash2 } from "lucide-react";
-import { Button, ConfirmDialog, toast, EmptyState } from "@/components/ui";
+import { Button, toast, EmptyState } from "@/components/ui";
 import { useNetworkToolHistoryStore } from "@/store/networkToolHistoryStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { NetworkHistoryTool, NetworkToolRun } from "@/types/network";
 import { errorMessage } from "@/utils/errorMessage";
 import { exportNetworkResults } from "./exportResults";
+import { ClearNetworkToolHistoryDialog } from "./ClearNetworkToolHistoryDialog";
 import { NetworkRunDetailDialog } from "./NetworkRunDetailDialog";
 import { runsToJson } from "./runHistory";
-import { formatRunTime, runLocationLabel, RUN_STATUS_LABEL, TOOL_LABEL } from "./runHistoryFormat";
+import { formatRunTime, runLocationLabel, RUN_STATUS_LABEL } from "./runHistoryFormat";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface NetworkToolHistoryProps {
@@ -36,7 +37,6 @@ export function NetworkToolHistory({ tool, onRerun, rerunDisabled }: NetworkTool
   const loaded = useNetworkToolHistoryStore((s) => s.loaded);
   const load = useNetworkToolHistoryStore((s) => s.load);
   const remove = useNetworkToolHistoryStore((s) => s.remove);
-  const clear = useNetworkToolHistoryStore((s) => s.clear);
   const enabled = useProjectedSettings().networkToolHistoryEnabled !== false;
   const { remoteAgents } = useProjectedAgents();
 
@@ -62,14 +62,8 @@ export function NetworkToolHistory({ tool, onRerun, rerunDisabled }: NetworkTool
     }
   };
 
-  const handleClear = async () => {
-    try {
-      await clear(tool);
-    } catch (err) {
-      toast.error("Couldn't clear the history", { description: errorMessage(err) });
-    } finally {
-      setConfirmClear(false);
-    }
+  const handleClearError = (message: string) => {
+    toast.error("Couldn't clear the history", { description: message });
   };
 
   const Chevron = expanded ? ChevronDown : ChevronRight;
@@ -188,15 +182,12 @@ export function NetworkToolHistory({ tool, onRerun, rerunDisabled }: NetworkTool
         onRerun={onRerun && !rerunDisabled ? onRerun : undefined}
       />
 
-      <ConfirmDialog
+      <ClearNetworkToolHistoryDialog
         open={confirmClear}
-        title={`Clear ${TOOL_LABEL[tool]} history?`}
-        variant="danger"
-        message={`Remove all ${runs.length} recorded ${TOOL_LABEL[tool]} run(s)? This cannot be undone.`}
-        confirmLabel="Clear history"
+        tool={tool}
         testIdBase="network-history-clear"
-        onConfirm={handleClear}
-        onCancel={() => setConfirmClear(false)}
+        onClose={() => setConfirmClear(false)}
+        onError={handleClearError}
       />
     </section>
   );

@@ -142,8 +142,9 @@ class TestProductRunServicesWhy(
             "its Activity marks the SSH server; once the server is back, Retry starts it "
             "(#6028 slice 10)",
             expect="the row 'Error' with '<bastion> refused the connection. Is its SSH "
-            "server running? Edit connection'; Activity's path with 'Fails here' on the "
-            "SSH server; after Retry the row 'Running' with its address",
+            "server running? Edit connection' and a labelled Retry button (#6734); Activity's "
+            "path with 'Fails here' on the SSH server; after Retry the row 'Running' with its "
+            "address",
         ):
             native = self.need_native()
             port = native.target.jump_port

@@ -28,3 +28,5 @@ src-tauri/src/files/testdata/
 # printer (`cargo test -p termihub --lib ipc_wire_fixtures`); the CI staleness
 # gate compares them byte-for-byte.
 src/test/fixtures/wire/
+# The visual harness's built-in connection types, written by the same test (#6663).
+tests/visual/harness/builtinConnectionTypes.json

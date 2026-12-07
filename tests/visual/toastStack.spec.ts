@@ -1,0 +1,393 @@
+/**
+ * The toast stack in real rendering (#6795): what #6693 and #6718 changed, at
+ * the minimum window and the usual one, in dark and light. The shots land in
+ * `test-results/screens/toast-stack/`, with `index.json` beside them: what the
+ * user sees and has to act on in each.
+ *
+ * - A bottom-right stack of three toasts, and the same stack after its middle
+ *   toast grew. sonner places each toast at the height it measured on mount and
+ *   does not measure again, so before #6693 a toast that grew ran into the next
+ *   one. `toast.css` now lays the stack out in normal flow; the boxes are
+ *   asserted not to overlap, so a regression fails here and not only in a
+ *   screenshot.
+ * - The compact one-line toast, docked over a tall dialog (#5715) and pinned
+ *   above the connection editor's form (#5830), with its description on the
+ *   title line (#6693).
+ * - The result a dialog raises as it closes itself (#6718): it shows as a toast
+ *   once the dialog has gone, instead of vanishing with the dialog.
+ *
+ * jsdom has no layout, so `toastStack.test.tsx` can only read the CSS rules;
+ * this spec checks what they render to.
+ */
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { VisualScenario } from "./harness/mockBackend";
+import type { VisualHandle } from "./harness/visualHandle";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const DIR = join(SCREENS, "toast-stack");
+const WINDOWS = [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+];
+const THEMES = ["dark", "light"];
+const id = (testId: string) => `[data-testid="${testId}"]`;
+
+const STATES = {
+  stack:
+    "Three things happened at once: a connect failed (Retry), three tabs were closed (Reopen " +
+    "all) and a file was saved. Can each be read and its button reached?",
+  "stack-grown":
+    "The same stack after the middle toast grew, as when the stack undocks from a dialog: the " +
+    "toasts still sit one above the other, nothing overlaps and Retry is whole.",
+  docked:
+    "Three tabs were closed while a tall dialog fills the window: the undo offer sits as one " +
+    "line over the dialog head, 'Closed 3 tabs  zsh, bash, top', clear of the dialog's close.",
+  pinned:
+    "Three tabs were closed while the connection editor is open: the undo offer is pinned as " +
+    "one line above the form, over the editor's title strip, and covers no field.",
+  "dialog-result":
+    "A shared password was changed and its dialog closed itself: the confirmation shows as a " +
+    "toast after the dialog has gone.",
+} as const;
+type State = keyof typeof STATES;
+
+/** A shared credential the rotate dialog changes. */
+const CREDENTIAL = "nc-ops";
+const CREDENTIAL_NAME = "Ops team password";
+
+test.beforeAll(() => {
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(
+    join(DIR, "index.json"),
+    `${JSON.stringify(
+      Object.entries(STATES).map(([name, situation]) => ({
+        name,
+        situation,
+        screenshots: WINDOWS.flatMap((w) =>
+          THEMES.map((theme) => `${name}--${w.width}x${w.height}--${theme}.png`)
+        ),
+      })),
+      null,
+      2
+    )}\n`
+  );
+});
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+async function boot(page: Page, theme: string, scenario: VisualScenario = {}): Promise<void> {
+  await page.addInitScript(
+    (s) => {
+      window.__VISUAL_SCENARIO__ = s;
+    },
+    { populated: true, terminal: true, ...scenario }
+  );
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator(id("sidebar")).waitFor();
+  await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+}
+
+/** The error a failed connect raises: it stays until dismissed and offers Retry. */
+async function raiseConnectFailed(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const { toast } = await import("/src/components/ui/Toast/toast.ts");
+    toast.error("Could not connect to “prod-db”", {
+      description: "Connection refused by 10.0.4.12:22. Is the SSH server running?",
+      duration: Infinity,
+      testId: "visual-toast-error",
+      action: { label: "Retry", onClick: () => {}, testId: "visual-toast-retry" },
+    });
+  });
+}
+
+/**
+ * The undo offer for three closed tabs, as `showReopenToast` words it (#5828,
+ * #6693). Raised directly so it stays up for the shot instead of timing out.
+ */
+async function raiseClosedTabs(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const { toast } = await import("/src/components/ui/Toast/toast.ts");
+    toast.info("Closed 3 tabs", {
+      description: "zsh, bash, top",
+      duration: Infinity,
+      testId: "visual-toast-closed",
+      action: { label: "Reopen all", onClick: () => {} },
+    });
+  });
+}
+
+/** A plain confirmation. */
+async function raiseSaved(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const { toast } = await import("/src/components/ui/Toast/toast.ts");
+    toast.info("Saved “deploy.log”", {
+      description: "to ~/Downloads",
+      duration: Infinity,
+      testId: "visual-toast-info",
+    });
+  });
+}
+
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** The toasts on screen, each with its box and the boxes of its parts. */
+async function visibleToasts(
+  page: Page
+): Promise<{ text: string; box: Box; parts: { what: string; box: Box }[] }[]> {
+  return page.evaluate(() => {
+    const boxOf = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    };
+    return Array.from(document.querySelectorAll<HTMLElement>("[data-sonner-toast]"))
+      .filter(
+        (el) =>
+          el.getAttribute("data-removed") !== "true" &&
+          el.getAttribute("data-visible") !== "false" &&
+          el.getBoundingClientRect().height > 0
+      )
+      .map((el) => ({
+        text: (el.textContent ?? "").trim(),
+        box: boxOf(el),
+        parts: Array.from(
+          el.querySelectorAll(
+            "[data-title], [data-description], [data-button], [data-close-button]"
+          )
+        ).map((part) => ({
+          what:
+            ["data-title", "data-description", "data-close-button", "data-button"].find((a) =>
+              part.hasAttribute(a)
+            ) ?? "part",
+          box: boxOf(part),
+        })),
+      }));
+  });
+}
+
+/** Whether two boxes share more than a rounding pixel. */
+function overlaps(a: Box, b: Box): boolean {
+  const eps = 0.5;
+  return (
+    a.x < b.x + b.width - eps &&
+    b.x < a.x + a.width - eps &&
+    a.y < b.y + b.height - eps &&
+    b.y < a.y + a.height - eps
+  );
+}
+
+/** Whether `inner` lies inside `outer`, give or take a rounding pixel. */
+function contains(outer: Box, inner: Box): boolean {
+  const eps = 0.5;
+  return (
+    inner.x >= outer.x - eps &&
+    inner.y >= outer.y - eps &&
+    inner.x + inner.width <= outer.x + outer.width + eps &&
+    inner.y + inner.height <= outer.y + outer.height + eps
+  );
+}
+
+for (const viewport of WINDOWS) {
+  for (const theme of THEMES) {
+    test.describe(`toast stack ${viewport.width}x${viewport.height} ${theme}`, () => {
+      test.use({ viewport, timezoneId: "UTC", locale: "en-US" });
+
+      async function shot(page: Page, state: State): Promise<void> {
+        await page.mouse.move(2, viewport.height / 2);
+        await settle(page);
+        const path = join(DIR, `${state}--${viewport.width}x${viewport.height}--${theme}.png`);
+        await page.screenshot({ path, animations: "disabled" });
+        await test.info().attach(state, { path, contentType: "image/png" });
+      }
+
+      /** Every toast is whole in the window, holds its own parts, and overlaps no other. */
+      async function expectNoOverlap(page: Page, count: number, state: State): Promise<void> {
+        const toasts = await visibleToasts(page);
+        expect(toasts, `${state}: toasts on screen`).toHaveLength(count);
+        for (const t of toasts) {
+          expect(t.box.x, `${state}: ${t.text}`).toBeGreaterThanOrEqual(0);
+          expect(t.box.y, `${state}: ${t.text}`).toBeGreaterThanOrEqual(0);
+          expect(t.box.x + t.box.width, `${state}: ${t.text}`).toBeLessThanOrEqual(viewport.width);
+          expect(t.box.y + t.box.height, `${state}: ${t.text}`).toBeLessThanOrEqual(
+            viewport.height
+          );
+          for (const part of t.parts) {
+            expect(
+              contains(t.box, part.box),
+              `${state}: ${part.what} sticks out of "${t.text}"`
+            ).toBe(true);
+          }
+        }
+        for (let i = 0; i < toasts.length; i++) {
+          for (let j = i + 1; j < toasts.length; j++) {
+            expect(
+              overlaps(toasts[i].box, toasts[j].box),
+              `${state}: "${toasts[i].text}" overlaps "${toasts[j].text}"`
+            ).toBe(false);
+            for (const part of toasts[j].parts) {
+              expect(
+                overlaps(toasts[i].box, part.box),
+                `${state}: "${toasts[i].text}" covers ${part.what} of "${toasts[j].text}"`
+              ).toBe(false);
+            }
+            for (const part of toasts[i].parts) {
+              expect(
+                overlaps(toasts[j].box, part.box),
+                `${state}: "${toasts[j].text}" covers ${part.what} of "${toasts[i].text}"`
+              ).toBe(false);
+            }
+          }
+        }
+      }
+
+      /** The one compact toast: a single line with its description beside the title. */
+      async function expectCompact(page: Page, state: State): Promise<Box> {
+        const toast = page.locator(`${id("visual-toast-closed")}`);
+        await expect(toast).toBeVisible();
+        await expect(toast).toContainText("Closed 3 tabs");
+        await expect(toast).toContainText("zsh, bash, top");
+        const title = (await toast.locator("[data-title]").boundingBox())!;
+        const description = (await toast.locator("[data-description]").boundingBox())!;
+        const box = (await toast.boundingBox())!;
+        expect(description.width, `${state}: the description shows`).toBeGreaterThan(20);
+        expect(
+          Math.abs(title.y + title.height / 2 - (description.y + description.height / 2)),
+          `${state}: the description is on the title line`
+        ).toBeLessThanOrEqual(4);
+        expect(description.x, `${state}: the description follows the title`).toBeGreaterThan(
+          title.x + title.width - 1
+        );
+        expect(box.height, `${state}: one line`).toBeLessThanOrEqual(44);
+        await expectNoOverlap(page, 1, state);
+        return box;
+      }
+
+      test("a stack of three, and after its middle toast grew", async ({ page }) => {
+        await boot(page, theme);
+        await raiseConnectFailed(page);
+        await raiseClosedTabs(page);
+        await raiseSaved(page);
+        await expect(page.locator("[data-sonner-toast]")).toHaveCount(3);
+        await settle(page);
+        // Oldest on top, newest nearest the bottom edge.
+        const order = (await visibleToasts(page)).sort((a, b) => a.box.y - b.box.y);
+        expect(order.map((t) => t.text.split("“")[0].slice(0, 12))).toEqual([
+          "Could not co",
+          "Closed 3 tab",
+          "Saved ",
+        ]);
+        await expectNoOverlap(page, 3, "stack");
+        await shot(page, "stack");
+
+        // The middle toast grows after it mounted, behind sonner's back: it
+        // does not measure again, so only the flow layout keeps it clear.
+        await page.locator(id("visual-toast-closed")).evaluate((el) => {
+          const description = el.querySelector("[data-description]")!;
+          const more = document.createElement("div");
+          more.textContent =
+            "Also closed: htop on build-box, journalctl -f on prod-db, the serial console on " +
+            "/dev/ttyUSB0 and two more.";
+          description.appendChild(more);
+        });
+        await settle(page);
+        await expectNoOverlap(page, 3, "stack-grown");
+        await expect(page.locator(id("visual-toast-retry"))).toBeVisible();
+        await shot(page, "stack-grown");
+      });
+
+      test("compact, docked over a tall dialog", async ({ page }) => {
+        await boot(page, theme);
+        if ((await page.locator("[data-testid^='tab-close-']").count()) === 0) {
+          await page.locator(id("terminal-view-new-terminal")).click();
+        }
+        const zoomId = await page.evaluate(() => {
+          const tab = document.querySelector<HTMLElement>("[data-testid^='tab-close-']");
+          return tab?.getAttribute("data-testid")?.slice("tab-close-".length) ?? "";
+        });
+        expect(zoomId).not.toBe("");
+        await page.evaluate((tid) => window.__visual.store.getState().setZoomedTabId(tid), zoomId);
+        const dialog = page.locator(id("zoom-overlay"));
+        await dialog.waitFor();
+        await expect(page.locator("html")).toHaveClass(/th-toast-docked/);
+        await raiseClosedTabs(page);
+        const box = await expectCompact(page, "docked");
+        // Over the dialog head, clear of its close button.
+        const close = (await dialog
+          .locator("[data-testid$='close'], .ui-modal__close")
+          .first()
+          .boundingBox())!;
+        expect(overlaps(box, close), "docked: the toast covers the dialog's close").toBe(false);
+        await shot(page, "docked");
+      });
+
+      test("compact, pinned above the connection editor", async ({ page }) => {
+        await boot(page, theme);
+        await page.evaluate(() => {
+          void window.__visual.store.getState().openConnectionEditorTab("Work/Build Box");
+        });
+        await page.locator('.connection-editor:not([style*="display: none"])').waitFor();
+        await settle(page);
+        await raiseClosedTabs(page);
+        await expect(page.locator("html")).toHaveClass(/th-toast-pinned/);
+        const box = await expectCompact(page, "pinned");
+        const form = (await page.locator("[data-toast-avoid-form]:visible").first().boundingBox())!;
+        expect(box.y + box.height, "pinned: the toast ends above the form").toBeLessThanOrEqual(
+          form.y + 0.5
+        );
+        await shot(page, "pinned");
+      });
+
+      test("the result toast after a dialog closed itself", async ({ page }) => {
+        await boot(page, theme, {
+          editorPickers: true,
+          credentialStore: { mode: "master_password", status: "unlocked" },
+        });
+        await page.evaluate(async () => {
+          const state = window.__visual.store.getState() as unknown as {
+            loadCredentialStoreStatus?: () => Promise<void>;
+            openSettingsTab(target: { category: string }): void;
+          };
+          await state.loadCredentialStoreStatus?.();
+          state.openSettingsTab({ category: "security" });
+        });
+        const rotate = page.locator(id(`shared-credential-rotate-${CREDENTIAL}`));
+        await rotate.scrollIntoViewIfNeeded();
+        await rotate.click();
+        await page.locator(id("shared-credential-secret")).fill("n3w-s3cret");
+        await page.locator(id("shared-credential-confirm")).fill("n3w-s3cret");
+        await page.locator(id("shared-credential-submit")).click();
+        await expect(page.locator(id("shared-credential-dialog-title"))).toHaveCount(0);
+        await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+        const result = page.locator("[data-sonner-toast]", {
+          hasText: `"${CREDENTIAL_NAME}" updated for every connection that uses it.`,
+        });
+        await expect(result).toBeVisible();
+        await expectNoOverlap(page, 1, "dialog-result");
+        await shot(page, "dialog-result");
+      });
+    });
+  }
+}

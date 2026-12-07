@@ -22,7 +22,7 @@ import pytest
 from termihub_harness import crash_guard as cg
 from termihub_harness import rerun_budget as rb
 from termihub_harness import skip_guard as sg
-from termihub_harness.artifacts import ARTIFACT_ROOT
+from termihub_harness.artifacts import ARTIFACT_ROOT_ENV
 from termihub_harness.crash_evidence import (
     RENDERER_GONE_MARKER,
     classify_exit,
@@ -554,51 +554,56 @@ def test_the_conftest_hook_fails_a_run_whose_crash_a_rerun_hid(tmp_path, crash):
     )
     lane = "bulk-linux"  # has a rerun budget, so only the guard can red it
     summary = tmp_path / "summary.md"
-    env = {**os.environ, sg.LANE_ENV: lane, "GITHUB_STEP_SUMMARY": str(summary)}
+    # A per-test artifact root, so parallel xdist workers (test_rerun_budget
+    # runs a session on bulk-linux too) never share one reruns/bulk-linux.json.
+    artifact_root = tmp_path / "artifacts"
+    env = {
+        **os.environ,
+        sg.LANE_ENV: lane,
+        "GITHUB_STEP_SUMMARY": str(summary),
+        ARTIFACT_ROOT_ENV: str(artifact_root),
+    }
     for name in (sg.REQUIRE_FIXTURES_ENV, "PYTEST_XDIST_WORKER"):
         env.pop(name, None)
-    artifact = rb.report_path(ARTIFACT_ROOT, lane)
-    try:
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pytest",
-                "-p",
-                "no:cacheprovider",
-                "-p",
-                "conftest",
-                "--rootdir",
-                str(harness_root),
-                "-c",
-                str(harness_root / "pyproject.toml"),
-                "--reruns",
-                "1",
-                str(test_file),
-            ],
-            cwd=harness_root,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        out = result.stdout + result.stderr
-        assert "termihub crash guard (#6370)" in out
-        payload = json.loads(artifact.read_text(encoding="utf-8"))
-        if crash:
-            assert result.returncode == 1, out
-            assert f"crash guard ({lane}): FAILED" in out
-            assert "::test_crashy  [attempt 1]" in out
-            assert "killed by SIGSEGV" in out
-            assert "::test_crashy  [2 attempts, passed, 1 crash record(s)]" in out
-            assert payload["crashes"][0]["attempt"] == 1
-            assert "## Crash guard" in summary.read_text(encoding="utf-8")
-        else:
-            assert result.returncode == 0, out
-            assert f"crash guard ({lane}): OK" in out
-            assert payload["crashes"] == []
-    finally:
-        artifact.unlink(missing_ok=True)
+    artifact = rb.report_path(artifact_root, lane)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-p",
+            "no:cacheprovider",
+            "-p",
+            "conftest",
+            "--rootdir",
+            str(harness_root),
+            "-c",
+            str(harness_root / "pyproject.toml"),
+            "--reruns",
+            "1",
+            str(test_file),
+        ],
+        cwd=harness_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    out = result.stdout + result.stderr
+    assert "termihub crash guard (#6370)" in out
+    payload = json.loads(artifact.read_text(encoding="utf-8"))
+    if crash:
+        assert result.returncode == 1, out
+        assert f"crash guard ({lane}): FAILED" in out
+        assert "::test_crashy  [attempt 1]" in out
+        assert "killed by SIGSEGV" in out
+        assert "::test_crashy  [2 attempts, passed, 1 crash record(s)]" in out
+        assert payload["crashes"][0]["attempt"] == 1
+        assert "## Crash guard" in summary.read_text(encoding="utf-8")
+    else:
+        assert result.returncode == 0, out
+        assert f"crash guard ({lane}): OK" in out
+        assert payload["crashes"] == []
 
 
 # ── Expected crashes (#6374) ─────────────────────────────────────────────────
@@ -791,14 +796,12 @@ def test_the_conftest_hook_excuses_only_the_declared_crash(tmp_path, scenario, r
         encoding="utf-8",
     )
     lane = "bulk-linux"  # a lane always prints the verdict
-    env = {**os.environ, sg.LANE_ENV: lane}
+    # A per-test artifact root, so parallel xdist workers never share one
+    # reruns/bulk-linux.json.
+    env = {**os.environ, sg.LANE_ENV: lane, ARTIFACT_ROOT_ENV: str(tmp_path / "artifacts")}
     for name in (sg.REQUIRE_FIXTURES_ENV, "PYTEST_XDIST_WORKER", "GITHUB_STEP_SUMMARY"):
         env.pop(name, None)
-    artifact = rb.report_path(ARTIFACT_ROOT, lane)
-    try:
-        result = _run_session(harness_root, test_file, env)
-    finally:
-        artifact.unlink(missing_ok=True)
+    result = _run_session(harness_root, test_file, env)
     out = result.stdout + result.stderr
     assert result.returncode == rc, out
     for needle in needles:
