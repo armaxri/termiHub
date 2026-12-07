@@ -411,7 +411,7 @@ class TestProductRunAutomations(
             screenshot=False,
         ):
             self.require("automations.macro.edit", "automations.targets")
-            sid = self.schedule_automation(self.ids["macro"], f"Every minute {t}", self.ids["local_conn"])
+            sid = self.schedule_automation(self.ids["macro"], f"Macro check {t}", self.ids["local_conn"])
             self.ids["schedule"] = sid
             tab = self.tabs["local"]
             before = _count(self.driver.read_terminal(tab), f"PR_MACRO_3_{t}")

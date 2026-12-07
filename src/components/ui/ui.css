@@ -307,9 +307,10 @@
 .ui-input--error {
   border-color: var(--color-error);
 }
+/* One ring at a time (#6732): the error ring replaces the focus ring. */
 .ui-input--error:focus {
   border-color: var(--color-error);
-  box-shadow: var(--shadow-focus);
+  box-shadow: var(--shadow-focus-error);
 }
 
 /*
@@ -386,9 +387,10 @@
 .ui-textarea--error {
   border-color: var(--color-error);
 }
+/* One ring at a time (#6732): the error ring replaces the focus ring. */
 .ui-textarea--error:focus {
   border-color: var(--color-error);
-  box-shadow: var(--shadow-focus);
+  box-shadow: var(--shadow-focus-error);
 }
 
 /* ── Field ──────────────────────────────────────────────────────────── */

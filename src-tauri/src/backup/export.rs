@@ -66,7 +66,7 @@ pub fn section_infos(config_dir: &Path) -> Vec<BackupSectionInfo> {
 /// embedded-server passwords awaiting their move into a locked credential
 /// store, #3514) are never backed up: the section is migrated, which strips
 /// them, and a warning in `warnings` says so.
-fn read_section(
+pub(super) fn read_section(
     spec: &SectionSpec,
     config_dir: &Path,
     warnings: &mut Vec<String>,
@@ -257,6 +257,7 @@ pub fn build(
         created_at: created_at.clone(),
         sections: backup_sections,
         credentials,
+        absent_credentials: Vec::new(),
     };
 
     let file = if options.encrypt {

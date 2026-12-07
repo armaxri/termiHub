@@ -179,6 +179,14 @@ describe("TunnelEditor — start with connection (PROD-023)", () => {
     expect(savedConfig().sshConnectionId).toBe("ssh-1");
   });
 
+  it("says that the tunnel outlives the session (#6776)", () => {
+    render({ tunnelId: "tun-existing" });
+    const hint = container.querySelector(
+      '[data-testid="tunnel-editor-start-with-connection-hint"]'
+    );
+    expect(hint?.textContent).toBe("It keeps running after the session closes.");
+  });
+
   it("an existing tunnel keeps its saved flag and can clear it", async () => {
     render({ tunnelId: "tun-existing" });
     expect(startWithConnectionToggle().getAttribute("aria-checked")).toBe("true");

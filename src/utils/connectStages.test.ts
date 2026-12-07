@@ -84,4 +84,17 @@ describe("connectOverlayIdentity", () => {
     expect(docker({ containerMode: "compose", existingContainer: "web" })).toBeUndefined();
     expect(docker({ containerMode: "new", image: "ubuntu" })).toBeUndefined();
   });
+
+  it("names a local connection's shell program, custom path first (#6749)", () => {
+    const local = (config: Record<string, unknown>) =>
+      connectOverlayIdentity({ type: "local", config }).shellProgram;
+    expect(local({ shell: "zsh" })).toBe("zsh");
+    expect(local({ shell: "custom", customShellPath: " /opt/foo/mysh " })).toBe("/opt/foo/mysh");
+    expect(local({ shell: "custom", customShellPath: "" })).toBeUndefined();
+    expect(local({ shellType: "bash" })).toBe("bash");
+    expect(local({})).toBeUndefined();
+    expect(
+      connectOverlayIdentity({ type: "ssh", config: { shell: "zsh" } }).shellProgram
+    ).toBeUndefined();
+  });
 });

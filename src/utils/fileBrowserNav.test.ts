@@ -284,24 +284,37 @@ describe("collapseCrumbs", () => {
     ).toEqual({ hiddenStart: 1, hiddenEnd: 1, parentWidth: 60 });
   });
 
-  it("shows only the root and a cut leaf when the leaf alone is too wide (#6387, #6396)", () => {
+  it("keeps the root, the fold and a cut leaf when the leaf alone is too wide (#6387, #6698)", () => {
     // The leaf alone (300) is wider than the row: every ancestor folds and the
-    // "…" goes too, so the leaf keeps that room (#6396).
+    // leaf is cut, but the "…" stays so the ancestors are reachable (#6698).
     expect(
       collapseCrumbs({ available: 200, widths: [10, 40, 40, 60, 300], ellipsisWidth })
-    ).toEqual({ hiddenStart: 1, hiddenEnd: 4, leafCut: true, foldDropped: true });
+    ).toEqual({ hiddenStart: 1, hiddenEnd: 4, leafCut: true });
   });
 
-  it("keeps a Windows drive beside a cut leaf down to the minimum leaf width (#6396)", () => {
-    // "C:" 15 + a 64px minimum leaf = 79; no "…" beside a cut leaf.
+  it("keeps a Windows drive beside the fold and a cut leaf down to the minimum (#6698)", () => {
+    // "C:" 15 + "…" 20 + a 64px minimum leaf = 99.
     const win = [15, 40, 40, 300];
-    expect(collapseCrumbs({ available: 79, widths: win, ellipsisWidth })).toEqual({
+    expect(collapseCrumbs({ available: 99, widths: win, ellipsisWidth })).toEqual({
       hiddenStart: 1,
       hiddenEnd: 3,
       leafCut: true,
-      foldDropped: true,
     });
-    expect(collapseCrumbs({ available: 78, widths: win, ellipsisWidth })).toEqual({
+    // The fold outranks the drive: below that, the root folds first.
+    expect(collapseCrumbs({ available: 98, widths: win, ellipsisWidth })).toEqual({
+      hiddenStart: 0,
+      hiddenEnd: 3,
+      leafCut: true,
+    });
+  });
+
+  it("drops the fold only when even '…' and a minimum leaf do not fit (#6698)", () => {
+    // "…" 20 + 64 = 84.
+    const win = [15, 40, 40, 300];
+    expect(collapseCrumbs({ available: 84, widths: win, ellipsisWidth }).foldDropped).toBe(
+      undefined
+    );
+    expect(collapseCrumbs({ available: 83, widths: win, ellipsisWidth })).toEqual({
       hiddenStart: 0,
       hiddenEnd: 3,
       leafCut: true,

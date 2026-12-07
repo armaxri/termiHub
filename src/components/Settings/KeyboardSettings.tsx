@@ -410,6 +410,12 @@ export function KeyboardSettings({ visibleFields }: KeyboardSettingsProps) {
         {announcement}
       </div>
 
+      <p className="keyboard-settings__legend" data-testid="keyboard-settings-legend">
+        Rows marked <span className="keyboard-settings__custom-tag">Custom</span> are shortcuts you
+        changed; every other row uses its default. Clear removes a shortcut, Reset to default brings
+        back the built-in one.
+      </p>
+
       {groupedBindings.map((group) => (
         <div key={group.category} className="keyboard-settings__group">
           <h4

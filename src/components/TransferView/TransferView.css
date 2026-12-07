@@ -71,8 +71,12 @@
   padding: var(--spacing-xs) var(--spacing-sm);
 }
 
+/* Both panes' headers share one height, the picker's (#6662): the local
+   pane's plain title would otherwise sit in a shorter header, and its path bar
+   and rows would not line up with the remote pane's row by row. */
 .transfer-pane__header {
   justify-content: space-between;
+  min-height: calc(var(--control-height-lg) + 2 * var(--spacing-xs) + 1px);
   border-bottom: 1px solid var(--border-secondary);
 }
 

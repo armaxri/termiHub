@@ -127,6 +127,28 @@ describe("HttpMonitorPanel — stop feedback (#1147 gap #10)", () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it("no longer says 'started' once the saved monitor is stopped (#6696)", async () => {
+    vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor("mon-1")]);
+    await act(async () => {
+      root.render(withTooltip(<HttpMonitorPanel />));
+    });
+    await flush();
+    await startActiveMonitor();
+    const saved = () => container.querySelector('[data-testid="http-monitor-saved"]')?.textContent;
+    expect(saved()).toContain("Saved and started");
+
+    vi.mocked(networkHttpMonitorList).mockResolvedValue([
+      { ...makeMonitor("mon-1"), running: false },
+    ]);
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="http-monitor-stop"]')!.click();
+    });
+    await flush();
+
+    expect(saved()).toContain("It has stopped since.");
+    expect(saved()).not.toContain("started “");
+  });
+
   it("raises no toast when stopping a listed running monitor (#5859)", async () => {
     vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor("mon-2")]);
     await act(async () => {

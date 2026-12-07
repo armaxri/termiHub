@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo } from "react";
-import { Play, StopCircle } from "lucide-react";
+import { CircleCheck, CircleMinus, Play, ShieldAlert, StopCircle } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
-import { Button, ConfirmDialog, Field, Input, NumberInput } from "@/components/ui";
+import { Button, ConfirmDialog, Field, Input, NumberInput, Select, Tooltip } from "@/components/ui";
 import { exportNetworkResults, portScanResultsTable, portScanResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
@@ -25,6 +25,13 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { insertSortedByHost } from "@/utils/hostSort";
 import { HostOrderField } from "./HostOrderField";
 import { useHostOrder } from "./useHostOrder";
+import { serviceForPort } from "./wellKnownPorts";
+import {
+  defaultPortScanShow,
+  filterPortScanRows,
+  groupPortScanRows,
+  type PortScanShow,
+} from "./portScanView";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Probe count above which the scanner warns before starting. */
@@ -45,6 +52,55 @@ const scanRowHost = (r: ScanRow) => r.host;
 /** Within one host, address order lists ports ascending. */
 const byPort = (a: ScanRow, b: ScanRow) => a.port - b.port;
 
+const SHOW_OPTIONS = [
+  { value: "open", label: "Open only" },
+  { value: "all", label: "All" },
+];
+
+/** What "filtered" means, on its tooltip and in the note above the results. */
+const FILTERED_HELP = "No answer: a firewall probably drops it";
+
+/**
+ * Each port state's tone and icon (#6834). The icon shapes differ, and the
+ * state word stays, so the states read apart without colour.
+ */
+const STATE_LOOK: Record<string, { tone: string; Icon: typeof CircleCheck }> = {
+  open: { tone: "success", Icon: CircleCheck },
+  closed: { tone: "neutral", Icon: CircleMinus },
+  filtered: { tone: "warning", Icon: ShieldAlert },
+};
+
+/** A port state with its tone and icon; "filtered" explains itself on hover. */
+function PortStateBadge({ state }: { state: string }) {
+  const look = STATE_LOOK[state] ?? STATE_LOOK.closed;
+  const badge = (
+    <span className={`port-scan__state port-scan__state--${look.tone}`} data-state={state}>
+      <look.Icon size={ICON_SIZE.sm} aria-hidden="true" className="port-scan__state-icon" />
+      {state}
+    </span>
+  );
+  return state === "filtered" ? (
+    <Tooltip content={FILTERED_HELP} side="top">
+      {badge}
+    </Tooltip>
+  ) : (
+    badge
+  );
+}
+
+/** The host cell of a grouped listing: the first row of a host carries its open count. */
+function HostCell({ host, first, open }: { host: string; first: boolean; open: number }) {
+  if (!first) return <span className="port-scan__host port-scan__host--repeat">{host}</span>;
+  return (
+    <span className="port-scan__host">
+      <span className="port-scan__host-name">{host}</span>
+      <span className="port-scan__host-open" data-testid="port-scanner-host-open">
+        {open} open
+      </span>
+    </span>
+  );
+}
+
 /** Port Scanner diagnostic tab content. */
 export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
   const [host, setHost] = useState(prefillHost ?? "");
@@ -56,6 +112,10 @@ export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
   const [results, setResults] = useState<ScanRow[]>([]);
   const [resultsByAddress, setResultsByAddress] = useState<ScanRow[]>([]);
   const { order, setOrder } = useHostOrder();
+  // The "Show" filter: null follows the default for the scanned target (open
+  // only for a CIDR range, all for one host) until the user picks one (#6834).
+  const [showChoice, setShowChoice] = useState<PortScanShow | null>(null);
+  const [scanTarget, setScanTarget] = useState("");
   const [summary, setSummary] = useState<PortScanSummary | null>(null);
   const [warnOpen, setWarnOpen] = useState(false);
   // Local, deferred opt-out state — committed to settings only on confirm,
@@ -123,7 +183,8 @@ export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
       setResults([]);
       setResultsByAddress([]);
       setSummary(null);
-    }, []),
+      setScanTarget(host);
+    }, [host]),
     subscribe,
   });
 
@@ -162,22 +223,38 @@ export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
     ? [
         { key: "host", label: "Host" },
         { key: "port", label: "Port" },
+        { key: "service", label: "Service" },
         { key: "state", label: "State" },
         { key: "latencyMs", label: "Latency" },
       ]
     : [
         { key: "port", label: "Port" },
+        { key: "service", label: "Service" },
         { key: "state", label: "State" },
         { key: "latencyMs", label: "Latency" },
       ];
 
+  const show = showChoice ?? defaultPortScanShow(scanTarget || host);
   const displayed = order === "address" ? resultsByAddress : results;
-  const formattedRows = displayed.map((r) => ({
-    host: r.host,
-    port: r.port,
-    state: r.state,
-    latencyMs: formatLatencyMs(r.latencyMs),
-  }));
+  const shown = useMemo(() => filterPortScanRows(displayed, show), [displayed, show]);
+  // A multi-host scan lists each host's rows together, its first row carrying
+  // the host's open count (#6834).
+  const formattedRows = useMemo(
+    () =>
+      (showHostColumn
+        ? groupPortScanRows(shown, results)
+        : shown.map((row) => ({ row, firstOfHost: true, hostOpen: 0 }))
+      ).map(({ row: r, firstOfHost, hostOpen }) => ({
+        host: <HostCell host={r.host} first={firstOfHost} open={hostOpen} />,
+        port: r.port,
+        service: serviceForPort(r.port),
+        state: <PortStateBadge state={r.state} />,
+        latencyMs: formatLatencyMs(r.latencyMs),
+      })),
+    [shown, results, showHostColumn]
+  );
+  const hiddenCount = displayed.length - shown.length;
+  const showsFiltered = useMemo(() => shown.some((r) => r.state === "filtered"), [shown]);
 
   // Live open-port tally so the running footer surfaces progress, not just the
   // number of ports checked.
@@ -286,6 +363,20 @@ export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
           onChange={setOrder}
           data-testid="port-scanner-order"
         />
+        <Field
+          className="network-panel__field network-panel__field--small"
+          label="Show"
+          htmlFor="port-scanner-show"
+        >
+          <Select
+            id="port-scanner-show"
+            value={show}
+            onChange={(value) => setShowChoice(value === "open" ? "open" : "all")}
+            options={SHOW_OPTIONS}
+            aria-label="Results to show"
+            data-testid="port-scanner-show"
+          />
+        </Field>
         <div className="network-panel__actions network-panel__actions--run">
           <Button
             variant="secondary"
@@ -327,6 +418,32 @@ export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
       </div>
 
       {error && <div className="network-panel__error">{error}</div>}
+
+      {(hiddenCount > 0 || showsFiltered) && (
+        <div className="port-scan__note" data-testid="port-scanner-note">
+          {hiddenCount > 0 && (
+            <span data-testid="port-scanner-hidden">
+              {shown.length === 0 && status !== "running" ? "No open ports. " : ""}
+              {hiddenCount.toLocaleString(resolveUiLocale())} closed or filtered{" "}
+              {hiddenCount === 1 ? "result" : "results"} hidden.{" "}
+              <Button
+                variant="link"
+                size="xs"
+                onClick={() => setShowChoice("all")}
+                data-testid="port-scanner-show-all"
+              >
+                Show all
+              </Button>
+            </span>
+          )}
+          {showsFiltered && (
+            <span className="port-scan__legend">
+              <ShieldAlert size={ICON_SIZE.sm} aria-hidden="true" />
+              Filtered means no answer: a firewall probably drops it.
+            </span>
+          )}
+        </div>
+      )}
 
       <DiagnosticResultsTable
         columns={columns}

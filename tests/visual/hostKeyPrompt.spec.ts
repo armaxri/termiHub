@@ -3,8 +3,8 @@
  * in full. A fingerprint cut at the right edge on a group boundary looks
  * complete, so on a possible man-in-the-middle screen the user would compare
  * half a key. At 800x600 and 1280x800 this checks, for the changed SSH key
- * (old and new fingerprint), the first-contact SSH key and the RDP
- * certificate:
+ * (old and new fingerprint), the first-contact SSH key and the changed RDP
+ * certificate (old and new fingerprint, #6792):
  *
  * - the fingerprint text is the full value and nothing of it scrolls or is
  *   clipped: every piece lies inside its box, the box inside the dialog;
@@ -35,6 +35,9 @@ const NEW_FP = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU";
 const CERT_FP =
   "sha256:3F:A9:11:0C:5B:E2:7D:48:90:AA:16:CF:02:6E:B3:58:D1:44:7A:9E:" +
   "0B:62:F5:C8:13:27:8D:EE:41:96:BC:05";
+const OLD_CERT_FP =
+  "sha256:A0:17:5C:E9:22:4B:D8:61:0F:93:7E:C4:38:B5:06:DA:6F:12:E0:84:" +
+  "9B:3D:57:C1:F8:2A:4E:90:65:B7:13:DC";
 const RDP_SESSION = "rd-hostkey-visual";
 const VIEWPORTS = [
   { width: 800, height: 600 },
@@ -95,6 +98,8 @@ const CERT_PROMPT = {
   fingerprint: CERT_FP,
   subject: "CN=desk.example",
   changed: true,
+  // Remembered by the RDP trust store for this host (#6792).
+  previous_fingerprints: [OLD_CERT_FP],
 };
 
 async function rdpCertPrompt(page: Page): Promise<void> {
@@ -207,7 +212,9 @@ for (const viewport of VIEWPORTS) {
       await shoot(page, "ssh-hostkey-prompt", "ssh-unknown", size);
     });
 
-    test("an RDP certificate shows its fingerprint in full", async ({ page }) => {
+    test("a changed RDP certificate shows the old and the new fingerprint in full", async ({
+      page,
+    }) => {
       await boot(page, {
         answers: {
           remote_desktop_connect: RDP_SESSION,
@@ -216,7 +223,20 @@ for (const viewport of VIEWPORTS) {
         },
       });
       await rdpCertPrompt(page);
+      await expectFullyVisible(
+        page,
+        "remote-desktop-cert-prompt",
+        "cert-prev-fingerprint",
+        OLD_CERT_FP
+      );
       await expectFullyVisible(page, "remote-desktop-cert-prompt", "cert-fingerprint", CERT_FP);
+      // The rows name the comparison, as the SSH dialog's do (#6792).
+      await expect(
+        page.locator("[data-testid=cert-prev-fingerprint]").locator("xpath=preceding-sibling::*[1]")
+      ).toHaveText("Previously trusted");
+      await expect(
+        page.locator("[data-testid=cert-fingerprint]").locator("xpath=preceding-sibling::*[1]")
+      ).toHaveText("Now presented");
       await expectRejectApart(page, "cert", true);
       await shoot(page, "remote-desktop-cert-prompt", "rdp-cert-changed", size);
     });

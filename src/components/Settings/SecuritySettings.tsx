@@ -10,12 +10,13 @@ import {
   setAutoLockTimeout,
 } from "@/services/api";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Button, RadioGroup, Select, Toggle, toast } from "@/components/ui";
+import { Button, RadioGroup, Select, toast } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { PasswordBackupLink } from "./PasswordBackupLink";
 import { SharedCredentialsSettings } from "./SharedCredentialsSettings";
 import { BiometricUnlockSettings } from "./BiometricUnlockSettings";
 import { AllowedPrograms } from "./AllowedPrograms";
+import { LocalProgramsSwitch } from "./LocalProgramsSwitch";
 import { ConfirmedCommands } from "./ConfirmedCommands";
 import { ImportedWorkspaceConfirmations } from "./ImportedWorkspaceConfirmations";
 import { MasterPasswordSetupFields } from "@/components/CredentialStorage/MasterPasswordSetupFields";
@@ -34,8 +35,6 @@ import {
   type SavedPasswordCount,
   type SwitchResultView,
 } from "./credentialSwitchCopy";
-import { EXPERIMENTAL_SETTING_PATH } from "@/utils/experimentalSetting";
-import { LOCAL_PROGRAMS_SETTING_LABEL } from "@/utils/localProcessGate";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { clock } from "@/utils/clock";
 import { credentialStorageNeedsChoice } from "@/utils/credentialStorageChoice";
@@ -606,17 +605,10 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
             confirmation before it can run; imported automations are never pre-authorized.
           </p>
 
-          <SettingsField
-            label={LOCAL_PROGRAMS_SETTING_LABEL}
-            hint={`Master switch. While off, any “Run local process” step is refused. The step is experimental: ${EXPERIMENTAL_SETTING_PATH} must be on too.`}
-          >
-            <Toggle
-              checked={localProcessEnabled}
-              onCheckedChange={handleToggleLocalProcess}
-              aria-label={LOCAL_PROGRAMS_SETTING_LABEL}
-              data-testid="workflow-local-process-toggle"
-            />
-          </SettingsField>
+          <LocalProgramsSwitch
+            checked={localProcessEnabled}
+            onCheckedChange={handleToggleLocalProcess}
+          />
 
           {localProcessEnabled && (
             <AllowedPrograms

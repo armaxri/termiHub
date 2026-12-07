@@ -34,7 +34,7 @@ export function closeTabsNow(panelId: string, tabs: readonly TerminalTab[]): voi
 /** Close `tabs` of `panelId`, first confirming when a session would end or edits be lost. */
 export function closeTabsGuarded(panelId: string, tabs: readonly TerminalTab[]): void {
   if (tabs.length === 0) return;
-  const { liveCount, dirtyCount, prompt } = assessBulkClose([...tabs], "pointer");
+  const { liveCount, runningCount, dirtyCount, prompt } = assessBulkClose([...tabs], "pointer");
   if (!prompt) {
     closeTabsNow(panelId, tabs);
     return;
@@ -44,6 +44,7 @@ export function closeTabsGuarded(panelId: string, tabs: readonly TerminalTab[]):
     panelId,
     tabIds: tabs.map((t) => t.id),
     liveCount,
+    runningCount,
     dirtyCount,
     tabCount: tabs.length,
   });
