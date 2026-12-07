@@ -597,6 +597,26 @@ fn parse_docker_settings(settings: &serde_json::Value) -> DockerConfig {
     }
 }
 
+/// Visibility for fields that only apply when the session creates its own
+/// container (#6644): `containerMode` is neither `existing` nor `compose`. A
+/// saved connection without `containerMode` (from before PROD-016) or one whose
+/// mode was cleared on a type switch is New mode, as the parser treats it, so
+/// the test is "not existing and not compose" rather than "equals new".
+fn new_container_mode_only() -> Condition {
+    Condition {
+        field: "containerMode".to_string(),
+        equals: serde_json::json!("existing"),
+        negate: true,
+        all_of: vec![Condition {
+            field: "containerMode".to_string(),
+            equals: serde_json::json!("compose"),
+            negate: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
 /// Generate a unique container name for this session.
 ///
 /// Uses millisecond timestamp plus PID to avoid name collisions when
@@ -834,31 +854,32 @@ impl ConnectionType for Docker {
                             ),
                             help_text: None,
                             field_type: FieldType::Text,
-                            // Not marked required at the schema level: an existing
-                            // container needs no image. New-container mode still
-                            // requires a non-empty image, enforced at connect time
-                            // by `validate_docker_config` (PROD-016). Kept visible
-                            // in every mode so pre-PROD-016 saved connections (which
-                            // carry no `containerMode`) still render/edit their image.
-                            required: false,
+                            // Required, but only shown (and so only required) in
+                            // New container mode: an existing container or Compose
+                            // service needs no image (#6644). A saved connection
+                            // without `containerMode` is New mode, which is what the
+                            // parser does too, so it still shows its image.
+                            // `validate_docker_config` still enforces it at connect.
+                            required: true,
                             default: None,
                             placeholder: Some("ubuntu:22.04".to_string()),
                             supports_env_expansion: true,
                             supports_tilde_expansion: false,
-                            visible_when: None,
+                            visible_when: Some(new_container_mode_only()),
                         },
                         SettingsField {
                             key: "shell".to_string(),
                             label: "Shell".to_string(),
                             description: Some(
-                                "Shell to use inside the container (leave empty for /bin/sh)"
-                                    .to_string(),
+                                "Shell to use inside the container. Default: /bin/sh".to_string(),
                             ),
                             help_text: None,
                             field_type: FieldType::Text,
                             required: false,
                             default: None,
-                            placeholder: Some("/bin/bash".to_string()),
+                            // The placeholder is the shell an empty field uses, so it
+                            // does not read as a different default (#6644).
+                            placeholder: Some("/bin/sh".to_string()),
                             supports_env_expansion: false,
                             supports_tilde_expansion: false,
                             visible_when: None,
@@ -891,7 +912,11 @@ impl ConnectionType for Docker {
                             placeholder: None,
                             supports_env_expansion: false,
                             supports_tilde_expansion: false,
-                            visible_when: None,
+                            // Only a container this session creates is ever removed
+                            // (`manage_container`); an existing container or Compose
+                            // service is never touched, so the toggle is hidden there
+                            // instead of claiming it would remove it (#6644).
+                            visible_when: Some(new_container_mode_only()),
                         },
                         SettingsField {
                             key: "runtime".to_string(),
@@ -1895,15 +1920,75 @@ mod tests {
             .iter()
             .find(|f| f.key == "image")
             .unwrap();
-        // PROD-016: image is optional at the schema level (existing-container mode
-        // needs none); new-mode requires it at connect time via
-        // `validate_docker_config`. It stays always-visible so pre-PROD-016 saved
-        // connections still render their image field.
-        assert!(!image.required);
-        assert!(image.visible_when.is_none());
+        // #6644: required, but only shown (and so only required) in New mode.
+        assert!(image.required);
+        assert_eq!(
+            serde_json::to_value(&image.visible_when).unwrap(),
+            serde_json::to_value(Some(new_container_mode_only())).unwrap()
+        );
         assert!(image.supports_env_expansion);
         assert!(!image.supports_tilde_expansion);
         assert!(matches!(image.field_type, FieldType::Text));
+    }
+
+    /// Settings with `containerMode` set to `mode`, or without it for `None`.
+    fn mode_settings(mode: Option<&str>) -> serde_json::Map<String, serde_json::Value> {
+        let mut settings = serde_json::Map::new();
+        if let Some(mode) = mode {
+            settings.insert("containerMode".into(), serde_json::json!(mode));
+        }
+        settings
+    }
+
+    #[test]
+    fn new_container_fields_show_only_in_new_mode() {
+        use crate::connection::schema_defaults::is_field_visible;
+        let schema = Docker::new().settings_schema();
+        for key in ["image", "removeOnExit"] {
+            let field = schema.groups[0]
+                .fields
+                .iter()
+                .find(|f| f.key == key)
+                .unwrap();
+            // A saved connection without `containerMode` is New mode.
+            assert!(is_field_visible(field, &mode_settings(None)), "{key}");
+            assert!(
+                is_field_visible(field, &mode_settings(Some("new"))),
+                "{key}"
+            );
+            let mut cleared = mode_settings(None);
+            cleared.insert("containerMode".into(), serde_json::Value::Null);
+            assert!(is_field_visible(field, &cleared), "{key} after a clear");
+            assert!(
+                !is_field_visible(field, &mode_settings(Some("existing"))),
+                "{key} must be hidden for an existing container"
+            );
+            assert!(
+                !is_field_visible(field, &mode_settings(Some("compose"))),
+                "{key} must be hidden for a Compose service"
+            );
+        }
+    }
+
+    #[test]
+    fn validation_new_mode_requires_image() {
+        let schema = Docker::new().settings_schema();
+        for settings in [
+            serde_json::json!({}),
+            serde_json::json!({ "containerMode": "new" }),
+            serde_json::json!({ "containerMode": "new", "image": "" }),
+        ] {
+            let errors = validate_settings(&schema, &settings);
+            assert!(
+                errors.iter().any(|e| e.field == "image"),
+                "expected an image error for {settings}: {errors:?}"
+            );
+        }
+        let errors = validate_settings(
+            &schema,
+            &serde_json::json!({ "containerMode": "new", "image": "ubuntu:22.04" }),
+        );
+        assert!(errors.is_empty(), "errors: {errors:?}");
     }
 
     #[test]
@@ -1917,6 +2002,9 @@ mod tests {
             .unwrap();
         assert!(!shell.required);
         assert!(matches!(shell.field_type, FieldType::Text));
+        // The placeholder is the shell an empty field uses (#6644).
+        assert_eq!(shell.placeholder.as_deref(), Some("/bin/sh"));
+        assert!(shell.description.as_deref().unwrap().contains("/bin/sh"));
     }
 
     #[test]
@@ -1943,6 +2031,10 @@ mod tests {
             .unwrap();
         assert!(matches!(roe.field_type, FieldType::Boolean));
         assert_eq!(roe.default, Some(serde_json::json!(true)));
+        assert_eq!(
+            serde_json::to_value(&roe.visible_when).unwrap(),
+            serde_json::to_value(Some(new_container_mode_only())).unwrap()
+        );
     }
 
     #[test]
@@ -1998,18 +2090,16 @@ mod tests {
     // --- Settings validation tests ---
 
     #[test]
-    fn validation_missing_image_is_not_schema_enforced() {
-        // PROD-016: image is no longer required at the schema level (existing-mode
-        // needs none). New-mode's image requirement moved to connect-time
-        // `validate_docker_config`; empty schema settings raise no `image` error.
-        let docker = Docker::new();
-        let schema = docker.settings_schema();
-        let settings = serde_json::json!({});
-        let errors = validate_settings(&schema, &settings);
-        assert!(
-            !errors.iter().any(|e| e.field == "image"),
-            "image should not be schema-required: {errors:?}"
-        );
+    fn validation_image_not_required_for_existing_or_compose() {
+        // #6644: the image applies only to a container this session creates.
+        let schema = Docker::new().settings_schema();
+        for settings in [
+            serde_json::json!({ "containerMode": "existing", "existingContainer": "my-app" }),
+            serde_json::json!({ "containerMode": "compose", "composeService": "proj/web" }),
+        ] {
+            let errors = validate_settings(&schema, &settings);
+            assert!(errors.is_empty(), "{settings}: {errors:?}");
+        }
     }
 
     #[test]
