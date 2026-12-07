@@ -123,6 +123,15 @@ export interface CredentialStorageChoiceCopy {
 export const MASTER_PASSWORD_NOT_RECOVERABLE_TEXT =
   "Your master password cannot be recovered if you forget it.";
 
+/**
+ * Settings ▸ Security line under the storage cards while no choice exists yet
+ * (#6695). No card is selected then: storage is off, but the first save asks
+ * where to keep passwords, unlike a deliberate "Don't save passwords".
+ */
+export const CREDENTIAL_STORAGE_NOT_CHOSEN_TEXT =
+  "Not chosen yet. Passwords aren't saved until you pick one; the first time you tick " +
+  "a save box, termiHub asks where to keep them.";
+
 /** Title of the first-use credential-storage chooser (#5187). */
 export const CREDENTIAL_STORAGE_CHOOSER_TITLE = "Where should termiHub keep passwords?";
 

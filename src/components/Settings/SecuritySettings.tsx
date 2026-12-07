@@ -4,6 +4,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { CredentialStorageMode } from "@/types/credential";
 import {
   countSavedCredentials,
+  markCredentialStorageChosen,
   switchCredentialStore,
   changeMasterPassword,
   setAutoLockTimeout,
@@ -37,6 +38,8 @@ import { EXPERIMENTAL_SETTING_PATH } from "@/utils/experimentalSetting";
 import { LOCAL_PROGRAMS_SETTING_LABEL } from "@/utils/localProcessGate";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { clock } from "@/utils/clock";
+import { credentialStorageNeedsChoice } from "@/utils/credentialStorageChoice";
+import { CREDENTIAL_STORAGE_NOT_CHOSEN_TEXT } from "@/utils/credentialStorageCopy";
 
 interface SecuritySettingsProps {
   visibleFields?: Set<string>;
@@ -94,6 +97,7 @@ const AUTO_LOCK_SELECT_OPTIONS = AUTO_LOCK_OPTIONS.map((opt) => ({
 export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
   const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
   const loadCredentialStoreStatus = useAppStore((s) => s.loadCredentialStoreStatus);
+  const setCredentialStoreStatus = useAppStore((s) => s.setCredentialStoreStatus);
   const requestUnlock = useAppStore((s) => s.requestUnlock);
   const settings = useProjectedSettings();
   const updateSettings = useAppStore((s) => s.updateSettings);
@@ -120,7 +124,11 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
   const [changePasswordError, setChangePasswordError] = useState("");
 
   const currentMode = credentialStoreStatus?.mode ?? "none";
-  const shownMode = pendingMode ?? currentMode;
+  // No choice made yet (#6695): storage is off by default, but no card is
+  // selected, so "Don't save passwords" is not shown as the user's choice while
+  // the first save still asks where to keep passwords.
+  const needsChoice = credentialStorageNeedsChoice(credentialStoreStatus);
+  const shownMode = pendingMode ?? (needsChoice ? "" : currentMode);
   const switchCopy = confirmSwitch
     ? switchConfirmCopy(currentMode, confirmSwitch, savedCount)
     : null;
@@ -205,7 +213,18 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
    */
   const handleModeSelect = useCallback(
     async (mode: CredentialStorageMode) => {
-      if (mode === currentMode || switching) return;
+      if (switching) return;
+      if (mode === "none" && needsChoice) {
+        // Picking "Don't save passwords" here records the choice, as the
+        // first-use chooser does; storage stays off.
+        try {
+          setCredentialStoreStatus(await markCredentialStorageChosen());
+        } catch (err) {
+          setDirectSwitchError(errorMessage(err));
+        }
+        return;
+      }
+      if (mode === currentMode) return;
       if (
         currentMode === "master_password" &&
         mode !== "master_password" &&
@@ -236,6 +255,8 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
     },
     [
       currentMode,
+      needsChoice,
+      setCredentialStoreStatus,
       switching,
       credentialStoreStatus?.status,
       requestUnlock,
@@ -359,6 +380,11 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
             data-testid="storage-mode-group"
             options={credentialStorageRadioOptions(storageModeTestId)}
           />
+          {needsChoice && !pendingMode && (
+            <p className="settings-panel__description" data-testid="storage-mode-not-chosen">
+              {CREDENTIAL_STORAGE_NOT_CHOSEN_TEXT}
+            </p>
+          )}
 
           {masterPasswordSetup && confirmSwitch === "master_password" && (
             <form className="settings-panel__inline-dialog" data-testid="master-password-setup">
