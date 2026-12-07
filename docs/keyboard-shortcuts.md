@@ -424,6 +424,9 @@ keys are bound to the row itself, so they never fire while a terminal has focus.
 | <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd>                                | Connections: extend the selection to the row above / below                   |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Space</kbd>                             | Connections: add the row to the selection, or take it out                    |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                                 | Connections: select every connection the tree shows                          |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>D</kbd>                                 | Connections: duplicate the row, or every selected row                        |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>C</kbd>                                 | Connections: copy the row, or every selected row                             |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>V</kbd>                                 | Paste copied connections into the folder, or into the row's folder           |
 | <kbd>Esc</kbd>                                                              | Clear the selection                                                          |
 
 On an agent, the keys work on its header row. <kbd>Shift</kbd>+<kbd>F10</kbd> works on
@@ -432,9 +435,16 @@ moves to the next row (or the last one); closing a menu or cancelling a delete p
 focus back on the row.
 
 With more than one connection selected, a "3 selected · Clear" line shows under the
-**Saved** header, and the menu's **Delete** and **Move to folder** name the count and act
-on the whole selection. A selection only ever holds rows the tree shows: rows hidden by
+**Saved** header, and the menu's **Delete**, **Duplicate**, **Copy** and **Move to folder**
+name the count and act on the whole selection. A selection only ever holds rows the tree shows: rows hidden by
 the filter or a collapsed folder drop out of it.
+
+A duplicate appears right after its original, selected and focused, so <kbd>F2</kbd>
+renames it at once. It keeps the original's saved password and passphrase; when the
+credential store is locked, a message says the password was not copied. **Copy** holds
+the connections, and **Paste** (in a folder's or the tree's menu, or with
+<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>V</kbd>) adds copies of them to that folder under
+their own names, for example to keep the same host in both "Prod" and "Customer A".
 
 Renaming a folder (with <kbd>F2</kbd> or the menu's **Rename** item) turns its row into
 a text field. <kbd>Enter</kbd> saves the new name and <kbd>Escape</kbd> cancels; either
