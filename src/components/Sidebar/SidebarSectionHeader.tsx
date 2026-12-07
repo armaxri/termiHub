@@ -67,29 +67,33 @@ export const SidebarSectionHeader = React.forwardRef<HTMLElement, SidebarSection
     );
     return (
       <header ref={ref} className="sidebar-section-header" data-testid={testId}>
-        {collapse ? (
-          <button
-            type="button"
-            className="ui-section-label sidebar-section-header__title sidebar-section-header__toggle"
-            aria-expanded={collapse.expanded}
-            aria-controls={collapse.expanded ? collapse.controls : undefined}
-            onClick={collapse.onToggle}
-            data-testid={collapse.testId}
-          >
-            <ChevronRight
-              size={ICON_SIZE.xs}
-              aria-hidden="true"
-              className={
-                collapse.expanded
-                  ? "sidebar-section-header__chevron sidebar-section-header__chevron--open"
-                  : "sidebar-section-header__chevron"
-              }
-            />
-            {label}
-          </button>
-        ) : (
-          <span className="ui-section-label sidebar-section-header__title">{label}</span>
-        )}
+        {/* A section of the sidebar view (whose title is the h2), so heading
+            navigation can jump to it (#6598). */}
+        <h3 className="sidebar-section-header__heading">
+          {collapse ? (
+            <button
+              type="button"
+              className="ui-section-label sidebar-section-header__title sidebar-section-header__toggle"
+              aria-expanded={collapse.expanded}
+              aria-controls={collapse.expanded ? collapse.controls : undefined}
+              onClick={collapse.onToggle}
+              data-testid={collapse.testId}
+            >
+              <ChevronRight
+                size={ICON_SIZE.xs}
+                aria-hidden="true"
+                className={
+                  collapse.expanded
+                    ? "sidebar-section-header__chevron sidebar-section-header__chevron--open"
+                    : "sidebar-section-header__chevron"
+                }
+              />
+              {label}
+            </button>
+          ) : (
+            <span className="ui-section-label sidebar-section-header__title">{label}</span>
+          )}
+        </h3>
         {actions != null && <span className="sidebar-section-header__actions">{actions}</span>}
       </header>
     );

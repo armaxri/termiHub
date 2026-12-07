@@ -8,11 +8,11 @@ const steps = (error: string) => reason(error).steps.map((s) => s.id);
 describe("agentFailureReason (#6160)", () => {
   it("says why in a short sentence, with the next step, per kind of failure", () => {
     expect(reason("[thub-code:unreachable] connect timed out").text).toBe(
-      "Could not reach box.example."
+      "Host unreachable: box.example."
     );
     expect(steps("[thub-code:unreachable] x")).toEqual(["edit", "details"]);
 
-    expect(reason("[thub-code:auth_failed] denied").text).toBe("box.example refused the sign-in.");
+    expect(reason("[thub-code:auth_failed] denied").text).toBe("box.example rejected the sign-in.");
     expect(steps("[thub-code:auth_failed] denied")).toEqual(["edit", "details"]);
 
     expect(reason("[thub-code:agent_missing] not found").text).toBe(
@@ -22,6 +22,48 @@ describe("agentFailureReason (#6160)", () => {
 
     expect(steps("[thub-code:agent_outdated] v1")).toEqual(["update", "details"]);
     expect(steps("[thub-code:already_connected] x")).toEqual(["force-reconnect", "details"]);
+  });
+
+  // The SSH failures a terminal tab shows too use its heading's words, with
+  // the same next steps as the tab (#6591).
+  it("words the shared SSH failures as a terminal tab does, with its next steps", () => {
+    expect(reason("[thub-code:refused] os error 61").text).toBe(
+      "Connection refused by box.example."
+    );
+    expect(steps("[thub-code:refused] x")).toEqual(["edit", "details"]);
+
+    expect(reason("[thub-code:dns] no such host").text).toBe("Host not found: box.example.");
+    expect(steps("[thub-code:dns] x")).toEqual(["edit", "details"]);
+
+    expect(reason("[thub-code:timeout] timed out").text).toBe(
+      "Timed out connecting to box.example."
+    );
+    expect(steps("[thub-code:timeout] x")).toEqual(["edit", "details"]);
+
+    expect(reason("[thub-code:agent_auth_failed] SSH agent connect failed: x").text).toBe(
+      "SSH agent not ready."
+    );
+    expect(steps("[thub-code:agent_auth_failed] x")).toEqual(["copy-command", "edit", "details"]);
+
+    expect(reason("[thub-code:host_key_untrusted] rejected").text).toBe(
+      "You rejected the host key of box.example."
+    );
+    expect(steps("[thub-code:host_key_untrusted] x")).toEqual(["review-key", "edit", "details"]);
+  });
+
+  it("offers Edit connection for a key or proxy failure, not for the server's side", () => {
+    expect(reason("[thub-code:key_unusable] x").text).toBe("The SSH key file can't be read.");
+    expect(steps("[thub-code:key_unusable] x")).toEqual(["edit", "details"]);
+    expect(steps("[thub-code:proxy_failed] x")).toEqual(["edit", "details"]);
+    expect(steps("[thub-code:no_common_algorithm] x")).toEqual(["details"]);
+    expect(steps("[thub-code:shell_refused] x")).toEqual(["details"]);
+  });
+
+  it("keeps an unknown code from an older or newer agent on its own message", () => {
+    expect(reason("[thub-code:some_future_kind] Exec failed: odd")).toEqual({
+      text: "Exec failed: odd",
+      steps: [{ id: "details", label: "Show error" }],
+    });
   });
 
   it("shows an unclassified failure's own message, with its details", () => {
@@ -38,6 +80,8 @@ describe("agentFailureReason (#6160)", () => {
         ...reason("[thub-code:agent_missing] x").steps,
         ...reason("[thub-code:agent_outdated] x").steps,
         ...reason("[thub-code:already_connected] x").steps,
+        ...reason("[thub-code:host_key_untrusted] x").steps,
+        ...reason("[thub-code:agent_auth_failed] x").steps,
       ].map((s) => [s.id, s.label])
     );
     expect(labels).toEqual({
@@ -46,6 +90,8 @@ describe("agentFailureReason (#6160)", () => {
       setup: "Set up agent",
       update: "Update agent",
       "force-reconnect": "Force reconnect",
+      "review-key": "Review key",
+      "copy-command": "Copy start command",
     });
   });
 

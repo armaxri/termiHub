@@ -35,13 +35,15 @@ export function Sidebar({ width }: SidebarProps) {
     <aside
       className="sidebar"
       data-testid="sidebar"
+      data-view={sidebarView}
       aria-label={VIEW_TITLES[sidebarView] ?? "Sidebar"}
       style={width != null ? { width } : undefined}
     >
       <div className="sidebar__header">
-        <span className="ui-section-label sidebar__title" data-testid="sidebar-title">
+        {/* The view's title, for heading navigation (#6598); its sections are h3. */}
+        <h2 className="ui-section-label sidebar__title" data-testid="sidebar-title">
           {VIEW_TITLES[sidebarView]}
-        </span>
+        </h2>
       </div>
       <div className="sidebar__content">
         {sidebarView === "connections" && <ConnectionList />}

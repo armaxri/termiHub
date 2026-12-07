@@ -544,6 +544,8 @@
   --ui-menu-max-height: none;
   max-height: var(--ui-menu-max-height);
   overflow-y: auto;
+  /* Keyboard focus scrolls a row clear of the scroll cues (#6660). */
+  scroll-padding-block: var(--spacing-lg);
   background-color: var(--bg-dropdown);
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-lg);
@@ -563,6 +565,43 @@
 
 .ui-menu__content--wide {
   min-width: 220px;
+}
+
+/* #6660: a sticky chevron strip at an edge of a menu that has rows hidden past
+   it (MenuScrollCues.tsx). It overlays the rows, so it takes no layout room;
+   a press on it scrolls the menu a page that way. */
+.ui-menu__scroll-cue {
+  position: sticky;
+  z-index: var(--z-base);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--spacing-lg);
+  background-color: var(--bg-dropdown);
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.ui-menu__scroll-cue[hidden] {
+  display: none;
+}
+
+.ui-menu__scroll-cue--up {
+  top: calc(-1 * var(--spacing-xs));
+  margin-top: calc(-1 * var(--spacing-xs));
+  margin-bottom: calc(var(--spacing-xs) - var(--spacing-lg));
+  border-bottom: 1px solid var(--border-primary);
+}
+
+.ui-menu__scroll-cue--down {
+  bottom: calc(-1 * var(--spacing-xs));
+  margin-bottom: calc(-1 * var(--spacing-xs));
+  margin-top: calc(var(--spacing-xs) - var(--spacing-lg));
+  border-top: 1px solid var(--border-primary);
+}
+
+.ui-menu__scroll-cue:hover {
+  color: var(--text-primary);
 }
 
 .ui-menu__item {
@@ -1390,8 +1429,10 @@
   align-items: center;
   gap: var(--spacing-sm);
   margin-top: var(--spacing-md);
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
+  /* A control label, read like the radio labels beside it: primary text at
+     the body size. The old secondary small text was too faint in dark themes
+     (#6621). */
+  color: var(--text-primary);
   cursor: pointer;
 }
 

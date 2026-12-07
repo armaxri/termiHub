@@ -4,6 +4,8 @@ import {
   connectionErrorHeading,
   connectionErrorHint,
   connectionErrorKindFromCode,
+  editFieldsForFailure,
+  sshKeyReencryptCommand,
   isHintLedErrorKind,
   isNetworkErrorKind,
   isSelfExplainingErrorKind,
@@ -181,6 +183,11 @@ describe("connectionErrorHint — every kind for every family", () => {
     // A stopped container; Docker / Podman not running (#6588).
     "not-running": ["docker"],
     "runtime-unavailable": FAMILIES,
+    // SSH key, algorithm, proxy and shell failures; family-neutral (#6589).
+    "key-unusable": FAMILIES,
+    "no-common-algorithm": FAMILIES,
+    "proxy-failed": FAMILIES,
+    "shell-refused": FAMILIES,
     other: [],
   };
 
@@ -340,5 +347,89 @@ describe("Docker attach and runtime failures (#6588)", () => {
     expect(connectionErrorKindFromCode(missing.code)).toBe("not-found");
     expect(connectionErrorHint("docker", "not-found")?.text).toMatch(/Container not found/);
     expect(missing.message).not.toMatch(/Session not found|Failed to spawn/);
+  });
+});
+
+describe("SSH key, algorithm, proxy and shell failures (#6589)", () => {
+  const KINDS = [
+    ["key_unusable", "key-unusable", "The SSH key file can't be read"],
+    [
+      "no_common_algorithm",
+      "no-common-algorithm",
+      "termiHub and the server share no SSH algorithm",
+    ],
+    ["proxy_failed", "proxy-failed", "The proxy refused the connection"],
+    ["shell_refused", "shell-refused", "Signed in, but the server did not start a shell"],
+  ] as const;
+
+  it("maps each code to its kind and heading, and leads with the hint", () => {
+    for (const [code, kind, heading] of KINDS) {
+      expect(connectionErrorKindFromCode(code)).toBe(kind);
+      expect(connectionErrorHeading(kind)).toBe(heading);
+      expect(isHintLedErrorKind(kind, connectionErrorHint("ssh", kind))).toBe(true);
+      expect(isNetworkErrorKind(kind)).toBe(false);
+    }
+  });
+
+  it("gives an unusable key the ssh-keygen re-encrypt command for its key", () => {
+    const hint = connectionErrorHint("ssh", "key-unusable", "linux", {
+      keyPath: "~/.ssh/id_work",
+    });
+    expect(hint?.text).toMatch(/key path/i);
+    expect(hint?.command).toBe("ssh-keygen -p -f ~/.ssh/id_work");
+    // Without a known key path, a placeholder names what goes there.
+    expect(connectionErrorHint("ssh", "key-unusable")?.command).toBe("ssh-keygen -p -f <key file>");
+  });
+
+  it("quotes a key path a shell would split, keeping ~ expandable", () => {
+    expect(sshKeyReencryptCommand("~/My Keys/id_rsa")).toBe('ssh-keygen -p -f ~/"My Keys/id_rsa"');
+    expect(sshKeyReencryptCommand("/keys/a b")).toBe('ssh-keygen -p -f "/keys/a b"');
+    expect(sshKeyReencryptCommand("C:\\Users\\me\\.ssh\\id")).toBe(
+      "ssh-keygen -p -f C:\\Users\\me\\.ssh\\id"
+    );
+    expect(sshKeyReencryptCommand("  ")).toBe("ssh-keygen -p -f <key file>");
+  });
+
+  it("says an old or locked-down server is the likely cause", () => {
+    expect(hintText("ssh", "no-common-algorithm")).toMatch(/too old or locked down/);
+  });
+});
+
+describe("editFieldsForFailure (#6589)", () => {
+  it("points each SSH kind at the field that fixes it", () => {
+    expect(editFieldsForFailure("key-unusable", "ssh")[0]).toBe("keyPath");
+    expect(editFieldsForFailure("proxy-failed", "ssh")[0]).toBe("proxyHost");
+    expect(editFieldsForFailure("auth", "ssh")[0]).toBe("username");
+    expect(editFieldsForFailure("refused", "ssh")).toEqual(["port"]);
+    expect(editFieldsForFailure("dns", "ssh")).toEqual(["host"]);
+    expect(editFieldsForFailure("shell-refused", "ssh")).toEqual(["host"]);
+  });
+
+  it("uses the SSH tunnel's key on a remote desktop", () => {
+    expect(editFieldsForFailure("key-unusable", "rdp")[0]).toBe("sshKeyPath");
+    expect(editFieldsForFailure("proxy-failed", "vnc")).toContain("sshProxyHost");
+  });
+
+  it("points a serial device failure at the port field", () => {
+    for (const kind of ["not-found", "permission", "busy", "timeout"] as const) {
+      expect(editFieldsForFailure(kind, "serial")).toEqual(["port"]);
+    }
+  });
+
+  it("points a Docker attach failure at the container, then its other targets", () => {
+    for (const kind of ["not-found", "not-running"] as const) {
+      expect(editFieldsForFailure(kind, "docker")).toEqual([
+        "existingContainer",
+        "composeService",
+        "image",
+      ]);
+    }
+    expect(editFieldsForFailure("runtime-unavailable", "docker")).toEqual(["runtime"]);
+  });
+
+  it("asks for the user name on a rejected sign-in, for every type", () => {
+    for (const family of ["ssh", "telnet", "rdp", "vnc", "ftp"] as const) {
+      expect(editFieldsForFailure("auth", family)[0]).toBe("username");
+    }
   });
 });

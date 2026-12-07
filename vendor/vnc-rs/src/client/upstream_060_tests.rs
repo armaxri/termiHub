@@ -191,6 +191,34 @@ async fn rfb33_vnc_auth_failure_does_not_wait_for_a_reason() {
 }
 
 #[tokio::test]
+async fn rfb38_vnc_auth_failure_is_a_typed_rejection_with_its_reason() {
+    // termiHub fork (#6566): RFB 3.8 follows a failed SecurityResult with a
+    // reason. It used to surface as `General`, so the app could not tell a
+    // rejected password from any other failure and never asked for one.
+    let result = handshake(b"RFB 003.008\n", |mut s| async move {
+        s.write_all(&[1, 2]).await.unwrap(); // offer VncAuth
+        let mut chosen = [0];
+        s.read_exact(&mut chosen).await.unwrap();
+        assert_eq!(chosen, [2]);
+        s.write_all(&[0; 16]).await.unwrap(); // challenge
+        let mut response = [0; 16];
+        s.read_exact(&mut response).await.unwrap();
+        s.write_all(&1_u32.to_be_bytes()).await.unwrap(); // Failed
+        let reason = b"password check failed!";
+        s.write_all(&(reason.len() as u32).to_be_bytes())
+            .await
+            .unwrap();
+        s.write_all(reason).await.unwrap();
+        std::future::pending::<()>().await;
+    })
+    .await;
+    assert!(
+        matches!(&result, Err(VncError::AuthRejected(r)) if r == "password check failed!"),
+        "{result:?}"
+    );
+}
+
+#[tokio::test]
 async fn invalid_caller_pixel_format_is_rejected_at_build() {
     let (client_io, _server) = tokio::io::duplex(64);
     let mut pf = PixelFormat::rgba();

@@ -100,6 +100,14 @@
   min-height: 28px;
 }
 
+/* The h3 around a group's toggle (#6598): no heading look of its own. */
+.connection-list__group-heading {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+}
+
 .connection-list__group-toggle {
   display: flex;
   align-items: center;
@@ -516,6 +524,30 @@
  * from the Button primitive (ghost / xs / iconOnly); only the absolute
  * placement and the opacity reveal live here.
  */
+/*
+ * #6632: while the Connect button shows (hover, keyboard focus), the name
+ * keeps the button's slot free at its end, so a cut name's tail (the middle
+ * cut keeps the end, exactly where the button sits) is never under it.
+ *
+ * The slot is taken inside the label and never resizes a box the cut measures
+ * (the label, its tail, the row: useCloseEllipsisGap): a middle-cut label
+ * gets an empty trailing flex item, which only squeezes the head's own CSS
+ * ellipsis, so the tail, and the word where sibling names part (#6461), stay
+ * the same on hover and nothing is re-cut under the pointer (#6495). At rest
+ * the name keeps the whole row: a reserve there cost the sibling cut its room.
+ * A label too short to split has no observer, so plain padding does there.
+ */
+.connection-tree__item-row:has(> .connection-tree__connect):is(:hover, :focus-within)
+  .connection-tree__label.ui-truncate--middle::after {
+  content: "";
+  flex: 0 0 calc(var(--control-height-sm) + var(--spacing-xs));
+}
+
+.connection-tree__item-row:has(> .connection-tree__connect):is(:hover, :focus-within)
+  .connection-tree__label:not(.ui-truncate--middle) {
+  padding-right: calc(var(--control-height-sm) + var(--spacing-xs));
+}
+
 .connection-tree__connect {
   position: absolute;
   right: var(--spacing-sm);

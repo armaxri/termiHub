@@ -15,6 +15,9 @@
  *
  * #6443: a narrow strip's button reads "+N", and its tabs keep a word with
  * their number.
+ *
+ * #6635: a keyboard-focused tab's ring is drawn inside the tab in every theme,
+ * so the strip's overflow cannot clip it, and focusing a tab moves no widths.
  */
 
 import { mkdirSync } from "node:fs";
@@ -22,6 +25,12 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { darkTheme } from "../../src/themes/dark";
+import { highContrastDarkTheme } from "../../src/themes/high-contrast-dark";
+import { highContrastLightTheme } from "../../src/themes/high-contrast-light";
+import { lightTheme } from "../../src/themes/light";
+import { solarizedDarkTheme } from "../../src/themes/solarized-dark";
+import { solarizedLightTheme } from "../../src/themes/solarized-light";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
@@ -354,3 +363,77 @@ test("a strip that fits shows neither fades nor the tab-list button", async ({ p
   expect(m.end.shown).toBe(false);
   await expect(page.locator("[data-testid=tab-bar-more]")).toHaveCount(0);
 });
+
+/** `#rrggbb` as the `rgb(r, g, b)` string getComputedStyle reports. */
+function rgb(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+const RING_THEMES = [
+  darkTheme,
+  lightTheme,
+  solarizedDarkTheme,
+  solarizedLightTheme,
+  highContrastDarkTheme,
+  highContrastLightTheme,
+];
+
+for (const theme of RING_THEMES) {
+  test(`a focused tab shows its whole ring inside the strip (${theme.id}, #6635)`, async ({
+    page,
+  }) => {
+    mkdirSync(DIR, { recursive: true });
+    await boot(page, { terminal: true });
+    await page.evaluate((t) => window.__visual.applyTheme(t), theme.id);
+    const ids = await addTabs(page, ["zsh", "ops@build", "build-server"]);
+    const widths = () =>
+      page.evaluate(() =>
+        Array.from(document.querySelectorAll<HTMLElement>("[role=tab]")).map(
+          (t) => t.getBoundingClientRect().width
+        )
+      );
+    const before = await widths();
+    // Keyboard focus on the first tab (its left edge is the scroller's), so
+    // :focus-visible matches.
+    await page.locator(`[data-testid="tab-${ids[2]}"]`).focus();
+    await page.keyboard.press("Home");
+    const first = page.locator(`[data-testid="tab-${ids[0]}"]`);
+    await expect(first).toBeFocused();
+    await settle(page);
+    const ring = await first.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const scroller = document
+        .querySelector<HTMLElement>("[data-testid=tab-bar-scroller]")!
+        .getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      const offset = parseFloat(cs.outlineOffset);
+      const width = parseFloat(cs.outlineWidth);
+      // The outline's outer edge: the border box grown by offset + width.
+      const grow = offset + width;
+      return {
+        style: cs.outlineStyle,
+        width,
+        offset,
+        color: cs.outlineColor,
+        shadow: cs.boxShadow,
+        inside:
+          box.left - grow >= scroller.left - 0.5 &&
+          box.top - grow >= scroller.top - 0.5 &&
+          box.right + grow <= scroller.right + 0.5 &&
+          box.bottom + grow <= scroller.bottom + 0.5,
+      };
+    });
+    const expectedWidth = theme.highContrast ? 3 : 2;
+    expect(ring.style).toBe("solid");
+    expect(ring.width).toBe(expectedWidth);
+    expect(ring.color).toBe(rgb(theme.colors.focusBorder));
+    expect(ring.offset, "the ring is pulled inside the tab").toBe(-expectedWidth);
+    expect(ring.shadow, "no outer shadow ring for the strip to clip").toBe("none");
+    expect(ring.inside, "the whole ring lies within the strip's scroller").toBe(true);
+    expect(await widths(), "focus moves no tab widths").toEqual(before);
+    await page
+      .locator("[data-testid=tab-bar]")
+      .screenshot({ path: join(DIR, `tab-focus-ring--${theme.id}.png`), animations: "disabled" });
+  });
+}

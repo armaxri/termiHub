@@ -140,13 +140,14 @@ fn legacy_pem_ec_key_with_an_unsupported_cipher_names_the_cipher() {
     // wrong passphrase, and the message must say what to do.
     for passphrase in [PASSPHRASE, "wrong-passphrase"] {
         let err = load("ecdsa_256_des3.pem", Some(passphrase)).expect_err("des3");
-        match err {
-            SessionError::SpawnFailed(msg) => {
-                assert!(msg.contains("DES-EDE3-CBC"), "{msg}");
-                assert!(msg.contains("ssh-keygen -p"), "{msg}");
-                assert!(msg.contains("~/.ssh/id_test"), "{msg}");
-            }
-            other => panic!("expected SpawnFailed, got {other:?}"),
-        }
+        // A typed unusable key, not a wrong passphrase (#6589).
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(crate::errors::ConnectFailureKind::KeyUnusable),
+            "{err:?}"
+        );
+        let msg = err.user_message();
+        assert!(msg.contains("DES-EDE3-CBC"), "{msg}");
+        assert!(msg.contains("ssh-keygen -p -f ~/.ssh/id_test"), "{msg}");
     }
 }

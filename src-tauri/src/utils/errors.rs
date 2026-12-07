@@ -205,6 +205,19 @@ pub enum IpcErrorCode {
     /// A file operation failed for a reason no other code names, from a core
     /// `FileErrorKind::Failed` (#6592). The message says what happened.
     FileOperationFailed,
+    /// The SSH key file is missing, unreadable or in an unsupported format or
+    /// cipher, from a core `ConnectFailureKind::KeyUnusable` (#6589).
+    KeyUnusable,
+    /// The SSH client and server share no key-exchange, cipher, MAC or
+    /// host-key algorithm, from a core `ConnectFailureKind::NoCommonAlgorithm`
+    /// (#6589).
+    NoCommonAlgorithm,
+    /// The SOCKS / HTTP proxy refused the tunnel or its credentials, from a
+    /// core `ConnectFailureKind::ProxyFailed` (#6589).
+    ProxyFailed,
+    /// Signed in, but the server refused the session channel, PTY or shell,
+    /// from a core `ConnectFailureKind::ShellRefused` (#6589).
+    ShellRefused,
 }
 
 impl IpcErrorCode {
@@ -254,6 +267,10 @@ impl IpcErrorCode {
             K::Dns => Self::Dns,
             K::NotRunning => Self::NotRunning,
             K::RuntimeUnavailable => Self::RuntimeUnavailable,
+            K::KeyUnusable => Self::KeyUnusable,
+            K::NoCommonAlgorithm => Self::NoCommonAlgorithm,
+            K::ProxyFailed => Self::ProxyFailed,
+            K::ShellRefused => Self::ShellRefused,
         }
     }
 
@@ -771,6 +788,15 @@ mod tests {
                 IpcErrorCode::RuntimeUnavailable,
                 "runtime_unavailable",
             ),
+            // SSH key, algorithm, proxy and shell failures (#6589).
+            (K::KeyUnusable, IpcErrorCode::KeyUnusable, "key_unusable"),
+            (
+                K::NoCommonAlgorithm,
+                IpcErrorCode::NoCommonAlgorithm,
+                "no_common_algorithm",
+            ),
+            (K::ProxyFailed, IpcErrorCode::ProxyFailed, "proxy_failed"),
+            (K::ShellRefused, IpcErrorCode::ShellRefused, "shell_refused"),
         ];
         // Every core kind but `AuthFailed` (its own variant) has a case.
         assert_eq!(cases.len(), K::ALL.len() - 1);

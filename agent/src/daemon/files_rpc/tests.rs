@@ -229,6 +229,53 @@ fn file_errors_cross_the_socket_typed() {
     assert!(back.to_string().contains("disk gone"));
 }
 
+/// An I/O failure keeps its cause across the socket (#6611): a full disk,
+/// a folder where a file was expected, a timeout.
+#[test]
+fn io_failures_cross_the_socket_with_their_kind() {
+    use std::io::{Error as IoError, ErrorKind as K};
+    use termihub_core::errors::FileErrorKind;
+    for (io_kind, kind) in [
+        (K::StorageFull, FileErrorKind::DiskFull),
+        (K::QuotaExceeded, FileErrorKind::DiskFull),
+        (K::IsADirectory, FileErrorKind::IsDirectory),
+        (K::TimedOut, FileErrorKind::Timeout),
+        (K::BrokenPipe, FileErrorKind::ConnectionLost),
+        (K::Other, FileErrorKind::Failed),
+    ] {
+        let wire: WireFileError = FileError::Io(IoError::new(io_kind, "/srv/a: no")).into();
+        let json = serde_json::to_vec(&wire).unwrap();
+        let back: FileError = serde_json::from_slice::<WireFileError>(&json)
+            .unwrap()
+            .into();
+        assert_eq!(back.kind(), kind, "{io_kind:?}");
+        assert_eq!(back.detail(), "/srv/a: no");
+    }
+}
+
+/// The `io_kind` is optional both ways (#6611): a reply from an older
+/// daemon (no `io_kind`) reads as a generic failure, an unknown slug from a
+/// newer one too, and the field is what an older worker would skip.
+#[test]
+fn io_kind_is_backward_compatible_on_the_socket() {
+    use termihub_core::errors::FileErrorKind;
+    let old: WireFileError =
+        serde_json::from_str(r#"{"kind":"io","message":"disk gone"}"#).unwrap();
+    let back: FileError = old.into();
+    assert_eq!(back.kind(), FileErrorKind::Failed);
+    assert!(back.to_string().contains("disk gone"));
+
+    let newer: WireFileError =
+        serde_json::from_str(r#"{"kind":"io","message":"x","io_kind":"from_the_future"}"#).unwrap();
+    assert_eq!(FileError::from(newer).kind(), FileErrorKind::Failed);
+
+    let wire: WireFileError = FileError::disk_full("full").into();
+    assert_eq!(
+        serde_json::to_value(&wire).unwrap(),
+        serde_json::json!({ "kind": "io", "message": "full", "io_kind": "disk_full" })
+    );
+}
+
 #[test]
 fn chunks_carry_their_request_id() {
     let payload = encode_chunk(0x0102_0304_0506_0708, b"abc");
@@ -370,9 +417,17 @@ async fn serve_times_out_a_hung_backend() {
     }
     let (outcome, _) = serve(&Hung, FileOp::List { path: "/".into() }, Vec::new()).await;
     match outcome {
+        // Typed as a timeout across the socket (#6611).
         FileOutcome::Failed {
-            error: WireFileError::OperationFailed { message },
-        } => assert!(message.contains("timed out"), "{message}"),
+            error:
+                WireFileError::Io {
+                    message,
+                    io_kind: Some(io_kind),
+                },
+        } => {
+            assert!(message.contains("timed out"), "{message}");
+            assert_eq!(io_kind, "timeout");
+        }
         other => panic!("expected a timeout, got {other:?}"),
     }
 }
@@ -784,4 +839,15 @@ async fn serve_refuses_a_local_copy_onto_or_into_itself() {
         assert_eq!(std::fs::read(&file).unwrap(), b"precious");
         assert_eq!(std::fs::read_dir(&src).unwrap().count(), 1);
     }
+}
+
+/// A worker whose daemon connection is gone reports a lost connection, not a
+/// generic failure, so the file browser says why (#6611).
+#[tokio::test]
+async fn a_detached_writer_fails_as_a_lost_connection() {
+    use termihub_core::errors::FileErrorKind;
+    let writer: crate::daemon::client::DaemonWriterHandle = Arc::new(tokio::sync::Mutex::new(None));
+    let browser = DaemonFileBrowser::new(writer, Arc::new(FileChannel::default()));
+    let err = browser.list_dir("/").await.expect_err("detached");
+    assert_eq!(err.kind(), FileErrorKind::ConnectionLost, "{err}");
 }

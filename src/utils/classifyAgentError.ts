@@ -4,17 +4,35 @@
 
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
 import {
-  AUTH_FAILED_CODE,
   SECOND_FACTOR_FAILED_CODE,
   SECOND_FACTOR_FAILED_MESSAGE,
   parseBackendError,
 } from "@/utils/backendErrorCode";
 import { connectionStateHeading } from "@/utils/connectionStateCopy";
+import {
+  connectionErrorHeading,
+  connectionErrorHint,
+  connectionErrorKindFromCode,
+  type ConnectionErrorHint,
+  type ConnectionErrorKind,
+} from "@/utils/connectionErrorHints";
+import { getPlatform } from "@/utils/platform";
 
-/** The specific error categories plus a generic fallback. */
+/**
+ * The specific error categories plus a generic fallback. The first group are
+ * SSH connect failures a terminal tab shows too, worded from the shared
+ * catalog (#6591); the second group exists only for agents.
+ */
 export type AgentErrorCategory =
   | "unreachable"
+  | "refused"
+  | "dns"
+  | "timeout"
   | "auth-failure"
+  | "agent-auth"
+  | "host-key-rejected"
+  /** Another SSH connect failure with a curated heading (an unusable key, …). */
+  | "connect-failure"
   | "second-factor-failure"
   | "agent-missing"
   | "agent-outdated"
@@ -26,46 +44,64 @@ export interface ClassifiedAgentError {
   title: string;
   message: string;
   rawError: string;
+  /**
+   * The shared connection-failure kind of the backend code (#6591): what the
+   * editor focuses for Edit connection. `other` for an agent-only failure.
+   */
+  kind: ConnectionErrorKind;
+  /**
+   * The terminal tab's hint for the same failure, with its fix command (the
+   * ssh-agent start command), or `null`.
+   */
+  hint: ConnectionErrorHint | null;
 }
 
 /**
- * Locale-independent backend error-code slugs mapped to their frontend category.
+ * Agent-only backend error-code slugs mapped to their frontend category.
  * The keys are typed against the ts-rs-generated {@link IpcErrorCode} (the Rust
  * single source of truth in `src-tauri/src/utils/errors.rs`), so a slug rename
- * or removal on the backend is a compile error here rather than silent drift —
- * the map is type-checked against the generated enum, not a hand-kept mirror.
+ * or removal on the backend is a compile error here rather than silent drift.
  * Classifying by these codes (rather than by matching English message text) is
  * what makes the outcome correct under any locale or rewording (I18N-002 /
  * ERR-003 / ARCH-006 / TAURI-008).
  */
-const CODE_TO_CATEGORY: Partial<Record<IpcErrorCode, Exclude<AgentErrorCategory, "unknown">>> = {
-  [AUTH_FAILED_CODE]: "auth-failure",
+const AGENT_CODE_TO_CATEGORY: Partial<
+  Record<
+    IpcErrorCode,
+    "second-factor-failure" | "agent-missing" | "agent-outdated" | "already-connected"
+  >
+> = {
   [SECOND_FACTOR_FAILED_CODE]: "second-factor-failure",
-  unreachable: "unreachable",
-  // A refused or unresolvable host is still a host that could not be reached
-  // (#5183).
-  refused: "unreachable",
-  dns: "unreachable",
   agent_missing: "agent-missing",
   agent_outdated: "agent-outdated",
   already_connected: "already-connected",
 };
 
-/** Static per-category presentation (title + user-facing message). */
-const CATEGORY_PRESENTATION: Record<
-  Exclude<AgentErrorCategory, "unknown">,
+/**
+ * The shared connection-failure kinds an agent's SSH connect raises, mapped to
+ * their category (#6591). The kind comes from the same
+ * {@link connectionErrorKindFromCode} a terminal tab uses, so both read one
+ * code the same way.
+ */
+const KIND_TO_CATEGORY: Partial<Record<ConnectionErrorKind, AgentErrorCategory>> = {
+  unreachable: "unreachable",
+  refused: "refused",
+  dns: "dns",
+  timeout: "timeout",
+  auth: "auth-failure",
+  "agent-auth": "agent-auth",
+  "host-key-rejected": "host-key-rejected",
+  "key-unusable": "connect-failure",
+  "no-common-algorithm": "connect-failure",
+  "proxy-failed": "connect-failure",
+  "shell-refused": "connect-failure",
+};
+
+/** Static per-category presentation of the agent-only failures (title + message). */
+const AGENT_PRESENTATION: Record<
+  "second-factor-failure" | "agent-missing" | "agent-outdated" | "already-connected",
   { title: string; message: string }
 > = {
-  unreachable: {
-    title: "Could not reach host",
-    message:
-      "The host could not be reached. Check that the hostname, port, and network connection are correct.",
-  },
-  "auth-failure": {
-    title: "Authentication failed",
-    message:
-      "SSH authentication was rejected. Check your username, password, or SSH key configuration.",
-  },
   "second-factor-failure": {
     title: "Verification failed",
     message: `${SECOND_FACTOR_FAILED_MESSAGE} Your saved password was kept.`,
@@ -88,17 +124,26 @@ const CATEGORY_PRESENTATION: Record<
 };
 
 /**
+ * The title a terminal tab gives a failure of `kind` (#6591): its curated
+ * heading, "Timed out", the hint panel's title ("SSH agent not ready"), or the
+ * generic "Connection failed".
+ */
+function sharedTitle(kind: ConnectionErrorKind, hint: ConnectionErrorHint | null): string {
+  if (kind === "timeout") return "Timed out";
+  return connectionErrorHeading(kind) ?? hint?.title ?? connectionStateHeading("failed");
+}
+
+/**
  * Classify a backend agent-connect error into a user-facing error.
  *
- * Classification is purely code-driven (ARCH-006 / TAURI-008 / ERR-008 Phase 3):
- * every agent-connect error the backend produces for these categories now
- * carries a stable, locale-independent {@link IpcErrorCode} — auth rejections
- * (`auth_failed`), a host that could not be reached (`unreachable`), a missing
- * agent binary (`agent_missing`), a protocol-incompatible agent
- * (`agent_outdated`), and an already-connected agent (`already_connected`). The
- * former English-substring sniffing fallback has been retired now that all
- * producers emit codes; an error carrying no recognized code falls through to a
- * generic "unknown" that surfaces the raw message rather than guessing.
+ * Classification is purely code-driven (ARCH-006 / TAURI-008 / ERR-008 Phase 3).
+ * An SSH connect failure (unreachable, refused, DNS, timeout, auth, ssh-agent,
+ * host key, …) is worded from the shared connection-failure catalog with the
+ * SSH family, the same words a terminal tab shows for it (#6591); only the
+ * agent's own failures (missing, outdated, already connected, second factor)
+ * keep local copy. An error carrying no recognized code (an older agent's or
+ * a future slug) falls through to a generic "unknown" that surfaces the raw
+ * message rather than guessing.
  */
 export function classifyAgentError(error: unknown): ClassifiedAgentError {
   const parsed = parseBackendError(error);
@@ -107,11 +152,30 @@ export function classifyAgentError(error: unknown): ClassifiedAgentError {
   const raw = parsed.message;
 
   if (parsed.code) {
-    // `parsed.code` is an arbitrary backend slug; only the recognized
-    // IpcErrorCode categories resolve, others fall through to "unknown".
-    const category = CODE_TO_CATEGORY[parsed.code as IpcErrorCode];
+    // `parsed.code` is an arbitrary backend slug; only recognized ones
+    // resolve, others fall through to "unknown".
+    const agentCategory = AGENT_CODE_TO_CATEGORY[parsed.code as IpcErrorCode];
+    if (agentCategory) {
+      return {
+        category: agentCategory,
+        ...AGENT_PRESENTATION[agentCategory],
+        rawError: raw,
+        kind: "other",
+        hint: null,
+      };
+    }
+    const kind = connectionErrorKindFromCode(parsed.code);
+    const category = KIND_TO_CATEGORY[kind];
     if (category) {
-      return { category, ...CATEGORY_PRESENTATION[category], rawError: raw };
+      const hint = connectionErrorHint("ssh", kind, getPlatform());
+      return {
+        category,
+        title: sharedTitle(kind, hint),
+        message: hint?.text ?? raw,
+        rawError: raw,
+        kind,
+        hint,
+      };
     }
   }
 
@@ -120,5 +184,7 @@ export function classifyAgentError(error: unknown): ClassifiedAgentError {
     title: connectionStateHeading("failed"),
     message: raw,
     rawError: raw,
+    kind: "other",
+    hint: null,
   };
 }
