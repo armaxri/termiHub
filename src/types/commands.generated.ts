@@ -120,6 +120,7 @@ import type { RemoteDesktopFileChannel } from "@/types/generated/RemoteDesktopFi
 import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktopUploadStarted";
 import type { RestoredStart } from "@/types/generated/RestoredStart";
 import type { RestorePrompt } from "@/types/generated/RestorePrompt";
+import type { RestoreSafetyNotice } from "@/types/generated/RestoreSafetyNotice";
 import type { RunCoverage } from "@/types/generated/RunCoverage";
 import type { RunLocation } from "@/types/generated/RunLocation";
 import type { SavedConnection } from "@/types/generated/SavedConnection";
@@ -405,7 +406,7 @@ export interface Commands {
   get_plugin_host_platform: { args: undefined; result: string };
   get_plugin_settings: { args: { id: string }; result: Record<string, JsonValue> };
   get_recovery_warnings: { args: undefined; result: Array<RecoveryWarning> };
-  get_restore_safety_notice: { args: undefined; result: unknown };
+  get_restore_safety_notice: { args: undefined; result: null | RestoreSafetyNotice };
   get_service_events: { args: { serviceId: string }; result: Array<ServiceEvent> };
   get_session_history: { args: undefined; result: Array<SessionHistoryEntry> };
   get_settings: { args: undefined; result: AppSettings };
