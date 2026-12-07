@@ -237,6 +237,10 @@ describe("high-contrast chrome switch (#6569)", () => {
     expect(css).toMatch(/\.ui-btn--ghost\s*\{[^}]*border-color:/);
   });
 
+  it("draws the sidebar edge in the panel-border colour, so it never doubles (MT-UI-13)", () => {
+    expect(css).toMatch(/\.sidebar\s*\{[^}]*border-right-color:\s*var\(--panel-border\)/);
+  });
+
   it("is imported right after the variables", () => {
     const global = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), "..", "styles", "global.css"),
