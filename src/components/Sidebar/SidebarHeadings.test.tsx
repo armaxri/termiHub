@@ -4,14 +4,49 @@
  * History, Schedules) is an h3 holding its disclosure button, so heading
  * navigation (VoiceOver rotor, NVDA `H`) can jump to "where am I". The test ids
  * and classes the harnesses key off stay where they were.
+ *
+ * The views that draw their own section titles follow the same pattern
+ * (#6626): Network tools' Quick actions, Monitors and Local, and the Plugins
+ * view's Installed count are h3s under the view's h2.
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { checkA11y } from "@/test/axe";
 import { withTooltip } from "@/test/tooltip";
 import { SidebarGroupHeader } from "./SidebarGroupHeader";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
+import { NetworkToolsSidebar } from "@/components/NetworkTools/NetworkToolsSidebar";
+import { PluginManagerView } from "@/components/Plugins/PluginManagerView";
+import { useAppStore } from "@/store/appStore";
+import { setupAgentsRegion } from "@/test/agentsRegionTestHarness";
+import type { InstalledPlugin } from "@/types/plugin";
+
+vi.mock("@/hooks/useConnectAgent", () => ({ useConnectAgent: () => () => Promise.resolve() }));
+vi.mock("@/services/networkApi", () => ({
+  networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
+  networkHttpMonitorStop: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorPause: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorResume: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorRemove: vi.fn(() => Promise.resolve()),
+  onHttpMonitorCheck: vi.fn(() => Promise.resolve(() => {})),
+  onHttpMonitorChanged: vi.fn(() => Promise.resolve(() => {})),
+}));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("@/services/api", () => ({
+  previewPlugin: vi.fn(),
+  assessPluginTrust: vi.fn(),
+  checkPluginUpdates: vi.fn(() => Promise.resolve([])),
+  fetchPluginIndex: vi.fn(() =>
+    Promise.resolve({ url: "https://idx", isDefault: true, signature: "verified", entries: [] })
+  ),
+}));
+vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
+
+setupAgentsRegion();
+
+/** The text of each h3 in the container, in document order. */
+const h3s = () => [...container.querySelectorAll("h3")].map((h) => h.textContent);
 
 let container: HTMLDivElement;
 let root: Root;
@@ -109,6 +144,85 @@ describe("SidebarSectionHeader heading (#6598)", () => {
         </aside>
       )
     );
+    expect(await checkA11y(container)).toHaveNoViolations();
+  });
+});
+
+describe("NetworkToolsSidebar section titles (#6626)", () => {
+  async function renderView() {
+    useAppStore.setState({ httpMonitors: [] });
+    await act(async () =>
+      root.render(
+        withTooltip(
+          <aside aria-label="Network tools">
+            <h2>Network tools</h2>
+            <NetworkToolsSidebar />
+          </aside>
+        )
+      )
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+
+  it("are h3s; the Monitors heading leaves its Refresh button outside", async () => {
+    await renderView();
+    expect(h3s()).toEqual(["Quick actions", "Monitors", "Local"]);
+    const refresh = container.querySelector('[data-testid="network-refresh-monitors"]');
+    expect(refresh).not.toBeNull();
+    expect(refresh?.closest("h3")).toBeNull();
+    expect(container.querySelectorAll(".network-sidebar__section-title")).toHaveLength(3);
+  });
+
+  it("has no axe violations", async () => {
+    await renderView();
+    expect(await checkA11y(container)).toHaveNoViolations();
+  });
+});
+
+describe("PluginManagerView section title (#6626)", () => {
+  const installed: InstalledPlugin = {
+    manifest: {
+      id: "k8s",
+      name: "Kubernetes Exec",
+      version: "1.2.0",
+      author: "author",
+      description: "desc",
+      license: "MIT",
+      apiVersion: "1.0",
+      platforms: ["macos"],
+      permissions: ["terminal"],
+      extensions: {
+        terminalBackend: { connectionType: "k8s", displayName: "Kubernetes", configSchema: {} },
+      },
+    },
+    state: "active",
+    installedAt: 1767225600000,
+  };
+
+  async function renderView() {
+    useAppStore.setState({ plugins: [installed] });
+    await act(async () =>
+      root.render(
+        withTooltip(
+          <aside aria-label="Plugins">
+            <h2>Plugins</h2>
+            <PluginManagerView />
+          </aside>
+        )
+      )
+    );
+  }
+
+  it("is an h3 that keeps its class", async () => {
+    await renderView();
+    const heading = container.querySelector("h3.plugin-manager__sep");
+    expect(heading?.textContent).toBe("Installed (1)");
+  });
+
+  it("has no axe violations", async () => {
+    await renderView();
     expect(await checkA11y(container)).toHaveNoViolations();
   });
 });
