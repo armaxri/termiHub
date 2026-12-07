@@ -58,49 +58,57 @@ export function PaneRow({
   ]
     .filter(Boolean)
     .join(" ");
+  // The slot offset sits on a wrapper, never on the row: dnd-kit measures a
+  // droppable without its own transform, so a translated folder row would be
+  // hit-tested at the top of the list.
   return (
-    <ContextMenuRoot>
-      <ContextMenuTrigger asChild>
-        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- an aria-activedescendant option: the listbox owns focus and the keys (arrows, Space, Enter, F2, Delete, Shift+F10) */}
-        <div
-          ref={dnd.setNodeRef}
-          {...dnd.dragAttributes}
-          {...dnd.listeners}
-          id={id}
-          role="option"
-          aria-selected={selected}
-          className={className}
-          style={{ transform: `translateY(${top}px)` }}
-          onClick={onClick}
-          onContextMenu={onContextMenu}
-          onDoubleClick={entry.isDirectory ? onOpen : undefined}
-          data-drop-target={dnd.dropTarget || undefined}
-          data-testid={`transfer-pane-${side}-row-${entry.name}`}
-        >
-          {entry.isDirectory ? (
-            <Folder size={ICON_SIZE.sm} className="transfer-pane__icon" aria-hidden="true" />
-          ) : (
-            <File size={ICON_SIZE.sm} className="transfer-pane__icon" aria-hidden="true" />
-          )}
-          <span className="transfer-pane__name">
-            <CutName text={entry.name} tooltip />
-          </span>
-          {columns.modified && (
-            <span
-              className="transfer-pane__cell transfer-pane__modified"
-              title={formatAbsoluteTime(entry.modified) || undefined}
-            >
-              {formatCompactAge(entry.modified)}
+    <div
+      className="transfer-pane__virtual-row"
+      role="presentation"
+      style={{ transform: `translateY(${top}px)` }}
+    >
+      <ContextMenuRoot>
+        <ContextMenuTrigger asChild>
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- an aria-activedescendant option: the listbox owns focus and the keys (arrows, Space, Enter, F2, Delete, Shift+F10) */}
+          <div
+            ref={dnd.setNodeRef}
+            {...dnd.dragAttributes}
+            {...dnd.listeners}
+            id={id}
+            role="option"
+            aria-selected={selected}
+            className={className}
+            onClick={onClick}
+            onContextMenu={onContextMenu}
+            onDoubleClick={entry.isDirectory ? onOpen : undefined}
+            data-drop-target={dnd.dropTarget || undefined}
+            data-testid={`transfer-pane-${side}-row-${entry.name}`}
+          >
+            {entry.isDirectory ? (
+              <Folder size={ICON_SIZE.sm} className="transfer-pane__icon" aria-hidden="true" />
+            ) : (
+              <File size={ICON_SIZE.sm} className="transfer-pane__icon" aria-hidden="true" />
+            )}
+            <span className="transfer-pane__name">
+              <CutName text={entry.name} tooltip />
             </span>
-          )}
-          {columns.size && (
-            <span className="transfer-pane__cell transfer-pane__size">
-              {entry.isDirectory ? "" : formatBytes(entry.size)}
-            </span>
-          )}
-        </div>
-      </ContextMenuTrigger>
-      <ContextMenuContent>{menu}</ContextMenuContent>
-    </ContextMenuRoot>
+            {columns.modified && (
+              <span
+                className="transfer-pane__cell transfer-pane__modified"
+                title={formatAbsoluteTime(entry.modified) || undefined}
+              >
+                {formatCompactAge(entry.modified)}
+              </span>
+            )}
+            {columns.size && (
+              <span className="transfer-pane__cell transfer-pane__size">
+                {entry.isDirectory ? "" : formatBytes(entry.size)}
+              </span>
+            )}
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>{menu}</ContextMenuContent>
+      </ContextMenuRoot>
+    </div>
   );
 }

@@ -214,11 +214,15 @@
   box-shadow: inset 0 0 0 1px var(--focus-border);
 }
 
-.transfer-pane__row {
+/* A row's virtual slot (#6643), placed at its offset in the spacer. */
+.transfer-pane__virtual-row {
   position: absolute;
   top: 0;
   right: 0;
   left: 0;
+}
+
+.transfer-pane__row {
   display: flex;
   align-items: center;
   gap: var(--spacing-sm);
