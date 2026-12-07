@@ -27,8 +27,6 @@ import {
   ClipboardPaste,
   Globe,
   X,
-  ChevronUp,
-  ChevronDown,
   ExternalLink,
   FolderInput,
   CopyPlus,
@@ -70,9 +68,7 @@ import { isLocalConnectionConfig, isWslConnectionConfig } from "@/utils/typedCon
 import { getWslDistroName, wslToWindowsPath, windowsToWslPath } from "@/utils/shell-detection";
 import { formatBytes, formatCompactAge, formatAbsoluteTime } from "@/utils/formatters";
 import {
-  sortEntries,
-  filterEntries,
-  filterHiddenEntries,
+  nextFileSort,
   resolveSymlinkTarget,
   sortNeedsMenu,
   fileListEditKey,
@@ -109,6 +105,8 @@ import { FileMoveConflictDialog } from "./FileMoveConflictDialog";
 import { MoveToDialog, type MoveToRequest } from "./MoveToDialog";
 import { FileBookmarksManageDialog, FileBookmarksSubmenu } from "./FileBookmarksMenu";
 import { FileBrowserActions } from "./FileBrowserActions";
+import { SortHeader, SortedByHint } from "./FileSortHeader";
+import { useFileListView, type FileListColumns } from "@/hooks/useFileListView";
 import { buildFileBrowserActions } from "./fileBrowserHeaderActions";
 import { useFileRowDnd } from "./fileBrowserDnd";
 import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
@@ -173,23 +171,6 @@ interface FileRowProps {
   dragEntries: FileEntry[];
   /** Which data columns the listing shows (#5623); a column never shows without data. */
   columns: FileListColumns;
-}
-
-/** Which of the Modified / Size columns the current listing shows (#5623). */
-export interface FileListColumns {
-  modified: boolean;
-  size: boolean;
-}
-
-/**
- * Show a data column only when at least one listed entry has a value for it, so
- * a header never promises a column of blanks (#5623).
- */
-export function fileListColumns(entries: readonly FileEntry[]): FileListColumns {
-  return {
-    modified: entries.some((e) => !!e.modified),
-    size: entries.some((e) => !e.isDirectory && formatBytes(e.size) !== ""),
-  };
 }
 
 /**
@@ -469,88 +450,6 @@ export function MultiSelectMenuItems({
         <Trash2 size={ICON_SIZE.sm} /> Delete ({count} items)
       </MenuItem>
     </>
-  );
-}
-
-/** A single clickable sort-column header. Toggles direction when re-clicked. */
-function SortHeader({
-  label,
-  col,
-  activeKey,
-  direction,
-  onToggle,
-  children,
-}: {
-  label: string;
-  col: FileSortKey;
-  activeKey: FileSortKey;
-  direction: SortDirection;
-  onToggle: (col: FileSortKey) => void;
-  /** Extra content after the label (the Name header's "sorted by" hint, #5671). */
-  children?: React.ReactNode;
-}) {
-  const active = activeKey === col;
-  // `aria-sort` is only valid on columnheader/rowheader, and these headers are
-  // plain buttons outside any grid — so the sort state goes in the name (#4349).
-  const accessibleLabel = active
-    ? `${label}, sorted ${direction === "asc" ? "ascending" : "descending"}`
-    : `Sort by ${label}`;
-  return (
-    <button
-      type="button"
-      className={`ui-section-label file-browser__col file-browser__col--${col}${
-        active ? " file-browser__col--active" : ""
-      }`}
-      onClick={() => onToggle(col)}
-      aria-label={accessibleLabel}
-      data-testid={`file-browser-sort-${col}`}
-    >
-      <span>{label}</span>
-      {children}
-      {active &&
-        (direction === "asc" ? (
-          <ChevronUp size={ICON_SIZE.xs} className="file-browser__col-caret" />
-        ) : (
-          <ChevronDown size={ICON_SIZE.xs} className="file-browser__col-caret" />
-        ))}
-    </button>
-  );
-}
-
-/**
- * "· sorted by size ↓" beside the Name header (#5671): the active sort column
- * is not always on screen — Modified / Size hide with their headers at narrow
- * widths (CSS container queries) or when the listing has no such data. The
- * hint is visible exactly then: `always` when the column is not rendered at
- * all, otherwise only inside the container query that hides that column.
- */
-function SortedByHint({
-  sortKey,
-  direction,
-  always,
-}: {
-  sortKey: Exclude<FileSortKey, "name">;
-  direction: SortDirection;
-  always: boolean;
-}) {
-  return (
-    <span
-      className={`file-browser__col-sorted-by file-browser__col-sorted-by--${sortKey}${
-        always ? " file-browser__col-sorted-by--always" : ""
-      }`}
-      data-testid="file-browser-sorted-by"
-    >
-      · sorted by {sortKey}
-      {direction === "asc" ? (
-        <ChevronUp size={ICON_SIZE.xs} className="file-browser__col-caret" aria-label="ascending" />
-      ) : (
-        <ChevronDown
-          size={ICON_SIZE.xs}
-          className="file-browser__col-caret"
-          aria-label="descending"
-        />
-      )}
-    </span>
   );
 }
 
@@ -1321,24 +1220,14 @@ export function FileBrowser() {
   const showHiddenFiles = useAppStore((s) => s.layoutConfig.showHiddenFiles ?? false);
   const updateLayoutConfig = useAppStore((s) => s.updateLayoutConfig);
 
-  // Hidden filter first, then sort, then the text filter — the single source of
-  // order for both the rendered rows and keyboard navigation, so the two never
-  // disagree. Kept as separate memos so filter keystrokes don't re-sort the
-  // whole directory and toggling hidden files doesn't re-run the text filter.
-  const visibleEntries = useMemo(
-    () => filterHiddenEntries(fileEntries, showHiddenFiles),
-    [fileEntries, showHiddenFiles]
-  );
-  const sortedEntries = useMemo(
-    () => sortEntries(visibleEntries, sort.key, sort.dir),
-    [visibleEntries, sort.key, sort.dir]
-  );
-  const displayEntries = useMemo(
-    () => filterEntries(sortedEntries, filterQuery),
-    [sortedEntries, filterQuery]
-  );
-  // Columns follow the unfiltered listing so they do not jump while filtering.
-  const columns = useMemo(() => fileListColumns(visibleEntries), [visibleEntries]);
+  // Hidden filter first, then sort, then the text filter — shared with the
+  // transfer view's panes (#6643); the single source of order for both the
+  // rendered rows and keyboard navigation.
+  const { displayEntries, columns } = useFileListView(fileEntries, {
+    showHidden: showHiddenFiles,
+    sort,
+    filterQuery,
+  });
 
   // Scroll container for the row list; the virtualizer measures and scrolls it.
   const listRef = useRef<HTMLDivElement>(null);
@@ -1446,9 +1335,7 @@ export function FileBrowser() {
   }, [navigateUp, resetNavState]);
 
   const toggleSort = useCallback((key: FileSortKey) => {
-    setSort((prev) =>
-      prev.key === key ? { key, dir: prev.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }
-    );
+    setSort((prev) => nextFileSort(prev, key));
   }, []);
 
   const sessionFileBrowserId = useAppStore((s) => s.sessionFileBrowserId);
