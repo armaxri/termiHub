@@ -214,6 +214,17 @@ credentialAutoLockMinutes?: number,
  */
 rightClickBehavior?: RightClickBehavior, 
 /**
+ * Copy terminal text to the clipboard as soon as it is selected
+ * (#6755). `None` → the platform default (on for Linux, off elsewhere).
+ */
+copyOnSelect?: boolean, 
+/**
+ * Paste with a middle-click in the terminal (#6755); on Linux the
+ * primary selection, else the clipboard. `None` → the platform default
+ * (on for Linux, off elsewhere).
+ */
+middleClickPaste?: boolean, 
+/**
  * Default line ending sent on Enter and used to normalize pasted text:
  * "cr", "lf", or "crlf". None = frontend default ("lf").
  */
