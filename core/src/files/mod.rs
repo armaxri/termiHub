@@ -113,7 +113,8 @@ pub struct FileEntry {
     pub size: u64,
     /// ISO 8601 timestamp.
     pub modified: String,
-    /// Unix "rwxrwxrwx" format, `None` when not available.
+    /// Unix "rwxrwxrwx" format as `ls -l` prints it, setuid/setgid/sticky
+    /// included as `s`/`S`/`t`/`T`; `None` when not available.
     pub permissions: Option<String>,
     /// Cheap, conservative writability hint derived from the permission string
     /// (see [`utils::writable_from_permissions`]): `Some(false)` only when *no*
