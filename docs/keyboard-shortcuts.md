@@ -353,12 +353,12 @@ same step as the row's run button, whichever it shows now: **Start**, **Stop** o
 The command palette (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>P</kbd>) keeps focus in its
 search field. While it is open:
 
-| Key                                                            | Action                                                       |
-| -------------------------------------------------------------- | ------------------------------------------------------------ |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another result                                       |
-| <kbd>Enter</kbd>                                               | Run or open the highlighted result; with no match, see below |
-| <kbd>Backspace</kbd>                                           | With an empty search in a sub-list, go back to the main list |
-| <kbd>Esc</kbd>                                                 | Close the palette                                            |
+| Key                                                            | Action                                                                                        |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another result                                                                        |
+| <kbd>Enter</kbd>                                               | Run or open the highlighted result; with no match, connect to a typed host or search Settings |
+| <kbd>Backspace</kbd>                                           | With an empty search in a sub-list, go back to the main list                                  |
+| <kbd>Esc</kbd>                                                 | Close the palette                                                                             |
 
 When nothing matches, <kbd>Enter</kbd> searches Settings for what was typed. When the
 search reads as a host (`db01.example.com`, `10.0.0.5`, `admin@db01`, `db01:2222`),

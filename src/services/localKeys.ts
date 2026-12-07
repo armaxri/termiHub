@@ -156,7 +156,8 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       {
         id: "run",
         keys: ["Enter"],
-        action: "Run or open the highlighted result; with no match, search Settings",
+        action:
+          "Run or open the highlighted result; with no match, connect to a typed host or search Settings",
       },
       {
         id: "back",
