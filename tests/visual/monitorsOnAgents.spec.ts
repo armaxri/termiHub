@@ -43,6 +43,8 @@ const STATES = {
     "termiHub cannot read where one runs: set it up again, choosing where it runs.",
   "alert--down":
     "A monitor went down while another view is open: a named toast with Open, and a count on Network tools.",
+  "delete--undo":
+    "A monitor deleted from its row's menu: gone from the list, a toast naming its checks with Undo.",
   "panel--open-down":
     "A Down monitor opened from the sidebar: its checks on top, the New monitor form folded.",
 } as const;
@@ -211,7 +213,8 @@ for (const viewport of WINDOWS) {
         const owedActions = page.locator(
           `${id("monitor-row-owed")} .sidebar-list-item__actions button`
         );
-        await expect(owedActions).toHaveCount(2);
+        // Open only: Delete is in the row's menu, not beside Stop (#6831).
+        await expect(owedActions).toHaveCount(1);
         // The whole reason is there, on as many lines as it needs.
         const reason = page.locator(id("monitor-reason-edge"));
         expect.soft(await reason.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
@@ -365,6 +368,25 @@ for (const viewport of WINDOWS) {
         await page.locator(id("monitor-alert-open")).click();
         await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
         await expect(page.locator(id("activity-bar-badge-network-tools"))).toHaveCount(0);
+      });
+
+      test("delete--undo", async ({ page }) => {
+        await boot(page, theme, {
+          network_http_monitor_list: [DOWN, ...MONITORS],
+          list_http_monitor_checks: DOWN_CHECKS,
+        });
+        const row = page.locator(`${id("network-monitors-section")} ${id("monitor-row-down")}`);
+        // No Delete beside Stop: it is in the row's menu (#6831).
+        await expect(row.locator('[aria-label="Delete monitor"]')).toHaveCount(0);
+        await row.click({ button: "right" });
+        await page.locator(id("monitor-menu-delete-down")).click();
+        const toast = page.locator(id("monitor-delete-undo-toast"));
+        await expect(toast).toContainText("Deleted monitor “Shop” and its 6 recorded checks.");
+        await expect(row).toHaveCount(0);
+        await shot(page, "delete--undo", id("sidebar"));
+        // Undo brings it back.
+        await page.locator(id("monitor-delete-undo-toast-undo")).click();
+        await expect(row).toHaveCount(1);
       });
     });
   }
