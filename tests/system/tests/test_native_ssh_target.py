@@ -962,3 +962,129 @@ def test_down_without_system_changes_is_idempotent(fixture_state):
         assert result.returncode == 0, result.stderr
     assert not state.exists()
     assert not marker.exists()
+
+
+# ── Only this app's connection is dropped (#6600) ────────────────────────────
+
+
+def test_lsof_peer_ports_reads_the_server_side_sockets():
+    output = "\n".join(
+        [
+            "p300",
+            "f5",
+            "n127.0.0.1:22400->127.0.0.1:51001",
+            "p301",
+            "f3",
+            "n[::1]:22400->[::1]:51002",
+            # The login user's own outbound socket to the sshd: its client end.
+            "p302",
+            "n127.0.0.1:51003->127.0.0.1:22400",
+            # Another port entirely.
+            "p303",
+            "n127.0.0.1:8080->127.0.0.1:51004",
+            "pbogus",
+            "n127.0.0.1:22400->127.0.0.1:51005",
+        ]
+    )
+    assert native_ssh.lsof_peer_ports(output, 22400) == {"300": 51001, "301": 51002}
+
+
+def test_windows_peer_ports_parses_the_fixture_json():
+    peers = native_ssh.windows_peer_ports('{"200":51001,"210":51002}')
+    assert peers == {"200": 51001, "210": 51002}
+    assert native_ssh.windows_peer_ports("{}") == {}
+    assert native_ssh.windows_peer_ports("") == {}
+
+
+def test_own_connections_keeps_only_the_apps_peers():
+    peers = {"300": 51001, "310": 51009}
+    assert native_ssh.own_connections({"300", "310", "320"}, peers, {51001}) == {"300"}
+    assert native_ssh.own_connections({"300"}, peers, set()) == set()
+
+
+def test_new_sessions_leaves_a_parallel_workers_connection_alone(monkeypatch):
+    """Nightly 47586846206: a parallel worker's connection landed in the diff."""
+    control = native_ssh.NativeSshServerControl(KEYED, platform="darwin")
+    sessions = iter([{"100"}, {"100", "300", "310"}])
+    ports = iter([{50000}, {50000, 51001}])
+    monkeypatch.setattr(control, "session_pids", lambda: next(sessions))
+    monkeypatch.setattr(native_ssh, "app_client_ports", lambda pid, port: next(ports))
+    seen = []
+
+    def peer_ports(pids):
+        seen.append(set(pids))
+        # 310 is the other worker's app, connected from its own port.
+        return {"300": 51001, "310": 51777}
+
+    monkeypatch.setattr(control, "peer_ports", peer_ports)
+    before = control.session_snapshot(1234)
+    assert before == native_ssh.SessionSnapshot(frozenset({"100"}), frozenset({50000}))
+    assert control.new_sessions(before, 1234) == {"300"}
+    assert seen == [{"300", "310"}]
+
+
+def test_new_sessions_is_empty_until_the_app_has_connected(monkeypatch):
+    control = native_ssh.NativeSshServerControl(KEYED, platform="darwin")
+    monkeypatch.setattr(native_ssh, "app_client_ports", lambda pid, port: {50000})
+    monkeypatch.setattr(control, "session_pids", lambda: {"100", "310"})
+    monkeypatch.setattr(control, "peer_ports", lambda pids: pytest.fail("no app connection yet"))
+    before = native_ssh.SessionSnapshot(frozenset({"100"}), frozenset({50000}))
+    assert control.new_sessions(before, 1234) == set()
+
+
+def test_app_client_ports_finds_this_process_connection():
+    import socket
+
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    client = socket.create_connection(server.getsockname())
+    accepted, _ = server.accept()
+    try:
+        port = server.getsockname()[1]
+        local = client.getsockname()[1]
+        assert local in native_ssh.app_client_ports(os.getpid(), port)
+        # The listener itself, and sockets to other ports, are no clients of it.
+        assert port not in native_ssh.app_client_ports(os.getpid(), port)
+    finally:
+        for sock in (accepted, client, server):
+            sock.close()
+
+
+def test_app_client_ports_needs_the_app_pid():
+    with pytest.raises(ValueError, match="PID"):
+        native_ssh.app_client_ports(None, 22400)
+
+
+def test_posix_peer_ports_run_lsof_as_the_login_user(monkeypatch):
+    control = native_ssh.NativeSshServerControl(KEYED, platform="darwin")
+    calls = []
+
+    def fake_run(script, *args, **_kw):
+        calls.append((script, args))
+        return "p300\nn127.0.0.1:22400->127.0.0.1:51001\n"
+
+    monkeypatch.setattr(control, "_run", fake_run)
+    assert control.peer_ports({"310", "300"}) == {"300": 51001}
+    assert "lsof" in calls[0][0] and calls[0][1] == ("300,310",)
+    with pytest.raises(ValueError):
+        control.peer_ports(["1; rm -rf /"])
+
+
+def test_windows_peer_ports_go_through_the_powershell_fixture(monkeypatch):
+    control = native_ssh.NativeSshServerControl(KEYED, platform="win32")
+    calls = []
+
+    class _Done:
+        returncode = 0
+        stderr = ""
+        stdout = '{"200":51001}'
+
+    def fake_run(cmd, **_kw):
+        calls.append(cmd)
+        return _Done()
+
+    monkeypatch.setattr(native_ssh.subprocess, "run", fake_run)
+    assert control.peer_ports({"200"}) == {"200": 51001}
+    assert calls[0][calls[0].index("-Action") + 1] == "client-ports"
+    assert calls[0][-2:] == ["-Pids", "200"]
