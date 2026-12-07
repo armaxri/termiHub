@@ -196,6 +196,18 @@ impl SerialLinePort for serial2_tokio::SerialPort {
     fn set_rts(&self, on: bool) -> std::io::Result<()> {
         serial2_tokio::SerialPort::set_rts(self, on)
     }
+    fn read_dsr(&self) -> std::io::Result<bool> {
+        serial2_tokio::SerialPort::read_dsr(self)
+    }
+    fn read_cts(&self) -> std::io::Result<bool> {
+        serial2_tokio::SerialPort::read_cts(self)
+    }
+    fn read_cd(&self) -> std::io::Result<bool> {
+        serial2_tokio::SerialPort::read_cd(self)
+    }
+    fn read_ri(&self) -> std::io::Result<bool> {
+        serial2_tokio::SerialPort::read_ri(self)
+    }
 }
 
 /// Minimal async byte-source abstraction for the serial reader loop.
@@ -1039,6 +1051,18 @@ mod tests {
         }
         fn set_rts(&self, _on: bool) -> std::io::Result<()> {
             Ok(())
+        }
+        fn read_dsr(&self) -> std::io::Result<bool> {
+            Ok(false)
+        }
+        fn read_cts(&self) -> std::io::Result<bool> {
+            Ok(false)
+        }
+        fn read_cd(&self) -> std::io::Result<bool> {
+            Ok(false)
+        }
+        fn read_ri(&self) -> std::io::Result<bool> {
+            Ok(false)
         }
     }
 
