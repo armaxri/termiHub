@@ -15,6 +15,7 @@ import { requestTabClose } from "@/utils/tabCloseFlow";
 import { settingsAskBeforeClose } from "@/utils/closeConfirm";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import { getCommandMarkTracker } from "@/services/commandMarks";
+import { resetTerminalTextSize, stepTerminalTextSize } from "@/services/terminalTextSize";
 
 /**
  * A context-bound application command — one that acts on the currently-focused
@@ -173,6 +174,12 @@ function focusPanel(dir: FocusDirection): void {
 /** Clear the focused terminal (no-op when the active tab is not a terminal). */
 function clearActiveTerminal(): void {
   dispatchToActiveTerminal("termihub:clear-terminal");
+}
+
+/** Run `fn` with the active terminal tab's id; no-op when it is not a terminal. */
+function withActiveTerminal(fn: (tabId: string) => void): void {
+  const tab = activeTerminalTab();
+  if (tab) fn(tab.id);
 }
 
 /** Toggle the search bar of the focused terminal. */
@@ -349,6 +356,22 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
   "find-in-terminal": {
     isAvailable: () => activeTerminalTab() !== null,
     run: findInActiveTerminal,
+    unavailableReason: NO_TERMINAL,
+  },
+  // Session-only text size of the focused terminal (#6754).
+  "increase-terminal-text": {
+    isAvailable: () => activeTerminalTab() !== null,
+    run: () => withActiveTerminal((id) => stepTerminalTextSize(id, 1)),
+    unavailableReason: NO_TERMINAL,
+  },
+  "decrease-terminal-text": {
+    isAvailable: () => activeTerminalTab() !== null,
+    run: () => withActiveTerminal((id) => stepTerminalTextSize(id, -1)),
+    unavailableReason: NO_TERMINAL,
+  },
+  "reset-terminal-text": {
+    isAvailable: () => activeTerminalTab() !== null,
+    run: () => withActiveTerminal(resetTerminalTextSize),
     unavailableReason: NO_TERMINAL,
   },
   // Clipboard actions delegate to the focused terminal via the command bridge

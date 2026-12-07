@@ -1,0 +1,47 @@
+import { useAppStore } from "@/store/appStore";
+import { currentEffectiveSettings } from "@/services/workspaceSettings";
+import { DEFAULT_FONT_SIZE } from "@/components/Terminal/terminalDefaults";
+
+/**
+ * Terminal text size shortcuts (#6754): Cmd/Ctrl + = / - / 0 step the focused
+ * terminal's text size by 1 px for this session, or reset it to the effective
+ * setting. The size lives per tab in the store (`tabTextSize`); the terminal
+ * applies it and refits.
+ */
+
+/** Smallest terminal text size, as in Settings ▸ Appearance ▸ Font size. */
+export const MIN_TERMINAL_TEXT_SIZE = 8;
+/** Largest terminal text size, as in Settings ▸ Appearance ▸ Font size. */
+export const MAX_TERMINAL_TEXT_SIZE = 32;
+
+/**
+ * The size a tab has without a shortcut override: its connection's font size,
+ * else the effective (workspace-projected) setting, else the default.
+ */
+export function baseTerminalTextSize(tabId: string): number {
+  const tabOpts = useAppStore.getState().tabTerminalOptions[tabId];
+  return tabOpts?.fontSize ?? currentEffectiveSettings().fontSize ?? DEFAULT_FONT_SIZE;
+}
+
+/** The text size a tab shows now: its shortcut override, else its base size. */
+export function effectiveTerminalTextSize(tabId: string): number {
+  return useAppStore.getState().tabTextSize[tabId] ?? baseTerminalTextSize(tabId);
+}
+
+/**
+ * Step a tab's text size by `delta` px within the Settings range. Landing on
+ * the base size drops the override, so the tab follows the setting again.
+ */
+export function stepTerminalTextSize(tabId: string, delta: number): void {
+  const base = baseTerminalTextSize(tabId);
+  const next = Math.min(
+    MAX_TERMINAL_TEXT_SIZE,
+    Math.max(MIN_TERMINAL_TEXT_SIZE, effectiveTerminalTextSize(tabId) + delta)
+  );
+  useAppStore.getState().setTabTextSize(tabId, next === base ? null : next);
+}
+
+/** Drop a tab's text size override so it follows the effective setting. */
+export function resetTerminalTextSize(tabId: string): void {
+  useAppStore.getState().setTabTextSize(tabId, null);
+}
