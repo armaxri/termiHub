@@ -29,7 +29,14 @@ import { highContrastDarkTheme } from "@/themes/high-contrast-dark";
 import { highContrastLightTheme } from "@/themes/high-contrast-light";
 
 const UI_CSS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ui.css"), "utf8");
-const VARIANTS: ButtonVariant[] = ["primary", "secondary", "ghost", "danger", "danger-filled"];
+const VARIANTS: ButtonVariant[] = [
+  "primary",
+  "secondary",
+  "ghost",
+  "link",
+  "danger",
+  "danger-filled",
+];
 const ARIA_DISABLED = '[aria-disabled="true"]:not([disabled])';
 /** WCAG 1.4.11 non-text contrast minimum for the focus indicator. */
 const NON_TEXT_MIN_CONTRAST = 3;

@@ -22,7 +22,7 @@ describe("ConnectTypeIcon", () => {
   it.each([
     ["ssh", "square-terminal"],
     ["vnc", "screen-share"],
-    ["rdp", "monitor-cog"],
+    ["rdp", "laptop"],
     ["local", "terminal"],
     ["serial", "cable"],
   ])("renders the %s glyph", (type, expected) => {

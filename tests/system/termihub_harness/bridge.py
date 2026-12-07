@@ -639,8 +639,9 @@ class Driver:
         title, text}``; with ``descendants="buttons"`` or ``"text"`` also
         ``items``: each descendant button / own-text element with its
         ``testId``, ``label`` (``aria-label``), ``text``, ``rect``, ``visible``
-        and ``overflows`` (its content is wider than its box: clipped or
-        ellipsized). Boxes are viewport CSS pixels.
+        ``overflows`` (its content is wider than its box: clipped or
+        ellipsized), ``textOverflow`` and ``background`` (its computed
+        ``background-color``, #6691). Boxes are viewport CSS pixels.
         """
         return self._call(
             {"action": "measureElement", "testId": test_id, "descendants": descendants}

@@ -311,6 +311,44 @@ async function rowRevealIssues(page: Page, kind: SidebarRowKind): Promise<Layout
   return issues;
 }
 
+/**
+ * #6719: with the field empty, the disabled Unlock must not look like the
+ * secondary Cancel beside it, and "Forgot master password?" must read as a
+ * link (no box, underlined). Runs in the page, so it sees resolved colours.
+ */
+function unlockActionLookIssues(): LayoutIssue[] {
+  const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid=${id}]`);
+  const unlock = byId("unlock-dialog-unlock");
+  const cancel = byId("unlock-dialog-cancel");
+  const forgot = byId("unlock-dialog-forgot");
+  if (!unlock || !cancel || !forgot) {
+    return [{ kind: "expectation", where: "unlock dialog", detail: "an action is missing" }];
+  }
+  const issues: LayoutIssue[] = [];
+  const unlockBg = getComputedStyle(unlock).backgroundColor;
+  if (!(unlock as HTMLButtonElement).disabled) {
+    issues.push({ kind: "expectation", where: "unlock", detail: "Unlock enabled on empty field" });
+  } else if (unlockBg === getComputedStyle(cancel).backgroundColor) {
+    issues.push({
+      kind: "expectation",
+      where: "unlock",
+      detail: `disabled Unlock shares Cancel's fill ${unlockBg}`,
+    });
+  }
+  const link = getComputedStyle(forgot);
+  if (!link.textDecorationLine.includes("underline")) {
+    issues.push({ kind: "expectation", where: "forgot", detail: "reset action is not underlined" });
+  }
+  if (link.backgroundColor !== "rgba(0, 0, 0, 0)" && link.backgroundColor !== "transparent") {
+    issues.push({
+      kind: "expectation",
+      where: "forgot",
+      detail: `reset action has a box fill ${link.backgroundColor}`,
+    });
+  }
+  return issues;
+}
+
 for (const win of WINDOWS) {
   test.describe(`window ${win.name}`, () => {
     test.use({ viewport: { width: win.width, height: win.height } });
@@ -446,11 +484,10 @@ for (const win of WINDOWS) {
       };
       const input = page.locator("[data-testid=unlock-dialog-input]");
       await input.focus();
-      await report.check(
-        "dialog/unlock",
-        "[role=dialog]",
-        await page.evaluate(stackedGapIssues, order)
-      );
+      await report.check("dialog/unlock", "[role=dialog]", [
+        ...(await page.evaluate(stackedGapIssues, order)),
+        ...(await page.evaluate(unlockActionLookIssues)),
+      ]);
       // A wrong password (the mock rejects every unlock) adds the error line.
       await input.fill("not-the-master-password");
       await page.locator("[data-testid=unlock-dialog-unlock]").click();

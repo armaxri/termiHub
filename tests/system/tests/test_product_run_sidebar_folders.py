@@ -37,6 +37,7 @@ from termihub_harness.product_run.sidebar_folders import (
     CONTAINS_ACTIVE,
     chevron_side_problems,
     folder_marker_problems,
+    label_text_rect,
     measure_disclosure,
     measure_folder_marker,
 )
@@ -82,6 +83,21 @@ def test_grade_trailing_folder_chevron_fails():
 def test_grade_missing_chevron_fails():
     row = {"id": "folder", "chevron": _box(0.0, 0.0), "label": _box(28.0, 80.0)}
     assert any("no visible chevron" in p for p in chevron_side_problems([row]))
+
+
+def test_header_label_is_read_on_its_text_not_its_toggle():
+    # #6691: the SAVED header's toggle box starts at its chevron (#6626); the
+    # text span after it is the label.
+    toggle = {
+        "rect": {"x": 8.0, "y": 0.0, "width": 120.0, "height": 22.0},
+        "items": [
+            {"text": "", "visible": True, "rect": {"x": 8.0, "y": 3.0, "width": 16.0, "height": 16.0}},
+            {"text": "Saved", "visible": True, "rect": {"x": 28.0, "y": 3.0, "width": 40.0, "height": 16.0}},
+        ],
+    }
+    assert label_text_rect(toggle)["x"] == 28.0
+    folder_label = {"rect": {"x": 30.0, "y": 0.0, "width": 80.0, "height": 22.0}, "items": []}
+    assert label_text_rect(folder_label)["x"] == 30.0
 
 
 def test_grade_explained_marker_passes():

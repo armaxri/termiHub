@@ -40,7 +40,8 @@ import { hostKeyChanges } from "@/utils/hostKeyChanges";
  *
  * On a changed key the old and the new fingerprint are grouped in aligned
  * four-character pieces, each with a block glyph drawn from it, and the dialog
- * says in words what changed (#5862, R-109).
+ * says in words what changed (#5862, R-109). First contact shows the glyph
+ * too (#6699). Every fingerprint is shown in full, wrapped, never cut.
  */
 export function SshHostKeyPrompt() {
   const [queue, setQueue] = useState<SshHostKeyPromptPayload[]>([]);
@@ -131,10 +132,12 @@ export function SshHostKeyPrompt() {
                 detail: current.key_type,
                 detailTestId: "ssh-hostkey-type",
                 copyNoun: "new fingerprint",
-                glyph: true,
-                glyphTestId: "ssh-hostkey-fingerprint-glyph",
               }
             : {}),
+          // The block glyph on first contact too (#6699), so the key looks the
+          // same the next time it is shown — and different if it changed.
+          glyph: true,
+          glyphTestId: "ssh-hostkey-fingerprint-glyph",
           mono: true,
           copyable: true,
           testId: "ssh-hostkey-fingerprint",

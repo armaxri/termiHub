@@ -50,6 +50,9 @@ export function RemoteDesktopCertPrompt({
           value: prompt.fingerprint,
           mono: true,
           copyable: true,
+          // The same block glyph as the SSH host-key prompt (#6699).
+          glyph: true,
+          glyphTestId: "cert-fingerprint-glyph",
           testId: "cert-fingerprint",
           copyTestId: "cert-fingerprint-copy",
         },

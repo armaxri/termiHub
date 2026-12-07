@@ -152,20 +152,30 @@ def file_manager_page_problems(m: dict, place: Optional[str] = None) -> list[str
     return problems
 
 
-def _style(driver: Any, prop: str, test_id: str) -> Optional[str]:
-    return driver.get_computed_style(prop, test_id) if driver.exists(test_id) else None
+def offer_button(buttons: "list[dict]", label: Optional[str]) -> Optional[dict]:
+    """The toast's button whose text is ``label`` (a measured ``buttons`` item).
+
+    A toast action's testId sits on the label span inside its button, so the
+    button's box and fill are read from the toast's measured buttons (#6691).
+    """
+    if not label:
+        return None
+    return next((b for b in buttons if (b.get("text") or "").strip() == label), None)
 
 
 def measure_offer(driver: Any) -> dict:
     """What the grade reads on the showing offer toast."""
+    add, not_now = _text(driver, OFFER_ADD), _text(driver, OFFER_NOT_NOW)
+    buttons = (driver.measure_element(OFFER, "buttons").get("items") or []) if driver.exists(OFFER) else []
+    add_button, not_now_button = offer_button(buttons, add), offer_button(buttons, not_now)
     return {
         "text": _text(driver, OFFER) or "",
-        "add": _text(driver, OFFER_ADD),
-        "not_now": _text(driver, OFFER_NOT_NOW),
-        "add_rect": _rect(driver, OFFER_ADD),
-        "not_now_rect": _rect(driver, OFFER_NOT_NOW),
-        "add_background": _style(driver, "background-color", OFFER_ADD),
-        "not_now_background": _style(driver, "background-color", OFFER_NOT_NOW),
+        "add": add,
+        "not_now": not_now,
+        "add_rect": add_button and add_button["rect"],
+        "not_now_rect": not_now_button and not_now_button["rect"],
+        "add_background": add_button and add_button.get("background"),
+        "not_now_background": not_now_button and not_now_button.get("background"),
     }
 
 

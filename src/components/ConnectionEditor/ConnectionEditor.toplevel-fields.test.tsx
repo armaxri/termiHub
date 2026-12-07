@@ -256,18 +256,19 @@ describe("ConnectionEditor top-level fields — edit-mode defaults", () => {
 });
 
 describe("ConnectionEditor top-level fields — Save gate (zod)", () => {
-  it("blocks Save while the name is blank and persists nothing", async () => {
+  it("saves a blank name as the type's name when the target gives none (#6646)", async () => {
     const addConnection = vi.fn();
     useAppStore.setState({ addConnection });
     renderEditor("new");
     await flush();
 
-    // Blank name → the gate marks Save invalid.
-    expect(q("connection-editor-save")?.getAttribute("data-invalid")).toBe("true");
+    // Blank name, but a derived one exists → Save is not gated on it.
+    expect(q("connection-editor-save")?.getAttribute("data-invalid")).toBeNull();
 
     act(() => (q("connection-editor-save") as HTMLButtonElement).click());
     await flush();
-    expect(addConnection).not.toHaveBeenCalled();
+    expect(addConnection).toHaveBeenCalledTimes(1);
+    expect((addConnection.mock.calls[0][0] as SavedConnection).name).toBe("Local shell");
   });
 
   it("enables Save and persists the name once a valid name is entered", async () => {
@@ -325,31 +326,24 @@ describe("ConnectionEditor top-level fields — Save gate (zod)", () => {
   });
 });
 
-// #5284 (UX-018): a blank name blocked Save with no visible reason and no
-// required marker. It now reveals "Name is required." once the field is touched
-// or a save is attempted, and Save moves focus to the Name field.
-describe("ConnectionEditor top-level fields — blank-name validation (#5284)", () => {
-  /** Wait out the requestAnimationFrame the focus-first-invalid step defers to. */
-  async function settleFrame(): Promise<void> {
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(50);
-    });
-  }
-
-  it("marks Name as required like the other required fields", async () => {
+// #5284 (UX-018) gave a blank name a required marker and a lazy "Name is
+// required." error. Since #6646 the target names a connection while Name is
+// blank, so a blank name is neither required nor an error.
+describe("ConnectionEditor top-level fields — derived name (#6646)", () => {
+  it("does not mark Name required and shows the derived name as its placeholder", async () => {
     renderEditor("new");
     await flush();
     const label = container.querySelector(`label[for="${nameInput().id}"]`);
     expect(label?.textContent).toContain("Name");
-    expect(label?.querySelector(".settings-form__required")).not.toBeNull();
-    expect(nameInput().getAttribute("aria-required")).toBe("true");
+    expect(label?.querySelector(".settings-form__required")).toBeNull();
+    expect(nameInput().getAttribute("aria-required")).toBe("false");
+    expect(nameInput().placeholder).toBe("Local shell");
   });
 
   it("shows no error on a pristine editor, even after Name loses focus (#5909)", async () => {
     renderEditor("new");
     await flush();
     expect(q("connection-editor-name-error")).toBeNull();
-    // Name is autofocused; moving on (e.g. to the Type select) is not an edit.
     act(() => {
       nameInput().focus();
       nameInput().blur();
@@ -359,62 +353,20 @@ describe("ConnectionEditor top-level fields — blank-name validation (#5284)", 
     expect(nameInput().getAttribute("aria-invalid")).not.toBe("true");
   });
 
-  it("shows the error once a typed-then-cleared name is left, and drops it once named", async () => {
+  it("falls back to the derived name, without an error, when a typed name is cleared", async () => {
+    const addConnection = vi.fn();
+    useAppStore.setState({ addConnection });
     renderEditor("new");
     await flush();
     setInput(nameInput(), "x");
     setInput(nameInput(), "   ");
-    await flush();
-    // Still in the field: not yet the user's mistake.
-    expect(q("connection-editor-name-error")).toBeNull();
-
     act(() => nameInput().blur());
     await flush();
-    expect(q("connection-editor-name-error")?.textContent).toBe("Name is required.");
-    expect(nameInput().getAttribute("aria-invalid")).toBe("true");
-
-    setInput(nameInput(), "Named");
-    await flush();
     expect(q("connection-editor-name-error")).toBeNull();
-  });
 
-  it("does not save on Save while blank, reveals the error and focuses Name", async () => {
-    const addConnection = vi.fn();
-    useAppStore.setState({ addConnection });
-    renderEditor("new");
+    act(() => (q("connection-editor-save") as HTMLButtonElement).click());
     await flush();
-
-    const save = q("connection-editor-save") as HTMLButtonElement;
-    // aria-disabled, not disabled: the button stays keyboard-reachable.
-    expect(save.disabled).toBe(false);
-    expect(save.getAttribute("aria-disabled")).toBe("true");
-    act(() => save.focus());
-    expect(document.activeElement).toBe(save);
-
-    act(() => save.click());
-    await flush();
-    await settleFrame();
-
-    expect(addConnection).not.toHaveBeenCalled();
-    expect(q("connection-editor-name-error")?.textContent).toBe("Name is required.");
-    expect(document.activeElement).toBe(nameInput());
-  });
-
-  it("does not save on Save and connect while blank and focuses Name", async () => {
-    const addConnection = vi.fn();
-    useAppStore.setState({ addConnection });
-    renderEditor("new");
-    await flush();
-
-    const saveConnect = q("connection-editor-save-connect") as HTMLButtonElement;
-    act(() => saveConnect.focus());
-    act(() => saveConnect.click());
-    await flush();
-    await settleFrame();
-
-    expect(addConnection).not.toHaveBeenCalled();
-    expect(q("connection-editor-name-error")?.textContent).toBe("Name is required.");
-    expect(document.activeElement).toBe(nameInput());
+    expect((addConnection.mock.calls[0][0] as SavedConnection).name).toBe("Local shell");
   });
 });
 

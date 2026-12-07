@@ -19,6 +19,7 @@ import {
 } from "@/services/api";
 import { onAgentSetupProgress } from "@/services/events";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
+import { useAgentSetupElapsed } from "@/hooks/useAgentSetupElapsed";
 import { useListenerGroup } from "@/hooks/useTauriListener";
 import { useAppStore } from "@/store/appStore";
 import {
@@ -36,6 +37,7 @@ import {
 } from "@/components/ui";
 import { choiceHelp, type ChoiceValue } from "@/utils/choiceHelp";
 import { AgentSetupArchNotice } from "./AgentSetupArchNotice";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./AgentSetupDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import {
@@ -113,6 +115,11 @@ function isWindowsOsName(os: string): boolean {
   return /^(mingw|msys|cygwin|windows)/i.test(os);
 }
 
+/** Returns true if a detected `uname -s` names a Linux host. */
+function isLinuxOsName(os: string): boolean {
+  return /^linux$/i.test(os.trim());
+}
+
 /** Returns true if the given arch suffix targets a Windows host. */
 function isWindowsSuffix(s: ArchSuffix): boolean {
   return ARCH_OPTIONS.find((o) => o.suffix === s)?.os === "Windows_NT";
@@ -147,6 +154,9 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   // unlistens it on unmount, including one still registering (#4576).
   const progressListener = useListenerGroup();
   const progressToastIdRef = useRef<string | number | null>(null);
+  // A result raised while the dialog is open lands in its status line and
+  // vanishes with it (#5830), so results are raised once it closed (#6718).
+  const afterClose = useToastAfterClose(isOpen);
   const addTab = useAppStore((s) => s.addTab);
   const requestPassword = useAppStore((s) => s.requestPassword);
 
@@ -167,6 +177,14 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     selectedArch !== null
       ? isWindowsSuffix(selectedArch)
       : detectedInfo !== null && isWindowsOsName(detectedInfo.os);
+  // A systemd service only exists on Linux: a macOS or Windows target is not
+  // offered one (#6692).
+  const isLinux =
+    selectedArch !== null
+      ? ARCH_OPTIONS.find((o) => o.suffix === selectedArch)?.os === "Linux"
+      : detectedInfo !== null && isLinuxOsName(detectedInfo.os);
+  // The running setup's clock: elapsed time, and a stall note once it is quiet.
+  const setupElapsed = useAgentSetupElapsed(agent.id);
 
   /** Tear down the progress subscription (idempotent). */
   const stopProgressListener = useCallback(() => {
@@ -214,8 +232,12 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   // installs to a fixed `%LOCALAPPDATA%` location, POSIX to `~/.local/bin`.
   useEffect(() => {
     setRemotePath(isWindows ? WINDOWS_INSTALL_PATH : posixInstallPath);
-    if (isWindows) setInstallService(false);
   }, [isWindows, posixInstallPath]);
+
+  // Only a Linux target can keep a systemd service ticked (#6692).
+  useEffect(() => {
+    if (!isLinux) setInstallService(false);
+  }, [isLinux]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -299,10 +321,9 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
           }
 
           if (step === "done") {
+            const id = progressToastIdRef.current ?? undefined;
             // toast-policy: background — the deploy runs on after its dialog closed
-            toast.success(`Agent deployed to ${agent.name}`, {
-              id: progressToastIdRef.current ?? undefined,
-            });
+            afterClose(() => toast.success(`Agent deployed to ${agent.name}`, { id }));
             stopProgressListener();
             onOpenChange(false);
             return;
@@ -341,7 +362,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
         remoteOs,
         remoteArch,
         remotePath,
-        installService,
+        installService: isLinux && installService,
         detectedOs: phase.archInfo.os,
         detectedArch: phase.archInfo.arch,
         allowArchMismatch: mismatchedBuild !== null && allowMismatch,
@@ -398,6 +419,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     mismatchedBuild,
     allowMismatch,
     isWindows,
+    isLinux,
     binarySource,
     branchName,
     localBinaryPath,
@@ -408,6 +430,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     onOpenChange,
     stopProgressListener,
     progressListener,
+    afterClose,
   ]);
 
   /**
@@ -419,10 +442,9 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   const handleCancelRunning = useCallback(async () => {
     try {
       await cancelAgentSetup(agent.id);
+      const id = progressToastIdRef.current ?? undefined;
       // toast-policy: background — resolves the background deploy's progress toast
-      toast.success(`Canceling agent deploy to ${agent.name}…`, {
-        id: progressToastIdRef.current ?? undefined,
-      });
+      afterClose(() => toast.success(`Canceling agent deploy to ${agent.name}…`, { id }));
     } catch (err) {
       const message = errorMessage(err);
       toast.error(`Failed to cancel agent deploy: ${message}`);
@@ -431,7 +453,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       stopProgressListener();
     }
     onOpenChange(false);
-  }, [agent.id, agent.name, onOpenChange, stopProgressListener]);
+  }, [agent.id, agent.name, onOpenChange, stopProgressListener, afterClose]);
 
   const effectiveDownloadUrl =
     phase.kind === "ready" && selectedArch !== null
@@ -529,6 +551,17 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
                     {phase.view.bytesText}
                   </span>
                 </>
+              )}
+              {setupElapsed && (
+                <span
+                  className={`agent-setup-dialog__running-elapsed${setupElapsed.stalled ? " agent-setup-dialog__running-elapsed--stalled" : ""}`}
+                  role={setupElapsed.stalled ? "status" : undefined}
+                  data-testid="agent-setup-elapsed"
+                >
+                  {setupElapsed.stalled
+                    ? `Still working on ${phase.view.label.toLowerCase()}… No progress for ${setupElapsed.quietFor}. Cancel setup stops it.`
+                    : `${setupElapsed.elapsed} elapsed`}
+                </span>
               )}
             </div>
           </div>
@@ -659,7 +692,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
               )}
             </div>
 
-            {!isWindows && (
+            {isLinux && (
               <div className="agent-setup-dialog__checkbox-row">
                 <Checkbox
                   id="install-service"

@@ -264,6 +264,11 @@
   white-space: nowrap;
 }
 
+/* A running setup's elapsed time beside "Installing…" (#6692). */
+.connection-list__group-status-elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
 .connection-list__tree {
   flex: 1;
   overflow-y: auto;
@@ -374,12 +379,14 @@
   color: var(--color-warning);
 }
 
-/* Jump-host (ProxyJump) hop badge */
+/* Jump-host (ProxyJump) hop badge: a status marker, not an action, so it is
+   neutral grey like its hop count; accent blue read as a button (#6697). Its
+   tooltip names the bastion. */
 .connection-tree__jump-badge {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
-  color: var(--text-accent);
+  color: var(--text-secondary);
 }
 
 .connection-tree__jump-count {
