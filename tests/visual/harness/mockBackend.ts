@@ -135,7 +135,9 @@ export interface VisualScenario {
    * (#5068) — except host `fail.example` (rejects: auth refused),
    * `timeout.example` (rejects with the typed `timeout` code),
    * `refused.example` (rejects with the typed `refused` code, #5183) and
-   * `rejected.example` (rejects with the typed `auth_failed` code, #6485).
+   * `rejected.example` (rejects with the typed `auth_failed` code, #6485),
+   * and the Docker attach targets `missing-web` (`not_found`), `stopped-web`
+   * (`not_running`) and `docker-down` (`runtime_unavailable`, #6588).
    */
   connectOverlay?: boolean;
   /** Seed one live SSH host monitor ({@link MONITOR_KEY}) for Open Connections (#4949). */
@@ -1457,6 +1459,30 @@ export function handleCommand(cmd: string, args: Args): unknown {
           return Promise.reject({
             code: "refused",
             message: "refused.example:2222: Connection refused (os error 61)",
+          });
+        }
+        // Docker attach failures (#6588), as the backend sends them: the
+        // backend's own words without the stacked spawn prefixes.
+        const container = (args?.settings as { existingContainer?: string } | undefined)
+          ?.existingContainer;
+        if (container === "missing-web") {
+          return Promise.reject({
+            code: "not_found",
+            message:
+              "Container 'missing-web' was not found or is not accessible: Docker responded with status code 404: No such container: missing-web",
+          });
+        }
+        if (container === "stopped-web") {
+          return Promise.reject({
+            code: "not_running",
+            message: "Container 'stopped-web' is not running",
+          });
+        }
+        if (container === "docker-down") {
+          return Promise.reject({
+            code: "runtime_unavailable",
+            message:
+              "Selected runtime is Docker but the daemon at unix:///var/run/docker.sock is unreachable: error trying to connect: No such file or directory (os error 2)",
           });
         }
         if (host === "timeout.example") {
