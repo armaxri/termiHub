@@ -82,9 +82,10 @@ export interface CrumbCollapse {
    */
   leafCut?: true;
   /**
-   * Set when the leaf does not fit even beside the "…" alone (#6396): the "…"
-   * is not rendered then, so the leaf takes its room and only the root stays
-   * beside it. The folded ancestors stay reachable through Up and the editor.
+   * Set when the row is too narrow for the "…" beside a minimum-width leaf
+   * (#6698; it used to be set whenever the leaf alone overflowed, #6396): the
+   * "…" is not rendered then, so the leaf takes the whole row. The folded
+   * ancestors stay reachable through Up and the editor.
    */
   foldDropped?: true;
 }
@@ -112,9 +113,9 @@ export interface CollapseCrumbsInput {
  * leaf's direct parent fits in full but enough room is left, the parent stays
  * as a middle-truncated segment of that width (#5624) instead of folding. A
  * leaf too wide for the row beside the "…" is cut (`leafCut`, #6387): every
- * ancestor folds, and only the root stays beside it (when it fits beside a
- * {@link MIN_TRUNCATED_CRUMB_WIDTH} leaf) — the "…" goes too, so the leaf gets
- * its room (`foldDropped`, #6396). The root outranks a whole leaf (#6396): when
+ * ancestor folds, the "…" stays (#6698) and the root stays beside both when it
+ * fits next to a {@link MIN_TRUNCATED_CRUMB_WIDTH} leaf. Only a row too narrow
+ * for the "…" and that minimum leaf drops the "…" (`foldDropped`). The root outranks a whole leaf (#6396): when
  * the leaf and the "…" fit but the root does not, the root stays and the leaf
  * is cut, as long as it keeps that minimum width. So keeping the drive never
  * hangs on a pixel of font metrics. The bar is always one line.
@@ -138,11 +139,18 @@ export function collapseCrumbs({
 
   let budget = available + slack - ellipsisWidth - widths[n - 1];
   if (budget < 0) {
-    // The leaf does not fit beside the "…" (#6387, #6396): fold every
-    // ancestor and drop the "…" too, so the leaf gets that room. The root
-    // (drive / share / filesystem) stays while the leaf keeps a legible minimum.
-    const showRoot = widths[0] + minTruncatedWidth <= available + slack;
-    return { hiddenStart: showRoot ? 1 : 0, hiddenEnd: n - 1, leafCut: true, foldDropped: true };
+    // The leaf does not fit beside the "…" (#6387): fold every ancestor and
+    // cut the leaf. The "…" stays (#6698): it is the only in-place way back to
+    // the folded ancestors, so it outranks leaf width down to the leaf's
+    // legible minimum. The root (drive / share / filesystem) stays when it
+    // fits beside both.
+    const fits = (w: number) => w + minTruncatedWidth <= available + slack;
+    if (!fits(ellipsisWidth)) {
+      // Too narrow even for "…" plus a minimum leaf: the leaf takes the row.
+      return { hiddenStart: 0, hiddenEnd: n - 1, leafCut: true, foldDropped: true };
+    }
+    const showRoot = fits(widths[0] + ellipsisWidth);
+    return { hiddenStart: showRoot ? 1 : 0, hiddenEnd: n - 1, leafCut: true };
   }
   if (widths[0] > budget && available + slack - ellipsisWidth - widths[0] >= minTruncatedWidth) {
     // The root outranks a whole leaf (#6396): keep it and cut the leaf a little.
