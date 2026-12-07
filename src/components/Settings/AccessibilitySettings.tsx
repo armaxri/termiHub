@@ -64,11 +64,22 @@ function themeHint(theme: AppSettings["theme"]): string {
   return "Every built-in theme is contrast-checked. For stronger contrast across the whole app, pick High contrast dark or High contrast light under Appearance.";
 }
 
-/** "Cmd+= / Cmd+- / Cmd+0", or the action names where no shortcut is bound. */
+/**
+ * "Shortcuts: Cmd+Shift+= / …", or the action names where no shortcut is
+ * bound, plus where the terminal text size is changed instead (#6754).
+ */
 function zoomShortcutText(): string {
   const keys = ["zoom-in", "zoom-out", "zoom-reset"].map(getActionAccelerator);
-  if (keys.every((k) => k)) return `Shortcuts: ${keys.join(" / ")}.`;
-  return "The Zoom in, Zoom out and Reset zoom shortcuts change it too.";
+  const interfaceKeys = keys.every((k) => k)
+    ? `Shortcuts: ${keys.join(" / ")}.`
+    : "The Increase, Decrease and Reset interface size shortcuts change it too.";
+  const textKeys = ["increase-terminal-text", "decrease-terminal-text", "reset-terminal-text"].map(
+    getActionAccelerator
+  );
+  const textHint = textKeys.every((k) => k)
+    ? ` ${textKeys.join(" / ")} change only the focused terminal's text size.`
+    : "";
+  return interfaceKeys + textHint;
 }
 
 /**
