@@ -87,7 +87,12 @@ import {
 } from "@/utils/connectionSearch";
 import { connectionConfigHost } from "@/utils/connectionConfigFields";
 import { readConfigString } from "@/utils/connectionConfigFields";
-import { agentNameMatchesQuery, agentDefinitionMatchesQuery } from "@/utils/agentTreeSearch";
+import {
+  agentNameMatchesQuery,
+  agentTreeHasMatch,
+  filterAgentTree,
+  type AgentTreeFilter,
+} from "@/utils/agentTreeSearch";
 import {
   getJumpHosts,
   jumpHostTooltip,
@@ -1036,7 +1041,7 @@ export function ConnectionList() {
   const connectionTypes = useAppStore((s) => s.connectionTypes);
   // The ordered remote-agent list + per-agent saved-definition map, sourced from
   // the authoritative `agents` region (#2226).
-  const { remoteAgents, agentDefinitions } = useProjectedAgents();
+  const { remoteAgents, agentDefinitions, agentFolders } = useProjectedAgents();
   const experimental = useExperimentalFeatures();
 
   // Gate experimental (graphical remote-desktop) connections out of the sidebar
@@ -1849,19 +1854,31 @@ export function ConnectionList() {
       agentNameMatchesQuery(agent.name, normalizedAgentQuery, agent.description),
     [normalizedAgentQuery]
   );
-  const agentHasDefinitionMatch = useCallback(
-    (agentId: string) =>
-      (agentDefinitions[agentId] ?? []).some((d) =>
-        agentDefinitionMatchesQuery(d, normalizedAgentQuery)
-      ),
-    [agentDefinitions, normalizedAgentQuery]
-  );
+  // Each agent's saved tree under the query: its matching connections and the
+  // folders whose name matches (#6848).
+  const agentTreeFilters = useMemo(() => {
+    const filters = new Map<string, AgentTreeFilter | null>();
+    if (!normalizedAgentQuery) return filters;
+    for (const a of remoteAgents) {
+      filters.set(
+        a.id,
+        filterAgentTree(
+          normalizedAgentQuery,
+          agentFolders[a.id] ?? [],
+          agentDefinitions[a.id] ?? []
+        )
+      );
+    }
+    return filters;
+  }, [normalizedAgentQuery, remoteAgents, agentFolders, agentDefinitions]);
   const visibleAgents = useMemo(
     () =>
       normalizedAgentQuery
-        ? remoteAgents.filter((a) => agentNameMatches(a) || agentHasDefinitionMatch(a.id))
+        ? remoteAgents.filter(
+            (a) => agentNameMatches(a) || agentTreeHasMatch(agentTreeFilters.get(a.id) ?? null)
+          )
         : remoteAgents,
-    [normalizedAgentQuery, remoteAgents, agentNameMatches, agentHasDefinitionMatch]
+    [normalizedAgentQuery, remoteAgents, agentNameMatches, agentTreeFilters]
   );
 
   // Keyboard / menu alternative to dragging an agent node (#4641): move it one
@@ -1888,16 +1905,13 @@ export function ConnectionList() {
   // matches move up instead of sitting under an empty, half-height section (#6342).
   const savedNoMatch = filter !== null && !savedMatch(filter) && agentsMatch;
   // "N matches" beside the filter (#6840): the saved rows that matched on their
-  // own plus the agents' matches (a matched agent and its matching connections).
+  // own plus the agents' matches (a matched agent, its matching connections and
+  // the folders whose name matches, #6848).
   const agentMatchCount =
     experimental && normalizedAgentQuery
       ? visibleAgents.reduce(
           (n, a) =>
-            n +
-            (agentNameMatches(a) ? 1 : 0) +
-            (agentDefinitions[a.id] ?? []).filter((d) =>
-              agentDefinitionMatchesQuery(d, normalizedAgentQuery)
-            ).length,
+            n + (agentNameMatches(a) ? 1 : 0) + (agentTreeFilters.get(a.id)?.matchCount ?? 0),
           0
         )
       : 0;
@@ -2087,6 +2101,9 @@ export function ConnectionList() {
                           // filter); one surfaced only by a child match keeps the
                           // query so just the matching connections show (#2485).
                           filterQuery={agentNameMatches(agent) ? "" : filterQuery}
+                          // Every row the query matches shows the matched text,
+                          // a name-matched agent's too (#6848).
+                          highlightQuery={normalizedAgentQuery}
                           canMoveBy={canMoveAgentBy}
                           onMoveBy={moveAgentBy}
                         />
