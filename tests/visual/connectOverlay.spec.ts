@@ -230,6 +230,42 @@ test("the wired connect overlay renders telnet, SSH, failed and timed-out in Dar
   await shoot(page, "refused", testInfo);
 });
 
+// #6588: a Docker attach to a missing or stopped container, and Docker not
+// running, each name themselves and show their hint; the raw text stays
+// reachable behind Details or below the hint, never with a stacked prefix.
+test("docker attach failures name the container or the runtime", async ({ page }, testInfo) => {
+  await boot(page);
+  await page.evaluate(() => {
+    window.__VISUAL_HOLD_CONNECT__ = false;
+  });
+  const docker = (existingContainer: string) => ({
+    type: "docker",
+    config: { runtime: "docker", containerMode: "existing", existingContainer },
+  });
+  const heading = page.locator(`${OVERLAY} .ui-content-overlay__heading`);
+
+  await openTab(page, "missing-web", docker("missing-web"), "saved-missing-web");
+  await expect(heading).toHaveText("Connection failed");
+  await expect(page.locator(OVERLAY)).toContainText("Container not found.");
+  await expect(page.locator(OVERLAY)).not.toContainText(/Spawn failed|Session not found/);
+  await shoot(page, "docker-container-not-found", testInfo);
+
+  await openTab(page, "stopped-web", docker("stopped-web"), "saved-stopped-web");
+  await expect(heading).toHaveText("Container not running");
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
+  ).toContainText("Container 'stopped-web' is not running");
+  await shoot(page, "docker-container-not-running", testInfo);
+
+  await openTab(page, "docker-down", docker("docker-down"), "saved-docker-down");
+  await expect(heading).toHaveText("Docker is not running");
+  await expect(page.locator(OVERLAY)).toContainText(
+    "Docker (or Podman) is not running. Start it and retry."
+  );
+  await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
+  await shoot(page, "docker-not-running", testInfo);
+});
+
 test("the connect ring's animations run without any JS timer (full motion)", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await boot(page);

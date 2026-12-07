@@ -24,7 +24,7 @@ import {
   backendFamilyFromSessionType,
   connectionErrorHeading,
   connectionErrorHint,
-  isNetworkErrorKind,
+  isHintLedErrorKind,
   isSelfExplainingErrorKind,
 } from "@/utils/connectionErrorHints";
 import { t } from "@/i18n/catalog";
@@ -359,12 +359,13 @@ export function TerminalConnectionOverlay({
   const failedAt: StepId | undefined = viaAgent ? "start" : reported;
   // A rejected sign-in says its reason once, in the hint (#6485, as #6481 for
   // remote desktops); like a network failure's OS detail (#5183), the
-  // server's own words go behind "Details".
+  // server's own words go behind "Details". So does the raw text of a stopped
+  // container or an unavailable Docker / Podman, which its hint names (#6588).
   const authFailure = phase === "failed" && errorKind === "auth";
   const detailsOnly =
     phase === "failed" &&
     error !== "" &&
-    (isNetworkErrorKind(errorKind) || (authFailure && hint !== null));
+    (isHintLedErrorKind(errorKind, hint) || (authFailure && hint !== null));
   // After a rejected sign-in the fix is new credentials, so "Update
   // credentials" is the primary, focused action and Retry, which would send
   // the same ones again, is secondary (#6485).

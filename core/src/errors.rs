@@ -120,11 +120,20 @@ pub enum ConnectFailureKind {
     Unreachable,
     /// The host name could not be resolved to an address (#5183).
     Dns,
+    /// The target exists but is stopped (e.g. a Docker container attached to
+    /// by name that is not running, #6588). Distinct from
+    /// [`NotFound`](Self::NotFound): the remedy is to start it, not to fix
+    /// its name.
+    NotRunning,
+    /// The service the backend needs on this computer is not running or not
+    /// reachable — the Docker daemon or Podman socket (#6588). Nothing about
+    /// the connection itself is known to be wrong.
+    RuntimeUnavailable,
 }
 
 impl ConnectFailureKind {
     /// Every kind, for consumers that map a wire slug back to its kind.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Timeout,
         Self::AgentAuthFailed,
         Self::NotFound,
@@ -136,6 +145,8 @@ impl ConnectFailureKind {
         Self::Refused,
         Self::Unreachable,
         Self::Dns,
+        Self::NotRunning,
+        Self::RuntimeUnavailable,
     ];
 
     /// The stable machine slug for this kind, as carried in the
@@ -154,6 +165,8 @@ impl ConnectFailureKind {
             Self::Refused => "refused",
             Self::Unreachable => "unreachable",
             Self::Dns => "dns",
+            Self::NotRunning => "not_running",
+            Self::RuntimeUnavailable => "runtime_unavailable",
         }
     }
 
@@ -306,6 +319,35 @@ impl SessionError {
     }
 }
 
+/// The `Display` prefixes the connect-path [`SessionError`] variants add in
+/// front of the backend's own description: `SpawnFailed` / `Classified`,
+/// `NotFound`, `NotRunning` and `ConnectionFailed` (#6588).
+///
+/// A consumer that only holds the rendered text — the desktop's
+/// `TerminalError` stores it as a string — drops one of these with
+/// [`strip_session_error_prefix`] so a failure screen shows what failed, not
+/// `Spawn failed: …` under a "Connection failed" heading. The
+/// `connect_prefixes_match_the_display` test pins each to its variant.
+pub const CONNECT_ERROR_PREFIXES: [&str; 4] = [
+    "Spawn failed: ",
+    "Session not found: ",
+    "Session not running: ",
+    "Connection failed: ",
+];
+
+/// `message` without a leading [`CONNECT_ERROR_PREFIXES`] entry, repeated
+/// while one leads (#6588). Text without such a prefix is returned unchanged.
+pub fn strip_session_error_prefix(message: &str) -> &str {
+    let mut rest = message;
+    while let Some(prefix) = CONNECT_ERROR_PREFIXES
+        .iter()
+        .find(|prefix| rest.starts_with(**prefix))
+    {
+        rest = &rest[prefix.len()..];
+    }
+    rest
+}
+
 /// Errors related to file browsing and file operations.
 #[derive(Error, Debug)]
 pub enum FileError {
@@ -403,6 +445,12 @@ mod tests {
         assert_eq!(ConnectFailureKind::Refused.code(), "refused");
         assert_eq!(ConnectFailureKind::Unreachable.code(), "unreachable");
         assert_eq!(ConnectFailureKind::Dns.code(), "dns");
+        // Docker attach / runtime categories (#6588).
+        assert_eq!(ConnectFailureKind::NotRunning.code(), "not_running");
+        assert_eq!(
+            ConnectFailureKind::RuntimeUnavailable.code(),
+            "runtime_unavailable"
+        );
         assert_eq!(with_code("busy", "held"), "[thub-code:busy] held");
     }
 
@@ -428,6 +476,41 @@ mod tests {
     fn auth_failed_is_a_relayable_kind_but_not_implied_by_the_variant() {
         assert!(ConnectFailureKind::ALL.contains(&ConnectFailureKind::AuthFailed));
         assert_eq!(SessionError::AuthFailed.connect_failure_kind(), None);
+    }
+
+    /// Each connect prefix is exactly what its variant's `Display` adds, so
+    /// a reworded `#[error(...)]` cannot silently stop being stripped (#6588).
+    #[test]
+    fn connect_prefixes_match_the_display() {
+        let rendered = [
+            SessionError::SpawnFailed("x".into()).to_string(),
+            SessionError::NotFound("x".into()).to_string(),
+            SessionError::NotRunning("x".into()).to_string(),
+            SessionError::ConnectionFailed("x".into()).to_string(),
+        ];
+        for (prefix, text) in CONNECT_ERROR_PREFIXES.iter().zip(rendered) {
+            assert_eq!(text, format!("{prefix}x"));
+        }
+        let classified = SessionError::classified(ConnectFailureKind::NotRunning, "x").to_string();
+        assert_eq!(strip_session_error_prefix(&classified), "x");
+    }
+
+    /// Stacked prefixes all go; text without one is unchanged (#6588).
+    #[test]
+    fn strip_session_error_prefix_drops_stacked_prefixes() {
+        assert_eq!(
+            strip_session_error_prefix("Spawn failed: Failed to load key: gone"),
+            "Failed to load key: gone"
+        );
+        assert_eq!(
+            strip_session_error_prefix("Session not running: Spawn failed: c"),
+            "c"
+        );
+        assert_eq!(strip_session_error_prefix("pty closed"), "pty closed");
+        assert_eq!(
+            strip_session_error_prefix("Error: Spawn failed: x"),
+            "Error: Spawn failed: x"
+        );
     }
 
     #[test]
