@@ -622,7 +622,8 @@
   color: var(--text-secondary);
 }
 
-.settings-panel__result-path:first-child {
+/* The first div: the hidden page heading (an h2) comes before it (#6598). */
+.settings-panel__result-path:first-of-type {
   margin-top: 0;
 }
 

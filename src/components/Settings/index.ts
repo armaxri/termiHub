@@ -1,4 +1,4 @@
-export { SettingsNav } from "./SettingsNav";
+export { SettingsNav, settingsTabId } from "./SettingsNav";
 // NOTE: FileTypeSettings, LanguagePackagesSettings and CustomGrammarsSettings are
 // intentionally NOT re-exported here. They statically pull in Monaco / Shiki, and
 // this barrel is imported by always-eager components (SplitView, ConnectionEditor);
