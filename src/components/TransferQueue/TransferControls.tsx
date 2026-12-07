@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Pause, Play, X, RotateCw, ListX, FolderOpen } from "lucide-react";
 import { Button, Tooltip } from "@/components/ui";
 import type { TransferQueueState } from "@/types/transfer";
@@ -56,8 +57,12 @@ const ICON = ICON_SIZE.sm;
  * Each button composes the shared {@link Button} primitive (ghost, icon-only);
  * async control handlers drive the primitive's pending → error/success
  * lifecycle so every action gives feedback.
+ *
+ * Memoised (#6587): a row binds its handlers to the transfer id, so a progress
+ * sample, which changes neither the state nor the handlers, skips the buttons
+ * and their tooltips.
  */
-export function TransferControls({
+export const TransferControls = memo(function TransferControls({
   state,
   onPause,
   onResume,
@@ -156,4 +161,4 @@ export function TransferControls({
       )}
     </span>
   );
-}
+});
