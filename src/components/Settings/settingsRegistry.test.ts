@@ -54,6 +54,22 @@ describe("settingsRegistry", () => {
       }
     });
 
+    it("finds both Import & migration groups by their names (#6581)", () => {
+      const fromTool = filterSettings("from another tool").map((s) => s.id);
+      expect(fromTool).toEqual(
+        expect.arrayContaining(["importMobaxterm", "importSshConfig", "importInventory"])
+      );
+      expect(fromTool).not.toContain("importExportConnections");
+      const between = filterSettings("Between termiHub installs").map((s) => s.id);
+      expect(between).toEqual(
+        expect.arrayContaining(["importExportConnections", "importExportAutomations"])
+      );
+      expect(between).not.toContain("importMobaxterm");
+      for (const query of ["from another tool", "between termiHub installs"]) {
+        expect(getMatchingCategories(query).has("import")).toBe(true);
+      }
+    });
+
     it("finds the MobaXterm import by mobaxterm, import and migrate (#4850)", () => {
       for (const query of ["mobaxterm", "import", "migrate", "MobaXterm"]) {
         const results = filterSettings(query);

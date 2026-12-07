@@ -336,6 +336,9 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     const el = Array.from(anchors ?? []).find((a) => a.dataset.settingsAnchor === focusSection);
     if (!el) return;
     el.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    // A focusable section (tabIndex -1) also takes focus, so keyboard and
+    // screen-reader users continue from it (#6581).
+    if (el.hasAttribute("tabindex")) el.focus({ preventScroll: true });
     setFocusSection(null);
   }, [focusSection, activeCategory]);
 
