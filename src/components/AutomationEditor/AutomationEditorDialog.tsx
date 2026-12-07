@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { describeLeftOut } from "@/services/automationFileIo";
 import { flushSync } from "react-dom";
-import { Button, Field, Input, LiveRegion, Modal, ModalClose } from "@/components/ui";
+import { Button, CutName, Field, Input, LiveRegion, Modal, ModalClose } from "@/components/ui";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
 import { useConnectionIdChanges } from "@/hooks/useFollowConnectionIdChanges";
 import { useRevealOnSave } from "@/hooks/useRevealedErrors";
 import { useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import { getActiveTab, useAppStore } from "@/store/appStore";
+import { activeTreeTabs } from "@/store/layoutSelectors";
+import { saveRunTarget } from "./saveRunTarget";
 import type { RecordedTake } from "@/store/slices/recordingSlice";
 import { showTerminal } from "@/utils/showTerminal";
 import type { Automation } from "@/types/generated/Automation";
@@ -58,6 +60,11 @@ export interface AutomationSaveRequest {
   automation: Automation | null;
   /** Run it right after saving. */
   run: boolean;
+  /**
+   * The terminal the footer named to run in (#6700); `null` without one, and
+   * the run picker asks where.
+   */
+  runTabId?: string | null;
   /** Open the schedule editor for it right after saving. */
   schedule: boolean;
 }
@@ -150,10 +157,15 @@ export function AutomationEditorDialog({
   const startRecording = useAppStore((s) => s.startRecording);
   const recordInNewTerminal = useAppStore((s) => s.recordInNewTerminal);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
-  const runTarget = useAppStore((s) => {
-    const tab = getActiveTab(s);
-    return tab?.contentType === "terminal" ? tab.title || "Terminal" : null;
-  });
+  // An automation that answers output runs where that output shows (#6700).
+  const runTab = useAppStore((s) =>
+    saveRunTarget(
+      activeTreeTabs(s),
+      getActiveTab(s),
+      draft.triggers.map((x) => x.trigger)
+    )
+  );
+  const runTarget = runTab ? runTab.title || "Terminal" : null;
   const localSwitches = useLocalProcessSwitches();
   const aside = useAutomationEditor((s) => s.aside);
   const setAside = useAutomationEditor((s) => s.setAside);
@@ -271,6 +283,7 @@ export function AutomationEditorDialog({
     return onSave({
       automation: changed ? fromDraft(draft, base) : null,
       run,
+      runTabId: runTab?.id ?? null,
       schedule: scheduleAfterSave,
     });
   };
@@ -437,8 +450,17 @@ export function AutomationEditorDialog({
             errorToast={false}
             data-testid="automation-editor-save-run"
           >
+            {/* The terminal's name is cut in its middle: its end tells terminals
+                apart ("pr-auto-ssh-…ec1a498c", #6700). */}
             <span className="automation-editor__save-run-label">
-              {runTarget === null ? "Save and run…" : `Save and run in ${runTarget}`}
+              {runTarget === null ? (
+                "Save and run…"
+              ) : (
+                <>
+                  <span className="automation-editor__save-run-verb">Save and run in </span>
+                  <CutName text={runTarget} tooltip side="top" />
+                </>
+              )}
             </span>
           </Button>
           <Button

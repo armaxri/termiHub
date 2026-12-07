@@ -124,9 +124,17 @@
 }
 
 .automation-editor__save-run-label {
+  display: flex;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The verb stays whole; the terminal's name gives the room (#6700). */
+.automation-editor__save-run-verb {
+  flex: none;
+  white-space: pre;
 }
 
 /* ── Step lists ─────────────────────────────────────────────────────── */

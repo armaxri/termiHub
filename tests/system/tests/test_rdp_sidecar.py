@@ -129,7 +129,9 @@ class TestRdpSidecarTestConnection(_ProbeSuite):
         outcome = self.run_test_connection(rdp_test_server.port, cert="accept")
         assert outcome == "success", rdp_test_server.output()
         # The sidecar's Client Info reached the server with the form's user.
-        assert rdp_test_server.client_infos()[before:] == [USERNAME]
+        # The server reports it asynchronously, so it can trail the success
+        # (#6353): wait for the report rather than read it once.
+        assert rdp_test_server.wait_for_client_infos(before) == [USERNAME]
         # Nothing was saved and no tab opened for the session.
         assert self.find_tab_of_type("remote-desktop") is None
 
@@ -177,9 +179,9 @@ class TestRdpSidecarSession(_ProbeSuite):
             what="the RDP session to become active",
         )
         assert self.driver.exists(self.CANVAS)
-        # Active only once the server accepted the logon (#6062): its Client Info
-        # is there already, no waiting for it.
-        assert rdp_test_server.client_infos()[before:] == [USERNAME], rdp_test_server.output()
+        # Active only once the server accepted the logon (#6062), but the
+        # server's report of that Client Info can trail it (#6353).
+        assert rdp_test_server.wait_for_client_infos(before) == [USERNAME]
 
     def test_canvas_paints_the_scripted_desktop(self, rdp_test_server: RdpTestServer):
         size, color = rdp_test_server.desktop()
@@ -290,7 +292,7 @@ class TestRdpSidecarIntegrity(_ProbeSuite):
         before = len(rdp_test_server.client_infos())
         outcome = self.run_test_connection(rdp_test_server.port, cert="accept")
         assert outcome == "success", rdp_test_server.output()
-        assert rdp_test_server.client_infos()[before:] == [USERNAME]
+        assert rdp_test_server.wait_for_client_infos(before) == [USERNAME]
 
     def test_tampered_helper_is_refused_before_it_runs(self, rdp_test_server: RdpTestServer):
         self.stage_helper(tamper=True)

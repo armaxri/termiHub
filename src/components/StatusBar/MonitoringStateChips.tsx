@@ -53,7 +53,9 @@ function UnavailableChip({
   tooltip,
   onRetry,
   tone = "muted",
-}: MonitoringRetryProps & {
+}: {
+  /** Try monitoring again; omitted for a permanent cause Retry cannot fix (#6696). */
+  onRetry?: () => void;
   testId: string;
   reason?: string;
   short: string;
@@ -91,33 +93,36 @@ function UnavailableChip({
         )}
         Monitoring unavailable · {short}
       </span>
-      <button
-        className="status-bar__item status-bar__item--interactive monitoring-status__muted"
-        aria-label="Retry monitoring"
-        data-testid={`${testId}-retry`}
-        onClick={onRetry}
-      >
-        <RotateCw size={ICON_SIZE.xs} />
-        Retry
-      </button>
+      {onRetry && (
+        <button
+          className="status-bar__item status-bar__item--interactive monitoring-status__muted"
+          aria-label="Retry monitoring"
+          data-testid={`${testId}-retry`}
+          onClick={onRetry}
+        >
+          <RotateCw size={ICON_SIZE.xs} />
+          Retry
+        </button>
+      )}
     </span>
   );
 }
 
 /**
  * Status-bar state for a host with no stats source (#5471, #5628). It is a
- * capability state, not an error: muted, with the reason in a few words and in
- * the tooltip. Retry stays offered (live review states-1): the host may gain a
- * shell, or the probe may have met a passing failure.
+ * capability state, not an error: muted, with what is missing in a few words
+ * and in the tooltip. It offers no Retry (#6696): the backend reports this
+ * only after the probe ran and found nothing to read, so retrying fails the
+ * same way, and the monitoring menu offers none either. Reconnecting the tab
+ * probes again once the host is fixed.
  */
-export function MonitoringUnsupported({ onRetry }: MonitoringRetryProps) {
+export function MonitoringUnsupported() {
   return (
     <UnavailableChip
       testId="monitoring-unsupported"
       reason="unsupported"
       short={MONITOR_UNSUPPORTED_SHORT}
       tooltip={monitorUnsupportedTooltip()}
-      onRetry={onRetry}
     />
   );
 }

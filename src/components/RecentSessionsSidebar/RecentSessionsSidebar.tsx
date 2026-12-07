@@ -4,7 +4,7 @@ import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manage
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { ConfirmDialog, SearchInput, toast, EmptyState, SidebarEmptyState } from "@/components/ui";
+import { SearchInput, toast, EmptyState, SidebarEmptyState } from "@/components/ui";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
@@ -14,6 +14,7 @@ import type { SavedConnection } from "@/types/connection";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
 import { QuickConnectBar } from "./QuickConnectBar";
 import { RecentSessionItem } from "./RecentSessionItem";
+import { ClearSessionHistoryDialog } from "./ClearSessionHistoryDialog";
 import { SaveAsConnectionDialog } from "./SaveAsConnectionDialog";
 import { fireAndForget } from "@/utils/frontendLog";
 import { connectionString } from "./connectionString";
@@ -46,7 +47,6 @@ export function RecentSessionsSidebar() {
   const addConnection = useAppStore((s) => s.addConnection);
   const pinHistoryEntry = useAppStore((s) => s.pinHistoryEntry);
   const removeHistoryEntry = useAppStore((s) => s.removeHistoryEntry);
-  const clearSessionHistory = useAppStore((s) => s.clearSessionHistory);
   const markHistoryPromoted = useAppStore((s) => s.markHistoryPromoted);
   const splitPanel = useAppStore((s) => s.splitPanel);
   const { connect } = useConnectSavedConnection();
@@ -124,13 +124,11 @@ export function RecentSessionsSidebar() {
     [addConnection, markHistoryPromoted]
   );
 
-  const handleConfirmClear = useCallback(() => {
-    setConfirmClear(false);
-    // The emptied list is the confirmation (#5859).
-    void clearSessionHistory().catch((err) => {
-      toast.error(`Failed to clear history: ${errorMessage(err)}`);
-    });
-  }, [clearSessionHistory]);
+  const closeConfirmClear = useCallback(() => setConfirmClear(false), []);
+  // The emptied list is the confirmation (#5859); only a failure needs a toast.
+  const handleClearError = useCallback((message: string) => {
+    toast.error(`Failed to clear history: ${message}`);
+  }, []);
 
   const handleActivate = useCallback(
     (entry: SessionHistoryEntry) => handleConnect(entry),
@@ -226,13 +224,10 @@ export function RecentSessionsSidebar() {
         }}
         onSave={handleSaveConnection}
       />
-      <ConfirmDialog
+      <ClearSessionHistoryDialog
         open={confirmClear}
-        title="Clear session history"
-        message="Remove all recorded sessions? Pinned entries are removed too. This cannot be undone."
-        confirmLabel="Clear history"
-        onConfirm={handleConfirmClear}
-        onCancel={() => setConfirmClear(false)}
+        onClose={closeConfirmClear}
+        onError={handleClearError}
       />
     </div>
   );

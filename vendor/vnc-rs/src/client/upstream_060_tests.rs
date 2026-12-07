@@ -138,7 +138,11 @@ async fn an_offer_of_only_unknown_types_is_an_error_not_a_panic() {
         std::future::pending::<()>().await;
     })
     .await;
-    assert!(matches!(result, Err(VncError::Protocol(_))), "{result:?}");
+    // Typed as an unsupported security offer (termiHub fork, #6590).
+    assert!(
+        matches!(result, Err(VncError::UnsupportedSecurity(_))),
+        "{result:?}"
+    );
 }
 
 #[tokio::test]

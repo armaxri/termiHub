@@ -240,15 +240,41 @@
   color: var(--text-primary);
 }
 
-/* Download URL display */
+/* Download URL display: one line, cut in its middle (#6721). */
 .agent-setup-dialog__url {
+  display: flex;
+  min-width: 0;
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  word-break: break-all;
   padding: var(--spacing-xs) var(--spacing-sm);
   background: var(--bg-primary);
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-primary);
   margin-top: var(--spacing-xs);
+}
+
+/* The install path at rest: cut in its middle over the input, whose own text
+   hides until it is focused for editing (#6721). */
+.agent-setup-path {
+  position: relative;
+  min-width: 0;
+}
+
+.agent-setup-path--at-rest .ui-input {
+  color: transparent;
+}
+
+.agent-setup-path__display {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 calc(var(--spacing-sm) + 1px);
+  font-family: var(--font-family);
+  font-size: var(--font-size-md);
+  letter-spacing: var(--letter-spacing-ui);
+  color: var(--text-primary);
+  pointer-events: none;
 }

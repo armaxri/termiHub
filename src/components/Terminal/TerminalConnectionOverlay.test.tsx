@@ -26,6 +26,7 @@ vi.mock("lucide-react", () => ({
   CircleAlert: () => null,
   Clock: () => null,
   Copy: () => null,
+  Pencil: () => null,
 }));
 
 // The type glyph comes from the shared connection-type map (#5622), covered by
@@ -590,6 +591,44 @@ describe("TerminalConnectionOverlay — failed state", () => {
     );
     expect(text).toContain("Container not found");
     expect(text).toContain("No container with this name exists.");
+  });
+
+  // #6749: a local shell that cannot start says so in shell wording and
+  // names the program; the raw spawn text stays behind Details.
+  it("heads a missing local shell 'Couldn't start the shell' and names it", async () => {
+    const raw = "The shell program /opt/foo/mysh was not found";
+    act(() => {
+      useAppStore.setState({
+        terminalSpawnErrors: { [TAB_ID]: raw },
+        terminalSpawnErrorKinds: { [TAB_ID]: "not-found" },
+      });
+      root.render(
+        <TerminalConnectionOverlay
+          tabId={TAB_ID}
+          panelId={PANEL_ID}
+          tabTitle="Local"
+          isVisible={true}
+          sessionType="local"
+          shellProgram="/opt/foo/mysh"
+          connectionId="conn-1"
+        />
+      );
+    });
+    await flushAsync();
+    const text = container.textContent ?? "";
+    expect(text).toContain("Couldn't start the shell");
+    expect(text).not.toContain("Connection failed");
+    expect(text).toContain(
+      "termiHub could not find /opt/foo/mysh. Check the Shell setting of this connection."
+    );
+    expect(rawErrorBox()).toBeNull();
+    expect(detailsText()).toContain(raw);
+  });
+
+  it("points an unsaved terminal's default shell at Settings (#6749)", async () => {
+    const text = await renderFailure("The shell program zsh was not found", "not-found", "local");
+    expect(text).toContain("Couldn't start the shell");
+    expect(text).toContain("Check the default shell in Settings ▸ General.");
   });
 
   // Without a curated hint the raw text is all there is, so it stays in view.

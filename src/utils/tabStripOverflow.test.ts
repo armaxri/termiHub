@@ -148,6 +148,18 @@ describe("tabFillWidth (#6410)", () => {
     expect(tabFillWidth(100, [150, 150])).toBe(100);
   });
 
+  it("leaves room for a duplicate counter's slot on top of the fill (#6736)", () => {
+    // 422px at 120px tabs, one with a 20px "(2)" slot: three still fit, and
+    // the fill leaves the slot its room, so the three never overrun the strip.
+    const fill = tabFillWidth(422, [120, 120, 120, 120, 120], 0, [0, 20, 0, 0, 0]);
+    expect(fill).toBe(134);
+    expect(3 * fill + 20).toBeLessThanOrEqual(422);
+    // Slots that would push a tab out: one tab fewer fits.
+    expect(tabFillWidth(380, [120, 120, 120, 120], 0, [20, 20, 0, 0])).toBe(170);
+    // Without slots the fill is the one before.
+    expect(tabFillWidth(422, [120, 120, 120, 120, 120], 0, [0, 0, 0, 0, 0])).toBe(140);
+  });
+
   describe("keeps the fill it has while that still fits (#6507)", () => {
     // Seven 120px tabs fit an 886–889px strip.
     const floors = Array.from({ length: 27 }, () => 120);

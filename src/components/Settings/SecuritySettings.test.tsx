@@ -593,6 +593,8 @@ describe("SecuritySettings", () => {
       useAppStore.setState({
         credentialStoreStatus: { mode: "none", status: "unlocked" },
       });
+      // It only works with experimental features on (#6701).
+      seedSettings({ experimentalFeaturesEnabled: true });
       await render();
 
       const toggle = query("workflow-local-process-toggle") as HTMLElement;

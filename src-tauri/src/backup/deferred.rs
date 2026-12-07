@@ -88,6 +88,11 @@ struct DeferredEntry {
     /// SHA-256 (hex) of the value this entry replaces; `None` when the key
     /// did not exist when the restore was made.
     previous_sha256: Option<String>,
+    /// Remove the credential instead of writing `value` (an undone restore
+    /// takes back a credential it had added, #6811). Removed only while the
+    /// store still holds the value hashed in `previous_sha256`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    remove: bool,
 }
 
 impl Drop for DeferredEntry {
@@ -124,7 +129,8 @@ pub(super) fn new_key_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
-/// Seal `entries` into `staging` under a new random key stored in `slot`.
+/// Seal `entries` (and the credentials in `removals` to remove, #6811) into
+/// `staging` under a new random key stored in `slot`.
 ///
 /// Reads the current value of every entry from `store` to record what it
 /// replaces. On error nothing is left behind: neither the key nor the file.
@@ -134,10 +140,29 @@ pub(super) fn seal(
     key_id: &str,
     staging: &Path,
     entries: &[(CredentialKey, String)],
+    removals: &[CredentialKey],
 ) -> Result<(), VaultError> {
     let mut payload = DeferredPayload {
-        entries: Vec::with_capacity(entries.len()),
+        entries: Vec::with_capacity(entries.len() + removals.len()),
     };
+    for key in removals {
+        let previous = store
+            .get(key)
+            .map_err(|e| {
+                other(format!(
+                    "Could not read the current credential store: {e:#}"
+                ))
+            })?
+            .map(Zeroizing::new);
+        // Nothing stored under the key: nothing to remove.
+        let Some(previous) = previous else { continue };
+        payload.entries.push(DeferredEntry {
+            key: key.to_string(),
+            value: String::new(),
+            previous_sha256: Some(sha256_hex(previous.as_bytes())),
+            remove: true,
+        });
+    }
     for (key, value) in entries {
         let previous = store
             .get(key)
@@ -151,6 +176,7 @@ pub(super) fn seal(
             key: key.to_string(),
             value: value.clone(),
             previous_sha256: previous.map(|v| sha256_hex(v.as_bytes())),
+            remove: false,
         });
     }
     let plaintext = Zeroizing::new(
@@ -490,6 +516,7 @@ fn unseal_and_write(
         .map_err(|e| lost(format!("the unsealed import is malformed: {e}")))?;
 
     let mut batch: Vec<(CredentialKey, String)> = Vec::new();
+    let mut removals: Vec<CredentialKey> = Vec::new();
     let mut changed = 0usize;
     let mut outcome = Ok(());
     for entry in &payload.entries {
@@ -506,6 +533,17 @@ fn unseal_and_write(
                 break;
             }
         };
+        if entry.remove {
+            match &current {
+                // Already removed (an earlier start stopped mid-apply).
+                None => {}
+                Some(value) if Some(sha256_hex(value.as_bytes())) == entry.previous_sha256 => {
+                    removals.push(key);
+                }
+                Some(_) => changed += 1,
+            }
+            continue;
+        }
         if current.as_deref().map(String::as_str) == Some(entry.value.as_str()) {
             // Already written (an earlier start stopped mid-apply).
             continue;
@@ -524,7 +562,17 @@ fn unseal_and_write(
             )));
         }
     }
-    let written = batch.len();
+    if outcome.is_ok() {
+        for key in &removals {
+            if let Err(e) = store.remove(key) {
+                outcome = Err(ApplyError::Retry(format!(
+                    "a credential could not be removed: {e:#}"
+                )));
+                break;
+            }
+        }
+    }
+    let written = batch.len() + removals.len();
     for (_, value) in batch.iter_mut() {
         value.zeroize();
     }

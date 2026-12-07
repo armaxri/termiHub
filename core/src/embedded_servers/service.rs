@@ -36,6 +36,7 @@ use crate::service::{
 use crate::util::service_cause::{
     folder_missing_reason, port_in_use_reason, tcp_port_in_use, udp_port_in_use,
 };
+use crate::util::service_host::listen_address;
 
 use super::activity::{ActivitySnapshot, ServerActivity};
 use super::config::{
@@ -275,7 +276,10 @@ impl EmbeddedServerService {
         self.status = status.clone();
         if let Some(config) = &self.config {
             let (server_status, error) = ServerStatus::from_service_status(&status);
-            let state = build_status_state(&config.id, server_status, error, stats, started_at);
+            let mut state = build_status_state(&config.id, server_status, error, stats, started_at);
+            if let (ServiceStatus::Running, Some(active)) = (&status, &self.active) {
+                state.bound_address = Some(bound_address(config, active.local_addr));
+            }
             self.emit_state(state);
         }
     }
@@ -464,6 +468,12 @@ impl EmbeddedServerService {
         self.active.as_ref().and_then(|a| a.local_addr)
     }
 
+    /// The config the running server listens with, or `None` when it is not
+    /// running. A save that waits for a restart does not change it (#6774).
+    pub fn running_config(&self) -> Option<&EmbeddedServerConfig> {
+        self.active.as_ref().and(self.config.as_ref())
+    }
+
     /// Whether the server is currently live (running, with no recorded runtime
     /// error). A dead husk left by a runtime failure is not live, so a fresh
     /// start acts as a Retry (GAP G2/G9, #1145).
@@ -494,6 +504,8 @@ impl EmbeddedServerService {
                     cause: None,
                     stats: active.stats.snapshot(),
                     started_at: Some(active.started_at.clone()),
+                    bound_address: Some(bound_address(config, active.local_addr)),
+                    restart_pending: false,
                 }
             }
             // Not listening: stopped, or why the last start failed.
@@ -506,6 +518,8 @@ impl EmbeddedServerService {
                     cause: None,
                     stats: ServerStats::default(),
                     started_at: None,
+                    bound_address: None,
+                    restart_pending: false,
                 }
             }
         })
@@ -735,7 +749,16 @@ pub(super) fn build_status_state(
         cause: None,
         stats,
         started_at,
+        bound_address: None,
+        restart_pending: false,
     }
+}
+
+/// Where the listener of `config` really listens (#6774): the port it bound
+/// (the OS picks one for port `0`), on the host it was asked for.
+fn bound_address(config: &EmbeddedServerConfig, local_addr: Option<SocketAddr>) -> String {
+    let port = local_addr.map_or(config.port, |addr| addr.port());
+    listen_address(&config.bind_host, port)
 }
 
 /// Decide whether an active entry represents a *live* server (as opposed to a
@@ -1167,6 +1190,25 @@ mod tests {
         assert_ne!(addr.port(), 0);
         std::net::TcpStream::connect(addr).expect("connect to the reported port");
         svc.shutdown();
+    }
+
+    #[test]
+    fn a_running_server_says_where_it_really_listens() {
+        // The row shows and copies this, not the saved config (#6774).
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut cfg = http_config(0);
+        cfg.root_directory = dir.path().to_string_lossy().into_owned();
+        let mut svc = EmbeddedServerService::new(ServerType::Http);
+        svc.start_with(cfg).expect("start");
+        let port = svc.local_addr().expect("bound").port();
+        let state = svc.state().expect("a started service has a state");
+        let expected = format!("127.0.0.1:{port}");
+        assert_eq!(state.bound_address.as_deref(), Some(expected.as_str()));
+        assert!(!state.restart_pending);
+        assert_eq!(svc.running_config().map(|c| c.port), Some(0));
+        svc.shutdown();
+        assert!(svc.running_config().is_none());
+        assert!(svc.state().expect("configured").bound_address.is_none());
     }
 
     #[test]

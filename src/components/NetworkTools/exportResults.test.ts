@@ -61,7 +61,9 @@ describe("network export CSV formatters", () => {
         { host: "10.0.0.1", port: 22, state: "open", latencyMs: 3 },
         { host: "10.0.0.1", port: 80, state: "closed" },
       ])
-    ).toBe("host,port,state,latency_ms\n10.0.0.1,22,open,3\n10.0.0.1,80,closed,\n");
+    ).toBe(
+      "host,port,service,state,latency_ms\n10.0.0.1,22,ssh,open,3\n10.0.0.1,80,http,closed,\n"
+    );
   });
 
   it("exports sub-millisecond latencies unrounded (#4542)", () => {
@@ -70,7 +72,7 @@ describe("network export CSV formatters", () => {
     ).toBe("seq,latency_ms,ttl,timed_out,tcp_fallback\n1,0.42,64,false,false\n");
     expect(
       portScanResultsToCsv([{ host: "10.0.0.1", port: 22, state: "open", latencyMs: 0.087 }])
-    ).toBe("host,port,state,latency_ms\n10.0.0.1,22,open,0.087\n");
+    ).toBe("host,port,service,state,latency_ms\n10.0.0.1,22,ssh,open,0.087\n");
     expect(
       tableToCsv(pingSweepResultsTable([{ host: "10.0.0.2", hostname: null, latencyMs: 0.5 }]))
     ).toBe("host,hostname,latency_ms\n10.0.0.2,,0.5\n");

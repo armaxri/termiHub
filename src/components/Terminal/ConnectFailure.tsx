@@ -145,8 +145,11 @@ export function restingConnectHeading(
 
 /** Props for {@link ConnectFailureActions}. */
 export interface ConnectFailureActionsProps {
-  /** Start a fresh connect attempt. */
-  onRetry: () => void;
+  /**
+   * Start a fresh connect attempt; omitted hides the action, for a failure a
+   * retry cannot fix or one with its own primary action (#6590).
+   */
+  onRetry?: () => void;
   /** Open the saved connection's editor; omitted hides the action. */
   onEdit?: () => void;
   /** Close the tab. */
@@ -174,15 +177,17 @@ export function ConnectFailureActions({
 }: ConnectFailureActionsProps) {
   return (
     <>
-      <Button
-        size="sm"
-        variant={retrySecondary ? "secondary" : "primary"}
-        icon={<RefreshCw size={ICON_SIZE.sm} />}
-        onClick={onRetry}
-        data-testid={testIds.retry}
-      >
-        Retry
-      </Button>
+      {onRetry && (
+        <Button
+          size="sm"
+          variant={retrySecondary ? "secondary" : "primary"}
+          icon={<RefreshCw size={ICON_SIZE.sm} />}
+          onClick={onRetry}
+          data-testid={testIds.retry}
+        >
+          Retry
+        </Button>
+      )}
       {onEdit && (
         <Button
           size="sm"

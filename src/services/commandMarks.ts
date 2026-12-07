@@ -232,6 +232,57 @@ export function commandMarkLabel(exitCode: number, durationMs?: number): string 
   return parts.join(" · ");
 }
 
+/**
+ * What the shell is doing right now, as its OSC 133 marks tell it (#6751).
+ *
+ * - `running`: a command was accepted (`C`) and has not finished (`D`) or been
+ *   followed by a new prompt. `command` is its first word when the shell
+ *   marked where the typed line starts (`B`), else `null`.
+ * - `idle`: the shell sits at its prompt.
+ * - `unknown`: the shell has not shown that it reports running commands: no
+ *   `C` mark seen in this session yet (no shell integration, cmd, a fresh shell
+ *   before its first command). Callers must treat it like `running`.
+ */
+export type CommandActivity =
+  | { state: "running"; command: string | null }
+  | { state: "idle" }
+  | { state: "unknown" };
+
+/** Words that run the next word as the command: `sudo make` names `make`. */
+const COMMAND_PREFIXES = new Set([
+  "sudo",
+  "doas",
+  "time",
+  "nohup",
+  "exec",
+  "env",
+  "nice",
+  "command",
+]);
+
+/** Longest program name {@link commandProgramName} returns. */
+const MAX_PROGRAM_NAME = 40;
+
+/**
+ * The program a typed command line runs (#6751): the first word that is not a
+ * `VAR=value` assignment, a launcher such as `sudo`/`time`, or an option of one,
+ * without its directory. `null` when the line names none.
+ */
+export function commandProgramName(line: string): string | null {
+  for (const word of line.trim().split(/\s+/)) {
+    if (word === "" || word.startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) continue;
+    if (COMMAND_PREFIXES.has(word)) continue;
+    const name =
+      word
+        .replace(/^["']|["']$/g, "")
+        .split(/[\\/]/)
+        .pop() ?? "";
+    if (name === "") return null;
+    return name.length > MAX_PROGRAM_NAME ? `${name.slice(0, MAX_PROGRAM_NAME - 1)}…` : name;
+  }
+  return null;
+}
+
 /** Tracks OSC 133 command marks for one terminal. See the module docs. */
 export class CommandMarkTracker implements IDisposable {
   private readonly term: CommandMarkTerminal;
@@ -243,6 +294,12 @@ export class CommandMarkTracker implements IDisposable {
   private nav: { marker: IMarker; viewportY: number } | null = null;
   private flash: { decoration: IDecoration; timer: ReturnType<typeof setTimeout> } | null = null;
   private disposed = false;
+  /**
+   * The shell's live activity (#6751), kept apart from `records`: a command
+   * whose prompt line was trimmed out of the scrollback (a long build) is
+   * pruned there but still runs. `null` until this session's shell sent a `C`.
+   */
+  private activity: { running: boolean; command: string | null } | null = null;
 
   constructor(term: CommandMarkTerminal, options: CommandMarkTrackerOptions = {}) {
     this.term = term;
@@ -267,6 +324,27 @@ export class CommandMarkTracker implements IDisposable {
     }
     return true;
   };
+
+  /**
+   * What the shell is doing now (#6751). `unknown` until the shell has sent a
+   * `C` mark in this session, so a shell that never reports running commands
+   * (no integration, cmd) never reads as idle.
+   */
+  commandActivity(): CommandActivity {
+    if (this.disposed || !this.activity) return { state: "unknown" };
+    return this.activity.running
+      ? { state: "running", command: this.activity.command }
+      : { state: "idle" };
+  }
+
+  /**
+   * Forget the live activity when the session ends (#6751): a restarted shell
+   * must prove again that it reports running commands. Records stay, so the
+   * marks in the scrollback keep working.
+   */
+  endSession(): void {
+    this.activity = null;
+  }
 
   /** Whether any prompt has been marked (i.e. the shell emits OSC 133). */
   hasMarks(): boolean {
@@ -407,6 +485,7 @@ export class CommandMarkTracker implements IDisposable {
     for (const record of this.records) this.disposeRecord(record);
     this.records = [];
     this.nav = null;
+    this.activity = null;
   }
 
   /**
@@ -503,6 +582,7 @@ export class CommandMarkTracker implements IDisposable {
     // (and markers would be registered on the wrong buffer).
     if (this.term.buffer.active.type === "alternate") return;
     this.prune();
+    this.trackActivity(event.kind);
     switch (event.kind) {
       case "A":
         this.onPromptStart();
@@ -516,6 +596,20 @@ export class CommandMarkTracker implements IDisposable {
       case "D":
         this.onCommandFinished(event.exitCode);
         break;
+    }
+  }
+
+  /** Update the live activity before the mark changes the records (#6751). */
+  private trackActivity(kind: Osc133Kind): void {
+    if (kind === "C") {
+      if (this.activity?.running) return;
+      const current = this.current();
+      const typed =
+        current?.state === "input" && current.input ? this.inputText(current.input) : "";
+      this.activity = { running: true, command: commandProgramName(typed) };
+    } else if (this.activity) {
+      // A, B and D all mean the shell is back at (or drawing) its prompt.
+      this.activity = { running: false, command: null };
     }
   }
 
