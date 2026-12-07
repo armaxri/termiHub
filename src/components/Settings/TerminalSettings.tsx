@@ -10,6 +10,11 @@ import type { SelectOption } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { SyntaxHighlightingSettings } from "./SyntaxHighlightingSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { getPlatform } from "@/utils/platform";
+import {
+  copyOnSelectEnabled,
+  middleClickPasteEnabled,
+} from "@/components/Terminal/terminalMouseClipboard";
 
 /** Sentinel for the "platform default" right-click option (Radix Select forbids empty-string item values). */
 const RIGHT_CLICK_PLATFORM_DEFAULT = "__platform_default__";
@@ -41,6 +46,7 @@ interface TerminalSettingsProps {
 export function TerminalSettings({ settings, onChange, visibleFields }: TerminalSettingsProps) {
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const show = (field: string) => !visibleFields || visibleFields.has(field);
+  const platform = getPlatform();
 
   return (
     <>
@@ -170,6 +176,36 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
                 })
               }
               options={RIGHT_CLICK_OPTIONS}
+            />
+          </SettingsField>
+        )}
+        {show("copyOnSelect") && (
+          <SettingsField
+            label="Copy text when it is selected"
+            hint="Selecting text in the terminal copies it to the clipboard."
+            help="The text is copied when you release the mouse button and stays selected. Default: on for Linux, off on macOS and Windows."
+            hintTestId="settings-copy-on-select-hint"
+            helpTestId="settings-copy-on-select-help"
+          >
+            <Toggle
+              data-testid="settings-copy-on-select"
+              checked={copyOnSelectEnabled(settings, platform)}
+              onCheckedChange={(checked) => onChange({ ...settings, copyOnSelect: checked })}
+            />
+          </SettingsField>
+        )}
+        {show("middleClickPaste") && (
+          <SettingsField
+            label="Paste with middle-click"
+            hint="A middle-click in the terminal pastes."
+            help="On Linux it pastes the selected text (the primary selection), or the clipboard if there is none. Elsewhere it pastes the clipboard. Programs that use the mouse, such as vim or tmux with mouse support, get the click instead. Default: on for Linux, off on macOS and Windows."
+            hintTestId="settings-middle-click-paste-hint"
+            helpTestId="settings-middle-click-paste-help"
+          >
+            <Toggle
+              data-testid="settings-middle-click-paste"
+              checked={middleClickPasteEnabled(settings, platform)}
+              onCheckedChange={(checked) => onChange({ ...settings, middleClickPaste: checked })}
             />
           </SettingsField>
         )}

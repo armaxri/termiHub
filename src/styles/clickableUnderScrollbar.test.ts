@@ -7,10 +7,11 @@ import { fileURLToPath } from "url";
  * Controls a pointer must reach (#6260), pinned as CSS because jsdom has no
  * layout to click through.
  *
- * - A sideways-scrolling strip of controls (the tab bar, the compact Settings
- *   nav) takes its scrollbar in the layout. WebKitGTK's overlay bar for the
- *   standard `scrollbar-width` has a 21 px hit area over the lower part of
- *   the 34 px tabs, so a click on a tab's close button scrolled the strip.
+ * - A sideways-scrolling strip of controls (the tab bar) draws no scrollbar
+ *   (#6694). WebKitGTK's overlay bar for the standard `scrollbar-width` has a
+ *   21 px hit area over the lower part of the 34 px tabs, so a click on a
+ *   tab's close button scrolled the strip; a bar in the layout sat over the
+ *   tabs' bottom edge at narrow widths.
  * - A dialog's actions wrap instead of overflowing: in one row, Cancel was
  *   pushed past the dialog's left edge, under its overlay.
  */
@@ -34,10 +35,10 @@ function read(relative: string): string {
 }
 
 describe("clickable controls under a scrollbar or a dialog edge (#6260)", () => {
-  it("unsets the standard scrollbar properties for strips that take the bar in the layout", () => {
-    const body = ruleBody(read("styles/global.css"), ".scrollbar-in-layout");
-    expect(body).toMatch(/scrollbar-width:\s*auto/);
-    expect(body).toMatch(/scrollbar-color:\s*auto/);
+  it("hides the scrollbar of a strip of controls, in both engines (#6694)", () => {
+    const css = read("styles/global.css");
+    expect(ruleBody(css, ".scrollbar-hidden")).toMatch(/scrollbar-width:\s*none/);
+    expect(ruleBody(css, ".scrollbar-hidden::-webkit-scrollbar")).toMatch(/display:\s*none/);
   });
 
   it("keeps a sized ::-webkit-scrollbar for that bar to use", () => {

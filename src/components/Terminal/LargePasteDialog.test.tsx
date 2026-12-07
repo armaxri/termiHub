@@ -86,4 +86,75 @@ describe("LargePasteDialog", () => {
     });
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
+  describe("multi-line paste with bracketed paste off (#6748)", () => {
+    const text = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join("\n");
+    const props = {
+      ...baseProps,
+      charCount: text.length,
+      details: { kind: "multi-line" as const, text, targetName: "router-1" },
+    };
+    const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+
+    it("names the line count and terminal and says the lines run", () => {
+      render(<LargePasteDialog {...props} />);
+      const dialog = byId("large-paste-dialog");
+      expect(dialog.textContent).toContain("Paste 12 lines into router-1?");
+      expect(dialog.textContent).toContain("each line runs as a command as it arrives");
+    });
+
+    it("previews the first five lines and counts the rest", () => {
+      render(<LargePasteDialog {...props} />);
+      expect(byId("large-paste-preview").textContent).toBe(
+        "line 1\nline 2\nline 3\nline 4\nline 5"
+      );
+      expect(byId("large-paste-more").textContent).toBe("…and 7 lines more");
+    });
+
+    it("pastes as one line", () => {
+      const onConfirmOneLine = vi.fn();
+      render(<LargePasteDialog {...props} onConfirmOneLine={onConfirmOneLine} />);
+      act(() => byId("large-paste-one-line").click());
+      expect(onConfirmOneLine).toHaveBeenCalledTimes(1);
+    });
+
+    it("disables paste as one line for an over-long paste", () => {
+      const long = "a\n" + "x".repeat(6000);
+      render(
+        <LargePasteDialog
+          {...props}
+          details={{ kind: "multi-line", text: long }}
+          onConfirmOneLine={vi.fn()}
+        />
+      );
+      expect((byId("large-paste-one-line") as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("turns the warning off only when pasting with Don't ask again ticked", () => {
+      const onDisable = vi.fn();
+      const onConfirm = vi.fn();
+      render(
+        <LargePasteDialog {...props} onConfirm={onConfirm} onDisableMultiLineWarning={onDisable} />
+      );
+      act(() => byId("large-paste-dont-ask-again").click());
+      act(() => byId("large-paste-cancel").click());
+      expect(onDisable).not.toHaveBeenCalled();
+      act(() => byId("large-paste-confirm").click());
+      expect(onDisable).toHaveBeenCalledTimes(1);
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+    });
+
+    it("focuses Cancel by default", async () => {
+      render(<LargePasteDialog {...props} />);
+      await act(async () => {
+        await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      });
+      expect(document.activeElement).toBe(byId("large-paste-cancel"));
+    });
+
+    it("shows the line count in the large-paste case", () => {
+      render(<LargePasteDialog {...props} details={{ kind: "large", text: text + "\n" }} />);
+      expect(byId("large-paste-dialog").textContent).toContain("(12 lines) into this terminal");
+      expect(document.querySelector('[data-testid="large-paste-dont-ask-again"]')).toBeNull();
+    });
+  });
 });

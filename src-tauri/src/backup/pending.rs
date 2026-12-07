@@ -31,7 +31,7 @@ use super::commit::{
     MANIFEST_FORMAT_FILES_ONLY, MANIFEST_FORMAT_WITH_PLUGINS,
 };
 use super::restore::{PendingManifest, MANIFEST_FILE, PENDING_DIR, STAGING_DIR};
-use super::{deferred, plugins, restored_off, sections};
+use super::{deferred, plugins, restored_off, safety_copy, sections};
 use crate::connection::recovery::RecoveryWarning;
 use crate::utils::fs::write_atomic;
 
@@ -140,6 +140,7 @@ fn revert_credentials(config_dir: &Path, pending: &Path) -> CredentialRevert {
 /// that is true.
 fn failure_warning(config_dir: &Path, pending: &Path, mut details: String) -> RecoveryWarning {
     deferred::discard(config_dir, pending);
+    safety_copy::discard(config_dir, pending);
     let message = match revert_credentials(config_dir, pending) {
         CredentialRevert::NothingImported | CredentialRevert::Reverted => {
             "Restoring the backup failed. Your previous data was kept unchanged.".to_string()
@@ -421,6 +422,8 @@ pub fn apply_pending_restore(config_dir: &Path) -> Option<RecoveryWarning> {
     }
 
     restored_off::promote(config_dir, &pending);
+    // Offer to undo the restore (or report the undo done), #6811.
+    safety_copy::promote(config_dir, &pending);
     // Hand a deferred credential import on before the pending dir goes.
     let warning = deferred::promote(config_dir, &pending);
     remove_dir(&pending);

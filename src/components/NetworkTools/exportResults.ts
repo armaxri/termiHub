@@ -10,6 +10,7 @@ import type {
   TracerouteHop,
 } from "@/types/network";
 import { errorMessage } from "@/utils/errorMessage";
+import { serviceForPort } from "./wellKnownPorts";
 
 /** A single scanned host/port result, as rendered by the Port Scanner panel. */
 export interface PortScanExportRow {
@@ -84,8 +85,14 @@ export function tracerouteHopsTable(hops: TracerouteHop[]): ResultTable {
 /** Port-scan results as a table (one row per probed port). */
 export function portScanResultsTable(results: PortScanExportRow[]): ResultTable {
   return {
-    columns: ["host", "port", "state", "latency_ms"],
-    rows: results.map((r) => [r.host, r.port, r.state, r.latencyMs ?? ""]),
+    columns: ["host", "port", "service", "state", "latency_ms"],
+    rows: results.map((r) => [
+      r.host,
+      r.port,
+      serviceForPort(r.port) ?? "",
+      r.state,
+      r.latencyMs ?? "",
+    ]),
   };
 }
 

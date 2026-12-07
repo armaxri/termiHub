@@ -62,6 +62,58 @@ is `Cmd+Alt+W` there, next to Close tab (`Cmd+W`) and Close tab group
   `Cmd+Option+T` (macOS) or `Ctrl+Shift+F8` (Windows/Linux), or `Tab` to a
   toast's close button.
 
+## Terminal text size and interface size
+
+As in other terminals, the plain zoom keys change the **text size of the focused
+terminal**; the **interface size** (sidebar, tabs, dialogs and terminals together)
+moved to the same keys with <kbd>Shift</kbd> (#6754):
+
+| Action                      | macOS         | Windows / Linux |
+| --------------------------- | ------------- | --------------- |
+| Increase terminal text size | `Cmd+=`       | `Ctrl+=`        |
+| Decrease terminal text size | `Cmd+-`       | `Ctrl+-`        |
+| Reset terminal text size    | `Cmd+0`       | `Ctrl+0`        |
+| Increase interface size     | `Cmd+Shift+=` | `Ctrl+Shift+=`  |
+| Decrease interface size     | `Cmd+Shift+-` | `Ctrl+Shift+-`  |
+| Reset interface size        | `Cmd+Shift+0` | `Ctrl+Shift+0`  |
+
+- The terminal text size changes in steps of 1 px, for that tab and this session
+  only; other tabs and the saved font size stay as they are. Reset returns to the
+  effective setting (the connection's font size, else Settings → Appearance).
+  The new size shows briefly in the terminal's bottom-right corner.
+- The interface size is saved as Settings → Accessibility → Interface size. While
+  it is not 100 %, the status bar shows it ("Interface 120 %"); click it to reset.
+- **German and other layouts**: <kbd>Ctrl</kbd>+<kbd>+</kbd> (the unshifted "+"
+  key) increases the text size, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd>
+  resets the interface size even though it types "=". When two bindings differ
+  only by Shift, the exact match wins over the Shift-tolerant one.
+- **Increase interface size on a layout with its own "+" key** (German, Austrian,
+  Spanish, Italian, Portuguese): press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>+</kbd>
+  (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>+</kbd> on macOS). It types "\*" there, and
+  is matched by the physical "+" key, so <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>8</kbd>
+  and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> on a US layout stay free (#6769).
+  On French layouts "+" already needs Shift, so the listed key is the natural one.
+- **Swiss German and other layouts where "+" needs Shift on a digit key** (Swiss
+  Shift+1, Hungarian Shift+3): <kbd>Ctrl</kbd>+<kbd>+</kbd>, which you press as
+  <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>
+  on macOS), increases the **terminal text size**, like <kbd>Ctrl</kbd>+<kbd>-</kbd> and
+  <kbd>Ctrl</kbd>+<kbd>0</kbd> next to it (#6782). **Increase interface size has no
+  natural key there**: use <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Numpad +</kbd>, the
+  command palette, or rebind it under Settings → Keyboard shortcuts.
+- **French AZERTY (Windows/Linux)**: **Decrease interface size has no natural key**
+  (#6783). "-" is the 6 key, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>6</kbd> stays
+  with the terminal because it sends <kbd>Ctrl</kbd>+<kbd>^</kbd> (vim's alternate
+  file). Use <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Numpad -</kbd>, the command
+  palette, or rebind it. French on macOS has its own "-" key and is not affected.
+- **Numpad on every layout**: <kbd>Ctrl</kbd>+<kbd>Numpad +</kbd> /
+  <kbd>Numpad -</kbd> change the terminal text size, and with <kbd>Shift</kbd> the
+  interface size.
+- **Bindings saved before this change**: the actions keep their ids, so a key you
+  chose for Zoom in / Zoom out / Reset zoom now drives the interface size. A saved
+  binding that only repeated the old default (`Cmd/Ctrl+=`, `-`, `0`) is dropped,
+  so the action takes its new Shift default and the plain key reaches the text size.
+- **Toggle panel zoom** is now called **Maximize panel**; its key is unchanged.
+
 ## Terminal toolbar actions
 
 Every terminal toolbar control and "…" menu row runs a keybinding action, so

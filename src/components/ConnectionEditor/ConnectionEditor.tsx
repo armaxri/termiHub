@@ -2516,8 +2516,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         <div className="connection-editor__actions-test">
           {/* No agent-session test for a tunnelled VNC/RDP connection (#3241). */}
           {!isAgentTransportMode && !isAgentTunnelledGraphical && (
+            // A bordered button (#6732): a ghost "Test" read as plain text.
             <Button
-              variant="ghost"
+              variant="secondary"
               onClick={handleTest}
               errorToast={false}
               aria-disabled={!canSave}

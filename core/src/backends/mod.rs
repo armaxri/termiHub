@@ -9,6 +9,11 @@ pub mod local_shell;
 
 #[cfg(feature = "local-shell")]
 mod local_shell_cwd;
+// The scratch HOME/XDG/HISTFILE every real-shell test starts its shell in
+// (#6759). Test-only: other crates' tests reach it through
+// `shell-test-support`, which only `[dev-dependencies]` enable.
+#[cfg(all(feature = "local-shell", any(test, feature = "shell-test-support")))]
+pub mod local_shell_scratch_env;
 // Runs the hook-free cwd following of a PTY session (#5009, #5013).
 #[cfg(any(feature = "local-shell", all(feature = "wsl", windows)))]
 mod cwd_follow_thread;
@@ -51,6 +56,11 @@ pub mod docker;
 
 #[cfg(all(feature = "wsl", windows))]
 pub mod wsl;
+
+// The WSL schema and capabilities as plain data, on every platform, so the
+// desktop's connection-type fixture can include WSL off Windows (#6663).
+#[cfg(feature = "wsl")]
+pub mod wsl_schema;
 
 // Pure, platform-independent init-script helpers used by the Windows-only WSL
 // backend (#2837). Compiled on every platform under `test` so the

@@ -662,3 +662,27 @@ async fn a_stop_owed_before_a_restart_is_sent_and_a_deleted_tunnel_is_stopped_th
         "nothing stays open without a row"
     );
 }
+
+/// "Save, apply later" (#6774): the row keeps what runs and says that the
+/// saved changes wait; a restart applies them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_save_while_it_runs_waits_for_a_restart() {
+    let run = db_on_edge(|_| {});
+    run.manager.start_tunnel("db").unwrap();
+    run.assert_row(TunnelStatus::Connected, "");
+    assert!(!run.row("db").restart_pending);
+
+    let moved = tunnel("db", |t| {
+        t["tunnelType"]["config"]["localPort"] = json!(5433)
+    });
+    run.manager
+        .save_tunnel(serde_json::from_value(moved).unwrap())
+        .unwrap();
+    let row = run.row("db");
+    assert_eq!(row.bound_address.as_deref(), Some("127.0.0.1:5432"));
+    assert!(row.restart_pending, "{row:?}");
+
+    run.manager.restart_tunnel("db").unwrap();
+    run.assert_row(TunnelStatus::Connected, "");
+    assert!(!run.row("db").restart_pending);
+}
