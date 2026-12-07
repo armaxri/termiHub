@@ -32,6 +32,15 @@ export interface PendingFileMoveConflict {
   fromClipboard?: boolean;
 }
 
+/**
+ * What the conflict prompt shows of one copy of a file (#6621): its size in
+ * bytes and its modified time (ISO 8601), each `null` when unknown.
+ */
+export interface FileConflictDetails {
+  size: number | null;
+  modified: string | null;
+}
+
 /** The single-entry writes guarded by {@link FileMoveTransfer.requestWrite} (#5157). */
 export type FileWriteVerb = "Rename" | "Upload" | "Create";
 
@@ -50,6 +59,11 @@ export interface FileWriteRequest {
   isDirectory?: boolean;
   /** Offer "Keep Both" (write under a free name) next to Replace / Skip. */
   allowKeepBoth?: boolean;
+  /**
+   * The size and modified time of the entry being written (an upload's local
+   * file), shown beside the existing entry's in the conflict prompt (#6621).
+   */
+  incoming?: FileConflictDetails | null;
   /**
    * Perform the write as `name`. `overwrite` is `true` only once the user
    * confirmed replacing the existing entry; otherwise the transport should
@@ -74,6 +88,10 @@ export interface PendingFileWriteConflict {
   conflicts: string[] | null;
   /** The free name "Keep Both" writes to, or `null` when it is not offered. */
   keepBothName: string | null;
+  /** The size and modified time of the entry already in `destDir` (#6621). */
+  existing?: FileConflictDetails | null;
+  /** The size and modified time of the entry being written (#6621). */
+  incoming?: FileConflictDetails | null;
   /**
    * Set when this prompt is one of a multi-file batch's per-file questions
    * (#6521): which conflict of how many it is. The dialog then shows the
@@ -112,6 +130,16 @@ export type PendingFileConflict =
 export interface FileBatchAnswer {
   choice: "replace" | "keepBoth" | "skip" | "perItem" | "cancel";
   applyToRest?: boolean;
+}
+
+/**
+ * The size and modified time of `name` in a destination listing, or `null`
+ * when the listing is missing or does not hold it (#6621).
+ */
+function entryDetails(listing: FileEntry[] | null, name: string): FileConflictDetails | null {
+  const entry = listing?.find((e) => e.name === name);
+  if (!entry) return null;
+  return { size: entry.isDirectory ? null : entry.size, modified: entry.modified || null };
 }
 
 /** Whether a pending conflict is a single-entry write (#5157) rather than a move/copy. */
@@ -233,14 +261,12 @@ export function useFileMoveTransfer({
     [mode, sessionId, pasteEntry]
   );
 
-  const listDestinationNames = useCallback(
-    async (destDir: string): Promise<string[] | null> => {
+  const listDestination = useCallback(
+    async (destDir: string): Promise<FileEntry[] | null> => {
       try {
-        const listing =
-          mode === "session" && sessionId
-            ? await sessionListFiles(sessionId, destDir)
-            : await localListDir(destDir);
-        return listing.map((e) => e.name);
+        return mode === "session" && sessionId
+          ? await sessionListFiles(sessionId, destDir)
+          : await localListDir(destDir);
       } catch (err) {
         frontendLog(
           "file_browser",
@@ -250,6 +276,12 @@ export function useFileMoveTransfer({
       }
     },
     [mode, sessionId]
+  );
+
+  const listDestinationNames = useCallback(
+    async (destDir: string): Promise<string[] | null> =>
+      (await listDestination(destDir))?.map((e) => e.name) ?? null,
+    [listDestination]
   );
 
   const requestTransfer = useCallback(
@@ -370,6 +402,7 @@ export function useFileMoveTransfer({
             name,
             conflicts: [name],
             keepBothName: null,
+            incoming: request.incoming ?? null,
           });
           return false;
         }
@@ -389,7 +422,8 @@ export function useFileMoveTransfer({
             setPendingConflict((p) => (isWriteConflict(p) ? null : p));
             settlePendingWrite();
           }
-          const names = await listDestinationNames(request.destDir);
+          const listing = await listDestination(request.destDir);
+          const names = listing?.map((e) => e.name) ?? null;
           const conflicts =
             names === null ? null : names.includes(request.name) ? [request.name] : [];
           if (conflicts !== null && conflicts.length === 0) {
@@ -413,10 +447,12 @@ export function useFileMoveTransfer({
             keepBothName: request.allowKeepBoth
               ? keepBothName(request.name, names ?? [], request.isDirectory)
               : null,
+            existing: entryDetails(listing, request.name),
+            incoming: request.incoming ?? null,
           });
         })();
       }),
-    [listDestinationNames, attemptWrite, settlePendingWrite]
+    [listDestination, attemptWrite, settlePendingWrite]
   );
 
   /** Show a batch question and wait for its answer (#6521). */
@@ -465,7 +501,8 @@ export function useFileMoveTransfer({
       const { verb, destDir } = requests[0];
       const total = requests.length;
       const allowKeepBoth = requests.every((r) => r.allowKeepBoth);
-      const names = await listDestinationNames(destDir);
+      const listing = await listDestination(destDir);
+      const names = listing?.map((e) => e.name) ?? null;
       if (names === null) {
         // Asked once for the whole batch, not once per file.
         frontendDurableInfo(
@@ -530,6 +567,8 @@ export function useFileMoveTransfer({
             keepBothName: request.allowKeepBoth
               ? keepBothName(request.name, [...taken], request.isDirectory)
               : null,
+            existing: entryDetails(listing, request.name),
+            incoming: request.incoming ?? null,
             batch: { index: conflictIndex, total: conflictTotal },
           });
           if (answer.choice === "cancel") {
@@ -557,7 +596,7 @@ export function useFileMoveTransfer({
         }
       }
     },
-    [requestWrite, answerBatch, listDestinationNames, askBatch, runBatchWrite]
+    [requestWrite, answerBatch, listDestination, askBatch, runBatchWrite]
   );
 
   const keepBothConflict = useCallback(async () => {

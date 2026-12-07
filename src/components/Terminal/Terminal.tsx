@@ -23,6 +23,7 @@ import {
 import "@xterm/xterm/css/xterm.css";
 import "./Terminal.css";
 import { TOP_NOTICE_INSET_VAR } from "./topNoticeInset";
+import { SEARCH_BAR_RESERVE_VAR } from "./searchBarReserve";
 import { backendRedriveSuppliesScrollback, repaintIfResumed } from "./agentReconnectScrollback";
 import { sessionEndedByUser } from "./userEnd";
 import { applyCombineEmoji } from "./unicodeWidth";
@@ -1733,8 +1734,9 @@ export function Terminal({
     // A notice pinned to the top of the slot (the session-end strip, the
     // reconnect strip, the view-mode banner) pushes the terminal down instead
     // of covering its first rows (#5908): the slot publishes the notice's
-    // height as this inset, 0px when none. The ResizeObserver re-fits.
-    el.style.top = `var(${TOP_NOTICE_INSET_VAR})`;
+    // height as this inset, 0px when none. The open search bar does the same
+    // (#6621). The ResizeObserver re-fits.
+    el.style.top = `calc(var(${TOP_NOTICE_INSET_VAR}) + var(${SEARCH_BAR_RESERVE_VAR}, 0px))`;
     el.style.overflow = "hidden";
     // Expose which renderer is live for diagnostics (#2078). A renderer
     // regression shows up as a blank/garbled terminal, so surfacing whether the
