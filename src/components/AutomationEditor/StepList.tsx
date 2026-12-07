@@ -26,6 +26,10 @@ const DRAG_INSTRUCTIONS = {
   draggable: "Press the Up or Down arrow key to move the step.",
 };
 
+/** The pointer sensor's options, one object for every render: dnd-kit memoises a sensor on its
+ * options' identity, so inline options re-render every draggable (#6623). */
+const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
+
 /**
  * An ordered, editable list of steps with its "Add step" menu: the automation's
  * own steps, and the branches of a condition and the body of a loop. A step is
@@ -38,9 +42,7 @@ export function StepList({ steps, onChange, nested }: StepListProps) {
   const [deleted, setDeleted] = useState<{ index: number; step: StepDraft } | null>(null);
   const [pendingFocus, setPendingFocus] = useState<PendingFocus | null>(null);
   const addedUid = useRef<string | null>(null);
-  const sensors = useSensors(
-    useSensor(ReleaseScopedPointerSensor, { activationConstraint: { distance: 5 } })
-  );
+  const sensors = useSensors(useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS));
   const ids = useMemo(() => steps.map((s) => s.uid), [steps]);
   const base = nested ? `${nested.parent}-${nested.list}` : undefined;
 

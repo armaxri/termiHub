@@ -249,6 +249,9 @@ function LazyPanelFallback() {
   );
 }
 
+// One options object, so dnd-kit keeps its sensor across renders (#6623).
+const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
+
 export function SplitView() {
   // The active group's tree, composed on demand from the `layout` region view
   // plus the by-id tab content (#2151, #2562).
@@ -328,9 +331,7 @@ export function SplitView() {
   );
   useEffect(() => () => dwell.cancel(), [dwell]);
 
-  const sensors = useSensors(
-    useSensor(ReleaseScopedPointerSensor, { activationConstraint: { distance: 5 } })
-  );
+  const sensors = useSensors(useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS));
 
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {

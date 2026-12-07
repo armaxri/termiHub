@@ -30,6 +30,9 @@ import { TabGroupOverflowMenu } from "./TabGroupOverflowMenu";
 /** The "N more" button's width before it was ever measured (CSS pixels). */
 const MORE_WIDTH_ESTIMATE = 64;
 
+// One options object, so dnd-kit keeps its sensor across renders (#6623).
+const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
+
 /**
  * Toolbar chip area for workspace-level tab groups.
  *
@@ -75,9 +78,7 @@ export function TabGroupChips() {
     return tabGroups.filter((g) => !hidden.has(g.id));
   }, [tabGroups, hiddenIds]);
 
-  const sensors = useSensors(
-    useSensor(ReleaseScopedPointerSensor, { activationConstraint: { distance: 5 } })
-  );
+  const sensors = useSensors(useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS));
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {

@@ -55,6 +55,11 @@ const LINUX_MANAGERS: {
   { key: "thunar", id: "thunar", label: "Install Thunar custom action" },
 ];
 
+/** The sensors' options, one object each for every render: dnd-kit memoises a sensor on its
+ * options' identity, so inline options re-render every draggable (#6623). */
+const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
+const KEYBOARD_SENSOR_OPTIONS = { coordinateGetter: sortableKeyboardCoordinates };
+
 /**
  * Settings section for "Open in termiHub", the entry in the file manager's
  * right-click menu (not the OSC 133 terminal shell integration): its status
@@ -82,8 +87,8 @@ export function ShellIntegrationSettings() {
   // (Space to lift, arrows to move, Space to drop); the Move up/down buttons are
   // the simpler keyboard path (A11Y2-003, #4329).
   const sensors = useSensors(
-    useSensor(ReleaseScopedPointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+    useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS),
+    useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS)
   );
   const platform = getPlatform();
   const place = fileManagerPlace(platform);
