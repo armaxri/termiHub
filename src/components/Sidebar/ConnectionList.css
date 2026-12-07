@@ -264,6 +264,11 @@
   white-space: nowrap;
 }
 
+/* A running setup's elapsed time beside "Installing…" (#6692). */
+.connection-list__group-status-elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
 .connection-list__tree {
   flex: 1;
   overflow-y: auto;

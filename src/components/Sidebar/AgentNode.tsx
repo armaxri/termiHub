@@ -83,6 +83,8 @@ import {
 import type { RemoteAgentConfig } from "@/types/terminal";
 import { classifyAgentError, ClassifiedAgentError } from "@/utils/classifyAgentError";
 import { agentFailureReason, type AgentFailureStepId } from "./agentFailureReason";
+import { AgentSetupStallLine } from "./AgentSetupStallLine";
+import { useAgentSetupElapsed } from "@/hooks/useAgentSetupElapsed";
 import { AgentReasonLine } from "./AgentReasonLine";
 import { copyCommand } from "@/components/Terminal/ConnectFailure";
 import { focusRequestForFailure } from "@/utils/connectFailureActions";
@@ -1265,6 +1267,9 @@ export function AgentNode({
       clearSetupPhase(agent.id);
     }
   }, [isConnected, setupPhase, clearSetupPhase, agent.id]);
+  // The running setup's clock (#6692): elapsed time beside "Installing…",
+  // and a way out once it has gone quiet.
+  const setupElapsed = useAgentSetupElapsed(agent.id);
   const rowPresentation = agentRowPresentation(
     agent.connectionState,
     rowFailure.failed || !!agent.lastError,
@@ -2138,11 +2143,16 @@ export function AgentNode({
               {isDisconnected && rowPresentation.action === "installing" && (
                 // A setup is installing the agent (#5906): say so in words, not
                 // only with the busy dot, and offer no action meanwhile.
-                <span
-                  className="connection-list__group-status"
-                  data-testid={`agent-installing-${agent.id}`}
-                >
-                  Installing…
+                <span className="connection-list__group-status">
+                  <span data-testid={`agent-installing-${agent.id}`}>Installing…</span>
+                  {setupElapsed && (
+                    <span
+                      className="connection-list__group-status-elapsed"
+                      data-testid={`agent-installing-elapsed-${agent.id}`}
+                    >
+                      {` ${setupElapsed.elapsed}`}
+                    </span>
+                  )}
                 </span>
               )}
               {isDisconnected && rowPresentation.action === "setup" && (
@@ -2332,6 +2342,14 @@ export function AgentNode({
 
       {failureReason && (
         <AgentReasonLine agentId={agent.id} reason={failureReason} onStep={handleFailureStep} />
+      )}
+
+      {isDisconnected && rowPresentation.action === "installing" && setupElapsed?.stalled && (
+        <AgentSetupStallLine
+          agentId={agent.id}
+          host={agent.config.host}
+          quietFor={setupElapsed.quietFor}
+        />
       )}
 
       {/* Deferred-update strip: only for a connected agent with a staged update

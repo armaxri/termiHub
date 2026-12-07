@@ -31,9 +31,20 @@ export interface AgentFailureReason {
    * keeps it on one line instead of breaking it at a hyphen (#6392).
    */
   host?: string;
-  /** What helps, in the order shown; Show error (the full error) is always last. */
+  /**
+   * What helps, in the order shown; Show error (the full error) is last, for
+   * every failure that is one.
+   */
   steps: AgentFailureStep[];
+  /**
+   * `error`: something went wrong, shown red. `info`: the expected first-run
+   * state of a host without the agent (#6692), shown as a neutral next step.
+   */
+  tone: "error" | "info";
 }
+
+/** The categories that are no failure but a next step (#5851, #6692). */
+const NEUTRAL_CATEGORIES: ReadonlySet<AgentErrorCategory> = new Set(["agent-missing"]);
 
 const STEP_LABELS: Record<AgentFailureStepId, string> = {
   edit: t("connection.action.edit"),
@@ -118,8 +129,13 @@ export function agentFailureStepLabel(id: AgentFailureStepId): string {
 /** Why the connect to the agent on `host` failed, as its row says it. */
 export function agentFailureReason(error: ClassifiedAgentError, host: string): AgentFailureReason {
   const known = BY_CATEGORY[error.category];
-  const ids: AgentFailureStepId[] = [...agentFailureSteps(error), "details"];
+  // A host without the agent is a next step, not an error to show (#6692).
+  const tone = NEUTRAL_CATEGORIES.has(error.category) ? "info" : "error";
+  const ids: AgentFailureStepId[] =
+    tone === "info" ? agentFailureSteps(error) : [...agentFailureSteps(error), "details"];
   const text = known ? known.text(host, error) : error.rawError || error.message;
   const steps = ids.map((id) => ({ id, label: STEP_LABELS[id] }));
-  return known && host !== "" && text.includes(host) ? { text, host, steps } : { text, steps };
+  return known && host !== "" && text.includes(host)
+    ? { text, host, steps, tone }
+    : { text, steps, tone };
 }
