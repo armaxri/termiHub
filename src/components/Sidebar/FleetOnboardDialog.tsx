@@ -13,6 +13,7 @@ import {
 import { buildTemplatedConnections, isHostTemplate } from "@/services/fleetOnboard";
 import { compareNames } from "@/utils/locale";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./BulkSshImportDialog.css";
 import "./FleetOnboardDialog.css";
 
@@ -76,6 +77,10 @@ export function FleetOnboardDialog({
   // connections projection here would wipe the user's picked template whenever
   // the projection re-emits while the dialog is open (#3813).
   const wasOpen = useRef(false);
+  // The outcome message of an import is raised once the dialog has closed
+  // (#6708). Raised while the dialog is still open it would land in the
+  // dialog's inline status line (#5830) and vanish with the dialog.
+  const afterClose = useToastAfterClose(open);
   useEffect(() => {
     if (open && !wasOpen.current) {
       setFolderId(ROOT_FOLDER_VALUE);
@@ -101,21 +106,20 @@ export function FleetOnboardDialog({
       { dedupe }
     );
     if (built.length === 0) {
-      // toast-policy: explains-outcome — nothing is added, and this says why
-      toast.info(
+      const message =
         skipped.length > 0
           ? `All ${skipped.length} host${skipped.length === 1 ? "" : "s"} already exist here — nothing to add.`
-          : "No hosts to add."
-      );
+          : "No hosts to add.";
+      // toast-policy: explains-outcome — nothing is added, and this says why
+      afterClose(() => toast.info(message));
       onOpenChange(false);
       return;
     }
     bulkAddConnections(built);
     if (skipped.length > 0) {
+      const message = `Skipped ${skipped.length} host${skipped.length === 1 ? "" : "s"} already present in this folder.`;
       // toast-policy: explains-outcome — says which hosts were left out
-      toast.info(
-        `Skipped ${skipped.length} host${skipped.length === 1 ? "" : "s"} already present in this folder.`
-      );
+      afterClose(() => toast.info(message));
     }
     onOpenChange(false);
   };

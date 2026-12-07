@@ -10,7 +10,9 @@
 //! synchronous ABI and returns its status exactly as specified.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use termihub_plugin_api::PluginError;
 use termihub_plugin_runner::ipc::{
@@ -21,7 +23,7 @@ use termihub_plugin_runner::ipc::{
 use crate::connection::OutputSender;
 
 use super::bridge::BridgeGrant;
-use super::client::{SandboxedPlugin, CREATE_TIMEOUT, REQUEST_TIMEOUT};
+use super::client::{RunnerClaim, SandboxedPlugin, CREATE_TIMEOUT, REQUEST_TIMEOUT};
 use super::exit::RunnerExitCause;
 use super::peer::Reply;
 
@@ -46,20 +48,24 @@ impl std::fmt::Debug for SandboxedSession {
 }
 
 impl SandboxedSession {
-    /// Create a session in `plugin`'s runner, waiting (bounded) for the
+    /// Create a session in the claimed runner, waiting (bounded) for the
     /// plugin's `create_backend` result. Output is delivered to whatever
     /// sender `output` holds at the time; the session's capability-bridge
-    /// calls are answered under `grant`.
+    /// calls are answered under `grant`. The claim is released once the
+    /// session is registered, which keeps the runner from being reaped as idle.
     pub(crate) fn create(
-        plugin: Arc<SandboxedPlugin>,
+        claim: RunnerClaim,
         config_json: &str,
         settings_json: &str,
         data_dir: &str,
         output: Arc<Mutex<Option<OutputSender>>>,
         grant: BridgeGrant,
     ) -> Result<Self, PluginError> {
+        let plugin = Arc::clone(claim.plugin());
         let alive = Arc::new(AtomicBool::new(true));
         let (id, reply) = plugin.register_session(output, Arc::clone(&alive));
+        // Registered: the session itself keeps the runner from the reaper now.
+        drop(claim);
         let connect_deadline_ms =
             u64::try_from(grant.connect_deadline().as_millis()).unwrap_or(u64::MAX);
         plugin.grant_bridge(id, grant);
@@ -72,6 +78,7 @@ impl SandboxedSession {
         });
         // The create has its own (long) deadline; the hang verdict waits.
         let in_flight = plugin.call_in_flight();
+        let sent_at = Instant::now();
         let outcome =
             plugin
                 .send(&request)
@@ -79,13 +86,29 @@ impl SandboxedSession {
                     Ok(Reply::Created) => Ok(()),
                     Ok(Reply::Failed(error)) => Err(error),
                     Ok(Reply::Closed) => Err(PluginError::NotAlive),
-                    Err(_) => {
+                    Err(RecvTimeoutError::Timeout) => {
                         // A missed call deadline is a hang (#4184): the
                         // runner's request thread is stuck in the plugin.
                         plugin.kill_for(RunnerExitCause::NotResponding);
-                        Err(PluginError::Other(
-                            "the plugin runner did not answer CreateSession in time".to_owned(),
-                        ))
+                        Err(PluginError::Other(format!(
+                            "the plugin runner did not answer CreateSession in time \
+                             (waited {:?}; {})",
+                            sent_at.elapsed(),
+                            plugin.startup_summary()
+                        )))
+                    }
+                    Err(RecvTimeoutError::Disconnected) => {
+                        // The waiter went away without an answer: the runner
+                        // is ending (it was stopped or died). Not a hang.
+                        tracing::debug!(
+                            target: crate::plugin::PLUGIN_LOG_TARGET,
+                            "[{}] the plugin runner ended during CreateSession \
+                             (after {:?}; {})",
+                            plugin.info().id,
+                            sent_at.elapsed(),
+                            plugin.startup_summary()
+                        );
+                        Err(PluginError::NotAlive)
                     }
                 });
         drop(in_flight);

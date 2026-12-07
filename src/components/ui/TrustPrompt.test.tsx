@@ -327,14 +327,14 @@ describe("TrustPrompt", () => {
     expect(host.previousElementSibling?.className ?? "").toBe("");
   });
 
-  it("only lets a fingerprint break between whole chunks, keeping its text (#5662)", () => {
+  it("prefers to break a fingerprint between whole chunks, keeping its text (#5662)", () => {
     renderPrompt();
     const fp = document.querySelector('[data-testid="tp-fingerprint"]')!;
     const chunks = [...fp.querySelectorAll(".ui-trust-prompt__fact-chunk")].map(
       (c) => c.textContent
     );
     expect(chunks).toEqual(["SHA256:", "AABBCCDD"]);
-    // One break opportunity, between the chunks; the text itself is unchanged.
+    // One preferred break, between the chunks; the text itself is unchanged.
     expect(fp.querySelectorAll("wbr")).toHaveLength(1);
     expect(fp.querySelector(".ui-trust-prompt__fact-text")?.textContent).toBe("SHA256:AABBCCDD");
   });

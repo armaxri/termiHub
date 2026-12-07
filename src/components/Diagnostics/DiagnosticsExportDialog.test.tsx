@@ -5,6 +5,8 @@ import { save } from "@tauri-apps/plugin-dialog";
 import * as api from "@/services/api";
 import { DiagnosticsExportDialog, defaultDiagnosticsFileName } from "./DiagnosticsExportDialog";
 import { useDiagnosticsDialogStore } from "./diagnosticsDialogStore";
+import { toast } from "@/components/ui";
+import { recordToastCalls } from "@/test/inlineStatusProbe";
 
 vi.mock("@/services/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/services/api")>();
@@ -16,6 +18,10 @@ vi.mock("@/services/api", async (importOriginal) => {
     listAgentLogs: vi.fn(),
   };
 });
+
+vi.mock("@/components/ui/Toast/toast", async (importOriginal) =>
+  (await import("@/test/inlineStatusProbe")).probeInlineStatus(importOriginal)
+);
 
 vi.mock("@/store/useProjectedAgents", () => ({
   useProjectedAgents: () => ({
@@ -71,10 +77,11 @@ describe("DiagnosticsExportDialog", () => {
     mockedApi.listAgentLogs.mockResolvedValue([]);
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
+  afterEach(async () => {
+    await act(async () => root.unmount());
     container.remove();
     vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("lists every file the bundle will include before saving", async () => {
@@ -96,6 +103,15 @@ describe("DiagnosticsExportDialog", () => {
       []
     );
     expect(useDiagnosticsDialogStore.getState().exportOpen).toBe(false);
+  });
+
+  it("shows the saved message as a toast after the dialog closed (#6718)", async () => {
+    mockedSave.mockResolvedValue("/tmp/d.zip");
+    const calls = recordToastCalls(vi.spyOn(toast, "success"));
+    await renderOpen();
+    await clickSave();
+    expect(byTestId("diagnostics-export-save")).toBeNull();
+    expect(calls).toEqual([{ message: "Diagnostics saved (4 files)", inline: false }]);
   });
 
   it("writes nothing when the save dialog is cancelled", async () => {

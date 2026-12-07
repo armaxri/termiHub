@@ -191,7 +191,8 @@ function hitAreaOf(el: Element, rect: DOMRect): { width: number; height: number 
 
 /**
  * An element's computed mask image (#5640), `"none"` when unset: the failure
- * command mark is masked into a notch (#5854) so it differs from success by shape.
+ * command mark is masked into an exclamation mark (#6697) so it differs from
+ * success by shape.
  * Reads the prefixed property too, for engines that only apply that one.
  */
 function maskImageOf(el: Element): string {

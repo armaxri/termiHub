@@ -176,7 +176,14 @@ fn configure() -> Configure {
 }
 
 fn run(mut stream: Scripted) -> Result<(LoadedPluginInfo, SandboxReport), HostError> {
-    handshake(&mut stream, &configure(), SHORT)
+    let mut timings = StartupTimings::default();
+    handshake(
+        &mut stream,
+        &configure(),
+        SHORT,
+        Instant::now(),
+        &mut timings,
+    )
 }
 
 fn protocol_error(result: Result<(LoadedPluginInfo, SandboxReport), HostError>) -> String {
@@ -184,6 +191,20 @@ fn protocol_error(result: Result<(LoadedPluginInfo, SandboxReport), HostError>) 
         Err(HostError::RunnerProtocol(detail)) => detail,
         other => panic!("expected RunnerProtocol, got {other:?}"),
     }
+}
+
+#[test]
+fn the_handshake_records_when_hello_and_loaded_arrived() {
+    // #6688: a missed CreateSession deadline names how long startup took.
+    let mut stream = Scripted::of(&[hello(), full_report(), loaded(CURRENT_PLUGIN_ABI_VERSION)]);
+    let started = Instant::now();
+    let mut timings = StartupTimings::default();
+    handshake(&mut stream, &configure(), SHORT, started, &mut timings).expect("accepted");
+    let (hello_at, loaded_at) = (
+        timings.hello.expect("Hello"),
+        timings.loaded.expect("Loaded"),
+    );
+    assert!(hello_at <= loaded_at && loaded_at <= started.elapsed());
 }
 
 #[test]

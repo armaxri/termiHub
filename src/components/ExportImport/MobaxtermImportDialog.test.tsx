@@ -16,12 +16,18 @@ import {
   previewMobaxtermImport,
 } from "@/services/api";
 import { open as openFileDialog } from "@/services/nativeDialog";
+import { toast } from "@/components/ui";
+import { recordToastCalls } from "@/test/inlineStatusProbe";
 
 vi.mock("@/services/api", () => ({
   discoverMobaxtermConfigs: vi.fn(),
   previewMobaxtermImport: vi.fn(),
   importMobaxtermHostKeys: vi.fn(),
 }));
+
+vi.mock("@/components/ui/Toast/toast", async (importOriginal) =>
+  (await import("@/test/inlineStatusProbe")).probeInlineStatus(importOriginal)
+);
 
 vi.mock("@/services/nativeDialog", () => ({
   open: vi.fn(),
@@ -165,10 +171,11 @@ describe("MobaxtermImportDialog", () => {
     root = createRoot(container);
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
+  afterEach(async () => {
+    await act(async () => root.unmount());
     container.remove();
     vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("does nothing while closed", () => {
@@ -357,6 +364,34 @@ describe("MobaxtermImportDialog", () => {
         { id: NEW_KEY.id, fingerprint: NEW_KEY.fingerprint },
       ]);
       expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it("shows the trusted host keys message as a toast after the dialog closed (#6718)", async () => {
+      mockedDiscover.mockResolvedValue([{ path: "C:\\x.ini", source: "installed" }]);
+      mockedPreview.mockResolvedValue(preview([SSH], "C:\\x.ini", KEYS));
+      mockedImportKeys.mockResolvedValue({ imported: 1, alreadyTrusted: 0, skipped: [] });
+      const calls = recordToastCalls(vi.spyOn(toast, "success"));
+      // A parent that really closes the dialog.
+      const onImport = vi.fn().mockResolvedValue(undefined);
+      const show = (open: boolean) =>
+        render(
+          <MobaxtermImportDialog
+            open={open}
+            onOpenChange={show}
+            folders={FOLDERS}
+            existingConnections={EXISTING}
+            onImport={onImport}
+            settings={SETTINGS}
+            onApplySettings={vi.fn()}
+          />
+        );
+      show(true);
+      await flush();
+      await click("mobaxterm-import-hostkeys-optin");
+      await click("mobaxterm-import-submit");
+
+      expect(q("mobaxterm-import-submit")).toBeNull();
+      expect(calls).toEqual([{ message: "Trusted 1 SSH host key from MobaXterm.", inline: false }]);
     });
 
     it("shows a file with only host keys instead of the empty state", async () => {

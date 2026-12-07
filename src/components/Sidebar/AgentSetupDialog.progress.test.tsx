@@ -11,6 +11,7 @@ import { withTooltip } from "@/test/tooltip";
 import type { RemoteArchInfo } from "@/services/api";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import type { AgentSetupProgress } from "@/types/generated/AgentSetupProgress";
+import { recordToastCalls } from "@/test/inlineStatusProbe";
 
 // ── Mocks ────────────────────────────────────────────────────────────────
 
@@ -61,6 +62,10 @@ vi.mock("@/store/appStore", () => ({
   useAppStore: (selector: (s: unknown) => unknown) =>
     selector({ addTab, requestPassword: vi.fn() }),
 }));
+
+vi.mock("@/components/ui/Toast/toast", async (importOriginal) =>
+  (await import("@/test/inlineStatusProbe")).probeInlineStatus(importOriginal)
+);
 
 const toastMock = vi.hoisted(() => ({
   loading: vi.fn(() => "toast-1"),
@@ -114,6 +119,15 @@ async function flush(times = 5): Promise<void> {
   }
 }
 
+/** Make `onOpenChange` really close the dialog, as the agent row does. */
+function closeForReal(): void {
+  onOpenChange.mockImplementation((open) =>
+    root.render(
+      withTooltip(<AgentSetupDialog open={open} onOpenChange={onOpenChange} agent={makeAgent()} />)
+    )
+  );
+}
+
 function byTestId(id: string): HTMLElement | null {
   return document.querySelector(`[data-testid="${id}"]`);
 }
@@ -154,8 +168,8 @@ describe("AgentSetupDialog — step count, upload progress and failure kinds (#6
     vi.clearAllMocks();
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
+  afterEach(async () => {
+    await act(async () => root.unmount());
     container.remove();
   });
 
@@ -200,10 +214,8 @@ describe("AgentSetupDialog — step count, upload progress and failure kinds (#6
     const details = byTestId("agent-setup-error-details")!;
     expect(details.textContent).toContain("Permission denied");
     expect(details.closest("details")!.open).toBe(false);
-    expect(toastMock.error).toHaveBeenCalledWith(
-      "Agent deploy to Test Host failed: No write access on the host",
-      { id: "toast-1" }
-    );
+    // The open dialog says it in place: no toast beside it (#6721).
+    expect(toastMock.error).not.toHaveBeenCalled();
     // Back on the form, ready to try again.
     expect(byTestId("agent-setup-submit")).not.toBeNull();
   });
@@ -214,5 +226,22 @@ describe("AgentSetupDialog — step count, upload progress and failure kinds (#6
 
     expect(byTestId("agent-setup-detect-error-title")!.textContent).toBe("Sign-in was rejected");
     expect(byTestId("agent-setup-detect-error-details")!.textContent).toBe("Permission denied");
+  });
+
+  it("shows the deployed message as a toast after the dialog closed (#6718)", async () => {
+    closeForReal();
+    const calls = recordToastCalls(toastMock.success);
+    await startSetup();
+
+    emit({ step: "done", message: "Agent deployed." });
+    await flush();
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(byTestId("agent-setup-progress")).toBeNull();
+    expect(calls).toEqual([{ message: "Agent deployed to Test Host", inline: false }]);
+    // It is the setup's one toast, keyed per agent (#6721).
+    expect(toastMock.success).toHaveBeenCalledWith("Agent deployed to Test Host", {
+      id: "agent-setup-agent-1",
+    });
   });
 });

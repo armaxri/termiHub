@@ -267,6 +267,37 @@ describe("TerminalSettings", () => {
       );
     });
 
+    describe("says why marks are missing while the shell hook is off (#6697)", () => {
+      const hookHint = () =>
+        container.querySelector('[data-testid="settings-default-shell-integration-hint"]');
+
+      it("warns under the hook toggle while marks are on and the hook is off", () => {
+        renderWith(defaultSettings);
+        expect(hookHint()?.textContent).toBe(
+          "Command marks need this hook. Turn it on here or per connection."
+        );
+        expect(hookHint()?.className).toContain("settings-form__hint--warning");
+        // The marks stay switchable: a connection can turn its own hook on.
+        const marks = container.querySelector(
+          '[data-testid="settings-terminal-command-decorations"]'
+        ) as HTMLButtonElement;
+        expect(marks.disabled).toBe(false);
+      });
+
+      it("shows the plain hint once the hook is on", () => {
+        renderWith({ ...defaultSettings, defaultShellIntegration: true });
+        expect(hookHint()?.textContent).toBe(
+          "Turn the shell hook on for new local, SSH and WSL connections."
+        );
+        expect(hookHint()?.className).not.toContain("settings-form__hint--warning");
+      });
+
+      it("shows the plain hint while marks are off", () => {
+        renderWith({ ...defaultSettings, terminalCommandDecorations: false });
+        expect(hookHint()?.className).not.toContain("settings-form__hint--warning");
+      });
+    });
+
     it("hides the group when search matches neither toggle", () => {
       act(() => {
         root.render(

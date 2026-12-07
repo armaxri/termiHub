@@ -2616,7 +2616,14 @@ flowchart LR
   ([`istanbul-to-lcov.mjs`](../scripts/internal/istanbul-to-lcov.mjs):
   repo-relative `src/**` paths, the same shape as vitest's lcov), exports the
   backend profiles with `cargo llvm-cov report`, and writes `harness.lcov` plus
-  `harness-coverage.json`, which records the commit that was measured.
+  `harness-coverage.json`, which records the commit that was measured. Every
+  dump holds the whole frontend's location maps, so the converter folds them in
+  one at a time and never holds more than one parsed dump (#6712). When the
+  frontend was instrumented but no frontend lcov came out, `report` still writes
+  the Rust half, then prints a `::error::` annotation, adds a "frontend coverage
+  missing" line to the step summary and exits 1. The step stays
+  `continue-on-error`, so the lane is not red, but a Rust-only figure can no
+  longer pass as whole-app.
 - **When:** scheduled and manually dispatched `system-integration.yml` runs, on
   the Linux leg only. macOS/Windows and the display-critical grades stay
   uninstrumented. The release gate (`release-candidate.yml`) also runs the harness
