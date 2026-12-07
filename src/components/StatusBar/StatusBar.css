@@ -437,10 +437,12 @@
   overflow-y: auto;
 }
 
-/* One compact row per metric: label, inline mini-sparkline, value (#5628). */
+/* One compact row per metric: label, inline mini-sparkline, value (#5628).
+   The value sits right after its bar, not across the menu's width (#6734). */
 .monitoring-menu__metrics {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto auto auto;
+  justify-content: start;
   align-items: center;
   column-gap: var(--spacing-sm);
   padding: var(--spacing-xs) var(--spacing-md);
@@ -827,6 +829,29 @@
 /* Something went wrong, unlike a monitor the user paused (#6183, states-2). */
 .monitoring-status__warn-icon {
   color: var(--color-warning);
+}
+
+/* The bars' colour thresholds, under the bars (#6734). */
+.monitoring-menu__thresholds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xxs) var(--spacing-md);
+  padding: 0 var(--spacing-md) var(--spacing-xs);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.monitoring-menu__threshold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  white-space: nowrap;
+}
+
+.monitoring-menu__swatch {
+  width: var(--spacing-sm);
+  height: var(--spacing-sm);
+  border-radius: var(--radius-xs);
 }
 
 /* A percentage metric's usage bar in the host menu (#6183, states-3), sized

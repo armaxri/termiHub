@@ -1,6 +1,6 @@
 import { formatRate } from "@/utils/formatters";
 import { MetricSparkline } from "./MetricSparkline";
-import { severityLevel } from "./monitoringSeverity";
+import { MENU_CRITICAL_PERCENT, MENU_WARNING_PERCENT, severityLevel } from "./monitoringSeverity";
 import { alignBlockStarts, latestValue, type MetricBlock } from "./monitoringHistoryModel";
 
 /** Inline sparkline geometry for a compact metric row (#5628). */
@@ -55,30 +55,59 @@ export function MonitoringMetricRows({ blocks }: MonitoringMetricRowsProps) {
   // One shared start column for every line (#5840): rate metrics prime a sample late.
   const shown = alignBlockStarts(blocks.filter((b) => b.hasData));
   if (shown.length === 0) return null;
+  const hasBars = shown.some((b) => b.unit === "percent");
   return (
-    <div className="monitoring-menu__metrics" data-testid="monitoring-sparklines">
-      {shown.map((block) => (
-        <div
-          key={block.key}
-          className="monitoring-menu__metric"
-          data-testid={`monitoring-metric-${block.key}`}
-        >
-          <span className="monitoring-menu__label">{block.label}</span>
-          {block.unit === "percent" ? (
-            <UsageBar block={block} />
-          ) : (
-            <MetricSparkline
-              values={block.values}
-              min={block.min}
-              max={block.max}
-              width={ROW_SPARK_WIDTH}
-              height={ROW_SPARK_HEIGHT}
-              ariaLabel={`${block.label} history`}
-            />
-          )}
-          <span className="monitoring-menu__value">{blockValueLabel(block)}</span>
-        </div>
-      ))}
+    <>
+      <div className="monitoring-menu__metrics" data-testid="monitoring-sparklines">
+        {shown.map((block) => (
+          <div
+            key={block.key}
+            className="monitoring-menu__metric"
+            data-testid={`monitoring-metric-${block.key}`}
+          >
+            <span className="monitoring-menu__label">{block.label}</span>
+            {block.unit === "percent" ? (
+              <UsageBar block={block} />
+            ) : (
+              <MetricSparkline
+                values={block.values}
+                min={block.min}
+                max={block.max}
+                width={ROW_SPARK_WIDTH}
+                height={ROW_SPARK_HEIGHT}
+                ariaLabel={`${block.label} history`}
+              />
+            )}
+            <span className="monitoring-menu__value">{blockValueLabel(block)}</span>
+          </div>
+        ))}
+      </div>
+      {hasBars && <UsageThresholds />}
+    </>
+  );
+}
+
+/**
+ * What the bars' colours mean (#6734): the review could not tell when a bar
+ * turns amber or red. Stated once, under the bars, with the colours themselves.
+ */
+export function UsageThresholds() {
+  return (
+    <div className="monitoring-menu__thresholds" data-testid="monitoring-thresholds">
+      <span className="monitoring-menu__threshold">
+        <span
+          className="monitoring-menu__swatch monitoring-menu__core-fill--warning"
+          aria-hidden="true"
+        />
+        Amber from {MENU_WARNING_PERCENT}%
+      </span>
+      <span className="monitoring-menu__threshold">
+        <span
+          className="monitoring-menu__swatch monitoring-menu__core-fill--critical"
+          aria-hidden="true"
+        />
+        Red from {MENU_CRITICAL_PERCENT}%
+      </span>
     </div>
   );
 }
