@@ -229,6 +229,18 @@ export function sortEntries(
 }
 
 /**
+ * The sort after a click on column `key`'s header: re-clicking the active
+ * column flips its direction, another column starts ascending.
+ */
+export function nextFileSort(
+  prev: { key: FileSortKey; dir: SortDirection },
+  key: FileSortKey
+): { key: FileSortKey; dir: SortDirection } {
+  if (prev.key === key) return { key, dir: prev.dir === "asc" ? "desc" : "asc" };
+  return { key, dir: "asc" };
+}
+
+/**
  * Filter entries to those whose name contains `query`, case- and
  * diacritic-insensitively, through the shared {@link textFieldsMatchQuery} (#4582).
  */

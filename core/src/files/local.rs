@@ -1116,6 +1116,32 @@ mod tests {
         assert_eq!(mode & 0o7777, 0o755);
     }
 
+    /// The local listing (also what the agent serves) carries setuid and
+    /// sticky in the permission string, so the editor can keep them (#6649).
+    #[cfg(unix)]
+    #[test]
+    fn list_dir_sync_reports_special_bits() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let shared = dir.path().join("shared");
+        std::fs::create_dir(&shared).unwrap();
+        std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o1777)).unwrap();
+        let helper = dir.path().join("helper");
+        std::fs::write(&helper, "x").unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o4755)).unwrap();
+
+        let entries = list_dir_sync(dir.path().to_str().unwrap()).unwrap();
+        let perms = |name: &str| {
+            entries
+                .iter()
+                .find(|e| e.name == name)
+                .and_then(|e| e.permissions.clone())
+        };
+        assert_eq!(perms("shared").as_deref(), Some("rwxrwxrwt"));
+        assert_eq!(perms("helper").as_deref(), Some("rwsr-xr-x"));
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn set_permissions_masks_high_bits() {

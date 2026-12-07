@@ -733,6 +733,23 @@ mod tests {
         assert_eq!(argv.last(), Some(&"+"));
     }
 
+    /// `stat -c %a` reports setuid/setgid/sticky as a fourth octal digit; the
+    /// permission string must keep them (#6649).
+    #[test]
+    fn parse_find_output_keeps_special_bits() {
+        let output = "tmp\tf\t4096\t1705321845\t1777\td\t\n\
+                       su\tf\t10\t1705321845\t4755\tf\t\n";
+        let entries = parse_find_output(output, "/").unwrap();
+        let perms = |name: &str| {
+            entries
+                .iter()
+                .find(|e| e.name == name)
+                .and_then(|e| e.permissions.clone())
+        };
+        assert_eq!(perms("tmp").as_deref(), Some("rwxrwxrwt"));
+        assert_eq!(perms("su").as_deref(), Some("rwsr-xr-x"));
+    }
+
     #[test]
     fn parse_find_output_portable_script_sample() {
         // Representative output of LIST_DIR_SCRIPT. Because the script derives

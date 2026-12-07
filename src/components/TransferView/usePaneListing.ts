@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { getHomeDir, localListDir, sessionListFiles } from "@/services/api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getHomeDir } from "@/services/api";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
 import { errorMessage } from "@/utils/errorMessage";
-import { sortEntries } from "@/utils/fileBrowserNav";
 import { isRootDir, parentDir } from "@/utils/paths";
+import { paneFileOps, type PaneFileOps } from "./paneFileOps";
 
 /** One pane's directory listing and navigation. */
 export interface PaneListing {
   /** The directory shown (empty until the first listing resolved). */
   path: string;
-  /** Its entries, folders first, by name. */
+  /** Its entries, as listed; the pane sorts and filters them for display. */
   entries: FileEntry[];
   loading: boolean;
   /** The last listing error, cleared by the next successful listing. */
@@ -21,6 +21,8 @@ export interface PaneListing {
   refresh: () => Promise<void>;
   /** Go to the parent directory (no-op at a root). */
   up: () => Promise<void>;
+  /** File operations on this pane's side (row menu, folder drops, #6643). */
+  ops: PaneFileOps;
 }
 
 /** True for `/`, a Windows drive root and a UNC share root (#6396). */
@@ -59,6 +61,8 @@ export function usePaneListing(
   const requestedRef = useRef("");
   const inFlight = useRef<Promise<void> | null>(null);
 
+  const ops = useMemo(() => paneFileOps(side, sessionId), [side, sessionId]);
+
   const navigate = useCallback(
     (target: string): Promise<void> => {
       if ((side === "remote" && !sessionId) || !target) return Promise.resolve();
@@ -68,15 +72,12 @@ export function usePaneListing(
       setLoading(true);
       const listing = (async () => {
         try {
-          const listed =
-            side === "local"
-              ? await localListDir(target)
-              : await sessionListFiles(sessionId as string, target);
+          const listed = await ops.list(target);
           if (!isLatest()) return;
           const resolved = resolveListedPath(target, listed);
           pathRef.current = resolved;
           setPath(resolved);
-          setEntries(sortEntries(listed, "name", "asc"));
+          setEntries(listed);
           setError(null);
         } catch (err) {
           if (isLatest()) setError(errorMessage(err));
@@ -90,7 +91,7 @@ export function usePaneListing(
       inFlight.current = listing;
       return listing;
     },
-    [side, sessionId]
+    [side, sessionId, ops]
   );
 
   const refresh = useCallback((): Promise<void> => {
@@ -127,5 +128,5 @@ export function usePaneListing(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [side, sessionId, navigate]);
 
-  return { path, entries, loading, error, navigate, refresh, up };
+  return { path, entries, loading, error, navigate, refresh, up, ops };
 }
