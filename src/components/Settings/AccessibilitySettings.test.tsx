@@ -13,6 +13,7 @@ import { AccessibilitySettings } from "./AccessibilitySettings";
 import { TerminalSettings } from "./TerminalSettings";
 import { SETTINGS_REGISTRY, filterSettings } from "./settingsRegistry";
 import { useAppStore } from "@/store/appStore";
+import { applyTheme } from "@/themes/engine";
 import { mockReducedMotion, type ReducedMotionMock } from "@/test/reducedMotion";
 
 let container: HTMLDivElement;
@@ -143,6 +144,37 @@ describe("AccessibilitySettings", () => {
       expect(onChange).not.toHaveBeenCalled();
       setValue(zoomInput(), "150");
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ interfaceZoom: 1.5 }));
+    });
+
+    it("shows Stronger terminal contrast on and locked under a high-contrast theme (#6636)", () => {
+      act(() => applyTheme("high-contrast-dark"));
+      try {
+        const onChange = renderWith({ ...defaultSettings, strongerTerminalContrast: false });
+        const toggle = query("settings-stronger-terminal-contrast")!;
+        expect(toggle.getAttribute("aria-checked")).toBe("true");
+        expect(toggle.hasAttribute("disabled")).toBe(true);
+        expect(query("settings-stronger-terminal-contrast-hint")!.textContent).toContain(
+          "Always on with a high-contrast theme"
+        );
+        act(() => toggle.click());
+        expect(onChange).not.toHaveBeenCalled();
+      } finally {
+        act(() => applyTheme("dark"));
+      }
+    });
+
+    it("unlocks the toggle again when the theme switches away from high contrast", () => {
+      act(() => applyTheme("high-contrast-light"));
+      renderWith(defaultSettings);
+      expect(query("settings-stronger-terminal-contrast")!.hasAttribute("disabled")).toBe(true);
+      act(() => applyTheme("light"));
+      const toggle = query("settings-stronger-terminal-contrast")!;
+      expect(toggle.hasAttribute("disabled")).toBe(false);
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
+      expect(query("settings-stronger-terminal-contrast-hint")!.textContent).toContain(
+        "High-contrast themes always use 7:1"
+      );
+      act(() => applyTheme("dark"));
     });
 
     it("emits strongerTerminalContrast when toggled on", () => {
