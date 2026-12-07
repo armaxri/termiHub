@@ -25,7 +25,7 @@ import { ConfirmDialog } from "@/components/ui";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useTerminalRegistry } from "./TerminalRegistry";
 import { withSetupOutcome } from "./AgentSetupTabStrip";
-import { Tab } from "./Tab";
+import { StripTab, type StripTabActions } from "./StripTab";
 import { TabListMenu } from "./TabListMenu";
 import { useTabStripOverflow } from "./useTabStripOverflow";
 import { sessionEndNoticeForTab } from "./TerminalDisconnectOverlay";
@@ -270,7 +270,110 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   // active tab kept in view, and a vertical wheel scrolling the strip.
   const scrollerRef = useRef<HTMLDivElement>(null);
   const activeTabId = tabs.find((t) => t.isActive)?.id ?? null;
-  const displayTitles = tabs.map((tab) => getTabDisplayTitle(tab, allTabs));
+  const displayTitles = useMemo(
+    () => tabs.map((tab) => getTabDisplayTitle(tab, allTabs)),
+    [tabs, allTabs]
+  );
+  // Each tab's view of the others' titles, worked out once per tab change
+  // rather than on every render of the strip (#6586).
+  const otherTitles = useMemo(
+    () => displayTitles.map((_, index) => displayTitles.filter((_, i) => i !== index).join("\n")),
+    [displayTitles]
+  );
+  // Per-tab objects keep their identity across renders that do not change
+  // them, so the memoised tabs are left alone (#6586).
+  const automationByTab = useMemo(
+    () =>
+      new Map(
+        tabs.map((tab) => [
+          tab.id,
+          runningAutomationOnTab(macroPlayback, workflowRuns, tab.id, automationWaits),
+        ])
+      ),
+    [tabs, macroPlayback, workflowRuns, automationWaits]
+  );
+  const controllerByTab = useMemo(
+    () =>
+      new Map(
+        tabs.map((tab) => [
+          tab.id,
+          resolveControllingWindow({
+            sessionId: tab.sessionId,
+            sessionOwners,
+            windowLabel,
+            multiWindow,
+          }),
+        ])
+      ),
+    [tabs, sessionOwners, windowLabel, multiWindow]
+  );
+  // The tabs' actions, by tab id: one object for the strip's lifetime, which
+  // always calls the latest handlers (#6586).
+  const latestActions = useRef<StripTabActions | null>(null);
+  // Updated each render; actions run from events, after the render committed.
+  latestActions.current = {
+    activate: (tabId) => setActiveTab(tabId, panelId),
+    keyboardActivate: (tabId) => {
+      const tab = tabs.find((t) => t.id === tabId);
+      if (tab) activateFromKeyboard(tab);
+    },
+    close: handleCloseTab,
+    clear: (tabId) => clearTerminal(tabId),
+    save: (tabId) => saveTerminalToFile(tabId),
+    openInEditor: (tabId) => {
+      const tab = tabs.find((t) => t.id === tabId);
+      if (tab) openTerminalInEditor(tab.id, tab.title);
+    },
+    copyToClipboard: (tabId) => copyTerminalToClipboard(tabId),
+    toggleHorizontalScrolling: (tabId) =>
+      setTabHorizontalScrolling(tabId, !(tabHorizontalScrolling[tabId] ?? false)),
+    rename: setRenameTabId,
+    closeOthers: (tabId) => closeTabsGuarded(panelId, tabsToClose({ tabs }, tabId, "others")),
+    closeToRight: (tabId) => closeTabsGuarded(panelId, tabsToClose({ tabs }, tabId, "right")),
+    setColor: setColorPickerTabId,
+    disconnect: (tabId) => disconnectTerminal(tabId),
+    contextMenuOpenChange: refreshWindowsOnOpen,
+    moveToNewWindow: (tabId) => handleMoveTabToWindow(tabId, { kind: "new" }),
+    moveToWindow: (tabId, label) => handleMoveTabToWindow(tabId, { kind: "existing", label }),
+    moveBy: moveTabBy,
+    moveToNewPanel: (tabId) => splitPanelWithTab(tabId, panelId, panelId, "right"),
+    stopRecording: () => stopRecording(),
+    stopAutomation: (tabId) => {
+      const running = runningAutomationOnTab(macroPlayback, workflowRuns, tabId);
+      if (running?.stop.kind === "macro") cancelMacroPlaybackOnTab(tabId);
+      else if (running?.stop.kind === "workflow") cancelWorkflowRun(running.stop.runId);
+    },
+    focusOwningWindow: handleFocusOwningWindow,
+  };
+  const tabActions = useMemo<StripTabActions>(() => {
+    const call =
+      <K extends keyof StripTabActions>(key: K) =>
+      (...args: Parameters<StripTabActions[K]>) =>
+        (latestActions.current?.[key] as (...a: Parameters<StripTabActions[K]>) => void)(...args);
+    return {
+      activate: call("activate"),
+      keyboardActivate: call("keyboardActivate"),
+      close: call("close"),
+      clear: call("clear"),
+      save: call("save"),
+      openInEditor: call("openInEditor"),
+      copyToClipboard: call("copyToClipboard"),
+      toggleHorizontalScrolling: call("toggleHorizontalScrolling"),
+      rename: call("rename"),
+      closeOthers: call("closeOthers"),
+      closeToRight: call("closeToRight"),
+      setColor: call("setColor"),
+      disconnect: call("disconnect"),
+      contextMenuOpenChange: call("contextMenuOpenChange"),
+      moveToNewWindow: call("moveToNewWindow"),
+      moveToWindow: call("moveToWindow"),
+      moveBy: call("moveBy"),
+      moveToNewPanel: call("moveToNewPanel"),
+      stopRecording: call("stopRecording"),
+      stopAutomation: call("stopAutomation"),
+      focusOwningWindow: call("focusOwningWindow"),
+    };
+  }, []);
   const overflow = useTabStripOverflow({
     scrollerRef,
     activeTabId,
@@ -283,15 +386,13 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
         <div
           className="tab-bar__scroller scrollbar-in-layout"
           ref={scrollerRef}
-          // Whole tabs only (#6403 review): a tab cut by either edge is hidden.
-          // A full strip's whole tabs share its width (#6410).
+          // A full strip's whole tabs share its width (#6410). The whole-tab
+          // clip (#6403 review) is written by `useTabStripOverflow` itself, so
+          // scrolling re-renders nothing (#6586): never set `clipPath` here.
           style={
-            {
-              ...(overflow.clipLeft || overflow.clipRight
-                ? { clipPath: `inset(0 ${overflow.clipRight}px 0 ${overflow.clipLeft}px)` }
-                : {}),
-              ...(overflow.fill > 0 ? { "--tab-fill-width": `${overflow.fill}px` } : {}),
-            } as React.CSSProperties
+            (overflow.fill > 0
+              ? { "--tab-fill-width": `${overflow.fill}px` }
+              : {}) as React.CSSProperties
           }
           data-testid="tab-bar-scroller"
         >
@@ -306,81 +407,25 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
               ref={tabListRef}
             >
               {tabs.map((tab, index) => (
-                <Tab
+                <StripTab
                   key={tab.id}
                   tab={tab}
-                  onActivate={() => setActiveTab(tab.id, panelId)}
-                  onKeyboardActivate={() => activateFromKeyboard(tab)}
-                  onClose={() => handleCloseTab(tab.id)}
-                  onClear={() => clearTerminal(tab.id)}
-                  onSave={() => saveTerminalToFile(tab.id)}
-                  onOpenInEditor={() => openTerminalInEditor(tab.id, tab.title)}
-                  onCopyToClipboard={() => copyTerminalToClipboard(tab.id)}
+                  actions={tabActions}
+                  first={index === 0}
+                  last={index === tabs.length - 1}
+                  alone={tabs.length === 1}
+                  liveSession={tabHasLiveSession(tab, { terminalExitedTabs, terminalSpawnErrors })}
                   horizontalScrolling={tabHorizontalScrolling[tab.id] ?? false}
-                  onToggleHorizontalScrolling={() =>
-                    setTabHorizontalScrolling(tab.id, !(tabHorizontalScrolling[tab.id] ?? false))
-                  }
                   isDirty={editorDirtyTabs[tab.id] ?? false}
                   tabColor={tabColors[tab.id]}
-                  onRename={() => setRenameTabId(tab.id)}
-                  onCloseOthers={
-                    tabs.length > 1
-                      ? () => closeTabsGuarded(panelId, tabsToClose({ tabs }, tab.id, "others"))
-                      : undefined
-                  }
-                  onCloseToRight={
-                    index < tabs.length - 1
-                      ? () => closeTabsGuarded(panelId, tabsToClose({ tabs }, tab.id, "right"))
-                      : undefined
-                  }
-                  onSetColor={() => setColorPickerTabId(tab.id)}
-                  onDisconnect={
-                    // Explicit Disconnect (UX-015) is only offered when the tab holds a
-                    // live session to drop — closing such a tab is the destructive path
-                    // this action replaces. Persistent tabs (whose close merely detaches)
-                    // are excluded by `tabHasLiveSession`.
-                    tabHasLiveSession(tab, { terminalExitedTabs, terminalSpawnErrors })
-                      ? () => disconnectTerminal(tab.id)
-                      : undefined
-                  }
                   windows={windows}
                   currentWindowLabel={currentWindowLabel}
-                  onContextMenuOpenChange={refreshWindowsOnOpen}
-                  onMoveToNewWindow={() => handleMoveTabToWindow(tab.id, { kind: "new" })}
-                  onMoveToWindow={(label) =>
-                    handleMoveTabToWindow(tab.id, { kind: "existing", label })
-                  }
-                  onMoveLeft={index > 0 ? () => moveTabBy(tab.id, -1) : undefined}
-                  onMoveRight={index < tabs.length - 1 ? () => moveTabBy(tab.id, 1) : undefined}
-                  onMoveToNewPanel={
-                    tabs.length > 1
-                      ? () => splitPanelWithTab(tab.id, panelId, panelId, "right")
-                      : undefined
-                  }
                   displayTitle={displayTitles[index]}
-                  otherTitles={displayTitles.filter((_, i) => i !== index).join("\n")}
+                  otherTitles={otherTitles[index]}
                   isBroadcast={broadcastActive && broadcastTargetTabIds.has(tab.id)}
                   isRecording={recordedTabId === tab.id}
-                  onStopRecording={() => stopRecording()}
-                  runningAutomation={runningAutomationOnTab(
-                    macroPlayback,
-                    workflowRuns,
-                    tab.id,
-                    automationWaits
-                  )}
-                  onStopAutomation={() => {
-                    const running = runningAutomationOnTab(macroPlayback, workflowRuns, tab.id);
-                    if (running?.stop.kind === "macro") cancelMacroPlaybackOnTab(tab.id);
-                    else if (running?.stop.kind === "workflow")
-                      cancelWorkflowRun(running.stop.runId);
-                  }}
-                  controlledByWindow={resolveControllingWindow({
-                    sessionId: tab.sessionId,
-                    sessionOwners,
-                    windowLabel,
-                    multiWindow,
-                  })}
-                  onFocusOwningWindow={handleFocusOwningWindow}
+                  runningAutomation={automationByTab.get(tab.id) ?? null}
+                  controlledByWindow={controllerByTab.get(tab.id) ?? null}
                   status={statusOf(tab)}
                 />
               ))}
