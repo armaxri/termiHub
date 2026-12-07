@@ -137,6 +137,8 @@
 
 .services-sidebar__start {
   gap: var(--spacing-md);
+  /* The empty state's action row is a wrapping flex row: take all of it. */
+  width: 100%;
 }
 
 .services-sidebar__start-label {

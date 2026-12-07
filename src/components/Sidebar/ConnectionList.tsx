@@ -54,8 +54,16 @@ import {
 import { openLocalCommandTab } from "@/utils/openLocalCommandTab";
 import { ConnectionIcon, FolderIcon } from "@/utils/connectionIcons";
 import { FolderAppearanceDialog } from "./FolderAppearanceDialog";
-import { Button, Tooltip, SearchInput, ConfirmDialog, EmptyState } from "@/components/ui";
+import {
+  Button,
+  Tooltip,
+  SearchInput,
+  ConfirmDialog,
+  EmptyState,
+  SidebarEmptyState,
+} from "@/components/ui";
 import { ConnectionsEmptyState } from "./ConnectionsEmptyState";
+import { REMOTE_AGENTS_PURPOSE } from "./remoteAgentsCopy";
 import { shouldShowInsecureFtpWarning } from "@/utils/ftpSecurity";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useSectionResize } from "@/hooks/useSectionResize";
@@ -1872,6 +1880,7 @@ export function ConnectionList() {
             >
               <SidebarGroupHeader
                 title="Remote agents"
+                hint={REMOTE_AGENTS_PURPOSE}
                 expanded={!remoteAgentsCollapsed}
                 onToggle={toggleRemoteAgentsCollapsed}
                 headerTestId="sidebar-group-header-remote-agents"
@@ -1922,23 +1931,18 @@ export function ConnectionList() {
                     ))}
                     {!normalizedAgentQuery && remoteAgents.length === 0 && (
                       // The empty section names its action (#5851).
-                      <EmptyState
-                        role={null}
-                        className="connections-empty--compact"
+                      <SidebarEmptyState
+                        compact
+                        icon={Server}
+                        title="No remote agents yet"
+                        purpose={REMOTE_AGENTS_PURPOSE}
+                        primaryAction={{
+                          label: "New remote agent",
+                          icon: <Plus size={ICON_SIZE.sm} />,
+                          onClick: handleNewAgent,
+                          testId: "remote-agents-none-new-agent",
+                        }}
                         data-testid="remote-agents-none"
-                        title={
-                          <>
-                            No remote agents yet.{" "}
-                            <button
-                              type="button"
-                              className="connections-empty__link"
-                              onClick={handleNewAgent}
-                              data-testid="remote-agents-none-new-agent"
-                            >
-                              New remote agent
-                            </button>
-                          </>
-                        }
                       />
                     )}
                   </div>

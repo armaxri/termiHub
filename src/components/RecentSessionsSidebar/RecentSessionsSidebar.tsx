@@ -1,10 +1,10 @@
 import { useCallback, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { History, Network, Trash2 } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { ConfirmDialog, SearchInput, toast, EmptyState } from "@/components/ui";
+import { ConfirmDialog, SearchInput, toast, EmptyState, SidebarEmptyState } from "@/components/ui";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
@@ -42,6 +42,7 @@ export function RecentSessionsSidebar() {
   const history = useAppStore((s) => s.sessionHistory);
   const { folders } = useProjectedConnections();
   const defaultUser = useProjectedSettings().defaultUser;
+  const setSidebarView = useAppStore((s) => s.setSidebarView);
   const addConnection = useAppStore((s) => s.addConnection);
   const pinHistoryEntry = useAppStore((s) => s.pinHistoryEntry);
   const removeHistoryEntry = useAppStore((s) => s.removeHistoryEntry);
@@ -172,9 +173,16 @@ export function RecentSessionsSidebar() {
         </div>
       )}
       {history.length === 0 ? (
-        <EmptyState
-          title="No recent sessions yet."
-          description="Connect to a host and it will appear here for quick reconnection."
+        <SidebarEmptyState
+          icon={History}
+          title="No recent sessions yet"
+          purpose="Each host you connect to shows up here, so you can reconnect in one click."
+          primaryAction={{
+            label: "Show connections",
+            icon: <Network size={ICON_SIZE.sm} />,
+            onClick: () => setSidebarView("connections"),
+            testId: "recent-sessions-empty-show-connections",
+          }}
           data-testid="recent-sessions-empty"
         />
       ) : filtered.length === 0 ? (

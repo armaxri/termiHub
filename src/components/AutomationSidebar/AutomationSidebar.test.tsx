@@ -273,7 +273,7 @@ describe("one list", () => {
 describe("empty state", () => {
   it("says what automations are and offers the two ways to make one", async () => {
     await render([]);
-    expect(query("automation-empty")!.textContent).toContain("No automations yet.");
+    expect(query("automation-empty")!.textContent).toContain("No automations yet");
     click("automation-empty-record-btn");
     expect(storeFns.toggleRecording).toHaveBeenCalledTimes(1);
     click("automation-empty-new-btn");

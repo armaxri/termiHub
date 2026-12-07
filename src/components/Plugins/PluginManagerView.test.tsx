@@ -151,7 +151,7 @@ describe("PluginManagerView (#1997)", () => {
     it("says what plugins are and offers both install routes", () => {
       render();
       const empty = container.querySelector('[data-testid="plugin-list-empty"]')!;
-      expect(empty.textContent).toContain("No plugins installed");
+      expect(empty.textContent).toContain("No plugins yet");
       expect(empty.textContent).toContain("Plugins add connection types and tools.");
       expect(empty.querySelector('[data-testid="plugin-browse"]')?.textContent).toBe(
         "Browse plugins…"

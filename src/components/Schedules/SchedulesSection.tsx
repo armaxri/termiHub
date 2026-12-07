@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { CalendarClock, Pause, Play, Plus } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Button, StatusDot, Tooltip, toast, EmptyState } from "@/components/ui";
+import { Button, StatusDot, Tooltip, toast, SidebarEmptyState } from "@/components/ui";
 import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import { AUTOMATION_JUST_SAVED_MS } from "@/components/AutomationSidebar/AutomationRow";
 import {
@@ -248,20 +248,17 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
       ) : null}
       {!open ? null : schedules.length === 0 ? (
         <div id={contentId}>
-          <EmptyState
+          <SidebarEmptyState
+            compact
+            icon={CalendarClock}
             title="No schedules yet"
-            description="Schedule an automation to run it on saved connections at set times."
-            action={
-              <Button
-                variant="secondary"
-                size="sm"
-                data-testid="schedules-empty-new-btn"
-                icon={<Plus size={ICON_SIZE.xs} />}
-                onClick={() => openScheduleEditor()}
-              >
-                New schedule
-              </Button>
-            }
+            purpose="Schedule an automation to run it on saved connections at set times."
+            primaryAction={{
+              label: "New schedule",
+              icon: <Plus size={ICON_SIZE.sm} />,
+              onClick: () => openScheduleEditor(),
+              testId: "schedules-empty-new-btn",
+            }}
             data-testid="schedules-empty"
           />
         </div>

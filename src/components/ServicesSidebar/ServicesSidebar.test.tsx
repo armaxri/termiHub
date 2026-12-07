@@ -636,7 +636,7 @@ describe("making one", () => {
 
   it("a list without rows says what services are for", async () => {
     await render();
-    expect(q("services-empty")?.textContent).toContain("No services yet.");
+    expect(q("services-empty")?.textContent).toContain("No services yet");
     expect(q("services-empty")?.textContent).toContain("needs a saved SSH connection");
     for (const id of ENTRIES) expect(q(`services-empty-${id}`), id).not.toBeNull();
     expect(q("services-search")).toBeNull();
