@@ -2345,8 +2345,8 @@ fn start_reason(tunnel: &TunnelType, server: &str, direct: bool, error: &Termina
                     ServiceCause::Connection,
                 );
             }
-            let what = detail.strip_prefix("SSH error: ").unwrap_or(&detail);
-            let what = what.strip_prefix("Connection failed: ").unwrap_or(what);
+            // The backend's own words, without `SSH error: Spawn failed:` (#6588).
+            let what = error.connect_detail();
             said(
                 format!("Could not connect to {server}: {what}"),
                 ServiceCause::Connection,
@@ -3404,6 +3404,15 @@ mod tests {
             (
                 kind(ConnectFailureKind::Dns, "no such host"),
                 "Could not connect to Build Box: no such host",
+                ServiceCause::Connection,
+            ),
+            // An untyped SSH connect failure names what failed, without the
+            // stacked `Spawn failed:` of the core error (#6588).
+            (
+                TerminalError::from_session_ssh(SessionError::SpawnFailed(
+                    "Failed to load key: cannot read ~/.ssh/id_work".into(),
+                )),
+                "Could not connect to Build Box: Failed to load key: cannot read ~/.ssh/id_work",
                 ServiceCause::Connection,
             ),
         ];

@@ -32,7 +32,7 @@ use crate::connection::{
     Capabilities, Condition, ConnectionType, FieldType, OutputReceiver, OutputSender, SelectOption,
     SettingsField, SettingsGroup, SettingsSchema,
 };
-use crate::errors::SessionError;
+use crate::errors::{ConnectFailureKind, SessionError};
 use crate::files::FileBrowser;
 use crate::monitoring::{
     ExecMonitoringProvider, ExecProcessManager, MonitoringProvider, ProcessManager,
@@ -289,15 +289,14 @@ pub async fn connect_to_runtime(
         ContainerRuntime::Auto => connect_auto().await,
         ContainerRuntime::Podman => {
             let uri = podman_socket_uri().ok_or_else(|| {
-                SessionError::SpawnFailed(
+                runtime_unavailable(
                     "Could not determine Podman socket path. Ensure a Podman machine is \
-                     running (`podman machine start`) or set CONTAINER_HOST to the socket."
-                        .to_string(),
+                     running (`podman machine start`) or set CONTAINER_HOST to the socket.",
                 )
             })?;
             let client = connect_via_uri(&uri)?;
             client.version().await.map_err(|e| {
-                SessionError::SpawnFailed(format!(
+                runtime_unavailable(format!(
                     "Selected runtime is Podman but the socket at {uri} is unreachable: {e}"
                 ))
             })?;
@@ -305,6 +304,37 @@ pub async fn connect_to_runtime(
             Ok(client)
         }
     }
+}
+
+/// The container runtime (Docker daemon / Podman socket) could not be reached
+/// — typed so the failure screen says "Docker is not running" (#6588).
+fn runtime_unavailable(message: impl Into<String>) -> SessionError {
+    SessionError::classified(ConnectFailureKind::RuntimeUnavailable, message)
+}
+
+/// Why inspecting the attach target `name` failed (#6588): a missing
+/// container — or one the daemon will not show us — is
+/// [`ConnectFailureKind::NotFound`], so the curated "Container not found" hint
+/// shows; a runtime that dropped away under the request is
+/// [`ConnectFailureKind::RuntimeUnavailable`].
+fn existing_container_inspect_error(name: &str, error: &bollard::errors::Error) -> SessionError {
+    match error {
+        bollard::errors::Error::DockerResponseServerError { .. } => SessionError::classified(
+            ConnectFailureKind::NotFound,
+            format!("Container '{name}' was not found or is not accessible: {error}"),
+        ),
+        _ => runtime_unavailable(format!(
+            "Could not ask the container runtime about container '{name}': {error}"
+        )),
+    }
+}
+
+/// The attach target `name` exists but is stopped (#6588).
+fn existing_container_not_running(name: &str) -> SessionError {
+    SessionError::classified(
+        ConnectFailureKind::NotRunning,
+        format!("Container '{name}' is not running"),
+    )
 }
 
 /// Construct a client for the Docker CLI's active endpoint, returning the
@@ -329,7 +359,7 @@ fn connect_docker_endpoint() -> Result<(bollard::Docker, String), SessionError> 
 async fn connect_docker() -> Result<bollard::Docker, SessionError> {
     let (client, endpoint) = connect_docker_endpoint()?;
     let version = client.version().await.map_err(|e| {
-        SessionError::SpawnFailed(format!(
+        runtime_unavailable(format!(
             "Selected runtime is Docker but the daemon at {endpoint} is unreachable: {e}"
         ))
     })?;
@@ -369,13 +399,11 @@ async fn connect_auto() -> Result<bollard::Docker, SessionError> {
     }
 
     let uri = podman_socket_uri().ok_or_else(|| {
-        SessionError::SpawnFailed(
-            "Failed to reach Docker daemon and no Podman socket found".to_string(),
-        )
+        runtime_unavailable("Failed to reach Docker daemon and no Podman socket found")
     })?;
     let client = connect_via_uri(&uri)?;
     client.version().await.map_err(|e| {
-        SessionError::SpawnFailed(format!(
+        runtime_unavailable(format!(
             "Failed to reach Docker daemon; Podman socket at {uri} is also unreachable: {e}"
         ))
     })?;
@@ -1165,17 +1193,14 @@ impl ConnectionType for Docker {
                 // Verify the container exists and is running. Never create one as
                 // a fallback (PROD-016): a missing or stopped target is a typed
                 // error, not a silent new-container spawn.
-                let info = client.inspect_container(&name, None).await.map_err(|e| {
-                    SessionError::NotFound(format!(
-                        "Container '{name}' was not found or is not accessible: {e}"
-                    ))
-                })?;
+                let info = client
+                    .inspect_container(&name, None)
+                    .await
+                    .map_err(|e| existing_container_inspect_error(&name, &e))?;
 
                 let running = info.state.as_ref().and_then(|s| s.running).unwrap_or(false);
                 if !running {
-                    return Err(SessionError::NotRunning(format!(
-                        "Container '{name}' is not running"
-                    )));
+                    return Err(existing_container_not_running(&name));
                 }
 
                 // Prefer the resolved full ID; fall back to the user-given name.
@@ -1564,6 +1589,51 @@ mod tests {
     }
 
     use super::*;
+
+    // --- Typed attach / runtime failures (#6588) ------------------------------
+
+    #[test]
+    fn missing_attach_container_is_classified_not_found() {
+        let err = existing_container_inspect_error(
+            "web",
+            &bollard::errors::Error::DockerResponseServerError {
+                status_code: 404,
+                message: "No such container: web".into(),
+            },
+        );
+        assert_eq!(err.connect_failure_kind(), Some(ConnectFailureKind::NotFound));
+        assert!(err.user_message().starts_with("Container 'web' was not found"));
+    }
+
+    #[test]
+    fn runtime_dropping_away_during_inspect_is_runtime_unavailable() {
+        let err = existing_container_inspect_error(
+            "web",
+            &bollard::errors::Error::RequestTimeoutError,
+        );
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(ConnectFailureKind::RuntimeUnavailable)
+        );
+    }
+
+    #[test]
+    fn stopped_attach_container_is_classified_not_running() {
+        let err = existing_container_not_running("web");
+        assert_eq!(err.connect_failure_kind(), Some(ConnectFailureKind::NotRunning));
+        assert_eq!(err.user_message(), "Container 'web' is not running");
+    }
+
+    #[test]
+    fn unreachable_runtime_is_classified_runtime_unavailable() {
+        let err = runtime_unavailable("Selected runtime is Docker but the daemon is unreachable");
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(ConnectFailureKind::RuntimeUnavailable)
+        );
+        // Renders like the untyped spawn failure it replaces.
+        assert!(err.to_string().starts_with("Spawn failed: Selected runtime"));
+    }
     use crate::config::ContainerRuntime;
     use crate::connection::validate_settings;
 
