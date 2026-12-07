@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from termihub_harness import skip_guard as sg
+from termihub_harness.artifacts import ARTIFACT_ROOT_ENV
 from termihub_harness.manual import manual_skip_reason
 
 _ALLOWLIST = sg.parse_fragments(
@@ -462,7 +463,9 @@ def test_the_conftest_hook_reds_a_run_with_an_unexpected_skip(
         ),
         encoding="utf-8",
     )
-    env = {**os.environ, sg.LANE_ENV: lane_env}
+    # A per-test artifact root: this session writes reruns/<lane>.json, and a
+    # shared one raced test_rerun_budget under xdist (empty "tests" list).
+    env = {**os.environ, sg.LANE_ENV: lane_env, ARTIFACT_ROOT_ENV: str(tmp_path / "artifacts")}
     env.pop(sg.REQUIRE_FIXTURES_ENV, None)
     env.pop("GITHUB_STEP_SUMMARY", None)
     env.pop("PYTEST_XDIST_WORKER", None)
@@ -781,7 +784,11 @@ def test_the_conftest_hook_exempts_manual_gate_skips_from_the_baseline(
     test_file = tmp_path / "test_guarded_manual.py"
     source = f"import pytest\n\ndef test_runs():\n    pass\n\n{body}"
     test_file.write_text(source, encoding="utf-8")
-    env = {**os.environ, sg.LANE_ENV: "display-linux"}
+    env = {
+        **os.environ,
+        sg.LANE_ENV: "display-linux",
+        ARTIFACT_ROOT_ENV: str(tmp_path / "artifacts"),
+    }
     env.pop(sg.REQUIRE_FIXTURES_ENV, None)
     env.pop("GITHUB_STEP_SUMMARY", None)
     env.pop("PYTEST_XDIST_WORKER", None)

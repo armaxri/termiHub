@@ -20,8 +20,9 @@ fails until its fix lands; the grade is never weakened to pass.
    editor is open leaves one "Closed 2 tabs" toast (the closes coalesce,
    #5828), no toasts overlapping each other, all clear of the editor's
    Save / Cancel footer.
-5. **File list** (#5623): a long file / folder name ends in an ellipsis inside
-   the list (no hard cut, no horizontal scrollbar), the Modified / Size headers
+5. **File list** (#5623): a long file / folder name is cut in its middle with
+   an ellipsis inside the list, keeping its end (#6584; no hard cut, no
+   horizontal scrollbar), the Modified / Size headers
    only show above a column that has values, and the header names whose
    filesystem it is ("user@host (SFTP)" remote, "This computer" local), at the
    normal and at the minimum sidebar width.
@@ -66,6 +67,7 @@ from termihub_harness import (
     unique_name,
 )
 from termihub_harness.product_run import ProductRunUi
+from termihub_harness.product_run.grades import leading_name, name_pieces, same_text
 from termihub_harness.product_run.ssh_steps import SshPhaseUi
 
 pytestmark = [
@@ -163,15 +165,23 @@ class TestProductRunComplaints(
     request_timeout = 90.0
 
     # ── 1. automations by name (#5519) ───────────────────────────────────────
-    def _row_grade(self, testid: str, name: str, where: str) -> None:
-        """The row's first visible text is ``name``; no step count anywhere in it."""
+    def _row_grade(self, testid: str, name: str, where: str, *, palette: bool = False) -> None:
+        """The row leads with ``name``; no step count anywhere in it.
+
+        A cut name is a head and a tail piece (#6461), so the leading pieces
+        are joined. A palette row starts with the verb "Run" and its target
+        line says what Enter does, a step count included ("types into zsh,
+        3 steps", A-048); there only the name must carry no count.
+        """
         measured = self.driver.measure_element(testid, "text")
         texts = [i["text"] for i in measured["items"] if _shown(i)]
         self.evidence(f"{where}: visible texts {texts[:5]}")
         assert texts, f"{where}: no visible text"
-        assert texts[0] == name, f"{where}: first text is {texts[0]!r}, not the name {name!r}"
-        counts = STEP_COUNT.findall(measured["text"])
-        assert not counts, f"{where}: shows a step count {counts} in {measured['text']!r}"
+        lead = leading_name(texts, name, verbs=("Run",) if palette else ())
+        assert same_text(lead, name), f"{where}: leads with {lead!r}, not the name {name!r}"
+        graded = lead if palette else measured["text"]
+        counts = STEP_COUNT.findall(graded)
+        assert not counts, f"{where}: shows a step count {counts} in {graded!r}"
 
     def _create_macro(self, name: str, steps: list[str]) -> str:
         return self.create_typed_automation(name, steps)
@@ -253,7 +263,7 @@ class TestProductRunComplaints(
             for kind, name in (("macro", macro_name), ("workflow", workflow_name)):
                 item = f"command-palette-item-automation:{ids[kind]}"
                 self.wait(lambda i=item: self.driver.exists(i), what=f"the {kind} entry")
-                self._row_grade(item, name, f"palette {kind}")
+                self._row_grade(item, name, f"palette {kind}", palette=True)
         if self.driver.exists("command-palette-input"):
             self.driver.press_key("Escape", "command-palette-input")
 
@@ -484,6 +494,9 @@ class TestProductRunComplaints(
             "toasts overlapping (no text showing through), and none covering the editor's "
             "Save / Cancel buttons",
         ):
+            # Earlier steps' tabs and their undo toast would join this one
+            # ("Closed 3 tabs · zsh, zsh 2, zsh", #5919, #6691).
+            self.start_without_tabs()
             self.switch_to_connections_sidebar()
             terminals: list[str] = []
             for _ in range(2):
@@ -538,16 +551,21 @@ class TestProductRunComplaints(
                 f"horizontal overflow: scrollWidth {listing['scrollWidth']} > "
                 f"clientWidth {listing['clientWidth']}"
             )
+        # A long name is cut in its middle since #6584: a head ending in "…" and
+        # the tail that tells it apart, both holding their part of the full
+        # name (CutName names it in full in its tooltip, #6462).
+        name_cells: list[dict[str, Any]] = []
         for name in long_names:
-            cells = [i for i in items if i["text"] == name]
+            cells = name_pieces(items, name)
             if not cells:
                 problems.append(f"no visible row text for {name!r}")
                 continue
-            cell = cells[0]
-            if not _inside(cell["rect"], listing["rect"]):
-                problems.append(f"{name!r} spills past the list")
-            if cell["overflows"] and cell.get("textOverflow") != "ellipsis":
-                problems.append(f"{name!r} is cut without an ellipsis")
+            name_cells += cells
+            for cell in cells:
+                if not _inside(cell["rect"], listing["rect"]):
+                    problems.append(f"{name!r} spills past the list")
+                if cell["overflows"] and cell.get("textOverflow") != "ellipsis":
+                    problems.append(f"{name!r} is cut without an ellipsis")
         # Every shown data-column header sits above at least one visible value.
         for header in DATA_COLUMNS:
             if not self.driver.exists(header):
@@ -559,7 +577,7 @@ class TestProductRunComplaints(
             under = [
                 i["text"] for i in items
                 if i["text"] and i["rect"]["x"] < right and i["rect"]["x"] + i["rect"]["width"] > left
-                and i["text"] not in long_names
+                and not any(i is c for c in name_cells)
                 # The hover-only permissions overlay is no column value.
                 and not PERMISSIONS.fullmatch(i["text"])
             ]
@@ -574,10 +592,10 @@ class TestProductRunComplaints(
     def test_40_file_list_names_columns_host(self):
         with self.step(
             "complaints.file-list.remote",
-            "Remote file list: long names ellipsized, no sideways scroll, no empty columns, "
+            "Remote file list: long names cut with '…', no sideways scroll, no empty columns, "
             "host named (#5623)",
-            expect="#5623 complaint: long file/folder names end in '…' inside the list (full "
-            "name on hover), no horizontal scrollbar, Modified/Size headers only over real "
+            expect="#5623 complaint: long file/folder names cut in the middle with '…' "
+            "inside the list, keeping their end (full name on hover, #6584), no horizontal scrollbar, Modified/Size headers only over real "
             "values, and the header says 'user@host (SFTP)'; also at the minimum width",
             screenshot=False,
         ):
@@ -600,9 +618,9 @@ class TestProductRunComplaints(
             )
         with self.step(
             "complaints.file-list.local",
-            "Local file list: long names ellipsized, no sideways scroll, no empty columns, "
+            "Local file list: long names cut with '…', no sideways scroll, no empty columns, "
             "'This computer' (#5623)",
-            expect="#5623 complaint: the local list ellipsizes long names, never scrolls "
+            expect="#5623 complaint: the local list cuts long names in the middle, never scrolls "
             "sideways, shows no header without values, and says 'This computer'; also at the "
             "minimum width",
             screenshot=False,

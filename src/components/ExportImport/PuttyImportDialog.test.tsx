@@ -11,12 +11,18 @@ import type {
 import { PuttyImportDialog } from "./PuttyImportDialog";
 import { discoverPuttySessions, importPuttyHostKeys, previewPuttyImport } from "@/services/api";
 import { open as openFileDialog } from "@/services/nativeDialog";
+import { toast } from "@/components/ui";
+import { recordToastCalls } from "@/test/inlineStatusProbe";
 
 vi.mock("@/services/api", () => ({
   discoverPuttySessions: vi.fn(),
   previewPuttyImport: vi.fn(),
   importPuttyHostKeys: vi.fn(),
 }));
+
+vi.mock("@/components/ui/Toast/toast", async (importOriginal) =>
+  (await import("@/test/inlineStatusProbe")).probeInlineStatus(importOriginal)
+);
 
 vi.mock("@/services/nativeDialog", () => ({
   open: vi.fn(),
@@ -118,10 +124,11 @@ describe("PuttyImportDialog (#6583)", () => {
     root = createRoot(container);
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
+  afterEach(async () => {
+    await act(async () => root.unmount());
     container.remove();
     vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("does nothing while closed", () => {
@@ -222,6 +229,32 @@ describe("PuttyImportDialog (#6583)", () => {
     expect(mockedImportKeys).toHaveBeenCalledWith("/home/a/putty.reg", [
       { id: NEW_KEY.id, fingerprint: NEW_KEY.fingerprint },
     ]);
+  });
+
+  it("shows the trusted host keys message as a toast after the dialog closed (#6718)", async () => {
+    mockedDiscover.mockResolvedValue(1);
+    mockedPreview.mockResolvedValue(preview([SSH], [NEW_KEY]));
+    mockedImportKeys.mockResolvedValue({ imported: 1, alreadyTrusted: 0, skipped: [] });
+    const calls = recordToastCalls(vi.spyOn(toast, "success"));
+    // A parent that really closes the dialog.
+    const onImport = vi.fn().mockResolvedValue(undefined);
+    const render = (open: boolean) =>
+      root.render(
+        <PuttyImportDialog
+          open={open}
+          onOpenChange={render}
+          folders={FOLDERS}
+          existingConnections={EXISTING}
+          onImport={onImport}
+        />
+      );
+    act(() => render(true));
+    await flush();
+    await click("putty-import-hostkeys-optin");
+    await click("putty-import-submit");
+
+    expect(q("putty-import-submit")).toBeNull();
+    expect(calls).toEqual([{ message: "Trusted 1 SSH host key from PuTTY.", inline: false }]);
   });
 
   it("re-reads the registry, not a file, for registry host keys", async () => {

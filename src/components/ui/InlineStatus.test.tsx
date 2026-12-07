@@ -53,4 +53,11 @@ describe("InlineStatus (#5859)", () => {
     expect(line().textContent).toBe("Test canceled");
     expect(line().querySelector(".ui-inline-status__detail")).toBeNull();
   });
+
+  it("marks a failed result with the error kind (#6645)", () => {
+    act(() => root.render(<InlineStatus kind="error" message="Host not found" testId="status" />));
+    expect(line().getAttribute("data-kind")).toBe("error");
+    expect(line().textContent).toBe("Host not found");
+    expect(line().querySelector("svg")).not.toBeNull();
+  });
 });

@@ -230,9 +230,9 @@ test("the wired connect overlay renders telnet, SSH, failed and timed-out in Dar
   await shoot(page, "refused", testInfo);
 });
 
-// #6588: a Docker attach to a missing or stopped container, and Docker not
-// running, each name themselves and show their hint; the raw text stays
-// reachable behind Details or below the hint, never with a stacked prefix.
+// #6588, #6631: a Docker attach to a missing or stopped container, and Docker
+// not running, each name themselves and lead with their hint; the raw text
+// stays reachable behind Details, never with a stacked prefix.
 test("docker attach failures name the container or the runtime", async ({ page }, testInfo) => {
   await boot(page);
   await page.evaluate(() => {
@@ -243,18 +243,23 @@ test("docker attach failures name the container or the runtime", async ({ page }
     config: { runtime: "docker", containerMode: "existing", existingContainer },
   });
   const heading = page.locator(`${OVERLAY} .ui-content-overlay__heading`);
+  const details = page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`);
 
+  // #6631: the missing container used to keep the generic heading and lead
+  // with the raw 404 text; it now reads like its two siblings below.
   await openTab(page, "missing-web", docker("missing-web"), "saved-missing-web");
-  await expect(heading).toHaveText("Connection failed");
-  await expect(page.locator(OVERLAY)).toContainText("Container not found.");
-  await expect(page.locator(OVERLAY)).not.toContainText(/Spawn failed|Session not found/);
+  await expect(heading).toHaveText("Container not found");
+  await expect(page.locator(OVERLAY)).toContainText("No container named 'missing-web' exists.");
+  await expect(page.locator(OVERLAY)).not.toContainText(
+    /is running|Spawn failed|Session not found/
+  );
+  await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
+  await expect(details).toContainText("No such container: missing-web");
   await shoot(page, "docker-container-not-found", testInfo);
 
   await openTab(page, "stopped-web", docker("stopped-web"), "saved-stopped-web");
   await expect(heading).toHaveText("Container not running");
-  await expect(
-    page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
-  ).toContainText("Container 'stopped-web' is not running");
+  await expect(details).toContainText("Container 'stopped-web' is not running");
   await shoot(page, "docker-container-not-running", testInfo);
 
   await openTab(page, "docker-down", docker("docker-down"), "saved-docker-down");
@@ -264,6 +269,30 @@ test("docker attach failures name the container or the runtime", async ({ page }
   );
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
   await shoot(page, "docker-not-running", testInfo);
+});
+
+// #6631: a missing serial port names itself like a missing container, with the
+// OS text behind Details.
+test("a missing serial port names itself", async ({ page }, testInfo) => {
+  await boot(page);
+  await page.evaluate(() => {
+    window.__VISUAL_HOLD_CONNECT__ = false;
+  });
+  await openTab(
+    page,
+    "/dev/tty.missing",
+    { type: "serial", config: { port: "/dev/tty.missing", baudRate: 115200 } },
+    "saved-missing-serial"
+  );
+  await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
+    "Serial port not found"
+  );
+  await expect(page.locator(OVERLAY)).toContainText("Check that the device is plugged in");
+  await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
+  ).toContainText("Serial port '/dev/tty.missing' not found");
+  await shoot(page, "serial-port-not-found", testInfo);
 });
 
 // #6589: an unusable SSH key and a server with no shared SSH algorithm each

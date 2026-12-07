@@ -103,6 +103,38 @@ rename() {
     fi
 }
 
+# Flush one file or dir to disk, at most FLUSH_SECONDS long (#6689). Only
+# Linux has a per-file flush: GNU `sync FILE` or python3's os.fsync. BSD and
+# macOS `sync` ignore their arguments and flush every mounted filesystem, which
+# can block in the kernel for good on one slow disk, so there it is skipped:
+# the copy was checked and the swap is one atomic rename. A flush that stalls
+# is left behind with a notice; the setup never waits on it.
+FLUSH_SECONDS=20
+flush() {
+    [ "$(uname -s 2>/dev/null)" = Linux ] || return 0
+    (
+        if sync --version 2>/dev/null | grep -q 'GNU coreutils'; then
+            $SUDO sync "$1"
+        elif command -v python3 >/dev/null 2>&1; then
+            $SUDO python3 -c 'import os, sys; os.fsync(os.open(sys.argv[1], os.O_RDONLY))' "$1"
+        fi
+        # Not exec'd into the flush: under sudo that would be a process that
+        # `kill -0` may not signal, and the wait below would never end.
+        exit 0
+    ) </dev/null >/dev/null 2>&1 &
+    FLUSH_PID=$!
+    FLUSH_WAITED=0
+    while kill -0 "$FLUSH_PID" 2>/dev/null; do
+        if [ "$FLUSH_WAITED" -ge "$FLUSH_SECONDS" ]; then
+            say "[..] Still flushing $1 to disk after ${FLUSH_SECONDS}s; continuing without it"
+            return 0
+        fi
+        sleep 1
+        FLUSH_WAITED=$((FLUSH_WAITED + 1))
+    done
+    wait "$FLUSH_PID" 2>/dev/null || true
+}
+
 # Put the installed agent back after a failure. Only this run's own binary is
 # replaced; whatever else is at the path by now is left alone while it starts.
 roll_back() {
@@ -343,7 +375,7 @@ NEW_SUM=$(sum "$BINARY_SRC")
 if [ "$(sum "$NEW")" != "$NEW_SUM" ]; then
     fail "The copy of the new agent in $TARGET_DIR is not complete." "Check the free space there."
 fi
-$SUDO sync "$NEW" 2>/dev/null || sync 2>/dev/null || true
+flush "$NEW"
 #@
 if ! VERSION_OUT=$("$NEW" --version 2>&1 </dev/null); then
     fail "The new agent does not start on this host: $(printf '%s\n' "$VERSION_OUT" | head -n 1)" "Check that the binary matches this host's architecture and that $TARGET_DIR allows running programs."
@@ -378,7 +410,7 @@ SWAPPED=true
 #@
 $SUDO mv -f "$NEW" "$TARGET"
 #@
-$SUDO sync "$TARGET_DIR" 2>/dev/null || sync 2>/dev/null || true
+flush "$TARGET_DIR"
 
 # --- Step 8: Verify ---
 say "[..] Verifying the installed agent"

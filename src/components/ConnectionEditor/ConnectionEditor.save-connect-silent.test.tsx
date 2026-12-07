@@ -209,16 +209,22 @@ describe("ConnectionEditor — Save and connect never does nothing (#6079)", () 
     expect(blocked()).toBe("");
   });
 
-  it("names a missing name", async () => {
+  it("names a duplicate name", async () => {
     seedConnectionsRegion({ connections: [EXISTING] });
     await render("new");
     await flush();
     await act(async () =>
       setValue(container.querySelector<HTMLInputElement>('[data-testid="field-host"]')!, "10.0.0.1")
     );
+    await act(async () =>
+      setValue(
+        container.querySelector<HTMLInputElement>('[data-testid="connection-editor-name-input"]')!,
+        "Lab switch"
+      )
+    );
     await flush();
     await saveAndConnect();
-    expect(blocked()).toContain("Name is required");
+    expect(blocked()).toContain("already exists");
   });
 
   it("says what is still needed before any click (#6321)", async () => {
@@ -227,18 +233,11 @@ describe("ConnectionEditor — Save and connect never does nothing (#6079)", () 
     seedConnectionsRegion({ connections: [EXISTING] });
     await render("new");
     await flush();
-    // A new connection: no name and no host yet.
-    expect(stillNeeded()).toBe("Still needed: a name, host");
+    // A new connection: no host yet. The name comes from the target (#6646),
+    // so it is not needed.
+    expect(stillNeeded()).toBe("Still needed: host");
     await act(async () =>
       setValue(container.querySelector<HTMLInputElement>('[data-testid="field-host"]')!, "10.0.0.1")
-    );
-    await flush();
-    expect(stillNeeded()).toBe("Still needed: a name");
-    await act(async () =>
-      setValue(
-        container.querySelector<HTMLInputElement>('[data-testid="connection-editor-name-input"]')!,
-        "Core router"
-      )
     );
     await flush();
     expect(stillNeeded()).toBe("");
