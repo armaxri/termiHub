@@ -517,15 +517,27 @@
  * placement and the opacity reveal live here.
  */
 /*
- * #6632: a row with a Connect affordance always keeps the button's slot free
- * at its end, so a long name is cut before the button rather than under it
- * (the middle cut keeps the name's tail, exactly where the button sits). The
- * slot is reserved at rest too, not only on hover: a hover-only reserve would
- * re-cut the name under the pointer each time it enters or leaves the row.
- * Short names never reach the slot, so nothing moves for them.
+ * #6632: while the Connect button shows (hover, keyboard focus), the name
+ * keeps the button's slot free at its end, so a cut name's tail (the middle
+ * cut keeps the end, exactly where the button sits) is never under it.
+ *
+ * The slot is taken inside the label and never resizes a box the cut measures
+ * (the label, its tail, the row: useCloseEllipsisGap): a middle-cut label
+ * gets an empty trailing flex item, which only squeezes the head's own CSS
+ * ellipsis, so the tail, and the word where sibling names part (#6461), stay
+ * the same on hover and nothing is re-cut under the pointer (#6495). At rest
+ * the name keeps the whole row: a reserve there cost the sibling cut its room.
+ * A label too short to split has no observer, so plain padding does there.
  */
-.connection-tree__item-row:has(> .connection-tree__connect) > .connection-tree__item {
-  padding-right: calc(var(--spacing-sm) + var(--control-height-sm) + var(--spacing-xs));
+.connection-tree__item-row:has(> .connection-tree__connect):is(:hover, :focus-within)
+  .connection-tree__label.ui-truncate--middle::after {
+  content: "";
+  flex: 0 0 calc(var(--control-height-sm) + var(--spacing-xs));
+}
+
+.connection-tree__item-row:has(> .connection-tree__connect):is(:hover, :focus-within)
+  .connection-tree__label:not(.ui-truncate--middle) {
+  padding-right: calc(var(--control-height-sm) + var(--spacing-xs));
 }
 
 .connection-tree__connect {
