@@ -210,8 +210,9 @@ describe("ConnectionList — first-run empty state", () => {
 
     const empty = container.querySelector('[data-testid="connections-empty-state"]');
     expect(empty?.className).not.toContain("connections-empty--compact");
-    // The sidebars share the inline variant (#6156); the full one keeps its action.
-    expect(empty?.className).toContain("ui-empty--inline");
+    // Every sidebar area shares one empty pattern (#6579); the full one keeps its action.
+    expect(empty?.className).toContain("ui-empty--sidebar");
+    expect(empty?.className).not.toContain("ui-empty--sidebar-compact");
     expect(empty?.querySelector('[data-testid="connections-empty-new-connection"]')).not.toBeNull();
   });
 });
