@@ -44,6 +44,7 @@ import type {
   BackupRestorePreview,
   BackupRestoreRequest,
   BackupRestoreResult,
+  RestoreSafetyNotice,
   RestoredStart,
   BackupSectionInfo,
 } from "@/types/backup";
@@ -3234,6 +3235,14 @@ export async function previewBackupRestore(
   return await invoke<BackupRestorePreview>("preview_backup_restore", { json, passphrase });
 }
 
+/** How a restore protects what it changes (#6811). */
+export interface RestoreSafetyOptions {
+  /** Save a safety copy first, so the restore can be undone (default on). */
+  safetyCopy: boolean;
+  /** The restored backup's file name, shown in the notice after the restart. */
+  source: string | null;
+}
+
 /**
  * Restore the chosen parts of a backup (all-or-nothing). When the result says
  * `restartRequired`, call {@link restartAfterBackupRestore} to apply it.
@@ -3241,13 +3250,39 @@ export async function previewBackupRestore(
 export async function applyBackupRestore(
   json: string,
   passphrase: string | null,
-  request: BackupRestoreRequest
+  request: BackupRestoreRequest,
+  options: RestoreSafetyOptions = { safetyCopy: true, source: null }
 ): Promise<BackupRestoreResult> {
   return await invoke<BackupRestoreResult>("apply_backup_restore", {
     json,
     passphrase,
     request,
+    safetyCopy: options.safetyCopy,
+    source: options.source,
   });
+}
+
+/** The one-time notice after a restore that can be undone, or after an undo (#6811). */
+export async function getRestoreSafetyNotice(): Promise<RestoreSafetyNotice | null> {
+  return await invoke<RestoreSafetyNotice | null>("get_restore_safety_notice");
+}
+
+/** Close the restore notice; the safety copy is kept. */
+export async function dismissRestoreSafetyNotice(): Promise<void> {
+  await invoke("dismiss_restore_safety_notice");
+}
+
+/** Delete the last restore's safety copy. */
+export async function deleteRestoreSafetyCopy(): Promise<void> {
+  await invoke("delete_restore_safety_copy");
+}
+
+/**
+ * Undo the last restore from its safety copy. When the result says
+ * `restartRequired`, call {@link restartAfterBackupRestore} to apply it.
+ */
+export async function undoBackupRestore(): Promise<BackupRestoreResult> {
+  return await invoke<BackupRestoreResult>("undo_backup_restore");
 }
 
 /** What the last restores left switched off and nobody has dealt with (#6056). */

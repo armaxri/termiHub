@@ -13,6 +13,8 @@ use tauri::{AppHandle, State};
 use tracing::{info, warn};
 use zeroize::Zeroizing;
 
+use crate::backup::commit::ApplyExtras;
+use crate::backup::safety_copy::{self, KeyringSafetyKeys, RestoreSafetyNotice};
 use crate::backup::self_starting::RestoredStart;
 use crate::backup::{
     export, restore, restored_off, BackupCredentialsPreview, BackupExportOptions,
@@ -174,12 +176,19 @@ pub async fn preview_backup_restore(
 /// stores are applied on the next start — when `restartRequired` is set the
 /// frontend restarts the app via [`restart_after_backup_restore`].
 ///
+/// Unless `safety_copy` is `false`, everything the restore changes is saved
+/// first as an encrypted safety copy (#6811), and the restore is refused when
+/// that fails; `source` names the restored backup in the notice that offers to
+/// undo it.
+///
 /// This is async because Argon2id key derivation is CPU-intensive.
 #[tauri::command]
 pub async fn apply_backup_restore(
     json: String,
     passphrase: Option<String>,
     request: BackupRestoreRequest,
+    safety_copy: Option<bool>,
+    source: Option<String>,
     app: AppHandle,
     manager: State<'_, Arc<CredentialManager>>,
 ) -> Result<BackupRestoreResult, VaultError> {
@@ -196,7 +205,60 @@ pub async fn apply_backup_restore(
     // Always handed over: a section from an older backup may carry plaintext
     // passwords (embedded servers before #3514) that must go into the store.
     let store: &dyn CredentialStore = &**manager;
-    restore::apply(&opened, &config_dir(&app)?, &request, Some(store))
+    let keys = KeyringSafetyKeys;
+    let extras = ApplyExtras {
+        safety_copy: safety_copy.unwrap_or(true).then(|| {
+            (
+                &keys as &dyn safety_copy::SafetyKeys,
+                source.unwrap_or_else(|| "a backup".to_string()),
+            )
+        }),
+        ..ApplyExtras::default()
+    };
+    crate::backup::commit::apply_with(&opened, &config_dir(&app)?, &request, Some(store), extras)
+}
+
+/// The one-time notice after a restore that can be undone, or after an undo
+/// (#6811). Also applies the safety copies' retention rule.
+#[tauri::command]
+pub fn get_restore_safety_notice(
+    app: AppHandle,
+) -> Result<Option<RestoreSafetyNotice>, VaultError> {
+    Ok(safety_copy::notice(&config_dir(&app)?, &KeyringSafetyKeys))
+}
+
+/// The user has seen the restore notice; the safety copy is kept until the
+/// retention rule removes it.
+#[tauri::command]
+pub fn dismiss_restore_safety_notice(app: AppHandle) -> Result<(), VaultError> {
+    safety_copy::dismiss(&config_dir(&app)?).map_err(|e| VaultError::Other {
+        message: format!("The notice could not be removed: {e:#}"),
+    })
+}
+
+/// Delete the last restore's safety copy: the user does not want it kept.
+#[tauri::command]
+pub fn delete_restore_safety_copy(app: AppHandle) -> Result<(), VaultError> {
+    safety_copy::delete(&config_dir(&app)?, &KeyringSafetyKeys);
+    Ok(())
+}
+
+/// Undo the last restore from its safety copy (#6811). All-or-nothing like a
+/// restore; when `restartRequired` is set the frontend restarts the app via
+/// [`restart_after_backup_restore`].
+///
+/// This is async because Argon2id key derivation is CPU-intensive.
+#[tauri::command]
+pub async fn undo_backup_restore(
+    app: AppHandle,
+    manager: State<'_, Arc<CredentialManager>>,
+) -> Result<BackupRestoreResult, VaultError> {
+    let config_dir = config_dir(&app)?;
+    if safety_copy::undoable(&config_dir).is_some_and(|r| r.credentials) {
+        vault::authorize_import(&manager)?;
+    }
+    let store: &dyn CredentialStore = &**manager;
+    safety_copy::undo(&config_dir, Some(store), &KeyringSafetyKeys)
 }
 
 /// What the last restores left switched off and the user has not dealt with (#6056).

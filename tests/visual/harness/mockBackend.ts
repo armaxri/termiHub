@@ -1302,6 +1302,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "get_cli_workspace":
     case "load_last_session":
     case "get_default_shell":
+    // No restore to undo unless a scenario answers one (#6811).
+    case "get_restore_safety_notice":
       return null;
     case "get_session_history":
     case "get_agent_crash_notices":

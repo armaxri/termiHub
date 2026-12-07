@@ -1021,6 +1021,10 @@ pub fn run() -> anyhow::Result<()> {
             commands::backup::apply_backup_restore,
             commands::backup::list_restored_off,
             commands::backup::dismiss_restored_off,
+            commands::backup::get_restore_safety_notice,
+            commands::backup::dismiss_restore_safety_notice,
+            commands::backup::undo_backup_restore,
+            commands::backup::delete_restore_safety_copy,
             commands::backup::restart_after_backup_restore,
             // Portable mode
             commands::portable::get_app_mode,

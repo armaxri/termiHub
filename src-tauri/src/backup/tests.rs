@@ -641,6 +641,7 @@ pub(super) fn raw_backup(sections: Vec<BackupSection>, format_version: u32) -> S
         created_at: "t".into(),
         sections,
         credentials: None,
+        absent_credentials: Vec::new(),
     };
     serde_json::to_string(&BackupFile {
         format: BACKUP_FORMAT_ID.into(),

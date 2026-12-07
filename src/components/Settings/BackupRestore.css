@@ -129,3 +129,12 @@
   padding-top: var(--spacing-md);
   border-top: 1px solid var(--border-secondary);
 }
+
+/* "Save a safety copy first" on the restore preview (#6811). */
+.backup-restore__safety-copy {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
