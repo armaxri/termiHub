@@ -41,6 +41,27 @@ const USER_AT_HOST = /^[^\s@]+@[^\s@]+$/u;
 /** A duplicate counter suffix such as ` (2)` (see `getTabDisplayTitle`). */
 const COUNTER_SUFFIX = /\s\(\d+\)$/u;
 
+/** A tab title's name and its duplicate counter (` (2)`), split apart (#6736). */
+export interface TabTitleCounter {
+  /** The title without its counter: what the tab middle-truncates. */
+  name: string;
+  /** The duplicate counter with its leading space, or `""` when there is none. */
+  counter: string;
+}
+
+/**
+ * Split the duplicate counter off `title` (#6736). The tab shows the counter
+ * in a slot of its own, outside the box the name is cut to fit, so a
+ * duplicate's name keeps the same head as its twin's: `sys-pr-tab-l…a4ed0cbd`
+ * beside `sys-pr-tab-l…a4ed0cbd (2)`, not `sys-pr-ta…a4ed0cbd (2)`.
+ */
+export function splitTabCounter(title: string): TabTitleCounter {
+  const counter = COUNTER_SUFFIX.exec(title)?.[0] ?? "";
+  // A title that is only a counter has no name to cut: it stays whole.
+  if (!counter || counter.length === title.length) return { name: title, counter: "" };
+  return { name: title.slice(0, -counter.length), counter };
+}
+
 export interface TabTitleParts {
   /** The leading part, ellipsized when the tab is too narrow. */
   head: string;
