@@ -86,6 +86,11 @@ describe("CONTEXT_COMMANDS registry", () => {
         "copy-last-command-output",
         "show-services",
         "stop-all-services",
+        // #6753
+        "serial-send-break",
+        "serial-toggle-dtr",
+        "serial-toggle-rts",
+        "serial-pulse-dtr",
         // #6161
         "reopen-closed-tab",
         ...Array.from({ length: 9 }, (_, i) => `switch-to-tab-${i + 1}`),
