@@ -60,6 +60,8 @@ def test_grade_description_lists_three_names_then_a_count():
     assert expected_description(["a", "b"]) == "a, b"
     assert expected_description(["a", "b", "c"]) == "a, b, c"
     assert expected_description(["a", "b", "c", "d", "e"]) == "a, b, c +2 more"
+    # Same titles are told apart by their place in the batch (#6693).
+    assert expected_description(["zsh", "zsh 2", "zsh"]) == "zsh, zsh 2, zsh (tab 3)"
 
 
 def test_grade_reopen_names():
