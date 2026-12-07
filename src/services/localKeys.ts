@@ -139,7 +139,7 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       {
         id: "reorder",
         keys: ["Mod+Shift+ArrowUp", "Mod+Shift+ArrowDown"],
-        action: "Move the connection or agent up / down",
+        action: "Move the connection, folder or agent up / down",
       },
       {
         id: "extend-selection",

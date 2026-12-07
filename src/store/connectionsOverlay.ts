@@ -19,6 +19,7 @@
  */
 
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
+import { placeFolder, type FolderPlacement } from "@/utils/folderMove";
 
 /**
  * The projected connections view model: the flat folder tree plus the flat
@@ -123,6 +124,19 @@ export function removeFolder(folderId: string): ConnectionsFold {
       ),
     };
   };
+}
+
+/**
+ * Move a folder to `placement` (#6839), keeping ids: the backend recomputes
+ * the path ids, and once its fold lands the old id is gone, so this fold
+ * becomes a no-op (set-shaped). A same-parent reorder keeps the id and
+ * re-states the order the base already has.
+ */
+export function moveFolder(folderId: string, placement: FolderPlacement): ConnectionsFold {
+  return (view) => ({
+    folders: placeFolder(view.folders, folderId, placement),
+    connections: view.connections,
+  });
 }
 
 /** Set a folder's persisted `isExpanded`. */

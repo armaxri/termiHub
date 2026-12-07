@@ -181,7 +181,7 @@ this order:
 
 ## Moving items without dragging
 
-Tabs, saved connections and remote agents can be moved from the keyboard as
+Tabs, saved connections, connection folders and remote agents can be moved from the keyboard as
 well as by dragging. These keys act on the focused item only, so they never reach a
 terminal.
 
@@ -189,11 +189,19 @@ terminal.
 | ----------------------------------- | ---------------------- | ----------------------- |
 | Move focused tab left / right       | `Cmd+Shift+Left/Right` | `Ctrl+Shift+Left/Right` |
 | Move focused connection up / down   | `Cmd+Shift+Up/Down`    | `Ctrl+Shift+Up/Down`    |
+| Move focused folder up / down       | `Cmd+Shift+Up/Down`    | `Ctrl+Shift+Up/Down`    |
 | Move focused remote agent up / down | `Cmd+Shift+Up/Down`    | `Ctrl+Shift+Up/Down`    |
 
 A connection moves within its own folder. To move it to another folder, open its
 context menu (right-click, <kbd>Shift</kbd>+<kbd>F10</kbd> or the Menu key) and
 pick **Move to folder**.
+
+A folder moves among the folders next to it the same way. Its context menu offers
+**Move to folder** (every folder except itself and its subfolders, plus the top level),
+**Move up** and **Move down**; you can also drag a folder onto another folder, or onto
+the empty space of the tree to move it to the top level. A folder cannot go inside
+itself or one of its subfolders, or next to a folder with the same name; the move is
+refused with the reason. After a move, an **Undo** toast moves it back.
 
 In the Remote Agents section, an agent's context menu also offers **Move up**
 and **Move down**. A saved connection on an agent has **Move to folder** in its
@@ -412,7 +420,7 @@ keys are bound to the row itself, so they never fire while a terminal has focus.
 | <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the row's context menu (the right-click menu)                           |
 | <kbd>F2</kbd>                                                               | Rename: open the connection's or agent's editor, or rename a folder in place |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the row, after the same confirmation (and Undo) as the menu's Delete  |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the connection or agent up / down                                       |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the connection, folder or agent up / down                               |
 | <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd>                                | Connections: extend the selection to the row above / below                   |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Space</kbd>                             | Connections: add the row to the selection, or take it out                    |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                                 | Connections: select every connection the tree shows                          |

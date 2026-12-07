@@ -116,6 +116,18 @@ export interface TreeFolderRowProps extends Omit<
   tabIndex: number;
   /** Highlight the row as an active drop target (`--drop-over` modifier). */
   dropOver?: boolean;
+  /**
+   * The dragged folder cannot go here — it is the folder itself or one of its
+   * subfolders (#6839): `--drop-refused` shows a no-drop cursor instead of the
+   * drop highlight.
+   */
+  dropRefused?: boolean;
+  /** The folder is being dragged (`--dragging` modifier, #6839). */
+  dragging?: boolean;
+  /** dnd-kit draggable attributes to spread onto the button (#6839). */
+  dragAttributes?: DragAttributes;
+  /** dnd-kit draggable listeners to spread onto the button (#6839). */
+  dragListeners?: DragListeners;
   /** Optional `data-testid` for the button. */
   testId?: string;
   /** Icon drawn before the label; defaults to the plain folder glyph. */
@@ -151,6 +163,10 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
       ariaLevel,
       tabIndex,
       dropOver = false,
+      dropRefused = false,
+      dragging = false,
+      dragAttributes,
+      dragListeners,
       testId,
       icon,
       containsActiveLabel,
@@ -163,6 +179,14 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
     const Chevron = expanded ? ChevronDown : ChevronRight;
     let className = "connection-tree__folder";
     if (dropOver) className += " connection-tree__folder--drop-over";
+    if (dropRefused) className += " connection-tree__folder--drop-refused";
+    if (dragging) className += " connection-tree__folder--dragging";
+    // Same merge as TreeItemRow: dnd-kit's handlers compose with Radix's.
+    const mergedProps = mergeButtonProps(
+      dragAttributes as unknown as Record<string, unknown> | undefined,
+      dragListeners as unknown as Record<string, unknown> | undefined,
+      rest as unknown as Record<string, unknown>
+    );
     if (containsActiveLabel) className += " connection-tree__folder--contains-active";
     // A marked folder's tooltip names it in full and explains the dot (#5855,
     // #6393). Otherwise the label itself tooltips its full name when cut; a row
@@ -176,7 +200,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
     return (
       <button
         ref={composedRef}
-        {...rest}
+        {...mergedProps}
         className={className}
         style={{ paddingLeft: indentPx }}
         data-testid={testId}

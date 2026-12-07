@@ -1,7 +1,14 @@
 import { memo, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useStableCallback } from "@/hooks/useStableCallback";
-import { TreeDragSourceProvider, useTreeDragSource } from "./treeDragSource";
+import { FOLDER_DRAG_TYPE, TreeDragSourceProvider, useTreeDragSource } from "./treeDragSource";
+import { FolderMoveMenuItems, type FolderMoveActions } from "./FolderMoveMenuItems";
+import {
+  folderMoveTargetsFor,
+  folderNeighbourPlacement,
+  folderSubtreeIds,
+  resolveFolderDrop,
+} from "@/utils/folderMove";
 import {
   DndContext,
   DragOverlay,
@@ -158,6 +165,8 @@ interface ConnectionMoveActions {
   moveBy: (connectionId: string, delta: -1 | 1) => void;
   /** Move the connection (or the multi-selection holding it) into a folder; `null` = top level. */
   moveToFolder: (connectionId: string, folderId: string | null) => void;
+  /** Drag, menu and keyboard moves for folder rows (#6839). */
+  folders: FolderMoveActions;
 }
 
 /** Whether the saved connections hold a match for `filter`. */
@@ -311,19 +320,40 @@ const TreeNode = memo(function TreeNode({
     id: folder.id,
     data: { type: "folder" },
   });
+  // A folder row is also draggable (#6839): dropped on another folder it nests
+  // there, dropped on the tree's empty space it moves to the top level. The
+  // subtree it cannot go into is worked out only when a drag starts.
+  const subtreeIds = moveActions.folders.subtreeIds;
+  const {
+    attributes: dragAttributes,
+    listeners: dragListeners,
+    setNodeRef: setDragRef,
+    isDragging,
+  } = useDraggable({
+    id: `folder-drag:${folder.id}`,
+    data: {
+      type: FOLDER_DRAG_TYPE,
+      folder,
+      blockedFolderIds: () => subtreeIds(folder.id),
+    },
+  });
   const rowIndex = getNodeIndex(folder.id);
   const rowRef = getRowRef(rowIndex);
-  // Merge the droppable ref with the roving-nav row ref so the folder button is
-  // both a drop target and a focusable roving-tabindex row.
+  // Merge the droppable, draggable and roving-nav refs so the folder button is
+  // a drop target, a drag handle and a focusable roving-tabindex row.
   const setRowNode = useCallback(
     (el: HTMLButtonElement | null) => {
       setNodeRef(el);
+      setDragRef(el);
       rowRef(el);
     },
-    [setNodeRef, rowRef]
+    [setNodeRef, setDragRef, rowRef]
   );
   const drag = useTreeDragSource();
-  const isConnectionOver = isOver && drag.type !== "agent" && drag.type !== "agent-connection";
+  const folderDragRefused =
+    isOver && drag.type === FOLDER_DRAG_TYPE && !!drag.blockedFolderIds?.has(folder.id);
+  const isConnectionOver =
+    isOver && drag.type !== "agent" && drag.type !== "agent-connection" && !folderDragRefused;
 
   return (
     <div className="connection-tree__node" role="none">
@@ -349,6 +379,10 @@ const TreeNode = memo(function TreeNode({
               ariaLevel={depth + 1}
               tabIndex={rowIndex === activeIndex ? 0 : -1}
               dropOver={isConnectionOver}
+              dropRefused={folderDragRefused}
+              dragging={isDragging}
+              dragAttributes={dragAttributes}
+              dragListeners={dragListeners}
               testId={`folder-toggle-${folder.id}`}
               containsActiveLabel={
                 !expanded && activeConnectionFolderIds.has(folder.id)
@@ -390,6 +424,8 @@ const TreeNode = memo(function TreeNode({
             >
               <Pencil size={ICON_SIZE.sm} /> Rename
             </MenuItem>
+            <MenuSeparator />
+            <FolderMoveMenuItems folder={folder} actions={moveActions.folders} />
             <MenuSeparator />
             <MenuItem
               danger
@@ -1011,6 +1047,7 @@ export function ConnectionList() {
   const [appearanceFolderId, setAppearanceFolderId] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState("");
   const [draggingConnection, setDraggingConnection] = useState<SavedConnection | null>(null);
+  const [draggingFolder, setDraggingFolder] = useState<ConnectionFolder | null>(null);
   const [draggingAgentName, setDraggingAgentName] = useState<string | null>(null);
   const [draggingAgentDef, setDraggingAgentDef] = useState<AgentDefinitionInfo | null>(null);
   const [draggingSelectionCount, setDraggingSelectionCount] = useState(0);
@@ -1336,14 +1373,34 @@ export function ConnectionList() {
   // `canMoveBy` runs while the menu renders, so it stays a plain callback.
   const stableMoveBy = useStableCallback(moveConnectionBy);
   const stableMoveToFolder = useStableCallback(moveConnectionToFolderFromMenu);
+  // Folder moves (#6839): drag, the folder menu and Ctrl/Cmd+Shift+Up/Down
+  // all end in the store's `moveFolder`, which refuses a cycle with a reason
+  // and offers Undo. A moved folder keeps focus (by its id) like a moved row.
+  const moveFolder = useAppStore((s) => s.moveFolder);
+  const folderMoveActions = useMemo<FolderMoveActions>(
+    () => ({
+      targetsFor: (folderId) => folderMoveTargetsFor(folders, folderId),
+      canMoveBy: (folderId, delta) => folderNeighbourPlacement(folders, folderId, delta) !== null,
+      moveBy: (folderId, delta) => {
+        const placement = folderNeighbourPlacement(folders, folderId, delta);
+        if (!placement) return;
+        refocusNodeIdRef.current = folderId;
+        moveFolder(folderId, placement.parentId, placement.index);
+      },
+      moveTo: (folderId, parentId) => moveFolder(folderId, parentId, null),
+      subtreeIds: (folderId) => folderSubtreeIds(folders, folderId),
+    }),
+    [folders, moveFolder]
+  );
   const moveActions = useMemo<ConnectionMoveActions>(
     () => ({
       folderTargets,
       canMoveBy: canMoveConnectionBy,
       moveBy: stableMoveBy,
       moveToFolder: stableMoveToFolder,
+      folders: folderMoveActions,
     }),
-    [folderTargets, canMoveConnectionBy, stableMoveBy, stableMoveToFolder]
+    [folderTargets, canMoveConnectionBy, stableMoveBy, stableMoveToFolder, folderMoveActions]
   );
 
   // Per-row keydown: tree-specific keys (expand/collapse, move to parent/child,
@@ -1360,6 +1417,7 @@ export function ConnectionList() {
         event.preventDefault();
         event.stopPropagation();
         if (node.kind === "connection") moveConnectionBy(node.id, moveDelta);
+        else folderMoveActions.moveBy(node.id, moveDelta);
         return;
       }
       // Keyboard multi-select (#6838, APG tree): Shift+Up/Down extends the
@@ -1420,6 +1478,7 @@ export function ConnectionList() {
       rovingKeyDown,
       handleToggleFolder,
       moveConnectionBy,
+      folderMoveActions,
       extendConnectionSelection,
       toggleConnectionSelected,
     ]
@@ -1659,7 +1718,15 @@ export function ConnectionList() {
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
       const data = event.active.data.current;
-      if (data?.type === "agent") {
+      setDraggingFolder(
+        data?.type === FOLDER_DRAG_TYPE ? ((data.folder as ConnectionFolder) ?? null) : null
+      );
+      if (data?.type === FOLDER_DRAG_TYPE) {
+        setDraggingConnection(null);
+        setDraggingAgentName(null);
+        setDraggingAgentDef(null);
+        setDraggingSelectionCount(0);
+      } else if (data?.type === "agent") {
         setDraggingConnection(null);
         setDraggingAgentDef(null);
         setDraggingSelectionCount(0);
@@ -1700,11 +1767,23 @@ export function ConnectionList() {
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       setDraggingConnection(null);
+      setDraggingFolder(null);
       setDraggingAgentName(null);
       setDraggingAgentDef(null);
       setDraggingSelectionCount(0);
       const { active, over } = event;
       if (!over) return;
+
+      // A folder dropped on a folder or the tree's empty space (#6839).
+      if (active.data.current?.type === FOLDER_DRAG_TYPE) {
+        const dragged = active.data.current.folder as ConnectionFolder;
+        const placement = resolveFolderDrop(folders, dragged.id, {
+          id: over.id as string,
+          type: over.data.current?.type as string | undefined,
+        });
+        if (placement) moveFolder(dragged.id, placement.parentId, placement.index);
+        return;
+      }
 
       // Handle agent-connection drag to an agent folder or agent root
       if (active.data.current?.type === "agent-connection") {
@@ -1799,6 +1878,8 @@ export function ConnectionList() {
       connections,
       allConnections,
       clearConnectionSelection,
+      folders,
+      moveFolder,
     ]
   );
 
@@ -2126,7 +2207,18 @@ export function ConnectionList() {
             </>
           )}
           <DragOverlay>
-            {draggingSelectionCount > 1 ? (
+            {draggingFolder ? (
+              <div
+                className="connection-tree__drag-overlay"
+                data-testid="connection-tree-folder-drag-overlay"
+              >
+                <FolderIcon
+                  iconColor={draggingFolder.iconColor}
+                  iconEmoji={draggingFolder.iconEmoji}
+                />
+                <span>{draggingFolder.name}</span>
+              </div>
+            ) : draggingSelectionCount > 1 ? (
               <div className="connection-tree__drag-overlay">
                 <span>{draggingSelectionCount} connections</span>
               </div>

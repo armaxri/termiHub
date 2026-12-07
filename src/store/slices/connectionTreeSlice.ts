@@ -8,6 +8,7 @@ import {
   moveConnectionToFile as apiMoveConnectionToFile,
   saveConnectionToFile as apiSaveConnectionToFile,
   persistFolder,
+  persistFolderMove,
   removeFolder,
   reorderConnections as persistConnectionOrder,
   reloadExternalConnections as apiReloadExternalConnections,
@@ -16,6 +17,7 @@ import { newId } from "@/services/transport/ids";
 import { currentConnectionsView, persistWithOverlay } from "@/store/connectionsBridge";
 import {
   moveConnection,
+  moveFolder as moveFolderFold,
   orderConnections,
   removeConnection as removeConnectionFold,
   removeFolder as removeFolderFold,
@@ -35,6 +37,11 @@ import { readConfigBoolean, readConfigString } from "@/utils/connectionConfigFie
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { deferDelete, isDeleteUndone, showUndoToast } from "@/utils/undoableDelete";
+import {
+  currentFolderPlacement,
+  folderMoveRefusal,
+  type FolderPlacement,
+} from "@/utils/folderMove";
 
 /**
  * Connection-tree domain slice — a cut of the appStore god-module split
@@ -116,6 +123,16 @@ export interface ConnectionTreeSlice {
    * children's parent, their ids and credentials exactly, with nothing written.
    */
   deleteFolderWithUndo: (folderId: string) => void;
+  /**
+   * Move a folder under `parentId` (`null` = the top level) to `index` among
+   * its new siblings (`null` = last) (#6839) — drag, menu and keyboard all
+   * land here. A move into the folder itself, one of its subfolders or onto a
+   * sibling's name is refused with a toast that says why. The folder moves at
+   * once (optimistic); the backend recomputes the path ids of the folder and
+   * everything under it, and credentials, tabs and references follow. An Undo
+   * toast moves it back to where it was.
+   */
+  moveFolder: (folderId: string, parentId: string | null, index: number | null) => void;
   duplicateConnection: (connectionId: string) => void;
   moveConnectionToFolder: (connectionId: string, folderId: string | null) => void;
   bulkMoveConnectionsToFolder: (connectionIds: string[], folderId: string | null) => void;
@@ -259,7 +276,52 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
     useFileBookmarksStore.getState().forgetScopes((scope) => deletedScopes.has(scope));
   };
 
+  /** Where a folder now is, for the move's toast. */
+  const describePlacement = (placement: FolderPlacement, sameParent: boolean): string => {
+    if (sameParent) return "";
+    if (placement.parentId === null) return " to the top level";
+    const parent = currentConnectionsView().folders.find((f) => f.id === placement.parentId);
+    return parent ? ` into \u201c${parent.name}\u201d` : "";
+  };
+
+  /**
+   * Run a folder move (#6839). With `offerUndo`, a successful move shows an
+   * Undo toast that moves the folder (by its id after the move) back to its
+   * old place; the undo itself offers no further undo.
+   */
+  const runFolderMove = (folderId: string, placement: FolderPlacement, offerUndo: boolean) => {
+    const { folders } = currentConnectionsView();
+    const folder = folders.find((f) => f.id === folderId);
+    const from = currentFolderPlacement(folders, folderId);
+    if (!folder || !from) return;
+    const sameParent = from.parentId === placement.parentId;
+    if (sameParent && (placement.index ?? Number.MAX_SAFE_INTEGER) === from.index) return;
+    const refusal = folderMoveRefusal(folders, folderId, placement.parentId);
+    if (refusal) {
+      toast.error(`Cannot move \u201c${folder.name}\u201d: ${refusal}`);
+      return;
+    }
+    frontendLog("connection_sync", `moveFolder: ${folderId} -> ${placement.parentId ?? "<root>"}`);
+    persistWithOverlay(moveFolderFold(folderId, placement), () =>
+      persistFolderMove(folderId, placement.parentId, placement.index)
+    )
+      .then((movedId) => {
+        if (!offerUndo) return;
+        const where = describePlacement(placement, sameParent);
+        showUndoToast(`Moved \u201c${folder.name}\u201d${where}`, {
+          testId: "folder-move-undo-toast",
+          onUndo: () => runFolderMove(movedId, from, false),
+        });
+      })
+      .catch((err) => {
+        frontendLog("app_store", `Failed to move folder: ${errorMessage(err)}`);
+        toast.error(`Failed to move folder \u201c${folder.name}\u201d: ${errorMessage(err)}`);
+      });
+  };
+
   return {
+    moveFolder: (folderId, parentId, index) => runFolderMove(folderId, { parentId, index }, true),
+
     followConnectionIdChanges: (changes) => {
       // Content-only mutation (#2562), like the delete sweep above: the tabs keep
       // running; they just point at the connection's new id.
