@@ -534,6 +534,10 @@ export interface Commands {
     args: { connectionId: string; currentSource: null | string; targetSource: null | string };
     result: SavedConnection;
   };
+  move_folder: {
+    args: { folderId: string; parentId: null | string; index: null | number };
+    result: string;
+  };
   network_dns_lookup: {
     args: { hostname: string; recordType: DnsRecordType; server: null | string };
     result: DnsResult;

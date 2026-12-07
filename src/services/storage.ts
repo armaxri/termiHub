@@ -10,6 +10,7 @@ import {
   moveConnectionToFile,
   saveConnectionToFile,
   saveFolder,
+  moveFolderInBackend,
   deleteFolderFromBackend,
   getSettings,
   saveSettings,
@@ -57,6 +58,15 @@ export { saveConnectionToFile };
 /** Persist a folder (add or update) */
 export async function persistFolder(folder: ConnectionFolder): Promise<void> {
   await saveFolder(folder);
+}
+
+/** Move a folder (#6839); resolves with its id after the move. */
+export async function persistFolderMove(
+  folderId: string,
+  parentId: string | null,
+  index: number | null
+): Promise<string> {
+  return await moveFolderInBackend(folderId, parentId, index);
 }
 
 /** Delete a folder from persistent storage */

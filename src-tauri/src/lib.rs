@@ -745,6 +745,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::connection::save_connection,
             commands::connection::delete_connection,
             commands::connection::save_folder,
+            commands::connection::move_folder,
             commands::connection::delete_folder,
             commands::connection::get_settings,
             commands::connection::save_settings,

@@ -274,6 +274,25 @@ pub fn save_folder<R: Runtime>(
     })
 }
 
+/// Move a folder under `parent_id` (`None` = the top level) to `index` among
+/// its new siblings (`None` = last) (#6839). Returns the folder's id after the
+/// move; its descendants' ids follow, as on a rename. A move into the folder
+/// itself, into one of its subfolders, or onto a sibling's name is refused.
+#[tauri::command]
+pub fn move_folder<R: Runtime>(
+    folder_id: String,
+    parent_id: Option<String>,
+    index: Option<usize>,
+    app: AppHandle<R>,
+    manager: State<'_, ConnectionManager>,
+) -> Result<String, TerminalError> {
+    commit(&app, &[Fold::Connections], || {
+        manager
+            .move_folder(&folder_id, parent_id.as_deref(), index)
+            .map_err(config_error)
+    })
+}
+
 /// Delete a folder by ID.
 #[tauri::command]
 pub fn delete_folder<R: Runtime>(

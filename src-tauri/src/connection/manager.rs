@@ -10,6 +10,7 @@ use super::config::{
 };
 use super::credential_migration::follow_id_changes;
 use super::credential_scope::{owner_id, FileScopes, STATE_FILE_NAME};
+use super::folder_move::{apply_folder_move, FolderMoveTarget};
 use super::id_changes::{diff_connection_ids, ConnectionIdRemap};
 pub use super::id_changes::{ConnectionIdChange, ConnectionIdChangeListener};
 use super::jump_host_resolver::{
@@ -923,6 +924,56 @@ impl ConnectionManager {
         Ok(())
     }
 
+    /// Move a folder under `parent_id` (`None` = the top level) to `index`
+    /// among its new siblings (`None` = last), see [`apply_folder_move`].
+    ///
+    /// The folder's and its descendants' path ids follow the move like a
+    /// rename: stored credentials, jump-host references and open-tab
+    /// references are re-pointed, and the id changes are announced. Returns the
+    /// folder's id after the move. A refused move (into itself or a
+    /// subfolder, or onto a sibling's name) changes nothing.
+    pub fn move_folder(
+        &self,
+        folder_id: &str,
+        parent_id: Option<&str>,
+        index: Option<usize>,
+    ) -> Result<String> {
+        self.migrate_credential_scopes();
+        let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        self.sync_from_disk(&mut store);
+        let ids_before = connection_ids(&store.connections);
+
+        let FlatConnectionStore {
+            connections,
+            folders,
+            ..
+        } = &mut *store;
+        let new_id = apply_folder_move(
+            folders,
+            connections,
+            folder_id,
+            &FolderMoveTarget { parent_id, index },
+        )?;
+        let id_changes = diff_connection_ids(&ids_before, connections, folders);
+        // Jump-host references in this file follow in the same write (#3596).
+        follow_jump_host_refs_in(connections, &ConnectionIdRemap::new(&id_changes));
+
+        self.storage
+            .save_flat(&store)
+            .context("Failed to persist folder move")?;
+        self.follow_credentials(
+            &id_changes,
+            &[],
+            None,
+            (&store.connections, &store.folders),
+            &HashSet::new(),
+        );
+        drop(store);
+        self.follow_references(&id_changes, ChangeOrigin::MainStore);
+        self.notify_id_changes(&id_changes);
+        Ok(new_id)
+    }
+
     /// Delete a folder by ID. Moves its connections to root (folder_id = None)
     /// and reparents child folders, recomputing path-based IDs and migrating
     /// credentials.
@@ -1625,7 +1676,7 @@ fn connection_ids(connections: &[SavedConnection]) -> Vec<String> {
 }
 
 /// Recompute path-based IDs for all descendants of a folder whose ID changed.
-fn recompute_descendant_ids(
+pub(crate) fn recompute_descendant_ids(
     connections: &mut [SavedConnection],
     folders: &mut [ConnectionFolder],
     old_folder_id: &str,
@@ -3517,3 +3568,7 @@ mod agent_install_path_tests;
 #[cfg(test)]
 #[path = "manager_last_used_tests.rs"]
 mod last_used_tests;
+
+#[cfg(test)]
+#[path = "manager_folder_move_tests.rs"]
+mod folder_move_tests;
