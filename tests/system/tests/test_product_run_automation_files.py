@@ -419,6 +419,15 @@ class TestProductRunAutomationFiles(
             self.switch_to_tab(tab)
             self._press_hotkey()
             self.wait_for_output(f"PR_FILE_{t}", tab_id=tab)
+            # Switch it off again: this step turned it on, not the import, and the
+            # later screenshots must not read as an import that arrived on (#6701).
+            self.show_automations()
+            self.driver.click(f"automation-arm-toggle-{caller}")
+            self.wait(
+                lambda: (self._named(f"Caller {t} (imported)") or {}).get("triggersEnabled")
+                is False,
+                what="it to be turned off again",
+            )
             assert not problems, problems
 
     def test_20_old_files(self):
