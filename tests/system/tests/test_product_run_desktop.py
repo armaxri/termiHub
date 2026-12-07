@@ -825,7 +825,8 @@ class TestProductRunSettingsThemes(
             "Settings ▸ Schedules opens the one schedules list, which offers New schedule "
             "(#5633, #5860)",
             expect="Settings ▸ Schedules says the list is in the Automations sidebar; Open "
-            "schedules shows it there with a Pause all switch and a New schedule button",
+            "schedules shows it there with a New schedule button, and Pause all only while a "
+            "schedule is on",
         ):
             self.open_settings_category("schedules")
             self.wait(
@@ -843,8 +844,16 @@ class TestProductRunSettingsThemes(
                 problems.append(f"no New schedule button ({create})")
             elif self.driver.get_text(create).strip() != "New schedule":
                 problems.append(f"{create} reads {self.driver.get_text(create).strip()!r}")
-            if not self.driver.exists("schedules-pause-toggle"):
-                problems.append("the Pause all button is missing")
+            # Pause all is offered only while a schedule is on or a pause is
+            # left on (R-135, #6734).
+            schedules = self.driver.get_state("schedules") or []
+            pausable = bool(self.driver.get_state("schedulesPaused")) or any(
+                isinstance(s, dict) and s.get("enabled") for s in schedules
+            )
+            if self.driver.exists("schedules-pause-toggle") != pausable:
+                problems.append(
+                    f"the Pause all button is {'missing' if pausable else 'shown with nothing on'}"
+                )
             assert not problems, "; ".join(problems)
 
         with self.step(
