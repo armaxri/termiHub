@@ -148,16 +148,18 @@ export function TransferPane({
   }, [path, onSelectedChange]);
 
   // Filtering or hiding rows drops them from the selection (a copy never takes
-  // a row the user cannot see) and keeps the cursor inside the list.
+  // a row the user cannot see) and keeps the cursor inside the list. Only a
+  // change of the shown rows prunes, so the selection is read through a ref.
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   useEffect(() => {
     setActive((a) => Math.max(0, Math.min(a, entries.length - 1)));
     const shown = new Set(entries.map((e) => e.path));
-    if ([...selected].some((p) => !shown.has(p))) {
-      onSelectedChange(new Set([...selected].filter((p) => shown.has(p))));
+    const current = [...selectedRef.current];
+    if (current.some((p) => !shown.has(p))) {
+      onSelectedChange(new Set(current.filter((p) => shown.has(p))));
     }
-    // Only a change of the shown rows prunes; `selected` is read, not watched.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entries]);
+  }, [entries, onSelectedChange]);
 
   // Keep the cursor's row mounted and in view (rows are windowed).
   useEffect(() => {
