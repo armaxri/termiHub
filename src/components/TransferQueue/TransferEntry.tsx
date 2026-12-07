@@ -1,4 +1,4 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, ArrowDown, Clock } from "lucide-react";
 import { Progress, Tooltip } from "@/components/ui";
 import { formatThroughput, type TransferEntry, type TransferQueueState } from "@/types/transfer";
@@ -227,8 +227,16 @@ export function splitTransferLocation(path: string, name: string): { head: strin
  * colour comes from tokens via a BEM modifier class (`transfer-row__bar--*`).
  * Byte counts and the ETA reuse the shared {@link formatBytes} /
  * {@link formatElapsed} formatters.
+ *
+ * Memoised (#6587): the backend emits progress up to 10 Hz per active
+ * transfer, and the projection client keeps every unchanged entry's identity,
+ * so a sample re-renders only the row whose entry changed. That holds only
+ * while every other prop is stable too: the parent passes the shared, stable
+ * handlers of `useTransferControls` and the store's `removeTransfer`. The
+ * per-row handlers below are bound to `entry.id` with `useCallback`, so the
+ * memoised {@link TransferControls} also skips a progress-only re-render.
  */
-export function TransferEntryRow({
+export const TransferEntryRow = memo(function TransferEntryRow({
   entry,
   compact = false,
   onPause,
@@ -253,15 +261,25 @@ export function TransferEntryRow({
     <FailureDetails reasonId={reasonId} hintId={hintId} reason={reason} hint={hint} />
   ) : null;
 
+  const id = entry.id;
+  const handlePause = useCallback(() => onPause(id), [onPause, id]);
+  const handleResume = useCallback(() => onResume(id), [onResume, id]);
+  const handleCancel = useCallback(() => onCancel(id), [onCancel, id]);
+  const handleRetry = useCallback(() => onRetry(id), [onRetry, id]);
+  const handleRemove = useCallback(() => onRemove(id), [onRemove, id]);
+  const handleReveal = useCallback(() => {
+    if (revealPath) revealDownload(revealPath);
+  }, [revealPath]);
+
   const controls = (
     <TransferControls
       state={state}
-      onPause={() => onPause(entry.id)}
-      onResume={() => onResume(entry.id)}
-      onCancel={() => onCancel(entry.id)}
-      onRetry={() => onRetry(entry.id)}
-      onRemove={() => onRemove(entry.id)}
-      onReveal={revealPath ? () => revealDownload(revealPath) : undefined}
+      onPause={handlePause}
+      onResume={handleResume}
+      onCancel={handleCancel}
+      onRetry={handleRetry}
+      onRemove={handleRemove}
+      onReveal={revealPath ? handleReveal : undefined}
       revealLabel={revealDownloadLabel()}
       retryDescribedBy={describedBy}
     />
@@ -391,4 +409,4 @@ export function TransferEntryRow({
       {cells}
     </div>
   );
-}
+});
