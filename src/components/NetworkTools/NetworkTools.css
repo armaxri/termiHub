@@ -611,3 +611,67 @@
 .network-run-detail__param {
   display: contents;
 }
+
+/* Port scan results (#6834): each state has a tone and its own icon shape, and
+   keeps its word, so open, closed and filtered read apart without colour. */
+.port-scan__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  white-space: nowrap;
+}
+
+.port-scan__state-icon {
+  flex-shrink: 0;
+}
+
+.port-scan__state--success {
+  color: var(--color-success);
+  font-weight: var(--font-weight-semibold);
+}
+
+.port-scan__state--neutral {
+  color: var(--text-secondary);
+}
+
+.port-scan__state--warning {
+  color: var(--color-warning);
+}
+
+/* A host's later rows repeat the host quietly; its first row carries the count. */
+.port-scan__host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  white-space: nowrap;
+}
+
+.port-scan__host--repeat {
+  color: var(--text-secondary);
+}
+
+.port-scan__host-open {
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.port-scan__note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs) var(--spacing-md);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.port-scan__legend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.port-scan__legend svg {
+  color: var(--color-warning);
+}
