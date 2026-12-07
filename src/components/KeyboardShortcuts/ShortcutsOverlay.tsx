@@ -8,6 +8,7 @@ import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
 import { ShortcutCategory, ShortcutScope, KeyBinding } from "@/types/keybindings";
 import { getDefaultBindings, formatActionBindings } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { LocalKeysRows } from "./LocalKeysRows";
 import "./ShortcutsOverlay.css";
 
 /**
@@ -118,7 +119,9 @@ function shortcutRows(all: KeyBinding[], matching: KeyBinding[]): ShortcutRow[] 
 /**
  * Read-only keyboard shortcuts overlay. The platform is known locally, so it
  * shows a single "Shortcut" column with the running platform's bindings
- * (#4711); the exported cheat sheet can still list every platform.
+ * (#4711); the exported cheat sheet can still list every platform. After the
+ * rebindable groups, "In lists and tabs" lists the fixed keys of focused
+ * widgets (#6597).
  */
 export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) {
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
@@ -223,6 +226,7 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
               })}
             </Fragment>
           ))}
+          <LocalKeysRows query={query} />
         </tbody>
       </table>
     </Modal>

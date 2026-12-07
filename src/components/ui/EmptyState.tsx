@@ -10,8 +10,11 @@ import "./ui.css";
  *    settings panels.
  *  - `card`   — a large centred call-to-action card (icon badge + title +
  *    description + actions), e.g. an empty window.
+ *  - `sidebar` — the one first-use empty of a sidebar area (#6579): icon,
+ *    "No <things> yet", one purpose sentence, one primary button. Use it via
+ *    `SidebarEmptyState`, which fixes the slots, never directly.
  */
-export type EmptyStateVariant = "inline" | "panel" | "card";
+export type EmptyStateVariant = "inline" | "panel" | "card" | "sidebar";
 
 /**
  * Props for the shared {@link EmptyState} primitive — the single home for

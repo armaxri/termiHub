@@ -247,14 +247,15 @@ export const THEMES = ["dark", "light"] as const;
  * Tests per window: settings, imported confirmations, sidebars, sidebar rows,
  * unlock, shortcuts, the connection editor with stored secrets, its key and
  * credential pickers, the plugin detail tab, the first-run empty connections
- * list, the plugin update dialog with an access diff, the empty plugins view, the
- * MobaXterm import from Settings, the Settings create-file prompt, and
- * STORE_DIALOGS; plus the one narrow Settings tab test, and the sidebar empty
- * states and the first launch per empty-state window and theme. Only these
- * record allowlist usage; the overflow-menu parity tests do not.
+ * list, the first-use empty sidebar areas, the plugin update dialog with an
+ * access diff, the empty plugins view, the MobaXterm and PuTTY imports from
+ * Settings, the Settings create-file prompt, and STORE_DIALOGS; plus the one
+ * narrow Settings tab test, and the sidebar empty states and the first launch
+ * per empty-state window and theme. Only these record allowlist usage; the
+ * overflow-menu parity tests do not.
  */
 export const EXPECTED_TESTS =
-  WINDOWS.length * (14 + STORE_DIALOGS.length) + 1 + EMPTY_STATE_WINDOWS.length * THEMES.length * 2;
+  WINDOWS.length * (16 + STORE_DIALOGS.length) + 1 + EMPTY_STATE_WINDOWS.length * THEMES.length * 2;
 
 const RESULTS = join(import.meta.dirname, "test-results");
 /** Where every surface's screenshot goes (uploaded as a CI artifact). */

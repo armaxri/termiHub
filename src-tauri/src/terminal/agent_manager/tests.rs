@@ -74,6 +74,7 @@ fn parse_host_sessions_reply_maps_method_not_found_to_unsupported() {
         code: Some(errors::METHOD_NOT_FOUND),
         message: "Method not found".to_string(),
         connect_failure: None,
+        file_failure: None,
         transport_closed: false,
     };
     let old = parse_host_sessions_reply(Err(old_agent.into_terminal_error()))
@@ -86,6 +87,7 @@ fn parse_host_sessions_reply_maps_method_not_found_to_unsupported() {
         code: Some(-32601),
         message: "Methode nicht gefunden".to_string(),
         connect_failure: None,
+        file_failure: None,
         transport_closed: false,
     };
     let parsed =
@@ -97,6 +99,7 @@ fn parse_host_sessions_reply_maps_method_not_found_to_unsupported() {
         code: Some(errors::INTERNAL_ERROR),
         message: "Method not found".to_string(),
         connect_failure: None,
+        file_failure: None,
         transport_closed: false,
     };
     assert!(parse_host_sessions_reply(Err(same_text.into_terminal_error())).is_err());
@@ -123,6 +126,7 @@ fn agent_rpc_failure_maps_unsupported_codes_to_a_typed_error() {
             code: Some(code),
             message: "nope".to_string(),
             connect_failure: None,
+            file_failure: None,
             transport_closed: false,
         }
         .into_terminal_error();
@@ -138,6 +142,7 @@ fn agent_rpc_failure_maps_unsupported_codes_to_a_typed_error() {
         code: Some(errors::FILE_BROWSING_NOT_SUPPORTED),
         message: "Method not found".to_string(),
         connect_failure: None,
+        file_failure: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -155,6 +160,7 @@ fn agent_rpc_failure_maps_the_held_code_to_a_typed_error() {
         code: Some(termihub_core::protocol::errors::SESSION_HELD_BY_OTHER),
         message: "anything".to_string(),
         connect_failure: None,
+        file_failure: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -167,6 +173,7 @@ fn agent_rpc_failure_maps_the_held_code_to_a_typed_error() {
         code: Some(termihub_core::protocol::errors::SESSION_NOT_FOUND),
         message: "Session is held by another desktop".to_string(),
         connect_failure: None,
+        file_failure: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -2210,6 +2217,7 @@ fn relayed_prompt_outcomes_map_to_typed_errors() {
         code: Some(AUTH_CANCELLED),
         message: "Authentication was cancelled".into(),
         connect_failure: None,
+        file_failure: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -2220,6 +2228,7 @@ fn relayed_prompt_outcomes_map_to_typed_errors() {
         code: Some(SECOND_FACTOR_FAILED),
         message: "rejected".into(),
         connect_failure: None,
+        file_failure: None,
         transport_closed: false,
     };
     assert!(matches!(
@@ -3005,20 +3014,93 @@ fn only_an_agent_file_not_found_maps_to_a_missing_file() {
             FileError::NotSupported
         ));
     }
-    for failure in [
-        agent(errors::PERMISSION_DENIED),
-        agent(errors::FILE_OPERATION_FAILED),
-        AgentRequestFailure::Agent(AgentRpcFailure::transport_closed("link down")),
-        AgentRequestFailure::Local(TerminalError::agent_timeout(
-            std::time::Duration::from_secs(60),
-        )),
+    // Every other failure is typed by its cause (#6592) and never reads as
+    // not found.
+    use termihub_core::errors::FileErrorKind as K;
+    for (failure, kind) in [
+        (agent(errors::PERMISSION_DENIED), K::PermissionDenied),
+        (agent(errors::FILE_OPERATION_FAILED), K::Failed),
+        (
+            AgentRequestFailure::Agent(AgentRpcFailure::transport_closed("link down")),
+            K::ConnectionLost,
+        ),
+        (
+            AgentRequestFailure::Local(TerminalError::agent_transport_closed("gone")),
+            K::ConnectionLost,
+        ),
+        (
+            AgentRequestFailure::Local(TerminalError::agent_timeout(
+                std::time::Duration::from_secs(60),
+            )),
+            K::Timeout,
+        ),
     ] {
         let mapped = failure.into_file_error();
-        assert!(
-            matches!(mapped, FileError::OperationFailed(_)),
-            "must not read as not found: {mapped:?}"
-        );
+        assert_eq!(mapped.kind(), kind, "{mapped:?}");
     }
+}
+
+/// An agent from protocol 0.47.0 names a file failure's cause in
+/// `data.file_failure` (#6611): a full disk, a folder where a file was
+/// expected, a too-large read and a timeout on the agent host keep their
+/// kind although the code is the generic `FILE_OPERATION_FAILED`. Without
+/// the data (an older agent) or with a slug this build does not know (a
+/// newer agent) the code decides, as before.
+#[test]
+fn an_agent_file_failure_is_typed_by_its_data() {
+    use termihub_core::errors::FileErrorKind as K;
+    use termihub_core::protocol::errors::{self, FileErrorData};
+    let agent = |code: i64, data: Option<serde_json::Value>| {
+        AgentRequestFailure::Agent(AgentRpcFailure::from_error_response(
+            Some(code),
+            "/srv/out.log: No space left on device".to_string(),
+            data.as_ref(),
+        ))
+    };
+    for kind in K::ALL {
+        let mapped = agent(
+            errors::FILE_OPERATION_FAILED,
+            Some(FileErrorData::for_kind(kind)),
+        )
+        .into_file_error();
+        assert_eq!(mapped.kind(), kind, "{mapped:?}");
+    }
+    let disk_full = agent(
+        errors::FILE_OPERATION_FAILED,
+        Some(FileErrorData::for_kind(K::DiskFull)),
+    )
+    .into_file_error();
+    assert_eq!(disk_full.detail(), "/srv/out.log: No space left on device");
+    assert_eq!(
+        crate::utils::errors::IpcErrorCode::from_file_error_kind(disk_full.kind()),
+        crate::utils::errors::IpcErrorCode::DiskFull
+    );
+
+    // An older agent: no data, so the code decides.
+    assert_eq!(
+        agent(errors::FILE_OPERATION_FAILED, None)
+            .into_file_error()
+            .kind(),
+        K::Failed
+    );
+    assert_eq!(
+        agent(errors::FILE_NOT_FOUND, None).into_file_error().kind(),
+        K::NotFound
+    );
+    // A newer agent's unknown slug falls back to the code too.
+    let future = serde_json::json!({ "file_failure": "from_the_future" });
+    assert_eq!(
+        agent(errors::FILE_OPERATION_FAILED, Some(future.clone()))
+            .into_file_error()
+            .kind(),
+        K::Failed
+    );
+    assert_eq!(
+        agent(errors::PERMISSION_DENIED, Some(future))
+            .into_file_error()
+            .kind(),
+        K::PermissionDenied
+    );
 }
 
 // ── agent-state-change carries why the agent ended (#4447) ───────────

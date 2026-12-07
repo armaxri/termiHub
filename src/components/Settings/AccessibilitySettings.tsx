@@ -1,6 +1,7 @@
 import { AppSettings } from "@/types/connection";
 import { Select, Toggle } from "@/components/ui";
 import { DEFAULT_FONT_SIZE } from "@/components/Terminal/terminalDefaults";
+import { useHighContrastThemeActive } from "@/components/Terminal/terminalContrast";
 import { useSystemPrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { getActionAccelerator } from "@/services/keybindings";
 import {
@@ -47,6 +48,22 @@ interface AccessibilitySettingsProps {
   visibleFields?: Set<string>;
 }
 
+/** The built-in high-contrast themes (#6569), by setting value. */
+const HIGH_CONTRAST_THEME_NAMES: Record<string, string> = {
+  "high-contrast-dark": "High contrast dark",
+  "high-contrast-light": "High contrast light",
+};
+
+/**
+ * The Theme and colors hint: names the high-contrast theme in use, or points
+ * to the two high-contrast themes (#6569).
+ */
+function themeHint(theme: AppSettings["theme"]): string {
+  const inUse = theme ? HIGH_CONTRAST_THEME_NAMES[theme] : undefined;
+  if (inUse) return `You are using ${inUse}. Change the theme under Appearance.`;
+  return "Every built-in theme is contrast-checked. For stronger contrast across the whole app, pick High contrast dark or High contrast light under Appearance.";
+}
+
 /** "Cmd+= / Cmd+- / Cmd+0", or the action names where no shortcut is bound. */
 function zoomShortcutText(): string {
   const keys = ["zoom-in", "zoom-out", "zoom-reset"].map(getActionAccelerator);
@@ -68,6 +85,10 @@ export function AccessibilitySettings({
   visibleFields,
 }: AccessibilitySettingsProps) {
   const systemReduced = useSystemPrefersReducedMotion();
+  // A high-contrast theme always uses the 7:1 terminal floor (#6636), so the
+  // toggle shows on and is locked while one is applied. The stored setting is
+  // left alone and takes effect again under any other theme.
+  const highContrastTheme = useHighContrastThemeActive();
   const show = (field: string) => !visibleFields || visibleFields.has(field);
   const showMotion = show("reduceMotion") || show("a11yCursorBlink") || show("a11yCursorStyle");
   const showSize = show("interfaceZoom") || show("a11yTextSize");
@@ -215,13 +236,18 @@ export function AccessibilitySettings({
           {show("strongerTerminalContrast") && (
             <SettingsField
               label="Stronger terminal contrast"
-              hint="Raise the minimum contrast of terminal text from 3:1 to 7:1."
+              hint={
+                highContrastTheme
+                  ? "Always on with a high-contrast theme: terminal text keeps at least 7:1. With other themes it follows this switch."
+                  : "Raise the minimum contrast of terminal text from 3:1 to 7:1. High-contrast themes always use 7:1."
+              }
               hintTestId="settings-stronger-terminal-contrast-hint"
               help="Only text that falls below the ratio is adjusted; theme colors that already pass stay as they are."
               helpTestId="settings-stronger-terminal-contrast-help"
             >
               <Toggle
-                checked={settings.strongerTerminalContrast ?? false}
+                checked={highContrastTheme || (settings.strongerTerminalContrast ?? false)}
+                disabled={highContrastTheme}
                 onCheckedChange={(checked) =>
                   onChange({ ...settings, strongerTerminalContrast: checked })
                 }
@@ -232,7 +258,7 @@ export function AccessibilitySettings({
           {show("a11yTheme") && (
             <AccessibilityLinkRow
               label="Theme and colors"
-              hint="Every built-in theme is contrast-checked. Pick a theme under Appearance."
+              hint={themeHint(settings.theme)}
               category="appearance"
               action="Appearance settings"
               data-testid="settings-a11y-theme-link"

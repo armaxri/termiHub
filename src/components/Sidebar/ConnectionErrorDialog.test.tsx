@@ -22,6 +22,8 @@ function makeError(
     title: "Test Title",
     message: "Test message",
     rawError: "raw error",
+    kind: "other",
+    hint: null,
     ...overrides,
   };
 }
@@ -275,6 +277,86 @@ describe("ConnectionErrorDialog", () => {
       );
       expect(q("connection-error-icon")?.getAttribute("data-icon")).toBe("alert");
       expect(q("connection-error-title")?.textContent).toBe("Test Title");
+    });
+  });
+
+  // The dialog offers the next steps the agent's row offers (#6591).
+  describe("next steps of SSH failures (#6591)", () => {
+    const q = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+
+    it.each(["unreachable", "refused", "dns", "timeout", "auth-failure"] as const)(
+      "offers Edit connection as the primary action for %s",
+      (category) => {
+        const onEditConnection = vi.fn();
+        const onOpenChange = vi.fn();
+        render(
+          <ConnectionErrorDialog
+            open={true}
+            onOpenChange={onOpenChange}
+            error={makeError(category)}
+            onEditConnection={onEditConnection}
+            onReviewKey={vi.fn()}
+          />
+        );
+        const edit = q("connection-error-edit");
+        expect(edit?.textContent).toBe("Edit connection");
+        expect(edit?.className).toContain("primary");
+        expect(q("connection-error-review-key")).toBeNull();
+        act(() => edit?.click());
+        expect(onEditConnection).toHaveBeenCalledTimes(1);
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+      }
+    );
+
+    it("offers Review key first and Edit connection for a rejected host key", () => {
+      const onReviewKey = vi.fn();
+      render(
+        <ConnectionErrorDialog
+          open={true}
+          onOpenChange={vi.fn()}
+          error={makeError("host-key-rejected", { kind: "host-key-rejected" })}
+          onEditConnection={vi.fn()}
+          onReviewKey={onReviewKey}
+        />
+      );
+      expect(q("connection-error-edit")?.className).not.toContain("primary");
+      const review = q("connection-error-review-key");
+      expect(review?.textContent).toBe("Review key");
+      act(() => review?.click());
+      expect(onReviewKey).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows the ssh-agent start command to copy when the agent is not ready", () => {
+      render(
+        <ConnectionErrorDialog
+          open={true}
+          onOpenChange={vi.fn()}
+          error={makeError("agent-auth", {
+            kind: "agent-auth",
+            hint: { title: "SSH agent not ready", text: "run:", command: "eval $(ssh-agent)" },
+          })}
+          onEditConnection={vi.fn()}
+        />
+      );
+      expect(document.body.textContent).toContain("eval $(ssh-agent)");
+      expect(q("connection-error-copy-command")).not.toBeNull();
+      expect(q("connection-error-edit")).not.toBeNull();
+    });
+
+    it("offers no Edit connection for an unknown failure or without a handler", () => {
+      render(
+        <ConnectionErrorDialog
+          open={true}
+          onOpenChange={vi.fn()}
+          error={makeError("unknown")}
+          onEditConnection={vi.fn()}
+        />
+      );
+      expect(q("connection-error-edit")).toBeNull();
+      render(
+        <ConnectionErrorDialog open={true} onOpenChange={vi.fn()} error={makeError("refused")} />
+      );
+      expect(q("connection-error-edit")).toBeNull();
     });
   });
 });

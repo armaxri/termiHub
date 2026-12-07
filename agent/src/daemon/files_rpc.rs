@@ -46,7 +46,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 use tracing::debug;
 
-use termihub_core::errors::FileError;
+use termihub_core::errors::{FileError, FileErrorKind};
 use termihub_core::files::paste_guard::{real_path, PathCanonicalizer};
 use termihub_core::files::{
     FileBrowser, FileEntry, RangedFileAccess, MAX_RANGE_BYTES, MAX_REMOTE_READ_BYTES,
@@ -248,13 +248,33 @@ pub enum FileOutcome {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum WireFileError {
-    NotFound { message: String },
-    PermissionDenied { message: String },
-    AlreadyExists { message: String },
-    OperationFailed { message: String },
-    TooLarge { size: u64, limit: u64 },
+    NotFound {
+        message: String,
+    },
+    PermissionDenied {
+        message: String,
+    },
+    AlreadyExists {
+        message: String,
+    },
+    OperationFailed {
+        message: String,
+    },
+    TooLarge {
+        size: u64,
+        limit: u64,
+    },
     NotSupported,
-    Io { message: String },
+    /// A low-level I/O failure. `io_kind` (#6611) is the failure's
+    /// [`FileErrorKind`] slug, so a full disk or a folder where a file was
+    /// expected keeps its cause across the socket. Optional both ways: a
+    /// daemon from before it omits it (the worker reads `failed`), and a
+    /// worker from before it ignores the unknown field.
+    Io {
+        message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        io_kind: Option<String>,
+    },
 }
 
 impl From<FileError> for WireFileError {
@@ -267,6 +287,7 @@ impl From<FileError> for WireFileError {
             FileError::TooLarge { size, limit } => Self::TooLarge { size, limit },
             FileError::NotSupported => Self::NotSupported,
             FileError::Io(e) => Self::Io {
+                io_kind: Some(FileErrorKind::from_io(e.kind()).code().to_string()),
                 message: e.to_string(),
             },
         }
@@ -282,7 +303,13 @@ impl From<WireFileError> for FileError {
             WireFileError::OperationFailed { message } => Self::OperationFailed(message),
             WireFileError::TooLarge { size, limit } => Self::TooLarge { size, limit },
             WireFileError::NotSupported => Self::NotSupported,
-            WireFileError::Io { message } => Self::Io(std::io::Error::other(message)),
+            WireFileError::Io { message, io_kind } => {
+                let kind = io_kind
+                    .as_deref()
+                    .and_then(FileErrorKind::from_code)
+                    .unwrap_or(FileErrorKind::Failed);
+                Self::Io(std::io::Error::new(kind.io_kind(), message))
+            }
         }
     }
 }
@@ -400,11 +427,7 @@ pub async fn serve(
     } else {
         DAEMON_OP_TIMEOUT
     };
-    let timed_out = || {
-        failed(FileError::OperationFailed(format!(
-            "timed out after {limit:?}"
-        )))
-    };
+    let timed_out = || failed(FileError::timed_out(format!("timed out after {limit:?}")));
     macro_rules! run {
         ($fut:expr, $ok:expr) => {
             match tokio::time::timeout(limit, $fut).await {
@@ -802,17 +825,26 @@ impl DaemonFileBrowser {
     }
 
     /// Send `op` (and a write's `data`, chunked) and await the outcome with the
-    /// bytes a read returned. `Err` is a transport failure message.
-    async fn call(&self, op: FileOp, data: &[u8]) -> Result<(FileOutcome, Vec<u8>), String> {
+    /// bytes a read returned. `Err` is a transport failure, typed by cause
+    /// (#6611): a daemon connection that is gone is a lost connection, a
+    /// reply that never came a timeout.
+    async fn call(&self, op: FileOp, data: &[u8]) -> Result<(FileOutcome, Vec<u8>), FileError> {
         let reply_timeout = if op.is_transfer() {
             TRANSFER_REPLY_TIMEOUT
         } else {
             REPLY_TIMEOUT
         };
         let (id, rx) = self.channel.register();
+        let payload = match serde_json::to_vec(&FileRequest { id, op }) {
+            Ok(payload) => payload,
+            Err(e) => {
+                self.channel.forget(id);
+                return Err(FileError::OperationFailed(format!(
+                    "encode file request: {e}"
+                )));
+            }
+        };
         let sent = async {
-            let payload = serde_json::to_vec(&FileRequest { id, op })
-                .map_err(|e| format!("encode file request: {e}"))?;
             self.send_frame(MSG_FILE_REQUEST, &payload).await?;
             // One lock per chunk: input and resize frames queued behind the
             // writer lock go out between chunks, so a large upload never
@@ -826,16 +858,18 @@ impl DaemonFileBrowser {
         .await;
         if let Err(e) = sent {
             self.channel.forget(id);
-            return Err(e);
+            return Err(FileError::connection_lost(e));
         }
         match tokio::time::timeout(reply_timeout, rx).await {
             Ok(Ok(reply)) => Ok(reply),
-            Ok(Err(_)) => Err("the session daemon connection closed".to_string()),
+            Ok(Err(_)) => Err(FileError::connection_lost(
+                "the session daemon connection closed",
+            )),
             Err(_) => {
                 self.channel.forget(id);
-                Err(format!(
+                Err(FileError::timed_out(format!(
                     "no reply from the session daemon in {reply_timeout:?}"
-                ))
+                )))
             }
         }
     }
@@ -845,7 +879,7 @@ impl DaemonFileBrowser {
         match self.call(op, &[]).await {
             Ok((FileOutcome::Done, _)) => Ok(()),
             Ok((other, _)) => Err(unexpected(other)),
-            Err(message) => Err(FileError::OperationFailed(message)),
+            Err(e) => Err(e),
         }
     }
 }
@@ -864,7 +898,7 @@ impl FileBrowser for DaemonFileBrowser {
         match self.call(FileOp::List { path: path.into() }, &[]).await {
             Ok((FileOutcome::Listed { entries }, _)) => Ok(entries),
             Ok((other, _)) => Err(unexpected(other)),
-            Err(message) => Err(FileError::OperationFailed(message)),
+            Err(e) => Err(e),
         }
     }
 
@@ -876,7 +910,7 @@ impl FileBrowser for DaemonFileBrowser {
                 data.len()
             ))),
             Ok((other, _)) => Err(unexpected(other)),
-            Err(message) => Err(FileError::OperationFailed(message)),
+            Err(e) => Err(e),
         }
     }
 
@@ -895,7 +929,7 @@ impl FileBrowser for DaemonFileBrowser {
         match self.call(op, data).await {
             Ok((FileOutcome::Done, _)) => Ok(()),
             Ok((other, _)) => Err(unexpected(other)),
-            Err(message) => Err(FileError::OperationFailed(message)),
+            Err(e) => Err(e),
         }
     }
 
@@ -915,7 +949,7 @@ impl FileBrowser for DaemonFileBrowser {
         match self.call(FileOp::Stat { path: path.into() }, &[]).await {
             Ok((FileOutcome::Stat { entry }, _)) => Ok(entry),
             Ok((other, _)) => Err(unexpected(other)),
-            Err(message) => Err(FileError::OperationFailed(message)),
+            Err(e) => Err(e),
         }
     }
 
@@ -986,7 +1020,7 @@ impl PathCanonicalizer for DaemonFileBrowser {
         match self.call(FileOp::Realpath { path: path.into() }, &[]).await {
             Ok((FileOutcome::Resolved { path }, _)) => Ok(path),
             Ok((other, _)) => Err(unexpected(other)),
-            Err(message) => Err(FileError::OperationFailed(message)),
+            Err(e) => Err(e),
         }
     }
 }
@@ -1008,7 +1042,7 @@ impl RangedFileAccess for DaemonFileBrowser {
                 data.len()
             ))),
             Ok((other, _)) => Err(unexpected(other)),
-            Err(message) => Err(FileError::OperationFailed(message)),
+            Err(e) => Err(e),
         }
     }
 
@@ -1024,7 +1058,7 @@ impl RangedFileAccess for DaemonFileBrowser {
         match self.call(op, &[]).await {
             Ok((FileOutcome::Read { .. }, _)) => Ok(()),
             Ok((other, _)) => Err(unexpected(other)),
-            Err(message) => Err(FileError::OperationFailed(message)),
+            Err(e) => Err(e),
         }
     }
 
@@ -1037,7 +1071,7 @@ impl RangedFileAccess for DaemonFileBrowser {
         match self.call(op, data).await {
             Ok((FileOutcome::Done, _)) => Ok(()),
             Ok((other, _)) => Err(unexpected(other)),
-            Err(message) => Err(FileError::OperationFailed(message)),
+            Err(e) => Err(e),
         }
     }
 
@@ -1056,7 +1090,7 @@ impl RangedFileAccess for DaemonFileBrowser {
         match self.call(op, &[]).await {
             Ok((FileOutcome::Truncated { size }, _)) => Ok(size),
             Ok((other, _)) => Err(unexpected(other)),
-            Err(message) => Err(FileError::OperationFailed(message)),
+            Err(e) => Err(e),
         }
     }
 }

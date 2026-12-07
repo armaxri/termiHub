@@ -3,6 +3,8 @@ import { darkTheme } from "./dark";
 import { lightTheme } from "./light";
 import { solarizedDarkTheme } from "./solarized-dark";
 import { solarizedLightTheme } from "./solarized-light";
+import { highContrastDarkTheme } from "./high-contrast-dark";
+import { highContrastLightTheme } from "./high-contrast-light";
 import { contrastRatio } from "./contrast";
 
 /**
@@ -15,7 +17,14 @@ import { contrastRatio } from "./contrast";
  */
 const UI_COMPONENT_MIN = 3;
 
-const THEMES = [darkTheme, lightTheme, solarizedDarkTheme, solarizedLightTheme];
+const THEMES = [
+  darkTheme,
+  lightTheme,
+  solarizedDarkTheme,
+  solarizedLightTheme,
+  highContrastDarkTheme,
+  highContrastLightTheme,
+];
 
 describe("toast close button contrast (WCAG 2.2 1.4.11)", () => {
   for (const theme of THEMES) {

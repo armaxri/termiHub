@@ -303,7 +303,7 @@ class TestProductRunAutomationSidebar(
         with self.step(
             "automation-sidebar.empty",
             "One Automations item opens a view that says what automations are and how to start",
-            expect="the Automations sidebar: 'No automations yet.' with a Record and a 'New step "
+            expect="the Automations sidebar: 'No automations yet' with a Record and a 'New step "
             "by step' button; toolbar New ▾ and Record; closed Schedules and History",
         ):
             self.show_automations()

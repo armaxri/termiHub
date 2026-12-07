@@ -128,6 +128,8 @@ export type { SpinnerProps, SpinnerSize } from "./Spinner";
 
 export { EmptyState } from "./EmptyState";
 export type { EmptyStateProps, EmptyStateVariant } from "./EmptyState";
+export { SidebarEmptyState } from "./SidebarEmptyState";
+export type { SidebarEmptyStateProps, SidebarEmptyAction } from "./SidebarEmptyState";
 
 export { Chip } from "./Chip";
 export type { ChipProps } from "./Chip";
@@ -141,6 +143,8 @@ export type { ContentOverlayProps } from "./ContentOverlay";
 export { InlineStatus } from "./InlineStatus";
 export type { InlineStatusProps } from "./InlineStatus";
 
+export { Announcer } from "./Announcer";
+export type { AnnouncerProps } from "./Announcer";
 export { LiveRegion } from "./LiveRegion";
 export type { LiveRegionProps, LiveRegionPoliteness } from "./LiveRegion";
 

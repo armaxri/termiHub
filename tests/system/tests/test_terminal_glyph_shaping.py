@@ -34,6 +34,7 @@ Windows, skipped without it). Integration lane (nightly), not per-PR CI.
 
 from __future__ import annotations
 
+import sys
 from typing import Any, Optional
 
 import pytest
@@ -49,6 +50,8 @@ from termihub_harness import (
     unique_name,
 )
 from termihub_harness.artifacts import save_manual_screenshot
+from termihub_harness.systemtest import DEFAULT_WAIT_TIMEOUT
+from termihub_harness.ui.terminal import type_until_shown
 
 pytestmark = pytest.mark.integration
 
@@ -116,15 +119,40 @@ class TestTerminalGlyphShaping(
         return tab_id
 
     def _print_samples(
-        self, tab_id: str, samples: list[tuple[str, str, list[list[Any]]]] = SAMPLES
+        self,
+        tab_id: str,
+        samples: list[tuple[str, str, list[list[Any]]]] = SAMPLES,
+        *,
+        msys_after_resize: bool = False,
     ) -> None:
-        """Print every sample on its own line and wait for the last to land."""
+        """Print every sample on its own line and wait for the last to land.
+
+        ``msys_after_resize`` says the terminal was just resized under an MSYS
+        shell (Git Bash on Windows), which loses the first key typed after a
+        resize (#6078/#6361): the line then runs as ``rintf …`` and no row is
+        printed at all (#6353). Only then is the ``printf`` typed once more if
+        the last row does not show; it is idempotent for the callers that pass
+        it, which look rows up with ``any``, not by count.
+        """
         lines = "".join(octal_escaped(marker + sample) + "\\n" for marker, sample, _ in samples)
-        self.run_command(f"printf '{lines}'")
+        command = f"printf '{lines}'"
         last = samples[-1][0]
-        self.wait(
-            lambda: self.driver.read_terminal_cells(last, tab_id=tab_id),
-            what=f"the {last!r} row in the terminal buffer",
+
+        def shown(timeout: float) -> Any:
+            return self.wait(
+                lambda: self.driver.read_terminal_cells(last, tab_id=tab_id),
+                timeout=timeout,
+                what=f"the {last!r} row in the terminal buffer",
+            )
+
+        if not msys_after_resize:
+            self.run_command(command)
+            shown(DEFAULT_WAIT_TIMEOUT)
+            return
+        type_until_shown(
+            lambda: self.run_command(command),
+            shown,
+            what=f"the {last!r} row from printf",
         )
 
     def _row_cells(self, tab_id: str, marker: str) -> list[list[Any]]:
@@ -188,7 +216,10 @@ class TestTerminalGlyphShaping(
         """The painted rows carry every sample; the screen is saved for visual review."""
         tab_id = self._open_shell()
         self._switch_to_dom_renderer(tab_id)
-        self._print_samples(tab_id)
+        # The DOM renderer measures cells differently, so the switch refits the
+        # terminal (85 -> 80 cols on windows-latest): on Git Bash the next
+        # line can lose its first key (#6353), so it is typed again there.
+        self._print_samples(tab_id, msys_after_resize=sys.platform.startswith("win"))
 
         def painted(marker: str, sample: str) -> bool:
             # The DOM renderer pads cells with spaces; compare without whitespace.

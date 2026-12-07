@@ -167,6 +167,11 @@ pub(crate) struct AgentRpcFailure {
     /// `data` of a failed `connection.create` — e.g. an agent-hosted serial
     /// port that is busy (#3751). `None` from an older agent or any other error.
     pub connect_failure: Option<termihub_core::errors::ConnectFailureKind>,
+    /// The cause an agent (0.47.0+) sends in the error `data` of a failed
+    /// `connection.files.*` request (#6611) — e.g. a full disk on the agent
+    /// host, which shares `FILE_OPERATION_FAILED` with every other failure.
+    /// `None` from an older agent, for an unknown slug or any other error.
+    pub file_failure: Option<termihub_core::errors::FileErrorKind>,
     /// `true` when the request failed because the agent's transport closed
     /// (link drop / EOF / write to a dead channel) before any reply — never an
     /// agent-reported error (#2840). Set only via [`Self::transport_closed`].
@@ -200,13 +205,31 @@ impl AgentRequestFailure {
     /// an agent that does not know the method or cannot serve it
     /// (`METHOD_NOT_FOUND`, `FILE_BROWSING_NOT_SUPPORTED`) is
     /// [`FileError::NotSupported`](termihub_core::errors::FileError::NotSupported);
-    /// everything else keeps the desktop error's text as an operation failure.
+    /// the agent's `PERMISSION_DENIED` is
+    /// [`FileError::PermissionDenied`](termihub_core::errors::FileError::PermissionDenied),
+    /// a closed transport a lost connection and an unanswered request a
+    /// timeout (#6592); everything else keeps the desktop error's text as an
+    /// operation failure.
+    ///
+    /// An agent from protocol 0.47.0 on names the cause in the error's
+    /// `data.file_failure` (#6611); that kind wins over the code, so a full
+    /// disk, a folder where a file was expected, a too-large read or a
+    /// timeout on the agent host is typed although its code is the generic
+    /// `FILE_OPERATION_FAILED`. Without it (an older agent, an unknown slug)
+    /// the code decides, as above.
     pub(crate) fn into_file_error(self) -> termihub_core::errors::FileError {
         use termihub_core::errors::FileError;
         use termihub_core::protocol::errors::{
             FILE_ALREADY_EXISTS, FILE_BROWSING_NOT_SUPPORTED, FILE_NOT_FOUND, METHOD_NOT_FOUND,
+            PERMISSION_DENIED,
         };
         match self {
+            Self::Agent(AgentRpcFailure {
+                file_failure: Some(kind),
+                message,
+                transport_closed: false,
+                ..
+            }) => FileError::from_kind(kind, message),
             Self::Agent(failure)
                 if !failure.transport_closed
                     && matches!(
@@ -226,6 +249,20 @@ impl AgentRequestFailure {
             {
                 FileError::AlreadyExists(failure.message)
             }
+            // Typed by cause (#6592): the agent's `PERMISSION_DENIED`, a link
+            // that dropped under the request, a request that got no reply.
+            Self::Agent(failure)
+                if !failure.transport_closed && failure.code == Some(PERMISSION_DENIED) =>
+            {
+                FileError::PermissionDenied(failure.message)
+            }
+            Self::Agent(failure) if failure.transport_closed => {
+                FileError::connection_lost(failure.message)
+            }
+            Self::Local(TerminalError::AgentTransportClosed(message)) => {
+                FileError::connection_lost(message)
+            }
+            Self::Local(TerminalError::AgentTimeout(message)) => FileError::timed_out(message),
             other => FileError::OperationFailed(other.into_terminal_error().to_string()),
         }
     }
@@ -237,6 +274,7 @@ impl From<String> for AgentRpcFailure {
             code: None,
             message,
             connect_failure: None,
+            file_failure: None,
             transport_closed: false,
         }
     }
@@ -251,6 +289,7 @@ impl AgentRpcFailure {
             code: None,
             message: message.into(),
             connect_failure: None,
+            file_failure: None,
             transport_closed: true,
         }
     }
@@ -268,6 +307,7 @@ impl AgentRpcFailure {
             message,
             connect_failure:
                 termihub_core::protocol::errors::SessionCreateErrorData::connect_failure_from(data),
+            file_failure: termihub_core::protocol::errors::FileErrorData::file_failure_from(data),
             transport_closed: false,
         }
     }

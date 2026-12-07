@@ -13,6 +13,7 @@ import { AccessibilitySettings } from "./AccessibilitySettings";
 import { TerminalSettings } from "./TerminalSettings";
 import { SETTINGS_REGISTRY, filterSettings } from "./settingsRegistry";
 import { useAppStore } from "@/store/appStore";
+import { applyTheme } from "@/themes/engine";
 import { mockReducedMotion, type ReducedMotionMock } from "@/test/reducedMotion";
 
 let container: HTMLDivElement;
@@ -145,6 +146,37 @@ describe("AccessibilitySettings", () => {
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ interfaceZoom: 1.5 }));
     });
 
+    it("shows Stronger terminal contrast on and locked under a high-contrast theme (#6636)", () => {
+      act(() => applyTheme("high-contrast-dark"));
+      try {
+        const onChange = renderWith({ ...defaultSettings, strongerTerminalContrast: false });
+        const toggle = query("settings-stronger-terminal-contrast")!;
+        expect(toggle.getAttribute("aria-checked")).toBe("true");
+        expect(toggle.hasAttribute("disabled")).toBe(true);
+        expect(query("settings-stronger-terminal-contrast-hint")!.textContent).toContain(
+          "Always on with a high-contrast theme"
+        );
+        act(() => toggle.click());
+        expect(onChange).not.toHaveBeenCalled();
+      } finally {
+        act(() => applyTheme("dark"));
+      }
+    });
+
+    it("unlocks the toggle again when the theme switches away from high contrast", () => {
+      act(() => applyTheme("high-contrast-light"));
+      renderWith(defaultSettings);
+      expect(query("settings-stronger-terminal-contrast")!.hasAttribute("disabled")).toBe(true);
+      act(() => applyTheme("light"));
+      const toggle = query("settings-stronger-terminal-contrast")!;
+      expect(toggle.hasAttribute("disabled")).toBe(false);
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
+      expect(query("settings-stronger-terminal-contrast-hint")!.textContent).toContain(
+        "High-contrast themes always use 7:1"
+      );
+      act(() => applyTheme("dark"));
+    });
+
     it("emits strongerTerminalContrast when toggled on", () => {
       const onChange = renderWith(defaultSettings);
       act(() => query("settings-stronger-terminal-contrast")!.click());
@@ -177,6 +209,21 @@ describe("AccessibilitySettings", () => {
     ])("settings search for %s finds %s under Accessibility", (q, id) => {
       const hit = filterSettings(q).find((s) => s.id === id);
       expect(hit?.category).toBe("accessibility");
+    });
+
+    it("points to the high-contrast themes from the theme row (#6569)", () => {
+      renderWith(defaultSettings);
+      expect(query("settings-a11y-theme-link-hint")!.textContent).toContain(
+        "High contrast dark or High contrast light"
+      );
+    });
+
+    it.each([
+      ["high-contrast-dark", "You are using High contrast dark."],
+      ["high-contrast-light", "You are using High contrast light."],
+    ] as const)("names the high-contrast theme in use (%s)", (theme, text) => {
+      renderWith({ ...defaultSettings, theme });
+      expect(query("settings-a11y-theme-link-hint")!.textContent).toContain(text);
     });
 
     it.each([

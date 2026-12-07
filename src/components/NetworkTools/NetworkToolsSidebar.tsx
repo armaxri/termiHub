@@ -38,7 +38,7 @@ import {
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
-  EmptyState,
+  SidebarEmptyState,
   MenuItem,
   StatusDot,
   toast,
@@ -565,7 +565,7 @@ export function NetworkToolsSidebar() {
     <div className="network-sidebar" data-testid="network-tools-sidebar">
       {/* Quick Actions */}
       <div className="network-sidebar__section">
-        <div className="ui-section-label network-sidebar__section-title">Quick actions</div>
+        <h3 className="ui-section-label network-sidebar__section-title">Quick actions</h3>
         <QuickAction label="Ping host…" tool="ping" />
         <QuickAction label="Ping sweep…" tool="ping-sweep" />
         <QuickAction label="Scan ports…" tool="port-scanner" />
@@ -575,8 +575,10 @@ export function NetworkToolsSidebar() {
 
       {/* HTTP Monitors */}
       <div className="network-sidebar__section" data-testid="network-monitors-section">
+        {/* The h3 holds the title only (#6626), so the heading's name is
+            "Monitors" and the Refresh button stays outside it. */}
         <div className="ui-section-label network-sidebar__section-title">
-          Monitors
+          <h3 className="network-sidebar__section-heading">Monitors</h3>
           {/* Labelled, not icon-only (#6503); the name says what it refreshes. */}
           <Button
             variant="ghost"
@@ -590,7 +592,23 @@ export function NetworkToolsSidebar() {
             Refresh
           </Button>
         </div>
-        {httpMonitors.length === 0 && <EmptyState title="No monitors running" />}
+        {httpMonitors.length === 0 && (
+          // The shared sub-section empty (#6579): its button replaces the
+          // "New monitor" row below, so the action shows once.
+          <SidebarEmptyState
+            compact
+            icon={Activity}
+            title="No monitors yet"
+            purpose="A monitor checks a web address at set times and tells you when it stops answering."
+            primaryAction={{
+              label: "New monitor",
+              icon: <Plus size={ICON_SIZE.sm} />,
+              onClick: () => openNetworkDiagnosticTab("http-monitor"),
+              testId: "network-new-monitor",
+            }}
+            data-testid="network-monitors-empty"
+          />
+        )}
         {httpMonitors.map((m) => (
           <MonitorRow
             key={m.config.id}
@@ -609,22 +627,24 @@ export function NetworkToolsSidebar() {
             siblingNames={monitorNames}
           />
         ))}
-        <Button
-          variant="ghost"
-          size="sm"
-          fullWidth
-          className="network-sidebar__list-action"
-          icon={<Plus size={ICON_SIZE.xs} />}
-          onClick={() => openNetworkDiagnosticTab("http-monitor")}
-          data-testid="network-new-monitor"
-        >
-          New monitor
-        </Button>
+        {httpMonitors.length > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            fullWidth
+            className="network-sidebar__list-action"
+            icon={<Plus size={ICON_SIZE.xs} />}
+            onClick={() => openNetworkDiagnosticTab("http-monitor")}
+            data-testid="network-new-monitor"
+          >
+            New monitor
+          </Button>
+        )}
       </div>
 
       {/* Local Utilities */}
       <div className="network-sidebar__section">
-        <div className="ui-section-label network-sidebar__section-title">Local</div>
+        <h3 className="ui-section-label network-sidebar__section-title">Local</h3>
         <QuickAction label="View open ports" tool="open-ports" />
         <QuickAction label="Traceroute…" tool="traceroute" />
       </div>

@@ -145,12 +145,14 @@ other shell integrations (starship, VS Code's scripts, …) emit them natively.
 keys VS Code and browsers use. The regions are the app shell's landmarks, in
 this order:
 
-| Region        | Landmark | Focus lands on                                   |
-| ------------- | -------- | ------------------------------------------------ |
-| Activity bar  | `nav`    | The active activity-bar item                     |
-| Sidebar       | `aside`  | The sidebar's first control                      |
-| Terminal area | `main`   | The active terminal, or the active tab otherwise |
-| Status bar    | `footer` | The first status-bar control                     |
+| Region        | Landmark | Focus lands on                                    |
+| ------------- | -------- | ------------------------------------------------- |
+| Activity bar  | `nav`    | The active activity-bar item                      |
+| Sidebar       | `aside`  | The sidebar's first control                       |
+| Terminal area | `main`   | The active terminal, or the active tab otherwise  |
+| Notices       | `region` | The first action of the bottom banner             |
+| Transfers     | `region` | A failed transfer's Retry, else its first control |
+| Status bar    | `footer` | The first status-bar control                      |
 
 | Action                                     | macOS          | Windows / Linux | Works while a terminal has focus |
 | ------------------------------------------ | -------------- | --------------- | -------------------------------- |
@@ -169,7 +171,8 @@ this order:
   work in a terminal, because <kbd>Ctrl</kbd>+<kbd>F6</kbd> is the system's
   "move focus to the floating window" key.
 - Regions that are not on screen — a collapsed sidebar, a hidden activity bar
-  or status bar — are skipped.
+  or status bar — are skipped. Notices (a crash-report banner) and Transfers
+  (the Transfers panel) are visited only while they show.
 - Focus inside a dialog stays there; the keys do nothing until the dialog
   closes.
 - All four actions can be rebound in **Settings → Keyboard shortcuts**. A
@@ -300,19 +303,116 @@ refuses any binding that could trap you:
 - An unusable stored value (for example from a hand-edited settings file or an
   imported shortcuts file) is ignored and the default chord applies.
 
+## Keys inside lists and tabs
+
+Besides the global shortcuts, many widgets answer to their own keys while they
+have focus: a tab, a Services row, a tree row, the command palette. They are
+bound to the focused widget, so they never reach a terminal, and they cannot be
+rebound. The shortcuts overlay (<kbd>F1</kbd>) lists them all in its **In lists
+and tabs** group, for the platform you are running on. The sections below list
+the same keys; both come from one table in the code (`src/services/localKeys.ts`),
+which is also what the widgets announce to screen readers.
+
+## Session tab keys
+
+The tab strip has one Tab stop: the active tab. When a tab has focus:
+
+| Key                                                                         | Action                                              |
+| --------------------------------------------------------------------------- | --------------------------------------------------- |
+| <kbd>←</kbd> / <kbd>→</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another tab                                 |
+| <kbd>Enter</kbd> / <kbd>Space</kbd>                                         | Show the tab; a terminal tab takes focus            |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Close the tab, after the same confirmation as its X |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the tab's context menu                         |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd> | Move the tab left / right                           |
+
+<kbd>Enter</kbd> / <kbd>Space</kbd> only moves focus into a terminal; other tabs keep
+focus, and <kbd>Tab</kbd> moves into their panel. Closing a tab with a live session asks
+first, exactly as its **X** does.
+
+A **tab-group chip** above the strip answers to:
+
+| Key                                      | Action              |
+| ---------------------------------------- | ------------------- |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Close the tab group |
+
+## Services list keys
+
+In the Services sidebar, the keys act on the focused row. <kbd>Space</kbd> takes the
+same step as the row's run button, whichever it shows now: **Start**, **Stop** or
+**Retry**.
+
+| Key                                                            | Action                                                                |
+| -------------------------------------------------------------- | --------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another row                                                   |
+| <kbd>Space</kbd>                                               | Start, stop or retry the service — whatever its run button offers now |
+| <kbd>Enter</kbd>                                               | Edit the service                                                      |
+| <kbd>Delete</kbd>                                              | Delete the service                                                    |
+
+## Command palette keys
+
+The command palette (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>P</kbd>) keeps focus in its
+search field. While it is open:
+
+| Key                                                            | Action                                                       |
+| -------------------------------------------------------------- | ------------------------------------------------------------ |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another result                                       |
+| <kbd>Enter</kbd>                                               | Run the highlighted command or open the connection           |
+| <kbd>Backspace</kbd>                                           | With an empty search in a sub-list, go back to the main list |
+| <kbd>Esc</kbd>                                                 | Close the palette                                            |
+
+## File transfer list keys
+
+Each pane of the file transfer view is a multi-selectable list, with the Files
+sidebar's filter box, Name / Modified / Size sort headers and a hidden-files toggle
+above it. Right-click a row to open, rename or delete it or to create a folder; drop
+rows from the other pane onto a folder row to copy them into that folder. When a
+pane's list has focus:
+
+| Key                                                                     | Action                                                                     |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>          | Move to another row (add Shift to extend the selection)                    |
+| <kbd>Space</kbd>                                                        | Select or unselect the row                                                 |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                             | Select all rows                                                            |
+| <kbd>Enter</kbd>                                                        | Open the folder                                                            |
+| <kbd>Backspace</kbd>                                                    | Go up one folder                                                           |
+| <kbd>F5</kbd>                                                           | Copy the selection to the other pane                                       |
+| <kbd>F2</kbd>                                                           | Rename the row                                                             |
+| <kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd> | Delete the selected rows, after the same confirmation as the menu's Delete |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                          | Open the row's actions menu (the right-click menu)                         |
+
+## Terminal search keys
+
+In the terminal's search bar:
+
+| Key                               | Action                   |
+| --------------------------------- | ------------------------ |
+| <kbd>Enter</kbd>                  | Go to the next match     |
+| <kbd>Shift</kbd>+<kbd>Enter</kbd> | Go to the previous match |
+| <kbd>Esc</kbd>                    | Close the search bar     |
+
+## Workspace editor keys
+
+The group tabs in the workspace editor answer to:
+
+| Key               | Action                                                       |
+| ----------------- | ------------------------------------------------------------ |
+| <kbd>F2</kbd>     | Rename the group (Enter does the same on the selected group) |
+| <kbd>Delete</kbd> | Remove the group, when there is more than one                |
+
 ## Connection and agent tree keys
 
 The Connections tree and the Remote Agents tree act on the focused row. These
 keys are bound to the row itself, so they never fire while a terminal has focus.
 
-| Key                                                           | Action                                                                       |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| <kbd>↑</kbd> / <kbd>↓</kbd>, <kbd>Home</kbd> / <kbd>End</kbd> | Move to another row                                                          |
-| <kbd>←</kbd> / <kbd>→</kbd>                                   | Collapse / expand a folder, or move to its parent / first child              |
-| <kbd>Enter</kbd> / <kbd>Space</kbd>                           | Connect, or open / close the folder                                          |
-| <kbd>Shift</kbd>+<kbd>F10</kbd> or the Menu key               | Open the row's context menu (the right-click menu)                           |
-| <kbd>F2</kbd>                                                 | Rename: open the connection's or agent's editor, or rename a folder in place |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                      | Delete the row, after the same confirmation (and Undo) as the menu's Delete  |
+| Key                                                                         | Action                                                                       |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another row                                                          |
+| <kbd>←</kbd> / <kbd>→</kbd>                                                 | Collapse / expand a folder, or move to its parent / first child              |
+| <kbd>Enter</kbd> / <kbd>Space</kbd>                                         | Connect, or open / close the folder                                          |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the row's context menu (the right-click menu)                           |
+| <kbd>F2</kbd>                                                               | Rename: open the connection's or agent's editor, or rename a folder in place |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the row, after the same confirmation (and Undo) as the menu's Delete  |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the connection or agent up / down                                       |
 
 On an agent, the keys work on its header row. <kbd>Shift</kbd>+<kbd>F10</kbd> works on
 every platform, including macOS keyboards without a Menu key. After a delete, focus
@@ -328,20 +428,30 @@ connection next to it already uses, is refused with a message under the field.
 
 The file list in the Files sidebar is a multi-selectable list. When a row has focus:
 
-| Key                                                           | Action                                                             |
-| ------------------------------------------------------------- | ------------------------------------------------------------------ |
-| <kbd>↑</kbd> / <kbd>↓</kbd>, <kbd>Home</kbd> / <kbd>End</kbd> | Move to another row (add <kbd>Shift</kbd> to extend the selection) |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                   | Select all rows                                                    |
-| <kbd>Enter</kbd>                                              | Open the folder, or open the file for editing                      |
-| <kbd>F2</kbd>                                                 | Rename the row                                                     |
-| <kbd>Backspace</kbd>                                          | Go up one folder                                                   |
-| <kbd>Shift</kbd>+<kbd>F10</kbd> or the Menu key               | Open the row's actions menu (the right-click menu)                 |
-| <kbd>Escape</kbd>                                             | Clear the selection                                                |
+| Key                                                                     | Action                                                                     |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>          | Move to another row (add Shift to extend the selection)                    |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                             | Select all rows                                                            |
+| <kbd>Enter</kbd>                                                        | Open the folder, or open the file for editing                              |
+| <kbd>F2</kbd>                                                           | Rename the row                                                             |
+| <kbd>Backspace</kbd>                                                    | Go up one folder                                                           |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>C</kbd>                             | Copy the selected rows                                                     |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>X</kbd>                             | Cut the selected rows                                                      |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>V</kbd>                             | Paste into the current folder                                              |
+| <kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd> | Delete the selected rows, after the same confirmation as the menu's Delete |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                          | Open the row's actions menu (the right-click menu)                         |
+| <kbd>Esc</kbd>                                                          | Clear the selection                                                        |
 
 <kbd>Shift</kbd>+<kbd>F10</kbd> works on every platform, including macOS keyboards
 without a Menu key. When the focused row is part of a multi-selection, the menu offers
 the actions for the whole selection. With the mouse, the **⋯** button that appears when
 you hover over a row opens the same actions; it is not a Tab stop.
+
+Copy, cut and delete act on the selected rows; paste puts the copied or cut files into
+the folder you are browsing. On macOS, <kbd>Cmd</kbd>+<kbd>Backspace</kbd> deletes, as in
+Finder; a plain <kbd>Backspace</kbd> still goes up one folder. While you rename a row or
+type in the filter or path bar, these keys edit the text instead. The row menus show
+each key next to its action.
 
 ## Customizing shortcuts: the overlay and the recorder
 

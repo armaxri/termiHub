@@ -27,8 +27,6 @@ import {
   ClipboardPaste,
   Globe,
   X,
-  ChevronUp,
-  ChevronDown,
   ExternalLink,
   FolderInput,
   CopyPlus,
@@ -70,16 +68,15 @@ import { isLocalConnectionConfig, isWslConnectionConfig } from "@/utils/typedCon
 import { getWslDistroName, wslToWindowsPath, windowsToWslPath } from "@/utils/shell-detection";
 import { formatBytes, formatCompactAge, formatAbsoluteTime } from "@/utils/formatters";
 import {
-  sortEntries,
-  filterEntries,
-  filterHiddenEntries,
+  nextFileSort,
   resolveSymlinkTarget,
   sortNeedsMenu,
+  fileListEditKey,
   type FileSortKey,
   type SortDirection,
 } from "@/utils/fileBrowserNav";
 import { resolveFeatureEnabled } from "@/utils/featureFlags";
-import { fileManagerActionLabel } from "@/utils/platform";
+import { fileManagerActionLabel, isMac } from "@/utils/platform";
 import { baseNameSelectionEnd } from "@/utils/fileNameSelection";
 import { frontendLog } from "@/utils/frontendLog";
 import { getBasename, joinPath, normalizeDirPath } from "@/utils/paths";
@@ -106,6 +103,9 @@ import { FileMoveConflictDialog } from "./FileMoveConflictDialog";
 import { MoveToDialog, type MoveToRequest } from "./MoveToDialog";
 import { FileBookmarksManageDialog, FileBookmarksSubmenu } from "./FileBookmarksMenu";
 import { FileBrowserActions } from "./FileBrowserActions";
+import { SortHeader, SortedByHint } from "./FileSortHeader";
+import { fileListShortcut } from "./fileListShortcut";
+import { useFileListView, type FileListColumns } from "@/hooks/useFileListView";
 import { buildFileBrowserActions } from "./fileBrowserHeaderActions";
 import { useFileRowDnd } from "./fileBrowserDnd";
 import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
@@ -120,6 +120,7 @@ import { isImeComposing } from "@/utils/imeComposition";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { errorMessage } from "@/utils/errorMessage";
+import { describeFileOpFailure, hasSeparateDetail } from "@/utils/fileOpError";
 import { parentDir } from "@/utils/paths";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
 
@@ -169,23 +170,6 @@ interface FileRowProps {
   dragEntries: FileEntry[];
   /** Which data columns the listing shows (#5623); a column never shows without data. */
   columns: FileListColumns;
-}
-
-/** Which of the Modified / Size columns the current listing shows (#5623). */
-export interface FileListColumns {
-  modified: boolean;
-  size: boolean;
-}
-
-/**
- * Show a data column only when at least one listed entry has a value for it, so
- * a header never promises a column of blanks (#5623).
- */
-export function fileListColumns(entries: readonly FileEntry[]): FileListColumns {
-  return {
-    modified: entries.some((e) => !!e.modified),
-    size: entries.some((e) => !e.isDirectory && formatBytes(e.size) !== ""),
-  };
 }
 
 /**
@@ -301,14 +285,24 @@ export function FileMenuItems({
       <MenuSeparator />
       <MenuItem
         onSelect={() => onContextAction(entry, "copy")}
+        shortcut={fileListShortcut("copy")}
         data-testid={`${testIdPrefix}-copy`}
       >
         <Copy size={ICON_SIZE.sm} /> Copy
       </MenuItem>
-      <MenuItem onSelect={() => onContextAction(entry, "cut")} data-testid={`${testIdPrefix}-cut`}>
+      <MenuItem
+        onSelect={() => onContextAction(entry, "cut")}
+        shortcut={fileListShortcut("cut")}
+        data-testid={`${testIdPrefix}-cut`}
+      >
         <Scissors size={ICON_SIZE.sm} /> Cut
       </MenuItem>
-      <MenuItem disabled={!hasClipboard} onSelect={onPaste} data-testid={`${testIdPrefix}-paste`}>
+      <MenuItem
+        disabled={!hasClipboard}
+        onSelect={onPaste}
+        shortcut={fileListShortcut("paste")}
+        data-testid={`${testIdPrefix}-paste`}
+      >
         <ClipboardPaste size={ICON_SIZE.sm} /> Paste
       </MenuItem>
       <MenuItem
@@ -369,6 +363,7 @@ export function FileMenuItems({
       <MenuItem
         danger
         onSelect={() => onContextAction(entry, "delete")}
+        shortcut={fileListShortcut("delete")}
         data-testid={`${testIdPrefix}-delete`}
       >
         <Trash2 size={ICON_SIZE.sm} /> Delete
@@ -393,13 +388,26 @@ export function MultiSelectMenuItems({
 }) {
   return (
     <>
-      <MenuItem onSelect={() => onAction("copy")} data-testid="multi-select-copy">
+      <MenuItem
+        onSelect={() => onAction("copy")}
+        shortcut={fileListShortcut("copy")}
+        data-testid="multi-select-copy"
+      >
         <Copy size={ICON_SIZE.sm} /> Copy ({count} items)
       </MenuItem>
-      <MenuItem onSelect={() => onAction("cut")} data-testid="multi-select-cut">
+      <MenuItem
+        onSelect={() => onAction("cut")}
+        shortcut={fileListShortcut("cut")}
+        data-testid="multi-select-cut"
+      >
         <Scissors size={ICON_SIZE.sm} /> Cut ({count} items)
       </MenuItem>
-      <MenuItem disabled={!hasClipboard} onSelect={onPaste} data-testid="multi-select-paste">
+      <MenuItem
+        disabled={!hasClipboard}
+        onSelect={onPaste}
+        shortcut={fileListShortcut("paste")}
+        data-testid="multi-select-paste"
+      >
         <ClipboardPaste size={ICON_SIZE.sm} /> Paste
       </MenuItem>
       <MenuItem onSelect={() => onAction("moveTo")} data-testid="multi-select-move-to">
@@ -413,92 +421,15 @@ export function MultiSelectMenuItems({
         <Download size={ICON_SIZE.sm} /> Download ({count} items)
       </MenuItem>
       <MenuSeparator />
-      <MenuItem danger onSelect={() => onAction("delete")} data-testid="multi-select-delete">
+      <MenuItem
+        danger
+        onSelect={() => onAction("delete")}
+        shortcut={fileListShortcut("delete")}
+        data-testid="multi-select-delete"
+      >
         <Trash2 size={ICON_SIZE.sm} /> Delete ({count} items)
       </MenuItem>
     </>
-  );
-}
-
-/** A single clickable sort-column header. Toggles direction when re-clicked. */
-function SortHeader({
-  label,
-  col,
-  activeKey,
-  direction,
-  onToggle,
-  children,
-}: {
-  label: string;
-  col: FileSortKey;
-  activeKey: FileSortKey;
-  direction: SortDirection;
-  onToggle: (col: FileSortKey) => void;
-  /** Extra content after the label (the Name header's "sorted by" hint, #5671). */
-  children?: React.ReactNode;
-}) {
-  const active = activeKey === col;
-  // `aria-sort` is only valid on columnheader/rowheader, and these headers are
-  // plain buttons outside any grid — so the sort state goes in the name (#4349).
-  const accessibleLabel = active
-    ? `${label}, sorted ${direction === "asc" ? "ascending" : "descending"}`
-    : `Sort by ${label}`;
-  return (
-    <button
-      type="button"
-      className={`ui-section-label file-browser__col file-browser__col--${col}${
-        active ? " file-browser__col--active" : ""
-      }`}
-      onClick={() => onToggle(col)}
-      aria-label={accessibleLabel}
-      data-testid={`file-browser-sort-${col}`}
-    >
-      <span>{label}</span>
-      {children}
-      {active &&
-        (direction === "asc" ? (
-          <ChevronUp size={ICON_SIZE.xs} className="file-browser__col-caret" />
-        ) : (
-          <ChevronDown size={ICON_SIZE.xs} className="file-browser__col-caret" />
-        ))}
-    </button>
-  );
-}
-
-/**
- * "· sorted by size ↓" beside the Name header (#5671): the active sort column
- * is not always on screen — Modified / Size hide with their headers at narrow
- * widths (CSS container queries) or when the listing has no such data. The
- * hint is visible exactly then: `always` when the column is not rendered at
- * all, otherwise only inside the container query that hides that column.
- */
-function SortedByHint({
-  sortKey,
-  direction,
-  always,
-}: {
-  sortKey: Exclude<FileSortKey, "name">;
-  direction: SortDirection;
-  always: boolean;
-}) {
-  return (
-    <span
-      className={`file-browser__col-sorted-by file-browser__col-sorted-by--${sortKey}${
-        always ? " file-browser__col-sorted-by--always" : ""
-      }`}
-      data-testid="file-browser-sorted-by"
-    >
-      · sorted by {sortKey}
-      {direction === "asc" ? (
-        <ChevronUp size={ICON_SIZE.xs} className="file-browser__col-caret" aria-label="ascending" />
-      ) : (
-        <ChevronDown
-          size={ICON_SIZE.xs}
-          className="file-browser__col-caret"
-          aria-label="descending"
-        />
-      )}
-    </span>
   );
 }
 
@@ -676,6 +607,12 @@ function FileRow({
             role="option"
             aria-selected={isSelected}
             aria-label={fileRowAccessibleName(entry)}
+            // The row's keys, from the shared table in services/localKeys.ts (#6597).
+            aria-keyshortcuts={
+              isMac()
+                ? "Enter F2 Backspace Delete Meta+Backspace Meta+C Meta+X Meta+V Shift+F10"
+                : "Enter F2 Backspace Delete Control+C Control+X Control+V Shift+F10"
+            }
             tabIndex={tabIndex}
             onKeyDown={openRowMenuFromKeyboard}
             data-testid={`file-row-${entry.name}`}
@@ -1212,6 +1149,26 @@ export function FileBrowser() {
   // toolbar Refresh button stays as a manual backstop.
   useLocalDirWatch(mode === "local", mode === "local" ? currentPath : null, refresh);
 
+  // A failed file operation reads as what failed and why, with the server's
+  // own words on the detail line (#6592). A vanished file offers Refresh.
+  const showFileOpFailure = useCallback(
+    (action: string, name: string, err: unknown) => {
+      const failure = describeFileOpFailure(action, name, err);
+      frontendLog(
+        "file_browser",
+        `${action} "${name}" failed (${failure.kind}): ${failure.detail}`
+      );
+      toast.error(failure.title, {
+        description: hasSeparateDetail(failure) ? failure.detail : undefined,
+        action:
+          failure.kind === "not_found"
+            ? { label: "Refresh", onClick: refresh, testId: "file-op-error-refresh" }
+            : undefined,
+      });
+    },
+    [refresh]
+  );
+
   const vscodeAvailable = useAppStore((s) => s.vscodeAvailable);
   // The copy-cut clipboard is sourced from the authoritative client-scoped
   // file-browser region (#2228).
@@ -1243,24 +1200,14 @@ export function FileBrowser() {
   const showHiddenFiles = useAppStore((s) => s.layoutConfig.showHiddenFiles ?? false);
   const updateLayoutConfig = useAppStore((s) => s.updateLayoutConfig);
 
-  // Hidden filter first, then sort, then the text filter — the single source of
-  // order for both the rendered rows and keyboard navigation, so the two never
-  // disagree. Kept as separate memos so filter keystrokes don't re-sort the
-  // whole directory and toggling hidden files doesn't re-run the text filter.
-  const visibleEntries = useMemo(
-    () => filterHiddenEntries(fileEntries, showHiddenFiles),
-    [fileEntries, showHiddenFiles]
-  );
-  const sortedEntries = useMemo(
-    () => sortEntries(visibleEntries, sort.key, sort.dir),
-    [visibleEntries, sort.key, sort.dir]
-  );
-  const displayEntries = useMemo(
-    () => filterEntries(sortedEntries, filterQuery),
-    [sortedEntries, filterQuery]
-  );
-  // Columns follow the unfiltered listing so they do not jump while filtering.
-  const columns = useMemo(() => fileListColumns(visibleEntries), [visibleEntries]);
+  // Hidden filter first, then sort, then the text filter — shared with the
+  // transfer view's panes (#6643); the single source of order for both the
+  // rendered rows and keyboard navigation.
+  const { displayEntries, columns } = useFileListView(fileEntries, {
+    showHidden: showHiddenFiles,
+    sort,
+    filterQuery,
+  });
 
   // Scroll container for the row list; the virtualizer measures and scrolls it.
   const listRef = useRef<HTMLDivElement>(null);
@@ -1368,9 +1315,7 @@ export function FileBrowser() {
   }, [navigateUp, resetNavState]);
 
   const toggleSort = useCallback((key: FileSortKey) => {
-    setSort((prev) =>
-      prev.key === key ? { key, dir: prev.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }
-    );
+    setSort((prev) => nextFileSort(prev, key));
   }, []);
 
   const sessionFileBrowserId = useAppStore((s) => s.sessionFileBrowserId);
@@ -1427,7 +1372,8 @@ export function FileBrowser() {
       if (mode === "local" && normalizeDirPath(localPath) === joinPath(currentPath, name)) {
         return null;
       }
-      // Only shapes the "Keep Both" name; an unreadable path counts as a file.
+      // Shapes the "Keep Both" name and the prompt's size/date line; an
+      // unreadable path counts as a file of unknown size.
       const stat = await withLoggedFallback(
         localStat(localPath),
         null,
@@ -1441,6 +1387,9 @@ export function FileBrowser() {
         name,
         isDirectory: stat?.isDirectory ?? false,
         allowKeepBoth: true,
+        // Shown beside the existing file's size and date in the prompt (#6621).
+        incoming:
+          stat && !stat.isDirectory ? { size: stat.size, modified: stat.modified || null } : null,
         // The upload legs own their progress/success/error feedback.
         run: (destName) => uploadFileFromPath(localPath, { destName }),
       };
@@ -1581,7 +1530,7 @@ export function FileBrowser() {
             onConfirm: () => {
               // The row goes away; that is the confirmation (#5859).
               deleteEntry(entry.path, entry.isDirectory).catch((err: unknown) =>
-                toast.error(`Failed to delete "${entry.name}": ${errorMessage(err)}`)
+                showFileOpFailure("delete", entry.name, err)
               );
             },
           });
@@ -1598,6 +1547,7 @@ export function FileBrowser() {
       copyEntry,
       cutEntry,
       deleteEntry,
+      showFileOpFailure,
     ]
   );
 
@@ -1626,13 +1576,10 @@ export function FileBrowser() {
         name: newName,
         isDirectory: entry.isDirectory,
         run: (name, overwrite) => renameEntry(entry.path, name, { overwrite }),
-        onError: (err) => {
-          frontendLog("file_browser", `Rename failed: ${errorMessage(err)}`);
-          toast.error(`Rename failed: ${errorMessage(err)}`);
-        },
+        onError: (err) => showFileOpFailure("rename", entry.name, err),
       });
     },
-    [renameEntry, endRename, requestWrite]
+    [renameEntry, endRename, requestWrite, showFileOpFailure]
   );
 
   const handleRenameCancel = useCallback(() => {
@@ -1660,13 +1607,12 @@ export function FileBrowser() {
         // toast-policy: no-in-place-surface — the file list shows no permissions
         toast.success(`Permissions updated for "${entry.name}"`);
       } catch (err) {
-        frontendLog("file_browser", `chmod failed for ${entry.path}: ${errorMessage(err)}`);
-        toast.error(`Failed to change permissions for "${entry.name}": ${errorMessage(err)}`);
+        showFileOpFailure("change permissions for", entry.name, err);
         // Re-throw so the dialog stays open and its Apply button resets.
         throw err;
       }
     },
-    [setPermissions]
+    [setPermissions, showFileOpFailure]
   );
 
   const handleApplyOwner = useCallback(
@@ -1676,13 +1622,12 @@ export function FileBrowser() {
         // toast-policy: no-in-place-surface — the file list shows no owner
         toast.success(`Owner updated for "${entry.name}"`);
       } catch (err) {
-        frontendLog("file_browser", `chown failed for ${entry.path}: ${errorMessage(err)}`);
-        toast.error(`Failed to change owner for "${entry.name}": ${errorMessage(err)}`);
+        showFileOpFailure("change the owner of", entry.name, err);
         // Re-throw so the dialog stays open and its Apply button resets.
         throw err;
       }
     },
-    [setOwner]
+    [setOwner, showFileOpFailure]
   );
 
   const handleCreateSymlink = useCallback(
@@ -1692,16 +1637,12 @@ export function FileBrowser() {
         // created in the current directory.
         await createSymlink(entry.path, linkName);
       } catch (err) {
-        frontendLog(
-          "file_browser",
-          `symlink create failed for ${entry.path}: ${errorMessage(err)}`
-        );
-        toast.error(`Failed to create symlink "${linkName}": ${errorMessage(err)}`);
+        showFileOpFailure("create symlink", linkName, err);
         // Re-throw so the dialog stays open and its Create button resets.
         throw err;
       }
     },
-    [createSymlink]
+    [createSymlink, showFileOpFailure]
   );
 
   const handleShareVia = useCallback(
@@ -1777,7 +1718,7 @@ export function FileBrowser() {
   // navigation semantics. The hook owns focus movement and type-ahead; these
   // callbacks apply selection changes (range/single/all/clear) and route
   // Enter/F2/Backspace to the corresponding file-browser actions.
-  const handleListKeyDown = useMemo(
+  const handleNavKeyDown = useMemo(
     () =>
       makeKeyDownHandler({
         onActivate: (entry) => {
@@ -1874,17 +1815,49 @@ export function FileBrowser() {
     [displayEntries, selectedPaths, copyEntry, cutEntry, deleteEntry, downloadFile]
   );
 
+  // Delete and Ctrl/Cmd+C, X, V on the list run the same actions as the row
+  // menus (#6642): copy / cut / delete act on the selection (one row → the
+  // single-row action and its confirmation; several → the multi-select one),
+  // paste goes into the current folder. Every other key is roving navigation.
+  // Keys typed into a text field inside the list (the inline rename) stay its own.
+  const handleListKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = !!target?.closest?.("input, textarea, [contenteditable='true']");
+      const edit = typing || isImeComposing(e) ? null : fileListEditKey(e);
+      if (edit === null) {
+        handleNavKeyDown(e);
+        return;
+      }
+      if (edit === "paste") {
+        if (!fileClipboard) return;
+        e.preventDefault();
+        handlePaste();
+        return;
+      }
+      if (selectedEntries.length === 0) return;
+      e.preventDefault();
+      if (selectedEntries.length === 1) handleContextAction(selectedEntries[0], edit);
+      else handleMultiAction(edit);
+    },
+    [
+      handleNavKeyDown,
+      fileClipboard,
+      handlePaste,
+      selectedEntries,
+      handleContextAction,
+      handleMultiAction,
+    ]
+  );
+
   const handleCreateDir = useCallback(() => {
     if (newDirName && newDirName.trim()) {
       const name = newDirName.trim();
       // The new row is the confirmation (#5859).
-      createDirectory(name).catch((err: unknown) => {
-        frontendLog("file_browser", `Create directory failed: ${errorMessage(err)}`);
-        toast.error(`Failed to create folder "${name}": ${errorMessage(err)}`);
-      });
+      createDirectory(name).catch((err: unknown) => showFileOpFailure("create folder", name, err));
       setNewDirName(null);
     }
-  }, [newDirName, createDirectory]);
+  }, [newDirName, createDirectory, showFileOpFailure]);
 
   const handleCreateFile = useCallback(() => {
     if (newFileName && newFileName.trim()) {
@@ -1895,14 +1868,11 @@ export function FileBrowser() {
         destDir: currentPath,
         name,
         run: (fileName, overwrite) => createFile(fileName, { overwrite }),
-        onError: (err) => {
-          frontendLog("file_browser", `Create file failed: ${errorMessage(err)}`);
-          toast.error(`Failed to create file "${name}": ${errorMessage(err)}`);
-        },
+        onError: (err) => showFileOpFailure("create file", name, err),
       });
       setNewFileName(null);
     }
-  }, [newFileName, createFile, requestWrite, currentPath]);
+  }, [newFileName, createFile, requestWrite, currentPath, showFileOpFailure]);
 
   const copyCurrentPath = useCallback(() => {
     writeClipboard(currentPath)
@@ -2260,6 +2230,7 @@ export function FileBrowser() {
             <MenuItem
               disabled={!fileClipboard}
               onSelect={handlePaste}
+              shortcut={fileListShortcut("paste")}
               data-testid="context-bg-paste"
             >
               <ClipboardPaste size={ICON_SIZE.sm} /> Paste

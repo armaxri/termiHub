@@ -352,3 +352,30 @@ async fn trust_prompt_without_a_name_scope_has_no_connection_name() {
         .expect("connect");
     assert_eq!(*verifier.seen.lock().unwrap(), Some(None));
 }
+
+/// A handshake with no algorithm both sides support is the typed
+/// `no_common_algorithm` (#6589), naming the server; any other handshake
+/// error, and a policy refusal, stay untyped.
+#[test]
+fn no_common_algorithm_is_typed() {
+    let no_common = || russh::Error::NoCommonAlgo {
+        kind: russh::AlgorithmKind::Kex,
+        ours: vec!["curve25519-sha256".into()],
+        theirs: vec!["diffie-hellman-group1-sha1".into()],
+    };
+    let err = host_key_error(&config(), None, no_common());
+    assert_eq!(
+        err.connect_failure_kind(),
+        Some(ConnectFailureKind::NoCommonAlgorithm),
+        "got {err:?}"
+    );
+    let message = err.user_message();
+    assert!(message.contains("hostkey-5185.invalid:2222"), "{message}");
+    assert!(message.contains("diffie-hellman-group1-sha1"), "{message}");
+
+    let other = host_key_error(&config(), None, russh::Error::Kex);
+    assert_eq!(other.connect_failure_kind(), None, "got {other:?}");
+    // A policy refusal keeps its established message, whatever russh says.
+    let refused = host_key_error(&config(), Some(HostKeyRefusal::NotTrusted), no_common());
+    assert_eq!(refused.connect_failure_kind(), None, "got {refused:?}");
+}

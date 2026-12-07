@@ -54,6 +54,7 @@ import { AUTOMATION_JUST_SAVED_MS } from "./AutomationRow";
 import { AutomationEditorHost, useAutomationEditor } from "@/components/AutomationEditor";
 import { AutomationSidebar } from "./AutomationSidebar";
 import { useAutomationSections } from "./automationSections";
+import { IMPORT_AUTOMATIONS_ANCHOR } from "@/components/Settings/settingsAnchors";
 
 setupConnectionsRegion();
 
@@ -273,7 +274,7 @@ describe("one list", () => {
 describe("empty state", () => {
   it("says what automations are and offers the two ways to make one", async () => {
     await render([]);
-    expect(query("automation-empty")!.textContent).toContain("No automations yet.");
+    expect(query("automation-empty")!.textContent).toContain("No automations yet");
     click("automation-empty-record-btn");
     expect(storeFns.toggleRecording).toHaveBeenCalledTimes(1);
     click("automation-empty-new-btn");
@@ -960,7 +961,11 @@ describe("files (#5818, slice 11)", () => {
     await render();
     openMenu("automation-new-btn");
     click("automation-files-btn");
-    expect(storeFns.openSettingsTab).toHaveBeenCalledWith({ category: "import" });
+    // It lands on the automations section of Import & migration (#6581).
+    expect(storeFns.openSettingsTab).toHaveBeenCalledWith({
+      category: "import",
+      section: IMPORT_AUTOMATIONS_ANCHOR,
+    });
   });
 
   it.each([

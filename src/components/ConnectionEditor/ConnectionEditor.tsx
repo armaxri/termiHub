@@ -72,7 +72,7 @@ import {
   SshEditorSettings,
   SshConfigImportConnection,
 } from "@/types/connection";
-import { SettingsNav } from "@/components/Settings";
+import { SettingsNav, settingsTabId } from "@/components/Settings";
 import {
   Button,
   Field,
@@ -139,6 +139,7 @@ import {
 } from "@/utils/agentGraphicalTunnel";
 import { resolveAgentGraphicalSettings } from "@/utils/agentGraphicalSecret";
 import { holdTypedGraphicalSecret } from "@/utils/graphicalSecret";
+import { holdGraphicalSecretUntilConnected } from "@/utils/graphicalSecretOnceConnected";
 import { partitionConnectionTypes } from "@/utils/pluginConnectionTypes";
 import { isWindows } from "@/utils/platform";
 import "./ConnectionEditor.css";
@@ -1130,18 +1131,30 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // Focus the field a failed connect's Edit connection action asked for
   // (#5183). The schema form may still be loading the saved settings, so poll
   // a few frames for the field; the request's nonce re-runs this for a repeat.
+  // The first of the field and its alternates the form shows wins, and a
+  // collapsed group holding it (Proxy) is opened first (#6589).
   const focusField = meta.focusRequest?.field;
+  const focusAlternates = meta.focusRequest?.alternates?.join(",") ?? "";
   const focusNonce = meta.focusRequest?.nonce;
   useEffect(() => {
     if (!focusField) return;
     setActiveCategory("connection");
+    const keys = [focusField, ...(focusAlternates ? focusAlternates.split(",") : [])];
     let frames = 0;
     let handle = 0;
+    let revealed = false;
     const tryFocus = () => {
-      const target = containerRef.current?.querySelector<HTMLElement>(
-        `[data-testid="field-${focusField}"]`
-      );
+      const root = containerRef.current;
+      const target = keys
+        .map((key) => root?.querySelector<HTMLElement>(`[data-testid="field-${key}"]`))
+        .find((el): el is HTMLElement => el != null);
       if (target) {
+        // Open a collapsed group once; its content shows on the next frame.
+        if (!revealed && revealCollapsedGroup(target)) {
+          revealed = true;
+          handle = requestAnimationFrame(tryFocus);
+          return;
+        }
         target.scrollIntoView?.({ block: "center" });
         target.focus();
         if (target instanceof HTMLInputElement && target.value) target.select();
@@ -1151,7 +1164,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     };
     handle = requestAnimationFrame(tryFocus);
     return () => cancelAnimationFrame(handle);
-  }, [focusField, focusNonce]);
+  }, [focusField, focusAlternates, focusNonce]);
 
   const handleTypeChange = useCallback(
     (typeId: string) => {
@@ -1586,16 +1599,24 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
     // Open the same tab the sidebar would: a graphical type (VNC/RDP) gets its
     // canvas, a terminal-less type (FTP) its browser — not a terminal (#4017).
+    const contentType = connectionTabContentType(
+      useAppStore.getState().connectionTypes,
+      saved.config.type
+    );
     const tabId = addTab(saved.name, saved.config.type, config, {
       connectionId,
       terminalOptions: saved.terminalOptions,
-      contentType: connectionTabContentType(
-        useAppStore.getState().connectionTypes,
-        saved.config.type
-      ),
+      contentType,
     });
     if (typedSecret) {
-      void persistSecretOnceConnected(tabId, typedSecret).then((outcome) => {
+      // A remote-desktop tab never reports a terminal session lifecycle: its
+      // own connect success is the signal (#5197). Waiting on the terminal one
+      // dropped a typed VNC/RDP password unsaved (#6566).
+      const held =
+        contentType === "remote-desktop"
+          ? holdGraphicalSecretUntilConnected(tabId, typedSecret)
+          : persistSecretOnceConnected(tabId, typedSecret);
+      void held.then((outcome) => {
         if (outcome === "failed") {
           frontendLog("connection_editor", `Failed to store the typed credential for ${tabId}`);
         } else if (outcome === "discarded") {
@@ -1872,6 +1893,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const nameInputId = useId();
   const descriptionInputId = useId();
   const typeSelectId = useId();
+  // The content is the tab panel of the category nav (#6598).
+  const panelId = useId();
 
   const enabledExternalFiles = settings.externalConnectionFiles.filter((f) => f.enabled);
 
@@ -2430,7 +2453,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       role="presentation"
       onKeyDown={handleKeyDown}
     >
-      <div className="connection-editor__header">
+      {/* The editor's title, for heading navigation (#6598). */}
+      <h2 className="connection-editor__header" data-testid="connection-editor-title">
         {isAgentDefinitionMode
           ? existingAgentDef
             ? "Edit agent connection"
@@ -2442,7 +2466,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             : existingConnection
               ? "Edit connection"
               : "New connection"}
-      </div>
+      </h2>
       {/* The form keeps the toast stack off its fields (#5830). */}
       <div
         className={`connection-editor__body ${isCompact ? "connection-editor__body--compact" : ""}`}
@@ -2455,8 +2479,17 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           activeCategory={shownCategory}
           onCategoryChange={handleCategoryChange}
           isCompact={isCompact}
+          panelId={panelId}
         />
-        <div className="connection-editor__content">{renderContent()}</div>
+        <div
+          id={panelId}
+          role="tabpanel"
+          aria-labelledby={settingsTabId(panelId, shownCategory)}
+          className="connection-editor__content"
+          data-testid="connection-editor-tabpanel"
+        >
+          {renderContent()}
+        </div>
       </div>
       {/* One layout in create and edit (#5835): Test, its result and Cancel test
           on the left; Cancel and the two saves on the right, the primary
@@ -2553,4 +2586,19 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       />
     </div>
   );
+}
+
+/**
+ * Open the collapsed settings group that hides `field`, if one does, by its
+ * toggle (#6589). Returns whether it clicked one, so the caller focuses the
+ * field once the group shows it.
+ */
+function revealCollapsedGroup(field: HTMLElement): boolean {
+  const content = field.closest<HTMLElement>(".settings-panel__category-content[hidden]");
+  const toggle = content
+    ?.closest(".settings-panel__category--collapsible")
+    ?.querySelector<HTMLButtonElement>(".settings-panel__category-toggle");
+  if (!toggle) return false;
+  toggle.click();
+  return true;
 }

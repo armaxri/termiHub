@@ -211,12 +211,28 @@ describe("wire contract: session create", () => {
       expect(parsed.message).not.toContain("[thub-code:");
     }
     expect(failures.refused.message).toBe("db.internal:2222: Connection refused (os error 61)");
-    // An untyped spawn failure keeps its prefixed text and has no hint kind.
+    // An untyped spawn failure is the backend's own words too (#6588), and
+    // has no hint kind.
     expect(failures.untyped).toEqual({
       code: "spawn_failed",
-      message: "Failed to spawn terminal: Spawn failed: pty closed",
+      message: "pty closed",
       details: null,
     });
+    // Docker attach and runtime failures carry their own kinds (#6588).
+    expect(connectionErrorKindFromCode(failures.containerStopped.code)).toBe("not-running");
+    expect(failures.containerStopped.message).toBe("Container 'web' is not running");
+    expect(connectionErrorKindFromCode(failures.runtimeUnavailable.code)).toBe(
+      "runtime-unavailable"
+    );
+    expect(failures.runtimeUnavailable.message).not.toMatch(/failed:/i);
+    // SSH key, algorithm, proxy and shell failures carry their kinds (#6589).
+    expect(connectionErrorKindFromCode(failures.keyUnusable.code)).toBe("key-unusable");
+    expect(connectionErrorKindFromCode(failures.noCommonAlgorithm.code)).toBe(
+      "no-common-algorithm"
+    );
+    expect(connectionErrorKindFromCode(failures.proxyFailed.code)).toBe("proxy-failed");
+    expect(connectionErrorKindFromCode(failures.shellRefused.code)).toBe("shell-refused");
+    expect(failures.keyUnusable.message).not.toMatch(/Spawn failed/);
     expect(connectionErrorKindFromCode(failures.untyped.code)).toBe("other");
   });
 

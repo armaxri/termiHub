@@ -255,7 +255,15 @@ class TestThemeGrades(
     def test_every_light_theme_gets_a_light_editor(self):
         """MT-UI-49: Monaco is light in every light theme, dark in dark, incl. custom."""
         editor = self._editor_tab()
-        for theme in ("solarized-light", "light", "dark", "solarized-dark"):
+        # Alternate light and dark so every step is a real light/dark flip.
+        for theme in (
+            "solarized-light",
+            "high-contrast-dark",
+            "light",
+            "dark",
+            "high-contrast-light",
+            "solarized-dark",
+        ):
             self.set_theme(theme)
             self._show(editor)
             bg = self.style_color("background-color", "editor-surface")

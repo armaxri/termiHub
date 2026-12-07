@@ -137,6 +137,7 @@ import {
   InventoryHost,
   MobaxtermConfigCandidate,
   MobaxtermImportPreview,
+  PuttyImportPreview,
   HostKeySelection,
   HostKeyImportResult,
   FileEntry,
@@ -442,6 +443,36 @@ export async function importMobaxtermHostKeys(
   selections: HostKeySelection[]
 ): Promise<HostKeyImportResult> {
   return await invoke<HostKeyImportResult>("import_mobaxterm_host_keys", { path, selections });
+}
+
+/**
+ * Count the saved PuTTY sessions on this computer (#6583). Windows-only on the
+ * backend (PuTTY's registry key); every other OS — and a machine without
+ * PuTTY — resolves to 0, never an error.
+ */
+export async function discoverPuttySessions(): Promise<number> {
+  return await invoke<number>("discover_putty_sessions");
+}
+
+/**
+ * Preview PuTTY's saved sessions and host keys (#6583): from the `.reg` export
+ * at `path`, or from this computer's registry when `path` is null. A read
+ * failure rejects (the dialog shows it).
+ */
+export async function previewPuttyImport(path: string | null): Promise<PuttyImportPreview> {
+  return await invoke<PuttyImportPreview>("preview_putty_import", { path });
+}
+
+/**
+ * Trust the PuTTY host keys the user opted in to (#6583), from the same source
+ * as the preview (`null` = this computer's registry). The backend re-reads the
+ * source and re-validates every selection, as for MobaXterm.
+ */
+export async function importPuttyHostKeys(
+  path: string | null,
+  selections: HostKeySelection[]
+): Promise<HostKeyImportResult> {
+  return await invoke<HostKeyImportResult>("import_putty_host_keys", { path, selections });
 }
 
 /**

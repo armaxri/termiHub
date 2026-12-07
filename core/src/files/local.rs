@@ -100,12 +100,11 @@ fn get_permissions(_metadata: &std::fs::Metadata) -> Option<String> {
 }
 
 /// Map `std::io::Error` to `FileError` based on error kind.
+///
+/// Every other kind keeps its [`std::io::ErrorKind`] (a full disk, a name
+/// that is taken) so the failure gets its typed code (#6592).
 fn map_io_error(e: std::io::Error, path: &str) -> FileError {
-    match e.kind() {
-        std::io::ErrorKind::NotFound => FileError::NotFound(path.to_string()),
-        std::io::ErrorKind::PermissionDenied => FileError::PermissionDenied(path.to_string()),
-        _ => FileError::OperationFailed(format!("{}: {}", path, e)),
-    }
+    FileError::from_io_at(e, path)
 }
 
 /// Synchronous stat for a single path.
@@ -1115,6 +1114,32 @@ mod tests {
         let mode = std::fs::metadata(&file).unwrap().permissions().mode();
         // Only the low 12 bits are the chmod payload; the file-type bits vary.
         assert_eq!(mode & 0o7777, 0o755);
+    }
+
+    /// The local listing (also what the agent serves) carries setuid and
+    /// sticky in the permission string, so the editor can keep them (#6649).
+    #[cfg(unix)]
+    #[test]
+    fn list_dir_sync_reports_special_bits() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let shared = dir.path().join("shared");
+        std::fs::create_dir(&shared).unwrap();
+        std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o1777)).unwrap();
+        let helper = dir.path().join("helper");
+        std::fs::write(&helper, "x").unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o4755)).unwrap();
+
+        let entries = list_dir_sync(dir.path().to_str().unwrap()).unwrap();
+        let perms = |name: &str| {
+            entries
+                .iter()
+                .find(|e| e.name == name)
+                .and_then(|e| e.permissions.clone())
+        };
+        assert_eq!(perms("shared").as_deref(), Some("rwxrwxrwt"));
+        assert_eq!(perms("helper").as_deref(), Some("rwsr-xr-x"));
     }
 
     #[cfg(unix)]

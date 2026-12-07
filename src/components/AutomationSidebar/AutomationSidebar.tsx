@@ -1,9 +1,25 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { ArrowDownUp, CircleDot, Keyboard, ListPlus, Plus, Search, Square } from "lucide-react";
+import {
+  ArrowDownUp,
+  CircleDot,
+  Keyboard,
+  ListPlus,
+  Plus,
+  Search,
+  Square,
+  Zap,
+} from "lucide-react";
 import { getActiveTab, useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
-import { Button, EmptyState, SearchInput, Tooltip, toast } from "@/components/ui";
+import {
+  Button,
+  EmptyState,
+  SearchInput,
+  SidebarEmptyState,
+  Tooltip,
+  toast,
+} from "@/components/ui";
 import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
@@ -32,6 +48,7 @@ import { useAutomationEditors } from "./useAutomationEditors";
 import { useAutomationFiles } from "@/components/Automations/useAutomationFiles";
 import { useRunningAutomations } from "./useRunningAutomations";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { IMPORT_AUTOMATIONS_ANCHOR } from "@/components/Settings/settingsAnchors";
 import "./AutomationSidebar.css";
 import { clock } from "@/utils/clock";
 
@@ -309,7 +326,8 @@ export function AutomationSidebar() {
                 id: "files",
                 label: "Import or export…",
                 icon: <ArrowDownUp size={ICON_SIZE.sm} />,
-                onSelect: () => openSettingsTab({ category: "import" }),
+                onSelect: () =>
+                  openSettingsTab({ category: "import", section: IMPORT_AUTOMATIONS_ANCHOR }),
                 testId: "automation-files-btn",
               },
             ],
@@ -392,38 +410,29 @@ export function AutomationSidebar() {
       )}
       {automations.length > 0 && !listOpen ? null : automations.length === 0 ? (
         <div className="automation-sidebar__list">
-          <EmptyState
+          <SidebarEmptyState
+            icon={Zap}
             title={t("automation.empty.title")}
-            description={t("automation.empty.description")}
-            action={
-              <>
-                <Button
-                  size="sm"
-                  icon={<CircleDot size={ICON_SIZE.sm} />}
-                  onClick={
-                    !recording && runTarget === null
-                      ? () => void recordInNewTerminal()
-                      : toggleRecording
-                  }
-                  data-testid="automation-empty-record-btn"
-                >
-                  {recording
-                    ? "Stop recording"
-                    : runTarget === null
-                      ? "Open a terminal and record"
-                      : "Record"}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={<ListPlus size={ICON_SIZE.sm} />}
-                  onClick={newFromSteps}
-                  data-testid="automation-empty-new-btn"
-                >
-                  New step by step
-                </Button>
-              </>
-            }
+            purpose={t("automation.empty.description")}
+            primaryAction={{
+              label: recording
+                ? "Stop recording"
+                : runTarget === null
+                  ? "Open a terminal and record"
+                  : "Record",
+              icon: <CircleDot size={ICON_SIZE.sm} />,
+              onClick:
+                !recording && runTarget === null
+                  ? () => void recordInNewTerminal()
+                  : toggleRecording,
+              testId: "automation-empty-record-btn",
+            }}
+            secondaryAction={{
+              label: "New step by step",
+              icon: <ListPlus size={ICON_SIZE.sm} />,
+              onClick: newFromSteps,
+              testId: "automation-empty-new-btn",
+            }}
             data-testid="automation-empty"
           />
         </div>

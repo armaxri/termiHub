@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef } from "react";
 
-import { textWidthIn } from "@/utils/ellipsisGap";
+import { textMeasurer } from "@/utils/textMeasure";
 import { chooseUrlCut, splitUrlForTruncation } from "@/utils/urlTruncation";
 import { CutName } from "./TruncatedText";
 import "./ui.css";
@@ -27,8 +27,9 @@ function fit(root: HTMLElement): void {
   const label = root.parentElement;
   if (!label) return;
   const room = label.clientWidth + 0.5;
-  const width = (el: HTMLElement | null) => (el ? textWidthIn(root, el.textContent ?? "") : 0);
-  const ellipsis = textWidthIn(root, "\u2026");
+  const measure = textMeasurer(root);
+  const width = (el: HTMLElement | null) => (el ? measure(el.textContent ?? "") : 0);
+  const ellipsis = measure("\u2026");
   // jsdom measures nothing: keep the whole URL.
   if (ellipsis === 0) return;
   const cut = chooseUrlCut(

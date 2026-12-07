@@ -35,6 +35,17 @@ vi.mock("./TerminalRegistry", () => ({
   }),
 }));
 
+// Counts each Tab's renders (#6586): the real Tab, wrapped.
+const tabRenders = new Map<string, number>();
+vi.mock("./Tab", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./Tab")>();
+  function CountedTab(props: React.ComponentProps<typeof actual.Tab>) {
+    tabRenders.set(props.tab.id, (tabRenders.get(props.tab.id) ?? 0) + 1);
+    return <actual.Tab {...props} />;
+  }
+  return { ...actual, Tab: CountedTab };
+});
+
 vi.mock("./ColorPickerDialog", () => ({ ColorPickerDialog: () => null }));
 vi.mock("./RenameDialog", () => ({ RenameDialog: () => null }));
 
@@ -149,6 +160,7 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   setActiveTab.mockClear();
+  tabRenders.clear();
   focusTerminal.mockClear();
   useAppStore.setState({ terminalSpawnErrors: {}, setActiveTab });
 });
@@ -279,5 +291,62 @@ describe("TabBar overflow (#6393)", () => {
     });
     expect(setActiveTab).toHaveBeenCalledWith("t8", PANEL_ID);
     expect(focusTerminal).toHaveBeenCalledWith("t8");
+  });
+
+  it("re-renders no tab while scrolling only moves the clip (#6586)", async () => {
+    render(makeTabs(40, 0));
+    const before = new Map(tabRenders);
+    const more = () => q("tab-bar-more")?.textContent;
+    let hiddenBefore: string | null | undefined;
+    // 20 scrolls of 3px: the same tabs stay hidden, only the
+    // whole-tab clip moves. Each lands in its own frame.
+    for (let i = 1; i <= 20; i++) {
+      await act(async () => {
+        scroller().scrollLeft = i * 3;
+        scroller().dispatchEvent(new Event("scroll"));
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      });
+      // The first tab is cut at the start, the fourth at the end.
+      expect(scroller().style.clipPath).toBe(`inset(0 ${40 + i * 3}px 0 ${TAB_W - i * 3}px)`);
+      // From the first scroll on the first tab counts as hidden too.
+      hiddenBefore ??= more();
+    }
+    expect(more()).toBe(hiddenBefore);
+    expect(tabRenders).toEqual(before);
+  });
+
+  it("re-renders no tab when a scroll changes only the hidden count (#6586)", () => {
+    render(makeTabs(40, 0));
+    const before = new Map(tabRenders);
+    act(() => {
+      scroller().scrollLeft = 5 * TAB_W;
+      scroller().dispatchEvent(new Event("scroll"));
+    });
+    // The strip re-rendered ("N more" and the fades changed) but no tab did.
+    expect(fadeShown("start")).toBe(true);
+    expect(tabRenders).toEqual(before);
+  });
+
+  it("measures a burst of scroll events at most once per frame (#6586)", async () => {
+    render(makeTabs(40, 0));
+    // The titles' mount measure (one batch before paint, #6584) is not the burst's.
+    await act(async () => {});
+    const rects = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    act(() => {
+      for (let i = 1; i <= 10; i++) {
+        scroller().scrollLeft = i * 10;
+        scroller().dispatchEvent(new Event("scroll"));
+      }
+    });
+    // The first scroll is measured at once, the other nine wait for the frame.
+    const once = rects.mock.calls.length;
+    expect(once).toBeGreaterThan(0);
+    expect(scroller().style.clipPath).toBe("inset(0 50px 0 110px)");
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    // One more measure for the whole burst, at its last offset.
+    expect(rects.mock.calls.length).toBeLessThanOrEqual(2 * once);
+    expect(scroller().style.clipPath).toBe("inset(0 20px 0 20px)");
   });
 });

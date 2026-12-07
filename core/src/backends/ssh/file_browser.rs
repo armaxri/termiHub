@@ -28,7 +28,9 @@ use crate::files::{FileBrowser, FileEntry, RangedFileAccess};
 use super::handler::SshSession;
 use super::jump_host::{connect_target, GatewayHold};
 use super::sftp;
-use super::sftp_mutation::{ensure_copy_allowed, mutation_error, Mutation};
+use super::sftp_mutation::{
+    ensure_copy_allowed, handle_io_error, mutation_error, not_connected, op_error, Mutation,
+};
 use super::sftp_ops::{self, ElevatedWriteResult, Writability};
 
 /// Map a failed SFTP `stat` to a [`FileError`]: only the server's definite
@@ -185,9 +187,7 @@ impl SftpFileBrowser {
     pub async fn has_exec_capability(&self) -> Result<bool, FileError> {
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
         Ok(super::exec::probe_exec_capability(&state.session).await)
     }
 
@@ -204,9 +204,7 @@ impl SftpFileBrowser {
     pub async fn open_dedicated_channel(&self) -> Result<SftpTransferChannel, FileError> {
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
         let sftp = sftp::open_sftp_subsystem(&state.session)
             .await
             .map_err(|e| FileError::OperationFailed(e.to_string()))?;
@@ -248,9 +246,7 @@ impl SftpFileBrowser {
         }
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
         let home = sftp_ops::realpath(&state.sftp, ".").await?;
         if msys {
             return Ok(windows_sftp_path(path, &home).unwrap_or_else(|| path.to_string()));
@@ -514,22 +510,18 @@ impl FileBrowser for SftpFileBrowser {
         let path = &self.resolve_home(path).await?;
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
 
         sftp::list_dir(&state.sftp, path)
             .await
-            .map_err(|e| FileError::OperationFailed(format!("readdir failed: {e}")))
+            .map_err(|e| op_error("readdir", path, e))
     }
 
     async fn read_file(&self, path: &str) -> Result<Vec<u8>, FileError> {
         let path = &self.resolve_home(path).await?;
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
 
         // Reject an oversized file up front so a multi-GB / hostile file is never
         // streamed into memory (CORE-013). `stat` may not report a size (returns
@@ -554,7 +546,7 @@ impl FileBrowser for SftpFileBrowser {
         file.take(limit + 1)
             .read_to_end(&mut data)
             .await
-            .map_err(|e| FileError::OperationFailed(format!("read failed: {e}")))?;
+            .map_err(|e| handle_io_error("read", path, e))?;
         if data.len() as u64 > limit {
             return Err(FileError::TooLarge {
                 size: data.len() as u64,
@@ -569,9 +561,7 @@ impl FileBrowser for SftpFileBrowser {
         let path = &self.resolve_home(path).await?;
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
 
         let mut file = match state.sftp.create(path).await {
             Ok(file) => file,
@@ -580,13 +570,13 @@ impl FileBrowser for SftpFileBrowser {
 
         file.write_all(data)
             .await
-            .map_err(|e| FileError::OperationFailed(format!("write failed: {e}")))?;
+            .map_err(|e| handle_io_error("write", path, e))?;
         // `write_all` only queues the SFTP writes. Wait for every ack and close
         // the handle, so a save reports success only once the server has the
         // bytes, and a rejected write surfaces as an error.
         file.shutdown()
             .await
-            .map_err(|e| FileError::OperationFailed(format!("write failed: {e}")))?;
+            .map_err(|e| handle_io_error("write", path, e))?;
 
         Ok(())
     }
@@ -595,28 +585,26 @@ impl FileBrowser for SftpFileBrowser {
         let path = &self.resolve_home(path).await?;
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
 
         let meta = state
             .sftp
             .metadata(path)
             .await
-            .map_err(|e| FileError::OperationFailed(format!("stat failed: {e}")))?;
+            .map_err(|e| op_error("stat", path, e))?;
 
         if meta.is_dir() {
             state
                 .sftp
                 .remove_dir(path)
                 .await
-                .map_err(|e| FileError::OperationFailed(format!("rmdir failed: {e}")))?;
+                .map_err(|e| op_error("rmdir", path, e))?;
         } else {
             state
                 .sftp
                 .remove_file(path)
                 .await
-                .map_err(|e| FileError::OperationFailed(format!("unlink failed: {e}")))?;
+                .map_err(|e| op_error("unlink", path, e))?;
         }
 
         Ok(())
@@ -627,15 +615,13 @@ impl FileBrowser for SftpFileBrowser {
         let to = &self.resolve_home(to).await?;
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
 
         state
             .sftp
             .rename(from, to)
             .await
-            .map_err(|e| FileError::OperationFailed(format!("rename failed: {e}")))?;
+            .map_err(|e| op_error("rename", from, e))?;
 
         Ok(())
     }
@@ -644,15 +630,13 @@ impl FileBrowser for SftpFileBrowser {
         let path = &self.resolve_home(path).await?;
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
 
         state
             .sftp
             .create_dir(path)
             .await
-            .map_err(|e| FileError::OperationFailed(format!("mkdir failed: {e}")))?;
+            .map_err(|e| op_error("mkdir", path, e))?;
 
         Ok(())
     }
@@ -661,9 +645,7 @@ impl FileBrowser for SftpFileBrowser {
         let path = &self.resolve_home(path).await?;
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
 
         sftp::stat(&state.sftp, path)
             .await
@@ -674,9 +656,7 @@ impl FileBrowser for SftpFileBrowser {
         let path = &self.resolve_home(path).await?;
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
 
         // Send an SFTP `setstat` carrying only the permission attribute (the low
         // 12 mode bits); every other field stays `None` so the server changes
@@ -702,9 +682,7 @@ impl FileBrowser for SftpFileBrowser {
     ) -> Result<(), FileError> {
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
 
         // The SFTP UIDGID attribute carries uid and gid together, so an
         // unspecified side is filled from the file's current metadata rather than
@@ -732,9 +710,7 @@ impl FileBrowser for SftpFileBrowser {
     async fn create_symlink(&self, target: &str, link_path: &str) -> Result<(), FileError> {
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
 
         // OpenSSH's sftp-server reads SSH_FXP_SYMLINK's two paths in reverse
         // order (its PROTOCOL file documents the swap), and every mainstream
@@ -753,9 +729,7 @@ impl FileBrowser for SftpFileBrowser {
     async fn copy(&self, src: &str, dest: &str) -> Result<(), FileError> {
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
 
         // Same-backend server-side copy: stream the bytes over this SFTP session.
         // Cross-backend / remote↔remote copy is the transfer subsystem's job
@@ -818,9 +792,7 @@ impl RangedFileAccess for SftpFileBrowser {
         let path = &self.resolve_home(path).await?;
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
         let mut file = match state.sftp.open(path).await {
             Ok(file) => file,
             Err(e) => return Err(open_failed(&state.sftp, path, "open failed", e).await),
@@ -842,9 +814,7 @@ impl RangedFileAccess for SftpFileBrowser {
         let path = &self.resolve_home(path).await?;
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
         let mut file = if offset == 0 {
             match state.sftp.create(path).await {
                 Ok(file) => file,
@@ -889,9 +859,7 @@ impl RangedFileAccess for SftpFileBrowser {
         let path = &self.resolve_home(path).await?;
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
         let meta = state
             .sftp
             .symlink_metadata(path)
@@ -1059,9 +1027,7 @@ impl SftpAdvancedOps for SftpFileBrowser {
     async fn check_writable(&self, remote_path: &str) -> Result<Writability, FileError> {
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
 
         Ok(sftp_ops::check_writable(&state.sftp, remote_path).await)
     }
@@ -1069,9 +1035,7 @@ impl SftpAdvancedOps for SftpFileBrowser {
     async fn realpath(&self, path: &str) -> Result<String, FileError> {
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
 
         sftp_ops::realpath(&state.sftp, path).await
     }
@@ -1084,9 +1048,7 @@ impl SftpAdvancedOps for SftpFileBrowser {
     ) -> Result<ElevatedWriteResult, FileError> {
         self.ensure_connected().await?;
         let guard = self.state.lock().await;
-        let state = guard
-            .as_ref()
-            .ok_or_else(|| FileError::OperationFailed("SFTP not connected".to_string()))?;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
 
         sftp_ops::write_file_content_elevated(
             &state.session,

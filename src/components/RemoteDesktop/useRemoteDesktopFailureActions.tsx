@@ -2,10 +2,14 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import { useAppStore } from "@/store/appStore";
 import { activeTreeTabs } from "@/store/layoutSelectors";
 import { CredentialReentry } from "@/components/Terminal/CredentialReentry";
-import type { ConnectionErrorKind } from "@/utils/connectionErrorHints";
+import {
+  backendFamilyFromSessionType,
+  type ConnectionErrorKind,
+} from "@/utils/connectionErrorHints";
 import { closeTabById, editConnectionForFailure } from "@/utils/connectFailureActions";
 import { passwordReentryTarget, reconnectGraphicalWithPassword } from "@/utils/passwordReentry";
 import type { CredentialReentryInput, CredentialReentryTarget } from "@/utils/credentialReentry";
+import { useAskForRejectedPassword } from "./useAskForRejectedPassword";
 
 /** The failure-screen wiring a remote-desktop overlay needs (#5377). */
 export interface RemoteDesktopFailureActions {
@@ -37,10 +41,18 @@ export function useRemoteDesktopFailureActions(
     () => passwordReentryTarget(config, connectionId, true),
     [config, connectionId]
   );
+  // A server that rejected a connect without a password asks for it (#6566).
+  useAskForRejectedPassword(tabId, errorKind, reconnect);
   const onCloseTab = useCallback(() => closeTabById(tabId), [tabId]);
   const onEdit = useCallback(() => {
-    if (connectionId) editConnectionForFailure(connectionId, errorKind);
-  }, [connectionId, errorKind]);
+    if (connectionId) {
+      editConnectionForFailure(
+        connectionId,
+        errorKind,
+        backendFamilyFromSessionType(config?.type ?? "")
+      );
+    }
+  }, [connectionId, errorKind, config?.type]);
   const onSubmit = useCallback(
     (t: CredentialReentryTarget, input: CredentialReentryInput) =>
       reconnectGraphicalWithPassword(tabId, t, input, reconnect),

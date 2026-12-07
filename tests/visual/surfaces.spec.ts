@@ -647,6 +647,31 @@ for (const win of WINDOWS) {
       await report.finish();
     });
 
+    test("first-use empty sidebar areas share one pattern", async ({ page }, testInfo) => {
+      // #6579/#6580: each area shows its icon, "No … yet", what it is for and
+      // one primary button. Remote agents says what an agent is.
+      const report = new SurfaceReport(page, testInfo, win.name);
+      await boot(page, {
+        populated: false,
+        settingsOverrides: { experimentalFeaturesEnabled: true },
+      });
+      await showSidebar(page, "connections");
+      await page.locator("[data-testid=connection-list-remote-agents-toggle]").click();
+      await expect(page.locator("[data-testid=remote-agents-none-new-agent]")).toBeVisible();
+      await rest(page);
+      await report.check("sidebar/remote-agents-empty", "[data-testid=sidebar]");
+      for (const [view, button] of [
+        ["workspaces", "workspace-empty-new-btn"],
+        ["recent-sessions", "recent-sessions-empty-show-connections"],
+        ["network-tools", "network-new-monitor"],
+      ] as const) {
+        await showSidebar(page, view);
+        await expect(page.locator(`[data-testid=${button}]`)).toBeVisible();
+        await report.check(`sidebar/${view}-empty`, "[data-testid=sidebar]");
+      }
+      await report.finish();
+    });
+
     test("plugin update dialog with an access diff", async ({ page }, testInfo) => {
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page, { pluginUpdate: true });
@@ -706,11 +731,9 @@ for (const win of WINDOWS) {
       await store(page, "openSettingsTab", { category: "import" });
       const hint = page.locator("[data-testid=import-migration-mobaxterm-hint]");
       await hint.getByText("Found MobaXterm configuration at").waitFor();
-      // The MobaXterm section sits below the fold at every size (#6582):
-      // bring it, and the hint under its button, into view.
-      await page.locator("[data-testid=import-migration-mobaxterm]").scrollIntoViewIfNeeded();
-      await hint.scrollIntoViewIfNeeded();
-      await expect(hint).toBeInViewport({ ratio: 1 });
+      // A found source leads "From another tool", so the hint is in view at
+      // every captured size without scrolling (#6581).
+      await expect(hint).toBeInViewport();
       await report.check(
         "settings/import-mobaxterm-found",
         ".settings-panel:not(.settings-panel--hidden)"
@@ -724,6 +747,29 @@ for (const win of WINDOWS) {
       const appearance = page.locator("[data-testid=mobaxterm-import-appearance]");
       await appearance.scrollIntoViewIfNeeded();
       await report.check("dialog/mobaxterm-import-appearance", "[role=dialog]");
+      await report.finish();
+    });
+
+    test("putty import from settings", async ({ page }, testInfo) => {
+      const report = new SurfaceReport(page, testInfo, win.name);
+      await boot(page, { puttyImport: true });
+      // Settings → Import & migration with saved PuTTY sessions found → Import
+      // from PuTTY… → preview of this computer's sessions (#6583).
+      await store(page, "openSettingsTab", { category: "import" });
+      const hint = page.locator("[data-testid=import-migration-putty-hint]");
+      await hint.getByText("Found 4 PuTTY sessions on this computer.").waitFor();
+      // Found PuTTY sessions lead "From another tool".
+      await expect(hint).toBeInViewport();
+      await report.check(
+        "settings/import-putty-found",
+        ".settings-panel:not(.settings-panel--hidden)"
+      );
+      await page.locator("[data-testid=import-migration-putty-btn]").click();
+      await page.locator("[data-testid=putty-import-list]").waitFor();
+      await report.check("dialog/putty-import", "[role=dialog]");
+      const hostKeys = page.locator("[data-testid=putty-import-hostkeys]");
+      await hostKeys.scrollIntoViewIfNeeded();
+      await report.check("dialog/putty-import-hostkeys", "[role=dialog]");
       await report.finish();
     });
 

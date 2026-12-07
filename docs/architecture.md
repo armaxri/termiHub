@@ -1590,7 +1590,7 @@ flowchart LR
     D --> E
 ```
 
-The theme engine writes CSS custom properties directly to `:root` via JavaScript — no separate CSS files per theme. When "System" is selected, a `matchMedia` listener auto-switches between Dark and Light when the OS preference changes. The activity bar stays dark in Dark, Light and Solarized Dark (VS Code convention); Solarized Light paints it base2 with dark icons so it matches the cream sidebar and editor (#5853).
+The theme engine writes CSS custom properties directly to `:root` via JavaScript — no separate CSS files per theme. When "System" is selected, a `matchMedia` listener auto-switches between Dark and Light when the OS preference changes. The activity bar stays dark in Dark, Light and Solarized Dark (VS Code convention); Solarized Light paints it base2 with dark icons so it matches the cream sidebar and editor (#5853). The High contrast dark and High contrast light themes (#6569) also set `data-contrast="high"` on `:root`, which turns on the stronger chrome in `src/styles/high-contrast.css` (thicker focus ring, outlined hovered rows, a border on every button). They also raise the terminal's per-cell `minimumContrastRatio` floor from 3:1 to 7:1, the same floor Settings ▸ Accessibility ▸ Stronger terminal contrast sets for other themes (`terminalMinContrastRatio` in `src/components/Terminal/terminalContrast.ts`, #6636).
 
 ### Settings navigation (#5561, #5860)
 

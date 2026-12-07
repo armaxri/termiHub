@@ -6,6 +6,7 @@ import { currentFileBrowsersView, mirrorFileBrowserIntent } from "@/store/fileBr
 import type { AppState, FileClipboard } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { parseBackendError } from "@/utils/backendErrorCode";
+import { listingFailureMessage } from "@/utils/fileOpError";
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
 import type { FileEntry } from "@/types/connection";
 import { parentDir } from "@/utils/paths";
@@ -22,13 +23,14 @@ export const FILES_AGENT_OUTDATED_MESSAGE =
 
 /**
  * The message a failed session listing shows: an outdated remote agent gets
- * an actionable "update the agent" text, anything else its own message.
+ * an actionable "update the agent" text, anything else a plain sentence per
+ * cause followed by the server's own words (#6592).
  */
 export function sessionListErrorMessage(err: unknown): string {
   if (parseBackendError(err).code === AGENT_OUTDATED_CODE) {
     return FILES_AGENT_OUTDATED_MESSAGE;
   }
-  return errorMessage(err);
+  return listingFailureMessage(err);
 }
 
 // Per-pane monotonic request sequence for the file-browser list operations

@@ -7,6 +7,11 @@
  * rendered (hidden activity bar or status bar, collapsed sidebar) or holds
  * nothing focusable is skipped.
  *
+ * Between the terminal area and the status bar sit the transient regions
+ * (#6596): the bottom-banner notices and the Transfers panel, in screen order.
+ * They are visited only while they are on screen, so a keyboard user reaches a
+ * failed transfer's Retry without a detour through the status bar.
+ *
  * The regions are resolved from the live DOM rather than store state so the
  * cycle always matches what is actually on screen, whichever side the activity
  * bar and sidebar are docked on.
@@ -15,13 +20,23 @@ import { useAppStore, getActiveTab } from "@/store/appStore";
 import { getActivePanelId } from "@/store/layoutSelectors";
 
 /** Identifiers of the shell landmark regions, in cycle order. */
-export type LandmarkRegion = "activity-bar" | "sidebar" | "terminal" | "status-bar";
+export type LandmarkRegion =
+  | "activity-bar"
+  | "sidebar"
+  | "terminal"
+  | "notices"
+  | "transfers"
+  | "status-bar";
 
 /** The landmark regions in F6 order, each with the selector of its root element. */
 export const LANDMARK_REGIONS: readonly { region: LandmarkRegion; selector: string }[] = [
   { region: "activity-bar", selector: "nav.activity-bar" },
   { region: "sidebar", selector: "aside.sidebar" },
   { region: "terminal", selector: "main.terminal-view" },
+  // Transient: named only while a banner shows (BottomBannerRegion).
+  { region: "notices", selector: ".bottom-banners[role='region']" },
+  // Transient: rendered only while the Transfers panel is open (TransferQueue).
+  { region: "transfers", selector: "section.transfer-queue" },
   { region: "status-bar", selector: "footer.status-bar" },
 ];
 
@@ -81,18 +96,37 @@ function focusTerminalRegion(main: Element): boolean {
       )
     : undefined;
   const selectedTab = "[role='tab'][aria-selected='true']";
+  // A panel left with no tabs offers its empty-state next steps (#6593).
+  const emptyState = (activePanel ?? main).querySelector(".split-view__empty-panel");
   return focusFirst([
     activePanel?.querySelector<HTMLElement>(selectedTab),
+    ...(activePanel && emptyState ? focusableWithin(emptyState) : []),
     main.querySelector<HTMLElement>(`.split-view-group--active ${selectedTab}`),
     main.querySelector<HTMLElement>(selectedTab),
+    ...(emptyState ? focusableWithin(emptyState) : []),
     ...focusableWithin(main),
   ]);
 }
 
 /**
+ * Focus the Transfers panel's entry point (#6596): the first failed transfer's
+ * Retry — the action a keyboard user most likely came for — else the first
+ * control in the list, else the panel's first control (Minimize).
+ */
+function focusTransfersRegion(root: Element): boolean {
+  const retry = Array.from(
+    root.querySelectorAll<HTMLElement>("[data-testid='transfer-retry']")
+  ).filter((el) => !isInertOrHidden(el));
+  const list = root.querySelector(".transfer-queue__list");
+  return focusFirst([...retry, ...(list ? focusableWithin(list) : []), ...focusableWithin(root)]);
+}
+
+/**
  * Move focus to the sensible entry point of `region`: the active activity-bar
  * item, the sidebar's first control, the active terminal (or the active tab),
- * or the first status-bar control. Returns whether focus landed in the region.
+ * a notice's first action, a failed transfer's Retry (else the first transfer
+ * control), or the first status-bar control. Returns whether focus landed in
+ * the region.
  */
 export function focusLandmarkRegion(region: LandmarkRegion, root: Element): boolean {
   switch (region) {
@@ -103,7 +137,10 @@ export function focusLandmarkRegion(region: LandmarkRegion, root: Element): bool
       ]);
     case "terminal":
       return focusTerminalRegion(root);
+    case "transfers":
+      return focusTransfersRegion(root);
     case "sidebar":
+    case "notices":
     case "status-bar":
       return focusFirst(focusableWithin(root));
   }

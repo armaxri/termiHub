@@ -1617,9 +1617,21 @@ not hand quotes in an exec command to the `DefaultShell` intact. Paths are in
 SFTP form (`/C:/Users/termihubssh`, what the app's browser shows), and the twin
 passes them to Git Bash as `C:/...`. The connections run as SYSTEM, so the
 elevated PowerShell fixture lists them (`sessions`, as JSON) and ends them
-(`kill-sessions`, only direct children of its own sshd master). A connection
+(`kill-sessions`, only direct children of its own sshd master; a PID that
+already ended between the two steps is skipped and logged, and the call waits
+until the killed connections have exited, #6353). A connection
 counts when a non-sshd process runs below it and none carries the twin's own
 exec marker.
+
+Parallel xdist workers share the one native sshd, so a server-drop test never
+kills every connection that appeared since it connected: that diff also holds
+the connections other workers opened meanwhile (#6600). Instead
+`session_snapshot(app_pid)` / `new_sessions(before, app_pid)` keep only the
+connection whose peer is this test's own app. The client ports come from the
+app's sockets (`psutil`), and the server side names each connection's peer:
+`lsof` as the login user on macOS, and the fixture's `client-ports` action on
+Windows (the TCP table, else the PID-prefixed sshd log line that logged the
+connection's client port).
 
 **Deployed agent (#5424 macOS, #5511 Windows).** `remote_agent_fixtures` builds the
 `--features test-hooks` agent for the host

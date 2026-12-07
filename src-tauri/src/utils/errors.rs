@@ -1,4 +1,4 @@
-use termihub_core::errors::SessionError;
+use termihub_core::errors::{strip_session_error_prefix, FileErrorKind, SessionError};
 use thiserror::Error;
 
 /// Locale-independent machine codes attached to serialized IPC error strings as
@@ -179,6 +179,45 @@ pub enum IpcErrorCode {
     /// The host name could not be resolved, from a core
     /// `ConnectFailureKind::Dns` (#5183).
     Dns,
+    /// The connect target exists but is stopped (a Docker container attached
+    /// to by name), from a core `ConnectFailureKind::NotRunning` (#6588).
+    NotRunning,
+    /// The container runtime (Docker daemon / Podman socket) is not running or
+    /// not reachable, from a core `ConnectFailureKind::RuntimeUnavailable`
+    /// (#6588).
+    RuntimeUnavailable,
+    /// A file operation was refused because the target name is already taken,
+    /// from a core `FileErrorKind::AlreadyExists` (#6592). The file browser
+    /// hands it to the replace / keep-both prompt where one applies.
+    AlreadyExists,
+    /// A file is larger than a single read may load, from a core
+    /// `FileErrorKind::TooLarge` (#6592).
+    TooLarge,
+    /// The target filesystem is full or the account's quota is used up, from
+    /// a core `FileErrorKind::DiskFull` (#6592).
+    DiskFull,
+    /// The connection carrying a file operation was lost or is not open, from
+    /// a core `FileErrorKind::ConnectionLost` (#6592).
+    ConnectionLost,
+    /// The connection type cannot do this file operation at all, from a core
+    /// `FileErrorKind::NotSupported` (#6592).
+    NotSupported,
+    /// A file operation failed for a reason no other code names, from a core
+    /// `FileErrorKind::Failed` (#6592). The message says what happened.
+    FileOperationFailed,
+    /// The SSH key file is missing, unreadable or in an unsupported format or
+    /// cipher, from a core `ConnectFailureKind::KeyUnusable` (#6589).
+    KeyUnusable,
+    /// The SSH client and server share no key-exchange, cipher, MAC or
+    /// host-key algorithm, from a core `ConnectFailureKind::NoCommonAlgorithm`
+    /// (#6589).
+    NoCommonAlgorithm,
+    /// The SOCKS / HTTP proxy refused the tunnel or its credentials, from a
+    /// core `ConnectFailureKind::ProxyFailed` (#6589).
+    ProxyFailed,
+    /// Signed in, but the server refused the session channel, PTY or shell,
+    /// from a core `ConnectFailureKind::ShellRefused` (#6589).
+    ShellRefused,
 }
 
 impl IpcErrorCode {
@@ -226,8 +265,42 @@ impl IpcErrorCode {
             // untyped transport failures already carry.
             K::Unreachable => Self::Unreachable,
             K::Dns => Self::Dns,
+            K::NotRunning => Self::NotRunning,
+            K::RuntimeUnavailable => Self::RuntimeUnavailable,
+            K::KeyUnusable => Self::KeyUnusable,
+            K::NoCommonAlgorithm => Self::NoCommonAlgorithm,
+            K::ProxyFailed => Self::ProxyFailed,
+            K::ShellRefused => Self::ShellRefused,
         }
     }
+
+    /// The code for a typed core file-operation failure (#6592). Exhaustive,
+    /// so a new core kind is a compile error here until it is given a code.
+    pub fn from_file_error_kind(kind: FileErrorKind) -> Self {
+        use FileErrorKind as K;
+        match kind {
+            K::NotFound => Self::NotFound,
+            K::PermissionDenied => Self::PermissionDenied,
+            K::AlreadyExists => Self::AlreadyExists,
+            K::IsDirectory => Self::IsDirectory,
+            K::TooLarge => Self::TooLarge,
+            K::DiskFull => Self::DiskFull,
+            K::ConnectionLost => Self::ConnectionLost,
+            K::Timeout => Self::Timeout,
+            K::NotSupported => Self::NotSupported,
+            K::Failed => Self::FileOperationFailed,
+        }
+    }
+}
+
+/// Whether `message` carries a `[thub-code:<slug>]` marker naming a code the
+/// IPC envelope routes (an agent marker such as `agent_outdated`, or a typed
+/// connect category). A file-operation failure that carries one keeps the
+/// legacy remote-error mapping so that code survives (#6592).
+pub(crate) fn carries_routed_code(message: &str) -> bool {
+    marker_slug(message)
+        .and_then(IpcErrorCode::from_slug)
+        .is_some()
 }
 
 /// Errors that can occur in terminal operations.
@@ -365,6 +438,24 @@ pub enum TerminalError {
     /// folders are copied file by file by the frontend's pane engine.
     #[error("{0} is a folder, not a file")]
     IsDirectory(String),
+
+    /// A file-browser operation failed (#6592), typed by its cause so the
+    /// envelope `code` says why (not found, permission denied, already
+    /// exists, disk full, connection lost, …) for every backend alike.
+    ///
+    /// `message` is the plain description without backend or variant
+    /// prefixes; it is what the IPC envelope carries. The `Display` text —
+    /// what the log records — names the `backend` (`SFTP`, `File browser`).
+    /// Built via [`crate::files::sftp::map_file_error`].
+    #[error("{backend} error: {message}")]
+    FileOperation {
+        /// Which file browser failed, for the log.
+        backend: &'static str,
+        /// Why it failed.
+        kind: FileErrorKind,
+        /// What failed, in the backend's own words.
+        message: String,
+    },
 }
 
 impl TerminalError {
@@ -468,6 +559,7 @@ impl TerminalError {
             TerminalError::InvalidParams(_) => C::InvalidParams,
             TerminalError::Timeout(_) => C::Timeout,
             TerminalError::IsDirectory(_) => C::IsDirectory,
+            TerminalError::FileOperation { kind, .. } => C::from_file_error_kind(*kind),
         }
     }
 
@@ -481,9 +573,45 @@ impl TerminalError {
     /// variant prefixes (`Failed to spawn terminal: Spawn failed: …`). The UI
     /// supplies the headline and hint from the code; the `Display` text — what
     /// the log records — keeps the prefixes.
+    ///
+    /// An untyped spawn failure drops them too (#6588): `Failed to spawn
+    /// terminal: Spawn failed: Failed to load key: …` reaches the screen as
+    /// `Failed to load key: …`. See [`connect_detail`](Self::connect_detail).
     pub(crate) fn display_message(&self) -> String {
+        if let TerminalError::SpawnFailed(_) = self {
+            return self.connect_detail();
+        }
+        // A file-operation failure is its plain description (#6592); the
+        // backend label stays in the log.
+        if let TerminalError::FileOperation { message, .. } = self {
+            return message.clone();
+        }
         self.connect_failure_detail()
             .unwrap_or_else(|| strip_marker(&self.to_string()))
+    }
+
+    /// What failed, in the backend's own words, for any connect failure
+    /// (#6588): the description without the machine marker, the
+    /// `TerminalError` variant prefix (`Failed to spawn terminal:`,
+    /// `SSH error:`, `Connection failed:`) and the core `SessionError` prefixes
+    /// it wraps (`Spawn failed:`, `Session not found:`, `Session not
+    /// running:`). Every other error is its [`display_message`](Self::display_message).
+    ///
+    /// The one helper both the connect failure screen (through
+    /// `display_message`) and a tunnel's start reason use, so the two never
+    /// disagree on which prefixes are noise.
+    pub(crate) fn connect_detail(&self) -> String {
+        if let Some(detail) = self.connect_failure_detail() {
+            return detail;
+        }
+        match self {
+            TerminalError::SpawnFailed(msg)
+            | TerminalError::SshError(msg)
+            | TerminalError::ConnectionFailed(msg) => {
+                strip_session_error_prefix(&strip_marker(msg)).to_string()
+            }
+            other => other.display_message(),
+        }
     }
 
     /// The text after the marker of a connect failure tagged with a typed
@@ -654,6 +782,21 @@ mod tests {
             (K::Refused, IpcErrorCode::Refused, "refused"),
             (K::Unreachable, IpcErrorCode::Unreachable, "unreachable"),
             (K::Dns, IpcErrorCode::Dns, "dns"),
+            (K::NotRunning, IpcErrorCode::NotRunning, "not_running"),
+            (
+                K::RuntimeUnavailable,
+                IpcErrorCode::RuntimeUnavailable,
+                "runtime_unavailable",
+            ),
+            // SSH key, algorithm, proxy and shell failures (#6589).
+            (K::KeyUnusable, IpcErrorCode::KeyUnusable, "key_unusable"),
+            (
+                K::NoCommonAlgorithm,
+                IpcErrorCode::NoCommonAlgorithm,
+                "no_common_algorithm",
+            ),
+            (K::ProxyFailed, IpcErrorCode::ProxyFailed, "proxy_failed"),
+            (K::ShellRefused, IpcErrorCode::ShellRefused, "shell_refused"),
         ];
         // Every core kind but `AuthFailed` (its own variant) has a case.
         assert_eq!(cases.len(), K::ALL.len() - 1);
@@ -677,6 +820,83 @@ mod tests {
             assert_eq!(json["code"], slug);
             assert_eq!(json["message"], "boom");
         }
+    }
+
+    /// An untyped connect failure reaches the screen as the backend's own
+    /// description, without `Failed to spawn terminal: Spawn failed:` or the
+    /// other core prefixes; the logged `Display` keeps them (#6588).
+    #[test]
+    fn untyped_connect_failure_message_drops_the_stacked_prefixes() {
+        let cases = [
+            (
+                SessionError::SpawnFailed("Failed to load key: gone".into()),
+                "Failed to spawn terminal: Spawn failed: Failed to load key: gone",
+            ),
+            (
+                SessionError::NotFound("Container 'web' is gone".into()),
+                "Failed to spawn terminal: Session not found: Container 'web' is gone",
+            ),
+            (
+                SessionError::NotRunning("Container 'web' is stopped".into()),
+                "Failed to spawn terminal: Session not running: Container 'web' is stopped",
+            ),
+        ];
+        for (core, logged) in cases {
+            let description = core.to_string();
+            let description = strip_session_error_prefix(&description).to_string();
+            let err = TerminalError::from_session_spawn(core);
+            assert_eq!(err.code(), IpcErrorCode::SpawnFailed);
+            assert_eq!(err.to_string(), logged, "the log keeps the prefixes");
+            let json = serde_json::to_value(&err).expect("serialize");
+            assert_eq!(json["message"], description.as_str());
+        }
+    }
+
+    /// `connect_detail` drops the variant and core prefixes of an SSH connect
+    /// failure, which the tunnel start reason shows (#6588), and leaves a
+    /// non-connect error as its display message.
+    #[test]
+    fn connect_detail_drops_ssh_and_core_prefixes() {
+        let err = TerminalError::from_session_ssh(SessionError::SpawnFailed(
+            "Failed to load key: gone".into(),
+        ));
+        assert_eq!(
+            err.to_string(),
+            "SSH error: Spawn failed: Failed to load key: gone"
+        );
+        assert_eq!(err.connect_detail(), "Failed to load key: gone");
+        assert_eq!(
+            TerminalError::ConnectionFailed("Connection failed: x".into()).connect_detail(),
+            "x"
+        );
+        let typed = TerminalError::from_session_spawn(SessionError::classified(
+            termihub_core::errors::ConnectFailureKind::RuntimeUnavailable,
+            "Docker is down",
+        ));
+        assert_eq!(typed.connect_detail(), "Docker is down");
+        assert_eq!(
+            TerminalError::NotFound("x".into()).connect_detail(),
+            "Not found: x"
+        );
+    }
+
+    /// The Docker attach and runtime kinds keep their own envelope codes
+    /// (#6588), so the overlay can pick their heading and hint.
+    #[test]
+    fn docker_attach_and_runtime_kinds_have_their_own_codes() {
+        use termihub_core::errors::ConnectFailureKind as K;
+        let stopped = TerminalError::from_session_spawn(SessionError::classified(
+            K::NotRunning,
+            "Container 'web' is not running",
+        ));
+        let json = serde_json::to_value(&stopped).expect("serialize");
+        assert_eq!(json["code"], "not_running");
+        assert_eq!(json["message"], "Container 'web' is not running");
+        let down = TerminalError::from_session_spawn(SessionError::classified(
+            K::RuntimeUnavailable,
+            "Selected runtime is Docker but the daemon is unreachable",
+        ));
+        assert_eq!(down.code(), IpcErrorCode::RuntimeUnavailable);
     }
 
     /// The done-when of #5183: a refused connect to a closed port reaches the
@@ -929,7 +1149,8 @@ mod tests {
             (
                 TerminalError::SpawnFailed("boom".to_string()),
                 "spawn_failed",
-                "Failed to spawn terminal: boom",
+                // A connect failure is the backend's own words (#6588).
+                "boom",
             ),
             (
                 TerminalError::AuthFailed("Authentication failed".to_string()),

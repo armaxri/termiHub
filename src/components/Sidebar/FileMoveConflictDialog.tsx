@@ -8,6 +8,7 @@ import {
   type PendingFileConflict,
   type PendingFileWriteConflict,
 } from "@/hooks/useFileMoveTransfer";
+import { FileConflictDetails } from "./FileConflictDetails";
 import "./FileMoveConflictDialog.css";
 
 interface FileMoveConflictDialogProps {
@@ -204,7 +205,9 @@ function BatchItemConflictDialog({
       confirmOnEnter={!(hasRest && applyToRest)}
       onConfirm={() => answer("replace")}
       onCancel={() => onAnswer({ choice: "cancel" })}
-    />
+    >
+      <FileConflictDetails existing={pending.existing} incoming={pending.incoming} />
+    </ConfirmDialog>
   );
 }
 
@@ -262,6 +265,8 @@ export function FileMoveConflictDialog({
       data-testid="file-move-conflict-dialog"
       onConfirm={onConfirm}
       onCancel={onCancel}
-    />
+    >
+      {write && <FileConflictDetails existing={write.existing} incoming={write.incoming} />}
+    </ConfirmDialog>
   );
 }

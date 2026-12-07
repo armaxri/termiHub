@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import {
   Monitor,
   Keyboard,
@@ -50,6 +51,8 @@ interface RemoteDesktopToolbarProps {
   /** Whether the Files popover is open. */
   filesOpen?: boolean;
   onToggleFiles?: () => void;
+  /** Ref to the Files button, where focus returns when the popover closes (#6593). */
+  filesButtonRef?: Ref<HTMLButtonElement>;
   /**
    * Whether the canvas holds the keyboard (#5836): the toolbar then says that
    * keystrokes go to the remote desktop and how to release them; otherwise
@@ -103,6 +106,7 @@ export function RemoteDesktopToolbar({
   filesTitle = "Files",
   filesOpen = false,
   onToggleFiles,
+  filesButtonRef,
   captured = false,
   nextScaleMode,
   revealed = false,
@@ -171,6 +175,7 @@ export function RemoteDesktopToolbar({
       {filesButton !== "hidden" && onToggleFiles && (
         <span className="rd-toolbar__files" title={filesTitle}>
           <Button
+            ref={filesButtonRef}
             variant="ghost"
             size="sm"
             iconOnly

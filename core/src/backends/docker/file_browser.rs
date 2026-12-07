@@ -541,16 +541,9 @@ pub(super) fn check_exec_exit_code(exit_code: Option<i64>, stderr: &[u8]) -> Res
     }
 }
 
-/// Map docker exec stderr to appropriate `FileError`.
+/// Map docker exec stderr to the matching typed `FileError` (#6592).
 fn map_docker_error(stderr: &str) -> FileError {
-    let lower = stderr.to_lowercase();
-    if lower.contains("no such file") || lower.contains("not found") {
-        FileError::NotFound(stderr.trim().to_string())
-    } else if lower.contains("permission denied") {
-        FileError::PermissionDenied(stderr.trim().to_string())
-    } else {
-        FileError::OperationFailed(stderr.trim().to_string())
-    }
+    FileError::from_command_output(stderr)
 }
 
 /// Simple shell escaping for single-quoted strings.
@@ -740,6 +733,23 @@ mod tests {
         assert_eq!(argv.last(), Some(&"+"));
     }
 
+    /// `stat -c %a` reports setuid/setgid/sticky as a fourth octal digit; the
+    /// permission string must keep them (#6649).
+    #[test]
+    fn parse_find_output_keeps_special_bits() {
+        let output = "tmp\tf\t4096\t1705321845\t1777\td\t\n\
+                       su\tf\t10\t1705321845\t4755\tf\t\n";
+        let entries = parse_find_output(output, "/").unwrap();
+        let perms = |name: &str| {
+            entries
+                .iter()
+                .find(|e| e.name == name)
+                .and_then(|e| e.permissions.clone())
+        };
+        assert_eq!(perms("tmp").as_deref(), Some("rwxrwxrwt"));
+        assert_eq!(perms("su").as_deref(), Some("rwsr-xr-x"));
+    }
+
     #[test]
     fn parse_find_output_portable_script_sample() {
         // Representative output of LIST_DIR_SCRIPT. Because the script derives
@@ -854,6 +864,15 @@ mod tests {
     fn map_docker_error_permission_denied() {
         let err = map_docker_error("cat: /etc/shadow: Permission denied");
         assert!(matches!(err, FileError::PermissionDenied(_)));
+    }
+
+    #[test]
+    fn map_docker_error_already_exists_and_disk_full() {
+        use crate::errors::FileErrorKind;
+        let err = map_docker_error("mkdir: cannot create directory '/a': File exists");
+        assert_eq!(err.kind(), FileErrorKind::AlreadyExists);
+        let err = map_docker_error("sh: write error: No space left on device");
+        assert_eq!(err.kind(), FileErrorKind::DiskFull);
     }
 
     #[test]

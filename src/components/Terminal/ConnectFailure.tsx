@@ -25,7 +25,7 @@ import { connectionStateHeading } from "@/utils/connectionStateCopy";
  * instead of retyping it by hand (#1829). Returns the promise so the Button drives
  * its success flash; a rejection surfaces via the Button's error toast.
  */
-async function copyCommand(command: string): Promise<void> {
+export async function copyCommand(command: string): Promise<void> {
   await writeClipboard(command);
   // toast-policy: no-in-place-surface — the command is on the clipboard
   toast.success("Command copied to clipboard");
@@ -73,7 +73,7 @@ export function ConnectErrorDetails({ error }: { error: string }) {
  * the clipboard with a success toast. Reuses the pattern established for the
  * X-server setup dialog (#1819).
  */
-function CommandBlock({ command, testId }: { command: string; testId?: string }) {
+export function CommandBlock({ command, testId }: { command: string; testId?: string }) {
   return (
     <div className="terminal-connection-overlay__command-row">
       <code className="terminal-connection-overlay__hint-code">{command}</code>

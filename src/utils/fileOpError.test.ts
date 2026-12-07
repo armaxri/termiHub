@@ -1,0 +1,65 @@
+import { describe, it, expect } from "vitest";
+
+import { describeFileOpFailure, fileOpFailureKind, listingFailureMessage } from "./fileOpError";
+import { isAlreadyExistsError } from "./fileDragMove";
+
+/** The IPC envelope a typed file-operation failure rejects with (#6592). */
+const envelope = (code: string, message: string) => ({ code, message, details: null });
+
+describe("fileOpError (#6592)", () => {
+  it("maps each typed code to its kind", () => {
+    const cases: [string, string][] = [
+      ["not_found", "not_found"],
+      ["permission_denied", "permission_denied"],
+      ["already_exists", "already_exists"],
+      ["is_directory", "is_directory"],
+      ["too_large", "too_large"],
+      ["disk_full", "disk_full"],
+      ["connection_lost", "connection_lost"],
+      ["agent_transport_closed", "connection_lost"],
+      ["timeout", "timeout"],
+      ["agent_timeout", "timeout"],
+      ["not_supported", "not_supported"],
+      ["file_operation_failed", "other"],
+      ["remote_error", "other"],
+    ];
+    for (const [code, kind] of cases) {
+      expect(fileOpFailureKind(envelope(code, "x")), code).toBe(kind);
+    }
+    expect(fileOpFailureKind(new Error("plain"))).toBe("other");
+  });
+
+  it("words the title from the operation, the name and the cause", () => {
+    const failure = describeFileOpFailure(
+      "delete",
+      "a.txt",
+      envelope("permission_denied", "Permission denied: /srv/a.txt")
+    );
+    expect(failure).toEqual({
+      kind: "permission_denied",
+      title: "Couldn't delete \"a.txt\": you don't have permission.",
+      detail: "Permission denied: /srv/a.txt",
+    });
+    expect(describeFileOpFailure("delete", "a.txt", envelope("disk_full", "full")).title).toBe(
+      'Couldn\'t delete "a.txt": the disk is full.'
+    );
+  });
+
+  it("keeps an untyped failure's words as the detail", () => {
+    const failure = describeFileOpFailure("rename", "a.txt", new Error("odd failure"));
+    expect(failure.title).toBe('Couldn\'t rename "a.txt": odd failure');
+    expect(failure.detail).toBe("odd failure");
+  });
+
+  it("words a failed listing as one line", () => {
+    expect(listingFailureMessage(envelope("connection_lost", "SFTP not connected"))).toBe(
+      "Couldn't open this folder: the connection was lost. SFTP not connected"
+    );
+    expect(listingFailureMessage(new Error("denied"))).toBe("Couldn't open this folder: denied");
+  });
+
+  it("hands a typed already-exists refusal to the conflict prompt", () => {
+    expect(isAlreadyExistsError(envelope("already_exists", "/srv/a.txt"))).toBe(true);
+    expect(isAlreadyExistsError(envelope("permission_denied", "/srv/a.txt"))).toBe(false);
+  });
+});

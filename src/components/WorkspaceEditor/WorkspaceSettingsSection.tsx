@@ -24,6 +24,8 @@ const BUILTIN_THEMES: SelectOption[] = [
   { value: "solarized-dark", label: "Solarized Dark" },
   // eslint-disable-next-line copy/copy-style -- "Solarized Light" is the theme's name
   { value: "solarized-light", label: "Solarized Light" },
+  { value: "high-contrast-dark", label: "High contrast dark" },
+  { value: "high-contrast-light", label: "High contrast light" },
   { value: "system", label: "System" },
 ];
 

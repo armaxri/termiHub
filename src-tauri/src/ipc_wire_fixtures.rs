@@ -212,6 +212,36 @@ fn session_fixture() -> Value {
                 K::Dns,
                 "Could not resolve host 'db.internal': failed to lookup address information",
             ),
+            "containerStopped": failure(
+                "containerStopped",
+                K::NotRunning,
+                "Container 'web' is not running",
+            ),
+            "runtimeUnavailable": failure(
+                "runtimeUnavailable",
+                K::RuntimeUnavailable,
+                "Selected runtime is Docker but the daemon at unix:///var/run/docker.sock is unreachable",
+            ),
+            "keyUnusable": failure(
+                "keyUnusable",
+                K::KeyUnusable,
+                "Failed to load key: cannot read ~/.ssh/id_work: No such file or directory (os error 2)",
+            ),
+            "noCommonAlgorithm": failure(
+                "noCommonAlgorithm",
+                K::NoCommonAlgorithm,
+                "SSH handshake with switch.lan:22 failed: No common Kex algorithm",
+            ),
+            "proxyFailed": failure(
+                "proxyFailed",
+                K::ProxyFailed,
+                "SOCKS5 proxy p.corp:1080: authentication failed",
+            ),
+            "shellRefused": failure(
+                "shellRefused",
+                K::ShellRefused,
+                "Shell request failed: channel closed",
+            ),
             "untyped": wire(
                 "untyped",
                 &TerminalError::from_session_spawn(SessionError::SpawnFailed("pty closed".into())),

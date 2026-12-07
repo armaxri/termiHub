@@ -79,6 +79,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 icon={item.icon}
                 iconName={item.iconName}
                 label={item.label}
+                view={item.view}
                 isActive={sidebarView === item.view && !sidebarCollapsed}
                 onClick={() => setSidebarView(item.view)}
               />

@@ -39,7 +39,7 @@ vi.mock("@/components/ui", async () => {
   };
 });
 
-import { TransferQueue, TRANSFER_PANEL_AUTO_COLLAPSE_MS } from "./TransferQueue";
+import { TransferQueue, TRANSFER_PANEL_AUTO_COLLAPSE_MS, countRowsBelow } from "./TransferQueue";
 import { TransferQueueIndicator } from "./TransferQueueIndicator";
 import { resetTransferSummaries, showTransferSummary } from "./transferSummaryVisibility";
 import { TooltipProvider, toast } from "@/components/ui";
@@ -149,6 +149,42 @@ describe("TransferQueue panel", () => {
     );
     expect(query("transfer-queue")).not.toBeNull();
     expect(queryAll('[data-testid="transfer-row"]')).toHaveLength(2);
+  });
+
+  it("is a named Transfers region with its rows as a list (#6596)", () => {
+    seed([entry({ id: "t1" }), entry({ id: "t2", name: "other.bin" })]);
+    renderQueue();
+    const panel = query("transfer-queue")!;
+    expect(panel.tagName).toBe("SECTION");
+    expect(panel.getAttribute("aria-label")).toBe("Transfers");
+    const list = query("transfer-queue-list")!;
+    expect(list.getAttribute("role")).toBe("list");
+    const items = Array.from(list.children);
+    expect(items).toHaveLength(2);
+    for (const item of items) {
+      expect(item.getAttribute("role")).toBe("listitem");
+      expect(item.querySelector('[data-testid="transfer-row"]')).not.toBeNull();
+    }
+  });
+
+  it("lists running transfers above failed and finished ones (#6599)", () => {
+    seed([
+      entry({ id: "f1", name: "failed-1", state: "failed", error: "Connection reset by peer" }),
+      entry({ id: "c1", name: "done", state: "completed", percent: 100 }),
+      entry({ id: "f2", name: "failed-2", state: "failed", error: "Permission denied" }),
+      entry({ id: "q1", name: "waiting", state: "queued" }),
+      entry({ id: "a1", name: "running", state: "active" }),
+      entry({ id: "p1", name: "held", state: "paused" }),
+    ]);
+    renderQueue();
+    const names = queryAll('[data-testid="transfer-row-name"]').map((el) => el.textContent);
+    expect(names).toEqual(["running", "held", "waiting", "failed-1", "failed-2", "done"]);
+  });
+
+  it("shows no 'more' hint while every row is in view", () => {
+    seed([entry({ id: "t1" })]);
+    renderQueue();
+    expect(query("transfer-queue-more")).toBeNull();
   });
 
   function renderQueue() {
@@ -291,6 +327,42 @@ describe("TransferQueue panel", () => {
     });
     afterEach(() => {
       vi.useRealTimers();
+    });
+
+    it("is a named Transfers region with its rows as a list (#6596)", () => {
+      seed([entry({ id: "t1" }), entry({ id: "t2", name: "other.bin" })]);
+      renderQueue();
+      const panel = query("transfer-queue")!;
+      expect(panel.tagName).toBe("SECTION");
+      expect(panel.getAttribute("aria-label")).toBe("Transfers");
+      const list = query("transfer-queue-list")!;
+      expect(list.getAttribute("role")).toBe("list");
+      const items = Array.from(list.children);
+      expect(items).toHaveLength(2);
+      for (const item of items) {
+        expect(item.getAttribute("role")).toBe("listitem");
+        expect(item.querySelector('[data-testid="transfer-row"]')).not.toBeNull();
+      }
+    });
+
+    it("lists running transfers above failed and finished ones (#6599)", () => {
+      seed([
+        entry({ id: "f1", name: "failed-1", state: "failed", error: "Connection reset by peer" }),
+        entry({ id: "c1", name: "done", state: "completed", percent: 100 }),
+        entry({ id: "f2", name: "failed-2", state: "failed", error: "Permission denied" }),
+        entry({ id: "q1", name: "waiting", state: "queued" }),
+        entry({ id: "a1", name: "running", state: "active" }),
+        entry({ id: "p1", name: "held", state: "paused" }),
+      ]);
+      renderQueue();
+      const names = queryAll('[data-testid="transfer-row-name"]').map((el) => el.textContent);
+      expect(names).toEqual(["running", "held", "waiting", "failed-1", "failed-2", "done"]);
+    });
+
+    it("shows no 'more' hint while every row is in view", () => {
+      seed([entry({ id: "t1" })]);
+      renderQueue();
+      expect(query("transfer-queue-more")).toBeNull();
     });
 
     function renderQueue() {
@@ -586,5 +658,26 @@ describe("TransferQueueIndicator (minimized)", () => {
       renderIndicator();
       expect(query("transfer-queue-indicator")?.textContent).toContain("1 transferring");
     });
+  });
+});
+
+describe("countRowsBelow (#6599)", () => {
+  function box(top: number, height: number): HTMLElement {
+    const el = document.createElement("div");
+    el.getBoundingClientRect = () => ({ top, height, bottom: top + height }) as DOMRect;
+    return el;
+  }
+
+  it("counts the rows that end below the list's visible area", () => {
+    // A 132px list from y=100: rows of 30, 52 and 52px (the last one ends at 234).
+    const list = box(100, 132);
+    list.append(box(100, 30), box(130, 52), box(182, 52));
+    expect(countRowsBelow(list)).toBe(1);
+  });
+
+  it("is zero when every row fits, and ignores rows with no layout", () => {
+    const list = box(100, 132);
+    list.append(box(100, 30), box(130, 30), box(0, 0));
+    expect(countRowsBelow(list)).toBe(0);
   });
 });

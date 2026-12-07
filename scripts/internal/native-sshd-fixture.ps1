@@ -51,13 +51,23 @@
     server-side, as the Docker and macOS twins do: sessions prints the main
     sshd's master PID and every process below it as JSON (pid, ppid, name,
     command line); kill-sessions -Pids '<pid> ...' ends each named connection
-    (a direct child of that master, nothing else) and then its processes.
+    (a direct child of that master, nothing else) and then its processes,
+    skips a PID that is no connection any more (it already ended) and waits
+    until the killed connections have exited.
 
     stop / start take the listener down and bring it back (state kept); stop
     also ends the sessions the fixture's sshd spawned. down removes the
     tasks, the test user and its profile, and the state dir. On any start or
     self-test failure the sshd log, `sshd -t`, the task result and the
     OpenSSH event log are printed so CI shows the real cause.
+
+    client-ports -Pids '<pid> ...' (#6600) prints, as a JSON object, the
+    client (source) port of each named connection of the main sshd: the
+    socket's remote port when the TCP table names the connection as its
+    owner, else the last "Connection from ... port N" / "Accepted ... port N"
+    line that connection's PID wrote to the sshd log. The harness matches it
+    against its own app's sockets, so a test drops only its own connection
+    and never a parallel worker's.
 
     This script cannot be exercised off Windows; it is first verified by the
     nightly native-sshd jobs (integration-fixtures.yml, system-integration.yml).
@@ -71,7 +81,7 @@
 param(
     [Parameter(Mandatory = $true, Position = 0)]
     [ValidateSet('up', 'start', 'stop', 'env', 'down', 'jump-start', 'jump-stop', 'jump-sessions',
-        'sessions', 'kill-sessions')]
+        'sessions', 'kill-sessions', 'client-ports')]
     [string]$Action,
 
     [string]$Dir = (Join-Path $env:ProgramData 'termihub-native-sshd'),
@@ -529,11 +539,78 @@ function Write-FixtureSession {
     Write-Output (ConvertTo-Json -InputObject ([ordered]@{ master = $masterPid; processes = $procs }) -Depth 4 -Compress)
 }
 
+function Write-FixtureClientPort([string]$PidList) {
+    # JSON {"<pid>": <client port>} for the named connections of the main
+    # sshd (direct children of its master; anything else is left out), so the
+    # harness can tell its own app's connection from a parallel worker's
+    # (#6600). A connection whose port is not known yet is left out too.
+    $ports = [ordered]@{}
+    $masterPid = Get-SshdMasterPid
+    $tokens = @($PidList -split '[\s,]+' | Where-Object { $_ })
+    if ($null -ne $masterPid -and $tokens.Count -gt 0) {
+        $connections = @(Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId=$masterPid" |
+                ForEach-Object { [int]$_.ProcessId })
+        $wanted = @($tokens | ForEach-Object { [int]$_ } | Where-Object { $connections -contains $_ })
+        if ($wanted.Count -gt 0) {
+            Add-ClientPortFromTcpTable $wanted $ports
+            $missing = @($wanted | Where-Object { -not $ports.Contains("$_") })
+            if ($missing.Count -gt 0) {
+                Add-ClientPortFromLog $missing $ports
+            }
+        }
+    }
+    Write-Output (ConvertTo-Json -InputObject $ports -Compress)
+}
+
+function Add-ClientPortFromTcpTable([int[]]$Wanted, $Ports) {
+    # An inherited socket stays owned by the process that accepted it (the
+    # master), so this finds a connection only when it owns its own socket.
+    $listenPort = [int]((Get-Content -LiteralPath $PortFile -Raw).Trim())
+    $sockets = @(Get-NetTCPConnection -LocalPort $listenPort -State Established -ErrorAction SilentlyContinue)
+    foreach ($socket in $sockets) {
+        $owner = [int]$socket.OwningProcess
+        if ($Wanted -contains $owner) {
+            $Ports["$owner"] = [int]$socket.RemotePort
+        }
+    }
+}
+
+function Add-ClientPortFromLog([int[]]$Wanted, $Ports) {
+    # Win32-OpenSSH prefixes each line of its -E log with the writing PID.
+    # The last match wins, so a reused PID's older line is overridden by the
+    # line the live connection wrote.
+    if (-not (Test-Path -LiteralPath $LogFile)) {
+        return
+    }
+    $pattern = '^(?<pid>\d+) .*?(?:Connection from \S+ port (?<port>\d+) on |Accepted \S+ for \S+ from \S+ port (?<port>\d+)\b)'
+    # sshd keeps the log open for writing: share it rather than lock it.
+    $stream = [IO.File]::Open($LogFile, 'Open', 'Read', 'ReadWrite, Delete')
+    $reader = [IO.StreamReader]::new($stream)
+    try {
+        while ($null -ne ($line = $reader.ReadLine())) {
+            $match = [regex]::Match($line, $pattern)
+            if ($match.Success -and $Wanted -contains [int]$match.Groups['pid'].Value) {
+                $Ports[$match.Groups['pid'].Value] = [int]$match.Groups['port'].Value
+            }
+        }
+    } finally {
+        $reader.Dispose()
+    }
+}
+
 function Stop-FixtureSession([string]$PidList) {
     # Each PID must name a connection of the main sshd (a direct child of its
     # master), so nothing else on the host is ever touched. The connection's
     # process goes first, so the client sees the link drop rather than a
     # clean shell exit; the processes below it (collected before) follow.
+    #
+    # A PID that is no longer a connection is skipped, not an error: the
+    # harness lists sessions and kills them in two steps, and a connection
+    # that ended in between (its client closed it, or a parallel test's
+    # session finished) is already gone, which is what was asked (#6353).
+    # It is never killed: a reused PID may name something else by now.
+    # Then it waits until every killed connection has really exited, so the
+    # caller's next look at the sessions no longer sees it.
     $masterPid = Get-SshdMasterPid
     if ($null -eq $masterPid) {
         throw 'the fixture sshd is not running'
@@ -543,17 +620,44 @@ function Stop-FixtureSession([string]$PidList) {
         throw 'kill-sessions needs -Pids'
     }
     $below = @(Get-DescendantProcess $masterPid)
+    $killed = [Collections.Generic.List[int]]::new()
     foreach ($token in $tokens) {
         $id = [int]$token
         $connection = @($below | Where-Object { [int]$_.ProcessId -eq $id -and [int]$_.ParentProcessId -eq $masterPid })
         if ($connection.Count -eq 0) {
-            throw "pid $id is no connection of the fixture sshd (master $masterPid)"
+            Write-FixtureLog "pid $id is no connection of the fixture sshd (master $masterPid) any more; already gone, skipped"
+            continue
         }
         $victims = @($id) + @(Get-DescendantProcess $id | ForEach-Object { [int]$_.ProcessId })
         foreach ($victim in $victims) {
-            Stop-Process -Id $victim -Force -ErrorAction SilentlyContinue
+            try {
+                Stop-Process -Id $victim -Force -ErrorAction Stop
+            } catch {
+                # No such process: it exited on its own (or with its parent).
+                # Anything else (access denied) is logged; the wait below
+                # then fails if the connection itself survived.
+                if ($_.FullyQualifiedErrorId -notlike 'NoProcessFoundForGivenId*') {
+                    Write-FixtureLog "could not stop pid $victim of connection ${id}: $($_.Exception.Message)"
+                }
+            }
         }
-        Write-FixtureLog "dropped connection $id (pids $($victims -join ' '))"
+        $killed.Add($id)
+        Write-FixtureLog "dropping connection $id (pids $($victims -join ' '))"
+    }
+    if ($killed.Count -eq 0) {
+        return
+    }
+    $deadline = (Get-Date).AddSeconds(15)
+    while ($true) {
+        $alive = @($killed | Where-Object { $null -ne (Get-Process -Id $_ -ErrorAction SilentlyContinue) })
+        if ($alive.Count -eq 0) {
+            Write-FixtureLog "dropped connection(s) $($killed -join ' ')"
+            return
+        }
+        if ((Get-Date) -ge $deadline) {
+            throw "connection(s) $($alive -join ' ') of the fixture sshd (master $masterPid) still run 15s after the kill"
+        }
+        Start-Sleep -Milliseconds 200
     }
 }
 
@@ -882,6 +986,7 @@ switch ($Action) {
     'jump-sessions' { Assert-Jump; Write-Output (Get-GatewaySessionCount) }
     'sessions' { Assert-State; Write-FixtureSession }
     'kill-sessions' { Assert-State; Stop-FixtureSession $Pids }
+    'client-ports' { Assert-State; Write-FixtureClientPort $Pids }
     'env' { Assert-State; Write-FixtureEnvironment $GitHubEnv.IsPresent }
     'down' { Invoke-Down }
 }

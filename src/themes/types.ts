@@ -142,6 +142,14 @@ export interface ThemeDefinition {
    * entry falls back to its `variables.css` default. Built-in themes only.
    */
   controls?: ThemeControls;
+  /**
+   * Built-in high-contrast themes only (#6569): sets `data-contrast="high"` on
+   * the document root, which turns on the stronger chrome in
+   * `styles/high-contrast.css` (thicker focus ring, outlined hovered and
+   * highlighted rows, a visible border on every button). Custom and plugin
+   * themes never set it.
+   */
+  highContrast?: boolean;
 }
 
 /** Form-control colours a theme may supply in place of the plain-token defaults. */

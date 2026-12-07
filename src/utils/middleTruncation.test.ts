@@ -10,6 +10,7 @@ import {
   splitNameAmongSiblings,
   splitNameAmongSiblingsWithin,
   splitNameForMiddleTruncation,
+  splitNamesAmongSiblings,
 } from "./middleTruncation";
 
 describe("splitForMiddleTruncation (#6214)", () => {
@@ -361,5 +362,79 @@ describe('a sibling tail leaves its head room for its "…" (#6471)', () => {
 
   it("keeps the first code point whole in the minimum head", () => {
     expect(minCutHead("🚀 Launch")).toBe("🚀…");
+  });
+});
+
+describe("splitNamesAmongSiblings: one pass per level (#6585)", () => {
+  const PROD = "Kubernetes exec for the Frankfurt production cluster";
+  const STAGING = "Kubernetes exec for the Frankfurt staging cluster";
+  const ARCHIVE = "Kubernetes exec for the Frankfurt archive cluster";
+
+  /** Every name split the per-row way, for comparison. */
+  function perRow(names: readonly string[], tailChars?: number) {
+    return new Map(names.map((name) => [name, splitNameAmongSiblings(name, names, tailChars)]));
+  }
+
+  // The #6452 / #6461 fixtures: the level split must cut exactly as before.
+  const fixtures: readonly (readonly string[])[] = [
+    [PROD, STAGING],
+    [PROD, STAGING, ARCHIVE],
+    [PROD, STAGING, "Clusters"],
+    [PROD, PROD, STAGING],
+    [PROD],
+    ["Release", "Rebuild"],
+    ["socks5://localhost:1080", "socks5://localhost:1081"],
+    ["Deploy staging", "Deploy production", "Deploy"],
+    ["prod-db-primary-eu-west-1", "prod-db-replica-eu-west-1", "prod-db-primary-us-east-1"],
+    ["Kubernetes", "Kubernetes exec", "Kubernetes exec for the Frankfurt production cluster"],
+    ["Café für Entwicklung Produktion", "Café für Entwicklung Staging-Umgebung"],
+    ["🚀 Rocket launch control east", "🚀 Rocket launch control west"],
+    [],
+  ];
+
+  it.each(fixtures.map((names) => [names.join(" | ") || "(empty)", names] as const))(
+    "gives the per-row parts for %s",
+    (_label, names) => {
+      expect(splitNamesAmongSiblings(names)).toEqual(perRow(names));
+    }
+  );
+
+  it("gives the per-row parts for any tail length", () => {
+    const names = [PROD, STAGING, ARCHIVE, "Kubernetes exec for the Berlin production cluster"];
+    for (const tailChars of [0, 3, 8, 12, 20]) {
+      expect(splitNamesAmongSiblings(names, tailChars)).toEqual(perRow(names, tailChars));
+    }
+  });
+
+  it("gives the per-row parts for generated lists", () => {
+    // A seeded generator: names built from few words share starts often.
+    let seed = 6585;
+    const next = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    const words = ["prod", "staging", "db", "cluster", "eu-west", "Frankfurt", "a", "web.01", "x"];
+    const joints = [" ", "-", ".", "/", ":", "_"];
+    for (let round = 0; round < 200; round++) {
+      const names = Array.from({ length: 1 + next(12) }, () => {
+        let name = words[next(words.length)];
+        const count = next(6);
+        for (let i = 0; i < count; i++) {
+          name += joints[next(joints.length)] + words[next(words.length)];
+        }
+        return name;
+      });
+      expect(splitNamesAmongSiblings(names)).toEqual(perRow(names));
+    }
+  });
+
+  it("splits a large level in linear time, not per sibling pair", () => {
+    const names = Array.from(
+      { length: 2000 },
+      (_, i) => `Kubernetes exec for the Frankfurt production cluster ${i}`
+    );
+    const splits = splitNamesAmongSiblings(names);
+    expect(splits.size).toBe(2000);
+    expect(splits.get(names[7])).toEqual(splitNameAmongSiblings(names[7], names));
   });
 });

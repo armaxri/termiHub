@@ -477,7 +477,8 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     id: "strongerTerminalContrast",
     label: "Stronger terminal contrast",
-    description: "Raise the minimum contrast of terminal text from 3:1 to 7:1",
+    description:
+      "Raise the minimum contrast of terminal text from 3:1 to 7:1 (always on with high-contrast themes)",
     category: "accessibility",
     keywords: [
       "contrast",
@@ -492,7 +493,8 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     id: "a11yTheme",
     label: "Theme and colors",
-    description: "Pick a contrast-checked color theme (set under Appearance)",
+    description:
+      "Pick a contrast-checked color theme, such as High contrast dark or light (set under Appearance)",
     category: "accessibility",
     keywords: ["theme", "contrast", "colors", "dark", "light", "high contrast", "accessibility"],
   },
@@ -1174,6 +1176,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "Bring saved MobaXterm sessions and their folders into termiHub (one-time migration)",
     category: "import",
     keywords: [
+      "from another tool",
       "mobaxterm",
       "moba",
       "import",
@@ -1187,6 +1190,26 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     ],
   },
   {
+    id: "importPutty",
+    label: "Import from PuTTY",
+    description:
+      "Bring saved PuTTY sessions and host keys into termiHub, from this computer or a .reg export",
+    category: "import",
+    keywords: [
+      "from another tool",
+      "putty",
+      "import",
+      "migrate",
+      "migration",
+      "switch",
+      "sessions",
+      "saved sessions",
+      "registry",
+      "reg",
+      "host keys",
+    ],
+  },
+  {
     id: "importSshConfig",
     label: "Import from ~/.ssh/config",
     description: "Create saved SSH connections from the hosts in your OpenSSH client config",
@@ -1194,6 +1217,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     keywords: [
       // In the folded Advanced group until #5860.
       "advanced",
+      "from another tool",
       "ssh",
       "ssh config",
       "openssh",
@@ -1208,21 +1232,50 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     label: "Onboard hosts from a CSV / inventory",
     description: "Create many saved connections at once from a CSV or inventory file",
     category: "import",
-    keywords: ["csv", "inventory", "fleet", "onboard", "hosts", "bulk", "import", "tsv"],
+    keywords: [
+      "from another tool",
+      "csv",
+      "inventory",
+      "fleet",
+      "onboard",
+      "hosts",
+      "bulk",
+      "import",
+      "tsv",
+    ],
   },
   {
     id: "importExportConnections",
     label: "Import / export connections",
     description: "Move saved connections and folders between termiHub installs as a JSON file",
     category: "import",
-    keywords: ["import", "export", "json", "connections", "share", "transfer", "file"],
+    keywords: [
+      "between termihub installs",
+      "import",
+      "export",
+      "json",
+      "connections",
+      "share",
+      "transfer",
+      "file",
+    ],
   },
   {
     id: "importExportAutomations",
     label: "Import / export automations",
     description: "Move automations between termiHub installs as a JSON file",
     category: "import",
-    keywords: ["import", "export", "json", "automations", "macros", "workflows", "share", "file"],
+    keywords: [
+      "between termihub installs",
+      "import",
+      "export",
+      "json",
+      "automations",
+      "macros",
+      "workflows",
+      "share",
+      "file",
+    ],
   },
   {
     id: "portableMode",

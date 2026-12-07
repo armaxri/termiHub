@@ -184,7 +184,7 @@ describe("file-browser actions drive the authoritative region", () => {
     await useAppStore.getState().navigateSession("sess-1", "/srv");
     await flush();
 
-    expect(currentFileBrowsersView().session.error).toBe("denied");
+    expect(currentFileBrowsersView().session.error).toBe("Couldn't open this folder: denied");
     expectParity();
   });
 
@@ -457,7 +457,9 @@ describe("stale directory-list responses are dropped by request order (SM-007)",
     await useAppStore.getState().navigateSession("sess-1", "/srv");
     await flush();
 
-    expect(currentFileBrowsersView().session.error).toBe("session dropped");
+    expect(currentFileBrowsersView().session.error).toBe(
+      "Couldn't open this folder: session dropped"
+    );
     expect(currentFileBrowsersView().session.loading).toBe(false);
     expectParity();
   });
@@ -471,7 +473,7 @@ describe("stale directory-list responses are dropped by request order (SM-007)",
     await useAppStore.getState().refreshSession();
     await flush();
 
-    expect(currentFileBrowsersView().session.error).toBe("no route");
+    expect(currentFileBrowsersView().session.error).toBe("Couldn't open this folder: no route");
     expect(currentFileBrowsersView().session.loading).toBe(false);
     expectParity();
   });
@@ -503,7 +505,7 @@ describe("stale directory-list responses are dropped by request order (SM-007)",
     vi.mocked(sessionListFiles).mockRejectedValueOnce(new Error("denied"));
     await useAppStore.getState().navigateSession("sess-1", "/srv");
     await flush();
-    expect(currentFileBrowsersView().session.error).toBe("denied");
+    expect(currentFileBrowsersView().session.error).toBe("Couldn't open this folder: denied");
 
     useAppStore.getState().clearFileBrowserError("session");
     expect(currentFileBrowsersView().session.error).toBeNull();
@@ -652,7 +654,9 @@ describe("stale directory-list responses are dropped by request order (SM-007)",
     vi.mocked(sessionListFiles).mockRejectedValueOnce("session string err");
     await useAppStore.getState().refreshSession();
     await settle();
-    expect(currentFileBrowsersView().session.error).toBe("session string err");
+    expect(currentFileBrowsersView().session.error).toBe(
+      "Couldn't open this folder: session string err"
+    );
   });
 });
 

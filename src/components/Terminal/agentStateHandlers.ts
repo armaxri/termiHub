@@ -11,7 +11,9 @@ import { currentAgentsView } from "@/store/agentsBridge";
 import {
   clearAgentDisconnectIntent,
   consumeAgentDisconnectIntent,
+  hasAgentDisconnectIntent,
 } from "@/store/agentDisconnectIntent";
+import { announceAgentTransition } from "@/store/statusAnnouncements";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { currentSessionView, type ProjectedSessionStatus } from "@/store/sessionBridge";
 import { listAgentSessions as apiListAgentSessions } from "@/services/api";
@@ -434,7 +436,18 @@ export async function handleAgentStateChange(
   const { session_id: agentId, state, error, reason, ended_tabs: endedTabs } = payload;
   frontendLog("disconnect", `agent-state-change agent=${agentId} state=${state}`);
   const store = useAppStore.getState();
-  store.setAgentConnectionState(agentId, state as RemoteAgentDefinition["connectionState"], error);
+  const nextState = state as RemoteAgentDefinition["connectionState"];
+  const agent = currentAgentsView().remoteAgents.find((a) => a.id === agentId);
+  // Read before the state write and the intent consume below (#6595).
+  announceAgentTransition({
+    agentId,
+    name: agent?.name ?? "Agent",
+    previous: agent?.connectionState,
+    next: nextState,
+    userEnd: reason === "user" || reason === "shutdown" || hasAgentDisconnectIntent(agentId),
+    updatePending: agentId in store.agentUpdatePending,
+  });
+  store.setAgentConnectionState(agentId, nextState, error);
   const agentTerminalTabs = agentTerminalTabsOf(agentId, getAllTabs());
 
   if (state === "connecting" || state === "connected") {

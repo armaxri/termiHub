@@ -7,6 +7,8 @@ import { darkTheme } from "./dark";
 import { lightTheme } from "./light";
 import { solarizedDarkTheme } from "./solarized-dark";
 import { solarizedLightTheme } from "./solarized-light";
+import { highContrastDarkTheme } from "./high-contrast-dark";
+import { highContrastLightTheme } from "./high-contrast-light";
 
 /**
  * Empty-state text links (R-139, #5702).
@@ -21,7 +23,14 @@ import { solarizedLightTheme } from "./solarized-light";
  */
 
 const AA_NORMAL_TEXT = 4.5;
-const BUILT_IN_THEMES = [darkTheme, lightTheme, solarizedDarkTheme, solarizedLightTheme];
+const BUILT_IN_THEMES = [
+  darkTheme,
+  lightTheme,
+  solarizedDarkTheme,
+  solarizedLightTheme,
+  highContrastDarkTheme,
+  highContrastLightTheme,
+];
 const SURFACES = ["sidebarBg", "bgPrimary", "bgSecondary"] as const;
 
 describe("empty-state link colour contrast (WCAG 2.2 AA)", () => {
@@ -43,11 +52,7 @@ describe("empty-state link colour contrast (WCAG 2.2 AA)", () => {
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** [CSS file under src/, link selector] whose text colour must be the link token. */
-const LINK_RULES: [string, string][] = [
-  ["components/Sidebar/ConnectionList.css", ".connections-empty__link"],
-  ["components/Sidebar/ConnectionList.css", ".connections-empty__link:hover"],
-  ["components/ui/ui.css", ".ui-empty__link"],
-];
+const LINK_RULES: [string, string][] = [["components/ui/ui.css", ".ui-empty__link"]];
 
 /** The declarations of the rule headed exactly by `selector` in `css`. */
 function ruleBody(css: string, selector: string): string | undefined {

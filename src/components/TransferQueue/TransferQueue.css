@@ -328,6 +328,14 @@
   justify-content: flex-end;
 }
 
+/* "N more below" (#6599): the list scrolls, but overlay scrollbars hide that. */
+.transfer-queue__more {
+  align-self: center;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
 /* Overall rate + ETA (PROD-038), pushed to the left of the footer actions. */
 .transfer-queue__throughput {
   margin-right: auto;

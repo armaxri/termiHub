@@ -65,7 +65,7 @@ class FakeDriver:
         return ""
 
 
-class TestLeavesTabThenFails(TabsUi, SystemTest):
+class TestLeavesTabThenFails{tag}(TabsUi, SystemTest):
     @pytest.fixture(scope="class", autouse=True)
     @classmethod
     def _system_test_app(cls, request):
@@ -129,7 +129,7 @@ class FakeDriver:
             self.dirty = False
 
 
-class TestLeavesDialogThenFails(TabsUi, SystemTest):
+class TestLeavesDialogThenFails{tag}(TabsUi, SystemTest):
     @pytest.fixture(scope="class", autouse=True)
     @classmethod
     def _system_test_app(cls, request):
@@ -155,8 +155,13 @@ MODAL_RESET = """
 def _run_suite(tmp_path: Path, *, reset: bool, stuck: bool = False, modal: bool = False):
     suite, reset_src = (MODAL_SUITE, MODAL_RESET) if modal else (SUITE, RESET)
     test_file = tmp_path / "test_rerun_suite.py"
+    # The failure bundle lands in the shared artifacts dir, named after the node
+    # id. Several checks here run the same suite, so under xdist one check's
+    # bundle_dirs teardown deleted another's live bundle. A per-check class-name
+    # suffix (the tmp dir name is unique per test) keeps their bundles apart.
+    tag = "_" + re.sub(r"\W", "_", tmp_path.name)
     test_file.write_text(
-        textwrap.dedent(suite).format(stuck=stuck, reset=reset_src if reset else ""),
+        textwrap.dedent(suite).format(stuck=stuck, reset=reset_src if reset else "", tag=tag),
         encoding="utf-8",
     )
     env = {**os.environ}

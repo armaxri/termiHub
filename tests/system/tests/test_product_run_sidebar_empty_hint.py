@@ -25,7 +25,10 @@ from termihub_harness.product_run.sidebar_empty_hint import (
 )
 
 TOGGLE = "settings-experimental-features"
-CARD_TEXT = "No connections yet Create your first connection to get started. New connection"
+CARD_TEXT = (
+    "No connections yet Save the hosts, shells and devices you use, and open each one again in "
+    "one click. New connection"
+)
 
 
 # ── app-free grade tests ──────────────────────────────────────────────────

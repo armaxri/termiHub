@@ -22,11 +22,13 @@ const SETTLE_MS = 150;
 /** Wheel pixels that step the strip by one tab (one mouse-wheel notch is ~100). */
 const WHEEL_STEP_PX = 40;
 
-/** What the strip renders from its overflow (#6393, #6403 review). */
+/**
+ * What the strip renders from its overflow (#6393, #6403 review). The
+ * whole-tab clip is not part of it: it changes with every pixel scrolled, so
+ * the hook writes it straight to the scroller (#6586) instead of re-rendering
+ * the strip and every tab on each scroll event.
+ */
 export interface TabStripState extends TabStripOverflow {
-  /** Pixels hidden at each side so no tab shows cut in half. */
-  clipLeft: number;
-  clipRight: number;
   /** Room after the last tab so the strip can rest at any tab start. */
   spacer: number;
   /** The width each tab of a full strip takes so whole tabs fill it (#6410); `0` otherwise. */
@@ -36,8 +38,6 @@ export interface TabStripState extends TabStripOverflow {
 }
 
 interface StripGeometry extends TabStripOverflow {
-  clipLeft: number;
-  clipRight: number;
   spacer: number;
   fill: number;
   /** Where the last tab ends: tabs that grow or shrink move the active one. */
@@ -48,8 +48,6 @@ interface StripGeometry extends TabStripOverflow {
 
 const NO_GEOMETRY: StripGeometry = {
   ...NO_OVERFLOW,
-  clipLeft: 0,
-  clipRight: 0,
   spacer: 0,
   fill: 0,
   contentEnd: 0,
@@ -59,8 +57,6 @@ const NO_GEOMETRY: StripGeometry = {
 function sameGeometry(a: StripGeometry, b: StripGeometry): boolean {
   return (
     sameOverflow(a, b) &&
-    Math.abs(a.clipLeft - b.clipLeft) < 0.5 &&
-    Math.abs(a.clipRight - b.clipRight) < 0.5 &&
     a.fill === b.fill &&
     Math.abs(a.clientWidth - b.clientWidth) < 0.5 &&
     // Sub-pixel layout and whole-pixel scrolling jitter these by under 2px.
@@ -130,6 +126,55 @@ function tabFloors(scroller: HTMLElement): number[] {
   });
 }
 
+/**
+ * Hides `left`/`right` pixels of the scroller so no tab shows cut in half
+ * (#6403 review). Written to the element, not rendered (#6586), and only when
+ * it changed.
+ */
+function applyClip(scroller: HTMLElement, clip: { left: number; right: number }): void {
+  const value = clip.left || clip.right ? `inset(0 ${clip.right}px 0 ${clip.left}px)` : "";
+  if (scroller.style.clipPath !== value) scroller.style.clipPath = value;
+}
+
+/**
+ * Calls `run` at most once per animation frame (#6586): the first call runs at
+ * once, later ones in the same frame are folded into one run on the next frame.
+ * Falls back to a 16ms timer where there is no `requestAnimationFrame`.
+ */
+function frameThrottle(run: () => void): { schedule: () => void; cancel: () => void } {
+  const hasFrames = typeof requestAnimationFrame === "function";
+  let frame: number | TimerHandle | undefined;
+  let dirty = false;
+  const request = (cb: () => void) =>
+    hasFrames ? requestAnimationFrame(cb) : clock.setTimeout(cb, 16);
+  const tick = () => {
+    if (!dirty) {
+      frame = undefined;
+      return;
+    }
+    dirty = false;
+    run();
+    frame = request(tick);
+  };
+  return {
+    schedule: () => {
+      if (frame !== undefined) {
+        dirty = true;
+        return;
+      }
+      run();
+      frame = request(tick);
+    },
+    cancel: () => {
+      if (frame === undefined) return;
+      if (hasFrames) cancelAnimationFrame(frame as number);
+      else clock.clearTimeout(frame as TimerHandle);
+      frame = undefined;
+      dirty = false;
+    },
+  };
+}
+
 /** Props for {@link useTabStripOverflow}. */
 interface TabStripOverflowOptions {
   /** The horizontally scrolling element that holds the tabs. */
@@ -161,49 +206,59 @@ export function useTabStripOverflow({
   const pendingReveal = useRef<number | null>(null);
   // The fill last applied: the next one keeps it while it still fits (#6507).
   const fillRef = useRef(0);
+  // The tabs' own minimum widths, read on resize and title-floor changes only:
+  // scrolling moves the tabs but never resizes them (#6586).
+  const floorsRef = useRef<number[] | null>(null);
 
-  const measure = useCallback(() => {
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    const { view, tabs } = stripView(scroller);
-    const overflow = tabStripOverflow(view, tabs);
-    // The clip hides what is really on screen, to the sub-pixel (#6443).
-    const clip = overflow.overflowing
-      ? wholeTabClip({ ...view, clientWidth: exactClientWidth(scroller) }, tabs)
-      : { left: 0, right: 0 };
-    const next: StripGeometry = {
-      ...overflow,
-      clipLeft: clip.left,
-      clipRight: clip.right,
-      spacer: overflow.overflowing ? endSpacer(view.clientWidth, tabs) : 0,
-      fill: overflow.overflowing
-        ? tabFillWidth(view.clientWidth, tabFloors(scroller), fillRef.current)
-        : 0,
-      contentEnd: tabs.length ? tabs[tabs.length - 1].right : 0,
-      clientWidth: view.clientWidth,
-    };
-    fillRef.current = next.fill;
-    setGeometry((prev) => {
-      if (sameGeometry(prev, next)) return prev;
-      // Keep the jitter out of the values that re-run the reveal.
-      const steady = (a: number, b: number) => (Math.abs(a - b) < 2 ? a : b);
-      return {
-        ...next,
-        spacer: steady(prev.spacer, next.spacer),
-        contentEnd: steady(prev.contentEnd, next.contentEnd),
+  const measureWith = useCallback(
+    (freshFloors: boolean) => {
+      const scroller = scrollerRef.current;
+      if (!scroller) return;
+      const { view, tabs } = stripView(scroller);
+      const overflow = tabStripOverflow(view, tabs);
+      // The clip hides what is really on screen, to the sub-pixel (#6443).
+      applyClip(
+        scroller,
+        overflow.overflowing
+          ? wholeTabClip({ ...view, clientWidth: exactClientWidth(scroller) }, tabs)
+          : { left: 0, right: 0 }
+      );
+      if (freshFloors || floorsRef.current === null) floorsRef.current = tabFloors(scroller);
+      const next: StripGeometry = {
+        ...overflow,
+        spacer: overflow.overflowing ? endSpacer(view.clientWidth, tabs) : 0,
+        fill: overflow.overflowing
+          ? tabFillWidth(view.clientWidth, floorsRef.current, fillRef.current)
+          : 0,
+        contentEnd: tabs.length ? tabs[tabs.length - 1].right : 0,
+        clientWidth: view.clientWidth,
       };
-    });
-  }, [scrollerRef]);
+      fillRef.current = next.fill;
+      setGeometry((prev) => {
+        if (sameGeometry(prev, next)) return prev;
+        // Keep the jitter out of the values that re-run the reveal.
+        const steady = (a: number, b: number) => (Math.abs(a - b) < 2 ? a : b);
+        return {
+          ...next,
+          spacer: steady(prev.spacer, next.spacer),
+          contentEnd: steady(prev.contentEnd, next.contentEnd),
+        };
+      });
+    },
+    [scrollerRef]
+  );
+  const measure = useCallback(() => measureWith(true), [measureWith]);
 
-  // Re-measure on scroll and whenever the strip or its tabs resize; a free
-  // scroll (trackpad, scrollbar) settles on the nearest tab start once quiet,
-  // unless a drag is still under way.
+  // Re-measure on scroll (at most once a frame, #6586) and whenever the strip
+  // or its tabs resize; a free scroll (trackpad, scrollbar) settles on the
+  // nearest tab start once quiet, unless a drag is still under way.
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
     let settle: TimerHandle | undefined;
+    const scrolled = frameThrottle(() => measureWith(false));
     const onScroll = () => {
-      measure();
+      scrolled.schedule();
       clock.clearTimeout(settle);
       settle = clock.setTimeout(() => {
         if (pointerDown.current) return;
@@ -224,7 +279,8 @@ export function useTabStripOverflow({
     window.addEventListener("pointerdown", down, true);
     window.addEventListener("pointerup", up, true);
     window.addEventListener("pointercancel", up, true);
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measure());
     observer?.observe(scroller);
     if (scroller.firstElementChild) observer?.observe(scroller.firstElementChild);
     // A tab whose title floor changes resizes without resizing the list.
@@ -235,6 +291,7 @@ export function useTabStripOverflow({
     floors?.observe(scroller, { subtree: true, attributeFilter: ["data-title-floor"] });
     return () => {
       floors?.disconnect();
+      scrolled.cancel();
       clock.clearTimeout(settle);
       scroller.removeEventListener("scroll", onScroll);
       window.removeEventListener("pointerdown", down, true);
@@ -242,7 +299,7 @@ export function useTabStripOverflow({
       window.removeEventListener("pointercancel", up, true);
       observer?.disconnect();
     };
-  }, [scrollerRef, measure, tabsKey]);
+  }, [scrollerRef, measure, measureWith, tabsKey]);
 
   // A vertical wheel scrolls the strip sideways. React's wheel listener is
   // passive, so this one is native to be allowed to take over the gesture.

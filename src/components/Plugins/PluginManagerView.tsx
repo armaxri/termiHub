@@ -11,6 +11,7 @@ import {
   Tooltip,
   toast,
   EmptyState,
+  SidebarEmptyState,
 } from "@/components/ui";
 import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
@@ -176,24 +177,27 @@ export function PluginManagerView() {
 
       <div className="plugin-manager__list" data-testid="plugin-list">
         {empty ? (
-          <EmptyState
-            variant="card"
-            icon={<Puzzle size={ICON_SIZE.lg} aria-hidden="true" />}
-            title="No plugins installed"
-            description="Plugins add connection types and tools."
-            role={null}
-            className="plugin-manager__no-plugins"
-            action={
-              <div className="plugin-manager__install-routes">
-                {browseButton}
-                {installButton}
-              </div>
-            }
+          <SidebarEmptyState
+            icon={Puzzle}
+            title="No plugins yet"
+            purpose="Plugins add connection types and tools."
+            primaryAction={{
+              label: "Browse plugins…",
+              icon: <Store size={ICON_SIZE.sm} />,
+              onClick: handleBrowse,
+              testId: "plugin-browse",
+            }}
+            secondaryAction={{
+              label: "Install from file…",
+              icon: <FileUp size={ICON_SIZE.sm} />,
+              onClick: () => void handlePickFile(),
+              testId: "plugin-install-from-file",
+            }}
             data-testid="plugin-list-empty"
           />
         ) : (
           <>
-            <div className="ui-section-label plugin-manager__sep">Installed ({plugins.length})</div>
+            <h3 className="ui-section-label plugin-manager__sep">Installed ({plugins.length})</h3>
             {filtered.length === 0 ? (
               <EmptyState title="No plugins match your search" data-testid="plugin-list-empty" />
             ) : (

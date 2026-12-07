@@ -20,6 +20,8 @@ back to termios when a PTY rejects the ``IOSSIOSPEED`` baud ioctl (#3701).
 
 from __future__ import annotations
 
+from typing import Optional
+
 import pytest
 
 from termihub_harness import (
@@ -121,6 +123,11 @@ class TestSerialLiveEcho(TerminalUi, TabsUi, ConnectionsUi, SystemTest):
     (serial has no local echo — only the device can put it there). Killing the
     fixture's ``socat`` then closes the PTY under the app, which must flip the
     tab out of the connected state and show the disconnect overlay (#1824).
+
+    Serial auto-reconnect is on by default (#5390), so a lost port puts the tab
+    into the reconnect loop, which waits for the port to come back; with it
+    off, the tab ends ``disconnected``. Both are checked on the steady region
+    state (#6567).
     """
 
     request_timeout = LIVE_CONNECT_REQUEST_TIMEOUT
@@ -134,9 +141,17 @@ class TestSerialLiveEcho(TerminalUi, TabsUi, ConnectionsUi, SystemTest):
         life = self._session(tab_id)
         return life.get("status") in EXITED_STATUSES or life.get("exit") is not None
 
-    def test_connect_echo_and_disconnect(self, serial_echo_pair):
+    def _failed_reconnect_attempt(self, tab_id: str) -> Optional[dict]:
+        """The tab's lifecycle once a reconnect attempt has failed, else ``None``."""
+        life = self._session(tab_id)
+        return life if life.get("lastAttemptError") else None
+
+    def _connect_and_echo(self, pair, *, auto_reconnect: bool) -> tuple[str, str]:
+        """Open a serial tab on ``pair``, prove the echo, return (name, tab id)."""
         name = unique_name("serial-echo")
-        self.create_serial_connection(name, port=serial_echo_pair.app_port, connect=True)
+        self.create_serial_connection(
+            name, port=pair.app_port, connect=True, auto_reconnect=auto_reconnect
+        )
 
         # Connect: a terminal tab titled with the connection name opens and is live.
         tab = self.wait(lambda: self.find_tab(name), what="the serial tab to open")
@@ -148,14 +163,10 @@ class TestSerialLiveEcho(TerminalUi, TabsUi, ConnectionsUi, SystemTest):
         self.run_command(marker)
         assert marker in self.wait_for_output(marker, tab_id=tab_id)
         assert not self._exited(tab_id)
+        assert self._session(tab_id).get("status") == "connected"
+        return name, tab_id
 
-        # Disconnect: the device vanishes; the tab must leave the connected state
-        # with the disconnect notice, and stay open for its scrollback.
-        serial_echo_pair.kill_socat()
-        self.wait(
-            lambda: self._exited(tab_id),
-            what="the serial tab to be marked disconnected",
-        )
+    def _assert_overlay_and_responsive(self, name: str) -> None:
         self.wait(
             lambda: self.driver.exists("terminal-disconnect-overlay"),
             what="the disconnect overlay",
@@ -163,3 +174,36 @@ class TestSerialLiveEcho(TerminalUi, TabsUi, ConnectionsUi, SystemTest):
         assert self.find_tab(name) is not None
         # The app stays responsive after losing the port.
         assert isinstance(self.driver.get_state(), dict)
+
+    def test_connect_echo_and_disconnect(self, serial_echo_pair):
+        name, tab_id = self._connect_and_echo(serial_echo_pair, auto_reconnect=True)
+
+        # Disconnect: the device vanishes. The tab leaves the connected state for
+        # the reconnect loop, which retries and says the port is not present —
+        # proof that the loop runs, not just that the drop was seen.
+        serial_echo_pair.kill_socat()
+        life = self.wait(
+            lambda: self._failed_reconnect_attempt(tab_id),
+            what="the serial tab's reconnect loop to report the missing port",
+        )
+        assert life.get("status") == "reconnecting", life
+        assert (life.get("reconnect") or {}).get("phase") in {"waiting", "connecting"}, life
+        assert "not present" in life["lastAttemptError"], life
+        assert life.get("endCause") == "device_gone", life
+        # A reconnecting tab is not exited (#6567).
+        assert life.get("exit") is None, life
+        self._assert_overlay_and_responsive(name)
+
+    def test_disconnect_without_auto_reconnect(self, serial_echo_pair):
+        name, tab_id = self._connect_and_echo(serial_echo_pair, auto_reconnect=False)
+
+        # With auto-reconnect off, losing the device ends the tab: disconnected,
+        # with the drop recorded as its exit.
+        serial_echo_pair.kill_socat()
+        self.wait(
+            lambda: self._session(tab_id).get("status") == "disconnected",
+            what="the serial tab to be marked disconnected",
+        )
+        life = self._session(tab_id)
+        assert (life.get("exit") or {}).get("reason") == "dropped", life
+        self._assert_overlay_and_responsive(name)

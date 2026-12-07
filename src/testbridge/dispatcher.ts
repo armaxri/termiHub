@@ -716,6 +716,69 @@ function openRadixListbox(trigger: Element): void {
   );
 }
 
+/** Whether `trigger` is mounted and accepts input (Radix ignores a disabled one). */
+function triggerEnabled(trigger: Element): boolean {
+  return (
+    trigger.isConnected &&
+    !trigger.hasAttribute("disabled") &&
+    !trigger.hasAttribute("data-disabled")
+  );
+}
+
+/** How many times one select verb presses Enter on a trigger whose listbox stays shut. */
+const MAX_OPEN_ATTEMPTS = 3;
+
+/**
+ * Open `trigger`'s listbox and poll `ready` once per frame until it answers,
+ * re-opening a listbox that stays shut (#6353).
+ *
+ * On a contended Windows WebView the first Enter can land while the trigger
+ * is still disabled, or while the editor around it is still settling, so the
+ * listbox opens and is dismissed at once (Radix hands focus back to the
+ * trigger) or never opens at all: the nightly saw `data-state=closed` with
+ * focus on the trigger. So wait for an enabled trigger before pressing Enter,
+ * and when the trigger is still closed a slice of the budget later, look the
+ * trigger up again (React may have replaced it) and press Enter once more. An
+ * open listbox is never pressed again: the verb then only waits for `ready`.
+ * Radix portals listbox content asynchronously, and on a contended CI webview
+ * that can take longer than a fixed frame count; the live Python bridge issues
+ * a single command with no retry, so waiting here is what makes one call
+ * sufficient. Returns what `ready` answered, or `null`, with the presses made.
+ */
+async function openRadixListboxUntil<T>(
+  root: ParentNode,
+  testId: string,
+  trigger: Element,
+  ready: () => T | null,
+  budgetMs: number
+): Promise<{ found: T | null; attempts: number }> {
+  const doc = ownerDocument(root);
+  const deadline = clock.now() + budgetMs;
+  const reopenAfterMs = Math.max(1, Math.floor(budgetMs / (MAX_OPEN_ATTEMPTS + 1)));
+  let current = trigger;
+  let attempts = 0;
+  let lastAttempt = -Infinity;
+  for (;;) {
+    const found = ready();
+    if (found) return { found, attempts };
+    const now = clock.now();
+    if (now >= deadline) return { found: null, attempts };
+    if (!current.isConnected) current = findByTestId(root, testId) ?? current;
+    const shut = current.getAttribute("data-state") !== "open" && !listboxOf(current, doc);
+    if (
+      shut &&
+      attempts < MAX_OPEN_ATTEMPTS &&
+      now - lastAttempt >= reopenAfterMs &&
+      triggerEnabled(current)
+    ) {
+      openRadixListbox(current);
+      attempts++;
+      lastAttempt = now;
+    }
+    await nextFrame();
+  }
+}
+
 /** The open design-system `Select` listbox in `doc`, or `null`. */
 function openListbox(doc: Document): Element | null {
   return doc.querySelector('[role="listbox"].ui-select__content[data-state="open"]');
@@ -772,24 +835,6 @@ async function closeListboxOf(trigger: Element, doc: Document, budgetMs: number)
 }
 
 /**
- * Poll `find` once per frame until it answers or `budgetMs` of wall-clock time
- * has passed. Radix portals listbox content asynchronously (open-state
- * re-render + portal mount + position effect), and on a contended CI webview
- * that can take longer than a fixed frame count (#6353). The live Python bridge
- * issues a single command with no retry, so waiting here is what makes one
- * call sufficient.
- */
-async function waitForElement<T>(find: () => T | null, budgetMs: number): Promise<T | null> {
-  const deadline = clock.now() + budgetMs;
-  let found = find();
-  while (!found && clock.now() < deadline) {
-    await nextFrame();
-    found = find();
-  }
-  return found;
-}
-
-/**
  * Every option value the design-system {@link Select} behind `trigger` offers
  * (#6277), read without choosing one: open the listbox, read its items, close
  * it again. A probe that selected each candidate instead changed the form and
@@ -799,12 +844,18 @@ async function waitForElement<T>(find: () => T | null, budgetMs: number): Promis
 async function radixOptionValues(
   root: ParentNode,
   trigger: Element,
+  testId: string,
   budgetMs: number
 ): Promise<string[] | string> {
   const doc = ownerDocument(root);
-  openRadixListbox(trigger);
-  const listbox = await waitForElement(() => listboxOf(trigger, doc), budgetMs);
-  if (!listbox) return "did not open";
+  const { found: listbox, attempts } = await openRadixListboxUntil(
+    root,
+    testId,
+    trigger,
+    () => listboxOf(findByTestId(root, testId) ?? trigger, doc),
+    budgetMs
+  );
+  if (!listbox) return `did not open after ${attempts} attempt(s)`;
   // The items mount with the listbox; give them one more frame to render.
   await nextFrame();
   const values = [...listbox.querySelectorAll(".ui-select__item[data-value]")].map(
@@ -819,7 +870,12 @@ async function radixOptionValues(
  * from one that opened without the option, or a trigger React replaced while
  * the verb held it. Read before the listbox is closed again.
  */
-function describeMissingOption(root: ParentNode, trigger: Element, testId: string): string {
+function describeMissingOption(
+  root: ParentNode,
+  trigger: Element,
+  testId: string,
+  attempts: number
+): string {
   const doc = ownerDocument(root);
   const own = listboxOf(trigger, doc);
   const listbox = own
@@ -842,7 +898,10 @@ function describeMissingOption(root: ParentNode, trigger: Element, testId: strin
     active === trigger
       ? "the trigger"
       : (active?.getAttribute("data-testid") ?? active?.tagName.toLowerCase() ?? "none");
-  return `listbox ${listbox}; ${others} other menu(s) open; trigger ${triggerState}; focus on ${focus}`;
+  return (
+    `listbox ${listbox}; ${others} other menu(s) open; trigger ${triggerState}; ` +
+    `focus on ${focus}; ${attempts} open attempt(s)`
+  );
 }
 
 /**
@@ -873,10 +932,15 @@ async function selectRadixOption(
   const findOption = (): Element | null =>
     root.querySelector(optionSelector) ?? doc.querySelector(optionSelector);
 
-  openRadixListbox(trigger);
-  const option = await waitForElement(findOption, budgetMs);
+  const { found: option, attempts } = await openRadixListboxUntil(
+    root,
+    testId,
+    trigger,
+    findOption,
+    budgetMs
+  );
   if (!option) {
-    const seen = describeMissingOption(root, trigger, testId);
+    const seen = describeMissingOption(root, trigger, testId, attempts);
     // Close the listbox again, as a user who did not find the option presses
     // Escape. Left open, Radix keeps the page under it inert (`pointer-events:
     // none` on <body>), so every later click reads as covered by <html> (#6256).
@@ -1734,7 +1798,7 @@ export async function dispatchCommand(
       if (!el.classList.contains("ui-select__trigger")) {
         return fail("selectOptions", `element data-testid="${command.testId}" is not a select`);
       }
-      const values = await radixOptionValues(deps.root, el, selectBudgetMs(deps));
+      const values = await radixOptionValues(deps.root, el, command.testId, selectBudgetMs(deps));
       return typeof values === "string"
         ? fail("selectOptions", `the listbox of data-testid="${command.testId}" ${values}`)
         : ok("selectOptions", values);

@@ -6,6 +6,9 @@
 }
 
 .connection-editor__header {
+  /* An h2 (#6598): the heading's own margin and line height stay out. */
+  margin: 0;
+  line-height: inherit;
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
   color: var(--text-primary);
