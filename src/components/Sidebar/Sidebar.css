@@ -18,7 +18,9 @@
 }
 
 .sidebar__title {
-  /* Sentence case, as the copy style asks (#5848, R-088). */
+  /* Sentence case, as the copy style asks (#5848, R-088). An h2 (#6598) that
+     keeps the section-label look: no heading margin. */
+  margin: 0;
 }
 
 .sidebar__content {
