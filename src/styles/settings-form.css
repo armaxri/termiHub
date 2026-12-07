@@ -448,3 +448,11 @@
 .settings-panel__file-path--secondary {
   color: var(--text-secondary-on-selection);
 }
+
+/* #6810: an action button with its result shown in place beside it. */
+.settings-form__action-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
