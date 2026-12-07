@@ -149,7 +149,7 @@ const GALLERY_CSS = `
   .tpg { display: grid; grid-template-columns: repeat(2, max-content); gap: 20px 32px; padding: 20px; width: max-content; background: var(--bg-primary); }
   .tpg-cell { margin: 0; }
   .tpg-caption { font-size: 12px; color: var(--text-secondary); margin: 0 0 6px; }
-  .tpg-pane { display: flex; height: 150px; }
+  .tpg-pane { display: flex; height: 230px; }
 `;
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
