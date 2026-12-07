@@ -1,0 +1,222 @@
+/**
+ * #6699: on a host-key or certificate trust prompt every fingerprint is shown
+ * in full. A fingerprint cut at the right edge on a group boundary looks
+ * complete, so on a possible man-in-the-middle screen the user would compare
+ * half a key. At 800x600 and 1280x800 this checks, for the changed SSH key
+ * (old and new fingerprint), the first-contact SSH key and the RDP
+ * certificate:
+ *
+ * - the fingerprint text is the full value and nothing of it scrolls or is
+ *   clipped: every piece lies inside its box, the box inside the dialog;
+ * - the copy button sits outside the box, at least 6 px away;
+ * - Reject is set apart from the accepts by a wider gap than the accepts
+ *   have between them, and has focus.
+ *
+ * Runs the real app against the in-browser IPC mock; the prompts arrive as
+ * backend events.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { VisualScenario } from "./harness/mockBackend";
+import type { VisualHandle } from "./harness/visualHandle";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const OLD_FP = "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8";
+const NEW_FP = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU";
+const CERT_FP =
+  "sha256:3F:A9:11:0C:5B:E2:7D:48:90:AA:16:CF:02:6E:B3:58:D1:44:7A:9E:" +
+  "0B:62:F5:C8:13:27:8D:EE:41:96:BC:05";
+const RDP_SESSION = "rd-hostkey-visual";
+const VIEWPORTS = [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+] as const;
+
+/** The smallest gap between a fingerprint box and its copy button. */
+const MIN_COPY_GAP = 6;
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+async function boot(page: Page, scenario: VisualScenario = {}): Promise<void> {
+  await page.addInitScript((s) => {
+    window.__VISUAL_SCENARIO__ = s;
+  }, scenario);
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+}
+
+async function sshPrompt(page: Page, changed: boolean): Promise<void> {
+  await page.evaluate(
+    ([isChanged, oldFp, newFp]) =>
+      window.__visual.emit("ssh-host-key-prompt", {
+        prompt_id: "visual-hostkey",
+        host: "prod.example",
+        port: 22,
+        key_type: "ssh-ed25519",
+        fingerprint: newFp,
+        changed: isChanged,
+        previous_keys: isChanged ? [{ key_type: "ssh-ed25519", fingerprint: oldFp }] : null,
+        owner: null,
+        connection_name: "prod",
+      }),
+    [changed, OLD_FP, NEW_FP] as const
+  );
+  await page.locator("[data-testid=ssh-hostkey-prompt]").waitFor();
+  await settle(page);
+}
+
+async function rdpCertPrompt(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const config = { type: "rdp", config: { host: "desk.example", port: 3389, username: "ana" } };
+    window.__visual.store
+      .getState()
+      .addTab("desk.example", "rdp", config, { contentType: "remote-desktop" });
+  });
+  await page.waitForFunction(() =>
+    (window.__VISUAL_INVOKED__ ?? []).includes("remote_desktop_connect")
+  );
+  await page.evaluate(
+    ([id, fp]) =>
+      window.__visual.emit("remote-desktop-cert-prompt", {
+        session_id: id,
+        host: "desk.example",
+        fingerprint: fp,
+        subject: "CN=desk.example",
+        changed: true,
+      }),
+    [RDP_SESSION, CERT_FP] as const
+  );
+  await page.locator("[data-testid=remote-desktop-cert-prompt]").waitFor();
+  await settle(page);
+}
+
+/** Every fingerprint's full value is on screen, inside its box and the dialog. */
+async function expectFullyVisible(page: Page, dialog: string, testId: string, value: string) {
+  const report = await page.evaluate(
+    ([dialogId, id]) => {
+      const dd = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      const box = dd?.querySelector<HTMLElement>(".ui-trust-prompt__fingerprint");
+      const modal = document.querySelector<HTMLElement>(`[data-testid="${dialogId}"]`);
+      const copy = document.querySelector<HTMLElement>(`[data-testid="${id}-copy"]`);
+      if (!dd || !box || !modal || !copy) return null;
+      const b = box.getBoundingClientRect();
+      const m = modal.getBoundingClientRect();
+      const c = copy.getBoundingClientRect();
+      const pieces = [...box.querySelectorAll<HTMLElement>(".ui-trust-prompt__fact-group")];
+      const outside = pieces
+        .filter((p) => {
+          const r = p.getBoundingClientRect();
+          return r.left < b.left - 0.5 || r.right > b.right + 0.5 || r.width === 0;
+        })
+        .map((p) => p.textContent);
+      // Any clipping ancestor up to the dialog would hide part of the value.
+      const scrolls: string[] = [];
+      for (let el: HTMLElement | null = box; el && el !== modal; el = el.parentElement) {
+        if (el.scrollWidth > el.clientWidth + 1) scrolls.push(el.className || el.tagName);
+      }
+      const style = getComputedStyle(box);
+      return {
+        text: box.textContent,
+        outside,
+        scrolls,
+        textOverflow: style.textOverflow,
+        whiteSpace: style.whiteSpace,
+        boxInDialog: b.left >= m.left && b.right <= m.right,
+        dialogInViewport: m.left >= 0 && m.right <= window.innerWidth,
+        copyGap: c.left - b.right,
+      };
+    },
+    [dialog, testId] as const
+  );
+  expect(report, `${testId} rendered`).not.toBeNull();
+  expect(report!.text).toBe(value);
+  expect(report!.outside).toEqual([]);
+  expect(report!.scrolls).toEqual([]);
+  expect(report!.textOverflow).not.toBe("ellipsis");
+  expect(report!.whiteSpace).not.toBe("nowrap");
+  expect(report!.boxInDialog).toBe(true);
+  expect(report!.dialogInViewport).toBe(true);
+  expect(report!.copyGap).toBeGreaterThanOrEqual(MIN_COPY_GAP);
+}
+
+/** Reject has focus and a wider gap to the accepts than they have between them. */
+async function expectRejectApart(page: Page, prefix: string, changed: boolean) {
+  const rect = (id: string) =>
+    page.locator(`[data-testid=${prefix}-${id}]`).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top };
+    });
+  const reject = await rect("reject");
+  const once = await rect("accept-once");
+  const remember = await rect("accept-remember");
+  const inner = remember.left - once.right;
+  const sameRow = Math.abs(reject.top - once.top) < 2;
+  if (sameRow) {
+    const outer = changed ? reject.left - remember.right : once.left - reject.right;
+    expect(outer, "Reject is a group gap away from the accepts").toBeGreaterThanOrEqual(16);
+    expect(outer).toBeGreaterThan(inner);
+  }
+  await expect(page.locator(`[data-testid=${prefix}-reject]`)).toBeFocused();
+}
+
+async function shoot(page: Page, testId: string, name: string, size: string) {
+  await page
+    .locator(`[data-testid=${testId}]`)
+    .screenshot({ path: join(SCREENS, "hostkey-prompt", `${name}-${size}.png`) });
+}
+
+for (const viewport of VIEWPORTS) {
+  const size = `${viewport.width}x${viewport.height}`;
+
+  test.describe(`trust prompts at ${size}`, () => {
+    test.use({ viewport });
+
+    test("a changed host key shows the old and the new fingerprint in full", async ({ page }) => {
+      await boot(page);
+      await sshPrompt(page, true);
+      await expectFullyVisible(page, "ssh-hostkey-prompt", "ssh-hostkey-prev-fingerprint", OLD_FP);
+      await expectFullyVisible(page, "ssh-hostkey-prompt", "ssh-hostkey-fingerprint", NEW_FP);
+      await expectRejectApart(page, "ssh-hostkey", true);
+      await shoot(page, "ssh-hostkey-prompt", "ssh-changed", size);
+    });
+
+    test("an unknown host key shows its fingerprint in full", async ({ page }) => {
+      await boot(page);
+      await sshPrompt(page, false);
+      await expectFullyVisible(page, "ssh-hostkey-prompt", "ssh-hostkey-fingerprint", NEW_FP);
+      await expect(page.locator("[data-testid=ssh-hostkey-fingerprint-glyph]")).toBeVisible();
+      await expectRejectApart(page, "ssh-hostkey", false);
+      await shoot(page, "ssh-hostkey-prompt", "ssh-unknown", size);
+    });
+
+    test("an RDP certificate shows its fingerprint in full", async ({ page }) => {
+      await boot(page, {
+        answers: {
+          remote_desktop_connect: RDP_SESSION,
+          remote_desktop_file_channel: { status: "notOffered" },
+        },
+      });
+      await rdpCertPrompt(page);
+      await expectFullyVisible(page, "remote-desktop-cert-prompt", "cert-fingerprint", CERT_FP);
+      await expectRejectApart(page, "cert", true);
+      await shoot(page, "remote-desktop-cert-prompt", "rdp-cert-changed", size);
+    });
+  });
+}
