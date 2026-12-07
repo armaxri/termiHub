@@ -35,6 +35,13 @@ import { readConfigBoolean, readConfigString } from "@/utils/connectionConfigFie
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { deferDelete, isDeleteUndone, showUndoToast } from "@/utils/undoableDelete";
+import {
+  folderPathLabel,
+  importDestination,
+  removeImportWithUndo,
+  revealImport,
+  showImportResultToast,
+} from "./connectionImportResult";
 
 /**
  * Connection-tree domain slice — a cut of the appStore god-module split
@@ -70,7 +77,18 @@ export interface ConnectionTreeSlice {
    * Save and connect awaits it to bind its tab to the saved connection (#5257).
    */
   addConnection: (connection: SavedConnection) => Promise<string | null>;
-  bulkAddConnections: (connections: SavedConnection[]) => void;
+  /**
+   * Persist imported connections, then raise the import result (#6812): how
+   * many landed in which folder, with "Show" and "Undo". `createdFolders` are
+   * the folders this import created (parents first), which Undo removes too.
+   */
+  bulkAddConnections: (connections: SavedConnection[], createdFolders?: ConnectionFolder[]) => void;
+  /**
+   * Undo an import (#6812): remove exactly these connections (with their
+   * stored credentials) and these new folders, behind a 10 s Undo toast like
+   * {@link deleteConnectionsWithUndo}.
+   */
+  removeImportWithUndo: (connectionIds: readonly string[], folderIds: readonly string[]) => void;
   /**
    * Persist an imported folder tree (#4850): `folders` (parents first) are
    * saved one after another so each exists before its children and
@@ -355,31 +373,54 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         });
     },
 
-    bulkAddConnections: (newConnections) => {
+    bulkAddConnections: (newConnections, createdFolders = []) => {
       if (newConnections.length === 0) return;
       frontendLog(
         "connection_sync",
         `bulkAddConnections: persisting ${newConnections.length} connections`
       );
       // One overlay per item: a partial import failure leaves exactly the rows
-      // that reached disk (FES-005, #2831).
-      Promise.all(
+      // that reached disk (FES-005, #2831), and Undo offers exactly those.
+      void Promise.allSettled(
         newConnections.map((c) =>
           persistWithOverlay(upsertConnection(c), () => persistConnection(stripPassword(c)), {
             previewId: c.id,
-          })
+          }).then((persistedId) => ({ ...c, id: persistedId || c.id }))
         )
-      )
-        .then(() => {
-          // toast-policy: off-screen — the import runs from Settings, off the connection tree
-          toast.success(
-            `Imported ${newConnections.length} ${newConnections.length === 1 ? "connection" : "connections"}`
-          );
-        })
-        .catch((err) => {
+      ).then((results) => {
+        const failed = results.find((r) => r.status === "rejected");
+        if (failed) {
+          const err = (failed as PromiseRejectedResult).reason;
           frontendLog("app_store", `Failed to persist imported connections: ${errorMessage(err)}`);
           toast.error(`Failed to import connections: ${errorMessage(err)}`);
+        }
+        const saved = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+        if (saved.length === 0) return;
+        const folders = [...currentConnectionsView().folders, ...createdFolders];
+        const destination = importDestination(saved, folders);
+        showImportResultToast({
+          count: saved.length,
+          destination: folderPathLabel(destination, folders),
+          onShow: () =>
+            revealImport(destination, saved[0]?.id, {
+              showConnectionsView: () => {
+                const layout = { sidebarView: "connections" as const, sidebarCollapsed: false };
+                set(layout);
+                get().updateLayoutConfig(layout);
+              },
+              toggleFolder: (id) => get().toggleFolder(id),
+            }),
+          onUndo: () =>
+            get().removeImportWithUndo(
+              saved.map((c) => c.id),
+              createdFolders.map((f) => f.id)
+            ),
         });
+      });
+    },
+
+    removeImportWithUndo: (connectionIds, folderIds) => {
+      removeImportWithUndo(connectionIds, folderIds, sweepDeletedConnectionRefs);
     },
 
     importConnectionTree: async (folders, connections) => {
@@ -396,7 +437,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         toast.error(`Failed to import connections: ${errorMessage(err)}`);
         return;
       }
-      get().bulkAddConnections(connections);
+      get().bulkAddConnections(connections, folders);
     },
 
     updateConnection: (connection) => {

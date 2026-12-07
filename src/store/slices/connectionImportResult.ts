@@ -1,0 +1,217 @@
+/**
+ * The result of a connection import (#6812): a toast that says how many
+ * connections landed where, with "Show" (reveal them in the Connections view)
+ * and "Undo" (remove exactly what this import created, with the usual 10 s
+ * window to take that back too).
+ *
+ * Kept out of `connectionTreeSlice` so the slice stays readable; it reaches the
+ * other domains only through the functions it is handed, never `../appStore`.
+ */
+
+import { toast } from "@/components/ui";
+import {
+  removeConnection as removeConnectionFromDisk,
+  removeFolder as removeFolderFromDisk,
+} from "@/services/storage";
+import { currentConnectionsView, persistWithOverlay } from "@/store/connectionsBridge";
+import {
+  removeConnection as removeConnectionFold,
+  removeFolder as removeFolderFold,
+} from "@/store/connectionsOverlay";
+import type { ConnectionFolder } from "@/types/connection";
+import { errorMessage } from "@/utils/errorMessage";
+import { frontendLog } from "@/utils/frontendLog";
+import { revealConnectionRow } from "@/utils/revealConnectionRow";
+import { deferDelete, isDeleteUndone, showUndoToast, UNDO_WINDOW_MS } from "@/utils/undoableDelete";
+
+type FolderLink = Pick<ConnectionFolder, "id" | "name" | "parentId">;
+
+/** The folder ids from the root down to `folderId` (inclusive); `[]` for root. */
+export function folderChain(folderId: string | null, folders: readonly FolderLink[]): string[] {
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  const chain: string[] = [];
+  let current = folderId;
+  while (current && byId.has(current) && !chain.includes(current)) {
+    chain.unshift(current);
+    current = byId.get(current)?.parentId ?? null;
+  }
+  return chain;
+}
+
+/**
+ * The folder an import went into: the deepest folder holding every imported
+ * connection (`null` = the top level). For PuTTY that is the chosen folder;
+ * for MobaXterm, whose folder tree is recreated below it, the chosen folder
+ * or the one subfolder everything landed in.
+ */
+export function importDestination(
+  connections: readonly { folderId?: string | null }[],
+  folders: readonly FolderLink[]
+): string | null {
+  let common: string[] | null = null;
+  for (const conn of connections) {
+    const chain = folderChain(conn.folderId ?? null, folders);
+    if (common === null) {
+      common = chain;
+      continue;
+    }
+    let n = 0;
+    while (n < common.length && n < chain.length && common[n] === chain[n]) n += 1;
+    common = common.slice(0, n);
+  }
+  return common && common.length > 0 ? common[common.length - 1] : null;
+}
+
+/** `Work / Lab` for a folder, `Connections` for the top level. */
+export function folderPathLabel(folderId: string | null, folders: readonly FolderLink[]): string {
+  const names = new Map(folders.map((f) => [f.id, f.name]));
+  const chain = folderChain(folderId, folders);
+  return chain.length === 0 ? "Connections" : chain.map((id) => names.get(id) ?? id).join(" / ");
+}
+
+/** "Imported 12 connections into Work / Lab". */
+export function importResultMessage(count: number, destination: string): string {
+  return `Imported ${count} ${count === 1 ? "connection" : "connections"} into ${destination}`;
+}
+
+/** What the result toast offers. */
+export interface ImportResultToast {
+  count: number;
+  destination: string;
+  onShow: () => void;
+  onUndo: () => void;
+}
+
+/** Raise the import result with its Show and Undo buttons. */
+export function showImportResultToast({ count, destination, onShow, onUndo }: ImportResultToast) {
+  let undone = false;
+  // toast-policy: off-screen — the import runs from Settings, off the connection tree; it offers Undo
+  toast.success(importResultMessage(count, destination), {
+    duration: UNDO_WINDOW_MS,
+    testId: "connection-import-result-toast",
+    cancel: { label: "Show", onClick: onShow, testId: "connection-import-result-show" },
+    action: {
+      label: "Undo",
+      testId: "connection-import-result-undo",
+      onClick: () => {
+        if (undone) return;
+        undone = true;
+        onUndo();
+      },
+    },
+  });
+}
+
+/** One deferred connection removal and its settled overlay. */
+interface PendingRemoval {
+  name: string;
+  cancel: () => boolean;
+  committed: Promise<void>;
+  persisted: Promise<unknown>;
+}
+
+/** Hide one connection now; remove it from disk (credentials included) once the window ends. */
+function deferConnectionRemoval(
+  conn: { id: string; name: string; sourceFile?: string | null },
+  sweep: (ids: readonly string[]) => void
+): PendingRemoval {
+  const pending = deferDelete(() => removeConnectionFromDisk(conn.id, conn.sourceFile));
+  const persisted = persistWithOverlay(removeConnectionFold(conn.id), () => pending.promise);
+  // Sweep sessions, tabs and bookmarks only once the delete is durable (FES-009).
+  void persisted.then(
+    () => sweep([conn.id]),
+    () => {}
+  );
+  return { name: conn.name, cancel: pending.cancel, committed: pending.promise, persisted };
+}
+
+/**
+ * Undo an import (#6812): hide exactly `connectionIds` and the import's new
+ * `folderIds` (parents first) at once, and commit their removal when the 10 s
+ * window of the "Removed …" toast ends — connections first, which also deletes
+ * their stored credentials, then the folders, deepest first. Undo on that toast
+ * drops every commit, so nothing is written. Ids no longer present are skipped.
+ */
+export function removeImportWithUndo(
+  connectionIds: readonly string[],
+  folderIds: readonly string[],
+  sweep: (ids: readonly string[]) => void
+): void {
+  const view = currentConnectionsView();
+  const ids = new Set(connectionIds);
+  const conns = view.connections.filter((c) => ids.has(c.id));
+  const folders = folderIds.filter((id) => view.folders.some((f) => f.id === id));
+  if (conns.length === 0 && folders.length === 0) return;
+  frontendLog("connection_sync", `removeImportWithUndo: ${conns.length} conns, ${folders.length}`);
+
+  const removals = conns.map((c) => deferConnectionRemoval(c, sweep));
+  if (folders.length > 0) {
+    // Captured now: `removals` gains the folders' own entry below.
+    const connectionsCommitted = removals.map((r) => r.committed);
+    const folderDelete = deferDelete(async () => {
+      await Promise.allSettled(connectionsCommitted);
+      for (const id of [...folders].reverse()) await removeFolderFromDisk(id);
+    });
+    removals.push({
+      name: "folders",
+      cancel: folderDelete.cancel,
+      committed: folderDelete.promise,
+      persisted: Promise.all(
+        folders.map((id) => persistWithOverlay(removeFolderFold(id), () => folderDelete.promise))
+      ),
+    });
+  }
+  reportRemovalFailures(removals);
+
+  const n = conns.length;
+  showUndoToast(`Removed the ${n} imported ${n === 1 ? "connection" : "connections"}`, {
+    testId: "connection-import-undo-toast",
+    onUndo: () => {
+      const late = removals.filter((r) => !r.cancel());
+      if (late.length > 0) toast.error("Some imported connections were already removed");
+    },
+  });
+}
+
+/** One error toast for every removal that failed (an undone one is not a failure). */
+function reportRemovalFailures(removals: readonly PendingRemoval[]): void {
+  const failures: string[] = [];
+  void Promise.allSettled(
+    removals.map((r) =>
+      r.persisted.catch((err: unknown) => {
+        if (isDeleteUndone(err)) return;
+        frontendLog("app_store", `Failed to remove imported ${r.name}: ${errorMessage(err)}`);
+        failures.push(`${r.name}: ${errorMessage(err)}`);
+      })
+    )
+  ).then(() => {
+    if (failures.length > 0) toast.error(`Failed to undo the import: ${failures.join("; ")}`);
+  });
+}
+
+/** The store functions "Show" drives. */
+export interface RevealDeps {
+  /** Make the Connections view the visible sidebar. */
+  showConnectionsView: () => void;
+  /** Flip a folder's expansion (persisted). */
+  toggleFolder: (folderId: string) => void;
+}
+
+/**
+ * "Show" (#6812): switch to the Connections view, expand the destination and
+ * its ancestors, and scroll the first imported connection (or the folder) into
+ * view.
+ */
+export function revealImport(
+  destination: string | null,
+  firstConnectionId: string | undefined,
+  deps: RevealDeps
+): void {
+  deps.showConnectionsView();
+  const { folders } = currentConnectionsView();
+  const chain = folderChain(destination, folders);
+  for (const id of chain) {
+    if (folders.find((f) => f.id === id)?.isExpanded === false) deps.toggleFolder(id);
+  }
+  revealConnectionRow(firstConnectionId ?? "", chain);
+}
