@@ -12,6 +12,7 @@ import {
 import type { NetworkToolRun, PingSweepSummary } from "@/types/network";
 import { formatLatencyMs } from "@/utils/formatters";
 import { resolveUiLocale } from "@/utils/locale";
+import { NetworkToolError } from "./NetworkToolError";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { pingSweepResultsTable } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -281,7 +282,7 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
         </div>
       </div>
 
-      {error && <div className="network-panel__error">{error}</div>}
+      {error && <NetworkToolError error={error} tool="ping-sweep" />}
 
       <DiagnosticResultsTable
         columns={columns}
