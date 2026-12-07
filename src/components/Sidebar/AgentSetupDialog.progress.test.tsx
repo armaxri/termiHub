@@ -200,10 +200,8 @@ describe("AgentSetupDialog — step count, upload progress and failure kinds (#6
     const details = byTestId("agent-setup-error-details")!;
     expect(details.textContent).toContain("Permission denied");
     expect(details.closest("details")!.open).toBe(false);
-    expect(toastMock.error).toHaveBeenCalledWith(
-      "Agent deploy to Test Host failed: No write access on the host",
-      { id: "toast-1" }
-    );
+    // The open dialog says it in place: no toast beside it (#6721).
+    expect(toastMock.error).not.toHaveBeenCalled();
     // Back on the form, ready to try again.
     expect(byTestId("agent-setup-submit")).not.toBeNull();
   });

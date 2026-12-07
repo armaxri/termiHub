@@ -174,9 +174,10 @@ describe("AgentSetupDialog — cancel an in-progress setup (MT-AGENT-29)", () =>
 
     expect(cancelAgentSetup).toHaveBeenCalledTimes(1);
     expect(cancelAgentSetup).toHaveBeenCalledWith("agent-1");
-    // The confirmation resolves the deploy's loading toast in place.
+    // The confirmation is the setup's one toast (#6721): none ran while open.
+    expect(toastMock.loading).not.toHaveBeenCalled();
     expect(toastMock.success).toHaveBeenCalledWith("Canceling agent deploy to Test Host…", {
-      id: "toast-1",
+      id: "agent-setup-agent-1",
     });
     // The progress subscription is dropped and the dialog closes.
     expect(unlistenProgress).toHaveBeenCalled();

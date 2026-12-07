@@ -37,6 +37,13 @@ import {
 } from "@/components/ui";
 import { choiceHelp, type ChoiceValue } from "@/utils/choiceHelp";
 import { AgentSetupArchNotice } from "./AgentSetupArchNotice";
+import { AgentSetupPath } from "./AgentSetupPath";
+import { AgentSetupUrl } from "./AgentSetupUrl";
+import {
+  agentSetupToastId,
+  settleBackgroundSetupToast,
+  showBackgroundSetupToast,
+} from "./agentSetupToast";
 import "./AgentSetupDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import {
@@ -152,7 +159,9 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   // The progress listener is registered from the Start Setup click; the group
   // unlistens it on unmount, including one still registering (#4576).
   const progressListener = useListenerGroup();
-  const progressToastIdRef = useRef<string | number | null>(null);
+  // A setup is running from this dialog: closing it mid-run hands the report
+  // to one toast (#6721). While it is open, its progress block is the only one.
+  const runningRef = useRef(false);
   const addTab = useAppStore((s) => s.addTab);
   const requestPassword = useAppStore((s) => s.requestPassword);
 
@@ -237,9 +246,11 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
 
   useEffect(() => {
     if (!isOpen) {
-      // Leaving the dialog: drop any live progress subscription.
+      // Leaving the dialog: drop any live progress subscription. A setup still
+      // running is reported by a toast from now on (#6721).
       stopProgressListener();
-      progressToastIdRef.current = null;
+      if (runningRef.current) showBackgroundSetupToast(agent.id, agent.name);
+      runningRef.current = false;
       return;
     }
     setRemotePath(posixInstallPath);
@@ -283,11 +294,8 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     const remoteOs = archOption?.os ?? phase.archInfo.os;
     const remoteArch = archOption?.uname ?? phase.archInfo.arch;
 
-    // Long-running background op: a single loading toast resolves in place as
-    // progress events arrive (done → success, error/cancelled → error).
-    const toastId = toast.loading(`Deploying agent to ${agent.name}…`);
-    progressToastIdRef.current = toastId;
-
+    // While the dialog is open, its progress block reports the setup; a toast
+    // takes over only once it closes (#6721).
     try {
       const binarySourcePayload =
         binarySource === "github"
@@ -310,29 +318,25 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
             // The commands run in the setup tab, and the app-wide listener
             // reports the outcome: a checked Windows setup's (#5992), a POSIX
             // setup's once its shell ended (#5518). Nothing is deployed yet.
-            toast.dismiss(progressToastIdRef.current ?? undefined);
+            runningRef.current = false;
             stopProgressListener();
             onOpenChange(false);
             return;
           }
 
           if (step === "done") {
+            runningRef.current = false;
             // toast-policy: background — the deploy runs on after its dialog closed
-            toast.success(`Agent deployed to ${agent.name}`, {
-              id: progressToastIdRef.current ?? undefined,
-            });
+            toast.success(`Agent deployed to ${agent.name}`, { id: agentSetupToastId(agent.id) });
             stopProgressListener();
             onOpenChange(false);
             return;
           }
 
           if (step === "error" || step === "cancelled") {
+            // The open dialog says it in place: no toast beside it (#6721).
             const failure = setupFailureView(detail?.failureKind, message);
-            const reason =
-              step === "cancelled" ? `cancelled: ${message}` : `failed: ${failure.title}`;
-            toast.error(`Agent deploy to ${agent.name} ${reason}`, {
-              id: progressToastIdRef.current ?? undefined,
-            });
+            runningRef.current = false;
             stopProgressListener();
             setSubmitError(step === "cancelled" ? null : failure);
             setPhase({ kind: "ready", archInfo: phase.archInfo });
@@ -347,13 +351,13 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       if (!held) {
         // The dialog closed or unmounted while subscribing: the late listener is
         // already unlistened, so abandon the deploy instead of starting it blind.
-        toast.dismiss(toastId);
         setLoading(false);
         return;
       }
 
       // The agent row reads "Installing…" from here on (#5906).
       useAgentSetupStatus.getState().markInstalling(agent.id);
+      runningRef.current = true;
       const result = await setupRemoteAgent(agent.id, configRef.current, {
         binarySource: binarySourcePayload,
         remoteOs,
@@ -404,11 +408,14 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       });
     } catch (err) {
       const message = errorMessage(err);
+      runningRef.current = false;
       stopProgressListener();
       useAgentSetupStatus.getState().clear(agent.id);
       setSubmitError(setupFailureView(setupFailureKindOfError(err), message));
       setLoading(false);
-      toast.error(`Agent deploy to ${agent.name} failed: ${message}`, { id: toastId });
+      // The open dialog shows the failure; one closed meanwhile handed the
+      // report to its toast, which settles here (#6721).
+      settleBackgroundSetupToast(agent.id, "error", message);
     }
   }, [
     phase,
@@ -438,9 +445,11 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   const handleCancelRunning = useCallback(async () => {
     try {
       await cancelAgentSetup(agent.id);
+      // The cancel reports through its own toast; no second one on close.
+      runningRef.current = false;
       // toast-policy: background — resolves the background deploy's progress toast
       toast.success(`Canceling agent deploy to ${agent.name}…`, {
-        id: progressToastIdRef.current ?? undefined,
+        id: agentSetupToastId(agent.id),
       });
     } catch (err) {
       const message = errorMessage(err);
@@ -620,9 +629,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
                   selected={binarySource === "github"}
                   label="Download from GitHub"
                 >
-                  {effectiveDownloadUrl && (
-                    <div className="agent-setup-dialog__url">{effectiveDownloadUrl}</div>
-                  )}
+                  {effectiveDownloadUrl && <AgentSetupUrl url={effectiveDownloadUrl} />}
                 </SourceOption>
 
                 <SourceOption
@@ -638,9 +645,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
                         placeholder="e.g. feature/666-my-branch"
                         data-testid="agent-setup-branch-name"
                       />
-                      {branchBuildUrl && (
-                        <div className="agent-setup-dialog__url">{branchBuildUrl}</div>
-                      )}
+                      {branchBuildUrl && <AgentSetupUrl url={branchBuildUrl} />}
                     </>
                   )}
                 </SourceOption>
@@ -675,10 +680,10 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
               <label className="agent-setup-dialog__label" htmlFor="agent-setup-remote-path">
                 Remote install path
               </label>
-              <Input
+              <AgentSetupPath
                 id="agent-setup-remote-path"
                 value={remotePath}
-                onChange={(e) => setRemotePath(e.target.value)}
+                onChange={setRemotePath}
                 readOnly={isWindows}
                 data-testid="agent-setup-remote-path"
               />
@@ -749,12 +754,15 @@ interface SourceOptionProps {
 
 /**
  * One binary source: its radio and name, and a line saying what it means
- * (#6036). The chosen one also says more, in place under it, so the options
- * stay in view while comparing; the others carry it as their description.
+ * (#6036). The chosen one also says how it works and when to pick it, in
+ * place under it, so the options stay in view while comparing; the others
+ * carry it as their description. The help's lead sentence only restates the
+ * summary line, so it is said once (#6721).
  */
 function SourceOption({ value, label, selected, children }: SourceOptionProps) {
   const id = useId();
   const help = choiceHelp("agentBinarySource", value)!;
+  const more = help.lines.slice(1).join(" ");
   return (
     <label
       className={`agent-setup-dialog__source-option${selected ? " agent-setup-dialog__source-option--selected" : ""}`}
@@ -781,11 +789,11 @@ function SourceOption({ value, label, selected, children }: SourceOptionProps) {
           id={`${id}-lines`}
           data-testid={`agent-setup-source-${value}-help`}
         >
-          {help.lines.join(" ")}
+          {more}
         </div>
       ) : (
         <span id={`${id}-lines`} hidden>
-          {help.lines.join(" ")}
+          {more}
         </span>
       )}
       {children}
