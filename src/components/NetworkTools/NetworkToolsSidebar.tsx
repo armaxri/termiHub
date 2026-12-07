@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { monitorServiceState, serviceStateDot } from "@/utils/serviceState";
 import { t, tf } from "@/i18n/catalog";
 import { hostChoice, type HostChoice } from "@/utils/hostChoice";
@@ -51,6 +51,7 @@ import { NETWORK_TOOL_ICON } from "./networkToolIcon";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 import { openMonitor, openNewMonitor } from "./monitorShowRequest";
 import { deleteMonitorWithUndo, useShownMonitors } from "./monitorDelete";
+import { rescueMonitorFocus } from "./monitorDeleteFocus";
 import {
   monitorNextSteps,
   monitorRowMarker,
@@ -504,11 +505,17 @@ export function NetworkToolsSidebar() {
     [refreshMonitors]
   );
 
-  /** Delete with Undo (#6831): its checks go only once the Undo window ends. */
+  const monitorsRef = useRef<HTMLDivElement>(null);
+  /**
+   * Delete with Undo (#6831): its checks go only once the Undo window ends.
+   * Focus moves to the next row, the previous one or the heading (#6850).
+   */
   const handleRemoveMonitor = useCallback(
     (id: string) => {
       const monitor = httpMonitors.find((m) => m.config.id === id);
-      if (monitor) void deleteMonitorWithUndo(monitor);
+      if (!monitor) return;
+      if (monitorsRef.current) rescueMonitorFocus(monitorsRef.current, id);
+      void deleteMonitorWithUndo(monitor);
     },
     [httpMonitors]
   );
@@ -558,11 +565,23 @@ export function NetworkToolsSidebar() {
       </div>
 
       {/* HTTP Monitors */}
-      <div className="network-sidebar__section" data-testid="network-monitors-section">
+      <div
+        ref={monitorsRef}
+        className="network-sidebar__section"
+        data-testid="network-monitors-section"
+      >
         {/* The h3 holds the title only (#6626), so the heading's name is
             "Monitors" and the Refresh button stays outside it. */}
         <div className="ui-section-label network-sidebar__section-title">
-          <h3 className="network-sidebar__section-heading">Monitors</h3>
+          {/* Focusable by script only: focus lands here once the last monitor
+              is deleted (#6850). */}
+          <h3
+            className="network-sidebar__section-heading"
+            tabIndex={-1}
+            data-testid="network-monitors-heading"
+          >
+            Monitors
+          </h3>
           {/* Labelled, not icon-only (#6503); the name says what it refreshes. */}
           <Button
             variant="ghost"
