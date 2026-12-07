@@ -446,6 +446,14 @@ WINDOWS_AGENT_PATH_RE = re.compile(
     r"[A-Za-z]:/(?:[A-Za-z0-9._+@-]+/)*termiHub/agent/termihub-agent\.exe"
 )
 
+#: How long :meth:`NativeSshServerControl.install_agent` waits for the
+#: installed agent to read back with the expected digest, and how often it
+#: installs. Parallel xdist workers, and the Windows suites' own app Setup
+#: (#5533), install the same path: between another installer's move-aside
+#: and its rename the file is briefly missing (nightly 47453257331, #6353).
+AGENT_INSTALL_SETTLE_S = 20.0
+AGENT_INSTALL_ATTEMPTS = 2
+
 #: How the Windows twin puts the uploaded agent ``$2`` in place at ``$1``
 #: (#5511). A running agent's ``.exe`` cannot be overwritten but can be
 #: renamed, so the old one moves aside first; removing it may fail while it
@@ -677,24 +685,52 @@ class NativeSshServerControl:
             dest = self.windows_agent_path()
         else:
             dest = f"{home or self.env_home()}/.local/bin/termihub-agent"
-        if self.path_exists(dest) and self.sha256(dest) == digest:
+        if self.path_exists(dest) and self._installed_digest(dest) == digest:
             return dest
-        if self._windows:
-            self._install_windows_agent(dest, data)
-        else:
-            self._run(
-                'mkdir -p "$(dirname "$1")" && t="$1.tmp.$$" && cat > "$t" '
-                '&& chmod 755 "$t" && mv -f "$t" "$1"',
-                dest,
-                stdin=data,
-                timeout=300.0,
+        installed: Optional[str] = None
+        for attempt in range(1, AGENT_INSTALL_ATTEMPTS + 1):
+            if self._windows:
+                self._install_windows_agent(dest, data)
+            else:
+                self._run(
+                    'mkdir -p "$(dirname "$1")" && t="$1.tmp.$$" && cat > "$t" '
+                    '&& chmod 755 "$t" && mv -f "$t" "$1"',
+                    dest,
+                    stdin=data,
+                    timeout=300.0,
+                )
+            installed = self._settled_digest(dest, digest)
+            if installed == digest:
+                return dest
+            print(
+                f"native-ssh: agent install attempt {attempt}/{AGENT_INSTALL_ATTEMPTS}: "
+                f"{dest} reads back {installed or 'missing'}, expected {digest}",
+                file=sys.stderr,
             )
-        installed = self.sha256(dest)
-        if installed != digest:
-            raise NativeSshExecError(
-                f"installed agent {dest} has SHA-256 {installed}, expected {digest}"
-            )
-        return dest
+        raise NativeSshExecError(
+            f"installed agent {dest} has SHA-256 {installed or '(missing)'}, expected {digest}"
+        )
+
+    def _installed_digest(self, path: str) -> Optional[str]:
+        """:meth:`sha256` of ``path``, ``None`` while it cannot be read (absent)."""
+        try:
+            return self.sha256(path)
+        except NativeSshExecError:
+            return None
+
+    def _settled_digest(self, path: str, digest: str) -> Optional[str]:
+        """Poll ``path``'s digest until it is ``digest`` or
+        :data:`AGENT_INSTALL_SETTLE_S` passed; return the last one read.
+
+        Parallel workers (and the app's own Setup) install the same path, and
+        another installer's move-aside leaves it briefly missing (#6353).
+        """
+        deadline = time.monotonic() + AGENT_INSTALL_SETTLE_S
+        while True:
+            current = self._installed_digest(path)
+            if current == digest or time.monotonic() >= deadline:
+                return current
+            time.sleep(0.5)
 
     def _install_windows_agent(self, dest: str, data: bytes) -> None:
         """Upload ``data`` beside ``dest`` (:func:`windows_upload_command`), then

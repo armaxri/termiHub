@@ -212,6 +212,16 @@ fn session_fixture() -> Value {
                 K::Dns,
                 "Could not resolve host 'db.internal': failed to lookup address information",
             ),
+            "containerStopped": failure(
+                "containerStopped",
+                K::NotRunning,
+                "Container 'web' is not running",
+            ),
+            "runtimeUnavailable": failure(
+                "runtimeUnavailable",
+                K::RuntimeUnavailable,
+                "Selected runtime is Docker but the daemon at unix:///var/run/docker.sock is unreachable",
+            ),
             "untyped": wire(
                 "untyped",
                 &TerminalError::from_session_spawn(SessionError::SpawnFailed("pty closed".into())),

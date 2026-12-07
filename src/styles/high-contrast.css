@@ -1,0 +1,60 @@
+/* High-contrast chrome (#6569).
+ *
+ * The High contrast dark and High contrast light themes set
+ * `data-contrast="high"` on the document root (ThemeDefinition.highContrast,
+ * applied by the theme engine). Their colour tokens already reach AAA; these
+ * rules add the shape cues a high-contrast user relies on, so no state is told
+ * by colour alone:
+ * - a thicker focus ring;
+ * - a wider selected-row bar with a full outline;
+ * - hovered and keyboard-highlighted rows, options and menu items outlined;
+ * - a visible border on every button, including ghost (toolbar) buttons;
+ * - one sidebar/panel edge, not two lines of different greys.
+ * Graded in src/themes/highContrastThemes.test.ts.
+ */
+:root[data-contrast="high"] {
+  --focus-ring-width: 3px;
+  --shadow-focus: 0 0 0 2px var(--bg-primary), 0 0 0 5px var(--focus-border);
+  --selected-row-shadow:
+    inset 4px 0 0 0 var(--selected-row-indicator), inset 0 0 0 2px var(--selected-row-outline);
+}
+
+/* Hovered rows: an outline in the secondary text colour (7:1 or more on every
+   surface), drawn inside the row so it never overlaps a neighbour. A focused
+   row keeps the focus ring instead. */
+:root[data-contrast="high"]
+  :is([role="treeitem"], [role="option"], [role="menuitem"], [role="tab"]):hover:not(
+    :focus-visible
+  ) {
+  outline: 1px solid var(--text-secondary);
+  outline-offset: -1px;
+}
+
+/* Menu items (Radix) are highlighted on hover and on keyboard focus; the
+   component turns the outline off, so the highlight draws its own. */
+:root[data-contrast="high"] .ui-menu__item[data-highlighted] {
+  outline: var(--focus-ring-width) solid var(--focus-border);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+/* Every button has a boundary. Filled (primary) buttons already stand out by
+   their fill; ghost buttons gain a border, which turns to the text colour on
+   hover. */
+:root[data-contrast="high"] .ui-btn--ghost {
+  border-color: var(--border-secondary);
+}
+
+:root[data-contrast="high"] .ui-btn--ghost:hover:not([aria-disabled="true"]) {
+  border-color: var(--text-primary);
+}
+
+:root[data-contrast="high"] .ui-btn--primary {
+  border-color: var(--text-primary);
+}
+
+/* The sidebar's edge sits right beside the panel's left edge (--panel-border).
+   In these themes both borders are strong, so two different greys would read
+   as a double line (MT-UI-13): draw the sidebar edge in the panel colour. */
+:root[data-contrast="high"] .sidebar {
+  border-right-color: var(--panel-border);
+}

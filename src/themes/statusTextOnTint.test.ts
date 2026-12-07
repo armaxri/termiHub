@@ -8,6 +8,8 @@ import { darkTheme } from "./dark";
 import { lightTheme } from "./light";
 import { solarizedDarkTheme } from "./solarized-dark";
 import { solarizedLightTheme } from "./solarized-light";
+import { highContrastDarkTheme } from "./high-contrast-dark";
+import { highContrastLightTheme } from "./high-contrast-light";
 import type { ThemeColors, ThemeDefinition } from "./types";
 
 /**
@@ -39,7 +41,14 @@ import type { ThemeColors, ThemeDefinition } from "./types";
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const AA_NORMAL_TEXT = 4.5;
 const UI_COMPONENT_MIN = 3;
-const BUILT_IN_THEMES = [darkTheme, lightTheme, solarizedDarkTheme, solarizedLightTheme];
+const BUILT_IN_THEMES = [
+  darkTheme,
+  lightTheme,
+  solarizedDarkTheme,
+  solarizedLightTheme,
+  highContrastDarkTheme,
+  highContrastLightTheme,
+];
 
 /** Surfaces a `transparent`-based tint can sit on (the #5399 text surfaces + bgTertiary). */
 const TINT_SURFACES = [
@@ -371,7 +380,8 @@ describe("status tints keep their labels at AA in every built-in theme (#5740)",
         composite(lightTheme.colors.colorWarning, lightTheme.colors.bgSecondary, 0.12)
       )
     ).toBeLessThan(AA_NORMAL_TEXT);
-    for (const theme of BUILT_IN_THEMES) {
+    // The high-contrast themes' links pass even on the tint (#6569).
+    for (const theme of BUILT_IN_THEMES.filter((t) => !t.highContrast)) {
       expect(on12(theme, "--text-link", "bgSecondary"), theme.id).toBeLessThan(AA_NORMAL_TEXT);
       expect(on12(theme, "--text-link-on-tint", "bgSecondary"), theme.id).toBeGreaterThanOrEqual(
         AA_NORMAL_TEXT

@@ -67,11 +67,20 @@ const BUILTIN_THEME_OPTIONS: SelectOption[] = [
   { value: "solarized-dark", label: "Solarized Dark" },
   // eslint-disable-next-line copy/copy-style -- "Solarized Light" is the theme's name
   { value: "solarized-light", label: "Solarized Light" },
+  { value: "high-contrast-dark", label: "High contrast dark" },
+  { value: "high-contrast-light", label: "High contrast light" },
   { value: "system", label: "System" },
 ];
 
 /** Built-in ids usable as a base for a brand-new custom theme. */
-const BUILTIN_BASE_IDS = new Set(["dark", "light", "solarized-dark", "solarized-light"]);
+const BUILTIN_BASE_IDS = new Set([
+  "dark",
+  "light",
+  "solarized-dark",
+  "solarized-light",
+  "high-contrast-dark",
+  "high-contrast-light",
+]);
 
 /** The default chain as readable text for the Font family hint (no CSS quotes). */
 const DEFAULT_FONT_CHAIN_TEXT = DEFAULT_FONT_FAMILY.replace(/'/g, "");

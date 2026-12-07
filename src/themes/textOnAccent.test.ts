@@ -13,6 +13,8 @@ import { darkTheme } from "./dark";
 import { lightTheme } from "./light";
 import { solarizedDarkTheme } from "./solarized-dark";
 import { solarizedLightTheme } from "./solarized-light";
+import { highContrastDarkTheme } from "./high-contrast-dark";
+import { highContrastLightTheme } from "./high-contrast-light";
 
 /**
  * `--text-on-accent` regression tests (UI2-003, #4356).
@@ -34,7 +36,7 @@ describe("deriveTextOnAccent", () => {
     expect(contrastRatio(fg, accent)).toBeGreaterThanOrEqual(AA_NORMAL_TEXT);
   });
 
-  it.each([darkTheme, lightTheme, solarizedDarkTheme, solarizedLightTheme])(
+  it.each([darkTheme, lightTheme, solarizedDarkTheme, solarizedLightTheme, highContrastLightTheme])(
     "keeps white on the built-in $id accent",
     (theme) => {
       expect(deriveTextOnAccent(theme.colors.accentColor)).toBe(TEXT_ON_ACCENT_LIGHT);
@@ -55,12 +57,18 @@ describe("textOnAccent theme token", () => {
     expect(COLOR_TO_CSS_VAR.textOnAccent).toBe("--text-on-accent");
   });
 
-  it.each([darkTheme, lightTheme, solarizedDarkTheme, solarizedLightTheme])(
+  it.each([darkTheme, lightTheme, solarizedDarkTheme, solarizedLightTheme, highContrastLightTheme])(
     "built-in $id declares white on its accent",
     (theme) => {
       expect(theme.colors.textOnAccent).toBe(TEXT_ON_ACCENT_LIGHT);
     }
   );
+
+  it("high-contrast-dark declares black on its light accent, as derived (#6569)", () => {
+    const { accentColor, textOnAccent } = highContrastDarkTheme.colors;
+    expect(textOnAccent).toBe(TEXT_ON_ACCENT_DARK);
+    expect(deriveTextOnAccent(accentColor)).toBe(TEXT_ON_ACCENT_DARK);
+  });
 
   it("is not a user-editable token (it is derived from the accent)", () => {
     expect(COLOR_TOKEN_KEYS).not.toContain("textOnAccent");

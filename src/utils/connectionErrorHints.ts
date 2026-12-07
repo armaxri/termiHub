@@ -65,6 +65,8 @@ export type ConnectionErrorKind =
   | "unreachable"
   | "dns"
   | "host-key-rejected"
+  | "not-running"
+  | "runtime-unavailable"
   | "other";
 
 /**
@@ -85,6 +87,9 @@ const CODE_TO_KIND: Partial<Record<IpcErrorCode, Exclude<ConnectionErrorKind, "o
   // An attended connect only gets this when the user rejected the key in the
   // trust prompt (#5185); an unattended refusal never opens a terminal tab.
   host_key_untrusted: "host-key-rejected",
+  // A stopped attach target, and an unreachable Docker / Podman (#6588).
+  not_running: "not-running",
+  runtime_unavailable: "runtime-unavailable",
 };
 
 /**
@@ -110,6 +115,28 @@ export function isSelfExplainingErrorKind(kind: ConnectionErrorKind): boolean {
 }
 
 /**
+ * Failure kinds whose curated hint already says what is wrong and what to do,
+ * so the failure screen leads with it and keeps the raw technical text behind
+ * "Details" (#6588) — as for a network failure (#5183).
+ */
+const HINT_LED_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
+  "not-running",
+  "runtime-unavailable",
+]);
+
+/**
+ * Whether the failure screen shows the raw error only behind "Details" for
+ * `kind`, given the `hint` it resolved: network kinds always; a stopped target
+ * or an unavailable runtime when a hint exists (#6588).
+ */
+export function isHintLedErrorKind(
+  kind: ConnectionErrorKind,
+  hint: ConnectionErrorHint | null
+): boolean {
+  return isNetworkErrorKind(kind) || (HINT_LED_KINDS.has(kind) && hint !== null);
+}
+
+/**
  * The headline the failure screen shows for `kind`, or `null` for the generic
  * "Connection failed" (#5183).
  */
@@ -123,6 +150,11 @@ export function connectionErrorHeading(kind: ConnectionErrorKind): string | null
       return t("connection.heading.dns");
     case "host-key-rejected":
       return t("connection.heading.hostKeyRejected");
+    // Only the container backend raises these today (#6588).
+    case "not-running":
+      return t("connection.heading.notRunning");
+    case "runtime-unavailable":
+      return t("connection.heading.runtimeUnavailable");
     default:
       return null;
   }
@@ -269,6 +301,12 @@ export function connectionErrorHint(
       return family === "ssh" || family === "unknown"
         ? { text: t("connection.hint.hostKeyRejected") }
         : null;
+    case "not-running":
+      // A stopped container attached to by name (#6588).
+      return family === "docker" ? { text: t("connection.hint.notRunning.docker") } : null;
+    case "runtime-unavailable":
+      // Only a container runtime is "unavailable"; the copy names it (#6588).
+      return { text: t("connection.hint.runtimeUnavailable") };
     case "other":
       return null;
   }

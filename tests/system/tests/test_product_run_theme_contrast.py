@@ -37,7 +37,7 @@ from termihub_harness import ConnectionsUi, SettingsUi, SidebarUi, SystemTest, u
 from termihub_harness.colors import Rgba, composite, contrast, parse_color, relative_luminance
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.ui.lookups import connection_item_testid
-from termihub_harness.ui.theme import BUILTIN_THEMES, ThemeUi
+from termihub_harness.ui.theme import BUILTIN_THEMES, HIGH_CONTRAST_THEMES, ThemeUi
 
 #: WCAG 2.2 SC 1.4.11: UI components, state indicators and boundaries.
 UI_COMPONENT_MIN = 3.0
@@ -48,6 +48,8 @@ LIGHT_HINT_MIN = 5.8
 #: The surfaces links sit on.
 LINK_SURFACES = ("--bg-primary", "--bg-secondary", "--sidebar-bg", "--bg-dropdown")
 SOLARIZED_THEMES = ("solarized-light", "solarized-dark")
+#: Themes whose selected row is an opaque fill with a full outline, not a tint.
+OUTLINED_ROW_THEMES = (*SOLARIZED_THEMES, *HIGH_CONTRAST_THEMES)
 
 
 # ── grading ───────────────────────────────────────────────────────────────
@@ -250,7 +252,7 @@ class TestProductRunThemeContrast(
         self.create_local_connection(name)
         item = connection_item_testid(self.require_connection(name)["id"])
         for theme in BUILTIN_THEMES:
-            tinted = theme not in SOLARIZED_THEMES
+            tinted = theme not in OUTLINED_ROW_THEMES
             with self.step(
                 f"themes.{theme}.selected-row-boundary",
                 f"{theme}: the selected row has a >=3:1 cue on the sidebar (#5853 R-059, #5888)",

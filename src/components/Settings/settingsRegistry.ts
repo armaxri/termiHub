@@ -492,7 +492,8 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     id: "a11yTheme",
     label: "Theme and colors",
-    description: "Pick a contrast-checked color theme (set under Appearance)",
+    description:
+      "Pick a contrast-checked color theme, such as High contrast dark or light (set under Appearance)",
     category: "accessibility",
     keywords: ["theme", "contrast", "colors", "dark", "light", "high contrast", "accessibility"],
   },

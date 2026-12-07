@@ -3,6 +3,8 @@ import { darkTheme } from "./dark";
 import { lightTheme } from "./light";
 import { solarizedDarkTheme } from "./solarized-dark";
 import { solarizedLightTheme } from "./solarized-light";
+import { highContrastDarkTheme } from "./high-contrast-dark";
+import { highContrastLightTheme } from "./high-contrast-light";
 import { COLOR_TOKEN_KEYS } from "./colorTokens";
 import {
   deriveTextMutedOnSelection,
@@ -20,6 +22,8 @@ const BASE_THEMES: Record<string, ThemeDefinition> = {
   light: lightTheme,
   "solarized-dark": solarizedDarkTheme,
   "solarized-light": solarizedLightTheme,
+  "high-contrast-dark": highContrastDarkTheme,
+  "high-contrast-light": highContrastLightTheme,
 };
 
 /** Base themes offered in the editor's "Based on" selector, in display order. */
@@ -28,6 +32,8 @@ export const BASE_THEME_ORDER: ThemeDefinition[] = [
   lightTheme,
   solarizedDarkTheme,
   solarizedLightTheme,
+  highContrastDarkTheme,
+  highContrastLightTheme,
 ];
 
 /** The `theme` setting string that selects a custom theme with the given id. */

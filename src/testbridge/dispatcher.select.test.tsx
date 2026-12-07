@@ -92,7 +92,8 @@ describe("dispatchCommand select against the Select primitive", () => {
       expect(res.error).toContain('option "nope" not found');
       // An Escape on the focused trigger would reach an editor around it and
       // cancel the editor (#6277); with no listbox open there is nothing to close.
-      expect(keys).toEqual(["Enter"]);
+      // Only the bounded re-opens of a listbox that stays shut are pressed (#6353).
+      expect(keys).toEqual(["Enter", "Enter", "Enter"]);
     } finally {
       document.removeEventListener("keydown", record);
       trigger.remove();
@@ -266,6 +267,84 @@ describe("dispatchCommand select says what it saw when an option is missing (#63
       expect(res.error).toContain("trigger detached");
     } finally {
       document.querySelector('[data-testid="sel"]')?.remove();
+    }
+  });
+});
+
+describe("dispatchCommand select re-opens a listbox that stays shut (#6353)", () => {
+  /** A Radix-shaped trigger whose first `ignored` Enters do not open the listbox. */
+  function stubbornSelect(ignored: number): {
+    trigger: HTMLElement;
+    clicked: ReturnType<typeof vi.fn>;
+    enters: () => number;
+    cleanup: () => void;
+  } {
+    const trigger = document.createElement("button");
+    trigger.setAttribute("data-testid", "sel");
+    trigger.setAttribute("data-state", "closed");
+    trigger.className = "ui-select__trigger";
+    document.body.appendChild(trigger);
+    const clicked = vi.fn();
+    let count = 0;
+    trigger.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || trigger.hasAttribute("disabled")) return;
+      count++;
+      if (count <= ignored) return; // opened and dismissed at once, or lost
+      setTimeout(() => {
+        const opt = document.createElement("div");
+        opt.className = "ui-select__item";
+        opt.setAttribute("data-value", "key");
+        opt.addEventListener("click", () => clicked());
+        document.body.appendChild(opt);
+      }, 0);
+    });
+    return {
+      trigger,
+      clicked,
+      enters: () => count,
+      cleanup: () => {
+        trigger.remove();
+        document.querySelectorAll(".ui-select__item").forEach((el) => el.remove());
+      },
+    };
+  }
+
+  it("presses Enter again when the first one leaves the listbox closed", async () => {
+    const { clicked, enters, cleanup } = stubbornSelect(1);
+    try {
+      const res = await dispatchCommand({ action: "select", testId: "sel", value: "key" }, deps());
+      expect(res.ok).toBe(true);
+      expect(enters()).toBe(2);
+      expect(clicked).toHaveBeenCalledTimes(1);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("waits for a disabled trigger to become enabled before opening it", async () => {
+    const { trigger, clicked, enters, cleanup } = stubbornSelect(0);
+    trigger.setAttribute("disabled", "");
+    setTimeout(() => trigger.removeAttribute("disabled"), 50);
+    try {
+      const res = await dispatchCommand({ action: "select", testId: "sel", value: "key" }, deps());
+      expect(res.ok).toBe(true);
+      expect(enters()).toBe(1);
+      expect(clicked).toHaveBeenCalledTimes(1);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("gives up after a bounded number of presses and says how many", async () => {
+    const { enters, cleanup } = stubbornSelect(Infinity);
+    try {
+      const res = await dispatchCommand({ action: "select", testId: "sel", value: "key" }, deps());
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("listbox not open");
+      expect(res.error).toContain("3 open attempt(s)");
+      expect(enters()).toBe(3);
+    } finally {
+      cleanup();
     }
   });
 });

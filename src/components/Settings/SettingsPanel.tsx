@@ -7,6 +7,7 @@ import {
   lazy,
   Suspense,
   Fragment,
+  useId,
   type ReactNode,
   type SyntheticEvent,
 } from "react";
@@ -58,7 +59,7 @@ import { applyEffectiveTheme } from "@/services/workspaceSettings";
 import { AppSettings } from "@/types/connection";
 import { SettingsCategory, CATEGORIES, CATEGORY_GROUPS } from "./settingsRegistry";
 import { filterSettings, getMatchingCategories } from "./settingsRegistry";
-import { SettingsNav } from "./SettingsNav";
+import { SettingsNav, settingsTabId } from "./SettingsNav";
 import { SettingsSearch } from "./SettingsSearch";
 import {
   SETTINGS_FIELD_ATTR,
@@ -175,6 +176,8 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const [ackTop, setAckTop] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  // The content is the tab panel of the category nav (#6598).
+  const panelId = useId();
   // The field the user last pointed at or typed into, and the field whose edit
   // the pending debounced save carries (captured when the change happens, so a
   // click elsewhere during the debounce never moves the acknowledgment).
@@ -635,15 +638,28 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
           onCategoryChange={handleCategoryChange}
           highlightedCategories={highlightedCategories}
           isCompact={isCompact}
+          panelId={panelId}
         />
         <div
           ref={contentRef}
+          id={panelId}
           className="settings-panel__content"
           data-testid="settings-panel-content"
+          // A search shows results from several categories, so it is no one
+          // tab's panel then: a named region instead (#6598).
+          {...(isSearchActive
+            ? { role: "region", "aria-label": "Search results" }
+            : { role: "tabpanel", "aria-labelledby": settingsTabId(panelId, activeCategory) })}
           onPointerDownCapture={rememberInteractedField}
           onKeyDownCapture={rememberInteractedField}
           onInputCapture={rememberInteractedField}
         >
+          {/* The page title for heading navigation; the nav shows it visually (#6598). */}
+          <h2 className="sr-only" data-testid="settings-page-heading">
+            {isSearchActive
+              ? "Search results"
+              : (CATEGORIES.find((c) => c.id === activeCategory)?.label ?? "Settings")}
+          </h2>
           <SettingsSavedFieldContext.Provider value={showSavedAck ? savedFieldId : null}>
             {renderContent()}
           </SettingsSavedFieldContext.Provider>

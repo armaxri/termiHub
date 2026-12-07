@@ -7,26 +7,52 @@ use crate::utils::errors::TerminalError;
 /// keep their import paths.
 pub use termihub_core::backends::ssh::sftp_ops::{ElevatedWriteResult, Writability};
 
-/// Map a core [`FileError`](termihub_core::errors::FileError) from an SFTP
-/// operation to the desktop [`TerminalError::SftpError`], preserving the
-/// operation-specific message (`readdir failed: …`, `realpath failed: …`, etc.)
-/// rather than double-wrapping it behind the generic "Operation failed:" prefix.
+/// The backend label an SSH session's SFTP file-operation failure carries in
+/// the log (`SFTP error: …`).
+pub(crate) const SFTP_BACKEND: &str = "SFTP";
+
+/// The backend label of every other file browser's failure — local, Docker,
+/// FTP, WSL or an agent-hosted session (#6592). Never "Remote agent".
+pub(crate) const FILE_BROWSER_BACKEND: &str = "File browser";
+
+/// Map a core [`FileError`](termihub_core::errors::FileError) from `backend`'s
+/// file browser to a typed [`TerminalError::FileOperation`] (#6592): the
+/// envelope `code` names the cause (`not_found`, `permission_denied`,
+/// `already_exists`, `disk_full`, `connection_lost`, …) and the message is the
+/// plain description, without the backend or the generic `Operation failed:`
+/// prefix in front of it.
 ///
-/// Shared by the session-scoped SFTP ops (`session/file_ops.rs`) and the
-/// transfer/VS-Code command helpers so they map the core browser's errors
-/// uniformly (#2104). The standalone UUID-keyed `SftpManager` session model this
-/// once also served was retired in #2314 — SSH file browsing/transfer now resolve
-/// their core [`SftpFileBrowser`](termihub_core::backends::ssh::SftpFileBrowser)
-/// from the `ConnectionType`/session path.
-pub(crate) fn sftp_op_error(err: termihub_core::errors::FileError) -> TerminalError {
-    match err {
-        termihub_core::errors::FileError::OperationFailed(msg) => TerminalError::SftpError(msg),
-        other => TerminalError::SftpError(other.to_string()),
+/// A failure that carries a routed `[thub-code:…]` marker (an agent-hosted
+/// browser's `agent_outdated`) keeps the remote-error mapping, so that code
+/// still reaches the frontend.
+pub(crate) fn file_op_error(
+    backend: &'static str,
+    err: termihub_core::errors::FileError,
+) -> TerminalError {
+    if let termihub_core::errors::FileError::OperationFailed(msg) = &err {
+        if crate::utils::errors::carries_routed_code(msg) {
+            return TerminalError::RemoteError(err.to_string());
+        }
+    }
+    TerminalError::FileOperation {
+        backend,
+        kind: err.kind(),
+        message: err.detail(),
     }
 }
 
+/// Map a core [`FileError`](termihub_core::errors::FileError) from an SFTP
+/// operation to a typed [`TerminalError::FileOperation`] labelled `SFTP`.
+///
+/// Shared by the session-scoped SFTP ops (`session/file_ops.rs`) and the
+/// transfer/VS-Code command helpers so they map the core browser's errors
+/// uniformly (#2104).
+pub(crate) fn sftp_op_error(err: termihub_core::errors::FileError) -> TerminalError {
+    file_op_error(SFTP_BACKEND, err)
+}
+
 /// Whether a session's file browser is an SSH session's SFTP browser, whose
-/// errors [`map_file_error`] maps through [`sftp_op_error`] (#5320).
+/// errors [`map_file_error`] labels `SFTP` (#5320).
 ///
 /// Taken before the operation is awaited: `dyn FileBrowser` is not `Sync`, so
 /// the browser reference cannot be held by the error-mapping closure.
@@ -37,28 +63,26 @@ pub(crate) fn is_sftp_browser(browser: &dyn termihub_core::files::FileBrowser) -
 }
 
 /// Map a session file-browser operation's [`FileError`](termihub_core::errors::FileError)
-/// to a [`TerminalError`] by the browser behind it (#5320).
-///
-/// An SSH session's SFTP browser (`is_sftp`, from [`is_sftp_browser`]) goes
-/// through [`sftp_op_error`], so a refused chmod reads
-/// `SFTP error: Permission denied: …`. Every other backend (local, Docker, FTP,
-/// an agent-hosted session) keeps the remote-error mapping it has always had,
-/// whose envelope code the frontend and any agent marker rely on.
+/// to a typed [`TerminalError::FileOperation`] (#5320, #6592). Every backend
+/// gets the same per-cause code; only the log label differs: `SFTP` for an SSH
+/// session's SFTP browser (`is_sftp`, from [`is_sftp_browser`]), `File browser`
+/// for local, Docker, FTP, WSL and agent-hosted sessions.
 pub(crate) fn map_file_error(
     is_sftp: bool,
     err: termihub_core::errors::FileError,
 ) -> TerminalError {
-    if is_sftp {
-        sftp_op_error(err)
+    let backend = if is_sftp {
+        SFTP_BACKEND
     } else {
-        TerminalError::RemoteError(err.to_string())
-    }
+        FILE_BROWSER_BACKEND
+    };
+    file_op_error(backend, err)
 }
 
-/// Pure unit tests of the desktop SFTP error mapping (#5320): every core
-/// [`FileError`](termihub_core::errors::FileError) variant must reach the user
-/// as a specific, readable `SFTP error: …` message, and a session's SFTP
-/// browser must not be labelled a remote-agent error.
+/// Pure unit tests of the desktop file-operation error mapping (#5320,
+/// #6592): every core [`FileError`](termihub_core::errors::FileError) variant
+/// must reach the user as a plain message with a typed code per cause, and no
+/// session's file browser may be labelled a remote-agent error.
 #[cfg(test)]
 mod error_mapping_tests {
     use super::*;
@@ -68,94 +92,148 @@ mod error_mapping_tests {
     use termihub_core::errors::FileError;
     use termihub_core::files::LocalFileBrowser;
 
-    /// Every variant, with the exact text the file browser shows.
-    fn every_variant() -> Vec<(FileError, &'static str)> {
+    /// Every variant, with the plain message the file browser shows and its
+    /// envelope code.
+    fn every_variant() -> Vec<(FileError, &'static str, IpcErrorCode)> {
         vec![
             (
                 FileError::NotFound("/srv/a.txt".into()),
-                "SFTP error: File not found: /srv/a.txt",
+                "File not found: /srv/a.txt",
+                IpcErrorCode::NotFound,
             ),
             (
                 FileError::PermissionDenied("cannot change the permissions of /etc/passwd".into()),
-                "SFTP error: Permission denied: cannot change the permissions of /etc/passwd",
+                "Permission denied: cannot change the permissions of /etc/passwd",
+                IpcErrorCode::PermissionDenied,
             ),
             (
                 FileError::AlreadyExists("/srv/a.txt".into()),
-                "SFTP error: File already exists: /srv/a.txt",
+                "File already exists: /srv/a.txt",
+                IpcErrorCode::AlreadyExists,
             ),
             (
                 // The operation-specific message is kept, without the generic
                 // "Operation failed:" prefix in front of it.
-                FileError::OperationFailed("readdir failed: Failure: Failure".into()),
-                "SFTP error: readdir failed: Failure: Failure",
+                FileError::OperationFailed("readdir /srv failed: Failure: Failure".into()),
+                "readdir /srv failed: Failure: Failure",
+                IpcErrorCode::FileOperationFailed,
             ),
             (
                 FileError::TooLarge {
                     size: 2048,
                     limit: 1024,
                 },
-                "SFTP error: file too large: 2048 bytes exceeds the 1024 byte limit",
+                "file too large: 2048 bytes exceeds the 1024 byte limit",
+                IpcErrorCode::TooLarge,
             ),
             (
                 FileError::NotSupported,
-                "SFTP error: File browsing not supported for this connection type",
+                "File browsing not supported for this connection type",
+                IpcErrorCode::NotSupported,
+            ),
+            (
+                FileError::connection_lost("channel closed"),
+                "channel closed",
+                IpcErrorCode::ConnectionLost,
+            ),
+            (
+                FileError::disk_full("/srv/a.txt: No space left on device"),
+                "/srv/a.txt: No space left on device",
+                IpcErrorCode::DiskFull,
+            ),
+            (
+                FileError::timed_out("no reply"),
+                "no reply",
+                IpcErrorCode::Timeout,
             ),
             (
                 FileError::Io(std::io::Error::new(
-                    std::io::ErrorKind::BrokenPipe,
-                    "channel closed",
+                    std::io::ErrorKind::IsADirectory,
+                    "/srv is a folder",
                 )),
-                "SFTP error: I/O error: channel closed",
+                "/srv is a folder",
+                IpcErrorCode::IsDirectory,
             ),
         ]
     }
 
     #[test]
-    fn sftp_op_error_gives_every_variant_a_specific_message() {
-        for (err, expected) in every_variant() {
-            let mapped = sftp_op_error(err);
-            assert!(matches!(mapped, TerminalError::SftpError(_)), "{mapped:?}");
-            assert_eq!(mapped.code(), IpcErrorCode::SftpError);
-            let shown = mapped.to_string();
-            assert_eq!(shown, expected);
-            assert!(!shown.contains("Operation failed: "), "{shown}");
-            assert!(!shown.contains("Remote agent"), "{shown}");
+    fn every_variant_gets_a_plain_message_and_its_own_code() {
+        for is_sftp in [true, false] {
+            for (err, expected, code) in every_variant() {
+                let mapped = map_file_error(is_sftp, err);
+                assert_eq!(mapped.code(), code, "{mapped:?}");
+                let envelope = serde_json::to_value(&mapped).expect("serialize");
+                assert_eq!(envelope["message"], expected);
+                let shown = envelope["message"].as_str().unwrap();
+                for prefix in [
+                    "SFTP error",
+                    "Remote agent",
+                    "Operation failed: ",
+                    "I/O error",
+                ] {
+                    assert!(!shown.contains(prefix), "{shown}");
+                }
+            }
         }
     }
 
+    /// The doubled `SFTP error: Permission denied:` of #6592 is gone from the
+    /// envelope; the log keeps the backend name once.
     #[test]
-    fn sftp_op_error_serializes_the_shown_message() {
+    fn sftp_op_error_serializes_the_plain_message_with_its_code() {
         let mapped = sftp_op_error(FileError::PermissionDenied(
             "cannot create the symlink /ro/link".into(),
         ));
         let envelope = serde_json::to_value(&mapped).expect("serialize");
-        assert_eq!(envelope["code"], "sftp_error");
+        assert_eq!(envelope["code"], "permission_denied");
         assert_eq!(
             envelope["message"],
+            "Permission denied: cannot create the symlink /ro/link"
+        );
+        assert_eq!(
+            mapped.to_string(),
             "SFTP error: Permission denied: cannot create the symlink /ro/link"
         );
     }
 
     #[test]
-    fn map_file_error_maps_an_sftp_browser_like_sftp_op_error() {
+    fn map_file_error_labels_an_sftp_browser_sftp_in_the_log() {
         let browser = SftpFileBrowser::new(SshConfig::default());
-        for (err, expected) in every_variant() {
-            assert_eq!(
-                map_file_error(is_sftp_browser(&browser), err).to_string(),
-                expected
-            );
-        }
+        let mapped = map_file_error(is_sftp_browser(&browser), FileError::NotFound("/x".into()));
+        assert_eq!(mapped.to_string(), "SFTP error: File not found: /x");
     }
 
+    /// Local, Docker, FTP and WSL failures never say "Remote agent error"
+    /// (#6592).
     #[test]
-    fn map_file_error_keeps_other_backends_on_the_remote_error_path() {
+    fn map_file_error_never_labels_other_backends_a_remote_agent() {
         let browser = LocalFileBrowser::new();
-        let mapped = map_file_error(is_sftp_browser(&browser), FileError::NotFound("/x".into()));
+        let mapped = map_file_error(
+            is_sftp_browser(&browser),
+            FileError::PermissionDenied("/srv/a.txt".into()),
+        );
+        assert_eq!(mapped.code(), IpcErrorCode::PermissionDenied);
+        assert_eq!(
+            mapped.to_string(),
+            "File browser error: Permission denied: /srv/a.txt"
+        );
+        assert!(!mapped.to_string().contains("Remote agent"));
+    }
+
+    /// An agent-hosted browser's `agent_outdated` marker keeps its code.
+    #[test]
+    fn a_routed_marker_keeps_the_remote_error_mapping() {
+        let msg = crate::utils::errors::with_code(
+            crate::utils::errors::codes::AGENT_OUTDATED,
+            "the remote agent is too old",
+        );
+        let mapped = map_file_error(false, FileError::OperationFailed(msg));
         assert!(
             matches!(mapped, TerminalError::RemoteError(_)),
             "{mapped:?}"
         );
-        assert_eq!(mapped.to_string(), "Remote agent error: File not found: /x");
+        assert_eq!(mapped.code(), IpcErrorCode::AgentOutdated);
     }
 }
 

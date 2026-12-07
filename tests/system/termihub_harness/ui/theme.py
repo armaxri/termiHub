@@ -16,8 +16,17 @@ from .base import UNSAVED_DISCARD, HarnessMixin
 from .settings import SETTINGS_REGION
 
 #: The built-in themes (Settings > Appearance > Theme values).
-BUILTIN_THEMES = ("dark", "light", "solarized-dark", "solarized-light")
-LIGHT_THEMES = ("light", "solarized-light")
+BUILTIN_THEMES = (
+    "dark",
+    "light",
+    "solarized-dark",
+    "solarized-light",
+    "high-contrast-dark",
+    "high-contrast-light",
+)
+LIGHT_THEMES = ("light", "solarized-light", "high-contrast-light")
+#: The themes that turn on the high-contrast chrome (``data-contrast="high"``, #6569).
+HIGH_CONTRAST_THEMES = ("high-contrast-dark", "high-contrast-light")
 
 THEME_SELECT = "appearance-theme-select"
 #: The theme an unset ``theme`` setting means (``AppearanceSettings.tsx``).

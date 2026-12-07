@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import "./BottomBanners.css";
 
 /**
@@ -20,15 +20,21 @@ export function measureBottomBannerInset(el: HTMLElement, viewportHeight: number
  * Hosts the app-level bottom banners (the local and agent crash notices).
  * Which one renders is decided by {@link useBottomBannerSlot}; this region only
  * publishes the space they take so floating layers (toasts) can stay clear.
+ *
+ * While a banner shows, the region is a named landmark ("Notices", #6596), so
+ * screen-reader landmark navigation and the F6 region cycle reach its actions.
+ * Empty, it stays an unnamed `div`: an empty landmark would only be noise.
  */
 export function BottomBannerRegion({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [hasContent, setHasContent] = useState(false);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const root = document.documentElement;
     const publish = () => {
+      setHasContent(el.childElementCount > 0);
       root.style.setProperty(
         BOTTOM_BANNER_INSET_VAR,
         `${measureBottomBannerInset(el, window.innerHeight)}px`
@@ -51,7 +57,13 @@ export function BottomBannerRegion({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div ref={ref} className="bottom-banners" data-testid="bottom-banners">
+    <div
+      ref={ref}
+      className="bottom-banners"
+      data-testid="bottom-banners"
+      role={hasContent ? "region" : undefined}
+      aria-label={hasContent ? "Notices" : undefined}
+    >
       {children}
     </div>
   );

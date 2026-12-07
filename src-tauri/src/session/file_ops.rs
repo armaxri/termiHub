@@ -4,9 +4,10 @@
 //! keep the manager focused on session lifecycle. Every method here is a pure
 //! pass-through: resolve the session's [`FileBrowser`], forward the call, and
 //! map errors to [`TerminalError`] with
-//! [`map_file_error`](crate::files::sftp::map_file_error): an SSH session's
-//! SFTP errors read `SFTP error: …` (#5320), every other backend keeps the
-//! remote-error mapping that lived inline on the manager.
+//! [`map_file_error`](crate::files::sftp::map_file_error): every backend's
+//! failure carries a typed code per cause and a plain message (#6592); the
+//! log labels an SSH session's errors `SFTP` (#5320) and every other backend's
+//! `File browser`.
 //!
 //! **Lock discipline (#4393).** The `sessions` lock is held only to *look the
 //! session up*: [`FileOps::resolve`] takes an owned [`BrowserHandle`] — the

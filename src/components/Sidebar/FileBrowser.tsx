@@ -120,6 +120,7 @@ import { isImeComposing } from "@/utils/imeComposition";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { errorMessage } from "@/utils/errorMessage";
+import { describeFileOpFailure, hasSeparateDetail } from "@/utils/fileOpError";
 import { parentDir } from "@/utils/paths";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
 
@@ -676,6 +677,8 @@ function FileRow({
             role="option"
             aria-selected={isSelected}
             aria-label={fileRowAccessibleName(entry)}
+            // The row's keys, from the shared table in services/localKeys.ts (#6597).
+            aria-keyshortcuts="Enter F2 Backspace Shift+F10"
             tabIndex={tabIndex}
             onKeyDown={openRowMenuFromKeyboard}
             data-testid={`file-row-${entry.name}`}
@@ -1212,6 +1215,26 @@ export function FileBrowser() {
   // toolbar Refresh button stays as a manual backstop.
   useLocalDirWatch(mode === "local", mode === "local" ? currentPath : null, refresh);
 
+  // A failed file operation reads as what failed and why, with the server's
+  // own words on the detail line (#6592). A vanished file offers Refresh.
+  const showFileOpFailure = useCallback(
+    (action: string, name: string, err: unknown) => {
+      const failure = describeFileOpFailure(action, name, err);
+      frontendLog(
+        "file_browser",
+        `${action} "${name}" failed (${failure.kind}): ${failure.detail}`
+      );
+      toast.error(failure.title, {
+        description: hasSeparateDetail(failure) ? failure.detail : undefined,
+        action:
+          failure.kind === "not_found"
+            ? { label: "Refresh", onClick: refresh, testId: "file-op-error-refresh" }
+            : undefined,
+      });
+    },
+    [refresh]
+  );
+
   const vscodeAvailable = useAppStore((s) => s.vscodeAvailable);
   // The copy-cut clipboard is sourced from the authoritative client-scoped
   // file-browser region (#2228).
@@ -1581,7 +1604,7 @@ export function FileBrowser() {
             onConfirm: () => {
               // The row goes away; that is the confirmation (#5859).
               deleteEntry(entry.path, entry.isDirectory).catch((err: unknown) =>
-                toast.error(`Failed to delete "${entry.name}": ${errorMessage(err)}`)
+                showFileOpFailure("delete", entry.name, err)
               );
             },
           });
@@ -1598,6 +1621,7 @@ export function FileBrowser() {
       copyEntry,
       cutEntry,
       deleteEntry,
+      showFileOpFailure,
     ]
   );
 
@@ -1626,13 +1650,10 @@ export function FileBrowser() {
         name: newName,
         isDirectory: entry.isDirectory,
         run: (name, overwrite) => renameEntry(entry.path, name, { overwrite }),
-        onError: (err) => {
-          frontendLog("file_browser", `Rename failed: ${errorMessage(err)}`);
-          toast.error(`Rename failed: ${errorMessage(err)}`);
-        },
+        onError: (err) => showFileOpFailure("rename", entry.name, err),
       });
     },
-    [renameEntry, endRename, requestWrite]
+    [renameEntry, endRename, requestWrite, showFileOpFailure]
   );
 
   const handleRenameCancel = useCallback(() => {
@@ -1660,13 +1681,12 @@ export function FileBrowser() {
         // toast-policy: no-in-place-surface — the file list shows no permissions
         toast.success(`Permissions updated for "${entry.name}"`);
       } catch (err) {
-        frontendLog("file_browser", `chmod failed for ${entry.path}: ${errorMessage(err)}`);
-        toast.error(`Failed to change permissions for "${entry.name}": ${errorMessage(err)}`);
+        showFileOpFailure("change permissions for", entry.name, err);
         // Re-throw so the dialog stays open and its Apply button resets.
         throw err;
       }
     },
-    [setPermissions]
+    [setPermissions, showFileOpFailure]
   );
 
   const handleApplyOwner = useCallback(
@@ -1676,13 +1696,12 @@ export function FileBrowser() {
         // toast-policy: no-in-place-surface — the file list shows no owner
         toast.success(`Owner updated for "${entry.name}"`);
       } catch (err) {
-        frontendLog("file_browser", `chown failed for ${entry.path}: ${errorMessage(err)}`);
-        toast.error(`Failed to change owner for "${entry.name}": ${errorMessage(err)}`);
+        showFileOpFailure("change the owner of", entry.name, err);
         // Re-throw so the dialog stays open and its Apply button resets.
         throw err;
       }
     },
-    [setOwner]
+    [setOwner, showFileOpFailure]
   );
 
   const handleCreateSymlink = useCallback(
@@ -1692,16 +1711,12 @@ export function FileBrowser() {
         // created in the current directory.
         await createSymlink(entry.path, linkName);
       } catch (err) {
-        frontendLog(
-          "file_browser",
-          `symlink create failed for ${entry.path}: ${errorMessage(err)}`
-        );
-        toast.error(`Failed to create symlink "${linkName}": ${errorMessage(err)}`);
+        showFileOpFailure("create symlink", linkName, err);
         // Re-throw so the dialog stays open and its Create button resets.
         throw err;
       }
     },
-    [createSymlink]
+    [createSymlink, showFileOpFailure]
   );
 
   const handleShareVia = useCallback(
@@ -1878,13 +1893,10 @@ export function FileBrowser() {
     if (newDirName && newDirName.trim()) {
       const name = newDirName.trim();
       // The new row is the confirmation (#5859).
-      createDirectory(name).catch((err: unknown) => {
-        frontendLog("file_browser", `Create directory failed: ${errorMessage(err)}`);
-        toast.error(`Failed to create folder "${name}": ${errorMessage(err)}`);
-      });
+      createDirectory(name).catch((err: unknown) => showFileOpFailure("create folder", name, err));
       setNewDirName(null);
     }
-  }, [newDirName, createDirectory]);
+  }, [newDirName, createDirectory, showFileOpFailure]);
 
   const handleCreateFile = useCallback(() => {
     if (newFileName && newFileName.trim()) {
@@ -1895,14 +1907,11 @@ export function FileBrowser() {
         destDir: currentPath,
         name,
         run: (fileName, overwrite) => createFile(fileName, { overwrite }),
-        onError: (err) => {
-          frontendLog("file_browser", `Create file failed: ${errorMessage(err)}`);
-          toast.error(`Failed to create file "${name}": ${errorMessage(err)}`);
-        },
+        onError: (err) => showFileOpFailure("create file", name, err),
       });
       setNewFileName(null);
     }
-  }, [newFileName, createFile, requestWrite, currentPath]);
+  }, [newFileName, createFile, requestWrite, currentPath, showFileOpFailure]);
 
   const copyCurrentPath = useCallback(() => {
     writeClipboard(currentPath)

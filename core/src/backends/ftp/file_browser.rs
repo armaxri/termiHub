@@ -68,8 +68,35 @@ pub(crate) struct FtpFileBrowser {
 }
 
 /// Map a [`suppaftp`] error to a [`FileError`], tagging it with the operation.
+///
+/// The cause is typed where the reply says it (#6592): a dropped control
+/// connection (`421`, `426`, a socket error) is a lost connection, `452` /
+/// `552` a full disk, and a `550` "file unavailable" goes by the server's own
+/// words (no such file, permission denied, file exists).
 fn map_err(op: &str, err: FtpError) -> FileError {
-    FileError::OperationFailed(format!("FTP {op} failed: {err}"))
+    use suppaftp::Status;
+    let message = format!("FTP {op} failed: {err}");
+    match &err {
+        FtpError::ConnectionError(_) => FileError::connection_lost(message),
+        FtpError::UnexpectedResponse(r) => match r.status {
+            Status::NotAvailable | Status::TransferAborted => FileError::connection_lost(message),
+            Status::RequestedActionNotTaken | Status::ExceededStorage => {
+                FileError::disk_full(message)
+            }
+            Status::FileUnavailable => {
+                let reply = String::from_utf8_lossy(&r.body);
+                match FileError::from_command_output(&reply) {
+                    FileError::OperationFailed(_) => FileError::OperationFailed(message),
+                    FileError::NotFound(_) => FileError::NotFound(message),
+                    FileError::PermissionDenied(_) => FileError::PermissionDenied(message),
+                    FileError::AlreadyExists(_) => FileError::AlreadyExists(message),
+                    typed => typed,
+                }
+            }
+            _ => FileError::OperationFailed(message),
+        },
+        _ => FileError::OperationFailed(message),
+    }
 }
 
 impl FtpFileBrowser {
@@ -670,6 +697,56 @@ async fn read_slice_inner(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A refused FTP command carries the typed cause of its reply (#6592).
+    #[test]
+    fn map_err_types_the_cause_of_the_reply() {
+        use crate::errors::FileErrorKind;
+        use suppaftp::Status;
+        let reply = |status: Status, body: &str| {
+            FtpError::UnexpectedResponse(suppaftp::types::Response {
+                status,
+                body: body.as_bytes().to_vec(),
+            })
+        };
+        let kind = |err: FtpError| map_err("DELE", err).kind();
+        assert_eq!(
+            kind(reply(
+                Status::FileUnavailable,
+                "550 /a: No such file or directory"
+            )),
+            FileErrorKind::NotFound
+        );
+        assert_eq!(
+            kind(reply(Status::FileUnavailable, "550 Permission denied.")),
+            FileErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            kind(reply(
+                Status::FileUnavailable,
+                "550 Requested action not taken"
+            )),
+            FileErrorKind::Failed
+        );
+        assert_eq!(
+            kind(reply(Status::ExceededStorage, "552 Quota")),
+            FileErrorKind::DiskFull
+        );
+        assert_eq!(
+            kind(reply(Status::NotAvailable, "421 Timeout")),
+            FileErrorKind::ConnectionLost
+        );
+        assert_eq!(
+            kind(FtpError::ConnectionError(std::io::Error::other("reset"))),
+            FileErrorKind::ConnectionLost
+        );
+        // The message still names the operation.
+        let err = map_err(
+            "DELE",
+            reply(Status::FileUnavailable, "550 Permission denied."),
+        );
+        assert!(err.detail().contains("FTP DELE failed"), "{err}");
+    }
 
     #[test]
     fn split_parent_handles_common_shapes() {

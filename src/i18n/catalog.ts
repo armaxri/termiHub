@@ -79,6 +79,13 @@ const en = {
   "connection.hint.hostKeyRejected":
     "Review the key again once its fingerprint is confirmed with the server's administrator, or edit the connection if the host or port is wrong.",
   "connection.action.reviewKey": "Review key",
+  // Docker attach to a stopped container, and Docker / Podman not running
+  // (#6588).
+  "connection.heading.notRunning": "Container not running",
+  "connection.hint.notRunning.docker":
+    "The container exists but is stopped. Start it (for example with docker start and the container name) and retry.",
+  "connection.heading.runtimeUnavailable": "Docker is not running",
+  "connection.hint.runtimeUnavailable": "Docker (or Podman) is not running. Start it and retry.",
   "connection.details.show": "Details",
   "connection.details.copy": "Copy error",
   "connection.details.copied": "Error copied to clipboard",

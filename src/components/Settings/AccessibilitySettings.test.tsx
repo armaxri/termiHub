@@ -179,6 +179,21 @@ describe("AccessibilitySettings", () => {
       expect(hit?.category).toBe("accessibility");
     });
 
+    it("points to the high-contrast themes from the theme row (#6569)", () => {
+      renderWith(defaultSettings);
+      expect(query("settings-a11y-theme-link-hint")!.textContent).toContain(
+        "High contrast dark or High contrast light"
+      );
+    });
+
+    it.each([
+      ["high-contrast-dark", "You are using High contrast dark."],
+      ["high-contrast-light", "You are using High contrast light."],
+    ] as const)("names the high-contrast theme in use (%s)", (theme, text) => {
+      renderWith({ ...defaultSettings, theme });
+      expect(query("settings-a11y-theme-link-hint")!.textContent).toContain(text);
+    });
+
     it.each([
       ["settings-a11y-text-size-link", "Appearance settings"],
       ["settings-a11y-theme-link", "Appearance settings"],

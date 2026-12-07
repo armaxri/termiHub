@@ -187,6 +187,44 @@ describe("bottom banner inset for the toast stack (#5556)", () => {
     expect(measureBottomBannerInset(el(776, 0), 800)).toBe(0);
   });
 
+  it("is a named Notices region only while a banner shows (#6596)", async () => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<BottomBannerRegion>{null}</BottomBannerRegion>);
+    });
+    const region = byTestId("bottom-banners")!;
+    expect(region.getAttribute("role")).toBeNull();
+    expect(region.getAttribute("aria-label")).toBeNull();
+
+    await act(async () => {
+      root.render(
+        <BottomBannerRegion>
+          <div>
+            <button>Send report</button>
+          </div>
+        </BottomBannerRegion>
+      );
+    });
+    // The MutationObserver callback runs as a microtask.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(region.getAttribute("role")).toBe("region");
+    expect(region.getAttribute("aria-label")).toBe("Notices");
+
+    await act(async () => {
+      root.render(<BottomBannerRegion>{null}</BottomBannerRegion>);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(region.getAttribute("role")).toBeNull();
+    act(() => root.unmount());
+    container.remove();
+  });
+
   it("publishes the inset on <html> and clears it on unmount", async () => {
     container = document.createElement("div");
     document.body.appendChild(container);

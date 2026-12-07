@@ -1,11 +1,12 @@
 /**
  * A refused chmod / chown / symlink on an SSH session's file browser (#5320).
  *
- * The backend maps an SFTP refusal to a specific `SFTP error: …` message
- * (`src-tauri/src/files/sftp.rs::sftp_op_error`). The file browser must show
- * that message to the user, and a failed operation must never look like a
- * success: no success toast, the dialog stays open, and the listing is not
- * reloaded as if something had changed.
+ * The backend maps an SFTP refusal to a typed code per cause and a plain
+ * message (`src-tauri/src/files/sftp.rs::sftp_op_error`, #6592). The file
+ * browser words the toast from the operation, the name and the cause, keeps
+ * the server's words on the detail line, and a failed operation must never
+ * look like a success: no success toast, the dialog stays open, and the
+ * listing is not reloaded as if something had changed.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -66,8 +67,8 @@ const mockedInvoke = vi.mocked(invoke);
 const SESSION_ID = "ssh-sess-1";
 
 /** The IPC envelope a refused SFTP operation rejects with. */
-function sftpRefusal(message: string) {
-  return { code: "sftp_error", message, details: null };
+function sftpRefusal(message: string, code = "permission_denied") {
+  return { code, message, details: null };
 }
 
 const passwd: FileEntry = {
@@ -168,13 +169,20 @@ async function setInputValue(input: HTMLInputElement, value: string) {
 
 const listCalls = () => mockedInvoke.mock.calls.filter(([cmd]) => cmd === "session_list_files");
 
-/** The failure is shown with the backend's message and nothing reads as success. */
-function expectShownFailure(command: string, message: string, dialogTestId: string) {
+/**
+ * The failure is shown as `title` with the backend's message as its detail
+ * line, and nothing reads as success.
+ */
+function expectShownFailure(command: string, title: string, message: string, dialogTestId: string) {
   expect(mockedInvoke.mock.calls.some(([cmd]) => cmd === command)).toBe(true);
   expect(toastSuccess).not.toHaveBeenCalled();
   expect(toastError).toHaveBeenCalledTimes(1);
-  expect(String(toastError.mock.calls[0][0])).toContain(message);
-  expect(String(toastError.mock.calls[0][0])).not.toContain("[object Object]");
+  const [shownTitle, opts] = toastError.mock.calls[0] as [string, { description?: string }];
+  expect(shownTitle).toBe(title);
+  expect(opts.description).toBe(message);
+  // No stacked backend prefix (#6592).
+  expect(`${shownTitle} ${opts.description}`).not.toMatch(/SFTP error|Remote agent error/);
+  expect(shownTitle).not.toContain("[object Object]");
   expect(inBody(dialogTestId), "the dialog stays open after a failure").not.toBeNull();
 }
 
@@ -205,7 +213,7 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
   });
 
   it("shows a refused chmod's message and never reports success", async () => {
-    const message = "SFTP error: Permission denied: cannot change the permissions of /etc/passwd";
+    const message = "Permission denied: cannot change the permissions of /etc/passwd";
     refusals.session_set_permissions = sftpRefusal(message);
     await renderBrowser();
     await contextAction("context-file-permissions");
@@ -213,13 +221,17 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
 
     await clickAndSettle("permissions-apply");
 
-    expectShownFailure("session_set_permissions", message, "permissions-dialog");
-    expect(String(toastError.mock.calls[0][0])).toContain('"passwd"');
+    expectShownFailure(
+      "session_set_permissions",
+      "Couldn't change permissions for \"passwd\": you don't have permission.",
+      message,
+      "permissions-dialog"
+    );
     expect(listCalls().length, "a failed chmod does not reload the listing").toBe(listsBefore);
   });
 
   it("shows a refused chown's message and never reports success", async () => {
-    const message = "SFTP error: Permission denied: cannot change the owner of /etc/passwd";
+    const message = "Permission denied: cannot change the owner of /etc/passwd";
     refusals.session_set_owner = sftpRefusal(message);
     await renderBrowser();
     await contextAction("context-file-owner");
@@ -228,12 +240,17 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
 
     await clickAndSettle("owner-apply");
 
-    expectShownFailure("session_set_owner", message, "owner-dialog");
+    expectShownFailure(
+      "session_set_owner",
+      "Couldn't change the owner of \"passwd\": you don't have permission.",
+      message,
+      "owner-dialog"
+    );
     expect(listCalls().length, "a failed chown does not reload the listing").toBe(listsBefore);
   });
 
   it("shows a refused symlink's message and never reports success", async () => {
-    const message = "SFTP error: Permission denied: cannot create the symlink /etc/passwd-link";
+    const message = "Permission denied: cannot create the symlink /etc/passwd-link";
     refusals.session_create_symlink = sftpRefusal(message);
     await renderBrowser();
     await contextAction("context-file-symlink");
@@ -242,8 +259,50 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
 
     await clickAndSettle("symlink-create");
 
-    expectShownFailure("session_create_symlink", message, "symlink-dialog");
+    expectShownFailure(
+      "session_create_symlink",
+      "Couldn't create symlink \"passwd-link\": you don't have permission.",
+      message,
+      "symlink-dialog"
+    );
     expect(listCalls().length, "a failed symlink does not reload the listing").toBe(listsBefore);
+  });
+
+  it("offers Refresh when the file no longer exists (#6592)", async () => {
+    const message = "File not found: /etc/passwd";
+    refusals.session_set_permissions = sftpRefusal(message, "not_found");
+    await renderBrowser();
+    await contextAction("context-file-permissions");
+
+    await clickAndSettle("permissions-apply");
+
+    expectShownFailure(
+      "session_set_permissions",
+      'Couldn\'t change permissions for "passwd": it no longer exists.',
+      message,
+      "permissions-dialog"
+    );
+    const opts = toastError.mock.calls[0][1] as { action?: { label: string; onClick: () => void } };
+    expect(opts.action?.label).toBe("Refresh");
+    const listsBefore = listCalls().length;
+    await act(async () => opts.action!.onClick());
+    await flushAsync();
+    expect(listCalls().length, "Refresh re-lists the folder").toBeGreaterThan(listsBefore);
+  });
+
+  it("names a failure without a typed cause and keeps the server's words", async () => {
+    const message = "chmod /etc/passwd failed: Failure: Failure";
+    refusals.session_set_permissions = sftpRefusal(message, "file_operation_failed");
+    await renderBrowser();
+    await contextAction("context-file-permissions");
+
+    await clickAndSettle("permissions-apply");
+
+    expect(toastError).toHaveBeenCalledTimes(1);
+    const [title, opts] = toastError.mock.calls[0] as [string, { action?: unknown }];
+    expect(title).toBe(`Couldn't change permissions for "passwd": ${message}`);
+    expect(opts.action).toBeUndefined();
+    expect(inBody("permissions-dialog")).not.toBeNull();
   });
 
   it("reports success only when the operation resolves", async () => {
