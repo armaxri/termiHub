@@ -14,6 +14,12 @@ export interface FontFamilyInputProps {
   onChange: (value: string | undefined) => void;
   /** Installed monospace fonts to pick from, or `null` to show the text field only. */
   fonts: readonly string[] | null;
+  /**
+   * What an empty setting follows, shown as the picker's unset entry (and the
+   * text field's placeholder without a picker). Defaults to "Default font
+   * chain"; a workspace override names the inherited global font (#6680).
+   */
+  defaultLabel?: string;
   /** Accessible name of the text field; {@link SettingsField} injects it from its label. */
   "aria-label"?: string;
   "aria-describedby"?: string;
@@ -34,6 +40,7 @@ export function FontFamilyInput({
   value,
   onChange,
   fonts,
+  defaultLabel = "Default font chain",
   "aria-label": ariaLabel,
   "aria-describedby": ariaDescribedBy,
   "aria-invalid": ariaInvalid,
@@ -57,7 +64,7 @@ export function FontFamilyInput({
           matchTriggerWidth
           data-testid={testId ? `${testId}-picker` : undefined}
         >
-          <SelectItem value={DEFAULT_FONT_OPTION}>Default font chain</SelectItem>
+          <SelectItem value={DEFAULT_FONT_OPTION}>{defaultLabel}</SelectItem>
           {fonts.length > 0 && <SelectSeparator />}
           {fonts.length > 0 && (
             <SelectGroup>
@@ -73,7 +80,7 @@ export function FontFamilyInput({
       )}
       <DefaultTextInput
         value={value}
-        defaultLabel={fonts ? "or type a CSS font list" : "Default font chain"}
+        defaultLabel={fonts ? "or type a CSS font list" : defaultLabel}
         onChange={onChange}
         aria-label={ariaLabel}
         aria-describedby={ariaDescribedBy}
