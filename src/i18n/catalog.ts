@@ -80,6 +80,7 @@ const en = {
   "connection.hint.dns":
     "The host name could not be resolved. Check its spelling, and your DNS or VPN settings.",
   "connection.action.edit": "Edit connection",
+  "connection.action.openSettings": "Open Settings",
   // The user rejected the server's host key in the trust prompt (#5185).
   "connection.heading.hostKeyRejected": "You rejected the host key",
   "connection.hint.hostKeyRejected":

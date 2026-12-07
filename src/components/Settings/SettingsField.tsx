@@ -78,6 +78,11 @@ export interface SettingsFieldProps {
   help?: ReactNode;
   /** Test id of the "?" button ({@link SettingsHelpTip}). */
   helpTestId?: string;
+  /**
+   * A `data-settings-anchor` other views deep-link to (#6757). The panel
+   * scrolls the field into view and focuses its control.
+   */
+  anchor?: string;
 }
 
 /**
@@ -99,6 +104,7 @@ export function SettingsField({
   labelAccessory,
   help,
   helpTestId,
+  anchor,
 }: SettingsFieldProps): ReactElement {
   // Lets the panel show its "Saved" tick beside this field's label once an
   // edit made here has been auto-saved (#5562).
@@ -108,6 +114,9 @@ export function SettingsField({
   return (
     <Field
       {...{ [SETTINGS_FIELD_ATTR]: fieldId }}
+      {...(anchor
+        ? { "data-settings-anchor": anchor, "data-settings-anchor-focus": "control" }
+        : {})}
       labelAccessory={
         saved || labelAccessory || hasHelp ? (
           <>

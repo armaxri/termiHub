@@ -11,6 +11,7 @@ import {
   isSelfExplainingErrorKind,
   type BackendFamily,
   type ConnectionErrorKind,
+  shellFixInSettings,
   startsAShell,
 } from "./connectionErrorHints";
 import { parseBackendError } from "./backendErrorCode";
@@ -561,5 +562,21 @@ describe("shell start wording for WSL and Docker exec (#6757)", () => {
     );
     expect(connectionErrorHeading("timeout", "unknown", true)).toBeNull();
     expect(connectionErrorHeading("other", "docker", startsAShell("docker"))).toBeNull();
+  });
+});
+
+describe("shellFixInSettings (#6757)", () => {
+  it("is the default shell, or an unsaved terminal's shell", () => {
+    expect(shellFixInSettings("local", "not-found")).toBe(true);
+    expect(shellFixInSettings("local", "permission", { savedConnection: true })).toBe(true);
+    expect(shellFixInSettings("local", "not-found", { shellProgram: "fish" })).toBe(true);
+  });
+
+  it("is not a saved connection's own shell, another kind or another family", () => {
+    expect(
+      shellFixInSettings("local", "not-found", { shellProgram: "/opt/x", savedConnection: true })
+    ).toBe(false);
+    expect(shellFixInSettings("local", "other")).toBe(false);
+    expect(shellFixInSettings("serial", "not-found")).toBe(false);
   });
 });

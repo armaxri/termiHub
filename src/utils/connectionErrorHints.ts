@@ -321,6 +321,20 @@ function localShellHint(
   return { text: `${what} ${t(fix)}` };
 }
 
+/**
+ * Whether a local shell's start failure is fixed in Settings ▸ General ▸
+ * Default shell (#6757): the shell is the default one, or an unsaved terminal
+ * started it, so there is no connection whose Shell setting to edit.
+ */
+export function shellFixInSettings(
+  family: BackendFamily,
+  kind: ConnectionErrorKind,
+  context: ConnectionErrorHintContext = {}
+): boolean {
+  if (family !== "local" || (kind !== "not-found" && kind !== "permission")) return false;
+  return !context.shellProgram?.trim() || !context.savedConnection;
+}
+
 /** The placeholder the re-encrypt command shows when the key path is unknown. */
 const KEY_FILE_PLACEHOLDER = "<key file>";
 

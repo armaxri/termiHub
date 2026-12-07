@@ -339,6 +339,12 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     // A focusable section (tabIndex -1) also takes focus, so keyboard and
     // screen-reader users continue from it (#6581).
     if (el.hasAttribute("tabindex")) el.focus({ preventScroll: true });
+    // A field anchor focuses its control (#6757: Settings ▸ General ▸ Default shell).
+    else if (el.dataset.settingsAnchorFocus === "control") {
+      el.querySelector<HTMLElement>("button, input, select, textarea, [role=combobox]")?.focus({
+        preventScroll: true,
+      });
+    }
     setFocusSection(null);
   }, [focusSection, activeCategory]);
 
