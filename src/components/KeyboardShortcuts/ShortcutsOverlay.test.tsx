@@ -150,7 +150,8 @@ describe("ShortcutsOverlay", () => {
 
     function actionNames(): string[] {
       return Array.from(
-        document.querySelectorAll(".shortcuts-overlay__action"),
+        // The rebindable actions; "In lists and tabs" repeats words per widget.
+        document.querySelectorAll('[data-testid^="shortcut-row-"] .shortcuts-overlay__action'),
         (td) => td.firstChild?.textContent ?? ""
       );
     }
