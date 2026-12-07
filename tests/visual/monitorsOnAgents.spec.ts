@@ -41,6 +41,8 @@ const STATES = {
     "A saved monitor in the form: titled by its name, Cancel and Save and restart while it runs.",
   "panel--set-up-again":
     "termiHub cannot read where one runs: set it up again, choosing where it runs.",
+  "alert--down":
+    "A monitor went down while another view is open: a named toast with Open, and a count on Network tools.",
   "panel--open-down":
     "A Down monitor opened from the sidebar: its checks on top, the New monitor form folded.",
 } as const;
@@ -49,7 +51,7 @@ type State = keyof typeof STATES;
 const LAB = { kind: "agent", agentId: "agent-lab" };
 const EDGE = { kind: "agent", agentId: "agent-edge" };
 // Checked just now: a fixed date makes every monitor "Overdue" once it is
-// more than two intervals in the past, and the rows lose their "Running".
+// more than two intervals in the past, and the rows lose their "Up".
 const AT = Date.now();
 
 const config = (monitorId: string, url: string, host?: object) => ({
@@ -201,7 +203,7 @@ for (const viewport of WINDOWS) {
         // review 2026-11-28), and one state word.
         await expect(page.locator(id("monitor-machine-here"))).toHaveCount(0);
         await expect(page.locator(id("monitor-machine-cloud"))).toHaveText("Location unknown");
-        await expect(page.locator(id("monitor-marker-here"))).toHaveText("Running");
+        await expect(page.locator(id("monitor-marker-here"))).toHaveText("Up");
         await expect(page.locator(id("monitor-marker-edge"))).toHaveText("Agent offline");
         await expect(page.locator(id("monitor-marker-cloud"))).toHaveText("Not started");
         await expect(page.locator(id("monitor-step-connectAgent-edge"))).toBeVisible();
@@ -333,6 +335,36 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(".tab", { hasText: "HTTP monitor" })).toHaveCount(1);
         await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel--open-down", ".network-panel");
+      });
+
+      test("alert--down", async ({ page }) => {
+        await boot(page, theme, {
+          network_http_monitor_list: [DOWN, ...MONITORS],
+          list_http_monitor_checks: DOWN_CHECKS,
+        });
+        // Another view is open: the alert and the badge are what tell (#6829).
+        await page.evaluate(() => {
+          const store = window.__visual.store.getState() as unknown as {
+            setSidebarView(view: string): void;
+          };
+          store.setSidebarView("connections");
+        });
+        await page.evaluate(
+          (result) => window.__visual.emit("network-http-monitor-check", result),
+          DOWN.lastResult
+        );
+        const toast = page.locator(id("monitor-alert-down"));
+        await expect(toast).toContainText("Shop is down: HTTP 503");
+        await expect(page.locator(id("activity-bar-badge-network-tools"))).toHaveText("1");
+        await expect(page.locator(id("activity-bar-network-tools"))).toHaveAttribute(
+          "aria-label",
+          "Network tools, 1 monitor down"
+        );
+        await shot(page, "alert--down", id("activity-bar"));
+        // Open shows that monitor and the badge goes.
+        await page.locator(id("monitor-alert-open")).click();
+        await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
+        await expect(page.locator(id("activity-bar-badge-network-tools"))).toHaveCount(0);
       });
     });
   }
