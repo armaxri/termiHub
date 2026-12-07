@@ -236,7 +236,8 @@ describe("AgentSetupDialog — the setup tab (#5865)", () => {
     // The dialog gives way to the tab, without claiming the agent was deployed.
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(toastMock.success).not.toHaveBeenCalled();
-    expect(toastMock.dismiss).toHaveBeenCalledWith("toast-1");
+    // No toast ran while the dialog was open, and none starts as it closes (#6721).
+    expect(toastMock.loading).not.toHaveBeenCalled();
     expect(tab().progress).toEqual({ kind: "running" });
     expect(phase()).toBe("installing");
   });

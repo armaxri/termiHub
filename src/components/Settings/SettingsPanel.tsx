@@ -87,6 +87,7 @@ import { SerialPortSettings } from "./SerialPortSettings";
 import { ShellIntegrationSettings } from "./ShellIntegrationSettings";
 import { PortableModeSettings } from "./PortableModeSettings";
 import { BackupRestoreSettings } from "./BackupRestoreSettings";
+import { StoredDataSettings } from "./StoredDataSettings";
 import { ImportMigrationSettings } from "./ImportMigrationSettings";
 import { SchedulesSettings } from "./SchedulesSettings";
 import { PluginSettingsSection } from "./PluginSettingsSection";
@@ -581,7 +582,18 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
         <TrustedPublishersSettings />
       </>
     ),
-    backup: () => <BackupRestoreSettings />,
+    // Stored data and the settings reset sit beside backup (#6814): a page of
+    // their own would not fit the 1280x800 nav.
+    backup: (fields) => (
+      <>
+        <BackupRestoreSettings />
+        <StoredDataSettings
+          settings={settings}
+          onChange={handleSettingsChange}
+          visibleFields={fields}
+        />
+      </>
+    ),
     import: () => <ImportMigrationSettings />,
     schedules: () => <SchedulesSettings />,
     "local-programs": (fields) => <LocalProgramsSettings visibleFields={fields} />,

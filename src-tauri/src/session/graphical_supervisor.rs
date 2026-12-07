@@ -68,6 +68,14 @@
 //!   **terminal** — `Disconnected` with [`REJECTED_FRAMES_MESSAGE`] and no
 //!   retry. Re-dialling the same server would most likely replay the same
 //!   hostile stream in a loop; the user can still reconnect manually.
+//! - **A decision only the user can make** (#6756): a failure whose typed
+//!   kind [awaits the user](termihub_core::errors::ConnectFailureKind::awaits_user_decision)
+//!   — a certificate rejected in the trust prompt (`host_key_untrusted`), or a
+//!   server asking for input nobody typed (`interaction_required`) — rests in
+//!   `ConnectFailed` with its code, on the first connect and on a re-dial
+//!   alike, whether `connect()` returned it or the backend reported it later.
+//!   The frontend shows the Review certificate screen, as for a rejected SSH
+//!   host key (#5185); a re-dial would only re-open the same decision.
 //! - **Server ended the session on purpose** (#4321): the backend reports
 //!   [`SessionError::ServerClosed`] on `fatal_error` — an RDP remote logoff, an
 //!   administrator disconnect or any other graceful server-side end. The session
@@ -170,8 +178,8 @@ pub(crate) struct PumpEnd {
 enum DialError {
     /// Worth another attempt (transport error, timeout).
     Retryable(String),
-    /// Never retry: rest in this state with this message.
-    Terminal(GraphicalState, String),
+    /// Never retry: rest in this state with this message and typed code.
+    Terminal(GraphicalState, String, Option<IpcErrorCode>),
 }
 
 /// Drives one graphical session's pumps and its auto-reconnect loop.
@@ -279,6 +287,9 @@ impl<S: GraphicalEventSink> Supervisor<S> {
     /// - [`SessionError::ServerClosed`] always rests in `ServerClosed` with the
     ///   server's reason (#4321): the server ended the session on purpose, and a
     ///   re-dial would log the user straight back in.
+    /// - A failure that [awaits the user](termihub_core::errors::ConnectFailureKind::awaits_user_decision)
+    ///   always rests in `ConnectFailed` with its code (#6756): a rejected
+    ///   certificate ends auto-reconnect on the Review certificate screen.
     /// - Any other typed failure rests in `ConnectFailed` only for the first
     ///   generation that never painted — the asynchronous twin of a failed
     ///   initial `connect()`.
@@ -303,6 +314,9 @@ impl<S: GraphicalEventSink> Supervisor<S> {
             }
             SessionError::ServerClosed(reason) => {
                 Some((GraphicalState::ServerClosed, reason, None))
+            }
+            other if awaits_user_decision(&other) => {
+                Some((GraphicalState::ConnectFailed, failure_message(&other), code))
             }
             other if !retrying && !end.painted && !end.aborted => {
                 Some((GraphicalState::ConnectFailed, failure_message(&other), code))
@@ -418,9 +432,9 @@ impl<S: GraphicalEventSink> Supervisor<S> {
                     info!(session_id = %self.session_id, attempt = engine.attempt, "graphical re-dial connected");
                     return Some((generation, engine));
                 }
-                Err(DialError::Terminal(state, message)) => {
+                Err(DialError::Terminal(state, message, code)) => {
                     warn!(session_id = %self.session_id, %message, "graphical re-dial hit a non-retryable error");
-                    self.rest(state, Some(message)).await;
+                    self.rest_coded(state, Some(message), code).await;
                     return None;
                 }
                 Err(DialError::Retryable(message)) => {
@@ -507,12 +521,13 @@ impl<S: GraphicalEventSink> Supervisor<S> {
             return Err(DialError::Terminal(
                 GraphicalState::Disconnected,
                 "auto-reconnect is off".to_string(),
+                None,
             ));
         };
         let mut fresh = self
             .registry
             .create(&self.type_id)
-            .map_err(|e| DialError::Terminal(GraphicalState::ConnectFailed, e.to_string()))?;
+            .map_err(|e| DialError::Terminal(GraphicalState::ConnectFailed, e.to_string(), None))?;
         match tokio::time::timeout(RECONNECT_DIAL_TIMEOUT, fresh.connect(settings)).await {
             Err(_) => {
                 return Err(DialError::Retryable(format!(
@@ -524,12 +539,21 @@ impl<S: GraphicalEventSink> Supervisor<S> {
                 return Err(DialError::Terminal(
                     GraphicalState::AuthFailed,
                     e.to_string(),
+                    Some(IpcErrorCode::AuthFailed),
                 ))
             }
             Ok(Err(e @ SessionError::InvalidConfig(_))) => {
                 return Err(DialError::Terminal(
                     GraphicalState::ConnectFailed,
                     e.to_string(),
+                    None,
+                ))
+            }
+            Ok(Err(e)) if awaits_user_decision(&e) => {
+                return Err(DialError::Terminal(
+                    GraphicalState::ConnectFailed,
+                    failure_message(&e),
+                    failure_code(&e),
                 ))
             }
             Ok(Err(e)) => return Err(DialError::Retryable(self.explain(e.to_string()))),
@@ -564,6 +588,14 @@ impl<S: GraphicalEventSink> Supervisor<S> {
         }
         Ok(generation)
     }
+}
+
+/// Whether `err` waits on a decision only the user can make (#6756) — a
+/// rejected certificate or host key, or input nobody typed — so no automatic
+/// re-dial may answer it.
+fn awaits_user_decision(err: &SessionError) -> bool {
+    err.connect_failure_kind()
+        .is_some_and(|kind| kind.awaits_user_decision())
 }
 
 #[cfg(test)]

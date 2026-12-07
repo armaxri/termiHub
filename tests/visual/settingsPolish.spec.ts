@@ -219,3 +219,26 @@ test.describe("shared settings layout (#5843)", () => {
     await page.screenshot({ path: join(SCREENS, "settings-polish", "layout-sessions.png") });
   });
 });
+
+test("import & migration headings use the shared 14px section heading (#6702)", async ({
+  page,
+}) => {
+  await boot(page);
+  const headingStyle = async () =>
+    page.locator(`${SETTINGS_PANEL} .settings-section__heading`).evaluateAll((headings) =>
+      headings.map((h) => {
+        const s = getComputedStyle(h);
+        return `${s.fontSize} ${s.fontWeight} ${s.letterSpacing} ${s.color}`;
+      })
+    );
+  await openSettings(page, "general");
+  const general = await headingStyle();
+  expect(general.length, "General has section headings").toBeGreaterThan(0);
+  expect(general[0]).toMatch(/^14px /);
+  await openSettings(page, "import");
+  const imports = await headingStyle();
+  expect(imports.length, "Import & migration has section headings").toBeGreaterThan(4);
+  // Every heading on the page, group and nested section alike, matches General's.
+  expect(imports.filter((style) => style !== general[0])).toEqual([]);
+  await page.screenshot({ path: join(SCREENS, "settings-polish", "import-headings.png") });
+});

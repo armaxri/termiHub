@@ -14,4 +14,9 @@ switchedOff: Array<RestoredStart>,
 /**
  * Store sections were staged; termiHub must restart to apply them.
  */
-restartRequired: boolean, };
+restartRequired: boolean, 
+/**
+ * The safety copy of what the restore changes, when one was saved
+ * (#6811): its full path. Undo restore puts it back.
+ */
+safetyCopy: string | null, };

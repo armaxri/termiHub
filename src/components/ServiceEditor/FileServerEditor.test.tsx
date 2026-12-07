@@ -613,13 +613,22 @@ describe("a saved one", () => {
   it("that runs says when changes apply, and can be restarted with them", async () => {
     seed([DOCS], "running");
     await render({ serverId: "srv-1" });
-    // Said always while it runs (#6117, F-013).
-    expect(byTestId("server-editor-subtitle")?.textContent).toContain(
-      "Running. Changes apply when it restarts."
+    // Said always while it runs (#6117, F-013); a restart only when saved
+    // changes wait for one (#6774).
+    const subtitle = () => byTestId("server-editor-subtitle")?.textContent;
+    expect(subtitle()).toContain("· Running");
+    expect(subtitle()).not.toContain("Restart");
+    act(() =>
+      useAppStore.setState((s) => ({
+        embeddedServerStates: {
+          "srv-1": { ...s.embeddedServerStates["srv-1"], restartPending: true },
+        },
+      }))
     );
+    expect(subtitle()).toContain("Running. Restart to apply your changes.");
     // Activity is not where changes are made: the hint stays on Settings (#6259).
     act(() => useEditorViews.getState().show("srv-1", "activity"));
-    expect(byTestId("server-editor-subtitle")?.textContent).not.toContain("Changes apply");
+    expect(subtitle()).not.toContain("Running");
     act(() => useEditorViews.getState().show("srv-1", "settings"));
     type("port", "8090");
     expect(note()).toBe("Starts only when you start it.");

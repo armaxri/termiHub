@@ -23,15 +23,12 @@ function unavailableReason(mode: CredentialStorageMode, status: string | undefin
 }
 
 /**
- * Backup & restore ▸ restore passwords from a file an older termiHub exported
- * with Settings ▸ Security ▸ Export vault (PROD-063). Backing up is one flow
- * since #5860 (R-052): passwords go into the backup with everything else; this
- * keeps the older files readable. A locked master-password store is unlocked
- * through the shared unlock flow first. While passwords cannot go anywhere, the
- * section says why and offers the way to set storage up instead (#6480): no
- * "here" without an action next to it.
+ * Restoring passwords from an older Export vault file: why it is not possible
+ * right now (or null), the action that opens it (unlocking a locked
+ * master-password store first), and its dialog to render. Shared with Restore
+ * backup, which offers it for such a file (#6813).
  */
-export function OlderPasswordImport() {
+export function useOlderPasswordImport() {
   const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
   const requestUnlock = useAppStore((s) => s.requestUnlock);
   const [open, setOpen] = useState(false);
@@ -45,6 +42,24 @@ export function OlderPasswordImport() {
     if (mode === "master_password" && status === "locked" && !(await requestUnlock())) return;
     setOpen(true);
   }, [mode, status, requestUnlock]);
+
+  const dialog = (
+    <CredentialVaultImportDialog open={open} onOpenChange={setOpen} modeLabel={storeLabel} />
+  );
+  return { reason, openImport, dialog };
+}
+
+/**
+ * Backup & restore ▸ restore passwords from a file an older termiHub exported
+ * with Settings ▸ Security ▸ Export vault (PROD-063). Backing up is one flow
+ * since #5860 (R-052): passwords go into the backup with everything else; this
+ * keeps the older files readable. A locked master-password store is unlocked
+ * through the shared unlock flow first. While passwords cannot go anywhere, the
+ * section says why and offers the way to set storage up instead (#6480): no
+ * "here" without an action next to it.
+ */
+export function OlderPasswordImport() {
+  const { reason, openImport, dialog } = useOlderPasswordImport();
 
   return (
     <div className="backup-restore__older" data-testid="older-password-import">
@@ -88,7 +103,7 @@ export function OlderPasswordImport() {
           </div>
         </>
       )}
-      <CredentialVaultImportDialog open={open} onOpenChange={setOpen} modeLabel={storeLabel} />
+      {dialog}
     </div>
   );
 }

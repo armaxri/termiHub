@@ -553,6 +553,16 @@
   color: var(--text-accent);
 }
 
+/* An on/off entry's check box (#6698): muted and empty while off, accent and
+   ticked while on, so the off state still shows that the row can be ticked. */
+.file-browser__menu-box {
+  color: var(--text-secondary);
+}
+
+.file-browser__menu-box--on {
+  color: var(--text-accent);
+}
+
 /* The current sort on the "Sort by" trigger ("Size ↓", #5832). */
 .file-sort-menu__current {
   display: inline-flex;
