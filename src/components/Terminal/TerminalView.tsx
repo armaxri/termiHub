@@ -20,7 +20,7 @@ import { Terminal } from "./Terminal";
 import { handleAgentStateChange, type AgentStateChangePayload } from "./agentStateHandlers";
 import { TabGroupChips } from "./TabGroupChips";
 import { TerminalToolbarMore } from "./TerminalToolbarMore";
-import { isSerialTerminalTab } from "@/services/serialLine";
+import { isSerialTerminalTab, useSerialLineStore } from "@/services/serialLine";
 import { RecordingBar } from "@/components/Recording";
 import { useRecordingLabel } from "@/components/Recording/useRecordingLabel";
 import { EditorAsideBar } from "@/components/AutomationEditor/EditorAsideBar";
@@ -119,10 +119,12 @@ export function TerminalView() {
     const tab = getActiveTab(s);
     return tab && tab.contentType === "terminal" ? (tab.sessionId ?? null) : null;
   });
-  // The active tab's serial session, for the "…" menu's serial section (#6753).
+  // The active tab's serial session, for the "…" menu's serial section (#6753);
+  // an agent-hosted one once its agent reported the line levels (#6761).
+  const serialLineStates = useSerialLineStore((s) => s.states);
   const activeSerialSessionId = useAppStore((s) => {
     const tab = getActiveTab(s);
-    return isSerialTerminalTab(tab) ? tab.sessionId : null;
+    return isSerialTerminalTab(tab, serialLineStates) ? tab.sessionId : null;
   });
   const activeSerialTabId = useAppStore((s) => getActiveTab(s)?.id ?? null);
   // From the keybinding service so the hint shows the platform default and any

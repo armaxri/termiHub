@@ -17,13 +17,14 @@ import { useAppStore } from "@/store/appStore";
 import { toast } from "@/components/ui";
 import { closePanelGuarded } from "@/utils/tabGroupCloseGuard";
 import { clearOverrides, setOverride } from "@/services/keybindings";
-import { sessionLoggingStart } from "@/services/api";
+import { getSerialLineState, sessionLoggingStart } from "@/services/api";
 import {
   OPEN_RUN_AUTOMATION_EVENT,
   openRunPicker,
   TOGGLE_SESSION_LOGGING_EVENT,
 } from "@/services/contextCommands";
 import { getAllLeaves } from "@/utils/panelTree";
+import { useSerialLineStore } from "@/services/serialLine";
 import { installBroadcastHarness } from "@/test/broadcastHarness";
 import { layoutState, seedLayoutState } from "@/test/layoutState";
 import type { LeafPanel, PanelNode, TerminalTab } from "@/types/terminal";
@@ -69,6 +70,8 @@ vi.mock("@/services/api", () => ({
   sessionLoggingStart: vi.fn(() => Promise.resolve("/tmp/session.log")),
   sessionLoggingStop: vi.fn(() => Promise.resolve(null)),
   sessionLoggingStatus: vi.fn(() => Promise.resolve(null)),
+  getSerialLineState: vi.fn(() => Promise.resolve(null)),
+  serialLineControl: vi.fn(),
 }));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn(), frontendWarn: vi.fn() }));
 // The guard's confirm flow is covered by its own suite; here we only assert
@@ -136,6 +139,7 @@ afterEach(() => {
   container.remove();
   harness.teardown();
   clearOverrides();
+  useSerialLineStore.setState({ states: {} });
   vi.clearAllMocks();
 });
 
@@ -527,5 +531,30 @@ describe("TerminalView — running actions stay visible as chips (#5756)", () =>
     click("terminal-view-active-playback");
     expect(toggleRecording).toHaveBeenCalledTimes(1);
     expect(cancelMacroPlayback).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("TerminalView — agent-hosted serial tab (#6761)", () => {
+  it("adds the serial rows to the menu once the agent reported the levels", async () => {
+    const agentSerial = {
+      ...tab("t1", "a"),
+      config: {
+        type: "remote-session",
+        config: { agentId: "a1", sessionType: "serial", port: "/dev/ttyUSB0" },
+      } as TerminalTab["config"],
+    };
+    seed(leaf("a", [agentSerial]), "a");
+    await renderView();
+    const serialRow = () => container.querySelector('[data-testid="terminal-view-serial-break"]');
+    // An agent that has not answered (or never will, an older one) shows none.
+    expect(serialRow()).toBeNull();
+
+    const levels = { dtr: true, rts: true, rtsFlowControlled: false };
+    // The rows re-read the levels as they render.
+    vi.mocked(getSerialLineState).mockResolvedValue(levels);
+    await act(async () => {
+      useSerialLineStore.getState().setState("sess-t1", levels);
+    });
+    expect(serialRow()).not.toBeNull();
   });
 });
