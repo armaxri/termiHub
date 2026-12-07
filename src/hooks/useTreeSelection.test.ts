@@ -196,4 +196,115 @@ describe("useTreeSelection", () => {
     expect([...latest.selectedIds]).toEqual(["c"]);
     void setFlat; // used to suppress unused var warning
   });
+  describe("only visible rows in a multi-selection (#6838)", () => {
+    let setFlat!: (ids: string[]) => void;
+
+    function renderDynamic() {
+      act(() => {
+        root.render(
+          createElement(DynamicHarness, {
+            onResult: (r, s) => {
+              latest = r;
+              setFlat = s;
+            },
+          })
+        );
+      });
+    }
+
+    it("drops rows hidden by a filter, and they stay out when shown again", () => {
+      renderDynamic();
+      act(() => latest.handleItemClick("a", makeEvent()));
+      act(() => latest.handleItemClick("c", makeEvent({ ctrlKey: true })));
+      act(() => latest.handleItemClick("e", makeEvent({ ctrlKey: true })));
+      expect(latest.selectedIds.size).toBe(3);
+
+      // A filter hides "c" and "e".
+      act(() => setFlat(["a", "b", "d"]));
+      expect([...latest.selectedIds]).toEqual(["a"]);
+
+      act(() => setFlat(FLAT));
+      expect([...latest.selectedIds]).toEqual(["a"]);
+    });
+
+    it("hides nothing from a multi-selection in the render the rows leave", () => {
+      let seen: string[][] = [];
+      function Probe() {
+        const [flat, setF] = useState<string[]>(FLAT);
+        const r = useTreeSelection(flat);
+        latest = r;
+        setFlat = setF;
+        seen.push([...r.selectedIds].filter((id) => !flat.includes(id)));
+        return null;
+      }
+      act(() => root.render(createElement(Probe)));
+      act(() => latest.handleItemClick("b", makeEvent()));
+      act(() => latest.handleItemClick("d", makeEvent({ ctrlKey: true })));
+      seen = [];
+      act(() => setFlat(["a", "b", "c"]));
+      // Never a render where a hidden row is still part of the selection.
+      expect(seen.every((hidden) => hidden.length === 0)).toBe(true);
+      expect([...latest.selectedIds]).toEqual(["b"]);
+    });
+
+    it("keeps a single hidden selection (the active tab's row in a collapsed folder)", () => {
+      renderDynamic();
+      act(() => latest.selectSingle("e"));
+      act(() => setFlat(["a", "b"]));
+      expect([...latest.selectedIds]).toEqual(["e"]);
+    });
+
+    it("a hidden single selection never joins a Ctrl+Click selection", () => {
+      renderDynamic();
+      act(() => latest.selectSingle("e"));
+      act(() => setFlat(["a", "b", "c"]));
+      act(() => latest.handleItemClick("b", makeEvent({ ctrlKey: true })));
+      expect([...latest.selectedIds]).toEqual(["b"]);
+    });
+  });
+
+  describe("keyboard selection (#6838)", () => {
+    beforeEach(() => {
+      act(() => {
+        root.render(
+          createElement(SelectionHarness, { flatIds: FLAT, onResult: (r) => (latest = r) })
+        );
+      });
+    });
+
+    it("toggleItem adds and removes one row", () => {
+      act(() => latest.selectSingle("a"));
+      act(() => latest.toggleItem("c"));
+      expect([...latest.selectedIds].sort()).toEqual(["a", "c"]);
+      act(() => latest.toggleItem("a"));
+      expect([...latest.selectedIds]).toEqual(["c"]);
+    });
+
+    it("extendTo grows a range from the anchor", () => {
+      act(() => latest.selectSingle("b"));
+      act(() => latest.extendTo("c"));
+      act(() => latest.extendTo("d"));
+      expect([...latest.selectedIds].sort()).toEqual(["b", "c", "d"]);
+      // Back up past the anchor: the range flips.
+      act(() => latest.extendTo("a"));
+      expect([...latest.selectedIds].sort()).toEqual(["a", "b"]);
+    });
+
+    it("extendTo without an anchor starts from the row focus left", () => {
+      act(() => latest.extendTo("c", "b"));
+      expect([...latest.selectedIds].sort()).toEqual(["b", "c"]);
+      act(() => latest.extendTo("d"));
+      expect([...latest.selectedIds].sort()).toEqual(["b", "c", "d"]);
+    });
+
+    it("extendTo with no anchor at all selects the row alone", () => {
+      act(() => latest.extendTo("c"));
+      expect([...latest.selectedIds]).toEqual(["c"]);
+    });
+
+    it("selectAll selects every visible row", () => {
+      act(() => latest.selectAll());
+      expect([...latest.selectedIds]).toEqual(FLAT);
+    });
+  });
 });
