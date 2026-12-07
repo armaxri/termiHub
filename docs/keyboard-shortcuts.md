@@ -87,6 +87,20 @@ are listed as "Toggle session logging", "Record automation (start/stop)" and
 binding. All three also run from the command palette. "Run automation…" opens the
 run picker, or stops an automation that is typing keys.
 
+## Serial line control
+
+| Action                          | macOS             | Windows / Linux   |
+| ------------------------------- | ----------------- | ----------------- |
+| Serial: send break              | unbound (palette) | unbound (palette) |
+| Serial: toggle DTR              | unbound (palette) | unbound (palette) |
+| Serial: toggle RTS              | unbound (palette) | unbound (palette) |
+| Serial: pulse DTR (reset board) | unbound (palette) | unbound (palette) |
+
+The serial line actions (#6753) ship **unbound**, so every key reaches the
+device on the other end of the line. They run from the terminal "…" menu, the
+terminal context menu and the command palette while a serial tab is active;
+bind them in Settings ▸ Keyboard.
+
 ## Function keys belong to the terminal program
 
 Terminal programs rely on bare function keys — <kbd>F1</kbd> is help in htop,
