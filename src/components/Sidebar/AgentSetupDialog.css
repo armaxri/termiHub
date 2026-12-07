@@ -226,7 +226,7 @@
 
 .agent-setup-dialog__warning-text {
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 /* Download URL display */
