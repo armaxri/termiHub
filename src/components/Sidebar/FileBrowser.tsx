@@ -75,17 +75,20 @@ import {
   filterHiddenEntries,
   resolveSymlinkTarget,
   sortNeedsMenu,
+  fileListEditKey,
+  type FileListEditKey,
   type FileSortKey,
   type SortDirection,
 } from "@/utils/fileBrowserNav";
 import { resolveFeatureEnabled } from "@/utils/featureFlags";
-import { fileManagerActionLabel } from "@/utils/platform";
+import { fileManagerActionLabel, isMac } from "@/utils/platform";
 import { baseNameSelectionEnd } from "@/utils/fileNameSelection";
 import { frontendLog } from "@/utils/frontendLog";
 import { getBasename, joinPath, normalizeDirPath } from "@/utils/paths";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { useRovingListNav } from "@/hooks/useRovingListNav";
+import { modKeyAccelerator } from "@/services/keybindings";
 import { useOsFileDrop } from "@/hooks/useOsFileDrop";
 import { useLocalDirWatch } from "@/hooks/useLocalDirWatch";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
@@ -187,6 +190,25 @@ export function fileListColumns(entries: readonly FileEntry[]): FileListColumns 
     modified: entries.some((e) => !!e.modified),
     size: entries.some((e) => !e.isDirectory && formatBytes(e.size) !== ""),
   };
+}
+
+/**
+ * The key a row menu shows beside Copy, Cut, Paste or Delete (#6642), as the
+ * running platform types it: Cmd+C / Ctrl+C, and Cmd+Backspace on macOS
+ * (Finder's delete) or Delete elsewhere. The list answers to all of them; see
+ * the `fileList` keys in `services/localKeys.ts`.
+ */
+export function fileListShortcut(action: FileListEditKey): string {
+  switch (action) {
+    case "copy":
+      return modKeyAccelerator("C");
+    case "cut":
+      return modKeyAccelerator("X");
+    case "paste":
+      return modKeyAccelerator("V");
+    case "delete":
+      return isMac() ? modKeyAccelerator("Backspace") : "Delete";
+  }
 }
 
 /**
@@ -302,14 +324,24 @@ export function FileMenuItems({
       <MenuSeparator />
       <MenuItem
         onSelect={() => onContextAction(entry, "copy")}
+        shortcut={fileListShortcut("copy")}
         data-testid={`${testIdPrefix}-copy`}
       >
         <Copy size={ICON_SIZE.sm} /> Copy
       </MenuItem>
-      <MenuItem onSelect={() => onContextAction(entry, "cut")} data-testid={`${testIdPrefix}-cut`}>
+      <MenuItem
+        onSelect={() => onContextAction(entry, "cut")}
+        shortcut={fileListShortcut("cut")}
+        data-testid={`${testIdPrefix}-cut`}
+      >
         <Scissors size={ICON_SIZE.sm} /> Cut
       </MenuItem>
-      <MenuItem disabled={!hasClipboard} onSelect={onPaste} data-testid={`${testIdPrefix}-paste`}>
+      <MenuItem
+        disabled={!hasClipboard}
+        onSelect={onPaste}
+        shortcut={fileListShortcut("paste")}
+        data-testid={`${testIdPrefix}-paste`}
+      >
         <ClipboardPaste size={ICON_SIZE.sm} /> Paste
       </MenuItem>
       <MenuItem
@@ -370,6 +402,7 @@ export function FileMenuItems({
       <MenuItem
         danger
         onSelect={() => onContextAction(entry, "delete")}
+        shortcut={fileListShortcut("delete")}
         data-testid={`${testIdPrefix}-delete`}
       >
         <Trash2 size={ICON_SIZE.sm} /> Delete
@@ -394,13 +427,26 @@ export function MultiSelectMenuItems({
 }) {
   return (
     <>
-      <MenuItem onSelect={() => onAction("copy")} data-testid="multi-select-copy">
+      <MenuItem
+        onSelect={() => onAction("copy")}
+        shortcut={fileListShortcut("copy")}
+        data-testid="multi-select-copy"
+      >
         <Copy size={ICON_SIZE.sm} /> Copy ({count} items)
       </MenuItem>
-      <MenuItem onSelect={() => onAction("cut")} data-testid="multi-select-cut">
+      <MenuItem
+        onSelect={() => onAction("cut")}
+        shortcut={fileListShortcut("cut")}
+        data-testid="multi-select-cut"
+      >
         <Scissors size={ICON_SIZE.sm} /> Cut ({count} items)
       </MenuItem>
-      <MenuItem disabled={!hasClipboard} onSelect={onPaste} data-testid="multi-select-paste">
+      <MenuItem
+        disabled={!hasClipboard}
+        onSelect={onPaste}
+        shortcut={fileListShortcut("paste")}
+        data-testid="multi-select-paste"
+      >
         <ClipboardPaste size={ICON_SIZE.sm} /> Paste
       </MenuItem>
       <MenuItem onSelect={() => onAction("moveTo")} data-testid="multi-select-move-to">
@@ -414,7 +460,12 @@ export function MultiSelectMenuItems({
         <Download size={ICON_SIZE.sm} /> Download ({count} items)
       </MenuItem>
       <MenuSeparator />
-      <MenuItem danger onSelect={() => onAction("delete")} data-testid="multi-select-delete">
+      <MenuItem
+        danger
+        onSelect={() => onAction("delete")}
+        shortcut={fileListShortcut("delete")}
+        data-testid="multi-select-delete"
+      >
         <Trash2 size={ICON_SIZE.sm} /> Delete ({count} items)
       </MenuItem>
     </>
@@ -678,7 +729,11 @@ function FileRow({
             aria-selected={isSelected}
             aria-label={fileRowAccessibleName(entry)}
             // The row's keys, from the shared table in services/localKeys.ts (#6597).
-            aria-keyshortcuts="Enter F2 Backspace Shift+F10"
+            aria-keyshortcuts={
+              isMac()
+                ? "Enter F2 Backspace Delete Meta+Backspace Meta+C Meta+X Meta+V Shift+F10"
+                : "Enter F2 Backspace Delete Control+C Control+X Control+V Shift+F10"
+            }
             tabIndex={tabIndex}
             onKeyDown={openRowMenuFromKeyboard}
             data-testid={`file-row-${entry.name}`}
@@ -1792,7 +1847,7 @@ export function FileBrowser() {
   // navigation semantics. The hook owns focus movement and type-ahead; these
   // callbacks apply selection changes (range/single/all/clear) and route
   // Enter/F2/Backspace to the corresponding file-browser actions.
-  const handleListKeyDown = useMemo(
+  const handleNavKeyDown = useMemo(
     () =>
       makeKeyDownHandler({
         onActivate: (entry) => {
@@ -1887,6 +1942,41 @@ export function FileBrowser() {
       }
     },
     [displayEntries, selectedPaths, copyEntry, cutEntry, deleteEntry, downloadFile]
+  );
+
+  // Delete and Ctrl/Cmd+C, X, V on the list run the same actions as the row
+  // menus (#6642): copy / cut / delete act on the selection (one row → the
+  // single-row action and its confirmation; several → the multi-select one),
+  // paste goes into the current folder. Every other key is roving navigation.
+  // Keys typed into a text field inside the list (the inline rename) stay its own.
+  const handleListKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = !!target?.closest?.("input, textarea, [contenteditable='true']");
+      const edit = typing || isImeComposing(e) ? null : fileListEditKey(e);
+      if (edit === null) {
+        handleNavKeyDown(e);
+        return;
+      }
+      if (edit === "paste") {
+        if (!fileClipboard) return;
+        e.preventDefault();
+        handlePaste();
+        return;
+      }
+      if (selectedEntries.length === 0) return;
+      e.preventDefault();
+      if (selectedEntries.length === 1) handleContextAction(selectedEntries[0], edit);
+      else handleMultiAction(edit);
+    },
+    [
+      handleNavKeyDown,
+      fileClipboard,
+      handlePaste,
+      selectedEntries,
+      handleContextAction,
+      handleMultiAction,
+    ]
   );
 
   const handleCreateDir = useCallback(() => {
@@ -2269,6 +2359,7 @@ export function FileBrowser() {
             <MenuItem
               disabled={!fileClipboard}
               onSelect={handlePaste}
+              shortcut={fileListShortcut("paste")}
               data-testid="context-bg-paste"
             >
               <ClipboardPaste size={ICON_SIZE.sm} /> Paste

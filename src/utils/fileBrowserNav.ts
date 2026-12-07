@@ -284,6 +284,46 @@ export function findTypeAheadIndex<T>(
   return -1;
 }
 
+/** A clipboard or delete action the file list answers to from the keyboard (#6642). */
+export type FileListEditKey = "copy" | "cut" | "paste" | "delete";
+
+/** The key fields {@link fileListEditKey} reads, so it works on DOM and React events. */
+export interface FileListKeyEvent {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+}
+
+/**
+ * Which edit action a keydown in the file list asks for, or `null` (#6642).
+ *
+ * - Ctrl/Cmd+C, X, V: copy, cut, paste — no Shift or Alt, so Ctrl+Shift+C and
+ *   friends stay free.
+ * - Delete, or Ctrl/Cmd+Backspace (the macOS Finder key): delete. A plain
+ *   Backspace is not a delete; it goes up one folder.
+ *
+ * The keys mirror the `fileList` entries in `services/localKeys.ts`.
+ */
+export function fileListEditKey(e: FileListKeyEvent): FileListEditKey | null {
+  const mod = e.ctrlKey || e.metaKey;
+  if (e.altKey) return null;
+  if (e.key === "Delete" && !mod && !e.shiftKey) return "delete";
+  if (!mod || e.shiftKey) return null;
+  if (e.key === "Backspace") return "delete";
+  switch (e.key.toLowerCase()) {
+    case "c":
+      return "copy";
+    case "x":
+      return "cut";
+    case "v":
+      return "paste";
+    default:
+      return null;
+  }
+}
+
 /**
  * Collapse `.` and `..` segments in a POSIX path, preserving a leading `/`.
  * `..` past the root is clamped at the root.
