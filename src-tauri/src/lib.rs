@@ -718,6 +718,7 @@ pub fn run() -> anyhow::Result<()> {
             // Session-based monitoring
             commands::session::session_get_capabilities,
             commands::session::session_input_hidden,
+            commands::session::session_foreground_program,
             commands::session::session_monitoring_open,
             commands::session::session_monitoring_close,
             commands::session::session_monitoring_set_paused,
