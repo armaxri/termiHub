@@ -437,3 +437,81 @@ for (const theme of RING_THEMES) {
       .screenshot({ path: join(DIR, `tab-focus-ring--${theme.id}.png`), animations: "disabled" });
   });
 }
+
+/**
+ * Where the strip shows tabs: the scroller's box less its whole-tab clip, and
+ * the "N more" count beside it.
+ */
+async function stripView(page: Page) {
+  await page.waitForTimeout(400);
+  await settle(page);
+  return page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>("[data-testid=tab-bar-scroller]")!;
+    const box = scroller.getBoundingClientRect();
+    const inset = /inset\(\s*\S+\s+([\d.]+)px\s+\S+\s+([\d.]+)px/u.exec(scroller.style.clipPath);
+    const left = box.left + (inset ? parseFloat(inset[2]) : 0);
+    const right = box.right - (inset ? parseFloat(inset[1]) : 0);
+    const tabs = Array.from(scroller.querySelectorAll<HTMLElement>("[role=tab]")).map((t) => {
+      const r = t.getBoundingClientRect();
+      return { left: r.left, right: r.right };
+    });
+    // A tab is on screen when any of it shows; it is whole when all of it does.
+    const shown = tabs.filter((r) => r.right > left + 1 && r.left < right - 1);
+    const whole = shown.filter((r) => r.left >= left - 1 && r.right <= right + 1);
+    const style = getComputedStyle(scroller);
+    return {
+      total: tabs.length,
+      shown: shown.length,
+      whole: whole.length,
+      more: document.querySelector("[data-testid=tab-bar-more] .tab-bar__more-count")?.textContent,
+      // A drawn scrollbar takes height from the box (classic) or is styled
+      // visible (overlay); neither may show (#6694).
+      barHeight: scroller.offsetHeight - scroller.clientHeight,
+      scrollbarWidth: style.scrollbarWidth,
+    };
+  });
+}
+
+test("an 800px strip draws no scrollbar and counts only the hidden tabs (#6694)", async ({
+  page,
+}) => {
+  mkdirSync(DIR, { recursive: true });
+  await boot(page, { terminal: true });
+  // The product run's shape (a connection, its second session, another one),
+  // plus two more so the strip overflows at 800px here too.
+  const ids = await addTabs(page, [
+    "sys-pr-tab-label-2f3a243a",
+    "sys-pr-tab-label-2f3a243a",
+    "sys-pr-tab-label-a4ed0cbd",
+    "Production database replica eu-central 1",
+    "Production database replica eu-central 2",
+  ]);
+  await page.evaluate(
+    ([tabId]) => {
+      const tab = document.querySelector(`[data-testid="tab-${tabId}"]`)!;
+      const panel = tab.closest<HTMLElement>("[data-testid^=panel-content-]")!;
+      const panelId = panel.dataset.testid!.slice("panel-content-".length);
+      window.__visual.store.getState().setActiveTab(tabId, panelId);
+    },
+    [ids[1]]
+  );
+  // Sub-pixel strip widths around 800px: the count must not drift off.
+  for (const width of [800, 760, 780, 790, 797, 799, 801, 803, 811, 820, 840, 870, 880]) {
+    await page.setViewportSize({ width, height: 600 });
+    const v = await stripView(page);
+    if (width === 800) {
+      await page.screenshot({ path: join(DIR, "tab-strip--800x600--no-scrollbar.png") });
+      expect(v.whole, "the strip overflows at 800x600").toBeLessThan(v.total);
+    }
+    expect(v.barHeight, `${width}px: the strip draws a scrollbar`).toBe(0);
+    expect(v.scrollbarWidth, `${width}px: the strip's native scrollbar is hidden`).toBe("none");
+    expect(v.shown, `${width}px: a tab shows cut in half`).toBe(v.whole);
+    if (v.whole < v.total) {
+      expect(Number(v.more), `${width}px: "N more" counts the tabs not shown`).toBe(
+        v.total - v.whole
+      );
+    } else {
+      expect(v.more, `${width}px: nothing is hidden`).toBeUndefined();
+    }
+  }
+});

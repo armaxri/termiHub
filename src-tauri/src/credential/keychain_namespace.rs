@@ -95,9 +95,10 @@ impl KeychainNamespace {
 mod tests {
     use super::*;
 
-    const BASES: [&str; 4] = [
+    const BASES: [&str; 5] = [
         "termiHub",
         "termiHub-backup-restore",
+        "termiHub-restore-safety-copy",
         "termiHub-biometric-unlock",
         "termiHub-biometric-unlock-v2",
     ];

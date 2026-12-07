@@ -33,13 +33,20 @@ stats: import("./TunnelStats").TunnelStats,
  */
 boundOn?: string, 
 /**
- * For an agent-hosted tunnel: the `host:port` the listen socket actually
- * bound (on the agent for `-L`/`-D`, on the SSH server for `-R`), reported
- * by the agent. `None` for desktop-hosted tunnels (#2199).
+ * While it runs: the `host:port` its listen socket listens on (on the
+ * agent or this computer for `-L`/`-D`, on the SSH server for `-R`). An
+ * agent reports it (#2199); on this computer it is what the tunnel was
+ * started with, which a save that waits for a restart does not change
+ * (#6774).
  */
 boundAddress?: string, 
 /**
  * For an agent-hosted tunnel: who can reach the listen socket, as the agent
  * classified it at bind time. `None` for desktop-hosted tunnels (#2199).
  */
-reachableFrom?: import("./ReachableFrom").ReachableFrom, };
+reachableFrom?: import("./ReachableFrom").ReachableFrom, 
+/**
+ * While it runs: its saved settings differ from the ones it runs with, and
+ * apply when it restarts (#6774).
+ */
+restartPending?: boolean, };

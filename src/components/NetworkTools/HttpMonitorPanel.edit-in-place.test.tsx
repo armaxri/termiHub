@@ -141,6 +141,10 @@ describe("HttpMonitorPanel — edit a saved monitor in place (#6343)", () => {
 
   it("starts a stopped one with Save and start", async () => {
     await render([saved(false)]);
+    // The backend lists it running once resumed; the line reads that (#6696).
+    vi.mocked(networkHttpMonitorResume).mockImplementationOnce(async () => {
+      vi.mocked(networkHttpMonitorList).mockResolvedValue([saved(true)]);
+    });
     await click("monitor-edit-mon-1");
     await click("http-monitor-start");
     expect(networkHttpMonitorUpdate).toHaveBeenCalledTimes(1);

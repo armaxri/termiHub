@@ -228,6 +228,15 @@ else
 fi
 
 echo ""
+echo "=== Every real-shell test runs in a scratch HOME ==="
+# Tests must never read dotfiles or write shell history (#6759).
+if node scripts/internal/check-shell-test-isolation.mjs; then
+    echo "PASS"
+else
+    FAILED=1
+fi
+
+echo ""
 echo "=== Every #[ignore] is bound to a lane, manual id or issue ==="
 # An ignored test must name what runs it; see docs/testing.md (#5177).
 if node scripts/internal/check-ignored-tests.mjs; then

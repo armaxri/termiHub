@@ -7,6 +7,7 @@ vi.mock("@/components/ui", () => ({
 }));
 
 import {
+  FLUSH_TIMEOUT_MS,
   UNDO_WINDOW_MS,
   deferDelete,
   flushPendingDeletes,
@@ -74,5 +75,30 @@ describe("undoableDelete (#5158)", () => {
     // Nothing runs twice when the timer later fires.
     vi.advanceTimersByTime(UNDO_WINDOW_MS);
     expect(first).toHaveBeenCalledTimes(1);
+  });
+  it("waits for the flushed commits before resolving (#6837)", async () => {
+    let finish!: () => void;
+    const commit = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    deferDelete(commit);
+    let flushed = false;
+    const flush = flushPendingDeletes().then(() => (flushed = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(commit).toHaveBeenCalledTimes(1);
+    // The write (and, for a connection, its credential removal) is still running.
+    expect(flushed).toBe(false);
+    finish();
+    await flush;
+    expect(flushed).toBe(true);
+  });
+
+  it("stops waiting for a hung commit after the flush timeout", async () => {
+    deferDelete(() => new Promise<void>(() => undefined));
+    let flushed = false;
+    const flush = flushPendingDeletes().then(() => (flushed = true));
+    await vi.advanceTimersByTimeAsync(FLUSH_TIMEOUT_MS - 1);
+    expect(flushed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await flush;
+    expect(flushed).toBe(true);
   });
 });

@@ -375,6 +375,24 @@ pub fn export_section(config_dir: &Path) -> Result<Option<(BackupSection, Vec<St
     )))
 }
 
+/// A plugins section with no plugin in it: what a restore's safety copy holds
+/// when no plugin is installed yet, so undoing the restore removes the plugins
+/// it added (#6811).
+pub fn empty_section() -> BackupSection {
+    let doc = PluginsDoc {
+        version: SCHEMA_VERSION.to_string(),
+        state: Map::new(),
+        settings: Map::new(),
+        publishers: Vec::new(),
+        packages: Vec::new(),
+    };
+    BackupSection {
+        id: SECTION_ID.to_string(),
+        schema_version: SCHEMA_VERSION,
+        data: serde_json::to_value(&doc).unwrap_or(Value::Null),
+    }
+}
+
 /// Message for an integrity-sensitive section in an unencrypted backup.
 pub fn needs_encrypted_backup_message(label: &str) -> String {
     format!(

@@ -88,13 +88,16 @@ describe("command-mark gutter and shape (#5640)", () => {
       const image = re("image").exec(failure)?.[2] ?? "";
       expect(image.match(/linear-gradient\(black, black\)/g)).toHaveLength(2);
       const size = (re("size").exec(failure)?.[2] ?? "").replace(/\s+/g, " ");
-      // The stem is the row less the dot and the gap; the dot is a square.
+      // The stem is a narrow line (#6794) as tall as the row less the dot and
+      // the gap; the dot is a square as wide as the bar.
       expect(size).toMatch(
-        /^100% calc\(\s?100% - var\(--terminal-command-mark-bang-dot\) - var\(--terminal-command-mark-bang-gap\)\s?\), 100% var\(--terminal-command-mark-bang-dot\)$/
+        /^var\(--terminal-command-mark-bang-stem\) calc\(\s?100% - var\(--terminal-command-mark-bang-dot\) - var\(--terminal-command-mark-bang-gap\)\s?\), 100% var\(--terminal-command-mark-bang-dot\)$/
       );
       const position = (re("position").exec(failure)?.[2] ?? "").replace(/\s+/g, " ");
-      expect(position).toBe("top left, bottom left");
+      expect(position).toBe("top center, bottom left");
       expect(re("repeat").exec(failure)?.[2]).toBe("no-repeat");
+      // The layers are laid out inside the row gap (#6794).
+      expect(re("origin").exec(failure)?.[2]).toBe("padding-box");
     }
     expect(ruleBody(terminalCss, `${MARK}--success`)).not.toMatch(/mask/);
   });
@@ -110,9 +113,31 @@ describe("command-mark gutter and shape (#5640)", () => {
     expect(gap).toBeLessThanOrEqual(pxToken("--terminal-command-mark-width"));
   });
 
+  it("draws the stem narrower than the dot, so the shape is not a bar with a break (#6794)", () => {
+    const stem = pxToken("--terminal-command-mark-bang-stem");
+    expect(stem).toBeGreaterThanOrEqual(2);
+    expect(stem).toBeLessThan(pxToken("--terminal-command-mark-width"));
+  });
+
   it("drops the old notch tokens (#6697)", () => {
     expect(variablesCss).not.toMatch(/--terminal-command-mark-notch-height/);
     expect(variablesCss).not.toMatch(/--terminal-command-mark-spine/);
+  });
+});
+
+describe("command-mark row gap (#6794)", () => {
+  // A failure followed by its successful retry used to touch: the failure's
+  // dot ran into the success bar, and without colour the pair read as one bar.
+  it("keeps every mark off the top and bottom edges of its rows", () => {
+    expect(variablesCss).toMatch(/--terminal-command-mark-row-gap:\s*var\(--spacing-xxs\);/);
+    const body = ruleBody(terminalCss, MARK);
+    // The gap is a transparent border inside the row height xterm sets...
+    expect(body).toMatch(/box-sizing:\s*border-box;/);
+    expect(body).toMatch(
+      /border-block:\s*var\(--terminal-command-mark-row-gap\)\s+solid\s+transparent;/
+    );
+    // ...that the mark's paint stays out of.
+    expect(body).toMatch(/background-clip:\s*padding-box;/);
   });
 });
 

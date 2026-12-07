@@ -196,6 +196,9 @@ class TestBackupRestore(ConnectionsUi, SidebarUi, SettingsUi, TabsUi, SystemTest
             == "true",
             what="settings to be ticked",
         )
+        # The safety copy keeps its key in the OS credential store (#6811); this suite
+        # runs without a private one, so it never writes the user's (or a missing) store.
+        self.driver.click("backup-restore-safety-copy")
         self.driver.click("backup-restore-submit")
 
     # ── MT-APP-01 ────────────────────────────────────────────────────────────
@@ -288,6 +291,9 @@ class TestBackupRestore(ConnectionsUi, SidebarUi, SettingsUi, TabsUi, SystemTest
         assert automation in said and "Hotkey" in said, f"the preview says {said!r}"
         said = self.driver.get_text(f"backup-restore-off-tunnels-{_TUNNEL_ID}")
         assert tunnel in said and "When termiHub starts" in said, f"the preview says {said!r}"
+        # The safety copy keeps its key in the OS credential store (#6811); this suite
+        # runs without a private one, so it never writes the user's (or a missing) store.
+        self.driver.click("backup-restore-safety-copy")
         self.driver.click("backup-restore-submit")
         self.adopt_app_self_restart()
 

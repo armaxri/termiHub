@@ -5,7 +5,7 @@
 //! 1. [`prepare`] computes the final content of every chosen store in memory
 //!    (validate + migrate the backup data, then merge or replace against the
 //!    current store). Any problem aborts before anything is written.
-//! 2. [`apply`] writes those files into a **staging** directory, imports the
+//! 2. [`super::commit::apply_with`] writes those files into a **staging** directory, imports the
 //!    credentials (one all-or-nothing batch), then **commits** the staging
 //!    directory with a single rename. A failure before the commit discards the
 //!    staging directory and rolls the credentials back.
@@ -16,10 +16,13 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+use serde::Serialize;
 use serde_json::Value;
 use zeroize::Zeroizing;
 
-pub use super::commit::{apply, PendingManifest, MANIFEST_FILE, PENDING_DIR, STAGING_DIR};
+#[cfg(test)]
+pub use super::commit::apply;
+pub use super::commit::{PendingManifest, MANIFEST_FILE, PENDING_DIR, STAGING_DIR};
 use super::plugins::{self, StagedDir};
 use super::sections::{self, CurrentDoc, LegacySecret, NormalizeError, SectionSpec};
 use super::self_starting::{self, RestoredStart};
@@ -36,7 +39,7 @@ use crate::credential::crypto::{
 };
 use crate::credential::named::{self, NamedCredentialStore};
 use crate::credential::types::CredentialKey;
-use crate::credential::vault::{self, OpenedVault, VaultError};
+use crate::credential::vault::{self, OpenedVault, VaultError, VAULT_FORMAT_ID};
 use crate::embedded_servers::config::EmbeddedServerStore;
 use crate::embedded_servers::secrets::vault_owners;
 
@@ -53,6 +56,53 @@ fn other(message: impl Into<String>) -> VaultError {
 }
 
 const NOT_A_BACKUP: &str = "The file is not a termiHub backup.";
+
+/// Another termiHub file someone may pick in Restore backup by mistake (#6813):
+/// each has its own import, which the dialog offers instead.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum OtherFileKind {
+    /// A connections export (Export connections), or a connections store file.
+    ConnectionsExport,
+    /// A password file from Export vault in an older termiHub (PROD-063).
+    VaultExport,
+}
+
+/// What a file that is not a backup is instead, when it is another termiHub
+/// file. Reads only the top-level shape; nothing is decrypted.
+pub fn other_file_kind(json: &str) -> Option<OtherFileKind> {
+    if json.len() > MAX_BACKUP_FILE_BYTES {
+        return None;
+    }
+    let value: Value = serde_json::from_str(json).ok()?;
+    let obj = value.as_object()?;
+    match obj.get("format").and_then(Value::as_str) {
+        Some(VAULT_FORMAT_ID) => Some(OtherFileKind::VaultExport),
+        Some(_) => None,
+        None if obj.get("children").is_some_and(Value::is_array) => {
+            Some(OtherFileKind::ConnectionsExport)
+        }
+        None => None,
+    }
+}
+
+/// Why `json` is not a backup, naming the import it belongs to when it is
+/// another termiHub file.
+fn not_a_backup(json: &str) -> VaultError {
+    invalid(match other_file_kind(json) {
+        Some(OtherFileKind::ConnectionsExport) => {
+            "This is a connections export, not a backup. Import it with Import connections in \
+             Settings ▸ Import & migration."
+        }
+        Some(OtherFileKind::VaultExport) => {
+            "This is a password export from an older termiHub, not a backup. Restore it with \
+             Restore passwords from an older export in Settings ▸ Backup & restore."
+        }
+        None => NOT_A_BACKUP,
+    })
+}
 
 fn check_format_version(version: u32) -> Result<(), VaultError> {
     if version > BACKUP_FORMAT_VERSION {
@@ -79,9 +129,9 @@ pub fn parse(json: &str) -> Result<BackupFile, VaultError> {
     if json.len() > MAX_BACKUP_FILE_BYTES {
         return Err(invalid("The file is too large to be a termiHub backup."));
     }
-    let file: BackupFile = serde_json::from_str(json).map_err(|_| invalid(NOT_A_BACKUP))?;
+    let file: BackupFile = serde_json::from_str(json).map_err(|_| not_a_backup(json))?;
     if file.format != BACKUP_FORMAT_ID {
-        return Err(invalid(NOT_A_BACKUP));
+        return Err(not_a_backup(json));
     }
     check_format_version(file.format_version)?;
     match (file.encrypted, &file.envelope, &file.contents) {
@@ -115,6 +165,8 @@ pub struct OpenedBackup {
     pub encrypted: bool,
     pub sections: Vec<BackupSection>,
     pub credentials: Option<OpenedVault>,
+    /// Credential keys a restore's safety copy says to remove on undo (#6811).
+    pub absent_credentials: Vec<String>,
 }
 
 fn wrong_passphrase() -> VaultError {
@@ -219,6 +271,7 @@ pub fn open(json: &str, passphrase: Option<&str>) -> Result<OpenedBackup, VaultE
         encrypted: file.encrypted,
         sections: contents.sections,
         credentials,
+        absent_credentials: contents.absent_credentials,
     })
 }
 

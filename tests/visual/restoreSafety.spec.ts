@@ -1,0 +1,189 @@
+/**
+ * The safety copy a restore saves first, and the notice after the restart that offers
+ * to undo it (#6811), at the minimum window and the usual one, in dark and light. The
+ * shots land in `test-results/screens/restore-safety/`, with `index.json` beside them:
+ * what the user has to decide in each.
+ */
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { VisualScenario } from "./harness/mockBackend";
+import type { VisualHandle } from "./harness/visualHandle";
+import { auditLayout } from "./layoutAudit";
+import { SCREENS } from "./surfaces";
+import { styledPrimitiveClasses } from "./uiClasses";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const STYLED_CLASSES = styledPrimitiveClasses();
+const DIR = join(SCREENS, "restore-safety");
+const WINDOWS = [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+];
+const THEMES = ["dark", "light"];
+const id = (testId: string) => `[data-testid="${testId}"]`;
+const STAMP = "2026-12-07T12:00:00Z";
+const NOTICE = id("restore-safety-notice");
+
+const STATES = {
+  restored: "After the restart: the restore is done; can I go back, and where is my old setup?",
+  "undo-confirm": "Undo restore was chosen: what exactly happens now?",
+  undone: "After undoing: is my previous setup back?",
+  "preview-replace": "Before restoring with Replace: is my current setup safe?",
+  "preview-no-copy": "The safety copy is turned off: the restore cannot be undone.",
+} as const;
+type State = keyof typeof STATES;
+
+const RECORD = {
+  id: "6f1c9d2e-0000-4000-8000-000000006811",
+  fileName: "termihub-before-restore-2026-12-07-120000-6f1c9d2e.json",
+  createdAt: STAMP,
+  source: "termihub-backup-old-laptop-2026-11-30.json",
+  sections: ["Connections", "Settings", "Host keys"],
+  credentials: true,
+};
+const restoreNotice = (kind: "restored" | "undone") => ({
+  kind,
+  record: RECORD,
+  folder: "/Users/me/Library/Application Support/termiHub/restore-safety",
+  path: `/Users/me/Library/Application Support/termiHub/restore-safety/${RECORD.fileName}`,
+});
+const SETTINGS_SECTION = {
+  id: "settings",
+  label: "Settings",
+  status: "ok",
+  message: null,
+  schemaVersion: 1,
+  supportedVersion: 1,
+  supportsMerge: false,
+  itemCount: 0,
+  currentCount: 0,
+  newCount: 0,
+  conflictCount: 0,
+  unchangedCount: 0,
+  conflictsKeepExisting: false,
+  notes: [],
+};
+
+test.beforeAll(() => {
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(
+    join(DIR, "index.json"),
+    `${JSON.stringify(
+      Object.entries(STATES).map(([name, situation]) => ({
+        name,
+        situation,
+        screenshots: WINDOWS.flatMap((w) =>
+          THEMES.map((theme) => `${name}--${w.width}x${w.height}--${theme}.png`)
+        ),
+      })),
+      null,
+      2
+    )}\n`
+  );
+});
+
+async function boot(page: Page, theme: string, scenario: VisualScenario): Promise<void> {
+  await page.clock.setFixedTime("2026-12-07T18:00:00Z");
+  await page.addInitScript(
+    (s) => {
+      window.__VISUAL_SCENARIO__ = s;
+    },
+    { populated: true, ...scenario }
+  );
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator(id("sidebar")).waitFor();
+  await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+}
+
+for (const viewport of WINDOWS) {
+  for (const theme of THEMES) {
+    test.describe(`restore safety ${viewport.width}x${viewport.height} ${theme}`, () => {
+      test.use({ viewport, timezoneId: "UTC", locale: "en-US" });
+
+      async function shot(page: Page, state: State, root: string): Promise<void> {
+        await page.mouse.move(2, viewport.height / 2);
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+            )
+        );
+        const path = join(DIR, `${state}--${viewport.width}x${viewport.height}--${theme}.png`);
+        await page.screenshot({ path });
+        await test.info().attach(state, { path, contentType: "image/png" });
+        const issues = await page.evaluate(auditLayout, { root, styledClasses: STYLED_CLASSES });
+        expect.soft(issues, state).toEqual([]);
+        const box = (await page.locator(root).first().boundingBox())!;
+        expect.soft(box.x, state).toBeGreaterThanOrEqual(0);
+        expect.soft(box.x + box.width, state).toBeLessThanOrEqual(viewport.width);
+        expect.soft(box.y + box.height, state).toBeLessThanOrEqual(viewport.height);
+      }
+
+      test("restored, then undo", async ({ page }) => {
+        await boot(page, theme, {
+          answers: { get_restore_safety_notice: restoreNotice("restored") },
+        });
+        await page.locator(NOTICE).waitFor();
+        await shot(page, "restored", NOTICE);
+        await page.locator(id("restore-safety-undo")).click();
+        await expect(page.locator(id("restore-safety-message"))).toContainText("restarts termiHub");
+        await shot(page, "undo-confirm", NOTICE);
+      });
+
+      test("undone", async ({ page }) => {
+        await boot(page, theme, {
+          answers: { get_restore_safety_notice: restoreNotice("undone") },
+        });
+        await page.locator(NOTICE).waitFor();
+        await shot(page, "undone", NOTICE);
+      });
+
+      test("preview with Replace", async ({ page }) => {
+        await boot(page, theme, {
+          openFile: { path: "/tmp/backup.json", text: "{}" },
+          answers: {
+            read_backup_header: {
+              createdAt: STAMP,
+              appVersion: "0.1.0",
+              encrypted: true,
+              needsPassphrase: false,
+            },
+            preview_backup_restore: {
+              createdAt: STAMP,
+              appVersion: "0.1.0",
+              encrypted: true,
+              sections: [SETTINGS_SECTION],
+              credentials: null,
+              switchedOff: [],
+            },
+          },
+        });
+        await page.evaluate(() => {
+          void window.__visual.store.getState().openSettingsTab({ category: "backup" as never });
+        });
+        await page.locator(".settings-panel:not(.settings-panel--hidden)").waitFor();
+        await page.locator(id("backup-restore-btn")).click();
+        await page.locator(id("backup-restore-choose-file")).click();
+        await page.locator(id("backup-restore-preview")).click();
+        await page.locator(id("backup-restore-include-settings")).click();
+        await page.locator(id("backup-restore-replace-warning")).scrollIntoViewIfNeeded();
+        await shot(page, "preview-replace", '[role="dialog"]');
+        await page.locator(id("backup-restore-safety-copy")).click();
+        await expect(page.locator(id("backup-restore-replace-warning"))).toContainText(
+          "cannot be undone"
+        );
+        await shot(page, "preview-no-copy", '[role="dialog"]');
+      });
+    });
+  }
+}

@@ -3,7 +3,8 @@
  * `TransferPane`s side by side in one dnd-kit context wired like the view's
  * (pointer sensor, folder-row-first collisions), in the theme named by
  * `?theme=`. The local pane lists 3,000 files (virtualized) with a few
- * selected; the remote pane has folders to drop onto. Audited, dragged and
+ * selected; the remote pane has folders to drop onto and, like the view, a
+ * connection picker in its header (#6662). Audited, dragged and
  * screenshotted by tests/visual/transferPaneList.spec.ts.
  */
 
@@ -14,7 +15,7 @@ import { DndContext, PointerSensor, useSensor, useSensors } from "@dnd-kit/core"
 import "../../../src/styles/global.css";
 import "../../../src/components/TransferView/TransferView.css";
 import { applyTheme } from "../../../src/themes/engine";
-import { TooltipProvider } from "../../../src/components/ui";
+import { Select, TooltipProvider } from "../../../src/components/ui";
 import { TransferPane } from "../../../src/components/TransferView/TransferPane";
 import { paneCollisionDetection } from "../../../src/components/TransferView/paneDnd";
 import type { PaneListing } from "../../../src/components/TransferView/usePaneListing";
@@ -86,6 +87,9 @@ function listing(path: string, entries: FileEntry[]): PaneListing {
   };
 }
 
+/** A name long enough that a title beside the picker would be cut (#6662). */
+const REMOTE_TITLE = "build.example.com";
+
 const LOCAL_LISTING = listing(LOCAL_DIR, LOCAL);
 const REMOTE_LISTING = listing(REMOTE_DIR, REMOTE);
 
@@ -115,13 +119,22 @@ function Gallery() {
         />
         <TransferPane
           side="remote"
-          title="web-01"
+          title={REMOTE_TITLE}
           listing={REMOTE_LISTING}
           selected={remoteSelected}
           onSelectedChange={setRemoteSelected}
           onCopy={() => {}}
           canCopy
           bookmarkScope={null}
+          headerControls={
+            <Select
+              value="build"
+              onChange={() => {}}
+              options={[{ value: "build", label: REMOTE_TITLE }]}
+              aria-label="Remote connection"
+              data-testid="transfer-view-remote-picker"
+            />
+          }
         />
       </div>
     </DndContext>

@@ -1,0 +1,247 @@
+/**
+ * #6648: the connection editor's Connection page for every built-in type that
+ * had no capture (Serial, Telnet, Docker in its three container modes, WSL,
+ * FTP, VNC and RDP), rendered from the real backend schemas
+ * (harness/builtinConnectionTypes.json), plus the footer's Test states:
+ * reached, refused and canceled. Each at the default and the minimum window,
+ * in dark and light, audited for layout.
+ *
+ * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts connectionEditorTypes --workers=1`.
+ * The shots land in `test-results/screens/editor-types/`, named
+ * `<state>--<window>--<theme>.png`, with `index.json` beside them.
+ */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import {
+  boot,
+  CAPTURE_THEMES,
+  CAPTURE_WINDOWS,
+  CaptureSet,
+  id,
+  restPointer,
+  store,
+} from "./captureKit";
+import { TEST_HOSTS } from "./harness/editorTypeIds";
+import type { VisualScenario } from "./harness/mockBackend";
+
+/** The connection editor of the active tab (inactive editor tabs are `display: none`). */
+const EDITOR = '.connection-editor:not([style*="display: none"])';
+
+interface TypeInfo {
+  typeId: string;
+  schema: { groups: { fields: { key: string; default?: unknown }[] }[] };
+}
+
+const TYPES: TypeInfo[] = JSON.parse(
+  readFileSync(join(import.meta.dirname, "harness", "builtinConnectionTypes.json"), "utf8")
+);
+
+/** A type's schema defaults, as the editor stores them in a connection it creates. */
+function schemaDefaults(type: string): Record<string, unknown> {
+  const info = TYPES.find((t) => t.typeId === type);
+  const fields = info?.schema.groups.flatMap((g) => g.fields) ?? [];
+  return Object.fromEntries(
+    fields.filter((f) => f.default !== undefined).map((f) => [f.key, f.default])
+  );
+}
+
+/**
+ * One saved connection per editor state, in the wire shape, holding every
+ * schema default like a connection the editor saved.
+ */
+const row = (name: string, type: string, config: Record<string, unknown>) => ({
+  id: `Work/${name}`,
+  name,
+  folderId: "Work",
+  config: { type, config: { ...schemaDefaults(type), ...config } },
+});
+
+const ROWS = {
+  serial: row("Bench console", "serial", {
+    port: "/dev/ttyUSB0",
+    baudRate: "115200",
+    dataBits: "8",
+    stopBits: "1",
+    parity: "none",
+    flowControl: "none",
+  }),
+  telnet: row("Core switch", "telnet", {
+    host: "switch-core.lab.example",
+    port: 23,
+    authMethod: "password",
+    username: "admin",
+  }),
+  "docker-new": row("Throwaway Ubuntu", "docker", {
+    containerMode: "new",
+    image: "ubuntu:24.04",
+    shell: "/bin/bash",
+    workingDirectory: "/workspace",
+    removeOnExit: true,
+  }),
+  "docker-existing": row("Running web container", "docker", {
+    containerMode: "existing",
+    existingContainer: "shop-web-1",
+    shell: "/bin/sh",
+  }),
+  "docker-compose": row("Compose web service", "docker", {
+    containerMode: "compose",
+    composeService: "shop/web",
+  }),
+  wsl: row("Ubuntu on WSL", "wsl", { distribution: "Ubuntu-24.04", startingDirectory: "~/src" }),
+  ftp: row("Firmware mirror", "ftp", { host: "ftp.example.com", port: 21, anonymous: true }),
+  vnc: row("Lab screen", "vnc", { host: "lab-screen.example.com", port: 5900 }),
+  rdp: row("Build desktop", "rdp", {
+    host: "build-win.example.com",
+    port: 3389,
+    username: "builder",
+    domain: "CORP",
+  }),
+} as const;
+
+/** The Test states' connection: no sign-in, so a test needs no password prompt. */
+const TEST_ROW = row("Lab console server", "telnet", { host: "console.lab.example", port: 23 });
+
+type TypeState = keyof typeof ROWS;
+
+/**
+ * The field each state is scrolled to, so the shot shows the type's own
+ * fields (for Docker, the ones its container mode shows) rather than the
+ * General block every type shares.
+ */
+const SCROLL_TO: Record<TypeState, string> = {
+  serial: "port",
+  telnet: "host",
+  "docker-new": "containerMode",
+  "docker-existing": "containerMode",
+  "docker-compose": "containerMode",
+  wsl: "distribution",
+  ftp: "host",
+  vnc: "host",
+  rdp: "host",
+};
+type TestState = "test-reached" | "test-refused" | "test-canceled";
+
+const STATES: Record<TypeState | TestState, string> = {
+  serial: "Edit a serial connection: port, speed and framing.",
+  telnet: "Edit a Telnet connection that signs in with a password.",
+  "docker-new": "Edit a Docker connection that starts a new container from an image.",
+  "docker-existing": "Edit a Docker connection to a container that is already running.",
+  "docker-compose": "Edit a Docker connection to a Compose service.",
+  wsl: "Edit a WSL connection: distribution and starting directory.",
+  ftp: "Edit an anonymous FTP connection.",
+  vnc: "Edit a VNC connection.",
+  rdp: "Edit an RDP connection with a user and domain.",
+  "test-reached": "Test a Telnet connection that answers: did it work, and was anything saved?",
+  "test-refused": "Test a Telnet connection whose port is closed: what went wrong?",
+  "test-canceled": "Cancel a Telnet test that hangs: is it clear the test stopped?",
+};
+
+const CAPTURES = new CaptureSet("editor-types", STATES);
+
+const SCENARIO: VisualScenario = {
+  builtinTypes: true,
+  extraConnections: [...Object.values(ROWS), TEST_ROW],
+  answers: {
+    list_serial_ports: ["/dev/ttyUSB0", "/dev/ttyACM0", "/dev/tty.usbserial-A50285BI"],
+    list_docker_containers: [
+      {
+        id: "4f1c2a9e7b3d",
+        name: "shop-web-1",
+        image: "shop/web:2026.12",
+        state: "running",
+        status: "Up 3 hours",
+        running: true,
+        composeProject: "shop",
+        composeService: "web",
+      },
+      {
+        id: "9a8b7c6d5e4f",
+        name: "postgres",
+        image: "postgres:17",
+        state: "exited",
+        status: "Exited (0) 2 days ago",
+        running: false,
+      },
+    ],
+  },
+};
+
+test.beforeAll(() => CAPTURES.writeIndex());
+
+/** Open a seeded connection's editor and wait until its form has rendered. */
+async function openEditor(page: Page, connectionId: string): Promise<void> {
+  await store(page, "openConnectionEditorTab", connectionId);
+  await page.locator(`${EDITOR} form, ${EDITOR} [role=tabpanel]`).first().waitFor();
+  await expect(page.locator(`${EDITOR} ${id("connection-editor-test")}`)).toBeVisible();
+}
+
+/** Point the open Telnet editor at `host` and run its Test. */
+async function runTest(page: Page, host: string): Promise<void> {
+  await openEditor(page, TEST_ROW.id);
+  await page.locator(`${EDITOR} ${id("field-host")}`).fill(host);
+  await page.locator(`${EDITOR} ${id("connection-editor-test")}`).click();
+}
+
+for (const win of CAPTURE_WINDOWS) {
+  for (const theme of CAPTURE_THEMES) {
+    test.describe(`connection editor types at ${win.width}x${win.height}, ${theme}`, () => {
+      test.use({ viewport: win });
+
+      test("each built-in type's Connection page", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        for (const state of Object.keys(ROWS) as TypeState[]) {
+          await openEditor(page, ROWS[state].id);
+          await page
+            .locator(`${EDITOR} ${id(`dynamic-field-${SCROLL_TO[state]}`)}`)
+            .evaluate((el) => {
+              (document.activeElement as HTMLElement | null)?.blur();
+              el.scrollIntoView({ block: "start" });
+            });
+          await restPointer(page);
+          await CAPTURES.shoot(page, state, win, theme, EDITOR);
+        }
+      });
+
+      // Each on a fresh page, so no toast of an earlier test shows (#6648).
+      test("Test: reached", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await runTest(page, TEST_ROW.config.config.host);
+        await expect(page.locator(`${EDITOR} ${id("connection-editor-test-result")}`)).toHaveText(
+          /Reached Lab console server/
+        );
+        await restPointer(page);
+        await CAPTURES.shoot(page, "test-reached", win, theme, EDITOR);
+      });
+
+      test("Test: refused", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await runTest(page, TEST_HOSTS.refused);
+        await expect(page.locator(`${EDITOR} ${id("connection-editor-test")}`)).toHaveAttribute(
+          "data-test-outcome",
+          "failed"
+        );
+        const toast = page.locator("[data-sonner-toast]");
+        await expect(toast).toHaveCount(1);
+        await expect(toast).toContainText("Connection failed");
+        await expect(toast).toContainText("Connection refused");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "test-refused", win, theme, EDITOR);
+      });
+
+      test("Test: canceled", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await runTest(page, TEST_HOSTS.held);
+        await page.locator(`${EDITOR} ${id("connection-editor-test-cancel")}`).click();
+        await expect(page.locator(`${EDITOR} ${id("connection-editor-test-result")}`)).toHaveText(
+          "Test canceled"
+        );
+        await restPointer(page);
+        await CAPTURES.shoot(page, "test-canceled", win, theme, EDITOR);
+      });
+    });
+  }
+}

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Trash2 } from "lucide-react";
 import { sshTrustList, sshTrustForget, type SshTrustedHost } from "@/services/api";
-import { Button, Tooltip, EmptyState, toast } from "@/components/ui";
+import { Button, Tooltip, EmptyState, FingerprintText, toast } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
@@ -105,8 +105,14 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
               </div>
               <ul className="settings-panel__file-list">
                 {h.fingerprints.map((fp) => (
-                  <li key={fp} className="settings-panel__file-item">
-                    <code className="settings-panel__file-path">{fp}</code>
+                  <li key={fp} className="settings-panel__file-item settings-panel__trust-item">
+                    {/* The full fingerprint, never ellipsized (#6704): a user
+                        revoking one of several keys compares whole values. */}
+                    <FingerprintText
+                      value={fp}
+                      className="settings-panel__fingerprint"
+                      testId="ssh-trust-fingerprint"
+                    />
                     <Tooltip content="Revoke this host key">
                       <Button
                         variant="ghost"

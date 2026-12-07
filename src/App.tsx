@@ -33,6 +33,7 @@ import {
 import { UnlockDialog } from "@/components/UnlockDialog";
 import { SpawnPicker } from "@/components/Spawn";
 import { RestoredOffHost } from "@/components/RestoredOff/RestoredOffHost";
+import { RestoreSafetyNoticeHost } from "@/components/RestoreSafety/RestoreSafetyNoticeHost";
 import { RecoveryDialog } from "@/components/Settings/RecoveryDialog";
 import { ShortcutsOverlay } from "@/components/KeyboardShortcuts/ShortcutsOverlay";
 import { CommandPalette } from "@/components/CommandPalette/CommandPalette";
@@ -452,6 +453,7 @@ function App() {
             warnings={recoveryWarnings}
           />
           <RestoredOffHost />
+          <RestoreSafetyNoticeHost />
           <ShortcutsOverlay open={shortcutsOverlayOpen} onOpenChange={setShortcutsOverlayOpen} />
           <CommandPalette />
           <OverlayViewPanel />
@@ -459,10 +461,22 @@ function App() {
             open={largePasteDialog.open}
             charCount={largePasteDialog.charCount}
             broadcastTargetCount={largePasteDialog.broadcastTargetCount}
+            details={largePasteDialog.details}
             onConfirm={() => {
               largePasteDialog.onConfirm?.();
               closeLargePasteDialog();
             }}
+            onConfirmOneLine={
+              largePasteDialog.onConfirmOneLine
+                ? () => {
+                    largePasteDialog.onConfirmOneLine?.();
+                    closeLargePasteDialog();
+                  }
+                : undefined
+            }
+            onDisableMultiLineWarning={() =>
+              updateSettings({ ...settings, warnMultiLinePaste: false })
+            }
             onCancel={() => {
               largePasteDialog.onCancel?.();
               closeLargePasteDialog();

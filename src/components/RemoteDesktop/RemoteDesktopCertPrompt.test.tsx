@@ -103,6 +103,67 @@ describe("RemoteDesktopCertPrompt", () => {
     expect(warning?.textContent).toContain("changed");
   });
 
+  it("keeps a single Fingerprint row on a changed certificate without a known prior", () => {
+    render(<RemoteDesktopCertPrompt prompt={changed} onDecision={vi.fn()} />);
+    expect(document.querySelector('[data-testid="cert-prev-fingerprint"]')).toBeNull();
+    const fp = document.querySelector('[data-testid="cert-fingerprint"]');
+    expect(fp?.textContent).toBe("sha256:99:88:77");
+    expect(fp?.previousElementSibling?.textContent).toBe("Fingerprint");
+  });
+
+  it("shows the previously trusted and the new fingerprint on a changed certificate (#6792)", async () => {
+    render(
+      <RemoteDesktopCertPrompt
+        prompt={{ ...changed, previous_fingerprints: ["sha256:AB:CD:EF"] }}
+        onDecision={vi.fn()}
+      />
+    );
+    const prev = document.querySelector('[data-testid="cert-prev-fingerprint"]');
+    const next = document.querySelector('[data-testid="cert-fingerprint"]');
+    expect(prev?.textContent).toBe("sha256:AB:CD:EF");
+    expect(next?.textContent).toBe("sha256:99:88:77");
+    expect(prev?.previousElementSibling?.textContent).toBe("Previously trusted");
+    expect(next?.previousElementSibling?.textContent).toBe("Now presented");
+    // The prior comes first, so the eye reads old then new.
+    expect(prev?.compareDocumentPosition(next!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(
+      document
+        .querySelector('[data-testid="cert-prev-fingerprint-glyph"]')
+        ?.getAttribute("data-glyph")
+    ).toBeTruthy();
+    await act(async () => click("cert-prev-fingerprint-copy"));
+    expect(writeClipboard).toHaveBeenCalledWith("sha256:AB:CD:EF");
+  });
+
+  it("lists every previously trusted fingerprint the store remembered", () => {
+    render(
+      <RemoteDesktopCertPrompt
+        prompt={{ ...changed, previous_fingerprints: ["sha256:01", "sha256:02"] }}
+        onDecision={vi.fn()}
+      />
+    );
+    expect(document.querySelector('[data-testid="cert-prev-fingerprint"]')?.textContent).toBe(
+      "sha256:01"
+    );
+    expect(document.querySelector('[data-testid="cert-prev-fingerprint-1"]')?.textContent).toBe(
+      "sha256:02"
+    );
+  });
+
+  it("ignores a prior on a first-contact prompt", () => {
+    render(
+      <RemoteDesktopCertPrompt
+        prompt={{ ...untrusted, previous_fingerprints: ["sha256:01"] }}
+        onDecision={vi.fn()}
+      />
+    );
+    expect(document.querySelector('[data-testid="cert-prev-fingerprint"]')).toBeNull();
+    expect(
+      document.querySelector('[data-testid="cert-fingerprint"]')?.previousElementSibling
+        ?.textContent
+    ).toBe("Fingerprint");
+  });
+
   it("copies the fingerprint to the clipboard", async () => {
     render(<RemoteDesktopCertPrompt prompt={untrusted} onDecision={vi.fn()} />);
     // The copy action is async: settle its success state inside act.

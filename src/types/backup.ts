@@ -11,4 +11,8 @@ export type { BackupRestoreResult } from "./generated/BackupRestoreResult";
 export type { BackupSectionInfo } from "./generated/BackupSectionInfo";
 export type { BackupSectionPreview } from "./generated/BackupSectionPreview";
 export type { RestoredStart } from "./generated/RestoredStart";
+export type { OtherFileKind } from "./generated/OtherFileKind";
 export type { RestoreMode } from "./generated/RestoreMode";
+export type { RestoreSafetyNotice } from "./generated/RestoreSafetyNotice";
+export type { SafetyCopyRecord } from "./generated/SafetyCopyRecord";
+export type { SafetyNoticeKind } from "./generated/SafetyNoticeKind";

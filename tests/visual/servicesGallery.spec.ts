@@ -57,9 +57,12 @@ const STATES = {
   "services--palette": "Find the tunnels from the command palette.",
   "services--narrow": "The narrowest sidebar, both kinds.",
   "tunnels--stopped": "Find the tunnel you need and start it.",
+  "tunnels--starts-by-itself": "Which stopped tunnels come back by themselves, and when?",
   "tunnels--waiting": "Two tunnels have not started yet: why, and will they?",
   "tunnels--starting": "A tunnel was just started: is it there yet?",
   "tunnels--running": "The tunnel runs: what do you type to use it?",
+  "tunnels--restart-to-apply":
+    "You saved a new port for a running tunnel: which address works now, and how to apply it?",
   "tunnels--reconnecting": "The connection dropped: what happens now?",
   "tunnels--reconnecting-last": "It has tried nine times: what happens after this one?",
   "tunnels--stopping": "Stop was pressed while the agent is away: is it stopped?",
@@ -86,6 +89,8 @@ const STATES = {
   "servers--waiting": "Two servers have not started yet: why, and will they?",
   "servers--starting": "A server was just started: is it there yet?",
   "servers--running": "The server runs: what do you tell the other person?",
+  "servers--restart-to-apply":
+    "You opened a running server to the network and saved: who reaches it now, and how to apply it?",
   "servers--open": "Servers for others: what do you tell them, and who can upload?",
   "servers--open-unknown": "A server for the network, and no network: what do you tell them?",
   "servers--stopping": "Stop was pressed while the agent is away: is it stopped?",
@@ -387,12 +392,41 @@ const WHY_ROWS: Row[] = [
 const TUNNEL_ROWS: Partial<Record<State, Row[]>> = {
   "tunnels--why": WHY_ROWS,
   "tunnels--stopped": tunnelsIn("disconnected"),
+  // How each starts, after "Stopped" (#6776).
+  "tunnels--starts-by-itself": [
+    { id: "db", name: "Shop database", status: "disconnected", over: { autoStart: true } },
+    {
+      id: "web",
+      name: "Show my web app",
+      type: "remote",
+      status: "disconnected",
+      over: { startWithConnection: true },
+    },
+    {
+      id: "proxy",
+      name: "Browse the office network",
+      type: "dynamic",
+      status: "disconnected",
+      over: { autoStart: true, startWithConnection: true },
+    },
+  ],
   "tunnels--waiting": [
     ...tunnelsIn("waiting", WHY.agent, { host: ON_EDGE }, AGENT).slice(0, 1),
     { id: "bastion", name: "Behind a bastion", status: "waiting", error: WHY.store, state: STORE },
   ],
   "tunnels--starting": tunnelsIn("connecting"),
   "tunnels--running": tunnelsIn("connected"),
+  // Saved with 15433 while it listens on 15432 (#6774).
+  "tunnels--restart-to-apply": [
+    {
+      id: "db",
+      name: "Shop database",
+      status: "connected",
+      over: onPort(15433),
+      state: { boundAddress: "127.0.0.1:15432", restartPending: true },
+    },
+    ...tunnelsIn("connected").slice(1, 2),
+  ],
   "tunnels--reconnecting": tunnelsIn("reconnecting", WHY.reconnecting),
   "tunnels--reconnecting-last": tunnelsIn("reconnecting", WHY.last).slice(0, 1),
   "tunnels--stopping": tunnelsIn("stopping", WHY.stopping, { host: ON_EDGE }, AGENT),
@@ -555,6 +589,17 @@ const SERVER_ROWS: Partial<Record<State, Row[]>> = {
     { id: "pw", name: "With a password", status: "waiting", error: WHY.store, state: STORE },
   ],
   "servers--starting": serversIn("starting"),
+  // Saved for the network on 8090 while it listens on 8080 for this computer (#6774).
+  "servers--restart-to-apply": [
+    {
+      id: "web",
+      name: "Release builds",
+      status: "running",
+      over: { bindHost: "0.0.0.0", port: 8090 },
+      state: { boundAddress: "127.0.0.1:8080", restartPending: true },
+    },
+    ...serversIn("running").slice(2),
+  ],
   "servers--running": [
     ...serversIn("running"),
     {
@@ -968,6 +1013,33 @@ async function boot(page: Page, theme: string, state: State): Promise<void> {
   await settle(page);
 }
 
+/**
+ * What is wrong with a service row of Open connections (#6775): a name squeezed
+ * by its detail, a raw bind, a red Stop.
+ */
+function openConnectionsProblems(): string[] {
+  const problems: string[] = [];
+  const section = document.querySelector('[data-testid="open-connections-services-section"]');
+  const rows = Array.from(section?.querySelectorAll<HTMLElement>(".oc-row") ?? []);
+  if (rows.length === 0) problems.push("no service rows");
+  for (const row of rows) {
+    const name = row.querySelector<HTMLElement>(".oc-row__name");
+    const text = name?.textContent?.trim() ?? "";
+    if (!name || !text) {
+      problems.push(`a row without a name: ${row.textContent}`);
+      continue;
+    }
+    // At least about 12 characters of it, or all of it when it is shorter.
+    const ch = parseFloat(getComputedStyle(name).fontSize) * 0.5;
+    const shown = name.getBoundingClientRect().width;
+    if (shown + 1 < Math.min(name.scrollWidth, 12 * ch))
+      problems.push(`${text}: the name shows ${Math.round(shown)}px`);
+    if (row.textContent?.includes("0.0.0.0")) problems.push(`${text}: shows 0.0.0.0`);
+    if (row.querySelector(".oc-row__kill.ui-btn--danger")) problems.push(`${text}: a red Stop`);
+  }
+  return problems;
+}
+
 /** What is wrong with a row: cut text, a missing state word, a wrong address. */
 function rowProblems(): string[] {
   const problems: string[] = [];
@@ -1114,6 +1186,16 @@ for (const viewport of WINDOWS) {
           if (state.endsWith("--mixed-error")) {
             await page.locator(id("service-count-error")).click();
             await expect(page.locator(".service-row")).toHaveCount(1);
+          }
+          if (state.endsWith("--restart-to-apply")) {
+            // #6774: what runs, the marker, and its Restart step.
+            await expect(page.locator(id(`${kind}-address-${first}`))).toContainText(
+              kind === "tunnel" ? "localhost:15432" : "localhost:8080"
+            );
+            await expect(page.locator(id(`${kind}-reason-${first}`))).toContainText(
+              "Restart to apply your changes."
+            );
+            await expect(page.locator(id(`${kind}-restart-to-apply-${first}`))).toBeVisible();
           }
           const over = /--(hover|menu|tooltip|stop|delete)$/.test(state);
           await shot(page, state, id("services-sidebar"), over);
@@ -1365,6 +1447,8 @@ for (const viewport of WINDOWS) {
               }
               await page.locator(id("services-open-connections")).click();
               await page.locator(id("open-connections-services-section")).waitFor();
+              await settle(page);
+              expect.soft(await page.evaluate(openConnectionsProblems), state).toEqual([]);
               over = true;
               break;
             case "services--quit":

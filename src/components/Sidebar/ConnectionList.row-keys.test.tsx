@@ -65,7 +65,7 @@ describe("ConnectionList — row action keys (#5181)", () => {
   let container: HTMLDivElement;
   let root: Root;
   let openConnectionEditorTab: Mock<(id: string, folderId?: string | null) => void>;
-  let deleteConnection: Mock<(id: string) => void>;
+  let deleteConnectionsWithUndo: Mock<(ids: readonly string[]) => void>;
   let deleteFolderWithUndo: Mock<(id: string) => void>;
 
   beforeEach(() => {
@@ -75,10 +75,10 @@ describe("ConnectionList — row action keys (#5181)", () => {
     useAppStore.setState(useAppStore.getInitialState());
     openConnectionEditorTab = vi.fn();
     // A delete really removes the row, so focus restoration can be observed.
-    deleteConnection = vi.fn((id: string) => {
+    deleteConnectionsWithUndo = vi.fn((ids: readonly string[]) => {
       seedConnectionsRegion({
         folders: [work],
-        connections: CONNECTIONS.filter((c) => c.id !== id),
+        connections: CONNECTIONS.filter((c) => !ids.includes(c.id)),
       });
     });
     deleteFolderWithUndo = vi.fn((id: string) => {
@@ -87,7 +87,11 @@ describe("ConnectionList — row action keys (#5181)", () => {
         connections: CONNECTIONS.map((c) => (c.folderId === id ? { ...c, folderId: null } : c)),
       });
     });
-    useAppStore.setState({ openConnectionEditorTab, deleteConnection, deleteFolderWithUndo });
+    useAppStore.setState({
+      openConnectionEditorTab,
+      deleteConnectionsWithUndo,
+      deleteFolderWithUndo,
+    });
     seedSettings({ ...baseSettings });
   });
 
@@ -176,7 +180,7 @@ describe("ConnectionList — row action keys (#5181)", () => {
       const dialog = q("confirm-delete-dialog");
       expect(dialog).not.toBeNull();
       expect(dialog.textContent).toContain("Conn b");
-      expect(deleteConnection).not.toHaveBeenCalled();
+      expect(deleteConnectionsWithUndo).not.toHaveBeenCalled();
     });
 
     it("Delete on a folder opens the undoable folder confirm", async () => {
@@ -203,7 +207,7 @@ describe("ConnectionList — row action keys (#5181)", () => {
       await flushAsync();
       act(() => q("confirm-delete-cancel").click());
       await settleFocus();
-      expect(deleteConnection).not.toHaveBeenCalled();
+      expect(deleteConnectionsWithUndo).not.toHaveBeenCalled();
       expect(document.activeElement).toBe(row);
     });
 
@@ -213,7 +217,7 @@ describe("ConnectionList — row action keys (#5181)", () => {
       await flushAsync();
       act(() => q("confirm-delete-confirm").click());
       await settleFocus();
-      expect(deleteConnection).toHaveBeenCalledWith("b");
+      expect(deleteConnectionsWithUndo).toHaveBeenCalledWith(["b"]);
       expect(connRow("b")).toBeNull();
       expect(document.activeElement).toBe(connRow("c"));
     });

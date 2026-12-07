@@ -15,25 +15,41 @@ import type { SettingsUpdate } from "./GeneralSettings";
 // Drive the two store reads (history count + clear action) through a configurable
 // mock so the Clear-History gating can be exercised without a real bridge.
 let mockHistoryLength = 0;
-const clearSessionHistory = vi.fn(() => Promise.resolve());
+let mockPinnedCount = 0;
+const clearSessionHistory = vi.fn((): Promise<void> => Promise.resolve());
 
 interface FakeStoreState {
-  sessionHistory: unknown[];
+  sessionHistory: { pinned: boolean }[];
   clearSessionHistory: () => Promise<void>;
 }
 
 vi.mock("@/store/appStore", () => ({
   useAppStore: <T,>(selector: (s: FakeStoreState) => T): T =>
     selector({
-      sessionHistory: Array.from({ length: mockHistoryLength }),
+      sessionHistory: Array.from({ length: mockHistoryLength }, (_, i) => ({
+        pinned: i < mockPinnedCount,
+      })),
       clearSessionHistory,
     }),
 }));
 
-const clearNetworkToolHistory = vi.fn(() => Promise.resolve());
+interface FakeNetworkHistoryState {
+  runs: unknown[];
+  loaded: boolean;
+  load: () => Promise<void>;
+  clear: () => Promise<void>;
+}
+
+let mockRunCount = 0;
+const clearNetworkToolHistory = vi.fn((): Promise<void> => Promise.resolve());
 vi.mock("@/store/networkToolHistoryStore", () => ({
-  useNetworkToolHistoryStore: <T,>(selector: (s: { clear: () => Promise<void> }) => T): T =>
-    selector({ clear: clearNetworkToolHistory }),
+  useNetworkToolHistoryStore: <T,>(selector: (s: FakeNetworkHistoryState) => T): T =>
+    selector({
+      runs: Array.from({ length: mockRunCount }, () => ({ tool: "ping" })),
+      loaded: true,
+      load: () => Promise.resolve(),
+      clear: clearNetworkToolHistory,
+    }),
 }));
 
 const clearHttpMonitorHistory = vi.fn(() => Promise.resolve());
@@ -69,7 +85,14 @@ const defaultSettings: AppSettings = {
 };
 
 function query(testId: string): HTMLElement | null {
-  return container.querySelector(`[data-testid="${testId}"]`);
+  // Dialogs portal to document.body, so search the whole document.
+  return document.querySelector(`[data-testid="${testId}"]`);
+}
+
+async function click(testId: string): Promise<void> {
+  await act(async () => {
+    (query(testId) as HTMLButtonElement).click();
+  });
 }
 
 function renderWith(settings: AppSettings, visibleFields?: Set<string>): Mock {
@@ -94,6 +117,8 @@ describe("SessionSettings", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     mockHistoryLength = 0;
+    mockPinnedCount = 0;
+    mockRunCount = 0;
     vi.clearAllMocks();
   });
 
@@ -158,15 +183,52 @@ describe("SessionSettings", () => {
     expect((query("settings-clear-session-history") as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("enables Clear History and calls the store action when there is history", async () => {
-    mockHistoryLength = 3;
-    renderWith(defaultSettings);
-    const btn = query("settings-clear-session-history") as HTMLButtonElement;
-    expect(btn.disabled).toBe(false);
-    await act(async () => {
-      btn.click();
+  describe("clear session history confirmation (#6810)", () => {
+    it("asks first, naming the count and the pinned entries, before clearing", async () => {
+      mockHistoryLength = 42;
+      mockPinnedCount = 3;
+      renderWith(defaultSettings);
+      const btn = query("settings-clear-session-history") as HTMLButtonElement;
+      expect(btn.disabled).toBe(false);
+      await click("settings-clear-session-history");
+      expect(clearSessionHistory).not.toHaveBeenCalled();
+      const dialog = query("clear-session-history-confirm")!.closest('[role="alertdialog"]');
+      expect(dialog?.textContent).toContain(
+        "Remove all 42 recorded sessions, including 3 pinned? This cannot be undone."
+      );
     });
-    expect(clearSessionHistory).toHaveBeenCalledTimes(1);
+
+    it("leaves the history untouched when cancelled", async () => {
+      mockHistoryLength = 3;
+      renderWith(defaultSettings);
+      await click("settings-clear-session-history");
+      await click("clear-session-history-cancel");
+      expect(clearSessionHistory).not.toHaveBeenCalled();
+      expect(query("clear-session-history-confirm")).toBeNull();
+      expect(query("settings-clear-session-history-status")?.textContent).toBe("");
+    });
+
+    it("clears on confirm and says so beside the button", async () => {
+      mockHistoryLength = 3;
+      renderWith(defaultSettings);
+      await click("settings-clear-session-history");
+      await click("clear-session-history-confirm");
+      expect(clearSessionHistory).toHaveBeenCalledTimes(1);
+      const status = query("settings-clear-session-history-status")!;
+      expect(status.textContent).toBe("Session history cleared");
+      expect(status.getAttribute("data-kind")).toBe("success");
+    });
+
+    it("shows a failed clear in place", async () => {
+      mockHistoryLength = 3;
+      clearSessionHistory.mockRejectedValueOnce(new Error("disk full"));
+      renderWith(defaultSettings);
+      await click("settings-clear-session-history");
+      await click("clear-session-history-confirm");
+      const status = query("settings-clear-session-history-status")!;
+      expect(status.getAttribute("data-kind")).toBe("error");
+      expect(status.textContent).toContain("disk full");
+    });
   });
 
   it("hides the Session history group when visibleFields excludes its fields", () => {
@@ -194,22 +256,37 @@ describe("SessionSettings", () => {
       );
     });
 
-    it("clears every tool's history from the Clear button", async () => {
-      clearNetworkToolHistory.mockClear();
+    it("asks first, naming what is removed (#6810)", async () => {
+      mockRunCount = 7;
       renderWith(defaultSettings);
-      await act(async () => {
-        (query("settings-clear-network-tool-history") as HTMLButtonElement).click();
-      });
-      expect(clearNetworkToolHistory).toHaveBeenCalledWith();
+      await click("settings-clear-network-tool-history");
+      expect(clearNetworkToolHistory).not.toHaveBeenCalled();
+      expect(clearHttpMonitorHistory).not.toHaveBeenCalled();
+      const dialog = query("settings-clear-network-tool-history-confirm-confirm")!.closest(
+        '[role="alertdialog"]'
+      );
+      expect(dialog?.textContent).toContain(
+        "Remove all 7 recorded network tool runs and the check history of every HTTP monitor?"
+      );
     });
 
-    it("also clears every HTTP monitor's check history (#3462)", async () => {
-      clearHttpMonitorHistory.mockClear();
+    it("leaves the history untouched when cancelled (#6810)", async () => {
       renderWith(defaultSettings);
-      await act(async () => {
-        (query("settings-clear-network-tool-history") as HTMLButtonElement).click();
-      });
+      await click("settings-clear-network-tool-history");
+      await click("settings-clear-network-tool-history-confirm-cancel");
+      expect(clearNetworkToolHistory).not.toHaveBeenCalled();
+      expect(clearHttpMonitorHistory).not.toHaveBeenCalled();
+    });
+
+    it("clears every tool's history and every HTTP monitor's checks on confirm (#3462)", async () => {
+      renderWith(defaultSettings);
+      await click("settings-clear-network-tool-history");
+      await click("settings-clear-network-tool-history-confirm-confirm");
+      expect(clearNetworkToolHistory).toHaveBeenCalledWith();
       expect(clearHttpMonitorHistory).toHaveBeenCalledTimes(1);
+      expect(query("settings-clear-network-tool-history-status")?.textContent).toBe(
+        "Network tool history cleared"
+      );
     });
 
     it("is hidden when search excludes it", () => {

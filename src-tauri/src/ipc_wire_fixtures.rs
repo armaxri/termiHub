@@ -15,6 +15,11 @@
 //! wrappers (and the helpers that consume their output) produce. So a serde-only
 //! backend change regenerates a fixture, and the frontend assertions fail.
 //!
+//! It also writes the visual harness's built-in connection types
+//! (`tests/visual/harness/builtinConnectionTypes.json`, see
+//! [`connection_types`]) from the desktop registry, so a backend schema change
+//! cannot leave the harness's editor captures rendering stale forms (#6663).
+//!
 //! Like the ts-rs `export_bindings_*` tests, this test *writes* the fixtures;
 //! the `code-quality` CI job re-runs it and fails when the tree changed, i.e.
 //! when a serde change landed without the refreshed fixture. Regenerate with:
@@ -23,6 +28,7 @@
 //! cargo test -p termihub --lib ipc_wire_fixtures
 //! ```
 
+mod connection_types;
 mod event_names;
 
 use std::path::PathBuf;
@@ -64,10 +70,15 @@ fn from_json<T: serde::de::DeserializeOwned>(name: &str, value: Value) -> T {
 
 /// Write one fixture file (pretty JSON + trailing newline), only when changed.
 fn write_fixture(file: &str, cases: Value) {
-    let dir = fixture_dir();
-    std::fs::create_dir_all(&dir).expect("create fixture dir");
-    let path = dir.join(file);
-    let mut body = serde_json::to_string_pretty(&cases).expect("pretty-print fixture");
+    write_json(fixture_dir().join(file), cases);
+}
+
+/// Write `value` to `path` (pretty JSON + trailing newline), only when changed.
+fn write_json(path: PathBuf, value: Value) {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).expect("create fixture dir");
+    }
+    let mut body = serde_json::to_string_pretty(&value).expect("pretty-print fixture");
     body.push('\n');
     let current = std::fs::read_to_string(&path).unwrap_or_default();
     if current != body {
@@ -575,4 +586,15 @@ fn write_ipc_wire_fixtures() {
     write_fixture("open_ports.json", open_ports_fixture());
     write_fixture("projection.json", projection_fixture());
     write_fixture("events.json", events_fixture());
+    // The visual harness's built-in connection types (#6663), outside the wire
+    // fixture directory because the harness reads it.
+    write_json(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join(connection_types::FILE),
+        wire(
+            "ConnectionTypeInfo[]",
+            &connection_types::builtin_connection_types(),
+        ),
+    );
 }
