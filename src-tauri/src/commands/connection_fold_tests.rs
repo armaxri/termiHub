@@ -239,6 +239,17 @@ fn mutating_commands() -> Vec<(&'static str, Vec<Fold>, Invoke)> {
         ("save_folder", vec![Fold::Connections], |h| {
             save_folder(folder("Other"), h.handle(), h.manager()).is_ok()
         }),
+        ("move_folder", vec![Fold::Connections], |h| {
+            h.manager().save_folder(folder("Other")).unwrap();
+            let moved = move_folder(
+                "Work".to_string(),
+                Some("Other".to_string()),
+                None,
+                h.handle(),
+                h.manager(),
+            );
+            moved.is_ok_and(|id| id == "Other/Work")
+        }),
         ("delete_folder", vec![Fold::Connections], |h| {
             delete_folder("Work".to_string(), h.handle(), h.manager()).is_ok()
         }),

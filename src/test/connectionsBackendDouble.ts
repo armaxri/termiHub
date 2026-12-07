@@ -43,6 +43,7 @@ import type {
 } from "@/services/transport";
 import type { ConnectionsView } from "@/store/connectionsOverlay";
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
+import { placeFolder } from "@/utils/folderMove";
 
 /** The persist commands the double serves (the `@/services/storage` names). */
 export type ConnectionsCommand =
@@ -50,6 +51,7 @@ export type ConnectionsCommand =
   | "removeConnection"
   | "persistFolder"
   | "removeFolder"
+  | "persistFolderMove"
   | "reorderConnections"
   | "moveConnectionToFile"
   | "saveConnectionToFile";
@@ -183,6 +185,43 @@ export class ConnectionsBackendDouble implements Transport {
         ),
       };
     });
+
+  /**
+   * The Rust `move_folder` twin (#6839): place the folder like
+   * `apply_folder_move`, then recompute the path ids (`Parent/Name`) of the
+   * folder and everything under it. Resolves with the folder's new id.
+   */
+  persistFolderMove = async (
+    folderId: string,
+    parentId: string | null,
+    index: number | null
+  ): Promise<string> => {
+    const folder = this.disk.folders.find((f) => f.id === folderId);
+    const newId = parentId === null ? (folder?.name ?? folderId) : `${parentId}/${folder?.name}`;
+    const rebase = (id: string) =>
+      id === folderId
+        ? newId
+        : id.startsWith(`${folderId}/`)
+          ? newId + id.slice(folderId.length)
+          : id;
+    await this.commit(
+      "persistFolderMove",
+      (disk) => ({
+        folders: placeFolder(disk.folders, folderId, { parentId, index }).map((f) => ({
+          ...f,
+          id: rebase(f.id),
+          parentId: f.parentId === null ? null : rebase(f.parentId),
+        })),
+        connections: disk.connections.map((c) => ({
+          ...c,
+          id: c.folderId === null ? c.id : rebase(c.id),
+          folderId: c.folderId === null ? null : rebase(c.folderId),
+        })),
+      }),
+      folderId
+    );
+    return newId;
+  };
 
   reorderConnections = (connectionIds: string[]): Promise<void> =>
     this.commit("reorderConnections", (disk) => {
