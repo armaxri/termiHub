@@ -1751,6 +1751,9 @@ names how many and from where, using `count_saved_credentials`, which lists the 
 keys without reading a secret. A switch with nothing saved runs at once. An OS Keychain count
 comes from termiHub's key index, which can miss items saved before the index existed, so an
 empty keychain count still asks before a switch to Don't save passwords.
+Settings → Backup & restore → Stored data deletes every saved password while the store is unlocked
+with `delete_all_saved_credentials` (#6814): it lists the keys the same way and removes each through
+the store, so the mode and any master password stay.
 
 #### Credential vault export / import
 
