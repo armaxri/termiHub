@@ -820,7 +820,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     id: "closeLiveSessionConfirm",
     label: "Ask before closing a live session",
     description:
-      "Whether closing a tab, panel or group with a running session asks first: always, only for keyboard shortcuts, only for mouse closes, or never",
+      "Whether closing a tab, panel or group with a running session asks first: only when a program is running, always, only for keyboard shortcuts, only for mouse closes, or never",
     category: "safety-prompts",
     keywords: [
       "confirm",
@@ -843,6 +843,26 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "kill",
       "prompt",
       "dialog",
+    ],
+  },
+  {
+    id: "shellExitTabAction",
+    label: "When a shell exits normally",
+    description:
+      "Close a local or Docker shell's tab when you end the shell with exit or Ctrl+D, or keep it open",
+    category: "safety-prompts",
+    keywords: [
+      "exit",
+      "logout",
+      "ctrl+d",
+      "close",
+      "tab",
+      "shell",
+      "ended",
+      "process exited",
+      "keep",
+      "close on exit",
+      "closeOnExit",
     ],
   },
   {

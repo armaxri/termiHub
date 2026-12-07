@@ -79,6 +79,7 @@ import { resolveLineEnding } from "@/utils/lineEndings";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { dropTransportOf, reconnectedMarker, sessionEndSeparator } from "./dropCopy";
+import { closeTabAfterShellExit } from "@/utils/closeTabOnExit";
 import { connectOverlayIdentity } from "@/utils/connectStages";
 import { createTerminalScrollbar, type TerminalScrollbarController } from "./terminalScrollbar";
 import { applyAgentSpawnFailure } from "./agentStateHandlers";
@@ -1418,6 +1419,19 @@ export function Terminal({
             sessionIdRef.current = null;
             unregisterSession(tabId);
             store.setTerminalExited(tabId, { code: exitCode, reason }, endCause);
+            // A restarted shell must prove again that it reports running
+            // commands before an idle prompt closes without asking (#6751).
+            commandMarksRef.current?.endSession();
+            // A shell ended on purpose (`exit`, Ctrl+D) closes its tab (#6751).
+            // Deferred: the tab unmounts this terminal, so not from inside its handler.
+            const exitFacts = {
+              connectionType: config.type,
+              persistent: Boolean(persistentConnectionIdRef.current),
+              exitCode,
+              reason,
+              endCause,
+            };
+            clock.setTimeout(() => closeTabAfterShellExit(tabId, exitFacts), 0);
           },
           shownStream
         );

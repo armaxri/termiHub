@@ -88,14 +88,15 @@ describe("SafetyPromptSettings", () => {
       expect(container.textContent).toContain("Ask before closing a live session");
     });
 
-    it("shows Always and the plain Default tag when unset", () => {
+    it("shows 'Only when a program is running' and the plain Default tag when unset (#6751)", () => {
       renderWith(defaultSettings);
-      expect(trigger().textContent).toContain("Always");
+      expect(trigger().textContent).toContain("Only when a program is running");
       expect(query("settings-close-live-session-confirm-default")).not.toBeNull();
       expect(query("settings-close-live-session-confirm-reset")).toBeNull();
     });
 
     it.each([
+      ["always", "Always"],
       ["shortcut", "Only for keyboard shortcuts"],
       ["pointer", "Only for mouse closes"],
       ["never", "Never"],
@@ -114,6 +115,7 @@ describe("SafetyPromptSettings", () => {
         (o) => o.textContent
       );
       expect(labels).toEqual([
+        "Only when a program is running",
         "Always",
         "Only for keyboard shortcuts",
         "Only for mouse closes",
@@ -128,12 +130,30 @@ describe("SafetyPromptSettings", () => {
       expect(applied(onChange, start).closeLiveSessionConfirm).toBeUndefined();
     });
 
-    it("falls back to Always for an unknown stored value", () => {
+    it("falls back to the default for an unknown stored value", () => {
       renderWith({
         ...defaultSettings,
         closeLiveSessionConfirm: "sometimes" as unknown as "always",
       });
-      expect(trigger().textContent).toContain("Always");
+      expect(trigger().textContent).toContain("Only when a program is running");
+    });
+  });
+
+  describe("when a shell exits normally (#6751)", () => {
+    const exitTrigger = () => query("settings-shell-exit-tab-action")!;
+
+    it("shows 'Close the tab' and the plain Default tag when unset", () => {
+      renderWith(defaultSettings);
+      expect(exitTrigger().textContent).toContain("Close the tab");
+      expect(query("settings-shell-exit-tab-action-default")).not.toBeNull();
+    });
+
+    it("reflects a stored keep choice and resets it to the default", () => {
+      const start = { ...defaultSettings, shellExitTabAction: "keep" as const };
+      const onChange = renderWith(start);
+      expect(exitTrigger().textContent).toContain("Keep the tab open");
+      act(() => query("settings-shell-exit-tab-action-reset")!.click());
+      expect(applied(onChange, start).shellExitTabAction).toBeUndefined();
     });
   });
 

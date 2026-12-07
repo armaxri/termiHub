@@ -13,6 +13,7 @@ import type { ReduceMotion } from "./ReduceMotion";
 import type { RestoreLastSessionMode } from "./RestoreLastSessionMode";
 import type { RightClickBehavior } from "./RightClickBehavior";
 import type { SerialPortScanPrefix } from "./SerialPortScanPrefix";
+import type { ShellExitTabAction } from "./ShellExitTabAction";
 import type { ShellIntegrationSettings } from "./ShellIntegrationSettings";
 import type { UpdateSettings } from "./UpdateSettings";
 
@@ -82,6 +83,15 @@ strongerTerminalContrast?: boolean, powerMonitoringEnabled: boolean, fileBrowser
  * schema step derives it from them (see `migrate_close_confirm`).
  */
 closeLiveSessionConfirm?: CloseLiveSessionConfirm, 
+/**
+ * What a local or Docker shell tab does when its shell exits normally
+ * (exit code 0, not ended by the user or a dropped link) (#6751):
+ * `"close"` the tab, or `"keep"` it open on its session-end strip.
+ * `None` → the frontend default `"close"`. A non-zero exit, a drop or a
+ * crash always keeps the tab. Owned by the frontend
+ * `AppSettings.shellExitTabAction`; the backend only persists it.
+ */
+shellExitTabAction?: ShellExitTabAction, 
 /**
  * Show a one-time notice when closing a tab attached to a persistent
  * background session, reassuring the user that the session keeps running.
