@@ -14,7 +14,15 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { ContextMenuContent, ContextMenuRoot, ContextMenuTrigger, MenuItem } from "./Menu";
+import {
+  ContextMenuContent,
+  ContextMenuRoot,
+  ContextMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuRoot,
+  DropdownMenuTrigger,
+  MenuItem,
+} from "./Menu";
 import { Tooltip, TooltipProvider } from "./Tooltip";
 
 let container: HTMLDivElement;
@@ -82,6 +90,47 @@ describe("ui/Menu: Escape over a tooltip (#6711)", () => {
     // The bridge aims a bare Escape at the focused element, as a key does.
     pressEscape(document.activeElement ?? document);
 
+    expect(q("menu")).toBeNull();
+  });
+
+  it("drops a trigger's own tooltip while its menu is open, so Escape closes the menu", () => {
+    // A "…" toolbar button wraps its menu trigger in a tooltip. Its tooltip,
+    // shown on hover or focus, stayed open over the menu the button opened,
+    // as the top layer, and took the first Escape.
+    act(() =>
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <DropdownMenuRoot modal={false}>
+            <Tooltip content="More" data-testid="tip">
+              <DropdownMenuTrigger asChild>
+                <button type="button" data-testid="trigger">
+                  …
+                </button>
+              </DropdownMenuTrigger>
+            </Tooltip>
+            <DropdownMenuContent data-testid="menu">
+              <MenuItem>Rename</MenuItem>
+            </DropdownMenuContent>
+          </DropdownMenuRoot>
+        </TooltipProvider>
+      )
+    );
+    act(() => q("trigger")!.focus());
+    expect(q("tip")).not.toBeNull();
+
+    act(() => {
+      q("trigger")!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+      );
+    });
+    expect(q("menu")).not.toBeNull();
+    expect(q("tip")).toBeNull();
+
+    // Focus coming back to the trigger does not reopen it over the menu.
+    act(() => q("trigger")!.focus());
+    expect(q("tip")).toBeNull();
+
+    pressEscape(document.activeElement ?? document);
     expect(q("menu")).toBeNull();
   });
 });
