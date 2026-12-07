@@ -129,11 +129,28 @@ pub enum ConnectFailureKind {
     /// reachable — the Docker daemon or Podman socket (#6588). Nothing about
     /// the connection itself is known to be wrong.
     RuntimeUnavailable,
+    /// The SSH private key the connection names cannot be used (#6589): the
+    /// file is missing or unreadable, it is not a private key, or its format
+    /// or encryption cipher is not supported. Distinct from
+    /// [`AuthFailed`](Self::AuthFailed) (a wrong passphrase): re-entering a
+    /// secret cannot fix it; the key path or the key file must change.
+    KeyUnusable,
+    /// The SSH handshake found no key-exchange, cipher, MAC or host-key
+    /// algorithm both sides support (#6589) — typically an old or locked-down
+    /// server or network device.
+    NoCommonAlgorithm,
+    /// The SOCKS or HTTP proxy the connection goes through refused the
+    /// tunnel, rejected its credentials, or broke off its handshake (#6589).
+    ProxyFailed,
+    /// Sign-in succeeded, but the server refused the session channel, the
+    /// terminal (PTY) or the shell (#6589) — e.g. a `ForceCommand`, a
+    /// restricted account or a session limit.
+    ShellRefused,
 }
 
 impl ConnectFailureKind {
     /// Every kind, for consumers that map a wire slug back to its kind.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 17] = [
         Self::Timeout,
         Self::AgentAuthFailed,
         Self::NotFound,
@@ -147,6 +164,10 @@ impl ConnectFailureKind {
         Self::Dns,
         Self::NotRunning,
         Self::RuntimeUnavailable,
+        Self::KeyUnusable,
+        Self::NoCommonAlgorithm,
+        Self::ProxyFailed,
+        Self::ShellRefused,
     ];
 
     /// The stable machine slug for this kind, as carried in the
@@ -167,6 +188,10 @@ impl ConnectFailureKind {
             Self::Dns => "dns",
             Self::NotRunning => "not_running",
             Self::RuntimeUnavailable => "runtime_unavailable",
+            Self::KeyUnusable => "key_unusable",
+            Self::NoCommonAlgorithm => "no_common_algorithm",
+            Self::ProxyFailed => "proxy_failed",
+            Self::ShellRefused => "shell_refused",
         }
     }
 
@@ -620,6 +645,14 @@ mod tests {
             ConnectFailureKind::RuntimeUnavailable.code(),
             "runtime_unavailable"
         );
+        // SSH key, algorithm, proxy and shell categories (#6589).
+        assert_eq!(ConnectFailureKind::KeyUnusable.code(), "key_unusable");
+        assert_eq!(
+            ConnectFailureKind::NoCommonAlgorithm.code(),
+            "no_common_algorithm"
+        );
+        assert_eq!(ConnectFailureKind::ProxyFailed.code(), "proxy_failed");
+        assert_eq!(ConnectFailureKind::ShellRefused.code(), "shell_refused");
         assert_eq!(with_code("busy", "held"), "[thub-code:busy] held");
     }
 
