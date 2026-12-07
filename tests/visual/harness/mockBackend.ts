@@ -784,6 +784,14 @@ const CHOICE_HELP_TYPES = [
               required: false,
               default: "zrle",
             },
+            // A toggle row, for the editor's toggle-distance check (#6732).
+            {
+              key: "savePassword",
+              label: "Save credentials",
+              description: "Store credentials for automatic login",
+              fieldType: { type: "boolean" },
+              required: false,
+            },
           ],
         },
       ],
