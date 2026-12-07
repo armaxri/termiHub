@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { Button, Modal, RadioGroup, type RadioGroupOption } from "@/components/ui";
+import {
+  Button,
+  Checkbox,
+  type CheckboxChecked,
+  Modal,
+  RadioGroup,
+  type RadioGroupOption,
+} from "@/components/ui";
 import type { ExistingChoice, ImportConflict } from "@/services/automationFileIo";
 import { joinWords } from "@/utils/joinWords";
 import "./AutomationImportDialog.css";
@@ -26,6 +33,19 @@ const options = (testid: string): RadioGroupOption[] =>
 /** Every name with today's choice: a copy, so nothing is overwritten. */
 const copies = (conflicts: readonly ImportConflict[]): Record<string, ExistingChoice> =>
   Object.fromEntries(conflicts.map(({ name }) => [name, "copy"]));
+
+/**
+ * The state of one choice in the row for all of them (#6733): checked while every
+ * row has it, mixed while only some do, unchecked while none does.
+ */
+export function allState(
+  picked: readonly ExistingChoice[],
+  choice: ExistingChoice
+): CheckboxChecked {
+  const count = picked.filter((p) => p === choice).length;
+  if (count === 0) return false;
+  return count === picked.length ? true : "indeterminate";
+}
 
 /** What Replace overwrites, before anything is saved; `null` when nothing is replaced. */
 export function replaceNote(names: readonly string[]): string | null {
@@ -59,9 +79,10 @@ export function AutomationImportChoiceDialog({
   }, [conflicts]);
   const rows = conflicts ?? shown;
   const choiceOf = (name: string): ExistingChoice => choices[name] ?? "copy";
-  // The row for all of them shows a choice only while every row has it.
-  const picked = new Set(rows.map(({ name }) => choiceOf(name)));
-  const all = picked.size === 1 ? [...picked][0] : "";
+  // The row for all of them: each choice is checked, mixed or unchecked (#6733).
+  const picked = rows.map(({ name }) => choiceOf(name));
+  const setAll = (choice: ExistingChoice) =>
+    setChoices(Object.fromEntries(rows.map(({ name }) => [name, choice])));
   const replaced = rows.filter(({ name }) => choiceOf(name) === "replace").map((c) => c.name);
   const note = replaceNote(replaced);
   const title =
@@ -105,18 +126,24 @@ export function AutomationImportChoiceDialog({
         {rows.length > 1 && (
           <li className="automation-import-choice__row">
             <strong id="automation-import-choice-all-label">All of them</strong>
-            <RadioGroup
-              value={all}
-              onValueChange={(value) =>
-                setChoices(
-                  Object.fromEntries(rows.map(({ name }) => [name, value as ExistingChoice]))
-                )
-              }
-              options={options("automation-import-choice-all")}
-              orientation="horizontal"
+            <div
+              role="group"
+              className="automation-import-choice__all"
               aria-labelledby="automation-import-choice-all-label"
               data-testid="automation-import-choice-all"
-            />
+            >
+              {CHOICES.map(({ value, label }) => (
+                <label key={value} className="automation-import-choice__all-option">
+                  <Checkbox
+                    checked={allState(picked, value)}
+                    // Checking sets every row; unchecking goes back to a copy for all.
+                    onCheckedChange={(checked) => setAll(checked ? value : "copy")}
+                    data-testid={`automation-import-choice-all-${value}`}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
           </li>
         )}
         {rows.map(({ name }, i) => (

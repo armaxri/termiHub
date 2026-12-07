@@ -258,18 +258,23 @@ describe("ImportMigrationSettings", () => {
     expect(openSettingsTab).toHaveBeenCalledWith({ category: "backup" });
   });
 
-  it("points from the connections export to Backup & restore (#6480)", async () => {
+  it("points from the connections export to Back up or move everything (#6480)", async () => {
     mockedDiscover.mockResolvedValue([]);
-    const openSettingsTab = vi.fn();
-    useAppStore.setState({ openSettingsTab });
     await renderSettings();
-    expect(q("import-migration-json-backup-line")?.textContent).toContain(
-      "To move everything, including settings, use Backup & restore."
+    expect(q("import-migration-json-backup-line")?.textContent).toBe(
+      "To move everything, including settings, use Back up or move everything below."
     );
-    await act(async () => {
-      q("import-migration-json-backup-link")!.click();
-    });
-    expect(openSettingsTab).toHaveBeenCalledWith({ category: "backup" });
+    expect(q("import-migration-json-backup-link")).toBeNull();
+  });
+
+  it("links to Backup & restore once (#6733)", async () => {
+    mockedDiscover.mockResolvedValue([]);
+    await renderSettings();
+    const links = Array.from(
+      container.querySelectorAll('[data-testid="import-migration-settings"] button')
+    ).filter((b) => b.textContent === "Open backup & restore");
+    expect(links).toHaveLength(1);
+    expect(links[0].getAttribute("data-testid")).toBe("import-migration-backup-link");
   });
 
   describe("two groups, detected sources first (#6581)", () => {
