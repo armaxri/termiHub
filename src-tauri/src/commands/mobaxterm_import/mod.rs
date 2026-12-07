@@ -28,11 +28,11 @@
 mod appearance;
 mod discovery;
 mod global_appearance;
-mod hostkeys;
+pub(super) mod hostkeys;
 mod mapping;
 mod parser;
 mod placeholders;
-mod trusted_hosts;
+pub(super) mod trusted_hosts;
 
 #[cfg(test)]
 mod appearance_tests;

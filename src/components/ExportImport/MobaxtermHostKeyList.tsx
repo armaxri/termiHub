@@ -9,6 +9,8 @@ interface MobaxtermHostKeyListProps {
   /** Whether the user opted in to trusting the new keys. */
   importNew: boolean;
   onImportNewChange: (value: boolean) => void;
+  /** Prefix of the test ids; the PuTTY import reuses this list (#6583). */
+  testIdPrefix?: string;
 }
 
 /** `server.example.com:2222` for a key's target. */
@@ -29,7 +31,8 @@ function reasonFor(key: MobaxtermHostKey): string {
 }
 
 /**
- * The host-key step of the MobaXterm import (#4852). MobaXterm's accepted SSH
+ * The host-key step of the MobaXterm import (#4852), reused by the PuTTY
+ * import (#6583). MobaXterm's accepted SSH
  * host keys are trust anchors, so importing them is an explicit opt-in (off by
  * default): one checkbox for the new keys, listed with their fingerprints so
  * the user sees exactly what will be trusted. Keys that are already trusted,
@@ -40,13 +43,14 @@ export function MobaxtermHostKeyList({
   hostKeys,
   importNew,
   onImportNewChange,
+  testIdPrefix = "mobaxterm-import",
 }: MobaxtermHostKeyListProps) {
   const fresh = hostKeys.filter((k) => k.status === "new");
   const others = hostKeys.filter((k) => k.status !== "new");
   if (hostKeys.length === 0) return null;
 
   return (
-    <section className="mobaxterm-import__hostkeys" data-testid="mobaxterm-import-hostkeys">
+    <section className="mobaxterm-import__hostkeys" data-testid={`${testIdPrefix}-hostkeys`}>
       <h3 className="mobaxterm-import__skipped-title">SSH host keys ({hostKeys.length})</h3>
       {fresh.length > 0 && (
         <>
@@ -54,7 +58,7 @@ export function MobaxtermHostKeyList({
             <Checkbox
               checked={importNew}
               onCheckedChange={(v) => onImportNewChange(v === true)}
-              data-testid="mobaxterm-import-hostkeys-optin"
+              data-testid={`${testIdPrefix}-hostkeys-optin`}
             />
             <span className="bulk-ssh-import__selectall-label">
               Also import {fresh.length} trusted host {fresh.length === 1 ? "key" : "keys"}
@@ -69,7 +73,7 @@ export function MobaxtermHostKeyList({
               <li
                 key={key.id}
                 className="mobaxterm-import__skipped-row"
-                data-testid={`mobaxterm-import-hostkey-${key.id}`}
+                data-testid={`${testIdPrefix}-hostkey-${key.id}`}
               >
                 <KeyRound
                   size={ICON_SIZE.sm}
@@ -91,7 +95,7 @@ export function MobaxtermHostKeyList({
             <li
               key={key.id}
               className="mobaxterm-import__skipped-row"
-              data-testid={`mobaxterm-import-hostkey-${key.id}`}
+              data-testid={`${testIdPrefix}-hostkey-${key.id}`}
             >
               {key.status === "trusted" ? (
                 <ShieldCheck

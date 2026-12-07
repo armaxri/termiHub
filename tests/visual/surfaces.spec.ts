@@ -748,6 +748,29 @@ for (const win of WINDOWS) {
       await report.finish();
     });
 
+    test("putty import from settings", async ({ page }, testInfo) => {
+      const report = new SurfaceReport(page, testInfo, win.name);
+      await boot(page, { puttyImport: true });
+      // Settings → Import & migration with saved PuTTY sessions found → Import
+      // from PuTTY… → preview of this computer's sessions (#6583).
+      await store(page, "openSettingsTab", { category: "import" });
+      const hint = page.locator("[data-testid=import-migration-putty-hint]");
+      await hint.getByText("Found 4 PuTTY sessions on this computer.").waitFor();
+      // Found PuTTY sessions lead "From another tool".
+      await expect(hint).toBeInViewport();
+      await report.check(
+        "settings/import-putty-found",
+        ".settings-panel:not(.settings-panel--hidden)"
+      );
+      await page.locator("[data-testid=import-migration-putty-btn]").click();
+      await page.locator("[data-testid=putty-import-list]").waitFor();
+      await report.check("dialog/putty-import", "[role=dialog]");
+      const hostKeys = page.locator("[data-testid=putty-import-hostkeys]");
+      await hostKeys.scrollIntoViewIfNeeded();
+      await report.check("dialog/putty-import-hostkeys", "[role=dialog]");
+      await report.finish();
+    });
+
     test("settings section header actions and the create-file prompt", async ({
       page,
     }, testInfo) => {

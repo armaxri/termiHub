@@ -1189,6 +1189,26 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     ],
   },
   {
+    id: "importPutty",
+    label: "Import from PuTTY",
+    description:
+      "Bring saved PuTTY sessions and host keys into termiHub, from this computer or a .reg export",
+    category: "import",
+    keywords: [
+      "from another tool",
+      "putty",
+      "import",
+      "migrate",
+      "migration",
+      "switch",
+      "sessions",
+      "saved sessions",
+      "registry",
+      "reg",
+      "host keys",
+    ],
+  },
+  {
     id: "importSshConfig",
     label: "Import from ~/.ssh/config",
     description: "Create saved SSH connections from the hosts in your OpenSSH client config",

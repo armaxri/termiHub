@@ -24,7 +24,12 @@ import { ScheduleEditorHost } from "@/components/Schedules";
 import { RecordingHost } from "@/components/Recording";
 import { AutomationEditorHost } from "@/components/AutomationEditor";
 import { CustomizeLayoutDialog } from "@/components/Settings/CustomizeLayoutDialog";
-import { ExportDialog, ImportDialog, MobaxtermImportHost } from "@/components/ExportImport";
+import {
+  ExportDialog,
+  ImportDialog,
+  MobaxtermImportHost,
+  PuttyImportHost,
+} from "@/components/ExportImport";
 import { UnlockDialog } from "@/components/UnlockDialog";
 import { SpawnPicker } from "@/components/Spawn";
 import { RestoredOffHost } from "@/components/RestoredOff/RestoredOffHost";
@@ -412,6 +417,7 @@ function App() {
           <ExportDialog />
           <ImportDialog />
           <MobaxtermImportHost />
+          <PuttyImportHost />
           <DiagnosticsExportDialog />
           <CrashReportViewer />
           <UnlockDialog

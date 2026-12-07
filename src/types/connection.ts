@@ -130,6 +130,12 @@ export type { MobaxtermSession } from "./generated/MobaxtermSession";
 export type { MobaxtermHostKey } from "./generated/MobaxtermHostKey";
 export type { MobaxtermGlobalAppearance } from "./generated/MobaxtermGlobalAppearance";
 export type { MobaxtermThemeColors } from "./generated/MobaxtermThemeColors";
+/**
+ * PuTTY import (#6583): saved sessions and host keys read from the Windows
+ * registry or a `.reg` export. The rows reuse the MobaXterm preview types.
+ * Generated from `commands/putty_import/mod.rs` via ts-rs.
+ */
+export type { PuttyImportPreview } from "./generated/PuttyImportPreview";
 export type { HostKeySelection } from "./generated/HostKeySelection";
 export type { HostKeyImportResult } from "./generated/HostKeyImportResult";
 
