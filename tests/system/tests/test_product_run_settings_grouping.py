@@ -28,7 +28,7 @@ from typing import Optional
 
 import pytest
 
-from termihub_harness import AutomationSidebarUi, SettingsUi, SystemTest
+from termihub_harness import AutomationSidebarUi, SettingsUi, SystemTest, TabsUi
 from termihub_harness.product_run import ProductRunUi
 
 #: Where each category belongs (``settingsRegistry.ts`` CATEGORY_GROUPS).
@@ -108,7 +108,9 @@ def page_problems(
 
 @pytest.mark.product_run
 @pytest.mark.integration
-class TestProductRunSettingsGrouping(ProductRunUi, AutomationSidebarUi, SettingsUi, SystemTest):
+class TestProductRunSettingsGrouping(
+    ProductRunUi, AutomationSidebarUi, SettingsUi, TabsUi, SystemTest
+):
     phase = "Settings grouping"
 
     def _on(self, category: str, fields: tuple[str, ...]) -> set[str]:

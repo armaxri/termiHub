@@ -20,6 +20,7 @@ from termihub_harness.product_run.file_manager_settings import (
     TITLE,
     file_manager_page_problems,
     later_note_problems,
+    offer_button,
     offer_problems,
     place_for,
 )
@@ -183,6 +184,25 @@ def test_buttons_on_two_rows_fail():
 
 def test_a_missing_button_fails():
     assert "the offer is missing a button" in offer_problems(_offer(add_rect=None), PLACE)
+
+
+def test_the_offer_buttons_are_read_on_the_buttons_not_their_labels():
+    # #6691: the action's testId sits on its label span, whose box is inset and
+    # unfilled; the grade reads the toast's measured buttons by their text.
+    buttons = [
+        {"text": "Not now", "rect": {"x": 150.0, "y": 100.0, "width": 70.0, "height": 24.0},
+         "background": "rgba(0, 0, 0, 0)"},
+        {"text": "Add to Finder", "rect": {"x": 228.0, "y": 100.0, "width": 100.0, "height": 24.0},
+         "background": "rgb(0, 120, 212)"},
+    ]
+    add, not_now = offer_button(buttons, "Add to Finder"), offer_button(buttons, "Not now")
+    assert add is buttons[1] and not_now is buttons[0]
+    assert offer_button(buttons, None) is None
+    m = _offer(
+        add_rect=add["rect"], not_now_rect=not_now["rect"],
+        add_background=add["background"], not_now_background=not_now["background"],
+    )
+    assert offer_problems(m, PLACE) == []
 
 
 def test_the_later_note_must_point_at_settings():

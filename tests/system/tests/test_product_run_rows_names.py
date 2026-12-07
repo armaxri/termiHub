@@ -384,7 +384,7 @@ class TestProductRunRowsNames(
             "rows-names.workspace",
             "A workspace row shows its name and description; the tab count is in the tooltip",
             expect="the Workspaces sidebar: 'Rows workspace …' with 'Morning layout' muted "
-            "under it, nothing else (#5770)",
+            "under it and the 'Active' marker (#6523), nothing else (#5770)",
         ):
             self.require("rows-names.items")
             self.switch_to_connections_sidebar()
@@ -409,7 +409,11 @@ class TestProductRunRowsNames(
                 ),
                 what="the workspace to save",
             )
-            self._grade_row(f"workspace-item-{ws['id']}", [name, "Morning layout"], ["Opens"])
+            # Just saved from the current layout, it is the active workspace:
+            # its row carries the "Active" marker (#6523), a state, not a setting.
+            self._grade_row(
+                f"workspace-item-{ws['id']}", [name, "Morning layout", "Active"], ["Opens"]
+            )
             desc = self.driver.get_text(f"workspace-description-{ws['id']}").strip()
             assert desc == "Morning layout", f"the workspace description reads {desc!r}"
             self.shot(label="workspace")
@@ -432,7 +436,9 @@ class TestProductRunRowsNames(
             header = self.agent_header_testid(agent["id"])
             self.wait(lambda: self.driver.exists(header), what="the agent header")
             text = self.row_text(header)
-            tip = self.driver.get_attribute(header, "title") or ""
+            # The shared tooltip since #6466 (no native `title`); its details
+            # are the header's accessible description.
+            tip = self.row_tooltip(header)
             self.evidence(f"agent header {text!r}; tooltip {tip!r}")
             left = row_leftover_text(text, [name, "Connect", "Lab bench"])
             assert left == "", f"the agent row shows settings text: {left!r}"
