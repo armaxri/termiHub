@@ -72,6 +72,7 @@ import type { FileEntry } from "@/types/generated/FileEntry";
 import type { FolderPasteEndpoint } from "@/types/generated/FolderPasteEndpoint";
 import type { FolderPasteOperation } from "@/types/generated/FolderPasteOperation";
 import type { FolderUpdateParams } from "@/types/generated/FolderUpdateParams";
+import type { ForegroundProgram } from "@/types/generated/ForegroundProgram";
 import type { HostKeyImportResult } from "@/types/generated/HostKeyImportResult";
 import type { HostKeySelection } from "@/types/generated/HostKeySelection";
 import type { HttpCheckResult } from "@/types/generated/HttpCheckResult";
@@ -883,6 +884,7 @@ export interface Commands {
     result: unknown;
   };
   session_file_capabilities: { args: { sessionId: string }; result: FileAttributeOps };
+  session_foreground_program: { args: { sessionId: string }; result: null | ForegroundProgram };
   session_get_capabilities: {
     args: { sessionId: string };
     result: { monitoring: boolean; fileBrowser: boolean; processes: boolean };
