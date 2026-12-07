@@ -8,6 +8,7 @@ passes. No app needed.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Mapping, Optional, Sequence
 
 IMPORT_BUTTON = "import-migration-automations-import-btn"
@@ -164,14 +165,20 @@ def called_problems(
 
 
 def palette_problems(row: Optional[str], name: str, terminal: str) -> list[str]:
-    """A palette row says what Enter does: run the name, in which terminal; no kind word."""
+    """A palette row leads with the name and ends with what Enter does (#6700).
+
+    "Deploy … Run in prod-web": the name first, then "Run in" the terminal; no
+    kind word and no step count (#5519).
+    """
     if row is None:
         return [f"{name!r} is not found"]
     problems = []
-    if not row.startswith(f"Run {name}"):
+    if not row.startswith(name):
         problems.append(f"the row reads {row!r}")
-    if terminal not in row:
+    if f"Run in {terminal}" not in row:
         problems.append(f"the row does not say it runs in {terminal!r}: {row!r}")
+    if re.search(r"\b\d+ steps?\b", row):
+        problems.append(f"the row shows a step count: {row!r}")
     for word in ("macro", "workflow"):
         if word in row.replace(name, "").lower():
             problems.append(f"the row says {word!r}")

@@ -48,6 +48,7 @@ const STATES = {
   "sidebar--empty": "First visit: understand what an automation is and make one.",
   "sidebar--filled": "Find an automation among several and see which ones start by themselves.",
   "sidebar--selected": "The selected automation: change it.",
+  "sidebar--just-saved": "An automation was just saved: which row changed?",
   "sidebar--narrow": "The narrowest sidebar: tell the automations apart, see which failed.",
   "sidebar--running": "Something runs in another tab: see where and which step, get there.",
   "sidebar--two-runs": "Two automations run in three terminals: tell them apart, stop one.",
@@ -851,6 +852,25 @@ for (const viewport of WINDOWS) {
         await shot(page, "sidebar--search-empty", SIDEBAR);
       });
 
+      test("sidebar, just saved (#5687, #6700)", async ({ page }) => {
+        await boot(page, theme);
+        await edit(page, "keys");
+        await page.locator(id("automation-editor-description")).fill("Pull, build, restart");
+        await page.locator(id("automation-editor-save")).click();
+        await page.locator(id("automation-editor-dialog")).waitFor({ state: "detached" });
+        // Another row selected, so the mark is seen apart from the selection.
+        await page.locator(id("automation-name-full")).click();
+        const row = page.locator(id("automation-item-keys"));
+        await expect(row).toHaveAttribute("data-just-saved", "true");
+        const fill = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(fill).not.toBe("rgba(0, 0, 0, 0)");
+        const selected = await page
+          .locator(id("automation-item-full"))
+          .evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(fill).not.toBe(selected);
+        await shot(page, "sidebar--just-saved", SIDEBAR);
+      });
+
       test("sidebar, selected", async ({ page }) => {
         await boot(page, theme);
         await page.locator(id("automation-name-full")).click();
@@ -1407,6 +1427,10 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-history-toggle")).click();
         await page.locator(id("automation-history-list")).waitFor();
         await shot(page, "run--history-room", SIDEBAR);
+        // #6700: the list keeps about half the room, not a quarter of it.
+        const listBox = (await page.locator(id("automation-list")).boundingBox())!;
+        const historyBox = (await page.locator(id("automation-history")).boundingBox())!;
+        expect(listBox.height).toBeGreaterThanOrEqual(0.45 * (listBox.height + historyBox.height));
         // #6431: the list keeps two rows: the first whole, the second's name and
         // its "Cannot run" (1.5 rows cut "Release" mid-line and hid its warning).
         for (const part of [
@@ -1415,8 +1439,12 @@ for (const viewport of WINDOWS) {
           "automation-state-full",
         ])
           expect.soft(await page.evaluate(wholeInList, id(part))).toBeNull();
-        // History takes the room the list does not need: at 800x600 it showed one run.
-        expect(await page.evaluate(wholeHistoryRows)).toBeGreaterThanOrEqual(3);
+        // History shares the room half and half with the list (#6700), which keeps
+        // three and a half rows: at the smallest window two runs show whole (it
+        // once showed one), at the product run's window three or more.
+        expect(await page.evaluate(wholeHistoryRows)).toBeGreaterThanOrEqual(
+          viewport.height < 800 ? 2 : 3
+        );
         expect.soft(await page.evaluate(rowsUnderHeaders)).toEqual([]);
         // Scrolled to its end, the last run ends inside the pane, above the status bar.
         const list = page.locator(id("automation-history-list"));
