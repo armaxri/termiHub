@@ -68,6 +68,7 @@ import { isUnencryptedSession } from "@/utils/unencryptedSession";
 import { UnencryptedBadge } from "@/components/UnencryptedBadge";
 import { tabTooltipTitle } from "@/utils/tabTitleTruncation";
 import { TabTitle } from "./TabTitle";
+import { serviceTabLabel, useServiceTabState } from "./serviceTabState";
 import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -363,6 +364,14 @@ export function Tab({
 
   const NonTerminalIcon = nonTerminalTabIcon(tab.contentType, tab.networkDiagnosticMeta?.tool);
   const isTerminalTab = tab.contentType === "terminal";
+  // A saved tunnel's or file server's tab shows its service's state (#6777),
+  // with the terminal tabs' marks, and says it in its accessible name.
+  const serviceState = useServiceTabState(tab);
+  const shownStatus = status ?? serviceState?.status;
+  const statusLabel = shownStatus && (serviceState?.word ?? STATUS_LABELS[shownStatus]);
+  const tabLabel = serviceState
+    ? serviceTabLabel(shownTitle, serviceState) + (isDirty ? ", unsaved changes" : "")
+    : undefined;
 
   // Keyboard handling on the focused tab itself (`e.target === e.currentTarget`,
   // no modifiers), so keys typed inside a descendant are never swallowed:
@@ -440,6 +449,7 @@ export function Tab({
       id={sessionTabId(tab.id)}
       aria-controls={tabPanelId}
       aria-selected={tab.isActive}
+      aria-label={tabLabel}
       tabIndex={tab.isActive ? 0 : -1}
       aria-keyshortcuts="Enter Space Delete"
       onKeyDown={handleKeyDown}
@@ -453,28 +463,28 @@ export function Tab({
       ) : (
         <TabConnectionIcon tab={tab} size={ICON_SIZE.sm} className="tab__icon" />
       )}
-      {status &&
+      {shownStatus &&
         (() => {
-          const StatusIcon = STATUS_ICON[status];
+          const StatusIcon = STATUS_ICON[shownStatus];
           return (
             <span
-              className={`tab__state-dot tab__state-dot--${status}`}
+              className={`tab__state-dot tab__state-dot--${shownStatus}`}
               role="img"
-              aria-label={STATUS_LABELS[status]}
-              title={STATUS_LABELS[status]}
+              aria-label={statusLabel}
+              title={statusLabel}
               data-testid={`tab-state-dot-${tab.id}`}
             >
               <StatusIcon
                 size={ICON_SIZE.xs}
                 aria-hidden
-                className={status === "connecting" ? "motion-essential-spinner" : undefined}
+                className={shownStatus === "connecting" ? "motion-essential-spinner" : undefined}
               />
             </span>
           );
         })()}
-      {status === "connecting" && reducedMotion && (
+      {shownStatus === "connecting" && reducedMotion && (
         <span className="tab__state-label" aria-hidden data-testid={`tab-state-label-${tab.id}`}>
-          {connectionStateHeading("connecting")}
+          {serviceState?.word ?? connectionStateHeading("connecting")}
         </span>
       )}
       <TabTitle
