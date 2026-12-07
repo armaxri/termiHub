@@ -112,18 +112,29 @@ function cssPx(el: HTMLElement, name: string, fallback: number): number {
   return Number.isFinite(value) ? value : fallback;
 }
 
+/** The tabs' own minimum widths and the counter slots on top of them. */
+interface TabFloors {
+  floors: number[];
+  reserves: number[];
+}
+
 /**
  * Each tab's own minimum width, before the strip's fill (#6410): the tab
  * minimum, raised by its title's floor (`data-title-floor`, see `Tab`) up to
  * the tab maximum — the same rule as the tab's inline `min-width`.
  */
-function tabFloors(scroller: HTMLElement): number[] {
+function tabFloors(scroller: HTMLElement): TabFloors {
   const min = cssPx(scroller, "--tab-min-width", 0);
   const max = cssPx(scroller, "--tab-max-width", Infinity);
-  return [...scroller.querySelectorAll<HTMLElement>('[role="tab"]')].map((tab) => {
-    const floor = Number(tab.dataset.titleFloor) || 0;
-    return Math.max(min, Math.min(floor, max));
-  });
+  const tabs = [...scroller.querySelectorAll<HTMLElement>('[role="tab"]')];
+  return {
+    floors: tabs.map((tab) => {
+      const floor = Number(tab.dataset.titleFloor) || 0;
+      return Math.max(min, Math.min(floor, max));
+    }),
+    // A duplicate counter's slot, added on top of the tab's width (#6736).
+    reserves: tabs.map((tab) => Number(tab.dataset.titleReserve) || 0),
+  };
 }
 
 /**
@@ -208,7 +219,7 @@ export function useTabStripOverflow({
   const fillRef = useRef(0);
   // The tabs' own minimum widths, read on resize and title-floor changes only:
   // scrolling moves the tabs but never resizes them (#6586).
-  const floorsRef = useRef<number[] | null>(null);
+  const floorsRef = useRef<TabFloors | null>(null);
 
   const measureWith = useCallback(
     (freshFloors: boolean) => {
@@ -226,7 +237,12 @@ export function useTabStripOverflow({
         ...overflow,
         spacer: overflow.overflowing ? endSpacer(view.clientWidth, tabs) : 0,
         fill: overflow.overflowing
-          ? tabFillWidth(view.clientWidth, floorsRef.current, fillRef.current)
+          ? tabFillWidth(
+              view.clientWidth,
+              floorsRef.current.floors,
+              fillRef.current,
+              floorsRef.current.reserves
+            )
           : 0,
         contentEnd: tabs.length ? tabs[tabs.length - 1].right : 0,
         clientWidth: view.clientWidth,
@@ -286,7 +302,10 @@ export function useTabStripOverflow({
     // A floor that falls below the fill leaves the tab's size alone (#6410).
     const floors =
       typeof MutationObserver === "undefined" ? null : new MutationObserver(() => measure());
-    floors?.observe(scroller, { subtree: true, attributeFilter: ["data-title-floor"] });
+    floors?.observe(scroller, {
+      subtree: true,
+      attributeFilter: ["data-title-floor", "data-title-reserve"],
+    });
     return () => {
       floors?.disconnect();
       scrolled.cancel();
