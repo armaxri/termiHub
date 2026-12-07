@@ -13,7 +13,9 @@
 
 use crate::config::{DockerConfig, EnvVar, SerialConfig, SshConfig, VolumeMount};
 pub use crate::connection::ConnectionTypeInfo;
-use crate::connection::{SessionEndCause, SshNegotiatedAlgorithms};
+use crate::connection::{
+    SerialLineAction, SerialLineState, SessionEndCause, SshNegotiatedAlgorithms,
+};
 use crate::monitoring::{KillSignal, MonitorStatus, MonitorStatusReason, ProcessInfo, SystemStats};
 use crate::service::ServiceStatus;
 #[cfg(feature = "ssh")]
@@ -102,6 +104,14 @@ pub const CONNECTION_PROCESSES_KILL: &str = "connection.processes.kill";
 /// The algorithms a held SSH session's transport negotiated (protocol 0.44.0,
 /// #5896), for the desktop's "Connection security" popover.
 pub const CONNECTION_SSH_ALGORITHMS: &str = "connection.sshAlgorithms";
+
+/// The DTR / RTS levels of a held serial session (protocol 0.49.0, #6761),
+/// for the serial rows of the desktop's terminal menus.
+pub const CONNECTION_SERIAL_LINE_STATE: &str = "connection.serialLineState";
+
+/// Send a BREAK, set DTR / RTS or pulse DTR on a held serial session
+/// (protocol 0.49.0, #6761).
+pub const CONNECTION_SERIAL_LINE: &str = "connection.serialLine";
 
 // Saved connection & folder CRUD (agent-hosted connection store).
 pub const CONNECTIONS_LIST: &str = "connections.list";
@@ -1650,6 +1660,35 @@ pub struct SshAlgorithmsParams {
 pub struct SshAlgorithmsResult {
     #[serde(default)]
     pub algorithms: Option<SshNegotiatedAlgorithms>,
+}
+
+// ── connection.serialLineState / connection.serialLine (#6761) ───────
+
+/// Params for `connection.serialLineState`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SerialLineStateParams {
+    /// The session to ask about; it must be held by the calling client.
+    pub session_id: String,
+}
+
+/// Result of `connection.serialLineState` and `connection.serialLine`:
+/// `state` is `null` (only from `serialLineState`) for a session without a
+/// serial line to control — not a serial session, a port being reopened, or
+/// a session daemon started by an older agent.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SerialLineStateResult {
+    #[serde(default)]
+    pub state: Option<SerialLineState>,
+}
+
+/// Params for `connection.serialLine`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SerialLineParams {
+    /// The serial session to act on; it must be held by the calling client.
+    pub session_id: String,
+    /// The line action, in the desktop's IPC shape
+    /// (`{"kind": "sendBreak", "durationMs": 300}`, …).
+    pub action: SerialLineAction,
 }
 
 // ── agent.shutdown ──────────────────────────────────────────────────
@@ -4736,6 +4775,8 @@ mod tests {
         assert_eq!(CONNECTION_EVICTED, "connection.evicted");
         assert_eq!(CONNECTION_FILES_ONLY, "connection.filesOnly");
         assert_eq!(CONNECTION_SSH_ALGORITHMS, "connection.sshAlgorithms");
+        assert_eq!(CONNECTION_SERIAL_LINE_STATE, "connection.serialLineState");
+        assert_eq!(CONNECTION_SERIAL_LINE, "connection.serialLine");
         assert_eq!(CONNECTION_RECONNECT, "connection.reconnect");
         assert_eq!(CONNECTION_MONITORING_DATA, "connection.monitoring.data");
         assert_eq!(CONNECTION_MONITORING_STATUS, "connection.monitoring.status");

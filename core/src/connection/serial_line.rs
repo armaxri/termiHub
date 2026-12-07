@@ -86,6 +86,39 @@ pub enum SerialLineError {
     /// The port refused the change (unplugged, driver without the ioctl, …).
     #[error("serial line control failed: {0}")]
     Io(#[from] std::io::Error),
+    /// The agent hosting the port refused or failed the action (#6761). The
+    /// message is the agent's own, already worded for the user.
+    #[error("{0}")]
+    Remote(String),
+}
+
+/// Line control of a serial session wherever its port is (#6761): the port
+/// itself for a direct session ([`SerialLineControl`]), or the agent host for
+/// an agent-hosted one, where the action travels to the session daemon that
+/// owns the port.
+#[async_trait::async_trait]
+pub trait SerialLine: Send + Sync {
+    /// The lines' current levels.
+    async fn line_state(&self) -> Result<SerialLineState, SerialLineError>;
+    /// Run one action and return the lines' levels afterwards.
+    async fn apply_action(
+        &self,
+        action: SerialLineAction,
+    ) -> Result<SerialLineState, SerialLineError>;
+}
+
+#[async_trait::async_trait]
+impl SerialLine for SerialLineControl {
+    async fn line_state(&self) -> Result<SerialLineState, SerialLineError> {
+        Ok(self.state())
+    }
+
+    async fn apply_action(
+        &self,
+        action: SerialLineAction,
+    ) -> Result<SerialLineState, SerialLineError> {
+        self.apply(action).await
+    }
 }
 
 /// The line operations of an open serial port: the seam tests fake.

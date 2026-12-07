@@ -190,3 +190,30 @@ fn actions_use_the_camel_case_wire_shape() {
         serde_json::json!({ "dtr": true, "rts": false, "rtsFlowControlled": true })
     );
 }
+
+/// #6761: a direct port serves the location-independent [`SerialLine`] seam
+/// the agent and the desktop's proxy share, with the same levels and errors.
+#[tokio::test]
+async fn the_port_serves_the_serial_line_seam() {
+    let (port, control) = control(true);
+    let line: Arc<dyn SerialLine> = Arc::new(control);
+    assert!(line.line_state().await.unwrap().rts_flow_controlled);
+    let state = line
+        .apply_action(SerialLineAction::SetDtr { on: false })
+        .await
+        .unwrap();
+    assert!(!state.dtr);
+    assert_eq!(line.line_state().await.unwrap(), state);
+    assert!(matches!(
+        line.apply_action(SerialLineAction::SetRts { on: false })
+            .await,
+        Err(SerialLineError::RtsFlowControlled)
+    ));
+    assert_eq!(port.calls(), vec!["dtr=false"]);
+}
+
+#[test]
+fn a_remote_refusal_reads_as_the_agents_own_words() {
+    let err = SerialLineError::Remote("RTS is driven by hardware flow control".into());
+    assert_eq!(err.to_string(), "RTS is driven by hardware flow control");
+}

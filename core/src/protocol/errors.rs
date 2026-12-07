@@ -135,6 +135,16 @@ pub const LISTEN_AUTH_REJECTED: i64 = -32029;
 /// path. Nothing was written: the existing entry is untouched.
 pub const FILE_ALREADY_EXISTS: i64 = -32030;
 
+/// A serial line action (`connection.serialLine`, protocol 0.49.0, #6761)
+/// reached the session's port and the port refused it (unplugged, driver
+/// without the ioctl), or the port is being reopened. The message says which.
+pub const SERIAL_LINE_FAILED: i64 = -32031;
+
+/// `connection.serialLine` (protocol 0.49.0, #6761) named a session without a
+/// serial line to control: not a serial session, or one whose session daemon
+/// was started by an agent that predates serial line control.
+pub const SERIAL_LINE_NOT_SUPPORTED: i64 = -32032;
+
 /// Optional structured `data` of a [`SESSION_CREATION_FAILED`] error from
 /// `connection.create` (protocol 0.18.0, #3751).
 ///
@@ -245,6 +255,8 @@ mod tests {
             FORWARD_CONNECT_FAILED,
             LISTEN_AUTH_REJECTED,
             FILE_ALREADY_EXISTS,
+            SERIAL_LINE_FAILED,
+            SERIAL_LINE_NOT_SUPPORTED,
         ];
         for code in codes {
             assert!(code < 0, "Error code {code} should be negative");
@@ -286,6 +298,8 @@ mod tests {
             FORWARD_CONNECT_FAILED,
             LISTEN_AUTH_REJECTED,
             FILE_ALREADY_EXISTS,
+            SERIAL_LINE_FAILED,
+            SERIAL_LINE_NOT_SUPPORTED,
         ];
         let n = codes.len();
         codes.sort_unstable();
@@ -342,6 +356,8 @@ mod tests {
             FORWARD_CONNECT_FAILED,
             LISTEN_AUTH_REJECTED,
             FILE_ALREADY_EXISTS,
+            SERIAL_LINE_FAILED,
+            SERIAL_LINE_NOT_SUPPORTED,
         ];
         for code in app_codes {
             assert!(
