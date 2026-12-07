@@ -100,7 +100,7 @@ function preview(
 const FOLDERS: ConnectionFolder[] = [];
 const EXISTING: SavedConnection[] = [];
 
-function renderDialog(open = true) {
+function renderDialog(open = true, existing: SavedConnection[] = EXISTING) {
   const onImport = vi.fn().mockResolvedValue(undefined);
   const onOpenChange = vi.fn();
   act(() => {
@@ -109,7 +109,7 @@ function renderDialog(open = true) {
         open={open}
         onOpenChange={onOpenChange}
         folders={FOLDERS}
-        existingConnections={EXISTING}
+        existingConnections={existing}
         onImport={onImport}
       />
     );
@@ -278,5 +278,84 @@ describe("PuttyImportDialog (#6583)", () => {
     await flush();
     await click("putty-import-choose-file");
     expect(q("putty-import-empty")).not.toBeNull();
+  });
+});
+
+describe("PuttyImportDialog — sessions already in termiHub (#6812)", () => {
+  const IMPORTED: SavedConnection = {
+    id: "web via socks",
+    name: "web via socks",
+    folderId: null,
+    config: { type: "ssh", config: { host: "203.0.113.5", port: 22, username: "deploy" } },
+  };
+  const FRESH: MobaxtermSession = {
+    ...SSH,
+    key: "putty-2",
+    name: "db",
+    target: "db.example.com",
+    settings: { host: "db.example.com", port: 22, username: "deploy", authMethod: "password" },
+  };
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    mockedDiscover.mockResolvedValue(2);
+    mockedPreview.mockResolvedValue(preview([SSH, FRESH]));
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  function checked(key: string): string | null {
+    return q(`putty-import-check-${key}`)?.getAttribute("data-state") ?? null;
+  }
+
+  it("marks a session already in the folder and leaves it unticked", async () => {
+    renderDialog(true, [IMPORTED]);
+    await flush();
+    expect(q("putty-import-present-putty-0")?.textContent).toBe("Already in this folder, skipped");
+    expect(q("putty-import-present-putty-2")).toBeNull();
+    expect(checked("putty-0")).toBe("unchecked");
+    expect(checked("putty-2")).toBe("checked");
+    expect(q("putty-import-present")?.textContent).toContain(
+      "1 session already in this folder is skipped."
+    );
+    expect(q("putty-import-submit")?.textContent).toBe("Import 1");
+  });
+
+  it("imports only the new sessions by default", async () => {
+    const { onImport } = renderDialog(true, [IMPORTED]);
+    await flush();
+    await click("putty-import-submit");
+    const [, connections] = onImport.mock.calls[0] as [unknown, SavedConnection[]];
+    expect(connections.map((c) => c.name)).toEqual(["db"]);
+  });
+
+  it("imports them again as copies when asked", async () => {
+    const { onImport } = renderDialog(true, [IMPORTED]);
+    await flush();
+    await click("putty-import-copy-all");
+    expect(checked("putty-0")).toBe("checked");
+    expect(q("putty-import-present-putty-0")?.textContent).toBe(
+      "Already in this folder, imported again as a copy"
+    );
+    expect(q("putty-import-copy-all")?.textContent).toBe("Skip them");
+    await click("putty-import-submit");
+    const [, connections] = onImport.mock.calls[0] as [unknown, SavedConnection[]];
+    expect(connections.map((c) => c.name)).toEqual(["web via socks (2)", "db"]);
+  });
+
+  it("copies a single session when its row is ticked", async () => {
+    renderDialog(true, [IMPORTED]);
+    await flush();
+    await click("putty-import-check-putty-0");
+    expect(checked("putty-0")).toBe("checked");
+    expect(q("putty-import-present")?.textContent).toContain(
+      "1 of 1 session already in this folder will be imported again as copies."
+    );
   });
 });
