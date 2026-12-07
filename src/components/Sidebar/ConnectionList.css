@@ -516,6 +516,18 @@
  * from the Button primitive (ghost / xs / iconOnly); only the absolute
  * placement and the opacity reveal live here.
  */
+/*
+ * #6632: a row with a Connect affordance always keeps the button's slot free
+ * at its end, so a long name is cut before the button rather than under it
+ * (the middle cut keeps the name's tail, exactly where the button sits). The
+ * slot is reserved at rest too, not only on hover: a hover-only reserve would
+ * re-cut the name under the pointer each time it enters or leaves the row.
+ * Short names never reach the slot, so nothing moves for them.
+ */
+.connection-tree__item-row:has(> .connection-tree__connect) > .connection-tree__item {
+  padding-right: calc(var(--spacing-sm) + var(--control-height-sm) + var(--spacing-xs));
+}
+
 .connection-tree__connect {
   position: absolute;
   right: var(--spacing-sm);
