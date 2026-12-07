@@ -968,6 +968,33 @@ async function boot(page: Page, theme: string, state: State): Promise<void> {
   await settle(page);
 }
 
+/**
+ * What is wrong with a service row of Open connections (#6775): a name squeezed
+ * by its detail, a raw bind, a red Stop.
+ */
+function openConnectionsProblems(): string[] {
+  const problems: string[] = [];
+  const section = document.querySelector('[data-testid="open-connections-services-section"]');
+  const rows = Array.from(section?.querySelectorAll<HTMLElement>(".oc-row") ?? []);
+  if (rows.length === 0) problems.push("no service rows");
+  for (const row of rows) {
+    const name = row.querySelector<HTMLElement>(".oc-row__name");
+    const text = name?.textContent?.trim() ?? "";
+    if (!name || !text) {
+      problems.push(`a row without a name: ${row.textContent}`);
+      continue;
+    }
+    // At least about 12 characters of it, or all of it when it is shorter.
+    const ch = parseFloat(getComputedStyle(name).fontSize) * 0.5;
+    const shown = name.getBoundingClientRect().width;
+    if (shown + 1 < Math.min(name.scrollWidth, 12 * ch))
+      problems.push(`${text}: the name shows ${Math.round(shown)}px`);
+    if (row.textContent?.includes("0.0.0.0")) problems.push(`${text}: shows 0.0.0.0`);
+    if (row.querySelector(".oc-row__kill.ui-btn--danger")) problems.push(`${text}: a red Stop`);
+  }
+  return problems;
+}
+
 /** What is wrong with a row: cut text, a missing state word, a wrong address. */
 function rowProblems(): string[] {
   const problems: string[] = [];
@@ -1365,6 +1392,8 @@ for (const viewport of WINDOWS) {
               }
               await page.locator(id("services-open-connections")).click();
               await page.locator(id("open-connections-services-section")).waitFor();
+              await settle(page);
+              expect.soft(await page.evaluate(openConnectionsProblems), state).toEqual([]);
               over = true;
               break;
             case "services--quit":
