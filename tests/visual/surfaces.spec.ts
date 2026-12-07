@@ -704,6 +704,9 @@ for (const win of WINDOWS) {
       await store(page, "openSettingsTab", { category: "import" });
       const hint = page.locator("[data-testid=import-migration-mobaxterm-hint]");
       await hint.getByText("Found MobaXterm configuration at").waitFor();
+      // A found source leads "From another tool", so the hint is in view at
+      // every captured size without scrolling (#6581).
+      await expect(hint).toBeInViewport();
       await report.check(
         "settings/import-mobaxterm-found",
         ".settings-panel:not(.settings-panel--hidden)"

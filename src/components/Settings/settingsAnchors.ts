@@ -7,3 +7,21 @@
 
 /** Settings ▸ Plugins ▸ Browse plugins: the plugin index. */
 export const PLUGIN_BROWSE_ANCHOR = "plugin-browse";
+
+/**
+ * Settings ▸ Import & migration ▸ From another tool: MobaXterm, `~/.ssh/config`
+ * and CSV inventories (#6581). The Connections sidebar's import link lands here.
+ */
+export const IMPORT_FROM_TOOL_ANCHOR = "import-from-tool";
+
+/**
+ * Settings ▸ Import & migration ▸ Between termiHub installs: connection and
+ * automation JSON files and Backup & restore (#6581).
+ */
+export const IMPORT_BETWEEN_INSTALLS_ANCHOR = "import-between-installs";
+
+/**
+ * Settings ▸ Import & migration ▸ Import / export automations (#6581). The
+ * Automations sidebar's "Import or export…" entry lands here.
+ */
+export const IMPORT_AUTOMATIONS_ANCHOR = "import-automations";

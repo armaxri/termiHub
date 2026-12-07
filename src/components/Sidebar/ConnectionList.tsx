@@ -126,6 +126,7 @@ import {
 } from "@/utils/connectionKeyboardMove";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 /**
  * Keyboard / menu alternatives to dragging a connection in the tree (#4528):
  * Move Up / Move Down within its folder and Move to Folder. They reuse the
@@ -1460,10 +1461,11 @@ export function ConnectionList() {
   /**
    * Deep link to Settings → Import & Migration (#5195): imports are one-time
    * actions, so the sidebar carries only this single entry point and every
-   * importer (SSH config, CSV inventory, JSON, MobaXterm) lives on that page.
+   * importer (SSH config, CSV inventory, JSON, MobaXterm) lives on that page;
+   * it lands on the "From another tool" group (#6581).
    */
   const handleOpenImportSettings = useCallback(() => {
-    openSettingsTab({ category: "import" });
+    openSettingsTab({ category: "import", section: IMPORT_FROM_TOOL_ANCHOR });
   }, [openSettingsTab]);
 
   const handleNewConnectionInFolder = useCallback(

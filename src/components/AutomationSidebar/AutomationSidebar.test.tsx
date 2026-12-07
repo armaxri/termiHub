@@ -54,6 +54,7 @@ import { AUTOMATION_JUST_SAVED_MS } from "./AutomationRow";
 import { AutomationEditorHost, useAutomationEditor } from "@/components/AutomationEditor";
 import { AutomationSidebar } from "./AutomationSidebar";
 import { useAutomationSections } from "./automationSections";
+import { IMPORT_AUTOMATIONS_ANCHOR } from "@/components/Settings/settingsAnchors";
 
 setupConnectionsRegion();
 
@@ -960,7 +961,11 @@ describe("files (#5818, slice 11)", () => {
     await render();
     openMenu("automation-new-btn");
     click("automation-files-btn");
-    expect(storeFns.openSettingsTab).toHaveBeenCalledWith({ category: "import" });
+    // It lands on the automations section of Import & migration (#6581).
+    expect(storeFns.openSettingsTab).toHaveBeenCalledWith({
+      category: "import",
+      section: IMPORT_AUTOMATIONS_ANCHOR,
+    });
   });
 
   it.each([

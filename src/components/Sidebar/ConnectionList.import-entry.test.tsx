@@ -15,6 +15,7 @@ import { TooltipProvider } from "@/components/ui";
 import { flushAsync } from "@/test/flushAsync";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { openConnectionsNewMenu, pickConnectionsNewMenuItem } from "@/test/connectionsNewMenu";
+import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 
 vi.mock("@/services/api", () => ({
   listAvailableShells: vi.fn(() => Promise.resolve([])),
@@ -98,6 +99,10 @@ describe("ConnectionList — import entry point (#5195)", () => {
     const entry = document.querySelector('[data-testid="connection-list-open-import-settings"]');
     expect(entry?.textContent).toBe("Import connections…");
     await pickConnectionsNewMenuItem("connection-list-open-import-settings");
-    expect(openSettingsTab).toHaveBeenCalledWith({ category: "import" });
+    // It lands on the "From another tool" group, not the top of the page (#6581).
+    expect(openSettingsTab).toHaveBeenCalledWith({
+      category: "import",
+      section: IMPORT_FROM_TOOL_ANCHOR,
+    });
   });
 });

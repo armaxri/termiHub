@@ -7,6 +7,7 @@ import { useAutomationFiles, type AskExisting } from "@/components/Automations/u
 import type { AutomationImport, ExistingChoice, ImportConflict } from "@/services/automationFileIo";
 import { useAppStore } from "@/store/appStore";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { IMPORT_AUTOMATIONS_ANCHOR } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Settings → Import & migration → automations (#5818, slice 11). */
@@ -38,8 +39,12 @@ export function AutomationFileSettings() {
   };
 
   return (
-    <section className="import-migration__group" data-testid="import-migration-automations">
-      <SettingsSectionHeading>Import / export automations</SettingsSectionHeading>
+    <section
+      className="import-migration__group"
+      data-testid="import-migration-automations"
+      data-settings-anchor={IMPORT_AUTOMATIONS_ANCHOR}
+    >
+      <SettingsSectionHeading level={4}>Import / export automations</SettingsSectionHeading>
       <p className="settings-panel__description">
         Move automations between termiHub installs as a JSON file. Macro and workflow files of older
         versions can be imported too.

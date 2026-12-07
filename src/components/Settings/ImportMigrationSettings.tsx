@@ -5,7 +5,11 @@ import { readTextFile } from "@tauri-apps/plugin-fs";
 import { BreakableToken, Button, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
-import { discoverMobaxtermConfigs, importInventoryHosts } from "@/services/api";
+import {
+  discoverMobaxtermConfigs,
+  importInventoryHosts,
+  importSshConfigConnections,
+} from "@/services/api";
 import { open as openFileDialog } from "@/services/nativeDialog";
 import type { InventoryHost } from "@/types/connection";
 import { withLoggedFallback } from "@/utils/loggedFallback";
@@ -18,6 +22,7 @@ import "./CredentialVault.css";
 import "./ImportMigrationSettings.css";
 import { AutomationFileSettings } from "./AutomationFileSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { IMPORT_BETWEEN_INSTALLS_ANCHOR, IMPORT_FROM_TOOL_ANCHOR } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 type Discovery = { status: "checking" } | { status: "found"; path: string } | { status: "none" };
@@ -28,15 +33,19 @@ type Discovery = { status: "checking" } | { status: "found"; path: string } | { 
  * 2026-10-16), so they live here rather than in the Connections sidebar or the
  * gear menu — the sidebar keeps only one "Import connections…" deep link here.
  *
- * Sections, in order:
- * - `~/.ssh/config` bulk import (`BulkSshImportDialog`, #1731);
- * - CSV / inventory fleet onboarding (`FleetOnboardDialog`, #1961);
- * - JSON connection import / export (the app-level `ImportDialog` /
- *   `ExportDialog`, opened through the store);
- * - JSON automation import / export (`AutomationFileSettings`, #5818);
- * - MobaXterm migration (the app-level `MobaxtermImportHost`, through the store),
- *   with a hint naming any MobaXterm configuration found on this computer;
- * - a link to Backup & restore for whole-app backups.
+ * Two groups (#6581), because bringing data in from another program and moving
+ * termiHub data between installs are different jobs:
+ * - **From another tool**: MobaXterm migration (the app-level
+ *   `MobaxtermImportHost`, through the store), `~/.ssh/config` bulk import
+ *   (`BulkSshImportDialog`, #1731) and CSV / inventory fleet onboarding
+ *   (`FleetOnboardDialog`, #1961). A source found on this computer (a MobaXterm
+ *   configuration, hosts in `~/.ssh/config`) moves to the top with what was found.
+ * - **Between termiHub installs**: JSON connection import / export (the
+ *   app-level `ImportDialog` / `ExportDialog`), JSON automation import / export
+ *   (`AutomationFileSettings`, #5818) and a link to Backup & restore.
+ *
+ * Each group carries a `data-settings-anchor`, so sidebar links land on it with
+ * `openSettingsTab({ category: "import", section })`.
  */
 export function ImportMigrationSettings() {
   // RDP/VNC are named only while those types are ungated (#5365).
@@ -49,6 +58,8 @@ export function ImportMigrationSettings() {
   const { folders, connections } = useProjectedConnections();
 
   const [discovery, setDiscovery] = useState<Discovery>({ status: "checking" });
+  // Hosts in ~/.ssh/config; null while still reading it (#6581).
+  const [sshHostCount, setSshHostCount] = useState<number | null>(null);
   const [sshImportOpen, setSshImportOpen] = useState(false);
   const [fleetRows, setFleetRows] = useState<InventoryHost[] | null>(null);
 
@@ -63,6 +74,14 @@ export function ImportMigrationSettings() {
       if (cancelled) return;
       const first = found?.[0];
       setDiscovery(first ? { status: "found", path: first.path } : { status: "none" });
+    });
+    void withLoggedFallback(
+      importSshConfigConnections(),
+      [],
+      "import_migration",
+      "count the hosts in ~/.ssh/config"
+    ).then((hosts) => {
+      if (!cancelled) setSshHostCount(hosts?.length ?? 0);
     });
     return () => {
       cancelled = true;
@@ -110,139 +129,217 @@ export function ImportMigrationSettings() {
     }
   }, [setImportDialog]);
 
+  const mobaxtermFound = discovery.status === "found";
+  const sshHostsFound = sshHostCount !== null && sshHostCount > 0;
+
+  const mobaxtermSection = (
+    <section
+      key="mobaxterm"
+      className="import-migration__group"
+      data-testid="import-migration-mobaxterm"
+      data-detected={mobaxtermFound || undefined}
+    >
+      <SettingsSectionHeading level={4}>Import from MobaXterm</SettingsSectionHeading>
+      {/* What was found leads the section, above the explanation (#6581). */}
+      <p className="import-migration__hint" data-testid="import-migration-mobaxterm-hint">
+        {discovery.status === "checking" && "Looking for MobaXterm on this computer…"}
+        {discovery.status === "found" && (
+          <>
+            Found MobaXterm configuration at{" "}
+            <BreakableToken className="import-migration__path" text={discovery.path} />
+          </>
+        )}
+        {discovery.status === "none" &&
+          "No MobaXterm configuration was found on this computer. You can pick a MobaXterm.ini or an exported .mxtsessions file."}
+      </p>
+      <div className="credential-vault__actions">
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<FileInput size={ICON_SIZE.sm} />}
+          onClick={() => setMobaxtermImportOpen(true)}
+          data-testid="import-migration-mobaxterm-btn"
+        >
+          Import from MobaXterm…
+        </Button>
+      </div>
+      <p className="settings-panel__description">
+        Bring your saved MobaXterm sessions into termiHub, folders included: SSH (with keys and jump
+        hosts), Telnet, Serial, {experimental && "RDP, VNC, "}FTP, local shell and WSL sessions. You
+        see a preview and choose what to import. Passwords are never imported.
+      </p>
+    </section>
+  );
+
+  const sshConfigSection = (
+    <section
+      key="ssh-config"
+      className="import-migration__group"
+      data-testid="import-migration-ssh-config"
+      data-detected={sshHostsFound || undefined}
+    >
+      <SettingsSectionHeading level={4}>Import from ~/.ssh/config</SettingsSectionHeading>
+      {sshHostsFound && (
+        <p className="import-migration__hint" data-testid="import-migration-ssh-config-hint">
+          Found {sshHostCount === 1 ? "1 host" : `${sshHostCount} hosts`} in ~/.ssh/config on this
+          computer.
+        </p>
+      )}
+      <p className="settings-panel__description">
+        Create saved SSH connections from the hosts in your OpenSSH client config, including keys
+        and jump-host chains. You choose which hosts to import and the target folder.
+      </p>
+      <div className="credential-vault__actions">
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<FileDown size={ICON_SIZE.sm} />}
+          onClick={() => setSshImportOpen(true)}
+          data-testid="import-migration-ssh-config-btn"
+        >
+          Import from ~/.ssh/config…
+        </Button>
+      </div>
+    </section>
+  );
+
+  const inventorySection = (
+    <section
+      key="inventory"
+      className="import-migration__group"
+      data-testid="import-migration-inventory"
+    >
+      <SettingsSectionHeading level={4}>
+        Onboard hosts from a CSV / inventory
+      </SettingsSectionHeading>
+      <p className="settings-panel__description">
+        Create many saved connections at once from a CSV, TSV or plain-text inventory file, based on
+        an existing connection as a template.
+      </p>
+      <div className="credential-vault__actions">
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<FileSpreadsheet size={ICON_SIZE.sm} />}
+          onClick={() => void handleImportCsv()}
+          data-testid="import-migration-csv-btn"
+        >
+          Onboard from a file…
+        </Button>
+      </div>
+    </section>
+  );
+
+  // Sources found on this computer come first; the rest keep their order (#6581).
+  const fromToolSections = [
+    { node: mobaxtermSection, detected: mobaxtermFound },
+    { node: sshConfigSection, detected: sshHostsFound },
+    { node: inventorySection, detected: false },
+  ]
+    .sort((a, b) => Number(b.detected) - Number(a.detected))
+    .map((s) => s.node);
+
   return (
     <div className="settings-panel__section" data-testid="import-migration-settings">
-      <section className="import-migration__group" data-testid="import-migration-ssh-config">
-        <SettingsSectionHeading>Import from ~/.ssh/config</SettingsSectionHeading>
-        <p className="settings-panel__description">
-          Create saved SSH connections from the hosts in your OpenSSH client config, including keys
-          and jump-host chains. You choose which hosts to import and the target folder.
-        </p>
-        <div className="credential-vault__actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<FileDown size={ICON_SIZE.sm} />}
-            onClick={() => setSshImportOpen(true)}
-            data-testid="import-migration-ssh-config-btn"
-          >
-            Import from ~/.ssh/config…
-          </Button>
-        </div>
-      </section>
-
-      <section className="import-migration__group" data-testid="import-migration-inventory">
-        <SettingsSectionHeading>Onboard hosts from a CSV / inventory</SettingsSectionHeading>
-        <p className="settings-panel__description">
-          Create many saved connections at once from a CSV, TSV or plain-text inventory file, based
-          on an existing connection as a template.
-        </p>
-        <div className="credential-vault__actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<FileSpreadsheet size={ICON_SIZE.sm} />}
-            onClick={() => void handleImportCsv()}
-            data-testid="import-migration-csv-btn"
-          >
-            Onboard from a file…
-          </Button>
-        </div>
-      </section>
-
-      <section className="import-migration__group" data-testid="import-migration-json">
-        <SettingsSectionHeading>Import / export connections</SettingsSectionHeading>
-        <p className="settings-panel__description">
-          Move saved connections and folders between termiHub installs as a JSON file, optionally
-          with encrypted credentials.
-        </p>
-        {/* Everything else moves with a backup; say so, with a way there (#6480). */}
-        <p
-          className="settings-panel__description settings-panel__link-line"
-          data-testid="import-migration-json-backup-line"
+      <section
+        className="import-migration__category"
+        data-testid="import-migration-from-tool"
+        data-settings-anchor={IMPORT_FROM_TOOL_ANCHOR}
+        aria-labelledby="import-migration-from-tool-heading"
+        tabIndex={-1}
+      >
+        <SettingsSectionHeading
+          id="import-migration-from-tool-heading"
+          data-testid="import-migration-from-tool-heading"
         >
-          To move everything, including settings, use Backup &amp; restore.
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => openSettingsTab({ category: "backup" })}
-            data-testid="import-migration-json-backup-link"
-          >
-            Open backup &amp; restore
-          </Button>
+          From another tool
+        </SettingsSectionHeading>
+        <p className="settings-panel__description">
+          Bring connections into termiHub from another program or from files on this computer.
         </p>
-        <div className="credential-vault__actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<ImportIcon size={ICON_SIZE.sm} />}
-            onClick={() => void handleImportJson()}
-            data-testid="import-migration-json-import-btn"
-          >
-            Import connections…
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<ExportIcon size={ICON_SIZE.sm} />}
-            onClick={() => setExportDialogOpen(true)}
-            data-testid="import-migration-json-export-btn"
-          >
-            Export connections…
-          </Button>
-        </div>
+        {fromToolSections}
       </section>
 
-      <AutomationFileSettings />
-
-      <section className="import-migration__group" data-testid="import-migration-mobaxterm">
-        <SettingsSectionHeading>Import from MobaXterm</SettingsSectionHeading>
+      <section
+        className="import-migration__category"
+        data-testid="import-migration-between-installs"
+        data-settings-anchor={IMPORT_BETWEEN_INSTALLS_ANCHOR}
+        aria-labelledby="import-migration-between-installs-heading"
+        tabIndex={-1}
+      >
+        <SettingsSectionHeading
+          id="import-migration-between-installs-heading"
+          data-testid="import-migration-between-installs-heading"
+        >
+          Between termiHub installs
+        </SettingsSectionHeading>
         <p className="settings-panel__description">
-          Bring your saved MobaXterm sessions into termiHub, folders included: SSH (with keys and
-          jump hosts), Telnet, Serial, {experimental && "RDP, VNC, "}FTP, local shell and WSL
-          sessions. You see a preview and choose what to import. Passwords are never imported.
+          Move what you set up in termiHub to another computer or another termiHub install.
         </p>
-        <p className="import-migration__hint" data-testid="import-migration-mobaxterm-hint">
-          {discovery.status === "checking" && "Looking for MobaXterm on this computer…"}
-          {discovery.status === "found" && (
-            <>
-              Found MobaXterm configuration at{" "}
-              <BreakableToken className="import-migration__path" text={discovery.path} />
-            </>
-          )}
-          {discovery.status === "none" &&
-            "No MobaXterm configuration was found on this computer. You can pick a MobaXterm.ini or an exported .mxtsessions file."}
-        </p>
-        <div className="credential-vault__actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<FileInput size={ICON_SIZE.sm} />}
-            onClick={() => setMobaxtermImportOpen(true)}
-            data-testid="import-migration-mobaxterm-btn"
-          >
-            Import from MobaXterm…
-          </Button>
-        </div>
-      </section>
 
-      <section className="import-migration__group" data-testid="import-migration-backup">
-        <SettingsSectionHeading>Back up or move everything</SettingsSectionHeading>
-        <p className="settings-panel__description">
-          To move all app data — settings, connections, credentials, plugins and host keys — to a
-          new machine, use Backup &amp; restore.
-        </p>
-        <div className="credential-vault__actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Archive size={ICON_SIZE.sm} />}
-            onClick={() => openSettingsTab({ category: "backup" })}
-            data-testid="import-migration-backup-link"
+        <section className="import-migration__group" data-testid="import-migration-json">
+          <SettingsSectionHeading level={4}>Import / export connections</SettingsSectionHeading>
+          <p className="settings-panel__description">
+            Move saved connections and folders between termiHub installs as a JSON file, optionally
+            with encrypted credentials.
+          </p>
+          {/* Everything else moves with a backup; say so, with a way there (#6480). */}
+          <p
+            className="settings-panel__description settings-panel__link-line"
+            data-testid="import-migration-json-backup-line"
           >
-            Open backup &amp; restore
-          </Button>
-        </div>
+            To move everything, including settings, use Backup &amp; restore.
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => openSettingsTab({ category: "backup" })}
+              data-testid="import-migration-json-backup-link"
+            >
+              Open backup &amp; restore
+            </Button>
+          </p>
+          <div className="credential-vault__actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<ImportIcon size={ICON_SIZE.sm} />}
+              onClick={() => void handleImportJson()}
+              data-testid="import-migration-json-import-btn"
+            >
+              Import connections…
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<ExportIcon size={ICON_SIZE.sm} />}
+              onClick={() => setExportDialogOpen(true)}
+              data-testid="import-migration-json-export-btn"
+            >
+              Export connections…
+            </Button>
+          </div>
+        </section>
+
+        <AutomationFileSettings />
+
+        <section className="import-migration__group" data-testid="import-migration-backup">
+          <SettingsSectionHeading level={4}>Back up or move everything</SettingsSectionHeading>
+          <p className="settings-panel__description">
+            To move all app data — settings, connections, credentials, plugins and host keys — to a
+            new machine, use Backup &amp; restore.
+          </p>
+          <div className="credential-vault__actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Archive size={ICON_SIZE.sm} />}
+              onClick={() => openSettingsTab({ category: "backup" })}
+              data-testid="import-migration-backup-link"
+            >
+              Open backup &amp; restore
+            </Button>
+          </div>
+        </section>
       </section>
 
       <BulkSshImportDialog
