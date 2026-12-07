@@ -459,10 +459,22 @@ function App() {
             open={largePasteDialog.open}
             charCount={largePasteDialog.charCount}
             broadcastTargetCount={largePasteDialog.broadcastTargetCount}
+            details={largePasteDialog.details}
             onConfirm={() => {
               largePasteDialog.onConfirm?.();
               closeLargePasteDialog();
             }}
+            onConfirmOneLine={
+              largePasteDialog.onConfirmOneLine
+                ? () => {
+                    largePasteDialog.onConfirmOneLine?.();
+                    closeLargePasteDialog();
+                  }
+                : undefined
+            }
+            onDisableMultiLineWarning={() =>
+              updateSettings({ ...settings, warnMultiLinePaste: false })
+            }
             onCancel={() => {
               largePasteDialog.onCancel?.();
               closeLargePasteDialog();

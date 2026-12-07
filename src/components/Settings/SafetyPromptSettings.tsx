@@ -101,6 +101,27 @@ export function SafetyPromptSettings({
         </div>
       )}
 
+      {show("warnMultiLinePaste") && (
+        <div className="settings-panel__category">
+          <SettingsSectionHeading>Paste confirmations</SettingsSectionHeading>
+          <SettingsField
+            label="Ask before a multi-line paste"
+            hint="Ask before pasting several lines into a terminal that runs each line as it arrives."
+            help="Applies when the program in the terminal has bracketed paste off, as serial consoles, telnet devices and plain sh do. Shells with bracketed paste on receive the paste as text and never ask. Pastes over 5,000 characters always ask."
+            hintTestId="settings-warn-multi-line-paste-hint"
+            helpTestId="settings-warn-multi-line-paste-help"
+          >
+            <Toggle
+              checked={settings.warnMultiLinePaste ?? true}
+              onCheckedChange={(checked) =>
+                onChange((prev) => ({ ...prev, warnMultiLinePaste: checked }))
+              }
+              data-testid="settings-warn-multi-line-paste"
+            />
+          </SettingsField>
+        </div>
+      )}
+
       {show("confirmUndoableDelete") && (
         <div className="settings-panel__category">
           <SettingsSectionHeading>Delete confirmations</SettingsSectionHeading>

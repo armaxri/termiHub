@@ -473,6 +473,15 @@ pub struct AppSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub confirm_undoable_delete: Option<bool>,
+    /// Ask before a paste that holds a line break into a terminal whose
+    /// program has bracketed paste off, where each line runs as a command as
+    /// it arrives (#6748). The dialog's "Don't ask again" opt-out flips this to
+    /// `false`. `None` → the frontend default (treated as `true`). Owned by the
+    /// frontend `AppSettings.warnMultiLinePaste`; persisted here so the opt-out
+    /// survives a restart.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub warn_multi_line_paste: Option<bool>,
     /// When true (default), saving terminal content to a file shows a dialog
     /// offering to open the saved file in a Monaco editor tab. When false, the
     /// file is saved silently and no dialog or editor tab is opened.
@@ -849,6 +858,7 @@ impl Default for AppSettings {
             close_live_session_confirm: None,
             confirm_close_attached_tab: true,
             confirm_undoable_delete: None,
+            warn_multi_line_paste: None,
             ask_open_saved_file_in_tab: true,
             warn_large_port_scan: true,
             warn_large_ping_sweep: true,
@@ -2435,6 +2445,21 @@ mod tests {
             r#"{"version":"3","externalConnectionFiles":[],"closeLiveSessionConfirm":"sometimes"}"#,
         );
         assert!(settings.close_live_session_confirm.is_none());
+    }
+
+    #[test]
+    fn warn_multi_line_paste_round_trips_and_is_omitted_when_unset() {
+        // #6748: the multi-line paste opt-out must survive save→load.
+        let settings = AppSettings {
+            warn_multi_line_paste: Some(false),
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&settings).unwrap();
+        assert!(json.contains("\"warnMultiLinePaste\":false"));
+        let back: AppSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.warn_multi_line_paste, Some(false));
+        let unset = serde_json::to_string(&AppSettings::default()).unwrap();
+        assert!(!unset.contains("warnMultiLinePaste"));
     }
 
     #[test]
