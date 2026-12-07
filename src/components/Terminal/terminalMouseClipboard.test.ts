@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
   attachTerminalMouseClipboard,
   copyOnSelectEnabled,
@@ -34,8 +34,8 @@ describe("attachTerminalMouseClipboard (#6755)", () => {
   let reporting: boolean;
   let selection: string | undefined;
   let deps: TerminalMouseClipboardDeps;
-  let copySelection: ReturnType<typeof vi.fn>;
-  let paste: ReturnType<typeof vi.fn>;
+  let copySelection: Mock<(text: string) => void>;
+  let paste: Mock<(text?: string) => void>;
 
   const setup = (platform: Platform) => {
     deps = {

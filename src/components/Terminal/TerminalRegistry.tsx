@@ -261,8 +261,12 @@ interface TerminalRegistryContextType {
   registerSession: (tabId: string, sessionId: SessionId) => void;
   /** Remove the session ID association for a tab. */
   unregisterSession: (tabId: string) => void;
-  /** Paste clipboard text into a terminal by sending it as input. */
-  pasteToTerminal: (tabId: string) => Promise<void>;
+  /**
+   * Paste into a terminal by sending it as input. Pastes `text` when given (the
+   * Linux primary selection on middle-click, #6755), otherwise the clipboard.
+   * Either way the paste safety checks apply.
+   */
+  pasteToTerminal: (tabId: string, text?: string) => Promise<void>;
   /**
    * Write `data` into the backend session bound to `tabId`, returning `true` when
    * a session was found and the input was sent, or `false` when no session is
@@ -666,7 +670,7 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
   );
 
   const pasteToTerminal = useCallback(
-    async (tabId: string) => {
+    async (tabId: string, provided?: string) => {
       const sessionId = sessionRegistryRef.current.get(tabId);
       if (!sessionId) return;
       // #3368: a window another window took this session over from sends it no
@@ -714,7 +718,7 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
 
       let text: string;
       try {
-        text = await readClipboard();
+        text = provided ?? (await readClipboard());
       } catch (err) {
         releaseSlots();
         throw err;
