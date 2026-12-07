@@ -33,7 +33,7 @@ use crate::plugin::log_rate_limit::PluginLogLimiter;
 use crate::plugin::security::{RecoveryAction, MAX_RESTART_ATTEMPTS};
 use crate::plugin::HostError;
 
-use super::client::SandboxedPlugin;
+use super::client::{RunnerClaim, SandboxedPlugin};
 use super::exit::{auto_disable_reason, CrashBudget, RunnerExitCause, DEFAULT_CRASH_WINDOW};
 use super::rate::OutputRateCap;
 use super::watchdog::WatchdogConfig;
@@ -362,7 +362,13 @@ impl SandboxedPluginHandle {
 
     /// The running runner, respawning it if it was reaped or died. Refused once
     /// the plugin was stopped (unloaded).
-    pub(crate) fn acquire(&self) -> Result<Arc<SandboxedPlugin>, PluginError> {
+    ///
+    /// The runner comes back *claimed*: the idle reaper leaves it alone until
+    /// the claim drops, which the caller does once its session is registered
+    /// (#6688). A cold respawn's handshake used to count as idle time, so a
+    /// runner whose startup outlasted the idle timeout was reaped between this
+    /// call and the session's `CreateSession`.
+    pub(crate) fn acquire(&self) -> Result<RunnerClaim, PluginError> {
         if let Some(reason) = self.auto_disabled() {
             return Err(PluginError::Other(reason));
         }
@@ -375,8 +381,10 @@ impl SandboxedPluginHandle {
         if self.stopped.load(Ordering::SeqCst) {
             return Err(PluginError::NotAlive);
         }
+        // Claimed under `current`'s lock, which the reaper holds for its
+        // check, so a runner is never reaped between hand-out and claim.
         if let Some(plugin) = current.as_ref().filter(|p| p.is_alive()) {
-            return Ok(Arc::clone(plugin));
+            return Ok(plugin.claim());
         }
         let plugin =
             SandboxedPlugin::spawn(&self.config, &self.configure, Arc::clone(&self.log_limiter))
@@ -393,8 +401,9 @@ impl SandboxedPluginHandle {
         }
         self.watch(&plugin);
         *self.report.lock().unwrap_or_else(|e| e.into_inner()) = plugin.sandbox_report().clone();
-        *current = Some(Arc::clone(&plugin));
-        Ok(plugin)
+        let claim = plugin.claim();
+        *current = Some(plugin);
+        Ok(claim)
     }
 
     /// The running runner, if any (no respawn).
@@ -436,6 +445,7 @@ impl SandboxedPluginHandle {
         let idle = current.as_ref().is_some_and(|p| {
             !p.is_alive()
                 || (p.session_count() == 0
+                    && !p.is_claimed()
                     && p.idle_since()
                         .is_some_and(|since| since.elapsed() >= self.config.idle_timeout))
         });

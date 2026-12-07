@@ -310,13 +310,13 @@ impl CreateRequest {
     fn run(self) -> Result<SandboxedSession, SessionError> {
         // The runner holds the session's services and bridge; output arrives
         // on the runner's reader thread, straight into `output_tx`.
-        let plugin = self.handle.acquire().map_err(map_plugin_error)?;
+        let claim = self.handle.acquire().map_err(map_plugin_error)?;
         // A cancel during the (re)spawn: create nothing.
         if self.is_cancelled() {
             return Err(cancelled());
         }
         let session = SandboxedSession::create(
-            plugin,
+            claim,
             &self.config_json,
             &self.settings_json,
             &self.handle.data_dir(),
