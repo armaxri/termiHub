@@ -656,10 +656,12 @@ describe("CommandPalette", () => {
       expect(commands.some((k) => k?.includes("-service-"))).toBe(false);
     });
 
-    it("drops the parts while searching", () => {
+    it("drops the parts while searching, but for the settings (#6675)", () => {
       typeInto("prod");
-      expect(sectionLabels()).toEqual([]);
-      expect(document.querySelector('[role="listbox"] [role="group"]')).toBeNull();
+      expect(sectionLabels().filter((label) => label !== "Settings")).toEqual([]);
+      expect(
+        document.querySelector('[role="listbox"] [role="group"]:not([aria-labelledby$="settings"])')
+      ).toBeNull();
     });
   });
 
@@ -888,12 +890,88 @@ describe("CommandPalette — icons, a counted result and the shortcut (#6158)", 
     expect(status?.getAttribute("aria-live")).toBe("polite");
     expect(status?.textContent).toMatch(/^\d+ results?$/);
   });
+});
 
-  it("names the palette's shortcut when nothing matches", () => {
-    typeInto("zzzz-nothing-matches-this");
-    expect(document.querySelector('[data-testid="command-palette-empty"]')?.textContent).toContain(
-      getActionAccelerator("command-palette") ?? "the palette shortcut"
+describe("settings in the palette (#6675)", () => {
+  const optionKeys = () =>
+    Array.from(document.querySelectorAll('[role="option"]'), (el) =>
+      el.getAttribute("data-testid")?.replace("command-palette-item-", "")
     );
+  const row = (key: string) =>
+    document.querySelector<HTMLElement>(`[data-testid="command-palette-item-${key}"]`);
+  const empty = () => document.querySelector('[data-testid="command-palette-empty"]');
+  const searchSettings = () =>
+    document.querySelector<HTMLButtonElement>('[data-testid="command-palette-search-settings"]');
+
+  it("finds a setting by its label, with its page, in a part of its own", () => {
+    typeInto("scrollback");
+    const setting = row("setting:scrollbackBuffer");
+    expect(setting?.textContent).toContain("Scrollback buffer");
+    expect(setting?.textContent).toContain("Terminal");
+    expect(setting?.querySelector(".command-palette__type")?.textContent).toBe("Setting");
+    expect(
+      document.querySelector('[data-testid="command-palette-section-settings"]')
+    ).not.toBeNull();
+  });
+
+  it("finds a setting by its keywords and description", () => {
+    typeInto("pixels");
+    expect(optionKeys()).toContain("setting:fontSize");
+  });
+
+  it("lists the settings after the commands and connections that match", () => {
+    typeInto("theme");
+    const keys = optionKeys();
+    const firstSetting = keys.findIndex((k) => k?.startsWith("setting:"));
+    expect(firstSetting).toBeGreaterThan(0);
+    expect(keys.slice(firstSetting).every((k) => k?.startsWith("setting:"))).toBe(true);
+    expect(keys).toContain("setting:theme");
+  });
+
+  it("does not list settings while nothing is typed", () => {
+    expect(optionKeys().some((k) => k?.startsWith("setting:"))).toBe(false);
+  });
+
+  it("leaves out an experimental setting while experimental features are off", () => {
+    typeInto("Remembered RDP certificates");
+    expect(row("setting:rdpTrustedCertificates")).toBeNull();
+  });
+
+  it("opens Settings on the setting's page and closes", () => {
+    typeInto("scrollback buffer");
+    act(() => {
+      row("setting:scrollbackBuffer")!.click();
+    });
+    const state = useAppStore.getState();
+    expect(state.commandPaletteOpen).toBe(false);
+    expect(state.pendingSettingsCategory).toBe("terminal");
+    const tabs = getAllLeaves(layoutState().rootPanel).flatMap((leaf) => leaf.tabs);
+    expect(tabs.some((tab) => tab.contentType === "settings")).toBe(true);
+  });
+
+  it("names what was searched when nothing matches, without the shortcut hint", () => {
+    typeInto("zzzz-nothing-matches-this");
+    expect(empty()?.textContent).toContain("Nothing matches “zzzz-nothing-matches-this”.");
+    expect(empty()?.textContent).not.toContain("Open this list any time");
+  });
+
+  it("offers to search Settings for what found nothing", () => {
+    typeInto("zzzz-nothing");
+    expect(searchSettings()?.textContent).toBe("Search settings for “zzzz-nothing”");
+    act(() => {
+      searchSettings()!.click();
+    });
+    const state = useAppStore.getState();
+    expect(state.commandPaletteOpen).toBe(false);
+    expect(state.pendingSettingsSearch).toBe("zzzz-nothing");
+  });
+
+  it("searches Settings on Enter when nothing matches", () => {
+    typeInto("  zzzz-nothing  ");
+    keydown("Enter");
+    const state = useAppStore.getState();
+    expect(state.commandPaletteOpen).toBe(false);
+    expect(state.pendingSettingsSearch).toBe("zzzz-nothing");
   });
 });
 
