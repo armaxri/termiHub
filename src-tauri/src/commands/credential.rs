@@ -291,6 +291,20 @@ pub fn count_saved_credentials(manager: State<'_, Arc<CredentialManager>>) -> Re
     count_listed(manager.list_keys().map(|keys| keys.len()))
 }
 
+/// Delete every saved password and passphrase in the current credential store
+/// (#6814), from Settings ▸ Stored data while the store is unlocked. The store
+/// itself stays: its mode and, for a master-password store, the master
+/// password. Unlike [`reset_credential_store`] nothing has to be set up again.
+/// Returns how many credentials were deleted. An OS Keychain store removes
+/// the items in termiHub's key index, which can miss items saved before it.
+#[tauri::command]
+pub fn delete_all_saved_credentials(
+    manager: State<'_, Arc<CredentialManager>>,
+) -> Result<u32, String> {
+    info!("Deleting all saved credentials");
+    count_listed(manager.remove_all_credentials())
+}
+
 /// The listed-key count as the command returns it (see [`count_saved_credentials`]).
 fn count_listed(listed: anyhow::Result<usize>) -> Result<u32, String> {
     let count = listed.map_err(|e| e.to_string())?;
