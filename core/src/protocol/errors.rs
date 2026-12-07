@@ -203,7 +203,7 @@ impl FileErrorData {
     }
 }
 
-/// Optional structured `data` of a failed `tool.run` (protocol 0.48.0,
+/// Optional structured `data` of a failed `tool.run` (protocol 0.50.0,
 /// #6846): the failure's [`ToolError::code`](crate::tool::ToolError::code)
 /// slug under `tool_failure` — `dns`, `timeout`, `unreachable`,
 /// `permission_denied`, `refused`, `invalid_params` or `cancelled`.

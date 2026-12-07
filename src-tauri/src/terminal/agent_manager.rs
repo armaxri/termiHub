@@ -305,7 +305,7 @@ impl AgentRpcFailure {
         Self {
             code,
             message,
-            // A failed `tool.run` (0.48.0, #6846) names its category in
+            // A failed `tool.run` (0.50.0, #6846) names its category in
             // `data.tool_failure`; the network ones share the connect-failure
             // slugs, so they ride the same typed field to the envelope `code`.
             connect_failure:

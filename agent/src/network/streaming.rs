@@ -382,7 +382,7 @@ impl ToolRunManager {
                 done.cancelled = true;
                 done.error = Some("tool run was cancelled".to_string());
             }
-            // The failure's machine slug rides along (protocol 0.48.0, #6846),
+            // The failure's machine slug rides along (protocol 0.50.0, #6846),
             // so the desktop types it without reading the message.
             Some(Err(e)) => {
                 done.error_code = e.code().map(str::to_string);
@@ -781,7 +781,7 @@ mod tests {
     }
 
     /// A failed run names its category in `tool.done`'s `errorCode`
-    /// (protocol 0.48.0, #6846); a successful one carries none.
+    /// (protocol 0.50.0, #6846); a successful one carries none.
     #[tokio::test(start_paused = true)]
     async fn a_failed_run_reports_its_error_code() {
         let mut r = ToolRegistry::new();

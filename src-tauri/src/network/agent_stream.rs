@@ -55,7 +55,7 @@ pub enum StreamOutcome {
         /// The failure message, if any.
         error: Option<String>,
         /// The failure's machine slug (#6846): from the local tool, or the
-        /// `errorCode` of a 0.48.0+ agent's `tool.done`. `None` for an
+        /// `errorCode` of a 0.50.0+ agent's `tool.done`. `None` for an
         /// uncategorised failure and from an older agent.
         error_code: Option<String>,
         /// Whether the run stopped early (Stop, or the agent's lifetime cap).

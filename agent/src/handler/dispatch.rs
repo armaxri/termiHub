@@ -270,12 +270,13 @@ use termihub_core::monitoring::{
 /// …), so the file browser names it as it does for a direct session. The
 /// error code and message are unchanged: an older desktop ignores the data,
 /// an older agent sends none and the desktop types the failure by its code.
-/// Bumped to 0.48.0 for the additive, optional `errorCode` of `tool.done` and
+/// Bumped to 0.50.0 (after 0.48.0, #6779, and 0.49.0, #6780) for the
+/// additive, optional `errorCode` of `tool.done` and
 /// `data.tool_failure` of a failed `tool.run` (#6846): a network tool
 /// failure's machine slug (`dns`, `timeout`, `unreachable`,
 /// `permission_denied`, …). An older desktop ignores both; from an older
 /// agent the desktop types the failure by its text.
-const AGENT_PROTOCOL_VERSION: &str = "0.48.0";
+const AGENT_PROTOCOL_VERSION: &str = "0.50.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -2524,7 +2525,7 @@ fn register_tool_run(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Res
 }
 
 /// The error of a failed `tool.run`: `INTERNAL_ERROR` with the tool's
-/// message, and — from protocol 0.48.0 (#6846) — the failure's machine slug in
+/// message, and — from protocol 0.50.0 (#6846) — the failure's machine slug in
 /// `data.tool_failure` when it has one, so the desktop types a DNS, timeout,
 /// unreachable or permission failure without reading the message.
 fn tool_run_error(e: termihub_core::tool::ToolError) -> ErrorObjectOwned {
@@ -4208,11 +4209,11 @@ mod tests {
     /// `replay_id` of `connection.output` and the end position of
     /// `session.getBuffer` (#5990), and 0.46.0 `host.addresses` with its
     /// `hostAddresses` capability (#6086), and 0.47.0 the optional
-    /// `data.file_failure` of a file error (#6611), and 0.48.0 the optional
+    /// `data.file_failure` of a file error (#6611), and 0.50.0 the optional
     /// `errorCode` of `tool.done` and `data.tool_failure` of `tool.run` (#6846).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.48.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.50.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
@@ -6014,7 +6015,7 @@ mod tests {
             result.get("error").is_some(),
             "expected error for invalid port spec: {result}"
         );
-        // The failure's slug rides in `data.tool_failure` (0.48.0, #6846).
+        // The failure's slug rides in `data.tool_failure` (0.50.0, #6846).
         assert_eq!(
             result["error"]["data"]["tool_failure"], "invalid_params",
             "{result}"

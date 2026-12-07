@@ -2342,7 +2342,7 @@ fn old_agent_auth_rejection_without_data_stays_remote_error() {
     assert_eq!(err.code(), IpcErrorCode::RemoteError);
 }
 
-/// A failed `tool.run` of a 0.48.0+ agent names its category in
+/// A failed `tool.run` of a 0.50.0+ agent names its category in
 /// `data.tool_failure` (#6846): it reaches the envelope `code`. An older agent
 /// sends no data, and a non-network slug has no code: both stay remote errors.
 #[test]

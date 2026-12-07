@@ -249,7 +249,7 @@ fn completion_maps_every_outcome() {
     // An older agent sends no `errorCode`: the event carries no `code` (#6846).
     assert!(p.get("code").is_none());
 
-    // A 0.48.0+ agent's `errorCode` reaches the error event as `code` (#6846).
+    // A 0.50.0+ agent's `errorCode` reaches the error event as `code` (#6846).
     let typed = StreamOutcome::Done {
         result: None,
         error: Some("DNS resolution failed for 'x': no such host".to_string()),
