@@ -2433,15 +2433,15 @@ Otherwise a saved local/shell connection id browses the agent host, and any othe
 | `connection_id` | `string?` | Connection to scope the operation to. Omit for local filesystem |
 | `path`          | `string`  | Directory path to list                                          |
 
-| Result Field            | Type          | Description                                         |
-| ----------------------- | ------------- | --------------------------------------------------- |
-| `entries`               | `FileEntry[]` | Directory contents                                  |
-| `entries[].name`        | `string`      | File or directory name                              |
-| `entries[].path`        | `string`      | Full path                                           |
-| `entries[].isDirectory` | `boolean`     | Whether entry is a directory                        |
-| `entries[].size`        | `integer`     | Size in bytes                                       |
-| `entries[].modified`    | `string`      | ISO 8601 last-modified timestamp                    |
-| `entries[].permissions` | `string?`     | Unix "rwxrwxrwx" format, or `null` when unavailable |
+| Result Field            | Type          | Description                                                                                                               |
+| ----------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `entries`               | `FileEntry[]` | Directory contents                                                                                                        |
+| `entries[].name`        | `string`      | File or directory name                                                                                                    |
+| `entries[].path`        | `string`      | Full path                                                                                                                 |
+| `entries[].isDirectory` | `boolean`     | Whether entry is a directory                                                                                              |
+| `entries[].size`        | `integer`     | Size in bytes                                                                                                             |
+| `entries[].modified`    | `string`      | ISO 8601 last-modified timestamp                                                                                          |
+| `entries[].permissions` | `string?`     | Unix "rwxrwxrwx" format as `ls -l` prints it (setuid/setgid/sticky as `s`/`S`/`t`/`T`, #6649), or `null` when unavailable |
 
 **Errors:**
 
@@ -2675,14 +2675,14 @@ Get metadata for a single file or directory.
 | `connection_id` | `string?` | Connection to scope the operation to. Omit for local filesystem |
 | `path`          | `string`  | Path to stat                                                    |
 
-| Result Field  | Type      | Description                                         |
-| ------------- | --------- | --------------------------------------------------- |
-| `name`        | `string`  | File or directory name                              |
-| `path`        | `string`  | Full path                                           |
-| `isDirectory` | `boolean` | Whether entry is a directory                        |
-| `size`        | `integer` | Size in bytes                                       |
-| `modified`    | `string`  | ISO 8601 last-modified timestamp                    |
-| `permissions` | `string?` | Unix "rwxrwxrwx" format, or `null` when unavailable |
+| Result Field  | Type      | Description                                                                                                               |
+| ------------- | --------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `name`        | `string`  | File or directory name                                                                                                    |
+| `path`        | `string`  | Full path                                                                                                                 |
+| `isDirectory` | `boolean` | Whether entry is a directory                                                                                              |
+| `size`        | `integer` | Size in bytes                                                                                                             |
+| `modified`    | `string`  | ISO 8601 last-modified timestamp                                                                                          |
+| `permissions` | `string?` | Unix "rwxrwxrwx" format as `ls -l` prints it (setuid/setgid/sticky as `s`/`S`/`t`/`T`, #6649), or `null` when unavailable |
 
 **Errors:**
 
