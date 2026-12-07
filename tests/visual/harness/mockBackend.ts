@@ -14,6 +14,8 @@
  */
 
 import connectionsWire from "../../../src/test/fixtures/wire/connections.json";
+import type { ConnectionFolder } from "../../../src/types/connection";
+import { placeFolder } from "../../../src/utils/folderMove";
 import {
   PLUGIN_UPDATE_PACKAGE,
   PLUGIN_UPDATE_PREVIEW,
@@ -99,6 +101,8 @@ export interface VisualScenario {
   answers?: Record<string, unknown>;
   /** More saved connections for the `connections` region (#6461). */
   extraConnections?: unknown[];
+  /** More folders for the `connections` region (#6842). */
+  extraFolders?: unknown[];
   /**
    * How `duplicate_connection` reports the original's secrets (#6841);
    * default "copied". The copy itself is folded into the `connections` region.
@@ -1057,6 +1061,33 @@ const duplicates: { copy: ConnectionRow; afterId: string | null }[] = [];
 /** Whether the `connections` region changed since it was last sent. */
 let connectionsChanged = false;
 
+/** Folders saved by `save_folder` (#6842: collapse / expand all), by id. */
+const savedFolders = new Map<string, ConnectionFolder>();
+/** Same-parent `move_folder` calls (#6842: sort by name), in order. */
+const folderMoves: { folderId: string; parentId: string | null; index: number | null }[] = [];
+/** The order `reorder_connections` last set (#6842), or `null`. */
+let connectionOrder: string[] | null = null;
+
+/** Fold `save_folder` and `move_folder` into the folders, like the backend. */
+function withFolderEdits(folders: ConnectionFolder[]): ConnectionFolder[] {
+  let out = folders.map((f) => savedFolders.get(f.id) ?? f);
+  for (const { folderId, parentId, index } of folderMoves) {
+    out = placeFolder(out, folderId, { parentId, index });
+  }
+  return out;
+}
+
+/** Fold `reorder_connections` into the connections: listed first, the rest after. */
+function withConnectionOrder(connections: ConnectionRow[]): ConnectionRow[] {
+  if (!connectionOrder) return connections;
+  const rank = new Map(connectionOrder.map((id, i) => [id, i]));
+  const unlisted = connectionOrder.length;
+  return connections
+    .map((c, i) => ({ c, key: rank.get(c.id) ?? unlisted + i }))
+    .sort((a, b) => a.key - b.key)
+    .map(({ c }) => c);
+}
+
 /** `connections` with the duplicates placed like the backend places them. */
 function withDuplicates(connections: ConnectionRow[]): ConnectionRow[] {
   const out = [...connections];
@@ -1094,12 +1125,14 @@ function regionView(region: string, populated: boolean): unknown {
       ...(scenario.editorPickers ? EDITOR_PICKER_ROWS : []),
     ];
     return {
-      folders: [...wire.folders, ...(scenario.iconStyles ? ICON_STYLE_FOLDERS : [])],
-      connections: withDuplicates([
-        ...wire.connections,
-        LONG_CONNECTION,
-        ...extra,
-      ] as ConnectionRow[]),
+      folders: withFolderEdits([
+        ...wire.folders,
+        ...(scenario.iconStyles ? ICON_STYLE_FOLDERS : []),
+        ...(scenario.extraFolders ?? []),
+      ] as ConnectionFolder[]),
+      connections: withConnectionOrder(
+        withDuplicates([...wire.connections, LONG_CONNECTION, ...extra] as ConnectionRow[])
+      ),
     };
   }
   if (region === "agents") {
@@ -1269,6 +1302,23 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return null;
     case "duplicate_connection":
       return duplicateConnection(args, populated);
+    case "save_folder": {
+      const folder = args?.folder as ConnectionFolder;
+      savedFolders.set(folder.id, folder);
+      connectionsChanged = true;
+      return null;
+    }
+    case "move_folder": {
+      const folderId = String(args?.folderId);
+      const parentId = (args?.parentId as string | null) ?? null;
+      folderMoves.push({ folderId, parentId, index: (args?.index as number | null) ?? null });
+      connectionsChanged = true;
+      return folderId;
+    }
+    case "reorder_connections":
+      connectionOrder = [...((args?.connectionIds as string[]) ?? [])];
+      connectionsChanged = true;
+      return null;
     case "projection_unsubscribe":
       return null;
     case "intent_dispatch": {
