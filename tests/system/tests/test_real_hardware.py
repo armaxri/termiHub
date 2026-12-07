@@ -51,6 +51,12 @@ What stays here:
   adapter with TX and RX bridged. The harness asserts the echo; the operator
   unplugs and replugs the adapter, and the harness asserts the auto-reconnect
   loop, the reopened port and that Cancel stops a retry (#5390).
+- **Serial line control on a physical adapter** (#6762): the harness runs Send
+  break, DTR off/on, RTS off/on and Pulse DTR from the terminal's "…" menu and
+  asserts each scrollback marker and the DTR / RTS ticks; with hardware flow
+  control it asserts the RTS row is disabled and says why. The operator watches
+  the lines (LEDs, a meter or logic analyser, or a board that resets on Pulse
+  DTR), since no platform lets termiHub read an output line back.
 - **Physical serial adapter on an agent host** (#5396): the same adapter on the
   agent host of ``TERMIHUB_REAL_AGENT_HOST``. The agent reopens the port in
   place: the harness asserts the strip's countdown and reason, that a different
@@ -91,6 +97,7 @@ from termihub_harness import (
     AgentUi,
     ConnectionsUi,
     FilesUi,
+    LayoutUi,
     ManualUi,
     MonitoringUi,
     PasswordPromptUi,
@@ -141,6 +148,28 @@ _SYSTEM_MONITORS_REGION = "system-monitors"
 #: Distinct shell-output markers within one run (see ``_shell``).
 _MARKERS = itertools.count(1)
 
+#: The serial rows of the terminal toolbar's "…" menu (#6753,
+#: ``SerialLineMenuItems`` with the ``terminal-view`` prefix).
+_SERIAL_BREAK = "terminal-view-serial-break"
+_SERIAL_DTR = "terminal-view-serial-dtr"
+_SERIAL_RTS = "terminal-view-serial-rts"
+_SERIAL_PULSE_DTR = "terminal-view-serial-pulse-dtr"
+
+#: The text of each line action's scrollback marker ("— break sent 12:04:31 —",
+#: ``serialLine.marker.*`` in ``src/i18n/catalog.ts``), without the time.
+_SERIAL_MARKER = {
+    "break": "break sent",
+    "dtr_on": "DTR on",
+    "dtr_off": "DTR off",
+    "rts_on": "RTS on",
+    "rts_off": "RTS off",
+    "pulse_dtr": "DTR pulsed",
+}
+
+#: Why the RTS row is disabled under hardware flow control
+#: (``serialLine.rtsFlowControlled``).
+_RTS_FLOW_CONTROLLED = "Hardware flow control drives RTS"
+
 
 
 def _require_host(var: str, example: str, purpose: str) -> HostSpec:
@@ -148,6 +177,24 @@ def _require_host(var: str, example: str, purpose: str) -> HostSpec:
     if spec is None:
         pytest.skip(missing_env_reason(var, example, purpose))
     return spec
+
+
+def _serial_device() -> str:
+    """The physical adapter named by ``TERMIHUB_SERIAL_DEVICE``, or ``""``."""
+    return os.environ.get(SERIAL_DEVICE_ENV, "").strip()
+
+
+def _needs_serial_device(purpose: str) -> pytest.MarkDecorator:
+    """Skip a test when ``TERMIHUB_SERIAL_DEVICE`` is unset.
+
+    A marker, not a ``pytest.skip`` in the body, so the skip happens before the
+    class fixture launches the app: a ``--manual`` run without an adapter
+    reports what to set without starting termiHub.
+    """
+    return pytest.mark.skipif(
+        not _serial_device(),
+        reason=missing_env_reason(SERIAL_DEVICE_ENV, "/dev/ttyUSB0", purpose),
+    )
 
 
 class TestRealHardware(
@@ -160,6 +207,7 @@ class TestRealHardware(
     FilesUi,
     MonitoringUi,
     SidebarUi,
+    LayoutUi,
     ManualUi,
     SystemTest,
 ):
@@ -363,18 +411,85 @@ class TestRealHardware(
         assert not problems, f"{problems} in {stats}"
         print(f"monitoring: {chips}")
 
+    # ── Serial line control helpers (#6762) ───────────────────────────────────
+    def _open_serial_tab(self, device: str, label: str, **kwargs: Any) -> dict:
+        """Create a serial connection on ``device``, connect it, return its tab."""
+        name = unique_name(label)
+        self.create_serial_connection(name, port=device, connect=True, **kwargs)
+        tab = self.wait(lambda: self.find_tab(name), what="the serial tab")
+        self.wait(self.has_terminal, what="the serial session")
+        self.wait(
+            lambda: self.terminal_session_status(tab["id"]) == "connected",
+            what="the serial session to connect",
+        )
+        return tab
+
+    def _serial_rows(self) -> dict[str, dict[str, Any]]:
+        """Open the "…" menu and read the serial rows; the menu is closed again.
+
+        Each row maps to ``checked`` (``aria-checked``, for DTR and RTS),
+        ``disabled`` and its ``title``. The menu re-reads the line levels from
+        the backend when it opens, so the ticks are the backend's levels.
+        """
+        self.reveal_toolbar_action(_SERIAL_DTR, overflow=self.TERMINAL_MORE_ACTIONS)
+        # The DTR row is disabled until the levels arrive from the backend.
+        self.wait(
+            lambda: self.driver.get_attribute(_SERIAL_DTR, "aria-disabled") != "true",
+            what="the serial line levels in the menu",
+        )
+        rows: dict[str, dict[str, Any]] = {}
+        try:
+            for test_id in (_SERIAL_BREAK, _SERIAL_DTR, _SERIAL_RTS, _SERIAL_PULSE_DTR):
+                assert self.driver.exists(test_id), f'the "…" menu has no {test_id} row'
+                rows[test_id] = {
+                    "checked": self.driver.get_attribute(test_id, "aria-checked"),
+                    "disabled": self.driver.get_attribute(test_id, "aria-disabled") == "true",
+                    "title": self.driver.get_attribute(test_id, "title") or "",
+                }
+        finally:
+            self.driver.close_menus()
+        return rows
+
+    def _assert_ticks(self, *, dtr: bool, rts: bool) -> None:
+        def ticks() -> bool:
+            rows = self._serial_rows()
+            return (
+                rows[_SERIAL_DTR]["checked"] == str(dtr).lower()
+                and rows[_SERIAL_RTS]["checked"] == str(rts).lower()
+            )
+
+        self.wait(ticks, timeout=15.0, interval=1.0, what=f"the ticks DTR={dtr} RTS={rts}")
+
+    def _serial_action(self, tab_id: str, row: str, marker: str) -> None:
+        """Run a serial row from the "…" menu; wait for its scrollback marker.
+
+        The marker's text repeats (DTR off, then on, then off again), so the
+        harness waits for one more occurrence than before the click. The
+        session must still be connected afterwards: no action ends it.
+        """
+        text = _SERIAL_MARKER[marker]
+
+        def count() -> int:
+            return self.driver.read_terminal(tab_id, join_full_width_rows=True).count(text)
+
+        before = count()
+        self.invoke_toolbar_action(row, overflow=self.TERMINAL_MORE_ACTIONS)
+        self.wait(
+            lambda: count() > before,
+            timeout=15.0,
+            what=f"the scrollback marker {text!r}",
+        )
+        assert self.terminal_session_status(tab_id) == "connected", (
+            f"the serial session is no longer connected after {text!r}"
+        )
+
     # ── Physical serial adapter (MT-SER-09, physical variant) ─────────────────
+    @_needs_serial_device("a USB-serial adapter with TX and RX bridged")
     def test_physical_serial_loopback_echo_unplug_and_auto_reconnect(self):
         """A real USB-serial adapter with TX↔RX bridged echoes what the app sends;
         unplugging it puts the tab into the auto-reconnect loop (on by default for
         serial, #5390), replugging reopens the port, and Cancel stops a retry."""
-        device = os.environ.get(SERIAL_DEVICE_ENV, "").strip()
-        if not device:
-            pytest.skip(
-                missing_env_reason(
-                    SERIAL_DEVICE_ENV, "/dev/ttyUSB0", "a USB-serial adapter with TX and RX bridged"
-                )
-            )
+        device = _serial_device()
         self.close_all_tabs()
         name = unique_name("serial-physical")
         self.create_serial_connection(name, port=device, connect=True)
@@ -429,6 +544,108 @@ class TestRealHardware(
             what="Cancel to stop the serial retry",
         )
         assert not self.driver.exists("terminal-auto-reconnect-countdown")
+
+    # ── Serial line control on a physical adapter (#6762) ─────────────────────
+    @_needs_serial_device(
+        "a USB-serial adapter whose DTR and RTS lines you can watch (LEDs, a "
+        "meter, a logic analyser) or a board that resets on DTR"
+    )
+    def test_physical_serial_line_control_break_dtr_rts(self):
+        """Send break, DTR off/on, RTS off/on and Pulse DTR on a real adapter (#6753).
+
+        The harness runs each action from the terminal's "…" menu and asserts
+        its scrollback marker, that the session stays connected, and the DTR /
+        RTS ticks the menu shows. termiHub cannot read an output line back, so
+        the operator confirms the levels on the wire: an LED, a meter or logic
+        analyser on DTR and RTS, or a loopback (DTR→DSR, RTS→CTS) read by a
+        second adapter. Pulse DTR is confirmed by a board that resets on it
+        (Arduino, ESP32) or one blink of the DTR indicator. Run::
+
+            TERMIHUB_SERIAL_DEVICE=/dev/ttyUSB0 \\
+              ./tests/system/pytest.sh --manual -s -k serial_line_control
+        """
+        device = _serial_device()
+        self.close_all_tabs()
+        tab = self._open_serial_tab(device, "serial-line")
+
+        # The OS raises DTR and RTS when it opens the port; RTS is settable.
+        rows = self._serial_rows()
+        assert rows[_SERIAL_DTR]["checked"] == "true", f"DTR is not ticked on open: {rows}"
+        assert rows[_SERIAL_RTS]["checked"] == "true", f"RTS is not ticked on open: {rows}"
+        assert not rows[_SERIAL_RTS]["disabled"], f"RTS is disabled without flow control: {rows}"
+        assert not rows[_SERIAL_BREAK]["disabled"] and not rows[_SERIAL_PULSE_DTR]["disabled"]
+
+        self.manual_step(
+            f"termiHub has {device} open. Get the DTR and RTS lines of the adapter in "
+            "view: its LEDs, a meter or logic analyser on the pins, or a board wired to "
+            "DTR. (On a TTL adapter an asserted line reads LOW; on RS-232 it reads "
+            "positive.)",
+            "DTR and RTS are both asserted (on) now.",
+        )
+
+        self._serial_action(tab["id"], _SERIAL_BREAK, "break")
+        self._assert_ticks(dtr=True, rts=True)
+
+        self._serial_action(tab["id"], _SERIAL_DTR, "dtr_off")
+        self._assert_ticks(dtr=False, rts=True)
+        self.manual_observe(
+            "The harness dropped DTR (the tab shows '— DTR off … —').",
+            "DTR is deasserted (off); RTS is still asserted (on).",
+        )
+
+        self._serial_action(tab["id"], _SERIAL_RTS, "rts_off")
+        self._assert_ticks(dtr=False, rts=False)
+        self.manual_observe(
+            "The harness dropped RTS too (the tab shows '— RTS off … —').",
+            "DTR and RTS are both deasserted (off).",
+        )
+
+        self._serial_action(tab["id"], _SERIAL_DTR, "dtr_on")
+        self._serial_action(tab["id"], _SERIAL_RTS, "rts_on")
+        self._assert_ticks(dtr=True, rts=True)
+        self.manual_observe(
+            "The harness raised DTR and RTS again (the tab shows '— DTR on … —' and "
+            "'— RTS on … —').",
+            "DTR and RTS are both asserted (on) again.",
+        )
+
+        self.manual_step(
+            "Get ready to watch the DTR line or the board. The harness pulses DTR "
+            "(100 ms) as soon as you answer this step.",
+            "You are watching DTR or the board.",
+        )
+        self._serial_action(tab["id"], _SERIAL_PULSE_DTR, "pulse_dtr")
+        # A pulse puts DTR back to where it was.
+        self._assert_ticks(dtr=True, rts=True)
+        self.manual_observe(
+            "The harness pulsed DTR (the tab shows '— DTR pulsed … —').",
+            "The board reset (or the DTR indicator blinked once) and DTR is asserted (on) again.",
+        )
+        self.close_all_tabs()
+
+    @_needs_serial_device("a USB-serial adapter (any wiring)")
+    def test_physical_serial_hardware_flow_control_locks_rts(self):
+        """With hardware (RTS/CTS) flow control, the RTS row is disabled and says why.
+
+        The other rows stay usable: DTR still toggles and Send break still runs.
+        Needs only the adapter, no operator step.
+        """
+        device = _serial_device()
+        self.close_all_tabs()
+        tab = self._open_serial_tab(device, "serial-rtscts", flow_control="hardware")
+
+        rows = self._serial_rows()
+        rts = rows[_SERIAL_RTS]
+        assert rts["disabled"], f"RTS is settable under hardware flow control: {rows}"
+        assert rts["title"] == _RTS_FLOW_CONTROLLED, f"the RTS row does not say why: {rts}"
+        assert not rows[_SERIAL_DTR]["disabled"], f"DTR is disabled under flow control: {rows}"
+
+        self._serial_action(tab["id"], _SERIAL_BREAK, "break")
+        self._serial_action(tab["id"], _SERIAL_DTR, "dtr_off")
+        self._serial_action(tab["id"], _SERIAL_DTR, "dtr_on")
+        rows = self._serial_rows()
+        assert rows[_SERIAL_RTS]["disabled"], "RTS became settable after the DTR changes"
+        self.close_all_tabs()
 
     # ── Physical serial adapter on an agent host (#5396) ──────────────────────
     def test_agent_hosted_serial_unplug_different_device_and_reopen_in_place(self):
