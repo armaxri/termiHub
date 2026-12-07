@@ -19,6 +19,7 @@ import {
 } from "@/services/api";
 import { onAgentSetupProgress } from "@/services/events";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
+import { useAgentSetupElapsed } from "@/hooks/useAgentSetupElapsed";
 import { useListenerGroup } from "@/hooks/useTauriListener";
 import { useAppStore } from "@/store/appStore";
 import {
@@ -113,6 +114,11 @@ function isWindowsOsName(os: string): boolean {
   return /^(mingw|msys|cygwin|windows)/i.test(os);
 }
 
+/** Returns true if a detected `uname -s` names a Linux host. */
+function isLinuxOsName(os: string): boolean {
+  return /^linux$/i.test(os.trim());
+}
+
 /** Returns true if the given arch suffix targets a Windows host. */
 function isWindowsSuffix(s: ArchSuffix): boolean {
   return ARCH_OPTIONS.find((o) => o.suffix === s)?.os === "Windows_NT";
@@ -167,6 +173,14 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     selectedArch !== null
       ? isWindowsSuffix(selectedArch)
       : detectedInfo !== null && isWindowsOsName(detectedInfo.os);
+  // A systemd service only exists on Linux: a macOS or Windows target is not
+  // offered one (#6692).
+  const isLinux =
+    selectedArch !== null
+      ? ARCH_OPTIONS.find((o) => o.suffix === selectedArch)?.os === "Linux"
+      : detectedInfo !== null && isLinuxOsName(detectedInfo.os);
+  // The running setup's clock: elapsed time, and a stall note once it is quiet.
+  const setupElapsed = useAgentSetupElapsed(agent.id);
 
   /** Tear down the progress subscription (idempotent). */
   const stopProgressListener = useCallback(() => {
@@ -214,8 +228,12 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   // installs to a fixed `%LOCALAPPDATA%` location, POSIX to `~/.local/bin`.
   useEffect(() => {
     setRemotePath(isWindows ? WINDOWS_INSTALL_PATH : posixInstallPath);
-    if (isWindows) setInstallService(false);
   }, [isWindows, posixInstallPath]);
+
+  // Only a Linux target can keep a systemd service ticked (#6692).
+  useEffect(() => {
+    if (!isLinux) setInstallService(false);
+  }, [isLinux]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -341,7 +359,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
         remoteOs,
         remoteArch,
         remotePath,
-        installService,
+        installService: isLinux && installService,
         detectedOs: phase.archInfo.os,
         detectedArch: phase.archInfo.arch,
         allowArchMismatch: mismatchedBuild !== null && allowMismatch,
@@ -398,6 +416,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     mismatchedBuild,
     allowMismatch,
     isWindows,
+    isLinux,
     binarySource,
     branchName,
     localBinaryPath,
@@ -530,6 +549,17 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
                   </span>
                 </>
               )}
+              {setupElapsed && (
+                <span
+                  className={`agent-setup-dialog__running-elapsed${setupElapsed.stalled ? " agent-setup-dialog__running-elapsed--stalled" : ""}`}
+                  role={setupElapsed.stalled ? "status" : undefined}
+                  data-testid="agent-setup-elapsed"
+                >
+                  {setupElapsed.stalled
+                    ? `Still working on ${phase.view.label.toLowerCase()}… No progress for ${setupElapsed.quietFor}. Cancel setup stops it.`
+                    : `${setupElapsed.elapsed} elapsed`}
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -659,7 +689,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
               )}
             </div>
 
-            {!isWindows && (
+            {isLinux && (
               <div className="agent-setup-dialog__checkbox-row">
                 <Checkbox
                   id="install-service"

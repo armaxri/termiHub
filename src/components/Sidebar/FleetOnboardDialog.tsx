@@ -33,6 +33,15 @@ function overrideSummary(row: InventoryHost): string {
   return parts.join(" · ");
 }
 
+/** Raise the pending import outcome as a toast, once. */
+function flushOutcome(pending: { current: string | null }): void {
+  const message = pending.current;
+  if (message === null) return;
+  pending.current = null;
+  // toast-policy: explains-outcome — says which hosts were left out, or why nothing was added
+  toast.info(message);
+}
+
 /**
  * The count line above the host list. It counts what Add will create (#6698):
  * hosts the skip filter drops are named as skipped, not counted as added.
@@ -86,6 +95,10 @@ export function FleetOnboardDialog({
   // connections projection here would wipe the user's picked template whenever
   // the projection re-emits while the dialog is open (#3813).
   const wasOpen = useRef(false);
+  // The outcome message of the last import, raised once the dialog has closed
+  // (#6708). Raised while the dialog is still open it would land in the
+  // dialog's inline status line (#5830) and vanish with the dialog.
+  const pendingOutcome = useRef<string | null>(null);
   useEffect(() => {
     if (open && !wasOpen.current) {
       setFolderId(ROOT_FOLDER_VALUE);
@@ -94,8 +107,16 @@ export function FleetOnboardDialog({
       // never silently stamped from whichever connection happens to be first.
       setTemplateId("");
     }
+    if (!open && wasOpen.current) {
+      // The Modal's status-line registration is torn down by now (effect
+      // cleanups run before effect bodies), so this shows as a real toast.
+      flushOutcome(pendingOutcome);
+    }
     wasOpen.current = open;
   }, [open]);
+  // Unmounted before the close re-render (a parent dropping the dialog): still
+  // tell the user what happened.
+  useEffect(() => () => flushOutcome(pendingOutcome), []);
 
   const template: SavedConnection | undefined = templateCandidates.find((c) => c.id === templateId);
   const noTemplates = templateCandidates.length === 0;
@@ -128,21 +149,16 @@ export function FleetOnboardDialog({
       { dedupe }
     );
     if (built.length === 0) {
-      // toast-policy: explains-outcome — nothing is added, and this says why
-      toast.info(
+      pendingOutcome.current =
         skipped.length > 0
           ? `All ${skipped.length} host${skipped.length === 1 ? "" : "s"} already exist here — nothing to add.`
-          : "No hosts to add."
-      );
+          : "No hosts to add.";
       onOpenChange(false);
       return;
     }
     bulkAddConnections(built);
     if (skipped.length > 0) {
-      // toast-policy: explains-outcome — says which hosts were left out
-      toast.info(
-        `Skipped ${skipped.length} host${skipped.length === 1 ? "" : "s"} already present in this folder.`
-      );
+      pendingOutcome.current = `Skipped ${skipped.length} host${skipped.length === 1 ? "" : "s"} already present in this folder.`;
     }
     onOpenChange(false);
   };
