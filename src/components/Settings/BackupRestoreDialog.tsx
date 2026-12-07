@@ -16,7 +16,7 @@ import type {
 } from "@/types/backup";
 import type { VaultConflictStrategy } from "@/types/credential";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Modal, Button, toast } from "@/components/ui";
+import { Modal, Button, Checkbox, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { BackupSectionRow, type SectionChoice } from "./BackupSectionRow";
 import { BackupSwitchedOff } from "./BackupSwitchedOff";
@@ -34,6 +34,17 @@ import "./BackupRestore.css";
 interface BackupRestoreDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+}
+
+/**
+ * The warning under a restore that replaces parts (#6811): with a safety copy
+ * the restore can be undone, without one it cannot.
+ */
+export function replaceWarningText(labels: string[], safetyCopy: boolean): string {
+  const what = `Replace overwrites your current ${replacedSectionsText(labels)}: anything not in the backup is removed.`;
+  return safetyCopy
+    ? `${what} Your current setup is saved first, so you can undo this restore.`
+    : `${what} This cannot be undone.`;
 }
 
 /** Whether a previewed section can be restored at all. */
@@ -129,6 +140,8 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   const [restoreCredentials, setRestoreCredentials] = useState(false);
   const [credentialStrategy, setCredentialStrategy] = useState<VaultConflictStrategy>("skip");
   const [error, setError] = useState("");
+  // Save what the restore changes first, so it can be undone (#6811).
+  const [safetyCopy, setSafetyCopy] = useState(true);
   // A result raised while the dialog is open lands in its status line and
   // vanishes with it (#5830), so it is raised once the dialog closed (#6718).
   const afterClose = useToastAfterClose(open);
@@ -222,7 +235,10 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
     }
     setError("");
     try {
-      const result = await applyBackupRestore(fileContent, passphrase || null, request);
+      const result = await applyBackupRestore(fileContent, passphrase || null, request, {
+        safetyCopy,
+        source: fileName || null,
+      });
       if (result.restartRequired) {
         // toast-policy: explains-outcome — says why termiHub restarts
         toast.success("Backup restored — termiHub is restarting to load it.");
@@ -236,7 +252,16 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
       setError(isVaultError(err) ? err.message : errorMessage(err));
       throw err;
     }
-  }, [request, nothingChosen, fileContent, passphrase, onOpenChange, afterClose]);
+  }, [
+    request,
+    nothingChosen,
+    fileContent,
+    passphrase,
+    safetyCopy,
+    fileName,
+    onOpenChange,
+    afterClose,
+  ]);
 
   const setChoice = useCallback((id: string, patch: Partial<SectionChoice>) => {
     setChoices((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
@@ -278,8 +303,8 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
           // A fresh Button: never inherit the Preview button's success state,
           // which painted Restore as a green outline (#5631).
           key="restore"
-          // Replace cannot be undone, so the action reads as destructive then.
-          variant={replacing && replacing.length > 0 ? "danger" : "primary"}
+          // Replace without a safety copy cannot be undone: destructive then.
+          variant={replacing && replacing.length > 0 && !safetyCopy ? "danger" : "primary"}
           onClick={handleRestore}
           errorToast={false}
           disabled={nothingChosen}
@@ -377,10 +402,23 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
             </p>
           )}
           <BackupSwitchedOff entries={startsOfChoice(preview.switchedOff, choices)} />
+          <label className="backup-restore__safety-copy">
+            <Checkbox
+              checked={safetyCopy}
+              onCheckedChange={(next) => setSafetyCopy(next === true)}
+              data-testid="backup-restore-safety-copy"
+            />
+            Save a safety copy first, so this restore can be undone
+          </label>
           {replacing && replacing.length > 0 && (
-            <p className="credential-vault__warning" data-testid="backup-restore-replace-warning">
-              Replace overwrites your current {replacedSectionsText(replacing.map((s) => s.label))}:
-              anything not in the backup is removed. This cannot be undone.
+            <p
+              className={safetyCopy ? "credential-vault__note" : "credential-vault__warning"}
+              data-testid="backup-restore-replace-warning"
+            >
+              {replaceWarningText(
+                replacing.map((s) => s.label),
+                safetyCopy
+              )}
             </p>
           )}
           {willRestart && (
