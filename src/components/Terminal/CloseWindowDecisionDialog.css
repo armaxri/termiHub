@@ -85,7 +85,7 @@
 /* A running program reads stronger than an idle prompt (#6805). */
 .close-window-decision__row-activity--running {
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .close-window-decision__pill {
