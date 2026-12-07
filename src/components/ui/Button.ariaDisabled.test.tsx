@@ -159,6 +159,9 @@ describe("Button aria-disabled look (#5286)", () => {
       const dimmed = ruleDecls(`.ui-btn--${variant}${ARIA_DISABLED}`);
       for (const prop of ["background", "color", "border-color"]) {
         const value = base.get(prop);
+        // The primary shares the native disabled primary's opaque look
+        // (#6798), border included; pinned in Button.disabledPrimary.test.tsx.
+        if (variant === "primary") continue;
         if (!value || value === "transparent") {
           expect(dimmed.has(prop), `${prop} needs no dimming`).toBe(false);
           continue;
@@ -166,18 +169,10 @@ describe("Button aria-disabled look (#5286)", () => {
         // The filled danger label is inactive text (exempt from SC 1.4.3): a
         // half-strength label on a half-strength red would read as a live
         // status tint to the #5740 guard, so it takes --text-disabled (#6247).
-        // The primary keeps a legible label on light themes (#6695): an opaque
-        // half accent on the raised surface, labelled in body text.
-        const primary: Record<string, string> = {
-          background: "color-mix(in srgb, var(--accent-color) 50%, var(--bg-tertiary))",
-          color: "var(--text-primary)",
-        };
         const want =
           variant === "danger-filled" && prop === "color"
             ? "var(--text-disabled)"
-            : variant === "primary" && primary[prop]
-              ? primary[prop]
-              : `color-mix(in srgb, ${value} 50%, transparent)`;
+            : `color-mix(in srgb, ${value} 50%, transparent)`;
         expect(dimmed.get(prop)).toBe(want);
       }
     }
