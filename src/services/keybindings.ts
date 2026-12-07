@@ -916,6 +916,27 @@ const UNSHIFTED_LAYOUT_ALIAS: Record<string, string> = {
 };
 
 /**
+ * Shifted characters of layout keys that type "+" without Shift, by physical
+ * key: `code` -> the character Shift gives there -> the US key a binding names.
+ *
+ * On German, Austrian, Spanish and Italian layouts "+" is its own key where US
+ * has "]" (code `BracketRight`) and Shift on it types "*"; Portuguese has the
+ * same key where US has "[" (#6769). So Ctrl+Shift++ there reports "*", and a
+ * binding for Shift+= (the interface size) would never fire from the "+" key.
+ * Keyed by code and character together, so US Ctrl+Shift+8 ("*") and
+ * Ctrl+Shift+] ("}") stay untouched; Shift combos are never shell-reserved.
+ */
+const LAYOUT_SHIFTED_ALIAS: Record<string, Record<string, string>> = {
+  BracketRight: { "*": "=" },
+  BracketLeft: { "*": "=" },
+};
+
+/** The US key a Shift press on a layout's own "+" key stands for, or `undefined`. */
+function layoutShiftedBase(event: KeyboardEvent): string | undefined {
+  return event.code ? LAYOUT_SHIFTED_ALIAS[event.code]?.[event.key] : undefined;
+}
+
+/**
  * How well an event matches a combo, so a precise match beats a loose one when
  * two bindings differ only by Shift (#6754): Ctrl+= (text size) and
  * Ctrl+Shift+= (interface size). Higher is better; `NONE` does not match.
@@ -948,6 +969,12 @@ function comboMatchQuality(event: KeyboardEvent, combo: KeyCombo): number {
 
   // A Shift binding on a punctuation key: the event reports the shifted character.
   if (combo.shift && event.shiftKey && SHIFTED_PUNCT_TO_BASE[event.key] === combo.key) {
+    return MATCH.CHARACTER;
+  }
+
+  // The same on a layout whose "+" key types another character with Shift
+  // (German Ctrl+Shift++ types "*"): it stands for Shift+= (#6769).
+  if (combo.shift && event.shiftKey && layoutShiftedBase(event) === combo.key) {
     return MATCH.CHARACTER;
   }
 

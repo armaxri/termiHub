@@ -87,6 +87,13 @@ moved to the same keys with <kbd>Shift</kbd> (#6754):
   key) increases the text size, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd>
   resets the interface size even though it types "=". When two bindings differ
   only by Shift, the exact match wins over the Shift-tolerant one.
+- **Increase interface size on a layout with its own "+" key** (German, Austrian,
+  Spanish, Italian, Portuguese): press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>+</kbd>
+  (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>+</kbd> on macOS). It types "\*" there, and
+  is matched by the physical "+" key, so <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>8</kbd>
+  and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> on a US layout stay free (#6769).
+  On Swiss and French layouts "+" already needs Shift, so the listed key is the
+  natural one.
 - **Bindings saved before this change**: the actions keep their ids, so a key you
   chose for Zoom in / Zoom out / Reset zoom now drives the interface size. A saved
   binding that only repeated the old default (`Cmd/Ctrl+=`, `-`, `0`) is dropped,
