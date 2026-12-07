@@ -305,7 +305,7 @@ describe("executeStep", () => {
 
     it("says why a refused program did not run (#5994)", async () => {
       const spawn = vi.fn();
-      const refusal = 'Not run: "rm" is not an allowed program. See Settings ▸ Security.';
+      const refusal = 'Not run: "rm" is not an allowed program. See Settings ▸ Local programs.';
       const refused = await executeStep(
         step("rm"),
         deps({

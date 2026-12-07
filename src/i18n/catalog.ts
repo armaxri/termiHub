@@ -306,7 +306,7 @@ const en = {
   "localProcess.alwaysAnyway": "Always allow anyway",
   "localProcess.back": "Back",
   "localProcess.note.program":
-    "“Always allow” remembers this file, with any arguments, for every automation you made here; manage or revoke it later under Settings → Security.",
+    "“Always allow” remembers this file, with any arguments, for every automation you made here; manage or revoke it later under Settings ▸ Local programs.",
   "localProcess.note.command":
     "“Allow this command” remembers exactly this command for this automation. It asks again when the program, its file or an argument changes.",
   "localProcess.note.nothing":
@@ -383,7 +383,7 @@ const en = {
   "unlockDialog.waiting.many.other":
     "Unlock to connect to {target} and {count} more connections with their saved credentials.",
 
-  // ── Biometric unlock protection note (Settings ▸ Security, #5752) ──────
+  // ── Biometric unlock protection note (Settings ▸ Passwords, #5752) ──────
   // Shown only while unlock with Touch ID / Windows Hello is on. {method} is
   // the OS method label ("Touch ID").
   "biometricUnlock.note.appProtected":
@@ -481,7 +481,7 @@ const en = {
   "tunnel.type.dynamic.example.agent":
     "Example: programs on {machine} reach an internal network through the SSH server.",
 
-  // ── Credential store switch (Settings ▸ Security, #2839 / #3323 / #5629 / #5837) ──
+  // ── Credential store switch (Settings ▸ Passwords, #2839 / #3323 / #5629 / #5837) ──
   // Plain words and the option cards' names, never the internal mode names:
   // "saved passwords", "the OS Keychain", "your master-password vault".
   "credentialSwitch.passwords.one": "{count} saved password",
@@ -777,7 +777,7 @@ const en = {
     "It starts a program on this computer, which is experimental. Turn on {path}.",
   "automation.blocked.localPrograms": "It starts a program on this computer, and {path} is off.",
   "automation.blocked.turnOn": "Turn it on.",
-  "automation.blocked.turnOnLabel": "Turn on {setting} in Settings ▸ Security",
+  "automation.blocked.turnOnLabel": "Turn on {setting} in Settings ▸ Local programs",
   "automation.blocked.label": "Cannot run. Edit {name}",
   "automation.marker.blocked": "Cannot run",
   "automation.marker.waiting": "Waiting for you",
@@ -825,7 +825,7 @@ const en = {
   "automationHistory.next.pattern":
     "Check in the terminal what was printed, then correct the pattern or give it more time.",
   "automationHistory.next.allow":
-    "Allow the program under Settings ▸ Security, or run the automation yourself and allow it when asked.",
+    "Allow the program under Settings ▸ Local programs, or run the automation yourself and allow it when asked.",
   "automationHistory.next.program": "The program itself failed. Run it by hand to see why",
   "automationHistory.via.palette": "From the command palette",
   "automationHistory.via.onConnect": "When the connection opened",
