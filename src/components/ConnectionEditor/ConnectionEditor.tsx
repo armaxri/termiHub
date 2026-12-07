@@ -106,6 +106,7 @@ import { ConnectionTerminalSettings } from "./ConnectionTerminalSettings";
 import { ConnectionAppearanceSettings } from "./ConnectionAppearanceSettings";
 import { AgentExternalFilesSettings } from "./AgentExternalFilesSettings";
 import { connectionStillNeeded } from "./stillNeeded";
+import { deriveConnectionName, uniqueName } from "./derivedName";
 import { TestFailureActions } from "./TestFailureActions";
 import {
   classifyTestFailure,
@@ -466,7 +467,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // merge it over the initial values to keep a complete, immediately-correct view
   // for validation, the Save gate, dirty tracking, and the save payload.
   const watchedTopLevel = useWatch({ control: topLevelControl });
-  const name = watchedTopLevel.name ?? initialTopLevel.name;
+  // What the user typed into Name; while it is blank the connection is named
+  // after its target (see `name` below, #6646).
+  const typedName = watchedTopLevel.name ?? initialTopLevel.name;
   const description = watchedTopLevel.description ?? initialTopLevel.description;
   const sourceFile =
     watchedTopLevel.sourceFile !== undefined
@@ -712,7 +715,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     if (!prev || prev.id === existingConnection.id) return;
     let baselineChanged = false;
     if (existingConnection.name !== prev.name && initialName.current === prev.name) {
-      if (name === prev.name) setTopLevelValue("name", existingConnection.name);
+      if (typedName === prev.name) setTopLevelValue("name", existingConnection.name);
       initialName.current = existingConnection.name;
       baselineChanged = true;
       const tab = useAppStore.getState().tabContent[tabId];
@@ -778,7 +781,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       ...connSettings,
     };
     const isDirty =
-      name !== initialName.current ||
+      typedName !== initialName.current ||
       description !== initialDescription.current ||
       selectedType !== initialSelectedType.current ||
       JSON.stringify(normalizedConnSettings) !== JSON.stringify(initialConnSettings.current) ||
@@ -793,7 +796,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     isDirtyRef.current = isDirty;
     setEditorDirty(tabId, isDirty);
   }, [
-    name,
+    typedName,
     description,
     selectedType,
     connSettings,
@@ -810,18 +813,64 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     setEditorDirty,
   ]);
 
-  // Zod schema for the top-level metadata (UISF-011). It is a 1:1 translation of
-  // the editor's previous hand-rolled checks: a non-blank name, and a name that
-  // is unique among the right peer set. Connections, remote agents, and per-agent
-  // definitions occupy independent namespaces — a connection named "Foo" must not
-  // collide with an agent named "Foo" — so the uniqueness check runs only against
-  // peers in the entity being edited. `sourceFile`, `persistent`, `icon`,
-  // `terminalOptions`, and `agentSettings` ride along unvalidated (they had no
-  // validation before; `z.custom` without a check accepts any value). A blank
-  // name is the one issue the editor reveals lazily (see `visibleNameError`):
-  // a new connection starts with an empty name, so showing it on open would
-  // flag a field the user has not had a chance to fill in yet (#5284).
+  // The names this one must not repeat (lower-cased, trimmed). Connections,
+  // remote agents, and per-agent definitions occupy independent namespaces — a
+  // connection named "Foo" must not collide with an agent named "Foo" — so only
+  // the peers of the entity being edited count.
+  const takenNames = useMemo(() => {
+    const key = (n: string) => n.trim().toLowerCase();
+    if (isAgentDefinitionMode) {
+      const siblings = existingAgent ? (agentDefinitions[existingAgent.id] ?? []) : [];
+      return new Set(siblings.filter((d) => d.id !== existingAgentDef?.id).map((d) => key(d.name)));
+    }
+    if (isAgentTransportMode) {
+      return new Set(
+        remoteAgents.filter((a) => a.id !== editingConnectionId).map((a) => key(a.name))
+      );
+    }
+    return new Set(
+      connections
+        .filter((c) => c.id !== editingConnectionId && c.folderId === folderId)
+        .map((c) => key(c.name))
+    );
+  }, [
+    connections,
+    remoteAgents,
+    agentDefinitions,
+    existingAgent,
+    existingAgentDef,
+    isAgentDefinitionMode,
+    isAgentTransportMode,
+    editingConnectionId,
+    folderId,
+  ]);
+
+  // The name the target suggests while Name is blank (#6646): shown as the
+  // field's placeholder and saved when the user types none, numbered when
+  // taken. A name the user typed is never replaced.
+  const suggestedName = useMemo(() => {
+    const typeLabel = isAgentTransportMode
+      ? "Remote agent"
+      : (findSchema(effectiveRegistry, selectedType)?.displayName ?? selectedType);
+    return uniqueName(deriveConnectionName(selectedType, connSettings, typeLabel), takenNames);
+  }, [isAgentTransportMode, effectiveRegistry, selectedType, connSettings, takenNames]);
+  const nameIsDerived = typedName.trim() === "";
+  /** The name the connection is saved under: the typed one, else the suggestion. */
+  const name = nameIsDerived ? suggestedName : typedName;
+
+  // Zod schema for the top-level metadata (UISF-011): a non-blank name that is
+  // unique among the right peer set (`takenNames`). `sourceFile`, `persistent`,
+  // `icon`, `terminalOptions`, and `agentSettings` ride along unvalidated (they
+  // had no validation before; `z.custom` without a check accepts any value). A
+  // blank name is the one issue the editor reveals lazily (see
+  // `visibleNameError`); with a derived name (#6646) it only arises when no
+  // suggestion exists.
   const BLANK_NAME_ISSUE = "Name is required.";
+  const duplicateNameIssue = isAgentDefinitionMode
+    ? "A definition with this name already exists on this agent."
+    : isAgentTransportMode
+      ? "A remote agent with this name already exists."
+      : "A connection with this name already exists in this folder.";
   const topLevelSchema = useMemo(
     () =>
       z
@@ -841,61 +890,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           const trimmed = val.name.trim().toLowerCase();
           if (!trimmed) {
             ctx.addIssue({ code: "custom", path: ["name"], message: BLANK_NAME_ISSUE });
-            return;
-          }
-          if (isAgentDefinitionMode && existingAgent) {
-            const siblings = agentDefinitions[existingAgent.id] ?? [];
-            const editingDefId = existingAgentDef?.id;
-            const clash = siblings.some(
-              (d) => d.name.trim().toLowerCase() === trimmed && d.id !== editingDefId
-            );
-            if (clash) {
-              ctx.addIssue({
-                code: "custom",
-                path: ["name"],
-                message: "A definition with this name already exists on this agent.",
-              });
-            }
-            return;
-          }
-          if (isAgentTransportMode) {
-            const clash = remoteAgents.some(
-              (a) => a.name.trim().toLowerCase() === trimmed && a.id !== editingConnectionId
-            );
-            if (clash) {
-              ctx.addIssue({
-                code: "custom",
-                path: ["name"],
-                message: "A remote agent with this name already exists.",
-              });
-            }
-            return;
-          }
-          const clash = connections.some(
-            (c) =>
-              c.name.trim().toLowerCase() === trimmed &&
-              c.id !== editingConnectionId &&
-              c.folderId === folderId
-          );
-          if (clash) {
-            ctx.addIssue({
-              code: "custom",
-              path: ["name"],
-              message: "A connection with this name already exists in this folder.",
-            });
+          } else if (takenNames.has(trimmed)) {
+            ctx.addIssue({ code: "custom", path: ["name"], message: duplicateNameIssue });
           }
         }),
-    [
-      connections,
-      remoteAgents,
-      agentDefinitions,
-      existingAgent,
-      existingAgentDef,
-      isAgentDefinitionMode,
-      isAgentTransportMode,
-      editingConnectionId,
-      folderId,
-    ]
+    [takenNames, duplicateNameIssue]
   );
 
   // Deterministic, synchronous validity from the shared hook (UISF2-003), so
@@ -1917,7 +1916,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     if (!isDirtyRef.current) return null;
     const settingsPart = clearDraftSecrets(connSettings, draftSchema);
     const topLevelPart = clearDraftSecrets<TopLevelFormValues>({
-      name,
+      name: typedName,
       description,
       sourceFile,
       persistent,
@@ -2083,7 +2082,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               variant="settings"
               label="Name"
               htmlFor={nameInputId}
-              required
+              required={!suggestedName}
+              hint={
+                nameIsDerived && suggestedName && !visibleNameError
+                  ? "Named after the target until you type a name."
+                  : undefined
+              }
               error={visibleNameError || undefined}
               errorTestId="connection-editor-name-error"
             >
@@ -2100,8 +2104,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                   if (nameEditedRef.current) setNameTouched(true);
                   field.onBlur();
                 }}
-                placeholder="Connection name"
-                aria-required
+                placeholder={suggestedName || "Connection name"}
+                aria-required={!suggestedName}
                 error={!!visibleNameError}
                 data-testid="connection-editor-name-input"
               />
