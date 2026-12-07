@@ -5,7 +5,7 @@
 //! 1. [`prepare`] computes the final content of every chosen store in memory
 //!    (validate + migrate the backup data, then merge or replace against the
 //!    current store). Any problem aborts before anything is written.
-//! 2. [`apply`] writes those files into a **staging** directory, imports the
+//! 2. [`super::commit::apply_with`] writes those files into a **staging** directory, imports the
 //!    credentials (one all-or-nothing batch), then **commits** the staging
 //!    directory with a single rename. A failure before the commit discards the
 //!    staging directory and rolls the credentials back.
@@ -19,7 +19,9 @@ use std::path::Path;
 use serde_json::Value;
 use zeroize::Zeroizing;
 
-pub use super::commit::{apply, PendingManifest, MANIFEST_FILE, PENDING_DIR, STAGING_DIR};
+#[cfg(test)]
+pub use super::commit::apply;
+pub use super::commit::{PendingManifest, MANIFEST_FILE, PENDING_DIR, STAGING_DIR};
 use super::plugins::{self, StagedDir};
 use super::sections::{self, CurrentDoc, LegacySecret, NormalizeError, SectionSpec};
 use super::self_starting::{self, RestoredStart};
@@ -115,6 +117,8 @@ pub struct OpenedBackup {
     pub encrypted: bool,
     pub sections: Vec<BackupSection>,
     pub credentials: Option<OpenedVault>,
+    /// Credential keys a restore's safety copy says to remove on undo (#6811).
+    pub absent_credentials: Vec<String>,
 }
 
 fn wrong_passphrase() -> VaultError {
@@ -219,6 +223,7 @@ pub fn open(json: &str, passphrase: Option<&str>) -> Result<OpenedBackup, VaultE
         encrypted: file.encrypted,
         sections: contents.sections,
         credentials,
+        absent_credentials: contents.absent_credentials,
     })
 }
 
