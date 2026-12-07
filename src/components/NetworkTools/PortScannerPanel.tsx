@@ -2,6 +2,7 @@ import { useState, useCallback, useMemo } from "react";
 import { CircleCheck, CircleMinus, Play, ShieldAlert, StopCircle } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, ConfirmDialog, Field, Input, NumberInput, Select, Tooltip } from "@/components/ui";
+import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, portScanResultsTable, portScanResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
@@ -417,7 +418,7 @@ export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
         </div>
       </div>
 
-      {error && <div className="network-panel__error">{error}</div>}
+      {error && <NetworkToolError error={error} tool="port-scanner" host={host} />}
 
       {(hiddenCount > 0 || showsFiltered) && (
         <div className="port-scan__note" data-testid="port-scanner-note">

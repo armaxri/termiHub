@@ -2,6 +2,7 @@ import { useState, useCallback, useRef } from "react";
 import { Play, StopCircle } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, Field, Input, Select } from "@/components/ui";
+import { NetworkToolError } from "./NetworkToolError";
 import { dnsRecordsTable, dnsRecordsToCsv, exportNetworkResults } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { paramString, recordToolRun, useRerunAfterUpdate } from "./runHistory";
@@ -190,14 +191,15 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
         </Field>
         <Field
           className="network-panel__field network-panel__field--small"
-          label="Server (auto)"
+          label="DNS server"
           htmlFor="dns-server"
+          hint="e.g. 8.8.8.8"
         >
           <Input
             id="dns-server"
             value={server}
             onChange={(e) => setServer(e.target.value)}
-            placeholder="8.8.8.8"
+            placeholder="System default"
             data-testid="dns-server"
           />
         </Field>
@@ -234,12 +236,12 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
             onClick={handleRun}
             data-testid="dns-run"
           >
-            Run
+            Start
           </Button>
         </div>
       </div>
 
-      {error && <div className="network-panel__error">{error}</div>}
+      {error && <NetworkToolError error={error} tool="dns-lookup" />}
 
       <DiagnosticResultsTable
         columns={columns}

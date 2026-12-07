@@ -38,6 +38,9 @@
 .network-panel__runon-label {
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
+  /* One line beside the picker, never "Run / on" (#6836). */
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Why an agent is not offered for a desktop-only tool. */
@@ -176,6 +179,40 @@
   /* #5740: status text misses AA on its own tint (Light, Solarized); the tint and border keeps
      the status cue, the label uses --text-primary. */
   color: var(--text-primary);
+}
+
+/* A failure in plain words (#6836): heading, one sentence, one next step and
+   the raw text behind Details. */
+.network-error {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.network-error p {
+  margin: 0;
+}
+
+.network-error__heading {
+  font-weight: var(--font-weight-semibold);
+}
+
+.network-error__actions {
+  display: flex;
+  gap: var(--spacing-xs);
+}
+
+.network-error__details summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.network-error__raw {
+  display: block;
+  margin-top: var(--spacing-xxs);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 /* Section title */

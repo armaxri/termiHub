@@ -3,6 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { Button, Field, Input, Select, EmptyState } from "@/components/ui";
 import { networkOpenPorts } from "@/services/networkApi";
 import type { OpenPort, PortProtocol } from "@/types/network";
+import { NetworkToolError } from "./NetworkToolError";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { openPortsTable } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -177,9 +178,11 @@ export function OpenPortsPanel() {
         </Field>
       </div>
 
-      {error && <div className="network-panel__error">{error}</div>}
+      {error && <NetworkToolError error={error} tool="open-ports" />}
 
-      {!loaded && (
+      {/* While a listing failed, the error says what to do; "Click Refresh"
+          would only fail again (#6836). */}
+      {!loaded && !error && (
         <EmptyState
           variant="panel"
           loading={loading}
