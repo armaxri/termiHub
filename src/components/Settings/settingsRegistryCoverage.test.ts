@@ -56,6 +56,7 @@ const PANEL_CATEGORY: Record<string, SettingsCategory> = {
   "RdpTrustSettings.tsx": "trusted-hosts",
   "SshTrustSettings.tsx": "trusted-hosts",
   "LocalProgramsSettings.tsx": "local-programs",
+  "StoredDataSettings.tsx": "backup",
   // Rendered beside EditorSettingsSection on the Editor page (#6548).
   "EditorOpeningSettings.tsx": "editor",
   // Rendered inside EditorSettingsSection.

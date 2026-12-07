@@ -77,6 +77,29 @@ impl ServiceEvents {
         }
     }
 
+    /// Note why `id` is in `status` now, ahead of the view that says `status`
+    /// without a why (#6774): a reconnect that took up saved changes. That
+    /// view then adds nothing.
+    pub fn say(&self, id: &str, status: &str, reason: String) {
+        self.say_at(id, status, reason, now_ms());
+    }
+
+    fn say_at(&self, id: &str, status: &str, reason: String, at_ms: u64) {
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        inner
+            .last
+            .insert(id.to_string(), (status.to_string(), None));
+        let events = inner.events.entry(id.to_string()).or_default();
+        if events.len() == EVENTS_KEPT {
+            events.pop_front();
+        }
+        events.push_back(ServiceEvent {
+            at_ms,
+            status: status.to_string(),
+            reason: Some(reason),
+        });
+    }
+
     /// Note the `states` of a view that is published now.
     pub fn note(&self, view: &Value) {
         if let Some(states) = view["states"].as_object() {
@@ -155,6 +178,35 @@ mod tests {
         assert_eq!(a.len(), EVENTS_KEPT);
         assert_eq!(a[0].at_ms, 5);
         assert_eq!(a.last().unwrap().at_ms, EVENTS_KEPT as u64 + 4);
+    }
+
+    #[test]
+    fn what_is_said_comes_once_before_the_view_that_says_the_same_state() {
+        let events = ServiceEvents::default();
+        note(&events, 1, json!({ "a": { "status": "reconnecting" } }));
+        events.say_at(
+            "a",
+            "connected",
+            "Reconnected with your saved changes.".into(),
+            2,
+        );
+        note(&events, 3, json!({ "a": { "status": "connected" } }));
+        note(
+            &events,
+            4,
+            json!({ "a": { "status": "error", "error": "gone" } }),
+        );
+        let a = events.of("a");
+        assert_eq!(
+            a.iter()
+                .map(|e| (e.at_ms, e.status.as_str(), e.reason.as_deref()))
+                .collect::<Vec<_>>(),
+            [
+                (1, "reconnecting", None),
+                (2, "connected", Some("Reconnected with your saved changes.")),
+                (4, "error", Some("gone")),
+            ]
+        );
     }
 
     #[test]

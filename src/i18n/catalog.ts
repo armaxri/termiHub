@@ -85,6 +85,26 @@ const en = {
   "connection.hint.hostKeyRejected":
     "Review the key again once its fingerprint is confirmed with the server's administrator, or edit the connection if the host or port is wrong.",
   "connection.action.reviewKey": "Review key",
+  // The user rejected an RDP server's certificate in the trust prompt (#6590).
+  "connection.heading.certificateRejected": "You rejected the certificate",
+  "connection.hint.certificateRejected":
+    "Review the certificate again once its fingerprint is confirmed with the server's administrator, or edit the connection if the host or port is wrong.",
+  "connection.action.reviewCertificate": "Review certificate",
+  // A failed TLS handshake, a missing or damaged RDP helper and a server
+  // offering no usable security type (#6590).
+  "connection.heading.tlsFailed": "The secure connection could not be set up",
+  "connection.hint.tlsFailed":
+    "The TLS handshake with the server failed. Check the connection's security setting, and that the server allows TLS connections.",
+  "connection.hint.tlsFailed.vnc":
+    "The server's certificate was not accepted, or the TLS handshake failed. Check the connection's TLS verification and CA bundle: the CA must have issued the server's certificate, and the TLS server name must match it.",
+  "connection.heading.helperUnavailable": "termiHub's RDP component is missing or damaged",
+  "connection.hint.helperUnavailable":
+    "termiHub can't start its RDP component, so it can't open remote desktops. Reinstall termiHub.",
+  "connection.heading.securityUnsupported": "The server's security type isn't supported",
+  "connection.hint.securityUnsupported":
+    "The server only offers sign-in or encryption methods termiHub doesn't support. Ask its administrator to enable a supported one.",
+  "connection.hint.securityUnsupported.vnc":
+    "The VNC server only offers sign-in or encryption methods termiHub doesn't support. Enable VNC password authentication or VeNCrypt with TLS or X.509 on the server.",
   // Docker attach to a stopped container, and Docker / Podman not running
   // (#6588).
   "connection.heading.notRunning": "Container not running",
@@ -106,6 +126,16 @@ const en = {
   "connection.heading.shellRefused": "Signed in, but the server did not start a shell",
   "connection.hint.shellRefused":
     "The server accepted the sign-in but refused a terminal for this account, for example because of a restricted account, a forced command or a session limit. Ask the server's administrator; the server's reply is under Details.",
+  // A local shell that cannot start (#6749): "start" / "shell" wording, not
+  // "connection". The hint says what is wrong, then where to fix it.
+  "connection.heading.shellStart": "Couldn't start the shell",
+  "connection.hint.notFound.local": "termiHub could not find {program}.",
+  "connection.hint.permission.local":
+    "termiHub can't run {program}: it is not an executable program.",
+  "connection.hint.shellProgram.default": "the default shell",
+  "connection.hint.shellFix.connection": "Check the Shell setting of this connection.",
+  "connection.hint.shellFix.default": "Check the default shell in Settings ▸ General.",
+  "connection.hint.shellFix.named": "Check the path, or choose another shell.",
   "connection.details.show": "Details",
   "connection.details.copy": "Copy error",
   "connection.details.copied": "Error copied to clipboard",
@@ -1027,6 +1057,7 @@ const en = {
   "monitor.form.savedChanges": "Saved “{name}”.",
   "monitor.form.savedStarted": "Saved and started “{name}”.",
   "monitor.form.savedRestarted": "Saved and restarted “{name}”.",
+  "monitor.form.savedNowStopped": "Saved “{name}”. It has stopped since.",
   "monitor.action.edit": "Edit",
   "monitor.action.open": "Open",
   "monitor.action.delete": "Delete",
@@ -1043,11 +1074,17 @@ const en = {
   "service.next.reviewKey": "Review key",
   "tunnel.diagram.fails": "Fails here",
   "service.next.chooseFolder": "Choose folder",
+  // Saved changes of a running service wait for a restart (#6774).
+  "service.next.restart": "Restart",
+  "service.reason.restartToApply": "Restart to apply your changes.",
   "service.reason.targetRefused": "{target} refused the connection. Last: {last}, {times}.",
   "service.reason.siteRefused": "A site refused the connection. Last: {last}, {times}.",
   "service.refused.once": "once",
   "service.refused.times": "{count} times",
   "service.reason.portHeld": 'Port {port} is used by "{name}".',
+  // As the backend says it of an offline agent (#6778).
+  "service.reason.agentOffline":
+    "Its agent is not connected. It may still run there; termiHub cannot tell.",
   "service.reason.agentRemoved": "Its agent was removed from termiHub. It may still run there.",
   "service.reason.needsConnection": "Its SSH connection was deleted.",
   "service.action.start": "Start",
@@ -1244,7 +1281,19 @@ const en = {
   "service.editor.startsWithSession": "Starts when a session to {server} opens.",
   "service.editor.startsWithBoth": "Starts when termiHub starts or a session to {server} opens.",
   "service.editor.startsByHand": "Starts only when you start it.",
-  "service.editor.running": "{technical} · Running. Changes apply when it restarts.",
+  // How a service starts, on its row (#6776).
+  "service.start.byHand": "Starts only when you start it.",
+  "service.start.termiHub": "Starts when termiHub starts.",
+  "service.start.session": "Starts with sessions to {server}; keeps running after they close.",
+  "service.start.both":
+    "Starts when termiHub starts and with sessions to {server}; keeps running after they close.",
+  "service.start.suffix.termiHub": "starts with termiHub",
+  "service.start.suffix.session": "starts with sessions to {server}",
+  "service.start.suffix.both": "starts with termiHub or sessions to {server}",
+  "tunnel.editor.startWithConnection.hint": "It keeps running after the session closes.",
+  "service.editor.running": "{technical} · Running",
+  // Only while saved changes wait (#6774).
+  "service.editor.runningPending": "{technical} · Running. Restart to apply your changes.",
 
   "service.editor.saveAndStart": "Save and start",
   "service.editor.saveAndRestart": "Save and restart",

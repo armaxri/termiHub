@@ -153,9 +153,10 @@ function recordingLabel(modifierOnly: boolean, preview: string): string {
 
 /**
  * One row of Settings ▸ Keyboard shortcuts (#5842): the action, its binding as
- * a visible "Change" control that records a new chord, Clear (with Undo) and,
- * once changed, the shared "Reset to default" button (#6561: no "Default" tag
- * on unchanged rows).
+ * a visible "Change" control that records a new chord, a labelled "Clear"
+ * (with Undo) and, once changed, a muted "Custom" tag plus the shared "Reset
+ * to default" button (#6561: no "Default" tag on unchanged rows; #6698: the
+ * page's legend names the default state instead).
  * A refused or conflicting recording explains itself in a line under the row.
  */
 export function KeybindingRow({
@@ -280,6 +281,16 @@ export function KeybindingRow({
           data-testid={`keybinding-action-${binding.action}`}
         >
           <span data-testid={`keybinding-label-${binding.action}`}>{name}</span>
+          {isCustomized && (
+            // The one state worth a tag (#6698): the page's legend says every
+            // other row uses its default, so unchanged rows stay quiet (#6561).
+            <span
+              className="keyboard-settings__custom-tag"
+              data-testid={`keybinding-custom-${binding.action}`}
+            >
+              Custom
+            </span>
+          )}
           {pairNote && (
             <small
               className="keyboard-settings__scope-note"
@@ -347,16 +358,19 @@ export function KeybindingRow({
           ) : (
             <>
               {!isUnbound && !modifierOnly && (
-                <Tooltip content="Clear shortcut">
+                <Tooltip content="Remove this shortcut (you can undo it)">
+                  {/* Labelled, not a bare "x" (#6698): it removes the shortcut,
+                      while "Reset to default" restores the built-in one. */}
                   <Button
                     variant="ghost"
                     size="sm"
-                    iconOnly
-                    icon={<X size={ICON_SIZE.xs} />}
+                    icon={<X size={ICON_SIZE.xs} aria-hidden="true" />}
                     onClick={handleUnbind}
                     aria-label={`Clear shortcut for ${binding.label}`}
                     data-testid={`keybinding-unbind-${binding.action}`}
-                  />
+                  >
+                    Clear
+                  </Button>
                 </Tooltip>
               )}
               {/* An unchanged row shows nothing here: a "Default" on every row

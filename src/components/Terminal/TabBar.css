@@ -243,6 +243,13 @@
   white-space: pre;
 }
 
+/* A duplicate counter (" (2)") has a slot of its own (#6736): never cut, and
+   left out of the room the name is cut to fit, so twin tabs share a head. */
+.tab__title-counter {
+  flex: 0 0 auto;
+  white-space: pre;
+}
+
 .tab__close {
   flex-shrink: 0;
   display: flex;

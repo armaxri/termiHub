@@ -95,6 +95,7 @@ beforeEach(() => {
     credentials: null,
     switchedOff: [],
     restartRequired: false,
+    safetyCopy: null,
   });
 });
 

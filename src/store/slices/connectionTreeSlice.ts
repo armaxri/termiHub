@@ -90,6 +90,18 @@ export interface ConnectionTreeSlice {
   updateConnection: (connection: SavedConnection) => Promise<string | null>;
   deleteConnection: (connectionId: string) => void;
   bulkDeleteConnections: (connectionIds: string[]) => void;
+  /**
+   * Delete one or more saved connections with a 10 s Undo toast (#6837), the
+   * connection counterpart of {@link deleteFolderWithUndo}. The rows disappear
+   * at once, but nothing is written until the undo window ends: the backend
+   * delete (which also removes the connection's stored credentials) and the
+   * referential sweep of sessions, tabs and bookmarks run only on commit. Undo
+   * therefore restores each connection's id, order, folder, credentials and
+   * references exactly. A delete still pending when the app quits is committed
+   * then (`flushPendingDeletes`), so no secret is orphaned. A commit that fails
+   * drops its overlay and the row shows again from disk.
+   */
+  deleteConnectionsWithUndo: (connectionIds: readonly string[]) => void;
   addFolder: (folder: ConnectionFolder) => void;
   /**
    * Replace a folder's persisted fields (e.g. its icon colour / emoji, #5020).
@@ -464,6 +476,69 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
           );
           toast.error(`Failed to delete connections: ${errorMessage(err)}`);
         });
+    },
+
+    deleteConnectionsWithUndo: (connectionIds) => {
+      const idSet = new Set(connectionIds);
+      const toDelete = currentConnectionsView().connections.filter((c) => idSet.has(c.id));
+      if (toDelete.length === 0) return;
+      frontendLog(
+        "connection_sync",
+        `deleteConnectionsWithUndo: hiding ${toDelete.map((c) => c.id).join(", ")}`
+      );
+      // One deferred commit + overlay per connection: a commit that fails shows
+      // exactly that row again from disk (FES-005), and its siblings still go.
+      const deferred = toDelete.map((c) => {
+        const pending = deferDelete(() => removeConnection(c.id, c.sourceFile));
+        const persisted = persistWithOverlay(removeConnectionFold(c.id), () => pending.promise);
+        // Sweep only once this id's delete is durable (FES-009): an undone or
+        // failed delete keeps its sessions, tabs and bookmarks.
+        void persisted.then(
+          () => sweepDeletedConnectionRefs([c.id]),
+          () => {}
+        );
+        return { conn: c, pending, persisted };
+      });
+      const failures: string[] = [];
+      void Promise.allSettled(
+        deferred.map(({ conn, persisted }) =>
+          persisted.catch((err: unknown) => {
+            if (isDeleteUndone(err)) return;
+            frontendLog(
+              "app_store",
+              `Failed to persist connection deletion of ${conn.id}: ${errorMessage(err)}`
+            );
+            failures.push(`${conn.name}: ${errorMessage(err)}`);
+          })
+        )
+      ).then(() => {
+        if (failures.length === 0) return;
+        toast.error(
+          failures.length === 1
+            ? `Failed to delete ${failures[0]}`
+            : `Failed to delete ${failures.length} connections: ${failures.join("; ")}`
+        );
+      });
+
+      const message =
+        toDelete.length === 1
+          ? `Deleted \u201c${toDelete[0].name}\u201d`
+          : `Deleted ${toDelete.length} connections`;
+      showUndoToast(message, {
+        testId: "connection-delete-undo-toast",
+        onUndo: () => {
+          // Cancel every delete still inside its window; one that already ran
+          // (the app flushed it) cannot come back.
+          const late = deferred.filter(({ pending }) => !pending.cancel());
+          if (late.length > 0) {
+            toast.error(
+              late.length === 1
+                ? `\u201c${late[0].conn.name}\u201d was already deleted`
+                : `${late.length} connections were already deleted`
+            );
+          }
+        },
+      });
     },
 
     addFolder: (folder) => {

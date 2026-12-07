@@ -366,6 +366,12 @@ describe("an import is never trusted", () => {
   it.each<[string, Automation["triggers"], string]>([
     ["a connection", [{ kind: "on-connect", connectionIds: ["c"] }], "On connect"],
     ["a hotkey", [{ kind: "hotkey", binding: "F9" }], "Hotkey F9"],
+    ["a disconnect", [{ kind: "on-disconnect", connectionIds: ["c"] }], "On disconnect"],
+    [
+      "an output match (#6701)",
+      [{ kind: "on-output-match", connectionIds: ["c"], pattern: "ok" }],
+      "On output match",
+    ],
   ])("arrives with its triggers off, named: %s", (_name, triggers, off) => {
     const result = importFile(exported(automation({ triggers, triggersEnabled: true })));
     expect(result.automations[0]).toMatchObject({ triggers, triggersEnabled: false });

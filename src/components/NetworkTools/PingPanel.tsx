@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Play, StopCircle } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, Field, Input, NumberInput } from "@/components/ui";
+import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, pingResultsTable, pingResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
@@ -264,7 +265,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
         </Field>
         <Field
           className="network-panel__field network-panel__field--small"
-          label="Interval (ms)"
+          label="Every (ms)"
           htmlFor="ping-interval"
           error={intervalError ?? undefined}
         >
@@ -278,7 +279,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
         </Field>
         <Field
           className="network-panel__field network-panel__field--small"
-          label="Count (∞ = empty)"
+          label="Count"
           htmlFor="ping-count"
           error={countError ?? undefined}
         >
@@ -286,7 +287,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
             id="ping-count"
             value={count}
             onValueChange={setCount}
-            placeholder="∞"
+            placeholder="Until stopped"
             error={!!countError}
             data-testid="ping-count"
           />
@@ -337,7 +338,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
           Using TCP ping — ICMP requires elevated privileges. TTL is not available over TCP.
         </div>
       )}
-      {error && <div className="network-panel__error">{error}</div>}
+      {error && <NetworkToolError error={error} tool="ping" host={host} />}
 
       {results.length > 0 && (
         <div className="network-panel__chart-section" data-testid="ping-chart">

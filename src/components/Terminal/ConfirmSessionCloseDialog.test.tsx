@@ -5,6 +5,9 @@ import { useAppStore } from "@/store/appStore";
 import { getAllLeaves } from "@/utils/panelTree";
 import { ConfirmSessionCloseDialog } from "./ConfirmSessionCloseDialog";
 import { layoutState } from "@/test/layoutState";
+import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
+
+setupSettingsRegion();
 
 const toastInfo = vi.fn();
 vi.mock("@/components/ui", async (importOriginal) => {
@@ -125,6 +128,7 @@ describe("ConfirmSessionCloseDialog", () => {
   });
 
   it("Don't ask again on a pointer close keeps asking only for shortcuts (#5844)", () => {
+    seedSettings({ closeLiveSessionConfirm: "always" });
     const updateSettings = vi.fn(() => Promise.resolve());
     useAppStore.setState({ updateSettings });
     useAppStore.getState().addTab("x", "local");
@@ -153,6 +157,7 @@ describe("ConfirmSessionCloseDialog", () => {
   });
 
   it("Don't ask again from the shortcut keeps asking only for mouse closes (#5189, #5844)", () => {
+    seedSettings({ closeLiveSessionConfirm: "always" });
     const updateSettings = vi.fn(() => Promise.resolve());
     useAppStore.setState({ updateSettings });
     useAppStore.getState().addTab("w", "local");
@@ -174,6 +179,32 @@ describe("ConfirmSessionCloseDialog", () => {
     act(() => q("confirm-dialog-confirm").click());
     expect(updateSettings).toHaveBeenCalledWith(
       expect.objectContaining({ closeLiveSessionConfirm: "pointer" })
+    );
+  });
+
+  it("Don't ask again under 'only when a program is running' stops asking (#6751)", () => {
+    seedSettings({ closeLiveSessionConfirm: "running" });
+    const updateSettings = vi.fn(() => Promise.resolve());
+    useAppStore.setState({ updateSettings });
+    useAppStore.getState().addTab("r", "local");
+    const panel = getAllLeaves(layoutState().rootPanel)[0];
+    render();
+
+    act(() =>
+      useAppStore.getState().setPendingSessionCloseConfirm({
+        kind: "tab",
+        tabId: panel.tabs[0].id,
+        panelId: panel.id,
+        label: "r",
+        reopen: null,
+        running: { program: "make" },
+      })
+    );
+
+    act(() => q("confirm-dialog-dont-ask-again").click());
+    act(() => q("confirm-dialog-confirm").click());
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ closeLiveSessionConfirm: "never" })
     );
   });
 
@@ -220,5 +251,85 @@ describe("ConfirmSessionCloseDialog", () => {
     act(() => q("confirm-dialog-confirm").click());
 
     expect(updateSettings).not.toHaveBeenCalled();
+  });
+  describe("names what runs (#6751)", () => {
+    const text = () => q("confirm-session-close-dialog")?.textContent ?? "";
+
+    it("a tab running a known program names it", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "build",
+          reopen: null,
+          running: { program: "make" },
+        })
+      );
+      expect(text()).toContain("“make” is still running in “build”. Closing the tab ends it.");
+    });
+
+    it("a tab running an unnamed program says a program runs", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "build",
+          reopen: null,
+          running: { program: null },
+        })
+      );
+      expect(text()).toContain("A program is still running in “build”.");
+    });
+
+    it("a tab whose activity is unknown keeps the live-session copy", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: "t",
+          panelId: "p",
+          label: "zsh",
+          reopen: null,
+        })
+      );
+      expect(text()).toContain("Closing “zsh” will end its live session.");
+    });
+
+    it("a group counts running programs apart from the other sessions", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "group",
+          tabGroupId: "g",
+          label: "Work",
+          liveCount: 3,
+          runningCount: 1,
+          dirtyCount: 1,
+        })
+      );
+      expect(text()).toContain(
+        "Closing group “Work” will stop 1 running program, end 2 other live sessions and discard 1 unsaved editor."
+      );
+    });
+
+    it("tabs that all run programs say only that", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tabs",
+          panelId: "p",
+          tabIds: ["a", "b"],
+          liveCount: 2,
+          runningCount: 2,
+          dirtyCount: 0,
+          tabCount: 2,
+        })
+      );
+      expect(text()).toContain("Closing them will stop 2 running programs.");
+    });
   });
 });

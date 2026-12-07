@@ -106,7 +106,15 @@ describe("TunnelListItem — run control and labelled dot (#5852)", () => {
   it("an errored row offers Retry as the run control, and says why on the row", () => {
     render("error");
     expect(primaryLabels()).toEqual(["Retry"]);
-    expect(moreLabels()).toEqual(["Activity", "Edit", "More"]);
+    // Retry is a labelled button on the state line (#6734), so the row's
+    // header keeps Activity, Edit and More.
+    const header = q(".sidebar-list-item__header .sidebar-list-item__actions")!;
+    expect(
+      Array.from(header.querySelectorAll("button[aria-label]")).map((b) =>
+        b.getAttribute("aria-label")
+      )
+    ).toEqual(["Activity", "Edit", "More"]);
+    expect(q('[data-testid="tunnel-retry-tun-1"]')!.textContent).toBe("Retry");
     expect(q('[data-testid="tunnel-reason-tun-1"]')!.textContent).toBe("boom");
   });
 

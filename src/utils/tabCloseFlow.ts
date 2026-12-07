@@ -10,17 +10,20 @@
  * 2. Persistent (background) session — closing only detaches, so the
  *    reassuring "keeps running in the background" notice, never "work will be
  *    lost". Gated by `confirmCloseAttachedTab` alone, whatever the trigger.
- * 3. Live session — "will end its live session", with "Don't ask again" and a
- *    Reopen toast. Gated by the one `closeLiveSessionConfirm` choice for the
- *    trigger (#5844); the opt-out stops asking for that trigger only — so
- *    nobody loses the confirm they kept for the other kind of close.
+ * 3. Live session — "will end its live session" (or "make is still running"
+ *    when the shell reports a running program, #6751), with "Don't ask again"
+ *    and a Reopen toast. Gated by the one `closeLiveSessionConfirm` choice for
+ *    the trigger (#5844) and, for `"running"`, by what the session is doing: an
+ *    idle prompt closes at once, an unknown activity still asks. The opt-out
+ *    stops asking for that trigger only — so nobody loses the confirm they kept
+ *    for the other kind of close.
  * 4. Anything else (exited / failed terminal, settings, clean editor, …) closes
  *    immediately, with a Reopen toast when the tab has a reconnectable config.
  */
 import { useAppStore } from "@/store/appStore";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { currentSessionView, effectiveExitedMap } from "@/store/sessionBridge";
-import { tabHasLiveSession } from "@/utils/tabLiveSession";
+import { tabCommandActivity, tabHasLiveSession } from "@/utils/tabLiveSession";
 import { routeDirtyTabClose } from "@/utils/tabCloseGuard";
 import { reopenPayloadForTab, showReopenToast } from "@/utils/reopenTab";
 import { settingsAskBeforeClose, type TabCloseTrigger } from "@/utils/closeConfirm";
@@ -78,16 +81,20 @@ export function continueTabClose(
     terminalExitedTabs: effectiveExitedMap(currentSessionView()),
     terminalSpawnErrors: state.terminalSpawnErrors,
   });
-  if (isLive && settingsAskBeforeClose(settings, trigger)) {
-    state.setPendingSessionCloseConfirm({
-      kind: "tab",
-      tabId: tab.id,
-      panelId,
-      label: tab.title,
-      reopen: reopenPayloadForTab(tab),
-      trigger,
-    });
-    return;
+  if (isLive) {
+    const activity = tabCommandActivity(tab.id);
+    if (settingsAskBeforeClose(settings, trigger, activity.state)) {
+      state.setPendingSessionCloseConfirm({
+        kind: "tab",
+        tabId: tab.id,
+        panelId,
+        label: tab.title,
+        reopen: reopenPayloadForTab(tab),
+        trigger,
+        ...(activity.state === "running" ? { running: { program: activity.command } } : {}),
+      });
+      return;
+    }
   }
 
   state.closeTab(tab.id, panelId);

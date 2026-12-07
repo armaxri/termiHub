@@ -156,6 +156,22 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
    * in the hint of a missing-container failure (#6631).
    */
   containerName?: string;
+  /**
+   * The shell program a local connection starts, when it names one — the
+   * custom path for a custom shell — so a shell that cannot start is named
+   * in its hint (#6749). Absent: the default shell.
+   */
+  shellProgram?: string;
+}
+
+/** The shell a local connection's settings name, if any (#6749). */
+function localShellProgram(inner: Record<string, unknown>): string | undefined {
+  const text = (key: string) =>
+    typeof inner[key] === "string" && (inner[key] as string).trim() !== ""
+      ? (inner[key] as string).trim()
+      : undefined;
+  const shell = text("shell") ?? text("shellType");
+  return shell === "custom" ? text("customShellPath") : shell;
 }
 
 /** Derive the connect overlay's type / target / chips from a tab's config. */
@@ -181,11 +197,13 @@ export function connectOverlayIdentity(config: {
     inner.existingContainer.trim() !== ""
       ? inner.existingContainer.trim()
       : undefined;
+  const shellProgram = sessionType === "local" ? localShellProgram(inner) : undefined;
   return {
     sessionType,
     viaAgent,
     ...connectTargetOf(sessionType, config.config),
     ...(keyPath ? { keyPath } : {}),
     ...(containerName ? { containerName } : {}),
+    ...(shellProgram ? { shellProgram } : {}),
   };
 }
