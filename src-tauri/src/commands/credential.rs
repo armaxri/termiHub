@@ -291,18 +291,62 @@ pub fn count_saved_credentials(manager: State<'_, Arc<CredentialManager>>) -> Re
     count_listed(manager.list_keys().map(|keys| keys.len()))
 }
 
+/// Count every saved credential, including OS keychain items saved before
+/// termiHub's key index existed (#6820), for the confirmation of "Delete all
+/// saved passwords". Unlike [`count_saved_credentials`] it probes every key
+/// derivable from saved state, which reads the keychain (and can show an OS
+/// access prompt), so the frontend calls it only once the user has asked to
+/// delete. Items found are adopted into the key index.
+#[tauri::command]
+pub fn count_all_saved_credentials(
+    app_handle: AppHandle,
+    manager: State<'_, Arc<CredentialManager>>,
+    connection_manager: State<'_, ConnectionManager>,
+    named: State<'_, Arc<NamedCredentialRegistry>>,
+) -> Result<u32, String> {
+    let probe_keys = derivable_probe_keys(&connection_manager, &app_handle, &named)?;
+    count_listed(
+        manager
+            .list_all_credentials(&probe_keys)
+            .map(|keys| keys.len()),
+    )
+}
+
 /// Delete every saved password and passphrase in the current credential store
 /// (#6814), from Settings ▸ Stored data while the store is unlocked. The store
 /// itself stays: its mode and, for a master-password store, the master
 /// password. Unlike [`reset_credential_store`] nothing has to be set up again.
-/// Returns how many credentials were deleted. An OS Keychain store removes
-/// the items in termiHub's key index, which can miss items saved before it.
+/// Returns how many credentials were deleted. On the OS Keychain every key
+/// derivable from saved state is probed first, so items saved before the key
+/// index existed are deleted too (#6820), exactly as a switch to "Don't save
+/// passwords" removes them.
 #[tauri::command]
 pub fn delete_all_saved_credentials(
+    app_handle: AppHandle,
     manager: State<'_, Arc<CredentialManager>>,
+    connection_manager: State<'_, ConnectionManager>,
+    named: State<'_, Arc<NamedCredentialRegistry>>,
 ) -> Result<u32, String> {
     info!("Deleting all saved credentials");
-    count_listed(manager.remove_all_credentials())
+    let probe_keys = derivable_probe_keys(&connection_manager, &app_handle, &named)?;
+    count_listed(manager.remove_all_credentials(&probe_keys))
+}
+
+/// Every credential key derivable from saved state: saved connections,
+/// agents, embedded servers and shared named credentials (#3557, #3844). The
+/// OS keychain cannot be enumerated, so these are the keys probed for items
+/// that predate its key index.
+fn derivable_probe_keys(
+    connection_manager: &ConnectionManager,
+    app_handle: &AppHandle,
+    named: &NamedCredentialRegistry,
+) -> Result<Vec<CredentialKey>, String> {
+    let mut probe_keys = crate::commands::credential_vault::derivable_credential_keys(
+        connection_manager,
+        app_handle,
+    )?;
+    probe_keys.extend(named.secret_keys());
+    Ok(probe_keys)
 }
 
 /// The listed-key count as the command returns it (see [`count_saved_credentials`]).
@@ -564,12 +608,8 @@ pub async fn switch_credential_store(
     // derivable from saved connections, agents, embedded servers and shared
     // named credentials is probed on top, so per-connection secrets are moved
     // (or removed, for `none`) even if they predate the index (#3844).
-    let mut probe_keys = crate::commands::credential_vault::derivable_credential_keys(
-        &connection_manager,
-        &app_handle,
-    )
-    .map_err(|e| unreadable_source_error(&current_mode, &e))?;
-    probe_keys.extend(named.secret_keys());
+    let probe_keys = derivable_probe_keys(&connection_manager, &app_handle, &named)
+        .map_err(|e| unreadable_source_error(&current_mode, &e))?;
     let credentials_to_migrate =
         collect_credentials_for_migration(&manager, &current_mode, &probe_keys)?;
 

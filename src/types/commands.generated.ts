@@ -271,6 +271,7 @@ export interface Commands {
     args: { agentId: string; config: RemoteAgentConfig; agentSettings: null | AgentSettings };
     result: AgentConnectResult;
   };
+  count_all_saved_credentials: { args: undefined; result: number };
   count_saved_credentials: { args: undefined; result: number };
   create_agent_folder: {
     args: { agentId: string; name: string; parentId: null | string };
