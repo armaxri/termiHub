@@ -563,6 +563,28 @@ describe("TerminalConnectionOverlay — failed state", () => {
     expect(text).not.toContain("Serial port not found");
   });
 
+  it("says a stopped container is not running and how to start it (#6588)", async () => {
+    const text = await renderFailure("Container 'web' is not running", "not-running", "docker");
+    expect(text).toContain("Container not running");
+    expect(text).toContain("Start it");
+    // The raw text stays reachable behind Details.
+    expect(
+      container.querySelector("[data-testid='terminal-connection-error-details']")?.textContent
+    ).toContain("Container 'web' is not running");
+  });
+
+  it("says Docker is not running when the runtime is unreachable (#6588)", async () => {
+    const raw =
+      "Selected runtime is Docker but the daemon at unix:///var/run/docker.sock is unreachable: x";
+    const text = await renderFailure(raw, "runtime-unavailable", "docker");
+    expect(text).toContain("Docker is not running");
+    expect(text).toContain("Docker (or Podman) is not running. Start it and retry.");
+    expect(text).not.toContain("Connection failed");
+    expect(
+      container.querySelector("[data-testid='terminal-connection-error-details']")?.textContent
+    ).toContain(raw);
+  });
+
   it("shows serial permission hint for serial sessionType", async () => {
     const text = await renderFailure("Permission denied on '/dev/ttyUSB0'", "permission", "serial");
     expect(text).toContain("Permission denied");

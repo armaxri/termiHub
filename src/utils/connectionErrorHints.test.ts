@@ -4,6 +4,7 @@ import {
   connectionErrorHeading,
   connectionErrorHint,
   connectionErrorKindFromCode,
+  isHintLedErrorKind,
   isNetworkErrorKind,
   isSelfExplainingErrorKind,
   type BackendFamily,
@@ -177,6 +178,9 @@ describe("connectionErrorHint — every kind for every family", () => {
     dns: FAMILIES,
     // Only SSH has a host key to reject (#5185).
     "host-key-rejected": ["ssh", "unknown"],
+    // A stopped container; Docker / Podman not running (#6588).
+    "not-running": ["docker"],
+    "runtime-unavailable": FAMILIES,
     other: [],
   };
 
@@ -295,5 +299,46 @@ describe("rejected host key (#5185)", () => {
     for (const kind of ["auth", "refused", "timeout", "other"] as const) {
       expect(isSelfExplainingErrorKind(kind)).toBe(false);
     }
+  });
+});
+
+describe("Docker attach and runtime failures (#6588)", () => {
+  it("maps not_running and runtime_unavailable to their kinds", () => {
+    expect(connectionErrorKindFromCode("not_running")).toBe("not-running");
+    expect(connectionErrorKindFromCode("runtime_unavailable")).toBe("runtime-unavailable");
+  });
+
+  it("names a stopped container in the heading and says to start it", () => {
+    expect(connectionErrorHeading("not-running")).toBe("Container not running");
+    expect(hintText("docker", "not-running")).toMatch(/start it/i);
+  });
+
+  it("says Docker is not running, in the heading and the hint", () => {
+    expect(connectionErrorHeading("runtime-unavailable")).toBe("Docker is not running");
+    expect(hintText("docker", "runtime-unavailable")).toBe(
+      "Docker (or Podman) is not running. Start it and retry."
+    );
+  });
+
+  it("lead with the hint and keep the raw text behind Details", () => {
+    for (const kind of ["not-running", "runtime-unavailable"] as const) {
+      expect(isHintLedErrorKind(kind, connectionErrorHint("docker", kind))).toBe(true);
+      expect(isNetworkErrorKind(kind)).toBe(false);
+    }
+    // Without a hint the raw text is all there is, so it stays in view.
+    expect(isHintLedErrorKind("not-running", null)).toBe(false);
+    expect(isHintLedErrorKind("refused", null)).toBe(true);
+    expect(isHintLedErrorKind("not-found", connectionErrorHint("docker", "not-found"))).toBe(false);
+  });
+
+  it("classify the Docker attach envelopes by their code", () => {
+    const missing = parseBackendError({
+      code: "not_found",
+      message: "Container 'web' was not found or is not accessible: No such container: web",
+      details: null,
+    });
+    expect(connectionErrorKindFromCode(missing.code)).toBe("not-found");
+    expect(connectionErrorHint("docker", "not-found")?.text).toMatch(/Container not found/);
+    expect(missing.message).not.toMatch(/Session not found|Failed to spawn/);
   });
 });
