@@ -1236,6 +1236,7 @@ fn bootstrap_bash_setup(cmd: &mut ShellCommand) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backends::local_shell_scratch_env::ScratchShellEnv;
     use crate::output::OUTPUT_CHANNEL_CAPACITY;
     use std::io::{Read, Write};
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -2462,7 +2463,7 @@ mod tests {
     #[tokio::test]
     #[serial(local_pty)]
     async fn connect_and_receive_output() {
-        let mut shell = LocalShell::new();
+        let mut shell = ScratchShellEnv::new().local_shell();
 
         let shell_name = integration_test_shell();
 
@@ -2509,7 +2510,7 @@ mod tests {
     #[tokio::test]
     #[serial(local_pty)]
     async fn typing_exit_ends_the_session() {
-        let mut shell = LocalShell::new();
+        let mut shell = ScratchShellEnv::new().local_shell();
 
         let shell_name = integration_test_shell();
         let settings = serde_json::json!({ "shell": shell_name });
@@ -2555,7 +2556,7 @@ mod tests {
     #[tokio::test]
     #[serial(local_pty)]
     async fn connect_already_connected_fails() {
-        let mut shell = LocalShell::new();
+        let mut shell = ScratchShellEnv::new().local_shell();
         let shell_name = integration_test_shell();
         let settings = serde_json::json!({ "shell": shell_name });
 
@@ -2572,7 +2573,7 @@ mod tests {
     #[tokio::test]
     #[serial(local_pty)]
     async fn subscribe_output_replaces_previous() {
-        let mut shell = LocalShell::new();
+        let mut shell = ScratchShellEnv::new().local_shell();
         let shell_name = integration_test_shell();
         let settings = serde_json::json!({ "shell": shell_name });
 
@@ -2652,7 +2653,7 @@ mod tests {
             return;
         }
 
-        let mut shell = LocalShell::new();
+        let mut shell = ScratchShellEnv::new().local_shell();
         let settings = serde_json::json!({ "shell": "bash", "shellIntegration": true });
 
         shell.connect(settings).await.expect("connect failed");
@@ -2730,7 +2731,7 @@ mod tests {
     #[tokio::test]
     #[serial(local_pty)]
     async fn windows_powershell_spawn_echo_resize_teardown() {
-        let mut shell = LocalShell::new();
+        let mut shell = ScratchShellEnv::new().local_shell();
         let settings = serde_json::json!({ "shell": "powershell" });
 
         let started = std::time::Instant::now();
@@ -2802,7 +2803,7 @@ mod tests {
     #[tokio::test]
     #[serial(local_pty)]
     async fn windows_cmd_spawn_echo_resize_teardown() {
-        let mut shell = LocalShell::new();
+        let mut shell = ScratchShellEnv::new().local_shell();
         let settings = serde_json::json!({ "shell": "cmd" });
 
         shell.connect(settings).await.expect("cmd connect failed");
@@ -2849,7 +2850,7 @@ mod tests {
     #[tokio::test]
     #[serial(local_pty)]
     async fn windows_back_to_back_resizes_under_conpty() {
-        let mut shell = LocalShell::new();
+        let mut shell = ScratchShellEnv::new().local_shell();
         let settings = serde_json::json!({ "shell": "cmd" });
 
         shell
@@ -2970,7 +2971,7 @@ mod tests {
                     "{shell_name} (command marks {})",
                     if hook { "on" } else { "off" }
                 );
-                let mut shell = LocalShell::new();
+                let mut shell = ScratchShellEnv::new().local_shell();
                 let settings = serde_json::json!({
                     "shell": shell_name,
                     "shellIntegration": hook,
@@ -3096,7 +3097,7 @@ mod tests {
     #[tokio::test]
     #[serial(local_pty)]
     async fn connect_with_legacy_shell_type_key() {
-        let mut shell = LocalShell::new();
+        let mut shell = ScratchShellEnv::new().local_shell();
         let shell_name = integration_test_shell();
 
         let settings = serde_json::json!({ "shellType": shell_name });
