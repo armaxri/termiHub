@@ -258,7 +258,18 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
     )
       .filter((h) => h.getAttribute("data-testid") !== "settings-page-heading")
       .map((h) => h.textContent?.trim());
-    expect(headings.slice(0, 2)).toEqual(["Installed plugins", "Browse plugins"]);
+    expect(headings.slice(0, 2)).toEqual(["Installed plugins", "Add a plugin"]);
+  });
+
+  it("finds each way to add a plugin and opens the folded one it matched (#6678)", async () => {
+    await render();
+    const q = (id: string) => container.querySelector(`[data-testid='${id}']`);
+    await searchSettled("from file");
+    expect(q("plugin-settings-install-from-file")).not.toBeNull();
+    await searchSettled("sha-256");
+    expect(q("plugin-url-install")).not.toBeNull();
+    await searchSettled("different index");
+    expect(q("plugin-catalog-url")).not.toBeNull();
   });
 
   it("ends a search when a page is chosen in the nav (#5860)", async () => {

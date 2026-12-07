@@ -216,6 +216,17 @@ describe("settings registry coverage (#2828)", () => {
       expect(finds("signing key", "trustedPublishers")).toBe(true);
     });
 
+    it("finds every way to add a plugin (#6678)", () => {
+      expect(finds("browse plugins", "pluginBrowse")).toBe(true);
+      expect(finds("plugin index", "pluginBrowse")).toBe(true);
+      expect(finds("install from file", "pluginInstallFromFile")).toBe(true);
+      expect(finds("termihub-plugin", "pluginInstallFromFile")).toBe(true);
+      expect(finds("install from url", "pluginInstallFromUrl")).toBe(true);
+      expect(finds("sha-256", "pluginInstallFromUrl")).toBe(true);
+      expect(finds("different index", "pluginIndexUrl")).toBe(true);
+      expect(finds("add a plugin", "pluginInstallFromFile")).toBe(true);
+    });
+
     it("finds line height", () => {
       expect(finds("line height", "lineHeight")).toBe(true);
       expect(finds("box-drawing", "lineHeight")).toBe(true);
