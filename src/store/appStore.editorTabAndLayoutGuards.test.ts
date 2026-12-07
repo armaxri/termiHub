@@ -224,6 +224,43 @@ describe("appStore — openWorkspaceEditorTab focus-existing / title branches", 
   });
 });
 
+describe("appStore — editor focus requests (#6757)", () => {
+  const field = "defaultWorkingDirectory" as const;
+
+  it("a new workspace editor carries the focus request", () => {
+    useAppStore.getState().openWorkspaceEditorTab("ws-1", { field, nonce: 1 });
+    const editor = allTabs().find((t) => t.contentType === "workspace-editor");
+    expect(editor?.workspaceEditorMeta).toEqual({
+      workspaceId: "ws-1",
+      focusRequest: { field, nonce: 1 },
+    });
+  });
+
+  it("an already-open workspace editor gets the new request, in the tab map too", () => {
+    useAppStore.getState().openWorkspaceEditorTab("ws-1");
+    useAppStore.getState().openWorkspaceEditorTab("ws-1", { field, nonce: 2 });
+    const editors = allTabs().filter((t) => t.contentType === "workspace-editor");
+    expect(editors).toHaveLength(1);
+    expect(editors[0].workspaceEditorMeta?.focusRequest).toEqual({ field, nonce: 2 });
+    expect(useAppStore.getState().tabContent[editors[0].id]?.workspaceEditorMeta).toEqual({
+      workspaceId: "ws-1",
+      focusRequest: { field, nonce: 2 },
+    });
+  });
+
+  it("an agent definition editor carries the focus request, new or open", () => {
+    const request = { field: "startingDirectory", nonce: 3 };
+    useAppStore.getState().openAgentDefinitionEditorTab("agent-1", "def-1", undefined, request);
+    const editor = () => allTabs().filter((t) => t.contentType === "connection-editor");
+    expect(editor()[0].connectionEditorMeta?.focusRequest).toEqual(request);
+
+    const again = { field: "startingDirectory", nonce: 4 };
+    useAppStore.getState().openAgentDefinitionEditorTab("agent-1", "def-1", undefined, again);
+    expect(editor()).toHaveLength(1);
+    expect(editor()[0].connectionEditorMeta?.focusRequest).toEqual(again);
+  });
+});
+
 describe("appStore — addTabGroupWithTab guards", () => {
   it("is a no-op when the source panel does not exist (no new group)", () => {
     const before = layoutState().tabGroups.length;
