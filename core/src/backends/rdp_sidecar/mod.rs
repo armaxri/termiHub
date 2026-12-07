@@ -511,9 +511,11 @@ fn failure_to_session_error(kind: SidecarFailureKind, message: &str) -> SessionE
             SessionError::classified(ConnectFailureKind::Unreachable, message)
         }
         SidecarFailureKind::Dns => SessionError::classified(ConnectFailureKind::Dns, message),
-        // A rejected certificate and a failed TLS upgrade (#6590).
+        // A certificate the user rejected is the same typed kind as a rejected
+        // SSH host key and a declined Test-connection review (#6590, #6645);
+        // a failed TLS upgrade has its own.
         SidecarFailureKind::CertificateRejected => {
-            SessionError::classified(ConnectFailureKind::CertificateRejected, message)
+            SessionError::classified(ConnectFailureKind::HostKeyUntrusted, message)
         }
         SidecarFailureKind::Tls => SessionError::classified(ConnectFailureKind::TlsFailed, message),
     }
@@ -2148,7 +2150,7 @@ mod tests {
         for (kind, expected, message) in [
             (
                 SidecarFailureKind::CertificateRejected,
-                ConnectFailureKind::CertificateRejected,
+                ConnectFailureKind::HostKeyUntrusted,
                 "you rejected the RDP server certificate (server key sha256:AA)",
             ),
             (

@@ -105,7 +105,9 @@ pub enum ConnectFailureKind {
     /// An **unattended** connect (a scheduled run, #3527) was refused because
     /// the server's host key is not already trusted — unknown, or changed. An
     /// attended connect would have asked the user; an unattended one never
-    /// prompts.
+    /// prompts. An attended connect carries it only when the user rejected the
+    /// SSH host key or the RDP server certificate in the trust prompt (#5185,
+    /// #6590).
     HostKeyUntrusted,
     /// An **unattended** connect (#3527) was refused because the server asked
     /// for interactive input (a keyboard-interactive / one-time-code round the
@@ -146,10 +148,6 @@ pub enum ConnectFailureKind {
     /// terminal (PTY) or the shell (#6589) — e.g. a `ForceCommand`, a
     /// restricted account or a session limit.
     ShellRefused,
-    /// The user rejected the remote-desktop server's certificate in the trust
-    /// prompt (#6590) — the RDP counterpart of an SSH host key rejected in
-    /// its prompt. Nothing failed: reconnecting re-opens the prompt.
-    CertificateRejected,
     /// The TLS handshake with the server failed (#6590): the server's
     /// certificate is not accepted by the CA the connection names, its name
     /// does not match, or the two sides could not agree on TLS. The fix is
@@ -168,7 +166,7 @@ pub enum ConnectFailureKind {
 
 impl ConnectFailureKind {
     /// Every kind, for consumers that map a wire slug back to its kind.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 20] = [
         Self::Timeout,
         Self::AgentAuthFailed,
         Self::NotFound,
@@ -186,7 +184,6 @@ impl ConnectFailureKind {
         Self::NoCommonAlgorithm,
         Self::ProxyFailed,
         Self::ShellRefused,
-        Self::CertificateRejected,
         Self::TlsFailed,
         Self::HelperUnavailable,
         Self::SecurityUnsupported,
@@ -214,7 +211,6 @@ impl ConnectFailureKind {
             Self::NoCommonAlgorithm => "no_common_algorithm",
             Self::ProxyFailed => "proxy_failed",
             Self::ShellRefused => "shell_refused",
-            Self::CertificateRejected => "certificate_rejected",
             Self::TlsFailed => "tls_failed",
             Self::HelperUnavailable => "helper_unavailable",
             Self::SecurityUnsupported => "security_unsupported",
@@ -743,12 +739,7 @@ mod tests {
         );
         assert_eq!(ConnectFailureKind::ProxyFailed.code(), "proxy_failed");
         assert_eq!(ConnectFailureKind::ShellRefused.code(), "shell_refused");
-        // Remote-desktop certificate, TLS, helper and security-type failures
-        // (#6590).
-        assert_eq!(
-            ConnectFailureKind::CertificateRejected.code(),
-            "certificate_rejected"
-        );
+        // Remote-desktop TLS, helper and security-type failures (#6590).
         assert_eq!(ConnectFailureKind::TlsFailed.code(), "tls_failed");
         assert_eq!(
             ConnectFailureKind::HelperUnavailable.code(),
