@@ -79,6 +79,16 @@ export function serviceTabLabel(title: string, state: ServiceTabState): string {
   return `${title}, ${state.kind}, ${state.word.toLowerCase()}`;
 }
 
+/**
+ * Every service's raw state, live from the app store, for a caller that asks
+ * {@link serviceTabState} about many tabs (the tab strip and its list, #6784).
+ */
+export function useServiceStateMaps(): ServiceStateMaps {
+  const tunnelStates = useAppStore((s) => s.tunnelStates);
+  const serverStates = useAppStore((s) => s.embeddedServerStates);
+  return { tunnelStates, serverStates };
+}
+
 /** {@link serviceTabState} of `tab`, live from the app store. */
 export function useServiceTabState(
   tab: Pick<TerminalTab, "contentType" | "tunnelEditorMeta" | "serverEditorMeta">
