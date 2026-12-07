@@ -62,6 +62,9 @@ export interface DialogsSlice {
   /** The one-time MobaXterm import dialog (#4850), opened from Settings or the gear menu. */
   mobaxtermImportOpen: boolean;
   setMobaxtermImportOpen: (open: boolean) => void;
+  /** The one-time PuTTY import dialog (#6583), opened from Settings. */
+  puttyImportOpen: boolean;
+  setPuttyImportOpen: (open: boolean) => void;
 
   // Recovery warnings from corrupt config files
   recoveryWarnings: RecoveryWarning[];
@@ -100,6 +103,8 @@ export const createDialogsSlice: StateCreator<AppState, [], [], DialogsSlice> = 
   setImportDialog: (open, content) => set({ importDialogOpen: open, importFileContent: content }),
   mobaxtermImportOpen: false,
   setMobaxtermImportOpen: (open) => set({ mobaxtermImportOpen: open }),
+  puttyImportOpen: false,
+  setPuttyImportOpen: (open) => set({ puttyImportOpen: open }),
 
   // Recovery warnings from corrupt config files
   recoveryWarnings: [],
