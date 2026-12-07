@@ -4,6 +4,7 @@ import {
   getMatchingCategories,
   SETTINGS_REGISTRY,
   CATEGORIES,
+  CATEGORY_GROUPS,
 } from "./settingsRegistry";
 import { EXPERIMENTAL_SETTING_LABEL, EXPERIMENTAL_SETTING_PATH } from "@/utils/experimentalSetting";
 
@@ -33,8 +34,8 @@ describe("settingsRegistry", () => {
         ).toBe(true);
       }
       // "rdp" matches nothing else, so its category is not highlighted while gated.
-      expect(getMatchingCategories("rdp").has("security")).toBe(false);
-      expect(getMatchingCategories("rdp", { experimental: true }).has("security")).toBe(true);
+      expect(getMatchingCategories("rdp").has("trusted-hosts")).toBe(false);
+      expect(getMatchingCategories("rdp", { experimental: true }).has("trusted-hosts")).toBe(true);
     });
 
     it("matches by label", () => {
@@ -146,6 +147,51 @@ describe("settingsRegistry", () => {
 
   describe("information architecture (UX-029)", () => {
     const categoryOf = (id: string) => SETTINGS_REGISTRY.find((s) => s.id === id)?.category;
+
+    it("splits Security by task without renaming a setting (#6677)", () => {
+      for (const id of [
+        "credentialStorageMode",
+        "credentialAutoLockMinutes",
+        "sharedCredentials",
+        "credentialVaultBackup",
+      ]) {
+        expect(categoryOf(id), id).toBe("security");
+      }
+      for (const id of ["sshTrustedHostKeys", "rdpTrustedCertificates"]) {
+        expect(categoryOf(id), id).toBe("trusted-hosts");
+      }
+      expect(categoryOf("workspaceImportConfirmations")).toBe("trusted-hosts");
+      expect(categoryOf("workflowLocalProcess")).toBe("local-programs");
+    });
+
+    it("puts Local programs beside Schedules and Trusted hosts under Security (#6677)", () => {
+      const group = (id: string) => CATEGORY_GROUPS.find((g) => g.id === id)?.categories;
+      expect(group("automation")).toEqual(["schedules", "local-programs"]);
+      expect(group("security")?.slice(0, 2)).toEqual(["security", "trusted-hosts"]);
+      const label = (id: string) => CATEGORIES.find((c) => c.id === id)?.label;
+      expect(label("security")).toBe("Passwords");
+      expect(label("trusted-hosts")).toBe("Trusted hosts");
+      expect(label("local-programs")).toBe("Local programs");
+    });
+
+    it("still finds every moved section by its old words and its new page (#6677)", () => {
+      const finds = (query: string, id: string) =>
+        filterSettings(query, { experimental: true }).some((s) => s.id === id);
+      for (const id of [
+        "sshTrustedHostKeys",
+        "rdpTrustedCertificates",
+        "workspaceImportConfirmations",
+        "workflowLocalProcess",
+      ]) {
+        expect(finds("security", id), id).toBe(true);
+      }
+      expect(finds("trusted hosts", "sshTrustedHostKeys")).toBe(true);
+      expect(finds("host key", "sshTrustedHostKeys")).toBe(true);
+      expect(finds("local programs", "workflowLocalProcess")).toBe(true);
+      expect(finds("allowlist", "workflowLocalProcess")).toBe(true);
+      expect(finds("automation", "workflowLocalProcess")).toBe(true);
+      expect(finds("passwords", "credentialStorageMode")).toBe(true);
+    });
 
     it("files the host-monitoring settings under Monitoring (#5775)", () => {
       for (const id of ["powerMonitoring", "monitorLocalShells", "statusBarMetrics"]) {
