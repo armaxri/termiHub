@@ -25,7 +25,7 @@ from typing import Any, Optional
 
 import pytest
 
-from termihub_harness import ConnectionsUi, LayoutUi, SidebarUi, SystemTest
+from termihub_harness import ConnectionsUi, LayoutUi, SidebarUi, SystemTest, TerminalUi
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.activity_bar_headers import (
     NEW_MENU,
@@ -142,7 +142,7 @@ def test_grade_empty_line():
 @pytest.mark.product_run
 @pytest.mark.integration
 class TestProductRunActivityBarSidebarHeaders(
-    ProductRunUi, LayoutUi, ConnectionsUi, SidebarUi, SystemTest
+    ProductRunUi, LayoutUi, TerminalUi, ConnectionsUi, SidebarUi, SystemTest
 ):
     phase = "Main window"
     request_timeout = 90.0

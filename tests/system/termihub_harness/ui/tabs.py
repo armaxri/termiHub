@@ -36,6 +36,11 @@ class TabsUi(HarnessMixin):
                 return tab
         return None
 
+    def tab_id_of(self, title_substr: str) -> str:
+        """Wait for the tab whose title contains ``title_substr`` and return its id."""
+        tab = self.wait(lambda: self.find_tab(title_substr), what=f"the {title_substr!r} tab")
+        return tab["id"]
+
     def active_tab(self) -> Optional[dict[str, Any]]:
         """The focused tab in the active leaf panel, or None."""
         active_panel_id = self.driver.get_state("activePanelId")
