@@ -79,6 +79,8 @@ export interface VisualScenario {
    * bare-word choices, and answer agent setup's architecture check (#6036).
    */
   choiceHelp?: boolean;
+  /** Keep `detect_agent_arch` pending, so the setup dialog stays detecting (#6647). */
+  agentSetupDetectHold?: boolean;
   /**
    * Answer the plugin file picker, `preview_plugin` and `assess_plugin_trust`
    * with an update whose preview carries an access diff (#4418).
@@ -1333,6 +1335,7 @@ export function handleCommand(cmd: string, args: Args): unknown {
 
     // ── data the sidebars list ──
     case "detect_agent_arch":
+      if (scenario.agentSetupDetectHold) return new Promise(() => {});
       return {
         arch: "aarch64",
         os: "Linux",
@@ -1343,6 +1346,9 @@ export function handleCommand(cmd: string, args: Args): unknown {
           "https://github.com/armaxri/termiHub/releases/download/v0.1.0/termihub-agent-linux-arm64",
         buildBranch: null,
       };
+    case "setup_remote_agent":
+      // The setup then streams `agent-setup-progress` events (#6647).
+      return { sessionId: "visual-agent-setup" };
     case "network_http_monitor_list":
       return populated ? HTTP_MONITORS : [];
     case "load_connections_and_folders":

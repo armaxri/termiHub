@@ -332,11 +332,16 @@ pub fn is_windows_arch(arch: &str) -> bool {
 /// slow upload returns [`TerminalError::Cancelled`] without waiting for the
 /// transfer to finish. The partially written remote file is closed but **not**
 /// removed — the caller owns the rollback (it knows the upload path).
-pub fn upload_via_sftp_cancellable(
+///
+/// `progress(sent, total)` is called once before the first chunk (`sent ==
+/// 0`) and after every chunk write (#6647). The caller throttles what it
+/// shows; this reports every chunk.
+pub fn upload_via_sftp_with_progress(
     session: &SshSession,
     local_path: &str,
     remote_path: &str,
     cancel: Option<&CancellationToken>,
+    progress: &mut dyn FnMut(u64, u64),
 ) -> Result<u64, TerminalError> {
     debug!(local_path, remote_path, "Uploading file via SFTP");
     block_on(async {
@@ -349,6 +354,7 @@ pub fn upload_via_sftp_cancellable(
             remote_path,
             DEFAULT_SFTP_STALL_TIMEOUT,
             cancel,
+            progress,
         )
         .await
     })
@@ -366,7 +372,7 @@ pub fn upload_bytes_via_sftp(
 }
 
 /// [`upload_bytes_via_sftp`] that also aborts promptly when `cancel` fires
-/// (#4060). See [`upload_via_sftp_cancellable`] for the cancel semantics.
+/// (#4060). See [`upload_via_sftp_with_progress`] for the cancel semantics.
 pub fn upload_bytes_via_sftp_cancellable(
     session: &SshSession,
     data: &[u8],
@@ -380,6 +386,7 @@ pub fn upload_bytes_via_sftp_cancellable(
         remote_path,
         DEFAULT_SFTP_STALL_TIMEOUT,
         cancel,
+        &mut |_, _| {},
     ))
 }
 
@@ -408,18 +415,23 @@ async fn cancellable_step<T>(
 /// Write `data` to `writer` in [`SFTP_UPLOAD_CHUNK`] pieces. Each chunk is
 /// bounded by `stall` (#3698) and raced against `cancel` (#4060), so a transfer
 /// that keeps progressing is never cut off by the deadline while a Cancel stops
-/// it between — or in the middle of — chunks.
+/// it between — or in the middle of — chunks. `progress(sent, total)` is called
+/// before the first chunk and after each one (#6647).
 async fn write_chunks<W>(
     writer: &mut W,
     data: &[u8],
     stall: Duration,
     cancel: Option<&CancellationToken>,
+    progress: &mut dyn FnMut(u64, u64),
 ) -> Result<(), TerminalError>
 where
     W: tokio::io::AsyncWrite + Unpin,
 {
     use tokio::io::AsyncWriteExt;
 
+    let total = data.len() as u64;
+    let mut sent = 0u64;
+    progress(sent, total);
     for chunk in data.chunks(SFTP_UPLOAD_CHUNK) {
         cancellable_step(cancel, stall, "Uploading via SFTP", async {
             writer
@@ -428,6 +440,8 @@ where
                 .map_err(|e| TerminalError::SshError(format!("write failed: {e}")))
         })
         .await?;
+        sent += chunk.len() as u64;
+        progress(sent, total);
     }
     Ok(())
 }
@@ -444,6 +458,7 @@ async fn upload_bytes_async(
     remote_path: &str,
     stall: Duration,
     cancel: Option<&CancellationToken>,
+    progress: &mut dyn FnMut(u64, u64),
 ) -> Result<u64, TerminalError> {
     let sftp = cancellable_step(
         cancel,
@@ -460,7 +475,7 @@ async fn upload_bytes_async(
     })
     .await?;
 
-    write_and_close(&mut remote, data, stall, cancel).await?;
+    write_and_close(&mut remote, data, stall, cancel, progress).await?;
     Ok(data.len() as u64)
 }
 
@@ -481,13 +496,14 @@ async fn write_and_close<W>(
     data: &[u8],
     stall: Duration,
     cancel: Option<&CancellationToken>,
+    progress: &mut dyn FnMut(u64, u64),
 ) -> Result<(), TerminalError>
 where
     W: tokio::io::AsyncWrite + Unpin,
 {
     use tokio::io::AsyncWriteExt;
 
-    if let Err(e) = write_chunks(remote, data, stall, cancel).await {
+    if let Err(e) = write_chunks(remote, data, stall, cancel, progress).await {
         if matches!(e, TerminalError::Cancelled) {
             debug!("SFTP upload cancelled; closing partial remote file");
             let _ = tokio::time::timeout(CLOSE_GRACE, remote.shutdown()).await;
@@ -1116,6 +1132,7 @@ mod tests {
                 "/tmp/never",
                 TEST_DEADLINE,
                 None,
+                &mut |_, _| {},
             ))
         })
         .await;
@@ -1199,7 +1216,7 @@ mod tests {
             .map(|i| (i % 251) as u8)
             .collect();
 
-        write_and_close(&mut writer, &data, LONG_STALL, None)
+        write_and_close(&mut writer, &data, LONG_STALL, None, &mut |_, _| {})
             .await
             .expect("upload succeeds");
         drop(writer);
@@ -1217,7 +1234,14 @@ mod tests {
         let mut writer = writer;
         let token = CancellationToken::new();
         token.cancel();
-        let result = write_and_close(&mut writer, &[1u8; 1024], LONG_STALL, Some(&token)).await;
+        let result = write_and_close(
+            &mut writer,
+            &[1u8; 1024],
+            LONG_STALL,
+            Some(&token),
+            &mut |_, _| {},
+        )
+        .await;
         assert!(
             matches!(result, Err(TerminalError::Cancelled)),
             "{result:?}"
@@ -1237,7 +1261,7 @@ mod tests {
         let started = Instant::now();
         let result = tokio::time::timeout(
             WATCHDOG,
-            write_chunks(&mut writer, &data, LONG_STALL, Some(&token)),
+            write_chunks(&mut writer, &data, LONG_STALL, Some(&token), &mut |_, _| {}),
         )
         .await
         .expect("cancel must interrupt the stalled write (#4060)");
@@ -1257,7 +1281,14 @@ mod tests {
         let (mut writer, mut reader) = tokio::io::duplex(4 * SFTP_UPLOAD_CHUNK);
         let token = CancellationToken::new();
         token.cancel();
-        let result = write_chunks(&mut writer, &[1u8; 1024], LONG_STALL, Some(&token)).await;
+        let result = write_chunks(
+            &mut writer,
+            &[1u8; 1024],
+            LONG_STALL,
+            Some(&token),
+            &mut |_, _| {},
+        )
+        .await;
         assert!(matches!(result, Err(TerminalError::Cancelled)));
         drop(writer);
         let mut received = Vec::new();
@@ -1282,11 +1313,45 @@ mod tests {
             got
         });
         let token = CancellationToken::new();
-        write_chunks(&mut writer, &data, LONG_STALL, Some(&token))
+        write_chunks(&mut writer, &data, LONG_STALL, Some(&token), &mut |_, _| {})
             .await
             .expect("uncancelled write succeeds");
         drop(writer);
         assert_eq!(drain.await.expect("drain join"), expected);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn write_chunks_reports_progress_per_chunk() {
+        // #6647: one report before the first chunk, then one per chunk, ending
+        // at the full size, so the setup dialog can draw a determinate bar.
+        let (mut writer, mut reader) = tokio::io::duplex(64 * 1024);
+        let data = vec![7u8; SFTP_UPLOAD_CHUNK * 2 + 17];
+        let total = data.len() as u64;
+        let drain = tokio::spawn(async move {
+            let mut got = Vec::new();
+            tokio::io::AsyncReadExt::read_to_end(&mut reader, &mut got)
+                .await
+                .expect("read pipe");
+            got.len()
+        });
+        let mut reports = Vec::new();
+        write_chunks(&mut writer, &data, LONG_STALL, None, &mut |sent, all| {
+            reports.push((sent, all))
+        })
+        .await
+        .expect("write succeeds");
+        drop(writer);
+        assert_eq!(drain.await.expect("drain join"), data.len());
+        let chunk = SFTP_UPLOAD_CHUNK as u64;
+        assert_eq!(
+            reports,
+            vec![
+                (0, total),
+                (chunk, total),
+                (2 * chunk, total),
+                (total, total)
+            ]
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1310,7 +1375,7 @@ mod tests {
     // ── Docker-backed integration test ───────────────────────────────────
     //
     // Exercises the real agent-deploy SFTP path (`connect_and_authenticate` +
-    // `upload_via_sftp_cancellable` + `run_remote_command`) against a live SSH server. These
+    // `upload_via_sftp_with_progress` + `run_remote_command`) against a live SSH server. These
     // helpers are the exact #828/#837 crash surface: they bridge async russh to
     // sync callers via `block_in_place` + `Handle::current()`, which require a
     // multi-threaded Tokio runtime worker context. The test runs them from
@@ -1426,11 +1491,12 @@ mod tests {
 
             let remote_path = format!("/tmp/termihub-agent-deploy-test-{}", uuid::Uuid::new_v4());
 
-            let uploaded = upload_via_sftp_cancellable(
+            let uploaded = upload_via_sftp_with_progress(
                 &session,
                 local_path.to_str().expect("utf-8 temp path"),
                 &remote_path,
                 None,
+                &mut |_, _| {},
             )?;
 
             let read_back = run_remote_command(&session, &format!("cat {remote_path}"));

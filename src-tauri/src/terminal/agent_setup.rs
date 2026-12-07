@@ -19,6 +19,10 @@ use crate::terminal::agent_setup_outcome::{
     ShellEnd, CHECK_TIMEOUT, SHELL_END_CEILING,
 };
 use crate::terminal::agent_setup_posix::{generate_setup_script, EXIT_SERVICE_FAILED};
+use crate::terminal::agent_setup_progress::{
+    connect_failure_kind, transfer_failure_kind, SetupPlan, UploadThrottle,
+    UPLOAD_PROGRESS_INTERVAL,
+};
 use crate::terminal::agent_setup_windows::{
     windows_echo_input, windows_setup_input, windows_setup_script, WINDOWS_ENTER,
     WINDOWS_SETUP_SCRIPT_NAME,
@@ -27,7 +31,7 @@ use crate::terminal::backend::RemoteAgentConfig;
 use crate::utils::errors::TerminalError;
 use crate::utils::remote_exec::{
     detect_binary_arch, detect_remote_info, expected_arch_for_uname, remove_via_sftp,
-    upload_bytes_via_sftp, upload_via_sftp_cancellable,
+    upload_bytes_via_sftp, upload_via_sftp_with_progress,
 };
 use crate::utils::ssh_auth::connect_and_authenticate;
 use termihub_core::backends::ssh::handler::SshSession;
@@ -154,6 +158,54 @@ pub struct AgentSetupProgress {
     /// The setup's terminal session, on a step that must only reach that run's
     /// tab (a Windows run's `sent` and its outcome, #5992).
     pub session_id: Option<String>,
+    /// 1-based position of `step` among the steps this run takes (#6647).
+    /// Absent on an outcome (`error`, `sent`, `done`, …).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub step_index: Option<u32>,
+    /// How many steps this run takes, with [`Self::step_index`] (#6647).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub step_total: Option<u32>,
+    /// Bytes of the agent binary sent so far, on an `upload` step (#6647).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, type = "number"))]
+    pub bytes_sent: Option<u64>,
+    /// The binary's size, with [`Self::bytes_sent`] (#6647).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, type = "number"))]
+    pub bytes_total: Option<u64>,
+    /// What kind of failure an `error` step is, so the dialog can name it and
+    /// say what to try (#6647). `message` keeps the raw text for Details.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub failure_kind: Option<AgentSetupFailureKind>,
+}
+
+/// The plain kind of an agent setup failure (#6647). Chosen from the error's
+/// code or the step that failed, never from localized text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub enum AgentSetupFailureKind {
+    /// The host could not be reached (refused, unresolvable, timed out).
+    Unreachable,
+    /// The host rejected the password, key or code.
+    SignInRejected,
+    /// The account may not write where the agent is uploaded or installed.
+    NoWriteAccess,
+    /// The host's disk (or the account's quota) is full.
+    DiskFull,
+    /// No agent build exists for the host's platform, or the chosen binary
+    /// is built for another one.
+    UnsupportedArchitecture,
+    /// The agent binary could not be downloaded.
+    DownloadFailed,
+    /// The install path is one the setup refuses.
+    InvalidInstallPath,
+    /// Anything else; the raw message says what happened.
+    Other,
 }
 
 /// Result returned to the frontend after initiating setup.
@@ -248,7 +300,7 @@ where
 /// context.
 ///
 /// The background phase calls SSH/SFTP helpers (`connect_and_authenticate`,
-/// `upload_via_sftp_cancellable`) that run async russh code via `block_in_place` plus
+/// `upload_via_sftp_with_progress`) that run async russh code via `block_in_place` plus
 /// `Handle::current().block_on(..)` internally. Both require a Tokio runtime
 /// context on the calling thread. A raw `std::thread` carries none, so invoking
 /// the helpers there aborts the whole process — the same crash fixed for the
@@ -281,6 +333,7 @@ fn run_setup_background(
     cancel: Option<&CancellationToken>,
 ) {
     let is_windows = agent_binary::is_windows_os(&setup_config.remote_os);
+    let plan = SetupPlan::for_config(setup_config);
     std::thread::sleep(std::time::Duration::from_millis(SHELL_INIT_DELAY_MS));
 
     if bail_if_cancelled(cancel).is_err() {
@@ -305,21 +358,22 @@ fn run_setup_background(
         rt_handle,
     );
 
-    emit_progress(
+    emit_step(
         app_handle,
         agent_id,
+        plan,
         "connect",
-        "Opening SFTP connection...",
+        "Opening the SFTP connection…",
     );
 
     let sftp_session = match connect_and_authenticate(ssh_config) {
         Ok(s) => s,
         Err(e) => {
             error!("Agent setup: SFTP connection failed: {}", e);
-            emit_progress(
+            emit_failure(
                 app_handle,
                 agent_id,
-                "error",
+                connect_failure_kind(&e),
                 &format!("SFTP connection failed: {}", e),
             );
             if is_windows {
@@ -378,7 +432,12 @@ fn run_setup_background(
             Ok(dir) => Some(dir),
             Err(e) => {
                 error!("Agent setup: {e}");
-                emit_progress(app_handle, agent_id, "error", &e.to_string());
+                emit_failure(
+                    app_handle,
+                    agent_id,
+                    transfer_failure_kind(&e),
+                    &e.to_string(),
+                );
                 inject_error_inline(session_manager, session_id, &e.to_string(), rt_handle);
                 return;
             }
@@ -402,18 +461,25 @@ fn run_setup_background(
         );
         return;
     }
-    emit_progress(app_handle, agent_id, "upload", "Uploading agent binary...");
     // The token is raced against every chunk, so a Cancel mid-upload stops the
-    // transfer promptly instead of waiting for it to finish (#4060).
-    match upload_via_sftp_cancellable(&sftp_session, &binary_path, upload_path, cancel) {
+    // transfer promptly instead of waiting for it to finish (#4060). Each chunk
+    // reports its bytes; the throttle keeps the dialog's bar to a few updates
+    // a second (#6647).
+    let mut throttle = UploadThrottle::new(UPLOAD_PROGRESS_INTERVAL);
+    let mut on_chunk = |sent: u64, total: u64| {
+        if throttle.should_emit(std::time::Instant::now(), sent, total) {
+            emit_upload_progress(app_handle, agent_id, plan, sent, total);
+        }
+    };
+    match upload_via_sftp_with_progress(
+        &sftp_session,
+        &binary_path,
+        upload_path,
+        cancel,
+        &mut on_chunk,
+    ) {
         Ok(bytes) => {
             info!("Agent setup: uploaded {} bytes", bytes);
-            emit_progress(
-                app_handle,
-                agent_id,
-                "upload",
-                &format!("Uploaded {} bytes", bytes),
-            );
         }
         Err(TerminalError::Cancelled) => {
             rollback_uploaded_binary(&sftp_session, upload_path);
@@ -429,10 +495,10 @@ fn run_setup_background(
         }
         Err(e) => {
             error!("Agent setup: upload failed: {}", e);
-            emit_progress(
+            emit_failure(
                 app_handle,
                 agent_id,
-                "error",
+                transfer_failure_kind(&e),
                 &format!("Upload failed: {}", e),
             );
             inject_setup_error(
@@ -466,6 +532,7 @@ fn run_setup_background(
         run_windows_install(
             agent_id,
             session_id,
+            plan,
             &sftp_session,
             &binary_path,
             app_handle,
@@ -488,7 +555,12 @@ fn run_setup_background(
     if let Err(e) = agent_install::validate_posix_agent_path(remote_path) {
         error!("Agent setup: {e}");
         rollback_uploaded_binary(&sftp_session, upload_path);
-        emit_progress(app_handle, agent_id, "error", &e.to_string());
+        emit_failure(
+            app_handle,
+            agent_id,
+            AgentSetupFailureKind::InvalidInstallPath,
+            &e.to_string(),
+        );
         inject_error_script(
             &sftp_session,
             session_manager,
@@ -513,7 +585,13 @@ fn run_setup_background(
         return;
     }
 
-    emit_progress(app_handle, agent_id, "script", "Uploading setup script...");
+    emit_step(
+        app_handle,
+        agent_id,
+        plan,
+        "script",
+        "Uploading the setup script…",
+    );
     let script_path = format!("{upload_dir}/{SETUP_SCRIPT_NAME}");
     match upload_bytes_via_sftp(&sftp_session, script.as_bytes(), &script_path) {
         Ok(bytes) => {
@@ -521,10 +599,10 @@ fn run_setup_background(
         }
         Err(e) => {
             error!("Agent setup: script upload failed: {}", e);
-            emit_progress(
+            emit_failure(
                 app_handle,
                 agent_id,
-                "error",
+                transfer_failure_kind(&e),
                 &format!("Script upload failed: {}", e),
             );
             inject_error_script(
@@ -538,7 +616,13 @@ fn run_setup_background(
         }
     }
 
-    emit_progress(app_handle, agent_id, "install", "Running setup script...");
+    emit_step(
+        app_handle,
+        agent_id,
+        plan,
+        "install",
+        "Running the setup script…",
+    );
     let exec_command = setup_exec_command(&upload_dir);
     let watch = SessionEndWatch::start(app_handle, session_id);
     inject_commands(session_manager, session_id, &exec_command, rt_handle);
@@ -660,6 +744,7 @@ fn rollback_uploaded_binary(sftp_session: &SshSession, upload_path: &str) {
 fn run_windows_install(
     agent_id: &str,
     session_id: &str,
+    plan: SetupPlan,
     sftp_session: &SshSession,
     binary_path: &str,
     app_handle: &AppHandle,
@@ -674,7 +759,12 @@ fn run_windows_install(
         Err(e) => {
             error!("Agent setup: {e}");
             rollback_uploaded_binary(sftp_session, agent_install::WINDOWS_UPLOAD_NAME);
-            emit_progress(app_handle, agent_id, "error", &e.to_string());
+            emit_failure(
+                app_handle,
+                agent_id,
+                AgentSetupFailureKind::Other,
+                &e.to_string(),
+            );
             // A fixed text: the error quotes remote output, which must never
             // be typed into the terminal.
             inject_setup_error(
@@ -690,11 +780,12 @@ fn run_windows_install(
     };
     info!("Agent setup: installing on Windows via {shell:?}");
 
-    emit_progress(
+    emit_step(
         app_handle,
         agent_id,
+        plan,
         "install",
-        "Installing agent binary...",
+        "Installing the agent…",
     );
     if let Err(e) = upload_bytes_via_sftp(
         sftp_session,
@@ -704,7 +795,7 @@ fn run_windows_install(
         error!("Agent setup: script upload failed: {e}");
         rollback_uploaded_binary(sftp_session, agent_install::WINDOWS_UPLOAD_NAME);
         let message = format!("Script upload failed: {e}");
-        emit_progress(app_handle, agent_id, "error", &message);
+        emit_failure(app_handle, agent_id, transfer_failure_kind(&e), &message);
         inject_windows_error(session_manager, session_id, &message, rt_handle);
         return;
     }
@@ -734,7 +825,7 @@ fn run_windows_install(
         agent_id,
         session_id,
         "sent",
-        "Install commands sent, waiting for the result...",
+        "Install commands sent, waiting for the result…",
     );
     info!("Agent setup: Windows install commands sent for agent {agent_id}");
 
@@ -833,6 +924,7 @@ fn resolve_binary(
     rt_handle: &tokio::runtime::Handle,
 ) -> Option<String> {
     let is_windows = agent_binary::is_windows_os(&setup_config.remote_os);
+    let plan = SetupPlan::for_config(setup_config);
     match &setup_config.binary_source {
         AgentBinarySource::GithubDownload => {
             let version = env!("CARGO_PKG_VERSION");
@@ -847,7 +939,12 @@ fn resolve_binary(
                         setup_config.remote_os, setup_config.remote_arch
                     );
                     error!("Agent setup: {}", msg);
-                    emit_progress(app_handle, agent_id, "error", &msg);
+                    emit_failure(
+                        app_handle,
+                        agent_id,
+                        AgentSetupFailureKind::UnsupportedArchitecture,
+                        &msg,
+                    );
                     inject_setup_error(
                         is_windows,
                         sftp_session,
@@ -860,19 +957,21 @@ fn resolve_binary(
                 }
             };
 
-            emit_progress(
+            emit_step(
                 app_handle,
                 agent_id,
+                plan,
                 "download",
-                "Downloading agent binary from GitHub...",
+                "Downloading the agent from GitHub…",
             );
 
             match agent_binary::resolve_agent_binary(app_handle, version, arch_suffix, |_, _| {}) {
                 Ok(path) => {
                     info!("Agent setup: resolved binary at {}", path.display());
-                    emit_progress(
+                    emit_step(
                         app_handle,
                         agent_id,
+                        plan,
                         "download",
                         &format!("Binary ready ({})", arch_suffix),
                     );
@@ -881,7 +980,12 @@ fn resolve_binary(
                 Err(e) => {
                     let msg = format!("Failed to obtain agent binary: {}", e);
                     error!("Agent setup: {}", msg);
-                    emit_progress(app_handle, agent_id, "error", &msg);
+                    emit_failure(
+                        app_handle,
+                        agent_id,
+                        AgentSetupFailureKind::DownloadFailed,
+                        &msg,
+                    );
                     inject_setup_error(
                         is_windows,
                         sftp_session,
@@ -906,7 +1010,12 @@ fn resolve_binary(
                         setup_config.remote_os, setup_config.remote_arch
                     );
                     error!("Agent setup: {}", msg);
-                    emit_progress(app_handle, agent_id, "error", &msg);
+                    emit_failure(
+                        app_handle,
+                        agent_id,
+                        AgentSetupFailureKind::UnsupportedArchitecture,
+                        &msg,
+                    );
                     inject_setup_error(
                         is_windows,
                         sftp_session,
@@ -919,9 +1028,10 @@ fn resolve_binary(
                 }
             };
 
-            emit_progress(
+            emit_step(
                 app_handle,
                 agent_id,
+                plan,
                 "download",
                 &format!("Downloading branch build ({branch}) from GitHub…"),
             );
@@ -929,9 +1039,10 @@ fn resolve_binary(
             match agent_binary::resolve_branch_build_binary(branch, arch_suffix, |_, _| {}) {
                 Ok(path) => {
                     info!("Agent setup: resolved branch binary at {}", path.display());
-                    emit_progress(
+                    emit_step(
                         app_handle,
                         agent_id,
+                        plan,
                         "download",
                         &format!("Branch binary ready ({arch_suffix})"),
                     );
@@ -940,7 +1051,12 @@ fn resolve_binary(
                 Err(e) => {
                     let msg = format!("Failed to obtain branch build binary: {}", e);
                     error!("Agent setup: {}", msg);
-                    emit_progress(app_handle, agent_id, "error", &msg);
+                    emit_failure(
+                        app_handle,
+                        agent_id,
+                        AgentSetupFailureKind::DownloadFailed,
+                        &msg,
+                    );
                     inject_setup_error(
                         is_windows,
                         sftp_session,
@@ -965,7 +1081,12 @@ fn resolve_binary(
                             binary_arch, expected, setup_config.remote_arch
                         );
                         error!("Agent setup: {}", msg);
-                        emit_progress(app_handle, agent_id, "error", &msg);
+                        emit_failure(
+                            app_handle,
+                            agent_id,
+                            AgentSetupFailureKind::UnsupportedArchitecture,
+                            &msg,
+                        );
                         inject_setup_error(
                             is_windows,
                             sftp_session,
@@ -1095,9 +1216,77 @@ fn generate_error_script(message: &str) -> String {
     )
 }
 
+/// The bare event for `step`, with none of the optional details.
+fn progress_event(agent_id: &str, step: &str, message: &str) -> AgentSetupProgress {
+    AgentSetupProgress {
+        agent_id: agent_id.to_string(),
+        step: step.to_string(),
+        message: message.to_string(),
+        session_id: None,
+        step_index: None,
+        step_total: None,
+        bytes_sent: None,
+        bytes_total: None,
+        failure_kind: None,
+    }
+}
+
+/// The event for an in-flight `step`, numbered within `plan` (#6647).
+fn step_event(agent_id: &str, plan: SetupPlan, step: &str, message: &str) -> AgentSetupProgress {
+    let position = plan.position(step);
+    AgentSetupProgress {
+        step_index: position.map(|(index, _)| index),
+        step_total: position.map(|(_, total)| total),
+        ..progress_event(agent_id, step, message)
+    }
+}
+
+/// The `upload` step's event with `sent` of `total` bytes (#6647).
+fn upload_event(agent_id: &str, plan: SetupPlan, sent: u64, total: u64) -> AgentSetupProgress {
+    AgentSetupProgress {
+        bytes_sent: Some(sent),
+        bytes_total: Some(total),
+        ..step_event(agent_id, plan, "upload", "Uploading the agent…")
+    }
+}
+
+/// The `error` event for a failure of `kind` (#6647).
+fn failure_event(agent_id: &str, kind: AgentSetupFailureKind, message: &str) -> AgentSetupProgress {
+    AgentSetupProgress {
+        failure_kind: Some(kind),
+        ..progress_event(agent_id, "error", message)
+    }
+}
+
 /// Emit a setup progress event to the frontend.
 fn emit_progress(app_handle: &AppHandle, agent_id: &str, step: &str, message: &str) {
-    emit_event(app_handle, agent_id, None, step, message);
+    emit_event(app_handle, progress_event(agent_id, step, message));
+}
+
+/// Emit an in-flight `step`, with its place in `plan`.
+fn emit_step(app_handle: &AppHandle, agent_id: &str, plan: SetupPlan, step: &str, message: &str) {
+    emit_event(app_handle, step_event(agent_id, plan, step, message));
+}
+
+/// Emit how far the binary upload got.
+fn emit_upload_progress(
+    app_handle: &AppHandle,
+    agent_id: &str,
+    plan: SetupPlan,
+    sent: u64,
+    total: u64,
+) {
+    emit_event(app_handle, upload_event(agent_id, plan, sent, total));
+}
+
+/// Emit a setup failure of `kind`; `message` is the raw text.
+fn emit_failure(
+    app_handle: &AppHandle,
+    agent_id: &str,
+    kind: AgentSetupFailureKind,
+    message: &str,
+) {
+    emit_event(app_handle, failure_event(agent_id, kind, message));
 }
 
 /// [`emit_progress`] for the run of `session_id` only.
@@ -1108,22 +1297,14 @@ fn emit_session_progress(
     step: &str,
     message: &str,
 ) {
-    emit_event(app_handle, agent_id, Some(session_id), step, message);
+    let event = AgentSetupProgress {
+        session_id: Some(session_id.to_string()),
+        ..progress_event(agent_id, step, message)
+    };
+    emit_event(app_handle, event);
 }
 
-fn emit_event(
-    app_handle: &AppHandle,
-    agent_id: &str,
-    session_id: Option<&str>,
-    step: &str,
-    message: &str,
-) {
-    let event = AgentSetupProgress {
-        agent_id: agent_id.to_string(),
-        step: step.to_string(),
-        message: message.to_string(),
-        session_id: session_id.map(str::to_string),
-    };
+fn emit_event(app_handle: &AppHandle, event: AgentSetupProgress) {
     if let Err(e) = app_handle.emit("agent-setup-progress", &event) {
         error!("Agent setup: failed to emit progress: {}", e);
     }
@@ -1431,6 +1612,50 @@ mod tests {
         let json = serde_json::to_string(&result).unwrap();
         assert!(json.contains("sessionId"));
         assert!(json.contains("sess-123"));
+    }
+
+    fn linux_download_plan() -> SetupPlan {
+        SetupPlan::for_config(&AgentSetupConfig {
+            binary_source: AgentBinarySource::GithubDownload,
+            remote_os: "Linux".to_string(),
+            remote_arch: "x86_64".to_string(),
+            remote_path: None,
+            install_service: false,
+        })
+    }
+
+    #[test]
+    fn a_step_event_carries_its_place_and_no_upload_bytes() {
+        let event = step_event("a-1", linux_download_plan(), "connect", "Connecting");
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["stepIndex"], 1);
+        assert_eq!(json["stepTotal"], 5);
+        assert!(json.get("bytesSent").is_none());
+        assert!(json.get("failureKind").is_none());
+    }
+
+    #[test]
+    fn an_upload_event_carries_bytes_sent_and_total() {
+        let event = upload_event("a-1", linux_download_plan(), 1_048_576, 8_388_608);
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["step"], "upload");
+        assert_eq!(json["stepIndex"], 3);
+        assert_eq!(json["bytesSent"], 1_048_576);
+        assert_eq!(json["bytesTotal"], 8_388_608);
+    }
+
+    #[test]
+    fn a_failure_event_names_its_kind_and_keeps_the_raw_text() {
+        let event = failure_event(
+            "a-1",
+            AgentSetupFailureKind::NoWriteAccess,
+            "Upload failed: Permission denied",
+        );
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["step"], "error");
+        assert_eq!(json["failureKind"], "noWriteAccess");
+        assert_eq!(json["message"], "Upload failed: Permission denied");
+        assert!(json.get("stepIndex").is_none());
     }
 }
 
