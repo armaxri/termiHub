@@ -9,6 +9,16 @@
   padding: var(--spacing-xxs) var(--spacing-sm);
 }
 
+/* The h3 around the title (#6598): it takes the title's place in the row and
+   has no heading look of its own. */
+.sidebar-section-header__heading {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+}
+
 .sidebar-section-header__title {
   display: inline-flex;
   align-items: center;

@@ -100,6 +100,14 @@
   min-height: 28px;
 }
 
+/* The h3 around a group's toggle (#6598): no heading look of its own. */
+.connection-list__group-heading {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+}
+
 .connection-list__group-toggle {
   display: flex;
   align-items: center;
