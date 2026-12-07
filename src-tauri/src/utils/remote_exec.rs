@@ -598,6 +598,29 @@ impl fmt::Display for ElfArch {
 /// ELF magic bytes: `\x7fELF`
 const ELF_MAGIC: [u8; 4] = [0x7f, b'E', b'L', b'F'];
 
+/// The architecture an ELF image is built for, from its leading bytes.
+/// `None` when the bytes are not an ELF image (or are cut off before the
+/// `e_machine` field).
+pub fn elf_arch_of(header: &[u8]) -> Option<ElfArch> {
+    if header.get(0..4)? != ELF_MAGIC {
+        return None;
+    }
+    let little_endian = *header.get(5)? == 1;
+    let bytes = [*header.get(18)?, *header.get(19)?];
+    let e_machine = if little_endian {
+        u16::from_le_bytes(bytes)
+    } else {
+        u16::from_be_bytes(bytes)
+    };
+    Some(match e_machine {
+        0x03 => ElfArch::X86,
+        0x3E => ElfArch::X86_64,
+        0x28 => ElfArch::Arm,
+        0xB7 => ElfArch::Aarch64,
+        other => ElfArch::Unknown(other),
+    })
+}
+
 /// Read the ELF header of a local binary and return its architecture.
 pub fn detect_binary_arch(path: &str) -> Result<ElfArch, TerminalError> {
     use std::io::Read;
@@ -609,28 +632,13 @@ pub fn detect_binary_arch(path: &str) -> Result<ElfArch, TerminalError> {
     file.read_exact(&mut header)
         .map_err(|e| TerminalError::SpawnFailed(format!("read binary header failed: {e}")))?;
 
-    if header[0..4] != ELF_MAGIC {
-        return Err(TerminalError::SpawnFailed(
+    let arch = elf_arch_of(&header).ok_or_else(|| {
+        TerminalError::SpawnFailed(
             "Binary is not a Linux ELF executable (wrong magic bytes). \
              Make sure you selected a Linux binary, not a macOS or Windows one."
                 .to_string(),
-        ));
-    }
-
-    let little_endian = header[5] == 1;
-    let e_machine = if little_endian {
-        u16::from_le_bytes([header[18], header[19]])
-    } else {
-        u16::from_be_bytes([header[18], header[19]])
-    };
-
-    let arch = match e_machine {
-        0x03 => ElfArch::X86,
-        0x3E => ElfArch::X86_64,
-        0x28 => ElfArch::Arm,
-        0xB7 => ElfArch::Aarch64,
-        other => ElfArch::Unknown(other),
-    };
+        )
+    })?;
     debug!(path, %arch, "Detected binary architecture");
     Ok(arch)
 }
