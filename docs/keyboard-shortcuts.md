@@ -362,17 +362,23 @@ search field. While it is open:
 
 ## File transfer list keys
 
-Each pane of the file transfer view is a multi-selectable list. When a pane's list has
-focus:
+Each pane of the file transfer view is a multi-selectable list, with the Files
+sidebar's filter box, Name / Modified / Size sort headers and a hidden-files toggle
+above it. Right-click a row to open, rename or delete it or to create a folder; drop
+rows from the other pane onto a folder row to copy them into that folder. When a
+pane's list has focus:
 
-| Key                                                            | Action                                                  |
-| -------------------------------------------------------------- | ------------------------------------------------------- |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another row (add Shift to extend the selection) |
-| <kbd>Space</kbd>                                               | Select or unselect the row                              |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                    | Select all rows                                         |
-| <kbd>Enter</kbd>                                               | Open the folder                                         |
-| <kbd>Backspace</kbd>                                           | Go up one folder                                        |
-| <kbd>F5</kbd>                                                  | Copy the selection to the other pane                    |
+| Key                                                                     | Action                                                                     |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>          | Move to another row (add Shift to extend the selection)                    |
+| <kbd>Space</kbd>                                                        | Select or unselect the row                                                 |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                             | Select all rows                                                            |
+| <kbd>Enter</kbd>                                                        | Open the folder                                                            |
+| <kbd>Backspace</kbd>                                                    | Go up one folder                                                           |
+| <kbd>F5</kbd>                                                           | Copy the selection to the other pane                                       |
+| <kbd>F2</kbd>                                                           | Rename the row                                                             |
+| <kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd> | Delete the selected rows, after the same confirmation as the menu's Delete |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                          | Open the row's actions menu (the right-click menu)                         |
 
 ## Terminal search keys
 

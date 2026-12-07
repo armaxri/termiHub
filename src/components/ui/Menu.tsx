@@ -3,6 +3,13 @@ import * as RadixContextMenu from "@radix-ui/react-context-menu";
 import * as RadixDropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronRight } from "lucide-react";
 import { ICON_SIZE } from "./iconSize";
+import { MenuScrollCues } from "./MenuScrollCues";
+import {
+  contextMenuAlignOffset,
+  lastContextMenuY,
+  MENU_COLLISION_PADDING,
+  setRef,
+} from "./menuPlacement";
 import "./ui.css";
 
 /**
@@ -87,6 +94,8 @@ interface MenuContentExtras {
   width?: MenuWidth;
 }
 
+export { contextMenuAlignOffset, MENU_COLLISION_PADDING } from "./menuPlacement";
+
 // ── Roots & triggers ──────────────────────────────────────────────────────
 
 /** Root of a right-click context menu. */
@@ -111,9 +120,23 @@ export const ContextMenuContent = React.forwardRef<
   React.ElementRef<typeof RadixContextMenu.Content>,
   ContextMenuContentProps
 >(function ContextMenuContent(
-  { className, container, width, children, onPointerDownCapture, ...rest },
+  { className, container, width, style, alignOffset, children, onPointerDownCapture, ...rest },
   ref
 ) {
+  // Open up from the pointer when it fits better there (#6660), unless the caller chose.
+  // Measured as the surface attaches (the portal renders it after this component
+  // mounts), before Radix applies the height cap: its natural height.
+  const [autoOffset, setAutoOffset] = React.useState(0);
+  const surfaceRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      setRef(ref, node);
+      if (!node) return;
+      setAutoOffset(
+        contextMenuAlignOffset(lastContextMenuY(), node.offsetHeight, window.innerHeight)
+      );
+    },
+    [ref]
+  );
   // The content mounts when the menu opens, so the guard starts armed.
   const armed = React.useRef(true);
   const guard = React.useMemo<OpeningReleaseGuard>(() => ({ armed }), []);
@@ -129,8 +152,18 @@ export const ContextMenuContent = React.forwardRef<
   return (
     <RadixContextMenu.Portal container={container}>
       <RadixContextMenu.Content
-        ref={ref}
+        ref={surfaceRef}
         className={cx("ui-menu__content", width === "wide" && "ui-menu__content--wide", className)}
+        alignOffset={alignOffset ?? autoOffset}
+        avoidCollisions
+        collisionPadding={MENU_COLLISION_PADDING}
+        // Cap the surface to the room Radix found; it scrolls past that (#6660).
+        style={
+          {
+            "--ui-menu-max-height": "var(--radix-context-menu-content-available-height)",
+            ...style,
+          } as React.CSSProperties
+        }
         onPointerDownCapture={(event) => {
           onPointerDownCapture?.(event);
           armed.current = false;
@@ -138,7 +171,9 @@ export const ContextMenuContent = React.forwardRef<
         {...rest}
       >
         <OpeningReleaseGuardContext.Provider value={guard}>
-          <MenuKindContext.Provider value="context">{children}</MenuKindContext.Provider>
+          <MenuKindContext.Provider value="context">
+            <MenuScrollCues>{children}</MenuScrollCues>
+          </MenuKindContext.Provider>
         </OpeningReleaseGuardContext.Provider>
       </RadixContextMenu.Content>
     </RadixContextMenu.Portal>
@@ -163,6 +198,8 @@ export const DropdownMenuContent = React.forwardRef<
         className={cx("ui-menu__content", width === "wide" && "ui-menu__content--wide", className)}
         // A dialog clips what it holds, so its menu fits into it (and scrolls).
         collisionBoundary={container instanceof Element ? container : undefined}
+        avoidCollisions
+        collisionPadding={MENU_COLLISION_PADDING}
         style={
           {
             "--ui-menu-max-height": "var(--radix-dropdown-menu-content-available-height)",
@@ -171,7 +208,9 @@ export const DropdownMenuContent = React.forwardRef<
         }
         {...rest}
       >
-        <MenuKindContext.Provider value="dropdown">{children}</MenuKindContext.Provider>
+        <MenuKindContext.Provider value="dropdown">
+          <MenuScrollCues>{children}</MenuScrollCues>
+        </MenuKindContext.Provider>
       </RadixDropdownMenu.Content>
     </RadixDropdownMenu.Portal>
   );
@@ -424,12 +463,27 @@ export type MenuSubContentProps = React.ComponentPropsWithoutRef<
 
 /** The portaled surface of a submenu, styled like its parent content. */
 export const MenuSubContent = React.forwardRef<HTMLDivElement, MenuSubContentProps>(
-  function MenuSubContent({ className, container, width, style, ...rest }, ref) {
+  function MenuSubContent({ className, container, width, style, children, ...rest }, ref) {
     const kind = useMenuKind("MenuSubContent");
     const classes = cx("ui-menu__content", width === "wide" && "ui-menu__content--wide", className);
+    const body = <MenuScrollCues>{children}</MenuScrollCues>;
     return kind === "context" ? (
       <RadixContextMenu.Portal container={container}>
-        <RadixContextMenu.SubContent ref={ref} className={classes} style={style} {...rest} />
+        <RadixContextMenu.SubContent
+          ref={ref}
+          className={classes}
+          avoidCollisions
+          collisionPadding={MENU_COLLISION_PADDING}
+          style={
+            {
+              "--ui-menu-max-height": "var(--radix-context-menu-content-available-height)",
+              ...style,
+            } as React.CSSProperties
+          }
+          {...rest}
+        >
+          {body}
+        </RadixContextMenu.SubContent>
       </RadixContextMenu.Portal>
     ) : (
       <RadixDropdownMenu.Portal container={container}>
@@ -437,6 +491,8 @@ export const MenuSubContent = React.forwardRef<HTMLDivElement, MenuSubContentPro
           ref={ref}
           className={classes}
           collisionBoundary={container instanceof Element ? container : undefined}
+          avoidCollisions
+          collisionPadding={MENU_COLLISION_PADDING}
           style={
             {
               "--ui-menu-max-height": "var(--radix-dropdown-menu-content-available-height)",
@@ -444,7 +500,9 @@ export const MenuSubContent = React.forwardRef<HTMLDivElement, MenuSubContentPro
             } as React.CSSProperties
           }
           {...rest}
-        />
+        >
+          {body}
+        </RadixDropdownMenu.SubContent>
       </RadixDropdownMenu.Portal>
     );
   }
