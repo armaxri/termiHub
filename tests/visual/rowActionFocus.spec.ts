@@ -1,0 +1,137 @@
+/**
+ * #6853: a sidebar row's hover-revealed action, focused from the keyboard, never
+ * draws its focus ring over the row's name, and the name never runs on under
+ * the revealed actions. Each monitor, service and automation row in turn gets
+ * keyboard focus on the action nearest its name (the first one revealed), each
+ * connection row focus on itself (its Connect is not in the tab order), and the
+ * shared layout audit checks the sidebar for text under a control or its ring. 800x600 at the minimum sidebar width, in
+ * the dark theme and High contrast dark (a 3px ring).
+ *
+ * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts rowActionFocus --workers=1`.
+ * The shots land in `test-results/screens/row-action-focus/`.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { VisualHandle } from "./harness/visualHandle";
+import { auditLayout, type LayoutIssue } from "./layoutAudit";
+import { SCREENS } from "./surfaces";
+import { styledPrimitiveClasses } from "./uiClasses";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const STYLED_CLASSES = styledPrimitiveClasses();
+const DIR = join(SCREENS, "row-action-focus");
+const THEMES = ["dark", "high-contrast-dark"];
+
+test.use({ viewport: { width: 800, height: 600 } });
+
+/** The first action revealed beside the name: the leftmost of the overlay. */
+const SHARED_ROW_ACTION =
+  ".sidebar-list-item:not(.sidebar-list-item--primary-action) .sidebar-list-item__actions button, " +
+  ".sidebar-list-item--primary-action .sidebar-list-item__more button";
+
+const SIDEBARS = [
+  // A connection row's Connect is not in the tab order: the row itself takes
+  // keyboard focus and reveals Connect beside its name (#6632).
+  { view: "connections", rows: "[data-testid^=connection-item-]", action: "self" },
+  { view: "network-tools", rows: "[data-testid^=monitor-row-]", action: SHARED_ROW_ACTION },
+  { view: "services", rows: ".service-row", action: SHARED_ROW_ACTION },
+  { view: "automations", rows: "[data-testid^=automation-item-]", action: SHARED_ROW_ACTION },
+] as const;
+
+/**
+ * #6861: the selected automation row (Edit shown beside Run) keeps a long
+ * sibling tail, `Ni…database replica`, so its head is cut to ~3 characters.
+ * The name is not under any action there; drop this when #6861 lands.
+ */
+const KNOWN_6853_FOLLOW_UP = (issue: LayoutIssue): boolean =>
+  issue.kind === "truncated-text" && issue.where.includes('"Nightly backup of the Frankfurt"');
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+  await page.waitForTimeout(100);
+}
+
+async function boot(page: Page, theme: string, view: string): Promise<void> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  await page.evaluate(
+    ([t, v]) => {
+      const state = window.__visual.store.getState() as unknown as {
+        sidebarView: string;
+        sidebarCollapsed: boolean;
+        setSidebarView(view: string): void;
+      };
+      if (state.sidebarView !== v || state.sidebarCollapsed) state.setSidebarView(v);
+      window.__visual.applyTheme(t);
+    },
+    [theme, view] as const
+  );
+  await page.locator("[data-testid=sidebar]").waitFor();
+  const min = Number(
+    await page.locator("[role=separator][aria-valuemin]").first().getAttribute("aria-valuemin")
+  );
+  await page.evaluate(
+    (w) =>
+      (
+        window.__visual.store.getState() as unknown as { setSidebarWidth(w: number): void }
+      ).setSidebarWidth(w),
+    min
+  );
+  await settle(page);
+}
+
+/** Mark the first action of every row matching `rows`; how many were marked. */
+function markActions([rows, action]: readonly [string, string]): number {
+  let n = 0;
+  for (const row of Array.from(document.querySelectorAll<HTMLElement>(rows))) {
+    const button = action === "self" ? row : row.querySelector<HTMLElement>(action);
+    if (!button) continue;
+    button.dataset.rowActionFocus = String(n++);
+  }
+  return n;
+}
+
+for (const theme of THEMES) {
+  for (const { view, rows, action } of SIDEBARS) {
+    test(`${view}: a focused row action's ring leaves the name clear (${theme})`, async ({
+      page,
+    }) => {
+      await boot(page, theme, view);
+      await page.locator(rows).first().waitFor();
+      const count = await page.evaluate(markActions, [rows, action] as const);
+      expect(count, `${view} has rows with actions`).toBeGreaterThan(0);
+      for (let i = 0; i < count; i++) {
+        const button = page.locator(`[data-row-action-focus="${i}"]`);
+        // Keyboard focus, so :focus-visible draws the ring.
+        await button.evaluate((el) => (el as HTMLElement).focus());
+        await page.keyboard.press("Shift");
+        await settle(page);
+        await page
+          .locator("[data-testid=sidebar]")
+          .screenshot({ path: join(DIR, `${view}--${theme}--row-${i}.png`) });
+        const issues = (
+          await page.evaluate(auditLayout, {
+            root: "[data-testid=sidebar]",
+            styledClasses: STYLED_CLASSES,
+          })
+        ).filter((issue) => !KNOWN_6853_FOLLOW_UP(issue));
+        expect.soft(issues, `${view} row ${i} focused`).toEqual([]);
+      }
+    });
+  }
+}
