@@ -1601,16 +1601,19 @@ mod tests {
                 message: "No such container: web".into(),
             },
         );
-        assert_eq!(err.connect_failure_kind(), Some(ConnectFailureKind::NotFound));
-        assert!(err.user_message().starts_with("Container 'web' was not found"));
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(ConnectFailureKind::NotFound)
+        );
+        assert!(err
+            .user_message()
+            .starts_with("Container 'web' was not found"));
     }
 
     #[test]
     fn runtime_dropping_away_during_inspect_is_runtime_unavailable() {
-        let err = existing_container_inspect_error(
-            "web",
-            &bollard::errors::Error::RequestTimeoutError,
-        );
+        let err =
+            existing_container_inspect_error("web", &bollard::errors::Error::RequestTimeoutError);
         assert_eq!(
             err.connect_failure_kind(),
             Some(ConnectFailureKind::RuntimeUnavailable)
@@ -1620,7 +1623,10 @@ mod tests {
     #[test]
     fn stopped_attach_container_is_classified_not_running() {
         let err = existing_container_not_running("web");
-        assert_eq!(err.connect_failure_kind(), Some(ConnectFailureKind::NotRunning));
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(ConnectFailureKind::NotRunning)
+        );
         assert_eq!(err.user_message(), "Container 'web' is not running");
     }
 
@@ -1632,7 +1638,9 @@ mod tests {
             Some(ConnectFailureKind::RuntimeUnavailable)
         );
         // Renders like the untyped spawn failure it replaces.
-        assert!(err.to_string().starts_with("Spawn failed: Selected runtime"));
+        assert!(err
+            .to_string()
+            .starts_with("Spawn failed: Selected runtime"));
     }
     use crate::config::ContainerRuntime;
     use crate::connection::validate_settings;

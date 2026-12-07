@@ -491,8 +491,7 @@ mod tests {
         for (prefix, text) in CONNECT_ERROR_PREFIXES.iter().zip(rendered) {
             assert_eq!(text, format!("{prefix}x"));
         }
-        let classified =
-            SessionError::classified(ConnectFailureKind::NotRunning, "x").to_string();
+        let classified = SessionError::classified(ConnectFailureKind::NotRunning, "x").to_string();
         assert_eq!(strip_session_error_prefix(&classified), "x");
     }
 

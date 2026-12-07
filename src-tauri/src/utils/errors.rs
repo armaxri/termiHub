@@ -763,7 +763,10 @@ mod tests {
         let err = TerminalError::from_session_ssh(SessionError::SpawnFailed(
             "Failed to load key: gone".into(),
         ));
-        assert_eq!(err.to_string(), "SSH error: Spawn failed: Failed to load key: gone");
+        assert_eq!(
+            err.to_string(),
+            "SSH error: Spawn failed: Failed to load key: gone"
+        );
         assert_eq!(err.connect_detail(), "Failed to load key: gone");
         assert_eq!(
             TerminalError::ConnectionFailed("Connection failed: x".into()).connect_detail(),
