@@ -401,7 +401,8 @@ describe("file browser menu state and grouping (#5832)", () => {
     await openFileBrowserMoreMenu();
     const menu = el("file-browser-more-menu")!;
     const heading = el("file-browser-more-menu-folder")!;
-    expect(menu.firstElementChild).toBe(heading);
+    // The first row, after the hidden "more above" scroll cue (#6660).
+    expect(menu.querySelector(":scope > :not([data-scroll-cue])")).toBe(heading);
     expect(heading.textContent?.trim()).toBe("projects");
     expect(heading.getAttribute("title")).toBe("/home/user/projects");
     expect(heading.getAttribute("role") ?? "").not.toMatch(/^menuitem/);

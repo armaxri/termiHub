@@ -62,6 +62,14 @@ vi.mock("@dnd-kit/core", async () => {
 });
 
 import { TooltipProvider } from "@/components/ui";
+import { setupVirtualListSizing } from "@/test/virtualListSize";
+
+// The pane rows are virtualized (#6643): give the list a viewport under jsdom.
+setupVirtualListSizing({
+  listClass: "transfer-pane__list",
+  innerClass: "transfer-pane__list-inner",
+  height: 600,
+});
 import { useAppStore } from "@/store/appStore";
 import { useFileBookmarksStore } from "@/store/fileBookmarksStore";
 import type { FileBookmark } from "@/types/fileBookmark";
@@ -268,6 +276,36 @@ describe("TransferView", () => {
     expect(engine.copyBetweenPanes).toHaveBeenCalledWith(
       expect.objectContaining({ from: "remote", entries: dragged, destDir: "/home/me" })
     );
+  });
+
+  it("copies into a folder row it is dropped on, checking that folder for clashes (#6643)", async () => {
+    await render({ remoteTabId: "tab-ssh" });
+    const dragged = [REMOTE["/srv/app"][0]]; // a.txt — clashes in /home/me, not in docs
+    await act(async () => {
+      dndProps?.onDragEnd?.({
+        active: { data: { current: { side: "remote", entries: dragged } } },
+        over: { data: { current: { side: "local", destDir: "/home/me/docs" } } },
+      } as unknown as DndCore.DragEndEvent);
+    });
+    await flush();
+    expect(api.localListDir).toHaveBeenCalledWith("/home/me/docs");
+    expect(engine.copyBetweenPanes).toHaveBeenCalledWith(
+      expect.objectContaining({ from: "remote", entries: dragged, destDir: "/home/me/docs" })
+    );
+  });
+
+  it("asks before replacing an item in the folder row dropped on (#6643)", async () => {
+    await render({ remoteTabId: "tab-ssh" });
+    const dragged = [entry("/srv/app/inner.md")];
+    await act(async () => {
+      dndProps?.onDragEnd?.({
+        active: { data: { current: { side: "remote", entries: dragged } } },
+        over: { data: { current: { side: "local", destDir: "/home/me/docs" } } },
+      } as unknown as DndCore.DragEndEvent);
+    });
+    await flush();
+    expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("inner.md already exists in /home/me/docs");
   });
 
   it("ignores a drop back onto the pane the rows came from", async () => {
