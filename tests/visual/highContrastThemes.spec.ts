@@ -58,7 +58,10 @@ async function boot(page: Page, theme: string, scenario: VisualScenario = {}): P
   // The theme is the saved setting, so Settings ▸ Appearance shows it too.
   await page.addInitScript(
     ([t, s]) => {
-      window.__VISUAL_SCENARIO__ = { ...s, settingsOverrides: { theme: t } };
+      window.__VISUAL_SCENARIO__ = {
+        ...s,
+        settingsOverrides: { ...s.settingsOverrides, theme: t },
+      };
     },
     [theme, scenario] as const
   );
@@ -281,7 +284,11 @@ for (const theme of THEMES) {
     test("a terminal shows the 16 ANSI colours, bold, dim, a selection and the cursor (#6633)", async ({
       page,
     }, testInfo) => {
-      await boot(page, theme.id, { terminal: true });
+      // Stronger terminal contrast stays off: the theme alone sets the floor (#6636).
+      await boot(page, theme.id, {
+        terminal: true,
+        settingsOverrides: { strongerTerminalContrast: false },
+      });
       const tabId = await addTerminalTab(page, "ansi-sample");
       await page.waitForFunction(() => window.__VISUAL_INVOKED__?.includes("create_connection"));
       await showAnsiSample(page, tabId);
@@ -323,7 +330,9 @@ for (const theme of THEMES) {
       }
       expect(xterm.theme.background?.toLowerCase()).toBe(c.terminalBg.toLowerCase());
       expect(xterm.theme.foreground?.toLowerCase()).toBe(c.terminalFg.toLowerCase());
-      expect(xterm.minimumContrastRatio).toBeGreaterThanOrEqual(3);
+      // A high-contrast theme implies the 7:1 per-cell floor even with Settings ▸
+      // Accessibility ▸ Stronger terminal contrast off (#6636).
+      expect(xterm.minimumContrastRatio, "xterm minimumContrastRatio").toBe(7);
       // Text and cursor as the terminal draws them, on its background.
       expect(
         contrastRatio(xterm.theme.foreground!, xterm.theme.background!)
