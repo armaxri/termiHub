@@ -1,21 +1,9 @@
 import { useState } from "react";
-import { Puzzle } from "lucide-react";
 import { open, save } from "@/services/nativeDialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { AppSettings } from "@/types/connection";
 import { useAppStore } from "@/store/appStore";
-import {
-  Button,
-  Select,
-  SelectItem,
-  SelectGroup,
-  SelectSeparator,
-  SelectLabel,
-  Tooltip,
-  TooltipProvider,
-  toast,
-} from "@/components/ui";
-import type { SelectOption } from "@/components/ui";
+import { Button, Select, TooltipProvider, toast } from "@/components/ui";
 import {
   DEFAULT_FONT_FAMILY,
   DEFAULT_FONT_SIZE,
@@ -37,8 +25,7 @@ import {
 } from "@/themes";
 import type { ThemeDefinition, ThemeImportResult } from "@/themes";
 import { ThemeEditor } from "@/components/ThemeEditor/ThemeEditor";
-import { ThemePreview } from "./ThemePreview";
-import { ThemeSwatchStrip } from "./ThemeSwatchStrip";
+import { ThemeOptionItems } from "./ThemeOptionItems";
 import { FontPreview } from "./FontPreview";
 import { fontWarnings } from "./fontCheck";
 import { useFontResolution } from "./useFontResolution";
@@ -58,19 +45,6 @@ import { restoreTheme } from "./restoreTheme";
 import "./AppearanceSettings.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
-
-/** Built-in theme options, hoisted so they are not rebuilt on every render. */
-const BUILTIN_THEME_OPTIONS: SelectOption[] = [
-  { value: "dark", label: "Dark" },
-  { value: "light", label: "Light" },
-  // eslint-disable-next-line copy/copy-style -- "Solarized Dark" is the theme's name
-  { value: "solarized-dark", label: "Solarized Dark" },
-  // eslint-disable-next-line copy/copy-style -- "Solarized Light" is the theme's name
-  { value: "solarized-light", label: "Solarized Light" },
-  { value: "high-contrast-dark", label: "High contrast dark" },
-  { value: "high-contrast-light", label: "High contrast light" },
-  { value: "system", label: "System" },
-];
 
 /** Built-in ids usable as a base for a brand-new custom theme. */
 const BUILTIN_BASE_IDS = new Set([
@@ -118,10 +92,6 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
   const pluginThemes = useAppStore((s) => s.pluginThemes);
 
   const customThemes = settings.customThemes ?? [];
-  const themeOptions: SelectOption[] = [
-    ...BUILTIN_THEME_OPTIONS,
-    ...customThemes.map((t) => ({ value: customThemeSetting(t.id), label: t.name })),
-  ];
 
   const selectedCustomId = customThemeId(settings.theme);
   const selectedCustom = selectedCustomId
@@ -268,51 +238,11 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
                   onChange({ ...settings, theme: value as AppSettings["theme"] })
                 }
               >
-                {themeOptions.map((opt) => {
-                  const theme = resolveTheme(opt.value, customThemes);
-                  return (
-                    <Tooltip
-                      key={opt.value}
-                      side="right"
-                      content={<ThemePreview theme={theme} />}
-                      data-testid={`appearance-theme-preview-${opt.value}`}
-                    >
-                      <SelectItem value={opt.value}>
-                        <span className="appearance-settings__theme-option">
-                          <ThemeSwatchStrip theme={theme} />
-                          {opt.label}
-                        </span>
-                      </SelectItem>
-                    </Tooltip>
-                  );
-                })}
-                {pluginThemes.length > 0 && (
-                  <SelectGroup data-testid="appearance-theme-plugins-group">
-                    <SelectSeparator />
-                    <SelectLabel>Plugins</SelectLabel>
-                    {pluginThemes.map((theme) => (
-                      <Tooltip
-                        key={theme.id}
-                        side="right"
-                        content={<ThemePreview theme={theme} />}
-                        data-testid={`appearance-theme-preview-${theme.id}`}
-                      >
-                        <SelectItem value={theme.id}>
-                          <span className="appearance-settings__theme-option">
-                            <ThemeSwatchStrip theme={theme} />
-                            <Puzzle
-                              className="appearance-settings__plugin-badge"
-                              width={13}
-                              height={13}
-                              aria-hidden="true"
-                            />
-                            {theme.name}
-                          </span>
-                        </SelectItem>
-                      </Tooltip>
-                    ))}
-                  </SelectGroup>
-                )}
+                <ThemeOptionItems
+                  customThemes={customThemes}
+                  pluginThemes={pluginThemes}
+                  testIdPrefix="appearance-theme"
+                />
               </Select>
             </TooltipProvider>
           </SettingsField>

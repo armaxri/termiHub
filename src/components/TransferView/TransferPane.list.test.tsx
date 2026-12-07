@@ -1,0 +1,247 @@
+/**
+ * A transfer-view pane's file list (#6643): virtualized rows, the sidebar's
+ * sort headers and filter box, a hidden-files toggle, the Modified column, and
+ * the row menu / keys for rename, delete and new folder.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, useState } from "react";
+import { createRoot, Root } from "react-dom/client";
+import { DndContext } from "@dnd-kit/core";
+import type { FileEntry } from "@/types/connection";
+
+vi.mock("@/components/Sidebar/FileBookmarksMenu", () => ({ FileBookmarksMenu: () => null }));
+vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
+
+import { TooltipProvider } from "@/components/ui";
+import { useAppStore } from "@/store/appStore";
+import { setupVirtualListSizing } from "@/test/virtualListSize";
+import { TransferPane } from "./TransferPane";
+import type { PaneListing } from "./usePaneListing";
+
+setupVirtualListSizing({
+  listClass: "transfer-pane__list",
+  innerClass: "transfer-pane__list-inner",
+  height: 260, // ten 26px rows
+});
+
+function entry(name: string, extra: Partial<FileEntry> = {}): FileEntry {
+  return {
+    name,
+    path: `/home/${name}`,
+    isDirectory: false,
+    size: 1,
+    modified: "",
+    permissions: null,
+    ...extra,
+  } as FileEntry;
+}
+
+const SMALL = [
+  entry("big.iso", { size: 9000, modified: "2026-01-01T00:00:00Z" }),
+  entry(".env", { size: 3 }),
+  entry("a.txt", { size: 20, modified: "2026-06-01T00:00:00Z" }),
+  entry("docs", { isDirectory: true, size: 0 }),
+];
+
+function makeListing(entries: FileEntry[]): PaneListing {
+  return {
+    path: "/home",
+    entries,
+    loading: false,
+    error: null,
+    navigate: vi.fn(() => Promise.resolve()),
+    refresh: vi.fn(() => Promise.resolve()),
+    up: vi.fn(() => Promise.resolve()),
+    ops: {
+      list: vi.fn(() => Promise.resolve([])),
+      mkdir: vi.fn(() => Promise.resolve()),
+      rename: vi.fn(() => Promise.resolve()),
+      remove: vi.fn(() => Promise.resolve()),
+    },
+  };
+}
+
+let container: HTMLDivElement;
+let root: Root;
+let listing: PaneListing;
+
+/** The pane with its own selection state, as the view holds it. */
+function Harness() {
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  return (
+    <TooltipProvider>
+      <DndContext>
+        <TransferPane
+          side="local"
+          title="Local"
+          listing={listing}
+          selected={selected}
+          onSelectedChange={setSelected}
+          onCopy={vi.fn()}
+          canCopy
+          bookmarkScope={null}
+        />
+      </DndContext>
+    </TooltipProvider>
+  );
+}
+
+async function render(entries: FileEntry[]) {
+  listing = makeListing(entries);
+  await act(async () => root.render(<Harness />));
+}
+
+const q = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+const rowNames = () =>
+  Array.from(document.querySelectorAll<HTMLElement>("[data-testid^=transfer-pane-local-row-]")).map(
+    (r) => r.dataset.testid!.replace("transfer-pane-local-row-", "")
+  );
+
+async function click(el: HTMLElement | null, init: MouseEventInit = {}) {
+  expect(el).not.toBeNull();
+  await act(async () => {
+    el!.dispatchEvent(new MouseEvent("click", { bubbles: true, ...init }));
+  });
+}
+
+async function key(k: string, init: KeyboardEventInit = {}) {
+  const list = q("transfer-pane-local-list")!;
+  await act(async () => {
+    list.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...init }));
+  });
+}
+
+async function type(el: HTMLElement | null, value: string) {
+  const input = el as HTMLInputElement;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+beforeEach(() => {
+  useAppStore.setState((s) => ({ layoutConfig: { ...s.layoutConfig, showHiddenFiles: false } }));
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  document.body.innerHTML = "";
+});
+
+describe("TransferPane list (#6643)", () => {
+  it("mounts only the visible window of a large folder", async () => {
+    const many = Array.from({ length: 3000 }, (_, i) =>
+      entry(`file-${String(i).padStart(4, "0")}`)
+    );
+    await render(many);
+    const mounted = rowNames();
+    expect(mounted[0]).toBe("file-0000");
+    expect(mounted.length).toBeGreaterThan(5);
+    expect(mounted.length).toBeLessThan(40);
+    // End moves the cursor to the last row and mounts it.
+    q("transfer-pane-local-list")!.focus();
+    await key("End");
+    expect(q("transfer-pane-local-row-file-2999")?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("sorts folders first by name, then by the clicked column", async () => {
+    await render(SMALL);
+    expect(rowNames()).toEqual(["docs", "a.txt", "big.iso"]);
+    await click(q("transfer-pane-local-sort-size"));
+    expect(rowNames()).toEqual(["docs", "a.txt", "big.iso"]);
+    await click(q("transfer-pane-local-sort-size"));
+    expect(rowNames()).toEqual(["docs", "big.iso", "a.txt"]);
+    expect(q("transfer-pane-local-sort-size")?.getAttribute("aria-label")).toBe(
+      "Size, sorted descending"
+    );
+    await click(q("transfer-pane-local-sort-modified"));
+    expect(rowNames()).toEqual(["docs", "big.iso", "a.txt"]);
+  });
+
+  it("filters by name and drops filtered rows from the selection", async () => {
+    await render(SMALL);
+    q("transfer-pane-local-list")!.focus();
+    await key("a", { ctrlKey: true, code: "KeyA" });
+    expect(document.querySelectorAll("[aria-selected=true]")).toHaveLength(3);
+    await type(q("transfer-pane-local-filter"), "iso");
+    expect(rowNames()).toEqual(["big.iso"]);
+    expect(document.querySelectorAll("[aria-selected=true]")).toHaveLength(1);
+    await type(q("transfer-pane-local-filter"), "nope");
+    expect(document.body.textContent).toContain("No files match the filter");
+  });
+
+  it("hides dotfiles until the pane's toggle shows them", async () => {
+    await render(SMALL);
+    expect(rowNames()).not.toContain(".env");
+    const toggle = q("transfer-pane-local-toggle-hidden");
+    expect(toggle?.getAttribute("aria-pressed")).toBe("false");
+    await click(toggle);
+    expect(rowNames()).toContain(".env");
+    expect(toggle?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("shows a Modified column with the full time as the tooltip", async () => {
+    await render(SMALL);
+    const cell = q("transfer-pane-local-row-a.txt")!.querySelector(".transfer-pane__modified");
+    expect(cell?.textContent).not.toBe("");
+    expect(cell?.getAttribute("title")).toBeTruthy();
+    expect(q("transfer-pane-local-sort-modified")).not.toBeNull();
+  });
+
+  it("renames the cursor's entry with F2", async () => {
+    await render(SMALL);
+    q("transfer-pane-local-list")!.focus();
+    await key("ArrowDown"); // a.txt
+    await key("F2");
+    const input = q("transfer-pane-local-name-dialog-input");
+    expect((input as HTMLInputElement).value).toBe("a.txt");
+    await type(input, "docs");
+    expect(document.body.textContent).toContain("“docs” already exists here.");
+    await type(input, "b.txt");
+    await click(q("transfer-pane-local-name-dialog-confirm"));
+    expect(listing.ops.rename).toHaveBeenCalledWith("/home/a.txt", "/home/b.txt");
+    expect(listing.refresh).toHaveBeenCalled();
+  });
+
+  it("deletes the selection after confirming", async () => {
+    await render(SMALL);
+    q("transfer-pane-local-list")!.focus();
+    await key("ArrowDown");
+    await key("ArrowDown", { shiftKey: true });
+    await key("Delete");
+    expect(document.body.textContent).toContain("Delete 2 items?");
+    await click(q("confirm-delete-confirm"));
+    expect(listing.ops.remove).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(listing.ops.remove).mock.calls.map(([e]) => e.name)).toEqual([
+      "a.txt",
+      "big.iso",
+    ]);
+  });
+
+  it("offers open, rename, delete and new folder in a folder row's menu", async () => {
+    await render(SMALL);
+    const row = q("transfer-pane-local-row-docs")!;
+    await act(async () => {
+      row.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })
+      );
+    });
+    expect(row.getAttribute("aria-selected")).toBe("true");
+    for (const item of ["open", "rename", "delete", "new-folder"]) {
+      expect(q(`transfer-pane-local-menu-${item}`), item).not.toBeNull();
+    }
+    await click(q("transfer-pane-local-menu-new-folder"));
+    const input = q("transfer-pane-local-name-dialog-input");
+    expect(input).not.toBeNull();
+    await type(input, "fresh");
+    await act(async () => {
+      input!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(listing.ops.mkdir).toHaveBeenCalledWith("/home/fresh");
+  });
+});

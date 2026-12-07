@@ -621,6 +621,25 @@
   white-space: nowrap;
 }
 
+.permissions-dialog__unknown {
+  padding: var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--color-warning) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 28%, transparent);
+}
+
+.permissions-dialog__unknown p {
+  /* Secondary text misses AA on the warning tint (#5740); use the primary text colour. */
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.permissions-dialog__unknown code {
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}
+
 .permissions-dialog__grid {
   border-collapse: collapse;
   width: 100%;
@@ -670,10 +689,19 @@
   font-size: var(--font-size-sm);
 }
 
+/*
+ * Sized for a four-digit mode such as 6755 (#6657): four monospace digits plus
+ * one digit of room for the caret, the small-input padding and the 1px border
+ * (the box is border-box). Tabular numerals and no tracking keep every digit
+ * exactly 1ch wide, and the field never shrinks in the flex row.
+ */
 .permissions-dialog__octal .ui-input {
-  width: 5ch;
+  flex-shrink: 0;
+  width: calc(5ch + 2 * var(--spacing-xs) + 2px);
   text-align: center;
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
 }
 
 .permissions-dialog__preview {

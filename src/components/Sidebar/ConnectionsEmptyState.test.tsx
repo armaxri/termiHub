@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { ConnectionsEmptyState } from "./ConnectionsEmptyState";
+import { CONNECTIONS_PURPOSE, ConnectionsEmptyState } from "./ConnectionsEmptyState";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -75,5 +75,42 @@ describe("ConnectionsEmptyState", () => {
       if (text !== "" && /^[.,;:]+$/.test(text)) orphans.push(text);
     }
     expect(orphans).toEqual([]);
+  });
+
+  // #6578: the first-run card says what a connection can be and leads to the importers.
+  it("names what a connection can be", () => {
+    render();
+    expect(query("connections-empty-state")!.textContent).toContain(CONNECTIONS_PURPOSE);
+    expect(CONNECTIONS_PURPOSE).toMatch(/SSH, serial, Telnet and local shell/);
+  });
+
+  it("offers Import from another tool… under the button", () => {
+    const onImport = vi.fn();
+    act(() => {
+      root.render(<ConnectionsEmptyState onNewConnection={vi.fn()} onImport={onImport} />);
+    });
+    const link = query("connections-empty-import")!;
+    expect(link.textContent).toBe("Import from another tool…");
+    expect(link.className).not.toContain("ui-btn--primary");
+    act(() => link.click());
+    expect(onImport).toHaveBeenCalledTimes(1);
+  });
+
+  it("steps its button down to secondary while the window's welcome holds the primary", () => {
+    const onNewConnection = vi.fn();
+    act(() => {
+      root.render(<ConnectionsEmptyState onNewConnection={onNewConnection} primaryInWindow />);
+    });
+    const card = query("connections-empty-state")!;
+    expect(card.querySelectorAll(".ui-btn--primary")).toHaveLength(0);
+    const button = query("connections-empty-new-connection")!;
+    expect(button.className).toContain("ui-btn--secondary");
+    act(() => button.click());
+    expect(onNewConnection).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps New connection primary when the window has tabs", () => {
+    render();
+    expect(query("connections-empty-new-connection")!.className).toContain("ui-btn--primary");
   });
 });
