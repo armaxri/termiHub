@@ -84,6 +84,8 @@ import type { RemoteAgentConfig } from "@/types/terminal";
 import { classifyAgentError, ClassifiedAgentError } from "@/utils/classifyAgentError";
 import { agentFailureReason, type AgentFailureStepId } from "./agentFailureReason";
 import { AgentReasonLine } from "./AgentReasonLine";
+import { copyCommand } from "@/components/Terminal/ConnectFailure";
+import { focusRequestForFailure } from "@/utils/connectFailureActions";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import { connectionStateLabel } from "@/utils/statusLabel";
 import { resolveAgentUpdateState } from "@/utils/agentVersion";
@@ -1476,11 +1478,28 @@ export function AgentNode({
     failedError && (rowPresentation.action === "reconnect" || rowPresentation.action === "setup")
       ? agentFailureReason(failedError, agent.config.host)
       : null;
+  // Edit connection opens the agent's settings on the field the failure
+  // points at: the port for a refused connect, the user name for a rejected
+  // sign-in, the key path for an unusable key, else the host (#6591).
+  const handleEditForFailure = useCallback(() => {
+    openConnectionEditorTab(
+      agent.id,
+      undefined,
+      failedError ? focusRequestForFailure(failedError.kind, "ssh") : undefined
+    );
+  }, [agent.id, openConnectionEditorTab, failedError]);
   const handleFailureStep = useCallback(
     (step: AgentFailureStepId) => {
       switch (step) {
         case "edit":
-          openConnectionEditorTab(agent.id);
+          handleEditForFailure();
+          return;
+        // Connecting again asks about the host key again (#6591).
+        case "review-key":
+          void handleConnect();
+          return;
+        case "copy-command":
+          if (failedError?.hint?.command) void copyCommand(failedError.hint.command);
           return;
         case "setup":
         case "update":
@@ -1494,7 +1513,7 @@ export function AgentNode({
           setErrorDialogOpen(true);
       }
     },
-    [agent.id, openConnectionEditorTab, handleForceReconnect, failedError]
+    [handleEditForFailure, handleConnect, handleForceReconnect, failedError]
   );
 
   // Disconnect (detach) — drop the transport but leave persistent daemon-backed
@@ -2310,6 +2329,8 @@ export function AgentNode({
         host={agent.config.host}
         onSetupAgent={handleSetupFromError}
         onForceReconnect={handleForceReconnect}
+        onEditConnection={handleEditForFailure}
+        onReviewKey={() => void handleConnect()}
       />
 
       {agent.isExpanded && (

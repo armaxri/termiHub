@@ -3,10 +3,18 @@
  * sentence and the next steps, like a Services row's reason line. The one
  * place for this wording, so the connection-state copy (#6159) can reuse it.
  */
+import { t } from "@/i18n/catalog";
 import type { AgentErrorCategory, ClassifiedAgentError } from "@/utils/classifyAgentError";
 
 /** A next step the reason row offers. */
-export type AgentFailureStepId = "edit" | "setup" | "update" | "force-reconnect" | "details";
+export type AgentFailureStepId =
+  | "edit"
+  | "review-key"
+  | "copy-command"
+  | "setup"
+  | "update"
+  | "force-reconnect"
+  | "details";
 
 /** A next step and its label. */
 export interface AgentFailureStep {
@@ -28,7 +36,11 @@ export interface AgentFailureReason {
 }
 
 const STEP_LABELS: Record<AgentFailureStepId, string> = {
-  edit: "Edit connection",
+  edit: t("connection.action.edit"),
+  // Reconnecting asks about the host key again, as on a terminal tab (#6591).
+  "review-key": t("connection.action.reviewKey"),
+  // The ssh-agent start command a terminal tab shows (#6591).
+  "copy-command": "Copy start command",
   setup: "Set up agent",
   update: "Update agent",
   "force-reconnect": "Force reconnect",
@@ -36,37 +48,78 @@ const STEP_LABELS: Record<AgentFailureStepId, string> = {
   details: "Show error",
 };
 
-/** The sentence and the step that helps, per kind of failure; `null`: its own message. */
+/**
+ * The sentence and the steps that help, per kind of failure; `null`: its own
+ * message. The SSH failures a terminal tab shows too use its heading's words
+ * (#6591): "Connection refused", "Host not found", "Timed out", …
+ */
 const BY_CATEGORY: Record<
   AgentErrorCategory,
-  { text: (host: string) => string; step: AgentFailureStepId | null } | null
+  {
+    text: (host: string, error: ClassifiedAgentError) => string;
+    steps: AgentFailureStepId[];
+  } | null
 > = {
-  unreachable: { text: (host) => `Could not reach ${host}.`, step: "edit" },
-  "auth-failure": { text: (host) => `${host} refused the sign-in.`, step: "edit" },
+  unreachable: { text: (host) => `Host unreachable: ${host}.`, steps: ["edit"] },
+  refused: { text: (host) => `Connection refused by ${host}.`, steps: ["edit"] },
+  dns: { text: (host) => `Host not found: ${host}.`, steps: ["edit"] },
+  timeout: { text: (host) => `Timed out connecting to ${host}.`, steps: ["edit"] },
+  "auth-failure": { text: (host) => `${host} rejected the sign-in.`, steps: ["edit"] },
+  "agent-auth": { text: (_host, error) => `${error.title}.`, steps: ["copy-command", "edit"] },
+  "host-key-rejected": {
+    text: (host) => `You rejected the host key of ${host}.`,
+    steps: ["review-key", "edit"],
+  },
+  // An unusable key or a refusing proxy is fixed in the connection; no
+  // shared algorithm or a refused shell is the server's side.
+  "connect-failure": {
+    text: (_host, error) => `${error.title}.`,
+    steps: [],
+  },
   "second-factor-failure": {
     text: () => "The verification code was not accepted.",
-    step: null,
+    steps: [],
   },
   "agent-missing": {
     text: (host) => `The termiHub agent is not installed on ${host}.`,
-    step: "setup",
+    steps: ["setup"],
   },
   "agent-outdated": {
     text: (host) => `The agent on ${host} does not work with this termiHub.`,
-    step: "update",
+    steps: ["update"],
   },
   "already-connected": {
     text: () => "Another termiHub window or app is connected to this agent.",
-    step: "force-reconnect",
+    steps: ["force-reconnect"],
   },
   unknown: null,
 };
 
+/** The failure kinds of `connect-failure` whose fix is in the connection's settings. */
+const EDITABLE_KINDS: ReadonlySet<string> = new Set(["key-unusable", "proxy-failed"]);
+
+/**
+ * The next steps for `error`, without Show error (#6591): the row and the
+ * error dialog offer the same ones. Copy start command only while there is a
+ * command to copy.
+ */
+export function agentFailureSteps(error: ClassifiedAgentError): AgentFailureStepId[] {
+  const known = BY_CATEGORY[error.category];
+  if (!known) return [];
+  if (error.category === "connect-failure") return EDITABLE_KINDS.has(error.kind) ? ["edit"] : [];
+  return known.steps.filter((id) => id !== "copy-command" || Boolean(error.hint?.command));
+}
+
+/** The label of a next step. */
+export function agentFailureStepLabel(id: AgentFailureStepId): string {
+  return STEP_LABELS[id];
+}
+
 /** Why the connect to the agent on `host` failed, as its row says it. */
 export function agentFailureReason(error: ClassifiedAgentError, host: string): AgentFailureReason {
   const known = BY_CATEGORY[error.category];
-  const ids: AgentFailureStepId[] = known?.step ? [known.step, "details"] : ["details"];
-  const text = known ? known.text(host) : error.rawError || error.message;
+  const ids: AgentFailureStepId[] = [...agentFailureSteps(error), "details"];
+  const text = known ? known.text(host, error) : error.rawError || error.message;
   const steps = ids.map((id) => ({ id, label: STEP_LABELS[id] }));
   return known && host !== "" && text.includes(host) ? { text, host, steps } : { text, steps };
 }
