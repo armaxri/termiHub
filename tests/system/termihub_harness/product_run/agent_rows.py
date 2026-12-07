@@ -35,6 +35,8 @@ def _ids(agent_id: str) -> dict[str, str]:
         "empty": f"agent-empty-{agent_id}",
         "reconnect": f"agent-reconnect-{agent_id}",
         "setup": f"agent-setup-{agent_id}",
+        # The reason line's step is the row's one Set up action (#6721).
+        "setup_step": f"agent-reason-step-setup-{agent_id}",
         "more": f"agent-more-{agent_id}",
     }
 
@@ -59,7 +61,7 @@ def read_agent_row(driver: Any, agent_id: str) -> dict[str, Any]:
         "dot_label": driver.get_attribute(ids["dot"], "aria-label"),
         "empty_text": driver.get_text(ids["empty"]).strip() if driver.exists(ids["empty"]) else None,
         "has_reconnect": driver.exists(ids["reconnect"]),
-        "has_setup": driver.exists(ids["setup"]),
+        "has_setup": driver.exists(ids["setup"]) or driver.exists(ids["setup_step"]),
         "has_more": driver.exists(ids["more"]),
     }
 

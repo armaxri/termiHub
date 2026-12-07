@@ -73,6 +73,7 @@ pub mod pending;
 pub mod plugins;
 pub mod restore;
 pub mod restored_off;
+pub mod safety_copy;
 pub mod sections;
 pub mod self_starting;
 pub mod trust_map;
@@ -95,6 +96,8 @@ mod tests_plugins;
 mod tests_real_keychain;
 #[cfg(test)]
 mod tests_restart;
+#[cfg(test)]
+mod tests_safety_copy;
 #[cfg(test)]
 mod tests_self_starting;
 #[cfg(test)]
@@ -151,6 +154,12 @@ pub struct BackupContents {
     /// passphrase. Absent when credentials were not included.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credentials: Option<VaultExportFile>,
+    /// Credential keys (`connectionId:type`, no values) that did not exist
+    /// before a restore which then wrote them. Only a restore's safety copy
+    /// (#6811) carries this, inside its encrypted contents: undoing the restore
+    /// removes these credentials again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub absent_credentials: Vec<String>,
 }
 
 /// One backed-up store: its section id, the schema version of the store file
@@ -380,4 +389,7 @@ pub struct BackupRestoreResult {
     pub switched_off: Vec<self_starting::RestoredStart>,
     /// Store sections were staged; termiHub must restart to apply them.
     pub restart_required: bool,
+    /// The safety copy of what the restore changes, when one was saved
+    /// (#6811): its full path. Undo restore puts it back.
+    pub safety_copy: Option<String>,
 }

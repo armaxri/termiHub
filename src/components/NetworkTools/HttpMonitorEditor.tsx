@@ -22,6 +22,10 @@ export type HttpMonitorEditorMode =
 export interface SavedStatus {
   /** The saved monitor's name (its URL when it has none). */
   name: string;
+  /** The saved monitor's id, to read its current state from the list. */
+  monitorId: string;
+  /** Whether the save started (or restarted) it, so the line says it runs. */
+  ran: boolean;
   message: string;
   detail?: string;
 }

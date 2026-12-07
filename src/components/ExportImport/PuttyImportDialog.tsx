@@ -20,6 +20,7 @@ import {
 import { MobaxtermHostKeyList } from "./MobaxtermHostKeyList";
 import { MobaxtermSessionList } from "./MobaxtermSessionList";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "../Sidebar/BulkSshImportDialog.css";
 import "./MobaxtermImportDialog.css";
 
@@ -96,6 +97,9 @@ export function PuttyImportDialog({
   const [folderId, setFolderId] = useState<string>(ROOT_FOLDER_VALUE);
   // Host keys are trust anchors: never imported without this explicit opt-in.
   const [importHostKeys, setImportHostKeys] = useState(false);
+  // A result raised while the dialog is open lands in its status line and
+  // vanishes with it (#5830), so it is raised once the dialog closed (#6718).
+  const afterClose = useToastAfterClose(open);
 
   const folderOptions = useMemo(() => importFolderOptions(folders), [folders]);
 
@@ -179,7 +183,8 @@ export function PuttyImportDialog({
     if (trustCount > 0 && source) {
       const selections = newHostKeys.map((k) => ({ id: k.id, fingerprint: k.fingerprint ?? "" }));
       try {
-        reportHostKeys(await importPuttyHostKeys(source.path, selections));
+        const result = await importPuttyHostKeys(source.path, selections);
+        afterClose(() => reportHostKeys(result));
       } catch (err) {
         toast.error("Could not import the PuTTY host keys.", {
           description: describeError(err),

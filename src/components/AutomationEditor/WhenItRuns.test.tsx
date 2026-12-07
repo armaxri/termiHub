@@ -87,6 +87,15 @@ describe("triggers", () => {
     expect(query("automation-editor-triggers")).toBeNull();
   });
 
+  it("puts the triggers' switch first, with one line, and no separate note (#6700)", async () => {
+    await open([{ kind: "hotkey", binding: "F9" }]);
+    expect(query("automation-editor-when-manual")).toBeNull();
+    const when = query("automation-editor-when")!;
+    const first = when.firstElementChild!;
+    expect(first.contains(query("automation-editor-armed"))).toBe(true);
+    expect(first.textContent).toContain("You can always run it yourself");
+  });
+
   it("marks the run-by-hand line as a note, not a Run button (#6249, R-011)", async () => {
     await open();
     const line = query("automation-editor-when-manual")!;

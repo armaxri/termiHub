@@ -218,6 +218,7 @@ fn unencrypted_backup(sections: Vec<BackupSection>) -> String {
         created_at: "t".into(),
         sections,
         credentials: None,
+        absent_credentials: Vec::new(),
     };
     serde_json::to_string(&BackupFile {
         format: BACKUP_FORMAT_ID.into(),
@@ -268,6 +269,7 @@ fn encrypted_backup(sections: Vec<BackupSection>) -> String {
         created_at: "t".into(),
         sections,
         credentials: None,
+        absent_credentials: Vec::new(),
     };
     let plaintext = serde_json::to_vec(&contents).unwrap();
     let envelope =

@@ -128,18 +128,27 @@ describe("OpenConnectionsModal — SSH Tunnels section (live store source)", () 
     expect(titles.some((t) => t?.includes("web-forward"))).toBe(true);
   });
 
-  it("claims no more of a remote tunnel's reach than is known (#6034)", async () => {
-    const state = { ...tunnelState("t1", "connected"), reachableFrom: "sshServer" as const };
+  it("claims no more of a remote tunnel's reach than is known (#6034, #6775)", async () => {
+    // It listens on the SSH server, which has the last word on who reaches it:
+    // said in the words its row in Services uses.
+    const remote: TunnelConfig = {
+      ...tunnelConfig("t1", "web-forward"),
+      tunnelType: {
+        type: "remote",
+        config: { remoteHost: "0.0.0.0", remotePort: 9000, localHost: "127.0.0.1", localPort: 80 },
+      },
+    };
     useAppStore.setState({
-      tunnels: [tunnelConfig("t1", "web-forward")],
-      tunnelStates: { t1: { ...state, boundAddress: "localhost:9000" } },
+      tunnels: [remote],
+      tunnelStates: {
+        t1: { ...tunnelState("t1", "connected"), reachableFrom: "sshServer" as const },
+      },
     });
     await renderModal();
-    expect(document.body.textContent).toContain("reachable only from the SSH server itself");
-    act(() =>
-      useAppStore.setState({ tunnelStates: { t1: { ...state, boundAddress: "0.0.0.0:9000" } } })
-    );
-    expect(document.body.textContent).toContain("the SSH server decides who reaches it");
+    const where = document.querySelector('[data-testid="oc-row-where"]')?.textContent ?? "";
+    expect(where).not.toContain("0.0.0.0");
+    expect(where).not.toContain("only this computer");
+    expect(where).toContain("Its address is not known");
   });
 
   it("reflects a store tunnelStates change without re-opening the modal", async () => {

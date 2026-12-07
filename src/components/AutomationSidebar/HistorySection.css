@@ -19,6 +19,14 @@
   min-width: 0;
 }
 
+/* At rest it is quieter than the section's title (#6700): smaller, in the
+   secondary text colour and the regular weight. */
+.automation-history .automation-history__clear {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-normal);
+}
+
 /* The destructive action reads as such on hover/focus without shouting at rest. */
 .automation-history__clear:hover:not([disabled]),
 .automation-history__clear:focus-visible {

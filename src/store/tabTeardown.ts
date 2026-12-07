@@ -27,6 +27,8 @@ export const PER_TAB_STATE_KEYS = [
   "editorDirtyTabs",
   "tabColors",
   "tabTerminalOptions",
+  "tabTextSize",
+  "tabTextSizeNotice",
   "terminalSearchVisible",
   "terminalSpawnErrors",
   "terminalSpawnErrorKinds",

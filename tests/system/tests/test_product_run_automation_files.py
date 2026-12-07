@@ -158,11 +158,13 @@ def test_grade_replaced_and_skipped():
 
 
 def test_grade_palette():
-    assert palette_problems("Run Deploytypes into prod-web, 1 step", "Deploy", "prod-web") == []
+    assert palette_problems("DeployRun in prod-webAutomation", "Deploy", "prod-web") == []
+    # The old shape: the verb first, and a step count (#6700).
+    assert len(palette_problems("Run DeployRun in prod-web, 1 step", "Deploy", "prod-web")) == 2
     assert palette_problems(None, "Deploy", "t") == ["'Deploy' is not found"]
     assert len(palette_problems("Play macro: Deploymacro", "Deploy", "t")) == 3
     # The user's own name may hold the word.
-    assert palette_problems("Run My macrotypes into t", "My macro", "t") == []
+    assert palette_problems("My macroRun in t", "My macro", "t") == []
 
 
 # ── live grade ────────────────────────────────────────────────────────────
@@ -419,6 +421,15 @@ class TestProductRunAutomationFiles(
             self.switch_to_tab(tab)
             self._press_hotkey()
             self.wait_for_output(f"PR_FILE_{t}", tab_id=tab)
+            # Switch it off again: this step turned it on, not the import, and the
+            # later screenshots must not read as an import that arrived on (#6701).
+            self.show_automations()
+            self.driver.click(f"automation-arm-toggle-{caller}")
+            self.wait(
+                lambda: (self._named(f"Caller {t} (imported)") or {}).get("triggersEnabled")
+                is False,
+                what="it to be turned off again",
+            )
             assert not problems, problems
 
     def test_20_old_files(self):

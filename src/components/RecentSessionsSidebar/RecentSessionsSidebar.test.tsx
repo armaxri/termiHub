@@ -222,4 +222,31 @@ describe("RecentSessionsSidebar", () => {
     );
     expect(removeHistoryEntry).toHaveBeenCalledWith("serial:/dev/ttyUSB0:115200");
   });
+  it("asks with the shared confirm before clearing, naming the pinned entries (#6810)", async () => {
+    useAppStore.setState({ sessionHistory: entries });
+    await render();
+    act(() => (query("recent-sessions-clear") as HTMLButtonElement).click());
+    const confirm = document.querySelector<HTMLButtonElement>(
+      '[data-testid="clear-session-history-confirm"]'
+    );
+    expect(confirm?.closest('[role="alertdialog"]')?.textContent).toContain(
+      "Remove all 2 recorded sessions, including 1 pinned? This cannot be undone."
+    );
+    expect(clearSessionHistory).not.toHaveBeenCalled();
+
+    act(() =>
+      document
+        .querySelector<HTMLButtonElement>('[data-testid="clear-session-history-cancel"]')!
+        .click()
+    );
+    expect(clearSessionHistory).not.toHaveBeenCalled();
+
+    act(() => (query("recent-sessions-clear") as HTMLButtonElement).click());
+    await act(async () =>
+      document
+        .querySelector<HTMLButtonElement>('[data-testid="clear-session-history-confirm"]')!
+        .click()
+    );
+    expect(clearSessionHistory).toHaveBeenCalledTimes(1);
+  });
 });

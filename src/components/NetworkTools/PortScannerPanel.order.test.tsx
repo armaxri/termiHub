@@ -60,7 +60,9 @@ function rowsShown(): string[] {
   return Array.from(container.querySelectorAll('[data-testid^="port-scanner-result-"]')).map(
     (row) => {
       const cells = row.querySelectorAll("td");
-      return `${cells[0]?.textContent}:${cells[1]?.textContent}`;
+      // The host's first row also carries its open count (#6834); read the name.
+      const host = cells[0]?.querySelector(".port-scan__host-name, .port-scan__host--repeat");
+      return `${host?.textContent}:${cells[1]?.textContent}`;
     }
   );
 }
@@ -100,7 +102,8 @@ describe("PortScannerPanel — result order (#5067)", () => {
     await start();
     for (const [host, port] of ARRIVAL) await emit(host, port);
 
-    expect(rowsShown()).toEqual(["10.0.0.10:443", "10.0.0.9:22", "10.0.0.100:80", "10.0.0.10:22"]);
+    // Hosts in the order they first answered, each host's rows together (#6834).
+    expect(rowsShown()).toEqual(["10.0.0.10:443", "10.0.0.10:22", "10.0.0.9:22", "10.0.0.100:80"]);
     expect(container.querySelector('[data-testid="port-scanner-order"]')).not.toBeNull();
   });
 });

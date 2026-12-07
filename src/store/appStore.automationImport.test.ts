@@ -11,6 +11,7 @@ vi.mock("@/services/automationApi", () => ({
 
 import { listAutomations, importAutomation } from "@/services/automationApi";
 import type { Automation } from "@/types/generated/Automation";
+import { matchHotkeyAutomation } from "@/services/workflowTriggers";
 import { useAppStore } from "./appStore";
 import { automationLibraryState } from "./slices/automationStoreState";
 
@@ -101,5 +102,49 @@ describe("automationImportConflicts (#6224)", () => {
     expect(() => useAppStore.getState().automationImportConflicts("{}")).toThrow(
       "holds no automations"
     );
+  });
+});
+
+describe("an imported hotkey (#6701)", () => {
+  const HOTKEY = "Ctrl+Alt+Shift+F9";
+  const press = () =>
+    new KeyboardEvent("keydown", { key: "F9", ctrlKey: true, altKey: true, shiftKey: true });
+  const caller: Automation = {
+    ...stored,
+    id: "caller",
+    name: "Caller",
+    triggers: [{ kind: "hotkey", binding: HOTKEY }],
+  };
+  const armedFile = JSON.stringify({
+    version: 1,
+    automations: [{ ...caller, triggersEnabled: true }],
+  });
+
+  /** The library as the backend returns it after the import. */
+  async function importArmed(library: Automation[]): Promise<Automation> {
+    useAppStore.setState(automationLibraryState(library));
+    vi.mocked(listAutomations).mockImplementation(() =>
+      Promise.resolve([...library, ...vi.mocked(importAutomation).mock.calls.map(([a]) => a)])
+    );
+    const result = await useAppStore.getState().importAutomations(armedFile);
+    return result.automations[0];
+  }
+
+  it("cannot fire before the user turns it on", async () => {
+    const imported = await importArmed([]);
+    expect(imported.triggersEnabled).toBe(false);
+    const library = useAppStore.getState().automations;
+    expect(library.map((a) => a.id)).toEqual([imported.id]);
+    expect(matchHotkeyAutomation(press(), library)).toBeNull();
+
+    // Turned on by the user, it answers its key.
+    const on = library.map((a) => ({ ...a, triggersEnabled: true }));
+    expect(matchHotkeyAutomation(press(), on)).toBe(imported.id);
+  });
+
+  it("leaves the key to the automation already bound to it", async () => {
+    const imported = await importArmed([caller]);
+    expect(imported.name).toBe("Caller (imported)");
+    expect(matchHotkeyAutomation(press(), useAppStore.getState().automations)).toBe("caller");
   });
 });

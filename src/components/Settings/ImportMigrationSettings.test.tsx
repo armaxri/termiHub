@@ -13,6 +13,8 @@ import { open as openFileDialog } from "@/services/nativeDialog";
 import { toast } from "@/components/ui";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { ImportMigrationSettings } from "./ImportMigrationSettings";
+import { INVENTORY_FORMAT_HINT } from "./importFileMessages";
+import { frontendError } from "@/utils/frontendLog";
 import {
   IMPORT_AUTOMATIONS_ANCHOR,
   IMPORT_BETWEEN_INSTALLS_ANCHOR,
@@ -203,8 +205,52 @@ describe("ImportMigrationSettings", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(info).toHaveBeenCalledWith("No hosts found in that file.");
+    // The file is named and the accepted format repeated (#6813).
+    expect(info).toHaveBeenCalledWith(`No hosts found in empty.csv. ${INVENTORY_FORMAT_HINT}`);
     expect(document.querySelector('[data-testid="fleet-onboard-dialog"]')).toBeNull();
+  });
+
+  it("names the accepted inventory format on the page (#6813)", async () => {
+    mockedDiscover.mockResolvedValue([]);
+    await renderSettings();
+    expect(q("import-migration-csv-format")?.textContent).toBe(INVENTORY_FORMAT_HINT);
+  });
+
+  it("shows and logs why an inventory file could not be read (#6813)", async () => {
+    mockedDiscover.mockResolvedValue([]);
+    mockedOpen.mockResolvedValue("/tmp/hosts.csv");
+    mockedInventory.mockRejectedValue({
+      code: "file_operation_failed",
+      message: "line 4: it is not a text file",
+    });
+    const error = vi.spyOn(toast, "error");
+    await renderSettings();
+    await act(async () => {
+      q("import-migration-csv-btn")!.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(error).toHaveBeenCalledWith("Could not read hosts.csv: line 4: it is not a text file");
+    expect(vi.mocked(frontendError)).toHaveBeenCalledWith(
+      "import_migration",
+      expect.stringContaining("line 4: it is not a text file")
+    );
+  });
+
+  it("shows why a connections file could not be read (#6813)", async () => {
+    mockedDiscover.mockResolvedValue([]);
+    mockedOpen.mockResolvedValue("/tmp/connections.json");
+    mockedRead.mockRejectedValue(new Error("permission denied"));
+    const error = vi.spyOn(toast, "error");
+    await renderSettings();
+    await act(async () => {
+      q("import-migration-json-import-btn")!.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(error).toHaveBeenCalledWith("Could not read connections.json: permission denied");
   });
 
   it("imports a connections JSON file through the store's import dialog", async () => {
@@ -258,18 +304,23 @@ describe("ImportMigrationSettings", () => {
     expect(openSettingsTab).toHaveBeenCalledWith({ category: "backup" });
   });
 
-  it("points from the connections export to Backup & restore (#6480)", async () => {
+  it("points from the connections export to Back up or move everything (#6480)", async () => {
     mockedDiscover.mockResolvedValue([]);
-    const openSettingsTab = vi.fn();
-    useAppStore.setState({ openSettingsTab });
     await renderSettings();
-    expect(q("import-migration-json-backup-line")?.textContent).toContain(
-      "To move everything, including settings, use Backup & restore."
+    expect(q("import-migration-json-backup-line")?.textContent).toBe(
+      "To move everything, including settings, use Back up or move everything below."
     );
-    await act(async () => {
-      q("import-migration-json-backup-link")!.click();
-    });
-    expect(openSettingsTab).toHaveBeenCalledWith({ category: "backup" });
+    expect(q("import-migration-json-backup-link")).toBeNull();
+  });
+
+  it("links to Backup & restore once (#6733)", async () => {
+    mockedDiscover.mockResolvedValue([]);
+    await renderSettings();
+    const links = Array.from(
+      container.querySelectorAll('[data-testid="import-migration-settings"] button')
+    ).filter((b) => b.textContent === "Open backup & restore");
+    expect(links).toHaveLength(1);
+    expect(links[0].getAttribute("data-testid")).toBe("import-migration-backup-link");
   });
 
   describe("two groups, detected sources first (#6581)", () => {
