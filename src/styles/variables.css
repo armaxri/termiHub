@@ -15,6 +15,9 @@
      tint stronger than 18% stays below AA, so hover lightens the tint instead.
      Graded by src/themes/contrast.test.ts. */
   --bg-selected-hover: color-mix(in srgb, var(--accent-color) 10%, transparent);
+  /* A row just saved from an editor (#5687, #6700): a wash lighter than the
+     selection's, so it never reads as a second selected row. */
+  --bg-just-saved: color-mix(in srgb, var(--accent-color) 8%, transparent);
   /* Selected rows in every selectable list (#5562, #5591): the connection
      tree, file browser, plugin list and transfer panes. Default to the accent
      tints with an accent left bar (#5888: the tint alone sits near 1.2:1 on the
