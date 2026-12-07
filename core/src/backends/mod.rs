@@ -57,6 +57,11 @@ pub mod docker;
 #[cfg(all(feature = "wsl", windows))]
 pub mod wsl;
 
+// The WSL schema and capabilities as plain data, on every platform, so the
+// desktop's connection-type fixture can include WSL off Windows (#6663).
+#[cfg(feature = "wsl")]
+pub mod wsl_schema;
+
 // Pure, platform-independent init-script helpers used by the Windows-only WSL
 // backend (#2837). Compiled on every platform under `test` so the
 // security-relevant logic is exercised by the macOS/Linux CI legs too.
