@@ -30,7 +30,7 @@
 [data-sonner-toaster] {
   display: flex;
   flex-direction: column;
-  gap: var(--gap);
+  gap: var(--spacing-sm); /* matches the Toaster `gap={8}` prop */
 }
 [data-sonner-toaster][data-y-position="bottom"] {
   flex-direction: column-reverse;

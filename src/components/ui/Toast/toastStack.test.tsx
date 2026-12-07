@@ -33,11 +33,11 @@ function declarationsOf(selector: string): string {
 }
 
 describe("toast stack layout (#6693)", () => {
-  it("lays the stack out as a flex column with sonner's gap", () => {
+  it("lays the stack out as a flex column with the spacing-token gap", () => {
     const stack = declarationsOf("[data-sonner-toaster]");
     expect(stack).toMatch(/display:\s*flex/);
     expect(stack).toMatch(/flex-direction:\s*column/);
-    expect(stack).toMatch(/gap:\s*var\(--gap\)/);
+    expect(stack).toMatch(/gap:\s*var\(--spacing-sm\)/);
   });
 
   it("keeps the newest toast nearest the edge of a bottom-anchored stack", () => {
