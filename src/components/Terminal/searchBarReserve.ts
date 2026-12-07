@@ -1,4 +1,5 @@
 import { useLayoutEffect, type RefObject } from "react";
+import { scheduleAfterObserver } from "./topNoticeInset";
 
 /**
  * CSS custom property holding the room the open terminal search bar takes at
@@ -15,8 +16,9 @@ export const SEARCH_BAR_RESERVE_VAR = "--terminal-search-reserve";
  * {@link SEARCH_BAR_RESERVE_VAR} while `open`, tracking wraps and resizes.
  *
  * Like `useTopNoticeInset` (#5948), the observer only schedules the write for
- * the next animation frame, because the reserve moves the terminal element,
- * which the terminal observes itself; unchanged heights are not written.
+ * after its delivery (the next frame, or a timer when frames are paused,
+ * #6702), because the reserve moves the terminal element, which the terminal
+ * observes itself; unchanged heights are not written.
  */
 export function useSearchBarReserve(ref: RefObject<HTMLElement | null>, open: boolean): void {
   useLayoutEffect(() => {
@@ -24,9 +26,9 @@ export function useSearchBarReserve(ref: RefObject<HTMLElement | null>, open: bo
     const host = bar?.closest<HTMLElement>(".terminal-context-trigger") ?? null;
     if (!open || !bar || !host) return;
     let published: string | null = null;
-    let frame: number | null = null;
+    let cancelScheduled: (() => void) | null = null;
     const publish = () => {
-      frame = null;
+      cancelScheduled = null;
       // The bar sits one --spacing-xs below the notice; leave as much below it.
       const value = `calc(${Math.ceil(bar.offsetHeight)}px + 2 * var(--spacing-xs))`;
       if (value === published) return;
@@ -34,14 +36,14 @@ export function useSearchBarReserve(ref: RefObject<HTMLElement | null>, open: bo
       host.style.setProperty(SEARCH_BAR_RESERVE_VAR, value);
     };
     const schedule = () => {
-      if (frame === null) frame = requestAnimationFrame(publish);
+      if (cancelScheduled === null) cancelScheduled = scheduleAfterObserver(publish);
     };
     publish();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
     observer?.observe(bar);
     return () => {
       observer?.disconnect();
-      if (frame !== null) cancelAnimationFrame(frame);
+      cancelScheduled?.();
       host.style.removeProperty(SEARCH_BAR_RESERVE_VAR);
     };
   }, [ref, open]);
