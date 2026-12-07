@@ -116,6 +116,15 @@ const en = {
   "connection.hint.shellFix.connection": "Check the Shell setting of this connection.",
   "connection.hint.shellFix.default": "Check the default shell in Settings ▸ General.",
   "connection.hint.shellFix.named": "Check the path, or choose another shell.",
+  // A local shell that started in home because its starting directory is
+  // missing (#6757): the strip above the terminal.
+  "terminal.directoryFallback.heading": "Starting directory not found",
+  "terminal.directoryFallback.detail":
+    "{missing} does not exist, so the shell started in {startedIn}.",
+  "terminal.directoryFallback.defaultDirectory": "the default directory",
+  "terminal.directoryFallback.editConnection": "Edit connection",
+  "terminal.directoryFallback.editWorkspace": "Edit workspace",
+  "terminal.directoryFallback.dismiss": "Dismiss starting directory notice",
   "connection.details.show": "Details",
   "connection.details.copy": "Copy error",
   "connection.details.copied": "Error copied to clipboard",
