@@ -2,6 +2,7 @@ import type { FileEntry } from "@/types/connection";
 import type { FileClipboard } from "@/store/appStore";
 import { normalizeDirPath, parentDir } from "@/utils/paths";
 import { errorMessage } from "@/utils/errorMessage";
+import { fileOpFailureKind } from "@/utils/fileOpError";
 
 /**
  * Pure planning helpers for moving/copying file-browser entries into another
@@ -118,6 +119,9 @@ export function keepBothName(
  * another writer after the exists-check.
  */
 export function isAlreadyExistsError(err: unknown): boolean {
+  // The typed `already_exists` code (#6592) first; the text match covers
+  // errors that do not carry it (a local command, an older agent).
+  if (fileOpFailureKind(err) === "already_exists") return true;
   return /already exists|file exists|EEXIST/i.test(errorMessage(err));
 }
 
