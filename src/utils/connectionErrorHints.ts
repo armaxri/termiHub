@@ -155,6 +155,13 @@ export function isHintLedErrorKind(
   return isNetworkErrorKind(kind) || (HINT_LED_KINDS.has(kind) && hint !== null);
 }
 
+/** Local-shell failure kinds headed "Couldn't start the shell" (#6749). */
+const LOCAL_START_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
+  "not-found",
+  "permission",
+  "other",
+]);
+
 /**
  * The headline the failure screen shows for `kind` on a backend `family`, or
  * `null` for the generic "Connection failed" (#5183). A missing target names
@@ -165,6 +172,8 @@ export function connectionErrorHeading(
   kind: ConnectionErrorKind,
   family: BackendFamily = "unknown"
 ): string | null {
+  // A local shell starts a program, it does not connect (#6749).
+  if (family === "local" && LOCAL_START_KINDS.has(kind)) return t("connection.heading.shellStart");
   switch (kind) {
     case "not-found":
       if (family === "docker") return t("connection.heading.notFound.docker");
@@ -265,6 +274,33 @@ export interface ConnectionErrorHintContext {
   keyPath?: string;
   /** The existing container a Docker connection attaches to, as configured (#6631). */
   containerName?: string;
+  /** The shell a local connection starts, when it names one (#6749). */
+  shellProgram?: string;
+  /** The tab was opened from a saved connection, so it has settings to edit (#6749). */
+  savedConnection?: boolean;
+}
+
+/**
+ * The hint for a local shell that cannot start (#6749): what is wrong with
+ * the program, then where to fix it — the connection's Shell setting, the
+ * default shell in Settings, or the path of an unsaved terminal's shell.
+ */
+function localShellHint(
+  kind: "not-found" | "permission",
+  context: ConnectionErrorHintContext
+): ConnectionErrorHint {
+  const named = context.shellProgram?.trim();
+  const program = named || t("connection.hint.shellProgram.default");
+  const what = tf(
+    kind === "not-found" ? "connection.hint.notFound.local" : "connection.hint.permission.local",
+    { program }
+  );
+  const fix = !named
+    ? "connection.hint.shellFix.default"
+    : context.savedConnection
+      ? "connection.hint.shellFix.connection"
+      : "connection.hint.shellFix.named";
+  return { text: `${what} ${t(fix)}` };
 }
 
 /** The placeholder the re-encrypt command shows when the key path is unknown. */
@@ -338,6 +374,7 @@ export function connectionErrorHint(
         : null;
     case "not-found":
       if (family === "serial") return { text: t("connection.hint.notFound.serial") };
+      if (family === "local") return localShellHint(kind, context);
       if (family !== "docker") return null;
       // A missing container or Compose service (#3784). It never says "is
       // running": a stopped container is `not-running` (#6631).
@@ -349,6 +386,7 @@ export function connectionErrorHint(
           }
         : { text: t("connection.hint.notFound.docker") };
     case "permission":
+      if (family === "local") return localShellHint(kind, context);
       if (family !== "serial") return null;
       // Only Linux has the dialout group, so only Linux gets the usermod fix
       // (#1831).
@@ -443,11 +481,14 @@ function defaultEditFields(family: BackendFamily): readonly string[] {
     case "docker":
       return DOCKER_TARGET_FIELDS;
     case "local":
-      return ["shell"];
+      return LOCAL_SHELL_FIELDS;
     default:
       return ["host"];
   }
 }
+
+/** A local connection's shell: a custom path when shown, else the shell picker (#6749). */
+const LOCAL_SHELL_FIELDS = ["customShellPath", "shell"] as const;
 
 /** A Docker connection's target: an existing container, a Compose service or an image. */
 const DOCKER_TARGET_FIELDS = ["existingContainer", "composeService", "image"] as const;

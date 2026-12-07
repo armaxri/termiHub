@@ -10,9 +10,9 @@ use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
-use crate::config::ShellConfig;
+use crate::config::{home_directory, ShellConfig};
 use crate::connection::{
     Capabilities, Condition, ConnectionType, FieldType, FilePathKind, GatedSetup, OutputReceiver,
     OutputSender, PromptProbe, SelectOption, SettingsField, SettingsGroup, SettingsSchema,
@@ -24,6 +24,10 @@ use crate::session::shell::{
     bash_env_setup_script, build_shell_command, detect_available_shells, detect_default_shell,
     detected_shell_path, osc7_setup_command, shell_kind, ShellCommand, BASH_SETUP_BOOTSTRAP,
     BASH_SETUP_ENV,
+};
+use crate::session::shell_start::{
+    fall_back_from_missing_directory, missing_directory_notice, path_kind, program_verdict,
+    shell_program_error, ProgramLookup, ProgramVerdict,
 };
 use crate::session::traits::{LocalShellSpawner, SpawnedShell};
 
@@ -485,6 +489,22 @@ impl<S: LocalShellSpawner> LocalShell<S> {
             spawner,
         }
     }
+
+    /// Tell the user the shell did not start in its configured directory
+    /// (#6749): a dim line ahead of the shell's own output, so the fallback
+    /// is never silent.
+    fn announce_missing_directory(
+        &self,
+        missing: &std::path::Path,
+        started_in: Option<&std::path::Path>,
+    ) {
+        warn!(missing = %missing.display(), "Starting directory not found, starting the shell in home");
+        let sender = self.output_tx.lock().ok().and_then(|guard| guard.clone());
+        if let Some(sender) = sender {
+            // The channel was just opened, so there is room for one line.
+            let _ = sender.try_send(missing_directory_notice(missing, started_in));
+        }
+    }
 }
 
 #[async_trait::async_trait]
@@ -740,7 +760,22 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
         }
         .expand();
 
-        let shell_cmd = build_shell_command(&config);
+        let mut shell_cmd = build_shell_command(&config);
+
+        // Check what the user typed before spawning, the same way on every OS
+        // (#6749): a missing directory starts in home and says so below, a
+        // shell program that cannot run fails with a typed kind.
+        let missing_dir =
+            fall_back_from_missing_directory(&mut shell_cmd, home_directory(), path_kind);
+        let shell_program = shell_cmd.program.clone();
+        let verdict = program_verdict(
+            &shell_cmd,
+            &ProgramLookup::for_command(&shell_cmd),
+            path_kind,
+        );
+        if let ProgramVerdict::Refuse(problem) = verdict {
+            return Err(shell_program_error(&shell_program, problem));
+        }
 
         // Determine the shell-integration injection strategy (OSC 7 / 133).
         let (mut final_cmd, osc7_for_stdin) =
@@ -755,10 +790,11 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
         info!(program = %final_cmd.program, "Spawning local shell");
 
         // Spawn PTY/process via injected spawner.
-        let spawned = self
-            .spawner
-            .spawn(&final_cmd)
-            .map_err(|e| SessionError::SpawnFailed(e.to_string()))?;
+        let spawned = self.spawner.spawn(&final_cmd).map_err(|e| match verdict {
+            // The lookup already knew the program was missing (#6749).
+            ProgramVerdict::SpawnOrReport(problem) => shell_program_error(&shell_program, problem),
+            _ => SessionError::SpawnFailed(e.to_string()),
+        })?;
 
         let alive = Arc::new(AtomicBool::new(true));
         // A fresh slot per shell, so a reconnect never reports the last one.
@@ -767,6 +803,9 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
         // Set up the output channel. Its receiver is kept for the first subscriber, so output produced
         // before anyone subscribes waits there instead of being dropped (#4719).
         self.early_output.open(&self.output_tx);
+        if let Some(missing) = &missing_dir {
+            self.announce_missing_directory(missing, final_cmd.cwd.as_deref());
+        }
 
         let writer: Arc<Mutex<Box<dyn Write + Send>>> = Arc::new(Mutex::new(spawned.writer));
         // The shell-integration line typed into bash / zsh, hidden where the
@@ -1792,6 +1831,117 @@ mod tests {
         let result = shell.connect(valid_settings()).await;
         assert!(result.is_err(), "connect should fail when spawner fails");
         assert!(!shell.is_connected());
+    }
+
+    /// #6749: a missing starting directory starts the shell in home and says
+    /// so in the terminal, the same way on every OS.
+    #[tokio::test]
+    async fn missing_starting_directory_starts_in_home_with_a_notice() {
+        let mock = MockLocalShellSpawner::new();
+        let captured_cwd = mock.captured_cwd.clone();
+        let mut shell = LocalShell::with_spawner(mock);
+        let gone = tempfile::tempdir().unwrap().path().join("build");
+        let mut settings = valid_settings();
+        settings["startingDirectory"] = gone.to_string_lossy().into_owned().into();
+        shell.connect(settings).await.expect("connect");
+
+        let cwd = captured_cwd.lock().unwrap().clone().expect("spawned");
+        let home = home_directory().filter(|home| home.is_dir());
+        assert_eq!(cwd, home, "the shell starts in home");
+
+        let mut rx = shell.subscribe_output();
+        let first = rx.try_recv().expect("the notice is the first output");
+        let text = String::from_utf8_lossy(&first);
+        assert!(
+            text.contains("not found") && text.contains(&*gone.to_string_lossy()),
+            "notice names the missing directory: {text:?}"
+        );
+        shell.disconnect().await.ok();
+    }
+
+    /// #6749: an existing starting directory is used without a notice.
+    #[tokio::test]
+    async fn existing_starting_directory_gets_no_notice() {
+        let mut shell = LocalShell::with_spawner(MockLocalShellSpawner::new());
+        let dir = tempfile::tempdir().unwrap();
+        let mut settings = valid_settings();
+        settings["startingDirectory"] = dir.path().to_string_lossy().into_owned().into();
+        shell.connect(settings).await.expect("connect");
+        let mut rx = shell.subscribe_output();
+        assert!(rx.try_recv().is_err(), "nothing written before the shell");
+        shell.disconnect().await.ok();
+    }
+
+    /// #6749: a custom shell path that does not exist fails with a typed
+    /// `not_found` naming it, before anything is spawned.
+    #[tokio::test]
+    async fn missing_custom_shell_fails_typed_without_spawning() {
+        let mock = MockLocalShellSpawner::new();
+        let captured_env = mock.captured_env.clone();
+        let mut shell = LocalShell::with_spawner(mock);
+        let missing = tempfile::tempdir().unwrap().path().join("mysh");
+        let settings = serde_json::json!({
+            "shell": "custom",
+            "customShellPath": missing.to_string_lossy(),
+        });
+        let err = shell.connect(settings).await.expect_err("must fail");
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(crate::errors::ConnectFailureKind::NotFound)
+        );
+        assert!(err.user_message().contains(&*missing.to_string_lossy()));
+        assert!(captured_env.lock().unwrap().is_none(), "nothing spawned");
+        assert!(!shell.is_connected());
+    }
+
+    /// #6749: a custom shell file without execute permission is typed
+    /// `permission_denied`.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn non_executable_custom_shell_fails_as_permission_denied() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("mysh");
+        std::fs::write(&program, b"#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let mut shell = LocalShell::with_spawner(MockLocalShellSpawner::new());
+        let settings = serde_json::json!({
+            "shell": "custom",
+            "customShellPath": program.to_string_lossy(),
+        });
+        let err = shell.connect(settings).await.expect_err("must fail");
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(crate::errors::ConnectFailureKind::PermissionDenied)
+        );
+    }
+
+    /// #6749: a bare shell name not found on PATH is still tried (Windows
+    /// may find it where termiHub did not look); when the spawn fails, the
+    /// failure is typed `not_found`.
+    #[tokio::test]
+    async fn missing_bare_shell_name_types_the_spawn_failure() {
+        let settings = serde_json::json!({ "shell": "termihub-no-such-shell-6749" });
+        let mut shell = LocalShell::with_spawner(MockLocalShellSpawner::failing());
+        let err = shell
+            .connect(settings.clone())
+            .await
+            .expect_err("must fail");
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(crate::errors::ConnectFailureKind::NotFound)
+        );
+        assert!(err.user_message().contains("termihub-no-such-shell-6749"));
+
+        let mock = MockLocalShellSpawner::new();
+        let captured_env = mock.captured_env.clone();
+        let mut shell = LocalShell::with_spawner(mock);
+        shell
+            .connect(settings)
+            .await
+            .expect("the spawn is still tried");
+        assert!(captured_env.lock().unwrap().is_some());
+        shell.disconnect().await.ok();
     }
 
     #[tokio::test]
