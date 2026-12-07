@@ -15,4 +15,14 @@ error?: string,
 /**
  * What the row can offer about it (#6063). Desktop only.
  */
-cause?: ServiceCause, stats: ServerStats, startedAt?: string, };
+cause?: ServiceCause, stats: ServerStats, startedAt?: string, 
+/**
+ * While it runs: the `host:port` its listener really listens on, which a
+ * save that waits for a restart does not change (#6774).
+ */
+boundAddress?: string, 
+/**
+ * While it runs: its saved settings differ from the ones it runs with, and
+ * apply when it restarts (#6774). Desktop only.
+ */
+restartPending?: boolean, };

@@ -129,6 +129,26 @@
   border-color: color-mix(in srgb, var(--color-error) 88%, var(--text-primary));
 }
 
+/*
+ * A tertiary action that reads as a link (#6719): no box, the AA link token,
+ * underlined. Hover thickens the underline; focus-visible keeps the shared
+ * `.ui-btn` outline. Used where a full button would outweigh the action
+ * ("Forgot master password?").
+ */
+.ui-btn--link {
+  /* The 24px floor keeps the pointer target at SC 2.5.8's minimum. */
+  height: auto;
+  min-height: var(--control-height-sm);
+  padding: 0;
+  background: transparent;
+  color: var(--text-link);
+  text-decoration: underline;
+  text-underline-offset: var(--spacing-xxs);
+}
+.ui-btn--link:hover:not([aria-disabled="true"]) {
+  text-decoration-thickness: var(--focus-ring-width);
+}
+
 /* Unavailable (#6154): muted text on a raised surface, not stacked opacity. */
 .ui-btn[disabled] {
   background: var(--bg-tertiary);
@@ -139,12 +159,28 @@
 }
 
 /*
+ * A disabled primary still reads as the dialog's main action (#6719): the
+ * grey box above made it look like the Cancel beside it. It keeps a dimmed
+ * accent fill (the accent mixed 60% into the raised surface) and a softened
+ * label, so it is clearly the primary, just not available yet. Disabled
+ * controls are exempt from SC 1.4.3; the fill and label stay recognisable in
+ * every built-in theme (pinned in Button.disabledPrimary.test.tsx).
+ */
+.ui-btn--primary[disabled] {
+  --ui-btn-primary-disabled-fill: color-mix(in srgb, var(--accent-color) 60%, var(--bg-tertiary));
+  background: var(--ui-btn-primary-disabled-fill);
+  border-color: var(--ui-btn-primary-disabled-fill);
+  color: color-mix(in srgb, var(--text-on-accent) 70%, var(--ui-btn-primary-disabled-fill));
+}
+
+/*
  * A disabled ghost (toolbar icon) button stays flat (#6404): the raised box
  * above reads as a pressed, active toggle on an icon (Up at a root). It dims
  * through the theme's `--text-disabled` token, not element opacity (UI-026),
  * so each theme sets how faint an unavailable icon is.
  */
-.ui-btn--ghost[disabled] {
+.ui-btn--ghost[disabled],
+.ui-btn--link[disabled] {
   background: transparent;
   border-color: transparent;
   color: var(--text-disabled);
@@ -180,6 +216,9 @@
 }
 .ui-btn--ghost[aria-disabled="true"]:not([disabled]) {
   color: color-mix(in srgb, var(--text-secondary) 50%, transparent);
+}
+.ui-btn--link[aria-disabled="true"]:not([disabled]) {
+  color: color-mix(in srgb, var(--text-link) 50%, transparent);
 }
 /* Inactive (exempt from SC 1.4.3): the half-strength red with disabled text. */
 .ui-btn--danger-filled[aria-disabled="true"]:not([disabled]) {
@@ -263,9 +302,10 @@
 .ui-input--error {
   border-color: var(--color-error);
 }
+/* One ring at a time (#6732): the error ring replaces the focus ring. */
 .ui-input--error:focus {
   border-color: var(--color-error);
-  box-shadow: var(--shadow-focus);
+  box-shadow: var(--shadow-focus-error);
 }
 
 /*
@@ -342,9 +382,10 @@
 .ui-textarea--error {
   border-color: var(--color-error);
 }
+/* One ring at a time (#6732): the error ring replaces the focus ring. */
 .ui-textarea--error:focus {
   border-color: var(--color-error);
-  box-shadow: var(--shadow-focus);
+  box-shadow: var(--shadow-focus-error);
 }
 
 /* ── Field ──────────────────────────────────────────────────────────── */
@@ -1825,26 +1866,42 @@
 .ui-trust-prompt__fact-value--mono .ui-trust-prompt__fact-text {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* A fingerprint is shown in full, always (#6699): a monospace block that wraps
+   onto as many lines as it needs. It never scrolls, never clips and is never
+   ellipsized — on a possible man-in-the-middle screen a cut that falls on a
+   group boundary looks complete. Lines break between chunks and groups first
+   (`<wbr>`), and anywhere inside a piece only when it is wider than the box.
+   The copy button sits outside the box, a clear gap away. */
+.ui-trust-prompt__fingerprint {
+  display: block;
+  padding: var(--spacing-xxs) var(--spacing-sm);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   line-height: 1.5;
+  white-space: normal;
   word-break: normal;
-  /* Last resort for a single chunk wider than the dialog: scroll, never break
-     mid-string. The copy button always copies the full value. */
-  overflow-x: auto;
+  overflow-wrap: anywhere;
+  overflow: visible;
 }
 
-/* The pieces a fingerprint may wrap between (after a `:` or a space). Each one
-   stays whole, so a value never breaks mid-string (#5662). */
+/* The pieces a fingerprint prefers to wrap between (after a `:` or a space).
+   Since #6699 a long piece may also wrap between its groups: never `nowrap`,
+   which pushed the rest of the value out of sight. */
 .ui-trust-prompt__fact-chunk {
-  white-space: nowrap;
+  white-space: normal;
 }
 
 /* Display groups of a long fingerprint chunk (#5862): spaced by CSS only, so
    an old and a new fingerprint stacked under each other line up group by
-   group while the text (copy, screen reader) stays the original value. */
-.ui-trust-prompt__fact-group + .ui-trust-prompt__fact-group {
-  margin-left: var(--spacing-xs);
+   group while the text (copy, screen reader) stays the original value. The
+   space trails each group, so a wrapped line starts flush at the left. */
+.ui-trust-prompt__fact-group:not(:last-child) {
+  margin-right: var(--spacing-xs);
 }
 
 /* The mirrored block glyph drawn from a fingerprint (#5862): two different
@@ -1892,17 +1949,24 @@
   line-height: 1.5;
 }
 
+/* Reject and the accepting pair are two groups, a group gap apart (#6699), so
+   a click meant for one never lands on the other. The actions fill the footer
+   so the groups sit at its two ends. */
 .ui-trust-prompt__actions {
   display: flex;
-  gap: var(--spacing-sm);
-  justify-content: flex-end;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--spacing-xl);
+  row-gap: var(--spacing-sm);
 }
 
 /* A changed identity (#5185, #5826): the accepting verdicts are grouped at the
-   left, the safe Reject is the primary at the right end. */
-.ui-trust-prompt__actions--changed {
-  align-items: center;
-  justify-content: space-between;
+   left, the safe Reject is the primary at the right end — also when a narrow
+   footer wraps it onto a line of its own. */
+.ui-trust-prompt__reject {
+  margin-left: auto;
 }
 
 .ui-trust-prompt__accepts {

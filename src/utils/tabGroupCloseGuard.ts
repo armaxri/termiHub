@@ -13,7 +13,7 @@ import { getLayoutTabGroups } from "@/store/layoutSelectors";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { currentSessionView, effectiveExitedMap } from "@/store/sessionBridge";
 import { getAllLeaves } from "@/utils/panelTree";
-import { countLiveSessions, dirtyEditorTabs } from "@/utils/tabLiveSession";
+import { dirtyEditorTabs, tabCommandActivity, tabHasLiveSession } from "@/utils/tabLiveSession";
 import { settingsAskBeforeClose, type TabCloseTrigger } from "@/utils/closeConfirm";
 import type { TerminalTab } from "@/types/terminal";
 
@@ -21,26 +21,41 @@ import type { TerminalTab } from "@/types/terminal";
  * What closing `tabs` at once would lose, and whether that warrants a prompt.
  *
  * Live sessions prompt when the `closeLiveSessionConfirm` choice asks for a
- * close started by `trigger` (#5844); unsaved editors always prompt, matching
- * the single-tab dirty guard, which has no opt-out.
+ * close started by `trigger` (#5844) of at least one of them: with
+ * `"running"`, only a session running a program (or whose activity is
+ * unknown) asks, so a group of idle prompts closes at once (#6751). Unsaved
+ * editors always prompt, matching the single-tab dirty guard, which has no
+ * opt-out. `runningCount` (of `liveCount`) lets the dialog name running
+ * programs apart from idle sessions.
  */
 export function assessBulkClose(
   tabs: TerminalTab[],
   trigger: TabCloseTrigger
 ): {
   liveCount: number;
+  runningCount: number;
   dirtyCount: number;
   prompt: boolean;
 } {
   const state = useAppStore.getState();
-  const liveCount = countLiveSessions(tabs, {
+  const maps = {
     // Region-only exited map (#2625), read synchronously in an imperative handler.
     terminalExitedTabs: effectiveExitedMap(currentSessionView()),
     terminalSpawnErrors: state.terminalSpawnErrors,
-  });
+  };
+  const settings = currentSettingsView();
+  let liveCount = 0;
+  let runningCount = 0;
+  let confirmLive = false;
+  for (const tab of tabs) {
+    if (!tabHasLiveSession(tab, maps)) continue;
+    const activity = tabCommandActivity(tab.id).state;
+    liveCount += 1;
+    if (activity === "running") runningCount += 1;
+    if (settingsAskBeforeClose(settings, trigger, activity)) confirmLive = true;
+  }
   const dirtyCount = dirtyEditorTabs(tabs, state.editorDirtyTabs).length;
-  const confirmLive = liveCount > 0 && settingsAskBeforeClose(currentSettingsView(), trigger);
-  return { liveCount, dirtyCount, prompt: confirmLive || dirtyCount > 0 };
+  return { liveCount, runningCount, dirtyCount, prompt: confirmLive || dirtyCount > 0 };
 }
 
 /**
@@ -60,13 +75,14 @@ export function requestTabGroupCloseConfirm(
   const group = getLayoutTabGroups().find((g) => g.id === groupId);
   if (!group) return false;
   const tabs = getAllLeaves(group.rootPanel).flatMap((leaf) => leaf.tabs);
-  const { liveCount, dirtyCount, prompt } = assessBulkClose(tabs, trigger);
+  const { liveCount, runningCount, dirtyCount, prompt } = assessBulkClose(tabs, trigger);
   if (!prompt) return false;
   useAppStore.getState().setPendingSessionCloseConfirm({
     kind: "group",
     tabGroupId: groupId,
     label: group.name,
     liveCount,
+    runningCount,
     dirtyCount,
     trigger,
   });
@@ -90,12 +106,13 @@ export function requestPanelCloseConfirm(panelId: string): boolean {
     .flatMap((g) => getAllLeaves(g.rootPanel))
     .find((leaf) => leaf.id === panelId);
   if (!panel) return false;
-  const { liveCount, dirtyCount, prompt } = assessBulkClose(panel.tabs, "pointer");
+  const { liveCount, runningCount, dirtyCount, prompt } = assessBulkClose(panel.tabs, "pointer");
   if (!prompt) return false;
   useAppStore.getState().setPendingSessionCloseConfirm({
     kind: "panel",
     panelId,
     liveCount,
+    runningCount,
     dirtyCount,
     tabCount: panel.tabs.length,
   });

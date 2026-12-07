@@ -26,7 +26,7 @@ use crate::connection::proxy_settings::{
     parse_proxy_with_keys, proxy_fields, SSH_TUNNEL_PROXY_KEYS,
 };
 use crate::connection::schema::{
-    Condition, FieldType, FilePathKind, SelectOption, SettingsField, SettingsGroup,
+    Condition, FieldType, FilePathKind, NoticeSeverity, SelectOption, SettingsField, SettingsGroup,
 };
 
 /// The settings group key of the SSH Tunnel group.
@@ -192,15 +192,41 @@ fn opt(value: &str, label: &str) -> SelectOption {
     }
 }
 
+/// The key of the Connection group's notice that, with the tunnel on, says
+/// Host / Port are resolved from the SSH server (#6698).
+pub const TUNNEL_TARGET_NOTICE_KEY: &str = "sshTunnelTargetNotice";
+
+/// The notice under Host / Port while the tunnel is on (#6698): the same
+/// fields then name the server as the SSH server sees it, which their labels
+/// alone do not say ("127.0.0.1" is the SSH server itself, not this computer).
+fn tunnel_target_notice(server_kind: &str) -> SettingsField {
+    SettingsField {
+        description: Some(format!(
+            "With the SSH tunnel on, Host and Port are the {server_kind} server as seen \
+             from the SSH server: 127.0.0.1 means the SSH server itself."
+        )),
+        visible_when: when_equals(USE_SSH_TUNNEL_KEY, serde_json::json!(true)),
+        ..field(
+            TUNNEL_TARGET_NOTICE_KEY,
+            "",
+            FieldType::Notice {
+                severity: NoticeSeverity::Info,
+            },
+        )
+    }
+}
+
 /// Place the **SSH Tunnel** group right after the **Connection** group (#5626),
 /// so the tunnel sits next to Host / Port instead of below the display and
 /// protocol options, where it was out of sight. Appended when there is no
-/// Connection group.
+/// Connection group. The Connection group also gets the tunnel-only notice
+/// that says how Host / Port are resolved then (#6698).
 pub fn insert_ssh_tunnel_group(groups: &mut Vec<SettingsGroup>, server_kind: &str) {
-    let at = groups
-        .iter()
-        .position(|g| g.key == "connection")
-        .map_or(groups.len(), |i| i + 1);
+    let connection = groups.iter().position(|g| g.key == "connection");
+    if let Some(i) = connection {
+        groups[i].fields.push(tunnel_target_notice(server_kind));
+    }
+    let at = connection.map_or(groups.len(), |i| i + 1);
     groups.insert(at, ssh_tunnel_group(server_kind));
 }
 
@@ -535,5 +561,32 @@ mod tests {
         let mut bare = vec![group("display")];
         insert_ssh_tunnel_group(&mut bare, "RDP");
         assert_eq!(bare.last().map(|g| g.key.as_str()), Some("sshTunnel"));
+    }
+
+    /// #6698: with the tunnel on, a notice under Host / Port says they are
+    /// resolved from the SSH server; it is hidden for a direct connection.
+    #[test]
+    fn connection_group_explains_tunnelled_host_and_port() {
+        let mut groups = vec![SettingsGroup {
+            key: "connection".to_string(),
+            label: "Connection".to_string(),
+            fields: vec![],
+            collapsed: false,
+        }];
+        insert_ssh_tunnel_group(&mut groups, "VNC");
+        let notice = groups[0]
+            .fields
+            .iter()
+            .find(|f| f.key == TUNNEL_TARGET_NOTICE_KEY)
+            .expect("the Connection group carries the tunnel notice");
+        assert!(matches!(notice.field_type, FieldType::Notice { .. }));
+        let text = notice.description.as_deref().unwrap_or_default();
+        assert!(
+            text.contains("VNC server as seen from the SSH server"),
+            "{text}"
+        );
+        let when = notice.visible_when.as_ref().expect("tunnel-gated");
+        assert_eq!(when.field, USE_SSH_TUNNEL_KEY);
+        assert_eq!(when.equals, serde_json::json!(true));
     }
 }

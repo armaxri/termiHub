@@ -42,6 +42,7 @@ describe("Button", () => {
     ["primary", "ui-btn--primary"],
     ["secondary", "ui-btn--secondary"],
     ["ghost", "ui-btn--ghost"],
+    ["link", "ui-btn--link"],
     ["danger", "ui-btn--danger"],
   ] as const)("applies the %s variant class", (variant, expectedClass) => {
     render(

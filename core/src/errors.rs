@@ -105,7 +105,9 @@ pub enum ConnectFailureKind {
     /// An **unattended** connect (a scheduled run, #3527) was refused because
     /// the server's host key is not already trusted — unknown, or changed. An
     /// attended connect would have asked the user; an unattended one never
-    /// prompts.
+    /// prompts. An attended connect carries it only when the user rejected the
+    /// SSH host key or the RDP server certificate in the trust prompt (#5185,
+    /// #6590).
     HostKeyUntrusted,
     /// An **unattended** connect (#3527) was refused because the server asked
     /// for interactive input (a keyboard-interactive / one-time-code round the
@@ -146,11 +148,25 @@ pub enum ConnectFailureKind {
     /// terminal (PTY) or the shell (#6589) — e.g. a `ForceCommand`, a
     /// restricted account or a session limit.
     ShellRefused,
+    /// The TLS handshake with the server failed (#6590): the server's
+    /// certificate is not accepted by the CA the connection names, its name
+    /// does not match, or the two sides could not agree on TLS. The fix is
+    /// usually in the connection's TLS / security settings.
+    TlsFailed,
+    /// termiHub's own helper program for the connection is missing or does not
+    /// pass its integrity check (#6590) — e.g. the RDP helper of an installed
+    /// app. Nothing about the connection is wrong and a retry cannot help;
+    /// reinstalling termiHub does.
+    HelperUnavailable,
+    /// The server only offers security (sign-in / encryption) types this client
+    /// does not support (#6590) — e.g. a VNC server without VNC password
+    /// authentication or a usable VeNCrypt sub-type.
+    SecurityUnsupported,
 }
 
 impl ConnectFailureKind {
     /// Every kind, for consumers that map a wire slug back to its kind.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 20] = [
         Self::Timeout,
         Self::AgentAuthFailed,
         Self::NotFound,
@@ -168,6 +184,9 @@ impl ConnectFailureKind {
         Self::NoCommonAlgorithm,
         Self::ProxyFailed,
         Self::ShellRefused,
+        Self::TlsFailed,
+        Self::HelperUnavailable,
+        Self::SecurityUnsupported,
     ];
 
     /// The stable machine slug for this kind, as carried in the
@@ -192,6 +211,9 @@ impl ConnectFailureKind {
             Self::NoCommonAlgorithm => "no_common_algorithm",
             Self::ProxyFailed => "proxy_failed",
             Self::ShellRefused => "shell_refused",
+            Self::TlsFailed => "tls_failed",
+            Self::HelperUnavailable => "helper_unavailable",
+            Self::SecurityUnsupported => "security_unsupported",
         }
     }
 
@@ -200,6 +222,19 @@ impl ConnectFailureKind {
     /// newer peer, which the consumer then treats as unclassified.
     pub fn from_code(code: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.code() == code)
+    }
+
+    /// Whether this failure waits on a decision only the user can make (#6756):
+    /// a host key or server certificate they rejected or that is not trusted
+    /// ([`HostKeyUntrusted`](Self::HostKeyUntrusted)), or a server asking for
+    /// input nobody typed ([`InteractionRequired`](Self::InteractionRequired)).
+    ///
+    /// Such a failure is never retried automatically: a re-dial would meet the
+    /// same decision, so an auto-reconnect loop stops and the session rests on
+    /// the screen that lets the user decide again (Review key / Review
+    /// certificate).
+    pub const fn awaits_user_decision(self) -> bool {
+        matches!(self, Self::HostKeyUntrusted | Self::InteractionRequired)
     }
 }
 
@@ -717,12 +752,35 @@ mod tests {
         );
         assert_eq!(ConnectFailureKind::ProxyFailed.code(), "proxy_failed");
         assert_eq!(ConnectFailureKind::ShellRefused.code(), "shell_refused");
+        // Remote-desktop TLS, helper and security-type failures (#6590).
+        assert_eq!(ConnectFailureKind::TlsFailed.code(), "tls_failed");
+        assert_eq!(
+            ConnectFailureKind::HelperUnavailable.code(),
+            "helper_unavailable"
+        );
+        assert_eq!(
+            ConnectFailureKind::SecurityUnsupported.code(),
+            "security_unsupported"
+        );
         assert_eq!(with_code("busy", "held"), "[thub-code:busy] held");
     }
 
     /// The serde wire name of every kind is its `code()` slug, and `from_code`
     /// inverts it, so the agent's `connection.create` error data and the
     /// desktop's IPC code agree on one spelling (#3751).
+    /// Only the user-decision kinds stop an auto-reconnect loop (#6756); every
+    /// other kind keeps its normal retry handling.
+    #[test]
+    fn only_user_decision_kinds_await_the_user() {
+        for kind in ConnectFailureKind::ALL {
+            let expected = matches!(
+                kind,
+                ConnectFailureKind::HostKeyUntrusted | ConnectFailureKind::InteractionRequired
+            );
+            assert_eq!(kind.awaits_user_decision(), expected, "{kind:?}");
+        }
+    }
+
     #[test]
     fn connect_failure_kind_serde_name_is_its_code() {
         for kind in ConnectFailureKind::ALL {

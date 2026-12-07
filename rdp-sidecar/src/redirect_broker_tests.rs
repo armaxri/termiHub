@@ -304,7 +304,14 @@ async fn a_rejected_target_gets_nothing_beyond_the_preflight() {
     .await;
 
     let error = run.result.expect_err("the rejection ends the session");
-    assert!(format!("{error:#}").contains("not trusted"), "{error:#}");
+    // A typed rejection of the target's certificate (#6590), not a bare
+    // connect failure.
+    assert!(format!("{error:#}").contains("rejected"), "{error:#}");
+    assert_eq!(
+        crate::failure::classify(&error),
+        SidecarFailureKind::CertificateRejected,
+        "{error:#}"
+    );
     assert_eq!(
         prompts(&run.messages).last(),
         Some(&(Some(TARGET_NAME.to_string()), fingerprint(TARGET_CERT)))

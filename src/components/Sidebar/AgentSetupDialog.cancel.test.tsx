@@ -14,6 +14,7 @@ import { AgentSetupDialog } from "./AgentSetupDialog";
 import { withTooltip } from "@/test/tooltip";
 import type { RemoteArchInfo } from "@/services/api";
 import type { RemoteAgentDefinition } from "@/types/connection";
+import { recordToastCalls } from "@/test/inlineStatusProbe";
 
 // ── Mocks ────────────────────────────────────────────────────────────────
 
@@ -58,6 +59,10 @@ vi.mock("@/store/appStore", () => ({
   useAppStore: (selector: (s: unknown) => unknown) =>
     selector({ addTab, requestPassword: vi.fn() }),
 }));
+
+vi.mock("@/components/ui/Toast/toast", async (importOriginal) =>
+  (await import("@/test/inlineStatusProbe")).probeInlineStatus(importOriginal)
+);
 
 const toastMock = vi.hoisted(() => ({
   loading: vi.fn(() => "toast-1"),
@@ -111,6 +116,15 @@ async function flush(times = 5): Promise<void> {
   }
 }
 
+/** Make `onOpenChange` really close the dialog, as the agent row does. */
+function closeForReal(): void {
+  onOpenChange.mockImplementation((open) =>
+    root.render(
+      withTooltip(<AgentSetupDialog open={open} onOpenChange={onOpenChange} agent={makeAgent()} />)
+    )
+  );
+}
+
 function byTestId(id: string): HTMLElement | null {
   return document.querySelector(`[data-testid="${id}"]`);
 }
@@ -145,8 +159,8 @@ describe("AgentSetupDialog — cancel an in-progress setup (MT-AGENT-29)", () =>
     vi.clearAllMocks();
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
+  afterEach(async () => {
+    await act(async () => root.unmount());
     container.remove();
   });
 
@@ -165,6 +179,8 @@ describe("AgentSetupDialog — cancel an in-progress setup (MT-AGENT-29)", () =>
   });
 
   it("fires the backend cancel, confirms with a toast and closes the dialog", async () => {
+    closeForReal();
+    const calls = recordToastCalls(toastMock.success);
     await startSetup();
 
     await act(async () => {
@@ -174,13 +190,16 @@ describe("AgentSetupDialog — cancel an in-progress setup (MT-AGENT-29)", () =>
 
     expect(cancelAgentSetup).toHaveBeenCalledTimes(1);
     expect(cancelAgentSetup).toHaveBeenCalledWith("agent-1");
-    // The confirmation resolves the deploy's loading toast in place.
+    // The confirmation is the setup's one toast (#6721): none ran while open.
+    expect(toastMock.loading).not.toHaveBeenCalled();
     expect(toastMock.success).toHaveBeenCalledWith("Canceling agent deploy to Test Host…", {
-      id: "toast-1",
+      id: "agent-setup-agent-1",
     });
     // The progress subscription is dropped and the dialog closes.
     expect(unlistenProgress).toHaveBeenCalled();
     expect(onOpenChange).toHaveBeenCalledWith(false);
+    // Raised once the dialog closed, so not into its status line (#6718).
+    expect(calls).toEqual([{ message: "Canceling agent deploy to Test Host…", inline: false }]);
   });
 
   it("surfaces an error toast and keeps the dialog open when the cancel fails", async () => {

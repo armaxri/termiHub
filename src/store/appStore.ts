@@ -41,6 +41,7 @@ import {
   SessionHighlightingSlice,
 } from "./slices/sessionHighlightingSlice";
 import { createTabRuntimeSlice, TabRuntimeSlice } from "./slices/tabRuntimeSlice";
+import { createTerminalTextSizeSlice, TerminalTextSizeSlice } from "./slices/terminalTextSizeSlice";
 import {
   createTerminalSessionStateSlice,
   TerminalSessionStateSlice,
@@ -230,6 +231,7 @@ export interface AppState
     ChordPendingSlice,
     SessionHighlightingSlice,
     TabRuntimeSlice,
+    TerminalTextSizeSlice,
     TerminalSessionStateSlice,
     PersistentSessionsSlice,
     RestoreCohortSlice,
@@ -291,6 +293,7 @@ export const useAppStore = create<AppState>((set, get, store) => {
     ...createChordPendingSlice(set, get, store),
     ...createSessionHighlightingSlice(set, get, store),
     ...createTabRuntimeSlice(set, get, store),
+    ...createTerminalTextSizeSlice(set, get, store),
     ...createTerminalSessionStateSlice(set, get, store),
     ...createPersistentSessionsSlice(set, get, store),
     ...createRestoreCohortSlice(set, get, store),

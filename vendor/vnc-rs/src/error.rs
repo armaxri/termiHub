@@ -47,6 +47,12 @@ pub enum VncError {
     /// caught at the task boundary; the payload is the panic message.
     #[error("Internal VNC client error: {0}")]
     Internal(String),
+    /// The server offers no security type (or VeNCrypt version / sub-type)
+    /// this client supports (termiHub fork, #6590). Kept apart from
+    /// [`General`](Self::General) and [`Vencrypt`](Self::Vencrypt) so callers
+    /// can tell the user to change the server's security settings.
+    #[error("Unsupported VNC security: {0}")]
+    UnsupportedSecurity(String),
 }
 
 impl<T> From<tokio::sync::mpsc::error::SendError<T>> for VncError {

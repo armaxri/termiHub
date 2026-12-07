@@ -50,13 +50,20 @@ export function isMonitorUnsupported(
   return status === "offline" && reason === "unsupported";
 }
 
-/** Why monitoring is unavailable on a host, in a few words for the status bar (states-1). */
-export const MONITOR_UNSUPPORTED_SHORT = "no shell for stats on this host";
+/**
+ * Why monitoring is unavailable on a host, in a few words for the status bar
+ * (states-1). It names what is missing, the stats probe, never "no shell": the
+ * probe runs `sh` on its own command channel, so it can fail on a host whose
+ * terminal shell works fine (#6696).
+ */
+export const MONITOR_UNSUPPORTED_SHORT = "the stats probe cannot run on this host";
 
-/** Tooltip explaining why monitoring is unavailable on a host (#5628). */
+/** Tooltip explaining why monitoring is unavailable on a host (#5628, #6696). */
 export function monitorUnsupportedTooltip(): string {
   return (
-    "This host has no stats source termiHub can read: it could not run a POSIX sh " +
-    "script over this connection. The terminal session is not affected."
+    "termiHub reads host stats by running a POSIX sh script on a separate command " +
+    "channel, not in your terminal. On this host it could not: sh is not found on " +
+    "that channel's PATH, or the host is neither Linux (/proc) nor macOS. The " +
+    "terminal session is not affected. Reconnect after fixing the host to try again."
   );
 }
