@@ -92,8 +92,22 @@ moved to the same keys with <kbd>Shift</kbd> (#6754):
   (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>+</kbd> on macOS). It types "\*" there, and
   is matched by the physical "+" key, so <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>8</kbd>
   and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> on a US layout stay free (#6769).
-  On Swiss and French layouts "+" already needs Shift, so the listed key is the
-  natural one.
+  On French layouts "+" already needs Shift, so the listed key is the natural one.
+- **Swiss German and other layouts where "+" needs Shift on a digit key** (Swiss
+  Shift+1, Hungarian Shift+3): <kbd>Ctrl</kbd>+<kbd>+</kbd>, which you press as
+  <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> (<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>
+  on macOS), increases the **terminal text size**, like <kbd>Ctrl</kbd>+<kbd>-</kbd> and
+  <kbd>Ctrl</kbd>+<kbd>0</kbd> next to it (#6782). **Increase interface size has no
+  natural key there**: use <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Numpad +</kbd>, the
+  command palette, or rebind it under Settings → Keyboard shortcuts.
+- **French AZERTY (Windows/Linux)**: **Decrease interface size has no natural key**
+  (#6783). "-" is the 6 key, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>6</kbd> stays
+  with the terminal because it sends <kbd>Ctrl</kbd>+<kbd>^</kbd> (vim's alternate
+  file). Use <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Numpad -</kbd>, the command
+  palette, or rebind it. French on macOS has its own "-" key and is not affected.
+- **Numpad on every layout**: <kbd>Ctrl</kbd>+<kbd>Numpad +</kbd> /
+  <kbd>Numpad -</kbd> change the terminal text size, and with <kbd>Shift</kbd> the
+  interface size.
 - **Bindings saved before this change**: the actions keep their ids, so a key you
   chose for Zoom in / Zoom out / Reset zoom now drives the interface size. A saved
   binding that only repeated the old default (`Cmd/Ctrl+=`, `-`, `0`) is dropped,
