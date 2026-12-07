@@ -10,6 +10,7 @@ import { guideTerminalInstall } from "./guideTerminalInstall";
 import { errorMessage } from "@/utils/errorMessage";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 interface XServerSetupDialogProps {
   /** Whether the dialog is open (controlled). */
   open: boolean;
@@ -34,6 +35,9 @@ export function XServerSetupDialog({ open, onOpenChange, onProvisioned }: XServe
   const [progress, setProgress] = useState<XServerProgress | null>(null);
   const [error, setError] = useState<XServerError | null>(null);
   const [rawError, setRawError] = useState<unknown>(null);
+  // A result raised while the dialog is open lands in its status line and
+  // vanishes with it (#5830), so it is raised once the dialog closed (#6718).
+  const afterClose = useToastAfterClose(open);
 
   // Reset to the consent screen whenever the dialog is (re)opened.
   useEffect(() => {
@@ -54,7 +58,7 @@ export function XServerSetupDialog({ open, onOpenChange, onProvisioned }: XServe
       onSuccess: (report) => {
         frontendLog("x_server_setup", `provisioning succeeded (state=${report.state})`);
         // toast-policy: background — the X server starts outside termiHub as the dialog closes
-        toast.success("X server ready");
+        afterClose(() => toast.success("X server ready"));
         onProvisioned?.(report);
         onOpenChange(false);
       },

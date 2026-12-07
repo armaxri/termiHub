@@ -52,7 +52,11 @@ describe("empty-state link colour contrast (WCAG 2.2 AA)", () => {
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** [CSS file under src/, link selector] whose text colour must be the link token. */
-const LINK_RULES: [string, string][] = [["components/ui/ui.css", ".ui-empty__link"]];
+const LINK_RULES: [string, string][] = [
+  ["components/ui/ui.css", ".ui-empty__link"],
+  // The link Button variant (#6719), e.g. "Forgot master password?".
+  ["components/ui/ui.css", ".ui-btn--link"],
+];
 
 /** The declarations of the rule headed exactly by `selector` in `css`. */
 function ruleBody(css: string, selector: string): string | undefined {

@@ -1,16 +1,20 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  createCoverageMerger,
   lineCoverage,
+  listDumps,
   mergeCoverageMaps,
+  mergeDumpDir,
   parseArgs,
   readDumps,
   toLcov,
+  writeLcov,
 } from "./istanbul-to-lcov.mjs";
 import { mergeCoverage, parseLcov } from "./lcov-merge.mjs";
 
@@ -83,6 +87,53 @@ describe("mergeCoverageMaps", () => {
   });
 });
 
+describe("createCoverageMerger", () => {
+  it("folds maps in one at a time to the same result as mergeCoverageMaps", () => {
+    const inputs = [fileCov(), fileCov({ s: { 3: 2 } }), fileCov({}, { file: "src/b.ts" })];
+    const merger = createCoverageMerger(ROOT);
+    for (const m of inputs) merger.add(m);
+    const { files, skipped } = merger.result();
+    const batch = mergeCoverageMaps(inputs, ROOT);
+    expect(skipped).toBe(batch.skipped);
+    expect(toLcov(files)).toBe(toLcov(batch.files));
+  });
+
+  it("keeps no reference to a later map's counters", () => {
+    const merger = createCoverageMerger(ROOT);
+    merger.add(fileCov());
+    const later = fileCov({ b: { 0: [5, 5] } });
+    merger.add(later);
+    later[`${ROOT}/src/a.ts`].s[0] = 999;
+    later[`${ROOT}/src/a.ts`].b[0][0] = 999;
+    const fc = merger.result().files.get("src/a.ts");
+    expect(fc.s[0]).toBe(2);
+    expect(fc.b[0]).toEqual([5, 6]);
+  });
+});
+
+describe("mergeDumpDir", () => {
+  it("merges a directory dump by dump and counts unreadable ones", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "i2l-"));
+    writeFileSync(path.join(dir, "a.json"), JSON.stringify(fileCov()));
+    writeFileSync(path.join(dir, "b.json"), JSON.stringify(fileCov({ s: { 3: 1 } })));
+    writeFileSync(path.join(dir, "c.json"), "{");
+    writeFileSync(path.join(dir, "notes.txt"), "ignored");
+    const logs = [];
+    const res = mergeDumpDir(dir, ROOT, (m) => logs.push(m));
+    expect(res.dumps).toBe(2);
+    expect(res.unreadable).toBe(1);
+    expect(logs).toHaveLength(1);
+    expect(res.files.get("src/a.ts").s).toEqual({ 0: 2, 1: 0, 2: 6, 3: 1 });
+    expect(listDumps(dir)).toEqual(["a.json", "b.json", "c.json"]);
+  });
+
+  it("is empty for a missing directory", () => {
+    const res = mergeDumpDir(path.join(tmpdir(), "i2l-does-not-exist-6712"), ROOT);
+    expect(res).toMatchObject({ dumps: 0, unreadable: 0, skipped: 0 });
+    expect(res.files.size).toBe(0);
+  });
+});
+
 describe("toLcov", () => {
   it("writes lcovonly-shaped records that lcov-merge reads back", () => {
     const { files } = mergeCoverageMaps([fileCov()], ROOT);
@@ -122,6 +173,13 @@ describe("toLcov", () => {
   it("is empty for no files", () => {
     expect(toLcov(new Map())).toBe("");
   });
+
+  it("matches what writeLcov streams to disk", () => {
+    const { files } = mergeCoverageMaps([fileCov(), fileCov({}, { file: "src/b.ts" })], ROOT);
+    const out = path.join(mkdtempSync(path.join(tmpdir(), "i2l-")), "w.lcov");
+    writeLcov(files, out);
+    expect(readFileSync(out, "utf8")).toBe(toLcov(files));
+  });
 });
 
 describe("CLI", () => {
@@ -138,6 +196,7 @@ describe("CLI", () => {
       stdio: ["ignore", "pipe", "pipe"],
     });
     expect(stdout).toContain("2 dump(s), 1 file(s)");
+    expect(stdout).toContain("1 unreadable dump(s) skipped");
     expect(readFileSync(out, "utf8")).toContain("DA:5,1");
   });
 
@@ -147,6 +206,21 @@ describe("CLI", () => {
     execFileSync("node", [SCRIPT, "--in-dir", path.join(dir, "missing"), "--out", out]);
     expect(existsSync(out)).toBe(false);
     expect(readDumps(path.join(dir, "missing"))).toEqual([]);
+  });
+
+  it("exits 1 and writes nothing when dumps exist but none is usable (#6712)", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "i2l-"));
+    const dumps = path.join(dir, "frontend");
+    mkdirSync(dumps);
+    writeFileSync(path.join(dumps, "broken.json"), "{");
+    writeFileSync(path.join(dumps, "empty.json"), "{}");
+    const out = path.join(dir, "frontend.lcov");
+    const res = spawnSync("node", [SCRIPT, "--in-dir", dumps, "--out", out], {
+      encoding: "utf8",
+    });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("no file coverage");
+    expect(existsSync(out)).toBe(false);
   });
 
   it("requires --in-dir and --out", () => {

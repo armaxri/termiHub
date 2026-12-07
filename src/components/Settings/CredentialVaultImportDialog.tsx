@@ -12,6 +12,7 @@ import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
 import { Modal, Button, RadioGroup, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename } from "@/utils/paths";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./CredentialVault.css";
 
 interface CredentialVaultImportDialogProps {
@@ -69,6 +70,9 @@ export function CredentialVaultImportDialog({
   const [preview, setPreview] = useState<VaultImportPreview | null>(null);
   const [strategy, setStrategy] = useState<VaultConflictStrategy>("skip");
   const [error, setError] = useState("");
+  // A result raised while the dialog is open lands in its status line and
+  // vanishes with it (#5830), so it is raised once the dialog closed (#6718).
+  const afterClose = useToastAfterClose(open);
 
   // Drop the file contents and passphrase whenever the dialog opens or closes.
   useEffect(() => {
@@ -122,13 +126,13 @@ export function CredentialVaultImportDialog({
     try {
       const result = await importCredentialVault(fileContent, passphrase, strategy);
       // toast-policy: off-screen — says how many credentials were imported; they are not listed here
-      toast.success(importSummary(result));
+      afterClose(() => toast.success(importSummary(result)));
       onOpenChange(false);
     } catch (err) {
       setError(isVaultError(err) ? err.message : errorMessage(err));
       throw err;
     }
-  }, [fileContent, passphrase, strategy, onOpenChange]);
+  }, [fileContent, passphrase, strategy, onOpenChange, afterClose]);
 
   const footer = (
     <>

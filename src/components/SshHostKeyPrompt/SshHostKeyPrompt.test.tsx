@@ -453,10 +453,24 @@ describe("SshHostKeyPrompt — connection name and comparison aid (#5862)", () =
     );
   });
 
-  it("keeps first contact free of the comparison aid", async () => {
+  it("renders both real-length fingerprints in full on a changed key (#6699)", async () => {
+    const prior = "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8";
+    const next = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU";
+    render(<SshHostKeyPrompt />);
+    await fire({
+      ...changedWithPriorPrompt,
+      fingerprint: next,
+      previous_keys: [{ key_type: "ssh-ed25519", fingerprint: prior }],
+    });
+    const text = (id: string) => q(id)?.querySelector(".ui-trust-prompt__fingerprint")?.textContent;
+    expect(text("ssh-hostkey-prev-fingerprint")).toBe(prior);
+    expect(text("ssh-hostkey-fingerprint")).toBe(next);
+  });
+
+  it("shows the glyph but no change list on first contact (#6699)", async () => {
     render(<SshHostKeyPrompt />);
     await fire(unknownPrompt);
-    expect(q("ssh-hostkey-fingerprint-glyph")).toBeNull();
+    expect(q("ssh-hostkey-fingerprint-glyph")?.getAttribute("data-glyph")).toBeTruthy();
     expect(q("ssh-hostkey-changes")).toBeNull();
     expect(q("ssh-hostkey-fingerprint-copy")?.getAttribute("aria-label")).toBe("Copy fingerprint");
   });

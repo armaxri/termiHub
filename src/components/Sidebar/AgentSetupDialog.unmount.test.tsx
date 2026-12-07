@@ -172,8 +172,8 @@ describe("AgentSetupDialog — unmount during deploy (#4576)", () => {
     expect(unlisten).toHaveBeenCalledTimes(1);
     // The deploy is abandoned rather than started for a gone dialog.
     expect(setupRemoteAgent).not.toHaveBeenCalled();
-    // Its loading toast does not hang around.
-    expect(toastMock.dismiss).toHaveBeenCalledWith("toast-1");
+    // No loading toast was started to hang around (#6721).
+    expect(toastMock.loading).not.toHaveBeenCalled();
   });
 
   it("unlistens a registered progress listener on unmount", async () => {
