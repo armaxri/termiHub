@@ -13,6 +13,7 @@ The real device or host is named through an environment variable, parsed by
 | Variable | Example | Used by |
 | --- | --- | --- |
 | ``TERMIHUB_SERIAL_DEVICE`` | ``/dev/ttyUSB0``, ``COM3`` | physical serial loopback |
+| ``TERMIHUB_SERIAL_LOOPBACK_LINES`` | ``1`` | that adapter is wired DTR→DSR, RTS→CTS |
 | ``TERMIHUB_REAL_AGENT_HOST`` | ``pi@raspberrypi.local:22`` | agent deploy + sessions on a real host |
 | ``TERMIHUB_AGENT_SERIAL_DEVICE`` | ``/dev/ttyUSB0``, ``COM3`` | serial adapter on that agent host |
 | ``TERMIHUB_WINDOWS_AGENT_HOST`` | ``me@winbox:22`` | Docker session from a Windows agent |
@@ -54,9 +55,12 @@ What stays here:
 - **Serial line control on a physical adapter** (#6762): the harness runs Send
   break, DTR off/on, RTS off/on and Pulse DTR from the terminal's "…" menu and
   asserts each scrollback marker and the DTR / RTS ticks; with hardware flow
-  control it asserts the RTS row is disabled and says why. The operator watches
-  the lines (LEDs, a meter or logic analyser, or a board that resets on Pulse
-  DTR), since no platform lets termiHub read an output line back.
+  control it asserts the RTS row is disabled and says why. No platform lets
+  termiHub read an output line back, so the operator watches the lines (LEDs, a
+  meter or logic analyser, or a board that resets on Pulse DTR), unless
+  ``TERMIHUB_SERIAL_LOOPBACK_LINES=1`` says the adapter is wired DTR→DSR and
+  RTS→CTS: then the harness reads DSR and CTS and asserts the levels itself
+  (#6770), and only Pulse DTR's board reset is left to the operator.
 - **Physical serial adapter on an agent host** (#5396): the same adapter on the
   agent host of ``TERMIHUB_REAL_AGENT_HOST``. The agent reopens the port in
   place: the harness asserts the strip's countdown and reason, that a different
@@ -87,6 +91,7 @@ from __future__ import annotations
 
 import itertools
 import os
+import time
 from pathlib import Path
 from typing import Any, Optional
 
@@ -112,10 +117,13 @@ from termihub_harness.guided import (
     AGENT_SERIAL_DEVICE_ENV,
     REAL_AGENT_HOST_ENV,
     SERIAL_DEVICE_ENV,
+    SERIAL_LOOPBACK_LINES_ENV,
     WINDOWS_AGENT_HOST_ENV,
     HostSpec,
     host_from_env,
     missing_env_reason,
+    serial_input_lines_problem,
+    serial_loopback_lines,
 )
 from termihub_harness.real_host import (
     POSIX_DEFAULT_AGENT_PATH,
@@ -460,6 +468,33 @@ class TestRealHardware(
 
         self.wait(ticks, timeout=15.0, interval=1.0, what=f"the ticks DTR={dtr} RTS={rts}")
 
+    def _assert_line_levels(
+        self, tab_id: str, *, dtr: bool, rts: bool, instruction: str, expected: str
+    ) -> None:
+        """Check DTR / RTS on the wire after an action.
+
+        On a looped adapter (``TERMIHUB_SERIAL_LOOPBACK_LINES``, #6770) the
+        harness reads DSR and CTS and asserts they follow DTR and RTS. Otherwise
+        the operator confirms ``expected`` by eye.
+        """
+        if not serial_loopback_lines():
+            self.manual_observe(instruction, expected)
+            return
+        session_id = self.terminal_session_lifecycle(tab_id).get("sessionId")
+        assert session_id, f"the serial tab has no backend session id: {tab_id}"
+        # The input lines follow within microseconds; a short poll absorbs a
+        # USB adapter that reports its modem status on the next interrupt.
+        deadline = time.monotonic() + 5.0
+        while True:
+            inputs = self.driver.read_serial_input_lines(session_id)
+            problem = serial_input_lines_problem(inputs, dtr=dtr, rts=rts)
+            if problem is None:
+                print(f"serial lines DTR={dtr} RTS={rts}: read back {inputs}")
+                return
+            if time.monotonic() > deadline:
+                raise AssertionError(f"{instruction} On the looped adapter: {problem}")
+            time.sleep(0.2)
+
     def _serial_action(self, tab_id: str, row: str, marker: str) -> None:
         """Run a serial row from the "…" menu; wait for its scrollback marker.
 
@@ -557,14 +592,19 @@ class TestRealHardware(
         its scrollback marker, that the session stays connected, and the DTR /
         RTS ticks the menu shows. termiHub cannot read an output line back, so
         the operator confirms the levels on the wire: an LED, a meter or logic
-        analyser on DTR and RTS, or a loopback (DTR→DSR, RTS→CTS) read by a
-        second adapter. Pulse DTR is confirmed by a board that resets on it
-        (Arduino, ESP32) or one blink of the DTR indicator. Run::
+        analyser on DTR and RTS. Pulse DTR is confirmed by a board that resets
+        on it (Arduino, ESP32) or one blink of the DTR indicator. Run::
 
             TERMIHUB_SERIAL_DEVICE=/dev/ttyUSB0 \\
               ./tests/system/pytest.sh --manual -s -k serial_line_control
+
+        With the adapter wired DTR→DSR and RTS→CTS, add
+        ``TERMIHUB_SERIAL_LOOPBACK_LINES=1`` (#6770): the harness reads DSR and
+        CTS after each action and asserts they follow DTR and RTS, so only
+        Pulse DTR's board reset is left to the operator.
         """
         device = _serial_device()
+        looped = serial_loopback_lines()
         self.close_all_tabs()
         tab = self._open_serial_tab(device, "serial-line")
 
@@ -575,38 +615,57 @@ class TestRealHardware(
         assert not rows[_SERIAL_RTS]["disabled"], f"RTS is disabled without flow control: {rows}"
         assert not rows[_SERIAL_BREAK]["disabled"] and not rows[_SERIAL_PULSE_DTR]["disabled"]
 
-        self.manual_step(
-            f"termiHub has {device} open. Get the DTR and RTS lines of the adapter in "
-            "view: its LEDs, a meter or logic analyser on the pins, or a board wired to "
-            "DTR. (On a TTL adapter an asserted line reads LOW; on RS-232 it reads "
-            "positive.)",
-            "DTR and RTS are both asserted (on) now.",
-        )
+        if looped:
+            print(f"{SERIAL_LOOPBACK_LINES_ENV} is set: asserting DSR / CTS on {device}")
+            self._assert_line_levels(
+                tab["id"],
+                dtr=True,
+                rts=True,
+                instruction="termiHub opened the port.",
+                expected="DTR and RTS are both asserted (on) now.",
+            )
+        else:
+            self.manual_step(
+                f"termiHub has {device} open. Get the DTR and RTS lines of the adapter in "
+                "view: its LEDs, a meter or logic analyser on the pins, or a board wired to "
+                "DTR. (On a TTL adapter an asserted line reads LOW; on RS-232 it reads "
+                "positive.)",
+                "DTR and RTS are both asserted (on) now.",
+            )
 
         self._serial_action(tab["id"], _SERIAL_BREAK, "break")
         self._assert_ticks(dtr=True, rts=True)
 
         self._serial_action(tab["id"], _SERIAL_DTR, "dtr_off")
         self._assert_ticks(dtr=False, rts=True)
-        self.manual_observe(
-            "The harness dropped DTR (the tab shows '— DTR off … —').",
-            "DTR is deasserted (off); RTS is still asserted (on).",
+        self._assert_line_levels(
+            tab["id"],
+            dtr=False,
+            rts=True,
+            instruction="The harness dropped DTR (the tab shows '— DTR off … —').",
+            expected="DTR is deasserted (off); RTS is still asserted (on).",
         )
 
         self._serial_action(tab["id"], _SERIAL_RTS, "rts_off")
         self._assert_ticks(dtr=False, rts=False)
-        self.manual_observe(
-            "The harness dropped RTS too (the tab shows '— RTS off … —').",
-            "DTR and RTS are both deasserted (off).",
+        self._assert_line_levels(
+            tab["id"],
+            dtr=False,
+            rts=False,
+            instruction="The harness dropped RTS too (the tab shows '— RTS off … —').",
+            expected="DTR and RTS are both deasserted (off).",
         )
 
         self._serial_action(tab["id"], _SERIAL_DTR, "dtr_on")
         self._serial_action(tab["id"], _SERIAL_RTS, "rts_on")
         self._assert_ticks(dtr=True, rts=True)
-        self.manual_observe(
-            "The harness raised DTR and RTS again (the tab shows '— DTR on … —' and "
-            "'— RTS on … —').",
-            "DTR and RTS are both asserted (on) again.",
+        self._assert_line_levels(
+            tab["id"],
+            dtr=True,
+            rts=True,
+            instruction="The harness raised DTR and RTS again (the tab shows '— DTR on … —' "
+            "and '— RTS on … —').",
+            expected="DTR and RTS are both asserted (on) again.",
         )
 
         self.manual_step(
@@ -617,9 +676,19 @@ class TestRealHardware(
         self._serial_action(tab["id"], _SERIAL_PULSE_DTR, "pulse_dtr")
         # A pulse puts DTR back to where it was.
         self._assert_ticks(dtr=True, rts=True)
+        if looped:
+            # The read waits out the pulse, so DSR shows the restored level.
+            self._assert_line_levels(
+                tab["id"],
+                dtr=True,
+                rts=True,
+                instruction="The harness pulsed DTR.",
+                expected="DTR is asserted (on) again.",
+            )
         self.manual_observe(
             "The harness pulsed DTR (the tab shows '— DTR pulsed … —').",
-            "The board reset (or the DTR indicator blinked once) and DTR is asserted (on) again.",
+            "The board reset (or the DTR indicator blinked once)"
+            + ("." if looped else " and DTR is asserted (on) again."),
         )
         self.close_all_tabs()
 

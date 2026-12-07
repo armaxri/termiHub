@@ -727,6 +727,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::session::list_processes,
             commands::session::get_ssh_algorithms,
             commands::session::get_serial_line_state,
+            commands::session::get_serial_input_lines,
             commands::session::serial_line_control,
             commands::session::kill_process,
             // Session output logging (#1960)

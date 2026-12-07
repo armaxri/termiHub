@@ -1623,6 +1623,26 @@ pub async fn get_serial_line_state(
         .map(|control| control.state()))
 }
 
+/// Read the DSR / CTS / CD / RI input lines of a direct serial session from
+/// the device (#6770). Unlike [`get_serial_line_state`] this is a measurement:
+/// on an adapter wired DTR→DSR and RTS→CTS the system tests assert the output
+/// levels through it. `null` for an unknown session, any other connection type
+/// and an agent-hosted serial session. Waits out a running BREAK or DTR pulse.
+#[tauri::command]
+pub async fn get_serial_input_lines(
+    session_id: String,
+    manager: State<'_, SessionManager>,
+) -> Result<Option<termihub_core::connection::SerialInputLines>, TerminalError> {
+    let Some(control) = manager.serial_line_control(&session_id).await else {
+        return Ok(None);
+    };
+    control
+        .read_inputs()
+        .await
+        .map(Some)
+        .map_err(serial_line_error)
+}
+
 /// Send a BREAK, set DTR or RTS, or pulse DTR on a direct serial session
 /// (#6753), returning the line levels afterwards. A BREAK or pulse resolves
 /// once the line is restored.
