@@ -1542,6 +1542,16 @@ export function handleCommand(cmd: string, args: Args): unknown {
               "Selected runtime is Docker but the daemon at unix:///var/run/docker.sock is unreachable: error trying to connect: No such file or directory (os error 2)",
           });
         }
+        // A local shell whose custom shell program is missing (#6749), in
+        // the backend's words.
+        const customShell = (args?.settings as { customShellPath?: unknown } | undefined)
+          ?.customShellPath;
+        if (customShell === "/opt/missing/mysh") {
+          return Promise.reject({
+            code: "not_found",
+            message: "The shell program /opt/missing/mysh was not found",
+          });
+        }
         // A missing serial port (#6631), in the backend's words.
         const serialPort = (args?.settings as { port?: unknown } | undefined)?.port;
         if (serialPort === "/dev/tty.missing") {
