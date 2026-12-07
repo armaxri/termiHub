@@ -136,8 +136,10 @@ export interface VisualScenario {
    * `timeout.example` (rejects with the typed `timeout` code),
    * `refused.example` (rejects with the typed `refused` code, #5183) and
    * `rejected.example` (rejects with the typed `auth_failed` code, #6485),
-   * and the Docker attach targets `missing-web` (`not_found`), `stopped-web`
-   * (`not_running`) and `docker-down` (`runtime_unavailable`, #6588).
+   * the Docker attach targets `missing-web` (`not_found`), `stopped-web`
+   * (`not_running`) and `docker-down` (`runtime_unavailable`, #6588), and
+   * the SSH hosts `badkey.example` (`key_unusable`) and `oldswitch.example`
+   * (`no_common_algorithm`, #6589).
    */
   connectOverlay?: boolean;
   /** Seed one live SSH host monitor ({@link MONITOR_KEY}) for Open Connections (#4949). */
@@ -1459,6 +1461,22 @@ export function handleCommand(cmd: string, args: Args): unknown {
           return Promise.reject({
             code: "refused",
             message: "refused.example:2222: Connection refused (os error 61)",
+          });
+        }
+        if (host === "badkey.example") {
+          // A key file that cannot be read: the typed `key_unusable` (#6589).
+          return Promise.reject({
+            code: "key_unusable",
+            message:
+              "Failed to load key: cannot read ~/.ssh/id_work: No such file or directory (os error 2)",
+          });
+        }
+        if (host === "oldswitch.example") {
+          // No shared SSH algorithm: the typed `no_common_algorithm` (#6589).
+          return Promise.reject({
+            code: "no_common_algorithm",
+            message:
+              'SSH handshake with oldswitch.example:22 failed: No common Kex algorithm - ours: ["curve25519-sha256", "ecdh-sha2-nistp256"], theirs: ["diffie-hellman-group1-sha1"]',
           });
         }
         // Docker attach failures (#6588), as the backend sends them: the
