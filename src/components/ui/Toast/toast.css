@@ -57,6 +57,9 @@
  */
 :root {
   --app-toast-width: 340px;
+  /* Docked toast width (#6797); overridden inline on <html> while the docked
+     stack is moved into a gap in a dialog head. Defaults to the top-centre width. */
+  --app-toast-docked-width: min(340px, calc(100vw - var(--spacing-xl) * 2));
 }
 :root.th-toast-narrow [data-sonner-toaster] {
   --width: var(--app-toast-width) !important;
