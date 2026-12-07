@@ -5,11 +5,12 @@ import {
   LayoutGrid,
   Radio,
   ChevronLeft,
+  Search,
   Server,
+  Settings,
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { getActionAccelerator } from "@/services/keybindings";
 import { collectLiveTabs, getActiveTab, useAppStore } from "@/store/appStore";
 import { useActivePanelId, useLayoutRenderTree } from "@/store/layoutSelectors";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -28,12 +29,15 @@ import { openRunPicker } from "@/services/contextCommands";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import { readConfigString } from "@/utils/connectionConfigFields";
-import { Modal, Input, EmptyState } from "@/components/ui";
+import { Modal, Input, EmptyState, Button } from "@/components/ui";
 import type { Automation } from "@/types/generated/Automation";
 import type { SavedConnection } from "@/types/connection";
 import "./CommandPalette.css";
 import { useComboboxListNav } from "@/hooks/useComboboxListNav";
+import { isImeComposing } from "@/utils/imeComposition";
 import { paletteRecents, rememberPaletteEntry } from "./paletteRecents";
+import { paletteSettings, rankPaletteSettings } from "./paletteSettings";
+import type { SettingsCategory } from "@/components/Settings/settingsRegistry";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
@@ -127,6 +131,18 @@ type PaletteEntry =
       searchText: string;
       /** The saved workspace to launch, replacing the current layout. */
       workspaceId: string;
+    }
+  | {
+      kind: "setting";
+      key: string;
+      /** The setting's label, as Settings shows it (#6675). */
+      label: string;
+      /** The Settings page it lives on: where Enter goes. */
+      category: SettingsCategory;
+      /** That page's name, on the row ("Terminal font size · Appearance"). */
+      page: string;
+      /** Its description, keywords and page name; never shown. */
+      aliases: string[];
     };
 
 /** The palette's sub-picker, or null for the root command list. */
@@ -153,6 +169,8 @@ function sectionOf(entry: PaletteEntry): string {
   if (entry.kind === "broadcast") return "commands";
   if (entry.kind === "automation") return "automations";
   if (entry.kind === "workspace") return "workspaces";
+  // Never a part of the empty list: only a search finds them (#6675).
+  if (entry.kind === "setting") return "settings";
   return "connections";
 }
 
@@ -268,12 +286,35 @@ function secondaryMatchKeys(entry: PaletteEntry): string | string[] {
     case "command":
     case "automation":
     case "broadcast":
+    case "setting":
       return entry.aliases;
     case "workspace":
       return entry.searchText;
     default:
       return "";
   }
+}
+
+/**
+ * A search's results (#6675): commands, connections, workspaces, automations
+ * and services ranked together, then the settings that match, in a part of
+ * their own, so a setting never pushes what the user runs off the top.
+ */
+function searchSections(entries: PaletteEntry[], query: string): PaletteSection[] {
+  const ranked = matchSorter(
+    entries.filter((e) => e.kind !== "setting"),
+    query,
+    { keys: ["label", secondaryMatchKeys], baseSort: availableFirstBaseSort }
+  );
+  const settings = rankPaletteSettings(
+    entries.filter((e): e is Extract<PaletteEntry, { kind: "setting" }> => e.kind === "setting"),
+    query
+  );
+  const sections: PaletteSection[] = [
+    { id: "results", label: null, entries: ranked },
+    { id: "settings", label: "Settings", entries: settings },
+  ];
+  return sections.filter((section) => section.entries.length > 0);
 }
 
 /** Whether an entry is shown but inert in the current context. */
@@ -297,6 +338,9 @@ function isDisabled(entry: PaletteEntry): boolean {
  * automation on broadcast group" entry (#3430) opens a sub-picker; the chosen
  * automation runs on the group's connected terminals. Every run goes through
  * `runAutomation`. Backspace on an empty picker query returns to the root list.
+ *
+ * A search also finds settings, listed last (#6675); a search that finds
+ * nothing offers to search Settings for it, on a button and on Enter.
  */
 /** Start a service from the palette. A failure is said, and stays on its row. */
 function startService({ kind, id, name }: ServiceModel): Promise<void> {
@@ -338,6 +382,7 @@ export function CommandPalette(): React.ReactElement {
   });
   const workspaces = useAppStore((s) => s.workspaces);
   const requestLaunchWorkspace = useAppStore((s) => s.requestLaunchWorkspace);
+  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const getBroadcastTargetTabIds = useAppStore((s) => s.getBroadcastTargetTabIds);
   const { entries: serviceList } = useServiceEntries(false);
   const serviceModels = useMemo(() => serviceList.map((entry) => entry.model), [serviceList]);
@@ -479,6 +524,11 @@ export function CommandPalette(): React.ReactElement {
       searchText: `Launch workspace: ${ws.name}`,
       workspaceId: ws.id,
     }));
+    // Every setting, found by a search (#6675).
+    const settingEntries: PaletteEntry[] = paletteSettings(experimental).map((setting) => ({
+      kind: "setting",
+      ...setting,
+    }));
     return [
       ...commandEntries,
       ...serviceEntries,
@@ -486,6 +536,7 @@ export function CommandPalette(): React.ReactElement {
       ...automationEntries,
       ...workspaceEntries,
       ...connectionEntries,
+      ...settingEntries,
     ];
     // buildCommands() reads live panel/terminal state via the store to compute
     // each context command's availability; rootPanel and activePanelId are listed
@@ -510,13 +561,7 @@ export function CommandPalette(): React.ReactElement {
   // Ranked results. An empty root query lists every entry in labelled parts,
   // what was picked lately first (#6478); a sub-picker lists its own in order.
   const sections = useMemo<PaletteSection[]>(() => {
-    if (query.trim() !== "") {
-      const ranked = matchSorter(entries, query, {
-        keys: ["label", secondaryMatchKeys],
-        baseSort: availableFirstBaseSort,
-      });
-      return [{ id: "results", label: null, entries: ranked }];
-    }
+    if (query.trim() !== "") return searchSections(entries, query);
     if (mode !== "root") return [{ id: "results", label: null, entries }];
     return emptyQuerySections(entries, recentKeys);
   }, [entries, query, mode, recentKeys]);
@@ -567,6 +612,8 @@ export function CommandPalette(): React.ReactElement {
       } else if (entry.kind === "workspace") {
         // The shared entry point confirms first when live sessions would end (UX2-002).
         requestLaunchWorkspace(entry.workspaceId);
+      } else if (entry.kind === "setting") {
+        openSettingsTab({ category: entry.category });
       } else {
         void connect(entry.connection);
       }
@@ -577,10 +624,18 @@ export function CommandPalette(): React.ReactElement {
       runAutomation,
       runTarget,
       requestLaunchWorkspace,
+      openSettingsTab,
       getBroadcastTargetTabIds,
       setOpen,
     ]
   );
+
+  // Nothing matches: offer the Settings search for what was typed (#6675).
+  const searchSettings = useCallback(() => {
+    setOpen(false);
+    openSettingsTab({ search: query.trim() });
+  }, [openSettingsTab, query, setOpen]);
+  const offerSettingsSearch = mode === "root" && query.trim() !== "";
 
   // Backspace on an empty sub-picker query returns to the root list.
   const handleUnhandledKeyDown = useCallback(
@@ -603,6 +658,25 @@ export function CommandPalette(): React.ReactElement {
     homeEnd: true,
     onUnhandledKeyDown: handleUnhandledKeyDown,
   });
+
+  // Enter with no match takes the one way on: search Settings (#6675).
+  const { onKeyDown: navKeyDown } = nav.inputProps;
+  const handleInputKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (
+        event.key === "Enter" &&
+        !isImeComposing(event) &&
+        results.length === 0 &&
+        offerSettingsSearch
+      ) {
+        event.preventDefault();
+        searchSettings();
+        return;
+      }
+      navKeyDown(event);
+    },
+    [navKeyDown, results.length, offerSettingsSearch, searchSettings]
+  );
 
   // Arrowing onto an entry that does nothing says why (#6478).
   const activeEntry = nav.activeIndex >= 0 ? results[nav.activeIndex] : undefined;
@@ -637,6 +711,8 @@ export function CommandPalette(): React.ReactElement {
             <Zap size={ICON_SIZE.md} />
           ) : entry.kind === "workspace" ? (
             <LayoutGrid size={ICON_SIZE.md} />
+          ) : entry.kind === "setting" ? (
+            <Settings size={ICON_SIZE.md} />
           ) : (
             <ConnectionIcon
               config={entry.connection.config}
@@ -685,6 +761,11 @@ export function CommandPalette(): React.ReactElement {
           <span className="command-palette__type">Broadcast</span>
         ) : entry.kind === "workspace" ? (
           <span className="command-palette__type">Workspace</span>
+        ) : entry.kind === "setting" ? (
+          <>
+            <PaletteTarget text={entry.page} />
+            <span className="command-palette__type">Setting</span>
+          </>
         ) : (
           <span className="command-palette__type">
             {/* The type's own name ("SSH"), sentence case like the rest (#6183). */}
@@ -729,10 +810,11 @@ export function CommandPalette(): React.ReactElement {
           placeholder={
             mode === "broadcast"
               ? "Pick an automation to run on the broadcast group…"
-              : "Type a command or connection…"
+              : "Type a command, connection or setting…"
           }
           aria-label="Command or connection search"
           {...nav.inputProps}
+          onKeyDown={handleInputKeyDown}
           aria-expanded={results.length > 0}
           data-testid="command-palette-input"
         />
@@ -759,9 +841,21 @@ export function CommandPalette(): React.ReactElement {
             title={
               mode === "broadcast"
                 ? "No matching automations."
-                : "No matching commands or connections."
+                : `Nothing matches “${query.trim()}”.`
             }
-            description={mode === "broadcast" ? undefined : paletteShortcutHint()}
+            action={
+              offerSettingsSearch ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<Search size={ICON_SIZE.sm} aria-hidden="true" />}
+                  onClick={searchSettings}
+                  data-testid="command-palette-search-settings"
+                >
+                  {`Search settings for “${query.trim()}”`}
+                </Button>
+              ) : undefined
+            }
             data-testid="command-palette-empty"
           />
         ) : (
@@ -802,14 +896,6 @@ export function CommandPalette(): React.ReactElement {
 /** A command row's glyph: its own, or the generic command glyph (#6158). */
 function CommandGlyph({ icon: Icon }: { icon?: LucideIcon }) {
   return Icon ? <Icon size={ICON_SIZE.md} /> : <TerminalSquare size={ICON_SIZE.md} />;
-}
-
-/** Where the palette comes back from, named in its empty state (#6158). */
-function paletteShortcutHint(): string {
-  const accelerator = getActionAccelerator("command-palette");
-  return accelerator
-    ? `Open this list any time with ${accelerator}.`
-    : "Open this list any time with the palette shortcut.";
 }
 
 /**
