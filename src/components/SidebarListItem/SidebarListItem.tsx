@@ -143,11 +143,26 @@ function nameContentWidth(name: HTMLElement): number {
   return head.scrollWidth + tail.getBoundingClientRect().width;
 }
 
+/** The room a run control keeps after the name: its width and the gap before it. */
+function primaryRoom(header: HTMLElement): number {
+  const primary = header.querySelector<HTMLElement>(".sidebar-list-item__primary");
+  if (!primary) return 0;
+  const gap = parseFloat(getComputedStyle(header).columnGap) || 0;
+  return primary.getBoundingClientRect().width + gap;
+}
+
+/** The width of the kept tail of a name cut in its middle; 0 for any other name. */
+function nameTailWidth(name: HTMLElement): number {
+  return name.querySelector<HTMLElement>(".ui-truncate__tail")?.getBoundingClientRect().width ?? 0;
+}
+
 /**
  * Whether the hover overlay would cover the name down to less than a readable
  * stub (#4972): the name starts at `nameLeft` inside the header, and the
  * overlay takes `actions` px off the header's trailing edge. The stub is the
- * smaller of {@link NAME_STUB_EM} and the whole (short) name.
+ * smaller of {@link NAME_STUB_EM} and the whole (short) name; a name cut in
+ * its middle keeps its tail besides, so its head is never cut to nothing
+ * (#6853).
  */
 export function overlayCoversName(m: {
   header: number;
@@ -155,9 +170,11 @@ export function overlayCoversName(m: {
   nameContent: number;
   fontSize: number;
   actions: number;
+  /** The kept tail of a name cut in its middle: the stub is read before it. */
+  tail?: number;
 }): boolean {
   if (m.header <= 0 || m.actions <= 0) return false;
-  const stub = Math.min(m.nameContent, NAME_STUB_EM * m.fontSize);
+  const stub = Math.min(m.nameContent, (m.tail ?? 0) + NAME_STUB_EM * m.fontSize);
   return m.nameLeft + stub + m.actions > m.header;
 }
 
@@ -165,20 +182,16 @@ export function overlayCoversName(m: {
 export const OVERLAY_WIDTH_VAR = "--sidebar-list-item-overlay-width";
 
 /**
- * Record on `header` how wide its hover-revealed overlay is (#6853): the whole
- * actions group, or with a run control only the group revealed before it. On
- * hover/focus the stylesheet takes that width plus the focus ring off the
- * name's room, so the name (and the kept tail of a middle-cut name) ends
- * before the actions and their focus ring instead of running on under them.
- * The overlay keeps its layout while hidden (opacity only), so the width is
- * the same whether or not the row is hovered.
+ * Record on `header` how wide its hover-revealed actions overlay is (#6853).
+ * On hover/focus the stylesheet keeps that width clear at the header's end,
+ * so the name (and the kept tail of a middle-cut name) ends before the
+ * actions instead of running on under them. The overlay keeps its layout
+ * while hidden (opacity only), so the width is the same whether or not the
+ * row is hovered.
  */
-export function reserveOverlayWidth(header: HTMLElement, hasPrimary: boolean): void {
-  const overlay = header.querySelector<HTMLElement>(
-    hasPrimary ? ".sidebar-list-item__more" : ".sidebar-list-item__actions"
-  );
-  const width = overlay ? overlay.getBoundingClientRect().width : 0;
-  const value = `${Math.ceil(width)}px`;
+export function reserveOverlayWidth(header: HTMLElement): void {
+  const overlay = header.querySelector<HTMLElement>(".sidebar-list-item__actions");
+  const value = `${Math.ceil(overlay ? overlay.getBoundingClientRect().width : 0)}px`;
   if (header.style.getPropertyValue(OVERLAY_WIDTH_VAR) !== value) {
     header.style.setProperty(OVERLAY_WIDTH_VAR, value);
   }
@@ -248,25 +261,31 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
     // actions never flips the decision (no flicker under the pointer).
     const measure = useCallback(() => {
       const header = headerRef.current;
-      // The name's room gives way to the revealed overlay and its focus ring
-      // (#6853): SidebarListItem.css reserves this width on hover/focus.
-      if (header) reserveOverlayWidth(header, hasPrimary);
-      const actionsEl = header?.querySelector<HTMLElement>(".sidebar-list-item__actions");
+      // The name's room gives way to the revealed overlay (#6853):
+      // SidebarListItem.css reserves this width on hover/focus. (A run
+      // control's group is revealed in the flow instead.)
+      if (header && !hasPrimary) reserveOverlayWidth(header);
+      // With a run control, the revealed group is what must fit beside the
+      // name, after the run control's own room (#6853).
+      const overlay = header?.querySelector<HTMLElement>(
+        hasPrimary ? ".sidebar-list-item__more" : ".sidebar-list-item__actions"
+      );
       const nameEl = header?.querySelector<HTMLElement>(".sidebar-list-item__name");
-      if (!header || !actionsEl || !nameEl || error || inFlow) {
+      if (!header || !overlay || !nameEl || error || (actionsVisible && !hasPrimary)) {
         setStacked(false);
         return;
       }
       setStacked(
         overlayCoversName({
-          header: header.clientWidth,
+          header: header.clientWidth - (hasPrimary ? primaryRoom(header) : 0),
           nameLeft: nameEl.offsetLeft,
           nameContent: nameContentWidth(nameEl),
+          tail: nameTailWidth(nameEl),
           fontSize: parseFloat(getComputedStyle(nameEl).fontSize) || 0,
-          actions: actionsWidth(actionsEl),
+          actions: actionsWidth(overlay),
         })
       );
-    }, [error, inFlow, hasPrimary]);
+    }, [error, actionsVisible, hasPrimary]);
 
     // Re-measure after every render: the action set changes with the row's
     // state (a running tunnel has more actions than a stopped one).

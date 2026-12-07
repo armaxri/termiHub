@@ -232,7 +232,14 @@ describe("SidebarListItem — actions move to a second line on narrow rows (#497
       `.sidebar-list-item--stacked-actions:focus-within .sidebar-list-item__${part}`;
     const header = rule(sel("header"));
     expect(header).toMatch(/flex-wrap:\s*wrap/);
-    const name = rule(sel("name"));
+    // A run-control row keeps its name's own line height (#6853): its first
+    // line is as tall as the run control anyway.
+    const name = rule(
+      ".sidebar-list-item--stacked-actions:not(.sidebar-list-item--primary-action):hover\n" +
+        "  .sidebar-list-item__name,\n" +
+        ".sidebar-list-item--stacked-actions:not(.sidebar-list-item--primary-action):focus-within\n" +
+        "  .sidebar-list-item__name"
+    );
     // The name stays on the first line at its resting height.
     expect(name).toMatch(/flex-basis:\s*0/);
     expect(name).toMatch(/line-height:\s*var\(--control-height-md\)/);
@@ -266,33 +273,53 @@ describe("SidebarListItem — the name ends before revealed actions and their fo
     throw new Error(`no CSS rule with ${fragments.join(", ")}`);
   }
 
-  const RESERVE =
-    /calc\(\s*var\(--sidebar-list-item-overlay-width, 0px\) \+ var\(--focus-ring-width\) \+\s*var\(--focus-ring-offset\)\s*\)/;
-
-  it("reserves the overlay plus the focus ring at the header's end on hover/focus", () => {
+  it("keeps the overlay's width clear at the header's end on hover/focus", () => {
     const body = ruleWith(":is(:hover, :focus-within)", "> .sidebar-list-item__header");
-    expect(body).toMatch(new RegExp(`padding-right:\\s*${RESERVE.source}`));
+    expect(body).toMatch(/padding-right:\s*var\(--sidebar-list-item-overlay-width, 0px\)/);
   });
 
-  it("reserves the revealed group plus the ring before a run control", () => {
+  it("draws a row action's focus ring inside the button, at the ring's token width", () => {
+    const body = ruleWith(".sidebar-list-item__actions .ui-btn:focus-visible");
+    expect(body).toMatch(/outline-offset:\s*calc\(-1 \* var\(--focus-ring-width\)\)/);
+  });
+
+  it("reveals a run control's group in the flow before it", () => {
     const body = ruleWith(
       ".sidebar-list-item--primary-action:is(:hover, :focus-within)",
-      ".sidebar-list-item__actions:has(> .sidebar-list-item__more)"
+      ".sidebar-list-item__more"
     );
-    expect(body).toMatch(new RegExp(`padding-left:\\s*${RESERVE.source}`));
+    expect(body).toMatch(/position:\s*static/);
+    expect(rule(".sidebar-list-item__more")).toMatch(/order:\s*-1/);
+  });
+
+  it("puts a narrow run-control row's group on a second line", () => {
+    const more = ruleWith(
+      ".sidebar-list-item--primary-action.sidebar-list-item--stacked-actions",
+      ".sidebar-list-item__more"
+    );
+    expect(more).toMatch(/flex:\s*1 0 100%/);
+    const actions = ruleWith(
+      ".sidebar-list-item--primary-action.sidebar-list-item--stacked-actions",
+      ".sidebar-list-item__actions"
+    );
+    expect(actions).toMatch(/display:\s*contents/);
   });
 
   function header(): HTMLElement {
     return container.querySelector<HTMLElement>(".sidebar-list-item__header")!;
   }
 
+  function mockWidths(widths: Record<string, number>) {
+    return vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const cls = Object.keys(widths).find((c) => this.classList.contains(c));
+      return new DOMRect(0, 0, cls ? widths[cls] : 0, 24);
+    });
+  }
+
   it("records the overlay's width on the header", () => {
-    const spy = vi
-      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockImplementation(function (this: HTMLElement) {
-        const width = this.classList.contains("sidebar-list-item__actions") ? 57.4 : 0;
-        return new DOMRect(0, 0, width, 24);
-      });
+    const spy = mockWidths({ "sidebar-list-item__actions": 57.4 });
     try {
       renderRow(<button>Open</button>);
       expect(header().style.getPropertyValue(OVERLAY_WIDTH_VAR)).toBe("58px");
@@ -301,35 +328,50 @@ describe("SidebarListItem — the name ends before revealed actions and their fo
     }
   });
 
-  it("with a run control records only the group revealed before it", () => {
-    const spy = vi
-      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockImplementation(function (this: HTMLElement) {
-        if (this.classList.contains("sidebar-list-item__more")) return new DOMRect(0, 0, 40, 24);
-        if (this.classList.contains("sidebar-list-item__actions")) return new DOMRect(0, 0, 64, 24);
-        return new DOMRect(0, 0, 0, 0);
-      });
+  it("reserveOverlayWidth records zero when there is no overlay", () => {
+    const el = document.createElement("div");
+    reserveOverlayWidth(el);
+    expect(el.style.getPropertyValue(OVERLAY_WIDTH_VAR)).toBe("0px");
+  });
+
+  it("a middle-cut name keeps its tail besides the readable stub", () => {
+    const m = { header: 200, nameLeft: 0, nameContent: 300, fontSize: 10, actions: 120 };
+    // 120 + 40 fits in 200 ...
+    expect(overlayCoversName(m)).toBe(false);
+    // ... but not once the 60 px tail is kept too.
+    expect(overlayCoversName({ ...m, tail: 60 })).toBe(true);
+  });
+
+  it("stacks a run-control row whose group would leave the name no stub", () => {
+    const ro = installResizeObserverMock();
+    // Three 60px buttons in the group, a 160px header: no room beside the name.
+    const restore = fakeLayout({ header: 160, nameLeft: 0, nameContent: 300, button: 60 });
     try {
       act(() =>
         root.render(
           withTooltip(
             <SidebarListItem
+              testId="row"
               name="tunnel-with-a-long-name"
               primaryAction={<button>Start</button>}
-              actions={<button>Edit</button>}
+              actions={
+                <>
+                  <button>Edit</button>
+                  <button>Activity</button>
+                  <button>More</button>
+                </>
+              }
             />
           )
         )
       );
-      expect(header().style.getPropertyValue(OVERLAY_WIDTH_VAR)).toBe("40px");
+      const row = container.querySelector('[data-testid="row"]')!;
+      expect(row.classList.contains("sidebar-list-item--stacked-actions")).toBe(true);
+      // The overlay reservation is for rows without a run control.
+      expect(header().style.getPropertyValue(OVERLAY_WIDTH_VAR)).toBe("");
     } finally {
-      spy.mockRestore();
+      restore();
+      ro.restore();
     }
-  });
-
-  it("reserveOverlayWidth records zero when there is no overlay", () => {
-    const el = document.createElement("div");
-    reserveOverlayWidth(el, false);
-    expect(el.style.getPropertyValue(OVERLAY_WIDTH_VAR)).toBe("0px");
   });
 });

@@ -97,20 +97,25 @@
 
 /* While the overlay shows, the name gives way to it (#6853): the header keeps
    the overlay's width (measured into --sidebar-list-item-overlay-width by
-   SidebarListItem.tsx) plus the focus ring's reach clear at its trailing edge,
-   so the name and the kept tail of a middle-cut name end before the actions
-   and a focused action's ring, not under them. The ring tokens carry the
-   high-contrast ring (3px) too. The overlay is positioned against the
-   header's padding box, so it stays where it was. */
+   SidebarListItem.tsx) clear at its trailing edge, so the name and the kept
+   tail of a middle-cut name end before the actions instead of running on
+   under them. The overlay is positioned against the header's padding box, so
+   it stays where it was. */
 .sidebar-list-item:is(:hover, :focus-within):not(
     .sidebar-list-item--error,
     .sidebar-list-item--actions-visible,
     .sidebar-list-item--stacked-actions
   )
   > .sidebar-list-item__header:has(> .sidebar-list-item__actions) {
-  padding-right: calc(
-    var(--sidebar-list-item-overlay-width, 0px) + var(--focus-ring-width) + var(--focus-ring-offset)
-  );
+  padding-right: var(--sidebar-list-item-overlay-width, 0px);
+}
+
+/* A row action's focus ring is drawn inside the button (#6853): outside, it
+   reached past the overlay onto the end of the name and down onto the row's
+   detail line. The ring keeps its width token (3px in high contrast). */
+.sidebar-list-item__actions .ui-btn:focus-visible,
+.sidebar-list-item__actions :focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 /* Narrow rows whose overlay would cover the name down to less than a readable
@@ -131,8 +136,10 @@
 /* The first line keeps its resting height, so the name does not shift up when
    the second line appears. A zero basis keeps a long name on the first line
    (it still fills the remaining width and ellipsizes as before). */
-.sidebar-list-item--stacked-actions:hover .sidebar-list-item__name,
-.sidebar-list-item--stacked-actions:focus-within .sidebar-list-item__name {
+.sidebar-list-item--stacked-actions:not(.sidebar-list-item--primary-action):hover
+  .sidebar-list-item__name,
+.sidebar-list-item--stacked-actions:not(.sidebar-list-item--primary-action):focus-within
+  .sidebar-list-item__name {
   flex-basis: 0;
   flex-grow: 1;
   line-height: var(--control-height-md);
@@ -185,6 +192,9 @@
 }
 
 .sidebar-list-item__more {
+  /* First in the actions, so revealed in the flow (#6853) it lands before the
+     run control. */
+  order: -1;
   position: absolute;
   top: 0;
   right: calc(var(--control-height-md) + var(--spacing-xxs));
@@ -206,21 +216,49 @@
   pointer-events: auto;
 }
 
-/* With a run control the revealed group overlays the name just before it; the
-   in-flow actions take its width and the ring's reach on hover/focus, so the
-   name ends before the group (#6853). */
-.sidebar-list-item--primary-action:is(:hover, :focus-within):not(.sidebar-list-item--error)
-  .sidebar-list-item__actions:has(> .sidebar-list-item__more) {
-  padding-left: calc(
-    var(--sidebar-list-item-overlay-width, 0px) + var(--focus-ring-width) + var(--focus-ring-offset)
-  );
+/* With a run control, the revealed group stands in the flow before it on
+   hover/focus, so the name ends before the group instead of running on under
+   it (#6853), as on an errored row. It was first in the group all along, so
+   the run control does not move. */
+.sidebar-list-item--primary-action:is(:hover, :focus-within):not(
+    .sidebar-list-item--error,
+    .sidebar-list-item--stacked-actions
+  )
+  .sidebar-list-item__more {
+  position: static;
+  max-width: none;
+  flex-wrap: nowrap;
+  background: none;
+}
+
+/* A narrow row with a run control reveals its group on a second line too
+   (#6853): the name and the run control keep the first line, the group takes
+   the next one, so the group never covers the name down to nothing. The
+   actions wrapper steps aside so the two can sit on different lines. */
+.sidebar-list-item--primary-action.sidebar-list-item--stacked-actions:is(:hover, :focus-within)
+  .sidebar-list-item__actions {
+  display: contents;
+}
+
+.sidebar-list-item--primary-action.sidebar-list-item--stacked-actions:is(:hover, :focus-within)
+  .sidebar-list-item__name {
+  flex-basis: 0;
+  flex-grow: 1;
+}
+
+.sidebar-list-item--primary-action.sidebar-list-item--stacked-actions:is(:hover, :focus-within)
+  .sidebar-list-item__more {
+  position: static;
+  order: 1;
+  flex: 1 0 100%;
+  max-width: none;
+  background: none;
 }
 
 /* An errored row keeps every recovery action visible in the flow (issue 1240),
    so the name ellipsizes before them instead of hiding under them. */
 .sidebar-list-item--error .sidebar-list-item__more {
   position: static;
-  order: -1;
   max-width: none;
   flex-wrap: nowrap;
   padding-left: 0;
