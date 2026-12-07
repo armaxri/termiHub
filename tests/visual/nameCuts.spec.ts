@@ -633,6 +633,21 @@ test("sibling names in the connection tree keep the word where they part", async
   await page
     .locator("[data-testid=sidebar]")
     .screenshot({ path: join(DIR, "connection-tree-siblings.png") });
+  // Hovering a row shows its Connect button beside the name (#6632): the tail
+  // and its parting word stay, the button covers none of it.
+  await page.locator("[data-testid=connection-item-kube-production]").hover();
+  await expect(page.locator("[data-testid=connection-connect-kube-production]")).toHaveCSS(
+    "opacity",
+    "1"
+  );
+  await settle(page);
+  await expectPartingWords(page, "connection-tree-siblings (hovered)", labels);
+  expect
+    .soft(
+      await page.evaluate(tailOverlap, "kube-production"),
+      "connection-tree-siblings: the hovered name's tail ends before the Connect button"
+    )
+    .toBeLessThanOrEqual(0);
 });
 
 /**
@@ -678,7 +693,7 @@ test("the hover Connect button never covers a cut name's tail (#6632)", async ({
   expect
     .soft(overlap ?? 0, "the name's tail ends before the Connect button")
     .toBeLessThanOrEqual(0);
-  // The reserve is constant: hovering never re-cuts the name under the pointer.
+  // The slot squeezes only the head: hovering never re-cuts the name (#6495).
   expect
     .soft(
       await page.evaluate(
