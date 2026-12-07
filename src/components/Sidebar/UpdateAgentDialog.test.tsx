@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import React, { act } from "react";
+import React, { act, useState } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { UpdateAgentDialog } from "./UpdateAgentDialog";
 import type { ConnectedHost } from "@/services/api";
 import type { RemoteAgentConfig } from "@/types/terminal";
 import * as api from "@/services/api";
 import { toast } from "@/components/ui/Toast";
+import { recordToastCalls } from "@/test/inlineStatusProbe";
 
 vi.mock("@/services/api", async () => {
   const actual = await vi.importActual<typeof import("@/services/api")>("@/services/api");
@@ -15,6 +16,10 @@ vi.mock("@/services/api", async () => {
     updateAgentForce: vi.fn(),
   };
 });
+
+vi.mock("@/components/ui/Toast/toast", async (importOriginal) =>
+  (await import("@/test/inlineStatusProbe")).probeInlineStatus(importOriginal)
+);
 
 vi.mock("@/components/ui/Toast", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui/Toast")>();
@@ -289,5 +294,67 @@ describe("UpdateAgentDialog", () => {
       expect.objectContaining({ kind: "coordinated", applied: false, activeSessions: 3 })
     );
     expect(props.onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  describe("result message (#6718)", () => {
+    /** The dialog under a parent that really closes it, as the agent row does. */
+    function Host() {
+      const [open, setOpen] = useState(true);
+      return <UpdateAgentDialog {...baseProps()} open={open} onOpenChange={setOpen} />;
+    }
+
+    async function confirm() {
+      render(<Host />);
+      await act(async () => {
+        (document.querySelector('[data-testid="update-agent-confirm"]') as HTMLElement).click();
+      });
+    }
+
+    it("shows a plain update's result as a toast after the dialog closed", async () => {
+      const calls = recordToastCalls(vi.mocked(toast.success));
+      await confirm();
+      expect(document.querySelector('[data-testid="update-agent-dialog"]')).toBeNull();
+      expect(calls).toEqual([{ message: "Updating agent on prod-server-1…", inline: false }]);
+    });
+
+    it("shows an applied coordinated update's result as a toast after the dialog closed", async () => {
+      mockedUpdateAgent.mockResolvedValue({
+        kind: "coordinated",
+        applied: true,
+        activeSessions: 0,
+        notifiedClients: 2,
+        allAcked: true,
+        remainingClients: [],
+      });
+      const calls = recordToastCalls(vi.mocked(toast.success));
+      await confirm();
+      expect(calls).toEqual([
+        {
+          message: "Updating agent on prod-server-1 — 2 other hosts notified. Reconnecting…",
+          inline: false,
+        },
+      ]);
+    });
+
+    it("shows a deferred coordinated update's result as a toast after the dialog closed", async () => {
+      mockedUpdateAgent.mockResolvedValue({
+        kind: "coordinated",
+        applied: false,
+        activeSessions: 3,
+        notifiedClients: 1,
+        allAcked: false,
+        remainingClients: ["id-2"],
+      });
+      const calls = recordToastCalls(vi.mocked(toast.info));
+      await confirm();
+      expect(calls).toEqual([
+        {
+          message:
+            "Update deferred on prod-server-1 — it will apply automatically when the last of " +
+            "3 active sessions disconnects.",
+          inline: false,
+        },
+      ]);
+    });
   });
 });
