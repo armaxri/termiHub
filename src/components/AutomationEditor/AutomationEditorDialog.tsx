@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { describeLeftOut } from "@/services/automationFileIo";
 import { flushSync } from "react-dom";
-import { Button, Field, Input, LiveRegion, Modal, ModalClose } from "@/components/ui";
+import { Button, CutName, Field, Input, LiveRegion, Modal, ModalClose } from "@/components/ui";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
 import { useConnectionIdChanges } from "@/hooks/useFollowConnectionIdChanges";
 import { useRevealOnSave } from "@/hooks/useRevealedErrors";
@@ -437,8 +437,17 @@ export function AutomationEditorDialog({
             errorToast={false}
             data-testid="automation-editor-save-run"
           >
+            {/* The terminal's name is cut in its middle: its end tells terminals
+                apart ("pr-auto-ssh-…ec1a498c", #6700). */}
             <span className="automation-editor__save-run-label">
-              {runTarget === null ? "Save and run…" : `Save and run in ${runTarget}`}
+              {runTarget === null ? (
+                "Save and run…"
+              ) : (
+                <>
+                  <span className="automation-editor__save-run-verb">Save and run in </span>
+                  <CutName text={runTarget} tooltip side="top" />
+                </>
+              )}
             </span>
           </Button>
           <Button

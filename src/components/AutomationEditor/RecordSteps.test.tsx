@@ -133,6 +133,18 @@ describe("Record steps", () => {
     expect(query("automation-editor-save-run")?.textContent).toBe("Save and run in prod-web");
   });
 
+  it("cuts a long terminal name in its middle, keeping the end that tells it apart (#6700)", async () => {
+    seedTabs([tab("a", "pr-auto-ssh-ec1a498c")]);
+    await open();
+    const button = query("automation-editor-save-run")!;
+    expect(button.textContent).toBe("Save and run in pr-auto-ssh-ec1a498c");
+    expect(button.querySelector(".automation-editor__save-run-verb")?.textContent).toBe(
+      "Save and run in "
+    );
+    const tail = button.querySelector(".ui-truncate--middle .ui-truncate__tail")?.textContent;
+    expect(tail).toMatch(/ec1a498c$/);
+  });
+
   it("comes back with the draft as it was and the recording as the last step", async () => {
     await open();
     typeText("automation-editor-name", "Deploy everything");
