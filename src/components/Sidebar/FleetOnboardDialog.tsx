@@ -34,6 +34,16 @@ function overrideSummary(row: InventoryHost): string {
 }
 
 /**
+ * The count line above the host list. It counts what Add will create (#6698):
+ * hosts the skip filter drops are named as skipped, not counted as added.
+ */
+function onboardSummary(total: number, adding: number, skipped: number): string {
+  const hosts = (n: number) => `${n} host${n === 1 ? "" : "s"}`;
+  if (skipped === 0) return `${hosts(total)} to onboard`;
+  return `${adding} of ${hosts(total)} to onboard · ${skipped} already in this folder, skipped`;
+}
+
+/**
  * Fleet-onboard dialog (#1961): create many saved connections from one existing
  * connection used as a **template**, sourcing the hosts from a CSV inventory.
  * The user picks the template connection (only host-based types are offered, and
@@ -89,6 +99,23 @@ export function FleetOnboardDialog({
 
   const template: SavedConnection | undefined = templateCandidates.find((c) => c.id === templateId);
   const noTemplates = templateCandidates.length === 0;
+  // The import as it would run now (#6698): the count, the Add label and the
+  // row marks follow the skip filter, so a host already in the folder is
+  // named before the user commits, not counted as one to add.
+  const preview = useMemo(
+    () =>
+      template
+        ? buildTemplatedConnections(rows, template, resolveImportFolderId(folderId), connections, {
+            dedupe,
+          })
+        : null,
+    [rows, template, folderId, connections, dedupe]
+  );
+  const skippedHosts = useMemo(
+    () => new Set(preview?.skipped.map((row) => row.host) ?? []),
+    [preview]
+  );
+  const addCount = preview ? preview.connections.length : rows.length;
   const canImport = !!template && rows.length > 0;
 
   const handleImport = () => {
@@ -120,7 +147,7 @@ export function FleetOnboardDialog({
     onOpenChange(false);
   };
 
-  const addLabel = canImport && template ? `Add ${rows.length}` : "Add";
+  const addLabel = canImport && template ? `Add ${addCount}` : "Add";
 
   return (
     <Modal
@@ -206,8 +233,8 @@ export function FleetOnboardDialog({
           </label>
 
           <div className="bulk-ssh-import__selectall">
-            <span className="bulk-ssh-import__selectall-label">
-              {rows.length} host{rows.length === 1 ? "" : "s"} to onboard
+            <span className="bulk-ssh-import__selectall-label" data-testid="fleet-onboard-count">
+              {onboardSummary(rows.length, addCount, skippedHosts.size)}
             </span>
           </div>
 
@@ -226,6 +253,14 @@ export function FleetOnboardDialog({
                         {row.host}
                         {overrides ? ` · ${overrides}` : ""}
                       </span>
+                      {skippedHosts.has(row.host) && (
+                        <span
+                          className="bulk-ssh-import__present"
+                          data-testid={`fleet-onboard-skipped-${row.host}`}
+                        >
+                          Already in this folder, skipped
+                        </span>
+                      )}
                     </span>
                   </div>
                 </li>

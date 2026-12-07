@@ -388,9 +388,20 @@ class TestProductRunImports(
             self.evidence(f"dialog: {' '.join(count.split())[:300]}")
             self.driver.select("fleet-onboard-template", str(template["id"]))
             self.driver.select("fleet-onboard-folder", self.ssh_folder_id)
-            self.shot(label="preview", expect="fleet-onboard-dialog")
             rows = len(INVENTORY_ADDED) + len(INVENTORY_SKIPPED)
+            # The preview counts what Add creates and names the skipped host (#6698).
+            want_add = f"Add {len(INVENTORY_ADDED)}"
+            add_label = self.wait(
+                lambda: (lambda t: t if t == want_add else None)(
+                    self.driver.get_text("fleet-onboard-import").strip()
+                ),
+                what=f"the Add button to read {want_add!r}",
+            )
+            summary = self.driver.get_text("fleet-onboard-count")
+            self.evidence(f"preview: {add_label!r}; {summary!r}")
+            self.shot(label="preview", expect="fleet-onboard-dialog")
             assert f"{rows} hosts to onboard" in count, count
+            assert f"{len(INVENTORY_SKIPPED)} already in this folder" in summary, summary
             self.driver.click("fleet-onboard-import")
             self._gone("fleet-onboard-dialog")
             problems = []
