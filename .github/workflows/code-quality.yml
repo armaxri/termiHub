@@ -121,6 +121,13 @@ jobs:
       - name: Check every ignored test is bound
         run: node scripts/internal/check-ignored-tests.mjs
 
+      # Fails if a Rust test starts a real shell (LocalShell, the native PTY
+      # spawner, `Command::new("bash")`, an agent that opens local shells)
+      # without the scratch HOME/ZDOTDIR/XDG_*/HISTFILE of `ScratchShellEnv`
+      # (#6759). Plain Node.
+      - name: Check real-shell tests run in a scratch HOME
+        run: node scripts/internal/check-shell-test-isolation.mjs
+
       # Fails if Cargo.lock or rdp-sidecar/Cargo.lock locks a pre-release crate
       # version (e.g. `-rc.N`) that is not in the reviewed set
       # .github/prerelease-allowlist.json, or the list has a stale entry

@@ -144,6 +144,12 @@ node scripts\internal\check-no-cfg-test.mjs
 if errorlevel 1 set FAILED=1
 
 echo.
+echo === Every real-shell test runs in a scratch HOME ===
+REM Tests must never read dotfiles or write shell history (#6759).
+node scripts\internal\check-shell-test-isolation.mjs
+if errorlevel 1 set FAILED=1
+
+echo.
 echo === Every #[ignore] is bound to a lane, manual id or issue ===
 REM An ignored test must name what runs it; see docs/testing.md (#5177).
 node scripts\internal\check-ignored-tests.mjs
