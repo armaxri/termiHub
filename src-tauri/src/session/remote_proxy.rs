@@ -48,8 +48,8 @@ use serde_json::Value;
 use tracing::{debug, warn};
 
 use termihub_core::connection::{
-    Capabilities, ConnectionType, OutputReceiver, OutputReplay, SessionEndCause, SettingsSchema,
-    SshNegotiatedAlgorithms,
+    Capabilities, ConnectionType, OutputReceiver, OutputReplay, SerialLine, SessionEndCause,
+    SettingsSchema, SshNegotiatedAlgorithms,
 };
 use termihub_core::errors::{CoreError, FileError, SessionError};
 use termihub_core::files::paste_guard::PathCanonicalizer;
@@ -507,6 +507,25 @@ impl ConnectionType for RemoteProxy {
         }
     }
 
+    /// Line control of the remote session's serial port (#6761), run by the
+    /// agent in the session daemon that owns it. Handed out for a serial
+    /// session and for a re-attached one whose type the proxy never learned
+    /// ("remote"); the agent answers "no serial line" for anything else, and
+    /// an agent older than protocol 0.49.0 answers method-not-found — both
+    /// hide the desktop's serial menu rows. `None` while disconnected.
+    fn serial_line(&self) -> Option<Arc<dyn SerialLine>> {
+        let session_id = self.remote_session_id()?;
+        let type_id = self.remote_type_id.lock().ok()?.clone();
+        if type_id != "serial" && type_id != "remote" {
+            return None;
+        }
+        Some(Arc::new(serial_line::RemoteSerialLine::new(
+            self.agent_id.clone(),
+            self.agent_manager.clone(),
+            session_id,
+        )))
+    }
+
     /// The agent's files-only verdict for the remote session (#4081), so the
     /// session manager folds `filesOnly` onto an agent tab exactly as for a
     /// direct SSH session. Stays `false` on an agent that never reports it.
@@ -918,6 +937,7 @@ pub(crate) fn hosted_attribute_ops(
 }
 
 mod ranged;
+mod serial_line;
 mod session_caps;
 pub(crate) use ranged::{confirm_truncated, truncate_params};
 use session_caps::RemoteSessionTarget;
@@ -3824,6 +3844,9 @@ mod tests {
 
     /// The negotiated SSH algorithms of agent-hosted sessions (#5896).
     mod ssh_algorithms_tests;
+
+    /// Serial line control of agent-hosted serial sessions (#6761).
+    mod serial_line_tests;
 
     /// Pastes between two sessions that reach one filesystem (#5355).
     mod cross_session_tests;

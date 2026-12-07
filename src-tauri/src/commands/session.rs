@@ -1609,34 +1609,35 @@ pub async fn get_ssh_algorithms(
     Ok(manager.ssh_algorithms(&session_id).await)
 }
 
-/// The DTR / RTS levels of a direct serial session (#6753), for the serial
-/// rows of the terminal menus. `null` for an unknown session, any other
-/// connection type and an agent-hosted serial session, which hides the rows.
+/// The DTR / RTS levels of a serial session (#6753), direct or on an agent
+/// (#6761), for the serial rows of the terminal menus. `null` for an unknown
+/// session, any other connection type, and an agent that cannot tell (older
+/// than protocol 0.49.0, or the port is being reopened), which hides the rows.
 #[tauri::command]
 pub async fn get_serial_line_state(
     session_id: String,
     manager: State<'_, SessionManager>,
 ) -> Result<Option<termihub_core::connection::SerialLineState>, TerminalError> {
-    Ok(manager
-        .serial_line_control(&session_id)
-        .await
-        .map(|control| control.state()))
+    let Some(line) = manager.serial_line(&session_id).await else {
+        return Ok(None);
+    };
+    Ok(line.line_state().await.ok())
 }
 
-/// Send a BREAK, set DTR or RTS, or pulse DTR on a direct serial session
-/// (#6753), returning the line levels afterwards. A BREAK or pulse resolves
-/// once the line is restored.
+/// Send a BREAK, set DTR or RTS, or pulse DTR on a serial session (#6753),
+/// direct or on an agent (#6761), returning the line levels afterwards. A
+/// BREAK or pulse resolves once the line is restored.
 #[tauri::command]
 pub async fn serial_line_control(
     session_id: String,
     action: termihub_core::connection::SerialLineAction,
     manager: State<'_, SessionManager>,
 ) -> Result<termihub_core::connection::SerialLineState, TerminalError> {
-    let control = manager
-        .serial_line_control(&session_id)
+    let line = manager
+        .serial_line(&session_id)
         .await
         .ok_or_else(|| TerminalError::SessionNotFound(session_id.clone()))?;
-    control.apply(action).await.map_err(serial_line_error)
+    line.apply_action(action).await.map_err(serial_line_error)
 }
 
 /// A refused line action is the caller's mistake; a port failure is I/O.
@@ -1644,6 +1645,7 @@ fn serial_line_error(err: termihub_core::connection::SerialLineError) -> Termina
     use termihub_core::connection::SerialLineError;
     match err {
         SerialLineError::Io(e) => TerminalError::Io(e),
+        SerialLineError::Remote(message) => TerminalError::RemoteError(message),
         other => TerminalError::InvalidParams(other.to_string()),
     }
 }
