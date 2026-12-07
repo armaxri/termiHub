@@ -115,6 +115,13 @@
      and a square dot as wide as the bar — next to the solid success bar. */
   --terminal-command-mark-bang-dot: var(--terminal-command-mark-width);
   --terminal-command-mark-bang-gap: 3px;
+  /* #6794: the stem is narrower than the dot, so the failure mark has a "!"
+     silhouette of its own (a thin line over a wide square), not just a bar
+     with a break that a row gap could pass for. */
+  --terminal-command-mark-bang-stem: 3px;
+  /* #6794: every mark stops this far short of the top and bottom of its rows,
+     so marks on adjacent rows (a failure, then its retry) never touch. */
+  --terminal-command-mark-row-gap: var(--spacing-xxs);
   /* The mark's hover area: the whole left padding, and at least this tall. */
   --terminal-command-mark-hit-min-height: 24px;
 
