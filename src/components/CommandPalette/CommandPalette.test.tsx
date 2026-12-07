@@ -599,10 +599,10 @@ describe("CommandPalette", () => {
         (el) => el.getAttribute("data-testid")?.replace("command-palette-item-", "")
       );
 
-    it("labels commands and connections, each group named for a screen reader", () => {
-      expect(sectionLabels()).toEqual(["Commands", "Connections"]);
+    it("labels connections, commands and services, each group named for a screen reader", () => {
+      expect(sectionLabels()).toEqual(["Connections", "Commands", "Services"]);
       const groups = document.querySelectorAll('[role="listbox"] [role="group"]');
-      expect(groups).toHaveLength(2);
+      expect(groups).toHaveLength(3);
       for (const group of groups) {
         const label = document.getElementById(group.getAttribute("aria-labelledby")!);
         expect(label?.textContent).toBeTruthy();
@@ -635,11 +635,45 @@ describe("CommandPalette", () => {
       expect(activeLabel()).toBe("Staging Box");
     });
 
+    it("puts connections and workspaces ahead of the long command list (#6676)", () => {
+      setStore({
+        workspaces: [{ id: "w1", name: "Daily", connectionCount: 1 }],
+        automations: [automation("a1", "Deploy")],
+      });
+      expect(sectionLabels()).toEqual([
+        "Connections",
+        "Workspaces",
+        "Automations",
+        "Commands",
+        "Services",
+      ]);
+      // The top of the list, and the first highlighted entry, is a connection.
+      expect(activeLabel()).toBe("Production Server");
+    });
+
+    it("lists the service rows in their own part, not under Commands (#6676)", () => {
+      const commands = sectionKeys("commands");
+      const services = sectionKeys("services");
+      expect(services.length).toBeGreaterThan(0);
+      expect(services.every((k) => k?.startsWith("command:new-service-"))).toBe(true);
+      expect(commands.some((k) => k?.includes("-service-"))).toBe(false);
+    });
+
     it("drops the parts while searching", () => {
       typeInto("prod");
       expect(sectionLabels()).toEqual([]);
       expect(document.querySelector('[role="listbox"] [role="group"]')).toBeNull();
     });
+  });
+
+  it("ranks an entry that can run above an equally good one that cannot (#6676)", () => {
+    // Every match starts a word with "panel"; only Toggle panel zoom can run here.
+    typeInto("panel");
+    expect(activeLabel()).toBe("Toggle panel zoom");
+    const active = document.querySelector('[role="option"][aria-selected="true"]');
+    expect(active?.getAttribute("aria-disabled")).toBeNull();
+    keydown("Enter");
+    expect(useAppStore.getState().commandPaletteOpen).toBe(false);
   });
 
   it("names the shortcuts overlay once, without its key's parenthetical (#6478)", () => {

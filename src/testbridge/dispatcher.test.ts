@@ -250,6 +250,22 @@ describe("dispatchCommand", () => {
       ]);
     });
 
+    it("reports each button's computed background, so a primary reads as filled (#6691)", async () => {
+      // A toast action's testId sits on its label span; the fill is the button's.
+      const { deps } = setup(
+        `<div data-testid="toast"><button style="background-color: rgb(0, 120, 212)">` +
+          `<span data-testid="add">Add</span></button><button>Not now</button></div>`
+      );
+      const res = await dispatchCommand(
+        { action: "measureElement", testId: "toast", descendants: "buttons" },
+        deps
+      );
+      const items = (res.value as { items: Array<{ text: string; background: string }> }).items;
+      expect(items.map((i) => i.text)).toEqual(["Add", "Not now"]);
+      expect(items[0].background).toBe("rgb(0, 120, 212)");
+      expect(items[1].background).not.toBe("rgb(0, 120, 212)");
+    });
+
     it("fails when the element is absent", async () => {
       const { deps } = setup(`<div></div>`);
       const res = await dispatchCommand({ action: "measureElement", testId: "ghost" }, deps);

@@ -486,7 +486,8 @@ describe("TerminalConnectionOverlay — failed state", () => {
   async function renderFailure(
     message: string,
     kind: ConnectionErrorKind | undefined,
-    sessionType: string
+    sessionType: string,
+    containerName?: string
   ): Promise<string> {
     // Later calls re-render an already-mounted overlay, so the store update is in act.
     act(() => {
@@ -501,6 +502,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
           tabTitle="my-server"
           isVisible={true}
           sessionType={sessionType}
+          containerName={containerName}
         />
       );
     });
@@ -547,20 +549,54 @@ describe("TerminalConnectionOverlay — failed state", () => {
     );
   });
 
-  it("shows serial not-found hint for serial sessionType", async () => {
-    expect(
-      await renderFailure("Serial port '/dev/ttyUSB0' not found", "not-found", "serial")
-    ).toContain("Serial port not found");
+  /** The raw-error box that leads a screen without a hint-led layout. */
+  const rawErrorBox = () => container.querySelector(".ui-connect-progress__error");
+  const detailsText = () =>
+    container.querySelector("[data-testid='terminal-connection-error-details']")?.textContent;
+
+  // #6631: a missing serial port names itself and leads with the hint; the
+  // OS text stays behind Details.
+  it("names a missing serial port and keeps the raw text behind Details", async () => {
+    const raw = "Serial port '/dev/ttyUSB0' not found";
+    const text = await renderFailure(raw, "not-found", "serial");
+    expect(text).toContain("Serial port not found");
+    expect(text).not.toContain("Connection failed");
+    expect(text).toContain("Check that the device is plugged in");
+    expect(rawErrorBox()).toBeNull();
+    expect(detailsText()).toContain(raw);
   });
 
-  it("shows the container hint for a docker not-found failure (#3784)", async () => {
+  // #3784, #6631: a missing container names itself, leads with the hint and
+  // keeps the 404 text behind Details; the hint never says "is running", which
+  // is the stopped-container screen's fact.
+  it("names a missing container and keeps the raw text behind Details", async () => {
+    const raw =
+      "Container 'missing-web' was not found or is not accessible: Docker responded with status code 404: No such container: missing-web";
+    const text = await renderFailure(raw, "not-found", "docker", "missing-web");
+    expect(text).toContain("Container not found");
+    expect(text).not.toContain("Connection failed");
+    expect(text).toContain("No container named 'missing-web' exists.");
+    expect(text).not.toContain("is running");
+    expect(text).not.toContain("Serial port not found");
+    expect(rawErrorBox()).toBeNull();
+    expect(detailsText()).toContain(raw);
+  });
+
+  it("gives a Compose service's missing container the unnamed hint (#3784)", async () => {
     const text = await renderFailure(
       "Compose service 'shop/web' has no running container (1 stopped)",
       "not-found",
       "docker"
     );
     expect(text).toContain("Container not found");
-    expect(text).not.toContain("Serial port not found");
+    expect(text).toContain("No container with this name exists.");
+  });
+
+  // Without a curated hint the raw text is all there is, so it stays in view.
+  it("keeps the generic layout for a not-found failure on other backends", async () => {
+    const text = await renderFailure("No such file or directory", "not-found", "ssh");
+    expect(text).toContain("Connection failed");
+    expect(rawErrorBox()?.textContent).toContain("No such file or directory");
   });
 
   it("says a stopped container is not running and how to start it (#6588)", async () => {

@@ -48,10 +48,16 @@ const en = {
   "connection.hint.agentAuth.title": "SSH agent not ready",
   "connection.hint.agentAuth.ssh":
     'Open the connection editor and use the "Set up SSH agent" button, or run:',
+  // A missing serial port or container names itself in the heading; the hint
+  // says what to check, and the raw text stays behind Details (#6631).
+  "connection.heading.notFound.serial": "Serial port not found",
   "connection.hint.notFound.serial":
-    "Serial port not found. Check that the device is connected and the port name is correct.",
+    "Check that the device is plugged in and the port name is correct.",
+  "connection.heading.notFound.docker": "Container not found",
   "connection.hint.notFound.docker":
-    "Container not found. Check that the container, or the Compose service's project, is running (for example with docker compose up -d) and that the name is correct.",
+    "No container with this name exists. Check the name, or start its Compose project (for example with docker compose up -d).",
+  "connection.hint.notFound.dockerNamed":
+    "No container named '{name}' exists. Check the name, or start its Compose project (for example with docker compose up -d).",
   "connection.hint.permission.title": "Permission denied",
   "connection.hint.permission.serial.linux":
     "On Linux, add your user to the dialout group and re-login:",

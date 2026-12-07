@@ -383,4 +383,12 @@ monitorLocalShells?: boolean,
  * but not in the default set. An explicit list is kept verbatim. Owned by
  * the frontend `AppSettings.statusBarMetrics`; the backend only persists it.
  */
-statusBarMetrics?: Array<"cpu" | "memory" | "disk" | "swap" | "network">, };
+statusBarMetrics?: Array<"cpu" | "memory" | "disk" | "swap" | "network">, 
+/**
+ * What was picked in the command palette lately (#6676), newest first, as
+ * palette entry keys (`"command:new-terminal"`, `"connection:<id>"`). The
+ * frontend caps and prunes the list; `None` → nothing picked yet. Owned by
+ * the frontend `AppSettings.paletteRecents`; the backend only persists it
+ * so the "Recent" part survives a restart and is shared by every window.
+ */
+paletteRecents?: Array<string>, };
