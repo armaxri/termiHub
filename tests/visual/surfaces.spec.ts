@@ -645,6 +645,31 @@ for (const win of WINDOWS) {
       await report.finish();
     });
 
+    test("first-use empty sidebar areas share one pattern", async ({ page }, testInfo) => {
+      // #6579/#6580: each area shows its icon, "No … yet", what it is for and
+      // one primary button. Remote agents says what an agent is.
+      const report = new SurfaceReport(page, testInfo, win.name);
+      await boot(page, {
+        populated: false,
+        settingsOverrides: { experimentalFeaturesEnabled: true },
+      });
+      await showSidebar(page, "connections");
+      await page.locator("[data-testid=connection-list-remote-agents-toggle]").click();
+      await expect(page.locator("[data-testid=remote-agents-none-new-agent]")).toBeVisible();
+      await rest(page);
+      await report.check("sidebar/remote-agents-empty", "[data-testid=sidebar]");
+      for (const [view, button] of [
+        ["workspaces", "workspace-empty-new-btn"],
+        ["recent-sessions", "recent-sessions-empty-show-connections"],
+        ["network-tools", "network-new-monitor"],
+      ] as const) {
+        await showSidebar(page, view);
+        await expect(page.locator(`[data-testid=${button}]`)).toBeVisible();
+        await report.check(`sidebar/${view}-empty`, "[data-testid=sidebar]");
+      }
+      await report.finish();
+    });
+
     test("plugin update dialog with an access diff", async ({ page }, testInfo) => {
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page, { pluginUpdate: true });
