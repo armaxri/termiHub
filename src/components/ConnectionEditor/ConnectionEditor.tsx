@@ -2505,7 +2505,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       {/* One layout in create and edit (#5835): Test, its result and Cancel test
           on the left; Cancel and the two saves on the right, the primary
           right-most (#5755). The row never wraps or changes height, so nothing
-          jumps while a test runs or its result appears. */}
+          jumps while a test runs or its result appears. In a narrow pane a
+          status line takes its own row above the buttons and reads in full
+          (#6702). */}
       <div
         className="connection-editor__actions"
         data-testid="connection-editor-actions"
@@ -2514,8 +2516,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         <div className="connection-editor__actions-test">
           {/* No agent-session test for a tunnelled VNC/RDP connection (#3241). */}
           {!isAgentTransportMode && !isAgentTunnelledGraphical && (
+            // A bordered button (#6732): a ghost "Test" read as plain text.
             <Button
-              variant="ghost"
+              variant="secondary"
               onClick={handleTest}
               errorToast={false}
               aria-disabled={!canSave}
@@ -2574,7 +2577,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             )}
           </div>
         </div>
-        <Button variant="secondary" onClick={handleCancel} data-testid="connection-editor-cancel">
+        <Button
+          variant="secondary"
+          className="connection-editor__actions-cancel"
+          onClick={handleCancel}
+          data-testid="connection-editor-cancel"
+        >
           Cancel
         </Button>
         {/* One primary per footer, on the right (copy style guide). */}

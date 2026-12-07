@@ -64,6 +64,8 @@ describe("LocalProgramsSettings (#1857, #6677)", () => {
   });
 
   it("enabling the opt-in persists the same setting key", async () => {
+    // It only works with experimental features on (#6701).
+    seedSettings({ experimentalFeaturesEnabled: true });
     await render();
 
     const toggle = query("workflow-local-process-toggle") as HTMLElement;

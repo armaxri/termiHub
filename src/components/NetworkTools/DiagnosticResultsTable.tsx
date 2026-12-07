@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 interface Column {
   key: string;
   label: string;
@@ -5,7 +7,11 @@ interface Column {
 
 interface DiagnosticResultsTableProps {
   columns: Column[];
-  rows: Record<string, string | number | null | undefined>[];
+  /**
+   * One record per row, keyed by column. A cell may be a rendered node, e.g.
+   * a port state with its tone and icon (#6834); nullish renders as "—".
+   */
+  rows: Record<string, ReactNode>[];
   footer?: string | null;
   /**
    * When set, each result row is tagged `data-testid="${rowTestIdPrefix}-${index}"`

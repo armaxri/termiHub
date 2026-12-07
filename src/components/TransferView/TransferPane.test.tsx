@@ -203,3 +203,53 @@ describe("TransferPane path bar (#5541)", () => {
     expect(q("transfer-pane-local-path-input")).toBeNull();
   });
 });
+
+describe("TransferPane header (#6662)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  function renderWithControls(headerControls?: React.ReactNode) {
+    act(() => {
+      root.render(
+        <TooltipProvider>
+          <DndContext>
+            <TransferPane
+              side="remote"
+              title="build.example.com"
+              listing={listing("/srv")}
+              selected={new Set()}
+              onSelectedChange={vi.fn()}
+              onCopy={vi.fn()}
+              canCopy
+              bookmarkScope={null}
+              headerControls={headerControls}
+            />
+          </DndContext>
+        </TooltipProvider>
+      );
+    });
+  }
+
+  it("shows the title when the pane has no header controls", () => {
+    renderWithControls();
+    const header = container.querySelector(".transfer-pane__header")!;
+    expect(header.querySelector(".transfer-pane__title")?.textContent).toBe("build.example.com");
+  });
+
+  it("lets a picker replace the title instead of repeating the name beside it", () => {
+    renderWithControls(<button data-testid="picker">build.example.com</button>);
+    const header = container.querySelector(".transfer-pane__header")!;
+    expect(header.querySelector(".transfer-pane__title")).toBeNull();
+    expect(header.querySelector("[data-testid=picker]")).not.toBeNull();
+    // The title still names the pane for assistive tech.
+    expect(q("transfer-pane-remote")?.getAttribute("aria-label")).toBe("build.example.com files");
+  });
+});

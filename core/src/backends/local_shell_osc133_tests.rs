@@ -15,6 +15,7 @@
 //! installed is skipped with a note rather than failed.
 
 use super::*;
+use crate::backends::local_shell_scratch_env::{ScratchShellEnv, ScratchShellSpawner};
 use serial_test::serial;
 use std::path::Path;
 use std::time::Duration;
@@ -86,7 +87,7 @@ fn strip_non_marks(text: &str) -> String {
 
 /// A live shell session plus everything it has printed so far.
 struct Session {
-    shell: LocalShell,
+    shell: LocalShell<ScratchShellSpawner>,
     rx: crate::connection::OutputReceiver,
     output: String,
     _home: tempfile::TempDir,
@@ -104,7 +105,7 @@ impl Session {
         // `zsh-newuser-install` menu in a home without startup files (Linux).
         std::fs::write(home.path().join(".zshrc"), "").expect("write .zshrc");
         let home_str = home.path().to_string_lossy().to_string();
-        let mut shell = LocalShell::new();
+        let mut shell = ScratchShellEnv::new().local_shell();
         let settings = serde_json::json!({
             "shell": shell_name,
             "shellIntegration": shell_integration,

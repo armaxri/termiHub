@@ -398,6 +398,33 @@ describe("an offline agent", () => {
     ]);
   });
 
+  it("counts every row under its line, the ones it did not answer for too (#6778)", async () => {
+    seedAgentsRegion({
+      remoteAgents: [
+        { id: "edge", name: "Edge box", config: {}, connectionState: "disconnected" } as never,
+      ],
+    });
+    const silent = { error: "It did not answer.", cause: "agentSilent" } as const;
+    seed([
+      [tunnel("a", { host: EDGE }), "notReachable", AWAY],
+      [tunnel("b", { host: EDGE }), "notReachable", AWAY],
+      [tunnel("c", { host: EDGE }), "notReachable", silent],
+    ]);
+    await render();
+    expect(shown()).toEqual([
+      "service-agent-edge",
+      "tunnel-item-a",
+      "tunnel-item-b",
+      "tunnel-item-c",
+    ]);
+    expect(q("service-agent-edge")?.textContent).toContain(
+      "Not connected. 3 tunnels may still run there"
+    );
+    // One reason for all of them, said by the line: none asks to check again.
+    expect(q("tunnel-reason-c")).toBeNull();
+    expect(q("tunnel-check-again-c")).toBeNull();
+  });
+
   it("says services that wait for it start when it connects, like their rows (#6327)", async () => {
     const waits = {
       ...AWAY,

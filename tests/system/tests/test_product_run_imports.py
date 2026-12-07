@@ -11,8 +11,9 @@ and nothing from the user's own files. The fixtures are in
 * ``import.ssh-config-import.*``: the run's scratch ``HOME`` gets its own
   ``~/.ssh/config``. The dialog lists the three concrete hosts with their target
   and jump host (and no pattern block). Importing them into a folder saves
-  them with user, host, port and jump chain. Importing one again makes a
-  ``pr-web (2)`` rather than a clash.
+  them with user, host, port and jump chain. Importing the same config again
+  adds nothing: every host is marked as already in the folder and skipped
+  (#6698).
 * ``import.inventory-import.onboard``: a CSV inventory onboarded with one of the
   imported hosts as the template. The host that is already in the folder is
   skipped, and a notice says so.
@@ -115,16 +116,16 @@ def _good_rows() -> dict[str, Optional[str]]:
 
 
 def test_grade_ssh_rows_pass_and_name_what_is_wrong():
-    assert ssh_row_problems(_good_rows(), "0 of 3 selected") == []
+    assert ssh_row_problems(_good_rows(), "3 of 3 selected") == []
     rows = _good_rows()
     rows["pr-db"] = "pr-dbdba@db.example.test:2222"
     rows["pr-web"] = None
     rows["*.example.test"] = "*.example.test"
-    problems = ssh_row_problems(rows, "3 of 3 selected")
+    problems = ssh_row_problems(rows, "0 of 3 selected")
     assert "pr-web is not listed" in problems
     assert any("does not say it goes via bastion.example.test" in p for p in problems)
     assert "pattern blocks offered as hosts: ['*.example.test']" in problems
-    assert any("not '0 of 3 selected'" in p for p in problems)
+    assert any("not '3 of 3 selected'" in p for p in problems)
 
 
 def _ssh_conn(user: str, host: str, port: int, hops: list[str]) -> dict[str, Any]:
@@ -289,7 +290,7 @@ class TestProductRunImports(
             "import.ssh-config-import.preview",
             "The ~/.ssh/config import lists the concrete hosts with target and jump host",
             expect="the 'Bulk import from ~/.ssh/config' dialog with pr-bastion, pr-web and pr-db "
-            "(pr-db 'via bastion.example.test'), 0 of 3 selected and Import disabled",
+            "(pr-db 'via bastion.example.test'), all 3 selected and 'Import 3' (#6698)",
             expect_testid="bulk-ssh-import-dialog",
         ):
             self.switch_to_connections_sidebar()
@@ -305,8 +306,9 @@ class TestProductRunImports(
             self.evidence(f"rows: {rows}")
             self.shot()
             problems = ssh_row_problems(rows, select_line)
-            if self.driver.get_attribute("bulk-ssh-import", "disabled") is None:
-                problems.append("Import is enabled with nothing selected")
+            label = self.driver.get_text("bulk-ssh-import").strip()
+            if label != f"Import {len(SSH_HOSTS)}":
+                problems.append(f"the Import button reads {label!r} with every host selected")
             assert not problems, problems
         with self.step(
             "import.ssh-config-import.import",
@@ -316,7 +318,6 @@ class TestProductRunImports(
         ):
             self.require("import.ssh-config-import.preview")
             self.driver.select("bulk-ssh-import-folder", self.ssh_folder_id)
-            self.driver.click("bulk-ssh-import-select-all")
             label = self.wait(
                 lambda: (lambda t: t if t == f"Import {len(SSH_HOSTS)}" else None)(
                     self.driver.get_text("bulk-ssh-import")
@@ -337,23 +338,36 @@ class TestProductRunImports(
             self.switch_to_connections_sidebar()
             assert not problems, problems
         with self.step(
-            "import.ssh-config-import.rename",
-            "Importing pr-web again into the same folder keeps both as 'pr-web' and 'pr-web (2)'",
-            expect=f"the sidebar folder {SSH_FOLDER!r} with pr-web and pr-web (2) side by side",
+            "import.ssh-config-import.reimport",
+            "Importing the same config into the same folder again adds nothing (#6698)",
+            expect=f"the dialog with folder {SSH_FOLDER!r} picked: every host marked 'Already "
+            "in this folder, skipped', 'All 3 hosts selected are already in this folder.' "
+            "and Import disabled",
+            expect_testid="bulk-ssh-import-dialog",
         ):
             self.require("import.ssh-config-import.import")
             self._open_ssh_dialog()
             self.driver.select("bulk-ssh-import-folder", self.ssh_folder_id)
-            self.driver.click("bulk-ssh-import-check-pr-web")
-            self.driver.click("bulk-ssh-import")
-            self._gone("bulk-ssh-import-dialog")
-            again = self.wait(
-                lambda: self._in_folder("pr-web (2)", [SSH_FOLDER]), what="pr-web (2) saved"
+            summary = self.wait(
+                lambda: (lambda t: t if "already in this folder" in t else None)(
+                    self.driver.get_text("bulk-ssh-import-summary")
+                ),
+                what="the dialog to mark the hosts already there",
             )
-            self._remember("pr-web (2)")
+            marked = [a for a in SSH_HOSTS if self.driver.exists(f"bulk-ssh-import-present-{a}")]
+            self.evidence(f"summary: {summary!r}; marked: {marked}")
+            self.shot()
+            problems = []
+            if sorted(marked) != sorted(SSH_HOSTS):
+                problems.append(f"only {marked} are marked as already there")
+            if self.driver.get_attribute("bulk-ssh-import", "disabled") is None:
+                problems.append("Import is enabled although every host is already there")
+            self.driver.click("bulk-ssh-cancel")
+            self._gone("bulk-ssh-import-dialog")
             self.switch_to_connections_sidebar()
-            assert self._in_folder("pr-web", [SSH_FOLDER]), "the first pr-web is gone"
-            assert again["config"]["config"]["host"] == "web.example.test", again
+            if self._in_folder("pr-web (2)", [SSH_FOLDER]):
+                problems.append("a duplicate 'pr-web (2)' was created")
+            assert not problems, problems
 
     def test_20_inventory(self):
         with self.step(
@@ -374,9 +388,20 @@ class TestProductRunImports(
             self.evidence(f"dialog: {' '.join(count.split())[:300]}")
             self.driver.select("fleet-onboard-template", str(template["id"]))
             self.driver.select("fleet-onboard-folder", self.ssh_folder_id)
-            self.shot(label="preview", expect="fleet-onboard-dialog")
             rows = len(INVENTORY_ADDED) + len(INVENTORY_SKIPPED)
+            # The preview counts what Add creates and names the skipped host (#6698).
+            want_add = f"Add {len(INVENTORY_ADDED)}"
+            add_label = self.wait(
+                lambda: (lambda t: t if t == want_add else None)(
+                    self.driver.get_text("fleet-onboard-import").strip()
+                ),
+                what=f"the Add button to read {want_add!r}",
+            )
+            summary = self.driver.get_text("fleet-onboard-count")
+            self.evidence(f"preview: {add_label!r}; {summary!r}")
+            self.shot(label="preview", expect="fleet-onboard-dialog")
             assert f"{rows} hosts to onboard" in count, count
+            assert f"{len(INVENTORY_SKIPPED)} already in this folder" in summary, summary
             self.driver.click("fleet-onboard-import")
             self._gone("fleet-onboard-dialog")
             problems = []
