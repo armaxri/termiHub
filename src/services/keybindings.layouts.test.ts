@@ -8,6 +8,7 @@
  * French AZERTY (PC): "=" / "+" on Equal, "-" on Digit6, digits need Shift.
  * French (Mac): "=" / "+" on Slash, "-" / "_" on Equal.
  * Swiss German QWERTZ: "+" is Shift+1, "*" is Shift+3, "-" / "_" on Slash.
+ * Numpad: "+" on NumpadAdd and "-" on NumpadSubtract on every layout.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -122,6 +123,18 @@ describe("French AZERTY, Windows/Linux", () => {
   it("leaves Ctrl+Shift+6 (the '-' key with Shift) to the terminal, where it types Ctrl+^", () => {
     expect(findMatchingAction(press("Digit6", "6", CTRL_SHIFT))).toBeNull();
   });
+
+  it("leaves Ctrl+_ (the 8 key, Ctrl+_ is readline undo) to the terminal", () => {
+    expect(findMatchingAction(press("Digit8", "_", CTRL))).toBeNull();
+  });
+
+  // No main-block key decreases the interface size here (#6783): the numpad does.
+  it.each<[string, string, string, string, Mods]>([
+    ["Ctrl+Shift+Numpad-", "zoom-out", "NumpadSubtract", "-", CTRL_SHIFT],
+    ["Ctrl+Numpad-", "decrease-terminal-text", "NumpadSubtract", "-", CTRL],
+  ])("%s runs %s", (_name, action, code, key, mods) => {
+    expect(findMatchingAction(press(code, key, mods))).toBe(action);
+  });
 });
 
 describe("French, macOS", () => {
@@ -140,7 +153,10 @@ describe("French, macOS", () => {
 
 describe("Swiss German QWERTZ", () => {
   it.each<[string, string, string, string, Mods]>([
-    ["Ctrl+Shift++ (Shift+1 types +)", "zoom-in", "Digit1", "+", CTRL_SHIFT],
+    // "+" needs Shift here, so Ctrl+Shift+1 is the natural Ctrl++ (#6782).
+    ["Ctrl++ (Shift+1 types +)", "increase-terminal-text", "Digit1", "+", CTRL_SHIFT],
+    ["Ctrl+Numpad+", "increase-terminal-text", "NumpadAdd", "+", CTRL],
+    ["Ctrl+Shift+Numpad+", "zoom-in", "NumpadAdd", "+", CTRL_SHIFT],
     ["Ctrl+Shift+- (types _)", "zoom-out", "Slash", "_", CTRL_SHIFT],
     ["Ctrl+Shift+0 (types =)", "zoom-reset", "Digit0", "=", CTRL_SHIFT],
     ["Ctrl+-", "decrease-terminal-text", "Slash", "-", CTRL],
@@ -152,9 +168,48 @@ describe("Swiss German QWERTZ", () => {
   it("Ctrl+Shift+3 (types *) is not taken for the interface size", () => {
     expect(findMatchingAction(press("Digit3", "*", CTRL_SHIFT))).toBeNull();
   });
+
+  it("Ctrl++ does not fall back to the interface size once the text size is unbound", () => {
+    unbindAction("increase-terminal-text");
+    expect(findMatchingAction(press("Digit1", "+", CTRL_SHIFT))).toBeNull();
+  });
+
+  it("Ctrl++ follows a rebind of the terminal text size", () => {
+    setOverrides([{ action: "increase-terminal-text", key: "Ctrl+Alt+T" }]);
+    expect(findMatchingAction(press("Digit1", "+", CTRL_SHIFT))).toBeNull();
+  });
+
+  it("a binding the user set to Ctrl+Shift+1 still fires from that key", () => {
+    setOverrides([{ action: "zoom-in", key: "Ctrl+Shift+1" }]);
+    expect(findMatchingAction(press("Digit1", "+", CTRL_SHIFT))).toBe("zoom-in");
+  });
+
+  it("Ctrl++ is not held back for the shell", () => {
+    expect(isShellReservedKey(press("Digit1", "+", CTRL_SHIFT))).toBe(false);
+  });
+});
+
+describe("Swiss German QWERTZ, macOS", () => {
+  beforeEach(() => setUserAgent(MAC));
+
+  it.each<[string, string, string, string, Mods]>([
+    ["Cmd++ (Shift+1 types +)", "increase-terminal-text", "Digit1", "+", CMD_SHIFT],
+    ["Cmd+-", "decrease-terminal-text", "Slash", "-", CMD],
+    ["Cmd+Shift+- (types _)", "zoom-out", "Slash", "_", CMD_SHIFT],
+  ])("%s runs %s", (_name, action, code, key, mods) => {
+    expect(findMatchingAction(press(code, key, mods))).toBe(action);
+  });
 });
 
 describe("US layout keeps its keys", () => {
+  it("Ctrl+Shift+= (types +) still increases the interface size", () => {
+    expect(findMatchingAction(press("Equal", "+", CTRL_SHIFT))).toBe("zoom-in");
+  });
+
+  it("Ctrl+Shift+- (types _) still decreases the interface size", () => {
+    expect(findMatchingAction(press("Minus", "_", CTRL_SHIFT))).toBe("zoom-out");
+  });
+
   it("Ctrl+Shift+8 (types *) does not change the interface size", () => {
     expect(findMatchingAction(press("Digit8", "*", CTRL_SHIFT))).not.toBe("zoom-in");
   });
