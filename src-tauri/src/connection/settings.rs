@@ -254,6 +254,20 @@ settings_union! {
         Pointer = "pointer",
         /// Never ask.
         Never = "never",
+        /// Ask only while a program is running in the session (#6751), told by
+        /// the shell's OSC 133 command marks. A session whose shell reports no
+        /// marks still asks: unknown never counts as idle.
+        Running = "running",
+    }
+}
+
+settings_union! {
+    /// What happens to a shell tab when its shell exits normally (#6751).
+    ShellExitTabAction {
+        /// Close the tab (the default), with a Reopen toast.
+        Close = "close",
+        /// Keep the tab open on its session-end strip.
+        Keep = "keep",
     }
 }
 
@@ -456,6 +470,15 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<CloseLiveSessionConfirm>", optional))]
     pub close_live_session_confirm: Option<CloseLiveSessionConfirm>,
+    /// What a local or Docker shell tab does when its shell exits normally
+    /// (exit code 0, not ended by the user or a dropped link) (#6751):
+    /// `"close"` the tab, or `"keep"` it open on its session-end strip.
+    /// `None` → the frontend default `"close"`. A non-zero exit, a drop or a
+    /// crash always keeps the tab. Owned by the frontend
+    /// `AppSettings.shellExitTabAction`; the backend only persists it.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<ShellExitTabAction>", optional))]
+    pub shell_exit_tab_action: Option<ShellExitTabAction>,
     /// Show a one-time notice when closing a tab attached to a persistent
     /// background session, reassuring the user that the session keeps running.
     /// The notice's "Don't show again" opt-out flips this to `false`. Defaults to
@@ -847,6 +870,7 @@ impl Default for AppSettings {
             power_monitoring_enabled: true,
             file_browser_enabled: true,
             close_live_session_confirm: None,
+            shell_exit_tab_action: None,
             confirm_close_attached_tab: true,
             confirm_undoable_delete: None,
             ask_open_saved_file_in_tab: true,
@@ -3033,6 +3057,39 @@ mod tests {
         let bad = r#"{"version":"1","externalConnectionFiles":[],"reduceMotion":"sometimes"}"#;
         let lenient: AppSettings = serde_json::from_str(bad).unwrap();
         assert!(lenient.reduce_motion.is_none());
+    }
+
+    #[test]
+    fn close_tab_settings_default_absent_and_survive_save_load() {
+        // #6751: the clean-exit tab action and the "running" close-confirm
+        // choice are absent-means-default and must persist once set.
+        let settings = AppSettings::default();
+        assert!(settings.shell_exit_tab_action.is_none());
+
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let incoming = r#"{
+            "version": "3",
+            "externalConnectionFiles": [],
+            "shellExitTabAction": "keep",
+            "closeLiveSessionConfirm": "running"
+        }"#;
+        let settings: AppSettings = serde_json::from_str(incoming).unwrap();
+        storage.save(&settings).unwrap();
+        let reloaded = storage.load_with_recovery().unwrap().data;
+        assert_eq!(
+            reloaded.shell_exit_tab_action,
+            Some(ShellExitTabAction::Keep)
+        );
+        assert_eq!(
+            reloaded.close_live_session_confirm,
+            Some(CloseLiveSessionConfirm::Running)
+        );
+
+        // An unknown value falls back to the default instead of failing the load.
+        let bad = r#"{"version":"3","externalConnectionFiles":[],"shellExitTabAction":"maybe"}"#;
+        let lenient: AppSettings = serde_json::from_str(bad).unwrap();
+        assert!(lenient.shell_exit_tab_action.is_none());
     }
 
     #[test]
