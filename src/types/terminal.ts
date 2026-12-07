@@ -494,6 +494,12 @@ export type SessionCloseConfirmRequest =
       /** Of `liveCount`, the sessions with a program running (#6751). */
       runningCount?: number;
       tabCount: number;
+      /**
+       * The neighbour the panel can merge into instead (#6750): the dialog's
+       * primary action moves the tabs there and keeps their sessions. `place`
+       * names it ("Left", "Pane 2"). Absent when the panel has no neighbour.
+       */
+      mergeInto?: { panelId: string; place: string };
       /** Editor tabs in the panel with unsaved changes that would be discarded. */
       dirtyCount: number;
     }
