@@ -13,6 +13,7 @@ import type { ReduceMotion } from "./ReduceMotion";
 import type { RestoreLastSessionMode } from "./RestoreLastSessionMode";
 import type { RightClickBehavior } from "./RightClickBehavior";
 import type { SerialPortScanPrefix } from "./SerialPortScanPrefix";
+import type { ShellExitTabAction } from "./ShellExitTabAction";
 import type { ShellIntegrationSettings } from "./ShellIntegrationSettings";
 import type { UpdateSettings } from "./UpdateSettings";
 
@@ -83,6 +84,15 @@ strongerTerminalContrast?: boolean, powerMonitoringEnabled: boolean, fileBrowser
  */
 closeLiveSessionConfirm?: CloseLiveSessionConfirm, 
 /**
+ * What a local or Docker shell tab does when its shell exits normally
+ * (exit code 0, not ended by the user or a dropped link) (#6751):
+ * `"close"` the tab, or `"keep"` it open on its session-end strip.
+ * `None` → the frontend default `"close"`. A non-zero exit, a drop or a
+ * crash always keeps the tab. Owned by the frontend
+ * `AppSettings.shellExitTabAction`; the backend only persists it.
+ */
+shellExitTabAction?: ShellExitTabAction, 
+/**
  * Show a one-time notice when closing a tab attached to a persistent
  * background session, reassuring the user that the session keeps running.
  * The notice's "Don't show again" opt-out flips this to `false`. Defaults to
@@ -99,6 +109,15 @@ confirmCloseAttachedTab?: boolean,
  * persists it so the opt-out survives a restart (#5158).
  */
 confirmUndoableDelete?: boolean, 
+/**
+ * Ask before a paste that holds a line break into a terminal whose
+ * program has bracketed paste off, where each line runs as a command as
+ * it arrives (#6748). The dialog's "Don't ask again" opt-out flips this to
+ * `false`. `None` → the frontend default (treated as `true`). Owned by the
+ * frontend `AppSettings.warnMultiLinePaste`; persisted here so the opt-out
+ * survives a restart.
+ */
+warnMultiLinePaste?: boolean, 
 /**
  * When true (default), saving terminal content to a file shows a dialog
  * offering to open the saved file in a Monaco editor tab. When false, the
@@ -204,6 +223,17 @@ credentialAutoLockMinutes?: number,
  * Right-click behavior: "contextMenu" or "quickAction". None = platform default.
  */
 rightClickBehavior?: RightClickBehavior, 
+/**
+ * Copy terminal text to the clipboard as soon as it is selected
+ * (#6755). `None` → the platform default (on for Linux, off elsewhere).
+ */
+copyOnSelect?: boolean, 
+/**
+ * Paste with a middle-click in the terminal (#6755); on Linux the
+ * primary selection, else the clipboard. `None` → the platform default
+ * (on for Linux, off elsewhere).
+ */
+middleClickPaste?: boolean, 
 /**
  * Default line ending sent on Enter and used to normalize pasted text:
  * "cr", "lf", or "crlf". None = frontend default ("lf").

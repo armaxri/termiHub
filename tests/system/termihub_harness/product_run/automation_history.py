@@ -101,8 +101,9 @@ def row_problems(
     """A history row at rest: the name, the outcome in words, the time and the terminal.
 
     With ``origin`` given, the row must also say how the run started
-    (``origin_tag``), filtered or not (#6318): that trigger, and only that one,
-    is allowed on the row. Any other words still fail as settings text.
+    (``origin_tag``), filtered or not (#6318), before its outcome (#6700): that
+    trigger, and only that one, is allowed on the row. Any other words still
+    fail as settings text.
     """
     problems: list[str] = []
     shown = " ".join(row_text.split())
@@ -119,6 +120,11 @@ def row_problems(
     tag = origin_tag(origin, started_by_name) if origin else ""
     if tag and tag not in shown:
         problems.append(f"the row does not say {tag!r}: {shown!r}")
+    # How it started leads the line, not the outcome every row shares (#6700).
+    after_name = shown[shown.find(name) + len(name):] if name in shown else shown
+    if tag and tag in after_name and outcome in after_name:
+        if after_name.find(outcome) < after_name.find(tag):
+            problems.append(f"the row leads with {outcome!r}, not {tag!r}: {shown!r}")
     left = row_leftover_text(shown, [outcome, name, time_text, target, tag])
     # Separators (", " before an outcome said only to assistive tech, " · ")
     # are not settings text: only words or numbers are.

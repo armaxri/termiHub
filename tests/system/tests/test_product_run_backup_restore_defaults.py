@@ -175,12 +175,14 @@ class TestProductRunBackupRestoreDefaults(
 
         with self.step(
             "backup.restore.defaults.replace",
-            "Ticking Settings is the deliberate Replace: the warning and a red action appear, "
-            "and every select shares one width (#5824)",
-            expect="#5824: Settings ticked on Replace, the warning 'Replace overwrites your "
-            "current settings: anything not in the backup is removed. This cannot be undone.', "
-            "a red 'Restore and restart', and the Merge and Replace selects one width with one "
-            "right edge",
+            "Ticking Settings is the deliberate Replace: the warning says a safety copy makes it "
+            "undoable; without the copy it cannot be undone and the action turns red; every "
+            "select shares one width (#5824, #6811)",
+            expect="#6811: Settings ticked on Replace, 'Save a safety copy first' ticked, the "
+            "warning ends 'Your current setup is saved first, so you can undo this restore.' and "
+            "'Restore and restart' stays blue; unticking the safety copy makes the warning end "
+            "'This cannot be undone.' and the action red; the Merge and Replace selects one width "
+            "with one right edge (#5824)",
         ):
             self.require("backup.restore.defaults")
             self.driver.click("backup-restore-include-settings")
@@ -192,9 +194,19 @@ class TestProductRunBackupRestoreDefaults(
             mode = self.driver.get_text("backup-restore-mode-settings").strip()
             if mode != "Replace":
                 problems.append(f"ticked Settings reads {mode!r}, not Replace")
+            warning = self.driver.get_text("backup-restore-replace-warning").strip()
+            if not warning.endswith("so you can undo this restore."):
+                problems.append(f"the warning does not offer the undo: {warning!r}")
+            submit = self.driver.get_attribute("backup-restore-submit", "class") or ""
+            if "ui-btn--danger" in submit:
+                problems.append(f"Restore is destructive although it can be undone: {submit!r}")
+            self.driver.click("backup-restore-safety-copy")
             submit = self.driver.get_attribute("backup-restore-submit", "class") or ""
             if "ui-btn--danger" not in submit:
-                problems.append(f"Restore is not destructive while replacing: {submit!r}")
+                problems.append(f"Restore without a safety copy is not destructive: {submit!r}")
+            warning = self.driver.get_text("backup-restore-replace-warning").strip()
+            if not warning.endswith("This cannot be undone."):
+                problems.append(f"no 'cannot be undone' without the safety copy: {warning!r}")
             rects = [
                 self.driver.measure_element(f"backup-restore-mode-{sid}")["rect"]
                 for sid in MERGEABLE + REPLACE_ONLY

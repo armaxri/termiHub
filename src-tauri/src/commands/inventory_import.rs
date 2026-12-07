@@ -147,6 +147,21 @@ fn record_to_host(record: &csv::StringRecord, map: &ColumnMap) -> Option<Invento
     })
 }
 
+/// Why a row could not be read, in words the import shows the user (#6813):
+/// the line it stopped at and what was wrong there.
+fn csv_reason(e: csv::Error) -> String {
+    let line = e.position().map(csv::Position::line);
+    let what = match e.kind() {
+        csv::ErrorKind::Utf8 { .. } => "it is not a text file".to_string(),
+        csv::ErrorKind::Io(io) => io.to_string(),
+        _ => e.to_string(),
+    };
+    match line {
+        Some(line) => format!("line {line}: {what}"),
+        None => what,
+    }
+}
+
 /// Parse an inventory from raw bytes. Shared by the command and the tests so both
 /// exercise the exact same header-detection and mapping path.
 pub fn parse_inventory_bytes(bytes: &[u8]) -> Result<Vec<InventoryHost>, String> {
@@ -161,7 +176,7 @@ pub fn parse_inventory_bytes(bytes: &[u8]) -> Result<Vec<InventoryHost>, String>
     let Some(first) = records.next() else {
         return Ok(Vec::new());
     };
-    let first = first.map_err(|e| format!("parse inventory: {e}"))?;
+    let first = first.map_err(csv_reason)?;
 
     let mut out = Vec::new();
     let map = match header_map(&first) {
@@ -177,7 +192,7 @@ pub fn parse_inventory_bytes(bytes: &[u8]) -> Result<Vec<InventoryHost>, String>
     };
 
     for record in records {
-        let record = record.map_err(|e| format!("parse inventory: {e}"))?;
+        let record = record.map_err(csv_reason)?;
         if let Some(host) = record_to_host(&record, &map) {
             out.push(host);
         }
@@ -187,7 +202,7 @@ pub fn parse_inventory_bytes(bytes: &[u8]) -> Result<Vec<InventoryHost>, String>
 
 /// Parse the inventory file at `path` into [`InventoryHost`] rows.
 pub fn parse_inventory_file(path: &Path) -> Result<Vec<InventoryHost>, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let bytes = std::fs::read(path).map_err(|e| format!("the file could not be read ({e})"))?;
     parse_inventory_bytes(&bytes)
 }
 
@@ -195,10 +210,16 @@ pub fn parse_inventory_file(path: &Path) -> Result<Vec<InventoryHost>, String> {
 ///
 /// Unlike the SSH-config importer (which reads a fixed path and degrades a
 /// missing file to an empty list), the user here explicitly picks a file, so a
-/// read/parse failure surfaces as an error the UI can toast.
+/// read/parse failure surfaces as an error the UI can toast. Its message is
+/// the reason alone (no error-kind prefix), so the UI can say "Could not read
+/// hosts.csv: line 4: …" (#6813).
 #[tauri::command]
 pub fn import_inventory_hosts(path: String) -> Result<Vec<InventoryHost>, TerminalError> {
-    parse_inventory_file(Path::new(&path)).map_err(TerminalError::EditorError)
+    parse_inventory_file(Path::new(&path)).map_err(|message| TerminalError::FileOperation {
+        backend: "Inventory import",
+        kind: termihub_core::errors::FileErrorKind::Failed,
+        message,
+    })
 }
 
 #[cfg(test)]
@@ -207,6 +228,32 @@ mod tests {
 
     fn parse(input: &str) -> Vec<InventoryHost> {
         parse_inventory_bytes(input.as_bytes()).expect("parse inventory")
+    }
+
+    #[test]
+    fn a_file_that_is_not_text_names_the_line() {
+        let err = parse_inventory_bytes(b"host,label\nweb\xff\xfe,Web\n").unwrap_err();
+        assert_eq!(err, "line 2: it is not a text file");
+    }
+
+    #[test]
+    fn a_missing_file_says_it_could_not_be_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = parse_inventory_file(&dir.path().join("hosts.csv")).unwrap_err();
+        assert!(err.starts_with("the file could not be read ("), "{err}");
+    }
+
+    #[test]
+    fn the_command_error_is_the_reason_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("hosts.csv");
+        let err = import_inventory_hosts(path.display().to_string()).unwrap_err();
+        assert!(
+            err.display_message()
+                .starts_with("the file could not be read"),
+            "{}",
+            err.display_message()
+        );
     }
 
     #[test]

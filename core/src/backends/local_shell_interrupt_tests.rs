@@ -15,6 +15,7 @@
 //! ceilings only bound a hang, so they are generous.
 
 use super::*;
+use crate::backends::local_shell_scratch_env::ScratchShellEnv;
 use std::sync::atomic::AtomicU64;
 use std::time::{Duration, Instant};
 
@@ -29,6 +30,8 @@ const PARKED_FOR: Duration = Duration::from_millis(300);
 /// `LocalShell::connect` built: a foreground program that never reads stdin.
 struct NonReadingChildSpawner {
     pid: Arc<Mutex<Option<u32>>>,
+    /// The scratch HOME/XDG/HISTFILE the child starts in (#6759).
+    scratch: ScratchShellEnv,
 }
 
 impl LocalShellSpawner for NonReadingChildSpawner {
@@ -50,7 +53,7 @@ impl LocalShellSpawner for NonReadingChildSpawner {
         command
             .env
             .insert("PID_FILE".to_string(), pid_file.display().to_string());
-        let spawned = NativeLocalShellSpawner.spawn(&command)?;
+        let spawned = self.scratch.spawner().spawn(&command)?;
         let deadline = Instant::now() + CEILING;
         let pid = loop {
             if let Some(pid) = std::fs::read_to_string(&pid_file)
@@ -88,7 +91,10 @@ fn wait_until(what: &str, mut cond: impl FnMut() -> bool) {
 #[tokio::test(flavor = "multi_thread")]
 async fn interrupt_io_unparks_a_stalled_pty_write_and_ends_the_child() {
     let pid = Arc::new(Mutex::new(None));
-    let mut shell = LocalShell::with_spawner(NonReadingChildSpawner { pid: pid.clone() });
+    let mut shell = LocalShell::with_spawner(NonReadingChildSpawner {
+        pid: pid.clone(),
+        scratch: ScratchShellEnv::new(),
+    });
     shell
         .connect(serde_json::json!({ "shell": "sh", "shellIntegration": false }))
         .await

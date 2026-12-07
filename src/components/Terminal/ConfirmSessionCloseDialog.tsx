@@ -106,49 +106,91 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
     case "tab":
       return {
         title: "Close tab?",
-        message: `Closing “${request.label}” will end its live session.`,
+        message: tabMessage(request.label, request.running),
         confirmLabel: "Close tab",
       };
     case "panel":
       return {
         title: "Close panel?",
-        message: panelMessage(request.tabCount, request.liveCount, request.dirtyCount),
+        message: panelMessage(
+          request.tabCount,
+          request.liveCount,
+          request.dirtyCount,
+          request.runningCount
+        ),
         confirmLabel: "Close panel",
       };
     case "group":
       return {
         title: "Close group?",
-        message: groupMessage(request.label, request.liveCount, request.dirtyCount),
+        message: groupMessage(
+          request.label,
+          request.liveCount,
+          request.dirtyCount,
+          request.runningCount
+        ),
         confirmLabel: "Close group",
       };
     case "tabs":
       return {
         title: `Close ${request.tabCount} tabs?`,
-        message: `Closing them will ${lossPhrase(request.liveCount, request.dirtyCount)}.`,
+        message: `Closing them will ${lossPhrase(request.liveCount, request.dirtyCount, request.runningCount)}.`,
         confirmLabel: "Close tabs",
       };
   }
 }
 
-/** "end N live sessions and discard M unsaved editors", omitting a zero count. */
-function lossPhrase(liveCount: number, dirtyCount: number): string {
+/**
+ * A single tab's body (#6751): names the running program when the shell
+ * reported one, else says a program runs, else the plain live-session copy.
+ */
+function tabMessage(label: string, running?: { program: string | null }): string {
+  if (!running) return `Closing “${label}” will end its live session.`;
+  const what = running.program ? `“${running.program}”` : "A program";
+  return `${what} is still running in “${label}”. Closing the tab ends it.`;
+}
+
+/**
+ * "stop N running programs, end M other live sessions and discard K unsaved
+ * editors", omitting a zero count. Running programs are counted apart from the
+ * idle sessions (#6751), so a close that stops a build reads differently from
+ * one that only ends idle prompts.
+ */
+function lossPhrase(liveCount: number, dirtyCount: number, runningCount = 0): string {
   const parts: string[] = [];
-  if (liveCount > 0) {
-    parts.push(`end ${liveCount} live session${liveCount === 1 ? "" : "s"}`);
+  const running = Math.min(runningCount, liveCount);
+  const otherLive = liveCount - running;
+  if (running > 0) {
+    parts.push(`stop ${running} running program${running === 1 ? "" : "s"}`);
+  }
+  if (otherLive > 0) {
+    const other = running > 0 ? "other " : "";
+    parts.push(`end ${otherLive} ${other}live session${otherLive === 1 ? "" : "s"}`);
   }
   if (dirtyCount > 0) {
     parts.push(`discard ${dirtyCount} unsaved editor${dirtyCount === 1 ? "" : "s"}`);
   }
-  return parts.join(" and ");
+  if (parts.length <= 1) return parts.join("");
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
-/** Count-aware body for a group close: live sessions ending and unsaved editors lost. */
-function groupMessage(label: string, liveCount: number, dirtyCount: number): string {
-  return `Closing group “${label}” will ${lossPhrase(liveCount, dirtyCount)}.`;
+/** Count-aware body for a group close: programs stopped, live sessions ending and unsaved editors lost. */
+function groupMessage(
+  label: string,
+  liveCount: number,
+  dirtyCount: number,
+  runningCount?: number
+): string {
+  return `Closing group “${label}” will ${lossPhrase(liveCount, dirtyCount, runningCount)}.`;
 }
 
-/** Count-aware body for a panel close: N tabs total, the live sessions and unsaved editors lost. */
-function panelMessage(tabCount: number, liveCount: number, dirtyCount: number): string {
+/** Count-aware body for a panel close: N tabs total, the programs, sessions and editors lost. */
+function panelMessage(
+  tabCount: number,
+  liveCount: number,
+  dirtyCount: number,
+  runningCount?: number
+): string {
   const tabs = `${tabCount} tab${tabCount === 1 ? "" : "s"}`;
-  return `Closing this panel will close ${tabs}, ${lossPhrase(liveCount, dirtyCount)}.`;
+  return `Closing this panel will close ${tabs}, ${lossPhrase(liveCount, dirtyCount, runningCount)}.`;
 }

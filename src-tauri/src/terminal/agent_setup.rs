@@ -103,6 +103,23 @@ fn default_linux_os() -> String {
     "Linux".to_string()
 }
 
+/// Whether a `uname -s` names Linux, the only platform with systemd.
+fn is_linux_os(os: &str) -> bool {
+    os.trim().eq_ignore_ascii_case("linux")
+}
+
+impl AgentSetupConfig {
+    /// Whether the setup installs a systemd service: only when asked and only
+    /// for a Linux build on a host not detected as anything else (#6721). The
+    /// wizard offers the option only for Linux (#6692); this keeps the rule
+    /// for any other caller, so a macOS or Windows target never gets one.
+    pub fn installs_systemd_service(&self) -> bool {
+        self.install_service
+            && is_linux_os(&self.remote_os)
+            && self.detected_os.as_deref().is_none_or(is_linux_os)
+    }
+}
+
 /// Information about the remote host's architecture, returned before the setup dialog opens.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -587,7 +604,20 @@ fn run_setup_background(
         );
         return;
     }
-    let script = generate_setup_script(remote_path, setup_config.install_service, upload_path);
+    if setup_config.install_service && !setup_config.installs_systemd_service() {
+        warn!(
+            "Agent setup: ignoring the systemd service for a non-Linux target ({})",
+            setup_config
+                .detected_os
+                .as_deref()
+                .unwrap_or(&setup_config.remote_os)
+        );
+    }
+    let script = generate_setup_script(
+        remote_path,
+        setup_config.installs_systemd_service(),
+        upload_path,
+    );
 
     if bail_if_cancelled(cancel).is_err() {
         rollback_uploaded_binary(&sftp_session, upload_path);
@@ -1494,6 +1524,40 @@ mod tests {
         let back: AgentSetupConfig = serde_json::from_str(json).unwrap();
         assert_eq!(back.remote_os, "Linux");
         assert_eq!(back.remote_arch, "aarch64");
+    }
+
+    fn service_config(
+        remote_os: &str,
+        detected_os: Option<&str>,
+        install: bool,
+    ) -> AgentSetupConfig {
+        AgentSetupConfig {
+            binary_source: AgentBinarySource::GithubDownload,
+            remote_os: remote_os.to_string(),
+            remote_arch: "x86_64".to_string(),
+            remote_path: None,
+            install_service: install,
+            detected_os: detected_os.map(str::to_string),
+            detected_arch: None,
+            allow_arch_mismatch: false,
+        }
+    }
+
+    #[test]
+    fn a_linux_target_installs_the_requested_systemd_service() {
+        assert!(service_config("Linux", Some("Linux"), true).installs_systemd_service());
+        assert!(service_config("Linux", None, true).installs_systemd_service());
+        assert!(service_config("linux", Some(" Linux\n"), true).installs_systemd_service());
+        assert!(!service_config("Linux", Some("Linux"), false).installs_systemd_service());
+    }
+
+    #[test]
+    fn a_non_linux_target_never_installs_a_systemd_service() {
+        // #6721: the wizard hides the option; the backend ignores it too.
+        assert!(!service_config("Darwin", Some("Darwin"), true).installs_systemd_service());
+        assert!(!service_config("Windows_NT", None, true).installs_systemd_service());
+        // A Linux build forced onto a macOS host: no systemd there either.
+        assert!(!service_config("Linux", Some("Darwin"), true).installs_systemd_service());
     }
 
     #[test]

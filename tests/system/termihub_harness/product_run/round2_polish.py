@@ -38,11 +38,21 @@ EPS = 1.0
 
 
 # ── reopen toast ──────────────────────────────────────────────────────────
+def distinct_titles(closed: Sequence[str]) -> list[str]:
+    """Closed tab titles told apart (twin of ``distinctTabTitles``, #6693)."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for i, title in enumerate(closed):
+        out.append(title if title not in seen else f"{title} (tab {i + 1})")
+        seen.add(title)
+    return out
+
+
 def expected_description(closed: Sequence[str]) -> Optional[str]:
     """The reopen toast's name line (twin of ``reopenToastDescription``)."""
     if len(closed) < 2:
         return None
-    listed = list(closed[:MAX_LISTED_TITLES])
+    listed = distinct_titles(closed)[:MAX_LISTED_TITLES]
     more = len(closed) - len(listed)
     return f"{', '.join(listed)} +{more} more" if more > 0 else ", ".join(listed)
 

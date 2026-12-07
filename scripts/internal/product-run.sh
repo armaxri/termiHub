@@ -249,8 +249,8 @@ if [ "$(uname -s)" = "Darwin" ]; then
     *) echo "refusing keychain cleanup for odd namespace $DEV_NAME" >&2; DEV_NAME="" ;;
     esac
     if [ -n "$DEV_NAME" ]; then
-        for base in termiHub termiHub-backup-restore termiHub-biometric-unlock \
-            termiHub-biometric-unlock-v2; do
+        for base in termiHub termiHub-backup-restore termiHub-restore-safety-copy \
+            termiHub-biometric-unlock termiHub-biometric-unlock-v2; do
             svc="$base-dev-$DEV_NAME"
             n=0
             while [ "$n" -lt 100 ] && security delete-generic-password -s "$svc" > /dev/null 2>&1; do

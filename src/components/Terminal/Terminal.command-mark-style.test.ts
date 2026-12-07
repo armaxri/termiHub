@@ -80,32 +80,64 @@ describe("command-mark gutter and shape (#5640)", () => {
     );
   });
 
-  it("draws failure as a notched bar and success as a solid one (#5854, not colour alone)", () => {
+  it("draws failure as an exclamation mark and success as a solid bar (#6697, not colour alone)", () => {
     const failure = ruleBody(terminalCss, `${MARK}--failure`);
     for (const prefix of ["-webkit-mask", "mask"]) {
       const re = (prop: string) => new RegExp(`(^|[^-])${prefix}-${prop}:\\s*([^;]+);`);
-      // Three opaque layers: the top block, the bottom block and the thin spine.
+      // Two opaque layers, the stem and the dot, so the bar is broken by a gap.
       const image = re("image").exec(failure)?.[2] ?? "";
-      expect(image.match(/linear-gradient\(black, black\)/g)).toHaveLength(3);
-      const size = re("size").exec(failure)?.[2] ?? "";
-      expect(size).toMatch(/var\(--terminal-command-mark-notch-height\)/);
-      expect(size).toMatch(/var\(--terminal-command-mark-spine\)\s+100%/);
+      expect(image.match(/linear-gradient\(black, black\)/g)).toHaveLength(2);
+      const size = (re("size").exec(failure)?.[2] ?? "").replace(/\s+/g, " ");
+      // The stem is a narrow line (#6794) as tall as the row less the dot and
+      // the gap; the dot is a square as wide as the bar.
+      expect(size).toMatch(
+        /^var\(--terminal-command-mark-bang-stem\) calc\(\s?100% - var\(--terminal-command-mark-bang-dot\) - var\(--terminal-command-mark-bang-gap\)\s?\), 100% var\(--terminal-command-mark-bang-dot\)$/
+      );
+      const position = (re("position").exec(failure)?.[2] ?? "").replace(/\s+/g, " ");
+      expect(position).toBe("top center, bottom left");
       expect(re("repeat").exec(failure)?.[2]).toBe("no-repeat");
+      // The layers are laid out inside the row gap (#6794).
+      expect(re("origin").exec(failure)?.[2]).toBe("padding-box");
     }
     expect(ruleBody(terminalCss, `${MARK}--success`)).not.toMatch(/mask/);
   });
 
-  it("cuts a notch that a glance can see but keeps a spine to hold the shape", () => {
-    const notch = variablesCss.match(/--terminal-command-mark-notch-height:\s*(\d+)%;/);
-    expect(notch).not.toBeNull();
-    // Over most of the row: a 40% notch was a few pixels and missed (#6342), so
-    // the failure mark is a "[" bracket; the caps still hold the shape.
-    expect(Number(notch![1])).toBeGreaterThanOrEqual(55);
-    expect(Number(notch![1])).toBeLessThanOrEqual(75);
-    const spine = pxToken("--terminal-command-mark-spine");
-    expect(spine).toBeGreaterThanOrEqual(1);
-    // At most half the bar: the cut must be wider than what is left.
-    expect(spine * 2).toBeLessThanOrEqual(pxToken("--terminal-command-mark-width"));
+  it("leaves a gap a glance can see between the stem and a square dot", () => {
+    expect(variablesCss).toMatch(
+      /--terminal-command-mark-bang-dot:\s*var\(--terminal-command-mark-width\);/
+    );
+    const gap = pxToken("--terminal-command-mark-bang-gap");
+    // At least 3px so the break survives a 1x display; at most the dot, so the
+    // stem keeps most of the row and the mark still reads as one symbol.
+    expect(gap).toBeGreaterThanOrEqual(3);
+    expect(gap).toBeLessThanOrEqual(pxToken("--terminal-command-mark-width"));
+  });
+
+  it("draws the stem narrower than the dot, so the shape is not a bar with a break (#6794)", () => {
+    const stem = pxToken("--terminal-command-mark-bang-stem");
+    expect(stem).toBeGreaterThanOrEqual(2);
+    expect(stem).toBeLessThan(pxToken("--terminal-command-mark-width"));
+  });
+
+  it("drops the old notch tokens (#6697)", () => {
+    expect(variablesCss).not.toMatch(/--terminal-command-mark-notch-height/);
+    expect(variablesCss).not.toMatch(/--terminal-command-mark-spine/);
+  });
+});
+
+describe("command-mark row gap (#6794)", () => {
+  // A failure followed by its successful retry used to touch: the failure's
+  // dot ran into the success bar, and without colour the pair read as one bar.
+  it("keeps every mark off the top and bottom edges of its rows", () => {
+    expect(variablesCss).toMatch(/--terminal-command-mark-row-gap:\s*var\(--spacing-xxs\);/);
+    const body = ruleBody(terminalCss, MARK);
+    // The gap is a transparent border inside the row height xterm sets...
+    expect(body).toMatch(/box-sizing:\s*border-box;/);
+    expect(body).toMatch(
+      /border-block:\s*var\(--terminal-command-mark-row-gap\)\s+solid\s+transparent;/
+    );
+    // ...that the mark's paint stays out of.
+    expect(body).toMatch(/background-clip:\s*padding-box;/);
   });
 });
 

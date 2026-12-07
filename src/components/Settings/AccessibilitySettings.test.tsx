@@ -131,6 +131,21 @@ describe("AccessibilitySettings", () => {
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ reduceMotion: undefined }));
     });
 
+    it("tells the interface size keys from the terminal text size keys (#6754)", () => {
+      renderWith(defaultSettings);
+      const hint = query("settings-interface-zoom-hint")!.textContent;
+      expect(hint).toMatch(/Shortcuts: \S+\+Shift\+= \/ \S+\+Shift\+- \/ \S+\+Shift\+0\./);
+      expect(hint).toContain("change only the focused terminal's text size");
+    });
+
+    it("says which layouts have no natural interface size key (#6782, #6783)", () => {
+      renderWith(defaultSettings);
+      const hint = query("settings-interface-zoom-hint")!.textContent;
+      expect(hint).toContain("Swiss German");
+      expect(hint).toContain("French AZERTY");
+      expect(hint).toContain("numpad");
+    });
+
     it("shows the interface zoom as a percentage, 100 % when unset", () => {
       renderWith(defaultSettings);
       expect(zoomInput().value).toBe("100");

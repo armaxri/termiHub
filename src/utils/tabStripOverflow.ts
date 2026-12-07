@@ -190,6 +190,15 @@ export function wheelToHorizontal(
   return deltaY;
 }
 
+/** The sum of the `n` largest of `values`. */
+function largestSum(values: readonly number[], n: number): number {
+  if (n <= 0 || values.length === 0) return 0;
+  return [...values]
+    .sort((a, b) => b - a)
+    .slice(0, n)
+    .reduce((sum, v) => sum + v, 0);
+}
+
 /**
  * The width every tab of a full strip takes so whole tabs fill it (#6410):
  * the strip shows whole tabs only, so tabs at their own minimum left up to a
@@ -198,20 +207,32 @@ export function wheelToHorizontal(
  * the tabs' own minimum widths; `0` when there are none. `previous` is the
  * fill the strip has now, kept while it fits and leaves at most
  * `FILL_HYSTERESIS_PX` of the strip unused (#6507).
+ *
+ * `reserves` are the widths tabs take on top of the fill (#6736): a duplicate
+ * counter's slot, so a `(2)` tab is wider than its twin, not cut shorter. The
+ * fill leaves room for the widest of them among the tabs it fits.
  */
-export function tabFillWidth(clientWidth: number, floors: readonly number[], previous = 0): number {
+export function tabFillWidth(
+  clientWidth: number,
+  floors: readonly number[],
+  previous = 0,
+  reserves: readonly number[] = []
+): number {
   const widest = Math.max(0, ...floors);
   if (widest <= 0 || clientWidth <= 0) return 0;
-  const fit = Math.max(1, Math.floor((clientWidth + SLACK) / widest));
+  let fit = Math.max(1, Math.floor((clientWidth + SLACK) / widest));
+  // The counters' slots come on top: fewer tabs fit when they would not.
+  while (fit > 1 && fit * widest + largestSum(reserves, fit) > clientWidth + SLACK) fit--;
   // Every tab fits at its minimum: the strip does not overflow.
   if (fit >= floors.length) return 0;
-  const fill = Math.floor(clientWidth / fit);
+  const room = clientWidth - largestSum(reserves, fit);
+  const fill = Math.max(0, Math.floor(room / fit));
   // Hysteresis (#6507): the "N more" label's width follows the hidden count,
   // the strip's width follows the label and the hidden count follows the
   // fill. Re-filling on every pixel the label gives back flipped the strip
   // between two layouts forever (`20 more` ↔ `21 more`, React #185), so a
   // fill that still fits is kept until the strip has grown by more than that.
-  if (previous >= widest && previous < fill && clientWidth - fit * previous <= FILL_HYSTERESIS_PX) {
+  if (previous >= widest && previous < fill && room - fit * previous <= FILL_HYSTERESIS_PX) {
     return previous;
   }
   return fill;

@@ -90,6 +90,9 @@ describe("CONTEXT_COMMANDS registry", () => {
         "stop-all-services",
         // #6161
         "reopen-closed-tab",
+        "increase-terminal-text",
+        "decrease-terminal-text",
+        "reset-terminal-text",
         ...Array.from({ length: 9 }, (_, i) => `switch-to-tab-${i + 1}`),
       ].sort()
     );
@@ -312,11 +315,20 @@ describe("close-tab-group", () => {
     expect(useAppStore.getState().pendingShortcutCloseConfirm).toBeNull();
   });
 
-  it("opens the confirm dialog when the confirm setting is enabled (default)", () => {
+  it("opens the confirm dialog when the confirm setting is 'always'", () => {
+    seedSettings({ closeLiveSessionConfirm: "always" });
     useAppStore.getState().addTabGroup();
     cmd.run();
     const confirm = useAppStore.getState().pendingShortcutCloseConfirm;
     expect(confirm?.kind).toBe("tab-group");
+  });
+
+  it("closes a group with nothing running at once under the default (#6751)", () => {
+    useAppStore.getState().addTabGroup();
+    const spy = vi.spyOn(useAppStore.getState(), "closeTabGroup");
+    cmd.run();
+    expect(useAppStore.getState().pendingShortcutCloseConfirm).toBeNull();
+    expect(spy).toHaveBeenCalled();
   });
 
   it("raises the count-aware group confirm when the group holds a live session (UX2-001)", () => {
