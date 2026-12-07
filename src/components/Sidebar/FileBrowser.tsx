@@ -1427,7 +1427,8 @@ export function FileBrowser() {
       if (mode === "local" && normalizeDirPath(localPath) === joinPath(currentPath, name)) {
         return null;
       }
-      // Only shapes the "Keep Both" name; an unreadable path counts as a file.
+      // Shapes the "Keep Both" name and the prompt's size/date line; an
+      // unreadable path counts as a file of unknown size.
       const stat = await withLoggedFallback(
         localStat(localPath),
         null,
@@ -1441,6 +1442,9 @@ export function FileBrowser() {
         name,
         isDirectory: stat?.isDirectory ?? false,
         allowKeepBoth: true,
+        // Shown beside the existing file's size and date in the prompt (#6621).
+        incoming:
+          stat && !stat.isDirectory ? { size: stat.size, modified: stat.modified || null } : null,
         // The upload legs own their progress/success/error feedback.
         run: (destName) => uploadFileFromPath(localPath, { destName }),
       };
