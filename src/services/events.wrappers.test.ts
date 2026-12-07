@@ -61,7 +61,13 @@ const EXPECTED_ARGS: Record<string, unknown[]> = {
       errorMessage: null,
     },
   ],
-  onAgentSetupProgress: ["a-1", "sent", "Sent", "s-1"],
+  onAgentSetupProgress: [
+    "a-1",
+    "sent",
+    "Sent",
+    "s-1",
+    { agentId: "a-1", step: "sent", message: "Sent", sessionId: "s-1" },
+  ],
   onAgentUpdateAvailable: [
     { agentId: "a-1", currentVersion: "0.1.0", availableVersion: "0.2.0", staged: true },
   ],

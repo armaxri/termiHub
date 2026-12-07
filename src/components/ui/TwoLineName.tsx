@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 
 import { breakAtJoints } from "@/utils/breakAtJoints";
-import { textWidthIn } from "@/utils/ellipsisGap";
+import { textMeasurer } from "@/utils/textMeasure";
 import { CutName } from "./TruncatedText";
 import "./ui.css";
 
@@ -52,12 +52,13 @@ export function secondLineStart(
   room: number,
   joints = false
 ): number {
-  const full = textWidthIn(el, text);
+  const width = textMeasurer(el);
+  const full = width(text);
   // jsdom measures nothing: one line.
   if (room <= 0 || full === 0 || full <= room + 0.5) return -1;
   let start = -1;
   for (const i of lineStarts(text, joints)) {
-    if (textWidthIn(el, text.slice(0, i).trimEnd()) > room + 0.5) break;
+    if (width(text.slice(0, i).trimEnd()) > room + 0.5) break;
     start = i;
   }
   return start;
@@ -75,16 +76,17 @@ export function secondLineTail(
   room: number,
   joints = false
 ): number | undefined {
-  const full = textWidthIn(el, line);
+  const width = textMeasurer(el);
+  const full = width(line);
   if (full === 0 || full <= room + 0.5) return undefined;
   const starts = lineStarts(line, joints);
   // One unbreakable run: the shared word-aware cut takes it (CutName).
   if (starts.length === 0) return undefined;
-  const headRoom = textWidthIn(el, `${line.slice(0, starts[0]).trimEnd()}\u2026`);
+  const headRoom = width(`${line.slice(0, starts[0]).trimEnd()}\u2026`);
   let start: number | undefined;
   for (let k = starts.length - 1; k >= 0; k--) {
     const i = starts[k];
-    if (textWidthIn(el, line.slice(i)) + headRoom > room + 0.5) break;
+    if (width(line.slice(i)) + headRoom > room + 0.5) break;
     start = i;
   }
   return start;

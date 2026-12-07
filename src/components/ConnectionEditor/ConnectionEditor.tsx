@@ -139,6 +139,7 @@ import {
 } from "@/utils/agentGraphicalTunnel";
 import { resolveAgentGraphicalSettings } from "@/utils/agentGraphicalSecret";
 import { holdTypedGraphicalSecret } from "@/utils/graphicalSecret";
+import { holdGraphicalSecretUntilConnected } from "@/utils/graphicalSecretOnceConnected";
 import { partitionConnectionTypes } from "@/utils/pluginConnectionTypes";
 import { isWindows } from "@/utils/platform";
 import "./ConnectionEditor.css";
@@ -1130,18 +1131,30 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // Focus the field a failed connect's Edit connection action asked for
   // (#5183). The schema form may still be loading the saved settings, so poll
   // a few frames for the field; the request's nonce re-runs this for a repeat.
+  // The first of the field and its alternates the form shows wins, and a
+  // collapsed group holding it (Proxy) is opened first (#6589).
   const focusField = meta.focusRequest?.field;
+  const focusAlternates = meta.focusRequest?.alternates?.join(",") ?? "";
   const focusNonce = meta.focusRequest?.nonce;
   useEffect(() => {
     if (!focusField) return;
     setActiveCategory("connection");
+    const keys = [focusField, ...(focusAlternates ? focusAlternates.split(",") : [])];
     let frames = 0;
     let handle = 0;
+    let revealed = false;
     const tryFocus = () => {
-      const target = containerRef.current?.querySelector<HTMLElement>(
-        `[data-testid="field-${focusField}"]`
-      );
+      const root = containerRef.current;
+      const target = keys
+        .map((key) => root?.querySelector<HTMLElement>(`[data-testid="field-${key}"]`))
+        .find((el): el is HTMLElement => el != null);
       if (target) {
+        // Open a collapsed group once; its content shows on the next frame.
+        if (!revealed && revealCollapsedGroup(target)) {
+          revealed = true;
+          handle = requestAnimationFrame(tryFocus);
+          return;
+        }
         target.scrollIntoView?.({ block: "center" });
         target.focus();
         if (target instanceof HTMLInputElement && target.value) target.select();
@@ -1151,7 +1164,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     };
     handle = requestAnimationFrame(tryFocus);
     return () => cancelAnimationFrame(handle);
-  }, [focusField, focusNonce]);
+  }, [focusField, focusAlternates, focusNonce]);
 
   const handleTypeChange = useCallback(
     (typeId: string) => {
@@ -1586,16 +1599,24 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
     // Open the same tab the sidebar would: a graphical type (VNC/RDP) gets its
     // canvas, a terminal-less type (FTP) its browser — not a terminal (#4017).
+    const contentType = connectionTabContentType(
+      useAppStore.getState().connectionTypes,
+      saved.config.type
+    );
     const tabId = addTab(saved.name, saved.config.type, config, {
       connectionId,
       terminalOptions: saved.terminalOptions,
-      contentType: connectionTabContentType(
-        useAppStore.getState().connectionTypes,
-        saved.config.type
-      ),
+      contentType,
     });
     if (typedSecret) {
-      void persistSecretOnceConnected(tabId, typedSecret).then((outcome) => {
+      // A remote-desktop tab never reports a terminal session lifecycle: its
+      // own connect success is the signal (#5197). Waiting on the terminal one
+      // dropped a typed VNC/RDP password unsaved (#6566).
+      const held =
+        contentType === "remote-desktop"
+          ? holdGraphicalSecretUntilConnected(tabId, typedSecret)
+          : persistSecretOnceConnected(tabId, typedSecret);
+      void held.then((outcome) => {
         if (outcome === "failed") {
           frontendLog("connection_editor", `Failed to store the typed credential for ${tabId}`);
         } else if (outcome === "discarded") {
@@ -2565,4 +2586,19 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       />
     </div>
   );
+}
+
+/**
+ * Open the collapsed settings group that hides `field`, if one does, by its
+ * toggle (#6589). Returns whether it clicked one, so the caller focuses the
+ * field once the group shows it.
+ */
+function revealCollapsedGroup(field: HTMLElement): boolean {
+  const content = field.closest<HTMLElement>(".settings-panel__category-content[hidden]");
+  const toggle = content
+    ?.closest(".settings-panel__category--collapsible")
+    ?.querySelector<HTMLButtonElement>(".settings-panel__category-toggle");
+  if (!toggle) return false;
+  toggle.click();
+  return true;
 }

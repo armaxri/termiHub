@@ -437,6 +437,58 @@ describe("useFileMoveTransfer", () => {
       expect(api.pendingConflict).toMatchObject({ keepBothName: null });
     });
 
+    it("Upload: carries the existing and the new copy's size and date (#6621)", async () => {
+      vi.mocked(localListDir).mockResolvedValueOnce([
+        { ...entry("/home/u/a.txt"), size: 1834, modified: "2026-10-01T12:00:00Z" },
+      ]);
+      await mount();
+      const incoming = { size: 2048, modified: "2026-11-15T09:30:00Z" };
+      await start({ verb: "Upload", name: "a.txt", allowKeepBoth: true, incoming });
+      expect(api.pendingConflict).toMatchObject({
+        existing: { size: 1834, modified: "2026-10-01T12:00:00Z" },
+        incoming,
+      });
+    });
+
+    it("Upload: each per-item prompt of a batch carries both copies' details (#6621)", async () => {
+      vi.mocked(localListDir).mockResolvedValueOnce([
+        { ...entry("/home/u/a.txt"), size: 10, modified: "2026-10-01T12:00:00Z" },
+        { ...entry("/home/u/b.txt"), size: 20, modified: "2026-10-02T12:00:00Z" },
+      ]);
+      await mount();
+      const request = (name: string, size: number) =>
+        ({
+          verb: "Upload",
+          destDir: "/home/u",
+          name,
+          allowKeepBoth: true,
+          incoming: { size, modified: "2026-11-15T09:30:00Z" },
+          run,
+        }) as FileWriteRequest;
+      let done!: Promise<void>;
+      await act(async () => {
+        done = api.requestWriteBatch([request("a.txt", 11), request("b.txt", 21)]);
+      });
+      expect(api.pendingConflict).toMatchObject({ kind: "batch" });
+      act(() => api.answerBatch({ choice: "perItem" }));
+      await act(async () => {});
+      expect(api.pendingConflict).toMatchObject({
+        name: "a.txt",
+        existing: { size: 10 },
+        incoming: { size: 11 },
+      });
+      act(() => api.answerBatch({ choice: "skip" }));
+      await act(async () => {});
+      expect(api.pendingConflict).toMatchObject({
+        name: "b.txt",
+        existing: { size: 20, modified: "2026-10-02T12:00:00Z" },
+        incoming: { size: 21 },
+      });
+      act(() => api.answerBatch({ choice: "skip" }));
+      await done;
+      expect(run).not.toHaveBeenCalled();
+    });
+
     it("checks a session pane's folder through the session listing", async () => {
       vi.mocked(sessionListFiles).mockResolvedValueOnce([entry("/srv/a.txt")]);
       await mount({ mode: "session", sessionId: "s1" });

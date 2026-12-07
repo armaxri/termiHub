@@ -238,6 +238,12 @@ fn host_key_error(
         Some(HostKeyRefusal::Abandoned) => {
             SessionError::SpawnFailed("Connection cancelled".to_string())
         }
+        // No algorithm both sides support (#6589): an old or locked-down
+        // server. Typed so the UI says so instead of quoting russh's lists.
+        None if matches!(e, russh::Error::NoCommonAlgo { .. }) => SessionError::classified(
+            ConnectFailureKind::NoCommonAlgorithm,
+            format!("SSH handshake with {at} failed: {e}"),
+        ),
         // The strict headless default refused without asking anybody (#1969):
         // keep the established handshake error.
         Some(HostKeyRefusal::NotTrusted) | None => {

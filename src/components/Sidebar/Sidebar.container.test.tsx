@@ -132,6 +132,9 @@ describe("Sidebar container (#2953)", () => {
       expect(titleEl?.textContent).toBe(title);
       // One section-label look (#6156).
       expect(titleEl?.classList.contains("ui-section-label")).toBe(true);
+      // A level-2 heading, so heading navigation finds the view (#6598).
+      expect(titleEl?.tagName).toBe("H2");
+      expect(titleEl?.getAttribute("data-testid")).toBe("sidebar-title");
     });
   }
 

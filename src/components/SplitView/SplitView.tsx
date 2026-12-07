@@ -42,11 +42,21 @@ import {
 } from "@/store/useSessionLifecycle";
 import {
   groupRenderTree,
+  useActivePanelId,
   useActiveTabGroupId,
   useLayoutRenderTree,
   useLayoutTabGroups,
 } from "@/store/layoutSelectors";
 import { PanelNode, LeafPanel, TerminalTab } from "@/types/terminal";
+import {
+  PanePositionsProvider,
+  paneLabel,
+  separatorLabel,
+  sessionTabId,
+  sessionTabPanelId,
+  usePanePosition,
+  usePanePositions,
+} from "./paneA11y";
 import { getAllLeaves, findLeafByTab, isWindowEmpty, normalizeSizes } from "@/utils/panelTree";
 import { broadcastPanelClass } from "@/utils/broadcastPanel";
 import { getTabDisplayTitle } from "@/utils/editorTabTitle";
@@ -239,6 +249,9 @@ function LazyPanelFallback() {
   );
 }
 
+// One options object, so dnd-kit keeps its sensor across renders (#6623).
+const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
+
 export function SplitView() {
   // The active group's tree, composed on demand from the `layout` region view
   // plus the by-id tab content (#2151, #2562).
@@ -318,9 +331,7 @@ export function SplitView() {
   );
   useEffect(() => () => dwell.cancel(), [dwell]);
 
-  const sensors = useSensors(
-    useSensor(ReleaseScopedPointerSensor, { activationConstraint: { distance: 5 } })
-  );
+  const sensors = useSensors(useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS));
 
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
@@ -468,11 +479,13 @@ export function SplitView() {
               onDragEnd={ownsDrag ? handleDragEnd : undefined}
               onDragCancel={ownsDrag ? handleDragCancel : undefined}
             >
-              <PanelNodeRenderer
-                node={panelTree}
-                setActivePanel={isActive ? setActivePanel : () => {}}
-                activeDragTab={isActive ? activeDragTab : null}
-              />
+              <PanePositionsProvider root={panelTree}>
+                <PanelNodeRenderer
+                  node={panelTree}
+                  setActivePanel={isActive ? setActivePanel : () => {}}
+                  activeDragTab={isActive ? activeDragTab : null}
+                />
+              </PanePositionsProvider>
               {/* In the body, not the group: the source group hides when a dwell
                   shows another one, and the dragged tab must stay visible (#6201). */}
               {ownsDrag &&
@@ -740,6 +753,7 @@ function PanelNodeRenderer({ node, setActivePanel, activeDragTab }: PanelNodeRen
   // Hook is read unconditionally (before the leaf/split branch) so a node that
   // flips between leaf and split across renders keeps a stable hook order.
   const setPanelSizes = useAppStore((s) => s.setPanelSizes);
+  const panePositions = usePanePositions();
 
   if (node.type === "leaf") {
     // Per-panel boundary (#2069): a render throw in one leaf is caught here and
@@ -775,7 +789,15 @@ function PanelNodeRenderer({ node, setActivePanel, activeDragTab }: PanelNodeRen
   return (
     <Group orientation={orientation} className="split-view" onLayoutChanged={handleLayoutChanged}>
       {split.children.map((child, index) => (
-        <SplitChild key={child.id} id={child.id} index={index} defaultSize={split.sizes?.[index]}>
+        <SplitChild
+          key={child.id}
+          id={child.id}
+          index={index}
+          defaultSize={split.sizes?.[index]}
+          handleLabel={
+            index > 0 ? separatorLabel(split.children[index - 1], child, panePositions) : ""
+          }
+        >
           <PanelNodeRenderer
             node={child}
             setActivePanel={setActivePanel}
@@ -791,11 +813,14 @@ function SplitChild({
   id,
   index,
   defaultSize,
+  handleLabel,
   children,
 }: {
   id: string;
   index: number;
   defaultSize?: number;
+  /** The accessible name of the resize handle before this child (#6594). */
+  handleLabel: string;
   children: React.ReactNode;
 }) {
   return (
@@ -808,6 +833,7 @@ function SplitChild({
           id={`split-view-resize-handle-${id}`}
           className="split-view__resize-handle"
           data-testid={`split-view-resize-handle-${id}`}
+          aria-label={handleLabel}
         />
       )}
       <Panel id={id} minSize={10} defaultSize={defaultSize}>
@@ -870,7 +896,13 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
 
   const renameTabData = renameTabId ? panel.tabs.find((t) => t.id === renameTabId) : null;
 
+  // A pane of a split is a named group, "Pane 2 of 3", so moving between panes
+  // says where focus landed; a lone pane stays silent (#6594).
+  const paneName = paneLabel(usePanePosition(panel.id));
+  const isActivePane = useActivePanelId() === panel.id;
+
   return (
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- a click anywhere in the pane only makes it the active one; keyboard users switch panes through its tabs or the pane shortcuts
     <div
       className={`split-view__panel-content${panelBroadcastClass ? ` ${panelBroadcastClass}` : ""}`}
       // Overlay host (#4331): a tab's connection-state overlay may move focus to
@@ -880,7 +912,9 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
       data-testid={`panel-content-${panel.id}`}
       // Not a control: a click anywhere in the panel makes it the active one.
       // Keyboard users switch panels through its tabs or the panel shortcuts.
-      role="presentation"
+      role={paneName ? "group" : "presentation"}
+      aria-label={paneName ?? undefined}
+      aria-current={paneName && isActivePane ? "true" : undefined}
       onClick={() => setActivePanel(panel.id)}
     >
       <TabBar panelId={panel.id} tabs={panel.tabs} />
@@ -900,150 +934,160 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
             <EmptyWindowState panelId={panel.id} />
           </div>
         )}
-        {panel.tabs.map((tab) =>
-          tab.contentType === "settings" ? (
-            <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-              <SettingsPanel
+        {panel.tabs.map((tab) => (
+          // Each tab's content is the panel its tab controls (#6594); the
+          // wrapper takes no box (`display: contents`), so layout is unchanged.
+          <div
+            key={tab.id}
+            className="split-view__tabpanel"
+            role="tabpanel"
+            id={sessionTabPanelId(tab.id)}
+            aria-labelledby={sessionTabId(tab.id)}
+          >
+            {tab.contentType === "settings" ? (
+              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
+                <SettingsPanel
+                  tabId={tab.id}
+                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                />
+              </Suspense>
+            ) : tab.contentType === "log-viewer" ? (
+              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
+                <LogViewer isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id} />
+              </Suspense>
+            ) : tab.contentType === "editor" && tab.editorMeta ? (
+              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
+                <FileEditor
+                  tabId={tab.id}
+                  meta={tab.editorMeta}
+                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                  // While this tab is zoomed, the zoom overlay mounts the authoritative
+                  // FileEditor for it (`keepModel`). This in-panel copy stays mounted to
+                  // own the shared Monaco model's lifecycle, but goes dormant so it does
+                  // not run a second OS file watch or fight the overlay for the global
+                  // editor status bar (FEC-018).
+                  supersededByZoom={zoomedTabId === tab.id}
+                />
+              </Suspense>
+            ) : tab.contentType === "connection-editor" && tab.connectionEditorMeta ? (
+              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
+                <ConnectionEditor
+                  tabId={tab.id}
+                  meta={tab.connectionEditorMeta}
+                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                />
+              </Suspense>
+            ) : tab.contentType === "tunnel-editor" && tab.tunnelEditorMeta ? (
+              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
+                <TunnelEditor
+                  tabId={tab.id}
+                  meta={tab.tunnelEditorMeta}
+                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                />
+              </Suspense>
+            ) : tab.contentType === "server-editor" && tab.serverEditorMeta ? (
+              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
+                <FileServerEditor
+                  tabId={tab.id}
+                  meta={tab.serverEditorMeta}
+                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                />
+              </Suspense>
+            ) : tab.contentType === "workspace-editor" && tab.workspaceEditorMeta ? (
+              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
+                <WorkspaceEditor
+                  tabId={tab.id}
+                  meta={tab.workspaceEditorMeta}
+                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                />
+              </Suspense>
+            ) : tab.contentType === "network-diagnostic" && tab.networkDiagnosticMeta ? (
+              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
+                <NetworkDiagnosticPanel
+                  meta={tab.networkDiagnosticMeta}
+                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                />
+              </Suspense>
+            ) : tab.contentType === "transfer-view" && tab.transferViewMeta ? (
+              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
+                <TransferView
+                  meta={tab.transferViewMeta}
+                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                />
+              </Suspense>
+            ) : tab.contentType === "plugin-detail" && tab.pluginDetailMeta ? (
+              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
+                <PluginDetailPanel
+                  meta={tab.pluginDetailMeta}
+                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                />
+              </Suspense>
+            ) : tab.contentType === "agent-error" && tab.agentErrorMeta ? (
+              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
+                <AgentErrorTab
+                  tabId={tab.id}
+                  meta={tab.agentErrorMeta}
+                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                />
+              </Suspense>
+            ) : tab.contentType === "file-browser" ? (
+              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
+                <FileBrowserTab
+                  tabId={tab.id}
+                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                />
+              </Suspense>
+            ) : tab.contentType === "remote-desktop" ? (
+              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
+                <RemoteDesktopTab
+                  tabId={tab.id}
+                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                />
+              </Suspense>
+            ) : tab.contentType === "terminal" &&
+              (terminalSpawnErrors[tab.id] ||
+                terminalConnecting[tab.id] ||
+                (terminalAutoRetryCount[tab.id] ?? 0) > 0 ||
+                !!terminalWaitingForAgent[tab.id] ||
+                !!terminalReattaching[tab.id]) ? (
+              <TerminalConnectionOverlay
+                key={tab.id}
                 tabId={tab.id}
+                panelId={panel.id}
+                tabTitle={tab.title}
                 isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                {...connectOverlayIdentity(tab.config)}
+                connectionId={tab.connectionId}
               />
-            </Suspense>
-          ) : tab.contentType === "log-viewer" ? (
-            <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-              <LogViewer isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id} />
-            </Suspense>
-          ) : tab.contentType === "editor" && tab.editorMeta ? (
-            <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-              <FileEditor
+            ) : (
+              <TerminalContextMenu
+                key={tab.id}
                 tabId={tab.id}
-                meta={tab.editorMeta}
-                isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-                // While this tab is zoomed, the zoom overlay mounts the authoritative
-                // FileEditor for it (`keepModel`). This in-panel copy stays mounted to
-                // own the shared Monaco model's lifecycle, but goes dormant so it does
-                // not run a second OS file watch or fight the overlay for the global
-                // editor status bar (FEC-018).
-                supersededByZoom={zoomedTabId === tab.id}
-              />
-            </Suspense>
-          ) : tab.contentType === "connection-editor" && tab.connectionEditorMeta ? (
-            <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-              <ConnectionEditor
-                tabId={tab.id}
-                meta={tab.connectionEditorMeta}
-                isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-              />
-            </Suspense>
-          ) : tab.contentType === "tunnel-editor" && tab.tunnelEditorMeta ? (
-            <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-              <TunnelEditor
-                tabId={tab.id}
-                meta={tab.tunnelEditorMeta}
-                isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-              />
-            </Suspense>
-          ) : tab.contentType === "server-editor" && tab.serverEditorMeta ? (
-            <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-              <FileServerEditor
-                tabId={tab.id}
-                meta={tab.serverEditorMeta}
-                isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-              />
-            </Suspense>
-          ) : tab.contentType === "workspace-editor" && tab.workspaceEditorMeta ? (
-            <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-              <WorkspaceEditor
-                tabId={tab.id}
-                meta={tab.workspaceEditorMeta}
-                isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-              />
-            </Suspense>
-          ) : tab.contentType === "network-diagnostic" && tab.networkDiagnosticMeta ? (
-            <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-              <NetworkDiagnosticPanel
-                meta={tab.networkDiagnosticMeta}
-                isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-              />
-            </Suspense>
-          ) : tab.contentType === "transfer-view" && tab.transferViewMeta ? (
-            <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-              <TransferView
-                meta={tab.transferViewMeta}
-                isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-              />
-            </Suspense>
-          ) : tab.contentType === "plugin-detail" && tab.pluginDetailMeta ? (
-            <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-              <PluginDetailPanel
-                meta={tab.pluginDetailMeta}
-                isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-              />
-            </Suspense>
-          ) : tab.contentType === "agent-error" && tab.agentErrorMeta ? (
-            <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-              <AgentErrorTab
-                tabId={tab.id}
-                meta={tab.agentErrorMeta}
-                isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-              />
-            </Suspense>
-          ) : tab.contentType === "file-browser" ? (
-            <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-              <FileBrowserTab
-                tabId={tab.id}
-                isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-              />
-            </Suspense>
-          ) : tab.contentType === "remote-desktop" ? (
-            <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-              <RemoteDesktopTab
-                tabId={tab.id}
-                isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-              />
-            </Suspense>
-          ) : tab.contentType === "terminal" &&
-            (terminalSpawnErrors[tab.id] ||
-              terminalConnecting[tab.id] ||
-              (terminalAutoRetryCount[tab.id] ?? 0) > 0 ||
-              !!terminalWaitingForAgent[tab.id] ||
-              !!terminalReattaching[tab.id]) ? (
-            <TerminalConnectionOverlay
-              key={tab.id}
-              tabId={tab.id}
-              panelId={panel.id}
-              tabTitle={tab.title}
-              isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-              {...connectOverlayIdentity(tab.config)}
-              connectionId={tab.connectionId}
-            />
-          ) : (
-            <TerminalContextMenu
-              key={tab.id}
-              tabId={tab.id}
-              quickAction={useQuickAction}
-              triggerTestId={`terminal-context-trigger-${tab.id}`}
-              className={
-                tab.id === panel.activeTabId
-                  ? "terminal-context-trigger"
-                  : "terminal-context-trigger terminal-context-trigger--hidden"
-              }
-              horizontalScrolling={tabHorizontalScrolling[tab.id] ?? false}
-              onToggleHorizontalScrolling={() =>
-                setTabHorizontalScrolling(tab.id, !(tabHorizontalScrolling[tab.id] ?? false))
-              }
-              onRename={() => setRenameTabId(tab.id)}
-              onSetColor={() => setColorPickerTabId(tab.id)}
-              panelId={panel.id}
-            >
-              <TerminalSearchBar tabId={tab.id} />
-              <TerminalSlot
-                key={`ts-${tab.id}-${zoomedTabId === tab.id ? "z" : "n"}`}
-                tabId={tab.id}
-                isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-              />
-            </TerminalContextMenu>
-          )
-        )}
+                quickAction={useQuickAction}
+                triggerTestId={`terminal-context-trigger-${tab.id}`}
+                className={
+                  tab.id === panel.activeTabId
+                    ? "terminal-context-trigger"
+                    : "terminal-context-trigger terminal-context-trigger--hidden"
+                }
+                horizontalScrolling={tabHorizontalScrolling[tab.id] ?? false}
+                onToggleHorizontalScrolling={() =>
+                  setTabHorizontalScrolling(tab.id, !(tabHorizontalScrolling[tab.id] ?? false))
+                }
+                onRename={() => setRenameTabId(tab.id)}
+                onSetColor={() => setColorPickerTabId(tab.id)}
+                panelId={panel.id}
+              >
+                <TerminalSearchBar tabId={tab.id} />
+                <TerminalSlot
+                  key={`ts-${tab.id}-${zoomedTabId === tab.id ? "z" : "n"}`}
+                  tabId={tab.id}
+                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                />
+              </TerminalContextMenu>
+            )}
+          </div>
+        ))}
         {activeDragTab && <PanelDropZone panelId={panel.id} hideEdges={hideEdges} />}
       </div>
       <ColorPickerDialog

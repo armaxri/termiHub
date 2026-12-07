@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { sessionTabId } from "@/components/SplitView/paneA11y";
 import {
   X,
   Settings as SettingsIcon,
@@ -144,6 +145,11 @@ export function nonTerminalTabIcon(
 
 interface TabProps {
   tab: TerminalTab;
+  /**
+   * The DOM id of the tabpanel this tab controls (#6594). Unset when the tab is
+   * shown without its panel, so `aria-controls` never points at nothing.
+   */
+  tabPanelId?: string;
   /** Select this tab (mouse click; also Enter/Space unless `onKeyboardActivate` is set). */
   onActivate: () => void;
   /**
@@ -271,6 +277,7 @@ function TabMoveItems({
 
 export function Tab({
   tab,
+  tabPanelId,
   onActivate,
   onKeyboardActivate,
   onClose,
@@ -421,6 +428,8 @@ export function Tab({
       // ArrowLeft/Right/Home/End move focus — handled by TabBar). These must come
       // after the dnd-kit spreads to take precedence.
       role="tab"
+      id={sessionTabId(tab.id)}
+      aria-controls={tabPanelId}
       aria-selected={tab.isActive}
       tabIndex={tab.isActive ? 0 : -1}
       aria-keyshortcuts="Enter Space Delete"

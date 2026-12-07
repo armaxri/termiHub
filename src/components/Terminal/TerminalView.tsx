@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { getTabDisplayTitle } from "@/utils/editorTabTitle";
 import { Plus, SquareSplitHorizontal, SquareSplitVertical, X, PanelLeft } from "lucide-react";
 import { useTauriListener } from "@/hooks/useTauriListener";
 import { useAppStore, getActiveTab } from "@/store/appStore";
@@ -446,6 +447,7 @@ export function TerminalHost() {
           persistentConnectionId={tab.persistentConnectionId}
           spawned={tab.spawned}
           replayScrollbackOnAttach={tab.pendingScrollbackReplay}
+          title={getTabDisplayTitle(tab, allTabs)}
         />
       ))}
     </>

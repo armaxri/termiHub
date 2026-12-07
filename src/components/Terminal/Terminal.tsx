@@ -23,6 +23,7 @@ import {
 import "@xterm/xterm/css/xterm.css";
 import "./Terminal.css";
 import { TOP_NOTICE_INSET_VAR } from "./topNoticeInset";
+import { SEARCH_BAR_RESERVE_VAR } from "./searchBarReserve";
 import { backendRedriveSuppliesScrollback, repaintIfResumed } from "./agentReconnectScrollback";
 import { sessionEndedByUser } from "./userEnd";
 import { applyCombineEmoji } from "./unicodeWidth";
@@ -100,7 +101,11 @@ import {
   textBeforeCursor,
   type PromptReader,
 } from "@/services/passwordPrompt";
-import { terminalMinContrastRatio } from "./terminalContrast";
+import {
+  isHighContrastThemeActive,
+  terminalMinContrastRatio,
+  useHighContrastThemeActive,
+} from "./terminalContrast";
 import {
   CommandMarkTracker,
   type CommandMarksSnapshot,
@@ -141,6 +146,7 @@ import {
   terminalFontFamily,
 } from "./terminalDefaults";
 import { clock } from "@/utils/clock";
+import { terminalInputLabel } from "@/components/SplitView/paneA11y";
 
 /** Encodes the scrollback lines termiHub writes itself (the exit line, #5955). */
 const textEncoder = new TextEncoder();
@@ -336,6 +342,23 @@ interface TerminalProps {
    * history. Ignored for persistent tabs (they replay via the agent buffer).
    */
   replayScrollbackOnAttach?: boolean;
+  /**
+   * The session's name as its tab shows it. Names the terminal's input,
+   * "Terminal: prod-db", so a screen reader says which session it is in
+   * (#6594). Unset keeps xterm's own "Terminal input".
+   */
+  title?: string;
+}
+
+/**
+ * Name xterm's helper textarea, the terminal's input, after its session
+ * (#6594). xterm names it once at `open()` and never again, so this is the
+ * only writer after that.
+ */
+function labelTerminalInput(xterm: XTerm, title: string | undefined): void {
+  if (!title) return;
+  const input = xterm.textarea ?? xterm.element?.querySelector("textarea") ?? null;
+  input?.setAttribute("aria-label", terminalInputLabel(title));
 }
 
 /**
@@ -359,6 +382,7 @@ export function Terminal({
   persistentConnectionId,
   spawned,
   replayScrollbackOnAttach,
+  title,
 }: TerminalProps) {
   const retryCount = useAppStore((s) => s.terminalRetryCounters[tabId] ?? 0);
   const terminalElRef = useRef<HTMLDivElement | null>(null);
@@ -411,6 +435,10 @@ export function Terminal({
   // creation effect, which does not re-run on visibility changes.
   const webglRendererRef = useRef<WebglRendererController | null>(null);
   const isOnScreenRef = useRef(isOnScreen);
+  // The latest title, for the creation effect, which does not re-run on a
+  // rename (#6594).
+  const titleRef = useRef(title);
+  titleRef.current = title;
   // A fit deferred while the terminal was off screen (#4863). A hidden terminal
   // draws with the DOM renderer, whose cell differs from WebGL's, so fitting it
   // there and again on show cost its PTY two resizes per container change. The
@@ -1710,8 +1738,9 @@ export function Terminal({
     // A notice pinned to the top of the slot (the session-end strip, the
     // reconnect strip, the view-mode banner) pushes the terminal down instead
     // of covering its first rows (#5908): the slot publishes the notice's
-    // height as this inset, 0px when none. The ResizeObserver re-fits.
-    el.style.top = `var(${TOP_NOTICE_INSET_VAR})`;
+    // height as this inset, 0px when none. The open search bar does the same
+    // (#6621). The ResizeObserver re-fits.
+    el.style.top = `calc(var(${TOP_NOTICE_INSET_VAR}) + var(${SEARCH_BAR_RESERVE_VAR}, 0px))`;
     el.style.overflow = "hidden";
     // Expose which renderer is live for diagnostics (#2078). A renderer
     // regression shows up as a blank/garbled terminal, so surfacing whether the
@@ -1766,8 +1795,12 @@ export function Terminal({
       // assistive technology. Off by default (adds rendering overhead).
       screenReaderMode: appSettings.screenReaderMode ?? false,
       // ANSI text readability floor, enforced per cell at render time (#5309);
-      // raised by Settings ▸ Accessibility ▸ Stronger terminal contrast (#6550).
-      minimumContrastRatio: terminalMinContrastRatio(appSettings.strongerTerminalContrast),
+      // raised by Settings ▸ Accessibility ▸ Stronger terminal contrast (#6550)
+      // and by a high-contrast theme (#6636).
+      minimumContrastRatio: terminalMinContrastRatio(
+        appSettings.strongerTerminalContrast,
+        isHighContrastThemeActive()
+      ),
       allowProposedApi: true,
     });
 
@@ -1833,6 +1866,7 @@ export function Terminal({
     // xterm only handles keydown on this textarea. Rendered per tab as
     // data-testid={`terminal-input-${tabId}`} so split panes stay addressable.
     xtermTextarea?.setAttribute("data-testid", `terminal-input-${tabId}`);
+    labelTerminalInput(xterm, titleRef.current);
 
     // GPU-accelerated rendering (#2078). The WebGL addon replaces xterm's DOM
     // renderer with a WebGL2 canvas renderer — the single biggest render-
@@ -2617,6 +2651,12 @@ export function Terminal({
     }
   }, [horizontalScrolling, tabId]);
 
+  // Keep the input's name in step with the tab's title (#6594).
+  useEffect(() => {
+    const xterm = xtermRef.current;
+    if (xterm) labelTerminalInput(xterm, title);
+  }, [title]);
+
   // React to settings changes on live terminals (per-tab overrides take precedence)
   // Effective = global settings + active workspace overrides (PROD-052).
   const projectedSettings = useEffectiveSettings();
@@ -2628,6 +2668,7 @@ export function Terminal({
   const scrollbackBuffer = projectedSettings.scrollbackBuffer;
   const screenReaderMode = projectedSettings.screenReaderMode;
   const strongerContrast = projectedSettings.strongerTerminalContrast;
+  const highContrastTheme = useHighContrastThemeActive();
   const tabTermOpts = useAppStore((s) => s.tabTerminalOptions[tabId]);
 
   useEffect(() => {
@@ -2643,7 +2684,10 @@ export function Terminal({
     xterm.options.scrollback =
       tabTermOpts?.scrollbackBuffer ?? scrollbackBuffer ?? DEFAULT_SCROLLBACK;
     xterm.options.screenReaderMode = screenReaderMode ?? false;
-    xterm.options.minimumContrastRatio = terminalMinContrastRatio(strongerContrast);
+    xterm.options.minimumContrastRatio = terminalMinContrastRatio(
+      strongerContrast,
+      highContrastTheme
+    );
 
     // Re-fit after font changes. Off screen the fit is deferred to the next
     // show, like a container change, so the PTY is resized once to the grid
@@ -2672,6 +2716,7 @@ export function Terminal({
     scrollbackBuffer,
     screenReaderMode,
     strongerContrast,
+    highContrastTheme,
     tabTermOpts,
     tabId,
   ]);

@@ -339,6 +339,7 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 
 | Desktop Version | Agent Version | Compatible?                                                                                                                           |
 | --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.24.0          | 0.47.0        | Yes (the desktop requests 0.24.0; `data.file_failure` names a file error's cause, e.g. a full disk)                                   |
 | 0.24.0          | 0.46.0        | Yes (the desktop requests 0.24.0; `hostAddresses` offers the agent host's addresses for a file server)                                |
 | 0.24.0          | 0.45.0        | Yes (the desktop requests 0.24.0; `replay_id` marks where a re-sent session buffer starts)                                            |
 | 0.24.0          | 0.44.0        | Yes (the desktop requests 0.24.0; `connection.sshAlgorithms` names the cipher and key exchange in the SSH security popover)           |
@@ -429,6 +430,8 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                            |
 | 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                  |
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                   |
+
+**0.47.0 (additive, minor)** — every `connection.files.*` error may carry the optional `error.data.file_failure` (#6611): the failure's cause as a core `FileErrorKind` slug — `not_found`, `permission_denied`, `already_exists`, `is_directory`, `too_large`, `disk_full`, `connection_lost`, `timeout`, `not_supported` or `failed` (see [File failure data](#file-failure-data)). It matters most for the causes that share `-32012` File operation failed: a full disk, a folder where a file was expected, a read over the size limit and an operation that timed out on the agent host now read as such in the file browser, as they do for a direct session. The error `code` and `message` are unchanged, so an older desktop ignores the member. An older agent omits it and the desktop types the failure by its code. A desktop must ignore a slug it does not recognize and type the failure by its code. The session daemon keeps the cause across its socket too: an I/O failure's reply frame carries an optional `io_kind` (the same slug), which a worker from before it ignores and a daemon from before it omits (the worker then reports `failed`). There is no capability flag; the desktop still requests `0.24.0`.
 
 **0.46.0 (additive, minor)** — adds [`host.addresses`](#hostaddresses) (#6086): the agent host's IPv4 addresses, loopback excluded, so the file server editor offers them to choose from when a server on that agent opens on one address. The `initialize` result gains `capabilities.hostAddresses: true`. Negotiation is by **capability**: the desktop calls the method only on an agent that advertises the flag and lets the address be typed for an older one. An older desktop never calls it. The desktop still requests `0.24.0`.
 
@@ -2433,15 +2436,15 @@ Otherwise a saved local/shell connection id browses the agent host, and any othe
 | `connection_id` | `string?` | Connection to scope the operation to. Omit for local filesystem |
 | `path`          | `string`  | Directory path to list                                          |
 
-| Result Field            | Type          | Description                                         |
-| ----------------------- | ------------- | --------------------------------------------------- |
-| `entries`               | `FileEntry[]` | Directory contents                                  |
-| `entries[].name`        | `string`      | File or directory name                              |
-| `entries[].path`        | `string`      | Full path                                           |
-| `entries[].isDirectory` | `boolean`     | Whether entry is a directory                        |
-| `entries[].size`        | `integer`     | Size in bytes                                       |
-| `entries[].modified`    | `string`      | ISO 8601 last-modified timestamp                    |
-| `entries[].permissions` | `string?`     | Unix "rwxrwxrwx" format, or `null` when unavailable |
+| Result Field            | Type          | Description                                                                                                               |
+| ----------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `entries`               | `FileEntry[]` | Directory contents                                                                                                        |
+| `entries[].name`        | `string`      | File or directory name                                                                                                    |
+| `entries[].path`        | `string`      | Full path                                                                                                                 |
+| `entries[].isDirectory` | `boolean`     | Whether entry is a directory                                                                                              |
+| `entries[].size`        | `integer`     | Size in bytes                                                                                                             |
+| `entries[].modified`    | `string`      | ISO 8601 last-modified timestamp                                                                                          |
+| `entries[].permissions` | `string?`     | Unix "rwxrwxrwx" format as `ls -l` prints it (setuid/setgid/sticky as `s`/`S`/`t`/`T`, #6649), or `null` when unavailable |
 
 **Errors:**
 
@@ -2675,14 +2678,14 @@ Get metadata for a single file or directory.
 | `connection_id` | `string?` | Connection to scope the operation to. Omit for local filesystem |
 | `path`          | `string`  | Path to stat                                                    |
 
-| Result Field  | Type      | Description                                         |
-| ------------- | --------- | --------------------------------------------------- |
-| `name`        | `string`  | File or directory name                              |
-| `path`        | `string`  | Full path                                           |
-| `isDirectory` | `boolean` | Whether entry is a directory                        |
-| `size`        | `integer` | Size in bytes                                       |
-| `modified`    | `string`  | ISO 8601 last-modified timestamp                    |
-| `permissions` | `string?` | Unix "rwxrwxrwx" format, or `null` when unavailable |
+| Result Field  | Type      | Description                                                                                                               |
+| ------------- | --------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `name`        | `string`  | File or directory name                                                                                                    |
+| `path`        | `string`  | Full path                                                                                                                 |
+| `isDirectory` | `boolean` | Whether entry is a directory                                                                                              |
+| `size`        | `integer` | Size in bytes                                                                                                             |
+| `modified`    | `string`  | ISO 8601 last-modified timestamp                                                                                          |
+| `permissions` | `string?` | Unix "rwxrwxrwx" format as `ls -l` prints it (setuid/setgid/sticky as `s`/`S`/`t`/`T`, #6649), or `null` when unavailable |
 
 **Errors:**
 
@@ -4928,6 +4931,37 @@ For serial sessions:
 | `-32028` | Forward connect failed      | `agent.forward.connect` could not reach its target from the agent host (refused, unresolvable, timed out)                    |
 | `-32029` | Listen auth rejected        | The `--listen` pre-RPC `auth` handshake was refused (missing, malformed, or wrong token); the agent closes the connection    |
 | `-32030` | File already exists         | A `write_range` exclusive create (`create_new`) was refused because the path exists; nothing was written (0.30.0+)           |
+
+#### File failure data
+
+From 0.47.0 the error of a `connection.files.*` method carries the failure's cause in `data` (#6611), next to its unchanged code and message:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "error": {
+    "code": -32012,
+    "message": "/srv/out.log: No space left on device (os error 28)",
+    "data": { "file_failure": "disk_full" }
+  },
+  "id": 9
+}
+```
+
+| `file_failure`      | Meaning                                                    |
+| ------------------- | ---------------------------------------------------------- |
+| `not_found`         | The file or folder does not exist (any more)               |
+| `permission_denied` | The account lacks the permission for the operation         |
+| `already_exists`    | The target name is already taken                           |
+| `is_directory`      | A file was expected but the path is a folder               |
+| `too_large`         | The file is larger than a single read may load             |
+| `disk_full`         | The target file system is full or the quota is used up     |
+| `connection_lost`   | The connection carrying the operation was lost or not open |
+| `timeout`           | The operation did not complete in time                     |
+| `not_supported`     | The connection type cannot do this operation at all        |
+| `failed`            | Any other failure; the message says what happened          |
+
+A desktop reads an absent member, or a slug it does not know, by the error code alone.
 
 ---
 

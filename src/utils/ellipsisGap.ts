@@ -14,26 +14,9 @@
  */
 
 import { siblingTailLeavesHeadRoom } from "./middleTruncation";
+import { ceilToLayoutUnit, textMeasurer, textWidthIn } from "./textMeasure";
 
-/** The width of `text` in `el`'s font (and letter-spacing), in CSS pixels. */
-export function textWidthIn(el: HTMLElement, text: string): number {
-  const probe = document.createElement("span");
-  probe.textContent = text;
-  probe.style.cssText =
-    "position:absolute;visibility:hidden;white-space:pre;left:0;top:0;pointer-events:none";
-  el.appendChild(probe);
-  const width = probe.getBoundingClientRect().width;
-  probe.remove();
-  return width;
-}
-
-/** One CSS pixel in layout units: the browser lays boxes out in 1/64 px. */
-const LAYOUT_UNIT = 64;
-
-/** `px` rounded up to the next layout unit (1/64 px). */
-function ceilToLayoutUnit(px: number): number {
-  return Math.ceil(px * LAYOUT_UNIT - 1e-6) / LAYOUT_UNIT;
-}
+export { textWidthIn } from "./textMeasure";
 
 /** Ellipsis widths by font, measured once each (#6484). */
 const ellipsisWidths = new Map<string, number>();
@@ -65,6 +48,16 @@ export function ellipsisWidthIn(el: HTMLElement): number {
   return Math.max(laidOut, shaped);
 }
 
+/** The end of each code point in `text`, so a surrogate pair is never measured in half. */
+function codePointEnds(text: string): number[] {
+  const ends: number[] = [];
+  for (let i = 0; i < text.length; ) {
+    i += (text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1;
+    ends.push(i);
+  }
+  return ends;
+}
+
 /**
  * How far the drawn "…" in `head` ends short of the head's box, in CSS
  * pixels: `0` when the head is not ellipsized or the layout cannot be
@@ -82,12 +75,7 @@ export function ellipsisGap(head: HTMLElement): number {
   const room = box.width - ellipsis;
   if (room <= 0) return 0;
   const text = node.textContent ?? "";
-  // Code point offsets, so a surrogate pair is never measured in half.
-  const ends: number[] = [];
-  for (let i = 0; i < text.length; ) {
-    i += (text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1;
-    ends.push(i);
-  }
+  const ends = codePointEnds(text);
   const prefixWidth = (end: number) => {
     range.setStart(node, 0);
     range.setEnd(node, end);
@@ -159,41 +147,77 @@ export function snapHeadEnd(text: string, fits: number): number {
 }
 
 /**
- * Cut a name's head at a word's end (#6413): the head's box is narrowed to the
- * snapped prefix plus "…" (or widened to its minimum), so the browser draws
- * the "…" exactly there and the tail follows it with no gap. Returns `false`
- * when the head is not cut or cannot be measured (jsdom).
+ * The width of `node`'s text up to each end, from `head`'s left edge: one
+ * range, the head's position read once. Reads layout, never writes it.
  */
-function snapHead(head: HTMLElement): boolean {
-  head.style.maxWidth = "";
-  head.style.minWidth = "";
-  const node = head.firstChild;
-  if (!node || node.nodeType !== Node.TEXT_NODE || node.nextSibling) return false;
-  if (typeof document.createRange !== "function") return false;
+function prefixMeter(head: HTMLElement, node: Node): (end: number) => number {
   const range = document.createRange();
-  if (typeof range.getBoundingClientRect !== "function") return false;
-  const text = node.textContent ?? "";
-  const prefixWidth = (end: number) => {
+  const left = head.getBoundingClientRect().left;
+  return (end) => {
     if (end === 0) return 0;
     range.setStart(node, 0);
     range.setEnd(node, end);
-    return range.getBoundingClientRect().right - head.getBoundingClientRect().left;
+    return range.getBoundingClientRect().right - left;
   };
-  if (head.scrollWidth <= head.clientWidth) return false;
-  const ellipsisWidth = ellipsisWidthIn(head);
-  // The longest prefix (whole code points) that leaves room for "…" in a box
-  // `width` wide: where the browser draws it.
-  const fitsIn = (width: number) => {
-    let fits = 0;
-    for (let i = 0; i < text.length; ) {
-      const next = i + ((text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1);
-      if (prefixWidth(next) + ellipsisWidth > width + 0.01) break;
-      fits = next;
-      i = next;
+}
+
+/**
+ * The longest prefix (whole code points, ending at one of `ends`) that leaves
+ * room for "…" in a box `width` wide: where the browser draws it. A binary
+ * search (#6584), as in {@link ellipsisGap}: a prefix only grows.
+ */
+function fitsIn(
+  ends: readonly number[],
+  prefixWidth: (end: number) => number,
+  ellipsisWidth: number,
+  width: number
+): number {
+  let lo = 0;
+  let hi = ends.length - 1;
+  let fits = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (prefixWidth(ends[mid]) + ellipsisWidth > width + 0.01) {
+      hi = mid - 1;
+    } else {
+      fits = ends[mid];
+      lo = mid + 1;
     }
-    return fits;
-  };
-  const fits = fitsIn(head.getBoundingClientRect().width);
+  }
+  return fits;
+}
+
+/** A name's head cut at a word's end (#6413), measured before it is written. */
+interface HeadCut {
+  head: HTMLElement;
+  node: Node;
+  text: string;
+  ends: number[];
+  ellipsisWidth: number;
+  /** The width the head needs for its snapped prefix and "…". */
+  needed: number;
+  /** Narrowed to its prefix, or widened to its minimum (`false`). */
+  narrowed: boolean;
+}
+
+/**
+ * Where a name's head is cut at a word's end (#6413), so the browser draws
+ * the "…" exactly there and the tail follows it with no gap. Reads layout,
+ * never writes it: the head's own widths must already be reset, so it asks
+ * for its whole text. `null` when the head is not cut or cannot be measured
+ * (jsdom).
+ */
+function measureHeadCut(head: HTMLElement): HeadCut | null {
+  const node = head.firstChild;
+  if (!node || node.nodeType !== Node.TEXT_NODE || node.nextSibling) return null;
+  if (typeof document.createRange !== "function") return null;
+  if (typeof document.createRange().getBoundingClientRect !== "function") return null;
+  if (head.scrollWidth <= head.clientWidth) return null;
+  const text = node.textContent ?? "";
+  const ends = codePointEnds(text);
+  const prefixWidth = prefixMeter(head, node);
+  const ellipsisWidth = ellipsisWidthIn(head);
+  const fits = fitsIn(ends, prefixWidth, ellipsisWidth, head.getBoundingClientRect().width);
   // A label too narrow for the head's first word and the whole tail gives the
   // head less (#6439): the tail, the name's distinguishing end (a file's
   // extension), is never pushed out of the label.
@@ -202,25 +226,42 @@ function snapHead(head: HTMLElement): boolean {
   const tailWidth = tail instanceof HTMLElement ? tail.getBoundingClientRect().width : 0;
   const squeezed = prefixWidth(minHeadEnd(text)) + ellipsisWidth + tailWidth > room + 0.5;
   const end = squeezed ? snapHeadEnd(text.slice(0, fits), fits) : snapHeadEnd(text, fits);
-  const needed = (to: number) => ceilToLayoutUnit(prefixWidth(to) + ellipsisWidth);
-  // Exactly the prefix and "…": no blank space before the tail either (#6405).
-  // A narrowed box keeps half a pixel to spare; a widened one, which pushes
-  // into the tail's room, takes only what the "…" needs (#6484).
-  if (end <= fits) head.style.maxWidth = `${(needed(end) + 0.5).toFixed(6)}px`;
-  else head.style.minWidth = `${needed(end).toFixed(6)}px`;
-  // #6484: the row may still give the head less than that, a fraction of a
-  // pixel short (a flex row squeezed by its tail). The browser would then drop
-  // the last character for its "…" and leave its width blank before the tail
-  // (`Kubernete…  production cluster`): cut the head again at the width it
-  // really got.
-  const given = head.getBoundingClientRect().width;
-  if (needed(end) > given + 0.01) {
-    const refit = fitsIn(given);
-    const again = snapHeadEnd(text.slice(0, refit), refit);
-    head.style.minWidth = "";
-    head.style.maxWidth = `${needed(again).toFixed(6)}px`;
-  }
-  return true;
+  const needed = ceilToLayoutUnit(prefixWidth(end) + ellipsisWidth);
+  return { head, node, text, ends, ellipsisWidth, needed, narrowed: end <= fits };
+}
+
+/**
+ * Write a {@link HeadCut}: exactly the prefix and "…", no blank space before
+ * the tail either (#6405). A narrowed box keeps half a pixel to spare; a
+ * widened one, which pushes into the tail's room, takes only what the "…"
+ * needs (#6484).
+ */
+function writeHeadCut(cut: HeadCut): void {
+  if (cut.narrowed) cut.head.style.maxWidth = `${(cut.needed + 0.5).toFixed(6)}px`;
+  else cut.head.style.minWidth = `${cut.needed.toFixed(6)}px`;
+}
+
+/**
+ * #6484: the row may still give a written head less than it needs, a
+ * fraction of a pixel short (a flex row squeezed by its tail). The browser
+ * would then drop the last character for its "…" and leave its width blank
+ * before the tail (`Kubernete…  production cluster`). Returns the max-width
+ * that cuts the head again at the width it really got, or `null` when it got
+ * enough. Reads layout, never writes it.
+ */
+function headRecut(cut: HeadCut): string | null {
+  const given = cut.head.getBoundingClientRect().width;
+  if (cut.needed <= given + 0.01) return null;
+  const prefixWidth = prefixMeter(cut.head, cut.node);
+  const refit = fitsIn(cut.ends, prefixWidth, cut.ellipsisWidth, given);
+  const again = snapHeadEnd(cut.text.slice(0, refit), refit);
+  return `${ceilToLayoutUnit(prefixWidth(again) + cut.ellipsisWidth).toFixed(6)}px`;
+}
+
+/** Let a head ask for its whole text again: its cut widths are cleared. */
+function resetHeadWidths(head: HTMLElement): void {
+  if (head.style.maxWidth !== "") head.style.maxWidth = "";
+  if (head.style.minWidth !== "") head.style.minWidth = "";
 }
 
 /**
@@ -254,9 +295,95 @@ export function siblingTailHasRoom(head: HTMLElement, siblingTail: string): bool
   if (head.scrollWidth <= head.clientWidth) return true;
   const room = head.parentElement?.clientWidth ?? 0;
   if (room <= 0) return true;
-  return siblingTailLeavesHeadRoom(head.textContent ?? "", siblingTail, room, (text) =>
-    textWidthIn(head, text)
-  );
+  return siblingTailLeavesHeadRoom(head.textContent ?? "", siblingTail, room, textMeasurer(head));
+}
+
+/** How a batch of tails is re-measured ({@link closeEllipsisGaps}). */
+export interface CloseEllipsisGapsOptions {
+  /**
+   * Called for each tail once its cut is written and laid out, during a pass
+   * that only reads layout: it may read sizes for free, and must not write.
+   */
+  measured?: (tail: HTMLElement) => void;
+  /**
+   * Runs the sibling-room listeners ({@link onSiblingTailRoom}) of the whole
+   * batch, after every cut is written; by default they are just called.
+   */
+  notify?: (run: () => void) => void;
+}
+
+/** One tail of a batch, between its passes. */
+interface TailMeasure {
+  tail: HTMLElement;
+  head: HTMLElement | null;
+  siblingFits?: boolean;
+  cut: HeadCut | null;
+  transform: string;
+  recut: string | null;
+}
+
+/**
+ * {@link closeEllipsisGap} for many tails at once (#6584), with every layout
+ * read of the batch before its writes: the heads' widths are reset, every
+ * cut is measured, every cut written, every written head checked (#6484) and
+ * cut again where needed. A batch costs two forced reflows however many
+ * tails it has, where one tail after another cost several each.
+ */
+export function closeEllipsisGaps(
+  tails: readonly HTMLElement[],
+  options: CloseEllipsisGapsOptions = {}
+): void {
+  const batch: TailMeasure[] = tails.map((tail) => {
+    const head = tail.previousElementSibling;
+    return {
+      tail,
+      head: head instanceof HTMLElement ? head : null,
+      cut: null,
+      transform: "",
+      recut: null,
+    };
+  });
+  const asksSibling = (m: TailMeasure) =>
+    m.tail.dataset.siblingTail !== undefined && siblingRoomListeners.has(m.tail);
+  // Writes: a head cut at a word's end, or asked whether a sibling-aware tail
+  // leaves it room (#6471), asks for its whole text again.
+  for (const m of batch) {
+    if (m.head && (m.tail.dataset.cut === "word" || asksSibling(m))) resetHeadWidths(m.head);
+  }
+  // Reads.
+  for (const m of batch) {
+    if (!m.head) continue;
+    if (asksSibling(m))
+      m.siblingFits = siblingTailHasRoom(m.head, m.tail.dataset.siblingTail ?? "");
+    if (m.tail.dataset.cut === "word") m.cut = measureHeadCut(m.head);
+    if (m.cut) continue;
+    const gap = ellipsisGap(m.head);
+    m.transform = gap > 0.25 ? `translateX(${-gap.toFixed(2)}px)` : "";
+  }
+  // Writes.
+  for (const m of batch) {
+    if (m.cut) writeHeadCut(m.cut);
+    if (m.tail.style.transform !== m.transform) m.tail.style.transform = m.transform;
+  }
+  // Reads: what each written head really got.
+  for (const m of batch) {
+    if (m.cut) m.recut = headRecut(m.cut);
+    options.measured?.(m.tail);
+  }
+  // Writes.
+  for (const m of batch) {
+    if (!m.cut || m.recut === null) continue;
+    m.cut.head.style.minWidth = "";
+    m.cut.head.style.maxWidth = m.recut;
+  }
+  // A listener re-renders its label: only once every cut is written.
+  const asked = batch.filter((m) => m.siblingFits !== undefined);
+  if (asked.length === 0) return;
+  const run = () => {
+    for (const m of asked) siblingRoomListeners.get(m.tail)?.(m.siblingFits ?? true);
+  };
+  if (options.notify) options.notify(run);
+  else run();
 }
 
 /**
@@ -264,26 +391,11 @@ export function siblingTailHasRoom(head: HTMLElement, siblingTail: string): bool
  * tail's previous sibling). Clears the shift when there is no gap. A tail
  * marked `data-cut="word"` (a name, #6413) has its head cut at a word's end
  * instead, which leaves no gap to close. A tail with `data-sibling-tail` tells
- * its {@link onSiblingTailRoom} listener whether that tail fits first.
+ * its {@link onSiblingTailRoom} listener whether that tail fits. Many tails
+ * are measured together with {@link closeEllipsisGaps}.
  */
 export function closeEllipsisGap(tail: HTMLElement): void {
-  const head = tail.previousElementSibling;
-  // A sibling-aware tail gives way to the plain one when it would leave the
-  // head no room for its "…" (#6471).
-  const siblingTail = tail.dataset.siblingTail;
-  const listener = siblingRoomListeners.get(tail);
-  if (siblingTail !== undefined && listener && head instanceof HTMLElement) {
-    head.style.maxWidth = "";
-    head.style.minWidth = "";
-    listener(siblingTailHasRoom(head, siblingTail));
-  }
-  if (tail.dataset.cut === "word" && head instanceof HTMLElement && snapHead(head)) {
-    if (tail.style.transform !== "") tail.style.transform = "";
-    return;
-  }
-  const gap = head instanceof HTMLElement ? ellipsisGap(head) : 0;
-  const transform = gap > 0.25 ? `translateX(${-gap.toFixed(2)}px)` : "";
-  if (tail.style.transform !== transform) tail.style.transform = transform;
+  closeEllipsisGaps([tail]);
 }
 
 /**
