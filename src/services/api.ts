@@ -3030,10 +3030,22 @@ export async function countSavedCredentials(): Promise<number> {
 }
 
 /**
+ * Count every saved credential, including OS Keychain items saved before
+ * termiHub's key index existed (#6820). Unlike {@link countSavedCredentials}
+ * it probes the keychain (and so can show an OS access prompt), so call it
+ * only once the user has asked to delete. Rejects while a master-password
+ * store is locked.
+ */
+export async function countAllSavedCredentials(): Promise<number> {
+  return await invoke<number>("count_all_saved_credentials");
+}
+
+/**
  * Delete every saved password and passphrase in the current credential store
  * (#6814), keeping the store itself (its mode and any master password).
  * Resolves to how many were deleted. Rejects while a master-password store is
- * locked. An OS Keychain store deletes the items in termiHub's key index.
+ * locked. On the OS Keychain it also deletes items saved before termiHub's key
+ * index existed (#6820).
  */
 export async function deleteAllSavedCredentials(): Promise<number> {
   return await invoke<number>("delete_all_saved_credentials");

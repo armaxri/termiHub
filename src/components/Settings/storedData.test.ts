@@ -6,7 +6,11 @@ import { describe, it, expect } from "vitest";
 import type { AppSettings } from "@/types/connection";
 import { countOf, KEPT_ON_RESET, resetSettingsToDefaults } from "./storedData";
 import { RESET_SETTINGS_MESSAGE } from "./ResetSettingsRow";
-import { deleteAllPasswordsMessage, savedPasswordsHint } from "./SavedPasswordsRow";
+import {
+  deleteAllPasswordsMessage,
+  noSavedPasswordsMessage,
+  savedPasswordsHint,
+} from "./savedPasswordsCopy";
 
 const current: AppSettings = {
   version: "7",
@@ -86,13 +90,26 @@ describe("saved passwords copy", () => {
     );
   });
 
+  it("says when the complete count found nothing", () => {
+    expect(noSavedPasswordsMessage("os_keychain")).toBe(
+      "No saved passwords or passphrases were found in the OS Keychain."
+    );
+  });
+
   it("explains why the action is unavailable", () => {
     expect(savedPasswordsHint(null, null)).toContain("doesn't save passwords");
     expect(savedPasswordsHint({ mode: "master_password", status: "locked" }, null)).toContain(
       "Unlock"
     );
+    expect(savedPasswordsHint({ mode: "master_password", status: "unlocked" }, 3)).toBe(
+      "3 passwords and passphrases in termiHub's vault (Master password)."
+    );
+    // The keychain's index count can miss older items (#6820): no number.
     expect(savedPasswordsHint({ mode: "os_keychain", status: "unlocked" }, 3)).toBe(
-      "3 passwords and passphrases in the OS Keychain."
+      "Kept in the OS Keychain."
+    );
+    expect(savedPasswordsHint({ mode: "os_keychain", status: "unlocked" }, 0)).toBe(
+      "Kept in the OS Keychain."
     );
   });
 });

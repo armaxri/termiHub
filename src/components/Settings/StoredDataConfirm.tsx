@@ -13,6 +13,8 @@ export interface StoredDataConfirmProps extends StoredDataDialogControl {
   confirmLabel: string;
   /** Removes the data; a rejection is reported through `onError`. */
   run: () => Promise<void>;
+  /** Disable the confirm button (e.g. nothing found to remove). */
+  confirmDisabled?: boolean;
   /** Optional third choice, e.g. "Back up first". */
   alternateAction?: ConfirmAlternateAction;
   /** Test id base forwarded to the {@link ConfirmDialog}. */
@@ -33,6 +35,7 @@ export function StoredDataConfirm({
   message,
   confirmLabel,
   run,
+  confirmDisabled,
   alternateAction,
   testIdBase,
 }: StoredDataConfirmProps) {
@@ -55,6 +58,7 @@ export function StoredDataConfirm({
       message={message}
       confirmLabel={confirmLabel}
       confirmErrorToast={false}
+      confirmDisabled={confirmDisabled}
       alternateAction={alternateAction}
       testIdBase={testIdBase}
       onConfirm={handleConfirm}
