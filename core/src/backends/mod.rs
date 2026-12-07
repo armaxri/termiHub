@@ -9,6 +9,11 @@ pub mod local_shell;
 
 #[cfg(feature = "local-shell")]
 mod local_shell_cwd;
+// The scratch HOME/XDG/HISTFILE every real-shell test starts its shell in
+// (#6759). Test-only: other crates' tests reach it through
+// `shell-test-support`, which only `[dev-dependencies]` enable.
+#[cfg(all(feature = "local-shell", any(test, feature = "shell-test-support")))]
+pub mod local_shell_scratch_env;
 // Runs the hook-free cwd following of a PTY session (#5009, #5013).
 #[cfg(any(feature = "local-shell", all(feature = "wsl", windows)))]
 mod cwd_follow_thread;
