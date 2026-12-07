@@ -193,8 +193,12 @@
 }
 
 /* Results table */
+/* A scroll container in the column-flex panel would otherwise shrink to zero
+   height once the panel overflows (its min-height is 0), leaving "Recent
+   checks" empty under a summary that counts them (#6696). The panel scrolls. */
 .network-panel__table-wrapper {
   overflow-x: auto;
+  flex-shrink: 0;
 }
 
 .network-panel__table {
