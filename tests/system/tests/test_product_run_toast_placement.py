@@ -10,8 +10,9 @@ schedule…" toasts lingering next to a new confirm dialog (R-168).
 Now the status bar is a toast keep-clear zone, so the stack always starts
 above it; while an editor's form sits where the stack would go, the stack is
 pinned top-right just above the form (over the editor's title strip), one
-compact toast at a time; and a dialog opening dismisses the success/info
-toasts still showing. Feedback raised inside a dialog shows in its inline
+compact toast at a time; and a dialog opening takes the success/info
+toasts still showing off screen (an undo offer comes back once it closes,
+#5914). Feedback raised inside a dialog shows in its inline
 status line (component-tested; no product action routes through it yet).
 
 The live steps run at the 800x600 minimum window, where the stack has the
@@ -247,13 +248,16 @@ class TestProductRunToastPlacement(
     def test_30_dialog_dismisses_stale_toasts(self):
         with self.step(
             "toasts.placement.modal-open",
-            "Opening a dialog dismisses the success toasts still showing, so old feedback "
-            "never sits beside a new decision (#5830)",
+            "Opening a dialog takes the toasts still showing off screen, so old feedback "
+            "never sits beside a new decision (#5830, #5914)",
             expect="#5830 complaint: after a tab was closed, its 'Closed … / Reopen' toast is "
-            "gone as soon as the workflow editor opens, and does not come back after Cancel",
+            "gone as soon as the workflow editor opens (an undo offer comes back after "
+            "Cancel, #5914)",
         ):
             # A workflow run raises no toast since #5859, so the stale toast is
-            # the tab-close undo, which still toasts.
+            # the tab-close undo, which still toasts. Earlier steps' tabs and
+            # their undo toast would join this close's toast (#5919).
+            self.start_without_tabs()
             self.switch_to_connections_sidebar()
             before = self.tab_ids()
             self.open_new_terminal()
@@ -279,7 +283,9 @@ class TestProductRunToastPlacement(
                 assert not problems, problems
             finally:
                 self.cancel_clean_editor()
-            time.sleep(0.5)
-            problems = stale_toast_problems(self._toast_items(), ["Closed"])
-            assert not problems, f"after the editor closed: {problems}"
+            # No check after Cancel: an undo offer is hidden while a dialog is
+            # open and comes back once it closes (#5914, which superseded
+            # #5830's "dismiss" for undo offers); `toasts.undo.dialog` grades
+            # that it returns. No success toast is raised before a dialog in
+            # this flow since #5859, so there is nothing else to see gone.
         self.close_all_tabs()

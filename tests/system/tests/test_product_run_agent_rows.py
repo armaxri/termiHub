@@ -262,6 +262,13 @@ class TestProductRunAgentRows(
             self.shot(label=None)
             assert expanded == "true", "Remote agents stayed collapsed after saving an agent"
 
+    def _close_dialogs(self) -> None:
+        """Close the setup wizard and the connection-error dialog, if open."""
+        if self.driver.exists(self.SETUP_CANCEL):
+            self.cancel_agent_setup()
+        self.dismiss_connection_error_if_present()
+        self.dismiss_modals(self.SETUP_CANCEL, self.ERROR_TITLE)
+
     def test_30_not_installed_is_a_next_step(self):
         with self.step(
             "agent-rows.not-installed",
@@ -283,22 +290,27 @@ class TestProductRunAgentRows(
             self.wait_connect_failure(name)
             # #6184: the row says it; no dialog opens by itself.
             auto_opened = self.connection_error_present()
-            title = self.open_connect_failure_details(name)
-            dialog = {
-                "title": title.strip(),
-                "icon": self.driver.get_attribute("connection-error-icon", "data-icon"),
-                "primary": (self.driver.get_text(self.ERROR_SETUP_AGENT).strip()
-                            if self.driver.exists(self.ERROR_SETUP_AGENT) else None),
-            }
-            self.shot(label="dialog")
-            # Enter on the initial focus: Set up agent opens the wizard, Close would not.
-            self.driver.press_key("Enter")
-            opened = bool(self.wait(lambda: self.driver.exists(self.SETUP_CANCEL),
-                                    timeout=10.0, what="the setup wizard"))
-            self.evidence(f"dialog {dialog}; Enter opened setup: {opened}")
-            if opened:
-                self.cancel_agent_setup()
-            self.dismiss_connection_error_if_present()
+            try:
+                title = self.open_connect_failure_details(name)
+                dialog = {
+                    "title": title.strip(),
+                    "icon": self.driver.get_attribute("connection-error-icon", "data-icon"),
+                    "primary": (self.driver.get_text(self.ERROR_SETUP_AGENT).strip()
+                                if self.driver.exists(self.ERROR_SETUP_AGENT) else None),
+                }
+                self.shot(label="dialog")
+                # Enter on the initial focus: Set up agent opens the wizard, Close would not.
+                self.driver.press_key("Enter")
+                try:
+                    opened = bool(self.wait(lambda: self.driver.exists(self.SETUP_CANCEL),
+                                            timeout=10.0, what="the setup wizard"))
+                except AssertionError:
+                    opened = False  # graded below, with the dialog closed first
+                self.evidence(f"dialog {dialog}; Enter opened setup: {opened}")
+            finally:
+                # Whatever happened above, leave no dialog over the next step's
+                # sidebar (#6691: an error dialog left open blocked agent-rows.connected).
+                self._close_dialogs()
             problems = not_installed_dialog_problems(dialog, host=SSH_HOST,
                                                      enter_opens_setup=opened)
             if auto_opened:
@@ -324,6 +336,7 @@ class TestProductRunAgentRows(
             "link; the open '…' menu lists New folder, Refresh sessions, Running sessions, "
             "Disconnect (detach), Shutdown (stop remote)",
         ):
+            self._close_dialogs()
             agent = self.deploy_and_connect_agent(f"Rows connected {self.tag}",
                                                   install_dir=INSTALL_DIR)
             agent_id = agent["id"]

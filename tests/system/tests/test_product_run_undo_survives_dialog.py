@@ -147,6 +147,8 @@ class TestProductRunUndoSurvivesDialog(
             expect="#5919: one 'Closed 2 tabs' toast with Reopen all, which restores both tabs; "
             "the first tab's undo is not replaced by the second close",
         ):
+            # Earlier tabs and their undo toast would join this one (#5919, #6691).
+            self.start_without_tabs()
             self.show_automations()
             first, first_title = self._exited_terminal()
             second, second_title = self._exited_terminal()
@@ -187,6 +189,8 @@ class TestProductRunUndoSurvivesDialog(
             expect="#5914: after cancelling the workflow editor the 'Closed “Terminal”' toast "
             "is back with its Reopen button, and Reopen restores the tab",
         ):
+            # Earlier tabs and their undo toast would join this one (#5919, #6691).
+            self.start_without_tabs()
             # Open the dialog's sidebar first: the toast lifetime runs until
             # the dialog opens, so nothing slow may sit between.
             self.show_automations()

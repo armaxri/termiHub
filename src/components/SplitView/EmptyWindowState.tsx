@@ -10,10 +10,18 @@ import { ConnectionIcon } from "@/utils/connectionIcons";
 import { connectSavedConnection } from "@/utils/connectSavedConnection";
 import { pickRecentConnections } from "@/utils/recentConnections";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { FirstRunImportActions } from "./FirstRunImportActions";
 import "./EmptyWindowState.css";
 
 /** How many connections the compact state of an empty panel lists. */
 const COMPACT_RECENT = 3;
+
+/** The welcome of a window with no saved connections yet (#6578). */
+export const WELCOME_TITLE = "Start with a connection";
+
+/** What termiHub is for, on the welcome (#6578). */
+export const WELCOME_PURPOSE =
+  "termiHub keeps your SSH, serial, Telnet and local shell sessions in one place. Save one as a connection to open it again in one click.";
 
 /** Props of {@link EmptyWindowState}. */
 export interface EmptyWindowStateProps {
@@ -37,9 +45,13 @@ export interface EmptyWindowStateProps {
  * - **≥1 saved connection:** up to five of them, most recently opened first,
  *   as one-click buttons that connect exactly like the sidebar. No generic
  *   "Open connection…" and no "New connection" (the sidebar has one, R-107).
- * - **No saved connection** (a fresh or wiped profile): "New connection" and
- *   "Restore from backup…", so someone starting over sees that a restore is
- *   possible from here (R-085).
+ * - **No saved connection** (a fresh or wiped profile): a welcome that says what
+ *   termiHub is for, with **one** primary button, "New connection" (#6578);
+ *   "New terminal" and "Restore from backup…" (R-085) are secondary. Under them,
+ *   the import route ({@link FirstRunImportActions}): a MobaXterm configuration
+ *   or `~/.ssh/config` hosts found on this computer, or a link to Settings ▸
+ *   Import & migration. The sidebar's first-run card steps its own button down
+ *   to secondary meanwhile, so there is one primary on screen.
  *
  * The power-user "Move to window" hint is shown only when more than one window
  * is actually open.
@@ -67,6 +79,8 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const compact = panelId !== undefined;
   const hasConnections = connections.length > 0;
   const multiWindow = !compact && windowCount > 1;
+  // A window with nothing saved yet is the first-run welcome (#6578).
+  const welcome = !compact && !hasConnections;
   const recent = pickRecentConnections(connections, sessionHistory);
   const shown = compact ? recent.connections.slice(0, COMPACT_RECENT) : recent.connections;
   // Whatever starts here opens in this panel.
@@ -82,8 +96,14 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
       <EmptyState
         variant="card"
         role={undefined}
-        icon={compact ? undefined : <AppWindow size={ICON_SIZE.xl} strokeWidth={1.5} />}
-        title={compact ? "This panel is empty" : "This window is empty"}
+        icon={
+          compact ? undefined : welcome ? (
+            <Network size={ICON_SIZE.xl} strokeWidth={1.5} />
+          ) : (
+            <AppWindow size={ICON_SIZE.xl} strokeWidth={1.5} />
+          )
+        }
+        title={compact ? "This panel is empty" : welcome ? WELCOME_TITLE : "This window is empty"}
         description={
           <>
             {compact
@@ -92,7 +112,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                 : "Start a local terminal here."
               : hasConnections
                 ? "Start a local terminal, or open one of your connections."
-                : "Start a local terminal, create a connection, or restore your data from a backup."}
+                : WELCOME_PURPOSE}
             {multiWindow && (
               <>
                 {" "}
@@ -104,23 +124,11 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
         }
         action={
           <div className="empty-window__actions">
-            <div className="empty-window__row">
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<Plus size={ICON_SIZE.sm} />}
-                onClick={() => {
-                  if (panelId !== undefined) addLocalShellTab({ panelId });
-                  else addLocalShellTab();
-                }}
-                data-testid="empty-window-new-terminal"
-              >
-                New terminal
-              </Button>
-              {!hasConnections && !compact && (
-                <>
+            {welcome ? (
+              <>
+                <div className="empty-window__row">
                   <Button
-                    variant="secondary"
+                    variant="primary"
                     size="sm"
                     icon={<Network size={ICON_SIZE.sm} />}
                     onClick={() => openConnectionEditorTab("new")}
@@ -131,15 +139,42 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                   <Button
                     variant="secondary"
                     size="sm"
+                    icon={<Plus size={ICON_SIZE.sm} />}
+                    onClick={() => {
+                      addLocalShellTab();
+                    }}
+                    data-testid="empty-window-new-terminal"
+                  >
+                    New terminal
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     icon={<ImportIcon size={ICON_SIZE.sm} />}
                     onClick={() => setRestoreOpen(true)}
                     data-testid="empty-window-restore"
                   >
                     Restore from backup…
                   </Button>
-                </>
-              )}
-            </div>
+                </div>
+                <FirstRunImportActions />
+              </>
+            ) : (
+              <div className="empty-window__row">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={<Plus size={ICON_SIZE.sm} />}
+                  onClick={() => {
+                    if (panelId !== undefined) addLocalShellTab({ panelId });
+                    else addLocalShellTab();
+                  }}
+                  data-testid="empty-window-new-terminal"
+                >
+                  New terminal
+                </Button>
+              </div>
+            )}
             {hasConnections && (
               <div
                 className="empty-window__recent"
@@ -180,9 +215,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
           </div>
         }
       />
-      {!hasConnections && !compact && (
-        <BackupRestoreDialog open={restoreOpen} onOpenChange={setRestoreOpen} />
-      )}
+      {welcome && <BackupRestoreDialog open={restoreOpen} onOpenChange={setRestoreOpen} />}
     </div>
   );
 }

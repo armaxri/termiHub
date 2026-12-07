@@ -1,9 +1,12 @@
-import { CheckCircle2, Info } from "lucide-react";
+import { CheckCircle2, Info, XCircle } from "lucide-react";
 
 /** Props for {@link InlineStatus}. */
 export interface InlineStatusProps {
-  /** `success` for a confirmed result, `info` for a neutral note. */
-  kind: "success" | "info";
+  /**
+   * `success` for a confirmed result, `info` for a neutral note, `error` for
+   * a failed result shown in place (a failed connection test, #6645).
+   */
+  kind: "success" | "info" | "error";
   /** The status text; `null` renders an empty (still announced) live region. */
   message: string | null;
   /** Optional quieter second part of the line. */
@@ -21,7 +24,7 @@ export interface InlineStatusProps {
  * status line (#5830).
  */
 export function InlineStatus({ kind, message, detail, testId }: InlineStatusProps) {
-  const Icon = kind === "success" ? CheckCircle2 : Info;
+  const Icon = kind === "success" ? CheckCircle2 : kind === "error" ? XCircle : Info;
   return (
     <div
       className="ui-inline-status"
