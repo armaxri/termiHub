@@ -1,32 +1,53 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { ArrowUp, File, Folder, RefreshCw } from "lucide-react";
-import { Button, EmptyState, Spinner, Tooltip } from "@/components/ui";
+import { useDroppable } from "@dnd-kit/core";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { ArrowUp, RefreshCw } from "lucide-react";
+import {
+  Button,
+  ContextMenuContent,
+  ContextMenuRoot,
+  ContextMenuTrigger,
+  EmptyState,
+  Spinner,
+  Tooltip,
+} from "@/components/ui";
 import { FileBookmarksMenu } from "@/components/Sidebar/FileBookmarksMenu";
 import {
   FileBrowserPathBar,
   isEditPathShortcut,
   type FileBrowserPathBarHandle,
 } from "@/components/Sidebar/FileBrowserPathBar";
+import { useFileListView } from "@/hooks/useFileListView";
 import type { PaneSide } from "@/services/paneTransfer";
+import { useAppStore } from "@/store/appStore";
 import type { FileEntry } from "@/types/connection";
 import { eventKeyMatches } from "@/services/keybindings";
-import { formatBytes } from "@/utils/formatters";
+import {
+  fileListEditKey,
+  nextFileSort,
+  type FileSortKey,
+  type SortDirection,
+} from "@/utils/fileBrowserNav";
+import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
+import { isMac } from "@/utils/platform";
 import { isRootPath, type PaneListing } from "./usePaneListing";
 import { nextPaneCursor, rangeSelection } from "./paneSelection";
+import type { PaneDropData } from "./paneDnd";
+import { PaneListHeader } from "./PaneListHeader";
+import { PaneRow } from "./PaneRow";
+import { PaneNewFolderItem, PaneRowMenuItems } from "./PaneRowMenu";
+import { usePaneFileActions } from "./usePaneFileActions";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { CutName } from "@/components/ui/TruncatedText";
-/** What a dragged pane row carries (dnd-kit `data`). */
-export interface PaneDragData {
-  side: PaneSide;
-  entries: FileEntry[];
-}
 
-/** What a pane drop target carries (dnd-kit `data`). */
-export interface PaneDropData {
-  side: PaneSide;
-}
+/**
+ * Fixed row height in px, matching `.transfer-pane__row`'s CSS height: the
+ * list is virtualized (#6643) and a uniform height keeps the windowing exact.
+ */
+const ROW_HEIGHT = 26;
+
+/** Extra rows rendered above/below the viewport so fast scrolls stay smooth. */
+const ROW_OVERSCAN = 8;
 
 /** Props for {@link TransferPane}. */
 export interface TransferPaneProps {
@@ -57,73 +78,19 @@ export interface TransferPaneProps {
   bookmarkScope: string | null;
 }
 
-interface PaneRowProps {
-  side: PaneSide;
-  entry: FileEntry;
-  id: string;
-  active: boolean;
-  selected: boolean;
-  dragEntries: FileEntry[];
-  onClick: (e: React.MouseEvent) => void;
-  onOpen: () => void;
-}
-
-function PaneRow({
-  side,
-  entry,
-  id,
-  active,
-  selected,
-  dragEntries,
-  onClick,
-  onOpen,
-}: PaneRowProps) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `${side}:${entry.path}`,
-    data: { side, entries: dragEntries } satisfies PaneDragData,
-  });
-  // The listbox owns focus and keyboard handling; the row only takes pointer
-  // input, so drop dnd-kit's own focus / role attributes.
-  const { role: _role, tabIndex: _tabIndex, ...dragAttributes } = attributes;
-  return (
-    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- an aria-activedescendant option: the listbox owns focus and the keys (arrows, Space, Enter)
-    <div
-      ref={setNodeRef}
-      {...dragAttributes}
-      {...listeners}
-      id={id}
-      role="option"
-      aria-selected={selected}
-      className={`transfer-pane__row${active ? " transfer-pane__row--active" : ""}${
-        selected ? " transfer-pane__row--selected" : ""
-      }${isDragging ? " transfer-pane__row--dragging" : ""}`}
-      onClick={onClick}
-      onDoubleClick={entry.isDirectory ? onOpen : undefined}
-      data-testid={`transfer-pane-${side}-row-${entry.name}`}
-    >
-      {entry.isDirectory ? (
-        <Folder size={ICON_SIZE.sm} className="transfer-pane__icon" aria-hidden="true" />
-      ) : (
-        <File size={ICON_SIZE.sm} className="transfer-pane__icon" aria-hidden="true" />
-      )}
-      <span className="transfer-pane__name">
-        <CutName text={entry.name} tooltip />
-      </span>
-      {!entry.isDirectory && <span className="transfer-pane__size">{formatBytes(entry.size)}</span>}
-    </div>
-  );
-}
-
 /**
  * One side of the dual-pane transfer view (PROD-007, #3558): the sidebar's
  * folding breadcrumb path bar (#5541; click the current folder or the empty
- * space after it, or press Cmd/Ctrl+L, to type a path), Up / Refresh, and a
- * keyboard-driven multi-select listbox whose rows can be dragged onto the
- * other pane.
+ * space after it, or press Cmd/Ctrl+L, to type a path), Up / Refresh, the
+ * sidebar list's filter box and sort headers with a hidden-files toggle, and a
+ * virtualized, keyboard-driven multi-select listbox (#6643) whose rows can be
+ * dragged onto the other pane or onto a folder row in it.
  *
  * Keys (with the list focused): ↑/↓ move (Shift extends, Ctrl/Cmd moves the
  * cursor only), Home/End, Space toggles, Ctrl/Cmd+A selects all, Enter opens a
- * folder, Backspace goes up, F5 copies the selection to the other pane.
+ * folder, Backspace goes up, F5 copies the selection to the other pane, F2
+ * renames, Delete (Cmd+Backspace on macOS) deletes, Shift+F10 opens the row
+ * menu.
  */
 export function TransferPane({
   side,
@@ -137,33 +104,77 @@ export function TransferPane({
   placeholder,
   bookmarkScope,
 }: TransferPaneProps) {
-  const { entries, path, loading, error } = listing;
+  const { path, loading, error } = listing;
   const baseId = useId();
   const [active, setActive] = useState(0);
   const [anchor, setAnchor] = useState(0);
+  const [sort, setSort] = useState<{ key: FileSortKey; dir: SortDirection }>({
+    key: "name",
+    dir: "asc",
+  });
+  const [filterQuery, setFilterQuery] = useState("");
+  // Each pane has its own toggle, seeded from the sidebar's preference.
+  const [showHidden, setShowHidden] = useState(
+    () => useAppStore.getState().layoutConfig.showHiddenFiles ?? false
+  );
+  const { displayEntries: entries, columns } = useFileListView(listing.entries, {
+    showHidden,
+    sort,
+    filterQuery,
+  });
   const listRef = useRef<HTMLDivElement>(null);
   const pathBarRef = useRef<FileBrowserPathBarHandle>(null);
+  const actions = usePaneFileActions(side, listing);
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `transfer-pane-${side}`,
     data: { side } satisfies PaneDropData,
   });
+  const rowVirtualizer = useVirtualizer({
+    count: entries.length,
+    getScrollElement: () => listRef.current,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: ROW_OVERSCAN,
+    getItemKey: (index) => entries[index]?.path ?? index,
+    useScrollendEvent: true,
+  });
 
-  // A new directory starts with the cursor on its first row and no selection.
+  // A new directory starts with the cursor on its first row, no selection and
+  // no filter.
   useEffect(() => {
     setActive(0);
     setAnchor(0);
+    setFilterQuery("");
     onSelectedChange(new Set());
   }, [path, onSelectedChange]);
 
+  // Filtering or hiding rows drops them from the selection (a copy never takes
+  // a row the user cannot see) and keeps the cursor inside the list. Only a
+  // change of the shown rows prunes, so the selection is read through a ref.
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   useEffect(() => {
-    document.getElementById(`${baseId}-row-${active}`)?.scrollIntoView?.({ block: "nearest" });
-  }, [active, baseId]);
+    setActive((a) => Math.max(0, Math.min(a, entries.length - 1)));
+    const shown = new Set(entries.map((e) => e.path));
+    const current = [...selectedRef.current];
+    if (current.some((p) => !shown.has(p))) {
+      onSelectedChange(new Set(current.filter((p) => shown.has(p))));
+    }
+  }, [entries, onSelectedChange]);
+
+  // Keep the cursor's row mounted and in view (rows are windowed).
+  useEffect(() => {
+    if (active < entries.length) rowVirtualizer.scrollToIndex(active);
+  }, [active, entries.length, rowVirtualizer]);
 
   const selectedEntries = useCallback((): FileEntry[] => {
     const picked = entries.filter((e) => selected.has(e.path));
     if (picked.length > 0) return picked;
     return entries[active] ? [entries[active]] : [];
   }, [entries, selected, active]);
+
+  /** What a row's actions act on: the selection when the row is in it. */
+  const targetsOf = (entry: FileEntry): FileEntry[] =>
+    selected.has(entry.path) ? entries.filter((x) => selected.has(x.path)) : [entry];
 
   const open = useCallback(
     (entry: FileEntry | undefined) => {
@@ -172,21 +183,43 @@ export function TransferPane({
     [listing]
   );
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+  const moveCursor = (e: React.KeyboardEvent, next: number) => {
     const mod = e.ctrlKey || e.metaKey;
+    setActive(next);
+    if (e.shiftKey) {
+      onSelectedChange(rangeSelection(entries, anchor, next));
+    } else if (!mod) {
+      setAnchor(next);
+      onSelectedChange(new Set(entries[next] ? [entries[next].path] : []));
+    }
+  };
+
+  /** The row-action keys (#6643): F2, Delete, Shift+F10. True when handled. */
+  const handleActionKey = (e: React.KeyboardEvent, entry: FileEntry | undefined): boolean => {
+    if (!entry) return false;
+    if (e.key === "F2") {
+      actions.rename(entry);
+    } else if (fileListEditKey(e) === "delete") {
+      actions.remove(selectedEntries());
+    } else if (isContextMenuShortcut(e)) {
+      const row = document.getElementById(`${baseId}-row-${active}`);
+      if (row) openContextMenuFromKeyboard(row);
+    } else {
+      return false;
+    }
+    e.preventDefault();
+    return true;
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const next = nextPaneCursor(e.key, active, entries.length);
     if (next !== null) {
       e.preventDefault();
-      setActive(next);
-      if (e.shiftKey) {
-        onSelectedChange(rangeSelection(entries, anchor, next));
-      } else if (!mod) {
-        setAnchor(next);
-        onSelectedChange(new Set(entries[next] ? [entries[next].path] : []));
-      }
+      moveCursor(e, next);
       return;
     }
     const entry = entries[active];
+    if (handleActionKey(e, entry)) return;
     if (e.key === " " && entry) {
       e.preventDefault();
       const toggled = new Set(selected);
@@ -194,7 +227,7 @@ export function TransferPane({
       else toggled.add(entry.path);
       setAnchor(active);
       onSelectedChange(toggled);
-    } else if (mod && eventKeyMatches(e, "a")) {
+    } else if ((e.ctrlKey || e.metaKey) && eventKeyMatches(e, "a")) {
       e.preventDefault();
       onSelectedChange(new Set(entries.map((x) => x.path)));
     } else if (e.key === "Enter") {
@@ -229,8 +262,50 @@ export function TransferPane({
     }
   };
 
-  const dragEntriesFor = (entry: FileEntry): FileEntry[] =>
-    selected.has(entry.path) ? entries.filter((x) => selected.has(x.path)) : [entry];
+  const handleRowContextMenu = (index: number) => {
+    const entry = entries[index];
+    listRef.current?.focus();
+    setActive(index);
+    if (!selected.has(entry.path)) {
+      setAnchor(index);
+      onSelectedChange(new Set([entry.path]));
+    }
+  };
+
+  const renderRows = () =>
+    rowVirtualizer.getVirtualItems().map((virtualRow) => {
+      const index = virtualRow.index;
+      const entry = entries[index];
+      if (!entry) return null;
+      const targets = targetsOf(entry);
+      return (
+        <PaneRow
+          key={virtualRow.key}
+          side={side}
+          entry={entry}
+          id={`${baseId}-row-${index}`}
+          active={index === active}
+          selected={selected.has(entry.path)}
+          dragEntries={targets}
+          columns={columns}
+          top={virtualRow.start}
+          onClick={(e) => handleRowClick(index, e)}
+          onContextMenu={() => handleRowContextMenu(index)}
+          onOpen={() => open(entry)}
+          menu={
+            <PaneRowMenuItems
+              side={side}
+              entry={entry}
+              targets={targets}
+              onOpen={open}
+              onRename={actions.rename}
+              onDelete={actions.remove}
+              onNewFolder={actions.newFolder}
+            />
+          }
+        />
+      );
+    });
 
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the pane's region catches Cmd/Ctrl+L bubbling up from its controls to edit the path; it is not a control itself
@@ -293,6 +368,19 @@ export function TransferPane({
           />
         )}
       </div>
+      {!placeholder && (
+        <PaneListHeader
+          side={side}
+          title={title}
+          filterQuery={filterQuery}
+          onFilterChange={setFilterQuery}
+          showHidden={showHidden}
+          onToggleHidden={() => setShowHidden((v) => !v)}
+          sort={sort}
+          onSort={(key) => setSort((prev) => nextFileSort(prev, key))}
+          columns={columns}
+        />
+      )}
       {error && (
         <div
           className="transfer-pane__error"
@@ -305,42 +393,49 @@ export function TransferPane({
       {placeholder ? (
         <EmptyState title={placeholder} data-testid={`transfer-pane-${side}-placeholder`} />
       ) : (
-        <div
-          ref={listRef}
-          className="transfer-pane__list"
-          role="listbox"
-          aria-multiselectable="true"
-          aria-label={`${title}: ${path || "loading"}`}
-          aria-busy={loading}
-          aria-activedescendant={entries.length > 0 ? `${baseId}-row-${active}` : undefined}
-          aria-keyshortcuts="F5"
-          tabIndex={0}
-          onKeyDown={handleKeyDown}
-          data-testid={`transfer-pane-${side}-list`}
-        >
-          {loading && entries.length === 0 ? (
-            <div className="transfer-pane__loading">
-              <Spinner size="sm" />
+        <ContextMenuRoot>
+          <ContextMenuTrigger asChild>
+            <div
+              ref={listRef}
+              className="transfer-pane__list"
+              role="listbox"
+              aria-multiselectable="true"
+              aria-label={`${title}: ${path || "loading"}`}
+              aria-busy={loading}
+              aria-activedescendant={entries.length > 0 ? `${baseId}-row-${active}` : undefined}
+              // The list's keys, from the shared table in services/localKeys.ts.
+              aria-keyshortcuts={
+                isMac()
+                  ? "Space Enter Backspace F5 F2 Delete Meta+Backspace Shift+F10"
+                  : "Space Enter Backspace F5 F2 Delete Control+Backspace Shift+F10"
+              }
+              tabIndex={0}
+              onKeyDown={handleKeyDown}
+              data-testid={`transfer-pane-${side}-list`}
+            >
+              {loading && listing.entries.length === 0 ? (
+                <div className="transfer-pane__loading">
+                  <Spinner size="sm" />
+                </div>
+              ) : entries.length === 0 ? (
+                <EmptyState title={filterQuery ? "No files match the filter" : "Empty folder"} />
+              ) : (
+                <div
+                  className="transfer-pane__list-inner"
+                  role="presentation"
+                  style={{ height: rowVirtualizer.getTotalSize() }}
+                >
+                  {renderRows()}
+                </div>
+              )}
             </div>
-          ) : entries.length === 0 ? (
-            <EmptyState title="Empty folder" />
-          ) : (
-            entries.map((entry, index) => (
-              <PaneRow
-                key={entry.path}
-                side={side}
-                entry={entry}
-                id={`${baseId}-row-${index}`}
-                active={index === active}
-                selected={selected.has(entry.path)}
-                dragEntries={dragEntriesFor(entry)}
-                onClick={(e) => handleRowClick(index, e)}
-                onOpen={() => open(entry)}
-              />
-            ))
-          )}
-        </div>
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <PaneNewFolderItem side={side} onNewFolder={actions.newFolder} />
+          </ContextMenuContent>
+        </ContextMenuRoot>
       )}
+      {actions.dialogs}
     </section>
   );
 }

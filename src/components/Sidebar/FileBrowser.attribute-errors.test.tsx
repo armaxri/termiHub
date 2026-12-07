@@ -217,6 +217,8 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
     refusals.session_set_permissions = sftpRefusal(message);
     await renderBrowser();
     await contextAction("context-file-permissions");
+    // Apply without a change is a no-op (#6649), so change one bit first.
+    await clickAndSettle("perm-owner-execute");
     const listsBefore = listCalls().length;
 
     await clickAndSettle("permissions-apply");
@@ -273,6 +275,8 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
     refusals.session_set_permissions = sftpRefusal(message, "not_found");
     await renderBrowser();
     await contextAction("context-file-permissions");
+    // Apply without a change is a no-op (#6649), so change one bit first.
+    await clickAndSettle("perm-owner-execute");
 
     await clickAndSettle("permissions-apply");
 
@@ -295,6 +299,8 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
     refusals.session_set_permissions = sftpRefusal(message, "file_operation_failed");
     await renderBrowser();
     await contextAction("context-file-permissions");
+    // Apply without a change is a no-op (#6649), so change one bit first.
+    await clickAndSettle("perm-owner-execute");
 
     await clickAndSettle("permissions-apply");
 
@@ -308,6 +314,8 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
   it("reports success only when the operation resolves", async () => {
     await renderBrowser();
     await contextAction("context-file-permissions");
+    // Apply without a change is a no-op (#6649), so change one bit first.
+    await clickAndSettle("perm-owner-execute");
 
     await clickAndSettle("permissions-apply");
 
