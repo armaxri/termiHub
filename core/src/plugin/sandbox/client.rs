@@ -13,7 +13,7 @@
 //! failure reported there counts as out of memory only when the host's own
 //! observations agree.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -64,12 +64,29 @@ pub(super) const CREATE_TIMEOUT: Duration = Duration::from_secs(30);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long the runner gets to exit after `Shutdown` before it is killed.
 pub(super) const EXIT_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long a runner's startup took, measured from its spawn (#6688): what a
+/// missed call deadline names, so a slow (re)spawn is told from a hang.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct StartupTimings {
+    /// Until the runner said `Hello`.
+    pub(super) hello: Option<Duration>,
+    /// Until the plugin was `Loaded`.
+    pub(super) loaded: Option<Duration>,
+}
+
 /// A running plugin runner, after a successful handshake.
 pub struct SandboxedPlugin {
     info: LoadedPluginInfo,
     sandbox: SandboxReport,
     writer: Arc<ChannelWriter>,
     shared: Arc<Shared>,
+    /// When the runner process was started.
+    spawned_at: Instant,
+    /// How long its handshake took.
+    startup: StartupTimings,
+    /// Outstanding [`RunnerClaim`]s: a runner handed to a session that has not
+    /// registered yet is not idle, whatever its session count says (#6688).
+    claims: AtomicUsize,
 }
 
 impl std::fmt::Debug for SandboxedPlugin {
@@ -90,6 +107,7 @@ impl SandboxedPlugin {
         configure: &Configure,
         log_limiter: Arc<PluginLogLimiter>,
     ) -> Result<Arc<Self>, HostError> {
+        let spawned_at = Instant::now();
         let Spawned {
             mut child,
             mut stream,
@@ -133,7 +151,8 @@ impl SandboxedPlugin {
                 return Err(HostError::RunnerProtocol(format!("stderr thread: {e}")));
             }
         }
-        match handshake(&mut stream, configure, DEADLINES) {
+        let mut startup = StartupTimings::default();
+        match handshake(&mut stream, configure, DEADLINES, spawned_at, &mut startup) {
             Ok((info, sandbox)) => {
                 let _ = stream.set_read_timeout(None);
                 let _ = stream.set_write_timeout(Some(WRITE_TIMEOUT));
@@ -172,6 +191,9 @@ impl SandboxedPlugin {
                     sandbox,
                     writer,
                     shared,
+                    spawned_at,
+                    startup,
+                    claims: AtomicUsize::new(0),
                 });
                 // No plugin runs without hang detection and the memory kill
                 // (#4335): a watchdog that cannot start ends the runner.
@@ -221,6 +243,32 @@ impl SandboxedPlugin {
     #[must_use]
     pub fn exited_cleanly(&self) -> Option<bool> {
         self.shared.exited_cleanly()
+    }
+
+    /// How long ago the runner was started, and how long its `Hello` and
+    /// `Loaded` took (#6688): named in a missed call deadline's error.
+    #[must_use]
+    pub(super) fn startup_summary(&self) -> String {
+        let at = |d: Option<Duration>| d.map_or_else(|| "?".to_owned(), |d| format!("{d:?}"));
+        format!(
+            "runner started {:?} ago, Hello after {}, Loaded after {}",
+            self.spawned_at.elapsed(),
+            at(self.startup.hello),
+            at(self.startup.loaded)
+        )
+    }
+
+    /// Hand this runner to a session that is about to register: until the
+    /// returned claim drops it counts as busy, so the idle reaper leaves it
+    /// alone (#6688). The idle clock restarts when the last claim drops.
+    pub(super) fn claim(self: &Arc<Self>) -> RunnerClaim {
+        self.claims.fetch_add(1, Ordering::SeqCst);
+        RunnerClaim(Arc::clone(self))
+    }
+
+    /// Whether a [`RunnerClaim`] on this runner is outstanding.
+    pub(super) fn is_claimed(&self) -> bool {
+        self.claims.load(Ordering::SeqCst) > 0
     }
 
     /// Install the hook that receives the final exit cause (runs at once if
@@ -389,6 +437,23 @@ impl SandboxedPlugin {
         Some(rx)
     }
 
+    /// Arm a reply waiter on session `id` unless one is already waiting (an
+    /// in-flight `CreateSession`); `None` then, or when there is no session.
+    fn expect_reply_unless_pending(&self, id: u32) -> Option<Receiver<Reply>> {
+        let mut sessions = self
+            .shared
+            .sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let slot = sessions.get_mut(&id)?;
+        if slot.reply.is_some() {
+            return None;
+        }
+        let (tx, rx) = sync_channel(1);
+        slot.reply = Some(tx);
+        Some(rx)
+    }
+
     /// Forget a session (closed, failed or timed out). Late frames for it are
     /// ignored from now on.
     pub(super) fn retire_session(&self, id: u32) {
@@ -418,11 +483,16 @@ impl SandboxedPlugin {
             let waits: Vec<_> = ids
                 .into_iter()
                 .filter_map(|id| {
-                    let rx = self.expect_reply(id)?;
-                    self.send(&Message::Close(termihub_plugin_runner::ipc::SessionRef {
-                        session_id: id,
-                    }))
-                    .ok()?;
+                    // A session whose `CreateSession` is still in flight keeps
+                    // its own waiter: replacing it would make that create see
+                    // a vanished reply instead of the runner ending (#6688).
+                    let rx = self.expect_reply_unless_pending(id);
+                    let sent =
+                        self.send(&Message::Close(termihub_plugin_runner::ipc::SessionRef {
+                            session_id: id,
+                        }));
+                    let rx = rx?;
+                    sent.ok()?;
                     Some(rx)
                 })
                 .collect();
@@ -439,6 +509,39 @@ impl SandboxedPlugin {
 impl Drop for SandboxedPlugin {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+/// A runner handed out by `SandboxedPluginHandle::acquire` to a session that
+/// has not registered yet (see [`SandboxedPlugin::claim`]). Dropping it
+/// releases the claim; a runner left session-free starts its idle time then.
+pub(crate) struct RunnerClaim(Arc<SandboxedPlugin>);
+
+impl RunnerClaim {
+    /// The claimed runner.
+    pub(crate) fn plugin(&self) -> &Arc<SandboxedPlugin> {
+        &self.0
+    }
+}
+
+impl Drop for RunnerClaim {
+    fn drop(&mut self) {
+        let plugin = &self.0;
+        // Held across the decrement so a session registering or retiring at
+        // the same time sees a consistent idle clock.
+        let sessions = plugin
+            .shared
+            .sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let left = plugin.claims.fetch_sub(1, Ordering::SeqCst) - 1;
+        if left == 0 && sessions.is_empty() {
+            *plugin
+                .shared
+                .idle_since
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        }
     }
 }
 
@@ -472,10 +575,14 @@ fn handshake<S: ChannelStream>(
     stream: &mut S,
     configure: &Configure,
     deadlines: Deadlines,
+    started: Instant,
+    timings: &mut StartupTimings,
 ) -> Result<(LoadedPluginInfo, SandboxReport), HostError> {
     let protocol = |what: &str| HostError::RunnerProtocol(what.to_owned());
     match next_frame(stream, deadlines.hello, "Hello")? {
-        Message::Hello(hello) if hello.protocol_version == PROTOCOL_VERSION => {}
+        Message::Hello(hello) if hello.protocol_version == PROTOCOL_VERSION => {
+            timings.hello = Some(started.elapsed());
+        }
         Message::Hello(hello) => {
             return Err(protocol(&format!(
                 "runner speaks protocol {}, the host speaks {PROTOCOL_VERSION}",
@@ -508,6 +615,7 @@ fn handshake<S: ChannelStream>(
     };
     match next_frame(stream, deadlines.load, "Loaded")? {
         Message::Loaded(loaded) => {
+            timings.loaded = Some(started.elapsed());
             let info = loaded.into_info();
             // Re-apply the ABI gate + manifest mirror host-side: the runner ran
             // them, but the host does not take an untrusted peer's word for it.

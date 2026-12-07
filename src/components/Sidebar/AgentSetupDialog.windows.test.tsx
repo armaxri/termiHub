@@ -152,8 +152,10 @@ describe("AgentSetupDialog Windows support", () => {
     expect(said).toContain("or it will not start.");
     // Only the chosen source says more, in place.
     expect(q("agent-setup-source-local-help")).toBeNull();
-    expect(q("agent-setup-source-github-help")?.textContent).toContain(
-      "released with this version of termiHub."
+    // Said once (#6721): the help leaves out the lead that restates the summary.
+    expect(q("agent-setup-source-github-help")?.textContent).toBe(
+      "It is the build for the system and processor chosen above. " +
+        "Pick this unless you were asked to test a build."
     );
     await act(async () => local.click());
     expect(q("agent-setup-source-local-help")?.textContent).toContain(

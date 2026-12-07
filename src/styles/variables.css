@@ -15,6 +15,9 @@
      tint stronger than 18% stays below AA, so hover lightens the tint instead.
      Graded by src/themes/contrast.test.ts. */
   --bg-selected-hover: color-mix(in srgb, var(--accent-color) 10%, transparent);
+  /* A row just saved from an editor (#5687, #6700): a wash lighter than the
+     selection's, so it never reads as a second selected row. */
+  --bg-just-saved: color-mix(in srgb, var(--accent-color) 8%, transparent);
   /* Selected rows in every selectable list (#5562, #5591): the connection
      tree, file browser, plugin list and transfer panes. Default to the accent
      tints with an accent left bar (#5888: the tint alone sits near 1.2:1 on the
@@ -107,13 +110,18 @@
     var(--terminal-command-mark-inset) + var(--terminal-command-mark-width) +
       var(--terminal-command-mark-gutter)
   );
-  /* Failure-mark notch (#5854, was a dash pattern #5640): the middle of the
-     failure bar is cut back to a thin spine, so failure differs from the solid
-     success bar by shape, not only colour. At 40% the notch was a few pixels
-     and easy to miss (#6342); cut back over most of the row, the failure mark
-     reads as a "[" bracket next to the solid success bar. */
-  --terminal-command-mark-notch-height: 64%;
-  --terminal-command-mark-spine: 2px;
+  /* Failure-mark shape (#6697; a "[" notch since #5854 still read as colour
+     only): the failure bar is broken into an exclamation mark — a stem, a gap
+     and a square dot as wide as the bar — next to the solid success bar. */
+  --terminal-command-mark-bang-dot: var(--terminal-command-mark-width);
+  --terminal-command-mark-bang-gap: 3px;
+  /* #6794: the stem is narrower than the dot, so the failure mark has a "!"
+     silhouette of its own (a thin line over a wide square), not just a bar
+     with a break that a row gap could pass for. */
+  --terminal-command-mark-bang-stem: 3px;
+  /* #6794: every mark stops this far short of the top and bottom of its rows,
+     so marks on adjacent rows (a failure, then its retry) never touch. */
+  --terminal-command-mark-row-gap: var(--spacing-xxs);
   /* The mark's hover area: the whole left padding, and at least this tall. */
   --terminal-command-mark-hit-min-height: 24px;
 

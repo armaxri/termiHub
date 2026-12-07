@@ -24,7 +24,6 @@ import { tf } from "@/i18n/catalog";
 import { errorMessage } from "@/utils/errorMessage";
 import { buildCommands } from "@/services/commands";
 import { useExperimentalFeatures, useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
-import { isMacroShaped } from "@/store/slices/automationViews";
 import { runBlockedReason, runBlockedShort } from "@/utils/runBlocked";
 import { openRunPicker } from "@/services/contextCommands";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
@@ -258,13 +257,15 @@ function automationAliases({ name, tags }: Pick<Automation, "name" | "tags">): s
   return [`Run automation: ${name}`, `Run macro: ${name}`, `Run workflow: ${name}`, ...tags];
 }
 
-/** What running an automation in `terminal` does: "types into bash, 5 steps" (B-040). */
+/**
+ * What Enter on an automation does, as the row's trailing hint: "Run in bash"
+ * (B-040). The name leads the row and the step count is the editor's business
+ * (#5519, #6700).
+ */
 function automationDoes(automation: Automation, terminal: string): string {
   const { steps } = automation;
   const local = steps.length > 0 && steps.every((s) => s.kind === "run-local-process");
-  const count = `${steps.length} step${steps.length === 1 ? "" : "s"}`;
-  if (local) return `runs on this computer, ${count}`;
-  return isMacroShaped(automation) ? `types into ${terminal}` : `types into ${terminal}, ${count}`;
+  return local ? "Run on this computer" : `Run in ${terminal}`;
 }
 
 /** Why an entry does nothing. */
@@ -335,8 +336,8 @@ function isDisabled(entry: PaletteEntry): boolean {
  * delegated to `match-sorter`. Connecting reuses {@link useConnectSavedConnection}
  * so the palette shares the sidebar's exact credential flow.
  *
- * An automation's row starts with "Run" and says what Enter does and where ("types
- * 5 steps in prod-web", A-048); without a terminal the run picker asks where. While broadcasting, a "Run
+ * An automation's row starts with its name and ends with what Enter does and
+ * where ("Run in prod-web", A-048, #6700); without a terminal the run picker asks where. While broadcasting, a "Run
  * automation on broadcast group" entry (#3430) opens a sub-picker; the chosen
  * automation runs on the group's connected terminals. Every run goes through
  * `runAutomation`. Backspace on an empty picker query returns to the root list.
@@ -750,7 +751,7 @@ export function CommandPalette(): React.ReactElement {
           )}
         </span>
         <span className="command-palette__label">
-          {entry.kind === "automation" || entry.kind === "broadcast-pick" ? (
+          {entry.kind === "broadcast-pick" ? (
             <span className="command-palette__verb">Run </span>
           ) : null}
           <CutName text={entry.label} tooltip />
@@ -776,7 +777,7 @@ export function CommandPalette(): React.ReactElement {
                   ? `Cannot run: ${entry.blockedShort}`
                   : runTarget === null
                     ? anyTerminal
-                      ? "asks where"
+                      ? "Run: asks where"
                       : "open a terminal first"
                     : automationDoes(entry.automation, runTarget)
               }${entry.triggersOff ? " · triggers off" : ""}`}
