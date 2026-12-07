@@ -30,6 +30,13 @@
  * fade sticks to the bottom of the view while there is more below and rests
  * after the last row (adding its own height) once the end is in view.
  */
+/* Keyboard focus and scroll-into-view stop clear of that fade (#6700), so a
+   run's buttons scrolled to at the bottom show whole, not under it. */
+.automation-sidebar__list,
+.automation-history__list {
+  scroll-padding-bottom: var(--spacing-lg);
+}
+
 .automation-sidebar__list::after,
 .automation-history__list::after {
   content: "";
