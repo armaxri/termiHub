@@ -67,7 +67,8 @@
     owner, else the last "Connection from ... port N" / "Accepted ... port N"
     line that connection's PID wrote to the sshd log. The harness matches it
     against its own app's sockets, so a test drops only its own connection
-    and never a parallel worker's.
+    and never a parallel worker's. A log that cannot be read (sshd may hold
+    it without sharing reads, #6709) only leaves those connections out.
 
     This script cannot be exercised off Windows; it is first verified by the
     nightly native-sshd jobs (integration-fixtures.yml, system-integration.yml).
@@ -382,8 +383,13 @@ function Show-SshdDiagnostic([hashtable]$Sshd = $MainSshd) {
 function Write-SshdDiagnostic([hashtable]$Sshd) {
     Write-FixtureLog "---- diagnostics ($($Sshd.Name)) ----"
     if (Test-Path -LiteralPath $Sshd.Log) {
-        Write-FixtureLog "sshd log ($($Sshd.Log), last 80 lines):"
-        Get-Content -LiteralPath $Sshd.Log -Tail 80 | ForEach-Object { Write-FixtureLog "  | $_" }
+        $lines = Read-SharedLogLine $Sshd.Log
+        if ($null -eq $lines) {
+            Write-FixtureLog "sshd log ($($Sshd.Log)) is locked; not shown"
+        } else {
+            Write-FixtureLog "sshd log ($($Sshd.Log), last 80 lines):"
+            $lines | Select-Object -Last 80 | ForEach-Object { Write-FixtureLog "  | $_" }
+        }
     } else {
         Write-FixtureLog "no sshd log at $($Sshd.Log)"
     }
@@ -555,7 +561,14 @@ function Write-FixtureClientPort([string]$PidList) {
             Add-ClientPortFromTcpTable $wanted $ports
             $missing = @($wanted | Where-Object { -not $ports.Contains("$_") })
             if ($missing.Count -gt 0) {
-                Add-ClientPortFromLog $missing $ports
+                # The log is only the fallback: a problem reading it leaves
+                # those connections out ("port not known yet") rather than
+                # failing the action (#6709).
+                try {
+                    Add-ClientPortFromLog $missing $ports
+                } catch {
+                    Write-FixtureLog "client-ports: sshd log not read: $($_.Exception.Message)"
+                }
             }
         }
     }
@@ -583,19 +596,46 @@ function Add-ClientPortFromLog([int[]]$Wanted, $Ports) {
         return
     }
     $pattern = '^(?<pid>\d+) .*?(?:Connection from \S+ port (?<port>\d+) on |Accepted \S+ for \S+ from \S+ port (?<port>\d+)\b)'
-    # sshd keeps the log open for writing: share it rather than lock it.
-    $stream = [IO.File]::Open($LogFile, 'Open', 'Read', 'ReadWrite, Delete')
-    $reader = [IO.StreamReader]::new($stream)
-    try {
-        while ($null -ne ($line = $reader.ReadLine())) {
-            $match = [regex]::Match($line, $pattern)
-            if ($match.Success -and $Wanted -contains [int]$match.Groups['pid'].Value) {
-                $Ports[$match.Groups['pid'].Value] = [int]$match.Groups['port'].Value
-            }
-        }
-    } finally {
-        $reader.Dispose()
+    $lines = Read-SharedLogLine $LogFile
+    if ($null -eq $lines) {
+        Write-FixtureLog "client-ports: $LogFile is locked; its connections are left out"
+        return
     }
+    foreach ($line in $lines) {
+        $match = [regex]::Match($line, $pattern)
+        if ($match.Success -and $Wanted -contains [int]$match.Groups['pid'].Value) {
+            $Ports[$match.Groups['pid'].Value] = [int]$match.Groups['port'].Value
+        }
+    }
+}
+
+function Read-SharedLogLine([string]$Path, [int]$Attempts = 5, [int]$DelayMs = 200) {
+    # The lines of an sshd log that sshd still has open for writing, or $null
+    # when it stays unreadable. It is shared rather than locked, and a sharing
+    # violation (a per-connection sshd can hold the log without sharing reads,
+    # #6709) is retried briefly before giving up.
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        try {
+            $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read,
+                [IO.FileShare]'ReadWrite, Delete')
+        } catch {
+            if ($attempt -lt $Attempts) {
+                Start-Sleep -Milliseconds $DelayMs
+            }
+            continue
+        }
+        $reader = [IO.StreamReader]::new($stream)
+        try {
+            $lines = [Collections.Generic.List[string]]::new()
+            while ($null -ne ($line = $reader.ReadLine())) {
+                $lines.Add($line)
+            }
+            return , $lines.ToArray()
+        } finally {
+            $reader.Dispose()
+        }
+    }
+    return $null
 }
 
 function Stop-FixtureSession([string]$PidList) {
