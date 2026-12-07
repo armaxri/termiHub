@@ -116,15 +116,15 @@ def test_grade_row_punctuation_is_not_settings_text():
 
 
 def test_grade_row_allows_the_trigger_of_its_run():
-    # The live row text of a palette run (product run 20261203T001742Z, #6318).
-    row = "History macro eb87610aCompleted·today 01:17:59·from palette"
+    # The live row text of a palette run (#6318), origin first (#6700).
+    row = "History macro eb87610afrom palette·today 01:17:59·Completed"
     name, when = "History macro eb87610a", "today 01:17:59"
     assert row_problems(row, name, "completed", when, origin="palette") == []
-    hotkey = "Deploy Completed · today 02:00 · by hotkey"
+    hotkey = "Deploy by hotkey · today 02:00 · Completed"
     assert row_problems(hotkey, "Deploy", "completed", "today 02:00", origin="hotkey") == []
-    you = "Deploy Completed · today 02:00 · by you"
+    you = "Deploy by you · today 02:00 · Completed"
     assert row_problems(you, "Deploy", "completed", "today 02:00", origin="manual") == []
-    nested = "Callee Completed · today 02:00 · by History caller eb87610a"
+    nested = "Callee by History caller eb87610a · today 02:00 · Completed"
     assert (
         row_problems(
             nested,
@@ -136,6 +136,12 @@ def test_grade_row_allows_the_trigger_of_its_run():
         )
         == []
     )
+    # The outcome every row shares does not lead (#6700).
+    old_order = row_problems(
+        "Deploy Completed · today 02:00 · by you", "Deploy", "completed", "today 02:00",
+        origin="manual",
+    )
+    assert any("leads with 'Completed'" in p for p in old_order)
     # Every row says how it started: a palette run whose row does not fails.
     missing = row_problems(
         "Deploy Completed · today 02:00", "Deploy", "completed", "today 02:00", origin="palette"

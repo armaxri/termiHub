@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { sessionTabId } from "@/components/SplitView/paneA11y";
@@ -69,6 +69,7 @@ import { isUnencryptedSession } from "@/utils/unencryptedSession";
 import { UnencryptedBadge } from "@/components/UnencryptedBadge";
 import { tabTooltipTitle } from "@/utils/tabTitleTruncation";
 import { TabTitle } from "./TabTitle";
+import { serviceTabLabel, useServiceTabState } from "./serviceTabState";
 import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -365,6 +366,13 @@ export function Tab({
   // Middle truncation (#5827, #6403): the title asks the tab to stay wide
   // enough for its first word and its shortest distinguishing tail.
   const [titleFloor, setTitleFloor] = useState(0);
+  // A duplicate counter's width (#6736): the tab is that much wider than its
+  // twin, so both cut the name the same way.
+  const [titleReserve, setTitleReserve] = useState(0);
+  const onTitleFloor = useCallback((floor: number, reserve: number) => {
+    setTitleFloor(floor);
+    setTitleReserve(reserve);
+  }, []);
   // Under reduced motion the connecting glyph is static (#4039), so a steady
   // text label beside it carries the "still connecting" signal instead.
   const reducedMotion = usePrefersReducedMotion();
@@ -382,15 +390,24 @@ export function Tab({
     ...(tabColor ? { borderLeft: `3px solid ${tabColor}` } : {}),
     // A full strip's tabs share its width (#6410): `--tab-fill-width` (set on
     // the strip, see `useTabStripOverflow`) raises every tab's minimum.
-    ...(titleFloor > 0
+    ...(titleFloor > 0 || titleReserve > 0
       ? {
-          minWidth: `max(var(--tab-min-width), min(${titleFloor}px, var(--tab-max-width)), var(--tab-fill-width))`,
+          minWidth: `calc(max(var(--tab-min-width), min(${titleFloor}px, var(--tab-max-width)), var(--tab-fill-width)) + ${titleReserve}px)`,
+          maxWidth: `calc(var(--tab-max-width) + ${titleReserve}px)`,
         }
       : {}),
   };
 
   const NonTerminalIcon = nonTerminalTabIcon(tab.contentType, tab.networkDiagnosticMeta?.tool);
   const isTerminalTab = tab.contentType === "terminal";
+  // A saved tunnel's or file server's tab shows its service's state (#6777),
+  // with the terminal tabs' marks, and says it in its accessible name.
+  const serviceState = useServiceTabState(tab);
+  const shownStatus = status ?? serviceState?.status;
+  const statusLabel = shownStatus && (serviceState?.word ?? STATUS_LABELS[shownStatus]);
+  const tabLabel = serviceState
+    ? serviceTabLabel(shownTitle, serviceState) + (isDirty ? ", unsaved changes" : "")
+    : undefined;
 
   // Keyboard handling on the focused tab itself (`e.target === e.currentTarget`,
   // no modifiers), so keys typed inside a descendant are never swallowed:
@@ -456,6 +473,7 @@ export function Tab({
       title={tabTooltip}
       data-testid={`tab-${tab.id}`}
       data-title-floor={titleFloor > 0 ? titleFloor : undefined}
+      data-title-reserve={titleReserve > 0 ? titleReserve : undefined}
       {...attributes}
       {...listeners}
       // Tablist semantics (#2071): override dnd-kit's default `role="button"` /
@@ -467,6 +485,7 @@ export function Tab({
       id={sessionTabId(tab.id)}
       aria-controls={tabPanelId}
       aria-selected={tab.isActive}
+      aria-label={tabLabel}
       tabIndex={tab.isActive ? 0 : -1}
       aria-keyshortcuts="Enter Space Delete"
       onKeyDown={handleKeyDown}
@@ -480,28 +499,28 @@ export function Tab({
       ) : (
         <TabConnectionIcon tab={tab} size={ICON_SIZE.sm} className="tab__icon" />
       )}
-      {status &&
+      {shownStatus &&
         (() => {
-          const StatusIcon = STATUS_ICON[status];
+          const StatusIcon = STATUS_ICON[shownStatus];
           return (
             <span
-              className={`tab__state-dot tab__state-dot--${status}`}
+              className={`tab__state-dot tab__state-dot--${shownStatus}`}
               role="img"
-              aria-label={STATUS_LABELS[status]}
-              title={STATUS_LABELS[status]}
+              aria-label={statusLabel}
+              title={statusLabel}
               data-testid={`tab-state-dot-${tab.id}`}
             >
               <StatusIcon
                 size={ICON_SIZE.xs}
                 aria-hidden
-                className={status === "connecting" ? "motion-essential-spinner" : undefined}
+                className={shownStatus === "connecting" ? "motion-essential-spinner" : undefined}
               />
             </span>
           );
         })()}
-      {status === "connecting" && reducedMotion && (
+      {shownStatus === "connecting" && reducedMotion && (
         <span className="tab__state-label" aria-hidden data-testid={`tab-state-label-${tab.id}`}>
-          {connectionStateHeading("connecting")}
+          {serviceState?.word ?? connectionStateHeading("connecting")}
         </span>
       )}
       <TabTitle
@@ -509,7 +528,7 @@ export function Tab({
         tabId={tab.id}
         isDirty={isDirty}
         otherTitles={otherTitles}
-        onFloorChange={setTitleFloor}
+        onFloorChange={onTitleFloor}
       />
       {isBroadcast && (
         <span

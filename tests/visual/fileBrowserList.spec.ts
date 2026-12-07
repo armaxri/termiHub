@@ -1,0 +1,213 @@
+/**
+ * #6648: the sidebar file browser with a populated listing (folders, a
+ * symlink, special mode bits, an ACL-marked mode, long names and 529 rows),
+ * a multi-selection, the row menu, the Change permissions dialog (special
+ * bits, and a mode it cannot parse), Change owner and Create symlink; and the
+ * dual-pane transfer view with both panes listed. Each at the default and the
+ * minimum window, in dark and light, audited for layout.
+ *
+ * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts fileBrowserList --workers=1`.
+ * The shots land in `test-results/screens/file-browser-list/`, named
+ * `<state>--<window>--<theme>.png`, with `index.json` beside them.
+ */
+
+import { expect, test, type Page } from "@playwright/test";
+
+import {
+  boot,
+  type ByDesign,
+  CAPTURE_THEMES,
+  CAPTURE_WINDOWS,
+  CaptureSet,
+  id,
+  restPointer,
+  settle,
+  showSidebar,
+  store,
+} from "./captureKit";
+import { LISTING_NAMES, listingIn } from "./harness/fileListing";
+import type { VisualScenario } from "./harness/mockBackend";
+
+const SIDEBAR = id("sidebar");
+const DIALOG = "[role=dialog]";
+const MENU = "[role=menu]";
+const TRANSFER_VIEW = id("transfer-view");
+
+const STATES = {
+  list: "Browse a home folder with many files: can I tell folders, links and modes apart?",
+  "multi-select": "Select a range of files: how many are selected, and is it clear which?",
+  "row-menu": "Open a file's actions: can I find permissions, owner and symlink?",
+  "permissions-special": "Change the mode of a setuid/setgid program: are the special bits shown?",
+  "permissions-unknown": "Change the mode of a file with an ACL: is it clear why no bits are set?",
+  owner: "Change a file's owner.",
+  symlink: "Create a symlink to a file.",
+  "transfer-view": "Copy between this computer and a server: both sides listed side by side.",
+} as const;
+type State = keyof typeof STATES;
+
+const CAPTURES = new CaptureSet<State>("file-browser-list", STATES);
+
+const LOCAL_DIR = "/home/visual";
+const REMOTE_DIR = "/srv/app";
+
+/** A live local terminal gives the file browser its local mode (#5591). */
+const SCENARIO: VisualScenario = {
+  terminal: true,
+  fileListing: true,
+  answers: { local_list_dir: listingIn(LOCAL_DIR) },
+};
+
+/** The transfer view's remote pane lists an SSH session (a type that browses files). */
+const TRANSFER_SCENARIO: VisualScenario = {
+  terminal: true,
+  builtinTypes: true,
+  answers: {
+    local_list_dir: listingIn(LOCAL_DIR),
+    session_list_files: listingIn(REMOTE_DIR),
+  },
+};
+
+test.beforeAll(() => CAPTURES.writeIndex());
+
+/**
+ * A selected row shows its mode on an overlay over the end of its own row
+ * (FileBrowser.css, #5591), so the overlay text lies inside the row's button.
+ */
+const SELECTED_ROW_META: ByDesign = {
+  kind: "text-overlap",
+  match: /^span\.file-browser__permissions .* overlaps \[data-testid=file-row-/,
+  why: "a selected row's mode overlay covers the end of its own row",
+};
+
+const row = (name: string) => id(`file-row-${name}`);
+
+/** Boot with a local terminal and show its listing in the Files sidebar. */
+async function openFiles(page: Page, theme: string): Promise<void> {
+  await boot(page, SCENARIO, theme);
+  await store(
+    page,
+    "addTab",
+    "Shell",
+    "local",
+    { type: "local", config: {} },
+    {
+      contentType: "terminal",
+    }
+  );
+  await showSidebar(page, "files");
+  await page.locator(row(LISTING_NAMES.notes)).waitFor();
+}
+
+/** Open a row's "…" menu. */
+async function openRowMenu(page: Page, name: string): Promise<void> {
+  await page.locator(row(name)).hover();
+  await page.locator(id(`file-row-menu-${name}`)).click();
+  await page.locator(MENU).waitFor();
+}
+
+/** Open a row's menu and pick one of its items. */
+async function pickRowAction(page: Page, name: string, action: string): Promise<void> {
+  await openRowMenu(page, name);
+  await page.locator(id(`file-menu-${action}`)).click();
+  await page.locator(DIALOG).waitFor();
+}
+
+/** Open the transfer view on an SSH terminal's session and wait for both panes. */
+async function openTransferView(page: Page, theme: string): Promise<void> {
+  await boot(page, TRANSFER_SCENARIO, theme);
+  await store(
+    page,
+    "addTab",
+    "build.example.com",
+    "ssh",
+    { type: "ssh", config: { host: "build.example.com", port: 22, username: "ci" } },
+    { contentType: "terminal" }
+  );
+  const tabId = await page.evaluate(() => {
+    const state = window.__visual.store.getState() as unknown as {
+      tabContent: Record<string, { id: string; contentType: string; sessionId?: string | null }>;
+    };
+    return Object.values(state.tabContent).find((t) => t.contentType === "terminal")?.id ?? null;
+  });
+  expect(tabId, "the SSH terminal tab").not.toBeNull();
+  await expect
+    .poll(() =>
+      page.evaluate((tid) => {
+        const state = window.__visual.store.getState() as unknown as {
+          tabContent: Record<string, { sessionId?: string | null }>;
+        };
+        return state.tabContent[tid as string]?.sessionId ?? null;
+      }, tabId)
+    )
+    .not.toBeNull();
+  await store(page, "openTransferViewTab", {
+    remoteTabId: tabId,
+    localPath: LOCAL_DIR,
+    remotePath: REMOTE_DIR,
+  });
+  const view = page.locator(TRANSFER_VIEW);
+  await view.waitFor();
+  await expect(view.getByText(LISTING_NAMES.notes)).toHaveCount(2);
+}
+
+for (const win of CAPTURE_WINDOWS) {
+  for (const theme of CAPTURE_THEMES) {
+    test.describe(`file browser list at ${win.width}x${win.height}, ${theme}`, () => {
+      test.use({ viewport: win });
+
+      test("listing, selection and row menu", async ({ page }) => {
+        await openFiles(page, theme);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "list", win, theme, SIDEBAR);
+
+        await page.locator(row(LISTING_NAMES.setuid)).click();
+        await page.locator(row(LISTING_NAMES.report)).click({ modifiers: ["Shift"] });
+        await expect(page.locator(id("file-browser-selected-count"))).toHaveText("3 selected");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "multi-select", win, theme, SIDEBAR, [SELECTED_ROW_META]);
+
+        await page.keyboard.press("Escape");
+        await openRowMenu(page, LISTING_NAMES.setuid);
+        await expect(page.locator(id("file-menu-permissions"))).toBeVisible();
+        await expect(page.locator(id("file-menu-owner"))).toBeVisible();
+        await expect(page.locator(id("file-menu-symlink"))).toBeVisible();
+        await settle(page);
+        await CAPTURES.shoot(page, "row-menu", win, theme, MENU);
+      });
+
+      test("permissions, owner and symlink dialogs", async ({ page }) => {
+        await openFiles(page, theme);
+
+        await pickRowAction(page, LISTING_NAMES.setuid, "permissions");
+        await expect(page.locator(id("permissions-octal"))).toHaveValue("6755");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "permissions-special", win, theme, DIALOG);
+        await page.locator(id("permissions-cancel")).click();
+
+        await pickRowAction(page, LISTING_NAMES.acl, "permissions");
+        await expect(page.locator(id("permissions-unknown"))).toBeVisible();
+        await expect(page.locator(id("permissions-apply"))).toBeDisabled();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "permissions-unknown", win, theme, DIALOG);
+        await page.locator(id("permissions-cancel")).click();
+
+        await pickRowAction(page, LISTING_NAMES.notes, "owner");
+        await page.locator(id("owner-uid")).fill("1001");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "owner", win, theme, DIALOG);
+        await page.locator(id("owner-cancel")).click();
+
+        await pickRowAction(page, LISTING_NAMES.report, "symlink");
+        await page.locator(id("symlink-name")).fill("latest-report.pdf");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "symlink", win, theme, DIALOG);
+      });
+
+      test("transfer view with both panes listed", async ({ page }) => {
+        await openTransferView(page, theme);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "transfer-view", win, theme, TRANSFER_VIEW);
+      });
+    });
+  }
+}

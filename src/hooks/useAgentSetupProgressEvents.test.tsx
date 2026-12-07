@@ -3,6 +3,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useAgentSetupProgressEvents } from "./useAgentSetupProgressEvents";
+import {
+  forgetBackgroundSetupToast,
+  showBackgroundSetupToast,
+} from "@/components/Sidebar/agentSetupToast";
 
 type ProgressCallback = (
   agentId: string,
@@ -19,7 +23,12 @@ vi.mock("@/services/events", () => ({
   }),
 }));
 
-const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
+const toastMock = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  info: vi.fn(),
+  loading: vi.fn(),
+}));
 vi.mock("@/components/ui", () => ({ toast: toastMock }));
 
 function Probe(): null {
@@ -86,6 +95,32 @@ describe("useAgentSetupProgressEvents (#5906)", () => {
       kind: "failed",
       message: "Download failed",
     });
+    act(() => root.unmount());
+  });
+
+  it("resolves a closed dialog's toast in place instead of a second one (#6721)", async () => {
+    vi.clearAllMocks();
+    forgetBackgroundSetupToast("a");
+    useAgentSetupStatus.getState().registerSetupTab("t1", {
+      agentId: "a",
+      agentName: "box",
+      sessionId: "s1",
+      reportsExit: false,
+    });
+    const root = createRoot(document.createElement("div"));
+    await act(async () => {
+      root.render(<Probe />);
+      await Promise.resolve();
+    });
+    showBackgroundSetupToast("a", "box");
+    act(() => progressCallback?.("a", "upload", "Uploading…", "s1"));
+    act(() => progressCallback?.("a", "installed", "ok", "s1"));
+    expect(toastMock.success).toHaveBeenCalledTimes(1);
+    expect(toastMock.success).toHaveBeenCalledWith("Agent installed on box", {
+      id: "agent-setup-a",
+    });
+    // The setup is still folded into the row's phase.
+    expect(useAgentSetupStatus.getState().phases.a).toBe("installed");
     act(() => root.unmount());
   });
 });

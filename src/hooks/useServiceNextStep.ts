@@ -17,6 +17,8 @@ export interface NextStepTargets {
   listenOn: (id: string, port: number) => void | Promise<void>;
   /** A tunnel's SSH connection, for "Edit connection". */
   sshConnectionId?: string;
+  /** Restart it, as its Restart action does, to apply saved changes (#6774). */
+  restart?: (id: string) => void | Promise<void>;
 }
 
 /** The service a start is of, so its failure toast is keyed to it (#6248). */
@@ -59,7 +61,7 @@ export async function told(
  */
 export function useServiceNextStep(
   model: Pick<ServiceModel, "id" | "kind" | "name" | "where">,
-  { edit, listenOn, sshConnectionId }: NextStepTargets
+  { edit, listenOn, sshConnectionId, restart }: NextStepTargets
 ): (step: ServiceNextStep) => void | Promise<void> {
   const connectAgent = useConnectAgent();
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
@@ -113,6 +115,8 @@ export function useServiceNextStep(
             : openConnectionEditorTab(sshConnectionId);
         case "retryNow":
           return server ? undefined : retryTunnelNow(id);
+        case "restart":
+          return restart?.(id);
       }
     },
     [
@@ -123,6 +127,7 @@ export function useServiceNextStep(
       sshConnectionId,
       edit,
       listenOn,
+      restart,
       connectAgent,
       setUnlockDialogOpen,
       checkTunnelsAgain,

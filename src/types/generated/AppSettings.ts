@@ -110,6 +110,15 @@ confirmCloseAttachedTab?: boolean,
  */
 confirmUndoableDelete?: boolean, 
 /**
+ * Ask before a paste that holds a line break into a terminal whose
+ * program has bracketed paste off, where each line runs as a command as
+ * it arrives (#6748). The dialog's "Don't ask again" opt-out flips this to
+ * `false`. `None` → the frontend default (treated as `true`). Owned by the
+ * frontend `AppSettings.warnMultiLinePaste`; persisted here so the opt-out
+ * survives a restart.
+ */
+warnMultiLinePaste?: boolean, 
+/**
  * When true (default), saving terminal content to a file shows a dialog
  * offering to open the saved file in a Monaco editor tab. When false, the
  * file is saved silently and no dialog or editor tab is opened.
@@ -214,6 +223,17 @@ credentialAutoLockMinutes?: number,
  * Right-click behavior: "contextMenu" or "quickAction". None = platform default.
  */
 rightClickBehavior?: RightClickBehavior, 
+/**
+ * Copy terminal text to the clipboard as soon as it is selected
+ * (#6755). `None` → the platform default (on for Linux, off elsewhere).
+ */
+copyOnSelect?: boolean, 
+/**
+ * Paste with a middle-click in the terminal (#6755); on Linux the
+ * primary selection, else the clipboard. `None` → the platform default
+ * (on for Linux, off elsewhere).
+ */
+middleClickPaste?: boolean, 
 /**
  * Default line ending sent on Enter and used to normalize pasted text:
  * "cr", "lf", or "crlf". None = frontend default ("lf").

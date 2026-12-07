@@ -4,6 +4,8 @@
  * action without one shows the generic command glyph.
  */
 import {
+  AArrowDown,
+  AArrowUp,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -67,6 +69,9 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   ),
   "prev-tab": ChevronLeft,
   "clear-terminal": Eraser,
+  "increase-terminal-text": AArrowUp,
+  "decrease-terminal-text": AArrowDown,
+  "reset-terminal-text": RotateCcw,
   "find-in-terminal": Search,
   "jump-prev-prompt": ArrowUpFromLine,
   "jump-next-prompt": ArrowDownToLine,

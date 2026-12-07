@@ -14,6 +14,12 @@ vi.mock("@/services/api", async () => {
   };
 });
 
+vi.mock("@/components/ui/Toast/toast", async (importOriginal) =>
+  (await import("@/test/inlineStatusProbe")).probeInlineStatus(importOriginal)
+);
+
+import { toast } from "@/components/ui";
+import { recordToastCalls } from "@/test/inlineStatusProbe";
 import {
   unlockCredentialStore,
   resetCredentialStore,
@@ -48,9 +54,10 @@ describe("UnlockDialog", () => {
     mockedOsAuth.mockResolvedValue(OS_AUTH_UNAVAILABLE);
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
+  afterEach(async () => {
+    await act(async () => root.unmount());
     container.remove();
+    vi.restoreAllMocks();
   });
 
   it("renders the description and the password field as separate blocks in one stack (#4710)", async () => {
@@ -344,6 +351,31 @@ describe("UnlockDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("shows the reset message as a toast after the dialog closed (#6718)", async () => {
+    mockedUnlock.mockRejectedValueOnce({ message: "corrupt", corrupted: true });
+    mockedReset.mockResolvedValueOnce(undefined);
+    const calls = recordToastCalls(vi.spyOn(toast, "success"));
+    // A parent that really closes the dialog.
+    const onOpenChange = (open: boolean) =>
+      root.render(<UnlockDialog open={open} onOpenChange={onOpenChange} />);
+    await act(async () => {
+      root.render(<UnlockDialog open={true} onOpenChange={onOpenChange} />);
+    });
+
+    await submitPassword("anything");
+    await act(async () => {
+      (query("unlock-dialog-reset") as HTMLButtonElement).click();
+    });
+
+    expect(query("unlock-dialog-input")).toBeNull();
+    expect(calls).toEqual([
+      {
+        message: "Credential store reset — set a new master password to start over",
+        inline: false,
+      },
+    ]);
+  });
+
   // --- #5838: a plain field and a short reset link ---
 
   it("labels the field once, with no placeholder repeating the label", async () => {
@@ -354,6 +386,30 @@ describe("UnlockDialog", () => {
     expect(input.getAttribute("placeholder")).toBeNull();
     expect(query("unlock-dialog-field")?.textContent).toContain("Master password");
     expect(query("unlock-dialog-forgot")?.textContent).toBe("Forgot master password?");
+  });
+
+  // --- #6719: the disabled Unlock stays the primary; the reset reads as a link ---
+
+  it("keeps the empty-field Unlock a disabled primary, unlike the secondary Cancel", async () => {
+    await act(async () => {
+      root.render(<UnlockDialog open={true} onOpenChange={vi.fn()} />);
+    });
+    const unlock = query("unlock-dialog-unlock") as HTMLButtonElement;
+    const cancel = query("unlock-dialog-cancel") as HTMLButtonElement;
+    expect(unlock.disabled).toBe(true);
+    expect(unlock.classList.contains("ui-btn--primary")).toBe(true);
+    expect(cancel.classList.contains("ui-btn--secondary")).toBe(true);
+  });
+
+  it("renders 'Forgot master password?' as a link-styled button", async () => {
+    await act(async () => {
+      root.render(<UnlockDialog open={true} onOpenChange={vi.fn()} />);
+    });
+    const forgot = query("unlock-dialog-forgot") as HTMLButtonElement;
+    expect(forgot.tagName).toBe("BUTTON");
+    expect(forgot.type).toBe("button");
+    expect(forgot.classList.contains("ui-btn--link")).toBe(true);
+    expect(forgot.classList.contains("ui-btn--ghost")).toBe(false);
   });
 
   it("Cancel closes the dialog while a connect waits, without the fallback", async () => {

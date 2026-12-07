@@ -11,10 +11,15 @@ export type Severity = "normal" | "warning" | "critical";
  * warning band starts early.
  */
 export function severityLevel(value: number): Severity {
-  if (value >= 90) return "critical";
-  if (value >= 70) return "warning";
+  if (value >= MENU_CRITICAL_PERCENT) return "critical";
+  if (value >= MENU_WARNING_PERCENT) return "warning";
   return "normal";
 }
+
+/** Where the host menu's bars turn amber (#6734 states it under the bars). */
+export const MENU_WARNING_PERCENT = 70;
+/** Where the host menu's bars turn red (#6734 states it under the bars). */
+export const MENU_CRITICAL_PERCENT = 90;
 
 /**
  * Status-bar severity (#5563). The status bar is ambient chrome: colour there

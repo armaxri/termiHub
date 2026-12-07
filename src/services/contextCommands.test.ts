@@ -94,6 +94,9 @@ describe("CONTEXT_COMMANDS registry", () => {
         "move-tab-to-panel-up",
         "move-tab-to-panel-down",
         "merge-panel",
+        "increase-terminal-text",
+        "decrease-terminal-text",
+        "reset-terminal-text",
         ...Array.from({ length: 9 }, (_, i) => `switch-to-tab-${i + 1}`),
       ].sort()
     );

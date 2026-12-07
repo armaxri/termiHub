@@ -67,6 +67,8 @@ interface TerminalConnectionOverlayProps {
   keyPath?: string;
   /** The existing Docker container, named in a missing container's hint (#6631). */
   containerName?: string;
+  /** The shell a local connection starts, named in its start-failure hint (#6749). */
+  shellProgram?: string;
 }
 
 /** Seconds after which a still-pending connect is flagged as unusually slow. */
@@ -109,6 +111,7 @@ export function TerminalConnectionOverlay({
   connectionId,
   keyPath,
   containerName,
+  shellProgram,
 }: TerminalConnectionOverlayProps) {
   const closeTab = useAppStore((s) => s.closeTab);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
@@ -214,6 +217,8 @@ export function TerminalConnectionOverlay({
   const hint = connectionErrorHint(backendFamily, errorKind, platform, {
     keyPath,
     containerName,
+    shellProgram,
+    savedConnection: connectionId !== undefined,
   });
   // Whether "Update credentials" shows after a rejected sign-in (#6485).
   const canReenter = useCredentialReentryTarget(tabId) !== null;

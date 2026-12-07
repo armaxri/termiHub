@@ -866,9 +866,12 @@ jobs:
         continue-on-error: true
         env:
           GRADED_BRANCH: ${{ matrix.branch }}
+        # `report` exits 1 with a ::error:: annotation when the frontend half is
+        # missing (#6712); keep its status but still write the summary below.
         run: |
+          rc=0
           scripts/internal/harness-coverage.sh report --out-dir harness-coverage \
-            --branch "$GRADED_BRANCH"
+            --branch "$GRADED_BRANCH" || rc=$?
           {
             echo "## Harness coverage (bridge harness lane, Linux)"
             echo ""
@@ -880,6 +883,7 @@ jobs:
             fi
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
 
       - name: Upload harness coverage artifact
         if: always() && env.MEASURE_COVERAGE == 'true'

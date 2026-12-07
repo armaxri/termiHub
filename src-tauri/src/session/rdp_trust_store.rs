@@ -108,6 +108,31 @@ impl RdpTrustStore {
         }
     }
 
+    /// The fingerprints currently trusted for `host`, in stored order (empty
+    /// when the host has none remembered). Used to show the previously-trusted
+    /// certificate beside a *changed* one in the cert prompt (#6792), as the SSH
+    /// host-key prompt does. Read from this store only, never from the server.
+    pub fn fingerprints_for(&self, host: &str) -> Vec<String> {
+        self.entries
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(host)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The previously-trusted fingerprints to show for a prompt classified as
+    /// `lookup` (#6792): the remembered ones on [`TrustLookup::Changed`], else
+    /// `None` (first contact has nothing to compare against). Never invents one:
+    /// an empty list is `None`.
+    pub fn previous_fingerprints(&self, host: &str, lookup: TrustLookup) -> Option<Vec<String>> {
+        if lookup != TrustLookup::Changed {
+            return None;
+        }
+        let fps = self.fingerprints_for(host);
+        (!fps.is_empty()).then_some(fps)
+    }
+
     /// Remember `fingerprint` as trusted for `host` and persist immediately.
     ///
     /// Idempotent: remembering an already-trusted pair is a no-op. Persistence
@@ -241,6 +266,27 @@ mod tests {
         store.remember("host:3389", FP_A);
         // Same host, different key → the changed/MITM case, not "unknown".
         assert_eq!(store.lookup("host:3389", FP_B), TrustLookup::Changed);
+    }
+
+    #[test]
+    fn previous_fingerprints_only_on_a_changed_certificate() {
+        let store = RdpTrustStore::in_memory();
+        // First contact: nothing to compare against, never an invented prior.
+        let first = store.lookup("host:3389", FP_A);
+        assert_eq!(store.previous_fingerprints("host:3389", first), None);
+
+        store.remember("host:3389", FP_A);
+        // Trusted: no prompt, no prior.
+        let trusted = store.lookup("host:3389", FP_A);
+        assert_eq!(store.previous_fingerprints("host:3389", trusted), None);
+        // Changed: the remembered fingerprint, read from the store (#6792).
+        let changed = store.lookup("host:3389", FP_B);
+        assert_eq!(
+            store.previous_fingerprints("host:3389", changed),
+            Some(vec![FP_A.to_string()])
+        );
+        // Another host's trust never leaks into this one's prior.
+        assert!(store.fingerprints_for("other:3389").is_empty());
     }
 
     #[test]

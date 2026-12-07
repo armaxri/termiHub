@@ -250,19 +250,22 @@ describe("AgentNode — agent rows (#5851)", () => {
       expect(dot?.className).not.toContain("status-dot--disconnected");
       expect(dot?.getAttribute("aria-label")).toBe("Agent not installed");
       expect(q(`agent-reconnect-${AGENT_ID}`)).toBeNull();
-      expect(q(`agent-setup-${AGENT_ID}`)?.getAttribute("aria-label")).toBe("Set up agent");
+      // One Set up action (#6721): the reason line's, no icon beside the name.
+      expect(q(`agent-setup-${AGENT_ID}`)).toBeNull();
+      expect(q(`agent-reason-step-setup-${AGENT_ID}`)?.textContent).toBe("Set up agent");
       expect(q(`agent-empty-${AGENT_ID}`)?.textContent).toBe(
         "The agent is not installed on build-01.example.com yet. Set up agent"
       );
 
-      act(() => q(`agent-setup-${AGENT_ID}`)!.click());
+      act(() => q(`agent-reason-step-setup-${AGENT_ID}`)!.click());
       expect(document.querySelector('[data-testid="setup-dialog-open"]')).not.toBeNull();
     });
 
     it("a stored not-installed error stays neutral after a remount", () => {
       renderAgent(makeAgent({ lastError: "[thub-code:agent_missing] not found" }));
       expect(q(`agent-state-${AGENT_ID}`)?.className).toContain("status-dot--disabled");
-      expect(q(`agent-setup-${AGENT_ID}`)).not.toBeNull();
+      expect(q(`agent-reason-step-setup-${AGENT_ID}`)).not.toBeNull();
+      expect(q(`agent-setup-${AGENT_ID}`)).toBeNull();
     });
 
     it("any other failure is still red + Reconnect", async () => {

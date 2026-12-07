@@ -191,8 +191,18 @@ describe("SchedulesSection (PROD-043)", () => {
       expect(query("schedules-pause-toggle")).toBeNull();
       await render([], true, closed);
       expect(query("schedules-pause-toggle")).not.toBeNull();
-      await render([view()], false, closed);
+      await render([view({ enabled: true })], false, closed);
       expect(query("schedules-pause-toggle")).not.toBeNull();
+    });
+
+    it("hides Pause all while no schedule is switched on (#6734)", async () => {
+      await render([view(), view({ id: "s2" })], false, closed);
+      expect(query("schedules-pause-toggle")).toBeNull();
+      await render([view(), view({ id: "s2", enabled: true })], false, closed);
+      expect(query("schedules-pause-toggle")!.textContent).toBe("Pause all");
+      // A pause left on with every schedule off can still be undone.
+      await render([view()], true, closed);
+      expect(query("schedules-pause-toggle")!.textContent).toBe("Resume");
     });
   });
 

@@ -142,6 +142,22 @@ for (const viewport of [
       await page.locator(id("automation-editor-save-run")).click({ force: true });
       await expect(page.locator(id("automation-editor-keys-error-0-0"))).toBeVisible();
       await expect(page.locator(id("automation-editor-name"))).toBeFocused();
+      // One ring at a time (#6732): the focused Name in error draws its ring in
+      // the error colour, never the blue focus ring around a red border.
+      const ring = await page.locator(id("automation-editor-name")).evaluate((el) => {
+        const probe = document.createElement("div");
+        probe.style.color = "var(--color-error)";
+        document.body.appendChild(probe);
+        const error = getComputedStyle(probe).color;
+        probe.style.color = "var(--focus-border)";
+        const focus = getComputedStyle(probe).color;
+        probe.remove();
+        const style = getComputedStyle(el);
+        return { shadow: style.boxShadow, border: style.borderTopColor, error, focus };
+      });
+      expect(ring.border).toBe(ring.error);
+      expect(ring.shadow).toContain(ring.error);
+      expect(ring.shadow).not.toContain(ring.focus);
       await check(page, "new-keys-errors");
     });
 

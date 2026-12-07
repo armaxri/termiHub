@@ -543,6 +543,14 @@ describe("multi-line broadcast paste confirmation (#3443)", () => {
   it("does not ask for a multi-line paste when broadcast is off", async () => {
     const harness = await setup(false, "o");
     mockReadClipboard.mockResolvedValueOnce("a\nb\n");
+    // A program with bracketed paste on: the multi-line check (#6748) stays quiet.
+    const xterm = {
+      ...createMockXterm(),
+      modes: { bracketedPasteMode: true },
+    } as unknown as XTerm;
+    act(() =>
+      registryActions.register("osrc", document.createElement("div"), xterm, createMockFitAddon())
+    );
 
     await act(async () => {
       await registryActions.pasteToTerminal("osrc");
@@ -550,7 +558,7 @@ describe("multi-line broadcast paste confirmation (#3443)", () => {
 
     expect(useAppStore.getState().largePasteDialog.open).toBe(false);
     expect(sendInput).toHaveBeenCalledTimes(1);
-    expect(sendInput).toHaveBeenCalledWith("session-osrc", "a\nb\n");
+    expect(sendInput).toHaveBeenCalledWith("session-osrc", "\x1b[200~a\nb\n\x1b[201~");
     harness.teardown();
   });
 });

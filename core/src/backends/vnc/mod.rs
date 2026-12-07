@@ -49,7 +49,7 @@ use crate::connection::{
     OutputReceiver, SettingsSchema,
 };
 use crate::connection::{FileChannelPolicy, FileSideChannel, FileSideChannelKind};
-use crate::errors::SessionError;
+use crate::errors::{ConnectFailureKind, SessionError};
 use crate::files::FileBrowser;
 use crate::monitoring::MonitoringProvider;
 
@@ -389,8 +389,9 @@ async fn build_vencrypt_config(cfg: &VncConfig) -> Result<VencryptConfig, Sessio
     })
 }
 
-/// Map a `vnc-rs` error to a [`SessionError`], distinguishing auth rejection so
-/// the message is actionable.
+/// Map a `vnc-rs` error to a [`SessionError`], distinguishing auth rejection,
+/// TLS failures and unsupported security types so the message is actionable
+/// (#6590).
 fn map_vnc_err(e: VncError) -> SessionError {
     match e {
         // Typed, so the graphical manager never auto-reconnects into a
@@ -405,6 +406,19 @@ fn map_vnc_err(e: VncError) -> SessionError {
         }
         VncError::NoPassword => SessionError::InvalidConfig(
             "VNC server requires a password but none was provided".to_string(),
+        ),
+        // A TLS (VeNCrypt) handshake or certificate verification failure, or
+        // an unusable CA bundle: the fix is in the connection's TLS settings
+        // (#6590). The library's text stays as the detail.
+        VncError::Tls(detail) => SessionError::classified(ConnectFailureKind::TlsFailed, detail),
+        // The server offers no security type (or VeNCrypt version / sub-type)
+        // this client supports (#6590): the fix is on the server.
+        VncError::UnsupportedSecurity(detail) => {
+            SessionError::classified(ConnectFailureKind::SecurityUnsupported, detail)
+        }
+        VncError::InvalidSecurityTyep(kind) => SessionError::classified(
+            ConnectFailureKind::SecurityUnsupported,
+            format!("the server chose unknown security type {kind}"),
         ),
         other => SessionError::SpawnFailed(format!("VNC error: {other}")),
     }
@@ -1365,6 +1379,38 @@ mod tests {
             map_vnc_err(VncError::General("denied".into())),
             SessionError::SpawnFailed(_)
         ));
+    }
+
+    /// A VeNCrypt TLS failure — the configured CA does not accept the server
+    /// certificate — is the typed `tls_failed` with the library text as its
+    /// detail, not "Spawn failed: VNC error: …" (#6590).
+    #[test]
+    fn a_tls_failure_maps_to_tls_failed() {
+        let detail = "VeNCrypt TLS handshake failed: invalid peer certificate: UnknownIssuer";
+        let err = map_vnc_err(VncError::Tls(detail.into()));
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(ConnectFailureKind::TlsFailed)
+        );
+        assert_eq!(err.user_message(), detail);
+    }
+
+    /// A server whose security types (or VeNCrypt version / sub-types) this
+    /// client cannot use is the typed `security_unsupported` (#6590).
+    #[test]
+    fn an_unsupported_security_type_maps_to_security_unsupported() {
+        for e in [
+            VncError::UnsupportedSecurity("server offered no supported security type".into()),
+            VncError::InvalidSecurityTyep(42),
+        ] {
+            let err = map_vnc_err(e);
+            assert_eq!(
+                err.connect_failure_kind(),
+                Some(ConnectFailureKind::SecurityUnsupported),
+                "{err:?}"
+            );
+            assert!(!err.user_message().starts_with("Spawn failed"));
+        }
     }
 
     /// Every server-protocol `VncError` kind maps to a user-facing reason
