@@ -164,6 +164,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const pendingSettingsCategory = useAppStore((s) => s.pendingSettingsCategory);
   const pendingSettingsPluginId = useAppStore((s) => s.pendingSettingsPluginId);
   const pendingSettingsSection = useAppStore((s) => s.pendingSettingsSection);
+  const pendingSettingsSearch = useAppStore((s) => s.pendingSettingsSearch);
 
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>("general");
   const [focusPluginId, setFocusPluginId] = useState<string | null>(null);
@@ -313,7 +314,14 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   // the requested category and, for Plugins, remember which plugin to focus.
   // Clearing the store fields prevents re-applying on the next unrelated open.
   useEffect(() => {
-    if (!pendingSettingsCategory && !pendingSettingsPluginId && !pendingSettingsSection) return;
+    if (
+      !pendingSettingsCategory &&
+      !pendingSettingsPluginId &&
+      !pendingSettingsSection &&
+      pendingSettingsSearch === null
+    ) {
+      return;
+    }
     if (pendingSettingsCategory) {
       setActiveCategory(pendingSettingsCategory as SettingsCategory);
     }
@@ -325,12 +333,20 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       setSearchQuery("");
       setFocusSection(pendingSettingsSection);
     }
+    // A search from elsewhere (the command palette, #6675) fills the box.
+    if (pendingSettingsSearch !== null) setSearchQuery(pendingSettingsSearch);
     useAppStore.setState({
       pendingSettingsCategory: null,
       pendingSettingsPluginId: null,
       pendingSettingsSection: null,
+      pendingSettingsSearch: null,
     });
-  }, [pendingSettingsCategory, pendingSettingsPluginId, pendingSettingsSection]);
+  }, [
+    pendingSettingsCategory,
+    pendingSettingsPluginId,
+    pendingSettingsSection,
+    pendingSettingsSearch,
+  ]);
 
   // Scroll a deep-linked section into view once its category has rendered
   // (#6476: the Plugins view's "Browse plugins…" lands on Browse plugins).
