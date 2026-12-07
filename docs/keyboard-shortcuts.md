@@ -327,13 +327,38 @@ The tab strip has one Tab stop: the active tab. When a tab has focus:
 
 <kbd>Enter</kbd> / <kbd>Space</kbd> only moves focus into a terminal; other tabs keep
 focus, and <kbd>Tab</kbd> moves into their panel. Closing a tab with a live session asks
-first, exactly as its **X** does.
+first, exactly as its **X** does (see [Closing tabs](#closing-tabs)).
 
 A **tab-group chip** above the strip answers to:
 
 | Key                                      | Action              |
 | ---------------------------------------- | ------------------- |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Close the tab group |
+
+## Closing tabs
+
+**Ending a shell closes its tab.** When you end a local, WSL or Docker shell on
+purpose (`exit`, <kbd>Ctrl</kbd>+<kbd>D</kbd>), its tab closes, with the usual
+**Reopen** toast. A shell that exits with an error, a dropped connection, an
+SSH logout and a serial or telnet session keep their tab and its "Session
+ended" strip, so you can see what happened. To keep every tab open, set
+**Settings ▸ Safety prompts ▸ When a shell exits normally** to **Keep the tab
+open**.
+
+**Closing a tab asks only while a program runs.** With **Ask before closing a
+live session** on **Only when a program is running** (the default), closing a
+shell that sits at its prompt closes at once. Closing one that runs a program
+asks, and names the program: "“make” is still running in “build”. Closing the
+tab ends it." Closing a panel or tab group counts the running programs apart
+from the other sessions.
+
+termiHub knows a program runs from the shell's command marks (OSC 133), which
+the connection's **Shell integration** setting turns on. A shell that does not
+send them (integration off, cmd, an SSH host shell without it) still asks every
+time: termiHub never assumes a session is idle when it cannot tell. A program
+started in the background (`sleep 100 &`) does not count as running. The other
+choices (**Always**, **Only for keyboard shortcuts**, **Only for mouse closes**,
+**Never**) ask whatever the session is doing.
 
 ## Services list keys
 
