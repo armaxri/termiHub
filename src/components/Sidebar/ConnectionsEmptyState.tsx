@@ -1,7 +1,11 @@
 import { Network, Plus } from "lucide-react";
-import { Button, EmptyState } from "@/components/ui";
+import { EmptyState, SidebarEmptyState } from "@/components/ui";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+/** What the Connections area is for (#6579). */
+export const CONNECTIONS_PURPOSE =
+  "Save the hosts, shells and devices you use, and open each one again in one click.";
+
 /** The compact line, which points at the header's "New" menu (#5848). */
 export const COMPACT_EMPTY_TEXT = "No saved connections. Add one with “New” above.";
 
@@ -48,24 +52,19 @@ export function ConnectionsEmptyState({
     );
   }
 
+  // The shared sidebar pattern (#6579): the area's icon, title, purpose, button.
   return (
-    <EmptyState
-      role={null}
-      icon={<Network size={ICON_SIZE.md} aria-hidden />}
+    <SidebarEmptyState
+      icon={Network}
       title="No connections yet"
-      description="Create your first connection to get started."
+      purpose={CONNECTIONS_PURPOSE}
       data-testid="connections-empty-state"
-      action={
-        <Button
-          variant="primary"
-          size="sm"
-          icon={<Plus size={ICON_SIZE.sm} />}
-          onClick={onNewConnection}
-          data-testid="connections-empty-new-connection"
-        >
-          New connection
-        </Button>
-      }
+      primaryAction={{
+        label: "New connection",
+        icon: <Plus size={ICON_SIZE.sm} />,
+        onClick: onNewConnection,
+        testId: "connections-empty-new-connection",
+      }}
     />
   );
 }

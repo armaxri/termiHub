@@ -51,7 +51,9 @@
     server-side, as the Docker and macOS twins do: sessions prints the main
     sshd's master PID and every process below it as JSON (pid, ppid, name,
     command line); kill-sessions -Pids '<pid> ...' ends each named connection
-    (a direct child of that master, nothing else) and then its processes.
+    (a direct child of that master, nothing else) and then its processes,
+    skips a PID that is no connection any more (it already ended) and waits
+    until the killed connections have exited.
 
     stop / start take the listener down and bring it back (state kept); stop
     also ends the sessions the fixture's sshd spawned. down removes the
@@ -534,6 +536,14 @@ function Stop-FixtureSession([string]$PidList) {
     # master), so nothing else on the host is ever touched. The connection's
     # process goes first, so the client sees the link drop rather than a
     # clean shell exit; the processes below it (collected before) follow.
+    #
+    # A PID that is no longer a connection is skipped, not an error: the
+    # harness lists sessions and kills them in two steps, and a connection
+    # that ended in between (its client closed it, or a parallel test's
+    # session finished) is already gone, which is what was asked (#6353).
+    # It is never killed: a reused PID may name something else by now.
+    # Then it waits until every killed connection has really exited, so the
+    # caller's next look at the sessions no longer sees it.
     $masterPid = Get-SshdMasterPid
     if ($null -eq $masterPid) {
         throw 'the fixture sshd is not running'
@@ -543,17 +553,44 @@ function Stop-FixtureSession([string]$PidList) {
         throw 'kill-sessions needs -Pids'
     }
     $below = @(Get-DescendantProcess $masterPid)
+    $killed = [Collections.Generic.List[int]]::new()
     foreach ($token in $tokens) {
         $id = [int]$token
         $connection = @($below | Where-Object { [int]$_.ProcessId -eq $id -and [int]$_.ParentProcessId -eq $masterPid })
         if ($connection.Count -eq 0) {
-            throw "pid $id is no connection of the fixture sshd (master $masterPid)"
+            Write-FixtureLog "pid $id is no connection of the fixture sshd (master $masterPid) any more; already gone, skipped"
+            continue
         }
         $victims = @($id) + @(Get-DescendantProcess $id | ForEach-Object { [int]$_.ProcessId })
         foreach ($victim in $victims) {
-            Stop-Process -Id $victim -Force -ErrorAction SilentlyContinue
+            try {
+                Stop-Process -Id $victim -Force -ErrorAction Stop
+            } catch {
+                # No such process: it exited on its own (or with its parent).
+                # Anything else (access denied) is logged; the wait below
+                # then fails if the connection itself survived.
+                if ($_.FullyQualifiedErrorId -notlike 'NoProcessFoundForGivenId*') {
+                    Write-FixtureLog "could not stop pid $victim of connection ${id}: $($_.Exception.Message)"
+                }
+            }
         }
-        Write-FixtureLog "dropped connection $id (pids $($victims -join ' '))"
+        $killed.Add($id)
+        Write-FixtureLog "dropping connection $id (pids $($victims -join ' '))"
+    }
+    if ($killed.Count -eq 0) {
+        return
+    }
+    $deadline = (Get-Date).AddSeconds(15)
+    while ($true) {
+        $alive = @($killed | Where-Object { $null -ne (Get-Process -Id $_ -ErrorAction SilentlyContinue) })
+        if ($alive.Count -eq 0) {
+            Write-FixtureLog "dropped connection(s) $($killed -join ' ')"
+            return
+        }
+        if ((Get-Date) -ge $deadline) {
+            throw "connection(s) $($alive -join ' ') of the fixture sshd (master $masterPid) still run 15s after the kill"
+        }
+        Start-Sleep -Milliseconds 200
     }
 }
 

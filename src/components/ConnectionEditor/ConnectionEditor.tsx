@@ -72,7 +72,7 @@ import {
   SshEditorSettings,
   SshConfigImportConnection,
 } from "@/types/connection";
-import { SettingsNav } from "@/components/Settings";
+import { SettingsNav, settingsTabId } from "@/components/Settings";
 import {
   Button,
   Field,
@@ -1881,6 +1881,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const nameInputId = useId();
   const descriptionInputId = useId();
   const typeSelectId = useId();
+  // The content is the tab panel of the category nav (#6598).
+  const panelId = useId();
 
   const enabledExternalFiles = settings.externalConnectionFiles.filter((f) => f.enabled);
 
@@ -2439,7 +2441,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       role="presentation"
       onKeyDown={handleKeyDown}
     >
-      <div className="connection-editor__header">
+      {/* The editor's title, for heading navigation (#6598). */}
+      <h2 className="connection-editor__header" data-testid="connection-editor-title">
         {isAgentDefinitionMode
           ? existingAgentDef
             ? "Edit agent connection"
@@ -2451,7 +2454,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             : existingConnection
               ? "Edit connection"
               : "New connection"}
-      </div>
+      </h2>
       {/* The form keeps the toast stack off its fields (#5830). */}
       <div
         className={`connection-editor__body ${isCompact ? "connection-editor__body--compact" : ""}`}
@@ -2464,8 +2467,17 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           activeCategory={shownCategory}
           onCategoryChange={handleCategoryChange}
           isCompact={isCompact}
+          panelId={panelId}
         />
-        <div className="connection-editor__content">{renderContent()}</div>
+        <div
+          id={panelId}
+          role="tabpanel"
+          aria-labelledby={settingsTabId(panelId, shownCategory)}
+          className="connection-editor__content"
+          data-testid="connection-editor-tabpanel"
+        >
+          {renderContent()}
+        </div>
       </div>
       {/* One layout in create and edit (#5835): Test, its result and Cancel test
           on the left; Cancel and the two saves on the right, the primary

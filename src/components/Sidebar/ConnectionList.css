@@ -712,32 +712,6 @@
   display: flex;
 }
 
-/* Inline text-button link inside a connections empty state (the remote-agents
-   "New remote agent", #5851). Styled as a link, tokens only.
-   `--text-link` (not the `--accent-color` button fill) so the text meets AA on
-   the sidebar in every theme — Solarized Dark's fill measured ~3:1 (R-139). */
-.connections-empty__link {
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--text-link);
-  font: inherit;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.connections-empty__link:hover {
-  color: var(--text-link);
-  text-decoration-thickness: 2px;
-}
-
-.connections-empty__link:focus-visible {
-  outline: 2px solid var(--accent-color);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-}
-
 /* The Saved header's "New ▾" (#5848): text, icon and caret, kept compact. */
 .connection-list__new-menu {
   gap: var(--spacing-xxs);

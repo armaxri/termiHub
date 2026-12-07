@@ -250,11 +250,14 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
   it("opens Plugins with the installed plugins, then browsing, then the gates (G-008)", async () => {
     await render();
     await act(async () => navItem("plugins")!.click());
+    // The page's own hidden h2 (#6598) names the category, not a section.
     const headings = Array.from(
       container.querySelectorAll(
         "[data-testid='settings-panel-content'] h3, [data-testid='settings-panel-content'] h2"
       )
-    ).map((h) => h.textContent?.trim());
+    )
+      .filter((h) => h.getAttribute("data-testid") !== "settings-page-heading")
+      .map((h) => h.textContent?.trim());
     expect(headings.slice(0, 2)).toEqual(["Installed plugins", "Browse plugins"]);
   });
 

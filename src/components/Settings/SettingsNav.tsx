@@ -26,6 +26,17 @@ interface SettingsNavProps<T extends string = string> {
    * tab list, as the connection editor uses it.
    */
   groups?: SettingsNavGroup<T>[];
+  /**
+   * Id of the content element the tabs control (#6598). Each tab then gets a
+   * stable id (see {@link settingsTabId}) and `aria-controls` pointing at it,
+   * so the panel can name itself after the active tab.
+   */
+  panelId?: string;
+}
+
+/** The id a {@link SettingsNav} tab carries for `panelId` (#6598). */
+export function settingsTabId(panelId: string, categoryId: string): string {
+  return `${panelId}-tab-${categoryId}`;
 }
 
 export function SettingsNav<T extends string = string>({
@@ -36,6 +47,7 @@ export function SettingsNav<T extends string = string>({
   highlightedCategories,
   isCompact,
   groups,
+  panelId,
 }: SettingsNavProps<T>) {
   const [openedGroups, setOpenedGroups] = useState<Set<string>>(() => new Set());
   const navRef = useRef<HTMLElement>(null);
@@ -90,6 +102,8 @@ export function SettingsNav<T extends string = string>({
       <button
         key={cat.id}
         role="tab"
+        id={panelId ? settingsTabId(panelId, cat.id) : undefined}
+        aria-controls={panelId}
         aria-selected={isActive}
         className={`settings-nav__item ${showsActive ? "settings-nav__item--active" : ""} ${!isHighlighted ? "settings-nav__item--dimmed" : ""} ${labelled ? "settings-nav__item--labelled" : ""}`}
         onClick={() => onCategoryChange(cat.id as T)}

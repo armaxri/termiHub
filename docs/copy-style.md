@@ -409,6 +409,24 @@ that configures the item ("Run on") goes in its editor, not on the row.
 
 The product run grades this in `tests/system/tests/test_product_run_rows_names.py`.
 
+## Empty sidebar areas
+
+Every sidebar area that has nothing yet shows the same empty state (#6579), through
+`SidebarEmptyState` in `src/components/ui/SidebarEmptyState.tsx`:
+
+- The area's activity-bar icon.
+- The title **"No <things> yet"**, with no final period ("No workspaces yet", not "No workspaces
+  configured.").
+- One sentence on what the area is for, not on which toolbar button to click ("Save the tabs and
+  splits you have open and reopen them together in one click.").
+- One **primary** button for the first step, and at most one secondary button. An area whose first
+  step is choosing a kind (Services) lists the kinds instead.
+
+A group inside an area (Remote agents, Monitors, Schedules) uses the `compact` form: no icon, the
+same title, sentence and button. Search with no results stays a plain one-line `EmptyState`
+("No sessions match “x”."). `src/components/ui/sidebarEmptyStateGuard.test.ts` checks every use for
+an icon and the title form.
+
 ## Changing existing copy
 
 - Update every test, system test and visual expectation that asserts the old string.

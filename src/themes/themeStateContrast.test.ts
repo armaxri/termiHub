@@ -8,6 +8,8 @@ import { darkTheme } from "./dark";
 import { lightTheme } from "./light";
 import { solarizedDarkTheme } from "./solarized-dark";
 import { solarizedLightTheme } from "./solarized-light";
+import { highContrastDarkTheme } from "./high-contrast-dark";
+import { highContrastLightTheme } from "./high-contrast-light";
 import type { ThemeDefinition } from "./types";
 
 /**
@@ -46,6 +48,8 @@ const BUILT_IN_THEMES: ThemeDefinition[] = [
   lightTheme,
   solarizedDarkTheme,
   solarizedLightTheme,
+  highContrastDarkTheme,
+  highContrastLightTheme,
 ];
 const LINK_SURFACES = ["bgPrimary", "bgSecondary", "sidebarBg", "bgDropdown"] as const;
 

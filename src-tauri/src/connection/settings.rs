@@ -374,7 +374,7 @@ pub struct AppSettings {
         test,
         ts(
             optional,
-            type = "\"dark\" | \"light\" | \"solarized-dark\" | \"solarized-light\" | \"system\" | `custom:${string}`"
+            type = "\"dark\" | \"light\" | \"solarized-dark\" | \"solarized-light\" | \"high-contrast-dark\" | \"high-contrast-light\" | \"system\" | `custom:${string}`"
         )
     )]
     pub theme: Option<String>,

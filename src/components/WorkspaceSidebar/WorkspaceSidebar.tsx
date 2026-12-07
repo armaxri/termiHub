@@ -7,8 +7,9 @@ import {
   useActiveTabGroupId,
   useLayoutTabGroups,
 } from "@/store/layoutSelectors";
-import { toast, ConfirmDialog, EmptyState } from "@/components/ui";
+import { toast, ConfirmDialog } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
+import { getAllLeaves } from "@/utils/panelTree";
 import { exportWorkspaces, importWorkspaces } from "@/services/workspaceApi";
 import { formatUntrustedImportNotice } from "@/services/workspaceImportTrust";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
@@ -18,6 +19,7 @@ import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { exportImportActions } from "@/components/Sidebar/ExportImportButtons";
 import type { WorkspaceSummary } from "@/types/workspace";
 import { WorkspaceListItem } from "./WorkspaceListItem";
+import { WorkspacesEmptyState } from "./WorkspacesEmptyState";
 import { updateDropsTabs, useActiveWorkspaceSummary } from "./activeWorkspace";
 import { SaveWorkspaceDialog, SaveWorkspaceScope } from "./SaveWorkspaceDialog";
 import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
@@ -41,6 +43,10 @@ export function WorkspaceSidebar() {
   const launchingWorkspaceId = useAppStore((s) => s.launchingWorkspaceId);
   const saveCurrentAsWorkspace = useAppStore((s) => s.saveCurrentAsWorkspace);
   const tabGroups = useLayoutTabGroups();
+  // Whether there is a layout to save: offered first when empty (#6580).
+  const hasOpenTabs = tabGroups.some((g) =>
+    getAllLeaves(g.rootPanel).some((l) => l.tabs.length > 0)
+  );
   const activeTabGroupId = useActiveTabGroupId();
   // The workspace the open tabs come from (#6523).
   const activeWorkspace = useActiveWorkspaceSummary();
@@ -327,10 +333,10 @@ export function WorkspaceSidebar() {
         ]}
       />
       {workspaces.length === 0 ? (
-        <EmptyState
-          title="No workspaces configured."
-          description={<>Click &quot;+ New workspace&quot; to create one.</>}
-          data-testid="workspace-empty-message"
+        <WorkspacesEmptyState
+          hasOpenTabs={hasOpenTabs}
+          onNew={handleNew}
+          onSaveCurrent={() => setShowSaveDialog(true)}
         />
       ) : (
         // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys

@@ -13,6 +13,7 @@ import { flushAsync } from "@/test/flushAsync";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { ConnectionList } from "./ConnectionList";
+import { REMOTE_AGENTS_PURPOSE } from "./remoteAgentsCopy";
 import { requestRemoteAgentReveal } from "./remoteAgentReveal";
 import { TooltipProvider } from "@/components/ui";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
@@ -170,19 +171,27 @@ describe("ConnectionList – empty Remote agents names its action (#5851)", () =
     container.remove();
   });
 
-  it("offers New remote agent as a link once the empty section is expanded", async () => {
+  it("says what an agent is and offers New remote agent as a button once expanded (#6580)", async () => {
     const openEditor = vi.fn();
     useAppStore.setState({ openConnectionEditorTab: openEditor });
     await render();
     act(() => toggle()!.click());
 
     const empty = container.querySelector('[data-testid="remote-agents-none"]');
-    expect(empty?.textContent).toBe("No remote agents yet. New remote agent");
-    act(() =>
-      container
-        .querySelector<HTMLButtonElement>('[data-testid="remote-agents-none-new-agent"]')!
-        .click()
-    );
+    expect(empty?.querySelector(".ui-empty__title")?.textContent).toBe("No remote agents yet");
+    expect(empty?.textContent).toContain(REMOTE_AGENTS_PURPOSE);
+    const button = container.querySelector<HTMLButtonElement>(
+      '[data-testid="remote-agents-none-new-agent"]'
+    )!;
+    expect(button.classList.contains("ui-btn--primary")).toBe(true);
+    expect(button.textContent).toBe("New remote agent");
+    act(() => button.click());
     expect(openEditor).toHaveBeenCalledWith("new-remote-agent");
+  });
+
+  it("explains the group in its header while it is collapsed (#6580)", async () => {
+    await render();
+    expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle()?.getAttribute("aria-description")).toBe(REMOTE_AGENTS_PURPOSE);
   });
 });
