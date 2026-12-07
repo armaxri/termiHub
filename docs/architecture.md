@@ -4063,13 +4063,14 @@ forbids it from fetching remote content, so any network access has to happen in 
   that file on the stable `main` branch
   (`https://raw.githubusercontent.com/armaxri/termiHub/main/plugins/index.json`), so a listing
   only changes through a reviewed PR. It ships **empty**: nothing third-party is suggested by
-  default. The URL is a setting (`pluginIndexUrl`, https only) for users who run their own index.
+  default. The URL is a setting (`pluginIndexUrl`, https only) for users who run their own index, folded
+  under "Use a different plugin index".
 - **Backend-only, bounded fetching.** `src-tauri/src/commands/plugin_fetch.rs` is the one client
   for every plugin network call (this and the PROD-051 update check): HTTPS only (validated before
   the request, `https_only` client), at most 3 redirects and only to HTTPS, no credentials in
   URLs, no cookies or auth headers, connect and overall timeouts, and hard size caps (index 1 MiB,
   package 50 MB) enforced by `Content-Length` and again while streaming. Nothing is fetched until
-  the user clicks **Load plugin index**.
+  the user clicks **Browse…** under Settings ▸ Plugins ▸ Add a plugin.
 - **Checksum before parse.** A package is streamed into a private temp file (`0600` in a `0700`
   cache directory on Unix) while it is hashed; only a file whose SHA-256 equals the index entry's
   is kept. Only then is it opened: package validation, then the id and version must equal the
