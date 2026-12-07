@@ -48,6 +48,7 @@ import { placeFolder } from "@/utils/folderMove";
 /** The persist commands the double serves (the `@/services/storage` names). */
 export type ConnectionsCommand =
   | "persistConnection"
+  | "persistDuplicate"
   | "removeConnection"
   | "persistFolder"
   | "removeFolder"
@@ -154,6 +155,35 @@ export class ConnectionsBackendDouble implements Transport {
       }
     );
     return persistedId;
+  };
+
+  /**
+   * The Rust `duplicate_connection` twin (#6841): store the copy right after
+   * its original when they share a folder (else at the end), and report the
+   * secrets copied.
+   */
+  persistDuplicate = async (
+    connection: SavedConnection,
+    originalId: string
+  ): Promise<{ id: string; secrets: "copied" }> => {
+    const persistedId = this.persistedIdFor?.(connection) ?? connection.id;
+    const saved = { ...connection, id: persistedId };
+    await this.commit(
+      "persistDuplicate",
+      (disk) => {
+        const at = disk.connections.findIndex((c) => c.id === originalId);
+        const sameFolder = at !== -1 && disk.connections[at].folderId === saved.folderId;
+        const connections = [...disk.connections];
+        if (sameFolder) connections.splice(at + 1, 0, saved);
+        else connections.push(saved);
+        return { folders: disk.folders, connections };
+      },
+      connection.id,
+      () => {
+        if (persistedId !== connection.id) this.savedAs[connection.id] = persistedId;
+      }
+    );
+    return { id: persistedId, secrets: "copied" };
   };
 
   removeConnection = (connectionId: string): Promise<void> =>
