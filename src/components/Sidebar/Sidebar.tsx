@@ -35,6 +35,7 @@ export function Sidebar({ width }: SidebarProps) {
     <aside
       className="sidebar"
       data-testid="sidebar"
+      data-view={sidebarView}
       aria-label={VIEW_TITLES[sidebarView] ?? "Sidebar"}
       style={width != null ? { width } : undefined}
     >

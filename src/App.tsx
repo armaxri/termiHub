@@ -51,6 +51,7 @@ import { PluginDenialToasts } from "@/components/Plugins/PluginDenialToasts";
 import { Announcer, ErrorBoundary, ToastProvider, TooltipProvider } from "@/components/ui";
 import { installSessionAnnouncements } from "@/store/statusAnnouncements";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import { useFocusRecovery } from "@/hooks/useFocusRecovery";
 import { useTransferEvents } from "@/hooks/useTransferEvents";
 import { useSessionOwnershipSuperseded } from "@/hooks/useSessionOwnershipSuperseded";
 import { useInterruptedFolderPastes } from "@/hooks/useInterruptedFolderPastes";
@@ -89,6 +90,7 @@ import { clock } from "@/utils/clock";
 
 function App() {
   useKeyboardShortcuts();
+  useFocusRecovery();
   useTransferEvents();
   useSessionOwnershipSuperseded();
   useInterruptedFolderPastes();
