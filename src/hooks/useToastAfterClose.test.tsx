@@ -4,7 +4,7 @@
  * status line (#5830), which the close would take down unseen.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import React, { act, useState } from "react";
+import { act, useState } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { Modal } from "@/components/ui/Modal";
 import { inlineStatusLive } from "@/test/inlineStatusProbe";

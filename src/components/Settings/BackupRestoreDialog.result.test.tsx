@@ -4,7 +4,7 @@
  * the dialog's inline status line (#5830), which the close would take down.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import React, { act, useState } from "react";
+import { act, useState } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
