@@ -329,6 +329,8 @@ describe("TabBar overflow (#6393)", () => {
 
   it("measures a burst of scroll events at most once per frame (#6586)", async () => {
     render(makeTabs(40, 0));
+    // The titles' mount measure (one batch before paint, #6584) is not the burst's.
+    await act(async () => {});
     const rects = vi.spyOn(Element.prototype, "getBoundingClientRect");
     act(() => {
       for (let i = 1; i <= 10; i++) {
