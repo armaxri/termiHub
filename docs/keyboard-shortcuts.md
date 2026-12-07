@@ -446,6 +446,18 @@ the connections, and **Paste** (in a folder's or the tree's menu, or with
 <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>V</kbd>) adds copies of them to that folder under
 their own names, for example to keep the same host in both "Prod" and "Customer A".
 
+For a large tree, the **⋯** menu in the **Saved** header has **Collapse all folders**
+and **Expand all folders** (either clears the filter first), and
+<kbd>Alt</kbd>+click on a folder opens or closes it together with every folder inside it.
+A collapsed folder shows how many connections it holds, subfolders included, and a
+screen reader reads it as "Dev, 12 connections". An open, empty folder says so and
+offers **New connection**.
+
+**Sort by name** (in a folder's menu, the tree's menu, or the **⋯** menu for the top
+level) puts that folder's subfolders and connections in natural name order, so "web2"
+comes before "web10". It sorts one level and is saved; the toast's **Undo** puts the old
+order back.
+
 Renaming a folder (with <kbd>F2</kbd> or the menu's **Rename** item) turns its row into
 a text field. <kbd>Enter</kbd> saves the new name and <kbd>Escape</kbd> cancels; either
 way focus goes back to the folder's row. An empty name, or a name another folder or
