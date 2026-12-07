@@ -203,6 +203,13 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       { id: "open", keys: ["Enter"], action: "Open the folder" },
       { id: "up", keys: ["Backspace"], action: "Go up one folder" },
       { id: "copy", keys: ["F5"], action: "Copy the selection to the other pane" },
+      { id: "rename", keys: ["F2"], action: "Rename the row" },
+      {
+        id: "delete",
+        keys: ["Delete", "Mod+Backspace"],
+        action: "Delete the selected rows, after the same confirmation as the menu's Delete",
+      },
+      menuKey("Open the row's actions menu (the right-click menu)"),
     ],
   },
   {

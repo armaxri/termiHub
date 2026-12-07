@@ -1,0 +1,94 @@
+/**
+ * #6643: the transfer view's panes with a large folder, rendered by the real
+ * `TransferPane`s in a gallery (harness/transfer-pane-list.html). Checks that
+ * a 3,000-entry folder mounts only a window of rows, that the sort headers,
+ * filter box, hidden toggle and Modified / Size columns show, that a range
+ * selection highlights, and that dragging the selection over a folder row in
+ * the other pane highlights that row (and only it) and drops into it; then
+ * screenshots the drag in every built-in theme.
+ */
+
+import { join } from "node:path";
+
+import { expect, test } from "@playwright/test";
+
+import { SCREENS } from "./surfaces";
+
+const THEMES = ["dark", "light", "solarized-dark", "solarized-light"] as const;
+
+test.use({ viewport: { width: 960, height: 600 } });
+
+for (const theme of THEMES) {
+  test(`transfer panes virtualize, sort and take drops on a folder row in ${theme}`, async ({
+    page,
+  }, testInfo) => {
+    await page.goto(`/tests/visual/harness/transfer-pane-list.html?theme=${theme}`);
+    const gallery = page.locator("[data-testid=transfer-pane-list-gallery]");
+    await gallery.waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+    // A 3,000-entry folder mounts only the visible window of rows.
+    const localRows = page.locator("[data-testid^=transfer-pane-local-row-]");
+    await expect(localRows.first()).toBeVisible();
+    const mounted = await localRows.count();
+    expect(mounted, "only a window of the 3,001 rows is mounted").toBeLessThan(60);
+
+    for (const id of ["filter", "toggle-hidden", "sort-name", "sort-modified", "sort-size"]) {
+      await expect(page.locator(`[data-testid=transfer-pane-local-${id}]`), id).toBeVisible();
+    }
+    const firstFile = page.locator('[data-testid="transfer-pane-local-row-capture-0000.pcap"]');
+    await expect(firstFile.locator(".transfer-pane__modified")).not.toHaveText("");
+    await expect(firstFile.locator(".transfer-pane__size")).not.toHaveText("");
+
+    // Select three files, then drag them onto the remote "logs" folder.
+    await firstFile.click();
+    const third = page.locator('[data-testid="transfer-pane-local-row-capture-0002.pcap"]');
+    await third.click({ modifiers: ["Shift"] });
+    await expect(page.locator(".transfer-pane__row--selected")).toHaveCount(3);
+
+    const target = page.locator("[data-testid=transfer-pane-remote-row-logs]");
+    const from = (await third.boundingBox())!;
+    const to = (await target.boundingBox())!;
+    await page.mouse.move(from.x + 40, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 60, from.y + from.height / 2, { steps: 3 });
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+    await expect(target).toHaveClass(/transfer-pane__row--drop-target/);
+    await expect(page.locator(".transfer-pane__row--drop-target")).toHaveCount(1);
+    // The folder row takes the drop, not the pane around it.
+    await expect(page.locator(".transfer-pane--drop-target")).toHaveCount(0);
+
+    const file = join(SCREENS, "transfer-pane-list", `drag-over-folder-${theme}.png`);
+    await gallery.screenshot({ path: file });
+    await testInfo.attach(`transfer pane list (${theme})`, {
+      path: file,
+      contentType: "image/png",
+    });
+
+    await page.mouse.up();
+    await expect(page.locator("body")).toHaveAttribute("data-last-drop", "/srv/app/logs");
+    await expect(page.locator(".transfer-pane__row--drop-target")).toHaveCount(0);
+
+    // dnd-kit's pointer sensor keeps a capture-phase click swallower on the
+    // document for ~50 ms after a drag ends (so the drop does not also click
+    // what lies under it); a click in that window never reaches React. Wait
+    // until a probe click propagates past the document again.
+    await page.waitForFunction(() => {
+      let reached = false;
+      const probe = () => {
+        reached = true;
+      };
+      document.body.addEventListener("click", probe);
+      document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      document.body.removeEventListener("click", probe);
+      return reached;
+    });
+
+    // Each click on the Size header re-sorts: ascending, then descending.
+    const size = page.locator("[data-testid=transfer-pane-local-sort-size]");
+    await size.click();
+    await expect(size).toHaveAttribute("aria-label", "Size, sorted ascending");
+    await size.click();
+    await expect(size).toHaveAttribute("aria-label", "Size, sorted descending");
+  });
+}
