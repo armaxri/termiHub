@@ -2794,6 +2794,13 @@ The `code-quality` CI job fails if the fixtures are stale. A regenerated
 fixture that changes the wire shape then fails the frontend suite until the
 frontend handles the new shape.
 
+The same test writes `tests/visual/harness/builtinConnectionTypes.json`, the
+built-in connection types the visual harness's connection editor captures
+render (#6663). It comes from the desktop registry, so a backend schema change
+regenerates it and the same CI gate fails until it is committed. The local
+shell list and the WSL distributions (WSL registers only on Windows) use fixed
+inputs, so every platform generates the same file.
+
 ### 6. Component-test timeout (Windows CI flake, #1025)
 
 The global Vitest `testTimeout` is raised to **15000ms** in `vitest.config.ts`
