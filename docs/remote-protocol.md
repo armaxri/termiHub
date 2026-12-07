@@ -339,6 +339,7 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 
 | Desktop Version | Agent Version | Compatible?                                                                                                                           |
 | --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.24.0          | 0.48.0        | Yes (the desktop requests 0.24.0; `directory_fallback` says a local shell started in home)                                            |
 | 0.24.0          | 0.47.0        | Yes (the desktop requests 0.24.0; `data.file_failure` names a file error's cause, e.g. a full disk)                                   |
 | 0.24.0          | 0.46.0        | Yes (the desktop requests 0.24.0; `hostAddresses` offers the agent host's addresses for a file server)                                |
 | 0.24.0          | 0.45.0        | Yes (the desktop requests 0.24.0; `replay_id` marks where a re-sent session buffer starts)                                            |
@@ -430,6 +431,8 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                            |
 | 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                  |
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                   |
+
+**0.48.0 (additive, minor)** — a successful [`connection.create`](#connectioncreate) of a local shell may carry the optional **`directory_fallback`** (#6757): `{ "missing": "<dir>", "startedIn": "<home>" }` when the configured `startingDirectory` does not exist and the shell started in home instead (`startedIn` is omitted when home is not a directory either). The agent checks the settings on its own host right after the shell started. The desktop shows a dismissible strip above the terminal with an **Edit connection** action. No request changes and no capability: an older desktop ignores the unknown member, and an older agent never sends it, so the desktop shows no strip.
 
 **0.47.0 (additive, minor)** — every `connection.files.*` error may carry the optional `error.data.file_failure` (#6611): the failure's cause as a core `FileErrorKind` slug — `not_found`, `permission_denied`, `already_exists`, `is_directory`, `too_large`, `disk_full`, `connection_lost`, `timeout`, `not_supported` or `failed` (see [File failure data](#file-failure-data)). It matters most for the causes that share `-32012` File operation failed: a full disk, a folder where a file was expected, a read over the size limit and an operation that timed out on the agent host now read as such in the file browser, as they do for a direct session. The error `code` and `message` are unchanged, so an older desktop ignores the member. An older agent omits it and the desktop types the failure by its code. A desktop must ignore a slug it does not recognize and type the failure by its code. The session daemon keeps the cause across its socket too: an I/O failure's reply frame carries an optional `io_kind` (the same slug), which a worker from before it ignores and a daemon from before it omits (the worker then reports `failed`). There is no capability flag; the desktop still requests `0.24.0`.
 
@@ -699,6 +702,8 @@ For serial sessions:
   "id": 2
 }
 ```
+
+A local shell whose `startingDirectory` is missing starts in home, and its result adds `"directory_fallback": { "missing": "/srv/build", "startedIn": "/home/alice" }` (0.48.0, #6757). `startedIn` is omitted when home is not a directory either.
 
 | Param            | Type      | Description                                                                                                                                                                                                                                                                                                 |
 | ---------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

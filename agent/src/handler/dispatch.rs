@@ -270,7 +270,11 @@ use termihub_core::monitoring::{
 /// …), so the file browser names it as it does for a direct session. The
 /// error code and message are unchanged: an older desktop ignores the data,
 /// an older agent sends none and the desktop types the failure by its code.
-const AGENT_PROTOCOL_VERSION: &str = "0.47.0";
+/// Bumped to 0.48.0 for the additive, optional `directory_fallback` of a
+/// `connection.create` result (#6757): a local shell whose starting directory
+/// is missing started in home. An older desktop ignores it; an older agent
+/// sends none and the desktop shows no strip.
+const AGENT_PROTOCOL_VERSION: &str = "0.48.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -1196,6 +1200,8 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
         }
 
         let title = p.title.unwrap_or_else(|| default_session_title(type_id));
+        // A local shell's settings, checked for a directory fallback (#6757).
+        let local_settings = (type_id == "local").then(|| p.config.clone());
 
         // Scope this session's agent-side logs under the desktop's correlation
         // id (#3085, OBS-004) so they join the desktop's `termihub.log` lines.
@@ -1243,6 +1249,12 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
             stamp_definition_used(&ctx, definition_id).await;
         }
 
+        // A local shell whose directory is missing started in home (#6757):
+        // checked here on the same host, as the shell runs in its daemon.
+        let directory_fallback = local_settings
+            .as_ref()
+            .and_then(termihub_core::backends::local_shell::local_shell_directory_fallback);
+
         to_result_value(&SessionCreateResult {
             session_id: snapshot.id,
             title: snapshot.title,
@@ -1250,6 +1262,7 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
             status: snapshot.status.as_str().to_string(),
             created_at: snapshot.created_at.to_rfc3339(),
             definition_id: snapshot.definition_id,
+            directory_fallback,
         })
     })?;
     Ok(())
@@ -4188,10 +4201,11 @@ mod tests {
     /// `replay_id` of `connection.output` and the end position of
     /// `session.getBuffer` (#5990), and 0.46.0 `host.addresses` with its
     /// `hostAddresses` capability (#6086), and 0.47.0 the optional
-    /// `data.file_failure` of a file error (#6611).
+    /// `data.file_failure` of a file error (#6611), and 0.48.0 the optional
+    /// `directory_fallback` of a `connection.create` result (#6757).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.47.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.48.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
@@ -7622,6 +7636,9 @@ mod tests {
 
     /// `connection.create` correlation id on the session's log span (#3085).
     mod correlation_tests;
+
+    /// `connection.create` reports a local shell's directory fallback (#6757).
+    mod directory_fallback_tests;
 
     /// `connection.create` with `unattended` + its capability (#3877).
     mod unattended_tests;
