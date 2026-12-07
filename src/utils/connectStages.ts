@@ -146,6 +146,11 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
   sessionType: string;
   /** The session runs on a remote agent. */
   viaAgent: boolean;
+  /**
+   * The SSH key path an SSH connection signs in with, when set — named in
+   * the re-encrypt command of an unusable-key failure (#6589).
+   */
+  keyPath?: string;
 }
 
 /** Derive the connect overlay's type / target / chips from a tab's config. */
@@ -160,5 +165,14 @@ export function connectOverlayIdentity(config: {
       ? inner.sessionType
       : ""
     : config.type;
-  return { sessionType, viaAgent, ...connectTargetOf(sessionType, config.config) };
+  const keyPath =
+    sessionType === "ssh" && typeof inner.keyPath === "string" && inner.keyPath.trim() !== ""
+      ? inner.keyPath
+      : undefined;
+  return {
+    sessionType,
+    viaAgent,
+    ...connectTargetOf(sessionType, config.config),
+    ...(keyPath ? { keyPath } : {}),
+  };
 }

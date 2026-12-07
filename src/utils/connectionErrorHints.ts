@@ -67,6 +67,10 @@ export type ConnectionErrorKind =
   | "host-key-rejected"
   | "not-running"
   | "runtime-unavailable"
+  | "key-unusable"
+  | "no-common-algorithm"
+  | "proxy-failed"
+  | "shell-refused"
   | "other";
 
 /**
@@ -90,6 +94,12 @@ const CODE_TO_KIND: Partial<Record<IpcErrorCode, Exclude<ConnectionErrorKind, "o
   // A stopped attach target, and an unreachable Docker / Podman (#6588).
   not_running: "not-running",
   runtime_unavailable: "runtime-unavailable",
+  // An unusable SSH key, no shared SSH algorithm, a refusing proxy and a
+  // refused shell (#6589).
+  key_unusable: "key-unusable",
+  no_common_algorithm: "no-common-algorithm",
+  proxy_failed: "proxy-failed",
+  shell_refused: "shell-refused",
 };
 
 /**
@@ -122,6 +132,12 @@ export function isSelfExplainingErrorKind(kind: ConnectionErrorKind): boolean {
 const HINT_LED_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
   "not-running",
   "runtime-unavailable",
+  // The key path, russh's algorithm lists, the proxy's reply and the
+  // server's channel refusal are technical; the hint says what to do (#6589).
+  "key-unusable",
+  "no-common-algorithm",
+  "proxy-failed",
+  "shell-refused",
 ]);
 
 /**
@@ -155,6 +171,15 @@ export function connectionErrorHeading(kind: ConnectionErrorKind): string | null
       return t("connection.heading.notRunning");
     case "runtime-unavailable":
       return t("connection.heading.runtimeUnavailable");
+    // SSH key, algorithm, proxy and shell failures (#6589).
+    case "key-unusable":
+      return t("connection.heading.keyUnusable");
+    case "no-common-algorithm":
+      return t("connection.heading.noCommonAlgorithm");
+    case "proxy-failed":
+      return t("connection.heading.proxyFailed");
+    case "shell-refused":
+      return t("connection.heading.shellRefused");
     default:
       return null;
   }
@@ -220,6 +245,38 @@ const TIMEOUT_HINTS: Record<BackendFamily, MessageId> = {
 /** The Linux fix for a serial permission error: join the dialout group. */
 const SERIAL_DIALOUT_COMMAND = "sudo usermod -aG dialout $USER";
 
+/**
+ * What the failure screen knows about the connection beyond its family, for
+ * hints that can name it (#6589).
+ */
+export interface ConnectionErrorHintContext {
+  /** The SSH key path the connection uses, as configured. */
+  keyPath?: string;
+}
+
+/** The placeholder the re-encrypt command shows when the key path is unknown. */
+const KEY_FILE_PLACEHOLDER = "<key file>";
+
+/**
+ * `path` as one shell word: unchanged when no shell would split or expand it,
+ * else double-quoted — after a leading `~/`, so the home directory still
+ * expands (#6589).
+ */
+function shellWord(path: string): string {
+  if (/^[\w@%+=:,./\\~-]+$/.test(path)) return path;
+  if (path.startsWith("~/")) return `~/"${path.slice(2)}"`;
+  return `"${path}"`;
+}
+
+/**
+ * The command that re-encrypts an SSH key with a cipher termiHub can load —
+ * `ssh-keygen -p` rewrites it in the current OpenSSH format (#6589).
+ */
+export function sshKeyReencryptCommand(keyPath?: string): string {
+  const path = keyPath?.trim();
+  return `ssh-keygen -p -f ${path ? shellWord(path) : KEY_FILE_PLACEHOLDER}`;
+}
+
 /** A resolved, user-facing hint for a connection failure. */
 export interface ConnectionErrorHint {
   /** Optional heading for a hint rendered as a panel. */
@@ -239,7 +296,8 @@ export interface ConnectionErrorHint {
 export function connectionErrorHint(
   family: BackendFamily,
   kind: ConnectionErrorKind,
-  platform: Platform = "linux"
+  platform: Platform = "linux",
+  context: ConnectionErrorHintContext = {}
 ): ConnectionErrorHint | null {
   switch (kind) {
     case "timeout":
@@ -307,7 +365,68 @@ export function connectionErrorHint(
     case "runtime-unavailable":
       // Only a container runtime is "unavailable"; the copy names it (#6588).
       return { text: t("connection.hint.runtimeUnavailable") };
+    // Only SSH (and an SSH tunnel) raises these four, so the copy is
+    // family-neutral (#6589).
+    case "key-unusable":
+      return {
+        text: t("connection.hint.keyUnusable"),
+        command: sshKeyReencryptCommand(context.keyPath),
+      };
+    case "no-common-algorithm":
+      return { text: t("connection.hint.noCommonAlgorithm") };
+    case "proxy-failed":
+      return { text: t("connection.hint.proxyFailed") };
+    case "shell-refused":
+      return { text: t("connection.hint.shellRefused") };
     case "other":
       return null;
   }
 }
+
+/**
+ * The connection-editor fields **Edit connection** focuses after a failure,
+ * most likely first (#6589): the field the kind points at, for the backend
+ * family's form. The editor focuses the first one it shows; later entries
+ * cover the same setting under another key (an RDP / VNC SSH tunnel's
+ * `sshKeyPath`, a Docker connection that names a Compose service or an image
+ * instead of an existing container).
+ */
+export function editFieldsForFailure(
+  kind: ConnectionErrorKind,
+  family: BackendFamily
+): readonly string[] {
+  switch (kind) {
+    case "refused":
+      return ["port"];
+    case "key-unusable":
+      return family === "rdp" || family === "vnc"
+        ? ["sshKeyPath", "keyPath"]
+        : ["keyPath", "sshKeyPath"];
+    case "proxy-failed":
+      return ["proxyHost", "sshProxyHost"];
+    case "auth":
+      return ["username", "sshUsername"];
+    case "runtime-unavailable":
+      return family === "docker" ? ["runtime"] : defaultEditFields(family);
+    default:
+      return defaultEditFields(family);
+  }
+}
+
+/** The field that names the target of a `family` connection. */
+function defaultEditFields(family: BackendFamily): readonly string[] {
+  switch (family) {
+    case "serial":
+      // The serial port's schema key is `port`.
+      return ["port"];
+    case "docker":
+      return DOCKER_TARGET_FIELDS;
+    case "local":
+      return ["shell"];
+    default:
+      return ["host"];
+  }
+}
+
+/** A Docker connection's target: an existing container, a Compose service or an image. */
+const DOCKER_TARGET_FIELDS = ["existingContainer", "composeService", "image"] as const;
