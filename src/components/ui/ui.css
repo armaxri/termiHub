@@ -1825,26 +1825,42 @@
 .ui-trust-prompt__fact-value--mono .ui-trust-prompt__fact-text {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* A fingerprint is shown in full, always (#6699): a monospace block that wraps
+   onto as many lines as it needs. It never scrolls, never clips and is never
+   ellipsized — on a possible man-in-the-middle screen a cut that falls on a
+   group boundary looks complete. Lines break between chunks and groups first
+   (`<wbr>`), and anywhere inside a piece only when it is wider than the box.
+   The copy button sits outside the box, a clear gap away. */
+.ui-trust-prompt__fingerprint {
+  display: block;
+  padding: var(--spacing-xxs) var(--spacing-sm);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   line-height: 1.5;
+  white-space: normal;
   word-break: normal;
-  /* Last resort for a single chunk wider than the dialog: scroll, never break
-     mid-string. The copy button always copies the full value. */
-  overflow-x: auto;
+  overflow-wrap: anywhere;
+  overflow: visible;
 }
 
-/* The pieces a fingerprint may wrap between (after a `:` or a space). Each one
-   stays whole, so a value never breaks mid-string (#5662). */
+/* The pieces a fingerprint prefers to wrap between (after a `:` or a space).
+   Since #6699 a long piece may also wrap between its groups: never `nowrap`,
+   which pushed the rest of the value out of sight. */
 .ui-trust-prompt__fact-chunk {
-  white-space: nowrap;
+  white-space: normal;
 }
 
 /* Display groups of a long fingerprint chunk (#5862): spaced by CSS only, so
    an old and a new fingerprint stacked under each other line up group by
-   group while the text (copy, screen reader) stays the original value. */
-.ui-trust-prompt__fact-group + .ui-trust-prompt__fact-group {
-  margin-left: var(--spacing-xs);
+   group while the text (copy, screen reader) stays the original value. The
+   space trails each group, so a wrapped line starts flush at the left. */
+.ui-trust-prompt__fact-group:not(:last-child) {
+  margin-right: var(--spacing-xs);
 }
 
 /* The mirrored block glyph drawn from a fingerprint (#5862): two different
@@ -1892,17 +1908,24 @@
   line-height: 1.5;
 }
 
+/* Reject and the accepting pair are two groups, a group gap apart (#6699), so
+   a click meant for one never lands on the other. The actions fill the footer
+   so the groups sit at its two ends. */
 .ui-trust-prompt__actions {
   display: flex;
-  gap: var(--spacing-sm);
-  justify-content: flex-end;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--spacing-xl);
+  row-gap: var(--spacing-sm);
 }
 
 /* A changed identity (#5185, #5826): the accepting verdicts are grouped at the
-   left, the safe Reject is the primary at the right end. */
-.ui-trust-prompt__actions--changed {
-  align-items: center;
-  justify-content: space-between;
+   left, the safe Reject is the primary at the right end — also when a narrow
+   footer wraps it onto a line of its own. */
+.ui-trust-prompt__reject {
+  margin-left: auto;
 }
 
 .ui-trust-prompt__accepts {
