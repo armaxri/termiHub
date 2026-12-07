@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
+import { TooltipProvider } from "@/components/ui";
 import { InterfaceSizeStatus } from "./InterfaceSizeStatus";
 
 let container: HTMLDivElement;
@@ -19,7 +20,13 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  act(() => root.render(<InterfaceSizeStatus />));
+  act(() =>
+    root.render(
+      <TooltipProvider delayDuration={0}>
+        <InterfaceSizeStatus />
+      </TooltipProvider>
+    )
+  );
 });
 
 afterEach(() => {
