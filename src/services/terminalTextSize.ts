@@ -18,7 +18,7 @@ export const MAX_TERMINAL_TEXT_SIZE = 32;
  * The size a tab has without a shortcut override: its connection's font size,
  * else the effective (workspace-projected) setting, else the default.
  */
-export function baseTerminalTextSize(tabId: string): number {
+function baseTerminalTextSize(tabId: string): number {
   const tabOpts = useAppStore.getState().tabTerminalOptions[tabId];
   return tabOpts?.fontSize ?? currentEffectiveSettings().fontSize ?? DEFAULT_FONT_SIZE;
 }
