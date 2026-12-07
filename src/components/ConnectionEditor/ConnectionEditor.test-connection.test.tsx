@@ -186,7 +186,8 @@ describe("ConnectionEditor — Test Connection (UX-007)", () => {
     const result = container.querySelector('[data-testid="connection-editor-test-result"]');
     expect(result?.getAttribute("role")).toBe("status");
     expect(result?.getAttribute("data-kind")).toBe("success");
-    expect(result?.textContent).toContain("Reached My Local Shell");
+    // Named by what it reached, not the connection's name (#6645).
+    expect(result?.textContent).toContain("Started bash");
     expect(result?.textContent).toContain("Nothing was saved.");
 
     // The form must NOT have been persisted by a test.
@@ -194,7 +195,12 @@ describe("ConnectionEditor — Test Connection (UX-007)", () => {
     expect(currentConnectionsView().connections).toHaveLength(0);
   });
 
-  it("shows an auth-failure error toast when test_connection reports auth_failed", async () => {
+  /** The footer's test result line. */
+  function resultLine(): HTMLElement {
+    return container.querySelector<HTMLElement>('[data-testid="connection-editor-test-result"]')!;
+  }
+
+  it("shows a rejected sign-in beside Test, not in a toast (#6645)", async () => {
     mockedInvoke.mockImplementation((cmd) => {
       if (cmd === "test_connection") {
         // The structured IPC error envelope for a rejected credential.
@@ -212,13 +218,18 @@ describe("ConnectionEditor — Test Connection (UX-007)", () => {
     await flush();
 
     expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalledTimes(1);
-    expect(toastError.mock.calls[0][0]).toBe("Authentication failed");
+    expect(toastError).not.toHaveBeenCalled();
+    expect(resultLine().getAttribute("data-kind")).toBe("error");
+    expect(resultLine().textContent).toContain("Authentication failed");
+    // The server's own words sit behind Details.
+    expect(container.querySelector('[data-testid="connection-editor-test-raw"]')?.textContent).toBe(
+      "Authentication failed"
+    );
     // Still no persistence on a failed test.
     expect(mockedInvoke.mock.calls.some((c) => c[0] === "save_connection")).toBe(false);
   });
 
-  it("shows a generic connection-failed toast for a non-auth failure", async () => {
+  it("shows a network failure's shared heading and hint beside Test (#6645)", async () => {
     mockedInvoke.mockImplementation((cmd) => {
       if (cmd === "test_connection") {
         return Promise.reject({ code: "unreachable", message: "no route to host" });
@@ -235,8 +246,44 @@ describe("ConnectionEditor — Test Connection (UX-007)", () => {
     await flush();
 
     expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalledTimes(1);
-    expect(toastError.mock.calls[0][0]).toBe("Connection failed");
+    expect(toastError).not.toHaveBeenCalled();
+    expect(resultLine().getAttribute("data-kind")).toBe("error");
+    expect(resultLine().textContent).toContain("Host unreachable");
+    const details = container.querySelector('[data-testid="connection-editor-test-details"]');
+    expect(details?.textContent).toContain("no route to host");
+    // The fix step focuses the field the failure points at: a local
+    // connection's target is its shell.
+    const fix = container.querySelector<HTMLButtonElement>(
+      '[data-testid="connection-editor-test-fix"]'
+    )!;
+    expect(fix.textContent).toBe("Go to Shell");
+    await act(async () => {
+      fix.click();
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    });
+    expect(document.activeElement?.getAttribute("data-testid")).toBe("field-shell");
+  });
+
+  it("keeps an unclassified failure generic, with its text behind Details", async () => {
+    mockedInvoke.mockImplementation((cmd) =>
+      cmd === "test_connection"
+        ? Promise.reject({ code: "connection_failed", message: "something odd" })
+        : Promise.resolve(undefined)
+    );
+
+    renderNew();
+    await flush();
+    typeName("My Local Shell");
+    await flush();
+
+    clickTest();
+    await flush();
+
+    expect(toastError).not.toHaveBeenCalled();
+    expect(resultLine().textContent).toContain("Connection failed");
+    expect(container.querySelector('[data-testid="connection-editor-test-raw"]')?.textContent).toBe(
+      "something odd"
+    );
   });
   /** The Test button's `data-test-outcome` (#5175), the system harness's hook. */
   function outcome(): string | null {

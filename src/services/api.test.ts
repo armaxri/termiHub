@@ -1022,6 +1022,7 @@ describe("api service", () => {
         remoteArch: "aarch64",
         remotePath: "/usr/local/bin/termihub-agent",
         installService: false,
+        allowArchMismatch: false,
       };
 
       const result = await setupRemoteAgent("agent-1", config, setupConfig);
@@ -1047,6 +1048,7 @@ describe("api service", () => {
         remoteOs: "Linux",
         remoteArch: "x86_64",
         installService: false,
+        allowArchMismatch: false,
       };
 
       const result = await setupRemoteAgent("agent-1", config, setupConfig);
@@ -1071,6 +1073,7 @@ describe("api service", () => {
             remoteOs: "Linux",
             remoteArch: "x86_64",
             installService: false,
+            allowArchMismatch: false,
           }
         )
       ).rejects.toEqual("Binary not found");
