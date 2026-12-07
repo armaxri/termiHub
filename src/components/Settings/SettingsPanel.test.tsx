@@ -7,6 +7,7 @@ import { currentSettingsView } from "@/store/settingsBridge";
 import { AppSettings } from "@/types/connection";
 import { TooltipProvider } from "@/components/ui";
 import { SettingsPanel } from "./SettingsPanel";
+import { IMPORT_FROM_TOOL_ANCHOR } from "./settingsAnchors";
 
 // Partial mock: Terminal ▸ syntax highlighting reads the real theme colours.
 vi.mock("@/themes", async (importOriginal) => ({
@@ -313,6 +314,38 @@ describe("SettingsPanel — dirty state on revert to default", () => {
       expect(scrolled).toContain(browse);
       // Consumed once, so the next plain open does not scroll again.
       expect(useAppStore.getState().pendingSettingsSection).toBeNull();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  // #6581: the Connections sidebar's import link lands on, and focuses, the
+  // "From another tool" group of Import & migration.
+  it("scrolls to and focuses a deep-linked Import & migration group", async () => {
+    seedSettings(SPARSE_SETTINGS);
+    const base = mockedInvoke.getMockImplementation()!;
+    mockedInvoke.mockImplementation((cmd, ...rest) =>
+      cmd === "discover_mobaxterm_configs" || cmd === "import_ssh_config_connections"
+        ? Promise.resolve([])
+        : base(cmd, ...rest)
+    );
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      useAppStore.setState({
+        pendingSettingsCategory: "import",
+        pendingSettingsSection: IMPORT_FROM_TOOL_ANCHOR,
+      });
+      render();
+      await act(async () => {});
+
+      const group = container.querySelector("[data-testid='import-migration-from-tool']");
+      expect(group).not.toBeNull();
+      expect(scrolled).toContain(group);
+      expect(document.activeElement).toBe(group);
     } finally {
       Element.prototype.scrollIntoView = original;
     }

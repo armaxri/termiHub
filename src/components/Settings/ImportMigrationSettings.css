@@ -15,3 +15,24 @@
 .import-migration__group + .import-migration__group {
   margin-top: var(--spacing-lg);
 }
+
+/* The two groups, "From another tool" and "Between termiHub installs" (#6581). */
+.import-migration__category + .import-migration__category {
+  margin-top: var(--spacing-2xl);
+}
+
+/* A deep link focuses the group so keyboard and screen-reader users continue
+   from there; the group is not a control, so it draws no focus ring. */
+.import-migration__category:focus {
+  outline: none;
+}
+
+/* A section inside a group: a smaller heading, so the group reads above it. */
+.import-migration__group > h4.settings-section__heading {
+  font-size: var(--font-size-md);
+  margin-bottom: var(--spacing-sm);
+}
+
+.import-migration__category > .settings-panel__description + .import-migration__group {
+  margin-top: var(--spacing-md);
+}

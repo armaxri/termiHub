@@ -48,6 +48,7 @@ import { useAutomationEditors } from "./useAutomationEditors";
 import { useAutomationFiles } from "@/components/Automations/useAutomationFiles";
 import { useRunningAutomations } from "./useRunningAutomations";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { IMPORT_AUTOMATIONS_ANCHOR } from "@/components/Settings/settingsAnchors";
 import "./AutomationSidebar.css";
 import { clock } from "@/utils/clock";
 
@@ -325,7 +326,8 @@ export function AutomationSidebar() {
                 id: "files",
                 label: "Import or export…",
                 icon: <ArrowDownUp size={ICON_SIZE.sm} />,
-                onSelect: () => openSettingsTab({ category: "import" }),
+                onSelect: () =>
+                  openSettingsTab({ category: "import", section: IMPORT_AUTOMATIONS_ANCHOR }),
                 testId: "automation-files-btn",
               },
             ],
