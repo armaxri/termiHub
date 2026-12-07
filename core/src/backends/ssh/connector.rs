@@ -24,7 +24,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::config::SshConfig;
 use crate::connection::{EndCauseSlot, SessionEndCause};
-use crate::errors::SessionError;
+use crate::errors::{ConnectFailureKind, SessionError};
 
 use super::remote_cwd;
 use super::remote_shell::{self, RemoteShell, SetupGate};
@@ -596,7 +596,7 @@ impl SshConnector for RusshSshConnector {
         let mut channel = session
             .channel_open_session()
             .await
-            .map_err(|e| SessionError::SpawnFailed(format!("Channel open failed: {e}")))?;
+            .map_err(|e| shell_refused(format!("Channel open failed: {e}")))?;
 
         // SSH agent forwarding (#1699): request it on the session channel to the
         // final target so the local agent's keys reach the host — and, since this
@@ -719,7 +719,7 @@ impl SshConnector for RusshSshConnector {
                 &[],
             )
             .await
-            .map_err(|e| SessionError::SpawnFailed(format!("PTY request failed: {e}")))?;
+            .map_err(|e| shell_refused(format!("PTY request failed: {e}")))?;
 
         // Ask for a reply so a host that refuses the shell answers with a
         // failure the channel task can see (#4078). Nothing waits on the reply
@@ -727,7 +727,7 @@ impl SshConnector for RusshSshConnector {
         channel
             .request_shell(true)
             .await
-            .map_err(|e| SessionError::SpawnFailed(format!("Shell request failed: {e}")))?;
+            .map_err(|e| shell_refused(format!("Shell request failed: {e}")))?;
         let shell_requested_at = std::time::Instant::now();
         let shell_refused = Arc::new(AtomicBool::new(false));
 
@@ -1136,9 +1136,28 @@ impl SshConnector for RusshSshConnector {
     }
 }
 
+/// Signed in, but the server refused the session channel, the PTY or the shell
+/// (#6589): typed so the UI says so and keeps the server's words behind
+/// Details.
+fn shell_refused(message: String) -> SessionError {
+    SessionError::classified(ConnectFailureKind::ShellRefused, message)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A refused channel, PTY or shell is the typed `shell_refused` with the
+    /// server's words as the message, no `Spawn failed:` prefix (#6589).
+    #[test]
+    fn shell_refusal_is_typed() {
+        let err = shell_refused("Shell request failed: channel closed".into());
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(ConnectFailureKind::ShellRefused)
+        );
+        assert_eq!(err.user_message(), "Shell request failed: channel closed");
+    }
 
     // ── Shell-refusal detection (#4078) ──────────────────────────────
 

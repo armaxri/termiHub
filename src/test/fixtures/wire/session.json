@@ -10,6 +10,21 @@
       "details": null,
       "message": "Could not resolve host 'db.internal': failed to lookup address information"
     },
+    "keyUnusable": {
+      "code": "key_unusable",
+      "details": null,
+      "message": "Failed to load key: cannot read ~/.ssh/id_work: No such file or directory (os error 2)"
+    },
+    "noCommonAlgorithm": {
+      "code": "no_common_algorithm",
+      "details": null,
+      "message": "SSH handshake with switch.lan:22 failed: No common Kex algorithm"
+    },
+    "proxyFailed": {
+      "code": "proxy_failed",
+      "details": null,
+      "message": "SOCKS5 proxy p.corp:1080: authentication failed"
+    },
     "refused": {
       "code": "refused",
       "details": null,
@@ -19,6 +34,11 @@
       "code": "runtime_unavailable",
       "details": null,
       "message": "Selected runtime is Docker but the daemon at unix:///var/run/docker.sock is unreachable"
+    },
+    "shellRefused": {
+      "code": "shell_refused",
+      "details": null,
+      "message": "Shell request failed: channel closed"
     },
     "unreachable": {
       "code": "unreachable",

@@ -168,14 +168,19 @@ impl<'a> TargetAddr<'a> {
     }
 }
 
-/// A proxy protocol error (`SpawnFailed`, prefixed with the proxy identity).
+/// A proxy protocol error — the proxy refused the tunnel or its credentials,
+/// or broke off the handshake — typed [`ConnectFailureKind::ProxyFailed`]
+/// (#6589) and prefixed with the proxy identity.
 fn proxy_error(proxy: &SshProxyConfig, msg: impl std::fmt::Display) -> SessionError {
-    SessionError::SpawnFailed(format!(
-        "{} proxy {}:{}: {msg}",
-        proxy.proxy_type.label(),
-        proxy.host,
-        proxy.port
-    ))
+    SessionError::classified(
+        ConnectFailureKind::ProxyFailed,
+        format!(
+            "{} proxy {}:{}: {msg}",
+            proxy.proxy_type.label(),
+            proxy.host,
+            proxy.port
+        ),
+    )
 }
 
 /// The proxy reached, but it could not reach the target (`ConnectionFailed`).

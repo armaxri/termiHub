@@ -7,10 +7,11 @@
 //! (for a key connection the secret to re-enter is the key passphrase), and a
 //! saved passphrase is kept rather than discarded (#5156).
 //!
-//! Every other load failure keeps the untyped [`SessionError::SpawnFailed`]
-//! with a clear message, because no passphrase can fix it: the file is
-//! missing or unreadable, it is not a private key, or its format or cipher is
-//! not supported.
+//! Every other load failure is the typed
+//! [`ConnectFailureKind::KeyUnusable`] (#6589) with a clear message, because
+//! no passphrase can fix it: the file is missing or unreadable, it is not a
+//! private key, or its format or cipher is not supported. The frontend names
+//! the key file as the problem and opens the key path to fix it.
 //!
 //! A passphrase supplied for an **unencrypted** key is ignored, as OpenSSH
 //! does, whatever the key's format (#5503).
@@ -22,7 +23,7 @@ use std::path::Path;
 
 use russh::keys::PrivateKey;
 
-use crate::errors::SessionError;
+use crate::errors::{ConnectFailureKind, SessionError};
 
 use super::legacy_pem::{self, LegacyPemError};
 
@@ -38,9 +39,8 @@ pub(super) fn load_private_key(
     passphrase: Option<&str>,
     unattended: bool,
 ) -> Result<PrivateKey, SessionError> {
-    let contents = std::fs::read_to_string(key_path).map_err(|e| {
-        SessionError::SpawnFailed(format!("Failed to load key: cannot read {display}: {e}"))
-    })?;
+    let contents = std::fs::read_to_string(key_path)
+        .map_err(|e| key_unusable(format!("Failed to load key: cannot read {display}: {e}")))?;
 
     let original = match russh::keys::decode_secret_key(&contents, passphrase) {
         Ok(key) => return Ok(key),
@@ -59,7 +59,7 @@ pub(super) fn load_private_key(
             // parse of the plaintext fails.
             LegacyPemError::Decrypt | LegacyPemError::UnsupportedCurve => SessionError::AuthFailed,
             LegacyPemError::UnsupportedCipher(cipher) => unsupported_cipher(display, &cipher),
-            other => SessionError::SpawnFailed(format!("Failed to load key {display}: {other}")),
+            other => key_unusable(format!("Failed to load key {display}: {other}")),
         });
     }
 
@@ -78,7 +78,7 @@ pub(super) fn load_private_key(
                 return Ok(key);
             }
         }
-        return Err(SessionError::SpawnFailed(format!(
+        return Err(key_unusable(format!(
             "Failed to load key {display}: {original}"
         )));
     }
@@ -92,7 +92,7 @@ pub(super) fn load_private_key(
         return Err(unsupported_cipher(display, &cipher));
     }
     if is_structural_error(&original) {
-        return Err(SessionError::SpawnFailed(format!(
+        return Err(key_unusable(format!(
             "Failed to load key {display}: {original}"
         )));
     }
@@ -105,10 +105,15 @@ pub(super) fn load_private_key(
 ///
 /// Re-entering the passphrase would never help, so this names the cause.
 fn unsupported_cipher(display: &str, cipher: &str) -> SessionError {
-    SessionError::SpawnFailed(format!(
+    key_unusable(format!(
         "Failed to load key {display}: the key is encrypted with {cipher}, which is not \
-         supported. Re-encrypt it with `ssh-keygen -p -f <key file>`."
+         supported. Re-encrypt it with `ssh-keygen -p -f {display}`."
     ))
+}
+
+/// A key that cannot be used, whatever the passphrase (#6589).
+fn key_unusable(message: String) -> SessionError {
+    SessionError::classified(ConnectFailureKind::KeyUnusable, message)
 }
 
 /// The failure for an encrypted key that has no passphrase.
@@ -251,7 +256,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_pem_with_unsupported_cipher_is_spawn_failed() {
+    fn legacy_pem_with_unsupported_cipher_is_key_unusable() {
         let pem = "-----BEGIN RSA PRIVATE KEY-----\n\
                    Proc-Type: 4,ENCRYPTED\n\
                    DEK-Info: DES-EDE3-CBC,0001020304050607\n\
@@ -260,36 +265,45 @@ mod tests {
                    -----END RSA PRIVATE KEY-----\n";
         let err = load(pem, Some("any")).expect_err("unsupported cipher");
         match err {
-            SessionError::SpawnFailed(msg) => {
-                assert!(msg.contains("DES-EDE3-CBC"), "{msg}");
-                assert!(msg.contains("~/.ssh/id_test"), "{msg}");
+            SessionError::Classified {
+                kind: ConnectFailureKind::KeyUnusable,
+                message,
+            } => {
+                assert!(message.contains("DES-EDE3-CBC"), "{message}");
+                // The re-encrypt command names the key itself (#6589).
+                assert!(
+                    message.contains("ssh-keygen -p -f ~/.ssh/id_test"),
+                    "{message}"
+                );
             }
-            other => panic!("expected SpawnFailed, got {other:?}"),
+            other => panic!("expected KeyUnusable, got {other:?}"),
         }
     }
 
     #[test]
-    fn missing_key_file_is_spawn_failed() {
+    fn missing_key_file_is_key_unusable() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("does-not-exist");
         let err = load_private_key(&path, "~/.ssh/missing", Some("pass"), false)
             .expect_err("missing file");
-        match err {
-            SessionError::SpawnFailed(msg) => {
-                assert!(msg.contains("cannot read ~/.ssh/missing"), "{msg}");
-            }
-            other => panic!("expected SpawnFailed, got {other:?}"),
-        }
+        assert_eq!(
+            err.connect_failure_kind(),
+            Some(ConnectFailureKind::KeyUnusable)
+        );
+        let msg = err.user_message();
+        assert!(msg.contains("cannot read ~/.ssh/missing"), "{msg}");
     }
 
     #[test]
-    fn non_key_file_is_spawn_failed() {
+    fn non_key_file_is_key_unusable() {
         for passphrase in [None, Some("pass")] {
             let err = load("this is not a private key\n", passphrase).expect_err("not a key");
-            assert!(
-                matches!(err, SessionError::SpawnFailed(ref m) if m.contains("~/.ssh/id_test")),
+            assert_eq!(
+                err.connect_failure_kind(),
+                Some(ConnectFailureKind::KeyUnusable),
                 "{passphrase:?}: {err:?}"
             );
+            assert!(err.user_message().contains("~/.ssh/id_test"), "{err:?}");
         }
     }
 

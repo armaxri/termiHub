@@ -225,6 +225,14 @@ describe("wire contract: session create", () => {
       "runtime-unavailable"
     );
     expect(failures.runtimeUnavailable.message).not.toMatch(/failed:/i);
+    // SSH key, algorithm, proxy and shell failures carry their kinds (#6589).
+    expect(connectionErrorKindFromCode(failures.keyUnusable.code)).toBe("key-unusable");
+    expect(connectionErrorKindFromCode(failures.noCommonAlgorithm.code)).toBe(
+      "no-common-algorithm"
+    );
+    expect(connectionErrorKindFromCode(failures.proxyFailed.code)).toBe("proxy-failed");
+    expect(connectionErrorKindFromCode(failures.shellRefused.code)).toBe("shell-refused");
+    expect(failures.keyUnusable.message).not.toMatch(/Spawn failed/);
     expect(connectionErrorKindFromCode(failures.untyped.code)).toBe("other");
   });
 

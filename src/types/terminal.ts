@@ -156,8 +156,13 @@ export interface ConnectionEditorMeta {
 
 /** A request to focus one field of the connection editor (#5183). */
 export interface ConnectionEditorFocusRequest {
-  /** The schema field key (`host` / `port`). */
-  field: "host" | "port";
+  /** The schema field key, e.g. `host`, `port`, `keyPath` or `proxyHost`. */
+  field: string;
+  /**
+   * Keys tried in order when the form does not show `field` (#6589) — the
+   * same setting under another key for this connection's form.
+   */
+  alternates?: readonly string[];
   /** Distinguishes repeat requests for the same field. */
   nonce: number;
 }
