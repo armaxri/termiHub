@@ -169,9 +169,16 @@
 .ui-btn[aria-disabled="true"]:not([disabled]) {
   cursor: not-allowed;
 }
+/*
+ * The primary is the exception (#6695): white at half strength on a half-strength
+ * accent nearly vanished on the light themes ("Save and connect" in Solarized
+ * Light). Its fill is the accent mixed into the raised surface, opaque, and its
+ * label is the theme's body text, >=3:1 on every built-in theme (pinned in
+ * Button.ariaDisabled.test.tsx).
+ */
 .ui-btn--primary[aria-disabled="true"]:not([disabled]) {
-  background: color-mix(in srgb, var(--accent-color) 50%, transparent);
-  color: color-mix(in srgb, var(--text-on-accent) 50%, transparent);
+  background: color-mix(in srgb, var(--accent-color) 50%, var(--bg-tertiary));
+  color: var(--text-primary);
 }
 .ui-btn--secondary[aria-disabled="true"]:not([disabled]) {
   background: color-mix(in srgb, var(--bg-tertiary) 50%, transparent);

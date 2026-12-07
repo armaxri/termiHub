@@ -45,6 +45,23 @@ function render(ui: React.ReactElement): HTMLButtonElement {
   return container.querySelector("button") as HTMLButtonElement;
 }
 
+/** `color-mix(in srgb, a p%, b)` for opaque `#rrggbb` colours. */
+function mixHex(a: string, b: string, percent: number): string {
+  const ch = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const [ca, cb] = [ch(a), ch(b)];
+  const p = percent / 100;
+  return (
+    "#" +
+    ca
+      .map((v, i) =>
+        Math.round(v * p + cb[i] * (1 - p))
+          .toString(16)
+          .padStart(2, "0")
+      )
+      .join("")
+  );
+}
+
 /** Escape a literal for use inside a RegExp. */
 function escapeRe(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -142,10 +159,18 @@ describe("Button aria-disabled look (#5286)", () => {
         // The filled danger label is inactive text (exempt from SC 1.4.3): a
         // half-strength label on a half-strength red would read as a live
         // status tint to the #5740 guard, so it takes --text-disabled (#6247).
+        // The primary keeps a legible label on light themes (#6695): an opaque
+        // half accent on the raised surface, labelled in body text.
+        const primary: Record<string, string> = {
+          background: "color-mix(in srgb, var(--accent-color) 50%, var(--bg-tertiary))",
+          color: "var(--text-primary)",
+        };
         const want =
           variant === "danger-filled" && prop === "color"
             ? "var(--text-disabled)"
-            : `color-mix(in srgb, ${value} 50%, transparent)`;
+            : variant === "primary" && primary[prop]
+              ? primary[prop]
+              : `color-mix(in srgb, ${value} 50%, transparent)`;
         expect(dimmed.get(prop)).toBe(want);
       }
     }
@@ -157,6 +182,24 @@ describe("Button aria-disabled look (#5286)", () => {
     for (const [selector] of hoverRules) {
       expect(selector).toContain(':not([aria-disabled="true"])');
     }
+  });
+
+  it.each([
+    darkTheme,
+    lightTheme,
+    solarizedDarkTheme,
+    solarizedLightTheme,
+    highContrastDarkTheme,
+    highContrastLightTheme,
+  ])("keeps an aria-disabled primary's label ≥3:1 and its fill apart in the $id theme", (theme) => {
+    const { accentColor, bgTertiary, textPrimary } = theme.colors;
+    const fill = mixHex(accentColor, bgTertiary, 50);
+    // #6695: the label stayed legible (it was ~1.5:1 on Solarized Light).
+    expect(contrastRatio(textPrimary, fill)).toBeGreaterThanOrEqual(NON_TEXT_MIN_CONTRAST);
+    // Still reads as unavailable: visibly weaker than the live accent, and
+    // not the secondary button's surface.
+    expect(contrastRatio(fill, accentColor)).toBeGreaterThanOrEqual(1.2);
+    expect(contrastRatio(fill, bgTertiary)).toBeGreaterThanOrEqual(1.2);
   });
 
   it.each([
