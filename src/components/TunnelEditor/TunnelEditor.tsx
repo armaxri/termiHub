@@ -431,6 +431,8 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
   // Saving another machine for a running tunnel stops it (#6028).
   const savedStatus = existingTunnel && tunnelStates[existingTunnel.id]?.status;
   const active = isServiceActive(tunnelServiceState(savedStatus));
+  // Saved changes it does not run with yet (#6774).
+  const restartPending = !!existingTunnel && !!tunnelStates[existingTunnel.id]?.restartPending;
   const movesRunning =
     existingTunnel !== undefined && active && !sameHost(host, hostChoice(existingTunnel.host));
   const hostAgentName = isAgentHost(host)
@@ -722,7 +724,8 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
         !existingTunnel,
         t(`service.new.${tunnelType.type}.technical`),
         // The hint is about the fields: Settings only, never Activity (#6259).
-        active && !movesRunning && view === "settings"
+        active && !movesRunning && view === "settings",
+        restartPending
       )}
       onChangeType={choosing ? undefined : () => setChoosing(true)}
       rootProps={rootProps}

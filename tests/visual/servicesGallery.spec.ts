@@ -60,6 +60,8 @@ const STATES = {
   "tunnels--waiting": "Two tunnels have not started yet: why, and will they?",
   "tunnels--starting": "A tunnel was just started: is it there yet?",
   "tunnels--running": "The tunnel runs: what do you type to use it?",
+  "tunnels--restart-to-apply":
+    "You saved a new port for a running tunnel: which address works now, and how to apply it?",
   "tunnels--reconnecting": "The connection dropped: what happens now?",
   "tunnels--reconnecting-last": "It has tried nine times: what happens after this one?",
   "tunnels--stopping": "Stop was pressed while the agent is away: is it stopped?",
@@ -86,6 +88,8 @@ const STATES = {
   "servers--waiting": "Two servers have not started yet: why, and will they?",
   "servers--starting": "A server was just started: is it there yet?",
   "servers--running": "The server runs: what do you tell the other person?",
+  "servers--restart-to-apply":
+    "You opened a running server to the network and saved: who reaches it now, and how to apply it?",
   "servers--open": "Servers for others: what do you tell them, and who can upload?",
   "servers--open-unknown": "A server for the network, and no network: what do you tell them?",
   "servers--stopping": "Stop was pressed while the agent is away: is it stopped?",
@@ -393,6 +397,17 @@ const TUNNEL_ROWS: Partial<Record<State, Row[]>> = {
   ],
   "tunnels--starting": tunnelsIn("connecting"),
   "tunnels--running": tunnelsIn("connected"),
+  // Saved with 15433 while it listens on 15432 (#6774).
+  "tunnels--restart-to-apply": [
+    {
+      id: "db",
+      name: "Shop database",
+      status: "connected",
+      over: onPort(15433),
+      state: { boundAddress: "127.0.0.1:15432", restartPending: true },
+    },
+    ...tunnelsIn("connected").slice(1, 2),
+  ],
   "tunnels--reconnecting": tunnelsIn("reconnecting", WHY.reconnecting),
   "tunnels--reconnecting-last": tunnelsIn("reconnecting", WHY.last).slice(0, 1),
   "tunnels--stopping": tunnelsIn("stopping", WHY.stopping, { host: ON_EDGE }, AGENT),
@@ -555,6 +570,17 @@ const SERVER_ROWS: Partial<Record<State, Row[]>> = {
     { id: "pw", name: "With a password", status: "waiting", error: WHY.store, state: STORE },
   ],
   "servers--starting": serversIn("starting"),
+  // Saved for the network on 8090 while it listens on 8080 for this computer (#6774).
+  "servers--restart-to-apply": [
+    {
+      id: "web",
+      name: "Release builds",
+      status: "running",
+      over: { bindHost: "0.0.0.0", port: 8090 },
+      state: { boundAddress: "127.0.0.1:8080", restartPending: true },
+    },
+    ...serversIn("running").slice(2),
+  ],
   "servers--running": [
     ...serversIn("running"),
     {
@@ -1114,6 +1140,16 @@ for (const viewport of WINDOWS) {
           if (state.endsWith("--mixed-error")) {
             await page.locator(id("service-count-error")).click();
             await expect(page.locator(".service-row")).toHaveCount(1);
+          }
+          if (state.endsWith("--restart-to-apply")) {
+            // #6774: what runs, the marker, and its Restart step.
+            await expect(page.locator(id(`${kind}-address-${first}`))).toContainText(
+              kind === "tunnel" ? "localhost:15432" : "localhost:8080"
+            );
+            await expect(page.locator(id(`${kind}-reason-${first}`))).toContainText(
+              "Restart to apply your changes."
+            );
+            await expect(page.locator(id(`${kind}-restart-to-apply-${first}`))).toBeVisible();
           }
           const over = /--(hover|menu|tooltip|stop|delete)$/.test(state);
           await shot(page, state, id("services-sidebar"), over);
