@@ -1,0 +1,149 @@
+/**
+ * #6840: the Connections filter matches folder names, says how many rows
+ * matched and highlights why each row matched. Captured at the minimum
+ * sidebar width, where long names are cut in their middle:
+ *
+ * - `folder-match.png`: "work" matches the Work folder, which shows with all
+ *   of its contents, its subfolder included.
+ * - `name-match.png`: "frankfurt" is painted inside a long, cut name, and the
+ *   cut still loses the name's middle, never its end (the shared audit).
+ * - `host-match.png`: a match on the host shows the host under the name.
+ *
+ * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts
+ * connectionFilter --workers=1`. The shots land in
+ * `test-results/screens/connection-filter/`.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { VisualScenario } from "./harness/mockBackend";
+import type { VisualHandle } from "./harness/visualHandle";
+import { middleEllipsisProblems } from "./middleEllipsisAudit";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const DIR = join(SCREENS, "connection-filter");
+
+test.use({ viewport: { width: 800, height: 600 } });
+
+/** Two frames and a short pause: ResizeObservers and the cut heads have run. */
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+  await page.waitForTimeout(200);
+}
+
+const SCENARIO: VisualScenario = {
+  extraConnections: [
+    {
+      id: "Work/Dev/Runner",
+      name: "CI runner",
+      folderId: "Work/Dev",
+      config: { type: "local", config: {} },
+    },
+    {
+      id: "Frankfurt jump host",
+      name: "Frankfurt jump host",
+      folderId: null,
+      config: { type: "ssh", config: { host: "jump.fra.example.net", username: "ops" } },
+    },
+  ],
+};
+
+/** Boot the app on the Connections sidebar at its minimum width. */
+async function boot(page: Page): Promise<void> {
+  await page.addInitScript((s) => {
+    window.__VISUAL_SCENARIO__ = s;
+  }, SCENARIO);
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  await page.evaluate(() => {
+    const state = window.__visual.store.getState() as unknown as {
+      sidebarView: string;
+      sidebarCollapsed: boolean;
+      setSidebarView(view: string): void;
+    };
+    if (state.sidebarView !== "connections" || state.sidebarCollapsed)
+      state.setSidebarView("connections");
+  });
+  const width = Number(
+    await page.locator("[role=separator][aria-valuemin]").first().getAttribute("aria-valuemin")
+  );
+  await page.evaluate(
+    (w) =>
+      (
+        window.__visual.store.getState() as unknown as { setSidebarWidth(w: number): void }
+      ).setSidebarWidth(w),
+    width
+  );
+  await settle(page);
+}
+
+async function filter(page: Page, query: string): Promise<void> {
+  await page.getByTestId("connection-filter-input").fill(query);
+  await settle(page);
+}
+
+/** The text of every range in the filter's match highlight. */
+function highlightedText(): string[] {
+  const registry = (CSS as unknown as { highlights?: Map<string, Iterable<Range>> }).highlights;
+  const highlight = registry?.get("tree-filter-match");
+  return highlight ? Array.from(highlight, (r) => r.toString()) : [];
+}
+
+test("a folder name match shows the folder with all its contents", async ({ page }) => {
+  await boot(page);
+  await filter(page, "work");
+
+  await expect(page.getByTestId("folder-toggle-Work")).toBeVisible();
+  await expect(page.getByTestId("folder-toggle-Work/Dev")).toBeVisible();
+  await expect(page.getByTestId("connection-item-Work/Dev/Runner")).toBeVisible();
+  await expect(page.getByTestId("connection-item-Work/Build Box")).toBeVisible();
+  await expect(page.getByTestId("connection-item-Scratch")).toHaveCount(0);
+  await expect(page.getByTestId("connection-filter-count")).toHaveText("1 match");
+  await expect(page.getByTestId("connections-filter-empty")).toHaveCount(0);
+  expect(await page.evaluate(highlightedText)).toEqual(["Work"]);
+  await page.getByTestId("sidebar").screenshot({ path: join(DIR, "folder-match.png") });
+});
+
+test("a match inside a cut name is highlighted and the cut keeps its end", async ({ page }) => {
+  await boot(page);
+  await filter(page, "frankfurt");
+
+  // Two saved connections and the harness's "Edge gateway in the Frankfurt
+  // datacenter rack" agent: one count for the one filter (R-035).
+  await expect(page.getByTestId("connection-filter-count")).toHaveText("3 matches");
+  const painted = await page.evaluate(highlightedText);
+  expect(painted.join("|").toLowerCase()).toContain("frankfurt");
+  // The highlight leaves the label's DOM alone: the cut is graded as usual.
+  expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
+  const longName = page.getByTestId(
+    "connection-item-Work/Production database replica in the Frankfurt datacenter"
+  );
+  await expect(longName.locator(".ui-truncate__tail")).toBeVisible();
+  await expect(longName.locator("mark")).toHaveCount(0);
+  await page.getByTestId("sidebar").screenshot({ path: join(DIR, "name-match.png") });
+});
+
+test("a host match shows the host under the name", async ({ page }) => {
+  await boot(page);
+  await filter(page, "example.net");
+
+  const subline = page.getByTestId("connection-host-match-Frankfurt jump host");
+  await expect(subline).toHaveText("jump.fra.example.net");
+  await expect(subline.locator("mark")).toHaveText("example.net");
+  await expect(page.getByTestId("connection-filter-count")).toHaveText("1 match");
+  await page.getByTestId("sidebar").screenshot({ path: join(DIR, "host-match.png") });
+});

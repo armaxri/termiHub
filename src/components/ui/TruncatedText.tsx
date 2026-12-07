@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Tooltip } from "./Tooltip";
 import {
   rowTooltipPlacement,
@@ -12,6 +12,7 @@ import {
   type MiddleTruncationParts,
 } from "@/utils/middleTruncation";
 import { splitNameAmongSiblingsCached } from "@/utils/siblingSplitCache";
+import { paintMatch, type MatchRange } from "@/utils/textHighlight";
 import "./ui.css";
 
 /** Props for {@link TruncatedText}. */
@@ -51,6 +52,12 @@ export interface TruncatedTextProps {
    * e.g. a tree row's native `title` (#6413), so two tooltips never stack.
    */
   noTooltip?: boolean;
+  /**
+   * Part of a string label to highlight, e.g. a filter's match (#6840). Painted
+   * with the CSS Custom Highlight API, so the DOM (and a middle cut's
+   * single-text-node head, which the cut measures) stays as it is.
+   */
+  highlight?: MatchRange | null;
 }
 
 /**
@@ -321,8 +328,15 @@ export function TruncatedText({
   siblings,
   tailStart,
   noTooltip = false,
+  highlight = null,
 }: TruncatedTextProps): React.ReactElement {
   const ref = useRef<HTMLSpanElement | null>(null);
+  // The label's outer box, whose text the highlight covers (#6840).
+  const rootRef = useRef<HTMLSpanElement | null>(null);
+  const setPlainRef = useCallback((el: HTMLSpanElement | null) => {
+    ref.current = el;
+    rootRef.current = el;
+  }, []);
   const atTail =
     typeof children === "string" &&
     tailStart !== undefined &&
@@ -344,6 +358,19 @@ export function TruncatedText({
   const [armed, setArmed] = useState(false);
   const [open, setOpen] = useState(false);
 
+  // Re-painted whenever the text or its cut changes: the ranges point into
+  // the head and tail text nodes (#6840).
+  const highlightStart = highlight?.start;
+  const highlightEnd = highlight?.end;
+  const headText = parts?.head;
+  const tailText = parts?.tail;
+  useLayoutEffect(() => {
+    if (highlightStart === undefined || highlightEnd === undefined) return undefined;
+    const owner = {};
+    paintMatch(owner, rootRef.current, { start: highlightStart, end: highlightEnd });
+    return () => paintMatch(owner, null, null);
+  }, [highlightStart, highlightEnd, headText, tailText, children]);
+
   const isClipped = useCallback(() => {
     const el = ref.current;
     if (!el) return false;
@@ -363,6 +390,7 @@ export function TruncatedText({
 
   const text = middle ? (
     <span
+      ref={rootRef}
       className={["ui-truncate", "ui-truncate--middle", className ?? ""].filter(Boolean).join(" ")}
       data-testid={testId}
       // The audit reads it: a cut label shows its full text on hover (#6413).
@@ -384,7 +412,7 @@ export function TruncatedText({
     </span>
   ) : (
     <span
-      ref={ref}
+      ref={setPlainRef}
       className={["ui-truncate", className ?? ""].filter(Boolean).join(" ")}
       data-testid={testId}
       // The audit reads it: a cut label shows its full text on hover (#6413).
