@@ -12,7 +12,8 @@ export type FileEntry = { name: string, path: string, isDirectory: boolean, size
  */
 modified: string, 
 /**
- * Unix "rwxrwxrwx" format, `None` when not available.
+ * Unix "rwxrwxrwx" format as `ls -l` prints it, setuid/setgid/sticky
+ * included as `s`/`S`/`t`/`T`; `None` when not available.
  */
 permissions: string | null, 
 /**

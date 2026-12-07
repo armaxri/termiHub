@@ -83,7 +83,7 @@ pub(crate) fn parse_mlsd_line(raw: &[u8], dir: &str) -> Option<FileEntry> {
             "modify" => modified = parse_mlsx_time(value),
             "unix.mode" => {
                 if let Ok(mode) = u32::from_str_radix(value.trim(), 8) {
-                    permissions = Some(format_permissions(mode & 0o777));
+                    permissions = Some(format_permissions(mode & 0o7777));
                 }
             }
             "perm" => perm_fact = Some(value.trim().to_string()),
@@ -214,7 +214,13 @@ pub(crate) fn parse_list_line(raw: &[u8], dir: &str) -> Option<FileEntry> {
         if is_ignored_name(file.name()) {
             return None;
         }
-        return Some(entry_from_file(&file, dir, true));
+        let mut entry = entry_from_file(&file, dir, true);
+        // suppaftp's accessors drop setuid/setgid/sticky; the line's own mode
+        // column carries them as `s`/`S`/`t`/`T`, so keep it verbatim (#6649).
+        if let Some(mode) = posix_mode_column(line) {
+            entry.permissions = Some(mode.to_string());
+        }
+        return Some(entry);
     }
     if let Ok(file) = ListParser::parse_dos(line) {
         if is_ignored_name(file.name()) {
@@ -241,6 +247,20 @@ pub(crate) fn parse_list(lines: &[String], dir: &str) -> Vec<FileEntry> {
         .iter()
         .filter_map(|line| parse_list_line(line.as_bytes(), dir))
         .collect()
+}
+
+/// The nine permission characters of a Unix `ls -l` line (after the type
+/// char), verbatim, when they have the shape `ls` prints, special-bit letters
+/// included. `None` when the line does not start that way.
+fn posix_mode_column(line: &str) -> Option<&str> {
+    let chars = line.get(1..10)?;
+    let valid = chars.bytes().enumerate().all(|(i, b)| match i % 3 {
+        0 => b == b'r' || b == b'-',
+        1 => b == b'w' || b == b'-',
+        _ if i == 8 => matches!(b, b'x' | b'-' | b't' | b'T'),
+        _ => matches!(b, b'x' | b'-' | b's' | b'S'),
+    });
+    valid.then_some(chars)
 }
 
 /// Names that are never surfaced as listing entries.
@@ -385,6 +405,25 @@ mod tests {
                 perms: Some("r--r--r--"),
                 writable: Some(false),
             },
+            // Special bits survive verbatim (#6649): sticky dir, setuid file.
+            Case {
+                line: b"drwxrwxrwt 1 0 0 4096 Nov 5 2018 shared",
+                name: Some("shared"),
+                is_dir: true,
+                size: 4096,
+                modified: "2018-11-05T00:00:00Z",
+                perms: Some("rwxrwxrwt"),
+                writable: Some(true),
+            },
+            Case {
+                line: b"-rwsr-Sr-T 1 0 0 10 Nov 5 2018 helper",
+                name: Some("helper"),
+                is_dir: false,
+                size: 10,
+                modified: "2018-11-05T00:00:00Z",
+                perms: Some("rwsr-Sr-T"),
+                writable: Some(true),
+            },
             // Symlink: the "-> target" suffix is stripped from the name and the
             // entry is not a directory.
             Case {
@@ -492,6 +531,16 @@ mod tests {
                 size: 4096,
                 modified: "2018-11-05T16:32:48Z",
                 perms: Some("rw-r--r--"),
+                writable: Some(true),
+            },
+            // Four-digit UNIX.mode keeps the sticky bit (#6649).
+            Case {
+                line: b"type=dir;modify=20181105163248;unix.mode=1777; tmp",
+                name: Some("tmp"),
+                is_dir: true,
+                size: 0,
+                modified: "2018-11-05T16:32:48Z",
+                perms: Some("rwxrwxrwt"),
                 writable: Some(true),
             },
             // Read-only file (unix.mode=444) → no class may write.

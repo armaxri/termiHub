@@ -8,6 +8,10 @@ import {
   modeToTriple,
   tripleToMode,
   formatPermissionString,
+  SETUID,
+  SETGID,
+  STICKY,
+  SPECIAL_BITS,
   type PermissionClass,
   type PermissionTriple,
 } from "@/utils/filePermissions";
@@ -33,33 +37,63 @@ const PERMS: Array<{ key: keyof PermissionClass; label: string }> = [
   { key: "execute", label: "Execute" },
 ];
 
+const SPECIALS: Array<{ bit: number; key: string; label: string }> = [
+  { bit: SETUID, key: "setuid", label: "Setuid" },
+  { bit: SETGID, key: "setgid", label: "Setgid" },
+  { bit: STICKY, key: "sticky", label: "Sticky" },
+];
+
 /**
  * A small chmod editor: an owner/group/other × read/write/execute checkbox grid
- * kept in sync with an octal input. Pre-fills from the row's current `rwx`
- * permission string and applies the resulting numeric mode via {@link onApply}.
+ * plus a setuid/setgid/sticky row, kept in sync with an octal input. Pre-fills
+ * the full 12-bit mode from the row's `ls`-style permission string, so special
+ * bits are kept unless the user changes them (#6649). Apply without a change
+ * sends nothing; otherwise it applies the numeric mode via {@link onApply}.
+ *
+ * When the row's permission string is missing or cannot be parsed (an
+ * unexpected format, or letters from a newer backend), there is no known mode
+ * to edit. The dialog then shows the raw string with a short explanation,
+ * disables the checkboxes, and enables Apply only once the user types a valid
+ * octal mode — it never derives a chmod from an assumed `000` (#6652).
  */
 export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialogProps) {
+  // `null` = the current mode is unknown (missing or unparsable string).
   const initialMode = useMemo(
-    () => (entry?.permissions ? (parsePermissionString(entry.permissions) ?? 0) : 0),
+    () => (entry?.permissions ? parsePermissionString(entry.permissions) : null),
     [entry]
   );
+  const unknownMode = initialMode === null;
 
-  const [mode, setMode] = useState(initialMode);
-  const [octalText, setOctalText] = useState(modeToOctalString(initialMode));
+  // `null` until the user types a valid octal mode for an unknown-mode entry.
+  const [mode, setMode] = useState<number | null>(initialMode);
+  const [octalText, setOctalText] = useState(
+    initialMode === null ? "" : modeToOctalString(initialMode)
+  );
   const [octalError, setOctalError] = useState(false);
 
   // Re-seed whenever the target entry changes (a new dialog open).
   useEffect(() => {
     setMode(initialMode);
-    setOctalText(modeToOctalString(initialMode));
+    setOctalText(initialMode === null ? "" : modeToOctalString(initialMode));
     setOctalError(false);
   }, [initialMode, entry]);
 
-  const triple = modeToTriple(mode);
+  const triple = modeToTriple(mode ?? 0);
 
   const setBit = (cls: keyof PermissionTriple, perm: keyof PermissionClass, value: boolean) => {
+    // The grid is disabled while the mode is unknown; never build on a default.
+    if (mode === null) return;
     const next = { ...triple, [cls]: { ...triple[cls], [perm]: value } };
-    const nextMode = tripleToMode(next);
+    // The grid holds only the nine rwx bits; keep the special bits as they are.
+    const nextMode = tripleToMode(next) | (mode & SPECIAL_BITS);
+    setMode(nextMode);
+    setOctalText(modeToOctalString(nextMode));
+    setOctalError(false);
+  };
+
+  const setSpecial = (bit: number, value: boolean) => {
+    if (mode === null) return;
+    const nextMode = value ? mode | bit : mode & ~bit;
     setMode(nextMode);
     setOctalText(modeToOctalString(nextMode));
     setOctalError(false);
@@ -69,7 +103,9 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
     setOctalText(text);
     const parsed = parseOctalString(text);
     if (parsed === null) {
-      setOctalError(true);
+      // An empty field on an unknown-mode entry is "not chosen yet", not an error.
+      setOctalError(!(unknownMode && text.trim() === ""));
+      if (unknownMode) setMode(null);
     } else {
       setOctalError(false);
       setMode(parsed);
@@ -80,8 +116,10 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
   // propagate so the caller's `onApply` surfaces the toast and the dialog stays
   // open; on success the dialog closes.
   const handleApply = async () => {
-    if (!entry || octalError) return;
-    await onApply(entry, mode);
+    if (!entry || octalError || mode === null) return;
+    // Nothing changed: send no chmod at all, so Apply can never alter the file.
+    // For an unknown mode, `mode` is only ever the user's explicit octal entry.
+    if (mode !== initialMode) await onApply(entry, mode);
     onClose();
   };
 
@@ -102,7 +140,7 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
           <Button
             variant="primary"
             onClick={handleApply}
-            disabled={octalError}
+            disabled={octalError || mode === null}
             errorToast={false}
             data-testid="permissions-apply"
           >
@@ -115,6 +153,26 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
         <p className="permissions-dialog__target" title={entry?.path}>
           {entry?.name}
         </p>
+
+        {unknownMode && (
+          <div
+            className="permissions-dialog__unknown"
+            role="note"
+            data-testid="permissions-unknown"
+          >
+            <p>
+              {entry?.permissions ? (
+                <>
+                  Could not read the current permissions{" "}
+                  <code data-testid="permissions-raw">{entry.permissions}</code>.
+                </>
+              ) : (
+                "The current permissions are unknown."
+              )}{" "}
+              To change them, type the full octal mode, for example 644 or 755.
+            </p>
+          </div>
+        )}
 
         <table className="permissions-dialog__grid" data-testid="permissions-grid">
           <thead>
@@ -139,6 +197,7 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
                         id={id}
                         checked={triple[c.key][p.key]}
                         onCheckedChange={(value) => setBit(c.key, p.key, value)}
+                        disabled={unknownMode}
                         aria-label={`${c.label} ${p.label}`}
                         data-testid={id}
                       />
@@ -149,6 +208,32 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
             ))}
           </tbody>
         </table>
+
+        <div
+          className="permissions-dialog__special"
+          role="group"
+          aria-labelledby="permissions-special-label"
+          data-testid="permissions-special"
+        >
+          <span id="permissions-special-label" className="permissions-dialog__special-label">
+            Special
+          </span>
+          {SPECIALS.map((sp) => {
+            const id = `perm-special-${sp.key}`;
+            return (
+              <label key={sp.key} htmlFor={id} className="permissions-dialog__special-item">
+                <Checkbox
+                  id={id}
+                  checked={mode !== null && (mode & sp.bit) !== 0}
+                  onCheckedChange={(value) => setSpecial(sp.bit, value)}
+                  disabled={unknownMode}
+                  data-testid={id}
+                />
+                {sp.label}
+              </label>
+            );
+          })}
+        </div>
 
         <div className="permissions-dialog__octal">
           <label htmlFor="permissions-octal">Octal</label>
@@ -165,7 +250,7 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
             aria-label="Octal permissions"
           />
           <span className="permissions-dialog__preview" data-testid="permissions-preview">
-            {formatPermissionString(mode)}
+            {mode === null ? "unknown" : formatPermissionString(mode)}
           </span>
         </div>
       </div>

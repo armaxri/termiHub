@@ -170,9 +170,10 @@ describe("TerminalContextMenu", () => {
     rightClick(q("term")!);
 
     const menu = document.querySelector<HTMLElement>(".ui-menu__content")!;
-    const rows = Array.from(menu.children).map((el) =>
-      el.getAttribute("role") === "separator" ? "|" : (el.textContent ?? "").trim()
-    );
+    // The menu's scroll cues (#6660) frame the rows; they are not rows.
+    const rows = Array.from(menu.children)
+      .filter((el) => !el.hasAttribute("data-scroll-cue"))
+      .map((el) => (el.getAttribute("role") === "separator" ? "|" : (el.textContent ?? "").trim()));
     const labels = rows.map((r) => (r === "|" ? r : r.replace(/(Cmd|Ctrl|Shift|Alt|\+).*$/, "")));
     expect(labels).toEqual([
       "Copy selection",

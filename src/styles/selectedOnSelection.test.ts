@@ -24,6 +24,8 @@ const SELECTED_REDIRECTS: [string, string][] = [
   ["components/Sidebar/FileBrowser.css", ".file-browser__row-wrapper--drop-valid"],
   ["components/Sidebar/FileBrowser.css", ".file-browser__row-wrapper--drop-valid:hover"],
   ["components/TransferView/TransferView.css", ".transfer-pane--drop-target"],
+  ["components/TransferView/TransferView.css", ".transfer-pane__row--drop-target"],
+  ["components/TransferView/TransferView.css", ".transfer-pane__row--drop-target:hover"],
   ["components/TransferView/TransferView.css", ".transfer-pane__row--selected"],
   ["components/Plugins/Plugins.css", ".plugin-row--selected"],
   [
