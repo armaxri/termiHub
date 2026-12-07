@@ -215,14 +215,12 @@ export function useTabStripOverflow({
       const scroller = scrollerRef.current;
       if (!scroller) return;
       const { view, tabs } = stripView(scroller);
-      const overflow = tabStripOverflow(view, tabs);
-      // The clip hides what is really on screen, to the sub-pixel (#6443).
-      applyClip(
-        scroller,
-        overflow.overflowing
-          ? wholeTabClip({ ...view, clientWidth: exactClientWidth(scroller) }, tabs)
-          : { left: 0, right: 0 }
-      );
+      // The clip hides what is really on screen, to the sub-pixel (#6443), and
+      // "N more" counts against the same edge (#6694): measured against the
+      // rounded `clientWidth`, a tab the clip left whole was counted hidden.
+      const exact = { ...view, clientWidth: exactClientWidth(scroller) };
+      const overflow = tabStripOverflow(exact, tabs);
+      applyClip(scroller, overflow.overflowing ? wholeTabClip(exact, tabs) : { left: 0, right: 0 });
       if (freshFloors || floorsRef.current === null) floorsRef.current = tabFloors(scroller);
       const next: StripGeometry = {
         ...overflow,
