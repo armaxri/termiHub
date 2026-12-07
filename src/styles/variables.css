@@ -81,6 +81,8 @@
      a readable line length; short numeric inputs (port, timeout) stay narrow. */
   --form-max-width: 560px;
   --form-input-narrow-width: 160px;
+  /* A toggle row stays close to its label in a wide form (#6732). */
+  --form-toggle-row-max-width: 360px;
   /* Settings page geometry (#5843): the nav column and the content column sit
      side by side, and the search bar, nav and content share one centred max
      width, so a wide window does not leave the content floating left. */
@@ -277,6 +279,9 @@
      former 22%-alpha single ring was too faint and failed 3:1 non-text
      contrast. */
   --shadow-focus: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--focus-border);
+  /* A focused field in error (#6732): the same ring in the error colour, so the
+     field shows one ring, never a red border inside a blue ring. */
+  --shadow-focus-error: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--color-error);
   /* The focus ring (#6154): an outline off the element, so it shows on any surface. */
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;

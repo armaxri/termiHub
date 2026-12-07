@@ -19,9 +19,19 @@
   gap: var(--spacing-sm);
 }
 
+/* A section: its head line (label + controls), then any explanation below. */
 .backup-restore__body {
   display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+/* The Merge/Replace select sits on its label's line, not under the paragraphs
+   that explain the section (#6732). */
+.backup-restore__head {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;

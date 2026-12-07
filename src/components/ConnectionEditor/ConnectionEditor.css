@@ -42,6 +42,12 @@
   max-width: var(--form-max-width);
 }
 
+/* A toggle row (label left, toggle right) is capped, so "Save credentials" and
+   its switch stay together instead of spanning the whole form (#6732). */
+.connection-editor__content .settings-form__field--inline {
+  max-width: var(--form-toggle-row-max-width);
+}
+
 /* Action buttons pinned at the bottom. One row that never wraps, so a test
    result or "Cancel test" appearing never moves Cancel / Save (#5835). */
 .connection-editor__actions {

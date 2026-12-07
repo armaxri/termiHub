@@ -4,7 +4,7 @@
  * - Type comes first: it decides every field below it.
  * - "Fill from ~/.ssh/config…" is a compact link beside the Host label, not a
  *   block above the form.
- * - The footer has one layout in create and edit: Test (ghost) with its result
+ * - The footer has one layout in create and edit: Test (secondary, #6732) with its result
  *   on the left; Cancel and the saves on the right, primary right-most (#5755).
  * - A type without a terminal has no Terminal page.
  * - The inline test result only describes the settings currently in the form.
@@ -202,7 +202,7 @@ describe("ConnectionEditor layout (#5835)", () => {
       "connection-editor-save",
       "connection-editor-save-connect",
     ]);
-    expect(q("connection-editor-test")!.classList.contains("ui-btn--ghost")).toBe(true);
+    expect(q("connection-editor-test")!.classList.contains("ui-btn--secondary")).toBe(true);
     act(() => root.unmount());
     root = createRoot(container);
 
