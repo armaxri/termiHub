@@ -29,6 +29,7 @@ import {
   VISUAL_SESSION_ID,
 } from "./interactionIds";
 import { MOBAXTERM_CANDIDATES, MOBAXTERM_PREVIEW } from "./mobaxtermImportPreview";
+import { PUTTY_PREVIEW, PUTTY_SESSION_COUNT } from "./puttyImportPreview";
 import { HOST_PLATFORM, INSTALLED_PLUGINS } from "./installedPlugins";
 import {
   EDITOR_PICKER_ROWS,
@@ -125,6 +126,11 @@ export interface VisualScenario {
    * `preview_mobaxterm_import` with a mixed preview (#4850).
    */
   mobaxtermImport?: boolean;
+  /**
+   * Answer `discover_putty_sessions` with saved sessions on this computer and
+   * `preview_putty_import` with a mixed preview (#6583).
+   */
+  puttyImport?: boolean;
   /**
    * Answer `create_connection` with {@link VISUAL_SESSION_ID}, so a terminal
    * tab gets a live session the spec feeds output to through `emit` (#4949).
@@ -1500,6 +1506,10 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return scenario.mobaxtermImport ? MOBAXTERM_CANDIDATES : [];
     case "preview_mobaxterm_import":
       return scenario.mobaxtermImport ? MOBAXTERM_PREVIEW : null;
+    case "discover_putty_sessions":
+      return scenario.puttyImport ? PUTTY_SESSION_COUNT : 0;
+    case "preview_putty_import":
+      return scenario.puttyImport ? PUTTY_PREVIEW : null;
 
     default:
       (window.__VISUAL_UNHANDLED__ ??= []).push(cmd);
