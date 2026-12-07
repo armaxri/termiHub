@@ -156,6 +156,11 @@ export interface VisualScenario {
   fileListing?: boolean;
   /** The `transfers` region (#6543): the Transfers panel's rows, by transfer id. */
   transfers?: Record<string, unknown>;
+  /**
+   * The real first launch (#6582): the one-time file-manager offer has not
+   * been shown yet, so it comes up as a toast once the crash checks are done.
+   */
+  firstLaunch?: boolean;
 }
 
 declare global {
@@ -1017,6 +1022,14 @@ function settingsFor(scenario: VisualScenario): unknown {
       ? { statusBarMetrics: ["cpu", "memory", "disk", "swap", "network"] }
       : {}),
     ...(scenario.experimentalOff ? { experimentalFeaturesEnabled: false } : {}),
+    ...(scenario.firstLaunch
+      ? {
+          shellIntegration: {
+            ...FRESH_SETTINGS.shellIntegration,
+            firstLaunchBannerDismissed: false,
+          },
+        }
+      : {}),
     ...(scenario.localProgramsOn ? { workflowLocalProcessEnabled: true } : {}),
     ...(scenario.allowedPrograms
       ? { workflowLocalProcessAllowlist: scenario.allowedPrograms }

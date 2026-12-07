@@ -237,14 +237,24 @@ export const STORE_DIALOGS: ReadonlyArray<{
 ];
 
 /**
+ * The first-use empty states (#6582) are captured at the default and the
+ * minimum window, in both themes, like the galleries.
+ */
+export const EMPTY_STATE_WINDOWS = [WINDOWS[0], WINDOWS[2]] as const;
+export const THEMES = ["dark", "light"] as const;
+
+/**
  * Tests per window: settings, imported confirmations, sidebars, sidebar rows,
  * unlock, shortcuts, the connection editor with stored secrets, its key and
  * credential pickers, the plugin detail tab, the first-run empty connections
- * list, the plugin update dialog with an access diff, the MobaXterm import
- * from Settings, the Settings create-file prompt, and STORE_DIALOGS; plus the
- * one narrow Settings tab test and one overflow-menu parity test per sidebar.
+ * list, the plugin update dialog with an access diff, the empty plugins view, the
+ * MobaXterm import from Settings, the Settings create-file prompt, and
+ * STORE_DIALOGS; plus the one narrow Settings tab test, and the sidebar empty
+ * states and the first launch per empty-state window and theme. Only these
+ * record allowlist usage; the overflow-menu parity tests do not.
  */
-export const EXPECTED_TESTS = WINDOWS.length * (13 + STORE_DIALOGS.length) + 1 + SIDEBARS.length;
+export const EXPECTED_TESTS =
+  WINDOWS.length * (14 + STORE_DIALOGS.length) + 1 + EMPTY_STATE_WINDOWS.length * THEMES.length * 2;
 
 const RESULTS = join(import.meta.dirname, "test-results");
 /** Where every surface's screenshot goes (uploaded as a CI artifact). */
