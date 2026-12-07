@@ -178,7 +178,7 @@
     background-color var(--transition-fast);
 }
 
-.agent-setup-dialog__source-option:hover {
+.agent-setup-dialog__source-option:not(.agent-setup-dialog__source-option--disabled):hover {
   /* #5249: secondary text here sits on --bg-hover / --bg-active. */
   --text-secondary: var(--text-secondary-on-selection);
   background: var(--bg-hover);
@@ -187,6 +187,15 @@
 .agent-setup-dialog__source-option--selected {
   border-color: var(--accent-color);
   background: color-mix(in srgb, var(--accent-color) 8%, transparent);
+}
+
+/* A source that cannot be used for this host (#6793): name and reason only. */
+.agent-setup-dialog__source-option--disabled {
+  cursor: not-allowed;
+}
+
+.agent-setup-dialog__source-option--disabled .agent-setup-dialog__source-option-header {
+  color: var(--text-secondary);
 }
 
 .agent-setup-dialog__source-option-header {
@@ -238,6 +247,10 @@
 .agent-setup-dialog__warning-text {
   margin: 0;
   color: var(--text-primary);
+}
+
+.agent-setup-dialog__warning-action {
+  display: flex;
 }
 
 /* Download URL display: one line, cut in its middle (#6721). */
