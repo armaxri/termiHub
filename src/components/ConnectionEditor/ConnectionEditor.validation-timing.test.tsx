@@ -231,15 +231,16 @@ describe("ConnectionEditor validation timing (#5909)", () => {
     expect(q("field-host-error")).toBeNull();
   });
 
-  it("reveals every error on Save and focuses the first invalid field (Name)", async () => {
+  it("reveals every error on Save and focuses the first invalid field (Host)", async () => {
     await openNewSsh();
     act(() => (q("connection-editor-save") as HTMLButtonElement).click());
     await flush();
     await settleFrame();
-    expect(q("connection-editor-name-error")?.textContent).toBe("Name is required.");
+    // A blank name is no error: the target names the connection (#6646).
+    expect(q("connection-editor-name-error")).toBeNull();
     expect(q("field-host-error")).not.toBeNull();
     expect(q("field-username-error")).not.toBeNull();
-    expect(document.activeElement).toBe(nameInput());
+    expect(document.activeElement).toBe(input("field-host"));
   });
 
   it("focuses the first invalid connection field when the name is valid", async () => {
