@@ -25,11 +25,12 @@ export function EmptyFolderHint({ depth, folderId, onNewConnection }: EmptyFolde
       style={{ paddingLeft: treeRowPaddingLeft(depth) }}
       data-testid={`folder-empty-hint-${folderId}`}
     >
-      <span>Empty — drag connections here or</span>
+      <span className="connection-tree__empty-hint-text">Empty — drag connections here or</span>
       <Button
         variant="link"
         size="sm"
         tabIndex={-1}
+        className="connection-tree__empty-hint-action"
         onClick={(e) => {
           // The tree's click-on-empty handler must not also clear the selection.
           e.stopPropagation();

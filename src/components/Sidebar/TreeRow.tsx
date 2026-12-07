@@ -205,6 +205,13 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
         : containsActiveLabel;
     const titled = (rest.title ?? rowTitle) !== undefined;
     const labelTestId = testId ? `${testId}-label` : undefined;
+    // The count joins the name as "Dev, 12 connections" (#6842). An explicit
+    // name, because the browser would put a space before the comma between
+    // the row's flex children.
+    const countedName =
+      count !== undefined && typeof label === "string"
+        ? [label, connectionCountLabel(count), containsActiveLabel].filter(Boolean).join(", ")
+        : undefined;
     return (
       <button
         ref={composedRef}
@@ -217,6 +224,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
         aria-selected={false}
         aria-expanded={expanded}
         aria-level={ariaLevel}
+        aria-label={rest["aria-label"] ?? countedName}
         tabIndex={tabIndex}
         title={rest.title ?? rowTitle}
       >
@@ -242,16 +250,13 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
           />
         )}
         {count !== undefined && (
-          <>
-            <span
-              className="connection-tree__count"
-              aria-hidden="true"
-              data-testid={testId ? `${testId}-count` : undefined}
-            >
-              {count}
-            </span>
-            <span className="sr-only">, {connectionCountLabel(count)}</span>
-          </>
+          <span
+            className="connection-tree__count"
+            aria-hidden="true"
+            data-testid={testId ? `${testId}-count` : undefined}
+          >
+            {count}
+          </span>
         )}
       </button>
     );

@@ -127,9 +127,10 @@ describe("ConnectionList — large-tree tools (#6842)", () => {
   it("shows a collapsed folder's total count, subfolders included, in its name too", async () => {
     await render();
     expect(q("folder-toggle-Dev-count").textContent).toBe("3");
-    expect(q("folder-toggle-Dev").textContent).toContain(", 3 connections");
+    expect(q("folder-toggle-Dev").getAttribute("aria-label")).toBe("Dev, 3 connections");
     // An expanded folder shows its rows instead of a count.
     expect(q("folder-toggle-Ops-count")).toBeNull();
+    expect(q("folder-toggle-Ops").hasAttribute("aria-label")).toBe(false);
   });
 
   it("Collapse all and Expand all set every folder", async () => {

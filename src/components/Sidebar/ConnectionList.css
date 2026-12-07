@@ -503,6 +503,20 @@
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
   font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.connection-tree__empty-hint-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.connection-tree__empty-hint .connection-tree__empty-hint-action {
+  flex-shrink: 0;
+  font-size: inherit;
+  font-style: normal;
 }
 
 /* #5855: keeps a folder being named in line with the folder rows, whose
