@@ -295,6 +295,7 @@ export interface Commands {
   };
   delete_agent_definition: { args: { agentId: string; definitionId: string }; result: unknown };
   delete_agent_folder: { args: { agentId: string; folderId: string }; result: unknown };
+  delete_all_saved_credentials: { args: undefined; result: number };
   delete_automation: { args: { automationId: string }; result: unknown };
   delete_connection: { args: { id: string; sourceFile: null | string }; result: unknown };
   delete_embedded_server: { args: { serverId: string }; result: unknown };

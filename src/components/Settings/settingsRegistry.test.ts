@@ -378,4 +378,23 @@ describe("settingsRegistry", () => {
       }
     });
   });
+
+  describe("stored data and reset (#6814)", () => {
+    it("is found under clear, reset, delete and privacy", () => {
+      for (const query of ["clear", "reset", "delete", "privacy"]) {
+        const ids = filterSettings(query).map((s) => s.id);
+        expect(ids, query).toContain("resetAllSettings");
+        if (query !== "reset") expect(ids, query).toContain("storedData");
+      }
+    });
+
+    it("finds delete all saved passwords and the settings reset by name", () => {
+      expect(filterSettings("delete all saved passwords").map((s) => s.id)).toContain("storedData");
+      expect(filterSettings("reset all settings").map((s) => s.id)).toEqual(["resetAllSettings"]);
+    });
+
+    it("sits beside Backup & restore", () => {
+      expect(getMatchingCategories("stored data").has("backup")).toBe(true);
+    });
+  });
 });

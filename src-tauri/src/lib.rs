@@ -986,6 +986,7 @@ pub fn run() -> anyhow::Result<()> {
             // Credentials
             commands::credential::get_credential_store_status,
             commands::credential::count_saved_credentials,
+            commands::credential::delete_all_saved_credentials,
             commands::credential::unlock_credential_store,
             commands::credential::reset_credential_store,
             commands::credential::lock_credential_store,

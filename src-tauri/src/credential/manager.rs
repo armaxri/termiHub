@@ -514,6 +514,20 @@ impl CredentialManager {
         Ok(())
     }
 
+    /// Delete every saved credential in the active store, keeping the store
+    /// itself (its mode, and a master password) in place (#6814).
+    ///
+    /// Goes through the [`CredentialStore`] trait: it lists the stored keys and
+    /// removes each one, so it never reads a secret. Returns how many were
+    /// removed. A locked master-password store fails before anything is removed.
+    pub fn remove_all_credentials(&self) -> Result<usize> {
+        let keys = self.list_keys()?;
+        for key in &keys {
+            self.remove(key)?;
+        }
+        Ok(keys.len())
+    }
+
     /// Delete a (corrupt) master-password store and its biometric-unlock
     /// enrollment.
     pub fn reset_master_password_store(&self) -> Result<()> {
@@ -933,5 +947,33 @@ mod tests {
         let mgr = CredentialManager::new(StorageMode::MasterPassword, dir.path().to_path_buf());
         let result = mgr.with_master_password_store(|_| 42);
         assert_eq!(result, Some(42));
+    }
+
+    #[test]
+    fn remove_all_credentials_empties_the_store_and_keeps_it_unlocked() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = CredentialManager::new(StorageMode::MasterPassword, dir.path().to_path_buf());
+        mgr.with_master_password_store(|s| s.setup("test-pw"))
+            .unwrap()
+            .unwrap();
+        mgr.set(&CredentialKey::new("c1", CredentialType::Password), "a")
+            .unwrap();
+        mgr.set(
+            &CredentialKey::new("c2", CredentialType::KeyPassphrase),
+            "b",
+        )
+        .unwrap();
+
+        assert_eq!(mgr.remove_all_credentials().unwrap(), 2);
+        assert!(mgr.list_keys().unwrap().is_empty());
+        // The store and its master password stay: nothing to set up again.
+        assert_eq!(mgr.status(), CredentialStoreStatus::Unlocked);
+    }
+
+    #[test]
+    fn remove_all_credentials_on_an_empty_store_removes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = CredentialManager::new(StorageMode::None, dir.path().to_path_buf());
+        assert_eq!(mgr.remove_all_credentials().unwrap(), 0);
     }
 }

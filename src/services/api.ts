@@ -3029,6 +3029,16 @@ export async function countSavedCredentials(): Promise<number> {
   return await invoke<number>("count_saved_credentials");
 }
 
+/**
+ * Delete every saved password and passphrase in the current credential store
+ * (#6814), keeping the store itself (its mode and any master password).
+ * Resolves to how many were deleted. Rejects while a master-password store is
+ * locked. An OS Keychain store deletes the items in termiHub's key index.
+ */
+export async function deleteAllSavedCredentials(): Promise<number> {
+  return await invoke<number>("delete_all_saved_credentials");
+}
+
 /** Unlock the master password credential store. */
 export async function unlockCredentialStore(password: string): Promise<void> {
   await invoke("unlock_credential_store", { password });
