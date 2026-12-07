@@ -218,6 +218,7 @@ fn completion_maps_every_outcome() {
     let ok = |result: Value, cancelled| StreamOutcome::Done {
         result: Some(result),
         error: None,
+        error_code: None,
         cancelled,
     };
     let stats = json!({
@@ -239,11 +240,29 @@ fn completion_maps_every_outcome() {
     let failed = StreamOutcome::Done {
         result: None,
         error: Some("boom".to_string()),
+        error_code: None,
         cancelled: false,
     };
     let (n, p) = StreamTool::PingSweep.completion_payload("t", failed);
     assert_eq!(n, name::SWEEP_ERROR);
     assert_eq!(p["error"], "boom");
+    // An older agent sends no `errorCode`: the event carries no `code` (#6846).
+    assert!(p.get("code").is_none());
+
+    // A 0.48.0+ agent's `errorCode` reaches the error event as `code` (#6846).
+    let typed = StreamOutcome::Done {
+        result: None,
+        error: Some("DNS resolution failed for 'x': no such host".to_string()),
+        error_code: Some("dns".to_string()),
+        cancelled: false,
+    };
+    let (n, p) = StreamTool::Ping.completion_payload("t", typed);
+    assert_eq!(n, name::PING_ERROR);
+    assert_eq!(p["code"], "dns");
+
+    // A transport failure has no category.
+    let (_, p) = StreamTool::Ping.completion_payload("t", StreamOutcome::Failed("lost".into()));
+    assert!(p.get("code").is_none());
 
     // A malformed aggregate is an error, not a bogus completion.
     let (n, _) = StreamTool::PortScan.completion_payload("t", ok(json!({ "x": 1 }), false));

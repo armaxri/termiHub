@@ -230,6 +230,9 @@ impl IpcErrorCode {
             codes::AGENT_MISSING => Some(Self::AgentMissing),
             codes::AGENT_OUTDATED => Some(Self::AgentOutdated),
             codes::ALREADY_CONNECTED => Some(Self::AlreadyConnected),
+            // A network tool's invalid input or cancelled run (#6846).
+            termihub_core::network::error::INVALID_PARAMS_CODE => Some(Self::InvalidParams),
+            termihub_core::network::error::CANCELLED_CODE => Some(Self::Cancelled),
             _ => None,
         }
         .or_else(|| Self::from_connect_failure_slug(slug))
@@ -508,8 +511,21 @@ impl TerminalError {
 
     /// A remote error meaning the agent is already connected, carrying the
     /// [`codes::ALREADY_CONNECTED`] marker.
+    ///
+    /// (See also [`TerminalError::network_failure`].)
     pub fn already_connected(message: impl std::fmt::Display) -> Self {
         TerminalError::RemoteError(with_code(codes::ALREADY_CONNECTED, message))
+    }
+
+    /// A network tool's failure (#6846): a [`TerminalError::NetworkError`]
+    /// whose envelope `code` is the failure's machine slug (`dns`, `timeout`,
+    /// `unreachable`, `permission_denied`, `invalid_params`, …) when it has
+    /// one, tagged in the message marker and stripped from the shown message.
+    pub fn network_failure(code: Option<&str>, message: impl std::fmt::Display) -> Self {
+        match code {
+            Some(code) => TerminalError::NetworkError(with_code(code, message)),
+            None => TerminalError::NetworkError(message.to_string()),
+        }
     }
 
     /// The stable, locale-independent machine [`IpcErrorCode`] for this error —
@@ -551,7 +567,10 @@ impl TerminalError {
             TerminalError::WorkspaceError(_) => C::WorkspaceError,
             TerminalError::SessionHistoryError(_) => C::SessionHistoryError,
             TerminalError::AutomationError(_) => C::AutomationError,
-            TerminalError::NetworkError(_) => C::NetworkError,
+            // A network tool failure's slug rides in the message marker (#6846).
+            TerminalError::NetworkError(msg) => marker_slug(msg)
+                .and_then(C::from_slug)
+                .unwrap_or(C::NetworkError),
             TerminalError::NotFound(_) => C::NotFound,
             TerminalError::InternalError(_) => C::InternalError,
             TerminalError::EmbeddedServerError(_) => C::EmbeddedServerError,
@@ -746,6 +765,29 @@ mod tests {
     fn ssh_error_renders_with_ssh_prefix() {
         let err = TerminalError::SshError("exec channel failed".to_string());
         assert_eq!(err.to_string(), "SSH error: exec channel failed");
+    }
+
+    /// A network tool failure's slug becomes the envelope `code` (#6846), its
+    /// message free of the marker; without a slug it stays `network_error`.
+    #[test]
+    fn network_failure_carries_its_slug_as_the_envelope_code() {
+        for (slug, code) in [
+            ("dns", IpcErrorCode::Dns),
+            ("timeout", IpcErrorCode::Timeout),
+            ("unreachable", IpcErrorCode::Unreachable),
+            ("refused", IpcErrorCode::Refused),
+            ("permission_denied", IpcErrorCode::PermissionDenied),
+            ("invalid_params", IpcErrorCode::InvalidParams),
+            ("cancelled", IpcErrorCode::Cancelled),
+        ] {
+            let err = TerminalError::network_failure(Some(slug), "it failed");
+            assert_eq!(err.code(), code, "{slug}");
+            // The slug is the code's own serde name, so the frontend reads it as is.
+            assert_eq!(serde_json::to_value(code).unwrap(), slug);
+            assert_eq!(err.display_message(), "Network error: it failed");
+        }
+        let plain = TerminalError::network_failure(None, "it failed");
+        assert_eq!(plain.code(), IpcErrorCode::NetworkError);
     }
 
     /// Every typed core connect-failure kind survives both connect chokepoints
