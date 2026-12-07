@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   rdpTrustList: vi.fn(),
   rdpTrustForget: vi.fn(() => Promise.resolve(true)),
   countSavedCredentials: vi.fn(),
+  countAllSavedCredentials: vi.fn(),
   deleteAllSavedCredentials: vi.fn(() => Promise.resolve(5)),
 }));
 vi.mock("@/services/api", () => api);
@@ -112,6 +113,7 @@ describe("StoredDataSettings (#6814)", () => {
     ]);
     api.rdpTrustList.mockResolvedValue([{ host: "win:3389", fingerprints: ["x"] }]);
     api.countSavedCredentials.mockResolvedValue(5);
+    api.countAllSavedCredentials.mockResolvedValue(5);
     useAppStore.setState({
       sessionHistory: [
         { dedupKey: "a", pinned: true },
@@ -243,8 +245,54 @@ describe("StoredDataSettings (#6814)", () => {
       await click("stored-data-passwords-confirm-confirm");
       expect(api.deleteAllSavedCredentials).toHaveBeenCalledTimes(1);
       expect(q("stored-data-passwords-status")?.textContent).toBe("Deleted all saved passwords");
-      // The count is read again afterwards.
+      // The row's count is read again afterwards.
       expect(api.countSavedCredentials).toHaveBeenCalledTimes(2);
+    });
+
+    describe("on the OS Keychain (#6820)", () => {
+      beforeEach(() => {
+        useAppStore.setState({
+          credentialStoreStatus: { mode: "os_keychain", status: "unlocked" },
+        });
+      });
+
+      it("counts every saved password only once the user asks to delete", async () => {
+        // The key index lists 1; 4 more predate it.
+        api.countSavedCredentials.mockResolvedValue(1);
+        api.countAllSavedCredentials.mockResolvedValue(5);
+        await render();
+        expect(q("stored-data-passwords-hint")?.textContent).toBe("Kept in the OS Keychain.");
+        expect(api.countAllSavedCredentials).not.toHaveBeenCalled();
+
+        await click("stored-data-passwords");
+        expect(api.countAllSavedCredentials).toHaveBeenCalledTimes(1);
+        expect(dialogText("stored-data-passwords-confirm")).toContain(
+          "Delete all 5 saved passwords and passphrases from the OS Keychain?"
+        );
+      });
+
+      it("stays available when the key index lists nothing", async () => {
+        api.countSavedCredentials.mockResolvedValue(0);
+        api.countAllSavedCredentials.mockResolvedValue(2);
+        await render();
+        expect((q("stored-data-passwords") as HTMLButtonElement).disabled).toBe(false);
+        await click("stored-data-passwords");
+        await click("stored-data-passwords-confirm-confirm");
+        expect(api.deleteAllSavedCredentials).toHaveBeenCalledTimes(1);
+      });
+
+      it("says so and cannot confirm when nothing is found", async () => {
+        api.countSavedCredentials.mockResolvedValue(0);
+        api.countAllSavedCredentials.mockResolvedValue(0);
+        await render();
+        await click("stored-data-passwords");
+        expect(dialogText("stored-data-passwords-confirm")).toContain(
+          "No saved passwords or passphrases were found in the OS Keychain."
+        );
+        expect((q("stored-data-passwords-confirm-confirm") as HTMLButtonElement).disabled).toBe(
+          true
+        );
+      });
     });
 
     it("shows a failure in place", async () => {
