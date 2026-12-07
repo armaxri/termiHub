@@ -225,14 +225,12 @@ test("import & migration headings use the shared 14px section heading (#6702)", 
 }) => {
   await boot(page);
   const headingStyle = async () =>
-    page
-      .locator(`${SETTINGS_PANEL} .settings-section__heading`)
-      .evaluateAll((headings) =>
-        headings.map((h) => {
-          const s = getComputedStyle(h);
-          return `${s.fontSize} ${s.fontWeight} ${s.letterSpacing} ${s.color}`;
-        })
-      );
+    page.locator(`${SETTINGS_PANEL} .settings-section__heading`).evaluateAll((headings) =>
+      headings.map((h) => {
+        const s = getComputedStyle(h);
+        return `${s.fontSize} ${s.fontWeight} ${s.letterSpacing} ${s.color}`;
+      })
+    );
   await openSettings(page, "general");
   const general = await headingStyle();
   expect(general.length, "General has section headings").toBeGreaterThan(0);
