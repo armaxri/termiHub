@@ -233,6 +233,10 @@ export interface Commands {
   };
   check_podman_available: { args: undefined; result: boolean };
   claim_session: { args: { sessionId: string }; result: null | string };
+  classify_backup_file: {
+    args: { json: string };
+    result: null | "connectionsExport" | "vaultExport";
+  };
   clear_automation_run_history: {
     args: { runIds: undefined | Array<string> };
     result: Array<AutomationRun>;

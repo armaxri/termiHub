@@ -14,6 +14,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { BulkSshImportDialog } from "@/components/Sidebar/BulkSshImportDialog";
 import { FleetOnboardDialog } from "@/components/Sidebar/FleetOnboardDialog";
+import { INVENTORY_FORMAT_HINT, noHostsText, readFailureText } from "./importFileMessages";
 import "./CredentialVault.css";
 import "./ImportMigrationSettings.css";
 import { AutomationFileSettings } from "./AutomationFileSettings";
@@ -76,29 +77,35 @@ export function ImportMigrationSettings() {
       const hosts = await importInventoryHosts(selected);
       if (hosts.length === 0) {
         // toast-policy: explains-outcome — nothing is imported, and this says why
-        toast.info("No hosts found in that file.");
+        toast.info(noHostsText(selected));
         return;
       }
       setFleetRows(hosts);
-    } catch {
-      toast.error("Could not read that inventory file.");
+    } catch (err) {
+      // The backend's reason, in the toast and the LogViewer (#6813).
+      frontendError("import_migration", `failed to read inventory file: ${errorMessage(err)}`);
+      toast.error(readFailureText(selected, err));
     }
   }, []);
 
   /** Pick a termiHub connections JSON file and open the import preview. */
   const handleImportJson = useCallback(async () => {
+    let filePath: string | null = null;
     try {
-      const filePath = await openFileDialog({
+      const picked = await openFileDialog({
         multiple: false,
         filters: [{ name: "JSON", extensions: ["json"] }],
       });
-      if (typeof filePath !== "string") return;
+      if (typeof picked !== "string") return;
+      filePath = picked;
       const json = await readTextFile(filePath);
       setImportDialog(true, json);
     } catch (err) {
       // Record the read failure in the user-openable LogViewer (OBS-005).
       frontendError("import_migration", `failed to read import file: ${errorMessage(err)}`);
-      toast.error("Could not read that connections file.");
+      toast.error(
+        filePath ? readFailureText(filePath, err) : "Could not read that connections file."
+      );
     }
   }, [setImportDialog]);
 
@@ -226,6 +233,9 @@ export function ImportMigrationSettings() {
       <p className="settings-panel__description">
         Create many saved connections at once from a CSV, TSV or plain-text inventory file, based on
         an existing connection as a template.
+      </p>
+      <p className="settings-panel__description" data-testid="import-migration-csv-format">
+        {INVENTORY_FORMAT_HINT}
       </p>
       <div className="credential-vault__actions">
         <Button

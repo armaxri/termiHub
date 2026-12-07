@@ -126,6 +126,14 @@ pub fn read_backup_header(json: String) -> Result<BackupHeader, VaultError> {
     restore::header(&json)
 }
 
+/// What a file that is not a backup is instead, when it is another termiHub
+/// file (a connections export, an older password export), so Restore backup
+/// can offer the matching import (#6813). Reads only the file's shape.
+#[tauri::command]
+pub fn classify_backup_file(json: String) -> Option<restore::OtherFileKind> {
+    restore::other_file_kind(&json)
+}
+
 /// Decrypt a backup and preview what restoring it would do. Writes nothing.
 ///
 /// This is async because Argon2id key derivation is CPU-intensive.

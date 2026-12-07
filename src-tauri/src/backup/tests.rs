@@ -821,6 +821,52 @@ fn not_a_backup_is_rejected() {
     ));
 }
 
+#[test]
+fn another_termihub_file_names_its_import() {
+    // A connections export (Export connections) and a connections store file.
+    let connections = serde_json::to_string(&connections_doc()).unwrap();
+    let export = r#"{"version":"1","children":[],"agents":[]}"#;
+    // An older Export vault file.
+    let vault = vault::to_json(&sealed_vault(&[("Local", CRED_SECRET)])).unwrap();
+    for (json, kind, says) in [
+        (
+            connections.as_str(),
+            restore::OtherFileKind::ConnectionsExport,
+            "Import connections",
+        ),
+        (
+            export,
+            restore::OtherFileKind::ConnectionsExport,
+            "Import connections",
+        ),
+        (
+            vault.as_str(),
+            restore::OtherFileKind::VaultExport,
+            "Restore passwords",
+        ),
+    ] {
+        assert_eq!(restore::other_file_kind(json), Some(kind));
+        let Err(VaultError::InvalidFile { message }) = restore::header(json) else {
+            panic!("{json} was read as a backup");
+        };
+        assert!(message.contains(says), "{message}");
+    }
+    // A backup, and anything else, is not another termiHub file.
+    assert_eq!(restore::other_file_kind(&encrypted_macros_backup()), None);
+    for json in [
+        "{\"hello\": 1}",
+        "not json",
+        "[]",
+        r#"{"format":"x","children":[]}"#,
+    ] {
+        assert_eq!(restore::other_file_kind(json), None, "{json}");
+    }
+    let Err(VaultError::InvalidFile { message }) = restore::header("{\"hello\": 1}") else {
+        panic!("not rejected");
+    };
+    assert_eq!(message, "The file is not a termiHub backup.");
+}
+
 // --- credentials section ---
 
 #[test]
