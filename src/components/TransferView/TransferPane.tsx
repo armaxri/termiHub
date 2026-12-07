@@ -29,6 +29,7 @@ import {
   type SortDirection,
 } from "@/utils/fileBrowserNav";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
+import { isMac } from "@/utils/platform";
 import { isRootPath, type PaneListing } from "./usePaneListing";
 import { nextPaneCursor, rangeSelection } from "./paneSelection";
 import type { PaneDropData } from "./paneDnd";
@@ -38,8 +39,6 @@ import { PaneNewFolderItem, PaneRowMenuItems } from "./PaneRowMenu";
 import { usePaneFileActions } from "./usePaneFileActions";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-
-export type { PaneDragData, PaneDropData } from "./paneDnd";
 
 /**
  * Fixed row height in px, matching `.transfer-pane__row`'s CSS height: the
@@ -402,7 +401,12 @@ export function TransferPane({
               aria-label={`${title}: ${path || "loading"}`}
               aria-busy={loading}
               aria-activedescendant={entries.length > 0 ? `${baseId}-row-${active}` : undefined}
-              aria-keyshortcuts="F5 F2 Delete Shift+F10"
+              // The list's keys, from the shared table in services/localKeys.ts.
+              aria-keyshortcuts={
+                isMac()
+                  ? "Space Enter Backspace F5 F2 Delete Meta+Backspace Shift+F10"
+                  : "Space Enter Backspace F5 F2 Delete Control+Backspace Shift+F10"
+              }
               tabIndex={0}
               onKeyDown={handleKeyDown}
               data-testid={`transfer-pane-${side}-list`}
