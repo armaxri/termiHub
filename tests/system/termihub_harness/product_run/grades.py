@@ -365,6 +365,54 @@ def row_leftover_text(text: str, allowed: "list[str]") -> str:
     return " ".join(rest.split())
 
 
+def leading_name(texts: "list[str]", name: str, *, verbs: "tuple[str, ...]" = ()) -> str:
+    """The row's leading text pieces that spell ``name``, joined (#5519, #6691).
+
+    A cut name renders as a head and a tail element ("Nightly cleanup" +
+    "72c59ff5", #6461), so the name spans several text pieces. Pieces are
+    joined until they are as long as ``name``, ignoring whitespace (the bridge
+    trims each piece). A leading piece listed in ``verbs`` (the palette's
+    "Run", A-048) is skipped first. The caller compares the result with
+    :func:`same_text`.
+    """
+    pieces = list(texts)
+    if pieces and pieces[0].strip() in verbs:
+        pieces = pieces[1:]
+    want = len("".join(name.split()))
+    joined, length = [], 0
+    for piece in pieces:
+        if length >= want:
+            break
+        joined.append(piece)
+        length += len("".join(piece.split()))
+    return " ".join(joined)
+
+
+def same_text(a: str, b: str) -> bool:
+    """``a`` and ``b`` read the same, whitespace aside."""
+    return "".join(a.split()) == "".join(b.split())
+
+
+def name_pieces(items: "list[dict]", name: str) -> "list[dict]":
+    """The run of consecutive text items that spells ``name`` (#5623, #6584).
+
+    A long name is cut in its middle: its head and tail are separate text
+    elements ("1-a-rather-l…" + "bar-check"), each holding its part of the
+    full name. Returns those items, a single item for an uncut name, or ``[]``
+    when no run of items spells the name.
+    """
+    want = "".join(name.split())
+    for start in range(len(items)):
+        joined = ""
+        for end in range(start, len(items)):
+            joined += "".join(str(items[end].get("text") or "").split())
+            if joined == want:
+                return items[start : end + 1]
+            if not want.startswith(joined):
+                break
+    return []
+
+
 
 # ── Remote desktop tab (#5836) ──────────────────────────────────────────────
 #: The first-frame overlay's headline: connect and sign-in are done (#5836).

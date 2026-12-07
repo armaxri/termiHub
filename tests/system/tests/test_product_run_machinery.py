@@ -26,8 +26,11 @@ from termihub_harness.product_run.hosts import (
 )
 from termihub_harness.product_run.grades import (
     is_sentence_case,
+    leading_name,
     mix_with_transparent,
+    name_pieces,
     row_leftover_text,
+    same_text,
 )
 from termihub_harness.product_run.recorder import PAGE_TEMPLATE, safe_step_id
 from termihub_harness.product_run.server import answer_human, make_server
@@ -213,6 +216,33 @@ def test_row_leftover_text_is_what_a_row_shows_beyond_name_description_markers()
     # Each piece is removed once: a name repeated in the settings line still shows.
     assert row_leftover_text("Every minute Every minute", ["Every minute"]) == "Every minute"
     assert row_leftover_text("Deploy", ["Deploy", ""]) == ""
+
+
+def test_leading_name_joins_a_cut_name_head_and_tail():
+    # #6461: a sibling-aware cut renders "Nightly cleanup" + "72c59ff5".
+    texts = ["Nightly cleanup", "72c59ff5", "3 steps"]
+    assert same_text(leading_name(texts, "Nightly cleanup 72c59ff5"), "Nightly cleanup 72c59ff5")
+    # The old first-text-only read saw just the head.
+    assert not same_text(texts[0], "Nightly cleanup 72c59ff5")
+    # An uncut name is one piece.
+    assert leading_name(["Deploy notes", "types into zsh"], "Deploy notes") == "Deploy notes"
+    # The palette's verb (A-048) is skipped only when asked.
+    assert same_text(leading_name(["Run", "Deploy notes"], "Deploy notes", verbs=("Run",)),
+                     "Deploy notes")
+    assert not same_text(leading_name(["Run", "Deploy notes"], "Deploy notes"), "Deploy notes")
+    # A row leading with something else still fails.
+    assert not same_text(leading_name(["3 steps", "Deploy notes"], "Deploy notes"), "Deploy notes")
+
+
+def test_name_pieces_finds_a_middle_cut_name_among_the_row_texts():
+    # #6584: "1-a-rather-l…" + "bar-check", each holding its part of the full name.
+    name = "1-a-rather-long-folder-name-for-the-path-bar-check"
+    items = [{"text": "pr"}, {"text": "1-a-rather-long-folder-name-for-the-path-"},
+             {"text": "bar-check"}, {"text": "Dec 7"}]
+    assert name_pieces(items, name) == items[1:3]
+    assert name_pieces([{"text": name}], name) == [{"text": name}]
+    assert name_pieces([{"text": "1-a-rather-l"}, {"text": "bar-check"}], name) == []
+    assert name_pieces([], name) == []
 
 
 def test_color_mix_with_transparent_is_the_colour_at_that_alpha():

@@ -535,8 +535,15 @@ class AgentUi(HarnessMixin):
         return entry.get("state") if isinstance(entry, dict) else None
 
     def start_persistent_session(self, def_id: str) -> None:
-        """Start a persistent session via a definition's inline start button."""
-        self.driver.click(f"persistent-start-{def_id}")
+        """Start a persistent session via a definition's inline start button.
+
+        The button is scrolled into view first: at the agents list's bottom
+        edge it sits under its own scroll container, and the click refuses a
+        covered target (#6710).
+        """
+        button = f"persistent-start-{def_id}"
+        self.driver.scroll_into_view(button)
+        self.driver.click(button)
 
     def wait_persistent_running(
         self, agent_id: str, def_id: str, *, timeout: float = 40.0

@@ -3,7 +3,8 @@
  * (#6478), in the rendered app at the minimum window and the usual one, in dark
  * and light:
  *
- * - the empty palette lists its parts under labels (Commands, …, Connections);
+ * - the empty palette lists its parts under labels, connections first and the
+ *   long command and service lists last (#6676);
  * - a command that can do nothing here says why on its row, in readable text,
  *   not italic, and the row's reason stays inside the dialog;
  * - the shortcuts overlay lists "Show keyboard shortcuts" once, with both keys,
@@ -91,6 +92,10 @@ for (const viewport of [
         await page.locator(id("command-palette-input")).waitFor();
         await expect(page.locator(id("command-palette-section-commands"))).toHaveText("Commands");
         await expect(page.locator(id("command-palette-section-connections"))).toHaveText(
+          "Connections"
+        );
+        // Connections come before the command list (#6676).
+        await expect(page.locator(".command-palette__section-label").first()).toHaveText(
           "Connections"
         );
         await audit(page, PALETTE, "empty");
