@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   Search,
   Server,
+  Plus,
   Settings,
   Zap,
   type LucideIcon,
@@ -29,6 +30,7 @@ import { openRunPicker } from "@/services/contextCommands";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import { readConfigString } from "@/utils/connectionConfigFields";
+import { hostQueryConfig, parseHostQuery } from "@/utils/quickConnect";
 import { Modal, Input, EmptyState, Button } from "@/components/ui";
 import type { Automation } from "@/types/generated/Automation";
 import type { SavedConnection } from "@/types/connection";
@@ -340,7 +342,9 @@ function isDisabled(entry: PaletteEntry): boolean {
  * `runAutomation`. Backspace on an empty picker query returns to the root list.
  *
  * A search also finds settings, listed last (#6675); a search that finds
- * nothing offers to search Settings for it, on a button and on Enter.
+ * nothing offers to search Settings for it, on a button and on Enter. When
+ * that search reads as a host (`db01.example.com`, `user@10.0.0.5:2222`), a
+ * new SSH connection to it is offered first, and Enter takes it (#6685).
  */
 /** Start a service from the palette. A failure is said, and stays on its row. */
 function startService({ kind, id, name }: ServiceModel): Promise<void> {
@@ -383,6 +387,7 @@ export function CommandPalette(): React.ReactElement {
   const workspaces = useAppStore((s) => s.workspaces);
   const requestLaunchWorkspace = useAppStore((s) => s.requestLaunchWorkspace);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
+  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const getBroadcastTargetTabIds = useAppStore((s) => s.getBroadcastTargetTabIds);
   const { entries: serviceList } = useServiceEntries(false);
   const serviceModels = useMemo(() => serviceList.map((entry) => entry.model), [serviceList]);
@@ -637,6 +642,19 @@ export function CommandPalette(): React.ReactElement {
   }, [openSettingsTab, query, setOpen]);
   const offerSettingsSearch = mode === "root" && query.trim() !== "";
 
+  // Nothing matches and the search reads as a host: offer a new connection to
+  // it, with the editor filled in (#6685).
+  const hostQuery = useMemo(
+    () => (offerSettingsSearch ? parseHostQuery(query) : null),
+    [offerSettingsSearch, query]
+  );
+  const offerNewConnection = hostQuery !== null;
+  const newConnection = useCallback(() => {
+    if (!hostQuery) return;
+    setOpen(false);
+    openConnectionEditorTab("new", null, undefined, hostQueryConfig(hostQuery));
+  }, [hostQuery, openConnectionEditorTab, setOpen]);
+
   // Backspace on an empty sub-picker query returns to the root list.
   const handleUnhandledKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
@@ -670,12 +688,20 @@ export function CommandPalette(): React.ReactElement {
         offerSettingsSearch
       ) {
         event.preventDefault();
-        searchSettings();
+        if (offerNewConnection) newConnection();
+        else searchSettings();
         return;
       }
       navKeyDown(event);
     },
-    [navKeyDown, results.length, offerSettingsSearch, searchSettings]
+    [
+      navKeyDown,
+      results.length,
+      offerSettingsSearch,
+      searchSettings,
+      offerNewConnection,
+      newConnection,
+    ]
   );
 
   // Arrowing onto an entry that does nothing says why (#6478).
@@ -845,15 +871,28 @@ export function CommandPalette(): React.ReactElement {
             }
             action={
               offerSettingsSearch ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={<Search size={ICON_SIZE.sm} aria-hidden="true" />}
-                  onClick={searchSettings}
-                  data-testid="command-palette-search-settings"
-                >
-                  {`Search settings for “${query.trim()}”`}
-                </Button>
+                <>
+                  {offerNewConnection && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon={<Plus size={ICON_SIZE.sm} aria-hidden="true" />}
+                      onClick={newConnection}
+                      data-testid="command-palette-new-connection"
+                    >
+                      {`New connection to ${query.trim()}…`}
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<Search size={ICON_SIZE.sm} aria-hidden="true" />}
+                    onClick={searchSettings}
+                    data-testid="command-palette-search-settings"
+                  >
+                    {`Search settings for “${query.trim()}”`}
+                  </Button>
+                </>
               ) : undefined
             }
             data-testid="command-palette-empty"

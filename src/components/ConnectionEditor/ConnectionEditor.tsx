@@ -504,11 +504,23 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // during the first render, and dozens of derived memos/effects key off it —
   // moving it would disturb the ConnectionSettingsForm/DynamicForm lifecycle for
   // no validation benefit (the type is picked from a closed list).
+  // A new connection opened on a type and settings, e.g. the host a palette
+  // search named (#6685). Like a carried draft it seeds the form while the
+  // baseline stays the default, so the editor is dirty: nothing is saved yet.
+  const prefilled = useMemo(() => {
+    const prefill = meta.prefill;
+    if (!prefill || editingConnectionId !== "new" || carriedDraft) return null;
+    const typeInfo = findSchema(connectionTypes, prefill.type);
+    const defaults = typeInfo ? buildTypeDefaults(typeInfo, settings) : {};
+    return { typeId: prefill.type, settings: { ...defaults, ...prefill.config } };
+    // Captured once at mount, like the baseline above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [selectedType, setSelectedType] = useState(
-    carriedDraft?.selectedType ?? initialTypeAndSettings.typeId
+    carriedDraft?.selectedType ?? prefilled?.typeId ?? initialTypeAndSettings.typeId
   );
   const [connSettings, setConnSettings] = useState<Record<string, unknown>>(
-    carriedDraft?.connSettings ?? initialTypeAndSettings.settings
+    carriedDraft?.connSettings ?? prefilled?.settings ?? initialTypeAndSettings.settings
   );
 
   /** Agent transport mode: editing the SSH config to reach the agent itself. */

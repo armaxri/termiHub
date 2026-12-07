@@ -146,11 +146,15 @@ export interface TabOpenersSlice {
   /**
    * Open (or focus) the editor for a connection. `focusRequest` focuses one of
    * its fields once shown — a failed connect's Edit connection action (#5183).
+   * `prefill` starts a new connection from that type and settings instead of
+   * the default (#6685); an open new-connection editor is reused only when it
+   * was opened with the same prefill.
    */
   openConnectionEditorTab: (
     connectionId: string,
     folderId?: string | null,
-    focusRequest?: ConnectionEditorFocusRequest
+    focusRequest?: ConnectionEditorFocusRequest,
+    prefill?: ConnectionConfig
   ) => void;
 
   openAgentDefinitionEditorTab: (
@@ -508,16 +512,20 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         };
       }),
 
-    openConnectionEditorTab: (connectionId, folderId, focusRequest) =>
+    openConnectionEditorTab: (connectionId, folderId, focusRequest, prefill) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
+        const prefillKey = JSON.stringify(prefill ?? null);
 
-        // Look for an existing connection-editor tab for this connection
+        // Look for an existing connection-editor tab for this connection. A new
+        // connection's editor is the same one only when it started from the same
+        // prefill (#6685), so a palette host never lands in a blank draft.
         for (const leaf of allLeaves) {
           const existing = leaf.tabs.find(
             (t) =>
               t.contentType === "connection-editor" &&
-              t.connectionEditorMeta?.connectionId === connectionId
+              t.connectionEditorMeta?.connectionId === connectionId &&
+              JSON.stringify(t.connectionEditorMeta.prefill ?? null) === prefillKey
           );
           if (existing) {
             // A focus request reaches the already-open editor through its meta.
@@ -565,6 +573,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           connectionId,
           folderId: folderId ?? null,
           ...(focusRequest ? { focusRequest } : {}),
+          ...(prefill ? { prefill } : {}),
         };
         const newTab = createTab(title, "local", dummyConfig, targetPanelId, "connection-editor");
         newTab.connectionEditorMeta = meta;
