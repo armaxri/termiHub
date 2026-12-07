@@ -3,9 +3,12 @@ import React from "react";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { TabBar } from "./TabBar";
+import { STATUS_LABELS } from "./Tab";
 import { TooltipProvider } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { TerminalTab } from "@/types/terminal";
+import type { TunnelState } from "@/types/tunnel";
+import type { ServerState } from "@/types/embeddedServer";
 
 // The overflow affordances of the tab strip (#6393). jsdom has no layout, so
 // the strip's geometry is faked: tabs are TAB_W wide, end to end, in a
@@ -369,5 +372,70 @@ describe("TabBar overflow (#6393)", () => {
     // One more measure for the whole burst, at its last offset.
     expect(rects.mock.calls.length).toBeLessThanOrEqual(2 * once);
     expect(scroller().style.clipPath).toBe("inset(0 20px 0 20px)");
+  });
+});
+
+describe("TabBar tab list, service tabs (#6784)", () => {
+  afterEach(() => {
+    act(() => useAppStore.setState({ tunnelStates: {}, embeddedServerStates: {} }));
+  });
+
+  it("marks a hidden tunnel's or file server's tab with its service's state", async () => {
+    const tabs = makeTabs(10, 0);
+    tabs[8] = {
+      ...tabs[8],
+      title: "Shop database",
+      contentType: "tunnel-editor",
+      tunnelEditorMeta: { tunnelId: "tun" },
+    };
+    tabs[9] = {
+      ...tabs[9],
+      title: "Firmware share",
+      contentType: "server-editor",
+      serverEditorMeta: { serverId: "srv" },
+    };
+    useAppStore.setState({
+      tunnelStates: { tun: { tunnelId: "tun", status: "error" } as TunnelState },
+      embeddedServerStates: { srv: { serverId: "srv", status: "running" } as ServerState },
+    });
+    render(tabs);
+    const more = q("tab-bar-more")!;
+    await act(async () => {
+      more.focus();
+      more.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
+      );
+    });
+    const row = (id: string) =>
+      document.querySelector<HTMLElement>(`[data-testid="tab-bar-more-item-${id}"]`)!;
+    // The tunnel's own word, not the terminal's.
+    expect(row("t8").querySelector(".tab__state-dot--failed")).not.toBeNull();
+    expect(row("t8").textContent).toContain("Error");
+    expect(row("t8").textContent).not.toContain(STATUS_LABELS.failed);
+    // Running: the dot alone, the word for screen readers.
+    expect(row("t9").querySelector(".tab__state-dot--connected")).not.toBeNull();
+    expect(row("t9").querySelector(".sr-only")?.textContent).toBe("Running");
+  });
+
+  it("gives a stopped service's row no state", async () => {
+    const tabs = makeTabs(10, 0);
+    tabs[9] = {
+      ...tabs[9],
+      contentType: "tunnel-editor",
+      tunnelEditorMeta: { tunnelId: "tun" },
+    };
+    useAppStore.setState({
+      tunnelStates: { tun: { tunnelId: "tun", status: "disconnected" } as TunnelState },
+    });
+    render(tabs);
+    const more = q("tab-bar-more")!;
+    await act(async () => {
+      more.focus();
+      more.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
+      );
+    });
+    const row = document.querySelector('[data-testid="tab-bar-more-item-t9"]')!;
+    expect(row.querySelector(".tab__state-dot")).toBeNull();
   });
 });
