@@ -387,7 +387,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
     <div className={`tab-bar${isFocused ? " tab-bar--focused" : ""}`} data-testid="tab-bar">
       <div className="tab-bar__viewport">
         <div
-          className="tab-bar__scroller scrollbar-in-layout"
+          className="tab-bar__scroller scrollbar-hidden"
           ref={scrollerRef}
           // A full strip's whole tabs share its width (#6410). The whole-tab
           // clip (#6403 review) is written by `useTabStripOverflow` itself, so
