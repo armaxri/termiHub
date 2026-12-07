@@ -31,11 +31,19 @@ import {
   RadioGroupItem,
   Select,
   type SelectOption,
+  Progress,
   toast,
 } from "@/components/ui";
 import { choiceHelp, type ChoiceValue } from "@/utils/choiceHelp";
 import "./AgentSetupDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
+import {
+  setupFailureKindOfError,
+  setupFailureView,
+  setupStepView,
+  type SetupFailureView,
+  type SetupStepView,
+} from "./agentSetupProgress";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface AgentSetupDialogProps {
@@ -46,9 +54,9 @@ interface AgentSetupDialogProps {
 
 type DialogPhase =
   | { kind: "detecting" }
-  | { kind: "error"; message: string }
+  | { kind: "error"; failure: SetupFailureView }
   | { kind: "ready"; archInfo: RemoteArchInfo }
-  | { kind: "running"; step: string; message: string };
+  | { kind: "running"; view: SetupStepView; message: string };
 
 /** Supported target architectures for GitHub downloads. */
 const ARCH_OPTIONS = [
@@ -123,7 +131,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   const [branchName, setBranchName] = useState("");
   const [localBinaryPath, setLocalBinaryPath] = useState("");
   const [loading, setLoading] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<SetupFailureView | null>(null);
 
   const configRef = useRef<RemoteAgentConfig | null>(null);
   // The progress listener is registered from the Start Setup click; the group
@@ -171,7 +179,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     } catch (err) {
       setPhase({
         kind: "error",
-        message: errorMessage(err),
+        failure: setupFailureView(setupFailureKindOfError(err), errorMessage(err)),
       });
     }
   }, [agent, requestPassword, onOpenChange]);
@@ -245,7 +253,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       // upload + script injection run in the background and stream steps here.
       stopProgressListener();
       const held = await progressListener.attach(() =>
-        onAgentSetupProgress((agentId, step, message, sessionId) => {
+        onAgentSetupProgress((agentId, step, message, sessionId, detail) => {
           if (agentId !== agent.id) return;
           // The agent row follows the setup (#5906); the app-wide listener
           // does the same once this dialog is closed.
@@ -272,19 +280,21 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
           }
 
           if (step === "error" || step === "cancelled") {
-            const label = step === "cancelled" ? "cancelled" : "failed";
-            toast.error(`Agent deploy to ${agent.name} ${label}: ${message}`, {
+            const failure = setupFailureView(detail?.failureKind, message);
+            const reason =
+              step === "cancelled" ? `cancelled: ${message}` : `failed: ${failure.title}`;
+            toast.error(`Agent deploy to ${agent.name} ${reason}`, {
               id: progressToastIdRef.current ?? undefined,
             });
             stopProgressListener();
-            setSubmitError(message);
+            setSubmitError(step === "cancelled" ? null : failure);
             setPhase({ kind: "ready", archInfo: phase.archInfo });
             setLoading(false);
             return;
           }
 
           // In-flight step: reflect the live status in the running row.
-          setPhase({ kind: "running", step, message });
+          setPhase({ kind: "running", view: setupStepView({ ...detail, step }), message });
         })
       );
       if (!held) {
@@ -337,12 +347,16 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
         });
       }
 
-      setPhase({ kind: "running", step: "connect", message: "Setup started…" });
+      setPhase({
+        kind: "running",
+        view: setupStepView({ step: "connect" }),
+        message: "Setup started…",
+      });
     } catch (err) {
       const message = errorMessage(err);
       stopProgressListener();
       useAgentSetupStatus.getState().clear(agent.id);
-      setSubmitError(message);
+      setSubmitError(setupFailureView(setupFailureKindOfError(err), message));
       setLoading(false);
       toast.error(`Agent deploy to ${agent.name} failed: ${message}`, { id: toastId });
     }
@@ -460,15 +474,31 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
           <div className="agent-setup-dialog__running" data-testid="agent-setup-progress">
             <Spinner size={ICON_SIZE.xl} label={null} />
             <div className="agent-setup-dialog__running-text">
-              <span className="agent-setup-dialog__running-step">{phase.step}</span>
-              <span className="agent-setup-dialog__running-message">{phase.message}</span>
+              <span className="agent-setup-dialog__running-step">{phase.view.heading}</span>
+              {phase.view.fraction === null ? (
+                <span className="agent-setup-dialog__running-message">{phase.message}</span>
+              ) : (
+                <>
+                  <Progress
+                    value={phase.view.fraction * 100}
+                    label="Upload progress"
+                    className="agent-setup-dialog__upload-bar"
+                  />
+                  <span
+                    className="agent-setup-dialog__running-message"
+                    data-testid="agent-setup-upload-bytes"
+                  >
+                    {phase.view.bytesText}
+                  </span>
+                </>
+              )}
             </div>
           </div>
         )}
 
         {phase.kind === "error" && (
           <div className="agent-setup-dialog__detection-error">
-            <p className="agent-setup-dialog__error">{phase.message}</p>
+            <SetupFailure failure={phase.failure} testId="agent-setup-detect-error" />
             <Button variant="secondary" onClick={runDetection}>
               Retry
             </Button>
@@ -599,13 +629,38 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
           </>
         )}
 
-        {submitError && (
-          <p className="agent-setup-dialog__error" data-testid="agent-setup-error">
-            {submitError}
-          </p>
-        )}
+        {submitError && <SetupFailure failure={submitError} testId="agent-setup-error" />}
       </div>
     </Modal>
+  );
+}
+
+/** Props for {@link SetupFailure}. */
+interface SetupFailureProps {
+  failure: SetupFailureView;
+  testId: string;
+}
+
+/**
+ * A setup failure in plain words with one next step; the raw backend text
+ * stays behind Details (#6647).
+ */
+function SetupFailure({ failure, testId }: SetupFailureProps) {
+  return (
+    <div className="agent-setup-dialog__failure" role="alert" data-testid={testId}>
+      <p className="agent-setup-dialog__error" data-testid={`${testId}-title`}>
+        {failure.title}
+      </p>
+      <p className="agent-setup-dialog__failure-hint" data-testid={`${testId}-hint`}>
+        {failure.nextStep}
+      </p>
+      {failure.details && (
+        <details className="agent-setup-dialog__failure-details">
+          <summary>Details</summary>
+          <pre data-testid={`${testId}-details`}>{failure.details}</pre>
+        </details>
+      )}
+    </div>
   );
 }
 
