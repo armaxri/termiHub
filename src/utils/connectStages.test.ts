@@ -75,4 +75,13 @@ describe("connectOverlayIdentity", () => {
       details: [],
     });
   });
+
+  it("names an attached Docker container, but not a Compose service or image (#6631)", () => {
+    const docker = (config: Record<string, unknown>) =>
+      connectOverlayIdentity({ type: "docker", config }).containerName;
+    expect(docker({ containerMode: "existing", existingContainer: " web " })).toBe("web");
+    expect(docker({ containerMode: "existing", existingContainer: "" })).toBeUndefined();
+    expect(docker({ containerMode: "compose", existingContainer: "web" })).toBeUndefined();
+    expect(docker({ containerMode: "new", image: "ubuntu" })).toBeUndefined();
+  });
 });

@@ -3,7 +3,8 @@
  * the usual one, in dark and light: the dialog while it detects the host, mid
  * upload ("Step 3 of 5 · Uploading the agent" with a determinate bar and sizes)
  * and after a failure (a plain kind, one next step, the raw text behind
- * Details).
+ * Details). Also a host no agent is built for (#6659): no build preselected,
+ * Start setup disabled, and a warning naming the processor.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts agentSetupProgress`.
  * The shots land in `test-results/screens/agent-setup-progress/`, named
@@ -36,6 +37,7 @@ const STATES = {
   detecting: "Set up an agent: is it doing anything yet?",
   uploading: "Set up an agent over a slow link: how far is it, and how long is left?",
   failed: "The setup failed: what went wrong and what do I try?",
+  unsupported: "Set up an agent on a riscv64 host: why can't I start, and what now?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -72,10 +74,28 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function boot(page: Page, theme: string, holdDetection: boolean): Promise<void> {
-  await page.addInitScript((hold) => {
-    window.__VISUAL_SCENARIO__ = { populated: true, choiceHelp: true, agentSetupDetectHold: hold };
-  }, holdDetection);
+/** What `detect_agent_arch` answers for a host no agent is built for (#6659). */
+const RISCV_HOST = {
+  arch: "riscv64",
+  os: "Linux",
+  archSuffix: null,
+  downloadBaseUrl: "https://github.com/armaxri/termiHub/releases/download/v0.1.0/termihub-agent-",
+  downloadUrl: null,
+  buildBranch: null,
+};
+
+async function boot(page: Page, theme: string, state: State): Promise<void> {
+  await page.addInitScript(
+    (s) => {
+      window.__VISUAL_SCENARIO__ = {
+        populated: true,
+        choiceHelp: true,
+        agentSetupDetectHold: s.hold,
+        ...(s.host ? { answers: { detect_agent_arch: s.host } } : {}),
+      };
+    },
+    { hold: state === "detecting", host: state === "unsupported" ? RISCV_HOST : null }
+  );
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator(id("sidebar")).waitFor();
@@ -142,7 +162,7 @@ for (const viewport of WINDOWS) {
 
       for (const state of Object.keys(STATES) as State[]) {
         test(state, async ({ page }) => {
-          await boot(page, theme, state === "detecting");
+          await boot(page, theme, state);
           await openSetup(page);
           switch (state) {
             case "detecting": {
@@ -188,6 +208,16 @@ for (const viewport of WINDOWS) {
                 "Permission denied"
               );
               await error.scrollIntoViewIfNeeded();
+              break;
+            }
+            case "unsupported": {
+              const warning = page.locator(id("agent-setup-arch-warning"));
+              await expect(warning).toContainText("no agent is built for Linux / riscv64");
+              await expect(page.locator(id("agent-setup-arch-select"))).toHaveAttribute(
+                "data-value",
+                ""
+              );
+              await expect(page.locator(id("agent-setup-submit"))).toBeDisabled();
               break;
             }
           }

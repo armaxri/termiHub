@@ -773,6 +773,14 @@ pub struct AppSettings {
         )
     )]
     pub status_bar_metrics: Option<Vec<String>>,
+    /// What was picked in the command palette lately (#6676), newest first, as
+    /// palette entry keys (`"command:new-terminal"`, `"connection:<id>"`). The
+    /// frontend caps and prunes the list; `None` → nothing picked yet. Owned by
+    /// the frontend `AppSettings.paletteRecents`; the backend only persists it
+    /// so the "Recent" part survives a restart and is shared by every window.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, type = "Array<string>"))]
+    pub palette_recents: Option<Vec<String>>,
     /// Forward-compatibility catch-all (#2311).
     ///
     /// Preserves any field the frontend `AppSettings` interface
@@ -887,6 +895,7 @@ impl Default for AppSettings {
             network_host_order: None,
             monitor_local_shells: None,
             status_bar_metrics: None,
+            palette_recents: None,
             extra: serde_json::Map::new(),
         }
     }
@@ -2912,6 +2921,32 @@ mod tests {
         assert_eq!(value["combineEmoji"], serde_json::json!(true));
         let reloaded = storage.load_with_recovery().unwrap().data;
         assert_eq!(reloaded.combine_emoji, Some(true));
+    }
+
+    #[test]
+    fn palette_recents_default_unset_and_survive_save_load() {
+        // #6676: the command palette's "Recent" part is remembered across restarts.
+        assert!(AppSettings::default().palette_recents.is_none());
+
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let incoming = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "paletteRecents": ["connection:c1", "command:new-terminal"]
+        }"#;
+        let settings: AppSettings = serde_json::from_str(incoming).unwrap();
+        assert!(settings.extra.is_empty(), "{:?}", settings.extra);
+        storage.save(&settings).unwrap();
+
+        let reloaded = storage.load_with_recovery().unwrap().data;
+        assert_eq!(
+            reloaded.palette_recents,
+            Some(vec![
+                "connection:c1".to_string(),
+                "command:new-terminal".to_string()
+            ])
+        );
     }
 
     #[test]

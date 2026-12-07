@@ -42,6 +42,15 @@ vi.mock("@/components/ui", async (importOriginal) => {
   };
 });
 
+// The offer waits for the first saved connection (#6578); one by default.
+let mockConnectionCount = 1;
+vi.mock("@/store/useProjectedConnections", () => ({
+  useProjectedConnections: () => ({
+    connections: Array.from({ length: mockConnectionCount }, (_, i) => ({ id: `c${i}` })),
+    folders: [],
+  }),
+}));
+
 const mockedApi = vi.mocked(api);
 const mockedToast = vi.mocked(toast);
 
@@ -94,6 +103,7 @@ describe("FileManagerOffer (#5753)", () => {
       crashChecked: { local: false, agent: false },
     });
     __resetFileManagerOfferForTest();
+    mockConnectionCount = 1;
     seedSettings({ shellIntegration: defaultShellIntegrationSettings() });
     mockedApi.getShellIntegrationStatus.mockResolvedValue(status());
     mockedApi.saveShellIntegrationSettings.mockResolvedValue(status());
@@ -141,6 +151,20 @@ describe("FileManagerOffer (#5753)", () => {
     expect(mockedApi.saveShellIntegrationSettings.mock.calls[0][0].firstLaunchBannerDismissed).toBe(
       true
     );
+  });
+
+  it("waits until at least one connection is saved (#6578)", async () => {
+    mockConnectionCount = 0;
+    await render();
+    crashChecks();
+    await act(async () => {});
+    // The empty start screen's first step comes first: no offer, nothing persisted.
+    expect(mockedToast.info).not.toHaveBeenCalled();
+    expect(mockedApi.saveShellIntegrationSettings).not.toHaveBeenCalled();
+    // The first connection is saved: the offer comes.
+    mockConnectionCount = 1;
+    await render();
+    expect(mockedToast.info).toHaveBeenCalledTimes(1);
   });
 
   it("waits for both startup crash checks", async () => {

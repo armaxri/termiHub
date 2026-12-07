@@ -276,6 +276,8 @@ export interface MeasuredItem {
   overflows: boolean;
   /** The computed `text-overflow` (`"clip"` or `"ellipsis"`), #5623. */
   textOverflow: string;
+  /** The computed `background-color` (a filled primary vs a ghost button), #6691. */
+  background: string;
 }
 
 /**
