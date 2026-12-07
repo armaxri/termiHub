@@ -3,12 +3,14 @@
  * sentence and at most one next step, with the raw backend text kept for the
  * "Details" disclosure — the same shape as a failed connect (#5183).
  *
- * Network-tool errors reach the frontend as text (the `network-*-error` event
- * payloads carry no machine code yet), so the kind is read from the stable
- * prefixes termiHub's own `NetworkError` writes ("DNS resolution failed for",
- * "Host unreachable:", "Insufficient privileges for") and the OS error texts
- * those wrap. Anything unrecognised is `other`: a generic heading over the raw
- * text, shown as is, and no guessed advice.
+ * The kind comes from the failure's machine code (#6846): the `code` of a
+ * `network-*-error` event, or the IPC envelope code of a rejected command.
+ * Only when there is none — a failure an older agent reported, which sends no
+ * code — is it read from the stable prefixes termiHub's own `NetworkError`
+ * writes ("DNS resolution failed for", "Host unreachable:", "Insufficient
+ * privileges for") and the OS error texts those wrap. Anything unrecognised is
+ * `other`: a generic heading over the raw text, shown as is, and no guessed
+ * advice.
  */
 import type { NetworkTool } from "@/types/terminal";
 
@@ -32,7 +34,21 @@ export interface NetworkErrorCopy {
   step?: NetworkErrorStep;
 }
 
-/** Ordered: the first matching kind wins. */
+/**
+ * The kind each backend code names (the `IpcErrorCode` slugs a network tool
+ * failure carries). A code not listed here falls back to the text patterns.
+ */
+const CODE_TO_KIND: Readonly<Record<string, NetworkErrorKind>> = {
+  dns: "dns",
+  timeout: "timeout",
+  agent_timeout: "timeout",
+  unreachable: "unreachable",
+  refused: "unreachable",
+  permission_denied: "permission",
+  invalid_params: "invalid",
+};
+
+/** Fallback for a failure without a code. Ordered: the first matching kind wins. */
 const PATTERNS: [NetworkErrorKind, RegExp][] = [
   [
     "dns",
@@ -47,8 +63,13 @@ const PATTERNS: [NetworkErrorKind, RegExp][] = [
   ["invalid", /invalid parameter|invalid (CIDR|port|host|range)/i],
 ];
 
-/** The kind of a network-tool failure, read from its message. */
-export function classifyNetworkError(message: string): NetworkErrorKind {
+/**
+ * The kind of a network-tool failure: from its machine `code` when the backend
+ * sent one this mapping knows, otherwise read from its message.
+ */
+export function classifyNetworkError(message: string, code?: string | null): NetworkErrorKind {
+  const byCode = code ? CODE_TO_KIND[code] : undefined;
+  if (byCode) return byCode;
   for (const [kind, re] of PATTERNS) if (re.test(message)) return kind;
   return "other";
 }
