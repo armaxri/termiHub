@@ -5,7 +5,9 @@
  * filter box, hidden toggle and Modified / Size columns show, that a range
  * selection highlights, and that dragging the selection over a folder row in
  * the other pane highlights that row (and only it) and drops into it; then
- * screenshots the drag in every built-in theme.
+ * screenshots the drag in every built-in theme. #6662: the remote pane's
+ * picker replaces its title, and both panes' headers, path bars and first
+ * rows share a top edge.
  */
 
 import { join } from "node:path";
@@ -26,6 +28,32 @@ for (const theme of THEMES) {
     const gallery = page.locator("[data-testid=transfer-pane-list-gallery]");
     await gallery.waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+    // #6662: the picker names the remote connection, so no cut title repeats
+    // it, and the two panes line up row by row.
+    const remote = page.locator("[data-testid=transfer-pane-remote]");
+    await expect(remote.locator("[data-testid=transfer-view-remote-picker]")).toBeVisible();
+    await expect(remote.locator(".transfer-pane__title")).toHaveCount(0);
+    const top = async (selector: string) => (await page.locator(selector).boundingBox())!.y;
+    for (const [what, part] of [
+      ["header", ".transfer-pane__header"],
+      ["path bar", ".transfer-pane__toolbar"],
+      ["first row", ".transfer-pane__row"],
+    ] as const) {
+      const localTop = await top(`[data-testid=transfer-pane-local] ${part} >> nth=0`);
+      const remoteTop = await top(`[data-testid=transfer-pane-remote] ${part} >> nth=0`);
+      expect(Math.abs(localTop - remoteTop), `the panes' ${what}s share a top edge`).toBeLessThan(
+        1
+      );
+    }
+    const headerHeight = async (side: string) =>
+      (await page
+        .locator(`[data-testid=transfer-pane-${side}] .transfer-pane__header`)
+        .boundingBox())!.height;
+    expect(await headerHeight("local"), "both headers are the same height").toBeCloseTo(
+      await headerHeight("remote"),
+      0
+    );
 
     // A 3,000-entry folder mounts only the visible window of rows.
     const localRows = page.locator("[data-testid^=transfer-pane-local-row-]");
