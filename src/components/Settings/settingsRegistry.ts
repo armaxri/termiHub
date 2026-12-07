@@ -307,6 +307,20 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     keywords: ["right-click", "context menu", "copy", "paste", "quick action", "mouse"],
   },
   {
+    id: "copyOnSelect",
+    label: "Copy text when it is selected",
+    description: "Copy terminal text to the clipboard as soon as it is selected",
+    category: "terminal",
+    keywords: ["copy on select", "select", "selection", "copy", "clipboard", "putty", "mouse"],
+  },
+  {
+    id: "middleClickPaste",
+    label: "Paste with middle-click",
+    description: "Middle-click in the terminal pastes (the primary selection on Linux)",
+    category: "terminal",
+    keywords: ["middle-click", "middle click", "paste", "primary selection", "x11", "mouse"],
+  },
+  {
     id: "terminalCommandDecorations",
     label: "Show command marks",
     description:
