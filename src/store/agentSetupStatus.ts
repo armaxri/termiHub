@@ -17,10 +17,15 @@
  * reports 0 for a failed one too. Its backend checks the host after the shell
  * ended and sends `installed`, `failed` or `unknown` (#5992).
  *
+ * It times a running install (#6692): when it started and when it last
+ * showed a sign of life (its start or a progress step), so the row and the
+ * wizard can show the elapsed time and say when a setup has gone quiet.
+ *
  * Session-only, like the backend's setup state: nothing is persisted.
  */
 
 import { create } from "zustand";
+import { clock } from "@/utils/clock";
 
 /**
  * What a setup run on an agent's host is doing, as the agent row shows it.
@@ -63,6 +68,10 @@ interface AgentSetupStatusState {
   phases: Record<string, AgentSetupPhase>;
   /** The setup terminal tabs, by tab id (#5865). */
   tabs: Record<string, AgentSetupTab>;
+  /** When each installing agent's setup started, in ms since the epoch (#6692). */
+  installingSince: Record<string, number>;
+  /** When each installing agent's setup last reported a step, in ms (#6692). */
+  lastActivityAt: Record<string, number>;
   /** The user started a setup on the agent's host. */
   markInstalling: (agentId: string) => void;
   /**
@@ -78,6 +87,11 @@ interface AgentSetupStatusState {
   ) => void;
   /** Forget the agent's setup phase (a new connect, a failed start). */
   clear: (agentId: string) => void;
+  /**
+   * The user gave up on a running setup (#6692): forget its phase and mark the
+   * agent's running setup tabs cancelled.
+   */
+  stopSetup: (agentId: string) => void;
   /** Record the terminal tab a setup run opened (#5865). */
   registerSetupTab: (
     tabId: string,
@@ -110,6 +124,42 @@ function withPhase(
     return next;
   }
   return phases[agentId] === phase ? phases : { ...phases, [agentId]: phase };
+}
+
+/** The install timing records of every agent (#6692). */
+interface SetupTiming {
+  installingSince: Record<string, number>;
+  lastActivityAt: Record<string, number>;
+}
+
+function without(record: Record<string, number>, agentId: string): Record<string, number> {
+  if (!(agentId in record)) return record;
+  const next = { ...record };
+  delete next[agentId];
+  return next;
+}
+
+/**
+ * Times an install (#6692): a setup that enters `installing` starts its clock,
+ * every step while it runs counts as activity, and any other phase drops both.
+ */
+function withTiming(
+  s: SetupTiming & { phases: Record<string, AgentSetupPhase> },
+  agentId: string,
+  phase: AgentSetupPhase | null,
+  now: number
+): SetupTiming {
+  if (phase !== "installing") {
+    return {
+      installingSince: without(s.installingSince, agentId),
+      lastActivityAt: without(s.lastActivityAt, agentId),
+    };
+  }
+  const running = s.phases[agentId] === "installing" && agentId in s.installingSince;
+  return {
+    installingSince: running ? s.installingSince : { ...s.installingSince, [agentId]: now },
+    lastActivityAt: { ...s.lastActivityAt, [agentId]: now },
+  };
 }
 
 /**
@@ -170,15 +220,35 @@ function isSuperseded(
 export const useAgentSetupStatus = create<AgentSetupStatusState>((set) => ({
   phases: {},
   tabs: {},
-  markInstalling: (agentId) => set((s) => ({ phases: withPhase(s.phases, agentId, "installing") })),
-  applyProgress: (agentId, step, message, sessionId) =>
+  installingSince: {},
+  lastActivityAt: {},
+  markInstalling: (agentId) =>
     set((s) => ({
-      phases: isSuperseded(s.tabs, agentId, sessionId)
-        ? s.phases
-        : withPhase(s.phases, agentId, setupPhaseAfterStep(step)),
-      tabs: withTabProgress(s.tabs, agentId, step, message, sessionId),
+      ...withTiming(s, agentId, "installing", clock.now()),
+      phases: withPhase(s.phases, agentId, "installing"),
     })),
-  clear: (agentId) => set((s) => ({ phases: withPhase(s.phases, agentId, null) })),
+  applyProgress: (agentId, step, message, sessionId) =>
+    set((s) => {
+      const tabs = withTabProgress(s.tabs, agentId, step, message, sessionId);
+      if (isSuperseded(s.tabs, agentId, sessionId)) return { tabs };
+      const phase = setupPhaseAfterStep(step);
+      return {
+        ...withTiming(s, agentId, phase, clock.now()),
+        phases: withPhase(s.phases, agentId, phase),
+        tabs,
+      };
+    }),
+  clear: (agentId) =>
+    set((s) => ({
+      ...withTiming(s, agentId, null, clock.now()),
+      phases: withPhase(s.phases, agentId, null),
+    })),
+  stopSetup: (agentId) =>
+    set((s) => ({
+      ...withTiming(s, agentId, null, clock.now()),
+      phases: withPhase(s.phases, agentId, null),
+      tabs: withTabProgress(s.tabs, agentId, "cancelled", undefined, undefined),
+    })),
   registerSetupTab: (tabId, tab) =>
     set((s) => ({
       tabs: { ...s.tabs, [tabId]: { ...tab, progress: { kind: "running" }, dismissed: false } },

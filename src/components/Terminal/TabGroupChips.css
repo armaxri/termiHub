@@ -1,11 +1,18 @@
 /* Tab group chip area — lives in the toolbar left side */
 .tab-group-chips {
+  /* Room for a focus ring (#6702): the strip scrolls, so it clips whatever
+     leaves its box. It fills the toolbar's height and pads its start by one
+     ring, pulled back with a negative margin so nothing moves. */
+  --tab-group-chips-ring-room: calc(var(--focus-ring-width) + var(--focus-ring-offset));
   display: flex;
   align-items: center;
+  align-self: stretch;
   gap: var(--spacing-xxs);
   overflow-x: auto;
   flex: 1;
   min-width: 0;
+  margin-left: calc(-1 * var(--tab-group-chips-ring-room));
+  padding-left: var(--tab-group-chips-ring-room);
   padding-right: var(--spacing-sm);
 }
 
@@ -150,9 +157,12 @@
     background-color var(--transition-fast);
 }
 
-/* With one group no chip shows, so the control names itself (#5849). */
+/* With one group no chip shows, so the control names itself (#5849). It is
+   drawn as a button, with a border, so it never reads as the group's title
+   (#6702). */
 .tab-group-chips__add--labelled {
   width: auto;
+  border: 1px solid var(--border-primary);
   /* A narrow toolbar shortens the words with "…" rather than clipping them
      ("New tab gr", #6413); the icon and the tooltip stay. It is a command,
      not a name, so it is cut at its end. */

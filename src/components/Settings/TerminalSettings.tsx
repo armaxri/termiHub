@@ -10,6 +10,11 @@ import type { SelectOption } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { SyntaxHighlightingSettings } from "./SyntaxHighlightingSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { getPlatform } from "@/utils/platform";
+import {
+  copyOnSelectEnabled,
+  middleClickPasteEnabled,
+} from "@/components/Terminal/terminalMouseClipboard";
 
 /** Sentinel for the "platform default" right-click option (Radix Select forbids empty-string item values). */
 const RIGHT_CLICK_PLATFORM_DEFAULT = "__platform_default__";
@@ -41,6 +46,7 @@ interface TerminalSettingsProps {
 export function TerminalSettings({ settings, onChange, visibleFields }: TerminalSettingsProps) {
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const show = (field: string) => !visibleFields || visibleFields.has(field);
+  const platform = getPlatform();
 
   return (
     <>
@@ -173,6 +179,36 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             />
           </SettingsField>
         )}
+        {show("copyOnSelect") && (
+          <SettingsField
+            label="Copy text when it is selected"
+            hint="Selecting text in the terminal copies it to the clipboard."
+            help="The text is copied when you release the mouse button and stays selected. Default: on for Linux, off on macOS and Windows."
+            hintTestId="settings-copy-on-select-hint"
+            helpTestId="settings-copy-on-select-help"
+          >
+            <Toggle
+              data-testid="settings-copy-on-select"
+              checked={copyOnSelectEnabled(settings, platform)}
+              onCheckedChange={(checked) => onChange({ ...settings, copyOnSelect: checked })}
+            />
+          </SettingsField>
+        )}
+        {show("middleClickPaste") && (
+          <SettingsField
+            label="Paste with middle-click"
+            hint="A middle-click in the terminal pastes."
+            help="On Linux it pastes the selected text (the primary selection), or the clipboard if there is none. Elsewhere it pastes the clipboard. Programs that use the mouse, such as vim or tmux with mouse support, get the click instead. Default: on for Linux, off on macOS and Windows."
+            hintTestId="settings-middle-click-paste-hint"
+            helpTestId="settings-middle-click-paste-help"
+          >
+            <Toggle
+              data-testid="settings-middle-click-paste"
+              checked={middleClickPasteEnabled(settings, platform)}
+              onCheckedChange={(checked) => onChange({ ...settings, middleClickPaste: checked })}
+            />
+          </SettingsField>
+        )}
         {show("terminalInlineImages") && (
           <SettingsField
             label="Inline images"
@@ -223,7 +259,16 @@ const COMMAND_MARKS_HINT = "Works with bash, zsh, fish and PowerShell once the s
 
 /** The details behind the "?" — the protocol name lives only here (#5846). */
 const COMMAND_MARKS_HELP =
-  "A thin mark beside each finished command's prompt: green means the command succeeded, red that it failed. The shell must report its commands (OSC 133); termiHub's shell hook does that for local, SSH and WSL shells.";
+  "A mark beside each finished command's prompt: a solid green bar means the command succeeded, a red exclamation mark that it failed. Hover a mark for its exit code. The shell must report its commands (OSC 133); termiHub's shell hook does that for local, SSH and WSL shells.";
+
+/** The shell-hook hint while it is off. */
+const SHELL_HOOK_HINT = "Turn the shell hook on for new local, SSH and WSL connections.";
+
+/**
+ * The shell-hook hint while command marks are on but the hook is off (#6697):
+ * new sessions would show no marks, and nothing said why.
+ */
+const SHELL_HOOK_NEEDED_HINT = "Command marks need this hook. Turn it on here or per connection.";
 
 interface CommandMarksSettingsProps {
   settings: AppSettings;
@@ -237,6 +282,10 @@ interface CommandMarksSettingsProps {
  * sessions' shells emit them in the first place.
  */
 function CommandMarksSettings({ settings, onChange, show }: CommandMarksSettingsProps) {
+  const marksOn = settings.terminalCommandDecorations ?? true;
+  const hookOn = settings.defaultShellIntegration ?? false;
+  // Marks stay switchable: a connection can turn its own hook on (#6697).
+  const hookNeeded = marksOn && !hookOn;
   return (
     <div className="settings-panel__subsection" data-testid="settings-command-marks">
       <h4 className="settings-panel__subsection-title">Command marks</h4>
@@ -250,7 +299,7 @@ function CommandMarksSettings({ settings, onChange, show }: CommandMarksSettings
         >
           <Toggle
             data-testid="settings-terminal-command-decorations"
-            checked={settings.terminalCommandDecorations ?? true}
+            checked={marksOn}
             onCheckedChange={(checked) =>
               onChange({ ...settings, terminalCommandDecorations: checked })
             }
@@ -261,14 +310,15 @@ function CommandMarksSettings({ settings, onChange, show }: CommandMarksSettings
         <div className="settings-panel__nested">
           <SettingsField
             label="Add shell hook to new sessions automatically"
-            hint="Turn the shell hook on for new local, SSH and WSL connections."
+            hint={hookNeeded ? SHELL_HOOK_NEEDED_HINT : SHELL_HOOK_HINT}
+            hintVariant={hookNeeded ? "warning" : "default"}
             help="Off by default because the hook sends one line of shell code when a session starts. Each connection can still turn it on or off."
             hintTestId="settings-default-shell-integration-hint"
             helpTestId="settings-default-shell-integration-help"
           >
             <Toggle
               data-testid="settings-default-shell-integration"
-              checked={settings.defaultShellIntegration ?? false}
+              checked={hookOn}
               onCheckedChange={(checked) =>
                 onChange({ ...settings, defaultShellIntegration: checked })
               }

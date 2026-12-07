@@ -89,7 +89,7 @@ describe("PortScannerPanel — export", () => {
     );
     expect(mockedWriteTextFile).toHaveBeenCalledWith(
       "/tmp/port-scan-10.0.0.1.csv",
-      "host,port,state,latency_ms\n10.0.0.1,22,open,3\n10.0.0.1,80,closed,\n"
+      "host,port,service,state,latency_ms\n10.0.0.1,22,ssh,open,3\n10.0.0.1,80,http,closed,\n"
     );
   });
 });

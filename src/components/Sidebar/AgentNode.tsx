@@ -83,6 +83,8 @@ import {
 import type { RemoteAgentConfig } from "@/types/terminal";
 import { classifyAgentError, ClassifiedAgentError } from "@/utils/classifyAgentError";
 import { agentFailureReason, type AgentFailureStepId } from "./agentFailureReason";
+import { AgentSetupStallLine } from "./AgentSetupStallLine";
+import { useAgentSetupElapsed } from "@/hooks/useAgentSetupElapsed";
 import { AgentReasonLine } from "./AgentReasonLine";
 import { copyCommand } from "@/components/Terminal/ConnectFailure";
 import { focusRequestForFailure } from "@/utils/connectFailureActions";
@@ -1265,6 +1267,9 @@ export function AgentNode({
       clearSetupPhase(agent.id);
     }
   }, [isConnected, setupPhase, clearSetupPhase, agent.id]);
+  // The running setup's clock (#6692): elapsed time beside "Installing…",
+  // and a way out once it has gone quiet.
+  const setupElapsed = useAgentSetupElapsed(agent.id);
   const rowPresentation = agentRowPresentation(
     agent.connectionState,
     rowFailure.failed || !!agent.lastError,
@@ -1534,6 +1539,9 @@ export function AgentNode({
     failedError && (rowPresentation.action === "reconnect" || rowPresentation.action === "setup")
       ? agentFailureReason(failedError, agent.config.host)
       : null;
+  // The reason line's "Set up agent" is the row's one Set up action; the icon
+  // stands in only when no reason line offers it (#6721).
+  const reasonOffersSetup = !!failureReason?.steps.some((step) => step.id === "setup");
   // Edit connection opens the agent's settings on the field the failure
   // points at: the port for a refused connect, the user name for a rejected
   // sign-in, the key path for an unusable key, else the host (#6591).
@@ -1751,7 +1759,12 @@ export function AgentNode({
         }).then((resolved) => {
           if (resolved.status === "canceled") {
             // No tab opens: name the connection and offer to open it again (#5881).
-            toastConnectCanceled(def.name, "prompt", { retry: () => openDefinition(def) });
+            toastConnectCanceled(
+              def.name,
+              "prompt",
+              { retry: () => openDefinition(def) },
+              `agent:${agent.id}:${def.id}`
+            );
             return;
           }
           const tabId = addTab(
@@ -2138,15 +2151,21 @@ export function AgentNode({
               {isDisconnected && rowPresentation.action === "installing" && (
                 // A setup is installing the agent (#5906): say so in words, not
                 // only with the busy dot, and offer no action meanwhile.
-                <span
-                  className="connection-list__group-status"
-                  data-testid={`agent-installing-${agent.id}`}
-                >
-                  Installing…
+                <span className="connection-list__group-status">
+                  <span data-testid={`agent-installing-${agent.id}`}>Installing…</span>
+                  {setupElapsed && (
+                    <span
+                      className="connection-list__group-status-elapsed"
+                      data-testid={`agent-installing-elapsed-${agent.id}`}
+                    >
+                      {` ${setupElapsed.elapsed}`}
+                    </span>
+                  )}
                 </span>
               )}
-              {isDisconnected && rowPresentation.action === "setup" && (
+              {isDisconnected && rowPresentation.action === "setup" && !reasonOffersSetup && (
                 // The host has no agent yet (#5851): the next step, not a retry.
+                // Only without a reason line saying the same (#6721).
                 <div className="connection-list__group-actions connection-list__group-actions--inline">
                   <Tooltip content={`Set up the agent on ${agent.config.host}`} side="top">
                     <Button
@@ -2332,6 +2351,14 @@ export function AgentNode({
 
       {failureReason && (
         <AgentReasonLine agentId={agent.id} reason={failureReason} onStep={handleFailureStep} />
+      )}
+
+      {isDisconnected && rowPresentation.action === "installing" && setupElapsed?.stalled && (
+        <AgentSetupStallLine
+          agentId={agent.id}
+          host={agent.config.host}
+          quietFor={setupElapsed.quietFor}
+        />
       )}
 
       {/* Deferred-update strip: only for a connected agent with a staged update

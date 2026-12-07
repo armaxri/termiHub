@@ -10,6 +10,7 @@
 //! shell, while the file browser still follows its directory.
 
 use super::*;
+use crate::backends::local_shell_scratch_env::ScratchShellEnv;
 use serial_test::serial;
 use std::path::Path;
 use std::time::Duration;
@@ -105,7 +106,7 @@ pub(super) async fn measure(shell_name: &str, integration: Option<bool>) -> Shel
     std::fs::write(home.path().join(".bash_profile"), &bash_rc).expect("profile");
     std::fs::write(home.path().join(".bashrc"), &bash_rc).expect("bashrc");
     let home_str = home.path().to_string_lossy().to_string();
-    let mut shell = LocalShell::new();
+    let mut shell = ScratchShellEnv::new().local_shell();
     let mut settings = serde_json::json!({
             "shell": shell_name,
             "envVars": [
@@ -328,7 +329,7 @@ async fn a_default_session_follows_cwd_without_typing_anything() {
         }
         let target = tempfile::tempdir().expect("target dir");
         let home_str = home.path().to_string_lossy().to_string();
-        let mut shell = LocalShell::new();
+        let mut shell = ScratchShellEnv::new().local_shell();
         shell
             .connect(serde_json::json!({
                 "shell": shell_name,

@@ -351,8 +351,12 @@ termihub-plugin-runner = { path = "../plugin-runner", features = ["runner"] }
 # plugin must not open.
 # `tests/common/raw_conpty.rs` (#6078): a bare pseudoconsole with chosen flags
 # and host (CreatePseudoConsole by GetProcAddress, CreateProcessW).
+# `backends::local_shell_scratch_env` (#6766): the Documents known folder for
+# the PSReadLine shim's `PSModulePath` (SHGetKnownFolderPath, CoTaskMemFree).
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_Console",
@@ -395,6 +399,16 @@ plugin-index-signing-test-support = ["plugin"]
 # for other crates' tests — the agent's relayed OTP end-to-end suite (#3436).
 # Enabled only from `[dev-dependencies]` — never in a shipping build.
 ssh-test-support = ["ssh"]
+# The scratch HOME/ZDOTDIR/XDG_*/HISTFILE for tests that start a real shell
+# (`backends::local_shell_scratch_env`, #6759), for other crates' tests.
+# On Windows it reads the Documents known folder for the PSReadLine shim's
+# `PSModulePath` (#6766), hence the two windows-sys features.
+# Enabled only from `[dev-dependencies]` — never in a shipping build.
+shell-test-support = [
+    "local-shell",
+    "windows-sys/Win32_UI_Shell",
+    "windows-sys/Win32_System_Com",
+]
 # Fixture addressing (`test_fixtures`: ports/containers from dev.local.json) and
 # the skip-or-fail gate shared by every crate's integration tests (#4338).
 # Enabled only from `[dev-dependencies]` — never in a shipping build.

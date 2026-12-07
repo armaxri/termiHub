@@ -59,7 +59,7 @@ export function AutomationEditorHost() {
   }, [openEditor]);
 
   const save = useCallback(
-    async ({ automation, run, schedule }: AutomationSaveRequest) => {
+    async ({ automation, run, runTabId, schedule }: AutomationSaveRequest) => {
       const id = useAutomationEditor.getState().editing?.automation.id;
       if (!id) return;
       if (automation) {
@@ -74,7 +74,12 @@ export function AutomationEditorHost() {
       close();
       if (automation) useAutomationSections.getState().markSaved(id);
       if (run) {
-        if (getActiveTab(useAppStore.getState())?.contentType === "terminal") {
+        // In the terminal the footer named (#6700): the watched one, for an
+        // automation that answers output, when it is not the active one.
+        const active = getActiveTab(useAppStore.getState());
+        if (runTabId && runTabId !== active?.id) {
+          void runAutomation(id, { targetTabIds: [runTabId] });
+        } else if (active?.contentType === "terminal") {
           void runAutomation(id);
         } else {
           setRunOnId(id);

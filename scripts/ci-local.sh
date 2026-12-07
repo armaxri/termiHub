@@ -136,7 +136,7 @@ gate_tsrs_stale() {
 gate_wire_fixtures_stale() {
   local stale
   cargo test -p termihub --lib ipc_wire_fixtures || return 1
-  stale="$(git status --porcelain -- src/test/fixtures/wire)"
+  stale="$(git status --porcelain -- src/test/fixtures/wire tests/visual/harness/builtinConnectionTypes.json)"
   if [ -n "$stale" ]; then
     echo "IPC wire fixtures are stale; commit the regenerated files:"
     echo "$stale"

@@ -227,6 +227,9 @@ describe("StatusBar — stop monitoring, compact menu, unsupported host (#5628)"
     expect(info!.className).not.toContain("monitoring-status__error");
     expect(info!.getAttribute("title") ?? info!.getAttribute("aria-label")).toMatch(/sh/);
     expect(q("monitoring-retry-btn")).toBeNull();
+    // The chip's own Retry too, not just the offline one (#6696).
+    expect(q("monitoring-unsupported-retry")).toBeNull();
+    expect(info!.querySelector("button")).toBeNull();
 
     openMenu();
     expect(q("monitoring-retry-btn")).toBeNull();

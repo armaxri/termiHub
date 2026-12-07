@@ -365,27 +365,30 @@ describe("CommandPalette", () => {
     const row = (id: string) =>
       document.querySelector(`[data-testid="command-palette-item-automation:${id}"]`);
 
-    it("is one kind of entry: what Enter does, and where (A-048)", () => {
+    it("leads with the name and ends with what Enter does, and where (A-048, #6700)", () => {
       seed();
       typeInto("deploy");
-      expect(activeLabel()).toBe("Run Deploy");
+      expect(activeLabel()).toBe("Deploy");
       expect(row("wf-1")?.querySelector(".command-palette__target")?.textContent).toBe(
-        "types into prod-web, 1 step"
+        "Run in prod-web"
       );
+      // The name comes first and no step count shows (#5519, #6700).
+      expect(row("wf-1")?.querySelector(".command-palette__verb")).toBeNull();
+      expect(row("wf-1")?.textContent).not.toMatch(/\bsteps?\b/);
       expect(row("wf-1")?.textContent).not.toMatch(/macro|workflow/i);
       typeInto("login");
-      expect(activeLabel()).toBe("Run Login");
+      expect(activeLabel()).toBe("Login");
       expect(document.querySelectorAll('[data-testid*="item-automation:"]')).toHaveLength(1);
     });
 
     it.each([
-      ["run automation: deploy", "Run Deploy"],
-      ["run macro: login", "Run Login"],
-      ["run workflow: deploy", "Run Deploy"],
+      ["run automation: deploy", "Deploy"],
+      ["run macro: login", "Login"],
+      ["run workflow: deploy", "Deploy"],
       // Either old word finds either of them.
-      ["run macro: deploy", "Run Deploy"],
-      ["run workflow: login", "Run Login"],
-      ["credentials", "Run Login"],
+      ["run macro: deploy", "Deploy"],
+      ["run workflow: login", "Login"],
+      ["credentials", "Login"],
     ])("is found by %s", (query, name) => {
       seed();
       typeInto(query);
@@ -430,9 +433,9 @@ describe("CommandPalette", () => {
         ]),
       });
       typeInto("login");
-      expect(target("m-1")).toBe("types into prod-web");
+      expect(target("m-1")).toBe("Run in prod-web");
       typeInto("deploy");
-      expect(target("wf-1")).toBe("types into prod-web, 1 step · triggers off");
+      expect(target("wf-1")).toBe("Run in prod-web · triggers off");
       expect(target("new-1")).toBe("Cannot run: needs a newer termiHub");
       typeInto("deploy later");
       keydown("Enter");
@@ -666,9 +669,9 @@ describe("CommandPalette", () => {
   });
 
   it("ranks an entry that can run above an equally good one that cannot (#6676)", () => {
-    // Every match starts a word with "panel"; only Toggle panel zoom can run here.
+    // Every match starts a word with "panel"; only Maximize panel can run here.
     typeInto("panel");
-    expect(activeLabel()).toBe("Toggle panel zoom");
+    expect(activeLabel()).toBe("Maximize panel");
     const active = document.querySelector('[role="option"][aria-selected="true"]');
     expect(active?.getAttribute("aria-disabled")).toBeNull();
     keydown("Enter");

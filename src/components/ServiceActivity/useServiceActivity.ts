@@ -53,12 +53,6 @@ export function useServiceActivity(kind: ServiceKind, id: string, onEdit: () => 
   const sshConnectionId = useAppStore(
     (s) => s.tunnels.find((tunnel) => tunnel.id === id)?.sshConnectionId
   );
-  const onNextStep = useServiceNextStep(model ?? NOBODY, {
-    edit: onEdit,
-    listenOn: kind === "tunnel" ? tunnelActions.usePort : serverActions.usePort,
-    sshConnectionId,
-  });
-
   const onAction = (action: ServiceActionId): void | Promise<void> => {
     const name = model?.name ?? "";
     const server = kind === "fileServer";
@@ -81,6 +75,12 @@ export function useServiceActivity(kind: ServiceKind, id: string, onEdit: () => 
         return;
     }
   };
+  const onNextStep = useServiceNextStep(model ?? NOBODY, {
+    edit: onEdit,
+    listenOn: kind === "tunnel" ? tunnelActions.usePort : serverActions.usePort,
+    sshConnectionId,
+    restart: () => onAction("restart"),
+  });
 
   return { model, events, onAction, onNextStep, confirmProps: lifecycle.dialogProps };
 }

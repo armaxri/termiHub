@@ -445,7 +445,7 @@ where
         ironrdp_tls::upgrade(initial_stream, server_name.as_str()),
     )
     .await?
-    .context("RDP TLS upgrade failed")?;
+    .map_err(failure::TlsUpgradeFailed)?;
     let identity = server_identity(&server_cert)?;
     let server_public_key = ironrdp_tls::extract_tls_server_public_key(&server_cert)
         .ok_or_else(|| anyhow!("could not extract RDP server public key"))?
@@ -672,7 +672,11 @@ where
     loop {
         let msg = tokio::time::timeout_at(deadline, host_in.next::<HostMessage>())
             .await
-            .map_err(|_| anyhow!("timed out waiting for the certificate trust decision"))?
+            .map_err(|_| {
+                anyhow::Error::new(failure::CertDecisionTimedOut {
+                    secs: CERT_DECISION_TIMEOUT.as_secs(),
+                })
+            })?
             .context("failed to read the certificate trust decision")?;
         match msg {
             HostMessage::CertDecision { accept: true, .. } => {
@@ -680,10 +684,11 @@ where
                 return Ok(());
             }
             HostMessage::CertDecision { accept: false, .. } => {
-                anyhow::bail!(
-                    "connection rejected: the RDP server certificate (server key {fingerprint}) \
-                     was not trusted"
-                )
+                // Typed, so the desktop says "You rejected the certificate"
+                // with a Review action, not "Connection failed" (#6590).
+                return Err(anyhow::Error::new(failure::CertificateRejected {
+                    fingerprint: fingerprint.to_string(),
+                }));
             }
             HostMessage::Disconnect => {
                 anyhow::bail!("disconnected before the certificate trust decision")
@@ -1269,7 +1274,7 @@ async fn probe_identity(
         ironrdp_tls::upgrade(stream, server_name),
     )
     .await?
-    .context("RDP TLS upgrade failed")?;
+    .map_err(failure::TlsUpgradeFailed)?;
     server_identity(&cert)
 }
 
@@ -2820,6 +2825,11 @@ mod tests {
 
         let err = sidecar.await.unwrap().expect_err("reject must abort");
         assert!(err.to_string().contains("rejected"), "err: {err}");
+        // A typed rejection, never a bare connect failure (#6590).
+        assert_eq!(
+            failure::classify(&err),
+            SidecarFailureKind::CertificateRejected
+        );
     }
 
     /// Input/resize messages the host queued before deciding are discarded; the

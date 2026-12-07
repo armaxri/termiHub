@@ -1,12 +1,9 @@
 import { useCallback, useMemo } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { Toggle } from "@/components/ui";
-import { SettingsField } from "./SettingsField";
 import { AllowedPrograms } from "./AllowedPrograms";
 import { ConfirmedCommands } from "./ConfirmedCommands";
-import { EXPERIMENTAL_SETTING_PATH } from "@/utils/experimentalSetting";
-import { LOCAL_PROGRAMS_SETTING_LABEL } from "@/utils/localProcessGate";
+import { LocalProgramsSwitch } from "./LocalProgramsSwitch";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 interface LocalProgramsSettingsProps {
@@ -58,17 +55,10 @@ export function LocalProgramsSettings({ visibleFields }: LocalProgramsSettingsPr
           confirmation before it can run; imported automations are never pre-authorized.
         </p>
 
-        <SettingsField
-          label={LOCAL_PROGRAMS_SETTING_LABEL}
-          hint={`Master switch. While off, any “Run local process” step is refused. The step is experimental: ${EXPERIMENTAL_SETTING_PATH} must be on too.`}
-        >
-          <Toggle
-            checked={localProcessEnabled}
-            onCheckedChange={handleToggleLocalProcess}
-            aria-label={LOCAL_PROGRAMS_SETTING_LABEL}
-            data-testid="workflow-local-process-toggle"
-          />
-        </SettingsField>
+        <LocalProgramsSwitch
+          checked={localProcessEnabled}
+          onCheckedChange={handleToggleLocalProcess}
+        />
 
         {localProcessEnabled && (
           <AllowedPrograms programs={localProcessAllowlist} onRemove={handleRemoveAllowedProgram} />

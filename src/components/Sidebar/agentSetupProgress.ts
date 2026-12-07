@@ -14,6 +14,8 @@ import { formatBytes } from "@/utils/formatters";
 export interface SetupStepView {
   /** "Step 2 of 4 · Uploading the agent", or the label alone without a count. */
   heading: string;
+  /** The step's plain label alone, without the count: "Uploading the agent". */
+  label: string;
   /** Upload position as `0..1`, or `null` when the step has no byte count. */
   fraction: number | null;
   /** "3.2 MB of 8.0 MB · 40%", or `null` when the step has no byte count. */
@@ -55,12 +57,12 @@ export function setupStepView(
       : label;
   const { bytesSent, bytesTotal } = event;
   if (bytesSent == null || bytesTotal == null || bytesTotal <= 0) {
-    return { heading, fraction: null, bytesText: null };
+    return { heading, label, fraction: null, bytesText: null };
   }
   const fraction = Math.min(Math.max(bytesSent / bytesTotal, 0), 1);
   const percent = Math.floor(fraction * 100);
   const bytesText = `${formatBytes(bytesSent)} of ${formatBytes(bytesTotal)} · ${percent}%`;
-  return { heading, fraction, bytesText };
+  return { heading, label, fraction, bytesText };
 }
 
 const FAILURE_COPY: Record<AgentSetupFailureKind, { title: string; nextStep: string }> = {
