@@ -40,12 +40,6 @@ import {
 import { onConnectionTestCertPrompt } from "@/services/events";
 import { RemoteDesktopCertPrompt } from "@/components/RemoteDesktop/RemoteDesktopCertPrompt";
 import type { RemoteDesktopCertPromptPayload } from "@/types/remoteDesktop";
-import {
-  SECOND_FACTOR_FAILED_MESSAGE,
-  backendErrorMessage,
-  isAuthFailure,
-  isSecondFactorFailure,
-} from "@/utils/backendErrorCode";
 import { frontendLog } from "@/utils/frontendLog";
 import { persistSecretOnceConnected } from "@/utils/persistSecretOnceConnected";
 import { resolveConnectSecret } from "@/utils/resolveConnectSecret";
@@ -112,6 +106,13 @@ import { ConnectionTerminalSettings } from "./ConnectionTerminalSettings";
 import { ConnectionAppearanceSettings } from "./ConnectionAppearanceSettings";
 import { AgentExternalFilesSettings } from "./AgentExternalFilesSettings";
 import { connectionStillNeeded } from "./stillNeeded";
+import { TestFailureActions } from "./TestFailureActions";
+import {
+  classifyTestFailure,
+  schemaFieldLabel,
+  testReachedText,
+  type TestFailure,
+} from "./testResultCopy";
 import { JumpHostSection } from "./JumpHostSection";
 import { useStoredFieldSecrets } from "./useStoredFieldSecrets";
 import { ConnectionPortForwardingSection } from "./ConnectionPortForwardingSection";
@@ -145,7 +146,6 @@ import { isWindows } from "@/utils/platform";
 import "./ConnectionEditor.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal";
-import { connectionStateHeading } from "@/utils/connectionStateCopy";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 type EditorCategory = "connection" | "terminal" | "appearance" | "agent";
@@ -1136,12 +1136,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const focusField = meta.focusRequest?.field;
   const focusAlternates = meta.focusRequest?.alternates?.join(",") ?? "";
   const focusNonce = meta.focusRequest?.nonce;
-  useEffect(() => {
-    if (!focusField) return;
+  // The pending frame of the last focus request, so a newer one replaces it.
+  const focusFrameRef = useRef(0);
+  const focusFirstShownField = useCallback((keys: readonly string[]) => {
     setActiveCategory("connection");
-    const keys = [focusField, ...(focusAlternates ? focusAlternates.split(",") : [])];
+    cancelAnimationFrame(focusFrameRef.current);
     let frames = 0;
-    let handle = 0;
     let revealed = false;
     const tryFocus = () => {
       const root = containerRef.current;
@@ -1152,7 +1152,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         // Open a collapsed group once; its content shows on the next frame.
         if (!revealed && revealCollapsedGroup(target)) {
           revealed = true;
-          handle = requestAnimationFrame(tryFocus);
+          focusFrameRef.current = requestAnimationFrame(tryFocus);
           return;
         }
         target.scrollIntoView?.({ block: "center" });
@@ -1160,11 +1160,15 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         if (target instanceof HTMLInputElement && target.value) target.select();
         return;
       }
-      if (++frames < 30) handle = requestAnimationFrame(tryFocus);
+      if (++frames < 30) focusFrameRef.current = requestAnimationFrame(tryFocus);
     };
-    handle = requestAnimationFrame(tryFocus);
-    return () => cancelAnimationFrame(handle);
-  }, [focusField, focusAlternates, focusNonce]);
+    focusFrameRef.current = requestAnimationFrame(tryFocus);
+  }, []);
+  useEffect(() => () => cancelAnimationFrame(focusFrameRef.current), []);
+  useEffect(() => {
+    if (!focusField) return;
+    focusFirstShownField([focusField, ...(focusAlternates ? focusAlternates.split(",") : [])]);
+  }, [focusField, focusAlternates, focusNonce, focusFirstShownField]);
 
   const handleTypeChange = useCallback(
     (typeId: string) => {
@@ -1678,8 +1682,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // `data-test-outcome` (#5175): the toasts carry no stable hook, so this is
   // what the system harness reads. Cleared while a new test runs.
   const [testOutcome, setTestOutcome] = useState<"success" | "failed" | "canceled" | null>(null);
-  // The name the last successful test reached, for the footer's result line.
+  // What the last successful test reached, for the footer's result line
+  // (#6645): the target ("Reached ops@db:22"), not the connection's name.
   const [testReached, setTestReached] = useState("");
+  // How the last failed test failed, shown in the same place (#6645).
+  const [testFailure, setTestFailure] = useState<TestFailure | null>(null);
   // The type + settings the last test ran with (#5879). The result line only
   // ever describes the settings in the form: once they differ, it clears.
   const testedConfigRef = useRef<string | null>(null);
@@ -1791,21 +1798,15 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         reviewCert: unlistenCertPrompt !== null,
         connectionName: name,
       });
+      setTestReached(testReachedText(selectedType, connSettings, name));
+      setTestFailure(null);
       setTestOutcome("success");
-      setTestReached(name.trim() || "the target");
     } catch (err) {
-      setTestOutcome(testCanceledRef.current ? "canceled" : "failed");
-      if (testCanceledRef.current) {
-        // The footer's test line says it (#5859).
-      } else if (isSecondFactorFailure(err)) {
-        // A mistyped one-time code after an accepted password (#3376) — not a
-        // credential problem, so don't send the user to check their password.
-        toast.error("Verification failed", { description: SECOND_FACTOR_FAILED_MESSAGE });
-      } else if (isAuthFailure(err)) {
-        toast.error("Authentication failed", { description: backendErrorMessage(err) });
-      } else {
-        toast.error(connectionStateHeading("failed"), { description: backendErrorMessage(err) });
-      }
+      // A failure shows beside the Test button, classified like the connect
+      // overlay's (#6645); a cancel says so there too (#5859). No toast.
+      const canceled = testCanceledRef.current;
+      setTestFailure(canceled ? null : classifyTestFailure(err, selectedType, connSettings));
+      setTestOutcome(canceled ? "canceled" : "failed");
       // Rethrow so the async Button leaves its pending state to idle rather than
       // flashing success on a failed or canceled test (its own error toast is
       // suppressed via errorToast={false} — this handler owns the messaging).
@@ -1829,6 +1830,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     name,
     formConfigKey,
   ]);
+
+  // A failed test's line and its "Go to <field>" step (#6645).
+  const shownFailure = testOutcome === "failed" ? testFailure : null;
+  const failureFieldLabel = shownFailure
+    ? schemaFieldLabel(currentTypeInfo?.schema, shownFailure.fields)
+    : null;
 
   // The user's verdict on the test's certificate review (#4510): close the
   // dialog and hand the verdict to the waiting probe.
@@ -2539,19 +2546,31 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             message={!blockedShown && !testOutcome ? stillNeeded : null}
             testId="connection-editor-still-needed"
           />
-          {/* The test's result shows beside its button, not in a toast (#5859). */}
-          <InlineStatus
-            kind={testOutcome === "success" ? "success" : "info"}
-            message={
-              testOutcome === "success"
-                ? `Reached ${testReached}`
-                : testOutcome === "canceled"
-                  ? "Test canceled"
-                  : null
-            }
-            detail={testOutcome === "success" ? "Nothing was saved." : undefined}
-            testId="connection-editor-test-result"
-          />
+          {/* The test's result shows beside its button, not in a toast (#5859),
+              a failure included (#6645). */}
+          <div className="connection-editor__test-outcome">
+            <InlineStatus
+              kind={testOutcome === "success" ? "success" : shownFailure ? "error" : "info"}
+              message={
+                testOutcome === "success"
+                  ? testReached
+                  : testOutcome === "canceled"
+                    ? "Test canceled"
+                    : (shownFailure?.heading ?? null)
+              }
+              detail={
+                testOutcome === "success" ? "Nothing was saved." : (shownFailure?.hint ?? undefined)
+              }
+              testId="connection-editor-test-result"
+            />
+            {shownFailure && (
+              <TestFailureActions
+                failure={shownFailure}
+                fieldLabel={failureFieldLabel}
+                onGoToField={() => focusFirstShownField(shownFailure.fields)}
+              />
+            )}
+          </div>
         </div>
         <Button
           variant="secondary"

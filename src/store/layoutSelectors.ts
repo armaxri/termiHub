@@ -13,7 +13,7 @@
 import { getComposedLayout, useAppStore, type AppState } from "@/store/appStore";
 import { useLayoutRenderTree } from "@/store/useLayoutRenderTree";
 import type { PanelNode, TabGroup, TerminalTab } from "@/types/terminal";
-import { getAllLeaves } from "@/utils/panelTree";
+import { getAllLeaves, isWindowEmpty } from "@/utils/panelTree";
 
 /** The minimal slice of `appStore` state these selectors read: the raw region
  * view + the by-id content + the relocated split marks (#2562). The rich layout
@@ -45,6 +45,18 @@ export function useActiveTabGroupId(): string {
 /** The id of the focused panel in the active group, or null (region-derived). */
 export function useActivePanelId(): string | null {
   return useAppStore((s) => getComposedLayout(s).activePanelId);
+}
+
+/**
+ * Whether this window holds zero tabs across every tab group (#1902), so the
+ * main area shows the empty-window state. The sidebar's first-run card reads
+ * it to leave the one primary button to that state (#6578).
+ */
+export function useWindowEmpty(): boolean {
+  const rootPanel = useLayoutRenderTree();
+  const tabGroups = useLayoutTabGroups();
+  const activeTabGroupId = useActiveTabGroupId();
+  return isWindowEmpty(rootPanel, tabGroups, activeTabGroupId);
 }
 
 // ── Non-reactive accessors (getState reads in effects / handlers / services) ──

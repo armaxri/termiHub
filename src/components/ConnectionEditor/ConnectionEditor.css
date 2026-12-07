@@ -46,6 +46,7 @@
    result or "Cancel test" appearing never moves Cancel / Save (#5835). */
 .connection-editor__actions {
   container: connection-editor-actions / inline-size;
+  position: relative;
   display: flex;
   /* Wraps only in a narrow pane, where a status line takes a full row (#6702,
      below); otherwise the Test side shrinks and the row stays one line. */
@@ -84,10 +85,16 @@
     display: contents;
   }
 
-  .connection-editor__actions-test .ui-inline-status:not(:empty) {
+  .connection-editor__actions-test > .ui-inline-status:not(:empty),
+  .connection-editor__test-outcome:has(> .ui-inline-status:not(:empty)) {
     order: -1;
     flex-basis: 100%;
     margin-right: 0;
+  }
+
+  /* A failed test's "Go to <field>" and Details wrap under its line (#6645). */
+  .connection-editor__test-outcome {
+    flex-wrap: wrap;
   }
 
   .connection-editor__actions-test .ui-inline-status__text {
@@ -98,6 +105,58 @@
   .connection-editor__actions-cancel {
     margin-left: auto;
   }
+}
+
+/* A failed test's line, "Go to <field>" and Details sit together (#6645). */
+.connection-editor__test-outcome {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-width: 0;
+  margin-right: auto;
+}
+
+.connection-editor__test-outcome .ui-inline-status {
+  margin-right: 0;
+}
+
+.connection-editor__test-failure {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.connection-editor__test-details > summary {
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* Opens above the footer, so the footer row never changes height. */
+.connection-editor__test-details-panel {
+  position: absolute;
+  bottom: 100%;
+  left: var(--spacing-md);
+  right: var(--spacing-md);
+  z-index: var(--z-sticky);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  max-height: 40vh;
+  overflow: auto;
+  padding: var(--spacing-sm);
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  font-size: var(--font-size-sm);
+}
+
+.connection-editor__test-hint {
+  margin: 0;
+  color: var(--text-primary);
 }
 
 /* A compact helper link at the right end of a field's label row (#5835). */

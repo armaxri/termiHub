@@ -136,6 +136,7 @@ import {
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
+import { useWindowEmpty } from "@/store/layoutSelectors";
 /**
  * Keyboard / menu alternatives to dragging a connection in the tree (#4528):
  * Move Up / Move Down within its folder and Move to Folder. They reuse the
@@ -991,6 +992,8 @@ export function ConnectionList() {
   const updateConnection = useAppStore((s) => s.updateConnection);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
+  // The empty window's welcome holds the one primary "New connection" (#6578).
+  const windowEmpty = useWindowEmpty();
   const deleteConnection = useAppStore((s) => s.deleteConnection);
   const bulkDeleteConnections = useAppStore((s) => s.bulkDeleteConnections);
   const deleteFolderWithUndo = useAppStore((s) => s.deleteFolderWithUndo);
@@ -1891,6 +1894,8 @@ export function ConnectionList() {
                 onCancelCreateFolder={() => setCreatingFolder(false)}
                 onNewConnection={handleNewConnection}
                 compactEmptyState={experimental && !remoteAgentsEmpty}
+                onImport={handleOpenImportSettings}
+                primaryInWindow={windowEmpty}
                 onNewFolder={() => setCreatingFolder(true)}
                 rootFolders={rootFolders}
                 rootConnections={rootConnections}
@@ -2105,6 +2110,10 @@ interface RootDropZoneProps extends TreeNavProps {
   onNewConnection: () => void;
   /** Show the one-line empty state: another sidebar group has content (#5702). */
   compactEmptyState: boolean;
+  /** Opens Settings ▸ Import & migration ▸ From another tool (#6578). */
+  onImport: () => void;
+  /** The main area's empty-window welcome holds the one primary button (#6578). */
+  primaryInWindow: boolean;
   onNewFolder: () => void;
   rootFolders: ConnectionFolder[];
   rootConnections: SavedConnection[];
@@ -2131,6 +2140,8 @@ function RootDropZone({
   onCancelCreateFolder,
   onNewConnection,
   compactEmptyState,
+  onImport,
+  primaryInWindow,
   onNewFolder,
   rootFolders,
   rootConnections,
@@ -2206,7 +2217,12 @@ function RootDropZone({
             />
           )}
           {!filter && !isCreatingFolder && !hasVisibleResults && (
-            <ConnectionsEmptyState onNewConnection={onNewConnection} compact={compactEmptyState} />
+            <ConnectionsEmptyState
+              onNewConnection={onNewConnection}
+              compact={compactEmptyState}
+              onImport={onImport}
+              primaryInWindow={primaryInWindow}
+            />
           )}
           {visibleRootFolders.map((folder) => (
             <TreeNode
