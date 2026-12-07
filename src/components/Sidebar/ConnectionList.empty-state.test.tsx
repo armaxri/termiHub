@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
+import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { useAppStore } from "@/store/appStore";
 import { ConnectionList } from "./ConnectionList";
 import { CONNECTIONS_PURPOSE } from "./ConnectionsEmptyState";
@@ -148,6 +149,25 @@ describe("ConnectionList — first-run empty state", () => {
     click(cta);
 
     expect(openConnectionEditorTab).toHaveBeenCalledWith("new");
+  });
+
+  // #6578: the empty window's welcome holds the one primary; the card links to the importers.
+  it("leaves the primary to the empty window and links to From another tool", async () => {
+    const openSettingsTab = vi.fn();
+    useAppStore.setState({ openSettingsTab });
+    await render(root);
+
+    const card = container.querySelector('[data-testid="connections-empty-state"]')!;
+    expect(card.querySelectorAll(".ui-btn--primary")).toHaveLength(0);
+    const link = card.querySelector(
+      '[data-testid="connections-empty-import"]'
+    ) as HTMLButtonElement;
+    expect(link.textContent).toBe("Import from another tool…");
+    click(link);
+    expect(openSettingsTab).toHaveBeenCalledWith({
+      category: "import",
+      section: IMPORT_FROM_TOOL_ANCHOR,
+    });
   });
 
   it("does NOT render the empty state once a connection exists", async () => {

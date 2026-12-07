@@ -21,7 +21,9 @@ import {
   UnsavedChangesDialog,
   TOAST_AVOID_PROPS,
   TOAST_AVOID_FORM_PROPS,
+  toast,
 } from "@/components/ui";
+import { showUndoToast } from "@/utils/undoableDelete";
 import { frontendLog } from "@/utils/frontendLog";
 import { LayoutDesigner } from "./LayoutDesigner";
 import { WorkspaceSettingsSection } from "./WorkspaceSettingsSection";
@@ -52,6 +54,9 @@ const DEFAULT_LAYOUT: WorkspaceLayoutNode = {
 };
 
 const DEFAULT_GROUP_NAME = "Main";
+
+/** Inline error on Name when Save finds it empty (#6679). */
+const NAME_REQUIRED = "Enter a name for the workspace.";
 
 /** The editable part of a workspace draft, compared to its baseline for dirtiness. */
 function workspaceDraftKey(
@@ -98,6 +103,8 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
   const [renamingGroupIndex, setRenamingGroupIndex] = useState<number | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [settings, setSettings] = useState<WorkspaceSettings>(carriedDraft?.settings ?? {});
+  const [nameError, setNameError] = useState<string | undefined>(undefined);
+  const nameInputRef = useRef<HTMLInputElement>(null);
   // Carried through unchanged so editing a multi-window workspace keeps its windows.
   const [windows, setWindows] = useState<WorkspaceWindowDef[] | undefined>(undefined);
   // The tab groups the editor was opened with (a new workspace's defaults, or
@@ -183,9 +190,29 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
     setActiveGroupIndex(tabGroupDefs.length);
   }, [tabGroupDefs.length]);
 
+  // The latest groups, for an Undo that runs after later edits (#6679).
+  const tabGroupDefsRef = useRef(tabGroupDefs);
+  useEffect(() => {
+    tabGroupDefsRef.current = tabGroupDefs;
+  }, [tabGroupDefs]);
+  // Undo toasts still offered for removed groups: withdrawn when the editor closes.
+  const groupUndoToastsRef = useRef(new Set<string | number>());
+  useEffect(() => {
+    const offers = groupUndoToastsRef.current;
+    return () => offers.forEach((id) => toast.dismiss(id));
+  }, []);
+
+  const restoreGroup = useCallback((group: WorkspaceTabGroupDef, index: number) => {
+    const current = tabGroupDefsRef.current;
+    const at = Math.min(index, current.length);
+    setTabGroupDefs([...current.slice(0, at), group, ...current.slice(at)]);
+    setActiveGroupIndex(at);
+  }, []);
+
   const handleCloseGroup = useCallback(
     (index: number) => {
       if (tabGroupDefs.length <= 1) return;
+      const removed = tabGroupDefs[index];
       const newDefs = tabGroupDefs.filter((_, i) => i !== index);
       setTabGroupDefs(newDefs);
       setActiveGroupIndex((prev) => {
@@ -193,8 +220,19 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
         if (prev === index) return Math.max(0, index - 1);
         return prev - 1;
       });
+      // An empty group goes at once; one holding tabs can be brought back
+      // without Cancel throwing away every other edit (#6679).
+      if (!removed || countWorkspaceTabs(removed.layout) === 0) return;
+      const toastId = showUndoToast(`Removed group \u201c${removed.name}\u201d`, {
+        testId: "workspace-group-removed-toast",
+        onUndo: () => {
+          groupUndoToastsRef.current.delete(toastId);
+          restoreGroup(removed, index);
+        },
+      });
+      groupUndoToastsRef.current.add(toastId);
     },
-    [tabGroupDefs]
+    [tabGroupDefs, restoreGroup]
   );
 
   const startRename = useCallback((index: number, currentName: string) => {
@@ -229,12 +267,23 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
     [renameValue, endRename]
   );
 
+  // A workspace needs a name: say so on the field rather than saving it as
+  // "Untitled Workspace" (#6679). Returns true when the name is missing.
+  const flagMissingName = useCallback(() => {
+    if (name.trim()) return false;
+    setNameError(NAME_REQUIRED);
+    nameInputRef.current?.focus();
+    return true;
+  }, [name]);
+
   const handleSave = useCallback(async () => {
+    // From the unsaved-changes prompt: its Button toasts this and stays open.
+    if (flagMissingName()) throw new Error(NAME_REQUIRED);
     // Throws a user-facing message on an invalid override; the async Button toasts it.
     const normalizedSettings = normalizeWorkspaceSettings(settings);
     const definition: WorkspaceDefinition = {
       id: meta.workspaceId ?? newId("ws"),
-      name: name || "Untitled Workspace",
+      name: name.trim(),
       description: normalizeItemDescription(description),
       tabGroups: tabGroupDefs,
       ...(windows ? { windows } : {}),
@@ -261,6 +310,7 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
     settings,
     windows,
     saveWorkspace,
+    flagMissingName,
     closeTab,
     rootPanel,
     tabId,
@@ -349,12 +399,13 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
   }
 
   const activeGroup = tabGroupDefs[activeGroupIndex] ?? tabGroupDefs[0];
-  const showGroupStrip = tabGroupDefs.length > 1;
+  // The strip shows even for one group, so "Main" can be renamed (#6679).
+  const multiGroup = tabGroupDefs.length > 1;
 
   const totalLeaves = tabGroupDefs.reduce((sum, g) => sum + getWorkspaceLeaves(g.layout).length, 0);
   const totalTabs = tabGroupDefs.reduce((sum, g) => sum + countWorkspaceTabs(g.layout), 0);
 
-  const infoLine = showGroupStrip
+  const infoLine = multiGroup
     ? `${tabGroupDefs.length} groups · ${totalLeaves} ${totalLeaves === 1 ? "panel" : "panels"} · ${totalTabs} ${totalTabs === 1 ? "tab" : "tabs"}`
     : `${totalLeaves} ${totalLeaves === 1 ? "panel" : "panels"}, ${totalTabs} ${totalTabs === 1 ? "tab" : "tabs"}`;
 
@@ -367,12 +418,23 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
       </div>
 
       <div className="workspace-editor__form" {...TOAST_AVOID_FORM_PROPS}>
-        <Field label="Name" htmlFor="ws-name" className="workspace-editor__field">
+        <Field
+          label="Name"
+          htmlFor="ws-name"
+          required
+          error={nameError}
+          className="workspace-editor__field"
+        >
           <Input
             id="ws-name"
+            ref={nameInputRef}
             type="text"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            aria-required="true"
+            onChange={(e) => {
+              setName(e.target.value);
+              if (nameError && e.target.value.trim()) setNameError(undefined);
+            }}
             placeholder="Workspace name"
             data-testid="workspace-name-input"
           />
@@ -396,95 +458,98 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
             <span className="workspace-editor__layout-info">{infoLine}</span>
           </div>
 
-          {showGroupStrip && (
-            <div className="workspace-group-strip" data-testid="workspace-group-strip">
-              {/* A roving tablist of group tabs (the TabBar pattern, #4349): only
+          <div
+            className={`workspace-group-strip${multiGroup ? "" : " workspace-group-strip--single"}`}
+            data-testid="workspace-group-strip"
+          >
+            {/* A roving tablist of group tabs (the TabBar pattern, #4349): only
                   the active group is a Tab stop, Arrow/Home/End move focus,
                   Enter/Space/click activate, F2 (or Enter on the active tab)
                   renames and Delete removes. */}
-              {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tablist: focus lives on its tabs (WAI-ARIA APG), and this catches their keys */}
-              <div
-                className="workspace-group-strip__tabs"
-                role="tablist"
-                aria-label="Tab groups"
-                aria-orientation="horizontal"
-                onKeyDown={(e) => {
-                  const current = rovingTabIndexFromKey(e);
-                  if (current !== -1) focusRovingTab(e, current);
-                }}
-              >
-                {tabGroupDefs.map((group, index) => (
-                  <div
-                    key={index}
-                    className={`workspace-group-chip${index === activeGroupIndex ? " workspace-group-chip--active" : ""}`}
-                    // Not a control: the tab inside is (so the tablist owns only
-                    // tabs). A click on the chip's padding activates it too.
-                    role="presentation"
-                    onClick={() => setActiveGroupIndex(index)}
-                    data-testid={`workspace-group-chip-${index}`}
-                  >
-                    {renamingGroupIndex === index ? (
-                      <Input
-                        inline
-                        autoFocus
-                        className="workspace-group-chip__rename-input"
-                        value={renameValue}
-                        onChange={(e) => setRenameValue(e.target.value)}
-                        onBlur={() => commitRename(index)}
-                        onKeyDown={(e) => {
-                          if (isImeComposing(e)) return;
-                          if (e.key === "Enter") commitRename(index);
-                          if (e.key === "Escape") endRename(index);
-                          e.stopPropagation();
-                        }}
-                        onClick={(e) => e.stopPropagation()}
-                        aria-label={`Rename group ${group.name}`}
-                        data-testid={`workspace-group-rename-input-${index}`}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        ref={(el) => {
-                          groupTabRefs.current[index] = el;
-                        }}
-                        className="workspace-group-chip__name"
-                        role="tab"
-                        aria-selected={index === activeGroupIndex}
-                        aria-keyshortcuts="F2 Delete"
-                        tabIndex={index === activeGroupIndex ? 0 : -1}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setActiveGroupIndex(index);
-                        }}
-                        onDoubleClick={(e) => {
-                          e.stopPropagation();
+            {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tablist: focus lives on its tabs (WAI-ARIA APG), and this catches their keys */}
+            <div
+              className="workspace-group-strip__tabs"
+              role="tablist"
+              aria-label="Tab groups"
+              aria-orientation="horizontal"
+              onKeyDown={(e) => {
+                const current = rovingTabIndexFromKey(e);
+                if (current !== -1) focusRovingTab(e, current);
+              }}
+            >
+              {tabGroupDefs.map((group, index) => (
+                <div
+                  key={index}
+                  className={`workspace-group-chip${index === activeGroupIndex ? " workspace-group-chip--active" : ""}`}
+                  // Not a control: the tab inside is (so the tablist owns only
+                  // tabs). A click on the chip's padding activates it too.
+                  role="presentation"
+                  onClick={() => setActiveGroupIndex(index)}
+                  data-testid={`workspace-group-chip-${index}`}
+                >
+                  {renamingGroupIndex === index ? (
+                    <Input
+                      inline
+                      autoFocus
+                      className="workspace-group-chip__rename-input"
+                      value={renameValue}
+                      onChange={(e) => setRenameValue(e.target.value)}
+                      onBlur={() => commitRename(index)}
+                      onKeyDown={(e) => {
+                        if (isImeComposing(e)) return;
+                        if (e.key === "Enter") commitRename(index);
+                        if (e.key === "Escape") endRename(index);
+                        e.stopPropagation();
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label={`Rename group ${group.name}`}
+                      data-testid={`workspace-group-rename-input-${index}`}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      ref={(el) => {
+                        groupTabRefs.current[index] = el;
+                      }}
+                      className="workspace-group-chip__name"
+                      role="tab"
+                      aria-selected={index === activeGroupIndex}
+                      aria-keyshortcuts={multiGroup ? "F2 Delete" : "F2"}
+                      tabIndex={index === activeGroupIndex ? 0 : -1}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveGroupIndex(index);
+                      }}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setActiveGroupIndex(index);
+                        startRename(index, group.name);
+                      }}
+                      onKeyDown={(e) => {
+                        // Enter on an inactive tab falls through to the
+                        // native click (activate); on the active tab it renames.
+                        const renameKey =
+                          e.key === "F2" || (e.key === "Enter" && index === activeGroupIndex);
+                        if (renameKey) {
+                          e.preventDefault();
                           setActiveGroupIndex(index);
                           startRename(index, group.name);
-                        }}
-                        onKeyDown={(e) => {
-                          // Enter on an inactive tab falls through to the
-                          // native click (activate); on the active tab it renames.
-                          const renameKey =
-                            e.key === "F2" || (e.key === "Enter" && index === activeGroupIndex);
-                          if (renameKey) {
-                            e.preventDefault();
-                            setActiveGroupIndex(index);
-                            startRename(index, group.name);
-                          } else if (e.key === "Delete" && tabGroupDefs.length > 1) {
-                            e.preventDefault();
-                            // Keep focus in the tablist on the neighbouring tab.
-                            refocusGroupIndexRef.current = Math.max(0, index - 1);
-                            handleCloseGroup(index);
-                          }
-                        }}
-                        data-testid={`workspace-group-tab-${index}`}
-                      >
-                        {group.name}
-                      </button>
-                    )}
-                    {/* Mouse affordance only: keyboard users remove a group with
+                        } else if (e.key === "Delete" && tabGroupDefs.length > 1) {
+                          e.preventDefault();
+                          // Keep focus in the tablist on the neighbouring tab.
+                          refocusGroupIndexRef.current = Math.max(0, index - 1);
+                          handleCloseGroup(index);
+                        }
+                      }}
+                      data-testid={`workspace-group-tab-${index}`}
+                    >
+                      {group.name}
+                    </button>
+                  )}
+                  {/* Mouse affordance only: keyboard users remove a group with
                         Delete on its tab, and a button inside the tablist is not
                         an allowed tablist child. */}
+                  {multiGroup && (
                     <Tooltip content="Remove group" side="top">
                       <button
                         type="button"
@@ -500,50 +565,35 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
                         <X size={ICON_SIZE.xs} />
                       </button>
                     </Tooltip>
-                  </div>
-                ))}
-              </div>
-              <Tooltip content="Rename group" side="top">
-                <button
-                  type="button"
-                  className="workspace-group-strip__add"
-                  onClick={() => startRename(activeGroupIndex, activeGroup.name)}
-                  aria-label="Rename group"
-                  aria-keyshortcuts="F2"
-                  data-testid="workspace-group-rename"
-                >
-                  <Pencil size={ICON_SIZE.xs} />
-                </button>
-              </Tooltip>
-              <Tooltip content="Add group" side="top">
-                <button
-                  type="button"
-                  className="workspace-group-strip__add"
-                  onClick={handleAddGroup}
-                  aria-label="Add group"
-                  data-testid="workspace-group-add"
-                >
-                  <Plus size={ICON_SIZE.xs} />
-                </button>
-              </Tooltip>
+                  )}
+                </div>
+              ))}
             </div>
-          )}
-
-          {!showGroupStrip && (
-            <div className="workspace-group-strip workspace-group-strip--single">
-              <Tooltip content="Add group" side="top">
-                <button
-                  className="workspace-group-strip__add"
-                  onClick={handleAddGroup}
-                  aria-label="Add group"
-                  data-testid="workspace-group-add"
-                >
-                  <Plus size={ICON_SIZE.xs} />
-                  Add group
-                </button>
-              </Tooltip>
-            </div>
-          )}
+            <Tooltip content="Rename group" side="top">
+              <button
+                type="button"
+                className="workspace-group-strip__add"
+                onClick={() => startRename(activeGroupIndex, activeGroup.name)}
+                aria-label="Rename group"
+                aria-keyshortcuts="F2"
+                data-testid="workspace-group-rename"
+              >
+                <Pencil size={ICON_SIZE.xs} />
+              </button>
+            </Tooltip>
+            <Tooltip content="Add group" side="top">
+              <button
+                type="button"
+                className="workspace-group-strip__add"
+                onClick={handleAddGroup}
+                aria-label="Add group"
+                data-testid="workspace-group-add"
+              >
+                <Plus size={ICON_SIZE.xs} />
+                {!multiGroup && "Add group"}
+              </button>
+            </Tooltip>
+          </div>
 
           <LayoutDesigner layout={activeGroup.layout} onChange={updateActiveGroupLayout} />
         </div>
@@ -557,7 +607,12 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
         <Button variant="secondary" onClick={handleCancel} data-testid="workspace-cancel-btn">
           Cancel
         </Button>
-        <Button variant="primary" onClick={handleSave} data-testid="workspace-save-btn">
+        <Button
+          variant="primary"
+          // A missing name is shown on the field, not as an error toast.
+          onClick={() => (flagMissingName() ? undefined : handleSave())}
+          data-testid="workspace-save-btn"
+        >
           Save
         </Button>
       </div>

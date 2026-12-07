@@ -25,7 +25,7 @@
  * and the copy is resolved through the i18n catalog (`@/i18n/catalog`).
  */
 
-import { t, type MessageId } from "@/i18n/catalog";
+import { t, tf, type MessageId } from "@/i18n/catalog";
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
 import type { Platform } from "@/utils/platform";
 import { sshAgentStartCommand } from "@/utils/sshAgentSetup";
@@ -130,6 +130,9 @@ export function isSelfExplainingErrorKind(kind: ConnectionErrorKind): boolean {
  * "Details" (#6588) — as for a network failure (#5183).
  */
 const HINT_LED_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
+  // A missing container or serial port: the heading names it and the hint
+  // says what to check, so the raw 404 / OS text goes behind Details (#6631).
+  "not-found",
   "not-running",
   "runtime-unavailable",
   // The key path, russh's algorithm lists, the proxy's reply and the
@@ -142,8 +145,8 @@ const HINT_LED_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
 
 /**
  * Whether the failure screen shows the raw error only behind "Details" for
- * `kind`, given the `hint` it resolved: network kinds always; a stopped target
- * or an unavailable runtime when a hint exists (#6588).
+ * `kind`, given the `hint` it resolved: network kinds always; a missing or
+ * stopped target or an unavailable runtime when a hint exists (#6588, #6631).
  */
 export function isHintLedErrorKind(
   kind: ConnectionErrorKind,
@@ -153,11 +156,19 @@ export function isHintLedErrorKind(
 }
 
 /**
- * The headline the failure screen shows for `kind`, or `null` for the generic
- * "Connection failed" (#5183).
+ * The headline the failure screen shows for `kind` on a backend `family`, or
+ * `null` for the generic "Connection failed" (#5183). A missing target names
+ * itself only where the backend says what is missing: a container or a serial
+ * port (#6631).
  */
-export function connectionErrorHeading(kind: ConnectionErrorKind): string | null {
+export function connectionErrorHeading(
+  kind: ConnectionErrorKind,
+  family: BackendFamily = "unknown"
+): string | null {
   switch (kind) {
+    case "not-found":
+      if (family === "docker") return t("connection.heading.notFound.docker");
+      return family === "serial" ? t("connection.heading.notFound.serial") : null;
     case "refused":
       return t("connection.heading.refused");
     case "unreachable":
@@ -252,6 +263,8 @@ const SERIAL_DIALOUT_COMMAND = "sudo usermod -aG dialout $USER";
 export interface ConnectionErrorHintContext {
   /** The SSH key path the connection uses, as configured. */
   keyPath?: string;
+  /** The existing container a Docker connection attaches to, as configured (#6631). */
+  containerName?: string;
 }
 
 /** The placeholder the re-encrypt command shows when the key path is unknown. */
@@ -325,8 +338,16 @@ export function connectionErrorHint(
         : null;
     case "not-found":
       if (family === "serial") return { text: t("connection.hint.notFound.serial") };
-      // A missing / stopped container or Compose service (#3784).
-      return family === "docker" ? { text: t("connection.hint.notFound.docker") } : null;
+      if (family !== "docker") return null;
+      // A missing container or Compose service (#3784). It never says "is
+      // running": a stopped container is `not-running` (#6631).
+      return context.containerName?.trim()
+        ? {
+            text: tf("connection.hint.notFound.dockerNamed", {
+              name: context.containerName.trim(),
+            }),
+          }
+        : { text: t("connection.hint.notFound.docker") };
     case "permission":
       if (family !== "serial") return null;
       // Only Linux has the dialout group, so only Linux gets the usermod fix

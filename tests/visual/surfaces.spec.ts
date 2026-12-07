@@ -629,9 +629,20 @@ for (const win of WINDOWS) {
 
     test("first-run empty connections list", async ({ page }, testInfo) => {
       // #6513: nothing saved yet — the list says so and offers a first connection.
+      // #6578: one obvious first step. The main area welcomes with the one
+      // primary "New connection"; the sidebar card steps its button down and
+      // links to the importers. No file-manager offer covers either yet.
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page, { populated: false });
       await showSidebar(page, "connections");
+      const welcome = page.locator("[data-testid=empty-window-state]");
+      await expect(welcome).toContainText("Start with a connection");
+      await expect(page.locator("[data-testid=empty-window-import-other]")).toBeVisible();
+      await expect(page.locator("[data-testid=empty-window-restore]")).toBeVisible();
+      await expect(page.locator("button.ui-btn--primary:visible")).toHaveText(["New connection"]);
+      await expect(page.locator("[data-testid=connections-empty-import]")).toBeVisible();
+      await expect(page.locator("[data-testid=file-manager-offer]")).toHaveCount(0);
+      await report.check("main/empty-window-first-run", "[data-testid=empty-window-state]");
       const minWidth = await sidebarMinWidth(page);
       for (const width of SIDEBAR_WIDTHS) {
         await store(
