@@ -497,8 +497,12 @@ class TestProductRunMonitoring(
             self.evidence(f"status bar: {label!r}; tooltip {reason!r}")
             assert "Monitoring unavailable" in label, label
             assert "sh" in reason, reason
-            # A capability state, not an error (#5628, R-043): muted, no Retry.
-            assert not self.driver.exists("monitoring-retry-btn"), "Retry on an unsupported host"
+            # The terminal shell works, so the label must not say there is none (#6696).
+            assert "no shell" not in label.lower(), label
+            # A capability state, not an error (#5628, R-043): muted, no Retry —
+            # neither the offline chip's nor the unsupported chip's own (#6696).
+            for retry in ("monitoring-retry-btn", "monitoring-unsupported-retry"):
+                assert not self.driver.exists(retry), f"Retry ({retry}) on an unsupported host"
             color = self.driver.get_computed_style("color", "monitoring-unsupported")
             error = self.driver.get_computed_style("--color-error")
             self.evidence(f"text colour {color}; error token {error}")

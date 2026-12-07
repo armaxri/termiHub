@@ -1057,6 +1057,7 @@ const en = {
   "monitor.form.savedChanges": "Saved “{name}”.",
   "monitor.form.savedStarted": "Saved and started “{name}”.",
   "monitor.form.savedRestarted": "Saved and restarted “{name}”.",
+  "monitor.form.savedNowStopped": "Saved “{name}”. It has stopped since.",
   "monitor.action.edit": "Edit",
   "monitor.action.open": "Open",
   "monitor.action.delete": "Delete",

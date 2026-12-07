@@ -1038,7 +1038,7 @@ function MonitoringStatus() {
         or an agent that stopped sending data — Retry stays one click away.
       */}
       {isOffline && isMonitorUnsupported(monitoringStatus, monitoringStatusReason) && (
-        <MonitoringUnsupported onRetry={handleRetry} />
+        <MonitoringUnsupported />
       )}
       {isOffline && !isMonitorUnsupported(monitoringStatus, monitoringStatusReason) && (
         <Tooltip content="Retry monitoring connection" side="top">
@@ -1058,7 +1058,7 @@ function MonitoringStatus() {
       {statslessChip === "unavailable" && (
         <MonitoringUnavailable reason={monitoringStatusReason} onRetry={handleRetry} />
       )}
-      {statslessChip === "unsupported" && <MonitoringUnsupported onRetry={handleRetry} />}
+      {statslessChip === "unsupported" && <MonitoringUnsupported />}
       {monitoringStats && (
         <>
           {/*
