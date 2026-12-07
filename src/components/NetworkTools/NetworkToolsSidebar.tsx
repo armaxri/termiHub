@@ -567,6 +567,7 @@ export function NetworkToolsSidebar() {
       <div className="network-sidebar__section">
         <h3 className="ui-section-label network-sidebar__section-title">Quick actions</h3>
         <QuickAction label="Ping host…" tool="ping" />
+        <QuickAction label="Traceroute…" tool="traceroute" />
         <QuickAction label="Ping sweep…" tool="ping-sweep" />
         <QuickAction label="Scan ports…" tool="port-scanner" />
         <QuickAction label="DNS lookup…" tool="dns-lookup" />
@@ -644,9 +645,8 @@ export function NetworkToolsSidebar() {
 
       {/* Local Utilities */}
       <div className="network-sidebar__section">
-        <h3 className="ui-section-label network-sidebar__section-title">Local</h3>
+        <h3 className="ui-section-label network-sidebar__section-title">This computer</h3>
         <QuickAction label="View open ports" tool="open-ports" />
-        <QuickAction label="Traceroute…" tool="traceroute" />
       </div>
     </div>
   );
