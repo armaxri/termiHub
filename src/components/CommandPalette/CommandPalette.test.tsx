@@ -664,9 +664,9 @@ describe("CommandPalette", () => {
   });
 
   it("ranks an entry that can run above an equally good one that cannot (#6676)", () => {
-    // Every match starts a word with "panel"; only Toggle panel zoom can run here.
+    // Every match starts a word with "panel"; only Maximize panel can run here.
     typeInto("panel");
-    expect(activeLabel()).toBe("Toggle panel zoom");
+    expect(activeLabel()).toBe("Maximize panel");
     const active = document.querySelector('[role="option"][aria-selected="true"]');
     expect(active?.getAttribute("aria-disabled")).toBeNull();
     keydown("Enter");
