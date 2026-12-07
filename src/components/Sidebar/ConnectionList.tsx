@@ -411,6 +411,7 @@ const TreeNode = memo(function TreeNode({
           {creatingSubfolder && (
             <InlineFolderInput
               depth={depth + 1}
+              validate={(name) => folderRename.validateNew(folder.id, name)}
               onConfirm={(name) => {
                 onCreateSubfolder(folder.id, name);
                 setCreatingSubfolder(false);
@@ -2305,6 +2306,7 @@ function RootDropZone({
           {isCreatingFolder && (
             <InlineFolderInput
               depth={0}
+              validate={(name) => folderRename.validateNew(null, name)}
               onConfirm={onCreateFolder}
               onCancel={onCancelCreateFolder}
             />
