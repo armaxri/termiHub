@@ -95,8 +95,10 @@ describe("UpdateAgentDialog", () => {
     });
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
+  afterEach(async () => {
+    // Async, so a result the dialog held until it closed is raised before the
+    // mocks are cleared (#6718).
+    await act(async () => root.unmount());
     container.remove();
     vi.clearAllMocks();
   });
