@@ -356,6 +356,30 @@ describe("UnlockDialog", () => {
     expect(query("unlock-dialog-forgot")?.textContent).toBe("Forgot master password?");
   });
 
+  // --- #6719: the disabled Unlock stays the primary; the reset reads as a link ---
+
+  it("keeps the empty-field Unlock a disabled primary, unlike the secondary Cancel", async () => {
+    await act(async () => {
+      root.render(<UnlockDialog open={true} onOpenChange={vi.fn()} />);
+    });
+    const unlock = query("unlock-dialog-unlock") as HTMLButtonElement;
+    const cancel = query("unlock-dialog-cancel") as HTMLButtonElement;
+    expect(unlock.disabled).toBe(true);
+    expect(unlock.classList.contains("ui-btn--primary")).toBe(true);
+    expect(cancel.classList.contains("ui-btn--secondary")).toBe(true);
+  });
+
+  it("renders 'Forgot master password?' as a link-styled button", async () => {
+    await act(async () => {
+      root.render(<UnlockDialog open={true} onOpenChange={vi.fn()} />);
+    });
+    const forgot = query("unlock-dialog-forgot") as HTMLButtonElement;
+    expect(forgot.tagName).toBe("BUTTON");
+    expect(forgot.type).toBe("button");
+    expect(forgot.classList.contains("ui-btn--link")).toBe(true);
+    expect(forgot.classList.contains("ui-btn--ghost")).toBe(false);
+  });
+
   it("Cancel closes the dialog while a connect waits, without the fallback", async () => {
     const onOpenChange = vi.fn();
     const onConnectWithoutSaved = vi.fn();

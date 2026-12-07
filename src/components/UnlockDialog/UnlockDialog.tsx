@@ -268,7 +268,7 @@ export function UnlockDialog({
           {!corrupt && (
             <div className="unlock-dialog__forgot-row">
               <Button
-                variant="ghost"
+                variant="link"
                 size="sm"
                 onClick={() => setConfirmReset(true)}
                 data-testid="unlock-dialog-forgot"

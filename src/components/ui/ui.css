@@ -129,6 +129,26 @@
   border-color: color-mix(in srgb, var(--color-error) 88%, var(--text-primary));
 }
 
+/*
+ * A tertiary action that reads as a link (#6719): no box, the AA link token,
+ * underlined. Hover thickens the underline; focus-visible keeps the shared
+ * `.ui-btn` outline. Used where a full button would outweigh the action
+ * ("Forgot master password?").
+ */
+.ui-btn--link {
+  /* The 24px floor keeps the pointer target at SC 2.5.8's minimum. */
+  height: auto;
+  min-height: var(--control-height-sm);
+  padding: 0;
+  background: transparent;
+  color: var(--text-link);
+  text-decoration: underline;
+  text-underline-offset: var(--spacing-xxs);
+}
+.ui-btn--link:hover:not([aria-disabled="true"]) {
+  text-decoration-thickness: var(--focus-ring-width);
+}
+
 /* Unavailable (#6154): muted text on a raised surface, not stacked opacity. */
 .ui-btn[disabled] {
   background: var(--bg-tertiary);
@@ -139,12 +159,28 @@
 }
 
 /*
+ * A disabled primary still reads as the dialog's main action (#6719): the
+ * grey box above made it look like the Cancel beside it. It keeps a dimmed
+ * accent fill (the accent mixed 60% into the raised surface) and a softened
+ * label, so it is clearly the primary, just not available yet. Disabled
+ * controls are exempt from SC 1.4.3; the fill and label stay recognisable in
+ * every built-in theme (pinned in Button.disabledPrimary.test.tsx).
+ */
+.ui-btn--primary[disabled] {
+  --ui-btn-primary-disabled-fill: color-mix(in srgb, var(--accent-color) 60%, var(--bg-tertiary));
+  background: var(--ui-btn-primary-disabled-fill);
+  border-color: var(--ui-btn-primary-disabled-fill);
+  color: color-mix(in srgb, var(--text-on-accent) 70%, var(--ui-btn-primary-disabled-fill));
+}
+
+/*
  * A disabled ghost (toolbar icon) button stays flat (#6404): the raised box
  * above reads as a pressed, active toggle on an icon (Up at a root). It dims
  * through the theme's `--text-disabled` token, not element opacity (UI-026),
  * so each theme sets how faint an unavailable icon is.
  */
-.ui-btn--ghost[disabled] {
+.ui-btn--ghost[disabled],
+.ui-btn--link[disabled] {
   background: transparent;
   border-color: transparent;
   color: var(--text-disabled);
@@ -180,6 +216,9 @@
 }
 .ui-btn--ghost[aria-disabled="true"]:not([disabled]) {
   color: color-mix(in srgb, var(--text-secondary) 50%, transparent);
+}
+.ui-btn--link[aria-disabled="true"]:not([disabled]) {
+  color: color-mix(in srgb, var(--text-link) 50%, transparent);
 }
 /* Inactive (exempt from SC 1.4.3): the half-strength red with disabled text. */
 .ui-btn--danger-filled[aria-disabled="true"]:not([disabled]) {
