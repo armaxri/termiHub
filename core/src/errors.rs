@@ -223,6 +223,19 @@ impl ConnectFailureKind {
     pub fn from_code(code: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.code() == code)
     }
+
+    /// Whether this failure waits on a decision only the user can make (#6756):
+    /// a host key or server certificate they rejected or that is not trusted
+    /// ([`HostKeyUntrusted`](Self::HostKeyUntrusted)), or a server asking for
+    /// input nobody typed ([`InteractionRequired`](Self::InteractionRequired)).
+    ///
+    /// Such a failure is never retried automatically: a re-dial would meet the
+    /// same decision, so an auto-reconnect loop stops and the session rests on
+    /// the screen that lets the user decide again (Review key / Review
+    /// certificate).
+    pub const fn awaits_user_decision(self) -> bool {
+        matches!(self, Self::HostKeyUntrusted | Self::InteractionRequired)
+    }
 }
 
 /// Errors related to terminal session lifecycle and operations.
@@ -755,6 +768,19 @@ mod tests {
     /// The serde wire name of every kind is its `code()` slug, and `from_code`
     /// inverts it, so the agent's `connection.create` error data and the
     /// desktop's IPC code agree on one spelling (#3751).
+    /// Only the user-decision kinds stop an auto-reconnect loop (#6756); every
+    /// other kind keeps its normal retry handling.
+    #[test]
+    fn only_user_decision_kinds_await_the_user() {
+        for kind in ConnectFailureKind::ALL {
+            let expected = matches!(
+                kind,
+                ConnectFailureKind::HostKeyUntrusted | ConnectFailureKind::InteractionRequired
+            );
+            assert_eq!(kind.awaits_user_decision(), expected, "{kind:?}");
+        }
+    }
+
     #[test]
     fn connect_failure_kind_serde_name_is_its_code() {
         for kind in ConnectFailureKind::ALL {
