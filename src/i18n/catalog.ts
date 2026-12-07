@@ -1336,6 +1336,14 @@ const en = {
   "plugin.tooltip.author": "By {author}",
   "plugin.tooltip.id": "ID {id}",
 
+  // ── Latest-output pill (#6752) ──────────────────────────────────────────
+  // Shown while the user is scrolled up and new output arrived below.
+  "terminal.latestOutput.label": "Latest output",
+  "terminal.latestOutput.oneNewLine": "1 new line",
+  "terminal.latestOutput.newLines": "{count} new lines",
+  "terminal.latestOutput.ariaLabel": "Scroll to latest output, {lines} below",
+  "terminal.latestOutput.announce": "New output below",
+
   // ── Terminal toolbar (#5756) ────────────────────────────────────────────
   // Layout icons stay visible; session and automation actions live in the "…"
   // menu, and an active one shows as a chip beside the icons.

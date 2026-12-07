@@ -284,6 +284,19 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
     scope: "terminal",
   },
+  // Jump back to the newest output after scrolling up (#6752); the same as the
+  // "Latest output" pill. Cmd+End matches macOS terminals; on Windows/Linux
+  // Ctrl+Shift+End is Windows Terminal's scroll-to-bottom, and leaves the
+  // unmodified and Shift+End keys to editors in the terminal.
+  {
+    action: "scroll-to-latest-output",
+    label: "Scroll to latest output",
+    category: "terminal",
+    macDefault: { key: "End", meta: true },
+    winLinuxDefault: { key: "End", ctrl: true, shift: true },
+    configurable: true,
+    scope: "terminal",
+  },
   {
     action: "select-last-command-output",
     label: "Select last command output",

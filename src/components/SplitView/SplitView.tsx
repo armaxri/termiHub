@@ -67,6 +67,7 @@ import { TabBar } from "@/components/Terminal/TabBar";
 import { ColorPickerDialog } from "@/components/Terminal/ColorPickerDialog";
 import { RenameDialog } from "@/components/Terminal/RenameDialog";
 import { TerminalSearchBar } from "@/components/Terminal/TerminalSearchBar";
+import { LatestOutputPill } from "@/components/Terminal/LatestOutputPill";
 import { TerminalConnectionOverlay } from "@/components/Terminal/TerminalConnectionOverlay";
 import {
   sessionEndNoticeForTab,
@@ -1316,6 +1317,8 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
       {!isEvicted && <TerminalFilesOnlyPanel tabId={tabId} isActive={isVisible} />}
       {isImportedConnectionHeld && <ImportedConnectionPrompt tabId={tabId} isVisible />}
       {!isEvicted && !isImportedConnectionHeld && <ImportedCommandBanner tabId={tabId} />}
+      {/* #6752: output arrived below a scrolled-up viewport. */}
+      {!overlayOwnsFocus && <LatestOutputPill tabId={tabId} />}
       {/* #5509: the shell never announced its prompt — offer Send now. */}
       {!isEvicted && <InitialCommandHeldNotice tabId={tabId} />}
       {isExited && isViewMode && (
