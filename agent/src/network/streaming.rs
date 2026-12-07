@@ -382,7 +382,12 @@ impl ToolRunManager {
                 done.cancelled = true;
                 done.error = Some("tool run was cancelled".to_string());
             }
-            Some(Err(e)) => done.error = Some(e.to_string()),
+            // The failure's machine slug rides along (protocol 0.48.0, #6846),
+            // so the desktop types it without reading the message.
+            Some(Err(e)) => {
+                done.error_code = e.code().map(str::to_string);
+                done.error = Some(e.to_string());
+            }
             None => done.error = Some("tool run did not stop after cancel".to_string()),
         }
         if lifetime_hit && done.result.is_none() && done.error.is_none() {
@@ -747,6 +752,57 @@ mod tests {
         assert!(done.cancelled);
         assert!(done.error.unwrap().contains("did not stop"));
         assert_eq!(m.active_runs(), 0);
+    }
+
+    /// Fails with a DNS error, as a ping of an unknown host does.
+    struct UnresolvableTool;
+
+    #[async_trait]
+    impl Tool for UnresolvableTool {
+        fn tool_id(&self) -> &str {
+            "unresolvable"
+        }
+        fn display_name(&self) -> &str {
+            "Unresolvable"
+        }
+        async fn run(
+            &self,
+            _params: Value,
+            _host: Arc<dyn ToolHost>,
+            _cancel: CancellationToken,
+        ) -> Result<Value, ToolError> {
+            Err(ToolError::Network(
+                termihub_core::network::NetworkError::DnsResolution {
+                    host: "nowhere.invalid".into(),
+                    reason: "no such host".into(),
+                },
+            ))
+        }
+    }
+
+    /// A failed run names its category in `tool.done`'s `errorCode`
+    /// (protocol 0.48.0, #6846); a successful one carries none.
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_run_reports_its_error_code() {
+        let mut r = ToolRegistry::new();
+        r.register(Arc::new(UnresolvableTool));
+        let (m, mut rx) = manager(RunLimits::default());
+        m.start(Arc::new(r), "u".into(), "unresolvable".into(), json!({}))
+            .unwrap();
+        let (_, _, done) = collect(&mut rx).await;
+        assert_eq!(done.error_code.as_deref(), Some("dns"));
+        assert!(done.error.unwrap().contains("nowhere.invalid"));
+
+        let (m, mut rx) = manager(RunLimits::default());
+        m.start(
+            registry(1, Duration::ZERO),
+            "s".into(),
+            "slow".into(),
+            json!({}),
+        )
+        .unwrap();
+        let (_, _, done) = collect(&mut rx).await;
+        assert!(done.error_code.is_none());
     }
 
     #[tokio::test(start_paused = true)]
