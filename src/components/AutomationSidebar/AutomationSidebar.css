@@ -100,12 +100,19 @@
 }
 
 /*
- * The row's trailing edge: markers, the trigger switch and Run, all in the
- * name's line and always visible (#5636, R-075, R-077). Edit and "…" overlay the
- * name's tail just before them on hover/focus, so the switch and Run never move
- * under the pointer. The shared shell places that group before a single
- * button; here it sits before whatever the trailing edge holds.
+ * The row's trailing edge (#6723): markers, the trigger switch and Run, all in
+ * the name's line and always visible (#5636, R-075, R-077). Edit and "…" are
+ * the actions and, as on the Services rows, lie on the name's tail just before
+ * Run while the row is pointed at or focused: the name's room never changes as
+ * they show, so its middle cut does not jump under the pointer. The selected
+ * row keeps Edit in its line (A-015) at the very spot where it showed while
+ * pointed at, so a press on Edit that selects the row still ends in a click.
  */
+.automation-item {
+  /* Edit: one square `sm` icon button. */
+  --automation-edit-width: var(--control-height-md);
+}
+
 .automation-item .sidebar-list-item__actions {
   position: relative;
 }
@@ -114,24 +121,37 @@
   gap: var(--spacing-xs);
 }
 
+/* Off the selected row Edit lies over the name, just before the markers and Run. */
+.automation-item:not(.automation-item--selected) .automation-item__edit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(100% + var(--spacing-xs));
+  margin: auto 0;
+  background: var(--sidebar-list-item-surface);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.automation-item:not(.automation-item--selected):is(:hover, :focus-within) .automation-item__edit {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .automation-item .sidebar-list-item__more {
   /* Always first, not only once it shows: a first layout that kept it last put Stop
      and Run one button further left, and a press there was never a click. */
   order: -1;
-  right: 100%;
+  /* Just before Edit, which lies on the name too. */
+  right: calc(100% + var(--spacing-xs) + var(--automation-edit-width) + var(--spacing-xxs));
   max-width: none;
   flex-wrap: nowrap;
   height: 100%;
 }
 
-/* Shown, it stands beside the name, which makes room, rather than on it. */
-.automation-item:is(:hover, :focus-within) .sidebar-list-item__more {
-  position: static;
-}
-
-/* Edit shows on the selected row (A-015), and on any other while it is pointed at. */
-.automation-item:not(:hover, :focus-within) .automation-item__edit {
-  display: none;
+/* The selected row has Edit in its line: "…" lies just before it. */
+.automation-item--selected .sidebar-list-item__more {
+  right: calc(100% + var(--spacing-xxs));
 }
 
 .automation-item__marker {
