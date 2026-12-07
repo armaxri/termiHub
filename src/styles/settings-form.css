@@ -56,6 +56,13 @@
   border-color: var(--color-error);
 }
 
+/* One ring at a time (#6732): the error ring replaces the focus ring. */
+.settings-form__field input.settings-form__input--error:focus,
+.settings-form__field select.settings-form__input--error:focus {
+  border-color: var(--color-error);
+  box-shadow: var(--shadow-focus-error);
+}
+
 .settings-form__hint--error {
   color: var(--color-error);
 }
