@@ -97,6 +97,21 @@ for (const theme of THEMES) {
     await expect(page.locator("body")).toHaveAttribute("data-last-drop", "/srv/app/logs");
     await expect(page.locator(".transfer-pane__row--drop-target")).toHaveCount(0);
 
+    // dnd-kit's pointer sensor keeps a capture-phase click swallower on the
+    // document for ~50 ms after a drag ends (so the drop does not also click
+    // what lies under it); a click in that window never reaches React. Wait
+    // until a probe click propagates past the document again.
+    await page.waitForFunction(() => {
+      let reached = false;
+      const probe = () => {
+        reached = true;
+      };
+      document.body.addEventListener("click", probe);
+      document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      document.body.removeEventListener("click", probe);
+      return reached;
+    });
+
     // Each click on the Size header re-sorts: ascending, then descending.
     const size = page.locator("[data-testid=transfer-pane-local-sort-size]");
     await size.click();
