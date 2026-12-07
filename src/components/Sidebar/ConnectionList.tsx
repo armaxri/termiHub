@@ -401,7 +401,12 @@ const TreeNode = memo(function TreeNode({
               aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
             />
           </ContextMenuTrigger>
-          <ContextMenuContent onCloseAutoFocus={subfolderMenu.onCloseAutoFocus}>
+          <ContextMenuContent
+            onCloseAutoFocus={(event) => {
+              moveActions.clipboard.onMenuCloseAutoFocus(event);
+              subfolderMenu.onCloseAutoFocus(event);
+            }}
+          >
             <MenuItem
               onSelect={() => onNewConnectionInFolder(folder.id)}
               data-testid="context-folder-new-connection"
@@ -845,7 +850,7 @@ const ConnectionItem = memo(function ConnectionItem({
             )}
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent>
+        <ContextMenuContent onCloseAutoFocus={moveActions.clipboard.onMenuCloseAutoFocus}>
           {persistentCapable && isPersistentStopped && (
             <MenuItem
               onSelect={handleStartPersistent}
@@ -924,7 +929,10 @@ const ConnectionItem = memo(function ConnectionItem({
           )}
           {/* Duplicate and Copy act on the whole selection (#6841). */}
           <MenuItem
-            onSelect={() => onDuplicate(connection.id)}
+            onSelect={() => {
+              moveActions.clipboard.claimMenuFocus();
+              onDuplicate(connection.id);
+            }}
             data-testid="context-connection-duplicate"
           >
             <CopyPlus size={ICON_SIZE.sm} />{" "}
@@ -972,7 +980,10 @@ function PasteMenuItem({
   return (
     <MenuItem
       disabled={!clipboard.canPaste}
-      onSelect={() => clipboard.paste(folderId)}
+      onSelect={() => {
+        clipboard.claimMenuFocus();
+        clipboard.paste(folderId);
+      }}
       data-testid={testId}
     >
       <ClipboardPaste size={ICON_SIZE.sm} /> Paste
@@ -2533,7 +2544,12 @@ function RootDropZone({
           })}
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent onCloseAutoFocus={newFolderMenu.onCloseAutoFocus}>
+      <ContextMenuContent
+        onCloseAutoFocus={(event) => {
+          moveActions.clipboard.onMenuCloseAutoFocus(event);
+          newFolderMenu.onCloseAutoFocus(event);
+        }}
+      >
         <MenuItem onSelect={onNewConnection} data-testid="context-root-new-connection">
           <Plus size={ICON_SIZE.sm} /> New connection
         </MenuItem>

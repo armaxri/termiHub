@@ -31,6 +31,13 @@ export interface ConnectionClipboardActions {
   copy: (connectionId: string) => void;
   /** Paste duplicates of the copied connections into a folder (`null` = top level). */
   paste: (folderId: string | null) => void;
+  /**
+   * Call from a menu item before it duplicates or pastes: the menu then keeps
+   * focus off its trigger as it closes, so the copies keep the focus.
+   */
+  claimMenuFocus: () => void;
+  /** Pass to the menu content's `onCloseAutoFocus`. */
+  onMenuCloseAutoFocus: (event: Event) => void;
 }
 
 /** What {@link useConnectionClipboard} needs from the tree. */
@@ -155,10 +162,28 @@ export function useConnectionClipboard(options: ConnectionClipboardOptions): Con
   // change of `canPaste` hands them a new object.
   const stableCopy = useStableCallback(copy);
   const stablePaste = useStableCallback(paste);
+  // A menu hands focus back to its row as it closes, which can land after the
+  // copies took it; a menu that started a duplicate keeps it where it is.
+  const menuFocusClaimRef = useRef(false);
+  const claimMenuFocus = useCallback(() => {
+    menuFocusClaimRef.current = true;
+  }, []);
+  const onMenuCloseAutoFocus = useCallback((event: Event) => {
+    if (!menuFocusClaimRef.current) return;
+    menuFocusClaimRef.current = false;
+    event.preventDefault();
+  }, []);
+
   const canPaste = copiedIds.length > 0;
   const clipboard = useMemo<ConnectionClipboardActions>(
-    () => ({ canPaste, copy: stableCopy, paste: stablePaste }),
-    [canPaste, stableCopy, stablePaste]
+    () => ({
+      canPaste,
+      copy: stableCopy,
+      paste: stablePaste,
+      claimMenuFocus,
+      onMenuCloseAutoFocus,
+    }),
+    [canPaste, stableCopy, stablePaste, claimMenuFocus, onMenuCloseAutoFocus]
   );
   return { duplicate, clipboard, handleKey };
 }
