@@ -1,6 +1,7 @@
 import { StateCreator } from "zustand";
 
 import type { RecoveryWarning } from "@/types/connection";
+import type { PasteConfirmDetails } from "@/components/Terminal/pasteSafety";
 
 import type { AppState } from "../appStore";
 
@@ -34,17 +35,23 @@ export interface DialogsSlice {
     broadcastTargetCount?: number;
     /** Called when the paste is declined, so it can give up its input slot (#5026). */
     onCancel?: () => void;
+    /** The paste text and why it asks, for the line count and preview (#6748). */
+    details?: PasteConfirmDetails;
+    /** Paste with line breaks replaced by spaces ("Paste as one line", #6748). */
+    onConfirmOneLine?: () => void;
   };
   /**
    * Ask before pasting. `broadcastTargetCount` (> 1) marks a multi-line
    * broadcast paste so the confirmation states how many terminals receive it.
-   * `onCancel` runs when the user declines.
+   * `onCancel` runs when the user declines. `extra` carries the paste text,
+   * the reason it asks and the "Paste as one line" action (#6748).
    */
   showLargePasteDialog: (
     charCount: number,
     onConfirm: () => void,
     broadcastTargetCount?: number,
-    onCancel?: () => void
+    onCancel?: () => void,
+    extra?: { details: PasteConfirmDetails; onConfirmOneLine?: () => void }
   ) => void;
   closeLargePasteDialog: () => void;
 
@@ -75,7 +82,7 @@ export interface DialogsSlice {
 export const createDialogsSlice: StateCreator<AppState, [], [], DialogsSlice> = (set) => ({
   // Large paste confirmation
   largePasteDialog: { open: false, charCount: 0, onConfirm: null },
-  showLargePasteDialog: (charCount, onConfirm, broadcastTargetCount, onCancel) =>
+  showLargePasteDialog: (charCount, onConfirm, broadcastTargetCount, onCancel, extra) =>
     set({
       largePasteDialog: {
         open: true,
@@ -85,6 +92,8 @@ export const createDialogsSlice: StateCreator<AppState, [], [], DialogsSlice> = 
           ? { broadcastTargetCount }
           : {}),
         ...(onCancel ? { onCancel } : {}),
+        ...(extra ? { details: extra.details } : {}),
+        ...(extra?.onConfirmOneLine ? { onConfirmOneLine: extra.onConfirmOneLine } : {}),
       },
     }),
   closeLargePasteDialog: () =>

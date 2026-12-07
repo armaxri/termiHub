@@ -35,6 +35,16 @@ export const PASTE_PREVIEW_LINE_MAX = 120;
  */
 export type PasteConfirmKind = "none" | "broadcast" | "multi-line" | "large";
 
+/** What the paste confirmation shows about the paste it guards. */
+export interface PasteConfirmDetails {
+  /** Why the paste asks first. */
+  kind: Exclude<PasteConfirmKind, "none">;
+  /** The clipboard text, for the line count and preview. */
+  text: string;
+  /** The receiving terminal's tab title, when known. */
+  targetName?: string;
+}
+
 /** Inputs to {@link pasteConfirmKind}. */
 export interface PasteConfirmInput {
   /** The clipboard text about to be pasted. */
