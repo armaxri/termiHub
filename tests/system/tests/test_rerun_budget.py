@@ -21,7 +21,7 @@ import pytest
 
 from termihub_harness import rerun_budget as rb
 from termihub_harness import skip_guard as sg
-from termihub_harness.artifacts import ARTIFACT_ROOT
+from termihub_harness.artifacts import ARTIFACT_ROOT_ENV
 
 _WORKFLOW = Path(rb.__file__).resolve().parents[3] / ".github/workflows/system-integration.yml"
 
@@ -309,46 +309,52 @@ def test_the_conftest_hook_publishes_reruns_and_reds_a_lane_over_budget(
         encoding="utf-8",
     )
     summary = tmp_path / "summary.md"
-    env = {**os.environ, sg.LANE_ENV: lane, "GITHUB_STEP_SUMMARY": str(summary)}
+    # A per-test artifact root: test_crash_guard runs the same kind of session
+    # on lane bulk-linux, and under xdist the two raced on (and unlinked) one
+    # shared artifacts/reruns/bulk-linux.json.
+    artifact_root = tmp_path / "artifacts"
+    env = {
+        **os.environ,
+        sg.LANE_ENV: lane,
+        "GITHUB_STEP_SUMMARY": str(summary),
+        ARTIFACT_ROOT_ENV: str(artifact_root),
+    }
     for name in (sg.REQUIRE_FIXTURES_ENV, "PYTEST_XDIST_WORKER"):
         env.pop(name, None)
-    artifact = rb.report_path(ARTIFACT_ROOT, lane or None)
-    try:
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pytest",
-                "-p",
-                "no:cacheprovider",
-                "-p",
-                "conftest",
-                "--rootdir",
-                str(harness_root),
-                "-c",
-                str(harness_root / "pyproject.toml"),
-                "--reruns",
-                "1",
-                str(test_file),
-            ],
-            cwd=harness_root,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        out = result.stdout + result.stderr
-        assert result.returncode == expected_rc, out
-        assert "termihub pytest reruns (#5167)" in out
-        # The file sits outside the rootdir, so its node id is just "::test_flaky".
-        assert "::test_flaky  [2 attempts, passed]" in out
-        assert "first failure: AssertionError: first-attempt-race" in out
-        payload = json.loads(artifact.read_text(encoding="utf-8"))
-        assert payload["tests"][0]["first_failure"] == "AssertionError: first-attempt-race"
-        if lane:
-            assert payload["ok"] is (expected_rc == 0)
-            assert "## Pytest reruns" in summary.read_text(encoding="utf-8")
-        if expected_rc:
-            assert "exceed the rerun budget of 0 for lane 'machinery-unbudgeted'" in out
-    finally:
-        artifact.unlink(missing_ok=True)
+    artifact = rb.report_path(artifact_root, lane or None)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-p",
+            "no:cacheprovider",
+            "-p",
+            "conftest",
+            "--rootdir",
+            str(harness_root),
+            "-c",
+            str(harness_root / "pyproject.toml"),
+            "--reruns",
+            "1",
+            str(test_file),
+        ],
+        cwd=harness_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    out = result.stdout + result.stderr
+    assert result.returncode == expected_rc, out
+    assert "termihub pytest reruns (#5167)" in out
+    # The file sits outside the rootdir, so its node id is just "::test_flaky".
+    assert "::test_flaky  [2 attempts, passed]" in out
+    assert "first failure: AssertionError: first-attempt-race" in out
+    payload = json.loads(artifact.read_text(encoding="utf-8"))
+    assert payload["tests"][0]["first_failure"] == "AssertionError: first-attempt-race"
+    if lane:
+        assert payload["ok"] is (expected_rc == 0)
+        assert "## Pytest reruns" in summary.read_text(encoding="utf-8")
+    if expected_rc:
+        assert "exceed the rerun budget of 0 for lane 'machinery-unbudgeted'" in out
