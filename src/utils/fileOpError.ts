@@ -1,0 +1,108 @@
+/**
+ * Plain wording for a failed file-browser operation (#6592).
+ *
+ * The backend types every file-operation failure by its cause — the envelope
+ * `code` is `not_found`, `permission_denied`, `already_exists`, `disk_full`,
+ * `connection_lost`, … for SFTP, FTP, Docker, WSL, local and agent-hosted
+ * sessions alike — and carries the server's own words as the `message`. This
+ * module turns that into the toast title the user reads ("Couldn't delete
+ * "a.txt": you don't have permission.") and keeps the server's words as the
+ * detail line, so nothing the server said is lost.
+ */
+
+import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
+
+import { parseBackendError } from "./backendErrorCode";
+
+/** Why a file operation failed, as the file browser words and recovers it. */
+export type FileOpFailureKind =
+  | "not_found"
+  | "permission_denied"
+  | "already_exists"
+  | "is_directory"
+  | "too_large"
+  | "disk_full"
+  | "connection_lost"
+  | "timeout"
+  | "not_supported"
+  | "other";
+
+/** The envelope codes that name a file-operation cause, by their kind. */
+const KIND_BY_CODE: Partial<Record<IpcErrorCode, FileOpFailureKind>> = {
+  not_found: "not_found",
+  permission_denied: "permission_denied",
+  already_exists: "already_exists",
+  is_directory: "is_directory",
+  too_large: "too_large",
+  disk_full: "disk_full",
+  connection_lost: "connection_lost",
+  // An agent-hosted session whose agent link dropped or stopped answering.
+  agent_transport_closed: "connection_lost",
+  timeout: "timeout",
+  agent_timeout: "timeout",
+  not_supported: "not_supported",
+};
+
+/** The reason clause of the title, after "Couldn't <action> "<name>": ". */
+const REASONS: Record<Exclude<FileOpFailureKind, "other">, string> = {
+  not_found: "it no longer exists",
+  permission_denied: "you don't have permission",
+  already_exists: "that name is already taken",
+  is_directory: "it is a folder",
+  too_large: "the file is too large to open here",
+  disk_full: "the disk is full",
+  connection_lost: "the connection was lost",
+  timeout: "the server did not answer in time",
+  not_supported: "this connection can't do that",
+};
+
+/** The typed cause of a caught file-operation error (`other` when untyped). */
+export function fileOpFailureKind(err: unknown): FileOpFailureKind {
+  const { code } = parseBackendError(err);
+  return (code && KIND_BY_CODE[code as IpcErrorCode]) || "other";
+}
+
+/** A failed file operation, worded for a toast or banner. */
+export interface FileOpFailure {
+  /** Why it failed. */
+  kind: FileOpFailureKind;
+  /**
+   * One plain sentence: what could not be done and why — the typed cause, or
+   * the server's words when there is none.
+   */
+  title: string;
+  /** The server's own words, for the detail line of a typed failure. */
+  detail: string;
+}
+
+/**
+ * Word a failed file operation. `action` is the verb phrase ("delete",
+ * "rename", "change permissions for"); `target` the entry's name, or `null`
+ * for a phrase that already names it ("open this folder").
+ */
+export function describeFileOpFailure(
+  action: string,
+  target: string | null,
+  err: unknown
+): FileOpFailure {
+  const kind = fileOpFailureKind(err);
+  const detail = parseBackendError(err).message;
+  const what = target === null ? action : `${action} "${target}"`;
+  if (kind !== "other") return { kind, title: `Couldn't ${what}: ${REASONS[kind]}.`, detail };
+  // No typed cause: the server's words are the reason.
+  return { kind, title: detail ? `Couldn't ${what}: ${detail}` : `Couldn't ${what}.`, detail };
+}
+
+/** Whether a failure's detail line adds anything to its title. */
+export function hasSeparateDetail(failure: FileOpFailure): boolean {
+  return failure.kind !== "other" && failure.detail !== "";
+}
+
+/**
+ * The single-line message of a failed folder listing (the file browser's
+ * error banner): the plain sentence followed by the server's words.
+ */
+export function listingFailureMessage(err: unknown): string {
+  const failure = describeFileOpFailure("open this folder", null, err);
+  return hasSeparateDetail(failure) ? `${failure.title} ${failure.detail}` : failure.title;
+}

@@ -3005,19 +3005,29 @@ fn only_an_agent_file_not_found_maps_to_a_missing_file() {
             FileError::NotSupported
         ));
     }
-    for failure in [
-        agent(errors::PERMISSION_DENIED),
-        agent(errors::FILE_OPERATION_FAILED),
-        AgentRequestFailure::Agent(AgentRpcFailure::transport_closed("link down")),
-        AgentRequestFailure::Local(TerminalError::agent_timeout(
-            std::time::Duration::from_secs(60),
-        )),
+    // Every other failure is typed by its cause (#6592) and never reads as
+    // not found.
+    use termihub_core::errors::FileErrorKind as K;
+    for (failure, kind) in [
+        (agent(errors::PERMISSION_DENIED), K::PermissionDenied),
+        (agent(errors::FILE_OPERATION_FAILED), K::Failed),
+        (
+            AgentRequestFailure::Agent(AgentRpcFailure::transport_closed("link down")),
+            K::ConnectionLost,
+        ),
+        (
+            AgentRequestFailure::Local(TerminalError::agent_transport_closed("gone")),
+            K::ConnectionLost,
+        ),
+        (
+            AgentRequestFailure::Local(TerminalError::agent_timeout(
+                std::time::Duration::from_secs(60),
+            )),
+            K::Timeout,
+        ),
     ] {
         let mapped = failure.into_file_error();
-        assert!(
-            matches!(mapped, FileError::OperationFailed(_)),
-            "must not read as not found: {mapped:?}"
-        );
+        assert_eq!(mapped.kind(), kind, "{mapped:?}");
     }
 }
 

@@ -946,10 +946,12 @@ impl RemoteFileBrowserProxy {
             serde_json::to_value(&params).map_err(|e| FileError::OperationFailed(e.to_string()))?;
         let mgr = self.agent_manager.clone();
         let agent_id = self.agent_id.clone();
-        tokio::task::spawn_blocking(move || mgr.send_request(&agent_id, method, params))
+        // The file-request path keeps the agent's typed answer (not found,
+        // permission denied, already exists, a dropped link) as the matching
+        // `FileError`, so the file browser gets a code per cause (#6592).
+        tokio::task::spawn_blocking(move || mgr.send_file_request(&agent_id, method, params))
             .await
             .map_err(|e| FileError::OperationFailed(format!("spawn_blocking join: {e}")))?
-            .map_err(|e| FileError::OperationFailed(e.to_string()))
     }
 }
 

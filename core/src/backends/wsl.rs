@@ -189,12 +189,11 @@ impl WslFileBrowser {
 }
 
 /// Map `std::io::Error` to `FileError` based on error kind.
+///
+/// Every other kind keeps its [`std::io::ErrorKind`] (a full disk, a name
+/// that is taken) so the failure gets its typed code (#6592).
 fn map_io_error(e: std::io::Error, path: &str) -> FileError {
-    match e.kind() {
-        std::io::ErrorKind::NotFound => FileError::NotFound(path.to_string()),
-        std::io::ErrorKind::PermissionDenied => FileError::PermissionDenied(path.to_string()),
-        _ => FileError::OperationFailed(format!("{path}: {e}")),
-    }
+    FileError::from_io_at(e, path)
 }
 
 /// Derive `(is_symlink, symlink_target)` for a UNC path.
@@ -2220,7 +2219,8 @@ mod tests {
     #[test]
     fn map_io_error_other() {
         let err = super::map_io_error(std::io::Error::other("boom"), "/some/path");
-        assert!(matches!(err, FileError::OperationFailed(_)));
+        assert_eq!(err.kind(), crate::errors::FileErrorKind::Failed);
+        assert_eq!(err.detail(), "/some/path: boom");
     }
 
     #[test]

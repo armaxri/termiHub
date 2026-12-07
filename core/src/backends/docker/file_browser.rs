@@ -541,16 +541,9 @@ pub(super) fn check_exec_exit_code(exit_code: Option<i64>, stderr: &[u8]) -> Res
     }
 }
 
-/// Map docker exec stderr to appropriate `FileError`.
+/// Map docker exec stderr to the matching typed `FileError` (#6592).
 fn map_docker_error(stderr: &str) -> FileError {
-    let lower = stderr.to_lowercase();
-    if lower.contains("no such file") || lower.contains("not found") {
-        FileError::NotFound(stderr.trim().to_string())
-    } else if lower.contains("permission denied") {
-        FileError::PermissionDenied(stderr.trim().to_string())
-    } else {
-        FileError::OperationFailed(stderr.trim().to_string())
-    }
+    FileError::from_command_output(stderr)
 }
 
 /// Simple shell escaping for single-quoted strings.
@@ -854,6 +847,15 @@ mod tests {
     fn map_docker_error_permission_denied() {
         let err = map_docker_error("cat: /etc/shadow: Permission denied");
         assert!(matches!(err, FileError::PermissionDenied(_)));
+    }
+
+    #[test]
+    fn map_docker_error_already_exists_and_disk_full() {
+        use crate::errors::FileErrorKind;
+        let err = map_docker_error("mkdir: cannot create directory '/a': File exists");
+        assert_eq!(err.kind(), FileErrorKind::AlreadyExists);
+        let err = map_docker_error("sh: write error: No space left on device");
+        assert_eq!(err.kind(), FileErrorKind::DiskFull);
     }
 
     #[test]

@@ -200,11 +200,16 @@ impl AgentRequestFailure {
     /// an agent that does not know the method or cannot serve it
     /// (`METHOD_NOT_FOUND`, `FILE_BROWSING_NOT_SUPPORTED`) is
     /// [`FileError::NotSupported`](termihub_core::errors::FileError::NotSupported);
-    /// everything else keeps the desktop error's text as an operation failure.
+    /// the agent's `PERMISSION_DENIED` is
+    /// [`FileError::PermissionDenied`](termihub_core::errors::FileError::PermissionDenied),
+    /// a closed transport a lost connection and an unanswered request a
+    /// timeout (#6592); everything else keeps the desktop error's text as an
+    /// operation failure.
     pub(crate) fn into_file_error(self) -> termihub_core::errors::FileError {
         use termihub_core::errors::FileError;
         use termihub_core::protocol::errors::{
             FILE_ALREADY_EXISTS, FILE_BROWSING_NOT_SUPPORTED, FILE_NOT_FOUND, METHOD_NOT_FOUND,
+            PERMISSION_DENIED,
         };
         match self {
             Self::Agent(failure)
@@ -226,6 +231,20 @@ impl AgentRequestFailure {
             {
                 FileError::AlreadyExists(failure.message)
             }
+            // Typed by cause (#6592): the agent's `PERMISSION_DENIED`, a link
+            // that dropped under the request, a request that got no reply.
+            Self::Agent(failure)
+                if !failure.transport_closed && failure.code == Some(PERMISSION_DENIED) =>
+            {
+                FileError::PermissionDenied(failure.message)
+            }
+            Self::Agent(failure) if failure.transport_closed => {
+                FileError::connection_lost(failure.message)
+            }
+            Self::Local(TerminalError::AgentTransportClosed(message)) => {
+                FileError::connection_lost(message)
+            }
+            Self::Local(TerminalError::AgentTimeout(message)) => FileError::timed_out(message),
             other => FileError::OperationFailed(other.into_terminal_error().to_string()),
         }
     }

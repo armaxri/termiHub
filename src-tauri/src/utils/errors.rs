@@ -1,4 +1,4 @@
-use termihub_core::errors::{strip_session_error_prefix, SessionError};
+use termihub_core::errors::{strip_session_error_prefix, FileErrorKind, SessionError};
 use thiserror::Error;
 
 /// Locale-independent machine codes attached to serialized IPC error strings as
@@ -186,6 +186,25 @@ pub enum IpcErrorCode {
     /// not reachable, from a core `ConnectFailureKind::RuntimeUnavailable`
     /// (#6588).
     RuntimeUnavailable,
+    /// A file operation was refused because the target name is already taken,
+    /// from a core `FileErrorKind::AlreadyExists` (#6592). The file browser
+    /// hands it to the replace / keep-both prompt where one applies.
+    AlreadyExists,
+    /// A file is larger than a single read may load, from a core
+    /// `FileErrorKind::TooLarge` (#6592).
+    TooLarge,
+    /// The target filesystem is full or the account's quota is used up, from
+    /// a core `FileErrorKind::DiskFull` (#6592).
+    DiskFull,
+    /// The connection carrying a file operation was lost or is not open, from
+    /// a core `FileErrorKind::ConnectionLost` (#6592).
+    ConnectionLost,
+    /// The connection type cannot do this file operation at all, from a core
+    /// `FileErrorKind::NotSupported` (#6592).
+    NotSupported,
+    /// A file operation failed for a reason no other code names, from a core
+    /// `FileErrorKind::Failed` (#6592). The message says what happened.
+    FileOperationFailed,
 }
 
 impl IpcErrorCode {
@@ -237,6 +256,34 @@ impl IpcErrorCode {
             K::RuntimeUnavailable => Self::RuntimeUnavailable,
         }
     }
+
+    /// The code for a typed core file-operation failure (#6592). Exhaustive,
+    /// so a new core kind is a compile error here until it is given a code.
+    pub fn from_file_error_kind(kind: FileErrorKind) -> Self {
+        use FileErrorKind as K;
+        match kind {
+            K::NotFound => Self::NotFound,
+            K::PermissionDenied => Self::PermissionDenied,
+            K::AlreadyExists => Self::AlreadyExists,
+            K::IsDirectory => Self::IsDirectory,
+            K::TooLarge => Self::TooLarge,
+            K::DiskFull => Self::DiskFull,
+            K::ConnectionLost => Self::ConnectionLost,
+            K::Timeout => Self::Timeout,
+            K::NotSupported => Self::NotSupported,
+            K::Failed => Self::FileOperationFailed,
+        }
+    }
+}
+
+/// Whether `message` carries a `[thub-code:<slug>]` marker naming a code the
+/// IPC envelope routes (an agent marker such as `agent_outdated`, or a typed
+/// connect category). A file-operation failure that carries one keeps the
+/// legacy remote-error mapping so that code survives (#6592).
+pub(crate) fn carries_routed_code(message: &str) -> bool {
+    marker_slug(message)
+        .and_then(IpcErrorCode::from_slug)
+        .is_some()
 }
 
 /// Errors that can occur in terminal operations.
@@ -374,6 +421,24 @@ pub enum TerminalError {
     /// folders are copied file by file by the frontend's pane engine.
     #[error("{0} is a folder, not a file")]
     IsDirectory(String),
+
+    /// A file-browser operation failed (#6592), typed by its cause so the
+    /// envelope `code` says why (not found, permission denied, already
+    /// exists, disk full, connection lost, …) for every backend alike.
+    ///
+    /// `message` is the plain description without backend or variant
+    /// prefixes; it is what the IPC envelope carries. The `Display` text —
+    /// what the log records — names the `backend` (`SFTP`, `File browser`).
+    /// Built via [`crate::files::sftp::map_file_error`].
+    #[error("{backend} error: {message}")]
+    FileOperation {
+        /// Which file browser failed, for the log.
+        backend: &'static str,
+        /// Why it failed.
+        kind: FileErrorKind,
+        /// What failed, in the backend's own words.
+        message: String,
+    },
 }
 
 impl TerminalError {
@@ -477,6 +542,7 @@ impl TerminalError {
             TerminalError::InvalidParams(_) => C::InvalidParams,
             TerminalError::Timeout(_) => C::Timeout,
             TerminalError::IsDirectory(_) => C::IsDirectory,
+            TerminalError::FileOperation { kind, .. } => C::from_file_error_kind(*kind),
         }
     }
 
@@ -497,6 +563,11 @@ impl TerminalError {
     pub(crate) fn display_message(&self) -> String {
         if let TerminalError::SpawnFailed(_) = self {
             return self.connect_detail();
+        }
+        // A file-operation failure is its plain description (#6592); the
+        // backend label stays in the log.
+        if let TerminalError::FileOperation { message, .. } = self {
+            return message.clone();
         }
         self.connect_failure_detail()
             .unwrap_or_else(|| strip_marker(&self.to_string()))
