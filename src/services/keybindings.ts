@@ -937,6 +937,16 @@ function layoutShiftedBase(event: KeyboardEvent): string | undefined {
 }
 
 /**
+ * Whether Shift was needed only to type "+" on a digit key, as on Swiss German
+ * (Shift+1) or Hungarian (Shift+3) layouts (#6782). Ctrl+Shift+1 there is the
+ * layout's Ctrl++, so it stands for the Ctrl+= text-size binding, not Shift+=.
+ * A US "+" always comes from the Equal key, so US keys are unaffected.
+ */
+function shiftOnlyTypesPlus(event: KeyboardEvent): boolean {
+  return event.shiftKey && event.key === "+" && /^Digit\d$/.test(event.code);
+}
+
+/**
  * How well an event matches a combo, so a precise match beats a loose one when
  * two bindings differ only by Shift (#6754): Ctrl+= (text size) and
  * Ctrl+Shift+= (interface size). Higher is better; `NONE` does not match.
@@ -965,6 +975,11 @@ function comboMatchQuality(event: KeyboardEvent, combo: KeyCombo): number {
   if (eventKeyMatches(event, combo.key)) {
     if (!!combo.shift !== event.shiftKey) return MATCH.NONE;
     return comboKeyToCode(combo.key) && event.code ? MATCH.PHYSICAL : MATCH.CHARACTER;
+  }
+
+  // A layout that needs Shift for "+" (Swiss Ctrl+Shift+1): that is its Ctrl++.
+  if (shiftOnlyTypesPlus(event)) {
+    return !combo.shift && combo.key === UNSHIFTED_LAYOUT_ALIAS["+"] ? MATCH.CHARACTER : MATCH.NONE;
   }
 
   // A Shift binding on a punctuation key: the event reports the shifted character.

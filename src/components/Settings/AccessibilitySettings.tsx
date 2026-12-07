@@ -65,6 +65,13 @@ function themeHint(theme: AppSettings["theme"]): string {
 }
 
 /**
+ * Layouts where one interface size key has no natural key (#6782, #6783): said
+ * plainly instead of taking a key a terminal program needs.
+ */
+const LAYOUT_GAP_HINT =
+  "Swiss German keyboards have no natural key for Increase interface size, and French AZERTY (PC) none for Decrease interface size: use Shift with numpad + or -, the command palette, or a rebind under Keyboard shortcuts.";
+
+/**
  * "Shortcuts: Cmd+Shift+= / …", or the action names where no shortcut is
  * bound, plus where the terminal text size is changed instead (#6754).
  */
@@ -79,7 +86,7 @@ function zoomShortcutText(): string {
   const textHint = textKeys.every((k) => k)
     ? ` ${textKeys.join(" / ")} change only the focused terminal's text size.`
     : "";
-  return interfaceKeys + textHint;
+  return interfaceKeys + textHint + ` ${LAYOUT_GAP_HINT}`;
 }
 
 /**
