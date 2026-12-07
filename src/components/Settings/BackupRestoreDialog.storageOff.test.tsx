@@ -222,11 +222,22 @@ describe("BackupRestoreDialog with credential storage off (#5631)", () => {
     // Nothing is replaced by default (#5824): the plain filled primary.
     expect(submit.className).toMatch(/ui-btn--primary/);
     expect(submit.className).not.toMatch(/ui-btn--success/);
-    // Ticking Settings replaces it: the action cannot be undone.
+    // Ticking Settings replaces it, but a safety copy is saved first (#6811):
+    // the restore can be undone, so it stays primary.
     await click("backup-restore-include-settings");
+    submit = query("backup-restore-submit")!;
+    expect(submit.className).toMatch(/ui-btn--primary/);
+    expect(query("backup-restore-replace-warning")?.textContent).toMatch(
+      /saved first, so you can undo this restore\.$/
+    );
+    // Without the safety copy the action cannot be undone: destructive.
+    await click("backup-restore-safety-copy");
     submit = query("backup-restore-submit")!;
     expect(submit.className).toMatch(/ui-btn--danger/);
     expect(submit.className).not.toMatch(/ui-btn--success/);
+    expect(query("backup-restore-replace-warning")?.textContent).toMatch(
+      /This cannot be undone\.$/
+    );
   });
 
   it("words the replace warning in sentence case", async () => {
