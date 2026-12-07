@@ -221,6 +221,11 @@ fn mutating_commands() -> Vec<(&'static str, Vec<Fold>, Invoke)> {
         ("save_connection", vec![Fold::Connections], |h| {
             save_connection(connection("New", None), h.handle(), h.manager()).is_ok()
         }),
+        ("duplicate_connection", vec![Fold::Connections], |h| {
+            let original = connection_id(h);
+            let copy = connection("Copy of Host", Some("Work"));
+            duplicate_connection(copy, original, None, h.handle(), h.manager()).is_ok()
+        }),
         ("delete_connection", vec![Fold::Connections], |h| {
             delete_connection(connection_id(h), None, h.handle(), h.manager()).is_ok()
         }),

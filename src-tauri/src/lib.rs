@@ -743,6 +743,7 @@ pub fn run() -> anyhow::Result<()> {
             // Connection management
             commands::connection::load_connections_and_folders,
             commands::connection::save_connection,
+            commands::connection::duplicate_connection,
             commands::connection::delete_connection,
             commands::connection::save_folder,
             commands::connection::move_folder,
