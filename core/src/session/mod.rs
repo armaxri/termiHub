@@ -9,5 +9,6 @@ pub mod serial;
 #[cfg(feature = "serial")]
 pub mod serial_reconnect;
 pub mod shell;
+pub mod shell_start;
 pub mod ssh;
 pub mod traits;

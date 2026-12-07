@@ -456,6 +456,7 @@ fn container(sections: Vec<BackupSection>, encrypt: bool) -> String {
         created_at: "t".into(),
         sections,
         credentials: None,
+        absent_credentials: Vec::new(),
     };
     let (envelope, contents) = if encrypt {
         let plaintext = serde_json::to_vec(&contents).unwrap();

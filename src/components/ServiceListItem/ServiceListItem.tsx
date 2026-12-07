@@ -111,6 +111,14 @@ const MOVES: ReadonlySet<string> = new Set(["ArrowUp", "ArrowDown", "Home", "End
 function givesUp(action: ServiceAction, state: ServiceModel["state"]): boolean {
   return action.id === "stopWaiting" || (action.id === "stop" && state === "starting");
 }
+/**
+ * Whether `action` is a control in words on the state line, not an icon in the
+ * run slot: giving up (above), and Retry after an error, which otherwise sat as
+ * an unlabelled icon beside the reason's labelled next step (#6734).
+ */
+function inWords(action: ServiceAction, state: ServiceModel["state"]): boolean {
+  return givesUp(action, state) || action.id === "retry";
+}
 /** In the menu, a line goes before these. */
 const GROUP_STARTS: ReadonlySet<ServiceActionId> = new Set(["copyAddress", "edit", "delete"]);
 
@@ -186,13 +194,14 @@ export function ServiceListItem({
         : action.label;
     const help = copies ? `${label}: ${address?.copy ?? ""}` : label;
     const gives = givesUp(action, model.state);
+    const worded = inWords(action, model.state);
     return (
       <Tooltip key={action.id} content={help} side="top">
         <Button
           // A word control looks like a button, as "Keep running" does (#6342).
-          variant={gives ? "secondary" : "ghost"}
+          variant={worded ? "secondary" : "ghost"}
           size="xs"
-          iconOnly={!gives}
+          iconOnly={!worded}
           aria-label={label}
           {...ids.actionTestIds[action.id]}
           icon={gives ? undefined : <ActionIcon id={action.id} size={ICON_SIZE.xs} />}
@@ -205,8 +214,13 @@ export function ServiceListItem({
             return perform(action.id);
           }}
         >
-          {/* Waiting: "Don't start" (#6326); starting: "Cancel", its label says what. */}
-          {gives ? (action.id === "stop" ? t("service.action.cancel") : action.label) : undefined}
+          {/* Waiting: "Don't start" (#6326); starting: "Cancel", its label says
+              what; after an error: the icon and "Retry" (#6734). */}
+          {worded
+            ? action.id === "stop" && gives
+              ? t("service.action.cancel")
+              : action.label
+            : undefined}
         </Button>
       </Tooltip>
     );
@@ -270,8 +284,8 @@ export function ServiceListItem({
 
   // The run slot holds one icon, so every name has the same width and a long one
   // is not broken at a hyphen by a wider word (#6326). A control in words
-  // ("Don't start", "Cancel", "Keep running") ends the state line instead.
-  const wordRun = run && givesUp(run, model.state) ? run : undefined;
+  // ("Don't start", "Cancel", "Retry", "Keep running") ends the state line instead.
+  const wordRun = run && inWords(run, model.state) ? run : undefined;
   const slotRun = wordRun ? undefined : run;
   const stateControl = wordRun ? (
     <span className="service-row__control" data-testid={ids.primaryTestId}>
@@ -359,6 +373,13 @@ export function ServiceListItem({
         >
           {model.stateLabel}
         </span>
+        {model.startsBy && (
+          // Quiet: a stopped one that comes back by itself (#6776).
+          <span className="service-row__starts" data-testid={ids.startsByTestId}>
+            {" · "}
+            {model.startsBy}
+          </span>
+        )}
         {(model.reason || reasonSteps) && (
           <>
             {" · "}

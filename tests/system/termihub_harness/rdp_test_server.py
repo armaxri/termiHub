@@ -20,6 +20,13 @@ which the sidecar only sends after the certificate trust gate passed — and
 (``key 0x1e down``, ``button left up 512,384``). The process exits when its
 stdin closes, so it cannot outlive the run.
 
+The lines arrive *after* the fact: the example reports from a loop that wakes
+every 50 ms, and a reader thread here consumes them. A client can therefore
+finish its logon — and the app report the Test a success — before the
+``client-info`` line was read (#6353). Grades that follow a client action use
+:meth:`RdpTestServer.wait_for_client_infos`, not a point read of
+:meth:`RdpTestServer.client_infos`.
+
 The line parsing and process lifecycle are unit-tested in the normal lane
 (``tests/test_rdp_test_server.py``) against a stand-in script.
 """
@@ -110,6 +117,8 @@ class RdpTestServer:
         self._process: Optional[subprocess.Popen] = None
         self._reader: Optional[threading.Thread] = None
         self._lock = threading.Lock()
+        # Notified on every parsed line, so waiters wake when one arrives.
+        self._changed = threading.Condition(self._lock)
         self._events: list[ServerEvent] = []
         self._output: list[str] = []
         self._port: Optional[int] = None
@@ -168,6 +177,7 @@ class RdpTestServer:
                 self._output.append(line.rstrip("\n"))
                 if event is not None:
                     self._events.append(event)
+                    self._changed.notify_all()
 
     def output(self) -> list[str]:
         """Every line the process printed so far."""
@@ -183,6 +193,31 @@ class RdpTestServer:
         """The username of every Client Info PDU the server received so far."""
         with self._lock:
             return [e.text or "" for e in self._events if e.kind == "client-info"]
+
+    def wait_for_client_infos(
+        self, since: int, *, count: int = 1, timeout: float = 10.0
+    ) -> list[str]:
+        """The Client Info usernames after the first ``since``, once there are
+        at least ``count`` of them.
+
+        The server reports a Client Info asynchronously (see the module docs),
+        so the line can trail the client's own success. Raise
+        :class:`RdpTestServerUnavailable`, with the server's output, if fewer
+        than ``count`` arrived within ``timeout`` seconds.
+        """
+        deadline = time.monotonic() + timeout
+        with self._changed:
+            while True:
+                infos = [e.text or "" for e in self._events if e.kind == "client-info"]
+                if len(infos) - since >= count:
+                    return infos[since:]
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise RdpTestServerUnavailable(
+                        f"expected {count} Client Info report(s) after the first {since} "
+                        f"within {timeout:.0f}s, got {infos[since:]!r}: {self._output!r}"
+                    )
+                self._changed.wait(remaining)
 
     def inputs(self) -> list[str]:
         """Every key / button event the server's sessions received so far."""

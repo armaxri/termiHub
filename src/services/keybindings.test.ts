@@ -256,9 +256,9 @@ describe("findMatchingAction — layout-independent (I18N-011, Linux/Win context
     expect(findMatchingAction(event)).toBe("close-tab");
   });
 
-  it("finds zoom-reset for physical Ctrl+0 even when digit row yields a non-digit char", () => {
+  it("finds reset-terminal-text for physical Ctrl+0 even when digit row yields a non-digit char", () => {
     const event = makeCodeKeyEvent("Digit0", "à", { ctrl: true });
-    expect(findMatchingAction(event)).toBe("zoom-reset");
+    expect(findMatchingAction(event)).toBe("reset-terminal-text");
   });
 });
 
@@ -364,12 +364,12 @@ describe("findMatchingAction (Linux/Win context)", () => {
     expect(findMatchingAction(event)).toBe("paste");
   });
 
-  it("finds zoom-in for Ctrl+= (base key)", () => {
+  it("finds increase-terminal-text for Ctrl+= (base key, #6754)", () => {
     const event = makeKeyEvent("=", { ctrl: true });
-    expect(findMatchingAction(event)).toBe("zoom-in");
+    expect(findMatchingAction(event)).toBe("increase-terminal-text");
   });
 
-  it("finds zoom-in for Ctrl+Shift+= (producing +) via shift-key equivalence", () => {
+  it("finds zoom-in (interface size) for Ctrl+Shift+= producing + (#6754)", () => {
     const event = makeKeyEvent("+", { ctrl: true, shift: true });
     expect(findMatchingAction(event)).toBe("zoom-in");
   });

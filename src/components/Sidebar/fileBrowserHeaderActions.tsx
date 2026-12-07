@@ -169,7 +169,9 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
     {
       id: "go-to-cwd",
       // A command, so a command's name: "Follow …" read as a toggle (#5832).
-      label: "Go to terminal folder",
+      // It names the direction (terminal -> browser) so it cannot be read as
+      // the cd-here entry below, which works the other way (#6698).
+      label: "Show the terminal's folder here",
       tooltip: "Go to the terminal's working directory",
       icon: <FolderSync size={ICON_SIZE.sm} />,
       onClick: input.onNavigateToCwd,
@@ -196,8 +198,8 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
     {
       id: "cd-here",
       label: input.canCd
-        ? "Open this folder in terminal"
-        : "Open this folder in terminal (no active terminal)",
+        ? "Switch the terminal to this folder"
+        : "Switch the terminal to this folder (no active terminal)",
       icon: <Terminal size={ICON_SIZE.sm} />,
       onClick: input.onCdHere,
       disabled: !input.canCd,
@@ -207,7 +209,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
     {
       id: "toggle-hidden",
       label: "Show hidden files",
-      // A toggle: its tick sits in the icon column of the menu (#5832).
+      // A toggle: its check box sits in the icon column of the menu (#5832, #6698).
       icon: null,
       onClick: input.onToggleHidden,
       checked: input.showHiddenFiles,

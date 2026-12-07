@@ -87,6 +87,7 @@ use base64::Engine as _;
 use serde_json::{json, Value};
 
 use tempfile::{NamedTempFile, TempDir};
+use termihub_core::backends::local_shell_scratch_env::ScratchShellEnv;
 use termihub_core::monitoring::BackoffSchedule;
 
 mod common;
@@ -559,6 +560,9 @@ fn spawn_listener_process(
 
     let mut cmd = Command::new(agent_binary());
     cmd.args(["--listen", addr])
+        // The shells this agent starts inherit a scratch HOME/ZDOTDIR/XDG_*/
+        // HISTFILE (#6759); its own config still goes to `config_home`.
+        .envs(ScratchShellEnv::shared().vars())
         .env("XDG_CONFIG_HOME", config_home)
         // Isolate the host-wide registry (ADR-11) from the shared per-user
         // default so the test never spawns/joins the developer's real registry
@@ -2578,6 +2582,8 @@ fn spawn_daemon_for_local_shell(session_id: &str, socket_path: &Path) -> (Child,
     let mut child = Command::new(agent_binary())
         .arg("--daemon")
         .arg(session_id)
+        // The daemon's shell starts in a scratch HOME/ZDOTDIR/XDG_*/HISTFILE (#6759).
+        .envs(ScratchShellEnv::shared().vars())
         .env("TERMIHUB_TYPE_ID", "local")
         .env("TERMIHUB_SOCKET_PATH", socket_path)
         .env("TERMIHUB_BUFFER_SIZE", "65536")

@@ -2505,7 +2505,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       {/* One layout in create and edit (#5835): Test, its result and Cancel test
           on the left; Cancel and the two saves on the right, the primary
           right-most (#5755). The row never wraps or changes height, so nothing
-          jumps while a test runs or its result appears. */}
+          jumps while a test runs or its result appears. In a narrow pane a
+          status line takes its own row above the buttons and reads in full
+          (#6702). */}
       <div
         className="connection-editor__actions"
         data-testid="connection-editor-actions"
@@ -2574,7 +2576,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             )}
           </div>
         </div>
-        <Button variant="secondary" onClick={handleCancel} data-testid="connection-editor-cancel">
+        <Button
+          variant="secondary"
+          className="connection-editor__actions-cancel"
+          onClick={handleCancel}
+          data-testid="connection-editor-cancel"
+        >
           Cancel
         </Button>
         {/* One primary per footer, on the right (copy style guide). */}

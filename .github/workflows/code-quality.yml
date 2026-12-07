@@ -121,6 +121,13 @@ jobs:
       - name: Check every ignored test is bound
         run: node scripts/internal/check-ignored-tests.mjs
 
+      # Fails if a Rust test starts a real shell (LocalShell, the native PTY
+      # spawner, `Command::new("bash")`, an agent that opens local shells)
+      # without the scratch HOME/ZDOTDIR/XDG_*/HISTFILE of `ScratchShellEnv`
+      # (#6759). Plain Node.
+      - name: Check real-shell tests run in a scratch HOME
+        run: node scripts/internal/check-shell-test-isolation.mjs
+
       # Fails if Cargo.lock or rdp-sidecar/Cargo.lock locks a pre-release crate
       # version (e.g. `-rc.N`) that is not in the reviewed set
       # .github/prerelease-allowlist.json, or the list has a stale entry
@@ -241,16 +248,19 @@ jobs:
       # serialize; the frontend wire-contract suite feeds it to the api wrappers.
       # Regenerate it, then fail if it changed (or a new fixture is untracked):
       # a serde-only backend change must land with its refreshed fixture, which
-      # is what makes the frontend assertions see it.
+      # is what makes the frontend assertions see it. The same test writes the
+      # visual harness's built-in connection types from the backend registry
+      # (#6663), so a schema change must land with that file refreshed too.
       - name: Fail if IPC wire-contract fixtures are stale
         run: |
           cargo test -p termihub --lib ipc_wire_fixtures
-          stale=$(git status --porcelain -- src/test/fixtures/wire)
+          stale=$(git status --porcelain -- src/test/fixtures/wire \
+            tests/visual/harness/builtinConnectionTypes.json)
           if [ -n "$stale" ]; then
             echo "::error::IPC wire fixtures are stale; run" \
               "'cargo test -p termihub --lib ipc_wire_fixtures' and commit:"
             echo "$stale"
-            git --no-pager diff -- src/test/fixtures/wire
+            git --no-pager diff -- src/test/fixtures/wire tests/visual/harness/builtinConnectionTypes.json
             exit 1
           fi
 

@@ -50,9 +50,11 @@ vi.mock("./ColorPickerDialog", () => ({ ColorPickerDialog: () => null }));
 vi.mock("./RenameDialog", () => ({ RenameDialog: () => null }));
 
 const PANEL_ID = "panel-1";
-const TAB_W = 120;
+let TAB_W = 120;
 /** The strip's width; a test may resize it (#6410). */
 let VIEW_W = 400;
+/** The strip's sub-pixel width, when it differs from the rounded `clientWidth` (#6694). */
+let VIEW_EXACT_W: number | null = null;
 const FADE_W = 24;
 
 function makeTab(id: string, isActive: boolean): TerminalTab {
@@ -109,7 +111,7 @@ function installGeometry() {
   });
   fake("getBoundingClientRect", {
     value(this: Element) {
-      if (isScroller(this)) return rect(0, VIEW_W);
+      if (isScroller(this)) return rect(0, VIEW_EXACT_W ?? VIEW_W);
       const scroller = this.closest('[data-testid="tab-bar-scroller"]');
       if (scroller && this.getAttribute("role") === "tab") {
         const i = tabsIn(scroller).indexOf(this);
@@ -122,6 +124,7 @@ function installGeometry() {
   Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
     configurable: true,
     get(this: HTMLElement) {
+      if (isScroller(this)) return VIEW_W;
       return this.classList.contains("tab-bar__fade") ? FADE_W : 0;
     },
   });
@@ -253,6 +256,24 @@ describe("TabBar overflow (#6393)", () => {
     // 400px of 120px tabs: three whole ones, the fourth (360–480) cut at 400.
     expect(scroller().style.clipPath).toBe("inset(0 40px 0 0px)");
     expect(q("tab-bar-more")?.textContent).toContain("7 more");
+  });
+
+  it("counts a tab it does not clip as shown, to the sub-pixel (#6694)", () => {
+    // A 239.45px strip reads 239 as clientWidth. Two 120.2px tabs end at
+    // 240.4: within a pixel of the real edge, so the second is neither
+    // clipped nor hidden, and "N more" counts only the third.
+    TAB_W = 120.2;
+    VIEW_W = 239;
+    VIEW_EXACT_W = 239.45;
+    try {
+      render(makeTabs(3, 0));
+      expect(scroller().style.clipPath).toBe("");
+      expect(q("tab-bar-more")?.textContent).toContain("1 more");
+    } finally {
+      TAB_W = 120;
+      VIEW_W = 400;
+      VIEW_EXACT_W = null;
+    }
   });
 
   it("lists every tab, ticks the current one and switches on pick", async () => {

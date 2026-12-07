@@ -99,7 +99,7 @@ def write_ssh_config(home: Path, *, real_home: Optional[Path] = None) -> Path:
 
 def ssh_row_problems(rows: Mapping[str, Optional[str]], select_line: str) -> list[str]:
     """The dialog's host rows (alias -> row text, ``None`` when missing) and its
-    "N of M selected" line, before anything is ticked."""
+    "N of M selected" line as the dialog opens: every host selected (#6698)."""
     problems = []
     for alias, (target, via) in SSH_HOSTS.items():
         text = rows.get(alias)
@@ -115,7 +115,7 @@ def ssh_row_problems(rows: Mapping[str, Optional[str]], select_line: str) -> lis
     extra = sorted(a for a, t in rows.items() if a not in SSH_HOSTS and t is not None)
     if extra:
         problems.append(f"pattern blocks offered as hosts: {extra}")
-    want = f"0 of {len(SSH_HOSTS)} selected"
+    want = f"{len(SSH_HOSTS)} of {len(SSH_HOSTS)} selected"
     if want not in select_line:
         problems.append(f"the selection line reads {select_line!r}, not {want!r}")
     return problems
