@@ -129,9 +129,11 @@ export const CREDENTIAL_STORAGE_CHOOSER_TITLE = "Where should termiHub keep pass
 /**
  * The chooser's dismiss action when ticking a save control opened it (#5825):
  * it names what dismissing does — this secret is not saved and the tick goes
- * back off — instead of a bare "Cancel".
+ * back off — instead of a bare "Cancel". It names the connection, not the
+ * secret (#6695): "Don't save this password" sat one word from the app-wide
+ * "Don't save passwords" card above it, so users could pick the wrong one.
  */
-export const CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL = "Don't save this password";
+export const CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL = "Not for this connection";
 
 /**
  * The line a save control shows in place, under itself, once the chooser set
