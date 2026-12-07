@@ -13,6 +13,8 @@ interface MobaxtermSessionListProps {
   selected: Set<string>;
   onToggle: (key: string) => void;
   onToggleAll: () => void;
+  /** Prefix of the rows' test ids; the PuTTY import reuses this list (#6583). */
+  testIdPrefix?: string;
 }
 
 /** `SSH · netops@10.0.0.1 · Lab / Switches`, leaving out empty parts. */
@@ -34,6 +36,7 @@ export function MobaxtermSessionList({
   selected,
   onToggle,
   onToggleAll,
+  testIdPrefix = "mobaxterm-import",
 }: MobaxtermSessionListProps) {
   const allSelected = importable.length > 0 && selected.size === importable.length;
   const someSelected = selected.size > 0 && !allSelected;
@@ -47,24 +50,24 @@ export function MobaxtermSessionList({
               checked={allSelected ? true : someSelected ? "indeterminate" : false}
               onCheckedChange={onToggleAll}
               aria-label="Select all sessions"
-              data-testid="mobaxterm-import-select-all"
+              data-testid={`${testIdPrefix}-select-all`}
             />
             <span className="bulk-ssh-import__selectall-label">
               {selected.size} of {importable.length} selected
             </span>
           </div>
-          <ul className="ssh-config-import__list" data-testid="mobaxterm-import-list">
+          <ul className="ssh-config-import__list" data-testid={`${testIdPrefix}-list`}>
             {importable.map((session) => (
               <li key={session.key}>
                 <label
                   className="bulk-ssh-import__row"
-                  data-testid={`mobaxterm-import-row-${session.key}`}
+                  data-testid={`${testIdPrefix}-row-${session.key}`}
                 >
                   <Checkbox
                     checked={selected.has(session.key)}
                     onCheckedChange={() => onToggle(session.key)}
                     aria-label={`Select ${session.name}`}
-                    data-testid={`mobaxterm-import-check-${session.key}`}
+                    data-testid={`${testIdPrefix}-check-${session.key}`}
                   />
                   <span className="ssh-config-import__row-text">
                     <span className="ssh-config-import__row-name">{session.name}</span>
@@ -84,14 +87,14 @@ export function MobaxtermSessionList({
       )}
 
       {skipped.length > 0 && (
-        <section className="mobaxterm-import__skipped" data-testid="mobaxterm-import-skipped">
+        <section className="mobaxterm-import__skipped" data-testid={`${testIdPrefix}-skipped`}>
           <h3 className="mobaxterm-import__skipped-title">Not imported ({skipped.length})</h3>
           <ul className="ssh-config-import__list">
             {skipped.map((session) => (
               <li
                 key={session.key}
                 className="mobaxterm-import__skipped-row"
-                data-testid={`mobaxterm-import-skip-${session.key}`}
+                data-testid={`${testIdPrefix}-skip-${session.key}`}
               >
                 <Ban size={ICON_SIZE.sm} aria-hidden className="mobaxterm-import__skipped-icon" />
                 <span className="ssh-config-import__row-text">

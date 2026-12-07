@@ -8,6 +8,10 @@ import {
   modeToTriple,
   tripleToMode,
   formatPermissionString,
+  SETUID,
+  SETGID,
+  STICKY,
+  SPECIAL_BITS,
   type PermissionClass,
   type PermissionTriple,
 } from "@/utils/filePermissions";
@@ -33,10 +37,18 @@ const PERMS: Array<{ key: keyof PermissionClass; label: string }> = [
   { key: "execute", label: "Execute" },
 ];
 
+const SPECIALS: Array<{ bit: number; key: string; label: string }> = [
+  { bit: SETUID, key: "setuid", label: "Setuid" },
+  { bit: SETGID, key: "setgid", label: "Setgid" },
+  { bit: STICKY, key: "sticky", label: "Sticky" },
+];
+
 /**
  * A small chmod editor: an owner/group/other × read/write/execute checkbox grid
- * kept in sync with an octal input. Pre-fills from the row's current `rwx`
- * permission string and applies the resulting numeric mode via {@link onApply}.
+ * plus a setuid/setgid/sticky row, kept in sync with an octal input. Pre-fills
+ * the full 12-bit mode from the row's `ls`-style permission string, so special
+ * bits are kept unless the user changes them (#6649). Apply without a change
+ * sends nothing; otherwise it applies the numeric mode via {@link onApply}.
  */
 export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialogProps) {
   const initialMode = useMemo(
@@ -59,7 +71,15 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
 
   const setBit = (cls: keyof PermissionTriple, perm: keyof PermissionClass, value: boolean) => {
     const next = { ...triple, [cls]: { ...triple[cls], [perm]: value } };
-    const nextMode = tripleToMode(next);
+    // The grid holds only the nine rwx bits; keep the special bits as they are.
+    const nextMode = tripleToMode(next) | (mode & SPECIAL_BITS);
+    setMode(nextMode);
+    setOctalText(modeToOctalString(nextMode));
+    setOctalError(false);
+  };
+
+  const setSpecial = (bit: number, value: boolean) => {
+    const nextMode = value ? mode | bit : mode & ~bit;
     setMode(nextMode);
     setOctalText(modeToOctalString(nextMode));
     setOctalError(false);
@@ -81,7 +101,8 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
   // open; on success the dialog closes.
   const handleApply = async () => {
     if (!entry || octalError) return;
-    await onApply(entry, mode);
+    // Nothing changed: send no chmod at all, so Apply can never alter the file.
+    if (mode !== initialMode) await onApply(entry, mode);
     onClose();
   };
 
@@ -149,6 +170,31 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
             ))}
           </tbody>
         </table>
+
+        <div
+          className="permissions-dialog__special"
+          role="group"
+          aria-labelledby="permissions-special-label"
+          data-testid="permissions-special"
+        >
+          <span id="permissions-special-label" className="permissions-dialog__special-label">
+            Special
+          </span>
+          {SPECIALS.map((sp) => {
+            const id = `perm-special-${sp.key}`;
+            return (
+              <label key={sp.key} htmlFor={id} className="permissions-dialog__special-item">
+                <Checkbox
+                  id={id}
+                  checked={(mode & sp.bit) !== 0}
+                  onCheckedChange={(value) => setSpecial(sp.bit, value)}
+                  data-testid={id}
+                />
+                {sp.label}
+              </label>
+            );
+          })}
+        </div>
 
         <div className="permissions-dialog__octal">
           <label htmlFor="permissions-octal">Octal</label>

@@ -11,7 +11,7 @@ import { TruncatedText } from "@/components/ui/TruncatedText";
 
 const closed = vi.hoisted(() => [] as HTMLElement[]);
 vi.mock("@/utils/ellipsisGap", () => ({
-  closeEllipsisGap: (tail: HTMLElement) => closed.push(tail),
+  closeEllipsisGaps: (tails: HTMLElement[]) => closed.push(...tails),
   onSiblingTailRoom: () => {},
 }));
 
@@ -31,17 +31,24 @@ afterEach(() => {
 });
 
 describe("useCloseEllipsisGap (#6405)", () => {
-  it("closes the gap before a MiddleEllipsis tail, again when the text changes", () => {
-    act(() => root.render(<MiddleEllipsis text="Edge gateway in the Frankfurt datacenter rack" />));
+  it("closes the gap before a MiddleEllipsis tail, again when the text changes", async () => {
+    // Measured before paint, with every label mounted in the same task (#6584).
+    await act(async () =>
+      root.render(<MiddleEllipsis text="Edge gateway in the Frankfurt datacenter rack" />)
+    );
     const tail = container.querySelector<HTMLElement>(".middle-ellipsis__tail");
     expect(closed).toContain(tail);
     closed.length = 0;
-    act(() => root.render(<MiddleEllipsis text="Edge gateway in the Hamburg datacenter rack" />));
+    await act(async () =>
+      root.render(<MiddleEllipsis text="Edge gateway in the Hamburg datacenter rack" />)
+    );
     expect(closed).toContain(container.querySelector(".middle-ellipsis__tail"));
   });
 
-  it("closes the gap before a TruncatedText keepEnd tail", () => {
-    act(() => root.render(<TruncatedText keepEnd={8}>History macro be18cb12</TruncatedText>));
+  it("closes the gap before a TruncatedText keepEnd tail", async () => {
+    await act(async () =>
+      root.render(<TruncatedText keepEnd={8}>History macro be18cb12</TruncatedText>)
+    );
     expect(closed).toContain(container.querySelector(".ui-truncate__tail"));
   });
 });

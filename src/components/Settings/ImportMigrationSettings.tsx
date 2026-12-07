@@ -31,10 +31,12 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  * Two groups (#6581), because bringing data in from another program and moving
  * termiHub data between installs are different jobs:
  * - **From another tool**: MobaXterm migration (the app-level
- *   `MobaxtermImportHost`, through the store), `~/.ssh/config` bulk import
+ *   `MobaxtermImportHost`, through the store), PuTTY migration (the app-level
+ *   `PuttyImportHost`, #6583), `~/.ssh/config` bulk import
  *   (`BulkSshImportDialog`, #1731) and CSV / inventory fleet onboarding
- *   (`FleetOnboardDialog`, #1961). A source found on this computer (a MobaXterm
- *   configuration, hosts in `~/.ssh/config`) moves to the top with what was found.
+ *   (`FleetOnboardDialog`, #1961). A source found on this computer (saved PuTTY
+ *   sessions, a MobaXterm configuration, hosts in `~/.ssh/config`) moves to the
+ *   top with what was found, PuTTY first.
  * - **Between termiHub installs**: JSON connection import / export (the
  *   app-level `ImportDialog` / `ExportDialog`), JSON automation import / export
  *   (`AutomationFileSettings`, #5818) and a link to Backup & restore.
@@ -46,6 +48,7 @@ export function ImportMigrationSettings() {
   // RDP/VNC are named only while those types are ungated (#5365).
   const experimental = useExperimentalFeatures();
   const setMobaxtermImportOpen = useAppStore((s) => s.setMobaxtermImportOpen);
+  const setPuttyImportOpen = useAppStore((s) => s.setPuttyImportOpen);
   const setImportDialog = useAppStore((s) => s.setImportDialog);
   const setExportDialogOpen = useAppStore((s) => s.setExportDialogOpen);
   const bulkAddConnections = useAppStore((s) => s.bulkAddConnections);
@@ -54,7 +57,7 @@ export function ImportMigrationSettings() {
 
   // Sources found on this computer go first (#6581); the hook is shared with
   // the empty start screen (#6578).
-  const { mobaxterm: discovery, sshHostCount } = useDetectedImportSources();
+  const { mobaxterm: discovery, sshHostCount, puttySessionCount } = useDetectedImportSources();
   const [sshImportOpen, setSshImportOpen] = useState(false);
   const [fleetRows, setFleetRows] = useState<InventoryHost[] | null>(null);
 
@@ -101,6 +104,7 @@ export function ImportMigrationSettings() {
 
   const mobaxtermFound = discovery.status === "found";
   const sshHostsFound = sshHostCount !== null && sshHostCount > 0;
+  const puttyFound = puttySessionCount !== null && puttySessionCount > 0;
 
   const mobaxtermSection = (
     <section
@@ -137,6 +141,43 @@ export function ImportMigrationSettings() {
         Bring your saved MobaXterm sessions into termiHub, folders included: SSH (with keys and jump
         hosts), Telnet, Serial, {experimental && "RDP, VNC, "}FTP, local shell and WSL sessions. You
         see a preview and choose what to import. Passwords are never imported.
+      </p>
+    </section>
+  );
+
+  const puttySection = (
+    <section
+      key="putty"
+      className="import-migration__group"
+      data-testid="import-migration-putty"
+      data-detected={puttyFound || undefined}
+    >
+      <SettingsSectionHeading level={4}>Import from PuTTY</SettingsSectionHeading>
+      {/* What was found leads the section, as for MobaXterm (#6581). */}
+      <p className="import-migration__hint" data-testid="import-migration-putty-hint">
+        {puttySessionCount === null && "Looking for PuTTY on this computer…"}
+        {puttyFound &&
+          `Found ${puttySessionCount === 1 ? "1 PuTTY session" : `${puttySessionCount} PuTTY sessions`} on this computer.`}
+        {puttySessionCount === 0 &&
+          "No saved PuTTY sessions were found on this computer. You can pick a .reg export of PuTTY's settings."}
+      </p>
+      <div className="credential-vault__actions">
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<FileInput size={ICON_SIZE.sm} />}
+          onClick={() => setPuttyImportOpen(true)}
+          data-testid="import-migration-putty-btn"
+        >
+          Import from PuTTY…
+        </Button>
+      </div>
+      <p className="settings-panel__description">
+        Bring your saved PuTTY sessions into termiHub: SSH (with key files, proxies and jump hosts),
+        Telnet and Serial sessions, plus the SSH host keys PuTTY accepted. On Windows they are read
+        from this computer; anywhere else, export PuTTY&apos;s registry key to a .reg file on the
+        old computer and pick it here. You see a preview and choose what to import. Passwords are
+        never imported.
       </p>
     </section>
   );
@@ -200,13 +241,16 @@ export function ImportMigrationSettings() {
     </section>
   );
 
-  // Sources found on this computer come first; the rest keep their order (#6581).
+  // Sources found on this computer come first (#6581), PuTTY ahead of the others
+  // (#6583); the rest keep their order.
   const fromToolSections = [
-    { node: mobaxtermSection, detected: mobaxtermFound },
-    { node: sshConfigSection, detected: sshHostsFound },
-    { node: inventorySection, detected: false },
+    { node: mobaxtermSection, detected: mobaxtermFound, detectedRank: 1 },
+    { node: puttySection, detected: puttyFound, detectedRank: 0 },
+    { node: sshConfigSection, detected: sshHostsFound, detectedRank: 2 },
+    { node: inventorySection, detected: false, detectedRank: 3 },
   ]
-    .sort((a, b) => Number(b.detected) - Number(a.detected))
+    .map((s, i) => ({ ...s, rank: s.detected ? s.detectedRank : 10 + i }))
+    .sort((a, b) => a.rank - b.rank)
     .map((s) => s.node);
 
   return (

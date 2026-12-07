@@ -633,6 +633,79 @@ test("sibling names in the connection tree keep the word where they part", async
   await page
     .locator("[data-testid=sidebar]")
     .screenshot({ path: join(DIR, "connection-tree-siblings.png") });
+  // Hovering a row shows its Connect button beside the name (#6632): the tail
+  // and its parting word stay, the button covers none of it.
+  await page.locator("[data-testid=connection-item-kube-production]").hover();
+  await expect(page.locator("[data-testid=connection-connect-kube-production]")).toHaveCSS(
+    "opacity",
+    "1"
+  );
+  await settle(page);
+  await expectPartingWords(page, "connection-tree-siblings (hovered)", labels);
+  expect
+    .soft(
+      await page.evaluate(tailOverlap, "kube-production"),
+      "connection-tree-siblings: the hovered name's tail ends before the Connect button"
+    )
+    .toBeLessThanOrEqual(0);
+});
+
+/**
+ * How far the cut name's last glyph runs past the left edge of the row's
+ * Connect button (#6632): positive means the button covers the name's tail.
+ */
+function tailOverlap(id: string): number | null {
+  const row = document.querySelector<HTMLElement>(`[data-testid="connection-item-${id}"]`);
+  const button = document.querySelector<HTMLElement>(`[data-testid="connection-connect-${id}"]`);
+  const label = row?.querySelector<HTMLElement>(".connection-tree__label");
+  if (!row || !button || !label) return null;
+  // The visible tail: the middle cut's tail box, else the label's own text.
+  const tail = label.querySelector<HTMLElement>(".ui-truncate__tail") ?? label;
+  const range = document.createRange();
+  range.selectNodeContents(tail);
+  const textRight = Math.max(...Array.from(range.getClientRects()).map((r) => r.right));
+  const boxRight = Math.min(textRight, label.getBoundingClientRect().right);
+  return boxRight - button.getBoundingClientRect().left;
+}
+
+test("the hover Connect button never covers a cut name's tail (#6632)", async ({ page }) => {
+  await boot(page, {
+    extraConnections: [
+      { id: "long-name", name: LONG, folderId: null, config: { type: "local", config: {} } },
+    ],
+  });
+  await showSidebar(page, "connections");
+  const row = page.locator("[data-testid=connection-item-long-name]");
+  await row.waitFor();
+  const label = "[data-testid=connection-item-long-name] .connection-tree__label";
+  await settle(page);
+  expect.soft(await page.evaluate(cutCount, label), "the long name is cut").toBe(1);
+  const atRest = await page.evaluate(
+    (id) => document.querySelector(`[data-testid="connection-item-${id}"]`)?.textContent,
+    "long-name"
+  );
+  await row.hover();
+  const button = page.locator("[data-testid=connection-connect-long-name]");
+  await expect(button).toHaveCSS("opacity", "1");
+  await settle(page);
+  const overlap = await page.evaluate(tailOverlap, "long-name");
+  expect(overlap, "the Connect button is rendered").not.toBeNull();
+  expect
+    .soft(overlap ?? 0, "the name's tail ends before the Connect button")
+    .toBeLessThanOrEqual(0);
+  // The slot squeezes only the head: hovering never re-cuts the name (#6495).
+  expect
+    .soft(
+      await page.evaluate(
+        (id) => document.querySelector(`[data-testid="connection-item-${id}"]`)?.textContent,
+        "long-name"
+      ),
+      "hovering keeps the same cut"
+    )
+    .toBe(atRest);
+  await page
+    .locator("[data-testid=sidebar]")
+    .screenshot({ path: join(DIR, "connection-tree-hover-connect.png") });
 });
 
 test("sibling names in automations and schedules keep the word where they part", async ({

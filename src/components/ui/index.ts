@@ -143,6 +143,8 @@ export type { ContentOverlayProps } from "./ContentOverlay";
 export { InlineStatus } from "./InlineStatus";
 export type { InlineStatusProps } from "./InlineStatus";
 
+export { Announcer } from "./Announcer";
+export type { AnnouncerProps } from "./Announcer";
 export { LiveRegion } from "./LiveRegion";
 export type { LiveRegionProps, LiveRegionPoliteness } from "./LiveRegion";
 

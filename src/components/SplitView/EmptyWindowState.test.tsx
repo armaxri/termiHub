@@ -39,6 +39,7 @@ vi.mock("@/services/api", () => ({
   // What another tool left on this computer (#6578), set per test.
   discoverMobaxtermConfigs: vi.fn(() => Promise.resolve(mockMobaxterm)),
   importSshConfigConnections: vi.fn(() => Promise.resolve(mockSshHosts)),
+  discoverPuttySessions: vi.fn(() => Promise.resolve(0)),
 }));
 
 let mockMobaxterm: { path: string }[] = [];

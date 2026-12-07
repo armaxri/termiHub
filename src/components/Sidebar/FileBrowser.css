@@ -639,6 +639,26 @@
   color: var(--text-primary);
 }
 
+.permissions-dialog__special {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm) var(--spacing-md);
+  padding: 0 var(--spacing-sm);
+}
+
+.permissions-dialog__special-label {
+  color: var(--text-primary);
+}
+
+.permissions-dialog__special-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
 .permissions-dialog__octal {
   display: flex;
   align-items: center;

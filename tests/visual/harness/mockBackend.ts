@@ -29,6 +29,7 @@ import {
   VISUAL_SESSION_ID,
 } from "./interactionIds";
 import { MOBAXTERM_CANDIDATES, MOBAXTERM_PREVIEW } from "./mobaxtermImportPreview";
+import { PUTTY_PREVIEW, PUTTY_SESSION_COUNT } from "./puttyImportPreview";
 import { HOST_PLATFORM, INSTALLED_PLUGINS } from "./installedPlugins";
 import {
   EDITOR_PICKER_ROWS,
@@ -65,6 +66,8 @@ export interface VisualScenario {
   serviceEvents?: Record<string, unknown[]>;
   /** The lab agent is connected and too old to read the access log of (#3453). */
   oldAgent?: boolean;
+  /** Each listed agent's last connect error, by agent id (#6591). */
+  agentErrors?: Record<string, string>;
   /**
    * Seed saved connections whose schema secrets are stored (#4431): a plugin
    * connection with stored token fields and an SSH connection whose inline
@@ -76,6 +79,8 @@ export interface VisualScenario {
    * bare-word choices, and answer agent setup's architecture check (#6036).
    */
   choiceHelp?: boolean;
+  /** Keep `detect_agent_arch` pending, so the setup dialog stays detecting (#6647). */
+  agentSetupDetectHold?: boolean;
   /**
    * Answer the plugin file picker, `preview_plugin` and `assess_plugin_trust`
    * with an update whose preview carries an access diff (#4418).
@@ -126,6 +131,11 @@ export interface VisualScenario {
    */
   mobaxtermImport?: boolean;
   /**
+   * Answer `discover_putty_sessions` with saved sessions on this computer and
+   * `preview_putty_import` with a mixed preview (#6583).
+   */
+  puttyImport?: boolean;
+  /**
    * Answer `create_connection` with {@link VISUAL_SESSION_ID}, so a terminal
    * tab gets a live session the spec feeds output to through `emit` (#4949).
    */
@@ -136,8 +146,10 @@ export interface VisualScenario {
    * `timeout.example` (rejects with the typed `timeout` code),
    * `refused.example` (rejects with the typed `refused` code, #5183) and
    * `rejected.example` (rejects with the typed `auth_failed` code, #6485),
-   * and the Docker attach targets `missing-web` (`not_found`), `stopped-web`
-   * (`not_running`) and `docker-down` (`runtime_unavailable`, #6588).
+   * the Docker attach targets `missing-web` (`not_found`), `stopped-web`
+   * (`not_running`) and `docker-down` (`runtime_unavailable`, #6588), and
+   * the SSH hosts `badkey.example` (`key_unusable`) and `oldswitch.example`
+   * (`no_common_algorithm`, #6589).
    */
   connectOverlay?: boolean;
   /** Seed one live SSH host monitor ({@link MONITOR_KEY}) for Open Connections (#4949). */
@@ -1056,6 +1068,17 @@ function regionView(region: string, populated: boolean): unknown {
         ),
       };
     }
+    const agentErrors = window.__VISUAL_SCENARIO__?.agentErrors;
+    if (agentErrors) {
+      return {
+        ...AGENTS_VIEW,
+        agents: AGENTS_VIEW.agents.map((a) =>
+          agentErrors[a.id]
+            ? { ...a, connectionState: "disconnected", lastError: agentErrors[a.id] }
+            : a
+        ),
+      };
+    }
     if (window.__VISUAL_SCENARIO__?.oldAgent) {
       const old = { connectionTypes: [], maxSessions: 4 };
       return {
@@ -1312,6 +1335,7 @@ export function handleCommand(cmd: string, args: Args): unknown {
 
     // ── data the sidebars list ──
     case "detect_agent_arch":
+      if (scenario.agentSetupDetectHold) return new Promise(() => {});
       return {
         arch: "aarch64",
         os: "Linux",
@@ -1322,6 +1346,9 @@ export function handleCommand(cmd: string, args: Args): unknown {
           "https://github.com/armaxri/termiHub/releases/download/v0.1.0/termihub-agent-linux-arm64",
         buildBranch: null,
       };
+    case "setup_remote_agent":
+      // The setup then streams `agent-setup-progress` events (#6647).
+      return { sessionId: "visual-agent-setup" };
     case "network_http_monitor_list":
       return populated ? HTTP_MONITORS : [];
     case "load_connections_and_folders":
@@ -1427,6 +1454,19 @@ export function handleCommand(cmd: string, args: Args): unknown {
         return SSH_DIR_ENTRIES;
       }
       return scenario.fileListing ? LOCAL_ENTRIES : [];
+    case "local_stat": {
+      // A file dropped from the OS (#6621): newer and larger than the listed copy.
+      const path = String(args?.path ?? "");
+      if (!scenario.fileListing || !path.startsWith("/tmp/drop/")) return null;
+      return {
+        name: path.slice("/tmp/drop/".length),
+        path,
+        isDirectory: false,
+        size: 2048,
+        modified: "2026-11-15T09:30:00Z",
+        permissions: null,
+      };
+    }
     case "session_monitoring_set_interval":
       (window.__VISUAL_MONITOR_INTERVALS__ ??= []).push(`${args?.sessionId}:${args?.intervalMs}`);
       return null;
@@ -1459,6 +1499,22 @@ export function handleCommand(cmd: string, args: Args): unknown {
           return Promise.reject({
             code: "refused",
             message: "refused.example:2222: Connection refused (os error 61)",
+          });
+        }
+        if (host === "badkey.example") {
+          // A key file that cannot be read: the typed `key_unusable` (#6589).
+          return Promise.reject({
+            code: "key_unusable",
+            message:
+              "Failed to load key: cannot read ~/.ssh/id_work: No such file or directory (os error 2)",
+          });
+        }
+        if (host === "oldswitch.example") {
+          // No shared SSH algorithm: the typed `no_common_algorithm` (#6589).
+          return Promise.reject({
+            code: "no_common_algorithm",
+            message:
+              'SSH handshake with oldswitch.example:22 failed: No common Kex algorithm - ours: ["curve25519-sha256", "ecdh-sha2-nistp256"], theirs: ["diffie-hellman-group1-sha1"]',
           });
         }
         // Docker attach failures (#6588), as the backend sends them: the
@@ -1526,6 +1582,10 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return scenario.mobaxtermImport ? MOBAXTERM_CANDIDATES : [];
     case "preview_mobaxterm_import":
       return scenario.mobaxtermImport ? MOBAXTERM_PREVIEW : null;
+    case "discover_putty_sessions":
+      return scenario.puttyImport ? PUTTY_SESSION_COUNT : 0;
+    case "preview_putty_import":
+      return scenario.puttyImport ? PUTTY_PREVIEW : null;
 
     default:
       (window.__VISUAL_UNHANDLED__ ??= []).push(cmd);

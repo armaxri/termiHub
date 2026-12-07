@@ -175,7 +175,7 @@ describe("the terminal starts below the top notice (#5908)", () => {
 
   it("the terminal element's top is the slot's top-notice inset", () => {
     const src = readFileSync(join(here, "Terminal.tsx"), "utf8");
-    expect(src).toMatch(/el\.style\.top = `var\(\$\{TOP_NOTICE_INSET_VAR\}\)`/);
+    expect(src).toMatch(/el\.style\.top = `calc\(var\(\$\{TOP_NOTICE_INSET_VAR\}\) \+ /);
   });
 
   it("the inset defaults to 0px wherever the terminal renders", () => {

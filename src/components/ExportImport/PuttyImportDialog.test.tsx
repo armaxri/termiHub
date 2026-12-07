@@ -1,0 +1,249 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { act } from "react";
+import { createRoot, Root } from "react-dom/client";
+import type {
+  ConnectionFolder,
+  MobaxtermHostKey,
+  MobaxtermSession,
+  PuttyImportPreview,
+  SavedConnection,
+} from "@/types/connection";
+import { PuttyImportDialog } from "./PuttyImportDialog";
+import { discoverPuttySessions, importPuttyHostKeys, previewPuttyImport } from "@/services/api";
+import { open as openFileDialog } from "@/services/nativeDialog";
+
+vi.mock("@/services/api", () => ({
+  discoverPuttySessions: vi.fn(),
+  previewPuttyImport: vi.fn(),
+  importPuttyHostKeys: vi.fn(),
+}));
+
+vi.mock("@/services/nativeDialog", () => ({
+  open: vi.fn(),
+}));
+
+const mockedDiscover = vi.mocked(discoverPuttySessions);
+const mockedPreview = vi.mocked(previewPuttyImport);
+const mockedPick = vi.mocked(openFileDialog);
+const mockedImportKeys = vi.mocked(importPuttyHostKeys);
+
+let container: HTMLDivElement;
+let root: Root;
+
+async function flush() {
+  for (let i = 0; i < 4; i += 1) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+}
+
+function q(testid: string): HTMLElement | null {
+  return document.querySelector(`[data-testid="${testid}"]`);
+}
+
+async function click(testid: string) {
+  await act(async () => {
+    (q(testid) as HTMLElement).click();
+  });
+  await flush();
+}
+
+const SSH: MobaxtermSession = {
+  key: "putty-0",
+  name: "web via socks",
+  folderPath: [],
+  sessionType: "SSH",
+  target: "deploy@203.0.113.5",
+  connectionType: "ssh",
+  settings: { host: "203.0.113.5", port: 22, username: "deploy", authMethod: "password" },
+  notes: ["Port forwardings were not imported; set them up as SSH tunnels in termiHub."],
+};
+
+const RAW: MobaxtermSession = {
+  key: "putty-1",
+  name: "legacy raw",
+  folderPath: [],
+  sessionType: "Raw",
+  target: "198.51.100.7",
+  skipReason: "termiHub has no Raw connection type.",
+  notes: [],
+};
+
+const NEW_KEY: MobaxtermHostKey = {
+  id: "ssh-ed25519@22:203.0.113.5",
+  host: "203.0.113.5",
+  port: 22,
+  keyType: "ssh-ed25519",
+  fingerprint: "SHA256:D0k/zRUCvz3ysFQzAG0q7hQl2n/TE2fiVuLyLO5vJFw",
+  knownHostsLine: "203.0.113.5 ssh-ed25519 AAAA",
+  status: "new",
+};
+
+const REGISTRY = "HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY";
+
+function preview(
+  sessions: MobaxtermSession[],
+  hostKeys: MobaxtermHostKey[] = [],
+  source = REGISTRY,
+  fromRegistry = true
+): PuttyImportPreview {
+  return { source, fromRegistry, sessions, hostKeys };
+}
+
+const FOLDERS: ConnectionFolder[] = [];
+const EXISTING: SavedConnection[] = [];
+
+function renderDialog(open = true) {
+  const onImport = vi.fn().mockResolvedValue(undefined);
+  const onOpenChange = vi.fn();
+  act(() => {
+    root.render(
+      <PuttyImportDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        folders={FOLDERS}
+        existingConnections={EXISTING}
+        onImport={onImport}
+      />
+    );
+  });
+  return { onImport, onOpenChange };
+}
+
+describe("PuttyImportDialog (#6583)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  it("does nothing while closed", () => {
+    renderDialog(false);
+    expect(mockedDiscover).not.toHaveBeenCalled();
+  });
+
+  it("previews this computer's sessions when PuTTY has saved some", async () => {
+    mockedDiscover.mockResolvedValue(2);
+    mockedPreview.mockResolvedValue(preview([SSH, RAW]));
+    renderDialog();
+    await flush();
+
+    expect(mockedPreview).toHaveBeenCalledWith(null);
+    expect(q("putty-import-source")?.textContent).toContain(
+      "Reading saved sessions from this computer"
+    );
+    expect(q("putty-import-row-putty-0")?.textContent).toContain("SSH · deploy@203.0.113.5");
+    expect(q("putty-import-row-putty-0")?.textContent).toContain("Port forwardings");
+    expect(q("putty-import-skip-putty-1")?.textContent).toContain("no Raw connection type");
+    expect(q("putty-import-check-putty-1")).toBeNull();
+    expect(q("putty-import-submit")?.textContent).toBe("Import 1");
+  });
+
+  it("offers a .reg file when nothing is found, and previews the picked file", async () => {
+    mockedDiscover.mockResolvedValue(0);
+    mockedPick.mockResolvedValue("/home/a/putty.reg");
+    mockedPreview.mockResolvedValue(preview([SSH], [], "/home/a/putty.reg", false));
+    renderDialog();
+    await flush();
+
+    expect(q("putty-import-source")?.textContent).toContain("No saved PuTTY sessions");
+    expect((q("putty-import-submit") as HTMLButtonElement).disabled).toBe(true);
+    expect(mockedPreview).not.toHaveBeenCalled();
+
+    await click("putty-import-choose-file");
+    expect(mockedPick).toHaveBeenCalledWith(
+      expect.objectContaining({ filters: [expect.objectContaining({ extensions: ["reg"] })] })
+    );
+    expect(mockedPreview).toHaveBeenCalledWith("/home/a/putty.reg");
+    expect(q("putty-import-source")?.textContent).toContain("/home/a/putty.reg");
+    expect(q("putty-import-row-putty-0")).not.toBeNull();
+  });
+
+  it("treats a discovery failure like nothing found", async () => {
+    mockedDiscover.mockRejectedValue("boom");
+    renderDialog();
+    await flush();
+    expect(q("putty-import-source")?.textContent).toContain("No saved PuTTY sessions");
+  });
+
+  it("shows a read error with the backend message", async () => {
+    mockedDiscover.mockResolvedValue(0);
+    mockedPick.mockResolvedValue("/tmp/x.reg");
+    mockedPreview.mockRejectedValue("This file is not a registry export (.reg).");
+    renderDialog();
+    await flush();
+    await click("putty-import-choose-file");
+    expect(q("putty-import-error")?.textContent).toContain("not a registry export");
+  });
+
+  it("imports the selected sessions into the chosen folder and closes", async () => {
+    mockedDiscover.mockResolvedValue(1);
+    mockedPreview.mockResolvedValue(preview([SSH, RAW]));
+    const { onImport, onOpenChange } = renderDialog();
+    await flush();
+    await click("putty-import-submit");
+
+    expect(onImport).toHaveBeenCalledTimes(1);
+    const [folders, connections] = onImport.mock.calls[0] as [
+      ConnectionFolder[],
+      SavedConnection[],
+    ];
+    expect(folders).toEqual([]);
+    expect(connections).toHaveLength(1);
+    expect(connections[0].name).toBe("web via socks");
+    expect(connections[0].folderId).toBeNull();
+    expect(connections[0].config).toEqual({ type: "ssh", config: SSH.settings });
+    expect(mockedImportKeys).not.toHaveBeenCalled();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("trusts host keys only after the opt-in, from the previewed source", async () => {
+    mockedDiscover.mockResolvedValue(0);
+    mockedPick.mockResolvedValue("/home/a/putty.reg");
+    mockedPreview.mockResolvedValue(preview([], [NEW_KEY], "/home/a/putty.reg", false));
+    mockedImportKeys.mockResolvedValue({ imported: 1, alreadyTrusted: 0, skipped: [] });
+    renderDialog();
+    await flush();
+    await click("putty-import-choose-file");
+
+    expect(q("putty-import-hostkey-ssh-ed25519@22:203.0.113.5")).not.toBeNull();
+    expect((q("putty-import-submit") as HTMLButtonElement).disabled).toBe(true);
+
+    await click("putty-import-hostkeys-optin");
+    expect(q("putty-import-submit")?.textContent).toBe("Import host keys");
+    await click("putty-import-submit");
+    expect(mockedImportKeys).toHaveBeenCalledWith("/home/a/putty.reg", [
+      { id: NEW_KEY.id, fingerprint: NEW_KEY.fingerprint },
+    ]);
+  });
+
+  it("re-reads the registry, not a file, for registry host keys", async () => {
+    mockedDiscover.mockResolvedValue(1);
+    mockedPreview.mockResolvedValue(preview([SSH], [NEW_KEY]));
+    mockedImportKeys.mockResolvedValue({ imported: 1, alreadyTrusted: 0, skipped: [] });
+    renderDialog();
+    await flush();
+    await click("putty-import-hostkeys-optin");
+    await click("putty-import-submit");
+    expect(mockedImportKeys).toHaveBeenCalledWith(null, [
+      { id: NEW_KEY.id, fingerprint: NEW_KEY.fingerprint },
+    ]);
+  });
+
+  it("says when the source holds no sessions", async () => {
+    mockedDiscover.mockResolvedValue(0);
+    mockedPick.mockResolvedValue("/home/a/empty.reg");
+    mockedPreview.mockResolvedValue(preview([], [], "/home/a/empty.reg", false));
+    renderDialog();
+    await flush();
+    await click("putty-import-choose-file");
+    expect(q("putty-import-empty")).not.toBeNull();
+  });
+});

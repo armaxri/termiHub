@@ -266,6 +266,50 @@ test("docker attach failures name the container or the runtime", async ({ page }
   await shoot(page, "docker-not-running", testInfo);
 });
 
+// #6589: an unusable SSH key and a server with no shared SSH algorithm each
+// name themselves; the key's screen carries a copyable ssh-keygen command for
+// the configured key, and the raw text stays behind Details.
+test("ssh key and algorithm failures name themselves", async ({ page }, testInfo) => {
+  await boot(page);
+  await page.evaluate(() => {
+    window.__VISUAL_HOLD_CONNECT__ = false;
+  });
+  const heading = page.locator(`${OVERLAY} .ui-content-overlay__heading`);
+  const details = page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`);
+
+  await openTab(
+    page,
+    "badkey.example",
+    {
+      type: "ssh",
+      config: {
+        host: "badkey.example",
+        port: 22,
+        username: "admin",
+        authMethod: "key",
+        keyPath: "~/.ssh/id_work",
+      },
+    },
+    "saved-badkey"
+  );
+  await expect(heading).toHaveText("The SSH key file can't be read");
+  await expect(page.locator(OVERLAY)).toContainText("ssh-keygen -p -f ~/.ssh/id_work");
+  await expect(details).toContainText("cannot read ~/.ssh/id_work");
+  await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
+  await shoot(page, "ssh-key-unusable", testInfo);
+
+  await openTab(
+    page,
+    "oldswitch.example",
+    { type: "ssh", config: { host: "oldswitch.example", port: 22, username: "admin" } },
+    "saved-oldswitch"
+  );
+  await expect(heading).toHaveText("termiHub and the server share no SSH algorithm");
+  await expect(details).toContainText("diffie-hellman-group1-sha1");
+  await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
+  await shoot(page, "ssh-no-common-algorithm", testInfo);
+});
+
 test("the connect ring's animations run without any JS timer (full motion)", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await boot(page);

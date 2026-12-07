@@ -206,6 +206,26 @@ mod tests {
         assert_eq!(entry.permissions.as_deref(), Some("rwxr-xr-x"));
     }
 
+    /// setuid/setgid/sticky reach the permission string (#6649); dropping them
+    /// let the permissions editor write them back as cleared.
+    #[test]
+    fn attrs_to_file_entry_keeps_special_bits() {
+        let dir = attrs_to_file_entry(
+            "tmp".to_string(),
+            "/tmp".to_string(),
+            &attrs(FileMode::DIR.bits() | 0o1777, 4096, 1_600_000_000),
+            None,
+        );
+        assert_eq!(dir.permissions.as_deref(), Some("rwxrwxrwt"));
+        let helper = attrs_to_file_entry(
+            "su".to_string(),
+            "/bin/su".to_string(),
+            &attrs(FileMode::REG.bits() | 0o6755, 10, 1_600_000_000),
+            None,
+        );
+        assert_eq!(helper.permissions.as_deref(), Some("rwsr-sr-x"));
+    }
+
     /// A read-only-for-all file yields a `Some(false)` writable hint.
     #[test]
     fn attrs_to_file_entry_read_only_hint() {

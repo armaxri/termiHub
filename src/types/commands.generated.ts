@@ -108,6 +108,7 @@ import type { PluginPackagePreview } from "@/types/generated/PluginPackagePrevie
 import type { PluginTrustInfo } from "@/types/generated/PluginTrustInfo";
 import type { PluginUpdateCheckResult } from "@/types/generated/PluginUpdateCheckResult";
 import type { ProcessInfo } from "@/types/generated/ProcessInfo";
+import type { PuttyImportPreview } from "@/types/generated/PuttyImportPreview";
 import type { RdpTrustedHost } from "@/types/generated/RdpTrustedHost";
 import type { RecoveryWarning } from "@/types/generated/RecoveryWarning";
 import type { RemoteAgentConfig } from "@/types/generated/RemoteAgentConfig";
@@ -312,6 +313,7 @@ export interface Commands {
     result: unknown;
   };
   discover_mobaxterm_configs: { args: undefined; result: Array<MobaxtermConfigCandidate> };
+  discover_putty_sessions: { args: undefined; result: number };
   dismiss_restored_off: { args: undefined; result: unknown };
   download_app_update: { args: { expectedVersion: string }; result: unknown };
   download_plugin_from_index: { args: { pluginId: string }; result: string };
@@ -418,6 +420,10 @@ export interface Commands {
   import_inventory_hosts: { args: { path: string }; result: Array<InventoryHost> };
   import_mobaxterm_host_keys: {
     args: { path: string; selections: Array<HostKeySelection> };
+    result: HostKeyImportResult;
+  };
+  import_putty_host_keys: {
+    args: { path: null | string; selections: Array<HostKeySelection> };
     result: HostKeyImportResult;
   };
   import_ssh_config_connections: { args: undefined; result: Array<SshConfigImportConnection> };
@@ -610,6 +616,7 @@ export interface Commands {
   preview_import: { args: { json: string }; result: ImportPreview };
   preview_mobaxterm_import: { args: { path: string }; result: MobaxtermImportPreview };
   preview_plugin: { args: { path: string }; result: PluginPackagePreview };
+  preview_putty_import: { args: { path: null | string }; result: PuttyImportPreview };
   preview_schedule_next_run: {
     args: { scheduleId: null | string; rule: ScheduleRule };
     result: null | string;

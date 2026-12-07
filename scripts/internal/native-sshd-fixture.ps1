@@ -61,6 +61,14 @@
     self-test failure the sshd log, `sshd -t`, the task result and the
     OpenSSH event log are printed so CI shows the real cause.
 
+    client-ports -Pids '<pid> ...' (#6600) prints, as a JSON object, the
+    client (source) port of each named connection of the main sshd: the
+    socket's remote port when the TCP table names the connection as its
+    owner, else the last "Connection from ... port N" / "Accepted ... port N"
+    line that connection's PID wrote to the sshd log. The harness matches it
+    against its own app's sockets, so a test drops only its own connection
+    and never a parallel worker's.
+
     This script cannot be exercised off Windows; it is first verified by the
     nightly native-sshd jobs (integration-fixtures.yml, system-integration.yml).
 
@@ -73,7 +81,7 @@
 param(
     [Parameter(Mandatory = $true, Position = 0)]
     [ValidateSet('up', 'start', 'stop', 'env', 'down', 'jump-start', 'jump-stop', 'jump-sessions',
-        'sessions', 'kill-sessions')]
+        'sessions', 'kill-sessions', 'client-ports')]
     [string]$Action,
 
     [string]$Dir = (Join-Path $env:ProgramData 'termihub-native-sshd'),
@@ -531,6 +539,65 @@ function Write-FixtureSession {
     Write-Output (ConvertTo-Json -InputObject ([ordered]@{ master = $masterPid; processes = $procs }) -Depth 4 -Compress)
 }
 
+function Write-FixtureClientPort([string]$PidList) {
+    # JSON {"<pid>": <client port>} for the named connections of the main
+    # sshd (direct children of its master; anything else is left out), so the
+    # harness can tell its own app's connection from a parallel worker's
+    # (#6600). A connection whose port is not known yet is left out too.
+    $ports = [ordered]@{}
+    $masterPid = Get-SshdMasterPid
+    $tokens = @($PidList -split '[\s,]+' | Where-Object { $_ })
+    if ($null -ne $masterPid -and $tokens.Count -gt 0) {
+        $connections = @(Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId=$masterPid" |
+                ForEach-Object { [int]$_.ProcessId })
+        $wanted = @($tokens | ForEach-Object { [int]$_ } | Where-Object { $connections -contains $_ })
+        if ($wanted.Count -gt 0) {
+            Add-ClientPortFromTcpTable $wanted $ports
+            $missing = @($wanted | Where-Object { -not $ports.Contains("$_") })
+            if ($missing.Count -gt 0) {
+                Add-ClientPortFromLog $missing $ports
+            }
+        }
+    }
+    Write-Output (ConvertTo-Json -InputObject $ports -Compress)
+}
+
+function Add-ClientPortFromTcpTable([int[]]$Wanted, $Ports) {
+    # An inherited socket stays owned by the process that accepted it (the
+    # master), so this finds a connection only when it owns its own socket.
+    $listenPort = [int]((Get-Content -LiteralPath $PortFile -Raw).Trim())
+    $sockets = @(Get-NetTCPConnection -LocalPort $listenPort -State Established -ErrorAction SilentlyContinue)
+    foreach ($socket in $sockets) {
+        $owner = [int]$socket.OwningProcess
+        if ($Wanted -contains $owner) {
+            $Ports["$owner"] = [int]$socket.RemotePort
+        }
+    }
+}
+
+function Add-ClientPortFromLog([int[]]$Wanted, $Ports) {
+    # Win32-OpenSSH prefixes each line of its -E log with the writing PID.
+    # The last match wins, so a reused PID's older line is overridden by the
+    # line the live connection wrote.
+    if (-not (Test-Path -LiteralPath $LogFile)) {
+        return
+    }
+    $pattern = '^(?<pid>\d+) .*?(?:Connection from \S+ port (?<port>\d+) on |Accepted \S+ for \S+ from \S+ port (?<port>\d+)\b)'
+    # sshd keeps the log open for writing: share it rather than lock it.
+    $stream = [IO.File]::Open($LogFile, 'Open', 'Read', 'ReadWrite, Delete')
+    $reader = [IO.StreamReader]::new($stream)
+    try {
+        while ($null -ne ($line = $reader.ReadLine())) {
+            $match = [regex]::Match($line, $pattern)
+            if ($match.Success -and $Wanted -contains [int]$match.Groups['pid'].Value) {
+                $Ports[$match.Groups['pid'].Value] = [int]$match.Groups['port'].Value
+            }
+        }
+    } finally {
+        $reader.Dispose()
+    }
+}
+
 function Stop-FixtureSession([string]$PidList) {
     # Each PID must name a connection of the main sshd (a direct child of its
     # master), so nothing else on the host is ever touched. The connection's
@@ -919,6 +986,7 @@ switch ($Action) {
     'jump-sessions' { Assert-Jump; Write-Output (Get-GatewaySessionCount) }
     'sessions' { Assert-State; Write-FixtureSession }
     'kill-sessions' { Assert-State; Stop-FixtureSession $Pids }
+    'client-ports' { Assert-State; Write-FixtureClientPort $Pids }
     'env' { Assert-State; Write-FixtureEnvironment $GitHubEnv.IsPresent }
     'down' { Invoke-Down }
 }

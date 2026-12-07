@@ -15,7 +15,7 @@ use russh::keys::ssh_key::PublicKey;
 use serde::{Deserialize, Serialize};
 use termihub_core::backends::ssh::host_key::{check_system_known_hosts, KnownHostsStatus};
 
-use super::hostkeys::{convert, parse_host_keys, parse_target, ConvertedHostKey};
+use super::hostkeys::{convert, parse_host_keys, parse_target, ConvertedHostKey, RawHostKey};
 use crate::session::ssh_trust_store::{SshTrustStore, TrustLookup};
 
 /// Skip reason for a key whose host already trusts a different key.
@@ -173,8 +173,17 @@ fn host_port(key: &ConvertedHostKey) -> String {
 
 /// Build the preview entries for every `[SSH_Hostkeys]` line of `text`.
 pub fn host_key_entries(text: &str, trust: &dyn TrustCheck) -> Vec<MobaxtermHostKey> {
-    parse_host_keys(text)
-        .iter()
+    host_key_entries_from_raw(&parse_host_keys(text), trust)
+}
+
+/// Build the preview entries for already-split host-key cache entries — the
+/// PuTTY importer (#6583) reads the same cache format from the registry or a
+/// `.reg` export rather than from an ini section.
+pub fn host_key_entries_from_raw(
+    raws: &[RawHostKey],
+    trust: &dyn TrustCheck,
+) -> Vec<MobaxtermHostKey> {
+    raws.iter()
         .map(|raw| match convert(raw) {
             Ok(key) => {
                 let verdict = trust.classify(&key);
@@ -222,10 +231,18 @@ pub fn import_host_keys(
     store: &SshTrustStore,
     trust: &dyn TrustCheck,
 ) -> HostKeyImportResult {
-    let raw_by_id: HashMap<String, _> = parse_host_keys(text)
-        .into_iter()
-        .map(|raw| (raw.id.clone(), raw))
-        .collect();
+    import_host_keys_from_raw(parse_host_keys(text), selections, store, trust)
+}
+
+/// [`import_host_keys`] over already-split host-key cache entries (the PuTTY
+/// importer, #6583). Same re-validation and conflict rules.
+pub fn import_host_keys_from_raw(
+    raws: Vec<RawHostKey>,
+    selections: &[HostKeySelection],
+    store: &SshTrustStore,
+    trust: &dyn TrustCheck,
+) -> HostKeyImportResult {
+    let raw_by_id: HashMap<String, _> = raws.into_iter().map(|raw| (raw.id.clone(), raw)).collect();
     let mut result = HostKeyImportResult::default();
     let mut added: HashMap<String, HashSet<String>> = HashMap::new();
     let mut seen: HashSet<&str> = HashSet::new();

@@ -191,10 +191,14 @@
   color: var(--text-secondary-on-selection);
 }
 
-/* Keyboard focus ring for the roving tab stop (#2071). */
+/* Keyboard focus ring for the roving tab stop (#2071), drawn inside the tab
+   (#6635): a tab is as tall as the strip, whose scroller clips overflow, so a
+   ring outside the tab lost its top, bottom and left and read as a divider.
+   An outline takes no space, so tab widths (and the fill measurement) stay put;
+   it also survives forced colours, which drop box-shadow. */
 .tab:focus-visible {
-  outline: none;
-  box-shadow: var(--shadow-focus);
+  outline: var(--focus-ring-width) solid var(--focus-border);
+  outline-offset: calc(-1 * var(--focus-ring-width));
   z-index: var(--z-base);
 }
 

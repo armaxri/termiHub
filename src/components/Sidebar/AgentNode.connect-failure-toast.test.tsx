@@ -148,7 +148,7 @@ describe("AgentNode — a failed connect shows the row and a toast, no dialog (#
     renderAgent(makeAgent());
     await failConnect("[thub-code:unreachable] connect timed out");
     expect(dialog()).toBeNull();
-    expect(q(`agent-reason-${AGENT_ID}`)?.textContent).toContain("Could not reach edge.example.");
+    expect(q(`agent-reason-${AGENT_ID}`)?.textContent).toContain("Host unreachable: edge.example.");
   });
 
   it("raises an error toast that names the agent and the reason, with Show error", async () => {
@@ -158,7 +158,7 @@ describe("AgentNode — a failed connect shows the row and a toast, no dialog (#
     expect(error).toHaveBeenCalledOnce();
     const [title, options] = error.mock.calls[0];
     expect(title).toBe("Could not connect to Edge gateway");
-    expect(options?.description).toBe("edge.example refused the sign-in.");
+    expect(options?.description).toBe("edge.example rejected the sign-in.");
     expect(options?.action?.label).toBe("Show error");
     // The toast's Show error opens the full error.
     await act(async () => {

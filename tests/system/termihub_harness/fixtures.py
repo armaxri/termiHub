@@ -1550,6 +1550,21 @@ class SshServerControl:
         # listening for other/future sessions (only these PIDs die).
         self._exec(["kill", "-9", *targets])
 
+    def session_snapshot(self, app_pid: Optional[int]) -> "native_ssh.SessionSnapshot":
+        """The native twin's per-app snapshot (#6600). The container sees a
+        port-forwarder as every client, so here it holds the session PIDs only."""
+        del app_pid  # the container cannot attribute a connection to an app
+        return native_ssh.SessionSnapshot(
+            pids=frozenset(self.session_pids()), client_ports=frozenset()
+        )
+
+    def new_sessions(
+        self, before: "native_ssh.SessionSnapshot", app_pid: Optional[int]
+    ) -> set[str]:
+        """The sshd sessions that appeared since ``before`` (a plain diff)."""
+        del app_pid
+        return self.session_pids() - before.pids
+
     def read_file(self, path: str) -> str:
         """The contents of ``path`` inside the container (read as root).
 
