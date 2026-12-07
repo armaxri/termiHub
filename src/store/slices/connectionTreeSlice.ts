@@ -13,7 +13,6 @@ import {
   reorderConnections as persistConnectionOrder,
   reloadExternalConnections as apiReloadExternalConnections,
 } from "@/services/storage";
-import { newId } from "@/services/transport/ids";
 import { currentConnectionsView, persistWithOverlay } from "@/store/connectionsBridge";
 import {
   moveConnection,
@@ -37,6 +36,7 @@ import { readConfigBoolean, readConfigString } from "@/utils/connectionConfigFie
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { deferDelete, isDeleteUndone, showUndoToast } from "@/utils/undoableDelete";
+import { duplicateConnections, type DuplicateTarget } from "./connectionDuplicate";
 import {
   currentFolderPlacement,
   folderMoveRefusal,
@@ -133,7 +133,21 @@ export interface ConnectionTreeSlice {
    * toast moves it back to where it was.
    */
   moveFolder: (folderId: string, parentId: string | null, index: number | null) => void;
-  duplicateConnection: (connectionId: string) => void;
+  /**
+   * Duplicate one connection (#6841): the copy appears right after it, with
+   * its stored secrets. Resolves with the copy's persisted id, or `null` when
+   * it failed (already toasted).
+   */
+  duplicateConnection: (connectionId: string) => Promise<string | null>;
+  /**
+   * Duplicate several connections in order (#6841) — bulk Duplicate, and
+   * Paste with `target.folderId` set to the folder the copies go into.
+   * Resolves with the persisted ids of the copies that were saved.
+   */
+  duplicateConnections: (
+    connectionIds: readonly string[],
+    target?: DuplicateTarget
+  ) => Promise<string[]>;
   moveConnectionToFolder: (connectionId: string, folderId: string | null) => void;
   bulkMoveConnectionsToFolder: (connectionIds: string[], folderId: string | null) => void;
   /**
@@ -650,28 +664,13 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
       });
     },
 
-    duplicateConnection: (connectionId) => {
-      const original = currentConnectionsView().connections.find((c) => c.id === connectionId);
-      if (!original) return;
-      const duplicate: SavedConnection = {
-        ...original,
-        id: newId("conn"),
-        name: `Copy of ${original.name}`,
-        // A copy has never connected: it ranks as unused (#5940).
-        lastUsedAt: undefined,
-      };
-      frontendLog("connection_sync", `duplicateConnection: persisting copy of ${connectionId}`);
-      // A rejected persist drops the overlay, so a never-persisted duplicate
-      // disappears (FES-005, #2831).
-      persistWithOverlay(
-        upsertConnection(duplicate),
-        () => persistConnection(stripPassword(duplicate)),
-        { previewId: duplicate.id }
-      ).catch((err) => {
-        frontendLog("app_store", `Failed to persist duplicated connection: ${errorMessage(err)}`);
-        toast.error(`Failed to duplicate ${original.name}: ${errorMessage(err)}`);
-      });
+    duplicateConnection: async (connectionId) => {
+      const [id] = await get().duplicateConnections([connectionId]);
+      return id ?? null;
     },
+
+    duplicateConnections: (connectionIds, target = {}) =>
+      duplicateConnections(connectionIds, target, (id) => get().openConnectionEditorTab(id)),
 
     moveConnectionToFile: async (connectionId, targetSource) => {
       const conn = currentConnectionsView().connections.find((c) => c.id === connectionId);

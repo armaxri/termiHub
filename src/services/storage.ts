@@ -21,6 +21,8 @@ import {
   reorderRemoteAgents as apiReorderRemoteAgents,
   reorderConnections as apiReorderConnections,
   getRecoveryWarnings,
+  duplicateConnectionInBackend,
+  type DuplicatedConnection,
 } from "./api";
 
 /** Load all saved connections, folders, and agents from the backend (unified) */
@@ -42,6 +44,18 @@ export async function loadConnections(): Promise<{
  */
 export async function persistConnection(connection: SavedConnection): Promise<string> {
   return await saveConnection(connection);
+}
+
+/**
+ * Persist `connection` as a duplicate of `originalId` (#6841): the backend
+ * places it after the original and copies the original's stored secrets.
+ */
+export async function persistDuplicate(
+  connection: SavedConnection,
+  originalId: string,
+  originalSource: string | null
+): Promise<DuplicatedConnection> {
+  return await duplicateConnectionInBackend(connection, originalId, originalSource);
 }
 
 /** Delete a connection from persistent storage */

@@ -29,6 +29,8 @@ import {
   Pencil,
   Trash2,
   Copy,
+  CopyPlus,
+  ClipboardPaste,
   Activity,
   Server,
   Route,
@@ -77,11 +79,13 @@ import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useSectionResize } from "@/hooks/useSectionResize";
 import { useTreeSelection } from "@/hooks/useTreeSelection";
 import { SelectionCountLine } from "./SelectionCountLine";
+import { useConnectionClipboard, type ConnectionClipboardActions } from "./useConnectionClipboard";
 import {
   bulkCountFor,
   bulkNamesList,
   extendSelectionDelta,
   isToggleSelectKey,
+  modKeyHint,
 } from "./connectionSelection";
 import {
   useSidebarFollowsActiveTab,
@@ -167,6 +171,8 @@ interface ConnectionMoveActions {
   moveToFolder: (connectionId: string, folderId: string | null) => void;
   /** Drag, menu and keyboard moves for folder rows (#6839). */
   folders: FolderMoveActions;
+  /** Copy and Paste of connections between folders (#6841). */
+  clipboard: ConnectionClipboardActions;
 }
 
 /** Whether the saved connections hold a match for `filter`. */
@@ -424,6 +430,11 @@ const TreeNode = memo(function TreeNode({
             >
               <Pencil size={ICON_SIZE.sm} /> Rename
             </MenuItem>
+            <PasteMenuItem
+              clipboard={moveActions.clipboard}
+              folderId={folder.id}
+              testId="context-folder-paste"
+            />
             <MenuSeparator />
             <FolderMoveMenuItems folder={folder} actions={moveActions.folders} />
             <MenuSeparator />
@@ -911,19 +922,23 @@ const ConnectionItem = memo(function ConnectionItem({
               <MenuSeparator />
             </>
           )}
-          {/* Duplicate copies one row, so a multi-selection hides it rather
-              than copy only the clicked row; bulk duplicate is #6841. */}
-          {bulkCount === 0 && (
-            <>
-              <MenuItem
-                onSelect={() => onDuplicate(connection.id)}
-                data-testid="context-connection-duplicate"
-              >
-                <Copy size={ICON_SIZE.sm} /> Duplicate
-              </MenuItem>
-              <MenuSeparator />
-            </>
-          )}
+          {/* Duplicate and Copy act on the whole selection (#6841). */}
+          <MenuItem
+            onSelect={() => onDuplicate(connection.id)}
+            data-testid="context-connection-duplicate"
+          >
+            <CopyPlus size={ICON_SIZE.sm} />{" "}
+            {bulkCount > 0 ? `Duplicate ${bulkCount} connections` : "Duplicate"}
+            <span className="ui-menu__hint">{modKeyHint("D")}</span>
+          </MenuItem>
+          <MenuItem
+            onSelect={() => moveActions.clipboard.copy(connection.id)}
+            data-testid="context-connection-copy"
+          >
+            <Copy size={ICON_SIZE.sm} /> {bulkCount > 0 ? `Copy ${bulkCount} connections` : "Copy"}
+            <span className="ui-menu__hint">{modKeyHint("C")}</span>
+          </MenuItem>
+          <MenuSeparator />
           <ConnectionMoveItems
             connection={connection}
             moveActions={moveActions}
@@ -943,6 +958,28 @@ const ConnectionItem = memo(function ConnectionItem({
     </>
   );
 });
+
+/** "Paste" into a folder or the top level (#6841); disabled until something is copied. */
+function PasteMenuItem({
+  clipboard,
+  folderId,
+  testId,
+}: {
+  clipboard: ConnectionClipboardActions;
+  folderId: string | null;
+  testId: string;
+}) {
+  return (
+    <MenuItem
+      disabled={!clipboard.canPaste}
+      onSelect={() => clipboard.paste(folderId)}
+      data-testid={testId}
+    >
+      <ClipboardPaste size={ICON_SIZE.sm} /> Paste
+      <span className="ui-menu__hint">{modKeyHint("V")}</span>
+    </MenuItem>
+  );
+}
 
 /** Context-menu items that move a connection without dragging it (#4528). */
 function ConnectionMoveItems({
@@ -1087,7 +1124,6 @@ export function ConnectionList() {
   const deleteFolderWithUndo = useAppStore((s) => s.deleteFolderWithUndo);
   const addFolder = useAppStore((s) => s.addFolder);
   const updateFolder = useAppStore((s) => s.updateFolder);
-  const duplicateConnection = useAppStore((s) => s.duplicateConnection);
   const moveConnectionToFolder = useAppStore((s) => s.moveConnectionToFolder);
   const bulkMoveConnectionsToFolder = useAppStore((s) => s.bulkMoveConnectionsToFolder);
   const reorderConnections = useAppStore((s) => s.reorderConnections);
@@ -1132,6 +1168,7 @@ export function ConnectionList() {
     toggleItem: toggleConnectionSelected,
     extendTo: extendConnectionSelection,
     selectAll: selectAllConnections,
+    selectMany: selectConnections,
   } = useTreeSelection(flatVisibleConnectionIds);
   // The rows a menu action on `connectionId` acts on: the visible part of the
   // selection when the row is in a multi-selection, else the row alone. A bulk
@@ -1392,6 +1429,17 @@ export function ConnectionList() {
     }),
     [folders, moveFolder]
   );
+  // Duplicate, Copy and Paste (#6841): menu items and Ctrl/Cmd+D / C / V.
+  const connectionClipboard = useConnectionClipboard({
+    connections,
+    folders,
+    bulkTargetsFor,
+    nodeIndexById,
+    selectMany: selectConnections,
+    focusRow,
+    filterActive: filter !== null,
+  });
+  const { clipboard, handleKey: handleClipboardKey } = connectionClipboard;
   const moveActions = useMemo<ConnectionMoveActions>(
     () => ({
       folderTargets,
@@ -1399,8 +1447,16 @@ export function ConnectionList() {
       moveBy: stableMoveBy,
       moveToFolder: stableMoveToFolder,
       folders: folderMoveActions,
+      clipboard,
     }),
-    [folderTargets, canMoveConnectionBy, stableMoveBy, stableMoveToFolder, folderMoveActions]
+    [
+      folderTargets,
+      canMoveConnectionBy,
+      stableMoveBy,
+      stableMoveToFolder,
+      folderMoveActions,
+      clipboard,
+    ]
   );
 
   // Per-row keydown: tree-specific keys (expand/collapse, move to parent/child,
@@ -1412,6 +1468,7 @@ export function ConnectionList() {
       const index = getNodeIndex(nodeId);
       const node = treeNodes[index];
       if (!node) return;
+      if (handleClipboardKey(event, node)) return;
       const moveDelta = moveShortcutDelta(event);
       if (moveDelta !== null) {
         event.preventDefault();
@@ -1481,6 +1538,7 @@ export function ConnectionList() {
       folderMoveActions,
       extendConnectionSelection,
       toggleConnectionSelected,
+      handleClipboardKey,
     ]
   );
 
@@ -1585,12 +1643,7 @@ export function ConnectionList() {
     ]
   );
 
-  const handleDuplicate = useCallback(
-    (connectionId: string) => {
-      duplicateConnection(connectionId);
-    },
-    [duplicateConnection]
-  );
+  const handleDuplicate = connectionClipboard.duplicate;
 
   const handleDeleteFolder = useCallback(
     (folderId: string, focusAfter?: FocusTarget) => {
@@ -2487,6 +2540,11 @@ function RootDropZone({
         <MenuItem onSelect={newFolderMenu.request} data-testid="context-root-new-folder">
           <FolderPlus size={ICON_SIZE.sm} /> New folder
         </MenuItem>
+        <PasteMenuItem
+          clipboard={moveActions.clipboard}
+          folderId={null}
+          testId="context-root-paste"
+        />
       </ContextMenuContent>
     </ContextMenuRoot>
   );

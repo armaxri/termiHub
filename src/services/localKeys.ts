@@ -156,6 +156,21 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
         keys: ["Mod+A"],
         action: "Connections: select every connection the tree shows",
       },
+      {
+        id: "duplicate",
+        keys: ["Mod+D"],
+        action: "Connections: duplicate the row, or every selected row",
+      },
+      {
+        id: "copy",
+        keys: ["Mod+C"],
+        action: "Connections: copy the row, or every selected row",
+      },
+      {
+        id: "paste",
+        keys: ["Mod+V"],
+        action: "Paste copied connections into the folder, or into the row's folder",
+      },
       { id: "clear-selection", keys: ["Escape"], action: "Clear the selection" },
     ],
   },

@@ -47,6 +47,27 @@ export function upsertConnection(connection: SavedConnection): ConnectionsFold {
   };
 }
 
+/**
+ * Add the connection directly after the connection `afterId` (#6841), or at
+ * the end when `afterId` is `null` or not in the view; replace the entry with
+ * the same id (in place) when there is one.
+ */
+export function insertConnectionAfter(
+  connection: SavedConnection,
+  afterId: string | null
+): ConnectionsFold {
+  return (view) => {
+    if (view.connections.some((c) => c.id === connection.id)) {
+      return upsertConnection(connection)(view);
+    }
+    const anchor = afterId === null ? -1 : view.connections.findIndex((c) => c.id === afterId);
+    if (anchor === -1) return upsertConnection(connection)(view);
+    const connections = [...view.connections];
+    connections.splice(anchor + 1, 0, connection);
+    return { folders: view.folders, connections };
+  };
+}
+
 /** Replace the entry with the same id; a no-op when there is none. */
 export function replaceConnection(connection: SavedConnection): ConnectionsFold {
   return (view) => ({
