@@ -287,8 +287,9 @@ describe("ConnectionEditor — primary footer action (#5755)", () => {
 
     it("on a new connection with an invalid form, Enter neither saves nor connects", async () => {
       await render({ connectionId: "new", folderId: null });
-      // Blank name: the form is invalid, so the primary action is gated.
-      setValue(nameInput(), "");
+      // A duplicate name: the form is invalid, so the primary action is gated.
+      // (A blank name is not: the target names the connection, #6646.)
+      setValue(nameInput(), EXISTING.name);
       await flush();
       await pressEnter(nameInput());
 

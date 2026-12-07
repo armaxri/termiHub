@@ -13,6 +13,7 @@ logic is unit-testable with stub driver/app objects, no app launch needed.
 from __future__ import annotations
 
 import json
+import os
 import platform
 import shutil
 import time
@@ -21,8 +22,17 @@ from typing import Any, Callable, Iterable, Optional, Sequence
 
 from . import deadlines
 
+#: Overrides :data:`ARTIFACT_ROOT`. The machinery tests that run a throwaway
+#: pytest session point it at their own ``tmp_path``, so parallel xdist workers
+#: never share (or delete) one ``reruns/<lane>.json``.
+ARTIFACT_ROOT_ENV = "TERMIHUB_ARTIFACT_ROOT"
+
 #: Where bundles are written (git-ignored). One subdir per failing test node id.
-ARTIFACT_ROOT = Path(__file__).resolve().parents[1] / "artifacts"
+ARTIFACT_ROOT = (
+    Path(os.environ[ARTIFACT_ROOT_ENV])
+    if os.environ.get(ARTIFACT_ROOT_ENV)
+    else Path(__file__).resolve().parents[1] / "artifacts"
+)
 
 #: Command timeout for the failure-path diagnostic probes (issue #2460). A bridge
 #: verb that times out is exactly when the bundle matters most, but the probes run

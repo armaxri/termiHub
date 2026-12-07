@@ -193,9 +193,40 @@
   color: var(--text-secondary);
 }
 
-.agent-setup-dialog__unsupported {
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+/* Architecture warning (#6659): no agent for the host, or a build for another processor. */
+.agent-setup-dialog__warning {
+  display: flex;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  border-radius: var(--radius-md);
+  background: var(--bg-warning);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 40%, transparent);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.agent-setup-dialog__warning-icon {
+  flex-shrink: 0;
+  color: var(--color-warning);
+  margin-top: 1px;
+}
+
+.agent-setup-dialog__warning-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.agent-setup-dialog__warning-title {
+  margin: 0;
+  font-weight: var(--font-weight-medium);
+}
+
+.agent-setup-dialog__warning-text {
+  margin: 0;
+  color: var(--text-primary);
 }
 
 /* Download URL display */

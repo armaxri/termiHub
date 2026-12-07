@@ -175,8 +175,17 @@ class TestProductRunTabbarControls(
                 if self.driver.exists(row)
             }
         finally:
-            if self.driver.exists(MENU):
-                self.driver.press_key("Escape")
+            self._close_menu()
+
+    def _close_menu(self) -> None:
+        """Close the '…' menu and wait until it is gone.
+
+        While it is open its dismiss layer covers the toolbar, so a click on the
+        'Recording' chip lands on ``<html>`` (#6691).
+        """
+        if self.driver.exists(MENU):
+            self.driver.press_key("Escape")
+        self.wait(lambda: not self.driver.exists(MENU), what="the '…' menu to close")
 
     def test_10_one_plus_on_the_toolbar(self):
         with self.step(
@@ -262,10 +271,11 @@ class TestProductRunTabbarControls(
                 self.driver.click(MORE)
                 self.wait(lambda: self.driver.exists(MENU), what="the '…' menu")
                 self.shot(label="menu-recording")
-                self.driver.press_key("Escape")
+                self._close_menu()
                 on = self._menu_rows()
             finally:
                 # Nothing was typed, so stopping keeps no recording.
+                self._close_menu()
                 if self.driver.exists(RECORDING_CHIP):
                     self.driver.click(RECORDING_CHIP)
             self.evidence(f"recording rows {on}")
