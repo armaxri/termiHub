@@ -79,11 +79,17 @@ describe("assessBulkClose — 'only when a program is running' (#6751)", () => {
     });
   });
 
-  it("closes a panel of idle prompts without asking", () => {
+  it("offers only the merge for a panel of idle prompts (#6750)", () => {
+    // Nothing runs, so the close confirm alone would not ask; the dialog shows
+    // because merging would keep the sessions the close ends.
     const { panelId } = seedPanel([{ state: "idle" }]);
     act(() => closePanelGuarded(panelId));
-    expect(getAllLeaves(layoutState().rootPanel).map((l) => l.id)).not.toContain(panelId);
-    expect(useAppStore.getState().pendingSessionCloseConfirm).toBeNull();
+    expect(getAllLeaves(layoutState().rootPanel).map((l) => l.id)).toContain(panelId);
+    expect(useAppStore.getState().pendingSessionCloseConfirm).toMatchObject({
+      kind: "panel",
+      runningCount: 0,
+      mergeInto: { place: "Left" },
+    });
   });
 
   it("asks before closing a panel with a running program, with the count", () => {
