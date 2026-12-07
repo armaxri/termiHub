@@ -6,15 +6,16 @@
  *   border), and its keyboard focus ring is drawn whole, not clipped by the
  *   scrolling chip strip to a stray ")" arc;
  * - at 800x600 the new-connection editor's "Still needed: …" line, the reason
- *   Save is off, reads in full instead of "Still needed: a na…".
+ *   Save is off, reads in full instead of being cut with an ellipsis.
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
 
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 
@@ -35,11 +36,36 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function boot(page: Page): Promise<void> {
+async function boot(page: Page, scenario?: VisualScenario): Promise<void> {
+  if (scenario) {
+    await page.addInitScript((sc) => {
+      window.__VISUAL_SCENARIO__ = sc;
+    }, scenario);
+  }
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator("[data-testid=sidebar]").waitFor();
   await settle(page);
+}
+
+/**
+ * A new SSH connection (the sshType scenario offers the SSH type): its host is
+ * still empty, so the footer says "Still needed: host". The name is derived
+ * from the target since #6646, so a new local shell needs nothing and shows no
+ * reason at all.
+ */
+async function openNewSshEditor(page: Page): Promise<Locator> {
+  await boot(page, { sshType: true });
+  await page.evaluate(() => {
+    void window.__visual.store.getState().openConnectionEditorTab("new");
+  });
+  const editor = page.locator(EDITOR);
+  await editor.waitFor();
+  // A new connection starts as a local shell; pick SSH.
+  await editor.locator("[data-testid=connection-editor-type-select]").click();
+  await page.getByRole("option", { name: /^SSH/ }).click();
+  await editor.locator("[data-testid=field-host]").waitFor({ timeout: 10_000 });
+  return editor;
 }
 
 test.describe("toolbar New tab group control (#6702)", () => {
@@ -93,12 +119,7 @@ test.describe("connection editor footer reason at 800x600 (#6702)", () => {
   test.use({ viewport: { width: 800, height: 600 } });
 
   test("the Still needed line reads in full above the buttons", async ({ page }) => {
-    await boot(page);
-    await page.evaluate(() => {
-      void window.__visual.store.getState().openConnectionEditorTab("new");
-    });
-    const editor = page.locator(EDITOR);
-    await editor.waitFor();
+    const editor = await openNewSshEditor(page);
     const reason = editor.locator("[data-testid=connection-editor-still-needed]");
     await expect(reason).toContainText("Still needed");
     const text = reason.locator(".ui-inline-status__text");
@@ -128,7 +149,7 @@ test.describe("connection editor footer reason at 800x600 (#6702)", () => {
     await footer.screenshot({ path: join(SCREENS, "layout-review-6702", "editor-footer-800.png") });
 
     // Once nothing is missing the row goes, and the footer is one line again.
-    await editor.locator("[data-testid=connection-editor-name-input]").fill("Box");
+    await editor.locator("[data-testid=field-host]").fill("build.example.com");
     await expect(reason).toBeEmpty();
     const save = (await editor.locator("[data-testid=connection-editor-save]").boundingBox())!;
     const cancel = (await editor.locator("[data-testid=connection-editor-cancel]").boundingBox())!;
@@ -140,12 +161,7 @@ test.describe("connection editor footer at 1280x800 (#6702)", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
   test("keeps the reason beside the buttons on one row", async ({ page }) => {
-    await boot(page);
-    await page.evaluate(() => {
-      void window.__visual.store.getState().openConnectionEditorTab("new");
-    });
-    const editor = page.locator(EDITOR);
-    await editor.waitFor();
+    const editor = await openNewSshEditor(page);
     const reason = editor.locator("[data-testid=connection-editor-still-needed]");
     await expect(reason).toContainText("Still needed");
     const reasonBox = (await reason.boundingBox())!;
