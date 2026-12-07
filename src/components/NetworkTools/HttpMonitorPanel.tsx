@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { RefreshCw } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { Button, Tooltip, toast, EmptyState } from "@/components/ui";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useAppStore } from "@/store/appStore";
@@ -34,6 +34,7 @@ import {
   type HttpMonitorDraft,
 } from "./httpMonitorDraft";
 import { useMonitorEditRequest } from "./monitorEditRequest";
+import { useMonitorShowRequest } from "./monitorShowRequest";
 import type { MonitorNextStep } from "./monitorRow";
 import { t, tf } from "@/i18n/catalog";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
@@ -74,6 +75,9 @@ export function HttpMonitorPanel() {
   // What the last save did, said beside the buttons (#6341): the form is then
   // a blank new-monitor draft again, never the saved one.
   const [saved, setSaved] = useState<SavedStatus | null>(null);
+  // Whether the form shows (#6830). A monitor opened from the sidebar shows its
+  // checks at the top, with the New monitor form folded behind a button.
+  const [formOpen, setFormOpen] = useState(() => !useMonitorShowRequest.getState().showId);
 
   const urlRef = useAutofocusSelect<HTMLInputElement>();
 
@@ -129,6 +133,7 @@ export function HttpMonitorPanel() {
     activeMonitorIdRef.current = null;
     setActiveMonitorId(null);
     setHistory([]);
+    setFormOpen(true);
     stopListening();
   }, [stopListening]);
 
@@ -205,6 +210,7 @@ export function HttpMonitorPanel() {
   /** Fill the form with a saved monitor's settings, in `kind` mode. */
   const loadIntoForm = useCallback((kind: "edit" | "repair", monitor: HttpMonitorState) => {
     setSaved(null);
+    setFormOpen(true);
     setMode({ kind, monitor });
     setDraft({ ...draftFromMonitor(monitor), ...(kind === "repair" && { runLocation: null }) });
     setEditorKey((key) => key + 1);
@@ -332,6 +338,38 @@ export function HttpMonitorPanel() {
     useMonitorEditRequest.getState().clear();
   }, [editRequest, monitors, handleEdit]);
 
+  /** Unfold the New monitor form and put the cursor in its URL. */
+  const openForm = useCallback(() => {
+    setFormOpen(true);
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>('[data-testid="http-monitor-url"]')?.focus()
+    );
+  }, []);
+
+  // "Open" on a monitor (sidebar row, its menu, a down alert) shows its checks
+  // at the top (#6830); a form being edited stays open.
+  const showRequest = useMonitorShowRequest((s) => s.showId);
+  const editing = mode.kind !== "new";
+  useEffect(() => {
+    if (!showRequest || !monitors.some((m) => m.config.id === showRequest)) return;
+    useMonitorShowRequest.getState().clear();
+    if (!editing) setFormOpen(false);
+    void showMonitor(showRequest);
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>('[data-testid="http-monitor-displayed-title"]')
+        ?.scrollIntoView?.({ block: "nearest" })
+    );
+  }, [showRequest, monitors, editing, showMonitor]);
+
+  // "New monitor" from the sidebar opens the form.
+  const newRequest = useMonitorShowRequest((s) => s.newForm);
+  useEffect(() => {
+    if (!newRequest) return;
+    useMonitorShowRequest.getState().clear();
+    openForm();
+  }, [newRequest, openForm]);
+
   const handleStop = useCallback(async () => {
     if (!activeMonitorIdRef.current) return;
     try {
@@ -449,18 +487,31 @@ export function HttpMonitorPanel() {
         </div>
       </div>
 
-      <HttpMonitorEditor
-        key={editorKey}
-        mode={shownMode}
-        draft={draft}
-        onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
-        agents={agents}
-        saved={saved}
-        urlRef={urlRef}
-        onSaveAndRun={shownMode.kind === "new" ? handleStart : () => handleSaveEdit(true)}
-        onSave={() => handleSaveEdit(false)}
-        onCancel={resetDraft}
-      />
+      {formOpen || (!activeMonitorId && !showRequest) ? (
+        <HttpMonitorEditor
+          key={editorKey}
+          mode={shownMode}
+          draft={draft}
+          onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
+          agents={agents}
+          saved={saved}
+          urlRef={urlRef}
+          onSaveAndRun={shownMode.kind === "new" ? handleStart : () => handleSaveEdit(true)}
+          onSave={() => handleSaveEdit(false)}
+          onCancel={resetDraft}
+        />
+      ) : (
+        <Button
+          variant="secondary"
+          size="sm"
+          className="network-panel__new-monitor"
+          icon={<Plus size={ICON_SIZE.sm} />}
+          onClick={openForm}
+          data-testid="http-monitor-new"
+        >
+          {t("monitor.form.title")}
+        </Button>
+      )}
 
       {error && <div className="network-panel__error">{error}</div>}
 

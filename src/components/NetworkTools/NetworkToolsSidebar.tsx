@@ -50,6 +50,7 @@ import { UrlCut } from "@/components/ui/UrlCut";
 import { isMonitorStale } from "./monitorStaleness";
 import { NETWORK_TOOL_ICON } from "./networkToolIcon";
 import { useMonitorEditRequest } from "./monitorEditRequest";
+import { openMonitor, openNewMonitor } from "./monitorShowRequest";
 import {
   monitorNextSteps,
   monitorRowMarker,
@@ -545,12 +546,8 @@ export function NetworkToolsSidebar() {
     openNetworkDiagnosticTab("http-monitor");
   };
 
-  const handleOpenMonitor = useCallback(
-    (_id: string) => {
-      openNetworkDiagnosticTab("http-monitor");
-    },
-    [openNetworkDiagnosticTab]
-  );
+  /** Open the monitor page showing `id`'s checks (#6830). */
+  const handleOpenMonitor = useCallback((id: string) => openMonitor(id), []);
 
   /** Open the monitor page with `id` in its form (#6343). */
   const handleEditMonitor = useCallback(
@@ -603,7 +600,7 @@ export function NetworkToolsSidebar() {
             primaryAction={{
               label: "New monitor",
               icon: <Plus size={ICON_SIZE.sm} />,
-              onClick: () => openNetworkDiagnosticTab("http-monitor"),
+              onClick: openNewMonitor,
               testId: "network-new-monitor",
             }}
             data-testid="network-monitors-empty"
@@ -634,7 +631,7 @@ export function NetworkToolsSidebar() {
             fullWidth
             className="network-sidebar__list-action"
             icon={<Plus size={ICON_SIZE.xs} />}
-            onClick={() => openNetworkDiagnosticTab("http-monitor")}
+            onClick={openNewMonitor}
             data-testid="network-new-monitor"
           >
             New monitor
