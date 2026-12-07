@@ -7,6 +7,7 @@ import { t, tf } from "@/i18n/catalog";
 import { monitorRowName } from "@/components/NetworkTools/monitorRow";
 import { useMonitorDownAlerts } from "@/components/NetworkTools/monitorDownAlerts";
 import { openMonitor } from "@/components/NetworkTools/monitorShowRequest";
+import { useDeletedMonitors } from "@/components/NetworkTools/monitorDelete";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 
@@ -93,6 +94,8 @@ export function useHttpMonitorNotifications(): void {
       const prev = previousOk.get(result.monitorId);
       previousOk.set(result.monitorId, result.ok);
 
+      // A deleted monitor (still inside its Undo window) needs no alert (#6831).
+      if (useDeletedMonitors.getState().ids.includes(result.monitorId)) return;
       // A passing first check sets the baseline; a failing one alerts (#6829).
       if (prev === result.ok || (prev === undefined && result.ok)) return;
 

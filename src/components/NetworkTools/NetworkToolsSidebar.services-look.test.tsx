@@ -119,10 +119,7 @@ describe("a monitor row in the words of Services (F-009)", () => {
 
   it("stopping: nothing to run", async () => {
     await render([monitor("bye", { status: "stopping" })]);
-    expect(labels("bye")).toEqual([
-      "Open monitor https://bye.example.com/health",
-      "Delete monitor",
-    ]);
+    expect(labels("bye")).toEqual(["Open monitor https://bye.example.com/health"]);
   });
 
   it("cannot read where it runs: a next step that opens it", async () => {

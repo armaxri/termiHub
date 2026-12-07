@@ -7,7 +7,6 @@ import { useListenerGroup } from "@/hooks/useTauriListener";
 import {
   networkHttpMonitorStart,
   networkHttpMonitorStop,
-  networkHttpMonitorRemove,
   networkHttpMonitorPause,
   networkHttpMonitorResume,
   networkHttpMonitorList,
@@ -35,6 +34,7 @@ import {
 } from "./httpMonitorDraft";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 import { useMonitorShowRequest } from "./monitorShowRequest";
+import { deleteMonitorWithUndo, useShownMonitors } from "./monitorDelete";
 import type { MonitorNextStep } from "./monitorRow";
 import { t, tf } from "@/i18n/catalog";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
@@ -66,6 +66,8 @@ export function HttpMonitorPanel() {
   // Bumped to give the form a fresh start (its "URL was left" state).
   const [editorKey, setEditorKey] = useState(0);
   const [monitors, setMonitors] = useState<HttpMonitorState[]>([]);
+  // A deleted monitor leaves the list at once; Undo brings it back (#6831).
+  const shownMonitors = useShownMonitors(monitors);
   const setHttpMonitors = useAppStore((s) => s.setHttpMonitors);
   const [history, setHistory] = useState<HttpCheckResult[]>([]);
   const [activeMonitorId, setActiveMonitorId] = useState<string | null>(null);
@@ -423,20 +425,17 @@ export function HttpMonitorPanel() {
     [loadMonitors, showMonitor]
   );
 
+  /** Delete with Undo (#6831), the same path as the sidebar's. */
   const handleRemoveMonitor = useCallback(
     async (id: string) => {
-      try {
-        await networkHttpMonitorRemove(id);
-        if (id === activeMonitorIdRef.current) clearActiveMonitor();
-        // The form no longer edits a monitor that is gone.
-        if (mode.kind !== "new" && mode.monitor.config.id === id) resetDraft();
-        await loadMonitors();
-      } catch (err) {
-        setError(errorMessage(err));
-        toast.error(`Failed to remove monitor: ${errorMessage(err)}`);
-      }
+      const monitor = monitors.find((m) => m.config.id === id);
+      if (!monitor) return;
+      if (id === activeMonitorIdRef.current) clearActiveMonitor();
+      // The form no longer edits a monitor that is gone.
+      if (mode.kind !== "new" && mode.monitor.config.id === id) resetDraft();
+      await deleteMonitorWithUndo(monitor);
     },
-    [loadMonitors, clearActiveMonitor, mode, resetDraft]
+    [monitors, clearActiveMonitor, mode, resetDraft]
   );
 
   /**
@@ -528,7 +527,7 @@ export function HttpMonitorPanel() {
 
       {/* All monitors (running, paused, and stopped-but-listed) */}
       <HttpMonitorList
-        monitors={monitors}
+        monitors={shownMonitors}
         agents={agents}
         onNextStep={handleNextStep}
         onShow={(id) => void showMonitor(id)}
@@ -539,7 +538,7 @@ export function HttpMonitorPanel() {
         onRemove={handleRemoveMonitor}
       />
 
-      {monitors.length === 0 && !activeMonitorId && (
+      {shownMonitors.length === 0 && !activeMonitorId && (
         <EmptyState
           variant="panel"
           title="No monitors yet. Enter a URL above and click “Save and start”."

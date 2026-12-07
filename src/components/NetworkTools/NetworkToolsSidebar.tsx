@@ -23,7 +23,6 @@ import { useAppStore } from "@/store/appStore";
 import {
   networkHttpMonitorList,
   networkHttpMonitorStop,
-  networkHttpMonitorRemove,
   networkHttpMonitorPause,
   networkHttpMonitorResume,
   onHttpMonitorChanged,
@@ -51,6 +50,7 @@ import { isMonitorStale } from "./monitorStaleness";
 import { NETWORK_TOOL_ICON } from "./networkToolIcon";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 import { openMonitor, openNewMonitor } from "./monitorShowRequest";
+import { deleteMonitorWithUndo, useShownMonitors } from "./monitorDelete";
 import {
   monitorNextSteps,
   monitorRowMarker,
@@ -306,16 +306,6 @@ function MonitorRow({
                   />
                 </Tooltip>
               )}
-              <Tooltip content="Delete monitor" side="top">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  aria-label="Delete monitor"
-                  icon={<Trash2 size={ICON_SIZE.xs} />}
-                  onClick={act(onRemove)}
-                />
-              </Tooltip>
             </>
           }
           details={
@@ -403,7 +393,8 @@ function MonitorRow({
  * Shows quick-action launchers, running HTTP monitors, and local utilities.
  */
 export function NetworkToolsSidebar() {
-  const httpMonitors = useAppStore((s) => s.httpMonitors);
+  // A deleted monitor is gone from the list at once; Undo brings it back (#6831).
+  const httpMonitors = useShownMonitors(useAppStore((s) => s.httpMonitors));
   // The names the list shows side by side: each is cut against them (#6461).
   const monitorNames = useSiblingNames(httpMonitors.map(monitorRowName));
   const setHttpMonitors = useAppStore((s) => s.setHttpMonitors);
@@ -513,17 +504,13 @@ export function NetworkToolsSidebar() {
     [refreshMonitors]
   );
 
+  /** Delete with Undo (#6831): its checks go only once the Undo window ends. */
   const handleRemoveMonitor = useCallback(
-    async (id: string) => {
-      try {
-        await networkHttpMonitorRemove(id);
-        await refreshMonitors();
-      } catch (err) {
-        frontendLog("network_sidebar", `Failed to remove monitor: ${errorMessage(err)}`);
-        toast.error(`Failed to remove monitor: ${errorMessage(err)}`);
-      }
+    (id: string) => {
+      const monitor = httpMonitors.find((m) => m.config.id === id);
+      if (monitor) void deleteMonitorWithUndo(monitor);
     },
-    [refreshMonitors]
+    [httpMonitors]
   );
 
   /** Whether the agent `monitor` runs on is connected. */
