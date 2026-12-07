@@ -75,7 +75,9 @@ export type ServiceNextStepId =
   | "retryNow"
   | "openTerminal"
   | "reviewKey"
-  | "chooseFolder";
+  | "chooseFolder"
+  /** Apply saved changes that wait for a restart (#6774). */
+  | "restart";
 
 /** The remedy for the reason beside it. */
 export interface ServiceNextStep {
@@ -143,6 +145,8 @@ export interface ServiceModel {
   actions: ServiceAction[];
   /** A tunnel's part of the path that fails, when one does. */
   failing?: TunnelPart;
+  /** It runs, and changes saved since apply when it restarts (#6774). */
+  restartPending?: boolean;
 }
 
 /** A part of a tunnel's path: where it listens, the SSH server, what it reaches. */
@@ -415,6 +419,26 @@ export function withoutAgent(model: ServiceModel): ServiceModel {
   };
 }
 
+/**
+ * `model` when its saved changes wait for a restart (#6774): its row says so and
+ * offers the restart, unless it already says something more urgent.
+ */
+function withPendingRestart(model: ServiceModel, pending: boolean | undefined): ServiceModel {
+  if (!pending || model.state !== "running") return model;
+  if (model.reason) return { ...model, restartPending: true };
+  return {
+    ...model,
+    restartPending: true,
+    reason: t("service.reason.restartToApply"),
+    nextSteps: [{ id: "restart", label: t("service.next.restart") }],
+  };
+}
+
+/** Where a running service really listens, as its state reports it. */
+function reportedBind(address: string | undefined): { host: string; port: number } | undefined {
+  return address ? splitHostPort(address) : undefined;
+}
+
 /** The machine that listens for a service hosted on `host`. */
 function listenerOn(host: HostChoice, context: ServiceContext): Listener {
   if (!isAgentHost(host)) return { on: "here", network: context.networkAddress };
@@ -498,6 +522,9 @@ function tunnelAddress(
   context: ServiceContext
 ): ServiceAddress | undefined {
   const { tunnelType } = config;
+  // Where it really listens: an agent says it, and so does this computer, so a
+  // save that waits for a restart does not move the address (#6774).
+  const bound = reportedBind(state?.boundAddress);
   if (tunnelType.type === "remote") {
     // It listens on the SSH server, whoever hosts it.
     const connection = context.connections.find((c) => c.id === config.sshConnectionId);
@@ -509,8 +536,8 @@ function tunnelAddress(
       host: typeof server?.host === "string" && server.host !== "" ? server.host : undefined,
     };
     const address = serviceAddress(
-      tunnelType.config.remoteHost,
-      tunnelType.config.remotePort,
+      bound?.host ?? tunnelType.config.remoteHost,
+      bound?.port ?? tunnelType.config.remotePort,
       listener
     );
     // Its SSH server has the last word, and does not say it (#6034).
@@ -518,8 +545,6 @@ function tunnelAddress(
       ? { ...address, reach: tf("service.reach.anyoneOn.ifAllowed", { machine: name }) }
       : address;
   }
-  // An agent says where it really bound.
-  const bound = state?.boundAddress ? splitHostPort(state.boundAddress) : undefined;
   return serviceAddress(
     bound?.host ?? tunnelType.config.localHost,
     bound?.port ?? tunnelType.config.localPort,
@@ -588,7 +613,7 @@ export function tunnelModel(
   // Pasted here, it would reach whatever listens on that port of this computer.
   if (halfWay) offered.delete("copyAddress");
   const refused = stats && targetRefused(config, stats);
-  return {
+  const model: ServiceModel = {
     ...parts,
     ...(refused
       ? {
@@ -619,17 +644,26 @@ export function tunnelModel(
     },
     actions: serviceActions(parts.state, offered),
   };
+  return withPendingRestart(model, state?.restartPending);
 }
 
 /** The address of a running file server, and who may use it. */
 function serverAddress(
   config: EmbeddedServerConfig,
+  state: ServerState | undefined,
   host: HostChoice,
   context: ServiceContext
 ): ServiceAddress | undefined {
   const listener = listenerOn(host, context);
   const scheme = `${config.serverType}://`;
-  const address = serviceAddress(config.bindHost, config.port, listener, scheme);
+  // Where it really listens, not what is saved since (#6774).
+  const bound = reportedBind(state?.boundAddress);
+  const address = serviceAddress(
+    bound?.host ?? config.bindHost,
+    bound?.port ?? config.port,
+    listener,
+    scheme
+  );
   // A device is never this computer.
   if (address && !address.open && config.serverType === "tftp") {
     const here = host.kind === "thisComputer";
@@ -655,12 +689,12 @@ export function fileServerModel(
   const port = host.kind === "thisComputer" ? config.port : undefined;
   const parts = stateParts(serverServiceState(state?.status), state, where, port, context);
   const running = parts.state === "running";
-  const address = running ? serverAddress(config, host, context) : undefined;
+  const address = running ? serverAddress(config, state, host, context) : undefined;
   const offered = offeredIn(parts.state, address);
   // Not for one that opens elsewhere: the browser here would find another localhost.
   if (address?.copy && !address.on && config.serverType === "http") offered.add("openInBrowser");
   const stats = running ? state?.stats : undefined;
-  return {
+  const model: ServiceModel = {
     ...parts,
     id: config.id,
     kind: "fileServer",
@@ -693,6 +727,7 @@ export function fileServerModel(
     },
     actions: serviceActions(parts.state, offered),
   };
+  return withPendingRestart(model, state?.restartPending);
 }
 
 /** One number of a list, and the rows behind it. */

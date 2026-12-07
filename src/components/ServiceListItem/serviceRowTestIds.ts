@@ -67,6 +67,7 @@ function tunnelTestIds(id: string): ServiceRowTestIds {
       openTerminal: { "data-testid": `tunnel-open-terminal-${id}` },
       reviewKey: { "data-testid": `tunnel-review-key-${id}` },
       chooseFolder: { "data-testid": `tunnel-choose-folder-${id}` },
+      restart: { "data-testid": `tunnel-restart-to-apply-${id}` },
     },
     moreTestId: `tunnel-more-${id}`,
     actionTestIds: {
@@ -142,6 +143,7 @@ function serverTestIds(id: string): ServiceRowTestIds {
       openTerminal: { "data-testid": `server-open-terminal-${id}` },
       reviewKey: { "data-testid": `server-review-key-${id}` },
       chooseFolder: { "data-testid": `server-choose-folder-${id}` },
+      restart: { "data-testid": `server-restart-to-apply-${id}` },
     },
     moreTestId: `server-more-${id}`,
     actionTestIds: {

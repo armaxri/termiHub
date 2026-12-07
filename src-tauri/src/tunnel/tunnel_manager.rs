@@ -24,6 +24,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::terminal::backend::SshConfig;
 
+use super::applied::{AppliedTunnel, AppliedTunnels};
 use super::config::{
     TunnelConfig, TunnelState, TunnelStats, TunnelStatus, TunnelStore, TunnelType,
 };
@@ -511,6 +512,9 @@ pub struct TunnelManager<R: Runtime = Wry> {
     /// deleted (#2850): such a tunnel is stopped, rests as `MissingConnection`
     /// and refuses to start until it is repointed.
     connection_refs: ConnectionRefs,
+    /// What each running tunnel was started with (#6774), so its row shows
+    /// where it really listens and whether saved changes wait for a restart.
+    applied: AppliedTunnels,
 }
 
 impl<R: Runtime> TunnelManager<R> {
@@ -539,6 +543,7 @@ impl<R: Runtime> TunnelManager<R> {
             agent_stats_poller: AgentStatusPoller::with_tasks(tasks.clone()),
             tasks,
             connection_refs: ConnectionRefs::default(),
+            applied: AppliedTunnels::default(),
         }
     }
 
@@ -620,6 +625,7 @@ impl<R: Runtime> TunnelManager<R> {
             .save(&next)
             .map_err(|e| TerminalError::TunnelError(format!("Failed to save tunnels: {}", e)))?;
         *store = next;
+        self.applied.follow_connection_id_changes(remap);
         Ok(true)
     }
 
@@ -692,15 +698,20 @@ impl<R: Runtime> TunnelManager<R> {
             .zip(views)
             .map(|(config, view)| {
                 if let Some(tunnel) = active.get(&config.id) {
-                    TunnelState::desktop(
+                    let mut state = TunnelState::desktop(
                         config.id.clone(),
                         TunnelStatus::Connected,
                         None,
                         tunnel.forwarder.get_stats(),
-                    )
-                } else if let Some(state) = view {
+                    );
+                    // What runs, not what is saved (#6774).
+                    let port = bound_port(&tunnel.forwarder);
+                    self.applied.describe(config, &mut state, port);
+                    state
+                } else if let Some(mut state) = view {
                     // Running on an agent, not reachable there, waiting, starting
                     // or stopping (#2185, #6028).
+                    self.applied.describe(config, &mut state, None);
                     state
                 } else if let Some(reconnecting) = reconnecting.get(&config.id) {
                     // In a reconnect-backoff loop (#1246) — report `Reconnecting`
@@ -1111,6 +1122,7 @@ impl<R: Runtime> TunnelManager<R> {
         // A successful start clears any recorded failure so the tunnel no longer
         // rests in `Error` once it is running again (GAP 3, #1238).
         clear_last_error(&self.last_errors, tunnel_id);
+        self.applied.started(config);
 
         // Emit connected status
         self.emit_status(tunnel_id, TunnelStatus::Connected);
@@ -1236,6 +1248,8 @@ impl<R: Runtime> TunnelManager<R> {
         }
 
         let agent = agent_id.to_string();
+        // What the agent is sent is what it runs, until it restarts (#6774).
+        self.applied.started(config);
         let reply = match client.send_request(agent_id, TUNNEL_START, params) {
             // It still runs there from before an app restart (#6051): it is
             // that one, and the poller reads what it binds.
@@ -1672,9 +1686,28 @@ impl<R: Runtime> TunnelManager<R> {
             return false;
         }
         clear_last_error(&self.last_errors, tunnel_id);
+        self.note_saved_changes(&config);
         self.emit_status(tunnel_id, TunnelStatus::Connected);
         tracing::info!("Tunnel {tunnel_id} reconnected");
         true
+    }
+
+    /// A reconnect reads the saved config again: say in the tunnel's Activity
+    /// when that took up changes saved while it ran (#6774).
+    fn note_saved_changes(&self, config: &TunnelConfig) {
+        let Some(before) = self.applied.started(config) else {
+            return;
+        };
+        let Some(note) = before.reconnect_note(&AppliedTunnel::of(config)) else {
+            return;
+        };
+        tracing::info!("Tunnel {} reconnected with its saved changes", config.id);
+        if let Some(events) = self
+            .app_handle
+            .try_state::<crate::agent_service::events::ServiceEvents>()
+        {
+            events.say(&config.id, "connected", note);
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1722,6 +1755,7 @@ impl<R: Runtime> TunnelManager<R> {
         // An explicit stop dismisses any recorded failure, returning the tunnel
         // from the `Error` resting state to `Disconnected` (GAP 3, #1238).
         clear_last_error(&self.last_errors, tunnel_id);
+        self.applied.stopped(tunnel_id);
 
         // A tunnel on an agent (S3, #2185) or on its way there: its stop is owed
         // until the agent confirms it, however long it is away (#6028).
@@ -2084,6 +2118,16 @@ enum DeathCause {
 fn teardown_parts(mut forwarder: ActiveForwarder, guards: PooledSessionGuards) {
     forwarder.stop();
     drop(guards);
+}
+
+/// The port a forwarder on this computer really bound (the OS picks one for
+/// port `0`). A `-R` forward listens on the SSH server, which does not say it.
+fn bound_port(forwarder: &ActiveForwarder) -> Option<u16> {
+    match forwarder {
+        ActiveForwarder::Local(f) => Some(f.local_addr().port()),
+        ActiveForwarder::Dynamic(f) => Some(f.local_addr().port()),
+        ActiveForwarder::Remote(_) => None,
+    }
 }
 
 /// Emit a tunnel status change event to the frontend (free function so the

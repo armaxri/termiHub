@@ -1043,6 +1043,9 @@ const en = {
   "service.next.reviewKey": "Review key",
   "tunnel.diagram.fails": "Fails here",
   "service.next.chooseFolder": "Choose folder",
+  // Saved changes of a running service wait for a restart (#6774).
+  "service.next.restart": "Restart",
+  "service.reason.restartToApply": "Restart to apply your changes.",
   "service.reason.targetRefused": "{target} refused the connection. Last: {last}, {times}.",
   "service.reason.siteRefused": "A site refused the connection. Last: {last}, {times}.",
   "service.refused.once": "once",
@@ -1244,7 +1247,9 @@ const en = {
   "service.editor.startsWithSession": "Starts when a session to {server} opens.",
   "service.editor.startsWithBoth": "Starts when termiHub starts or a session to {server} opens.",
   "service.editor.startsByHand": "Starts only when you start it.",
-  "service.editor.running": "{technical} · Running. Changes apply when it restarts.",
+  "service.editor.running": "{technical} · Running",
+  // Only while saved changes wait (#6774).
+  "service.editor.runningPending": "{technical} · Running. Restart to apply your changes.",
 
   "service.editor.saveAndStart": "Save and start",
   "service.editor.saveAndRestart": "Save and restart",
