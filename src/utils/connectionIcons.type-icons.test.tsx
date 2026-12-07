@@ -50,7 +50,7 @@ describe("connection type icons (#5622)", () => {
   it("uses remote-desktop glyphs for VNC and RDP, never the local-shell glyph", () => {
     const local = getConnectionTypeIconInfo("local").id;
     expect(getConnectionTypeIconInfo("vnc").id).toBe("screen-share");
-    expect(getConnectionTypeIconInfo("rdp").id).toBe("computer");
+    expect(getConnectionTypeIconInfo("rdp").id).toBe("laptop");
     expect(getConnectionTypeIconInfo("vnc").id).not.toBe(local);
     expect(getConnectionTypeIconInfo("rdp").id).not.toBe(local);
   });
@@ -63,7 +63,7 @@ describe("connection type icons (#5622)", () => {
     ["local", { type: "local", config: {} }, "terminal"],
     ["ssh", { type: "ssh", config: { host: "h", username: "u" } }, "square-terminal"],
     ["vnc", { type: "vnc", config: { host: "h" } }, "screen-share"],
-    ["rdp", { type: "rdp", config: { host: "h" } }, "computer"],
+    ["rdp", { type: "rdp", config: { host: "h" } }, "laptop"],
     ["serial", { type: "serial", config: {} }, "cable"],
     ["telnet", { type: "telnet", config: {} }, "router"],
     ["docker", { type: "docker", config: {} }, "container"],
@@ -152,7 +152,7 @@ describe("connection type icons read apart at a glance (#6697)", () => {
     const vnc = getConnectionTypeIconInfo("vnc").id;
     const rdp = getConnectionTypeIconInfo("rdp").id;
     expect(vnc).toBe("screen-share");
-    expect(rdp).toBe("computer");
+    expect(rdp).toBe("laptop");
     // Never two members of the monitor family again.
     expect([vnc, rdp].filter((id) => id.startsWith("monitor"))).toHaveLength(0);
   });
@@ -165,6 +165,13 @@ describe("connection type icons read apart at a glance (#6697)", () => {
     const ownGlyphs = BUILTIN_TYPES.map((t) => getConnectionTypeIconInfo(t).id);
     for (const id of ownGlyphs) {
       expect(viewGlyphs, id).not.toContain(id);
+    }
+  });
+
+  it("no direct connection type draws the agents' server glyph", () => {
+    const agent = getConnectionTypeIconInfo("remote").id;
+    for (const type of BUILTIN_TYPES) {
+      expect(getConnectionTypeIconInfo(type).id, type).not.toBe(agent);
     }
   });
 

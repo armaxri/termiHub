@@ -1,7 +1,7 @@
 import {
   Terminal,
   SquareTerminal,
-  Computer,
+  Laptop,
   ScreenShare,
   Cable,
   Router,
@@ -53,7 +53,8 @@ const PENGUIN_ICON: ConnectionIconInfo = { iconNode: labIcons.penguin as IconNod
  * #6697: VNC's screen-share monitor and RDP's cog monitor could not be told
  * apart at 16px, and Telnet's network graph was the Connections activity-bar
  * glyph. Each now has its own silhouette: Telnet a router (the network gear
- * telnet talks to), VNC a monitor sharing its screen, RDP a whole computer.
+ * telnet talks to), VNC a monitor sharing its screen, RDP a laptop (the
+ * stacked "computer" glyph read as the agents' server glyph).
  */
 const TYPE_ICONS: Record<string, ConnectionIconInfo> = {
   local: TERMINAL_ICON,
@@ -62,7 +63,7 @@ const TYPE_ICONS: Record<string, ConnectionIconInfo> = {
   telnet: { component: Router, id: "router" },
   docker: { component: Container, id: "container" },
   vnc: { component: ScreenShare, id: "screen-share" },
-  rdp: { component: Computer, id: "computer" },
+  rdp: { component: Laptop, id: "laptop" },
   wsl: PENGUIN_ICON,
   remote: { component: Server, id: "server" },
   "remote-session": { component: Server, id: "server" },

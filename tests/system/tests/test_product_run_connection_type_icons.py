@@ -120,7 +120,7 @@ GOOD_ICONS = {
     "telnet": "router",
     "serial": "cable",
     "vnc": "screen-share",
-    "rdp": "computer",
+    "rdp": "laptop",
 }
 
 
@@ -217,7 +217,7 @@ class TestProductRunConnectionTypeIcons(
             "Each connection type has its own glyph, none borrowed from credentials or the web",
             expect="#5850/#6697: SSH a framed terminal (not the Keychain key), Telnet a router "
             "(not the globe or the Connections glyph), VNC a monitor sharing its screen and "
-            "RDP a whole computer, each a different silhouette",
+            "RDP a laptop, each a different silhouette",
         ):
             self.enable_experimental_features()
             self.switch_to_connections_sidebar()
