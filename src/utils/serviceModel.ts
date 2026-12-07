@@ -214,8 +214,11 @@ const ACTION_LABELS: Record<ServiceActionId, MessageId> = {
   delete: "service.action.delete",
 };
 
-/** Keys on the focused row. The run action, whichever it is now, is Space. */
-const SHORTCUTS: Partial<Record<ServiceActionId, string>> = {
+/**
+ * Keys on the focused row. The run action, whichever it is now, is Space. The
+ * shared table in `services/localKeys.ts` lists them for the overlay and docs.
+ */
+export const SERVICE_ROW_SHORTCUTS: Partial<Record<ServiceActionId, string>> = {
   start: "Space",
   stop: "Space",
   stopWaiting: "Space",
@@ -231,7 +234,7 @@ function serviceActions(
   return SERVICE_ACTION_ORDER.filter((id) => offered.has(id)).map((id) => {
     const cancels = id === "stop" && state === "starting";
     const label = t(cancels ? "service.action.cancelStart" : ACTION_LABELS[id]);
-    return { id, label, shortcut: SHORTCUTS[id] };
+    return { id, label, shortcut: SERVICE_ROW_SHORTCUTS[id] };
   });
 }
 
