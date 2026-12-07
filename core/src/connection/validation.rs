@@ -5,6 +5,7 @@
 //! are skipped.
 
 use super::schema::*;
+use super::schema_defaults::evaluate_condition;
 
 /// A single validation error for a settings field.
 #[derive(Debug, Clone)]
@@ -39,11 +40,14 @@ fn validate_field(
     errors: &mut Vec<ValidationError>,
 ) {
     // Check visibility condition against the parent object.
+    // The same evaluation the form uses, so `negate`, `all_of` and `any_of`
+    // conditions hide a field here exactly when the editor hides it (#6644).
     if let Some(condition) = &field.visible_when {
-        let condition_value = parent.get(&condition.field);
-        match condition_value {
-            Some(v) if *v == condition.equals => {} // visible — continue
-            _ => return,                            // hidden — skip
+        let visible = parent
+            .as_object()
+            .is_some_and(|settings| evaluate_condition(condition, settings));
+        if !visible {
+            return;
         }
     }
 

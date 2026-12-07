@@ -197,7 +197,7 @@ export function PluginManagerView() {
           />
         ) : (
           <>
-            <div className="ui-section-label plugin-manager__sep">Installed ({plugins.length})</div>
+            <h3 className="ui-section-label plugin-manager__sep">Installed ({plugins.length})</h3>
             {filtered.length === 0 ? (
               <EmptyState title="No plugins match your search" data-testid="plugin-list-empty" />
             ) : (

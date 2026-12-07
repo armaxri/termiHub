@@ -142,7 +142,12 @@ async fn socks5_auth_failure_fails_closed_without_leaking_the_password() {
     })
     .await;
     let (e, text) = err_text(res);
-    assert!(matches!(e, SessionError::SpawnFailed(_)), "{e:?}");
+    // A rejected proxy login is the typed proxy failure (#6589).
+    assert_eq!(
+        e.connect_failure_kind(),
+        Some(ConnectFailureKind::ProxyFailed),
+        "{e:?}"
+    );
     assert!(text.contains("authentication failed"), "{text}");
 }
 
@@ -307,7 +312,12 @@ async fn http_407_with_credentials_is_an_auth_failure() {
     })
     .await;
     let (e, text) = err_text(res);
-    assert!(matches!(e, SessionError::SpawnFailed(_)), "{e:?}");
+    // A rejected proxy login is the typed proxy failure (#6589).
+    assert_eq!(
+        e.connect_failure_kind(),
+        Some(ConnectFailureKind::ProxyFailed),
+        "{e:?}"
+    );
     assert!(text.contains("authentication failed"), "{text}");
 }
 

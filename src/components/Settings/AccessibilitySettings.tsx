@@ -1,6 +1,7 @@
 import { AppSettings } from "@/types/connection";
 import { Select, Toggle } from "@/components/ui";
 import { DEFAULT_FONT_SIZE } from "@/components/Terminal/terminalDefaults";
+import { useHighContrastThemeActive } from "@/components/Terminal/terminalContrast";
 import { useSystemPrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { getActionAccelerator } from "@/services/keybindings";
 import {
@@ -84,6 +85,10 @@ export function AccessibilitySettings({
   visibleFields,
 }: AccessibilitySettingsProps) {
   const systemReduced = useSystemPrefersReducedMotion();
+  // A high-contrast theme always uses the 7:1 terminal floor (#6636), so the
+  // toggle shows on and is locked while one is applied. The stored setting is
+  // left alone and takes effect again under any other theme.
+  const highContrastTheme = useHighContrastThemeActive();
   const show = (field: string) => !visibleFields || visibleFields.has(field);
   const showMotion = show("reduceMotion") || show("a11yCursorBlink") || show("a11yCursorStyle");
   const showSize = show("interfaceZoom") || show("a11yTextSize");
@@ -231,13 +236,18 @@ export function AccessibilitySettings({
           {show("strongerTerminalContrast") && (
             <SettingsField
               label="Stronger terminal contrast"
-              hint="Raise the minimum contrast of terminal text from 3:1 to 7:1."
+              hint={
+                highContrastTheme
+                  ? "Always on with a high-contrast theme: terminal text keeps at least 7:1. With other themes it follows this switch."
+                  : "Raise the minimum contrast of terminal text from 3:1 to 7:1. High-contrast themes always use 7:1."
+              }
               hintTestId="settings-stronger-terminal-contrast-hint"
               help="Only text that falls below the ratio is adjusted; theme colors that already pass stay as they are."
               helpTestId="settings-stronger-terminal-contrast-help"
             >
               <Toggle
-                checked={settings.strongerTerminalContrast ?? false}
+                checked={highContrastTheme || (settings.strongerTerminalContrast ?? false)}
+                disabled={highContrastTheme}
                 onCheckedChange={(checked) =>
                   onChange({ ...settings, strongerTerminalContrast: checked })
                 }

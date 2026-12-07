@@ -254,14 +254,13 @@ describe("useConnectSavedConnection — direct VNC/RDP password (#3818)", () => 
     expect(mockedStoreCredential).not.toHaveBeenCalled();
   });
 
-  it("opens without a prompt or lookup when the password is not saved", async () => {
-    // A VNC server may need no password at all: without "Save password" the
-    // connect is unchanged.
+  it("opens without a password or prompt when the password is not saved", async () => {
+    // A VNC server may need no password at all: without "Save password" and
+    // with nothing stored, the connect goes out without one and never asks.
     const { connect } = await renderHook();
     await act(async () => {
       await connect(makeDesktop("vnc", {}));
     });
-    expect(mockedResolveCredential).not.toHaveBeenCalled();
     expect(useAppStore.getState().passwordPromptOpen).toBe(false);
     expect(addTabSpy).toHaveBeenCalledWith(
       "Desk vnc",
@@ -271,6 +270,41 @@ describe("useConnectSavedConnection — direct VNC/RDP password (#3818)", () => 
       }),
       expect.objectContaining({ contentType: "remote-desktop" })
     );
+  });
+
+  it("uses a password a prompt's Save box stored, though the option is off (#6566)", async () => {
+    // Save and connect's prompt stores the password under the connection's id
+    // without turning "Save password" on; a sidebar reconnect must send it.
+    mockedResolveCredential.mockResolvedValue("prompt-saved");
+    const { connect } = await renderHook();
+    await act(async () => {
+      await connect(makeDesktop("vnc", {}));
+    });
+    expect(mockedResolveCredential).toHaveBeenCalledWith("vnc-desk", "password", null);
+    expect(useAppStore.getState().passwordPromptOpen).toBe(false);
+    expect(addTabSpy).toHaveBeenCalledWith(
+      "Desk vnc",
+      "vnc",
+      expect.objectContaining({
+        config: expect.objectContaining({ password: "prompt-saved" }),
+      }),
+      expect.objectContaining({ contentType: "remote-desktop", connectionId: "vnc-desk" })
+    );
+  });
+
+  it("never asks to unlock a locked store when the password is not saved (#6566)", async () => {
+    useAppStore.setState({
+      credentialStoreStatus: { mode: "master_password", status: "locked" },
+    });
+    const requestUnlock = vi.fn(() => Promise.resolve(true));
+    useAppStore.setState({ requestUnlock } as never);
+    const { connect } = await renderHook();
+    await act(async () => {
+      await connect(makeDesktop("vnc", {}));
+    });
+    expect(requestUnlock).not.toHaveBeenCalled();
+    expect(mockedResolveCredential).not.toHaveBeenCalled();
+    expect(addTabSpy).toHaveBeenCalledTimes(1);
   });
 
   it("cancels the connect when the prompt is dismissed", async () => {

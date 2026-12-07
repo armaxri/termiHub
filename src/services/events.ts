@@ -625,13 +625,21 @@ export const terminalDispatcher = new TerminalOutputDispatcher();
  * Subscribe to agent setup progress events. The payload is the generated
  * `AgentSetupProgress` (camelCase `agentId` on the wire). `sessionId` names the
  * setup's terminal session on a step meant for that run's tab only (#5992).
+ * `detail` is the whole payload: step number, upload bytes and failure kind
+ * (#6647).
  */
 export async function onAgentSetupProgress(
-  callback: (agentId: string, step: string, message: string, sessionId: string | null) => void
+  callback: (
+    agentId: string,
+    step: string,
+    message: string,
+    sessionId: string | null,
+    detail: AgentSetupProgress
+  ) => void
 ): Promise<UnlistenFn> {
   return await listen<AgentSetupProgress>(TAURI_EVENT.agentSetupProgress, (event) => {
     const { agentId, step, message, sessionId } = event.payload;
-    callback(agentId, step, message, sessionId);
+    callback(agentId, step, message, sessionId, event.payload);
   });
 }
 

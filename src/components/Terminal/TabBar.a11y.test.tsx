@@ -6,6 +6,9 @@ import { TabBar } from "./TabBar";
 import { TooltipProvider } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { TerminalTab } from "@/types/terminal";
+import { PanePositionsProvider } from "@/components/SplitView/paneA11y";
+import { checkA11y } from "@/test/axe";
+import { accessibleName, getByRole } from "@/test/accessibleRoles";
 
 // Render the real Tab so we exercise the actual tablist/tab markup, but stub the
 // dnd-kit sortable wrapper (so its own role/tabIndex don't interfere) and the
@@ -157,5 +160,53 @@ describe("TabBar — tablist accessibility (#2071)", () => {
       tablist.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
     });
     expect(document.activeElement).toBe(tabEl("t1"));
+  });
+});
+
+describe("TabBar — tabs name their pane and panel (#6594)", () => {
+  function renderInSplit(tabs: TerminalTab[]) {
+    const split = {
+      type: "split" as const,
+      id: "split",
+      direction: "horizontal" as const,
+      children: [
+        { type: "leaf" as const, id: "panel-0", tabs: [], activeTabId: null },
+        { type: "leaf" as const, id: PANEL_ID, tabs, activeTabId: tabs[0]?.id ?? null },
+      ],
+    };
+    act(() => {
+      root.render(
+        <TooltipProvider>
+          <PanePositionsProvider root={split}>
+            <TabBar panelId={PANEL_ID} tabs={tabs} />
+          </PanePositionsProvider>
+        </TooltipProvider>
+      );
+    });
+  }
+
+  it("names its tab list after its pane in a split", () => {
+    renderInSplit([makeTerminalTab("t1", true)]);
+    expect(accessibleName(getByRole("tablist", undefined, container))).toBe("Sessions in pane 2");
+  });
+
+  it("gives each tab an id and points it at its tabpanel", () => {
+    render([makeTerminalTab("t1", true), makeTerminalTab("t2", false)]);
+    expect(tabEl("t1").id).toBe("session-tab-t1");
+    expect(tabEl("t1").getAttribute("aria-controls")).toBe("session-tabpanel-t1");
+    expect(tabEl("t2").getAttribute("aria-controls")).toBe("session-tabpanel-t2");
+  });
+
+  it("has no axe violations once each tab's panel exists", async () => {
+    render([makeTerminalTab("t1", true), makeTerminalTab("t2", false)]);
+    // The pane renders the panels; stand them in here.
+    for (const id of ["t1", "t2"]) {
+      const panel = document.createElement("div");
+      panel.setAttribute("role", "tabpanel");
+      panel.id = `session-tabpanel-${id}`;
+      panel.setAttribute("aria-labelledby", `session-tab-${id}`);
+      container.appendChild(panel);
+    }
+    expect(await checkA11y(container)).toHaveNoViolations();
   });
 });

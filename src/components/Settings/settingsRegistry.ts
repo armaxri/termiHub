@@ -477,7 +477,8 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     id: "strongerTerminalContrast",
     label: "Stronger terminal contrast",
-    description: "Raise the minimum contrast of terminal text from 3:1 to 7:1",
+    description:
+      "Raise the minimum contrast of terminal text from 3:1 to 7:1 (always on with high-contrast themes)",
     category: "accessibility",
     keywords: [
       "contrast",

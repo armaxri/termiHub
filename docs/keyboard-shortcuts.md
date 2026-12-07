@@ -422,20 +422,30 @@ connection next to it already uses, is refused with a message under the field.
 
 The file list in the Files sidebar is a multi-selectable list. When a row has focus:
 
-| Key                                                            | Action                                                  |
-| -------------------------------------------------------------- | ------------------------------------------------------- |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another row (add Shift to extend the selection) |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                    | Select all rows                                         |
-| <kbd>Enter</kbd>                                               | Open the folder, or open the file for editing           |
-| <kbd>F2</kbd>                                                  | Rename the row                                          |
-| <kbd>Backspace</kbd>                                           | Go up one folder                                        |
-| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                 | Open the row's actions menu (the right-click menu)      |
-| <kbd>Esc</kbd>                                                 | Clear the selection                                     |
+| Key                                                                     | Action                                                                     |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>          | Move to another row (add Shift to extend the selection)                    |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                             | Select all rows                                                            |
+| <kbd>Enter</kbd>                                                        | Open the folder, or open the file for editing                              |
+| <kbd>F2</kbd>                                                           | Rename the row                                                             |
+| <kbd>Backspace</kbd>                                                    | Go up one folder                                                           |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>C</kbd>                             | Copy the selected rows                                                     |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>X</kbd>                             | Cut the selected rows                                                      |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>V</kbd>                             | Paste into the current folder                                              |
+| <kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd> | Delete the selected rows, after the same confirmation as the menu's Delete |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                          | Open the row's actions menu (the right-click menu)                         |
+| <kbd>Esc</kbd>                                                          | Clear the selection                                                        |
 
 <kbd>Shift</kbd>+<kbd>F10</kbd> works on every platform, including macOS keyboards
 without a Menu key. When the focused row is part of a multi-selection, the menu offers
 the actions for the whole selection. With the mouse, the **⋯** button that appears when
 you hover over a row opens the same actions; it is not a Tab stop.
+
+Copy, cut and delete act on the selected rows; paste puts the copied or cut files into
+the folder you are browsing. On macOS, <kbd>Cmd</kbd>+<kbd>Backspace</kbd> deletes, as in
+Finder; a plain <kbd>Backspace</kbd> still goes up one folder. While you rename a row or
+type in the filter or path bar, these keys edit the text instead. The row menus show
+each key next to its action.
 
 ## Customizing shortcuts: the overlay and the recorder
 

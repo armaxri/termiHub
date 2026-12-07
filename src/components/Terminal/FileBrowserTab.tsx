@@ -238,8 +238,14 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
 
   const failureKind = failure?.kind ?? "other";
   const handleEdit = useCallback(() => {
-    if (connectionId) editConnectionForFailure(connectionId, failureKind);
-  }, [connectionId, failureKind]);
+    if (connectionId) {
+      editConnectionForFailure(
+        connectionId,
+        failureKind,
+        backendFamilyFromSessionType(identity.sessionType)
+      );
+    }
+  }, [connectionId, failureKind, identity.sessionType]);
 
   // A rejected password is re-entered inline, for this attempt only (#5377).
   const reentryTarget = useMemo(

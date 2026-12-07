@@ -410,6 +410,11 @@
   z-index: var(--z-layer);
 }
 
+/* Focus moves onto the popover when it opens (#6593); the panel itself needs no ring. */
+.rd-files:focus {
+  outline: none;
+}
+
 .rd-files__header {
   display: flex;
   align-items: center;

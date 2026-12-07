@@ -396,6 +396,13 @@ fn map_vnc_err(e: VncError) -> SessionError {
         // Typed, so the graphical manager never auto-reconnects into a
         // credential rejection (#3364).
         VncError::WrongPassword => SessionError::AuthFailed,
+        // RFB 3.8 says why it rejected the password ("password check failed!"),
+        // also when none was sent: an auth failure, so the tab asks for the
+        // password instead of showing a generic error (#6566).
+        VncError::AuthRejected(reason) => {
+            tracing::info!(%reason, "VNC server rejected the password");
+            SessionError::AuthFailed
+        }
         VncError::NoPassword => SessionError::InvalidConfig(
             "VNC server requires a password but none was provided".to_string(),
         ),
@@ -1339,6 +1346,25 @@ mod tests {
         let task = tokio::spawn(drive_guarded(shared.clone(), async {}));
         task.await.expect("normal completion");
         assert!(shared.fatal_error().is_none());
+    }
+
+    /// A rejected VNC password is a typed auth failure, also when an RFB 3.8
+    /// server gives its reason (#6566): the tab then asks for the password
+    /// instead of showing "Spawn failed: … password check failed!".
+    #[test]
+    fn a_rejected_password_maps_to_auth_failed() {
+        assert!(matches!(
+            map_vnc_err(VncError::WrongPassword),
+            SessionError::AuthFailed
+        ));
+        assert!(matches!(
+            map_vnc_err(VncError::AuthRejected("password check failed!".into())),
+            SessionError::AuthFailed
+        ));
+        assert!(matches!(
+            map_vnc_err(VncError::General("denied".into())),
+            SessionError::SpawnFailed(_)
+        ));
     }
 
     /// Every server-protocol `VncError` kind maps to a user-facing reason

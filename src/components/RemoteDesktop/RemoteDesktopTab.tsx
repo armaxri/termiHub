@@ -117,6 +117,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
   const [resolution, setResolution] = useState<{ width: number; height: number } | null>(null);
   const [clipboardOpen, setClipboardOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
+  const filesButtonRef = useRef<HTMLButtonElement>(null);
   const [clipboardDraft, setClipboardDraft] = useState("");
   // The user edited the draft since it last matched the remote (#4836): a
   // remote change then waits behind a notice instead of overwriting the draft.
@@ -513,6 +514,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           filesTitle={filesButton.title}
           filesOpen={filesOpen}
           onToggleFiles={handleToggleFiles}
+          filesButtonRef={filesButtonRef}
         />
       )}
 
@@ -576,6 +578,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
             }}
             onRetry={() => void remoteFiles.refresh()}
             onClose={() => setFilesOpen(false)}
+            returnFocusRef={filesButtonRef}
           />
         )}
 

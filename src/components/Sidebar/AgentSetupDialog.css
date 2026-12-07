@@ -50,6 +50,39 @@
   margin: 0;
 }
 
+/* Setup failure: plain kind, one next step, raw text behind Details (#6647) */
+.agent-setup-dialog__failure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.agent-setup-dialog__error {
+  font-weight: var(--font-weight-medium);
+}
+
+.agent-setup-dialog__failure-hint {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.agent-setup-dialog__failure-details {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.agent-setup-dialog__failure-details summary {
+  cursor: pointer;
+}
+
+.agent-setup-dialog__failure-details pre {
+  margin: var(--spacing-xs) 0 0;
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 /* Detecting phase */
 .agent-setup-dialog__detecting {
   display: flex;
@@ -81,13 +114,18 @@
   flex-direction: column;
   gap: var(--spacing-xs);
   min-width: 0;
+  flex: 1;
+}
+
+/* Upload progress (#6647) */
+.agent-setup-dialog__upload-bar {
+  width: 100%;
 }
 
 .agent-setup-dialog__running-step {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   color: var(--text-primary);
-  text-transform: capitalize;
 }
 
 .agent-setup-dialog__running-message {

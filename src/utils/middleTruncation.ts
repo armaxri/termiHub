@@ -199,6 +199,31 @@ export function splitNameAmongSiblings(
   siblings: readonly string[],
   tailChars: number = MIDDLE_TRUNCATION_TAIL_CHARS
 ): MiddleTruncationParts {
+  return splitAtSharedStarts(text, tailChars, (chars) => {
+    const commons: number[] = [];
+    for (const sibling of siblings) {
+      if (sibling === text) continue;
+      const other = Array.from(sibling);
+      let common = 0;
+      while (common < chars.length && common < other.length && chars[common] === other[common]) {
+        common++;
+      }
+      commons.push(common);
+    }
+    return commons;
+  });
+}
+
+/**
+ * The core of {@link splitNameAmongSiblings}: `commonsOf` gives, for the
+ * name's characters, how many leading characters it shares with each sibling
+ * (any order, repeats allowed). Only those lengths decide the split.
+ */
+function splitAtSharedStarts(
+  text: string,
+  tailChars: number,
+  commonsOf: (chars: readonly string[]) => Iterable<number>
+): MiddleTruncationParts {
   const parts = splitNameForMiddleTruncation(text, tailChars);
   if (parts.tail === "" || parts.wholeHead) return parts;
   const chars = Array.from(text);
@@ -208,13 +233,7 @@ export function splitNameAmongSiblings(
   while (firstWordEnd < chars.length && !JOINT.test(chars[firstWordEnd])) firstWordEnd++;
   const budget = siblingTailBudget(tailChars);
   let start = tailStart;
-  for (const sibling of siblings) {
-    if (sibling === text) continue;
-    const other = Array.from(sibling);
-    let common = 0;
-    while (common < chars.length && common < other.length && chars[common] === other[common]) {
-      common++;
-    }
+  for (const common of commonsOf(chars)) {
     // No shared start, or a difference the tail already shows.
     if (common === 0 || common >= tailStart || common >= chars.length) continue;
     // Back to the joint before the differing character.
@@ -225,6 +244,63 @@ export function splitNameAmongSiblings(
   }
   if (start === tailStart) return parts;
   return { head: chars.slice(0, start).join(""), tail: chars.slice(start).join("") };
+}
+
+/** A node of the prefix tree {@link splitNamesAmongSiblings} builds. */
+interface PrefixNode {
+  /** How many names pass through (or end at) this node. */
+  count: number;
+  children: Map<string, PrefixNode>;
+}
+
+/**
+ * {@link splitNameAmongSiblings} for every name of one list at once (#6585):
+ * the same parts, keyed by name, in time linear in the names' total length
+ * instead of quadratic in their count.
+ *
+ * The names go into a prefix tree once. A name shares exactly `d` leading
+ * characters with some sibling where, along its path, fewer names continue
+ * past depth `d` than reach it: that sibling parts from it (or ends) there.
+ * Those depths are the only shared-start lengths the split reads, so each name
+ * walks its own path once instead of comparing itself with every sibling.
+ */
+export function splitNamesAmongSiblings(
+  names: readonly string[],
+  tailChars: number = MIDDLE_TRUNCATION_TAIL_CHARS
+): Map<string, MiddleTruncationParts> {
+  const root: PrefixNode = { count: 0, children: new Map() };
+  for (const name of names) {
+    let node = root;
+    node.count++;
+    for (const char of Array.from(name)) {
+      let next = node.children.get(char);
+      if (!next) {
+        next = { count: 0, children: new Map() };
+        node.children.set(char, next);
+      }
+      next.count++;
+      node = next;
+    }
+  }
+  const splits = new Map<string, MiddleTruncationParts>();
+  for (const name of names) {
+    if (splits.has(name)) continue;
+    splits.set(
+      name,
+      splitAtSharedStarts(name, tailChars, (chars) => {
+        const commons: number[] = [];
+        // `path[d]` is the node after the name's first `d` characters.
+        let node = root;
+        for (let depth = 0; depth < chars.length; depth++) {
+          const next = node.children.get(chars[depth]) as PrefixNode;
+          if (depth > 0 && next.count < node.count) commons.push(depth);
+          node = next;
+        }
+        return commons;
+      })
+    );
+  }
+  return splits;
 }
 
 /**

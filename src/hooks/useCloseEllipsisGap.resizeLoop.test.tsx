@@ -17,7 +17,7 @@ import type { TransferEntry } from "@/types/transfer";
 
 const closed = vi.hoisted(() => [] as HTMLElement[]);
 vi.mock("@/utils/ellipsisGap", () => ({
-  closeEllipsisGap: (tail: HTMLElement) => closed.push(tail),
+  closeEllipsisGaps: (tails: HTMLElement[]) => closed.push(...tails),
   // The hook registers each tail's sibling-room listener; nothing here measures it.
   onSiblingTailRoom: () => {},
 }));
@@ -78,8 +78,8 @@ afterEach(() => {
 });
 
 describe("useCloseEllipsisGap resize loop (#6495)", () => {
-  it("never re-cuts a transfer row's name inside the ResizeObserver callback", () => {
-    act(() =>
+  it("never re-cuts a transfer row's name inside the ResizeObserver callback", async () => {
+    await act(async () =>
       root.render(
         <TooltipProvider>
           <TransferEntryRow
@@ -98,7 +98,7 @@ describe("useCloseEllipsisGap resize loop (#6495)", () => {
     );
     expect(tail).not.toBeNull();
     expect(tail?.dataset.cut).toBe("word");
-    // The mount measures once, in a layout effect.
+    // The mount measures once, before paint (a layout effect's batch, #6584).
     expect(closed).toContain(tail);
     closed.length = 0;
 

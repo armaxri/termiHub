@@ -11,3 +11,12 @@ export function isFocusUnclaimed(anchor: HTMLElement): boolean {
   const host = anchor.closest("[data-overlay-host]") ?? anchor.parentElement;
   return host?.contains(active) ?? false;
 }
+
+/**
+ * Whether keyboard focus is nowhere (#6593): the page body holds it, which is
+ * where the browser drops focus when the focused element is removed.
+ */
+export function isFocusLost(): boolean {
+  const active = document.activeElement;
+  return !active || active === document.body;
+}

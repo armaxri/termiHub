@@ -12,6 +12,9 @@ import { Terminal } from "./Terminal";
 import { TerminalPortalProvider } from "./TerminalRegistry";
 import { useAppStore } from "@/store/appStore";
 import { TERMINAL_MIN_CONTRAST_RATIO } from "./terminalContrast";
+// The real engine (the `@/themes` barrel is stubbed below): the terminal reads
+// the applied theme's highContrast flag from it (#6636).
+import { applyTheme as applyEngineTheme } from "@/themes/engine";
 // The shared mock records every constructed instance in `mockXtermInstances`,
 // each seeding `options` from its constructor args.
 import { mockXtermInstances as xtermInstances } from "@/test/mockXterm";
@@ -115,6 +118,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount());
+  applyEngineTheme("dark");
   container.remove();
   vi.useRealTimers();
 });
@@ -148,5 +152,37 @@ describe("Terminal — render-time ANSI contrast floor (#5309)", () => {
     expect(xtermInstances).toHaveLength(1);
     expect(xtermInstances[0].options.minimumContrastRatio).toBe(TERMINAL_MIN_CONTRAST_RATIO);
     expect(xtermInstances[0].options.minimumContrastRatio).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("Terminal — high-contrast themes imply the 7:1 floor (#6636)", () => {
+  it("builds the terminal at 7:1 under a high-contrast theme with the setting off", async () => {
+    applyEngineTheme("high-contrast-light");
+    renderTerminal();
+    await act(async () => {
+      await wait(20);
+    });
+
+    expect(xtermInstances[0].options.minimumContrastRatio).toBe(7);
+  });
+
+  it("follows a live theme switch into and out of a high-contrast theme", async () => {
+    renderTerminal();
+    await act(async () => {
+      await wait(20);
+    });
+    expect(xtermInstances[0].options.minimumContrastRatio).toBe(3);
+
+    await act(async () => {
+      applyEngineTheme("high-contrast-dark");
+      await wait(20);
+    });
+    expect(xtermInstances[0].options.minimumContrastRatio).toBe(7);
+
+    await act(async () => {
+      applyEngineTheme("light");
+      await wait(20);
+    });
+    expect(xtermInstances[0].options.minimumContrastRatio).toBe(3);
   });
 });

@@ -86,6 +86,20 @@ const en = {
     "The container exists but is stopped. Start it (for example with docker start and the container name) and retry.",
   "connection.heading.runtimeUnavailable": "Docker is not running",
   "connection.hint.runtimeUnavailable": "Docker (or Podman) is not running. Start it and retry.",
+  // An unusable SSH key, no shared SSH algorithm, a refusing proxy and a
+  // refused shell (#6589).
+  "connection.heading.keyUnusable": "The SSH key file can't be read",
+  "connection.hint.keyUnusable":
+    "The key file is missing, unreadable or in a format termiHub can't load. Check the key path in the connection. If the key uses an old encryption, re-encrypt it in the current format:",
+  "connection.heading.noCommonAlgorithm": "termiHub and the server share no SSH algorithm",
+  "connection.hint.noCommonAlgorithm":
+    "The server only offers key-exchange, cipher or host-key algorithms termiHub doesn't support. It is likely too old or locked down; ask its administrator to enable a current algorithm, or update its firmware.",
+  "connection.heading.proxyFailed": "The proxy refused the connection",
+  "connection.hint.proxyFailed":
+    "The SOCKS or HTTP proxy turned the connection down or rejected its sign-in. Check the proxy's host, port, user name and password, and that it allows connections to this server.",
+  "connection.heading.shellRefused": "Signed in, but the server did not start a shell",
+  "connection.hint.shellRefused":
+    "The server accepted the sign-in but refused a terminal for this account, for example because of a restricted account, a forced command or a session limit. Ask the server's administrator; the server's reply is under Details.",
   "connection.details.show": "Details",
   "connection.details.copy": "Copy error",
   "connection.details.copied": "Error copied to clipboard",
