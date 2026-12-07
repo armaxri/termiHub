@@ -354,6 +354,45 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     winLinuxDefault: null,
     configurable: true,
   },
+  // ── Serial line control (#6753) ─────────────────────────────────────────
+  // Ship unbound: the terminal menus and the palette have them, and every key
+  // a serial console might send must reach the device.
+  {
+    action: "serial-send-break",
+    label: "Serial: send break",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
+  {
+    action: "serial-toggle-dtr",
+    label: "Serial: toggle DTR",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
+  {
+    action: "serial-toggle-rts",
+    label: "Serial: toggle RTS",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
+  {
+    action: "serial-pulse-dtr",
+    label: "Serial: pulse DTR (reset board)",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
   {
     action: "toggle-broadcast",
     label: "Toggle broadcast input",

@@ -129,6 +129,8 @@ import type { SchedulerState } from "@/types/generated/SchedulerState";
 import type { ScheduleRule } from "@/types/generated/ScheduleRule";
 import type { ScheduleView } from "@/types/generated/ScheduleView";
 import type { ScrollbackReplay } from "@/types/generated/ScrollbackReplay";
+import type { SerialLineAction } from "@/types/generated/SerialLineAction";
+import type { SerialLineState } from "@/types/generated/SerialLineState";
 import type { ServerActivity } from "@/types/generated/ServerActivity";
 import type { ServiceEvent } from "@/types/generated/ServiceEvent";
 import type { SessionHistoryEntry } from "@/types/generated/SessionHistoryEntry";
@@ -397,6 +399,7 @@ export interface Commands {
   get_plugin_host_platform: { args: undefined; result: string };
   get_plugin_settings: { args: { id: string }; result: Record<string, JsonValue> };
   get_recovery_warnings: { args: undefined; result: Array<RecoveryWarning> };
+  get_serial_line_state: { args: { sessionId: string }; result: null | SerialLineState };
   get_service_events: { args: { serviceId: string }; result: Array<ServiceEvent> };
   get_session_history: { args: undefined; result: Array<SessionHistoryEntry> };
   get_settings: { args: undefined; result: AppSettings };
@@ -859,6 +862,10 @@ export interface Commands {
   };
   send_held_initial_command: { args: { sessionId: string }; result: boolean };
   send_input: { args: { sessionId: string; data: string }; result: unknown };
+  serial_line_control: {
+    args: { sessionId: string; action: SerialLineAction };
+    result: SerialLineState;
+  };
   session_check_paste: {
     args: { sessionId: string; src: string; dest: string; srcSessionId: null | string };
     result: unknown;
