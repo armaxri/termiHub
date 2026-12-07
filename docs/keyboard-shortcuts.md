@@ -353,12 +353,12 @@ same step as the row's run button, whichever it shows now: **Start**, **Stop** o
 The command palette (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>P</kbd>) keeps focus in its
 search field. While it is open:
 
-| Key                                                            | Action                                                       |
-| -------------------------------------------------------------- | ------------------------------------------------------------ |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another result                                       |
-| <kbd>Enter</kbd>                                               | Run the highlighted command or open the connection           |
-| <kbd>Backspace</kbd>                                           | With an empty search in a sub-list, go back to the main list |
-| <kbd>Esc</kbd>                                                 | Close the palette                                            |
+| Key                                                            | Action                                                             |
+| -------------------------------------------------------------- | ------------------------------------------------------------------ |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another result                                             |
+| <kbd>Enter</kbd>                                               | Run or open the highlighted result; with no match, search Settings |
+| <kbd>Backspace</kbd>                                           | With an empty search in a sub-list, go back to the main list       |
+| <kbd>Esc</kbd>                                                 | Close the palette                                                  |
 
 ## File transfer list keys
 
