@@ -34,6 +34,7 @@ import { ColorPickerDialog } from "./ColorPickerDialog";
 import { RenameDialog } from "./RenameDialog";
 import { errorMessage } from "@/utils/errorMessage";
 import { rovingTabIndexFromKey, focusRovingTab } from "@/utils/rovingTablist";
+import { tabListLabel, usePanePosition } from "@/components/SplitView/paneA11y";
 import "./TabBar.css";
 
 interface TabBarProps {
@@ -374,6 +375,8 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
       focusOwningWindow: call("focusOwningWindow"),
     };
   }, []);
+  // One tab list per pane, each named for its pane when split (#6594).
+  const tabListName = tabListLabel(usePanePosition(panelId));
   const overflow = useTabStripOverflow({
     scrollerRef,
     activeTabId,
@@ -401,7 +404,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
             <div
               className="tab-bar__tabs"
               role="tablist"
-              aria-label="Open sessions"
+              aria-label={tabListName}
               aria-orientation="horizontal"
               onKeyDown={handleTabsKeyDown}
               ref={tabListRef}
