@@ -63,7 +63,7 @@ describe("RowLines (#6492)", () => {
     render({ blocked });
     const line = query("automation-blocked-reason-a")!;
     expect(line.textContent).toBe(
-      "It starts a program on this computer, and Settings ▸ Security ▸ Allow automations " +
+      "It starts a program on this computer, and Settings ▸ Local programs ▸ Allow automations " +
         "to run local programs is off. Turn it on."
     );
     const link = query("automation-blocked-turn-on-a")!;
@@ -71,10 +71,10 @@ describe("RowLines (#6492)", () => {
     expect(link.className).toBe("automation-item__link");
     expect(link.textContent).toBe("Turn it on.");
     expect(link.getAttribute("aria-label")).toBe(
-      "Turn on Allow automations to run local programs in Settings ▸ Security"
+      "Turn on Allow automations to run local programs in Settings ▸ Local programs"
     );
     act(() => link.click());
-    expect(openSettingsTab).toHaveBeenCalledWith({ category: "security" });
+    expect(openSettingsTab).toHaveBeenCalledWith({ category: "local-programs" });
   });
 
   it("shows any other reason as text, without a link", () => {

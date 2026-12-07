@@ -25,7 +25,9 @@ import {
   History,
   MessageCircleWarning,
   Monitor,
-  Shield,
+  ShieldCheck,
+  KeyRound,
+  Cpu,
   FileJson,
   FileCode2,
   HardDrive,
@@ -79,8 +81,8 @@ import { ExternalFilesSettings } from "./ExternalFilesSettings";
 import { MonitoringSettings } from "./MonitoringSettings";
 import { KeyboardSettings } from "./KeyboardSettings";
 import { SecuritySettings } from "./SecuritySettings";
-import { RdpTrustSettings } from "./RdpTrustSettings";
-import { SshTrustSettings } from "./SshTrustSettings";
+import { TrustedHostsSettings } from "./TrustedHostsSettings";
+import { LocalProgramsSettings } from "./LocalProgramsSettings";
 import { SerialPortSettings } from "./SerialPortSettings";
 import { ShellIntegrationSettings } from "./ShellIntegrationSettings";
 import { PortableModeSettings } from "./PortableModeSettings";
@@ -122,7 +124,8 @@ const SETTINGS_ICONS: Record<SettingsCategory, LucideIcon> = {
   sessions: History,
   "safety-prompts": MessageCircleWarning,
   "x-server": Monitor,
-  security: Shield,
+  security: KeyRound,
+  "trusted-hosts": ShieldCheck,
   "external-files": FileJson,
   monitoring: Activity,
   editor: FileCode2,
@@ -130,6 +133,7 @@ const SETTINGS_ICONS: Record<SettingsCategory, LucideIcon> = {
   backup: DatabaseBackup,
   import: FileInput,
   schedules: CalendarClock,
+  "local-programs": Cpu,
   portable: HardDrive,
   updates: RefreshCw,
 };
@@ -543,13 +547,10 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     "x-server": (fields) => (
       <XServerSettings settings={settings} onChange={handleSettingsChange} visibleFields={fields} />
     ),
-    security: (fields) => (
-      <>
-        <SecuritySettings visibleFields={fields} />
-        {/* RDP is gated off with the other graphical types (#5365). */}
-        {experimental && <RdpTrustSettings visibleFields={fields} />}
-        <SshTrustSettings visibleFields={fields} />
-      </>
+    // Security is split by task (#6677): passwords, trust lists, local programs.
+    security: (fields) => <SecuritySettings visibleFields={fields} />,
+    "trusted-hosts": (fields) => (
+      <TrustedHostsSettings visibleFields={fields} experimental={experimental} />
     ),
     "external-files": () => <ExternalFilesSettings />,
     monitoring: () => <MonitoringSettings />,
@@ -579,6 +580,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     backup: () => <BackupRestoreSettings />,
     import: () => <ImportMigrationSettings />,
     schedules: () => <SchedulesSettings />,
+    "local-programs": (fields) => <LocalProgramsSettings visibleFields={fields} />,
     portable: () => <PortableModeSettings />,
     updates: (fields) => <UpdateSettings visibleFields={fields} />,
   };

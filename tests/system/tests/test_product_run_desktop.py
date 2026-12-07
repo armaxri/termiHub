@@ -102,8 +102,8 @@ RDP_PASSWORD = "product-run-rdp-pw"
 SETTINGS_CATEGORIES = (
     "general", "appearance", "accessibility", "keyboard", "shell-integration", "plugins",
     "updates", "terminal", "sessions", "editor", "connection-defaults", "serial", "monitoring",
-    "external-files", "schedules", "security", "safety-prompts", "backup", "import", "x-server",
-    "portable",
+    "external-files", "schedules", "local-programs", "security", "trusted-hosts",
+    "safety-prompts", "backup", "import", "x-server", "portable",
 )
 #: Numeric settings and where they live: (category, testid, key, label); ids from #5573.
 NUMERIC_SETTINGS = (

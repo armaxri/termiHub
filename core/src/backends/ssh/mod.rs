@@ -479,7 +479,7 @@ impl ConnectionType for Ssh {
                             // and appends (`src/utils/credentialStorageCopy.ts`).
                             help_text: Some(concat!(
                                 "When enabled, termiHub saves your credentials in the credential ",
-                                "store chosen under Settings ▸ Security, so you are not prompted ",
+                                "store chosen under Settings ▸ Passwords, so you are not prompted ",
                                 "on every connection.\n\n",
                                 "For password authentication, the SSH password is saved.\n",
                                 "For key authentication, the passphrase protecting your private key is saved ",
@@ -1608,7 +1608,7 @@ mod tests {
         for banned in ["master password", "vault", "aes-256", "keychain"] {
             assert!(!lower.contains(banned), "{banned:?} in {help:?}");
         }
-        assert!(help.contains("Settings ▸ Security"), "{help:?}");
+        assert!(help.contains("Settings ▸ Passwords"), "{help:?}");
         assert!(
             help.contains("passphrase protecting your private key"),
             "{help:?}"

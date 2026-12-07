@@ -59,13 +59,15 @@
 
 /* Grouped nav (#5561): sentence-case group headings over tighter rows, so the
    always-open groups fit a 1280x800 window; Advanced folds away. Rows stay 28px
-   tall (above the 24px target size) with the groups by object of #5860. */
+   tall (above the 24px target size) with the groups by object of #5860. Rows
+   touch and groups sit closer since Security split into three pages (#6677). */
 .settings-nav--grouped {
-  gap: var(--spacing-xs);
+  gap: var(--spacing-xxs);
 }
 
 .settings-nav--grouped .settings-nav__item {
   padding: var(--spacing-xs) var(--spacing-sm);
+  margin-block: 0;
 }
 
 .settings-nav__group {

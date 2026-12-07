@@ -396,7 +396,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     if (!currentSettingsView().workflowLocalProcessEnabled) {
       toast.error("Local process execution is disabled", {
         description:
-          "Enable it in Settings → Security before this automation can run a local program.",
+          "Enable it in Settings ▸ Local programs before this automation can run a local program.",
       });
       return { ok: false };
     }
