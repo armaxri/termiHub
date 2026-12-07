@@ -9,6 +9,7 @@
 //! and exactly one prompt.
 
 use super::*;
+use crate::backends::local_shell_scratch_env::{ScratchShellEnv, ScratchShellSpawner};
 use crate::output::test_screen::Screen;
 use serial_test::serial;
 use std::path::Path;
@@ -26,7 +27,7 @@ fn installed(binary: &str) -> bool {
 }
 
 struct Session {
-    shell: LocalShell,
+    shell: LocalShell<ScratchShellSpawner>,
     rx: crate::connection::OutputReceiver,
     raw: Vec<u8>,
     _home: tempfile::TempDir,
@@ -56,7 +57,7 @@ impl Session {
         std::fs::write(home.path().join(".bash_profile"), rc("PS1", top)).expect("profile");
         std::fs::write(home.path().join(".bashrc"), rc("PS1", top)).expect("bashrc");
         let home_str = home.path().to_string_lossy().to_string();
-        let mut shell = LocalShell::new();
+        let mut shell = ScratchShellEnv::new().local_shell();
         let settings = serde_json::json!({
             "shell": shell_name,
             "shellIntegration": true,

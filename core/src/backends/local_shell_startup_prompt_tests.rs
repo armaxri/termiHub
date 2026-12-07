@@ -15,6 +15,7 @@
 //! prompt afterwards.
 
 use super::*;
+use crate::backends::local_shell_scratch_env::{ScratchShellEnv, ScratchShellSpawner};
 use serial_test::serial;
 use std::path::Path;
 use std::time::Duration;
@@ -71,7 +72,7 @@ fn startup_files(home: &Path) {
 }
 
 struct Session {
-    shell: LocalShell,
+    shell: LocalShell<ScratchShellSpawner>,
     rx: crate::connection::OutputReceiver,
     raw: Vec<u8>,
     _home: tempfile::TempDir,
@@ -126,7 +127,7 @@ impl Session {
         if let (Some(settings), Some(extra)) = (settings.as_object_mut(), extra.as_object()) {
             settings.extend(extra.clone());
         }
-        let mut shell = LocalShell::new();
+        let mut shell = ScratchShellEnv::new().local_shell();
         shell.connect(settings).await.expect("connect failed");
         let rx = shell.subscribe_output();
         Session {
