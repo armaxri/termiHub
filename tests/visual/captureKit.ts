@@ -13,7 +13,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
-import { auditLayout } from "./layoutAudit";
+import { auditLayout, type LayoutIssue } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 
@@ -89,6 +89,16 @@ export async function restPointer(page: Page): Promise<void> {
 }
 
 /**
+ * A layout finding a surface shows on purpose, with the reason: `shoot` drops
+ * issues of this kind whose `where — detail` matches.
+ */
+export interface ByDesign {
+  kind: LayoutIssue["kind"];
+  match: RegExp;
+  why: string;
+}
+
+/**
  * One capture folder under `screens/`: `beforeAll` writes its `index.json`
  * (each state's situation and screenshot names), `shoot` audits and
  * screenshots one state as `<state>--<window>--<theme>.png`.
@@ -116,16 +126,26 @@ export class CaptureSet<State extends string> {
     writeFileSync(join(this.dir, "index.json"), `${JSON.stringify(entries, null, 2)}\n`);
   }
 
-  /** Audit `root` for layout problems (soft), then screenshot the window. */
+  /**
+   * Audit `root` for layout problems (soft), then screenshot the window.
+   * `byDesign` names findings the surface shows on purpose.
+   */
   async shoot(
     page: Page,
     state: State,
     win: CaptureWindow,
     theme: string,
-    root: string
+    root: string,
+    byDesign: ByDesign[] = []
   ): Promise<void> {
     await settle(page);
-    const issues = await page.evaluate(auditLayout, { root, styledClasses: STYLED_CLASSES });
+    const found = await page.evaluate(auditLayout, { root, styledClasses: STYLED_CLASSES });
+    const issues = found.filter(
+      (issue) =>
+        !byDesign.some(
+          (d) => d.kind === issue.kind && d.match.test(`${issue.where} — ${issue.detail}`)
+        )
+    );
     expect.soft(issues, `${state} at ${win.width}x${win.height}, ${theme}`).toEqual([]);
     const path = join(this.dir, `${state}--${win.width}x${win.height}--${theme}.png`);
     await page.screenshot({ path });
