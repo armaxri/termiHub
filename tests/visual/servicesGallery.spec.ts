@@ -57,6 +57,7 @@ const STATES = {
   "services--palette": "Find the tunnels from the command palette.",
   "services--narrow": "The narrowest sidebar, both kinds.",
   "tunnels--stopped": "Find the tunnel you need and start it.",
+  "tunnels--starts-by-itself": "Which stopped tunnels come back by themselves, and when?",
   "tunnels--waiting": "Two tunnels have not started yet: why, and will they?",
   "tunnels--starting": "A tunnel was just started: is it there yet?",
   "tunnels--running": "The tunnel runs: what do you type to use it?",
@@ -391,6 +392,24 @@ const WHY_ROWS: Row[] = [
 const TUNNEL_ROWS: Partial<Record<State, Row[]>> = {
   "tunnels--why": WHY_ROWS,
   "tunnels--stopped": tunnelsIn("disconnected"),
+  // How each starts, after "Stopped" (#6776).
+  "tunnels--starts-by-itself": [
+    { id: "db", name: "Shop database", status: "disconnected", over: { autoStart: true } },
+    {
+      id: "web",
+      name: "Show my web app",
+      type: "remote",
+      status: "disconnected",
+      over: { startWithConnection: true },
+    },
+    {
+      id: "proxy",
+      name: "Browse the office network",
+      type: "dynamic",
+      status: "disconnected",
+      over: { autoStart: true, startWithConnection: true },
+    },
+  ],
   "tunnels--waiting": [
     ...tunnelsIn("waiting", WHY.agent, { host: ON_EDGE }, AGENT).slice(0, 1),
     { id: "bastion", name: "Behind a bastion", status: "waiting", error: WHY.store, state: STORE },

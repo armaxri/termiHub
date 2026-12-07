@@ -949,6 +949,10 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
           }),
           { "data-testid": "tunnel-editor-start-with-connection" }
         )}
+        {/* A session only starts it; closing it does not stop it (#6776). */}
+        <p className="service-editor__hint" data-testid="tunnel-editor-start-with-connection-hint">
+          {t("tunnel.editor.startWithConnection.hint")}
+        </p>
         {check("reconnectOnDisconnect", t("tunnel.editor.reconnect"), {
           "data-testid": "tunnel-editor-reconnect",
         })}

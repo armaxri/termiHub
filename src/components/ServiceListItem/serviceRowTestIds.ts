@@ -24,6 +24,8 @@ export interface ServiceRowTestIds {
   technicalTestId: string;
   machineTestId: string;
   riskTestId: string;
+  /** After the state of a stopped one that starts by itself (#6776). */
+  startsByTestId: string;
   /** Beside the reason. */
   nextStepTestIds: Record<ServiceNextStepId, { "data-testid": string }>;
   /** The button of the "…" menu. */
@@ -52,6 +54,7 @@ function tunnelTestIds(id: string): ServiceRowTestIds {
     technicalTestId: `tunnel-technical-${id}`,
     machineTestId: `tunnel-machine-${id}`,
     riskTestId: `tunnel-risk-${id}`,
+    startsByTestId: `tunnel-starts-by-${id}`,
     nextStepTestIds: {
       chooseConnection: { "data-testid": `tunnel-choose-connection-${id}` },
       usePort: { "data-testid": `tunnel-use-port-${id}` },
@@ -128,6 +131,7 @@ function serverTestIds(id: string): ServiceRowTestIds {
     technicalTestId: `server-technical-${id}`,
     machineTestId: `server-machine-${id}`,
     riskTestId: `server-risk-${id}`,
+    startsByTestId: `server-starts-by-${id}`,
     nextStepTestIds: {
       chooseConnection: { "data-testid": `server-choose-connection-${id}` },
       usePort: { "data-testid": `server-use-port-${id}` },

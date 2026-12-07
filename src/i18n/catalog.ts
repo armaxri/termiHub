@@ -1278,6 +1278,16 @@ const en = {
   "service.editor.startsWithSession": "Starts when a session to {server} opens.",
   "service.editor.startsWithBoth": "Starts when termiHub starts or a session to {server} opens.",
   "service.editor.startsByHand": "Starts only when you start it.",
+  // How a service starts, on its row (#6776).
+  "service.start.byHand": "Starts only when you start it.",
+  "service.start.termiHub": "Starts when termiHub starts.",
+  "service.start.session": "Starts with sessions to {server}; keeps running after they close.",
+  "service.start.both":
+    "Starts when termiHub starts and with sessions to {server}; keeps running after they close.",
+  "service.start.suffix.termiHub": "starts with termiHub",
+  "service.start.suffix.session": "starts with sessions to {server}",
+  "service.start.suffix.both": "starts with termiHub or sessions to {server}",
+  "tunnel.editor.startWithConnection.hint": "It keeps running after the session closes.",
   "service.editor.running": "{technical} · Running",
   // Only while saved changes wait (#6774).
   "service.editor.runningPending": "{technical} · Running. Restart to apply your changes.",

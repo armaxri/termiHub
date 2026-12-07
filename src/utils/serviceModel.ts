@@ -147,6 +147,66 @@ export interface ServiceModel {
   failing?: TunnelPart;
   /** It runs, and changes saved since apply when it restarts (#6774). */
   restartPending?: boolean;
+  /** How it starts, for its tooltip (#6776). */
+  startMode: string;
+  /** A stopped one that starts by itself: when, after its state (#6776). */
+  startsBy?: string;
+}
+
+/** How a service starts (#6776). */
+export interface ServiceStartMode {
+  /** Its tooltip line. */
+  line: string;
+  /** What a stopped row adds when it starts by itself. */
+  suffix?: string;
+}
+
+/**
+ * How a service starts: with termiHub (`autoStart`), with the sessions to
+ * `session` (a tunnel's SSH server, when it starts with them), both, or only by
+ * hand. A tunnel started with a session keeps running after it closes.
+ */
+export function serviceStartMode(autoStart: boolean, session?: string): ServiceStartMode {
+  if (session !== undefined) {
+    const both = autoStart ? "both" : "session";
+    return {
+      line: tf(`service.start.${both}`, { server: session }),
+      suffix: tf(`service.start.suffix.${both}`, { server: session }),
+    };
+  }
+  return autoStart
+    ? { line: t("service.start.termiHub"), suffix: t("service.start.suffix.termiHub") }
+    : { line: t("service.start.byHand") };
+}
+
+/** A tunnel's start mode, its SSH server named as its row names it. */
+export function tunnelStartMode(
+  config: Pick<TunnelConfig, "autoStart" | "startWithConnection" | "sshConnectionId">,
+  context: Pick<ServiceContext, "connections">
+): ServiceStartMode {
+  const server = context.connections.find((c) => c.id === config.sshConnectionId)?.name;
+  return serviceStartMode(
+    config.autoStart,
+    config.startWithConnection ? (server ?? t("service.what.unknownServer")) : undefined
+  );
+}
+
+/** A file server's start mode; one shared for now never starts by itself. */
+export function fileServerStartMode(
+  config: Pick<EmbeddedServerConfig, "autoStart" | "temporary">
+): ServiceStartMode {
+  return serviceStartMode(config.autoStart && !config.temporary);
+}
+
+/** The start parts of a model in `state`. */
+function startParts(
+  state: ServiceState,
+  mode: ServiceStartMode
+): Pick<ServiceModel, "startMode" | "startsBy"> {
+  return {
+    startMode: mode.line,
+    ...(state === "stopped" && mode.suffix ? { startsBy: mode.suffix } : {}),
+  };
 }
 
 /** A part of a tunnel's path: where it listens, the SSH server, what it reaches. */
@@ -635,6 +695,7 @@ export function tunnelModel(
     technical: tunnelTypeLabel(type),
     where,
     machine: machineOf(where, host),
+    ...startParts(parts.state, tunnelStartMode(config, context)),
     address,
     counters: stats && {
       sent: stats.bytesSent,
@@ -710,6 +771,7 @@ export function fileServerModel(
         ? t(host.kind === "thisComputer" ? "service.risk.upload.here" : "service.risk.upload.there")
         : undefined,
     address,
+    ...startParts(parts.state, fileServerStartMode(config)),
     // Shared for this session only (slice 12), unless the user wrote one.
     ...(config.temporary && !config.description ? { description: t("server.temporary") } : {}),
     addressStep:

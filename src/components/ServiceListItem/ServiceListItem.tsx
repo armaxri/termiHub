@@ -373,6 +373,13 @@ export function ServiceListItem({
         >
           {model.stateLabel}
         </span>
+        {model.startsBy && (
+          // Quiet: a stopped one that comes back by itself (#6776).
+          <span className="service-row__starts" data-testid={ids.startsByTestId}>
+            {" · "}
+            {model.startsBy}
+          </span>
+        )}
         {(model.reason || reasonSteps) && (
           <>
             {" · "}
