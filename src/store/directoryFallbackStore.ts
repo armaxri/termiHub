@@ -20,7 +20,7 @@ interface DirectoryFallbackStore {
  * outside the app store: a display feed for the tab's strip. A reconnect is a
  * new session, so it is asked again and its strip shows again.
  */
-export const useDirectoryFallbackStore = create<DirectoryFallbackStore>(() => ({
+const useDirectoryFallbackStore = create<DirectoryFallbackStore>(() => ({
   bySession: {},
 }));
 
