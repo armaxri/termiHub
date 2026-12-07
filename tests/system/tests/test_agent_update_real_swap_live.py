@@ -224,11 +224,11 @@ class TestAgentUpdateRealSwapLive(
         # The swapped agent answers and reports its version; it is the same build
         # version (see the module docstring), now running the staged bytes. An
         # up-to-date agent shows its version in the header tooltip, not as a
-        # badge on the row (#5770).
+        # badge on the row (#5770). That is the shared tooltip since #6466 (no
+        # native `title`); its lines are the header's accessible description.
         header = f"agent-header-{holder['id']}"
         self.wait(
-            lambda: f"Agent version {version_before}"
-            in (self.driver.get_attribute(header, "title") or ""),
+            lambda: f"Agent version {version_before}" in self.row_tooltip(header),
             what="the agent version in the header tooltip",
         )
         assert self._agent_version(holder["name"]) == version_before
