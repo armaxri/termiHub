@@ -195,7 +195,7 @@ describe("ConnectionList — folder rename (#5233)", () => {
     expect(document.activeElement).toBe(folderRow("Work"));
   });
 
-  it("leaving the input by blur cancels without pulling focus back", async () => {
+  it("leaving the input unchanged cancels without pulling focus back", async () => {
     await render();
     startWithF2();
     const elsewhere = document.createElement("button");
@@ -206,6 +206,41 @@ describe("ConnectionList — folder rename (#5233)", () => {
       expect(updateFolder).not.toHaveBeenCalled();
       expect(input()).toBeNull();
       expect(document.activeElement).toBe(elsewhere);
+    } finally {
+      elsewhere.remove();
+    }
+  });
+
+  it("leaving the input with a new valid name commits it (#6843)", async () => {
+    await render();
+    startWithF2();
+    typeInto("inline-folder-name-input", "Jobs");
+    const elsewhere = document.createElement("button");
+    document.body.appendChild(elsewhere);
+    try {
+      act(() => elsewhere.focus());
+      await flushAsync();
+      expect(updateFolder).toHaveBeenCalledExactlyOnceWith({ ...work, name: "Jobs" });
+      expect(input()).toBeNull();
+      // Focus stays where the user put it.
+      expect(document.activeElement).toBe(elsewhere);
+    } finally {
+      elsewhere.remove();
+    }
+  });
+
+  it("leaving the input with a clashing name keeps it open with the message (#6843)", async () => {
+    await render();
+    startWithF2();
+    typeInto("inline-folder-name-input", "Home");
+    const elsewhere = document.createElement("button");
+    document.body.appendChild(elsewhere);
+    try {
+      act(() => elsewhere.focus());
+      await flushAsync();
+      expect(updateFolder).not.toHaveBeenCalled();
+      expect(input()?.value).toBe("Home");
+      expect(q("inline-folder-error")?.textContent).toContain("“Home” already exists here.");
     } finally {
       elsewhere.remove();
     }
