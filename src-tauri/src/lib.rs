@@ -726,6 +726,8 @@ pub fn run() -> anyhow::Result<()> {
             // Process list + kill (PROD-0028)
             commands::session::list_processes,
             commands::session::get_ssh_algorithms,
+            commands::session::get_serial_line_state,
+            commands::session::serial_line_control,
             commands::session::kill_process,
             // Session output logging (#1960)
             commands::session::session_logging_start,
