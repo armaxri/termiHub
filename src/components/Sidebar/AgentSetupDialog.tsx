@@ -35,6 +35,7 @@ import {
   toast,
 } from "@/components/ui";
 import { choiceHelp, type ChoiceValue } from "@/utils/choiceHelp";
+import { AgentSetupArchNotice } from "./AgentSetupArchNotice";
 import "./AgentSetupDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import {
@@ -107,6 +108,11 @@ function isKnownSuffix(s: string | null): s is ArchSuffix {
   return ARCH_OPTIONS.some((o) => o.suffix === s);
 }
 
+/** Returns true if a detected `uname -s` / `%OS%` names a Windows host. */
+function isWindowsOsName(os: string): boolean {
+  return /^(mingw|msys|cygwin|windows)/i.test(os);
+}
+
 /** Returns true if the given arch suffix targets a Windows host. */
 function isWindowsSuffix(s: ArchSuffix): boolean {
   return ARCH_OPTIONS.find((o) => o.suffix === s)?.os === "Windows_NT";
@@ -123,7 +129,10 @@ function assetFileTail(s: ArchSuffix): string {
 
 export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSetupDialogProps) {
   const [phase, setPhase] = useState<DialogPhase>({ kind: "detecting" });
-  const [selectedArch, setSelectedArch] = useState<ArchSuffix>("linux-x64");
+  // `null` until a build is chosen: a host no agent is built for gets no
+  // guessed preselection (#6659).
+  const [selectedArch, setSelectedArch] = useState<ArchSuffix | null>(null);
+  const [allowMismatch, setAllowMismatch] = useState(false);
   const posixInstallPath = initialPosixInstallPath(agent.config.agentPath);
   const [remotePath, setRemotePath] = useState(posixInstallPath);
   const [installService, setInstallService] = useState(false);
@@ -141,7 +150,23 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   const addTab = useAppStore((s) => s.addTab);
   const requestPassword = useAppStore((s) => s.requestPassword);
 
-  const isWindows = isWindowsSuffix(selectedArch);
+  const detectedInfo = phase.kind === "ready" ? phase.archInfo : null;
+  const hostSuffix =
+    detectedInfo && isKnownSuffix(detectedInfo.archSuffix) ? detectedInfo.archSuffix : null;
+  const hostUnsupported = detectedInfo !== null && hostSuffix === null;
+  // A download of a build that is not the host's own needs the user's
+  // explicit confirmation; the backend refuses it otherwise (#6659).
+  const mismatchedBuild =
+    detectedInfo !== null &&
+    binarySource !== "local" &&
+    selectedArch !== null &&
+    selectedArch !== hostSuffix
+      ? selectedArch
+      : null;
+  const isWindows =
+    selectedArch !== null
+      ? isWindowsSuffix(selectedArch)
+      : detectedInfo !== null && isWindowsOsName(detectedInfo.os);
 
   /** Tear down the progress subscription (idempotent). */
   const stopProgressListener = useCallback(() => {
@@ -171,7 +196,8 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       configRef.current = config;
       const archInfo = await detectAgentArch(config);
       setPhase({ kind: "ready", archInfo });
-      setSelectedArch(isKnownSuffix(archInfo.archSuffix) ? archInfo.archSuffix : "linux-x64");
+      setSelectedArch(isKnownSuffix(archInfo.archSuffix) ? archInfo.archSuffix : null);
+      setAllowMismatch(false);
       if (archInfo.buildBranch) {
         setBranchName(archInfo.buildBranch);
         setBinarySource("branch");
@@ -228,11 +254,14 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     if (!configRef.current || phase.kind !== "ready") return;
     if (binarySource === "local" && !localBinaryPath) return;
     if (binarySource === "branch" && !branchName.trim()) return;
+    if (binarySource !== "local" && selectedArch === null) return;
+    if (mismatchedBuild !== null && !allowMismatch) return;
 
     setLoading(true);
     setSubmitError(null);
 
-    const archOption = ARCH_OPTIONS.find((o) => o.suffix === selectedArch);
+    const archOption =
+      selectedArch === null ? undefined : ARCH_OPTIONS.find((o) => o.suffix === selectedArch);
     const remoteOs = archOption?.os ?? phase.archInfo.os;
     const remoteArch = archOption?.uname ?? phase.archInfo.arch;
 
@@ -313,6 +342,9 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
         remoteArch,
         remotePath,
         installService,
+        detectedOs: phase.archInfo.os,
+        detectedArch: phase.archInfo.arch,
+        allowArchMismatch: mismatchedBuild !== null && allowMismatch,
       });
 
       // The SSH terminal session now exists — surface it immediately so the user
@@ -343,7 +375,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
           agentId: agent.id,
           agentName: agent.name,
           sessionId: result.sessionId,
-          reportsExit: !isWindowsSuffix(selectedArch),
+          reportsExit: !isWindows,
         });
       }
 
@@ -363,6 +395,9 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   }, [
     phase,
     selectedArch,
+    mismatchedBuild,
+    allowMismatch,
+    isWindows,
     binarySource,
     branchName,
     localBinaryPath,
@@ -399,7 +434,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   }, [agent.id, agent.name, onOpenChange, stopProgressListener]);
 
   const effectiveDownloadUrl =
-    phase.kind === "ready"
+    phase.kind === "ready" && selectedArch !== null
       ? `${phase.archInfo.downloadBaseUrl}${assetFileTail(selectedArch)}`
       : null;
 
@@ -409,15 +444,18 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       .replace(/-+/g, "-")
       .replace(/^-|-$/g, "");
 
-  const branchBuildUrl = branchName.trim()
-    ? `https://github.com/armaxri/termiHub/releases/download/agent-branch-${sanitizeBranch(branchName.trim())}/termihub-agent-${assetFileTail(selectedArch)}`
-    : null;
+  const branchBuildUrl =
+    branchName.trim() && selectedArch !== null
+      ? `https://github.com/armaxri/termiHub/releases/download/agent-branch-${sanitizeBranch(branchName.trim())}/termihub-agent-${assetFileTail(selectedArch)}`
+      : null;
 
   const isSubmitDisabled =
     loading ||
     phase.kind !== "ready" ||
     (binarySource === "local" && !localBinaryPath) ||
-    (binarySource === "branch" && !branchName.trim());
+    (binarySource === "branch" && !branchName.trim()) ||
+    (binarySource !== "local" && selectedArch === null) ||
+    (mismatchedBuild !== null && !allowMismatch);
 
   return (
     <Modal
@@ -513,22 +551,28 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
               </label>
               <Select
                 id="arch-select"
-                value={selectedArch}
+                value={selectedArch ?? ""}
                 onChange={(v) => {
-                  if (isKnownSuffix(v)) setSelectedArch(v);
+                  if (!isKnownSuffix(v)) return;
+                  setSelectedArch(v);
+                  // A new choice needs its own confirmation.
+                  setAllowMismatch(false);
                 }}
                 options={ARCH_SELECT_OPTIONS}
+                placeholder="Select a build"
                 data-testid="agent-setup-arch-select"
               />
               <span className="agent-setup-dialog__arch-hint">
                 Detected: {phase.archInfo.os} / {phase.archInfo.arch}
-                {!isKnownSuffix(phase.archInfo.archSuffix) && (
-                  <span className="agent-setup-dialog__unsupported">
-                    {" "}
-                    (unsupported — please verify the selection above)
-                  </span>
-                )}
               </span>
+              <AgentSetupArchNotice
+                hostOs={phase.archInfo.os}
+                hostArch={phase.archInfo.arch}
+                hostUnsupported={hostUnsupported}
+                mismatchedBuild={mismatchedBuild}
+                allowMismatch={allowMismatch}
+                onAllowMismatchChange={setAllowMismatch}
+              />
             </div>
 
             <div className="agent-setup-dialog__field">
