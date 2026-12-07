@@ -137,7 +137,7 @@ describe("CredentialStorageChooser (#5187)", () => {
       "Backup & restore moves it to another computer."
     );
     expect(query("credential-storage-chooser-change-later")?.textContent).toContain(
-      "Settings ▸ Security"
+      "Settings ▸ Passwords"
     );
   });
 
@@ -332,7 +332,7 @@ describe("CredentialStorageChooser (#5187)", () => {
     });
   }
 
-  it("renders the shared option list Settings ▸ Security shows too (#5553)", async () => {
+  it("renders the shared option list Settings ▸ Passwords shows too (#5553)", async () => {
     await openChooser();
     expect(readStorageCards(query("credential-storage-chooser-options")!)).toEqual(
       expectedStorageCards()

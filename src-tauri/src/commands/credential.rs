@@ -278,7 +278,7 @@ pub fn get_credential_store_status(
 
 /// Count the credentials termiHub has recorded in the current store (#5837).
 ///
-/// Settings ▸ Security names this count in the confirmation before a store
+/// Settings ▸ Passwords names this count in the confirmation before a store
 /// switch that moves or deletes them, and skips the confirmation when there
 /// is nothing to move or delete. It only lists keys and never reads a secret:
 /// the OS Keychain lists them from termiHub's key index, so no keychain prompt
@@ -602,7 +602,7 @@ pub async fn switch_credential_store(
 /// Record that the user made a credential-storage choice without switching
 /// stores (#5187) — the first-use chooser's "Don't save", which keeps the
 /// `none` mode. The chooser is not shown again; the mode stays changeable
-/// under Settings ▸ Security. Choosing a store goes through
+/// under Settings ▸ Passwords. Choosing a store goes through
 /// [`switch_credential_store`], which records the choice itself.
 #[tauri::command]
 pub fn mark_credential_storage_chosen(

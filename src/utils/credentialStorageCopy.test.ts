@@ -16,7 +16,7 @@ describe("credentialStorageCopy (#5186)", () => {
   it("tells a None-mode user storage is off and where to enable it", () => {
     const help = modeAwareSaveHelpText(BASE, "none")!;
     expect(help.startsWith(CREDENTIAL_STORAGE_OFF_TEXT)).toBe(true);
-    expect(help).toContain("Settings ▸ Security");
+    expect(help).toContain("Settings ▸ Passwords");
     expect(help).toContain(BASE);
     expect(help).not.toMatch(/master password/i);
   });
@@ -86,7 +86,7 @@ describe("first-use storage chooser copy (#5187)", () => {
   });
 });
 
-describe("storage-off copy in Settings ▸ Security (#5685)", () => {
+describe("storage-off copy in Settings ▸ Passwords (#5685)", () => {
   it("names the storing options by their exact card labels, in chooser order", () => {
     expect(credentialStorageOffText("use shared credentials")).toBe(
       "Passwords aren't saved — choose OS Keychain or Master password above to use shared credentials."

@@ -646,7 +646,7 @@ export async function connectSavedConnection(
           // The shared credential was rejected: keep it, and ask for this
           // connect's secret without offering to save it here.
           rejectedCredentialNotice =
-            "The shared credential was rejected — enter it for this connect, or rotate it in Settings → Security.";
+            "The shared credential was rejected — enter it for this connect, or rotate it in Settings ▸ Passwords.";
         } else if (isAuthFailure(err)) {
           // Genuine auth rejection (typed, locale-independent signal —
           // I18N-001). The saved secret is KEPT (#5156): a rejection can be

@@ -1,7 +1,7 @@
 /**
  * #5186: with credential storage off (None mode) the editor keeps the
  * "Save credentials" row visible — disabled, with a "storage is off" hint and
- * an "Enable credential storage…" action that opens Settings ▸ Security —
+ * an "Enable credential storage…" action that opens Settings ▸ Passwords —
  * instead of silently dropping it. With storage on the row is a normal toggle.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -98,7 +98,7 @@ describe("ConnectionSettingsForm credential storage modes (#5186)", () => {
     expect(query("field-savePassword-storage-off")).toBeNull();
   });
 
-  it("opens Settings ▸ Security from Turn on saving…", () => {
+  it("opens Settings ▸ Passwords from Turn on saving…", () => {
     render("none");
     act(() => {
       query("field-password-turn-on-saving")!.click();

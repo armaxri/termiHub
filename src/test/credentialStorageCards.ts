@@ -11,7 +11,7 @@ interface StorageCardView {
 
 /**
  * Read the credential-storage radio cards inside `group` in DOM order, so the
- * first-use chooser and Settings ▸ Security can each be checked against the
+ * first-use chooser and Settings ▸ Passwords can each be checked against the
  * one shared option list (#5553).
  */
 export function readStorageCards(group: Element): StorageCardView[] {
