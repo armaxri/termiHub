@@ -94,6 +94,10 @@ function announcements(copy: () => boolean): Announcements {
   };
 }
 
+/** The pointer sensor's options, one object for every render: dnd-kit memoises a sensor on its
+ * options' identity, so inline options re-render every draggable (#6623). */
+const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 8 } };
+
 /**
  * The drag-to-move context for the file browser (PROD-006): a pointer drag of a
  * row (or the selection it belongs to) released over a directory row or a path
@@ -107,9 +111,7 @@ export function FileBrowserDndProvider({
 }: FileBrowserDndProviderProps) {
   // An 8px activation distance keeps plain clicks, double-clicks and the
   // right-click context menu working on rows.
-  const sensors = useSensors(
-    useSensor(ReleaseScopedPointerSensor, { activationConstraint: { distance: 8 } })
-  );
+  const sensors = useSensors(useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS));
   const [dragging, setDragging] = useState<FileEntry[] | null>(null);
   const [copyMode, setCopyMode] = useState(false);
   const copyRef = useRef(false);

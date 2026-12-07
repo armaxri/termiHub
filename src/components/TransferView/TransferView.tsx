@@ -54,6 +54,10 @@ function useQueueCapable(sessionId: string | null): boolean {
   return capable;
 }
 
+/** The pointer sensor's options, one object for every render: dnd-kit memoises a sensor on its
+ * options' identity, so inline options re-render every draggable (#6623). */
+const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 4 } };
+
 /**
  * The dual-pane local ↔ remote transfer view (PROD-007, #3558). The local disk
  * on the left, one remote session on the right; copy between them with the
@@ -137,9 +141,7 @@ export function TransferView({ meta, isVisible }: TransferViewProps) {
     return listing.entries.filter((e) => selected.has(e.path));
   };
 
-  const sensors = useSensors(
-    useSensor(ReleaseScopedPointerSensor, { activationConstraint: { distance: 4 } })
-  );
+  const sensors = useSensors(useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS));
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       const drag = event.active.data.current as PaneDragData | undefined;
