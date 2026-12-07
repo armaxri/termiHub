@@ -14,6 +14,12 @@ vi.mock("@/services/api", async () => {
   };
 });
 
+vi.mock("@/components/ui/Toast/toast", async (importOriginal) =>
+  (await import("@/test/inlineStatusProbe")).probeInlineStatus(importOriginal)
+);
+
+import { toast } from "@/components/ui";
+import { recordToastCalls } from "@/test/inlineStatusProbe";
 import {
   unlockCredentialStore,
   resetCredentialStore,
@@ -48,9 +54,10 @@ describe("UnlockDialog", () => {
     mockedOsAuth.mockResolvedValue(OS_AUTH_UNAVAILABLE);
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
+  afterEach(async () => {
+    await act(async () => root.unmount());
     container.remove();
+    vi.restoreAllMocks();
   });
 
   it("renders the description and the password field as separate blocks in one stack (#4710)", async () => {
@@ -342,6 +349,31 @@ describe("UnlockDialog", () => {
 
     expect(mockedReset).toHaveBeenCalledTimes(1);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("shows the reset message as a toast after the dialog closed (#6718)", async () => {
+    mockedUnlock.mockRejectedValueOnce({ message: "corrupt", corrupted: true });
+    mockedReset.mockResolvedValueOnce(undefined);
+    const calls = recordToastCalls(vi.spyOn(toast, "success"));
+    // A parent that really closes the dialog.
+    const onOpenChange = (open: boolean) =>
+      root.render(<UnlockDialog open={open} onOpenChange={onOpenChange} />);
+    await act(async () => {
+      root.render(<UnlockDialog open={true} onOpenChange={onOpenChange} />);
+    });
+
+    await submitPassword("anything");
+    await act(async () => {
+      (query("unlock-dialog-reset") as HTMLButtonElement).click();
+    });
+
+    expect(query("unlock-dialog-input")).toBeNull();
+    expect(calls).toEqual([
+      {
+        message: "Credential store reset — set a new master password to start over",
+        inline: false,
+      },
+    ]);
   });
 
   // --- #5838: a plain field and a short reset link ---

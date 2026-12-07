@@ -12,6 +12,7 @@ import {
 } from "./keychainExport";
 import { OS_AUTH_AVAILABLE } from "@/test/osAuthFixtures";
 import { importSummary } from "./CredentialVaultImportDialog";
+import { recordToastCalls } from "@/test/inlineStatusProbe";
 
 vi.mock("@/services/api", async () => {
   const actual = await vi.importActual<typeof import("@/services/api")>("@/services/api");
@@ -21,6 +22,10 @@ vi.mock("@/services/api", async () => {
     importCredentialVault: vi.fn(),
   };
 });
+
+vi.mock("@/components/ui/Toast/toast", async (importOriginal) =>
+  (await import("@/test/inlineStatusProbe")).probeInlineStatus(importOriginal)
+);
 
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
@@ -86,8 +91,8 @@ describe("OlderPasswordImport (#5860)", () => {
     vi.clearAllMocks();
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
+  afterEach(async () => {
+    await act(async () => root.unmount());
     container.remove();
   });
 
@@ -195,6 +200,7 @@ describe("OlderPasswordImport (#5860)", () => {
         skippedCount: 0,
         unchangedCount: 1,
       });
+      const calls = recordToastCalls(mockedToast.success);
       await openAndPickFile();
       expect(query("vault-import-file-name")?.textContent).toBe("vault.json");
 
@@ -209,7 +215,15 @@ describe("OlderPasswordImport (#5860)", () => {
       await click("vault-import-submit");
 
       expect(mockedImport).toHaveBeenCalledWith(VAULT_JSON, PASSPHRASE, "overwrite");
-      expect(mockedToast.success).toHaveBeenCalled();
+      // Raised once the dialog closed, not into its status line (#6718).
+      expect(query("vault-import-submit")).toBeNull();
+      expect(calls).toEqual([
+        {
+          message:
+            "Passwords restored: 1 credential imported, 1 overwritten, 1 already up to date.",
+          inline: false,
+        },
+      ]);
     });
   });
 
