@@ -146,11 +146,29 @@ pub enum ConnectFailureKind {
     /// terminal (PTY) or the shell (#6589) — e.g. a `ForceCommand`, a
     /// restricted account or a session limit.
     ShellRefused,
+    /// The user rejected the remote-desktop server's certificate in the trust
+    /// prompt (#6590) — the RDP counterpart of an SSH host key rejected in
+    /// its prompt. Nothing failed: reconnecting re-opens the prompt.
+    CertificateRejected,
+    /// The TLS handshake with the server failed (#6590): the server's
+    /// certificate is not accepted by the CA the connection names, its name
+    /// does not match, or the two sides could not agree on TLS. The fix is
+    /// usually in the connection's TLS / security settings.
+    TlsFailed,
+    /// termiHub's own helper program for the connection is missing or does not
+    /// pass its integrity check (#6590) — e.g. the RDP helper of an installed
+    /// app. Nothing about the connection is wrong and a retry cannot help;
+    /// reinstalling termiHub does.
+    HelperUnavailable,
+    /// The server only offers security (sign-in / encryption) types this client
+    /// does not support (#6590) — e.g. a VNC server without VNC password
+    /// authentication or a usable VeNCrypt sub-type.
+    SecurityUnsupported,
 }
 
 impl ConnectFailureKind {
     /// Every kind, for consumers that map a wire slug back to its kind.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 21] = [
         Self::Timeout,
         Self::AgentAuthFailed,
         Self::NotFound,
@@ -168,6 +186,10 @@ impl ConnectFailureKind {
         Self::NoCommonAlgorithm,
         Self::ProxyFailed,
         Self::ShellRefused,
+        Self::CertificateRejected,
+        Self::TlsFailed,
+        Self::HelperUnavailable,
+        Self::SecurityUnsupported,
     ];
 
     /// The stable machine slug for this kind, as carried in the
@@ -192,6 +214,10 @@ impl ConnectFailureKind {
             Self::NoCommonAlgorithm => "no_common_algorithm",
             Self::ProxyFailed => "proxy_failed",
             Self::ShellRefused => "shell_refused",
+            Self::CertificateRejected => "certificate_rejected",
+            Self::TlsFailed => "tls_failed",
+            Self::HelperUnavailable => "helper_unavailable",
+            Self::SecurityUnsupported => "security_unsupported",
         }
     }
 
@@ -717,6 +743,21 @@ mod tests {
         );
         assert_eq!(ConnectFailureKind::ProxyFailed.code(), "proxy_failed");
         assert_eq!(ConnectFailureKind::ShellRefused.code(), "shell_refused");
+        // Remote-desktop certificate, TLS, helper and security-type failures
+        // (#6590).
+        assert_eq!(
+            ConnectFailureKind::CertificateRejected.code(),
+            "certificate_rejected"
+        );
+        assert_eq!(ConnectFailureKind::TlsFailed.code(), "tls_failed");
+        assert_eq!(
+            ConnectFailureKind::HelperUnavailable.code(),
+            "helper_unavailable"
+        );
+        assert_eq!(
+            ConnectFailureKind::SecurityUnsupported.code(),
+            "security_unsupported"
+        );
         assert_eq!(with_code("busy", "held"), "[thub-code:busy] held");
     }
 

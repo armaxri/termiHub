@@ -218,6 +218,19 @@ pub enum IpcErrorCode {
     /// Signed in, but the server refused the session channel, PTY or shell,
     /// from a core `ConnectFailureKind::ShellRefused` (#6589).
     ShellRefused,
+    /// The user rejected the remote-desktop server's certificate in the trust
+    /// prompt, from a core `ConnectFailureKind::CertificateRejected` (#6590).
+    CertificateRejected,
+    /// The TLS handshake failed — an untrusted or mismatched server
+    /// certificate, or no common TLS setup — from a core
+    /// `ConnectFailureKind::TlsFailed` (#6590).
+    TlsFailed,
+    /// termiHub's own helper program (the RDP helper) is missing or damaged,
+    /// from a core `ConnectFailureKind::HelperUnavailable` (#6590).
+    HelperUnavailable,
+    /// The server offers no security type termiHub supports, from a core
+    /// `ConnectFailureKind::SecurityUnsupported` (#6590).
+    SecurityUnsupported,
 }
 
 impl IpcErrorCode {
@@ -271,6 +284,10 @@ impl IpcErrorCode {
             K::NoCommonAlgorithm => Self::NoCommonAlgorithm,
             K::ProxyFailed => Self::ProxyFailed,
             K::ShellRefused => Self::ShellRefused,
+            K::CertificateRejected => Self::CertificateRejected,
+            K::TlsFailed => Self::TlsFailed,
+            K::HelperUnavailable => Self::HelperUnavailable,
+            K::SecurityUnsupported => Self::SecurityUnsupported,
         }
     }
 
@@ -797,6 +814,24 @@ mod tests {
             ),
             (K::ProxyFailed, IpcErrorCode::ProxyFailed, "proxy_failed"),
             (K::ShellRefused, IpcErrorCode::ShellRefused, "shell_refused"),
+            // Remote-desktop certificate, TLS, helper and security-type
+            // failures (#6590).
+            (
+                K::CertificateRejected,
+                IpcErrorCode::CertificateRejected,
+                "certificate_rejected",
+            ),
+            (K::TlsFailed, IpcErrorCode::TlsFailed, "tls_failed"),
+            (
+                K::HelperUnavailable,
+                IpcErrorCode::HelperUnavailable,
+                "helper_unavailable",
+            ),
+            (
+                K::SecurityUnsupported,
+                IpcErrorCode::SecurityUnsupported,
+                "security_unsupported",
+            ),
         ];
         // Every core kind but `AuthFailed` (its own variant) has a case.
         assert_eq!(cases.len(), K::ALL.len() - 1);
