@@ -13,6 +13,9 @@ from typing import Any, Optional
 from .base import HarnessMixin
 from .lookups import iter_tabs
 
+#: The "Closed … · Reopen" undo toast (``src/utils/reopenTab.ts``).
+REOPEN_TOAST = "reopen-tab-toast"
+
 
 class TabsUi(HarnessMixin):
     """Enumerate, find, switch, and close tabs across the active tab group."""
@@ -181,3 +184,19 @@ class TabsUi(HarnessMixin):
             raise AssertionError(
                 f"tab reset left {len(leftover)} tab(s) open: {leftover} ({exc})"
             ) from exc
+
+    def start_without_tabs(self, *, timeout: float = 15.0) -> None:
+        """Close every tab and wait out the "Closed … · Reopen" offer it leaves.
+
+        Closes made while that undo toast is on offer join it (#5828, #5919),
+        so a step that grades its own "Closed …" toast must not start with an
+        earlier step's tabs still open, nor with their toast still showing: its
+        closes would read "Closed 3 tabs · zsh, zsh 2, zsh" (#6691). The toast
+        lives 6 s after the last close.
+        """
+        self.reset_tabs()
+        self.wait(
+            lambda: not self.driver.exists(REOPEN_TOAST),
+            timeout=timeout,
+            what="the earlier 'Closed …' toast to time out",
+        )
