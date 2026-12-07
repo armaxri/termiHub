@@ -12,6 +12,14 @@ import type { FileEntry } from "@/types/connection";
 vi.mock("@/components/Sidebar/FileBookmarksMenu", () => ({ FileBookmarksMenu: () => null }));
 
 import { TooltipProvider } from "@/components/ui";
+import { setupVirtualListSizing } from "@/test/virtualListSize";
+
+// The pane rows are virtualized (#6643): give the list a viewport under jsdom.
+setupVirtualListSizing({
+  listClass: "transfer-pane__list",
+  innerClass: "transfer-pane__list-inner",
+  height: 600,
+});
 import { TransferPane } from "./TransferPane";
 import type { PaneListing } from "./usePaneListing";
 
@@ -35,6 +43,12 @@ function listing(path: string, entries: FileEntry[] = [entry("a"), entry("b")]):
     navigate: vi.fn(() => Promise.resolve()),
     refresh: vi.fn(() => Promise.resolve()),
     up: vi.fn(() => Promise.resolve()),
+    ops: {
+      list: vi.fn(() => Promise.resolve([])),
+      mkdir: vi.fn(() => Promise.resolve()),
+      rename: vi.fn(() => Promise.resolve()),
+      remove: vi.fn(() => Promise.resolve()),
+    },
   };
 }
 
@@ -150,7 +164,7 @@ describe("TransferPane path bar (#5541)", () => {
       "transfer-pane-local-crumb-releases",
     ]);
     // No plain text field until the user asks to edit.
-    expect(container.querySelector("input")).toBeNull();
+    expect(q("transfer-pane-local-path-input")).toBeNull();
   });
 
   it("navigates the pane when an ancestor segment is clicked", () => {
