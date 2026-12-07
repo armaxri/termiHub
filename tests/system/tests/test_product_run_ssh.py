@@ -478,7 +478,8 @@ class TestProductRunSsh(
             native = self.need_native()
             name = unique_name("pr-ssh-drop")
             control = NativeSshServerControl(native.target)
-            before = control.session_pids()
+            # Only this app's connection: parallel workers share the sshd (#6600).
+            before = control.session_snapshot(self.app.pid)
             self.switch_to_connections_sidebar()
             self.create_ssh_connection(
                 name, host=SSH_HOST, port=native.target.port, username=native.target.username,
@@ -488,7 +489,10 @@ class TestProductRunSsh(
             drop_tab = self.tab_id_of(name)
             self.wait_connected(drop_tab)
             self.echo_round_trip(drop_tab, "PR_SSH_BEFORE_DROP")
-            new = self.wait(lambda: (control.session_pids() - before) or False, what="its sshd session")
+            new = self.wait(
+                lambda: control.new_sessions(before, self.app.pid) or False,
+                what="its sshd session",
+            )
             self.evidence(f"killing sshd session(s) {sorted(new)}")
             control.kill_sessions(new)
             self.wait(lambda: self.driver.exists("terminal-disconnect-overlay"), what="the overlay")

@@ -357,9 +357,11 @@ class TestSshServerDisconnect(TerminalUi, TabsUi, ConnectionsUi, PasswordPromptU
         # and this tab's never closed. Start from an empty tab strip.
         self.close_all_tabs()
 
-        # Baseline sshd sessions before this test connects, so the session this
-        # connection spawns can be isolated by set difference and killed alone.
-        pids_before = control.session_pids()
+        # Baseline sshd sessions (and this app's client ports) before this test
+        # connects, so the session this connection spawns can be isolated and
+        # killed alone. On the native sshd a parallel worker's connection also
+        # appears meanwhile; only the one whose peer is this app counts (#6600).
+        before = control.session_snapshot(self.app.pid)
 
         self.create_ssh_connection(
             name,
@@ -394,7 +396,7 @@ class TestSshServerDisconnect(TerminalUi, TabsUi, ConnectionsUi, PasswordPromptU
         # single-shot read therefore raced and saw an empty diff (#2447); poll until
         # the new session PID appears instead.
         new_pids = self.wait(
-            lambda: (control.session_pids() - pids_before) or False,
+            lambda: control.new_sessions(before, self.app.pid) or False,
             what="a new sshd session for the SSH connection",
         )
         control.kill_sessions(new_pids)

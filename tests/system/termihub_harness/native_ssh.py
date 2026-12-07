@@ -575,6 +575,95 @@ def windows_terminal_connections(sessions_json: str, *, marker: str = WINDOWS_EX
     return found
 
 
+# ── Attributing a connection to one app instance (#6600) ─────────────────────
+# Parallel xdist workers share the one native sshd, so "the terminal
+# connections that appeared since the test connected" also holds the
+# connections other workers opened meanwhile, and a server-side drop of that
+# whole diff can sever a parallel test's session. A test's own connection is
+# the one whose peer is the test's app: its client (source) port is a socket
+# of the app's process, and the server side shows that port as the
+# connection's peer. Each worker runs its own app, so the match is exact.
+
+
+@dataclass(frozen=True)
+class SessionSnapshot:
+    """What a test sees before it connects: the server's terminal connections
+    and its own app's client ports to the server
+    (:meth:`NativeSshServerControl.session_snapshot`)."""
+
+    pids: frozenset[str]
+    client_ports: frozenset[int]
+
+
+def app_client_ports(app_pid: Optional[int], server_port: int) -> set[int]:
+    """The local ports of ``app_pid``'s (and its children's) TCP connections
+    to ``server_port``: the source ports the server sees as their peers."""
+    if app_pid is None:
+        raise ValueError("the app's PID is unknown: cannot tell its SSH connections apart")
+    import psutil
+
+    try:
+        root = psutil.Process(app_pid)
+        procs = [root, *root.children(recursive=True)]
+    except psutil.Error:
+        return set()
+    ports: set[int] = set()
+    for proc in procs:
+        try:
+            lister = getattr(proc, "net_connections", None) or proc.connections
+            conns = lister(kind="tcp")
+        except psutil.Error:
+            continue
+        for conn in conns:
+            raddr = getattr(conn, "raddr", None)
+            laddr = getattr(conn, "laddr", None)
+            if raddr and laddr and int(raddr.port) == server_port:
+                ports.add(int(laddr.port))
+    return ports
+
+
+def _endpoint_port(endpoint: str) -> Optional[int]:
+    """The port of an lsof endpoint, ``127.0.0.1:22`` or ``[::1]:22``."""
+    head, sep, port = endpoint.strip().rpartition(":")
+    return int(port) if sep and head and port.isdigit() else None
+
+
+def lsof_peer_ports(lsof_output: str, server_port: int) -> dict[str, int]:
+    """PID -> peer port of each connection to ``server_port`` in ``lsof -F pn``.
+
+    The lines are ``p<pid>`` and, for each socket of that process,
+    ``n<local>-><remote>``; only sockets whose local end is ``server_port``
+    (the sshd side) count, and their remote port is the client's.
+    """
+    found: dict[str, int] = {}
+    pid: Optional[str] = None
+    for line in lsof_output.splitlines():
+        if line.startswith("p"):
+            pid = line[1:].strip() if line[1:].strip().isdigit() else None
+        elif line.startswith("n") and pid is not None and "->" in line:
+            local, _, remote = line[1:].partition("->")
+            peer = _endpoint_port(remote)
+            if _endpoint_port(local) == server_port and peer is not None:
+                found[pid] = peer
+    return found
+
+
+def windows_peer_ports(peers_json: str) -> dict[str, int]:
+    """PID -> peer port from the Windows fixture's ``client-ports`` JSON."""
+    import json
+
+    data = json.loads(peers_json or "{}") or {}
+    return {str(pid): int(port) for pid, port in data.items() if str(pid).isdigit()}
+
+
+def own_connections(
+    candidates: Iterable[str], peers: Mapping[str, int], client_ports: Iterable[int]
+) -> set[str]:
+    """The ``candidates`` whose peer port is one of the app's ``client_ports``."""
+    ports = set(client_ports)
+    return {pid for pid in candidates if pid in peers and peers[pid] in ports}
+
+
 class NativeSshExecError(RuntimeError):
     """A command run on the native sshd over ``ssh`` failed.
 
@@ -830,6 +919,53 @@ class NativeSshServerControl:
             self._windows_fixture("kill-sessions", "-Pids", " ".join(targets))
             return
         self._run('kill -9 "$@"', *targets)
+
+    def session_snapshot(self, app_pid: Optional[int]) -> SessionSnapshot:
+        """The state :meth:`new_sessions` diffs against: take it before the
+        app at ``app_pid`` opens the connection the test will drop (#6600)."""
+        return SessionSnapshot(
+            pids=frozenset(self.session_pids()),
+            client_ports=frozenset(app_client_ports(app_pid, self._target.port)),
+        )
+
+    def new_sessions(self, before: SessionSnapshot, app_pid: Optional[int]) -> set[str]:
+        """The terminal connections the app at ``app_pid`` opened since ``before``.
+
+        Only a connection whose peer is one of the app's new client ports
+        counts, so a parallel worker's connection that appeared meanwhile is
+        never in the set (#6600). Empty until the connection has logged in;
+        poll it.
+        """
+        ports = app_client_ports(app_pid, self._target.port) - before.client_ports
+        if not ports:
+            return set()
+        candidates = self.session_pids() - before.pids
+        if not candidates:
+            return set()
+        return own_connections(candidates, self.peer_ports(candidates), ports)
+
+    def peer_ports(self, pids: Iterable[str]) -> dict[str, int]:
+        """PID -> client port of each of the fixture's connections in ``pids``.
+
+        POSIX: ``lsof`` as the login user, which owns the processes that serve
+        its connections. Windows: the elevated fixture (``client-ports``),
+        which reads the SYSTEM-run sshd's sockets and log.
+        """
+        targets = sorted(pid for pid in pids if pid)
+        if not targets:
+            return {}
+        if not all(pid.isdigit() for pid in targets):
+            raise ValueError(f"not PIDs: {targets!r}")
+        if self._windows:
+            return windows_peer_ports(
+                self._windows_fixture("client-ports", "-Pids", " ".join(targets))
+            )
+        # lsof exits 1 when a PID has no matching socket (it just ended).
+        output = self._run(
+            'lsof -nP -a -iTCP -sTCP:ESTABLISHED -p "$1" -F pn 2>/dev/null || true',
+            ",".join(targets),
+        )
+        return lsof_peer_ports(output, self._target.port)
 
     # -- files ---------------------------------------------------------------
     def read_file(self, path: str) -> str:
