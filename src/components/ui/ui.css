@@ -2806,6 +2806,9 @@
 .ui-inline-status[data-kind="info"] .ui-inline-status__icon {
   color: var(--color-info);
 }
+.ui-inline-status[data-kind="error"] .ui-inline-status__icon {
+  color: var(--color-error);
+}
 .ui-inline-status__text {
   min-width: 0;
 }

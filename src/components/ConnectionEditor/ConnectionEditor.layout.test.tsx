@@ -267,7 +267,7 @@ describe("ConnectionEditor inline test result (#5879)", () => {
     setValue(q("field-host") as HTMLInputElement, "lab.example.com");
     await flushAsync();
     await click(q("connection-editor-test")!);
-    expect(q("connection-editor-test-result")!.textContent).toContain("Reached lab");
+    expect(q("connection-editor-test-result")!.textContent).toContain("Started the default shell");
     expect(q("connection-editor-test")!.getAttribute("data-test-outcome")).toBe("success");
   }
 
@@ -283,6 +283,6 @@ describe("ConnectionEditor inline test result (#5879)", () => {
     await runTest();
     setValue(q("connection-editor-name-input") as HTMLInputElement, "lab box");
     await flushAsync();
-    expect(q("connection-editor-test-result")!.textContent).toContain("Reached lab");
+    expect(q("connection-editor-test-result")!.textContent).toContain("Started the default shell");
   });
 });
