@@ -40,12 +40,6 @@ import {
 import { onConnectionTestCertPrompt } from "@/services/events";
 import { RemoteDesktopCertPrompt } from "@/components/RemoteDesktop/RemoteDesktopCertPrompt";
 import type { RemoteDesktopCertPromptPayload } from "@/types/remoteDesktop";
-import {
-  SECOND_FACTOR_FAILED_MESSAGE,
-  backendErrorMessage,
-  isAuthFailure,
-  isSecondFactorFailure,
-} from "@/utils/backendErrorCode";
 import { frontendLog } from "@/utils/frontendLog";
 import { persistSecretOnceConnected } from "@/utils/persistSecretOnceConnected";
 import { resolveConnectSecret } from "@/utils/resolveConnectSecret";
@@ -112,6 +106,14 @@ import { ConnectionTerminalSettings } from "./ConnectionTerminalSettings";
 import { ConnectionAppearanceSettings } from "./ConnectionAppearanceSettings";
 import { AgentExternalFilesSettings } from "./AgentExternalFilesSettings";
 import { connectionStillNeeded } from "./stillNeeded";
+import { deriveConnectionName, uniqueName } from "./derivedName";
+import { TestFailureActions } from "./TestFailureActions";
+import {
+  classifyTestFailure,
+  schemaFieldLabel,
+  testReachedText,
+  type TestFailure,
+} from "./testResultCopy";
 import { JumpHostSection } from "./JumpHostSection";
 import { useStoredFieldSecrets } from "./useStoredFieldSecrets";
 import { ConnectionPortForwardingSection } from "./ConnectionPortForwardingSection";
@@ -145,7 +147,6 @@ import { isWindows } from "@/utils/platform";
 import "./ConnectionEditor.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal";
-import { connectionStateHeading } from "@/utils/connectionStateCopy";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 type EditorCategory = "connection" | "terminal" | "appearance" | "agent";
@@ -466,7 +467,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // merge it over the initial values to keep a complete, immediately-correct view
   // for validation, the Save gate, dirty tracking, and the save payload.
   const watchedTopLevel = useWatch({ control: topLevelControl });
-  const name = watchedTopLevel.name ?? initialTopLevel.name;
+  // What the user typed into Name; while it is blank the connection is named
+  // after its target (see `name` below, #6646).
+  const typedName = watchedTopLevel.name ?? initialTopLevel.name;
   const description = watchedTopLevel.description ?? initialTopLevel.description;
   const sourceFile =
     watchedTopLevel.sourceFile !== undefined
@@ -712,7 +715,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     if (!prev || prev.id === existingConnection.id) return;
     let baselineChanged = false;
     if (existingConnection.name !== prev.name && initialName.current === prev.name) {
-      if (name === prev.name) setTopLevelValue("name", existingConnection.name);
+      if (typedName === prev.name) setTopLevelValue("name", existingConnection.name);
       initialName.current = existingConnection.name;
       baselineChanged = true;
       const tab = useAppStore.getState().tabContent[tabId];
@@ -778,7 +781,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       ...connSettings,
     };
     const isDirty =
-      name !== initialName.current ||
+      typedName !== initialName.current ||
       description !== initialDescription.current ||
       selectedType !== initialSelectedType.current ||
       JSON.stringify(normalizedConnSettings) !== JSON.stringify(initialConnSettings.current) ||
@@ -793,7 +796,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     isDirtyRef.current = isDirty;
     setEditorDirty(tabId, isDirty);
   }, [
-    name,
+    typedName,
     description,
     selectedType,
     connSettings,
@@ -810,18 +813,64 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     setEditorDirty,
   ]);
 
-  // Zod schema for the top-level metadata (UISF-011). It is a 1:1 translation of
-  // the editor's previous hand-rolled checks: a non-blank name, and a name that
-  // is unique among the right peer set. Connections, remote agents, and per-agent
-  // definitions occupy independent namespaces — a connection named "Foo" must not
-  // collide with an agent named "Foo" — so the uniqueness check runs only against
-  // peers in the entity being edited. `sourceFile`, `persistent`, `icon`,
-  // `terminalOptions`, and `agentSettings` ride along unvalidated (they had no
-  // validation before; `z.custom` without a check accepts any value). A blank
-  // name is the one issue the editor reveals lazily (see `visibleNameError`):
-  // a new connection starts with an empty name, so showing it on open would
-  // flag a field the user has not had a chance to fill in yet (#5284).
+  // The names this one must not repeat (lower-cased, trimmed). Connections,
+  // remote agents, and per-agent definitions occupy independent namespaces — a
+  // connection named "Foo" must not collide with an agent named "Foo" — so only
+  // the peers of the entity being edited count.
+  const takenNames = useMemo(() => {
+    const key = (n: string) => n.trim().toLowerCase();
+    if (isAgentDefinitionMode) {
+      const siblings = existingAgent ? (agentDefinitions[existingAgent.id] ?? []) : [];
+      return new Set(siblings.filter((d) => d.id !== existingAgentDef?.id).map((d) => key(d.name)));
+    }
+    if (isAgentTransportMode) {
+      return new Set(
+        remoteAgents.filter((a) => a.id !== editingConnectionId).map((a) => key(a.name))
+      );
+    }
+    return new Set(
+      connections
+        .filter((c) => c.id !== editingConnectionId && c.folderId === folderId)
+        .map((c) => key(c.name))
+    );
+  }, [
+    connections,
+    remoteAgents,
+    agentDefinitions,
+    existingAgent,
+    existingAgentDef,
+    isAgentDefinitionMode,
+    isAgentTransportMode,
+    editingConnectionId,
+    folderId,
+  ]);
+
+  // The name the target suggests while Name is blank (#6646): shown as the
+  // field's placeholder and saved when the user types none, numbered when
+  // taken. A name the user typed is never replaced.
+  const suggestedName = useMemo(() => {
+    const typeLabel = isAgentTransportMode
+      ? "Remote agent"
+      : (findSchema(effectiveRegistry, selectedType)?.displayName ?? selectedType);
+    return uniqueName(deriveConnectionName(selectedType, connSettings, typeLabel), takenNames);
+  }, [isAgentTransportMode, effectiveRegistry, selectedType, connSettings, takenNames]);
+  const nameIsDerived = typedName.trim() === "";
+  /** The name the connection is saved under: the typed one, else the suggestion. */
+  const name = nameIsDerived ? suggestedName : typedName;
+
+  // Zod schema for the top-level metadata (UISF-011): a non-blank name that is
+  // unique among the right peer set (`takenNames`). `sourceFile`, `persistent`,
+  // `icon`, `terminalOptions`, and `agentSettings` ride along unvalidated (they
+  // had no validation before; `z.custom` without a check accepts any value). A
+  // blank name is the one issue the editor reveals lazily (see
+  // `visibleNameError`); with a derived name (#6646) it only arises when no
+  // suggestion exists.
   const BLANK_NAME_ISSUE = "Name is required.";
+  const duplicateNameIssue = isAgentDefinitionMode
+    ? "A definition with this name already exists on this agent."
+    : isAgentTransportMode
+      ? "A remote agent with this name already exists."
+      : "A connection with this name already exists in this folder.";
   const topLevelSchema = useMemo(
     () =>
       z
@@ -841,61 +890,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           const trimmed = val.name.trim().toLowerCase();
           if (!trimmed) {
             ctx.addIssue({ code: "custom", path: ["name"], message: BLANK_NAME_ISSUE });
-            return;
-          }
-          if (isAgentDefinitionMode && existingAgent) {
-            const siblings = agentDefinitions[existingAgent.id] ?? [];
-            const editingDefId = existingAgentDef?.id;
-            const clash = siblings.some(
-              (d) => d.name.trim().toLowerCase() === trimmed && d.id !== editingDefId
-            );
-            if (clash) {
-              ctx.addIssue({
-                code: "custom",
-                path: ["name"],
-                message: "A definition with this name already exists on this agent.",
-              });
-            }
-            return;
-          }
-          if (isAgentTransportMode) {
-            const clash = remoteAgents.some(
-              (a) => a.name.trim().toLowerCase() === trimmed && a.id !== editingConnectionId
-            );
-            if (clash) {
-              ctx.addIssue({
-                code: "custom",
-                path: ["name"],
-                message: "A remote agent with this name already exists.",
-              });
-            }
-            return;
-          }
-          const clash = connections.some(
-            (c) =>
-              c.name.trim().toLowerCase() === trimmed &&
-              c.id !== editingConnectionId &&
-              c.folderId === folderId
-          );
-          if (clash) {
-            ctx.addIssue({
-              code: "custom",
-              path: ["name"],
-              message: "A connection with this name already exists in this folder.",
-            });
+          } else if (takenNames.has(trimmed)) {
+            ctx.addIssue({ code: "custom", path: ["name"], message: duplicateNameIssue });
           }
         }),
-    [
-      connections,
-      remoteAgents,
-      agentDefinitions,
-      existingAgent,
-      existingAgentDef,
-      isAgentDefinitionMode,
-      isAgentTransportMode,
-      editingConnectionId,
-      folderId,
-    ]
+    [takenNames, duplicateNameIssue]
   );
 
   // Deterministic, synchronous validity from the shared hook (UISF2-003), so
@@ -1136,12 +1135,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const focusField = meta.focusRequest?.field;
   const focusAlternates = meta.focusRequest?.alternates?.join(",") ?? "";
   const focusNonce = meta.focusRequest?.nonce;
-  useEffect(() => {
-    if (!focusField) return;
+  // The pending frame of the last focus request, so a newer one replaces it.
+  const focusFrameRef = useRef(0);
+  const focusFirstShownField = useCallback((keys: readonly string[]) => {
     setActiveCategory("connection");
-    const keys = [focusField, ...(focusAlternates ? focusAlternates.split(",") : [])];
+    cancelAnimationFrame(focusFrameRef.current);
     let frames = 0;
-    let handle = 0;
     let revealed = false;
     const tryFocus = () => {
       const root = containerRef.current;
@@ -1152,7 +1151,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         // Open a collapsed group once; its content shows on the next frame.
         if (!revealed && revealCollapsedGroup(target)) {
           revealed = true;
-          handle = requestAnimationFrame(tryFocus);
+          focusFrameRef.current = requestAnimationFrame(tryFocus);
           return;
         }
         target.scrollIntoView?.({ block: "center" });
@@ -1160,11 +1159,15 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         if (target instanceof HTMLInputElement && target.value) target.select();
         return;
       }
-      if (++frames < 30) handle = requestAnimationFrame(tryFocus);
+      if (++frames < 30) focusFrameRef.current = requestAnimationFrame(tryFocus);
     };
-    handle = requestAnimationFrame(tryFocus);
-    return () => cancelAnimationFrame(handle);
-  }, [focusField, focusAlternates, focusNonce]);
+    focusFrameRef.current = requestAnimationFrame(tryFocus);
+  }, []);
+  useEffect(() => () => cancelAnimationFrame(focusFrameRef.current), []);
+  useEffect(() => {
+    if (!focusField) return;
+    focusFirstShownField([focusField, ...(focusAlternates ? focusAlternates.split(",") : [])]);
+  }, [focusField, focusAlternates, focusNonce, focusFirstShownField]);
 
   const handleTypeChange = useCallback(
     (typeId: string) => {
@@ -1678,8 +1681,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // `data-test-outcome` (#5175): the toasts carry no stable hook, so this is
   // what the system harness reads. Cleared while a new test runs.
   const [testOutcome, setTestOutcome] = useState<"success" | "failed" | "canceled" | null>(null);
-  // The name the last successful test reached, for the footer's result line.
+  // What the last successful test reached, for the footer's result line
+  // (#6645): the target ("Reached ops@db:22"), not the connection's name.
   const [testReached, setTestReached] = useState("");
+  // How the last failed test failed, shown in the same place (#6645).
+  const [testFailure, setTestFailure] = useState<TestFailure | null>(null);
   // The type + settings the last test ran with (#5879). The result line only
   // ever describes the settings in the form: once they differ, it clears.
   const testedConfigRef = useRef<string | null>(null);
@@ -1791,21 +1797,15 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         reviewCert: unlistenCertPrompt !== null,
         connectionName: name,
       });
+      setTestReached(testReachedText(selectedType, connSettings, name));
+      setTestFailure(null);
       setTestOutcome("success");
-      setTestReached(name.trim() || "the target");
     } catch (err) {
-      setTestOutcome(testCanceledRef.current ? "canceled" : "failed");
-      if (testCanceledRef.current) {
-        // The footer's test line says it (#5859).
-      } else if (isSecondFactorFailure(err)) {
-        // A mistyped one-time code after an accepted password (#3376) — not a
-        // credential problem, so don't send the user to check their password.
-        toast.error("Verification failed", { description: SECOND_FACTOR_FAILED_MESSAGE });
-      } else if (isAuthFailure(err)) {
-        toast.error("Authentication failed", { description: backendErrorMessage(err) });
-      } else {
-        toast.error(connectionStateHeading("failed"), { description: backendErrorMessage(err) });
-      }
+      // A failure shows beside the Test button, classified like the connect
+      // overlay's (#6645); a cancel says so there too (#5859). No toast.
+      const canceled = testCanceledRef.current;
+      setTestFailure(canceled ? null : classifyTestFailure(err, selectedType, connSettings));
+      setTestOutcome(canceled ? "canceled" : "failed");
       // Rethrow so the async Button leaves its pending state to idle rather than
       // flashing success on a failed or canceled test (its own error toast is
       // suppressed via errorToast={false} — this handler owns the messaging).
@@ -1829,6 +1829,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     name,
     formConfigKey,
   ]);
+
+  // A failed test's line and its "Go to <field>" step (#6645).
+  const shownFailure = testOutcome === "failed" ? testFailure : null;
+  const failureFieldLabel = shownFailure
+    ? schemaFieldLabel(currentTypeInfo?.schema, shownFailure.fields)
+    : null;
 
   // The user's verdict on the test's certificate review (#4510): close the
   // dialog and hand the verdict to the waiting probe.
@@ -1910,7 +1916,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     if (!isDirtyRef.current) return null;
     const settingsPart = clearDraftSecrets(connSettings, draftSchema);
     const topLevelPart = clearDraftSecrets<TopLevelFormValues>({
-      name,
+      name: typedName,
       description,
       sourceFile,
       persistent,
@@ -2076,7 +2082,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               variant="settings"
               label="Name"
               htmlFor={nameInputId}
-              required
+              required={!suggestedName}
+              hint={
+                nameIsDerived && suggestedName && !visibleNameError
+                  ? "Named after the target until you type a name."
+                  : undefined
+              }
               error={visibleNameError || undefined}
               errorTestId="connection-editor-name-error"
             >
@@ -2093,8 +2104,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                   if (nameEditedRef.current) setNameTouched(true);
                   field.onBlur();
                 }}
-                placeholder="Connection name"
-                aria-required
+                placeholder={suggestedName || "Connection name"}
+                aria-required={!suggestedName}
                 error={!!visibleNameError}
                 data-testid="connection-editor-name-input"
               />
@@ -2537,19 +2548,31 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             message={!blockedShown && !testOutcome ? stillNeeded : null}
             testId="connection-editor-still-needed"
           />
-          {/* The test's result shows beside its button, not in a toast (#5859). */}
-          <InlineStatus
-            kind={testOutcome === "success" ? "success" : "info"}
-            message={
-              testOutcome === "success"
-                ? `Reached ${testReached}`
-                : testOutcome === "canceled"
-                  ? "Test canceled"
-                  : null
-            }
-            detail={testOutcome === "success" ? "Nothing was saved." : undefined}
-            testId="connection-editor-test-result"
-          />
+          {/* The test's result shows beside its button, not in a toast (#5859),
+              a failure included (#6645). */}
+          <div className="connection-editor__test-outcome">
+            <InlineStatus
+              kind={testOutcome === "success" ? "success" : shownFailure ? "error" : "info"}
+              message={
+                testOutcome === "success"
+                  ? testReached
+                  : testOutcome === "canceled"
+                    ? "Test canceled"
+                    : (shownFailure?.heading ?? null)
+              }
+              detail={
+                testOutcome === "success" ? "Nothing was saved." : (shownFailure?.hint ?? undefined)
+              }
+              testId="connection-editor-test-result"
+            />
+            {shownFailure && (
+              <TestFailureActions
+                failure={shownFailure}
+                fieldLabel={failureFieldLabel}
+                onGoToField={() => focusFirstShownField(shownFailure.fields)}
+              />
+            )}
+          </div>
         </div>
         <Button variant="secondary" onClick={handleCancel} data-testid="connection-editor-cancel">
           Cancel

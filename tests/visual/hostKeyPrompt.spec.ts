@@ -12,8 +12,8 @@
  * - Reject is set apart from the accepts by a wider gap than the accepts
  *   have between them, and has focus.
  *
- * Runs the real app against the in-browser IPC mock; the prompts arrive as
- * backend events.
+ * Runs the real app against the in-browser IPC mock; the SSH prompts arrive as
+ * backend events, the RDP prompt as the session's pending prompt.
  */
 
 import { join } from "node:path";
@@ -82,6 +82,21 @@ async function sshPrompt(page: Page, changed: boolean): Promise<void> {
   await settle(page);
 }
 
+/**
+ * The certificate prompt the RDP session is waiting on. The backend raises it
+ * as the connect returns, before the tab listens, so the tab picks it up from
+ * `remote_desktop_pending_cert_prompt` (#4004). The scenario answers that
+ * query, which drives the prompt without racing an emitted event against the
+ * tab's subscription.
+ */
+const CERT_PROMPT = {
+  session_id: RDP_SESSION,
+  host: "desk.example",
+  fingerprint: CERT_FP,
+  subject: "CN=desk.example",
+  changed: true,
+};
+
 async function rdpCertPrompt(page: Page): Promise<void> {
   await page.evaluate(() => {
     const config = { type: "rdp", config: { host: "desk.example", port: 3389, username: "ana" } };
@@ -89,20 +104,6 @@ async function rdpCertPrompt(page: Page): Promise<void> {
       .getState()
       .addTab("desk.example", "rdp", config, { contentType: "remote-desktop" });
   });
-  await page.waitForFunction(() =>
-    (window.__VISUAL_INVOKED__ ?? []).includes("remote_desktop_connect")
-  );
-  await page.evaluate(
-    ([id, fp]) =>
-      window.__visual.emit("remote-desktop-cert-prompt", {
-        session_id: id,
-        host: "desk.example",
-        fingerprint: fp,
-        subject: "CN=desk.example",
-        changed: true,
-      }),
-    [RDP_SESSION, CERT_FP] as const
-  );
   await page.locator("[data-testid=remote-desktop-cert-prompt]").waitFor();
   await settle(page);
 }
@@ -211,6 +212,7 @@ for (const viewport of VIEWPORTS) {
         answers: {
           remote_desktop_connect: RDP_SESSION,
           remote_desktop_file_channel: { status: "notOffered" },
+          remote_desktop_pending_cert_prompt: CERT_PROMPT,
         },
       });
       await rdpCertPrompt(page);

@@ -3,7 +3,9 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import type { SavedConnection } from "@/types/connection";
-import { EmptyWindowState } from "./EmptyWindowState";
+import type { SshConfigImportConnection } from "@/types/generated/SshConfigImportConnection";
+import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
+import { EmptyWindowState, WELCOME_PURPOSE, WELCOME_TITLE } from "./EmptyWindowState";
 
 // Standard mocks required when importing useAppStore.
 vi.mock("@/services/storage", () => ({
@@ -34,7 +36,26 @@ vi.mock("@/services/api", () => ({
   sftpListDir: vi.fn(),
   localListDir: vi.fn(),
   vscodeAvailable: vi.fn(() => Promise.resolve(false)),
+  // What another tool left on this computer (#6578), set per test.
+  discoverMobaxtermConfigs: vi.fn(() => Promise.resolve(mockMobaxterm)),
+  importSshConfigConnections: vi.fn(() => Promise.resolve(mockSshHosts)),
+  discoverPuttySessions: vi.fn(() => Promise.resolve(0)),
 }));
+
+let mockMobaxterm: { path: string }[] = [];
+let mockSshHosts: SshConfigImportConnection[] = [];
+
+/** One `Host` of a `~/.ssh/config`, as the backend resolves it. */
+function sshHost(name: string): SshConfigImportConnection {
+  return {
+    name,
+    host: `${name}.example`,
+    port: 22,
+    username: "me",
+    authMethod: "agent",
+    proxyJump: [],
+  };
+}
 
 // The empty-window CTA branches on the live saved-connection count and the
 // number of open native windows; drive both through configurable hook mocks so
@@ -82,6 +103,8 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
     connectSpy.mockClear();
     mockConnections = [];
     mockWindowCount = 1;
+    mockMobaxterm = [];
+    mockSshHosts = [];
     useAppStore.setState(useAppStore.getInitialState());
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -98,6 +121,7 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
     Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
 
   it("renders the empty-window call-to-action", () => {
+    mockConnections = [fakeConnection("web")];
     act(() => root.render(<EmptyWindowState />));
     expect(q("empty-window-state")).not.toBeNull();
     expect(container.textContent).toContain("This window is empty");
@@ -115,11 +139,81 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
   });
 
   describe("fresh profile (no saved connections)", () => {
-    it("offers New terminal, New connection and Restore from backup… (R-085)", () => {
-      act(() => root.render(<EmptyWindowState />));
-      expect(buttonLabels()).toEqual(["New terminal", "New connection", "Restore from backup…"]);
-      expect(container.textContent).toContain("restore your data from a backup");
+    /** Render, then let the import-source lookups settle. */
+    const renderSettled = async () => {
+      await act(async () => root.render(<EmptyWindowState />));
+      await act(async () => {});
+    };
+    const primaries = () =>
+      Array.from(container.querySelectorAll("button.ui-btn--primary")).map((b) =>
+        b.textContent?.trim()
+      );
+
+    it("welcomes with what termiHub is for and one primary, New connection (#6578)", async () => {
+      await renderSettled();
+      expect(container.textContent).toContain(WELCOME_TITLE);
+      expect(container.textContent).not.toContain("This window is empty");
+      expect(container.textContent).toContain(WELCOME_PURPOSE);
+      expect(primaries()).toEqual(["New connection"]);
+      expect(buttonLabels().slice(0, 3)).toEqual([
+        "New connection",
+        "New terminal",
+        "Restore from backup…",
+      ]);
       expect(q("empty-window-recent")).toBeNull();
+    });
+
+    it("links to Import & migration when no other tool was found", async () => {
+      const openSettingsTab = vi.fn();
+      useAppStore.setState({ openSettingsTab });
+      await renderSettled();
+      expect(q("empty-window-import-mobaxterm")).toBeNull();
+      expect(q("empty-window-import-ssh-config")).toBeNull();
+      expect(q("empty-window-import-other")!.textContent).toBe("Import from another tool…");
+      clickTestId(container, "empty-window-import-other");
+      expect(openSettingsTab).toHaveBeenCalledWith({
+        category: "import",
+        section: IMPORT_FROM_TOOL_ANCHOR,
+      });
+    });
+
+    it("offers the hosts found in ~/.ssh/config, and opens the bulk import", async () => {
+      mockSshHosts = Array.from({ length: 12 }, (_, i) => sshHost(`h${i}`));
+      await renderSettled();
+      expect(q("empty-window-import-ssh-config")!.textContent).toBe(
+        "Import 12 hosts from ~/.ssh/config…"
+      );
+      expect(q("empty-window-import-mobaxterm")).toBeNull();
+      expect(q("empty-window-import-other")).toBeNull();
+      expect(primaries()).toEqual(["New connection"]);
+      expect(document.querySelector('[data-testid="bulk-ssh-cancel"]')).toBeNull();
+      await act(async () => {
+        q("empty-window-import-ssh-config")!.click();
+      });
+      expect(document.querySelector('[data-testid="bulk-ssh-cancel"]')).not.toBeNull();
+    });
+
+    it("offers a MobaXterm configuration found on this computer", async () => {
+      const setMobaxtermImportOpen = vi.fn();
+      useAppStore.setState({ setMobaxtermImportOpen });
+      mockMobaxterm = [{ path: "C:\\Users\\me\\MobaXterm.ini" }];
+      await renderSettled();
+      expect(q("empty-window-import-mobaxterm")!.textContent).toBe("Import from MobaXterm…");
+      expect(q("empty-window-import-ssh-config")).toBeNull();
+      expect(q("empty-window-import-other")).toBeNull();
+      clickTestId(container, "empty-window-import-mobaxterm");
+      expect(setMobaxtermImportOpen).toHaveBeenCalledWith(true);
+    });
+
+    it("offers both when both are found", async () => {
+      mockMobaxterm = [{ path: "/tmp/MobaXterm.ini" }];
+      mockSshHosts = [sshHost("only")];
+      await renderSettled();
+      expect(q("empty-window-import-mobaxterm")).not.toBeNull();
+      expect(q("empty-window-import-ssh-config")!.textContent).toBe(
+        "Import 1 host from ~/.ssh/config…"
+      );
+      expect(q("empty-window-import-other")).toBeNull();
     });
 
     it("routes New connection to the new-connection editor", () => {

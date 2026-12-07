@@ -1,0 +1,12 @@
+/* A theme option: its colour strip (#6525) and, for a plugin theme, a
+   puzzle-piece badge before the name. */
+.theme-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.theme-option__plugin-badge {
+  flex-shrink: 0;
+  color: var(--text-accent);
+}

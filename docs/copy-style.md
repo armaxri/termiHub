@@ -421,6 +421,11 @@ Every sidebar area that has nothing yet shows the same empty state (#6579), thro
   splits you have open and reopen them together in one click.").
 - One **primary** button for the first step, and at most one secondary button. An area whose first
   step is choosing a kind (Services) lists the kinds instead.
+- Optionally one quieter **link** under the buttons for another way in (Connections: "Import from
+  another tool…", #6578).
+- One primary on screen: while the main area shows the first-run welcome ("Start with a
+  connection", whose primary is **New connection**), the Connections card's button is secondary
+  (#6578).
 
 A group inside an area (Remote agents, Monitors, Schedules) uses the `compact` form: no icon, the
 same title, sentence and button. Search with no results stays a plain one-line `EmptyState`

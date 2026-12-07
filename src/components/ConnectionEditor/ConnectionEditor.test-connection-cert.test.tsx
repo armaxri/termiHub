@@ -177,6 +177,11 @@ function emitCertPrompt(overrides: Partial<RemoteDesktopCertPromptPayload> = {})
   });
 }
 
+/** The footer's test result line (#6645). */
+function resultText(): string {
+  return document.body.querySelector('[data-testid="connection-editor-test-result"]')!.textContent!;
+}
+
 function dialog(): HTMLElement | null {
   return document.body.querySelector('[data-testid="remote-desktop-cert-prompt"]');
 }
@@ -263,8 +268,9 @@ describe("ConnectionEditor — Test connection certificate review (#4510)", () =
       pendingTest!.reject({ code: "auth_failed", message: "Authentication failed" });
     });
     await flush();
-    expect(toastError).toHaveBeenCalledTimes(1);
-    expect(toastError.mock.calls[0][0]).toBe("Authentication failed");
+    // The failure shows beside Test, not in a toast (#6645).
+    expect(toastError).not.toHaveBeenCalled();
+    expect(resultText()).toContain("Authentication failed");
   });
 
   it("remember: answers accept with remember and succeeds", async () => {
@@ -311,7 +317,8 @@ describe("ConnectionEditor — Test connection certificate review (#4510)", () =
     });
     await flush();
     expect(toastSuccess).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(toastError).not.toHaveBeenCalled();
+    expect(resultText()).toContain("not accepted");
   });
 
   it("closing the dialog with Escape answers reject", async () => {
@@ -349,7 +356,10 @@ describe("ConnectionEditor — Test connection certificate review (#4510)", () =
 
     expect(dialog()).toBeNull();
     expect(decisionCalls()).toHaveLength(0);
-    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(toastError).not.toHaveBeenCalled();
+    // Not "you rejected": nobody answered; Details says so (#6645).
+    expect(resultText()).toContain("not accepted");
+    expect(document.body.textContent).toContain("was not reviewed within 120s");
     // The listener is released with the test.
     expect(certHandlers.size).toBe(0);
   });

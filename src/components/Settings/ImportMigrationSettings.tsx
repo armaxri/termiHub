@@ -1,19 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Archive, FileDown, FileInput, FileSpreadsheet } from "lucide-react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { BreakableToken, Button, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
-import {
-  discoverMobaxtermConfigs,
-  discoverPuttySessions,
-  importInventoryHosts,
-  importSshConfigConnections,
-} from "@/services/api";
+import { importInventoryHosts } from "@/services/api";
+import { useDetectedImportSources } from "@/hooks/useDetectedImportSources";
 import { open as openFileDialog } from "@/services/nativeDialog";
 import type { InventoryHost } from "@/types/connection";
-import { withLoggedFallback } from "@/utils/loggedFallback";
 import { frontendError } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
@@ -26,7 +21,6 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { IMPORT_BETWEEN_INSTALLS_ANCHOR, IMPORT_FROM_TOOL_ANCHOR } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-type Discovery = { status: "checking" } | { status: "found"; path: string } | { status: "none" };
 
 /**
  * Settings → Import & migration (#4850, #5195): the single home for one-time
@@ -61,46 +55,11 @@ export function ImportMigrationSettings() {
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const { folders, connections } = useProjectedConnections();
 
-  const [discovery, setDiscovery] = useState<Discovery>({ status: "checking" });
-  // Hosts in ~/.ssh/config; null while still reading it (#6581).
-  const [sshHostCount, setSshHostCount] = useState<number | null>(null);
-  // Saved PuTTY sessions on this computer (Windows only); null while checking (#6583).
-  const [puttySessionCount, setPuttySessionCount] = useState<number | null>(null);
+  // Sources found on this computer go first (#6581); the hook is shared with
+  // the empty start screen (#6578).
+  const { mobaxterm: discovery, sshHostCount, puttySessionCount } = useDetectedImportSources();
   const [sshImportOpen, setSshImportOpen] = useState(false);
   const [fleetRows, setFleetRows] = useState<InventoryHost[] | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void withLoggedFallback(
-      discoverMobaxtermConfigs(),
-      [],
-      "mobaxterm_import",
-      "look for a MobaXterm configuration"
-    ).then((found) => {
-      if (cancelled) return;
-      const first = found?.[0];
-      setDiscovery(first ? { status: "found", path: first.path } : { status: "none" });
-    });
-    void withLoggedFallback(
-      discoverPuttySessions(),
-      0,
-      "putty_import",
-      "look for saved PuTTY sessions"
-    ).then((count) => {
-      if (!cancelled) setPuttySessionCount(count ?? 0);
-    });
-    void withLoggedFallback(
-      importSshConfigConnections(),
-      [],
-      "import_migration",
-      "count the hosts in ~/.ssh/config"
-    ).then((hosts) => {
-      if (!cancelled) setSshHostCount(hosts?.length ?? 0);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   /**
    * Pick a CSV / inventory file and open the fleet-onboard dialog with its

@@ -239,13 +239,27 @@ describe("connectionErrorHint — every kind for every family", () => {
   });
 
   it("gives device guidance for serial not-found and busy", () => {
-    expect(hintText("serial", "not-found")).toContain("Serial port not found");
+    expect(hintText("serial", "not-found")).toMatch(/device is plugged in/);
     expect(hintText("serial", "busy")).toContain("already in use");
   });
 
   it("gives container guidance for docker not-found (#3784)", () => {
-    expect(hintText("docker", "not-found")).toContain("Container not found");
+    expect(hintText("docker", "not-found")).toContain("No container with this name exists");
     expect(hintText("docker", "not-found")).toContain("docker compose up");
+    // "is running" is the stopped-container screen's fact (#6631).
+    expect(hintText("docker", "not-found")).not.toContain("is running");
+  });
+
+  it("names the configured container in the docker not-found hint (#6631)", () => {
+    expect(
+      connectionErrorHint("docker", "not-found", "linux", { containerName: "missing-web" })?.text
+    ).toBe(
+      "No container named 'missing-web' exists. Check the name, or start its Compose project (for example with docker compose up -d)."
+    );
+    // A blank name falls back to the unnamed copy.
+    expect(
+      connectionErrorHint("docker", "not-found", "linux", { containerName: "  " })?.text
+    ).toMatch(/^No container with this name exists/);
   });
 });
 
@@ -335,7 +349,27 @@ describe("Docker attach and runtime failures (#6588)", () => {
     // Without a hint the raw text is all there is, so it stays in view.
     expect(isHintLedErrorKind("not-running", null)).toBe(false);
     expect(isHintLedErrorKind("refused", null)).toBe(true);
-    expect(isHintLedErrorKind("not-found", connectionErrorHint("docker", "not-found"))).toBe(false);
+  });
+
+  // This used to pin `false` on purpose: a missing container kept the generic
+  // "Connection failed" heading and led with the raw 404 text (#6588 changed
+  // only its two siblings). #6631 gives it a heading and a hint that say the
+  // same thing, so it now leads with the hint like the other Docker failures.
+  it("lead a missing container or serial port with the hint (#6631)", () => {
+    for (const family of ["docker", "serial"] as const) {
+      expect(isHintLedErrorKind("not-found", connectionErrorHint(family, "not-found"))).toBe(true);
+    }
+    // Other backends have no curated hint, so the raw text stays in view.
+    expect(isHintLedErrorKind("not-found", connectionErrorHint("ssh", "not-found"))).toBe(false);
+  });
+
+  it("name a missing container or serial port in the heading (#6631)", () => {
+    expect(connectionErrorHeading("not-found", "docker")).toBe("Container not found");
+    expect(connectionErrorHeading("not-found", "serial")).toBe("Serial port not found");
+    for (const family of ["ssh", "telnet", "ftp", "unknown"] as const) {
+      expect(connectionErrorHeading("not-found", family)).toBeNull();
+    }
+    expect(connectionErrorHeading("not-found")).toBeNull();
   });
 
   it("classify the Docker attach envelopes by their code", () => {
@@ -345,7 +379,7 @@ describe("Docker attach and runtime failures (#6588)", () => {
       details: null,
     });
     expect(connectionErrorKindFromCode(missing.code)).toBe("not-found");
-    expect(connectionErrorHint("docker", "not-found")?.text).toMatch(/Container not found/);
+    expect(connectionErrorHeading("not-found", "docker")).toBe("Container not found");
     expect(missing.message).not.toMatch(/Session not found|Failed to spawn/);
   });
 });
