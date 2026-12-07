@@ -271,7 +271,9 @@ function closeActiveTabGroup(): void {
   // confirm (UX2-001), the same one the chip X raises.
   if (requestTabGroupCloseConfirm(activeTabGroupId, "shortcut")) return;
   const state = useAppStore.getState();
-  const confirmEnabled = settingsAskBeforeClose(currentSettingsView(), "shortcut");
+  // Nothing in the group holds a session the guard above would ask about, so
+  // nothing runs there: the "running" choice does not ask (#6751).
+  const confirmEnabled = settingsAskBeforeClose(currentSettingsView(), "shortcut", "idle");
   if (confirmEnabled) {
     const activeGroup = groups.find((g) => g.id === activeTabGroupId);
     state.setPendingShortcutCloseConfirm({
