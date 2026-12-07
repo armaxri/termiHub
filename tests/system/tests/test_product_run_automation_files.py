@@ -158,11 +158,13 @@ def test_grade_replaced_and_skipped():
 
 
 def test_grade_palette():
-    assert palette_problems("Run Deploytypes into prod-web, 1 step", "Deploy", "prod-web") == []
+    assert palette_problems("DeployRun in prod-webAutomation", "Deploy", "prod-web") == []
+    # The old shape: the verb first, and a step count (#6700).
+    assert len(palette_problems("Run DeployRun in prod-web, 1 step", "Deploy", "prod-web")) == 2
     assert palette_problems(None, "Deploy", "t") == ["'Deploy' is not found"]
     assert len(palette_problems("Play macro: Deploymacro", "Deploy", "t")) == 3
     # The user's own name may hold the word.
-    assert palette_problems("Run My macrotypes into t", "My macro", "t") == []
+    assert palette_problems("My macroRun in t", "My macro", "t") == []
 
 
 # ── live grade ────────────────────────────────────────────────────────────
