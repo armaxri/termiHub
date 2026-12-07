@@ -75,7 +75,9 @@ export type ServiceNextStepId =
   | "retryNow"
   | "openTerminal"
   | "reviewKey"
-  | "chooseFolder";
+  | "chooseFolder"
+  /** Apply saved changes that wait for a restart (#6774). */
+  | "restart";
 
 /** The remedy for the reason beside it. */
 export interface ServiceNextStep {
@@ -143,6 +145,68 @@ export interface ServiceModel {
   actions: ServiceAction[];
   /** A tunnel's part of the path that fails, when one does. */
   failing?: TunnelPart;
+  /** It runs, and changes saved since apply when it restarts (#6774). */
+  restartPending?: boolean;
+  /** How it starts, for its tooltip (#6776). */
+  startMode: string;
+  /** A stopped one that starts by itself: when, after its state (#6776). */
+  startsBy?: string;
+}
+
+/** How a service starts (#6776). */
+export interface ServiceStartMode {
+  /** Its tooltip line. */
+  line: string;
+  /** What a stopped row adds when it starts by itself. */
+  suffix?: string;
+}
+
+/**
+ * How a service starts: with termiHub (`autoStart`), with the sessions to
+ * `session` (a tunnel's SSH server, when it starts with them), both, or only by
+ * hand. A tunnel started with a session keeps running after it closes.
+ */
+export function serviceStartMode(autoStart: boolean, session?: string): ServiceStartMode {
+  if (session !== undefined) {
+    const both = autoStart ? "both" : "session";
+    return {
+      line: tf(`service.start.${both}`, { server: session }),
+      suffix: tf(`service.start.suffix.${both}`, { server: session }),
+    };
+  }
+  return autoStart
+    ? { line: t("service.start.termiHub"), suffix: t("service.start.suffix.termiHub") }
+    : { line: t("service.start.byHand") };
+}
+
+/** A tunnel's start mode, its SSH server named as its row names it. */
+export function tunnelStartMode(
+  config: Pick<TunnelConfig, "autoStart" | "startWithConnection" | "sshConnectionId">,
+  context: Pick<ServiceContext, "connections">
+): ServiceStartMode {
+  const server = context.connections.find((c) => c.id === config.sshConnectionId)?.name;
+  return serviceStartMode(
+    config.autoStart,
+    config.startWithConnection ? (server ?? t("service.what.unknownServer")) : undefined
+  );
+}
+
+/** A file server's start mode; one shared for now never starts by itself. */
+export function fileServerStartMode(
+  config: Pick<EmbeddedServerConfig, "autoStart" | "temporary">
+): ServiceStartMode {
+  return serviceStartMode(config.autoStart && !config.temporary);
+}
+
+/** The start parts of a model in `state`. */
+function startParts(
+  state: ServiceState,
+  mode: ServiceStartMode
+): Pick<ServiceModel, "startMode" | "startsBy"> {
+  return {
+    startMode: mode.line,
+    ...(state === "stopped" && mode.suffix ? { startsBy: mode.suffix } : {}),
+  };
 }
 
 /** A part of a tunnel's path: where it listens, the SSH server, what it reaches. */
@@ -333,15 +397,32 @@ function nextStepsFor(
   }
 }
 
+/**
+ * What the backend reported, as it reads now (#6778): an agent that did not
+ * answer and is now known to be offline is simply offline. Every service under
+ * its line then says the same and offers to connect it.
+ */
+function currentReport(
+  reported: { error?: string; cause?: ServiceCause } | undefined,
+  where: ServiceWhere,
+  context: ServiceContext
+): { error?: string; cause?: ServiceCause } | undefined {
+  if (reported?.cause !== "agentSilent") return reported;
+  const agent = context.agents.find((a) => a.id === where.agentId);
+  if (agent?.connectionState !== "disconnected") return reported;
+  return { error: t("service.reason.agentOffline"), cause: "agentOffline" };
+}
+
 /** State, words, reason and remedies: the same for both kinds. */
 function stateParts(
   reportedState: ServiceState,
-  reported: { error?: string; cause?: ServiceCause } | undefined,
+  report: { error?: string; cause?: ServiceCause } | undefined,
   where: ServiceWhere,
   port: number | undefined,
   context: ServiceContext,
   via?: string
 ): Pick<ServiceModel, "state" | "stateLabel" | "dot" | "health" | "reason" | "nextSteps"> {
+  const reported = currentReport(report, where, context);
   // Nobody can say that it runs on a machine termiHub no longer talks to.
   const lost = where.removed && reportedState === "running";
   const state = lost ? "notReachable" : reportedState;
@@ -413,6 +494,26 @@ export function withoutAgent(model: ServiceModel): ServiceModel {
           : model.reason,
     nextSteps: model.nextSteps.filter((step) => step.id !== "connectAgent"),
   };
+}
+
+/**
+ * `model` when its saved changes wait for a restart (#6774): its row says so and
+ * offers the restart, unless it already says something more urgent.
+ */
+function withPendingRestart(model: ServiceModel, pending: boolean | undefined): ServiceModel {
+  if (!pending || model.state !== "running") return model;
+  if (model.reason) return { ...model, restartPending: true };
+  return {
+    ...model,
+    restartPending: true,
+    reason: t("service.reason.restartToApply"),
+    nextSteps: [{ id: "restart", label: t("service.next.restart") }],
+  };
+}
+
+/** Where a running service really listens, as its state reports it. */
+function reportedBind(address: string | undefined): { host: string; port: number } | undefined {
+  return address ? splitHostPort(address) : undefined;
 }
 
 /** The machine that listens for a service hosted on `host`. */
@@ -498,6 +599,9 @@ function tunnelAddress(
   context: ServiceContext
 ): ServiceAddress | undefined {
   const { tunnelType } = config;
+  // Where it really listens: an agent says it, and so does this computer, so a
+  // save that waits for a restart does not move the address (#6774).
+  const bound = reportedBind(state?.boundAddress);
   if (tunnelType.type === "remote") {
     // It listens on the SSH server, whoever hosts it.
     const connection = context.connections.find((c) => c.id === config.sshConnectionId);
@@ -509,8 +613,8 @@ function tunnelAddress(
       host: typeof server?.host === "string" && server.host !== "" ? server.host : undefined,
     };
     const address = serviceAddress(
-      tunnelType.config.remoteHost,
-      tunnelType.config.remotePort,
+      bound?.host ?? tunnelType.config.remoteHost,
+      bound?.port ?? tunnelType.config.remotePort,
       listener
     );
     // Its SSH server has the last word, and does not say it (#6034).
@@ -518,8 +622,6 @@ function tunnelAddress(
       ? { ...address, reach: tf("service.reach.anyoneOn.ifAllowed", { machine: name }) }
       : address;
   }
-  // An agent says where it really bound.
-  const bound = state?.boundAddress ? splitHostPort(state.boundAddress) : undefined;
   return serviceAddress(
     bound?.host ?? tunnelType.config.localHost,
     bound?.port ?? tunnelType.config.localPort,
@@ -588,7 +690,7 @@ export function tunnelModel(
   // Pasted here, it would reach whatever listens on that port of this computer.
   if (halfWay) offered.delete("copyAddress");
   const refused = stats && targetRefused(config, stats);
-  return {
+  const model: ServiceModel = {
     ...parts,
     ...(refused
       ? {
@@ -610,6 +712,7 @@ export function tunnelModel(
     technical: tunnelTypeLabel(type),
     where,
     machine: machineOf(where, host),
+    ...startParts(parts.state, tunnelStartMode(config, context)),
     address,
     counters: stats && {
       sent: stats.bytesSent,
@@ -619,17 +722,26 @@ export function tunnelModel(
     },
     actions: serviceActions(parts.state, offered),
   };
+  return withPendingRestart(model, state?.restartPending);
 }
 
 /** The address of a running file server, and who may use it. */
 function serverAddress(
   config: EmbeddedServerConfig,
+  state: ServerState | undefined,
   host: HostChoice,
   context: ServiceContext
 ): ServiceAddress | undefined {
   const listener = listenerOn(host, context);
   const scheme = `${config.serverType}://`;
-  const address = serviceAddress(config.bindHost, config.port, listener, scheme);
+  // Where it really listens, not what is saved since (#6774).
+  const bound = reportedBind(state?.boundAddress);
+  const address = serviceAddress(
+    bound?.host ?? config.bindHost,
+    bound?.port ?? config.port,
+    listener,
+    scheme
+  );
   // A device is never this computer.
   if (address && !address.open && config.serverType === "tftp") {
     const here = host.kind === "thisComputer";
@@ -655,12 +767,12 @@ export function fileServerModel(
   const port = host.kind === "thisComputer" ? config.port : undefined;
   const parts = stateParts(serverServiceState(state?.status), state, where, port, context);
   const running = parts.state === "running";
-  const address = running ? serverAddress(config, host, context) : undefined;
+  const address = running ? serverAddress(config, state, host, context) : undefined;
   const offered = offeredIn(parts.state, address);
   // Not for one that opens elsewhere: the browser here would find another localhost.
   if (address?.copy && !address.on && config.serverType === "http") offered.add("openInBrowser");
   const stats = running ? state?.stats : undefined;
-  return {
+  const model: ServiceModel = {
     ...parts,
     id: config.id,
     kind: "fileServer",
@@ -676,6 +788,7 @@ export function fileServerModel(
         ? t(host.kind === "thisComputer" ? "service.risk.upload.here" : "service.risk.upload.there")
         : undefined,
     address,
+    ...startParts(parts.state, fileServerStartMode(config)),
     // Shared for this session only (slice 12), unless the user wrote one.
     ...(config.temporary && !config.description ? { description: t("server.temporary") } : {}),
     addressStep:
@@ -693,6 +806,7 @@ export function fileServerModel(
     },
     actions: serviceActions(parts.state, offered),
   };
+  return withPendingRestart(model, state?.restartPending);
 }
 
 /** One number of a list, and the rows behind it. */

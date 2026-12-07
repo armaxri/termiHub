@@ -86,8 +86,9 @@ function originMark(origin: AutomationRun["origin"]): {
  * words and when it ended (#6247). The name has the row's full width; a long
  * one is cut so the part that tells it apart from the other names stays
  * (`nameKeepEnd`), and shows in full in a tooltip. Filtered or not, the row
- * reads the same (#6318): the name, then outcome · time · how it started
- * ("by you", "from palette", "by History caller"). A part that does not fit
+ * reads the same (#6318): the name, then how it started ("by you", "from
+ * palette", "by History caller") · time · outcome, so rows that all completed
+ * still read apart (#6700). A part that does not fit
  * moves to the next line whole, never after a dangling "·". Every outcome is a
  * word with an
  * icon of its own shape, so colour is never the only signal (A-038, #6214);
@@ -120,37 +121,11 @@ export function HistoryRunRow({
   // Today's runs by their time alone: the trigger needs the room more (#6326).
   const time = historyRowTime(run.endedAt, undefined, showSeconds);
   // The parts of the second line that have something to say, joined by one
-  // separator each: an empty part never leaves a doubled "· ·" (#6318).
+  // separator each: an empty part never leaves a doubled "· ·" (#6318). How it
+  // started leads: every row read "Completed" first, the one word that did not
+  // tell them apart (#6700); the outcome's icon leads the row anyway.
   const lineParts = presentRowParts<{ key: string; text: string | null; node: ReactNode }>(
     [
-      {
-        key: "outcome",
-        text: outcome,
-        node: (
-          // Always in words: an icon's colour alone says nothing to many (A-038, #6214).
-          <span
-            className="automation-history__outcome"
-            data-status={run.status}
-            data-testid={`automation-run-outcome-${run.id}`}
-          >
-            {outcome}
-          </span>
-        ),
-      },
-      {
-        key: "time",
-        text: time,
-        node: (
-          <time
-            className="automation-history__time"
-            dateTime={run.endedAt}
-            title={formatAbsoluteTime(run.endedAt)}
-            data-testid={`automation-run-time-${run.id}`}
-          >
-            {time}
-          </time>
-        ),
-      },
       {
         key: "tag",
         text: trigger,
@@ -177,6 +152,34 @@ export function HistoryRunRow({
             {triggerParts.after && (
               <span className="automation-history__tag-fixed">{triggerParts.after}</span>
             )}
+          </span>
+        ),
+      },
+      {
+        key: "time",
+        text: time,
+        node: (
+          <time
+            className="automation-history__time"
+            dateTime={run.endedAt}
+            title={formatAbsoluteTime(run.endedAt)}
+            data-testid={`automation-run-time-${run.id}`}
+          >
+            {time}
+          </time>
+        ),
+      },
+      {
+        key: "outcome",
+        text: outcome,
+        node: (
+          // Always in words: an icon's colour alone says nothing to many (A-038, #6214).
+          <span
+            className="automation-history__outcome"
+            data-status={run.status}
+            data-testid={`automation-run-outcome-${run.id}`}
+          >
+            {outcome}
           </span>
         ),
       },

@@ -5,13 +5,18 @@ import { textMeasurer } from "@/utils/textMeasure";
 import {
   TAB_STRIP_MIN_TABS,
   fitTabTitle,
+  splitTabCounter,
   splitTabTitle,
   type TabTitleParts,
 } from "@/utils/tabTitleTruncation";
 
 /** Props for {@link TabTitle}. */
 export interface TabTitleProps {
-  /** The title shown (already disambiguated). */
+  /**
+   * The title shown (already disambiguated). A duplicate counter (` (2)`) is
+   * shown whole in a slot of its own, outside the box the name is cut to fit
+   * (#6736), so twin tabs keep the same head.
+   */
   title: string;
   /** The tab's id, for test hooks. */
   tabId: string;
@@ -24,9 +29,16 @@ export interface TabTitleProps {
   otherTitles?: string;
   /**
    * Called with the narrowest the whole tab may get so the title's lead and
-   * shortest tail still show (#6403), in CSS pixels; `0` when unknown.
+   * shortest tail still show (#6403), in CSS pixels; `0` when unknown. The
+   * counter is not in it: `reserve` is the counter's width (#6736), which the
+   * tab adds to its minimum and maximum, `0` without a counter.
    */
-  onFloorChange: (floor: number) => void;
+  onFloorChange: (floor: number, reserve: number) => void;
+}
+
+/** The other tabs' names, without their duplicate counters (#6736). */
+function otherNames(otherTitles: string): string[] {
+  return otherTitles ? otherTitles.split("\n").map((t) => splitTabCounter(t).name) : [];
 }
 
 /** What an elided head shows (#6410): its start is shared by every other tab. */
@@ -46,13 +58,15 @@ function sameParts(a: TabTitleParts, b: TabTitleParts): boolean {
  * start every other tab shares is dropped instead (#6410): `…central 8`.
  */
 export function TabTitle({
-  title,
+  title: shown,
   tabId,
   isDirty,
   otherTitles = "",
   onFloorChange,
 }: TabTitleProps) {
+  const { name: title, counter } = splitTabCounter(shown);
   const titleRef = useRef<HTMLSpanElement | null>(null);
+  const counterRef = useRef<HTMLSpanElement | null>(null);
   const headRef = useRef<HTMLSpanElement | null>(null);
   const [fitted, setParts] = useState(() => splitTabTitle(title));
   // Until the new title is fitted (before paint), a renamed tab splits it plainly.
@@ -65,16 +79,23 @@ export function TabTitle({
     const titleEl = titleRef.current;
     if (!titleEl) return;
     let lastFloor = -1;
+    let lastReserve = -1;
     const fit = () => {
       const head = headRef.current;
       const tab = titleEl.parentElement;
       if (!head || !tab) return;
       const box = titleEl.getBoundingClientRect();
-      // The room after the dirty dot, up to the title's end.
-      const available = box.right - head.getBoundingClientRect().left;
-      const others = otherTitles ? otherTitles.split("\n") : [];
-      // Everything in the tab besides the title text: icons, padding, close.
-      const chrome = tab.getBoundingClientRect().width - available;
+      // The counter's own slot (#6736): the name is cut to the room beside it,
+      // and the tab is that much wider than its twin.
+      const counterWidth = counterRef.current?.getBoundingClientRect().width ?? 0;
+      const reserve = counterWidth > 0 ? Math.ceil(counterWidth) : 0;
+      // The room after the dirty dot, up to the counter (or the title's end).
+      const available = box.right - head.getBoundingClientRect().left - counterWidth;
+      // Twins compare names alone, so both cut the name the same way (#6736).
+      const others = otherNames(otherTitles);
+      // Everything in the tab besides the title text and the counter: icons,
+      // padding, close.
+      const chrome = tab.getBoundingClientRect().width - available - counterWidth;
       // A full strip should still hold a few whole tabs (#6403 review).
       const strip = tab.closest<HTMLElement>(".tab-bar__scroller")?.clientWidth ?? 0;
       // Less 2px: the floor below is rounded up and padded by a pixel.
@@ -85,9 +106,10 @@ export function TabTitle({
       setParts((prev) => (sameParts(prev, result.parts) ? prev : result.parts));
       // A pixel of slack: the browser's text widths round differently.
       const floor = result.floor > 0 ? Math.ceil(chrome + result.floor + 1) : 0;
-      if (floor !== lastFloor) {
+      if (floor !== lastFloor || reserve !== lastReserve) {
         lastFloor = floor;
-        floorRef.current(floor);
+        lastReserve = reserve;
+        floorRef.current(floor, reserve);
       }
     };
     fit();
@@ -99,7 +121,7 @@ export function TabTitle({
       observer.disconnect();
       document.fonts?.removeEventListener?.("loadingdone", fit);
     };
-  }, [title, otherTitles]);
+  }, [title, counter, otherTitles]);
 
   return (
     <span className="tab__title" ref={titleRef}>
@@ -132,6 +154,17 @@ export function TabTitle({
           data-testid={`tab-title-tail-${tabId}`}
         >
           {parts.tail}
+        </span>
+      )}
+      {/* The counter's own slot (#6736): never cut, and left out of the
+          room the name is fitted to. */}
+      {counter && (
+        <span
+          className="tab__title-counter"
+          ref={counterRef}
+          data-testid={`tab-title-counter-${tabId}`}
+        >
+          {counter}
         </span>
       )}
     </span>

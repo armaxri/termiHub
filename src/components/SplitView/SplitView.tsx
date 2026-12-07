@@ -67,6 +67,7 @@ import { TabBar } from "@/components/Terminal/TabBar";
 import { ColorPickerDialog } from "@/components/Terminal/ColorPickerDialog";
 import { RenameDialog } from "@/components/Terminal/RenameDialog";
 import { TerminalSearchBar } from "@/components/Terminal/TerminalSearchBar";
+import { TerminalTextSizeIndicator } from "@/components/Terminal/TerminalTextSizeIndicator";
 import { TerminalConnectionOverlay } from "@/components/Terminal/TerminalConnectionOverlay";
 import {
   sessionEndNoticeForTab,
@@ -629,6 +630,7 @@ export function SplitView() {
                   onSetColor={() => setZoomColorPickerOpen(true)}
                 >
                   <TerminalSearchBar tabId={zoomedTabId} />
+                  <TerminalTextSizeIndicator tabId={zoomedTabId} />
                   {/* key forces a fresh mount on each zoomed-tab change so the
                       adoption lifecycle always matches the initial-zoom case. */}
                   <TerminalSlot
@@ -1080,6 +1082,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
                 panelId={panel.id}
               >
                 <TerminalSearchBar tabId={tab.id} />
+                <TerminalTextSizeIndicator tabId={tab.id} />
                 <TerminalSlot
                   key={`ts-${tab.id}-${zoomedTabId === tab.id ? "z" : "n"}`}
                   tabId={tab.id}

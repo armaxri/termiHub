@@ -883,6 +883,34 @@ describe("the editor", () => {
     expect(storeFns.runAutomation).toHaveBeenCalledWith(saved.id);
   });
 
+  it("Save and run answers output in the watched terminal, not the active one (#6700)", async () => {
+    await render();
+    const watched: TerminalTab = {
+      id: "tab-w",
+      sessionId: "sess-w",
+      title: "watched",
+      connectionType: "local",
+      contentType: "terminal",
+      config: { type: "local", config: {} },
+      panelId: "leaf-1",
+      isActive: false,
+      connectionId: "conn-1",
+    };
+    const active: TerminalTab = { ...watched, id: "tab-a", title: "web-1", isActive: true };
+    delete active.connectionId;
+    const leaf: LeafPanel = {
+      type: "leaf",
+      id: "leaf-1",
+      tabs: [active, watched],
+      activeTabId: "tab-a",
+    };
+    act(() => seedLayoutState({ rootPanel: leaf, activePanelId: "leaf-1" }));
+    click("automation-edit-workflow-2");
+    click("automation-editor-save-run");
+    await flushAsync();
+    expect(storeFns.runAutomation).toHaveBeenCalledWith("workflow-2", { targetTabIds: ["tab-w"] });
+  });
+
   it("Save and run asks where without an active terminal", async () => {
     await render();
     seedTerminals(null);

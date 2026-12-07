@@ -493,11 +493,19 @@ export type SessionCloseConfirmRequest =
       label: string;
       reopen: ReopenTabPayload | null;
       trigger?: "pointer" | "shortcut";
+      /**
+       * Set when the shell reports a program running in the tab (#6751):
+       * `program` is its name when known, so the dialog can say "make is still
+       * running". Absent when the tab is idle or its activity is unknown.
+       */
+      running?: { program: string | null };
     }
   | {
       kind: "panel";
       panelId: string;
       liveCount: number;
+      /** Of `liveCount`, the sessions with a program running (#6751). */
+      runningCount?: number;
       tabCount: number;
       /** Editor tabs in the panel with unsaved changes that would be discarded. */
       dirtyCount: number;
@@ -508,6 +516,8 @@ export type SessionCloseConfirmRequest =
       panelId: string;
       tabIds: string[];
       liveCount: number;
+      /** Of `liveCount`, the sessions with a program running (#6751). */
+      runningCount?: number;
       tabCount: number;
       /** Editor tabs among them with unsaved changes that would be discarded. */
       dirtyCount: number;
@@ -518,6 +528,8 @@ export type SessionCloseConfirmRequest =
       label: string;
       /** Tabs in the group whose live session would end. */
       liveCount: number;
+      /** Of `liveCount`, the sessions with a program running (#6751). */
+      runningCount?: number;
       /** Editor tabs in the group with unsaved changes that would be discarded. */
       dirtyCount: number;
       trigger?: "pointer" | "shortcut";

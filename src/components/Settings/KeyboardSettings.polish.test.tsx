@@ -61,6 +61,25 @@ describe("KeyboardSettings polish (#5561)", () => {
     clearOverrides();
   });
 
+  it("explains the rows' state once and tags only changed rows Custom (#6698)", async () => {
+    setOverride("toggle-sidebar", { key: "F9" });
+    await render();
+    const legend = byTestId("keyboard-settings-legend")?.textContent ?? "";
+    expect(legend).toContain("Custom");
+    expect(legend).toContain("uses its default");
+    expect(byTestId("keybinding-custom-toggle-sidebar")?.textContent).toBe("Custom");
+    // An unchanged row stays quiet: no Custom, no Default (#6561).
+    expect(byTestId("keybinding-custom-open-settings")).toBeNull();
+    expect(byTestId("keybinding-row-open-settings")?.textContent).not.toContain("Default");
+  });
+
+  it("labels the clear action instead of a bare x (#6698)", async () => {
+    await render();
+    const clear = byTestId("keybinding-unbind-open-settings");
+    expect(clear?.textContent?.trim()).toBe("Clear");
+    expect(clear?.getAttribute("aria-label")).toBe("Clear shortcut for Open settings");
+  });
+
   it("shows its two toggles as the settings pages' inline rows (#6153)", async () => {
     await render();
     for (const [toggle, label] of [

@@ -106,21 +106,33 @@ describe("middle truncation (#5827)", () => {
     expect(ruleBody(tabBarCss, ".tab__title")).toMatch(/display:\s*flex;/);
   });
 
-  it("keeps the duplicate counter in the never-truncated tail", () => {
+  it("shows the duplicate counter whole, in a slot of its own (#6736)", () => {
     const name = "sys-pr-ssh-dup-0d8db725";
     renderTabs([makeTab("a", name), makeTab("b", name)]);
-    expect(q("tab-title-tail-a")!.textContent).toBe("0d8db725");
-    expect(q("tab-title-tail-b")!.textContent).toBe("0d8db725 (2)");
-    expect(q("tab-title-head-b")!.textContent).toBe("sys-pr-ssh-dup-");
-    // The two tails differ, so the narrow tabs stay distinguishable.
-    expect(q("tab-title-tail-a")!.textContent).not.toBe(q("tab-title-tail-b")!.textContent);
+    // Twins split the name the same way: the counter is not part of the cut.
+    for (const id of ["a", "b"]) {
+      expect(q(`tab-title-head-${id}`)!.textContent).toBe("sys-pr-ssh-dup-");
+      expect(q(`tab-title-tail-${id}`)!.textContent).toBe("0d8db725");
+    }
+    expect(q("tab-title-counter-a")).toBeNull();
+    const counter = q("tab-title-counter-b")!;
+    expect(counter.textContent).toBe(" (2)");
+    // The slot sits after the name, inside the title, and is never cut.
+    expect(counter.parentElement!.classList.contains("tab__title")).toBe(true);
+    expect(counter.previousElementSibling!.classList.contains("tab__title-tail")).toBe(true);
+    const slot = ruleBody(tabBarCss, ".tab__title-counter");
+    expect(slot).toMatch(/flex:\s*0 0 auto;/);
+    expect(slot).toMatch(/white-space:\s*pre;/);
+    // The tab's text (its accessible name) is still the whole title.
+    expect(q("tab-b")!.querySelector(".tab__title")!.textContent).toBe(`${name} (2)`);
   });
 
-  it("keeps the counter of a short name in the tail too", () => {
+  it("keeps the counter of a short name in its slot too", () => {
     renderTabs([makeTab("a", "web"), makeTab("b", "web")]);
     expect(q("tab-title-tail-a")).toBeNull();
     expect(q("tab-title-head-b")!.textContent).toBe("web");
-    expect(q("tab-title-tail-b")!.textContent).toBe(" (2)");
+    expect(q("tab-title-tail-b")).toBeNull();
+    expect(q("tab-title-counter-b")!.textContent).toBe(" (2)");
   });
 
   it("tells two telnet tabs apart by their tails, not by the marker", () => {

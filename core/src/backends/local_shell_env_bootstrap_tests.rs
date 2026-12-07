@@ -4,13 +4,15 @@
 //! `PROMPT_COMMAND` from the user's rc alone.
 
 use super::*;
+use crate::backends::local_shell_scratch_env::ScratchShellEnv;
 use std::process::{Command, Stdio};
 
 /// Run an interactive bash with `rc` as its rc file and the bootstrap in its
 /// environment; type `input`; return its stdout.
 fn run_bootstrapped(rc: &str, input: &str, theirs: Option<&str>) -> String {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let rc_path = dir.path().join("rc");
+    // A scratch HOME/ZDOTDIR/XDG_*/HISTFILE: the bash is interactive (#6759).
+    let scratch = ScratchShellEnv::new();
+    let rc_path = scratch.home().join("rc");
     std::fs::write(&rc_path, rc).expect("rc");
     let mut cmd = ShellCommand {
         program: "bash".to_string(),
@@ -30,6 +32,7 @@ fn run_bootstrapped(rc: &str, input: &str, theirs: Option<&str>) -> String {
         .arg(&rc_path)
         .arg("-i")
         .env_remove("PROMPT_COMMAND")
+        .envs(scratch.vars())
         .envs(&cmd.env)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

@@ -18,12 +18,17 @@ vi.mock("@/services/api", () => ({
   xServerInstallDependency: () => xServerInstallDependency(),
 }));
 
+vi.mock("@/components/ui/Toast/toast", async (importOriginal) =>
+  (await import("@/test/inlineStatusProbe")).probeInlineStatus(importOriginal)
+);
+
 vi.mock("@/services/events", () => ({
   onXServerProgress: () => onXServerProgress(),
 }));
 
 import { XServerSetupDialog } from "./XServerSetupDialog";
 import { toast } from "@/components/ui";
+import { recordToastCalls } from "@/test/inlineStatusProbe";
 
 /** Flush pending microtasks (the async subscribe + ensure chain) inside act. */
 async function flush() {
@@ -59,9 +64,10 @@ describe("XServerSetupDialog", () => {
     onXServerProgress.mockImplementation(() => Promise.resolve(() => {}));
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
+  afterEach(async () => {
+    await act(async () => root.unmount());
     container.remove();
+    vi.restoreAllMocks();
   });
 
   function renderDialog(props: {
@@ -122,6 +128,36 @@ describe("XServerSetupDialog", () => {
 
     expect(onProvisioned).toHaveBeenCalledWith(report);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("shows X server ready as a toast after the dialog closed (#6718)", async () => {
+    const ensure = deferred<XServerStatusReport>();
+    xServerEnsure.mockReturnValue(ensure.promise);
+    const calls = recordToastCalls(vi.spyOn(toast, "success"));
+    // A parent that really closes the dialog.
+    const onOpenChange = (open: boolean) =>
+      root.render(React.createElement(XServerSetupDialog, { open, onOpenChange }));
+    renderDialog({ onOpenChange });
+
+    await act(async () => {
+      click("x-server-setup-enable");
+      await Promise.resolve();
+    });
+    await flush();
+    await act(async () => {
+      ensure.resolve({
+        state: "running",
+        platform: "windows",
+        displayNumber: 0,
+        managed: true,
+        sessionCount: 0,
+      });
+      await Promise.resolve();
+    });
+    await flush();
+
+    expect(document.querySelector('[data-testid="x-server-setup-progress"]')).toBeNull();
+    expect(calls).toEqual([{ message: "X server ready", inline: false }]);
   });
 
   it("surfaces an Install action on a dependencyMissing failure", async () => {

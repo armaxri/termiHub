@@ -3,4 +3,4 @@
 /**
  * When closing something that holds a live session asks first (#5844).
  */
-export type CloseLiveSessionConfirm = "always" | "shortcut" | "pointer" | "never";
+export type CloseLiveSessionConfirm = "always" | "shortcut" | "pointer" | "never" | "running";

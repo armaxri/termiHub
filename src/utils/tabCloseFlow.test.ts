@@ -5,7 +5,7 @@
  * menu) and the close-tab shortcut — so the same tab gets the same dialog (or
  * none) and the same Reopen toast whatever closed it.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useAppStore } from "@/store/appStore";
 import { ensureSessionSubscribed } from "@/store/sessionBridge";
 import type { TerminalTab } from "@/types/terminal";
@@ -15,6 +15,11 @@ import {
   flushSessionRegion,
   installSessionLifecycleHarness,
 } from "@/test/sessionLifecycleRegionTestHarness";
+import {
+  registerCommandMarkTracker,
+  type CommandActivity,
+  type CommandMarkTracker,
+} from "@/services/commandMarks";
 import { continueTabClose, requestTabClose, type TabCloseTrigger } from "./tabCloseFlow";
 
 const toastInfo = vi.fn();
@@ -195,5 +200,55 @@ describe("per-trigger close choice (#5844)", () => {
     continueTabClose(terminal("bg", { persistentConnectionId: "pc" }), PANEL, "shortcut");
     expect(closeTab).not.toHaveBeenCalled();
     expect(pending().detach).toMatchObject({ tabId: "bg" });
+  });
+});
+
+describe("'only when a program is running' (#6751)", () => {
+  const unregister: Array<() => void> = [];
+  function shellReports(tabId: string, activity: CommandActivity) {
+    const tracker = { commandActivity: () => activity } as unknown as CommandMarkTracker;
+    unregister.push(registerCommandMarkTracker(tabId, tracker));
+  }
+  afterEach(() => {
+    while (unregister.length > 0) unregister.pop()?.();
+  });
+
+  it.each(TRIGGERS)("an idle prompt closes at once with Reopen (%s)", (trigger) => {
+    seedSettings({ closeLiveSessionConfirm: "running" });
+    shellReports("idle", { state: "idle" });
+    continueTabClose(terminal("idle"), PANEL, trigger);
+    expect(closeTab).toHaveBeenCalledWith("idle", PANEL);
+    expect(pending().session).toBeNull();
+    expect(lastToastAction()).toBe("Reopen");
+  });
+
+  it.each(TRIGGERS)("a running program asks and names it (%s)", (trigger) => {
+    seedSettings({ closeLiveSessionConfirm: "running" });
+    shellReports("build", { state: "running", command: "make" });
+    continueTabClose(terminal("build"), PANEL, trigger);
+    expect(closeTab).not.toHaveBeenCalled();
+    expect(pending().session).toMatchObject({ tabId: "build", running: { program: "make" } });
+  });
+
+  it("a shell that does not report what runs still asks (safe default)", () => {
+    seedSettings({ closeLiveSessionConfirm: "running" });
+    shellReports("plain", { state: "unknown" });
+    continueTabClose(terminal("plain"), PANEL, "pointer");
+    expect(closeTab).not.toHaveBeenCalled();
+    expect(pending().session).toMatchObject({ tabId: "plain" });
+    expect(pending().session).not.toHaveProperty("running");
+  });
+
+  it("a tab without a mounted terminal still asks", () => {
+    seedSettings({ closeLiveSessionConfirm: "running" });
+    continueTabClose(terminal("unmounted"), PANEL, "pointer");
+    expect(pending().session).toMatchObject({ tabId: "unmounted" });
+  });
+
+  it("'always' still asks for an idle prompt", () => {
+    seedSettings({ closeLiveSessionConfirm: "always" });
+    shellReports("idle", { state: "idle" });
+    continueTabClose(terminal("idle"), PANEL, "pointer");
+    expect(pending().session).toMatchObject({ tabId: "idle" });
   });
 });

@@ -10,7 +10,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { TOP_NOTICE_INSET_VAR, useTopNoticeInset } from "./topNoticeInset";
+import {
+  DEFERRED_WRITE_FALLBACK_MS,
+  TOP_NOTICE_INSET_VAR,
+  useTopNoticeInset,
+} from "./topNoticeInset";
 
 type RoCallback = (entries: ResizeObserverEntry[], observer: ResizeObserver) => void;
 
@@ -41,28 +45,36 @@ function flushFrames() {
 
 let height = 20;
 
-function Notice() {
+function Notice({ note }: { note?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useTopNoticeInset(ref);
-  return <div ref={ref} />;
+  return <div ref={ref}>{note}</div>;
 }
 
 let container: HTMLDivElement;
 let root: Root;
 
-function renderInSlot(): { host: HTMLElement; unmount: () => void } {
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
+function renderNotice(note?: string) {
   act(() => {
     root.render(
       <div className="terminal-context-trigger">
-        <Notice />
+        <Notice note={note} />
       </div>
     );
   });
+}
+
+function renderInSlot(): {
+  host: HTMLElement;
+  unmount: () => void;
+  rerender: (note: string) => void;
+} {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  renderNotice();
   const host = container.querySelector<HTMLElement>(".terminal-context-trigger")!;
-  return { host, unmount: () => act(() => root.unmount()) };
+  return { host, unmount: () => act(() => root.unmount()), rerender: renderNotice };
 }
 
 beforeEach(() => {
@@ -130,5 +142,51 @@ describe("useTopNoticeInset (#5948)", () => {
     unmount();
     expect(rafQueue.size).toBe(0);
     expect(host.style.getPropertyValue(TOP_NOTICE_INSET_VAR)).toBe("");
+  });
+});
+
+describe("useTopNoticeInset keeps up with a notice that grows (#6702)", () => {
+  it("re-measures on every commit, so a line added after mount moves the terminal at once", () => {
+    // The telnet strip gained its auto-reconnect note after mount: 44px -> 58px.
+    height = 44;
+    const { host, rerender } = renderInSlot();
+    expect(host.style.getPropertyValue(TOP_NOTICE_INSET_VAR)).toBe("44px");
+    height = 57.5;
+    rerender("Auto-reconnect is off for this connection.");
+    // No frame and no timer needed: the commit published it.
+    expect(rafQueue.size).toBe(0);
+    expect(host.style.getPropertyValue(TOP_NOTICE_INSET_VAR)).toBe("58px");
+  });
+
+  it("publishes from a timer when no animation frame comes (occluded WebView)", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { host } = renderInSlot();
+      height = 58;
+      deliverResize();
+      expect(host.style.getPropertyValue(TOP_NOTICE_INSET_VAR)).toBe("20px");
+      // Frames are paused: never flush rafQueue.
+      vi.advanceTimersByTime(DEFERRED_WRITE_FALLBACK_MS);
+      expect(host.style.getPropertyValue(TOP_NOTICE_INSET_VAR)).toBe("58px");
+      // The fallback cancelled the frame, so a late frame does not write again.
+      expect(rafQueue.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a frame that fires first cancels the timer", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { host } = renderInSlot();
+      const setProperty = vi.spyOn(host.style, "setProperty");
+      height = 30;
+      deliverResize();
+      flushFrames();
+      expect(setProperty).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

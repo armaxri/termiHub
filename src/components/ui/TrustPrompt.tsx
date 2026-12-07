@@ -6,6 +6,7 @@ import { Button } from "./Button";
 import { toast } from "./Toast";
 import { errorMessage } from "@/utils/errorMessage";
 import { FingerprintGlyph } from "./FingerprintGlyph";
+import { FingerprintText, fingerprintChunks, fingerprintGroups } from "./FingerprintText";
 import { ICON_SIZE } from "./iconSize";
 import "./ui.css";
 
@@ -49,37 +50,8 @@ export interface TrustFact {
   glyphTestId?: string;
 }
 
-/** The length of one display group of a long fingerprint chunk (#5862). */
-const FINGERPRINT_GROUP = 4;
-
-/**
- * Split one fingerprint chunk into display groups of
- * {@link FINGERPRINT_GROUP} characters (#5862, R-109), so an old and a new
- * fingerprint stacked under each other line up group by group and the eye can
- * compare them piece by piece. Short chunks (a hex byte, `SHA256:`) stay one
- * group. Joining the groups gives back the chunk unchanged; the groups are
- * spaced by CSS only, so the text a copy or a screen reader gets is the
- * original value.
- */
-export function fingerprintGroups(chunk: string): string[] {
-  if (chunk.length <= FINGERPRINT_GROUP * 2 || chunk.includes(":")) return [chunk];
-  const groups: string[] = [];
-  for (let i = 0; i < chunk.length; i += FINGERPRINT_GROUP) {
-    groups.push(chunk.slice(i, i + FINGERPRINT_GROUP));
-  }
-  return groups;
-}
-
-/**
- * Split a monospaced value (a fingerprint) into the chunks it may wrap
- * between: after each `:` and at whitespace (#5662). `SHA256:<base64>` becomes
- * `SHA256:` + `<base64>`; a colon-separated hex digest becomes one chunk per
- * byte. Each chunk renders `nowrap`, so the value never breaks mid-string.
- * Joining the chunks gives back the original value unchanged.
- */
-export function fingerprintChunks(value: string): string[] {
-  return value.match(/[^:\s]*(?::|\s+|$)/g)?.filter((c) => c !== "") ?? [value];
-}
+// Re-exported for existing callers and tests; they live with FingerprintText.
+export { fingerprintChunks, fingerprintGroups };
 
 /**
  * Props for the shared {@link TrustPrompt} — the security-sensitive
@@ -159,12 +131,13 @@ export interface TrustPromptProps {
  *
  * For a *changed* identity the safe choice leads (#5185, #5751, #5826): **Reject**
  * is the primary action at the right end of the footer. Both accepting verdicts
- * are grouped at the left, away from it, and use the `danger` style so neither
+ * are grouped at the left, a group gap away from it (#6699), and use the `danger` style so neither
  * reads as a harmless "continue" while the MITM warning is up: **Accept once** as
  * a quiet link-style action, **Accept for host** (e.g. "Replace trusted key") as a
  * danger button described by the hint that says what it replaces.
  *
- * In both dialogs Reject takes focus when the dialog opens (#5826), so a stray
+ * In both dialogs Reject stands apart from the accepting pair by a group gap
+ * (#6699), and Reject takes focus when the dialog opens (#5826), so a stray
  * Enter (typed into a terminal as the dialog appeared) never trusts a key: Enter
  * on Reject, or on any spot in the dialog that is not itself a control, rejects,
  * and so does Escape.
@@ -248,7 +221,7 @@ export function TrustPrompt({
       onKeyDown={rejectOnEnter}
       footer={
         changed ? (
-          <div className="ui-trust-prompt__actions ui-trust-prompt__actions--changed">
+          <div className="ui-trust-prompt__actions">
             {/* The accepting verdicts sit together at the left, away from the
                 safe Reject at the right end (#5826). */}
             <div className="ui-trust-prompt__accepts">
@@ -269,12 +242,20 @@ export function TrustPrompt({
                 {changedAcceptForHostLabel}
               </Button>
             </div>
-            <Button ref={rejectRef} variant="primary" onClick={onReject} data-testid={rejectTestId}>
+            <Button
+              ref={rejectRef}
+              variant="primary"
+              className="ui-trust-prompt__reject"
+              onClick={onReject}
+              data-testid={rejectTestId}
+            >
               Reject
             </Button>
           </div>
         ) : (
           <div className="ui-trust-prompt__actions">
+            {/* Reject stands apart at the left, a group gap away from the
+                accepting pair at the right (#6699). */}
             <Button
               ref={rejectRef}
               variant="secondary"
@@ -283,17 +264,19 @@ export function TrustPrompt({
             >
               Reject
             </Button>
-            <Button variant="secondary" onClick={onAcceptOnce} data-testid={acceptOnceTestId}>
-              Accept once
-            </Button>
-            <Button
-              variant="primary"
-              onClick={onAcceptForHost}
-              aria-describedby={hintId}
-              data-testid={acceptForHostTestId}
-            >
-              Accept for host
-            </Button>
+            <div className="ui-trust-prompt__accepts">
+              <Button variant="secondary" onClick={onAcceptOnce} data-testid={acceptOnceTestId}>
+                Accept once
+              </Button>
+              <Button
+                variant="primary"
+                onClick={onAcceptForHost}
+                aria-describedby={hintId}
+                data-testid={acceptForHostTestId}
+              >
+                Accept for host
+              </Button>
+            </div>
           </div>
         )
       }
@@ -334,21 +317,14 @@ export function TrustPrompt({
                       {fact.detail}
                     </span>
                   )}
-                  {fact.mono
-                    ? fingerprintChunks(fact.value).map((chunk, j) => (
-                        // `<wbr>` marks the only places the line may break.
-                        <Fragment key={j}>
-                          {j > 0 && <wbr />}
-                          <span className="ui-trust-prompt__fact-chunk">
-                            {fingerprintGroups(chunk).map((group, k) => (
-                              <span key={k} className="ui-trust-prompt__fact-group">
-                                {group}
-                              </span>
-                            ))}
-                          </span>
-                        </Fragment>
-                      ))
-                    : fact.value}
+                  {fact.mono ? (
+                    // The full value in a monospace block of its own, wrapped
+                    // onto as many lines as it needs: never cut, never
+                    // scrolled, never ellipsized (#6699).
+                    <FingerprintText value={fact.value} />
+                  ) : (
+                    fact.value
+                  )}
                 </span>
                 {fact.copyable && (
                   <Button

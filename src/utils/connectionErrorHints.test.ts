@@ -6,7 +6,9 @@ import {
   connectionErrorKindFromCode,
   editFieldsForFailure,
   sshKeyReencryptCommand,
+  isEditableErrorKind,
   isHintLedErrorKind,
+  isRetryableErrorKind,
   isNetworkErrorKind,
   isSelfExplainingErrorKind,
   type BackendFamily,
@@ -180,8 +182,9 @@ describe("connectionErrorHint — every kind for every family", () => {
     refused: FAMILIES,
     unreachable: FAMILIES,
     dns: FAMILIES,
-    // Only SSH has a host key to reject (#5185).
-    "host-key-rejected": ["ssh", "unknown"],
+    // SSH has a host key to reject (#5185); a remote desktop a server
+    // certificate (#6590).
+    "host-key-rejected": ["ssh", "rdp", "vnc", "unknown"],
     // A stopped container; Docker / Podman not running (#6588).
     "not-running": ["docker"],
     "runtime-unavailable": FAMILIES,
@@ -190,6 +193,10 @@ describe("connectionErrorHint — every kind for every family", () => {
     "no-common-algorithm": FAMILIES,
     "proxy-failed": FAMILIES,
     "shell-refused": FAMILIES,
+    // Remote-desktop TLS, helper and security-type failures (#6590).
+    "tls-failed": FAMILIES,
+    "helper-unavailable": FAMILIES,
+    "security-unsupported": FAMILIES,
     other: [],
   };
 
@@ -428,6 +435,53 @@ describe("SSH key, algorithm, proxy and shell failures (#6589)", () => {
 
   it("says an old or locked-down server is the likely cause", () => {
     expect(hintText("ssh", "no-common-algorithm")).toMatch(/too old or locked down/);
+  });
+});
+
+describe("remote-desktop certificate, TLS, helper and security failures (#6590)", () => {
+  it("names a rejected RDP certificate as a certificate, not a host key", () => {
+    expect(connectionErrorKindFromCode("host_key_untrusted")).toBe("host-key-rejected");
+    expect(connectionErrorHeading("host-key-rejected", "rdp")).toBe("You rejected the certificate");
+    expect(connectionErrorHeading("host-key-rejected", "ssh")).toBe("You rejected the host key");
+    expect(hintText("rdp", "host-key-rejected")).toMatch(/Review the certificate again/);
+    expect(hintText("rdp", "host-key-rejected")).not.toMatch(/host key/);
+    expect(isSelfExplainingErrorKind("host-key-rejected")).toBe(true);
+  });
+
+  const KINDS = [
+    ["tls_failed", "tls-failed", "The secure connection could not be set up"],
+    ["helper_unavailable", "helper-unavailable", "termiHub's RDP component is missing or damaged"],
+    ["security_unsupported", "security-unsupported", "The server's security type isn't supported"],
+  ] as const;
+
+  it("maps each code to its kind and heading, and leads with the hint", () => {
+    for (const [code, kind, heading] of KINDS) {
+      expect(connectionErrorKindFromCode(code)).toBe(kind);
+      expect(connectionErrorHeading(kind, "rdp")).toBe(heading);
+      expect(isHintLedErrorKind(kind, connectionErrorHint("vnc", kind))).toBe(true);
+      expect(isNetworkErrorKind(kind)).toBe(false);
+    }
+  });
+
+  it("points a VNC TLS failure at the connection's TLS settings", () => {
+    expect(hintText("vnc", "tls-failed")).toMatch(/CA bundle/);
+    expect(hintText("rdp", "tls-failed")).toMatch(/security setting/);
+    expect(editFieldsForFailure("tls-failed", "vnc")).toEqual(["tlsCaPath", "tlsVerify"]);
+    expect(editFieldsForFailure("tls-failed", "rdp")).toEqual(["securityMode"]);
+  });
+
+  it("tells the user to reinstall for a missing helper, never to build it", () => {
+    const text = hintText("rdp", "helper-unavailable");
+    expect(text).toMatch(/Reinstall termiHub/);
+    expect(text).not.toMatch(/build-rdp-sidecar|TERMIHUB_RDP_HELPER/);
+    expect(isRetryableErrorKind("helper-unavailable")).toBe(false);
+    expect(isEditableErrorKind("helper-unavailable")).toBe(false);
+    expect(isRetryableErrorKind("tls-failed")).toBe(true);
+  });
+
+  it("names the VNC security types to enable on the server", () => {
+    expect(hintText("vnc", "security-unsupported")).toMatch(/VNC password authentication/);
+    expect(hintText("rdp", "security-unsupported")).not.toMatch(/VNC/);
   });
 });
 

@@ -71,6 +71,9 @@ export type ConnectionErrorKind =
   | "no-common-algorithm"
   | "proxy-failed"
   | "shell-refused"
+  | "tls-failed"
+  | "helper-unavailable"
+  | "security-unsupported"
   | "other";
 
 /**
@@ -88,8 +91,9 @@ const CODE_TO_KIND: Partial<Record<IpcErrorCode, Exclude<ConnectionErrorKind, "o
   refused: "refused",
   unreachable: "unreachable",
   dns: "dns",
-  // An attended connect only gets this when the user rejected the key in the
-  // trust prompt (#5185); an unattended refusal never opens a terminal tab.
+  // An attended connect only gets this when the user rejected the key — or an
+  // RDP server's certificate — in the trust prompt (#5185, #6590); an
+  // unattended refusal never opens a tab.
   host_key_untrusted: "host-key-rejected",
   // A stopped attach target, and an unreachable Docker / Podman (#6588).
   not_running: "not-running",
@@ -100,6 +104,11 @@ const CODE_TO_KIND: Partial<Record<IpcErrorCode, Exclude<ConnectionErrorKind, "o
   no_common_algorithm: "no-common-algorithm",
   proxy_failed: "proxy-failed",
   shell_refused: "shell-refused",
+  // A failed TLS handshake, a missing or damaged RDP helper and a server
+  // offering no usable security type (#6590).
+  tls_failed: "tls-failed",
+  helper_unavailable: "helper-unavailable",
+  security_unsupported: "security-unsupported",
 };
 
 /**
@@ -112,6 +121,30 @@ const NETWORK_KINDS: ReadonlySet<ConnectionErrorKind> = new Set(["refused", "unr
 /** Whether `kind` is a TCP connect category (refused / unreachable / DNS). */
 export function isNetworkErrorKind(kind: ConnectionErrorKind): boolean {
   return NETWORK_KINDS.has(kind);
+}
+
+/**
+ * Failure kinds a retry can never fix, so the failure screen offers no
+ * **Retry** (#6590): a missing or damaged RDP helper needs a reinstall.
+ */
+const NOT_RETRYABLE_KINDS: ReadonlySet<ConnectionErrorKind> = new Set(["helper-unavailable"]);
+
+/** Whether the failure screen hides **Retry** for `kind` (#6590). */
+export function isRetryableErrorKind(kind: ConnectionErrorKind): boolean {
+  return !NOT_RETRYABLE_KINDS.has(kind);
+}
+
+/**
+ * Whether **Edit connection** can fix a failure of `kind` (#6590): not a
+ * missing or damaged RDP helper, which is about termiHub, not the connection.
+ */
+export function isEditableErrorKind(kind: ConnectionErrorKind): boolean {
+  return kind !== "helper-unavailable";
+}
+
+/** Whether a rejected trust decision on `family` was about a certificate, not an SSH host key. */
+function rejectsCertificate(family: BackendFamily): boolean {
+  return family === "rdp" || family === "vnc";
 }
 
 /**
@@ -141,6 +174,12 @@ const HINT_LED_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
   "no-common-algorithm",
   "proxy-failed",
   "shell-refused",
+  // The TLS library's words, the helper's path and build instructions, and
+  // the server's security offer are technical; the hint says what to do
+  // (#6590).
+  "tls-failed",
+  "helper-unavailable",
+  "security-unsupported",
 ]);
 
 /**
@@ -203,7 +242,11 @@ export function connectionErrorHeading(
     case "dns":
       return t("connection.heading.dns");
     case "host-key-rejected":
-      return t("connection.heading.hostKeyRejected");
+      // An RDP server's certificate is rejected in the same kind of prompt
+      // (#6590).
+      return rejectsCertificate(family)
+        ? t("connection.heading.certificateRejected")
+        : t("connection.heading.hostKeyRejected");
     // Only the container backend raises these today (#6588).
     case "not-running":
       return t("connection.heading.notRunning");
@@ -218,6 +261,13 @@ export function connectionErrorHeading(
       return t("connection.heading.proxyFailed");
     case "shell-refused":
       return t("connection.heading.shellRefused");
+    // Remote-desktop TLS, helper and security-type failures (#6590).
+    case "tls-failed":
+      return t("connection.heading.tlsFailed");
+    case "helper-unavailable":
+      return t("connection.heading.helperUnavailable");
+    case "security-unsupported":
+      return t("connection.heading.securityUnsupported");
     default:
       return null;
   }
@@ -446,7 +496,8 @@ export function connectionErrorHint(
     case "dns":
       return { text: t("connection.hint.dns") };
     case "host-key-rejected":
-      // Only SSH has a host key to reject.
+      // SSH has a host key to reject, RDP a server certificate (#6590).
+      if (rejectsCertificate(family)) return { text: t("connection.hint.certificateRejected") };
       return family === "ssh" || family === "unknown"
         ? { text: t("connection.hint.hostKeyRejected") }
         : null;
@@ -469,6 +520,21 @@ export function connectionErrorHint(
       return { text: t("connection.hint.proxyFailed") };
     case "shell-refused":
       return { text: t("connection.hint.shellRefused") };
+    // Only the remote desktops raise these three (#6590).
+    case "tls-failed":
+      return {
+        text: t(family === "vnc" ? "connection.hint.tlsFailed.vnc" : "connection.hint.tlsFailed"),
+      };
+    case "helper-unavailable":
+      return { text: t("connection.hint.helperUnavailable") };
+    case "security-unsupported":
+      return {
+        text: t(
+          family === "vnc"
+            ? "connection.hint.securityUnsupported.vnc"
+            : "connection.hint.securityUnsupported"
+        ),
+      };
     case "other":
       return null;
   }
@@ -499,6 +565,12 @@ export function editFieldsForFailure(
       return ["username", "sshUsername"];
     case "runtime-unavailable":
       return family === "docker" ? ["runtime"] : defaultEditFields(family);
+    // The CA bundle a VNC connection verifies with (shown only for a custom
+    // CA), else its verification mode; an RDP connection's security layer
+    // (#6590).
+    case "tls-failed":
+      if (family === "vnc") return ["tlsCaPath", "tlsVerify"];
+      return family === "rdp" ? ["securityMode"] : defaultEditFields(family);
     default:
       return defaultEditFields(family);
   }

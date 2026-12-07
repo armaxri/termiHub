@@ -47,10 +47,17 @@ def test_a_break_after_the_prefix_passes():
     assert fingerprint_layout_problems(text, COPY) == []
 
 
-def test_a_break_between_two_groups_is_named():
+def test_a_break_between_two_groups_passes():
+    # #6699: a fingerprint wraps onto as many lines as it needs, between groups.
     text = [_item("SHA256:", 20, 50), _item("nThb", 70, 34), _item("g6kX", 20, 34, y=120)]
+    assert fingerprint_layout_problems(text, COPY) == []
+
+
+def test_a_hidden_piece_is_named():
+    # #6699: a fingerprint cut off at the edge looks complete; never allowed.
+    text = [_item("SHA256:", 20, 50), _item("nThb", 70, 34), _item("g6kX", 400, 34, visible=False)]
     assert fingerprint_layout_problems(text, COPY) == [
-        "fingerprint breaks mid-string between 'nThb' and 'g6kX'"
+        "fingerprint piece 'g6kX' is cut off or hidden"
     ]
 
 

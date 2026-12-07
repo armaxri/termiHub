@@ -40,9 +40,15 @@ vi.mock("@/services/events", () => ({
   onXServerConnectFailed: () => Promise.resolve(() => {}),
 }));
 
+vi.mock("@/components/ui/Toast/toast", async (importOriginal) =>
+  (await import("@/test/inlineStatusProbe")).probeInlineStatus(importOriginal)
+);
+
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: () => {} }));
 
 import { XServerConnectConsent } from "./XServerConnectConsent";
+import { toast } from "@/components/ui";
+import { recordToastCalls } from "@/test/inlineStatusProbe";
 
 async function flush() {
   await act(async () => {
@@ -70,9 +76,10 @@ describe("XServerConnectConsent", () => {
     progressCallback = undefined;
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
+  afterEach(async () => {
+    await act(async () => root.unmount());
     container.remove();
+    vi.restoreAllMocks();
   });
 
   function render() {
@@ -119,6 +126,25 @@ describe("XServerConnectConsent", () => {
     act(() => progressCallback?.({ step: "ready", message: "X server ready.", progress: 1 }));
     await flush();
     expect(query("x-server-connect-consent-dialog")).toBeNull();
+  });
+
+  it("shows X server ready as a toast after the dialog closed (#6718)", async () => {
+    const calls = recordToastCalls(vi.spyOn(toast, "success"));
+    render();
+    await flush();
+    act(() => consentCallback?.(REQUEST));
+    await flush();
+    await act(async () => {
+      click("x-server-connect-consent-enable");
+      await Promise.resolve();
+    });
+    await flush();
+
+    act(() => progressCallback?.({ step: "ready", message: "X server ready.", progress: 1 }));
+    await flush();
+
+    expect(query("x-server-connect-consent-dialog")).toBeNull();
+    expect(calls).toEqual([{ message: "X server ready", inline: false }]);
   });
 
   it("replies notNow and closes when the user declines", async () => {

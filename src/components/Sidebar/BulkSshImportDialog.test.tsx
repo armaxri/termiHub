@@ -37,6 +37,10 @@ function click(testid: string) {
   });
 }
 
+function text(testid: string): string {
+  return document.querySelector(`[data-testid="${testid}"]`)?.textContent?.trim() ?? "";
+}
+
 const CONNECTIONS: SshConfigImportConnection[] = [
   {
     name: "web",
@@ -105,7 +109,7 @@ describe("BulkSshImportDialog", () => {
     expect(document.querySelector('[data-testid="bulk-ssh-import-host-db"]')).toBeTruthy();
   });
 
-  it("keeps Import disabled until at least one host is selected", async () => {
+  it("starts with every host selected and says why Import is disabled once none is (#6698)", async () => {
     mockedImport.mockResolvedValue(CONNECTIONS);
     render(
       <BulkSshImportDialog
@@ -120,12 +124,18 @@ describe("BulkSshImportDialog", () => {
     const importBtn = document.querySelector(
       '[data-testid="bulk-ssh-import"]'
     ) as HTMLButtonElement;
+    expect(importBtn.disabled).toBe(false);
+    expect(importBtn.textContent).toBe("Import 2");
+    expect(text("bulk-ssh-import-summary")).toBe("Adds 2 hosts.");
+
+    click("bulk-ssh-import-select-all");
     expect(importBtn.disabled).toBe(true);
+    expect(text("bulk-ssh-import-summary")).toBe("Select the hosts to import.");
     click("bulk-ssh-import-check-web");
     expect(importBtn.disabled).toBe(false);
   });
 
-  it("select-all then import builds a connection per host and closes", async () => {
+  it("imports every host and closes", async () => {
     mockedImport.mockResolvedValue(CONNECTIONS);
     const onImport = vi.fn();
     const onOpenChange = vi.fn();
@@ -140,7 +150,6 @@ describe("BulkSshImportDialog", () => {
     );
     await flush();
 
-    click("bulk-ssh-import-select-all");
     click("bulk-ssh-import");
 
     expect(onImport).toHaveBeenCalledTimes(1);
@@ -151,7 +160,7 @@ describe("BulkSshImportDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("imports the selected subset into the chosen folder with collision handling", async () => {
+  it("imports the selected subset; a host in another folder is not present", async () => {
     mockedImport.mockResolvedValue(CONNECTIONS);
     const onImport = vi.fn();
     const existing: SavedConnection[] = [
@@ -168,15 +177,93 @@ describe("BulkSshImportDialog", () => {
     );
     await flush();
 
-    click("bulk-ssh-import-check-web");
+    click("bulk-ssh-import-check-db");
     click("bulk-ssh-import");
 
     // Folder defaults to root; the existing "web" lives in folder f1, so a root
-    // import of "web" does not collide and keeps its name.
+    // import of "web" is not a duplicate and keeps its name.
     const built = onImport.mock.calls[0][0] as SavedConnection[];
     expect(built).toHaveLength(1);
     expect(built[0].name).toBe("web");
     expect(built[0].folderId).toBeNull();
+  });
+
+  it("skips hosts already in the folder on a second import (#6698)", async () => {
+    mockedImport.mockResolvedValue(CONNECTIONS);
+    const onImport = vi.fn();
+    const existing: SavedConnection[] = [
+      { id: "e1", name: "web", config: { type: "ssh", config: {} }, folderId: null },
+    ];
+    render(
+      <BulkSshImportDialog
+        open
+        onOpenChange={() => {}}
+        folders={FOLDERS}
+        existingConnections={existing}
+        onImport={onImport}
+      />
+    );
+    await flush();
+
+    expect(text("bulk-ssh-import-present-web")).toContain("Already in this folder");
+    expect(document.querySelector('[data-testid="bulk-ssh-import-present-db"]')).toBeNull();
+    expect(text("bulk-ssh-import")).toBe("Import 1");
+    expect(text("bulk-ssh-import-summary")).toBe(
+      "Adds 1 host; skips 1 host already in this folder."
+    );
+    click("bulk-ssh-import");
+    const built = onImport.mock.calls[0][0] as SavedConnection[];
+    expect(built.map((c) => c.name)).toEqual(["db"]);
+  });
+
+  it("disables Import when every selected host is already there (#6698)", async () => {
+    mockedImport.mockResolvedValue(CONNECTIONS);
+    const existing: SavedConnection[] = CONNECTIONS.map((c, i) => ({
+      id: `e${i}`,
+      name: c.name,
+      config: { type: "ssh", config: {} },
+      folderId: null,
+    }));
+    render(
+      <BulkSshImportDialog
+        open
+        onOpenChange={() => {}}
+        folders={FOLDERS}
+        existingConnections={existing}
+        onImport={() => {}}
+      />
+    );
+    await flush();
+    const importBtn = document.querySelector(
+      '[data-testid="bulk-ssh-import"]'
+    ) as HTMLButtonElement;
+    expect(importBtn.disabled).toBe(true);
+    expect(text("bulk-ssh-import-summary")).toBe(
+      "All 2 hosts selected are already in this folder."
+    );
+  });
+
+  it("adds a renamed copy when skipping is turned off", async () => {
+    mockedImport.mockResolvedValue(CONNECTIONS);
+    const onImport = vi.fn();
+    const existing: SavedConnection[] = [
+      { id: "e1", name: "web", config: { type: "ssh", config: {} }, folderId: null },
+    ];
+    render(
+      <BulkSshImportDialog
+        open
+        onOpenChange={() => {}}
+        folders={FOLDERS}
+        existingConnections={existing}
+        onImport={onImport}
+      />
+    );
+    await flush();
+    click("bulk-ssh-import-dedupe");
+    click("bulk-ssh-import-check-db");
+    click("bulk-ssh-import");
+    const built = onImport.mock.calls[0][0] as SavedConnection[];
+    expect(built.map((c) => c.name)).toEqual(["web (2)"]);
   });
 
   it("shows a friendly empty state when the config has no hosts", async () => {
