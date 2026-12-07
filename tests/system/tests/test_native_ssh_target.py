@@ -576,12 +576,60 @@ def test_install_agent_streams_and_renames_then_verifies(tmp_path, monkeypatch):
 def test_install_agent_fails_on_a_digest_mismatch(tmp_path, monkeypatch):
     binary = tmp_path / "termihub-agent"
     binary.write_bytes(b"AGENT-BINARY")
+    monkeypatch.setattr(native_ssh, "AGENT_INSTALL_SETTLE_S", 0.0)
     fake = _FakeSsh(
         [('"$HOME"', b"/Users/u"), ("[ -e", b"no"), ("mv -f", b""), ("sha256", b"00 -\n")]
     )
     monkeypatch.setattr(native_ssh.subprocess, "run", fake)
     with pytest.raises(native_ssh.NativeSshExecError, match="expected"):
         native_ssh.NativeSshServerControl(KEYED, platform="darwin").install_agent(binary)
+    # Every attempt installed again before giving up.
+    installs = [s for s, _ in fake.calls if "mv -f" in s]
+    assert len(installs) == native_ssh.AGENT_INSTALL_ATTEMPTS
+
+
+def test_install_agent_waits_out_a_parallel_installers_move_aside(tmp_path, monkeypatch):
+    """Another worker's install leaves the path briefly missing (#6353)."""
+    import hashlib
+
+    binary = tmp_path / "termihub-agent"
+    binary.write_bytes(b"AGENT-BINARY")
+    digest = hashlib.sha256(b"AGENT-BINARY").hexdigest()
+    monkeypatch.setattr(native_ssh.time, "sleep", lambda _s: None)
+    reads = iter([None, None, digest])
+
+    class _Missing:
+        returncode = 1
+        stdout = b""
+        stderr = b"sh: line 2: termihub-agent: No such file or directory"
+
+    def sha(cmd, **kw):
+        value = next(reads)
+        if value is None:
+            return _Missing()
+        return fake_ok(cmd, **kw)
+
+    fake_ok = _FakeSsh(
+        [
+            ('"$HOME"', b"/Users/u"),
+            ("[ -e", b"no"),
+            ("mv -f", b""),
+            ("sha256", f"{digest}  -\n".encode()),
+        ]
+    )
+
+    def fake(cmd, **kw):
+        import shlex as _shlex
+
+        if "sha256" in _shlex.split(cmd[-1])[2]:
+            return sha(cmd, **kw)
+        return fake_ok(cmd, **kw)
+
+    monkeypatch.setattr(native_ssh.subprocess, "run", fake)
+    control = native_ssh.NativeSshServerControl(KEYED, platform="darwin")
+    assert control.install_agent(binary) == "/Users/u/.local/bin/termihub-agent"
+    # One install: the missing reads were waited out, not reinstalled over.
+    assert len([s for s, _ in fake_ok.calls if "mv -f" in s]) == 1
 
 
 class _FakeWindowsSsh:

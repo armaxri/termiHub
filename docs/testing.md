@@ -1609,7 +1609,9 @@ not hand quotes in an exec command to the `DefaultShell` intact. Paths are in
 SFTP form (`/C:/Users/termihubssh`, what the app's browser shows), and the twin
 passes them to Git Bash as `C:/...`. The connections run as SYSTEM, so the
 elevated PowerShell fixture lists them (`sessions`, as JSON) and ends them
-(`kill-sessions`, only direct children of its own sshd master). A connection
+(`kill-sessions`, only direct children of its own sshd master; a PID that
+already ended between the two steps is skipped and logged, and the call waits
+until the killed connections have exited, #6353). A connection
 counts when a non-sshd process runs below it and none carries the twin's own
 exec marker.
 
