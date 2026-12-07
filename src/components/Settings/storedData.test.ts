@@ -78,6 +78,9 @@ describe("saved passwords copy", () => {
         "and the master password stay. You type each password again the next time you connect. " +
         "This cannot be undone."
     );
+    expect(deleteAllPasswordsMessage("os_keychain", null)).toContain(
+      "Delete every saved password and passphrase from the OS Keychain?"
+    );
     expect(deleteAllPasswordsMessage("os_keychain", 1)).toContain(
       "1 saved password or passphrase from the OS Keychain?"
     );

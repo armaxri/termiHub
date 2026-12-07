@@ -33,15 +33,18 @@ export function savedPasswordsHint(
 /** The confirmation text, naming how many go and what stays. */
 export function deleteAllPasswordsMessage(
   mode: CredentialStoreStatusInfo["mode"],
-  count: number
+  count: number | null
 ): string {
+  const what =
+    count === null
+      ? "every saved password and passphrase"
+      : `all ${countOf(count, "saved password or passphrase", "saved passwords and passphrases")}`;
   const stays =
     mode === "master_password"
       ? "Your connections and the master password stay."
       : "Your connections stay.";
   return (
-    `Delete all ${countOf(count, "saved password or passphrase", "saved passwords and passphrases")} ` +
-    `from ${storeLabel(mode)}? ${stays} You type each password again the next time you ` +
+    `Delete ${what} from ${storeLabel(mode)}? ${stays} You type each password again the next time you ` +
     "connect. This cannot be undone."
   );
 }
@@ -91,7 +94,7 @@ export function SavedPasswordsRow() {
         <StoredDataConfirm
           {...control}
           title="Delete all saved passwords?"
-          message={deleteAllPasswordsMessage(status?.mode ?? "none", count ?? 0)}
+          message={deleteAllPasswordsMessage(status?.mode ?? "none", count)}
           confirmLabel="Delete all saved passwords"
           run={run}
           testIdBase="stored-data-passwords-confirm"

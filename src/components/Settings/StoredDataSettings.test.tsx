@@ -94,7 +94,8 @@ async function render(
 }
 
 function applied(onChange: ReturnType<typeof vi.fn>, prev: AppSettings): AppSettings {
-  const update = onChange.mock.calls.at(-1)![0] as SettingsUpdate;
+  const calls = onChange.mock.calls;
+  const update = calls[calls.length - 1][0] as SettingsUpdate;
   return typeof update === "function" ? update(prev) : update;
 }
 
