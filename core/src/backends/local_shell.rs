@@ -14,8 +14,9 @@ use tracing::{debug, info, warn};
 
 use crate::config::{home_directory, ShellConfig};
 use crate::connection::{
-    Capabilities, Condition, ConnectionType, FieldType, FilePathKind, GatedSetup, OutputReceiver,
-    OutputSender, PromptProbe, SelectOption, SettingsField, SettingsGroup, SettingsSchema,
+    Capabilities, Condition, ConnectionType, DirectoryFallback, FieldType, FilePathKind,
+    GatedSetup, OutputReceiver, OutputSender, PromptProbe, SelectOption, SettingsField,
+    SettingsGroup, SettingsSchema,
 };
 use crate::errors::SessionError;
 use crate::files::{FileBrowser, LocalFileBrowser};
@@ -394,6 +395,8 @@ struct ConnectedState {
     resize_catch_up: Option<Box<dyn Fn() + Send + Sync>>,
     /// Whether a program reads a line with its echo off (#6014).
     hidden_input: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+    /// The starting directory this shell could not use (#6757).
+    directory_fallback: Option<DirectoryFallback>,
 }
 
 impl Drop for ConnectedState {
@@ -505,6 +508,47 @@ impl<S: LocalShellSpawner> LocalShell<S> {
             let _ = sender.try_send(missing_directory_notice(missing, started_in));
         }
     }
+}
+
+/// The structured [`DirectoryFallback`] for a shell started in `started_in`
+/// because `missing` was not a directory (#6757).
+fn directory_fallback_of(
+    missing: &std::path::Path,
+    started_in: Option<&std::path::Path>,
+) -> DirectoryFallback {
+    DirectoryFallback {
+        missing: missing.display().to_string(),
+        started_in: started_in.map(|dir| dir.display().to_string()),
+    }
+}
+
+/// The directory fallback a local shell with `settings` gets on this host
+/// (#6757), worked out the same way [`LocalShell::connect`] does.
+///
+/// For an agent: the shell itself runs in a session daemon, so the agent
+/// reports the fallback in its `connection.create` result by checking the
+/// same settings on the same host right after the shell started.
+pub fn local_shell_directory_fallback(settings: &serde_json::Value) -> Option<DirectoryFallback> {
+    let starting_directory = settings
+        .get("startingDirectory")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(String::from)?;
+    let config = ShellConfig {
+        starting_directory: Some(starting_directory),
+        ..ShellConfig::default()
+    }
+    .expand();
+    let mut cwd_only = ShellCommand {
+        program: String::new(),
+        args: Vec::new(),
+        env: Default::default(),
+        cwd: config.starting_directory.map(std::path::PathBuf::from),
+        cols: config.cols,
+        rows: config.rows,
+    };
+    let missing = fall_back_from_missing_directory(&mut cwd_only, home_directory(), path_kind)?;
+    Some(directory_fallback_of(&missing, cwd_only.cwd.as_deref()))
 }
 
 #[async_trait::async_trait]
@@ -803,9 +847,10 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
         // Set up the output channel. Its receiver is kept for the first subscriber, so output produced
         // before anyone subscribes waits there instead of being dropped (#4719).
         self.early_output.open(&self.output_tx);
-        if let Some(missing) = &missing_dir {
+        let directory_fallback = missing_dir.as_deref().map(|missing| {
             self.announce_missing_directory(missing, final_cmd.cwd.as_deref());
-        }
+            directory_fallback_of(missing, final_cmd.cwd.as_deref())
+        });
 
         let writer: Arc<Mutex<Box<dyn Write + Send>>> = Arc::new(Mutex::new(spawned.writer));
         // The shell-integration line typed into bash / zsh, hidden where the
@@ -1013,6 +1058,7 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
             setup,
             prompt_probe,
             prompt_gate,
+            directory_fallback,
         });
 
         Ok(())
@@ -1052,6 +1098,11 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
         self.state
             .as_ref()
             .is_some_and(|s| s.alive.load(Ordering::SeqCst))
+    }
+
+    /// The starting directory the running shell could not use (#6757).
+    fn directory_fallback(&self) -> Option<DirectoryFallback> {
+        self.state.as_ref()?.directory_fallback.clone()
     }
 
     /// The shell's exit status once it ended on its own (#5742); `None`
@@ -1855,7 +1906,44 @@ mod tests {
             text.contains("not found") && text.contains(&*gone.to_string_lossy()),
             "notice names the missing directory: {text:?}"
         );
+        // #6757: the same fact, structured, for the desktop's strip.
+        let fallback = shell.directory_fallback().expect("reported");
+        assert_eq!(fallback.missing, gone.display().to_string());
+        assert_eq!(
+            fallback.started_in,
+            home.map(|home| home.display().to_string())
+        );
         shell.disconnect().await.ok();
+        assert_eq!(shell.directory_fallback(), None, "cleared on disconnect");
+    }
+
+    /// #6757: the agent's settings-only check agrees with the shell's own.
+    #[test]
+    fn settings_only_directory_fallback_matches_connect() {
+        let gone = tempfile::tempdir().unwrap().path().join("build");
+        let fallback = local_shell_directory_fallback(&serde_json::json!({
+            "startingDirectory": gone.to_string_lossy(),
+        }))
+        .expect("a missing directory falls back");
+        assert_eq!(fallback.missing, gone.display().to_string());
+        let home = home_directory().filter(|home| home.is_dir());
+        assert_eq!(
+            fallback.started_in,
+            home.map(|home| home.display().to_string())
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            local_shell_directory_fallback(&serde_json::json!({
+                "startingDirectory": dir.path().to_string_lossy(),
+            })),
+            None
+        );
+        assert_eq!(local_shell_directory_fallback(&serde_json::json!({})), None);
+        assert_eq!(
+            local_shell_directory_fallback(&serde_json::json!({ "startingDirectory": "" })),
+            None
+        );
     }
 
     /// #6749: an existing starting directory is used without a notice.
@@ -1868,6 +1956,7 @@ mod tests {
         shell.connect(settings).await.expect("connect");
         let mut rx = shell.subscribe_output();
         assert!(rx.try_recv().is_err(), "nothing written before the shell");
+        assert_eq!(shell.directory_fallback(), None);
         shell.disconnect().await.ok();
     }
 

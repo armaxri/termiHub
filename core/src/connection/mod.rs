@@ -18,6 +18,7 @@ pub mod clipboard_dib;
 pub mod clipboard_image;
 pub mod connect_progress;
 pub mod connect_timeout;
+pub mod directory_fallback;
 pub mod end_cause;
 pub mod graphical;
 pub mod graphical_files;
@@ -56,6 +57,7 @@ pub use connect_timeout::{
     normalize_connection_settings, normalize_ftp_connect_timeout, CONNECT_TIMEOUT_KEY, FTP_TYPE_ID,
     LEGACY_FTP_TIMEOUT_KEY,
 };
+pub use directory_fallback::DirectoryFallback;
 pub use end_cause::{EndCauseSlot, SessionEndCause};
 pub use graphical::{
     clipboard_sync_enabled, rgba_len, shared_field_base, AuthKind, CertPrompt, CertPromptReceiver,
@@ -437,6 +439,14 @@ pub trait ConnectionType: Send + Sync {
     /// server forwards it, while disconnected, and for every backend without
     /// X11 forwarding (the default).
     fn x11_forwarding_reason(&self) -> Option<X11ForwardingReason> {
+        None
+    }
+
+    /// The starting directory a local shell could not use and where it
+    /// started instead (#6757), read once connected. `None` when the shell
+    /// started where it was asked to, while disconnected, and for every
+    /// backend without a starting directory (the default).
+    fn directory_fallback(&self) -> Option<DirectoryFallback> {
         None
     }
 
