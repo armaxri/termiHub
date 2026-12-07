@@ -216,9 +216,9 @@
    sits in the padding, never over a cell, so it cannot steal a text selection.
    #5640: a gutter separates the bar from the prompt text.
    #5854: the bar is 5px wide; its hover area (the transparent ::after) covers
-   the whole left padding and is at least 24px tall; failure is a notched bar
-   (its middle cut back to a thin spine), success a solid one, so red-green
-   colour-blind users tell them apart by shape. */
+   the whole left padding and is at least 24px tall.
+   #6697: failure is an exclamation mark (a stem, a gap and a dot), success a
+   solid bar, so colour-blind users tell them apart by shape (WCAG 1.4.1). */
 .terminal-container .xterm-decoration.terminal-command-mark {
   left: calc((var(--terminal-command-mark-width) + var(--terminal-command-mark-gutter)) * -1);
   width: var(--terminal-command-mark-width) !important;
@@ -241,29 +241,25 @@
 
 .terminal-container .xterm-decoration.terminal-command-mark--failure {
   background-color: var(--color-error);
-  /* Notched: three mask layers keep the top and bottom blocks and a thin left
-     spine at full strength; the middle of the bar's right side is cut away. */
-  -webkit-mask-image:
-    linear-gradient(black, black), linear-gradient(black, black), linear-gradient(black, black);
+  /* An exclamation mark (#6697): two mask layers keep a stem at the top and a
+     square dot at the bottom, with a clear gap between them. The broken bar
+     reads as "!" (an error symbol) next to the solid success bar, in any
+     colour vision and in greyscale; the old "[" notch still read as colour. */
+  -webkit-mask-image: linear-gradient(black, black), linear-gradient(black, black);
   -webkit-mask-size:
-    100% calc((100% - var(--terminal-command-mark-notch-height)) / 2),
-    100% calc((100% - var(--terminal-command-mark-notch-height)) / 2),
-    var(--terminal-command-mark-spine) 100%;
+    100% calc(100% - var(--terminal-command-mark-bang-dot) - var(--terminal-command-mark-bang-gap)),
+    100% var(--terminal-command-mark-bang-dot);
   -webkit-mask-position:
     top left,
-    bottom left,
-    top left;
+    bottom left;
   -webkit-mask-repeat: no-repeat;
-  mask-image:
-    linear-gradient(black, black), linear-gradient(black, black), linear-gradient(black, black);
+  mask-image: linear-gradient(black, black), linear-gradient(black, black);
   mask-size:
-    100% calc((100% - var(--terminal-command-mark-notch-height)) / 2),
-    100% calc((100% - var(--terminal-command-mark-notch-height)) / 2),
-    var(--terminal-command-mark-spine) 100%;
+    100% calc(100% - var(--terminal-command-mark-bang-dot) - var(--terminal-command-mark-bang-gap)),
+    100% var(--terminal-command-mark-bang-dot);
   mask-position:
     top left,
-    bottom left,
-    top left;
+    bottom left;
   mask-repeat: no-repeat;
 }
 

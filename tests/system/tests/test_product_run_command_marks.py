@@ -9,7 +9,9 @@ different shade, so users with red-green colour weakness got almost no signal,
 and nothing said which exit code a command returned.
 
 Now the mark is 5px wide, its hover area covers the whole left padding and is
-at least 24px tall, failure is a notched bar (success stays solid), both reach
+at least 24px tall, failure is an exclamation mark (#6697: a stem, a gap and a
+dot; the #5854 notched bar still read as colour only) while success stays a
+solid bar, both reach
 3:1 on the terminal background in every built-in theme, and the mark's tooltip
 and accessible name carry the exit code and the command's run time
 ("Command failed · exit code 1 · took 2.3s").
@@ -61,6 +63,14 @@ LABEL = re.compile(
 
 
 # ── grading ───────────────────────────────────────────────────────────────
+#: The failure mark's mask layers (#6697): the "!" stem and its dot.
+BANG_LAYERS = 2
+
+
+def _mask_layers(mask_image: str) -> int:
+    """How many gradient layers a computed ``mask-image`` holds."""
+    return len(re.findall(r"(?<![-\w])linear-gradient\(", mask_image))
+
 def mark_problems(mark: dict[str, Any], expect_code: int) -> list[str]:
     """One rendered mark: size, hover reach, gutter, shape and tooltip."""
     failed = expect_code != 0
@@ -79,6 +89,8 @@ def mark_problems(mark: dict[str, Any], expect_code: int) -> list[str]:
     shaped = (mark.get("maskImage") or "none") != "none"
     if failed and not shaped:
         problems.append("failure mark has no shape of its own (colour only)")
+    elif failed and _mask_layers(mark.get("maskImage") or "") != BANG_LAYERS:
+        problems.append("failure mark is not an exclamation mark (a stem and a dot)")
     if not failed and shaped:
         problems.append("success mark is not a solid bar")
     match = LABEL.match(mark.get("title") or "")
@@ -145,6 +157,20 @@ def test_grade_colour_only_failure_fails():
     ]
 
 
+def test_grade_the_old_notched_bracket_fails():
+    """The #5854 "[" notch: three layers (top, bottom, spine) still read as colour (#6697)."""
+    notched = _mark(maskImage=", ".join(["linear-gradient(black, black)"] * 3))
+    assert mark_problems(notched, 1) == [
+        "failure mark is not an exclamation mark (a stem and a dot)"
+    ]
+
+
+def test_grade_counts_computed_mask_layers():
+    computed = "linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0)), linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0))"
+    assert _mask_layers(computed) == BANG_LAYERS
+    assert _mask_layers("repeating-linear-gradient(black 0px 4px, transparent 4px 6px)") == 0
+
+
 def test_grade_wrong_exit_code_in_tooltip_fails():
     problems = mark_problems(_mark(title="Command failed · exit code 2"), 1)
     assert problems == ["failure mark tooltip says exit code 2, not 1"]
@@ -191,7 +217,7 @@ class TestProductRunCommandMarks(
         with self.step(
             "terminal.command-marks.shape",
             "Failure and success marks are wide, differ in shape and name the exit code (#5854)",
-            expect="a bash tab: a notched red bar by false and a solid green bar by true, "
+            expect="a bash tab: a red exclamation mark by false and a solid green bar by true, "
             "both clearly visible beside the prompt",
         ):
             if not Path("/bin/bash").exists() and not Path("/usr/bin/bash").exists():
@@ -229,11 +255,21 @@ class TestProductRunCommandMarks(
             with self.step(
                 f"terminal.command-marks.{theme}.contrast",
                 f"{theme}: both command marks reach 3:1 on the terminal (#5854)",
+                expect_testid=f"terminal-renderer-{tab_id}" if tab_id else None,
                 expect=f"the bash tab in {theme}; the red and green marks stand out "
                 "from the terminal background",
             ):
                 self.require("terminal.command-marks.shape")
                 self.set_theme(theme)
+                if tab_id:
+                    # set_theme leaves the Settings page in front; the capture
+                    # must show the marks in the terminal (#6697).
+                    self.switch_to_tab(tab_id)
+                    self.wait(
+                        lambda: self._marks(tab_id, FAILURE_CLASS)
+                        and self._marks(tab_id, SUCCESS_CLASS),
+                        what="the marks back on screen",
+                    )
                 success = self.root_color("--color-success")
                 error = self.root_color("--color-error")
                 terminal_bg = self.root_color("--terminal-bg")
