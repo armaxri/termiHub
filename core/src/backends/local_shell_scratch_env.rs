@@ -43,11 +43,20 @@
 //! variable the test did not set from that `HOME`, so an inherited
 //! `ZDOTDIR` / `XDG_*` / `HISTFILE` of the developer's never reaches the shell.
 //!
-//! **Windows PowerShell history.** On Windows, PSReadLine resolves its history
-//! file through the known-folder API (`%APPDATA%` as the shell reads it from
-//! the user profile), which no environment variable redirects. A Windows test
-//! that types into PowerShell passes `-HistorySaveStyle SaveNothing` itself or
-//! runs only on a CI runner.
+//! **Windows PowerShell history (#6766).** On Windows, PSReadLine resolves its
+//! history file through the `AppData` known folder, which no environment
+//! variable redirects. So on Windows the scratch environment also sets
+//! `PSModulePath`, with a shim module named `PSReadLine`
+//! ([`ScratchShellEnv::powershell_module_dir`]) first: PowerShell imports the
+//! shim where it would import PSReadLine, and the shim loads the real module
+//! and sets `-HistorySaveStyle SaveNothing`, the history path to
+//! [`ScratchShellEnv::powershell_history`] and `-PredictionSource None`. It is
+//! the same shim the system-test harness puts on its test apps' path
+//! (`tests/system/termihub_harness/psreadline.py`, #5055).
+//! `PSModulePath` is applied after `portable-pty`'s registry-merged base
+//! environment, like every variable of a [`ShellCommand`], so it reaches the
+//! shell. The shim is written on every platform, but only Windows needs it:
+//! there `vars()` and `complete()` add the `PSModulePath` pair.
 //!
 //! Test-only: compiled for this crate's tests and, behind the
 //! `shell-test-support` feature, for other crates' tests. Only
@@ -84,6 +93,40 @@ pub const SCRATCH_VARS: [&str; 7] = [
 /// The history file name under the scratch home.
 const HISTFILE_NAME: &str = ".th_history";
 
+/// The folder under the scratch home that goes first on PowerShell's
+/// `PSModulePath` (Windows); it holds the `PSReadLine` shim module.
+const POWERSHELL_MODULES_DIR: &str = ".termihub-psmodules";
+
+/// The `PSReadLine` shim module (`<modules>/PSReadLine/PSReadLine.psm1`).
+///
+/// PowerShell imports it at startup where it would import PSReadLine. It
+/// loads the real PSReadLine (the next one on `PSModulePath`), then makes it
+/// save no history at all, keep the history path inside the scratch home
+/// (`<home>/.local/share/powershell/PSReadLine/ConsoleHost_history.txt`) and
+/// predict nothing from history, so the developer's history is neither
+/// written nor shown in a test's output.
+pub const PSREADLINE_SHIM: &str = r#"# termiHub test PSReadLine shim (#6766). Never used outside tests.
+#
+# ScratchShellEnv (core/src/backends/local_shell_scratch_env.rs) writes this
+# module into a scratch HOME and puts its folder first on PSModulePath, so a
+# PowerShell a test starts imports it where it would import PSReadLine. It
+# loads the real PSReadLine and then keeps the developer's history untouched.
+
+$shimRoot = Split-Path -Parent $PSScriptRoot
+$real = Get-Module -ListAvailable -Name PSReadLine |
+    Where-Object { -not $_.ModuleBase.StartsWith($shimRoot, [StringComparison]::OrdinalIgnoreCase) } |
+    Select-Object -First 1
+if ($null -eq $real) { return }
+Import-Module -Name $real.Path -Global
+
+$scratchHome = Split-Path -Parent $shimRoot
+$history = Join-Path $scratchHome '.local/share/powershell/PSReadLine/ConsoleHost_history.txt'
+Set-PSReadLineOption -HistorySavePath $history -HistorySaveStyle SaveNothing
+if ((Get-Command Set-PSReadLineOption).Parameters.ContainsKey('PredictionSource')) {
+    Set-PSReadLineOption -PredictionSource None
+}
+"#;
+
 /// A throwaway home for real shells started by tests. Cheap to clone: clones
 /// share one directory, removed when the last one is dropped.
 #[derive(Clone)]
@@ -112,6 +155,10 @@ impl ScratchShellEnv {
         {
             std::fs::create_dir_all(&sub).expect("create a scratch shell directory");
         }
+        let shim = env.powershell_module_dir().join("PSReadLine");
+        std::fs::create_dir_all(&shim).expect("create the scratch PSReadLine shim folder");
+        std::fs::write(shim.join("PSReadLine.psm1"), PSREADLINE_SHIM)
+            .expect("write the scratch PSReadLine shim");
         // With no startup file at all in ZDOTDIR, zsh's `zsh/newuser` module
         // starts the interactive `zsh-newuser-install` menu where a distro
         // ships it, and the shell waits on it. An empty `.zshenv` is enough.
@@ -150,9 +197,73 @@ impl ScratchShellEnv {
             .join(".local/share/powershell/PSReadLine/ConsoleHost_history.txt")
     }
 
-    /// Every [`SCRATCH_VARS`] pair, for `Command::envs`.
+    /// The folder that goes first on PowerShell's `PSModulePath` on Windows;
+    /// it holds the `PSReadLine` shim ([`PSREADLINE_SHIM`]).
+    pub fn powershell_module_dir(&self) -> PathBuf {
+        self.home().join(POWERSHELL_MODULES_DIR)
+    }
+
+    /// The `PSModulePath` that loads the shim before the real PSReadLine: the
+    /// shim folder, both personal module folders under `documents`, then the
+    /// `inherited` entries not already listed.
+    ///
+    /// The order matters. PowerShell 7 puts its personal, shared and
+    /// `$PSHOME` module folders at the front unless they are already listed;
+    /// with its personal folder listed right after the shim it inserts the
+    /// other two after that folder, so the shim stays first. Windows
+    /// PowerShell 5.1 uses the list as given, and adds its own personal folder
+    /// only when the variable is unchanged, so that one is listed too.
+    pub fn powershell_module_path(&self, documents: &Path, inherited: &str) -> String {
+        let head = [
+            self.powershell_module_dir(),
+            documents.join("PowerShell").join("Modules"),
+            documents.join("WindowsPowerShell").join("Modules"),
+        ]
+        .map(|p| p.to_string_lossy().into_owned());
+        let norm = |entry: &str| entry.trim_end_matches(['\\', '/']).to_lowercase();
+        let mut seen: std::collections::HashSet<String> = head.iter().map(|e| norm(e)).collect();
+        let mut entries: Vec<String> = head.to_vec();
+        for entry in inherited.split(';') {
+            if !entry.is_empty() && seen.insert(norm(entry)) {
+                entries.push(entry.to_string());
+            }
+        }
+        entries.join(";")
+    }
+
+    /// The PowerShell pairs for a Windows shell: `PSModulePath` with the
+    /// shim first (see [`Self::powershell_module_path`]).
+    pub fn powershell_vars(&self, documents: &Path, inherited: &str) -> Vec<(String, String)> {
+        vec![(
+            POWERSHELL_MODULE_PATH_VAR.to_string(),
+            self.powershell_module_path(documents, inherited),
+        )]
+    }
+
+    /// The pairs this platform adds to [`SCRATCH_VARS`]: on Windows the
+    /// PowerShell ones, built from the user's Documents folder and this
+    /// process's `PSModulePath`; nothing elsewhere.
+    fn platform_vars(&self) -> Vec<(String, String)> {
+        #[cfg(windows)]
+        {
+            let documents = windows_documents_dir().unwrap_or_else(|| {
+                PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Documents")
+            });
+            let inherited = std::env::var(POWERSHELL_MODULE_PATH_VAR).unwrap_or_default();
+            self.powershell_vars(&documents, &inherited)
+        }
+        #[cfg(not(windows))]
+        {
+            Vec::new()
+        }
+    }
+
+    /// Every [`SCRATCH_VARS`] pair, plus `PSModulePath` on Windows, for
+    /// `Command::envs`.
     pub fn vars(&self) -> Vec<(String, String)> {
-        vars_under(self.home())
+        let mut vars = vars_under(self.home());
+        vars.extend(self.platform_vars());
+        vars
     }
 
     /// The pairs as a connection's `envVars` (`[{ "key", "value" }]`).
@@ -168,13 +279,27 @@ impl ScratchShellEnv {
     /// Fill in every [`SCRATCH_VARS`] entry `env` does not set. With no `HOME`
     /// in `env` they point into the scratch directory; with one, they are
     /// derived from that `HOME`, so a test's own temporary home keeps working.
+    /// On Windows it also adds the shim `PSModulePath` unless `env` sets one
+    /// (in any letter case).
     pub fn complete(&self, env: &mut HashMap<String, String>) {
+        self.complete_with(env, self.platform_vars());
+    }
+
+    /// [`Self::complete`] with `extra` (the platform pairs) passed in, so the
+    /// Windows behaviour is testable everywhere.
+    pub fn complete_with(&self, env: &mut HashMap<String, String>, extra: Vec<(String, String)>) {
         let home = env
             .get("HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| self.home().to_path_buf());
         for (key, value) in vars_under(&home) {
             env.entry(key).or_insert(value);
+        }
+        for (key, value) in extra {
+            // Windows variable names ignore case: never add a second spelling.
+            if !env.keys().any(|k| k.eq_ignore_ascii_case(&key)) {
+                env.insert(key, value);
+            }
         }
     }
 
@@ -203,6 +328,37 @@ impl Default for ScratchShellEnv {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// The variable PowerShell finds its modules through.
+pub const POWERSHELL_MODULE_PATH_VAR: &str = "PSModulePath";
+
+/// The user's Documents known folder, where both PowerShells keep their
+/// personal module folders, or `None` when the shell API cannot say.
+#[cfg(windows)]
+fn windows_documents_dir() -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::UI::Shell::{FOLDERID_Documents, SHGetKnownFolderPath};
+
+    let mut raw: windows_sys::core::PWSTR = std::ptr::null_mut();
+    // SAFETY: a plain Win32 call with a valid GUID and out-pointer; the
+    // function allocates the string, freed below whatever it returned.
+    let hr =
+        unsafe { SHGetKnownFolderPath(&FOLDERID_Documents, 0, std::ptr::null_mut(), &mut raw) };
+    let path = if hr >= 0 && !raw.is_null() {
+        // SAFETY: on success `raw` is a NUL-terminated UTF-16 string.
+        let wide = unsafe {
+            let len = (0..).take_while(|&i| *raw.add(i) != 0).count();
+            std::slice::from_raw_parts(raw, len)
+        };
+        Some(PathBuf::from(std::ffi::OsString::from_wide(wide)))
+    } else {
+        None
+    };
+    // SAFETY: `raw` is null or the buffer SHGetKnownFolderPath allocated.
+    unsafe { CoTaskMemFree(raw as *const core::ffi::c_void) };
+    path
 }
 
 /// The [`SCRATCH_VARS`] pairs for a home at `home`.

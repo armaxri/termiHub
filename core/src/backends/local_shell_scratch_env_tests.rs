@@ -38,7 +38,17 @@ impl LocalShellSpawner for Recording {
 #[test]
 fn every_variable_points_into_the_scratch_home() {
     let env = ScratchShellEnv::new();
-    let vars: HashMap<_, _> = env.vars().into_iter().collect();
+    let mut vars: HashMap<_, _> = env.vars().into_iter().collect();
+    let module_path = vars.remove(POWERSHELL_MODULE_PATH_VAR);
+    assert_eq!(
+        module_path.is_some(),
+        cfg!(windows),
+        "PSModulePath only on Windows"
+    );
+    if let Some(module_path) = module_path {
+        let first = module_path.split(';').next().unwrap_or_default();
+        assert_eq!(Path::new(first), env.powershell_module_dir());
+    }
     assert_eq!(vars.len(), SCRATCH_VARS.len());
     for key in SCRATCH_VARS {
         let value = vars.get(key).unwrap_or_else(|| panic!("{key} missing"));
@@ -120,7 +130,7 @@ fn env_vars_json_is_a_connection_env_list() {
     let env = ScratchShellEnv::new();
     let list = env.env_vars_json();
     let entries = list.as_array().expect("array");
-    assert_eq!(entries.len(), SCRATCH_VARS.len());
+    assert_eq!(entries.len(), env.vars().len());
     assert_eq!(entries[0]["key"], "HOME");
     assert_eq!(entries[0]["value"], env.home().to_string_lossy().as_ref());
 }
@@ -161,4 +171,122 @@ fn the_shared_environment_is_one_directory_for_the_process() {
     let second = ScratchShellEnv::shared();
     assert_eq!(first.home(), second.home());
     assert!(first.home().is_dir());
+}
+
+// --- Windows PowerShell history (#6766) -------------------------------------
+
+#[test]
+fn the_psreadline_shim_is_written_into_the_scratch_module_folder() {
+    let env = ScratchShellEnv::new();
+    let dir = env.powershell_module_dir();
+    assert!(dir.starts_with(env.home()));
+    let shim = dir.join("PSReadLine").join("PSReadLine.psm1");
+    let text = std::fs::read_to_string(&shim).expect("shim written");
+    assert_eq!(text, PSREADLINE_SHIM);
+}
+
+#[test]
+fn the_shim_saves_no_history_and_predicts_none() {
+    // The shim must load the real module (never itself) and then switch
+    // history off, keep its path in the scratch home and stop predictions.
+    for needle in [
+        "Get-Module -ListAvailable -Name PSReadLine",
+        "-not $_.ModuleBase.StartsWith($shimRoot",
+        "Import-Module -Name $real.Path -Global",
+        "-HistorySaveStyle SaveNothing",
+        "-HistorySavePath $history",
+        "-PredictionSource None",
+    ] {
+        assert!(PSREADLINE_SHIM.contains(needle), "shim lacks {needle:?}");
+    }
+    // The history path it sets is `powershell_history()` relative to the home.
+    let env = ScratchShellEnv::new();
+    let rel = env
+        .powershell_history()
+        .strip_prefix(env.home())
+        .expect("under home")
+        .to_string_lossy()
+        .replace('\\', "/");
+    assert!(PSREADLINE_SHIM.contains(&format!("'{rel}'")), "{rel}");
+}
+
+#[test]
+fn the_module_path_puts_the_shim_then_both_personal_folders_first() {
+    let env = ScratchShellEnv::new();
+    let documents = Path::new(r"C:\Users\dev\OneDrive\Documents");
+    let inherited = r"C:\Program Files\WindowsPowerShell\Modules;C:\Windows\system32\WindowsPowerShell\v1.0\Modules";
+    let value = env.powershell_module_path(documents, inherited);
+    let entries: Vec<&str> = value.split(';').collect();
+    assert_eq!(Path::new(entries[0]), env.powershell_module_dir());
+    assert_eq!(
+        Path::new(entries[1]),
+        documents.join("PowerShell").join("Modules")
+    );
+    assert_eq!(
+        Path::new(entries[2]),
+        documents.join("WindowsPowerShell").join("Modules")
+    );
+    assert_eq!(&entries[3..], inherited.split(';').collect::<Vec<_>>());
+}
+
+#[test]
+fn the_module_path_drops_duplicates_and_empty_entries_of_the_inherited_one() {
+    let env = ScratchShellEnv::new();
+    let documents = Path::new(r"C:\Users\dev\Documents");
+    let personal = documents
+        .join("PowerShell")
+        .join("Modules")
+        .to_string_lossy()
+        .to_uppercase();
+    let inherited = format!(r"{personal}\;;C:\Mods;c:\mods\;C:\Other");
+    let value = env.powershell_module_path(documents, &inherited);
+    let entries: Vec<&str> = value.split(';').collect();
+    assert_eq!(&entries[3..], [r"C:\Mods", r"C:\Other"]);
+    assert!(entries.iter().all(|e| !e.is_empty()));
+}
+
+#[test]
+fn complete_with_adds_the_module_path_unless_the_test_sets_one() {
+    let env = ScratchShellEnv::new();
+    let documents = Path::new(r"C:\Users\dev\Documents");
+    let extra = env.powershell_vars(documents, r"C:\Mods");
+
+    let mut vars = map(&[("TERM", "xterm-256color")]);
+    env.complete_with(&mut vars, extra.clone());
+    assert_eq!(vars[POWERSHELL_MODULE_PATH_VAR], extra[0].1);
+    assert!(vars[POWERSHELL_MODULE_PATH_VAR]
+        .starts_with(&*env.powershell_module_dir().to_string_lossy()));
+
+    // A test's own value wins, whatever its letter case (Windows ignores it).
+    let mut own = map(&[("PSMODULEPATH", r"C:\Own")]);
+    env.complete_with(&mut own, extra);
+    assert_eq!(own["PSMODULEPATH"], r"C:\Own");
+    assert!(!own.contains_key(POWERSHELL_MODULE_PATH_VAR));
+}
+
+#[test]
+fn complete_adds_the_module_path_only_on_windows() {
+    let env = ScratchShellEnv::new();
+    let mut vars = HashMap::new();
+    env.complete(&mut vars);
+    assert_eq!(vars.contains_key(POWERSHELL_MODULE_PATH_VAR), cfg!(windows));
+}
+
+#[test]
+fn the_spawner_gives_a_powershell_the_shim_on_windows() {
+    let env = ScratchShellEnv::new();
+    let recording = Recording::default();
+    let spawner = env.spawner_over(recording.clone());
+    let mut pwsh = command(HashMap::new());
+    pwsh.program = "pwsh.exe".to_string();
+    let _ = spawner.spawn(&pwsh);
+    let seen = recording.0.lock().expect("lock").clone().expect("spawned");
+    match seen.get(POWERSHELL_MODULE_PATH_VAR) {
+        Some(value) if cfg!(windows) => {
+            let first = value.split(';').next().unwrap_or_default();
+            assert_eq!(Path::new(first), env.powershell_module_dir());
+        }
+        None if !cfg!(windows) => {}
+        other => panic!("unexpected PSModulePath {other:?}"),
+    }
 }

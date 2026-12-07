@@ -88,8 +88,9 @@ describe("findUnisolated R3 (Command::new of a shell)", () => {
       'fn c() { Command::new("bash").args(["-lc", "true"]).status().unwrap(); }',
       'fn d() { Command::new("pwsh.exe").args(["-NoExit"]).spawn().unwrap(); }',
       'fn e() { Command::new("fish").spawn().unwrap(); }',
+      'fn f() { Command::new("pwsh").arg("-NoProfile").spawn().unwrap(); }',
     ].join("\n");
-    expect(rules(src)).toEqual(["R3:a", "R3:b", "R3:c", "R3:d", "R3:e"]);
+    expect(rules(src)).toEqual(["R3:a", "R3:b", "R3:c", "R3:d", "R3:e", "R3:f"]);
   });
 
   it("accepts non-interactive runs and the helper", () => {
@@ -110,6 +111,62 @@ describe("findUnisolated R3 (Command::new of a shell)", () => {
       'fn g() { Command::new("ping").spawn().unwrap(); }',
     ].join("\n");
     expect(rules(src)).toEqual([]);
+  });
+});
+
+describe("findUnisolated R5 (PowerShell with only part of the scratch env, #6766)", () => {
+  it("flags a PowerShell that gets only the scratch home", () => {
+    const src = [
+      "async fn home_only() {",
+      "    let env = ScratchShellEnv::new();",
+      "    let mut c = ShellCommand::default();",
+      '    c.program = "pwsh.exe".to_string();',
+      '    c.env.insert("HOME".into(), env.home().display().to_string());',
+      "    spawn_somehow(c);",
+      "}",
+      "fn kind(env: &ScratchShellEnv) -> Value {",
+      '    json!({ "shell": "powershell", "cwd": env.home() })',
+      "}",
+      "fn path(env: &ScratchShellEnv) {",
+      '    run(r"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", env.home());',
+      "}",
+    ].join("\n");
+    expect(rules(src)).toEqual(["R5:home_only", "R5:kind", "R5:path"]);
+  });
+
+  it("accepts the helper's environment, SaveNothing and other shells", () => {
+    const src = [
+      "async fn whole_env() {",
+      "    let env = ScratchShellEnv::new();",
+      '    let settings = json!({ "shell": "pwsh", "envVars": env.env_vars_json() });',
+      "    let mut shell = env.local_shell();",
+      "    shell.connect(settings).await.unwrap();",
+      "}",
+      "fn vars(env: &ScratchShellEnv) {",
+      '    Command::new("pwsh").args(["-NoExit"]).envs(env.vars()).spawn().unwrap();',
+      "}",
+      "fn completed(env: &ScratchShellEnv, mut c: ShellCommand) {",
+      '    c.program = "powershell.exe".into();',
+      "    env.complete(&mut c.env);",
+      "}",
+      "fn save_nothing(env: &ScratchShellEnv) {",
+      '    let args = ["-NoExit", "-Command", "Set-PSReadLineOption -HistorySaveStyle SaveNothing"];',
+      '    run("pwsh.exe", &args, env.home());',
+      "}",
+      "fn bash_only(env: &ScratchShellEnv) {",
+      '    run("bash", env.home());',
+      "}",
+      "fn folder_name(env: &ScratchShellEnv) {",
+      '    let p = env.home().join("PowerShell").join("Modules");',
+      "}",
+      'fn no_helper() { let kind = "pwsh"; }',
+    ].join("\n");
+    expect(rules(src)).toEqual([]);
+  });
+
+  it("only looks at test code", () => {
+    const src = 'fn f(env: &ScratchShellEnv) { run("pwsh", env.home()); }';
+    expect(rules(src, false)).toEqual([]);
   });
 });
 
@@ -154,6 +211,13 @@ describe("helpers", () => {
     expect(isNonInteractive("bash", '.args(["-ic", "x"])')).toBe(false);
     expect(isNonInteractive("zsh", '.args(["-c", "x"])')).toBe(false);
     expect(isNonInteractive("powershell", '.args(["-NoProfile", "-File", f])')).toBe(true);
+    expect(isNonInteractive("pwsh", '.args(["-noprofile", "-c", "1"])')).toBe(true);
+    expect(isNonInteractive("pwsh", '.args(["-NoProfile", "-NonInteractive"])')).toBe(true);
+    // A bare `-NoProfile` is still a prompt: PSReadLine loads and saves history.
+    expect(isNonInteractive("pwsh", '.arg("-NoProfile")')).toBe(false);
+    expect(isNonInteractive("pwsh", '.args(["-NoProfile", "-NoExit", "-Command", "x"])')).toBe(
+      false
+    );
     expect(isNonInteractive("fish", '.arg("--version")')).toBe(true);
   });
 

@@ -25,13 +25,24 @@
 //       pwsh, powershell, ...) must reference the helper and pass its
 //       `vars()`, unless the call is plainly non-interactive: `sh`/`bash`/
 //       `dash`/`ksh` with `"-c"` and no `-i`/`-l`/`--login`/`--rcfile`, a
-//       PowerShell with `"-NoProfile"` and no `"-NoExit"`, or `"--version"`.
-//       (`zsh -c` still reads `~/.zshenv` and `fish -c` its `config.fish`.)
+//       PowerShell with `"-NoProfile"`, a command to run (`-Command`,
+//       `-File`, `-EncodedCommand`) or `-NonInteractive`, and no `"-NoExit"`,
+//       or `"--version"`. (`zsh -c` still reads `~/.zshenv` and `fish -c`
+//       its `config.fish`; a bare `pwsh -NoProfile` is an interactive shell
+//       that loads PSReadLine and saves its history.)
 //   R4  In a test file that starts local shells through the agent (a
 //       `"type": "shell"` / `"type": "local"` session, or a daemon with
 //       `TERMIHUB_TYPE_ID` `local`), a function that runs the agent binary
 //       must reference the helper: the agent's shells inherit its environment.
 //       (`--version` runs start no shell.)
+//   R5  A function that references the helper and starts PowerShell (a
+//       `"pwsh"` / `"powershell"` / `...\pwsh.exe` literal) must hand the
+//       shell the helper's environment (`vars()`, `env_vars_json()`,
+//       `complete`, `spawner`, `local_shell`, `ScratchShellSpawner`), or turn
+//       history off itself with `-HistorySaveStyle SaveNothing` (#6766). On
+//       Windows PSReadLine finds its history through the `AppData` known
+//       folder, which a scratch `HOME` alone does not move; only the helper's
+//       `PSModulePath` (its PSReadLine shim) does.
 //
 // ALLOWED lists the documented exceptions by file, function and rule. An
 // entry that no longer matches fails too, so the list only shrinks.
@@ -52,6 +63,31 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 
 /** Identifiers that show a function uses the shared helper. */
 const HELPER_RE = /\bScratchShell(?:Env|Spawner)\b/;
+
+/**
+ * Calls that hand a shell the helper's whole environment, `PSModulePath`
+ * included (R5), rather than only reading a path such as `home()`.
+ */
+const HELPER_ENV_RE =
+  /\.\s*(?:vars|env_vars_json|complete|complete_with|spawner|spawner_over|local_shell)\s*\(|\bScratchShellSpawner\b/;
+
+/**
+ * A string literal naming PowerShell as a program or a shell kind (R5). Case
+ * matters: shell kinds and program names are lowercase, while `"PowerShell"`
+ * is a folder name (`Documents\PowerShell\Modules`).
+ */
+const POWERSHELL_LITERAL_RE = /"(?:[^"\n]*[\\/])?(?:pwsh|powershell)(?:\.exe)?"/;
+
+/** PowerShell arguments that run a command and exit instead of a prompt (R3). */
+const POWERSHELL_RUN_ARGS = new Set([
+  "-command",
+  "-c",
+  "-file",
+  "-f",
+  "-encodedcommand",
+  "-ec",
+  "-noninteractive",
+]);
 
 /** Shell programs R3 recognises (basename, lowercase, without `.exe`). */
 export const SHELLS = new Set([
@@ -263,7 +299,12 @@ export function isNonInteractive(shell, statement) {
     return args.includes("-c") && !interactive;
   }
   if (shell === "pwsh" || shell === "powershell") {
-    return args.includes("-NoProfile") && !args.includes("-NoExit");
+    const lower = args.map((a) => a.toLowerCase());
+    return (
+      lower.includes("-noprofile") &&
+      lower.some((a) => POWERSHELL_RUN_ARGS.has(a)) &&
+      !lower.includes("-noexit")
+    );
   }
   return false;
 }
@@ -302,7 +343,7 @@ export function startsAgentShells(text) {
  */
 export function findUnisolated(text, wholeFileIsTest) {
   // Cheap pre-filters: most files start no process and hold no test module.
-  if (!/LocalShell|Command::new/.test(text)) return [];
+  if (!/LocalShell|Command::new|ScratchShell/.test(text)) return [];
   if (!wholeFileIsTest && !/cfg\s*\([^\]]*\btest\b/.test(text)) return [];
   const code = stripCommentsAndStrings(text);
   const modules = wholeFileIsTest ? [[0, code.length]] : testModuleRanges(code);
@@ -355,6 +396,23 @@ export function findUnisolated(text, wholeFileIsTest) {
       m.index,
       "R3",
       `\`Command::new("${shell}")\` without the scratch env — pass \`ScratchShellEnv::vars()\``
+    );
+  }
+
+  for (const f of fns) {
+    if (!inTest(f.start) || !HELPER_RE.test(code.slice(f.start, f.end))) continue;
+    if (HELPER_ENV_RE.test(code.slice(f.start, f.end))) continue;
+    const original = text.slice(f.start, f.end);
+    const literal = POWERSHELL_LITERAL_RE.exec(original);
+    if (literal === null || /\bSaveNothing\b/.test(original)) continue;
+    // Report the innermost function only: an outer one holds the same text.
+    if (fns.some((g) => g !== f && g.start > f.start && g.end <= f.end)) continue;
+    add(
+      f.start + literal.index,
+      "R5",
+      "PowerShell started with only part of the scratch env — pass `ScratchShellEnv::vars()` " +
+        "(its `PSModulePath` keeps PSReadLine history out of the profile on Windows) or " +
+        "`-HistorySaveStyle SaveNothing`"
     );
   }
 
