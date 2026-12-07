@@ -590,6 +590,17 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<RightClickBehavior>", optional))]
     pub right_click_behavior: Option<RightClickBehavior>,
+    /// Copy terminal text to the clipboard as soon as it is selected
+    /// (#6755). `None` → the platform default (on for Linux, off elsewhere).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub copy_on_select: Option<bool>,
+    /// Paste with a middle-click in the terminal (#6755); on Linux the
+    /// primary selection, else the clipboard. `None` → the platform default
+    /// (on for Linux, off elsewhere).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub middle_click_paste: Option<bool>,
     /// Default line ending sent on Enter and used to normalize pasted text:
     /// "cr", "lf", or "crlf". None = frontend default ("lf").
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
@@ -877,6 +888,8 @@ impl Default for AppSettings {
             credential_storage_chosen: None,
             credential_auto_lock_minutes: None,
             right_click_behavior: None,
+            copy_on_select: None,
+            middle_click_paste: None,
             default_line_ending: None,
             keybinding_overrides: None,
             terminal_key_passthrough: None,
@@ -2445,6 +2458,25 @@ mod tests {
             r#"{"version":"3","externalConnectionFiles":[],"closeLiveSessionConfirm":"sometimes"}"#,
         );
         assert!(settings.close_live_session_confirm.is_none());
+    }
+
+    #[test]
+    fn copy_on_select_and_middle_click_paste_round_trip_and_are_omitted_when_unset() {
+        // #6755: both opt-ins must survive save→load and stay absent when unset.
+        let settings = AppSettings {
+            copy_on_select: Some(true),
+            middle_click_paste: Some(false),
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&settings).unwrap();
+        assert!(json.contains("\"copyOnSelect\":true"));
+        assert!(json.contains("\"middleClickPaste\":false"));
+        let back: AppSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.copy_on_select, Some(true));
+        assert_eq!(back.middle_click_paste, Some(false));
+        let unset = serde_json::to_string(&AppSettings::default()).unwrap();
+        assert!(!unset.contains("copyOnSelect"));
+        assert!(!unset.contains("middleClickPaste"));
     }
 
     #[test]

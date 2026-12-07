@@ -166,3 +166,27 @@ describe("multi-line paste confirmation (#6748)", () => {
     }
   });
 });
+
+describe("pasting a given text, as middle-click does (#6755)", () => {
+  it("pastes the given text instead of the clipboard", async () => {
+    bracketed.bracketedPasteMode = true;
+    mockReadClipboard.mockResolvedValue("clipboard");
+    await act(async () => {
+      await registry.pasteToTerminal("tab-ml", "primary");
+    });
+    expect(mockReadClipboard).not.toHaveBeenCalled();
+    expect(sendInput).toHaveBeenCalledWith("session-ml", "\x1b[200~primary\x1b[201~");
+  });
+
+  it("still asks before a multi-line given text", async () => {
+    await act(async () => {
+      await registry.pasteToTerminal("tab-ml", "rm a\nrm b\n");
+    });
+    const dialog = useAppStore.getState().largePasteDialog;
+    expect(dialog.open).toBe(true);
+    expect(dialog.details).toEqual(
+      expect.objectContaining({ kind: "multi-line", text: "rm a\nrm b\n" })
+    );
+    expect(sendInput).not.toHaveBeenCalled();
+  });
+});
