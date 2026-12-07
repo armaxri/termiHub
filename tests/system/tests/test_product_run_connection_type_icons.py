@@ -10,6 +10,11 @@ The UI review of run ``20261123T215628Z`` found:
    but different glyphs for the same concept.
 4. **R-148**: the jump-host row showed an unexplained ``⇆`` at its right end.
 
+Run ``20261207T075611Z`` then found (#6697) that VNC's screen-share monitor and
+RDP's cog monitor still could not be told apart at 16px, that Telnet drew the
+Connections activity-bar glyph, and that the jump-host glyph was accent blue,
+so it read as an action.
+
 The grades are pure functions below; the module-level tests run them without
 an app in the per-PR lane. The :class:`TestProductRunConnectionTypeIcons` phase
 is hand-triggered only (``scripts/internal/product-run.sh``; deselected without
@@ -49,7 +54,10 @@ RESERVED_GLYPHS: dict[str, str] = {
     "wifi-off": "connectivity state",
 }
 
-#: The remote-desktop types, which must share one glyph family.
+#: Glyph ids that mean an app view: the activity bar's Connections view (#6697).
+VIEW_GLYPHS: dict[str, str] = {"network": "the Connections view"}
+
+#: The remote-desktop types, which must not be two marks on one monitor (#6697).
 REMOTE_DESKTOP_TYPES = ("vnc", "rdp")
 
 #: Glyph ids of the monitor family (lucide ``monitor-*`` plus ``screen-share``).
@@ -63,8 +71,9 @@ def type_icon_problems(icons: Mapping[str, str]) -> list[str]:
     """Problems with the type -> glyph id map read from the sidebar rows.
 
     Every type must have a glyph, no two types may share one, no type may use a
-    reserved glyph, SSH must not be the local-shell ``>_`` glyph, and VNC and
-    RDP must both be monitor-family glyphs.
+    reserved glyph or an app view's glyph, SSH must not be the local-shell
+    ``>_`` glyph, and VNC and RDP must not both be monitor-family glyphs, which
+    read alike at 16px (#6697).
     """
     problems: list[str] = []
     for kind, glyph in icons.items():
@@ -72,6 +81,8 @@ def type_icon_problems(icons: Mapping[str, str]) -> list[str]:
             problems.append(f"the {kind} row has no glyph id")
         elif glyph in RESERVED_GLYPHS:
             problems.append(f"the {kind} row uses {glyph!r}, which means {RESERVED_GLYPHS[glyph]}")
+        elif glyph in VIEW_GLYPHS:
+            problems.append(f"the {kind} row uses {glyph!r}, the glyph of {VIEW_GLYPHS[glyph]}")
     seen: dict[str, str] = {}
     for kind, glyph in icons.items():
         if glyph and glyph in seen:
@@ -80,10 +91,12 @@ def type_icon_problems(icons: Mapping[str, str]) -> list[str]:
             seen[glyph] = kind
     if icons.get("ssh") and icons.get("ssh") == icons.get("local"):
         problems.append("the SSH row uses the local-shell glyph")
-    for kind in REMOTE_DESKTOP_TYPES:
-        glyph = icons.get(kind)
-        if glyph and not glyph.startswith(MONITOR_FAMILY_PREFIXES):
-            problems.append(f"the {kind} row glyph {glyph!r} is not a monitor-family glyph")
+    desktop = [icons.get(kind) or "" for kind in REMOTE_DESKTOP_TYPES]
+    if all(g.startswith(MONITOR_FAMILY_PREFIXES) for g in desktop):
+        problems.append(
+            f"the vnc and rdp rows are both monitors ({desktop[0]!r}, {desktop[1]!r}), "
+            "which read alike at 16px"
+        )
     return problems
 
 
@@ -104,10 +117,10 @@ def jump_marker_problems(label: Optional[str], bastion: str) -> list[str]:
 GOOD_ICONS = {
     "local": "terminal",
     "ssh": "square-terminal",
-    "telnet": "network",
+    "telnet": "router",
     "serial": "cable",
     "vnc": "screen-share",
-    "rdp": "monitor-cog",
+    "rdp": "computer",
 }
 
 
@@ -131,9 +144,19 @@ def test_a_shared_glyph_is_named():
     assert "the SSH row uses the local-shell glyph" in problems
 
 
-def test_a_remote_desktop_glyph_outside_the_monitor_family_is_named():
-    problems = type_icon_problems({**GOOD_ICONS, "rdp": "app-window"})
-    assert problems == ["the rdp row glyph 'app-window' is not a monitor-family glyph"]
+def test_two_monitor_glyphs_for_vnc_and_rdp_are_named():
+    # Before #6697: a screen-share monitor and a cog monitor, alike at 16px.
+    problems = type_icon_problems({**GOOD_ICONS, "rdp": "monitor-cog"})
+    assert problems == [
+        "the vnc and rdp rows are both monitors ('screen-share', 'monitor-cog'), "
+        "which read alike at 16px"
+    ]
+
+
+def test_telnet_drawing_the_connections_view_glyph_is_named():
+    # Before #6697: Telnet drew the activity bar's Connections glyph.
+    problems = type_icon_problems({**GOOD_ICONS, "telnet": "network"})
+    assert problems == ["the telnet row uses 'network', the glyph of the Connections view"]
 
 
 def test_a_missing_glyph_is_named():
@@ -192,8 +215,9 @@ class TestProductRunConnectionTypeIcons(
         with self.step(
             "connection-type-icons.sidebar",
             "Each connection type has its own glyph, none borrowed from credentials or the web",
-            expect="#5850: SSH a framed terminal (not the Keychain key), Telnet a network "
-            "glyph (not the globe), VNC a screen-share and RDP a monitor with a cog",
+            expect="#5850/#6697: SSH a framed terminal (not the Keychain key), Telnet a router "
+            "(not the globe or the Connections glyph), VNC a monitor sharing its screen and "
+            "RDP a whole computer, each a different silhouette",
         ):
             self.enable_experimental_features()
             self.switch_to_connections_sidebar()
@@ -215,7 +239,8 @@ class TestProductRunConnectionTypeIcons(
         with self.step(
             "connection-type-icons.jump",
             "The jump-host marker says which bastion the connection goes through",
-            expect=f"#5850: a route glyph on the row named 'Connects via {BASTION}'",
+            expect=f"#5850/#6697: a neutral grey route glyph on the row, named "
+            f"'Connects via {BASTION}'",
         ):
             self.switch_to_connections_sidebar()
             self.create_jump_host_connection(

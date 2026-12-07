@@ -50,7 +50,7 @@ describe("connection type icons (#5622)", () => {
   it("uses remote-desktop glyphs for VNC and RDP, never the local-shell glyph", () => {
     const local = getConnectionTypeIconInfo("local").id;
     expect(getConnectionTypeIconInfo("vnc").id).toBe("screen-share");
-    expect(getConnectionTypeIconInfo("rdp").id).toBe("monitor-cog");
+    expect(getConnectionTypeIconInfo("rdp").id).toBe("computer");
     expect(getConnectionTypeIconInfo("vnc").id).not.toBe(local);
     expect(getConnectionTypeIconInfo("rdp").id).not.toBe(local);
   });
@@ -63,9 +63,9 @@ describe("connection type icons (#5622)", () => {
     ["local", { type: "local", config: {} }, "terminal"],
     ["ssh", { type: "ssh", config: { host: "h", username: "u" } }, "square-terminal"],
     ["vnc", { type: "vnc", config: { host: "h" } }, "screen-share"],
-    ["rdp", { type: "rdp", config: { host: "h" } }, "monitor-cog"],
+    ["rdp", { type: "rdp", config: { host: "h" } }, "computer"],
     ["serial", { type: "serial", config: {} }, "cable"],
-    ["telnet", { type: "telnet", config: {} }, "network"],
+    ["telnet", { type: "telnet", config: {} }, "router"],
     ["docker", { type: "docker", config: {} }, "container"],
   ])("ConnectionIcon renders data-icon for %s", (_type, config, expected) => {
     const { container } = render(<ConnectionIcon config={config as ConnectionConfig} />);
@@ -134,19 +134,41 @@ describe("connection type icons don't borrow other meanings (#5850)", () => {
     expect(typeIds).not.toContain(keychain);
   });
 
-  it("telnet is a network glyph, not the web globe", () => {
-    expect(getConnectionTypeIconInfo("telnet").id).toBe("network");
-  });
-
-  it("VNC and RDP are both monitor-family glyphs with different marks", () => {
-    const vnc = getConnectionTypeIconInfo("vnc").id;
-    const rdp = getConnectionTypeIconInfo("rdp").id;
-    expect(vnc).not.toBe(rdp);
-    expect(rdp).toMatch(/^monitor-/);
-    expect(vnc).toBe("screen-share");
+  it("telnet is a network-device glyph, not the web globe", () => {
+    expect(getConnectionTypeIconInfo("telnet").id).toBe("router");
   });
 
   it("SSH is not the local-shell glyph", () => {
     expect(getConnectionTypeIconInfo("ssh").id).not.toBe(getConnectionTypeIconInfo("local").id);
+  });
+});
+
+/**
+ * #6697: VNC and RDP were two monitors that could not be told apart at 16px,
+ * and Telnet drew the Connections activity-bar glyph.
+ */
+describe("connection type icons read apart at a glance (#6697)", () => {
+  it("VNC and RDP have different silhouettes, not two marks on one monitor", () => {
+    const vnc = getConnectionTypeIconInfo("vnc").id;
+    const rdp = getConnectionTypeIconInfo("rdp").id;
+    expect(vnc).toBe("screen-share");
+    expect(rdp).toBe("computer");
+    // Never two members of the monitor family again.
+    expect([vnc, rdp].filter((id) => id.startsWith("monitor"))).toHaveLength(0);
+  });
+
+  it("no connection type borrows an activity-bar view glyph", async () => {
+    const { REQUIRED_ITEMS, OPTIONAL_ITEMS } =
+      await import("@/components/ActivityBar/activityBarItems");
+    const viewGlyphs = [...REQUIRED_ITEMS, ...OPTIONAL_ITEMS].map((item) => item.iconName);
+    // The Services view's server glyph is the agent glyph on purpose.
+    const ownGlyphs = BUILTIN_TYPES.map((t) => getConnectionTypeIconInfo(t).id);
+    for (const id of ownGlyphs) {
+      expect(viewGlyphs, id).not.toContain(id);
+    }
+  });
+
+  it("Telnet is not the Connections view's network glyph", () => {
+    expect(getConnectionTypeIconInfo("telnet").id).not.toBe("network");
   });
 });
