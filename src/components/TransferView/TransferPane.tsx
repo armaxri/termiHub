@@ -66,7 +66,10 @@ export interface TransferPaneProps {
   onCopy: (entries: FileEntry[]) => void;
   /** Whether copying out of this pane is currently possible. */
   canCopy: boolean;
-  /** Extra header controls (the remote picker). */
+  /**
+   * Header controls shown in place of the title (the remote picker, which
+   * names the connection itself, #6662). The title still labels the pane.
+   */
   headerControls?: React.ReactNode;
   /** Shown instead of the listing when the pane has nothing to list. */
   placeholder?: React.ReactNode;
@@ -321,8 +324,9 @@ export function TransferPane({
       data-testid={`transfer-pane-${side}`}
     >
       <div className="transfer-pane__header">
-        <span className="transfer-pane__title">{title}</span>
-        {headerControls}
+        {/* A picker already names the pane's connection, so it replaces the
+            title rather than repeating it beside a cut copy (#6662). */}
+        {headerControls ?? <span className="transfer-pane__title">{title}</span>}
       </div>
       <div className="transfer-pane__toolbar">
         <Tooltip content="Go up" side="top">

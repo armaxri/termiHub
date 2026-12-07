@@ -79,6 +79,10 @@ const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${
 describe("save and start (F-009 round 2)", () => {
   it("sets it up again in place where chosen, then starts it", async () => {
     vi.mocked(networkHttpMonitorList).mockResolvedValue([ODD]);
+    // The backend lists it running once resumed; the line reads that (#6696).
+    resume.mockImplementationOnce(async () => {
+      vi.mocked(networkHttpMonitorList).mockResolvedValue([{ ...ODD, running: true }]);
+    });
     await act(async () => root.render(withTooltip(<HttpMonitorPanel />)));
     await act(async () => {
       await Promise.resolve();

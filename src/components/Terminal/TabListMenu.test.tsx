@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
 import { TAB_LIST_FILTER_MIN_TABS, TabListMenu } from "./TabListMenu";
+import { STATUS_LABELS } from "./Tab";
 
 // The tab list behind an overflowing strip's "N more" button (#6393, #6410).
 
@@ -38,7 +39,8 @@ afterEach(() => {
 async function open(
   count: number,
   statusOf: (tab: TerminalTab) => TabStatus | undefined = () => "connected",
-  hiddenIds?: string[]
+  hiddenIds?: string[],
+  statusLabelOf?: (tab: TerminalTab) => string | undefined
 ) {
   const tabs = Array.from({ length: count }, (_, i) => makeTab(i));
   act(() => {
@@ -51,6 +53,7 @@ async function open(
           hiddenIds={hiddenIds}
           titleOf={(t) => t.title}
           statusOf={statusOf}
+          statusLabelOf={statusLabelOf}
           onSelect={vi.fn()}
         />
       </TooltipProvider>
@@ -143,5 +146,19 @@ describe("TabListMenu (#6410)", () => {
     // "+2" or "2 more", it is named and titled the same (#6443).
     expect(more.getAttribute("aria-label")).toBe("2 more tabs");
     expect(more.getAttribute("title")).toBe("2 more tabs");
+  });
+
+  it("names a service tab's state in the service's own words (#6784)", async () => {
+    await open(
+      3,
+      (t) => (t.id === "t1" ? "failed" : t.id === "t2" ? "failed" : "connected"),
+      undefined,
+      (t) => (t.id === "t1" ? "Error" : undefined)
+    );
+    // A tunnel that failed reads "Error"; a terminal keeps its own words.
+    expect(visibleText(item("t1"))).toContain("Error");
+    expect(visibleText(item("t1"))).not.toContain(STATUS_LABELS.failed);
+    expect(item("t1").querySelector(".tab__state-dot--failed")).not.toBeNull();
+    expect(visibleText(item("t2"))).toContain(STATUS_LABELS.failed);
   });
 });

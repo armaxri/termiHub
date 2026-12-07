@@ -13,6 +13,7 @@ import {
 import { buildTemplatedConnections, isHostTemplate } from "@/services/fleetOnboard";
 import { compareNames } from "@/utils/locale";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./BulkSshImportDialog.css";
 import "./FleetOnboardDialog.css";
 
@@ -33,13 +34,14 @@ function overrideSummary(row: InventoryHost): string {
   return parts.join(" · ");
 }
 
-/** Raise the pending import outcome as a toast, once. */
-function flushOutcome(pending: { current: string | null }): void {
-  const message = pending.current;
-  if (message === null) return;
-  pending.current = null;
-  // toast-policy: explains-outcome — says which hosts were left out, or why nothing was added
-  toast.info(message);
+/**
+ * The count line above the host list. It counts what Add will create (#6698):
+ * hosts the skip filter drops are named as skipped, not counted as added.
+ */
+function onboardSummary(total: number, adding: number, skipped: number): string {
+  const hosts = (n: number) => `${n} host${n === 1 ? "" : "s"}`;
+  if (skipped === 0) return `${hosts(total)} to onboard`;
+  return `${adding} of ${hosts(total)} to onboard · ${skipped} already in this folder, skipped`;
 }
 
 /**
@@ -85,10 +87,10 @@ export function FleetOnboardDialog({
   // connections projection here would wipe the user's picked template whenever
   // the projection re-emits while the dialog is open (#3813).
   const wasOpen = useRef(false);
-  // The outcome message of the last import, raised once the dialog has closed
+  // The outcome message of an import is raised once the dialog has closed
   // (#6708). Raised while the dialog is still open it would land in the
   // dialog's inline status line (#5830) and vanish with the dialog.
-  const pendingOutcome = useRef<string | null>(null);
+  const afterClose = useToastAfterClose(open);
   useEffect(() => {
     if (open && !wasOpen.current) {
       setFolderId(ROOT_FOLDER_VALUE);
@@ -97,19 +99,28 @@ export function FleetOnboardDialog({
       // never silently stamped from whichever connection happens to be first.
       setTemplateId("");
     }
-    if (!open && wasOpen.current) {
-      // The Modal's status-line registration is torn down by now (effect
-      // cleanups run before effect bodies), so this shows as a real toast.
-      flushOutcome(pendingOutcome);
-    }
     wasOpen.current = open;
   }, [open]);
-  // Unmounted before the close re-render (a parent dropping the dialog): still
-  // tell the user what happened.
-  useEffect(() => () => flushOutcome(pendingOutcome), []);
 
   const template: SavedConnection | undefined = templateCandidates.find((c) => c.id === templateId);
   const noTemplates = templateCandidates.length === 0;
+  // The import as it would run now (#6698): the count, the Add label and the
+  // row marks follow the skip filter, so a host already in the folder is
+  // named before the user commits, not counted as one to add.
+  const preview = useMemo(
+    () =>
+      template
+        ? buildTemplatedConnections(rows, template, resolveImportFolderId(folderId), connections, {
+            dedupe,
+          })
+        : null,
+    [rows, template, folderId, connections, dedupe]
+  );
+  const skippedHosts = useMemo(
+    () => new Set(preview?.skipped.map((row) => row.host) ?? []),
+    [preview]
+  );
+  const addCount = preview ? preview.connections.length : rows.length;
   const canImport = !!template && rows.length > 0;
 
   const handleImport = () => {
@@ -122,21 +133,25 @@ export function FleetOnboardDialog({
       { dedupe }
     );
     if (built.length === 0) {
-      pendingOutcome.current =
+      const message =
         skipped.length > 0
           ? `All ${skipped.length} host${skipped.length === 1 ? "" : "s"} already exist here — nothing to add.`
           : "No hosts to add.";
+      // toast-policy: explains-outcome — nothing is added, and this says why
+      afterClose(() => toast.info(message));
       onOpenChange(false);
       return;
     }
     bulkAddConnections(built);
     if (skipped.length > 0) {
-      pendingOutcome.current = `Skipped ${skipped.length} host${skipped.length === 1 ? "" : "s"} already present in this folder.`;
+      const message = `Skipped ${skipped.length} host${skipped.length === 1 ? "" : "s"} already present in this folder.`;
+      // toast-policy: explains-outcome — says which hosts were left out
+      afterClose(() => toast.info(message));
     }
     onOpenChange(false);
   };
 
-  const addLabel = canImport && template ? `Add ${rows.length}` : "Add";
+  const addLabel = canImport && template ? `Add ${addCount}` : "Add";
 
   return (
     <Modal
@@ -222,8 +237,8 @@ export function FleetOnboardDialog({
           </label>
 
           <div className="bulk-ssh-import__selectall">
-            <span className="bulk-ssh-import__selectall-label">
-              {rows.length} host{rows.length === 1 ? "" : "s"} to onboard
+            <span className="bulk-ssh-import__selectall-label" data-testid="fleet-onboard-count">
+              {onboardSummary(rows.length, addCount, skippedHosts.size)}
             </span>
           </div>
 
@@ -242,6 +257,14 @@ export function FleetOnboardDialog({
                         {row.host}
                         {overrides ? ` · ${overrides}` : ""}
                       </span>
+                      {skippedHosts.has(row.host) && (
+                        <span
+                          className="bulk-ssh-import__present"
+                          data-testid={`fleet-onboard-skipped-${row.host}`}
+                        >
+                          Already in this folder, skipped
+                        </span>
+                      )}
                     </span>
                   </div>
                 </li>

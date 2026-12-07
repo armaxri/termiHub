@@ -3,6 +3,12 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { AppSettings } from "@/types/connection";
 import { TerminalSettings } from "./TerminalSettings";
+import { getPlatform } from "@/utils/platform";
+
+vi.mock("@/utils/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/utils/platform")>();
+  return { ...actual, getPlatform: vi.fn(() => "macos") };
+});
 
 vi.mock("@/themes", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/themes")>();
@@ -267,6 +273,37 @@ describe("TerminalSettings", () => {
       );
     });
 
+    describe("says why marks are missing while the shell hook is off (#6697)", () => {
+      const hookHint = () =>
+        container.querySelector('[data-testid="settings-default-shell-integration-hint"]');
+
+      it("warns under the hook toggle while marks are on and the hook is off", () => {
+        renderWith(defaultSettings);
+        expect(hookHint()?.textContent).toBe(
+          "Command marks need this hook. Turn it on here or per connection."
+        );
+        expect(hookHint()?.className).toContain("settings-form__hint--warning");
+        // The marks stay switchable: a connection can turn its own hook on.
+        const marks = container.querySelector(
+          '[data-testid="settings-terminal-command-decorations"]'
+        ) as HTMLButtonElement;
+        expect(marks.disabled).toBe(false);
+      });
+
+      it("shows the plain hint once the hook is on", () => {
+        renderWith({ ...defaultSettings, defaultShellIntegration: true });
+        expect(hookHint()?.textContent).toBe(
+          "Turn the shell hook on for new local, SSH and WSL connections."
+        );
+        expect(hookHint()?.className).not.toContain("settings-form__hint--warning");
+      });
+
+      it("shows the plain hint while marks are off", () => {
+        renderWith({ ...defaultSettings, terminalCommandDecorations: false });
+        expect(hookHint()?.className).not.toContain("settings-form__hint--warning");
+      });
+    });
+
     it("hides the group when search matches neither toggle", () => {
       act(() => {
         root.render(
@@ -358,5 +395,45 @@ describe("TerminalSettings", () => {
     const labels = Array.from(container.querySelectorAll(".settings-form__label"));
     const label = labels.find((el) => el.textContent === "Scrollback buffer");
     expect(label).toBeUndefined();
+  });
+
+  describe("copy on select and middle-click paste (#6755)", () => {
+    const toggle = (id: string) =>
+      container.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+
+    afterEach(() => {
+      vi.mocked(getPlatform).mockReturnValue("macos");
+    });
+
+    it("shows both off by default on macOS and Windows", () => {
+      for (const platform of ["macos", "windows"] as const) {
+        vi.mocked(getPlatform).mockReturnValue(platform);
+        renderWith(defaultSettings);
+        expect(toggle("settings-copy-on-select")!.getAttribute("aria-checked")).toBe("false");
+        expect(toggle("settings-middle-click-paste")!.getAttribute("aria-checked")).toBe("false");
+      }
+    });
+
+    it("shows both on by default on Linux", () => {
+      vi.mocked(getPlatform).mockReturnValue("linux");
+      renderWith(defaultSettings);
+      expect(toggle("settings-copy-on-select")!.getAttribute("aria-checked")).toBe("true");
+      expect(toggle("settings-middle-click-paste")!.getAttribute("aria-checked")).toBe("true");
+    });
+
+    it("shows a stored value over the platform default", () => {
+      vi.mocked(getPlatform).mockReturnValue("linux");
+      renderWith({ ...defaultSettings, copyOnSelect: false, middleClickPaste: false });
+      expect(toggle("settings-copy-on-select")!.getAttribute("aria-checked")).toBe("false");
+      expect(toggle("settings-middle-click-paste")!.getAttribute("aria-checked")).toBe("false");
+    });
+
+    it("stores the setting when toggled", () => {
+      const onChange = renderWith(defaultSettings);
+      act(() => toggle("settings-copy-on-select")!.click());
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ copyOnSelect: true }));
+      act(() => toggle("settings-middle-click-paste")!.click());
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ middleClickPaste: true }));
+    });
   });
 });

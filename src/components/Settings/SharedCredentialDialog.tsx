@@ -10,6 +10,7 @@ import {
 import type { NamedCredential } from "@/types/generated/NamedCredential";
 import type { NamedCredentialKind } from "@/types/generated/NamedCredentialKind";
 import { errorMessage } from "@/utils/errorMessage";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./CredentialVault.css";
 
 /** What the dialog does: create a credential, or rename / rotate `credential`. */
@@ -70,6 +71,9 @@ export function SharedCredentialDialog({ mode, onClose }: SharedCredentialDialog
   const [secret, setSecret] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
+  // A result raised while the dialog is open lands in its status line and
+  // vanishes with it (#5830), so it is raised once the dialog closed (#6718).
+  const afterClose = useToastAfterClose(mode !== null);
 
   useEffect(() => {
     setName(mode && mode.kind !== "create" ? mode.credential.name : "");
@@ -94,15 +98,16 @@ export function SharedCredentialDialog({ mode, onClose }: SharedCredentialDialog
         await renameNamedCredential(mode.credential.id, name.trim());
       } else {
         await rotateNamedCredential(mode.credential.id, secret);
+        const message = `"${mode.credential.name}" updated for every connection that uses it.`;
         // toast-policy: no-in-place-surface — a rotated secret has no on-screen state
-        toast.success(`"${mode.credential.name}" updated for every connection that uses it.`);
+        afterClose(() => toast.success(message));
       }
       onClose();
     } catch (err) {
       setError(isNamedCredentialError(err) ? err.message : errorMessage(err));
       throw err;
     }
-  }, [mode, name, kind, secret, confirm, onClose]);
+  }, [mode, name, kind, secret, confirm, onClose, afterClose]);
 
   if (!mode) return null;
   const secretLabel =

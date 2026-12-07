@@ -49,6 +49,10 @@ pub(crate) struct CertReviewRequest {
     pub issuer: Option<String>,
     /// The host is known but presented a different certificate (possible MITM).
     pub changed: bool,
+    /// The fingerprint(s) the trust store remembered for the host when the
+    /// certificate `changed` (#6792); `None` on first contact. Never from the
+    /// server.
+    pub previous_fingerprints: Option<Vec<String>>,
 }
 
 /// The user's explicit verdict on a [`CertReviewRequest`].
@@ -271,6 +275,8 @@ async fn answer_cert_prompt(
         return Ok(Answer::Remembered);
     }
     let changed = lookup == TrustLookup::Changed;
+    let previous_fingerprints =
+        trust_store.and_then(|store| store.previous_fingerprints(host, lookup));
 
     let declined = match reviewer {
         Some(reviewer) => {
@@ -280,6 +286,7 @@ async fn answer_cert_prompt(
                 subject: prompt.subject.clone(),
                 issuer: prompt.issuer.clone(),
                 changed,
+                previous_fingerprints,
             };
             let verdict = tokio::select! {
                 biased;

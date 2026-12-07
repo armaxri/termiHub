@@ -166,7 +166,10 @@ describe("TunnelListItem — chained pair (#2597)", () => {
     expect(onUsePort).toHaveBeenCalledWith("p1-hop", port + 1);
     act(() => (q('[data-testid="tunnel-edit-port-p1-hop"]') as HTMLButtonElement).click());
     expect(onEdit).toHaveBeenCalledWith("p1-hop");
-    expect(container.textContent).not.toContain("Retry");
+    // The remedies are not repeated as a "Retry now" step; the run control's
+    // labelled Retry (#6734) is the one way to start it again.
+    expect(q('[data-testid="tunnel-retry-now-p1-hop"]')).toBeNull();
+    expect(container.textContent?.match(/Retry/g)?.length ?? 0).toBeLessThanOrEqual(1);
     expect(onStart).not.toHaveBeenCalled();
   });
 

@@ -146,9 +146,9 @@ describe("buildFileBrowserActions", () => {
     render(buildFileBrowserActions(input()));
     await openFileBrowserMoreMenu();
     expect(menuLabels()).toEqual([
-      "Go to terminal folder",
+      "Show the terminal's folder here",
       "Copy path",
-      "Open this folder in terminal",
+      "Switch the terminal to this folder",
       "Paste",
       "Show hidden files",
       "Open dual-pane transfer view",
@@ -375,7 +375,7 @@ describe("file browser menu state and grouping (#5832)", () => {
     const on = el("file-browser-toggle-hidden")!;
     expect(on.getAttribute("role")).toBe("menuitemcheckbox");
     expect(on.getAttribute("aria-checked")).toBe("true");
-    expect(on.querySelector(".file-browser__menu-tick svg")).not.toBeNull();
+    expect(on.querySelector(".file-browser__menu-box")?.getAttribute("data-state")).toBe("checked");
 
     act(() => root.unmount());
     root = createRoot(container);
@@ -383,17 +383,30 @@ describe("file browser menu state and grouping (#5832)", () => {
     await openFileBrowserMoreMenu();
     const off = el("file-browser-toggle-hidden")!;
     expect(off.getAttribute("aria-checked")).toBe("false");
-    // The tick slot keeps its room, so the label does not shift.
-    expect(off.querySelector(".file-browser__menu-tick")).not.toBeNull();
-    expect(off.querySelector(".file-browser__menu-tick svg")).toBeNull();
+    // An empty box shows while off (#6698), so the row still reads as a
+    // setting that can be ticked, and the label does not shift.
+    const box = off.querySelector(".file-browser__menu-box");
+    expect(box?.getAttribute("data-state")).toBe("unchecked");
+    expect(box?.querySelector("svg")).not.toBeNull();
   });
 
-  it("names 'Go to terminal folder' as a command, not a toggle", async () => {
+  it("names the terminal-folder command as a command, not a toggle", async () => {
     render(buildFileBrowserActions(input()));
     await openFileBrowserMoreMenu();
     const cwd = el("file-browser-go-to-cwd")!;
     expect(cwd.getAttribute("role")).toBe("menuitem");
-    expect(cwd.textContent?.trim()).toBe("Go to terminal folder");
+    expect(cwd.textContent?.trim()).toBe("Show the terminal's folder here");
+  });
+
+  it("names the two terminal-folder commands by their direction (#6698)", async () => {
+    render(buildFileBrowserActions(input()));
+    await openFileBrowserMoreMenu();
+    // terminal -> browser vs browser -> terminal: no shared "folder in terminal" wording.
+    const toBrowser = el("file-browser-go-to-cwd")!.textContent?.trim() ?? "";
+    const toTerminal = el("file-browser-cd-here")!.textContent?.trim() ?? "";
+    expect(toBrowser).toMatch(/here$/);
+    expect(toTerminal).toMatch(/^Switch the terminal to/);
+    expect(toBrowser.toLowerCase()).not.toContain("open");
   });
 
   it("opens the menu with a muted line naming the folder it acts on", async () => {

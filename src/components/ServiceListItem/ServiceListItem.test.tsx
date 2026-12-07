@@ -363,6 +363,31 @@ describe("what the row says", () => {
     }
   });
 
+  it.each([
+    [tunnelIn("error"), "tunnel"],
+    [serverIn("error"), "server"],
+  ])("labels Retry after an error, on the state line (#6734, %#)", (model, kind) => {
+    const id = kind === "tunnel" ? "t" : "s";
+    render(model);
+    const retry = q(`${kind}-retry-${id}`)!;
+    // A word beside the reason's labelled next step, not an unlabelled icon.
+    expect(retry.textContent).toBe("Retry");
+    expect(retry.querySelector("svg")).not.toBeNull();
+    expect(retry.className).toContain("ui-btn--secondary");
+    expect(q(`${kind}-kind-${id}`)?.contains(retry)).toBe(true);
+    act(() => retry.click());
+    expect(onAction).toHaveBeenCalledWith("retry");
+  });
+
+  it("keeps Start and Stop as icons in the run slot", () => {
+    for (const status of ["stopped", "running"] as const) {
+      render(serverIn(status));
+      const button = q("server-primary-s")!.querySelector("button")!;
+      expect(button.textContent).toBe("");
+      expect(q("server-kind-s")?.contains(button)).toBe(false);
+    }
+  });
+
   it("only Copy flashes: a Stop may only have asked", async () => {
     render(serverIn("running"));
     await act(async () => q("server-stop-s")!.click());
