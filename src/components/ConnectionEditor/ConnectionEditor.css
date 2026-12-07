@@ -45,8 +45,11 @@
 /* Action buttons pinned at the bottom. One row that never wraps, so a test
    result or "Cancel test" appearing never moves Cancel / Save (#5835). */
 .connection-editor__actions {
+  container: connection-editor-actions / inline-size;
   display: flex;
-  flex-wrap: nowrap;
+  /* Wraps only in a narrow pane, where a status line takes a full row (#6702,
+     below); otherwise the Test side shrinks and the row stays one line. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-sm);
   padding: var(--spacing-sm) var(--spacing-md);
@@ -68,6 +71,33 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A narrow pane (#6702): beside the buttons a status line was cut to "Still
+   needed: a na…", the very reason Save is off. There the status lines move to
+   their own full-width row above the buttons and wrap, so they read in full;
+   Test stays at the left of the button row and Cancel starts the right group.
+   An empty status line is visually hidden (out of the flow), so the row only
+   appears while there is something to say. */
+@container connection-editor-actions (max-width: 640px) {
+  .connection-editor__actions-test {
+    display: contents;
+  }
+
+  .connection-editor__actions-test .ui-inline-status:not(:empty) {
+    order: -1;
+    flex-basis: 100%;
+    margin-right: 0;
+  }
+
+  .connection-editor__actions-test .ui-inline-status__text {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .connection-editor__actions-cancel {
+    margin-left: auto;
+  }
 }
 
 /* A compact helper link at the right end of a field's label row (#5835). */
