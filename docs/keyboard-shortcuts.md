@@ -356,8 +356,7 @@ With two or more panels open, a tab moves into another panel without dragging:
   split. No session ends.
 
 Closing a panel that holds sessions or unsaved editors asks first, and leads
-with **Merge into …**, which keeps them all. **Close panel and end N
-sessions** is the second choice. Only **Never** in **Ask before closing a live
+with **Merge into …**, which keeps them all. **Close and end N sessions** is the second choice. Only **Never** in **Ask before closing a live
 session** closes such a panel without asking.
 
 ## Closing tabs

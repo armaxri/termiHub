@@ -97,6 +97,9 @@ export function ConfirmSessionCloseDialog() {
       message={message}
       confirmLabel={merge ? mergeLabel(merge.place) : confirmLabel}
       confirmVariant={merge ? "primary" : undefined}
+      // Merge, the red close and Cancel do not fit one row of the default
+      // width; the wide dialog keeps them on one line (#6750).
+      size={merge ? "lg" : undefined}
       onConfirm={merge ? handleMerge : handleConfirm}
       alternateAction={
         merge && request.kind === "panel"
@@ -235,7 +238,7 @@ function mergeLabel(place: string): string {
 /** The destructive secondary of a merge dialog: what closing ends (#6750). */
 function closePanelLabel(liveCount: number, dirtyCount: number): string {
   if (liveCount > 0) {
-    return `Close panel and end ${liveCount} session${liveCount === 1 ? "" : "s"}`;
+    return `Close and end ${liveCount} session${liveCount === 1 ? "" : "s"}`;
   }
-  return dirtyCount > 0 ? "Close panel and discard edits" : "Close panel";
+  return dirtyCount > 0 ? "Close and discard edits" : "Close panel";
 }

@@ -79,33 +79,51 @@ test.describe("Move to panel ▸ (#6750)", () => {
   });
 });
 
-test.describe("merge a split instead of ending its sessions (#6750)", () => {
-  test.use({ viewport: { width: 1280, height: 800 } });
+for (const [width, height] of [
+  [1280, 800],
+  [800, 600],
+] as const) {
+  test.describe(`merge a split instead of ending its sessions (#6750) at ${width}x${height}`, () => {
+    test.use({ viewport: { width, height } });
 
-  test("leads with Merge into, then the destructive close", async ({ page }) => {
-    await bootSplit(page);
-    await page.locator("[data-testid=terminal-view-close-panel]").click();
-    const dialog = page.locator("[data-testid=confirm-session-close-dialog]");
-    await dialog.waitFor();
-    await settle(page);
+    test("leads with Merge into, then the destructive close, all on one row", async ({ page }) => {
+      await bootSplit(page);
+      await page.locator("[data-testid=terminal-view-close-panel]").click();
+      const dialog = page.locator("[data-testid=confirm-session-close-dialog]");
+      await dialog.waitFor();
+      await settle(page);
 
-    await expect(dialog).toContainText("Merging moves them into the left panel instead");
-    const merge = page.locator("[data-testid=confirm-dialog-confirm]");
-    const close = page.locator("[data-testid=confirm-dialog-alternate]");
-    await expect(merge).toHaveText(/Merge into left panel/);
-    await expect(close).toHaveText(/Close panel and end 2 sessions/);
-    // Neither label is cut.
-    for (const button of [merge, close]) {
-      const clipped = await button.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
-      expect(clipped).toBe(false);
-    }
+      await expect(dialog).toContainText("Merging moves them into the left panel instead");
+      const cancel = page.locator("[data-testid=confirm-dialog-cancel]");
+      const merge = page.locator("[data-testid=confirm-dialog-confirm]");
+      const close = page.locator("[data-testid=confirm-dialog-alternate]");
+      await expect(merge).toHaveText(/Merge into left panel/);
+      await expect(close).toHaveText(/Close and end 2 sessions/);
 
-    await page.screenshot({
-      path: join(SCREENS, "move-tab-to-panel", "merge-dialog--1280x800.png"),
+      const buttons = [cancel, close, merge];
+      // "Cancel" is one word, so its height is a one-line button's.
+      const lineHeight = (await cancel.boundingBox())!.height;
+      for (const button of buttons) {
+        // No label is cut, and none wraps inside its button.
+        const clipped = await button.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+        expect(clipped).toBe(false);
+        expect(Math.abs((await button.boundingBox())!.height - lineHeight)).toBeLessThanOrEqual(1);
+      }
+      // The buttons share one row: no button wraps onto a row of its own.
+      const tops = await Promise.all(buttons.map(async (b) => (await b.boundingBox())!.y));
+      for (const top of tops) expect(Math.abs(top - tops[0])).toBeLessThanOrEqual(1);
+      // And the dialog stays inside the window.
+      const box = (await page.locator(".ui-modal").boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+
+      await page.screenshot({
+        path: join(SCREENS, "move-tab-to-panel", `merge-dialog--${width}x${height}.png`),
+      });
+
+      await merge.click();
+      await expect(dialog).toBeHidden();
+      await expect(page.locator("[data-testid=tab-bar]")).toHaveCount(1);
     });
-
-    await merge.click();
-    await expect(dialog).toBeHidden();
-    await expect(page.locator("[data-testid=tab-bar]")).toHaveCount(1);
   });
-});
+}
