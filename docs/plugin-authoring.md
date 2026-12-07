@@ -922,6 +922,10 @@ target from any machine — a Windows `.dll` built with `--target` on Linux is
 checked the same way as the host's own library, and every slice of a macOS
 universal binary must agree.
 
+The scan only counts a copy of the marker's magic bytes when a well-formed
+version follows it, so a stray copy elsewhere in your library (string data,
+debug info) is ignored rather than reported as a second, conflicting version.
+
 A library **without** the marker (one that hand-writes
 `termihub_plugin_abi_version`) cannot be checked. It is still packaged, with a
 warning:
