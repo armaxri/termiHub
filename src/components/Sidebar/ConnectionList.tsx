@@ -962,7 +962,7 @@ export function ConnectionList() {
   const [draggingAgentName, setDraggingAgentName] = useState<string | null>(null);
   const [draggingAgentDef, setDraggingAgentDef] = useState<AgentDefinitionInfo | null>(null);
   const [draggingSelectionCount, setDraggingSelectionCount] = useState(0);
-  /** Pending jump-host delete confirmation (set when the target is referenced). */
+  /** Pending connection / folder delete confirmation. */
   const [deleteConfirm, setDeleteConfirm] = useState<{
     message: string;
     /** True for a delete with an Undo toast: the dialog offers the opt-out. */
@@ -994,8 +994,7 @@ export function ConnectionList() {
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   // The empty window's welcome holds the one primary "New connection" (#6578).
   const windowEmpty = useWindowEmpty();
-  const deleteConnection = useAppStore((s) => s.deleteConnection);
-  const bulkDeleteConnections = useAppStore((s) => s.bulkDeleteConnections);
+  const deleteConnectionsWithUndo = useAppStore((s) => s.deleteConnectionsWithUndo);
   const deleteFolderWithUndo = useAppStore((s) => s.deleteFolderWithUndo);
   const addFolder = useAppStore((s) => s.addFolder);
   const updateFolder = useAppStore((s) => s.updateFolder);
@@ -1367,27 +1366,30 @@ export function ConnectionList() {
     [openConnectionEditorTab]
   );
 
+  // Folder and connection deletes confirm (unless opted out) and then offer
+  // Undo (#5158, #6837); they share the one "don't ask again" setting.
+  const { shouldConfirm: confirmUndoableDelete, take: takeUndoableOptOut } = folderOptOut;
+
+  // A connection delete offers Undo (#6837). A bulk delete, or one that other
+  // connections reference, always confirms first; a single unreferenced delete
+  // confirms unless the user opted out, like a folder delete (#5158).
   const handleDelete = useCallback(
     (connectionId: string, focusAfter?: FocusTarget) => {
       const bulk = selectedConnectionIds.size > 1 && selectedConnectionIds.has(connectionId);
       const targetIds = bulk ? [...selectedConnectionIds] : [connectionId];
       const doDelete = () => {
-        if (bulk) {
-          bulkDeleteConnections(targetIds);
-          clearConnectionSelection();
-        } else {
-          deleteConnection(connectionId);
-        }
+        deleteConnectionsWithUndo(targetIds);
+        if (bulk) clearConnectionSelection();
+        if (focusAfter) rescueFocusAfterRemoval(focusAfter);
       };
 
-      // Always confirm a delete — it is irreversible (#1343). Build a
-      // count-aware base message, then append a jump-host warning when any
-      // target is still referenced as a saved jump host (#941): deleting it
-      // would silently break those connections' chains.
+      // Build a count-aware base message, then append a jump-host warning when
+      // any target is still referenced as a saved jump host (#941): deleting it
+      // would break those connections' chains once the undo window ends.
       const target = connections.find((c) => c.id === connectionId);
       const baseMessage = bulk
-        ? `Delete ${targetIds.length} connections? This cannot be undone.`
-        : `Delete “${target?.name ?? "this connection"}”? This cannot be undone.`;
+        ? `Delete ${targetIds.length} connections?`
+        : `Delete “${target?.name ?? "this connection"}”?`;
 
       const subject = bulk ? "These connections are" : "This connection is";
       const dependents = findJumpHostDependents(connections, targetIds);
@@ -1406,21 +1408,30 @@ export function ConnectionList() {
         message = `${message} ${lead} used as the file-transfer route by ${routeDependents.length} other connection(s): ${names}.`;
       }
 
+      const referenced = dependents.length > 0 || routeDependents.length > 0;
+      // Only the plain single delete may skip the dialog or offer the opt-out.
+      const optOutAllowed = !bulk && !referenced;
+      if (optOutAllowed && !confirmUndoableDelete) {
+        doDelete();
+        return;
+      }
       setDeleteConfirm({
         message,
+        undoable: optOutAllowed,
         onConfirm: () => {
           setDeleteConfirm(null);
+          if (optOutAllowed && takeUndoableOptOut()) persistUndoableDeleteOptOut();
           doDelete();
-          if (focusAfter) rescueFocusAfterRemoval(focusAfter);
         },
       });
     },
     [
-      deleteConnection,
-      bulkDeleteConnections,
+      deleteConnectionsWithUndo,
       selectedConnectionIds,
       clearConnectionSelection,
       connections,
+      confirmUndoableDelete,
+      takeUndoableOptOut,
     ]
   );
 
@@ -1431,11 +1442,9 @@ export function ConnectionList() {
     [duplicateConnection]
   );
 
-  // A folder delete confirms (unless opted out) and then offers Undo (#5158).
-  const { shouldConfirm: confirmFolderDelete, take: takeFolderOptOut } = folderOptOut;
   const handleDeleteFolder = useCallback(
     (folderId: string, focusAfter?: FocusTarget) => {
-      if (!confirmFolderDelete) {
+      if (!confirmUndoableDelete) {
         deleteFolderWithUndo(folderId);
         if (focusAfter) rescueFocusAfterRemoval(focusAfter);
         return;
@@ -1445,13 +1454,13 @@ export function ConnectionList() {
         undoable: true,
         onConfirm: () => {
           setDeleteConfirm(null);
-          if (takeFolderOptOut()) persistUndoableDeleteOptOut();
+          if (takeUndoableOptOut()) persistUndoableDeleteOptOut();
           deleteFolderWithUndo(folderId);
           if (focusAfter) rescueFocusAfterRemoval(focusAfter);
         },
       });
     },
-    [deleteFolderWithUndo, confirmFolderDelete, takeFolderOptOut, folders, allConnections]
+    [deleteFolderWithUndo, confirmUndoableDelete, takeUndoableOptOut, folders, allConnections]
   );
 
   // Inline folder rename (#5233): the menu's Rename item and F2 on a folder row.
