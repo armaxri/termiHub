@@ -63,6 +63,45 @@ pub(super) fn mutation_error(op: Mutation, path: &str, err: SftpError) -> FileEr
     }
 }
 
+/// Map a failed SFTP operation `what` (`readdir`, `rename`, `mkdir`, …) on
+/// `path` to a typed [`FileError`] (#6592): the server's `NO_SUCH_FILE` and
+/// `PERMISSION_DENIED` statuses become [`FileError::NotFound`] and
+/// [`FileError::PermissionDenied`], a lost channel (`CONNECTION_LOST`,
+/// `NO_CONNECTION`, an I/O failure of the channel) is
+/// [`FileError::connection_lost`], an unanswered request
+/// [`FileError::timed_out`]. Every other failure stays an
+/// [`FileError::OperationFailed`] that names the operation.
+pub(super) fn op_error(what: &str, path: &str, err: SftpError) -> FileError {
+    let message = format!("{what} {path} failed: {err}");
+    match &err {
+        SftpError::Status(status) => match status.status_code {
+            StatusCode::NoSuchFile => FileError::NotFound(path.to_string()),
+            StatusCode::PermissionDenied => FileError::PermissionDenied(path.to_string()),
+            StatusCode::ConnectionLost | StatusCode::NoConnection => {
+                FileError::connection_lost(message)
+            }
+            _ => FileError::OperationFailed(message),
+        },
+        SftpError::IO(_) => FileError::connection_lost(message),
+        SftpError::Timeout => FileError::timed_out(message),
+        _ => FileError::OperationFailed(message),
+    }
+}
+
+/// A file browser asked to work while its SFTP channel is not open (#6592).
+pub(super) fn not_connected() -> FileError {
+    FileError::connection_lost("SFTP not connected")
+}
+
+/// A failed read or write on an open SFTP file handle `what` on `path`,
+/// keeping the I/O kind so a full disk or a lost channel is typed (#6592).
+pub(super) fn handle_io_error(what: &str, path: &str, err: std::io::Error) -> FileError {
+    FileError::Io(std::io::Error::new(
+        err.kind(),
+        format!("{what} {path} failed: {err}"),
+    ))
+}
+
 /// Why copying `src` (canonical) to `dest` (canonical) must be refused, if it
 /// must: the same entry, or a folder copied into itself.
 pub(super) fn copy_conflict(src: &str, dest: &str, src_is_dir: bool) -> Option<&'static str> {
@@ -142,6 +181,33 @@ mod tests {
             error_message: "server says".to_string(),
             language_tag: String::new(),
         })
+    }
+
+    /// Every SFTP operation's failure carries its typed cause (#6592).
+    #[test]
+    fn op_error_types_each_cause() {
+        use crate::errors::FileErrorKind as K;
+        let kind = |e: SftpError| op_error("unlink", "/srv/a", e).kind();
+        assert_eq!(kind(status(StatusCode::NoSuchFile)), K::NotFound);
+        assert_eq!(
+            kind(status(StatusCode::PermissionDenied)),
+            K::PermissionDenied
+        );
+        assert_eq!(kind(status(StatusCode::ConnectionLost)), K::ConnectionLost);
+        assert_eq!(kind(status(StatusCode::NoConnection)), K::ConnectionLost);
+        assert_eq!(
+            kind(SftpError::IO("channel closed".into())),
+            K::ConnectionLost
+        );
+        assert_eq!(kind(SftpError::Timeout), K::Timeout);
+        assert_eq!(kind(status(StatusCode::Failure)), K::Failed);
+        assert_eq!(
+            op_error("readdir", "/srv", status(StatusCode::Failure)).detail(),
+            "readdir /srv failed: Failure: server says"
+        );
+        assert_eq!(not_connected().kind(), K::ConnectionLost);
+        let full = std::io::Error::new(std::io::ErrorKind::StorageFull, "no space");
+        assert_eq!(handle_io_error("write", "/srv/a", full).kind(), K::DiskFull);
     }
 
     #[test]

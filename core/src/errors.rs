@@ -384,6 +384,175 @@ pub enum FileError {
     Io(#[from] std::io::Error),
 }
 
+/// Why a file operation failed, as one stable category per cause (#6592).
+///
+/// [`FileError::kind`] derives it from any backend's [`FileError`] — SFTP,
+/// FTP, Docker, WSL, local or an agent-hosted session — so the desktop can
+/// give the failure a typed IPC code and the file browser can offer the
+/// matching next step (Refresh for a vanished file, the conflict prompt for a
+/// name that is taken) without reading message text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileErrorKind {
+    /// The file or folder does not exist (any more).
+    NotFound,
+    /// The account lacks the permission for the operation.
+    PermissionDenied,
+    /// The target name is already taken.
+    AlreadyExists,
+    /// A file was expected but the path is a folder.
+    IsDirectory,
+    /// The file is larger than a single read may load.
+    TooLarge,
+    /// The target filesystem is full or the account's quota is used up.
+    DiskFull,
+    /// The connection carrying the operation was lost or is not open.
+    ConnectionLost,
+    /// The operation did not complete in time.
+    Timeout,
+    /// The connection type cannot do this operation at all.
+    NotSupported,
+    /// Any other failure; the message says what happened.
+    Failed,
+}
+
+impl FileErrorKind {
+    /// Every kind, for consumers that map each one to their own code.
+    pub const ALL: [Self; 10] = [
+        Self::NotFound,
+        Self::PermissionDenied,
+        Self::AlreadyExists,
+        Self::IsDirectory,
+        Self::TooLarge,
+        Self::DiskFull,
+        Self::ConnectionLost,
+        Self::Timeout,
+        Self::NotSupported,
+        Self::Failed,
+    ];
+
+    /// The kind of a low-level I/O error, by its [`std::io::ErrorKind`].
+    pub fn from_io(kind: std::io::ErrorKind) -> Self {
+        use std::io::ErrorKind as K;
+        match kind {
+            K::NotFound => Self::NotFound,
+            K::PermissionDenied => Self::PermissionDenied,
+            K::AlreadyExists => Self::AlreadyExists,
+            K::IsADirectory => Self::IsDirectory,
+            K::StorageFull | K::QuotaExceeded => Self::DiskFull,
+            K::BrokenPipe
+            | K::ConnectionReset
+            | K::ConnectionAborted
+            | K::NotConnected
+            | K::UnexpectedEof => Self::ConnectionLost,
+            K::TimedOut => Self::Timeout,
+            K::Unsupported => Self::NotSupported,
+            _ => Self::Failed,
+        }
+    }
+}
+
+/// The `Display` prefixes of the [`FileError`] variants that only say "it
+/// failed" (`Operation failed:`, `I/O error:`). [`FileError::detail`] drops
+/// them; the descriptive ones (`File not found:`, `Permission denied:`) stay.
+const FILE_ERROR_NOISE_PREFIXES: [&str; 2] = ["Operation failed: ", "I/O error: "];
+
+impl FileError {
+    /// The category of this failure (#6592). Typed variants map one to one;
+    /// an [`Io`](Self::Io) error goes by its [`std::io::ErrorKind`]; an
+    /// [`OperationFailed`](Self::OperationFailed) message is
+    /// [`FileErrorKind::Failed`] — backends that can tell more build the typed
+    /// variant (or an `Io` of the right kind) at the source.
+    pub fn kind(&self) -> FileErrorKind {
+        match self {
+            Self::NotFound(_) => FileErrorKind::NotFound,
+            Self::PermissionDenied(_) => FileErrorKind::PermissionDenied,
+            Self::AlreadyExists(_) => FileErrorKind::AlreadyExists,
+            Self::OperationFailed(_) => FileErrorKind::Failed,
+            Self::TooLarge { .. } => FileErrorKind::TooLarge,
+            Self::NotSupported => FileErrorKind::NotSupported,
+            Self::Io(e) => FileErrorKind::from_io(e.kind()),
+        }
+    }
+
+    /// What failed, in the backend's own words, without the generic
+    /// `Operation failed:` / `I/O error:` prefixes (#6592). The descriptive
+    /// prefixes (`File not found: …`, `Permission denied: …`) are kept: they
+    /// are the plain description.
+    pub fn detail(&self) -> String {
+        let text = self.to_string();
+        FILE_ERROR_NOISE_PREFIXES
+            .iter()
+            .find_map(|prefix| text.strip_prefix(prefix))
+            .map(str::to_string)
+            .unwrap_or(text)
+    }
+
+    /// The connection carrying a file operation was lost or is not open
+    /// (#6592): an [`Io`](Self::Io) error of kind
+    /// [`ConnectionAborted`](std::io::ErrorKind::ConnectionAborted).
+    pub fn connection_lost(message: impl Into<String>) -> Self {
+        Self::Io(std::io::Error::new(
+            std::io::ErrorKind::ConnectionAborted,
+            message.into(),
+        ))
+    }
+
+    /// A file operation that did not complete in time (#6592).
+    pub fn timed_out(message: impl Into<String>) -> Self {
+        Self::Io(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            message.into(),
+        ))
+    }
+
+    /// The target filesystem is full (#6592).
+    pub fn disk_full(message: impl Into<String>) -> Self {
+        Self::Io(std::io::Error::new(
+            std::io::ErrorKind::StorageFull,
+            message.into(),
+        ))
+    }
+
+    /// An I/O error of `kind` on `path`, keeping both the path and the OS
+    /// description in the message (#6592). Not found and permission denied
+    /// become their typed variants, carrying the path as before.
+    pub fn from_io_at(e: std::io::Error, path: &str) -> Self {
+        match e.kind() {
+            std::io::ErrorKind::NotFound => Self::NotFound(path.to_string()),
+            std::io::ErrorKind::PermissionDenied => Self::PermissionDenied(path.to_string()),
+            std::io::ErrorKind::AlreadyExists => Self::AlreadyExists(path.to_string()),
+            kind => Self::Io(std::io::Error::new(kind, format!("{path}: {e}"))),
+        }
+    }
+
+    /// Classify the error text a shell command printed (`rm`, `mv`, `mkdir`
+    /// run through `docker exec` or `wsl.exe`) or a server reply (#6592).
+    /// Only that text is available there, so the common POSIX wordings are
+    /// matched; anything else is an [`OperationFailed`](Self::OperationFailed)
+    /// carrying the text unchanged.
+    pub fn from_command_output(text: &str) -> Self {
+        let message = text.trim().to_string();
+        let lower = message.to_lowercase();
+        let has = |needle: &str| lower.contains(needle);
+        if has("no such file") || has("not found") {
+            Self::NotFound(message)
+        } else if has("permission denied") || has("operation not permitted") {
+            Self::PermissionDenied(message)
+        } else if has("file exists") || has("already exists") {
+            Self::AlreadyExists(message)
+        } else if has("no space left") || has("disk quota exceeded") {
+            Self::disk_full(message)
+        } else if has("is a directory") {
+            Self::Io(std::io::Error::new(
+                std::io::ErrorKind::IsADirectory,
+                message,
+            ))
+        } else {
+            Self::OperationFailed(message)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -632,6 +801,104 @@ mod tests {
         let io_err = std::io::Error::new(std::io::ErrorKind::BrokenPipe, "pipe broke");
         let session_err: SessionError = io_err.into();
         assert_eq!(session_err.to_string(), "I/O error: pipe broke");
+    }
+
+    /// Every typed variant maps to its kind; an I/O error goes by its
+    /// `ErrorKind` (#6592).
+    #[test]
+    fn file_error_kind_per_variant() {
+        use std::io::{Error as IoError, ErrorKind as K};
+        let cases = [
+            (FileError::NotFound("/a".into()), FileErrorKind::NotFound),
+            (
+                FileError::PermissionDenied("/a".into()),
+                FileErrorKind::PermissionDenied,
+            ),
+            (
+                FileError::AlreadyExists("/a".into()),
+                FileErrorKind::AlreadyExists,
+            ),
+            (
+                FileError::OperationFailed("x".into()),
+                FileErrorKind::Failed,
+            ),
+            (
+                FileError::TooLarge { size: 2, limit: 1 },
+                FileErrorKind::TooLarge,
+            ),
+            (FileError::NotSupported, FileErrorKind::NotSupported),
+            (FileError::disk_full("full"), FileErrorKind::DiskFull),
+            (
+                FileError::connection_lost("gone"),
+                FileErrorKind::ConnectionLost,
+            ),
+            (FileError::timed_out("slow"), FileErrorKind::Timeout),
+            (
+                FileError::Io(IoError::new(K::BrokenPipe, "x")),
+                FileErrorKind::ConnectionLost,
+            ),
+            (
+                FileError::Io(IoError::new(K::IsADirectory, "x")),
+                FileErrorKind::IsDirectory,
+            ),
+            (FileError::Io(IoError::other("x")), FileErrorKind::Failed),
+        ];
+        for (err, kind) in cases {
+            assert_eq!(err.kind(), kind, "{err}");
+        }
+    }
+
+    /// `detail` drops only the generic prefixes (#6592).
+    #[test]
+    fn file_error_detail_drops_generic_prefixes_only() {
+        assert_eq!(
+            FileError::OperationFailed("readdir failed: x".into()).detail(),
+            "readdir failed: x"
+        );
+        assert_eq!(FileError::disk_full("/srv: full").detail(), "/srv: full");
+        assert_eq!(
+            FileError::PermissionDenied("/etc/passwd".into()).detail(),
+            "Permission denied: /etc/passwd"
+        );
+    }
+
+    /// Shell and server wordings classify to their kind (#6592).
+    #[test]
+    fn file_error_from_command_output_classifies_common_wordings() {
+        let kind = |text: &str| FileError::from_command_output(text).kind();
+        assert_eq!(
+            kind("rm: cannot remove '/a': No such file or directory"),
+            FileErrorKind::NotFound
+        );
+        assert_eq!(
+            kind("rm: cannot remove '/a': Permission denied"),
+            FileErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            kind("chown: changing ownership of '/a': Operation not permitted"),
+            FileErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            kind("mkdir: cannot create directory '/a': File exists"),
+            FileErrorKind::AlreadyExists
+        );
+        assert_eq!(
+            kind("cp: error writing '/a': No space left on device"),
+            FileErrorKind::DiskFull
+        );
+        assert_eq!(kind("something odd\n"), FileErrorKind::Failed);
+        assert_eq!(FileError::from_command_output("  odd  \n").detail(), "odd");
+    }
+
+    /// `from_io_at` keeps the path and the kind (#6592).
+    #[test]
+    fn file_error_from_io_at_keeps_path_and_kind() {
+        use std::io::{Error as IoError, ErrorKind as K};
+        let err = FileError::from_io_at(IoError::new(K::StorageFull, "no space"), "/srv/a");
+        assert_eq!(err.kind(), FileErrorKind::DiskFull);
+        assert_eq!(err.detail(), "/srv/a: no space");
+        let err = FileError::from_io_at(IoError::new(K::AlreadyExists, "x"), "/srv/a");
+        assert!(matches!(err, FileError::AlreadyExists(ref p) if p == "/srv/a"));
     }
 
     #[test]
