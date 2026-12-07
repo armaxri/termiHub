@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { useAppStore } from "@/store/appStore";
+import { useMonitorDownAlerts } from "./monitorDownAlerts";
 
 interface MonitorShowRequest {
   /** The monitor whose checks the page is asked to show, until it takes it. */
@@ -26,6 +27,8 @@ export const useMonitorShowRequest = create<MonitorShowRequest>((set) => ({
 
 /** Open the HTTP monitor page (its one tab) showing monitor `id`'s checks. */
 export function openMonitor(id: string): void {
+  // Opened: its down marker has been seen (#6829).
+  useMonitorDownAlerts.getState().clear(id);
   useMonitorShowRequest.getState().request(id);
   useAppStore.getState().openNetworkDiagnosticTab("http-monitor");
 }

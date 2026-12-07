@@ -103,7 +103,7 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
     // Like a Services row, it names the machine only when that is not this
     // computer (live review 2026-11-28); its state is one word.
     expect(q('[data-testid="monitor-machine-up"]')).toBeNull();
-    expect(q('[data-testid="monitor-marker-up"]')?.textContent).toBe("Running");
+    expect(q('[data-testid="monitor-marker-up"]')?.textContent).toBe("Up");
     expect(row.getAttribute("aria-description")).toBe(
       "GET every 30s · expects 200. Last check: 200 in 42 ms, just now"
     );
