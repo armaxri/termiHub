@@ -19,7 +19,6 @@
 //! The filesystem is reached only through an injected probe, so every rule is
 //! unit-testable on any platform; [`path_kind`] is the live probe.
 
-use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use crate::errors::{ConnectFailureKind, SessionError};

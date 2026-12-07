@@ -106,7 +106,10 @@ fn notice_names_both_directories_and_is_dim() {
 #[test]
 fn notice_without_a_fallback_says_default_directory() {
     let text = String::from_utf8(missing_directory_notice(Path::new("/gone"), None)).unwrap();
-    assert!(text.contains("started in the default directory"), "{text:?}");
+    assert!(
+        text.contains("started in the default directory"),
+        "{text:?}"
+    );
 }
 
 // ── Shell program ──────────────────────────────────────────────────────
@@ -115,7 +118,12 @@ fn notice_without_a_fallback_says_default_directory() {
 fn absolute_executable_passes() {
     let lookup = unix_lookup(&[]);
     assert_eq!(
-        check_shell_program("/opt/foo/mysh", None, &lookup, fs(&[("/opt/foo/mysh", EXEC)])),
+        check_shell_program(
+            "/opt/foo/mysh",
+            None,
+            &lookup,
+            fs(&[("/opt/foo/mysh", EXEC)])
+        ),
         Ok(())
     );
 }
@@ -183,7 +191,12 @@ fn bare_name_missing_from_path_is_not_found() {
 fn an_executable_later_on_path_wins_over_an_unusable_earlier_one() {
     let lookup = unix_lookup(&["/a", "/b"]);
     assert_eq!(
-        check_shell_program("sh", None, &lookup, fs(&[("/a/sh", NOEXEC), ("/b/sh", EXEC)])),
+        check_shell_program(
+            "sh",
+            None,
+            &lookup,
+            fs(&[("/a/sh", NOEXEC), ("/b/sh", EXEC)])
+        ),
         Ok(())
     );
 }
@@ -192,7 +205,12 @@ fn an_executable_later_on_path_wins_over_an_unusable_earlier_one() {
 fn bare_name_only_present_without_execute_bit_is_not_executable() {
     let lookup = unix_lookup(&["/a", "/b"]);
     assert_eq!(
-        check_shell_program("sh", None, &lookup, fs(&[("/a/sh", DIR), ("/b/sh", NOEXEC)])),
+        check_shell_program(
+            "sh",
+            None,
+            &lookup,
+            fs(&[("/a/sh", DIR), ("/b/sh", NOEXEC)])
+        ),
         Err(ShellProgramProblem::NotExecutable)
     );
 }
@@ -266,7 +284,10 @@ fn verdict_spawns_a_found_program() {
 #[test]
 fn errors_carry_typed_kinds_and_name_the_program() {
     let err = shell_program_error("/opt/foo", ShellProgramProblem::NotFound);
-    assert_eq!(err.connect_failure_kind(), Some(ConnectFailureKind::NotFound));
+    assert_eq!(
+        err.connect_failure_kind(),
+        Some(ConnectFailureKind::NotFound)
+    );
     assert!(err.user_message().contains("/opt/foo"));
 
     for problem in [
