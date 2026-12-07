@@ -81,10 +81,14 @@ function focusTerminalRegion(main: Element): boolean {
       )
     : undefined;
   const selectedTab = "[role='tab'][aria-selected='true']";
+  // A panel left with no tabs offers its empty-state next steps (#6593).
+  const emptyState = (activePanel ?? main).querySelector(".split-view__empty-panel");
   return focusFirst([
     activePanel?.querySelector<HTMLElement>(selectedTab),
+    ...(activePanel && emptyState ? focusableWithin(emptyState) : []),
     main.querySelector<HTMLElement>(`.split-view-group--active ${selectedTab}`),
     main.querySelector<HTMLElement>(selectedTab),
+    ...(emptyState ? focusableWithin(emptyState) : []),
     ...focusableWithin(main),
   ]);
 }
