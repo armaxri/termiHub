@@ -20,6 +20,7 @@
 
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
 import { placeFolder, type FolderPlacement } from "@/utils/folderMove";
+import { orderSiblingFolders } from "@/utils/connectionTreeTools";
 
 /**
  * The projected connections view model: the flat folder tree plus the flat
@@ -165,5 +166,33 @@ export function setFolderExpanded(folderId: string, isExpanded: boolean): Connec
   return (view) => ({
     folders: view.folders.map((f) => (f.id === folderId ? { ...f, isExpanded } : f)),
     connections: view.connections,
+  });
+}
+
+/** Set `isExpanded` on every listed folder at once (#6842: collapse / expand all). */
+export function setFoldersExpanded(
+  folderIds: readonly string[],
+  isExpanded: boolean
+): ConnectionsFold {
+  const ids = new Set(folderIds);
+  return (view) => ({
+    folders: view.folders.map((f) => (ids.has(f.id) ? { ...f, isExpanded } : f)),
+    connections: view.connections,
+  });
+}
+
+/**
+ * Put the subfolders of `parentId` (`null` = top level) in the order of
+ * `folderIds` and the connections in the order of `connectionIds` (#6842: one
+ * level's "Sort by name" and its Undo). Set-shaped, like every fold here.
+ */
+export function orderTreeLevel(
+  parentId: string | null,
+  folderIds: readonly string[],
+  connectionIds: readonly string[]
+): ConnectionsFold {
+  return (view) => ({
+    folders: orderSiblingFolders(view.folders, parentId, folderIds),
+    connections: orderConnections(connectionIds)(view).connections,
   });
 }

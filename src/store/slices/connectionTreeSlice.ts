@@ -37,6 +37,7 @@ import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { deferDelete, isDeleteUndone, showUndoToast } from "@/utils/undoableDelete";
 import { duplicateConnections, type DuplicateTarget } from "./connectionDuplicate";
+import { setFoldersExpandedPersisted, sortLevelByName } from "./connectionTreeTools";
 import {
   currentFolderPlacement,
   folderMoveRefusal,
@@ -70,6 +71,17 @@ export interface ConnectionTreeSlice {
   /** Reload connections from the backend using the versioned reload guard. */
   reloadConnectionsFromBackend: () => void;
   toggleFolder: (folderId: string) => void;
+  /**
+   * Expand or collapse many folders at once (#6842): Collapse all / Expand all
+   * and Alt+click on a folder's subtree. Persists each folder that changes.
+   */
+  setFoldersExpanded: (folderIds: readonly string[], expanded: boolean) => void;
+  /**
+   * Sort the subfolders and connections directly in `parentId` (`null` = the
+   * top level) by name (#6842): a one-shot, persisted reorder (natural order,
+   * folders first) with an Undo toast that restores the old order in one step.
+   */
+  sortFolderByName: (parentId: string | null) => void;
   /**
    * Add a connection: optimistic overlay, then persist. Resolves with the id it
    * was stored under (the backend recomputes it from folder + name), or `null`
@@ -398,6 +410,10 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         toast.error(`Failed to save folder state: ${errorMessage(err)}`);
       });
     },
+
+    setFoldersExpanded: (folderIds, expanded) => setFoldersExpandedPersisted(folderIds, expanded),
+
+    sortFolderByName: (parentId) => sortLevelByName(parentId),
 
     reloadConnectionsFromBackend: () => {
       frontendLog("connection_sync", "focus reload: triggered by external event");
