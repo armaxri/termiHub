@@ -696,8 +696,9 @@ for (const win of WINDOWS) {
 
     test("empty plugins view leads to the plugin index and back", async ({ page }, testInfo) => {
       // #6476: with nothing installed the Plugins view says what plugins are,
-      // shows no search box, and reaches Browse plugins in one click; Settings
-      // ▸ Plugins says nothing is installed and leads back to the view.
+      // shows no search box, and "Browse plugins…" reaches Settings ▸ Plugins ▸
+      // Add a plugin in one click (#6678); Settings ▸ Plugins says nothing is
+      // installed and leads back to the view.
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page);
       await showSidebar(page, "plugins");
@@ -709,7 +710,7 @@ for (const win of WINDOWS) {
       await empty.locator("[data-testid=plugin-browse]").click();
       const browse = page.locator("[data-testid=settings-plugin-catalog]");
       await browse.waitFor();
-      await expect(browse.getByRole("heading", { name: "Browse plugins" })).toBeInViewport();
+      await expect(browse.getByRole("heading", { name: "Add a plugin" })).toBeInViewport();
       await expect(page.locator("[data-testid=plugin-settings-empty]")).toContainText(
         "No plugins installed yet."
       );
