@@ -154,11 +154,22 @@ export function ServiceEditorShell({
   );
 }
 
-/** "New service · Web server (HTTP)", or what a saved one is. */
-export function editorSubtitle(isNew: boolean, technical: string, running = false): string {
+/**
+ * "New service · Web server (HTTP)", or what a saved one is. While it runs it
+ * says so (#6117, F-013), and that saved changes wait for a restart only when
+ * they do (#6774).
+ */
+export function editorSubtitle(
+  isNew: boolean,
+  technical: string,
+  running = false,
+  restartPending = false
+): string {
   if (isNew) return tf("service.editor.new", { technical });
-  // Said always while it runs, not only once something changed (#6117, F-013).
-  return running ? tf("service.editor.running", { technical }) : technical;
+  if (!running) return technical;
+  return tf(restartPending ? "service.editor.runningPending" : "service.editor.running", {
+    technical,
+  });
 }
 
 /**

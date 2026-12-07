@@ -197,3 +197,52 @@ fn a_restarted_manager_does_not_bring_a_deleted_server_back() {
         .collect();
     assert_eq!(ids, ["stays"]);
 }
+
+/// A loopback port nothing listens on now.
+fn free_port() -> u16 {
+    TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .map(|addr| addr.port())
+        .expect("a free port")
+}
+
+#[test]
+fn a_save_while_it_runs_keeps_the_real_address_until_a_restart() {
+    // #6774: "Save, apply later" must not move the row to an address nothing
+    // listens on.
+    let dir = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let h = harness(dir.path());
+    let config = on_free_port(http("web", "s3cret"), root.path());
+    let addr = h.save_and_start(config.clone());
+    let row = |h: &Harness| h.manager.get_states().unwrap().remove(0);
+    let running = format!("127.0.0.1:{}", addr.port());
+    assert_eq!(row(&h).bound_address.as_deref(), Some(running.as_str()));
+    assert!(!row(&h).restart_pending);
+
+    // A new name needs no restart; the password is kept, not resent.
+    let mut renamed = config.clone();
+    renamed.name = "Renamed".to_string();
+    if let Some(auth) = &mut renamed.http_auth {
+        auth.password.clear();
+    }
+    h.manager.save_config(renamed.clone()).unwrap();
+    assert!(!row(&h).restart_pending);
+
+    // Save, apply later with a new port.
+    let mut moved = renamed;
+    moved.port = free_port();
+    h.manager.save_config(moved.clone()).unwrap();
+    let state = row(&h);
+    assert_eq!(state.bound_address.as_deref(), Some(running.as_str()));
+    assert!(state.restart_pending);
+
+    // The restart applies it.
+    h.manager.stop_server("web").unwrap();
+    h.manager.start_server("web").unwrap();
+    let state = row(&h);
+    let now = format!("127.0.0.1:{}", moved.port);
+    assert_eq!(state.bound_address.as_deref(), Some(now.as_str()));
+    assert!(!state.restart_pending);
+    h.manager.stop_server("web").unwrap();
+}

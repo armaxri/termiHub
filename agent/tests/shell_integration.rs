@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::Duration;
 
+use termihub_core::backends::local_shell_scratch_env::ScratchShellEnv;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 
@@ -196,6 +197,8 @@ fn spawn_daemon_with_env(
     let mut child = Command::new(agent_binary())
         .arg("--daemon")
         .arg(session_id)
+        // The daemon's shell starts in a scratch HOME/ZDOTDIR/XDG_*/HISTFILE (#6759).
+        .envs(ScratchShellEnv::shared().vars())
         .envs(extra_env.iter().copied())
         .env("TERMIHUB_SOCKET_PATH", socket_path)
         .env("TERMIHUB_TYPE_ID", "local")

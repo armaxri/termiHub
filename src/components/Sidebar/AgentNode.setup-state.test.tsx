@@ -125,7 +125,8 @@ function byTestId<T extends HTMLElement = HTMLElement>(id: string): T | null {
 const stateDot = () => byTestId(`agent-state-${AGENT_ID}`);
 const connectButton = () => byTestId<HTMLButtonElement>(`agent-connect-${AGENT_ID}`);
 const reconnectButton = () => byTestId<HTMLButtonElement>(`agent-reconnect-${AGENT_ID}`);
-const setupButton = () => byTestId<HTMLButtonElement>(`agent-setup-${AGENT_ID}`);
+// The reason line's step is the row's one Set up action (#6721).
+const setupButton = () => byTestId<HTMLButtonElement>(`agent-reason-step-setup-${AGENT_ID}`);
 const installingMarker = () => byTestId(`agent-installing-${AGENT_ID}`);
 
 async function settle() {

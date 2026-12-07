@@ -41,19 +41,32 @@ export interface ConnectCanceledNextStep {
 }
 
 /**
+ * The toast id for a canceled connect to `key` (#6693): one per connection,
+ * so canceling the same connect again replaces its toast instead of stacking
+ * a second, identical one with its own Retry.
+ */
+export function connectCanceledToastId(key: string): string {
+  return `connect-canceled:${key}`;
+}
+
+/**
  * Acknowledge the attended cancel of the connect to `name`. `after` is what
  * the user canceled: the unlock dialog, or a prompt (or the connect itself).
+ * `key` identifies the connection (its id; the name when it has none): a
+ * repeated cancel of the same connection updates its one toast (#6693).
  */
 export function toastConnectCanceled(
   name: string,
   after: "unlock" | "prompt",
-  next: ConnectCanceledNextStep
+  next: ConnectCanceledNextStep,
+  key: string = name
 ): void {
   const locked = after === "unlock" && next.typePasswordInstead !== undefined;
   const onClick = locked && next.typePasswordInstead ? next.typePasswordInstead : next.retry;
   // toast-policy: explains-outcome — the canceled dialog is gone and no tab opens; this names
   // the connect that stopped and offers the next step (#5838, #5881).
   toast.info(locked ? connectCanceledLockedText(name) : connectCanceledText(name), {
+    id: connectCanceledToastId(key),
     testId: CONNECT_CANCELED_TOAST_TEST_ID,
     action: {
       label: locked ? CONNECT_CANCELED_TYPE_PASSWORD_LABEL : CONNECT_CANCELED_RETRY_LABEL,

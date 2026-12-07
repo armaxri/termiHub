@@ -268,6 +268,7 @@ describe("round trip (#5818)", () => {
       expect(editor.onSave).toHaveBeenCalledWith({
         automation: null,
         run: false,
+        runTabId: null,
         schedule: false,
       });
     }
@@ -306,6 +307,7 @@ describe("saving", () => {
     expect(editor.onSave).toHaveBeenCalledWith({
       automation: { ...stored, name: "Renamed" },
       run: true,
+      runTabId: null,
       schedule: false,
     });
   });

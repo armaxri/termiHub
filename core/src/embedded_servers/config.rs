@@ -291,6 +291,16 @@ pub struct ServerState {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub started_at: Option<String>,
+    /// While it runs: the `host:port` its listener really listens on, which a
+    /// save that waits for a restart does not change (#6774).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub bound_address: Option<String>,
+    /// While it runs: its saved settings differ from the ones it runs with, and
+    /// apply when it restarts (#6774). Desktop only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub restart_pending: bool,
 }
 
 /// Top-level schema for the embedded_servers.json file.

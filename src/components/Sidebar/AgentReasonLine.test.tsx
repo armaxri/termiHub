@@ -16,6 +16,7 @@ describe("AgentReasonLine (#6392)", () => {
           text: "Could not reach agent-down.example.com.",
           host: "agent-down.example.com",
           steps: STEPS,
+          tone: "error",
         }}
         onStep={vi.fn()}
       />
@@ -30,7 +31,7 @@ describe("AgentReasonLine (#6392)", () => {
     const html = renderToStaticMarkup(
       <AgentReasonLine
         agentId="a"
-        reason={{ text: "Read /etc/ssh/config failed", steps: STEPS }}
+        reason={{ text: "Read /etc/ssh/config failed", steps: STEPS, tone: "error" }}
         onStep={vi.fn()}
       />
     );
@@ -48,6 +49,7 @@ describe("AgentReasonLine next steps (#6526)", () => {
       { id: "edit" as const, label: "Edit connection" },
       { id: "details" as const, label: "Show error" },
     ],
+    tone: "error" as const,
   };
 
   function render(onStep = vi.fn()) {
@@ -112,8 +114,39 @@ describe("AgentReasonLine next steps (#6526)", () => {
 
   it("shows no steps line when there is no step", () => {
     const html = renderToStaticMarkup(
-      <AgentReasonLine agentId="a" reason={{ text: "x", steps: [] }} onStep={vi.fn()} />
+      <AgentReasonLine
+        agentId="a"
+        reason={{ text: "x", steps: [], tone: "error" }}
+        onStep={vi.fn()}
+      />
     );
     expect(html).not.toContain("agent-node__steps");
+  });
+});
+
+describe("AgentReasonLine tone (#6692)", () => {
+  it("shows a failure as an error and a missing agent as a neutral next step", () => {
+    const failed = renderToStaticMarkup(
+      <AgentReasonLine
+        agentId="a"
+        reason={{ text: "x", steps: [], tone: "error" }}
+        onStep={vi.fn()}
+      />
+    );
+    expect(failed).toContain('data-state="error"');
+    const missing = renderToStaticMarkup(
+      <AgentReasonLine
+        agentId="a"
+        reason={{
+          text: "The termiHub agent is not installed on box.",
+          steps: [{ id: "setup", label: "Set up agent" }],
+          tone: "info",
+        }}
+        onStep={vi.fn()}
+      />
+    );
+    expect(missing).toContain('data-state="info"');
+    expect(missing).not.toContain('data-state="error"');
+    expect(missing).not.toContain("Show error");
   });
 });

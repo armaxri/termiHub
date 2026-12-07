@@ -231,10 +231,10 @@ exit /b %errorlevel%
 :g_wire_fixtures_stale
 call cargo test -p termihub --lib ipc_wire_fixtures || exit /b 1
 set "STALE="
-for /f "delims=" %%S in ('git status --porcelain -- src/test/fixtures/wire') do set "STALE=1"
+for /f "delims=" %%S in ('git status --porcelain -- src/test/fixtures/wire tests/visual/harness/builtinConnectionTypes.json') do set "STALE=1"
 if not defined STALE exit /b 0
 echo IPC wire fixtures are stale; commit the regenerated files:
-git status --porcelain -- src/test/fixtures/wire
+git status --porcelain -- src/test/fixtures/wire tests/visual/harness/builtinConnectionTypes.json
 exit /b 1
 
 :g_machete

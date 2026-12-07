@@ -989,6 +989,8 @@ pub fn run() -> anyhow::Result<()> {
             // Credentials
             commands::credential::get_credential_store_status,
             commands::credential::count_saved_credentials,
+            commands::credential::count_all_saved_credentials,
+            commands::credential::delete_all_saved_credentials,
             commands::credential::unlock_credential_store,
             commands::credential::reset_credential_store,
             commands::credential::lock_credential_store,
@@ -1022,6 +1024,11 @@ pub fn run() -> anyhow::Result<()> {
             commands::backup::apply_backup_restore,
             commands::backup::list_restored_off,
             commands::backup::dismiss_restored_off,
+            commands::backup::get_restore_safety_notice,
+            commands::backup::dismiss_restore_safety_notice,
+            commands::backup::undo_backup_restore,
+            commands::backup::delete_restore_safety_copy,
+            commands::backup::classify_backup_file,
             commands::backup::restart_after_backup_restore,
             // Portable mode
             commands::portable::get_app_mode,

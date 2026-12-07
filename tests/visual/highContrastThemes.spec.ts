@@ -458,7 +458,11 @@ for (const theme of THEMES) {
         shadow: getComputedStyle(el).boxShadow,
         border: getComputedStyle(el).borderTopColor,
       }));
-      expect(field.shadow).toContain(`${rgb(theme.colors.focusBorder)} 0px 0px 0px 5px`);
+      // A focused field in error shows one ring, in the error colour (#6732):
+      // the same 5px high-contrast ring, never a red border inside a focus ring.
+      expect(field.shadow).toContain(`${rgb(theme.colors.colorError)} 0px 0px 0px 5px`);
+      expect(field.shadow).not.toContain(rgb(theme.colors.focusBorder));
+      expect(field.border).toBe(rgb(theme.colors.colorError));
       const errorColors = await error.evaluate((el) => {
         let bg = "rgb(255, 255, 255)";
         for (let n: Element | null = el; n; n = n.parentElement) {
@@ -475,8 +479,8 @@ for (const theme of THEMES) {
         "inline error text"
       ).toBeGreaterThanOrEqual(7);
       expect(
-        await contrast(page, rgb(theme.colors.focusBorder), errorColors.bg),
-        "focus ring on the dialog"
+        await contrast(page, rgb(theme.colors.colorError), errorColors.bg),
+        "error focus ring on the dialog"
       ).toBeGreaterThanOrEqual(3);
       await shoot(page, dialog, "dialog-errors", theme.id, testInfo);
     });
