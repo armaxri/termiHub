@@ -27,6 +27,7 @@ import { useTerminalRegistry } from "./TerminalRegistry";
 import { withSetupOutcome } from "./AgentSetupTabStrip";
 import { StripTab, type StripTabActions } from "./StripTab";
 import { TabListMenu } from "./TabListMenu";
+import { serviceTabState, useServiceStateMaps } from "./serviceTabState";
 import { useTabStripOverflow } from "./useTabStripOverflow";
 import { sessionEndNoticeForTab } from "./TerminalDisconnectOverlay";
 import { isProcessEnd } from "./dropCopy";
@@ -244,7 +245,11 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
     focusRovingTab(e, current);
   };
 
-  // A terminal tab's connection status, shown by its tab and in the tab list.
+  // A saved tunnel's or file server's state (#6777, #6784), for the tab list.
+  const serviceMaps = useServiceStateMaps();
+
+  // A terminal tab's connection status, or a service tab's state, shown by its
+  // tab and in the tab list.
   const statusOf = (tab: TerminalTab): TabStatus | undefined =>
     tab.contentType === "terminal"
       ? withSetupOutcome(
@@ -265,7 +270,10 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
           setupTabs[tab.id],
           terminalEnds[tab.id]?.exit
         )
-      : undefined;
+      : serviceTabState(tab, serviceMaps)?.status;
+  // A service tab's state in the service's own words ("Error"), not a terminal's.
+  const statusLabelOf = (tab: TerminalTab): string | undefined =>
+    serviceTabState(tab, serviceMaps)?.word;
 
   // Overflow affordances (#6393): edge fades, the "N more" tab list, the
   // active tab kept in view, and a vertical wheel scrolling the strip.
@@ -464,6 +472,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
           hiddenIds={overflow.hiddenIds}
           titleOf={(tab) => getTabDisplayTitle(tab, allTabs)}
           statusOf={statusOf}
+          statusLabelOf={statusLabelOf}
           onSelect={activateFromKeyboard}
           onOpen={overflow.revealActive}
         />

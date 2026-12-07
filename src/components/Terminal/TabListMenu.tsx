@@ -36,8 +36,13 @@ export interface TabListMenuProps {
   hiddenIds?: readonly string[];
   /** The title the strip shows for a tab. */
   titleOf: (tab: TerminalTab) => string;
-  /** A terminal tab's connection status, if any. */
+  /** A terminal tab's connection status, or a service tab's state (#6784), if any. */
   statusOf: (tab: TerminalTab) => TabStatus | undefined;
+  /**
+   * The words for a tab's state when they are not the terminal's, e.g. a
+   * tunnel's "Error" (#6784). `undefined` falls back to the terminal label.
+   */
+  statusLabelOf?: (tab: TerminalTab) => string | undefined;
   /** Switch to the picked tab. */
   onSelect: (tab: TerminalTab) => void;
   /** Called as the list opens: the strip brings the ticked (active) tab into view. */
@@ -62,15 +67,16 @@ export const TAB_LIST_FILTER_MIN_TABS = 15;
  * connected — the dot is enough, and "Connected" on every row is noise — and
  * named in text for every other state, the one a user is looking for.
  */
-function StatusHint({ status }: { status: TabStatus }) {
+function StatusHint({ status, label }: { status: TabStatus; label?: string }) {
   const Icon = STATUS_ICON[status];
   const connected = status === "connected";
+  const text = label ?? STATUS_LABELS[status];
   return (
     <span className="tab-list-menu__state">
       <span className={`tab__state-dot tab__state-dot--${status}`}>
         <Icon size={ICON_SIZE.xs} aria-hidden />
       </span>
-      {connected ? <span className="sr-only">{STATUS_LABELS[status]}</span> : STATUS_LABELS[status]}
+      {connected ? <span className="sr-only">{text}</span> : text}
     </span>
   );
 }
@@ -94,6 +100,7 @@ export function TabListMenu({
   hiddenIds,
   titleOf,
   statusOf,
+  statusLabelOf,
   onSelect,
   onOpen,
 }: TabListMenuProps) {
@@ -137,7 +144,7 @@ export function TabListMenu({
             </MenuItemIndicator>
           </span>
         }
-        hint={status ? <StatusHint status={status} /> : undefined}
+        hint={status ? <StatusHint status={status} label={statusLabelOf?.(tab)} /> : undefined}
       >
         <TabKindIcon tab={tab} />
         <span className="tab-list-menu__title">
