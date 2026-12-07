@@ -10,7 +10,9 @@
  *   visible however the reason is cut. No row is wider than its list.
  * - In the rendered app at the minimum window and the usual one, in dark and
  *   light: the docked Transfers panel with the same rows, the hint visible
- *   under the long reason, and the long reason's tooltip on hover.
+ *   under the long reason, and the long reason's tooltip on hover. The running
+ *   transfer is listed first, so its Pause and Cancel stay inside the capped
+ *   list (#6599); rows below the fold are counted in the footer.
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -39,6 +41,7 @@ const LONG_REASON_START = "Permission denied (os error 13)";
 const LONG_HINT = "Retry won't help until the permissions allow it.";
 const TOOLTIP = ".ui-tooltip__content";
 const LONG_NAME = (FAILED_TRANSFERS[LONG_REASON_ID] as { name: string }).name;
+const ACTIVE_NAME = (FAILED_TRANSFERS["visual-transfer-active"] as { name: string }).name;
 
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
@@ -259,6 +262,40 @@ for (const viewport of [
         const path = join(SCREENS, "failed-transfers", `panel--${size}--${theme}.png`);
         await page.screenshot({ path });
         await test.info().attach(`panel (${size}, ${theme})`, { path, contentType: "image/png" });
+
+        // #6599: the running transfer sorts first, so the failed rows never push
+        // it, or its Pause and Cancel, out of the capped list.
+        const names = await panel.locator("[data-testid=transfer-row-name]").allTextContents();
+        expect(names[0], "the running transfer is listed first").toBe(ACTIVE_NAME);
+        const view = await panel.locator("[data-testid=transfer-queue-list]").evaluate((list) => {
+          const listBox = list.getBoundingClientRect();
+          const inside = (sel: string) => {
+            const el = list.querySelector<HTMLElement>(sel);
+            if (!el) return false;
+            const b = el.getBoundingClientRect();
+            return b.height > 0 && b.top >= listBox.top - 1 && b.bottom <= listBox.bottom + 1;
+          };
+          const below = Array.from(list.children).filter(
+            (row) => row.getBoundingClientRect().bottom > listBox.bottom + 1
+          ).length;
+          return {
+            pause: inside("[data-testid=transfer-pause]"),
+            cancel: inside("[data-testid=transfer-cancel]"),
+            below,
+          };
+        });
+        expect.soft(view.pause, "the running transfer's Pause is in view").toBe(true);
+        expect.soft(view.cancel, "the running transfer's Cancel is in view").toBe(true);
+        // Rows below the fold are counted, since overlay scrollbars do not show them.
+        const more = panel.locator("[data-testid=transfer-queue-more]");
+        if (view.below > 0) {
+          await expect(more).toHaveText(`${view.below} more below`);
+        } else {
+          await expect(more).toHaveCount(0);
+        }
+        if (viewport.width < 1000) {
+          expect(view.below, "the long failed row is below the fold at 800x600").toBeGreaterThan(0);
+        }
 
         const longRow = panel.locator("[data-testid=transfer-row]").filter({ hasText: LONG_NAME });
         const long = longRow.locator(REASON);
