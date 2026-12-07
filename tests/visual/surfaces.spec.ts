@@ -343,10 +343,10 @@ for (const win of WINDOWS) {
       await report.finish();
     });
 
-    test("security settings with imported workspace confirmations", async ({ page }, testInfo) => {
+    test("trusted hosts with imported workspace confirmations", async ({ page }, testInfo) => {
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page, { importConfirmations: true });
-      await store(page, "openSettingsTab", { category: "security" });
+      await store(page, "openSettingsTab", { category: "trusted-hosts" });
       const section = page.locator("[data-testid=imported-confirmations]");
       await section.scrollIntoViewIfNeeded();
       // Wait until the keys are matched against the saved workspace (#4445).
@@ -354,7 +354,7 @@ for (const win of WINDOWS) {
       await page.locator("[data-testid=imported-confirmations-group-unused]").waitFor();
       await section.scrollIntoViewIfNeeded();
       await report.check(
-        "settings/security-imported-confirmations",
+        "settings/trusted-hosts-imported-confirmations",
         ".settings-panel:not(.settings-panel--hidden)"
       );
       await page.locator("[data-testid=imported-confirmations-revoke-all]").click();
