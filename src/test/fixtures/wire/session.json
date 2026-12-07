@@ -52,6 +52,16 @@
     }
   },
   "createConnection": "3f2b8c1e-5a4d-4e7b-9c0a-1d2e3f4a5b6c",
+  "directoryFallback": {
+    "home": {
+      "missing": "/srv/gone",
+      "startedIn": "/home/u"
+    },
+    "none": null,
+    "unknownHome": {
+      "missing": "/srv/gone"
+    }
+  },
   "sshAlgorithms": {
     "aead": {
       "cipher": "chacha20-poly1305@openssh.com",

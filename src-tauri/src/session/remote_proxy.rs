@@ -48,8 +48,8 @@ use serde_json::Value;
 use tracing::{debug, warn};
 
 use termihub_core::connection::{
-    Capabilities, ConnectionType, OutputReceiver, OutputReplay, SessionEndCause, SettingsSchema,
-    SshNegotiatedAlgorithms,
+    Capabilities, ConnectionType, DirectoryFallback, OutputReceiver, OutputReplay, SessionEndCause,
+    SettingsSchema, SshNegotiatedAlgorithms,
 };
 use termihub_core::errors::{CoreError, FileError, SessionError};
 use termihub_core::files::paste_guard::PathCanonicalizer;
@@ -110,6 +110,9 @@ pub struct RemoteProxy {
     /// [`exit_code`](ConnectionType::exit_code) once the output stream ended.
     /// Empty for an agent older than protocol 0.38.0.
     end_cause: SessionEndSlot,
+    /// A hosted local shell's missing starting directory, from the agent's
+    /// `connection.create` result (#6757). `None` for an older agent.
+    directory_fallback: Option<DirectoryFallback>,
 }
 
 impl RemoteProxy {
@@ -143,6 +146,7 @@ impl RemoteProxy {
             process_proxy: None,
             files_only: tokio::sync::watch::channel(false).0,
             end_cause: SessionEndSlot::new(),
+            directory_fallback: None,
         }
     }
 
@@ -231,6 +235,8 @@ impl RemoteProxy {
             process_proxy: None,
             files_only,
             end_cause,
+            // A re-attach is not a start: the strip was shown when it started.
+            directory_fallback: None,
         };
         Ok((proxy, outcome))
     }
@@ -400,6 +406,7 @@ impl ConnectionType for RemoteProxy {
         self.file_browser_proxy = None;
         self.monitoring_proxy = None;
         self.process_proxy = None;
+        self.directory_fallback = None;
 
         self.connected.store(false, Ordering::SeqCst);
         debug!(agent_id = self.agent_id(), "Remote proxy disconnected");
@@ -528,6 +535,12 @@ impl ConnectionType for RemoteProxy {
     /// of its own.
     fn exit_code(&self) -> Option<i32> {
         self.end_cause.exit_status()
+    }
+
+    /// A hosted local shell that started in home because its directory is
+    /// missing (#6757), as the agent's `connection.create` reported it.
+    fn directory_fallback(&self) -> Option<DirectoryFallback> {
+        self.directory_fallback.clone()
     }
 }
 
@@ -723,6 +736,7 @@ impl RemoteProxy {
         .map_err(create_error_to_session_error)?;
 
         let remote_sid = session_info.session_id.clone();
+        self.directory_fallback = session_info.directory_fallback.clone();
 
         // Set up output channel: an unbounded std channel the agent I/O task
         // never blocks or drops on (#4416, see `OutputSender`), bridged into the
@@ -3824,6 +3838,9 @@ mod tests {
 
     /// The negotiated SSH algorithms of agent-hosted sessions (#5896).
     mod ssh_algorithms_tests;
+
+    /// A hosted local shell's directory fallback (#6757).
+    mod directory_fallback_tests;
 
     /// Pastes between two sessions that reach one filesystem (#5355).
     mod cross_session_tests;

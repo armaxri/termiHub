@@ -51,6 +51,7 @@ import {
   createTerminal,
   getSettings,
   getSshAlgorithms,
+  getDirectoryFallback,
   listAgentConnections,
   loadConnectionsAndFolders,
 } from "./api";
@@ -169,6 +170,27 @@ describe("wire contract: SSH algorithms (#5896)", () => {
     expect(none).toBeNull();
     const fallback = sshSecurityChip(config, [], false, none)!.rows;
     expect(fallback.find((r) => r.id === "encryption")!.value).toBe("Encrypted (SSH)");
+  });
+});
+
+describe("wire contract: directory fallback (#6757)", () => {
+  it("names the missing directory, with or without where the shell started", async () => {
+    const fixtures = sessionFixture.directoryFallback;
+
+    respondWith(fixtures.home);
+    expect(await getDirectoryFallback("s-1")).toEqual({
+      missing: "/srv/gone",
+      startedIn: "/home/u",
+    });
+    expect(mockedInvoke).toHaveBeenLastCalledWith("get_directory_fallback", { sessionId: "s-1" });
+
+    respondWith(fixtures.unknownHome);
+    const unknown = await getDirectoryFallback("s-1");
+    expect(unknown?.missing).toBe("/srv/gone");
+    expect(unknown?.startedIn).toBeUndefined();
+
+    respondWith(fixtures.none);
+    expect(await getDirectoryFallback("s-1")).toBeNull();
   });
 });
 

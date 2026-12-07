@@ -654,6 +654,7 @@ impl AgentRpcClient for FakeAgent {
                 status: "running".to_string(),
                 attached: true,
                 definition_id: definition_id.map(str::to_string),
+                directory_fallback: None,
             }),
             answer => Ok(typed("create_session", answer)),
         }

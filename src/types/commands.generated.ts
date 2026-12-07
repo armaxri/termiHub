@@ -57,6 +57,7 @@ import type { CrashReportNotice } from "@/types/generated/CrashReportNotice";
 import type { CredentialStoreStatusInfo } from "@/types/generated/CredentialStoreStatusInfo";
 import type { DiagnosticsBundleEntry } from "@/types/generated/DiagnosticsBundleEntry";
 import type { DiagnosticsExportResult } from "@/types/generated/DiagnosticsExportResult";
+import type { DirectoryFallback } from "@/types/generated/DirectoryFallback";
 import type { DnsRecordType } from "@/types/generated/DnsRecordType";
 import type { DnsResult } from "@/types/generated/DnsResult";
 import type { DockerContainerInfo } from "@/types/generated/DockerContainerInfo";
@@ -385,6 +386,7 @@ export interface Commands {
   get_crash_report_notice: { args: undefined; result: null | CrashReportNotice };
   get_credential_store_status: { args: undefined; result: CredentialStoreStatusInfo };
   get_default_shell: { args: undefined; result: null | string };
+  get_directory_fallback: { args: { sessionId: string }; result: null | DirectoryFallback };
   get_embedded_server_activity: {
     args: { serverId: string; sinceSeq: null | number };
     result: null | ServerActivity;
