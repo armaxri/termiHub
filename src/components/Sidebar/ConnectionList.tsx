@@ -69,6 +69,13 @@ import { shouldShowInsecureFtpWarning } from "@/utils/ftpSecurity";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useSectionResize } from "@/hooks/useSectionResize";
 import { useTreeSelection } from "@/hooks/useTreeSelection";
+import { SelectionCountLine } from "./SelectionCountLine";
+import {
+  bulkCountFor,
+  bulkNamesList,
+  extendSelectionDelta,
+  isToggleSelectKey,
+} from "./connectionSelection";
 import {
   useSidebarFollowsActiveTab,
   revealConnectionRow,
@@ -445,6 +452,7 @@ const TreeNode = memo(function TreeNode({
                 depth={depth + 1}
                 siblingNames={childNames}
                 isSelected={selectedConnectionIds.has(conn.id)}
+                bulkCount={bulkCountFor(selectedConnectionIds, conn.id)}
                 onConnect={onConnect}
                 onEdit={onEdit}
                 onDelete={onDelete}
@@ -477,6 +485,12 @@ interface ConnectionItemProps extends Pick<
   connection: SavedConnection;
   depth: number;
   isSelected: boolean;
+  /**
+   * The size of the multi-selection this row belongs to, or 0 when the row is
+   * not part of one (#6838). The menu then names the count and offers only the
+   * actions that apply to the whole selection.
+   */
+  bulkCount: number;
   onConnect: (connection: SavedConnection) => void;
   onEdit: (connectionId: string) => void;
   onDelete: (connectionId: string) => void;
@@ -497,6 +511,7 @@ const ConnectionItem = memo(function ConnectionItem({
   depth,
   siblingNames,
   isSelected,
+  bulkCount,
   onConnect,
   onEdit,
   onDelete,
@@ -860,21 +875,32 @@ const ConnectionItem = memo(function ConnectionItem({
               <MenuSeparator />
             </>
           )}
-          <MenuItem
-            onSelect={() => onDuplicate(connection.id)}
-            data-testid="context-connection-duplicate"
-          >
-            <Copy size={ICON_SIZE.sm} /> Duplicate
-          </MenuItem>
-          <MenuSeparator />
-          <ConnectionMoveItems connection={connection} moveActions={moveActions} />
+          {/* Duplicate copies one row, so a multi-selection hides it rather
+              than copy only the clicked row; bulk duplicate is #6841. */}
+          {bulkCount === 0 && (
+            <>
+              <MenuItem
+                onSelect={() => onDuplicate(connection.id)}
+                data-testid="context-connection-duplicate"
+              >
+                <Copy size={ICON_SIZE.sm} /> Duplicate
+              </MenuItem>
+              <MenuSeparator />
+            </>
+          )}
+          <ConnectionMoveItems
+            connection={connection}
+            moveActions={moveActions}
+            bulkCount={bulkCount}
+          />
           <MenuSeparator />
           <MenuItem
             danger
             onSelect={() => onDelete(connection.id)}
             data-testid="context-connection-delete"
           >
-            <Trash2 size={ICON_SIZE.sm} /> Delete
+            <Trash2 size={ICON_SIZE.sm} />{" "}
+            {bulkCount > 0 ? `Delete ${bulkCount} connections` : "Delete"}
           </MenuItem>
         </ContextMenuContent>
       </ContextMenuRoot>
@@ -886,17 +912,23 @@ const ConnectionItem = memo(function ConnectionItem({
 function ConnectionMoveItems({
   connection,
   moveActions,
+  bulkCount,
 }: {
   connection: SavedConnection;
   moveActions: ConnectionMoveActions;
+  /** Size of the multi-selection the row is in, 0 for a single row (#6838). */
+  bulkCount: number;
 }) {
   const { folderTargets, canMoveBy, moveBy, moveToFolder } = moveActions;
-  const atRoot = connection.folderId === null;
+  // A selection moves as a whole into a folder, so "current" and the
+  // disabled state apply only to a single row.
+  const atRoot = bulkCount === 0 && connection.folderId === null;
   return (
     <>
       <MenuSub>
         <MenuSubTrigger data-testid="context-connection-move-folder">
-          <FolderInput size={ICON_SIZE.sm} /> Move to folder
+          <FolderInput size={ICON_SIZE.sm} />{" "}
+          {bulkCount > 0 ? `Move ${bulkCount} to folder` : "Move to folder"}
         </MenuSubTrigger>
         <MenuSubContent data-testid="context-connection-move-folder-submenu">
           <MenuItem
@@ -909,7 +941,7 @@ function ConnectionMoveItems({
           </MenuItem>
           {folderTargets.length > 0 && <MenuSeparator />}
           {folderTargets.map((target) => {
-            const isCurrent = connection.folderId === target.id;
+            const isCurrent = bulkCount === 0 && connection.folderId === target.id;
             return (
               <MenuItem
                 key={target.id}
@@ -924,6 +956,26 @@ function ConnectionMoveItems({
           })}
         </MenuSubContent>
       </MenuSub>
+      {/* Move up / down reorder one row; a selection only moves into a folder. */}
+      {bulkCount === 0 && (
+        <ConnectionReorderItems connection={connection} canMoveBy={canMoveBy} moveBy={moveBy} />
+      )}
+    </>
+  );
+}
+
+/** Move up / Move down for a single connection row (#4528). */
+function ConnectionReorderItems({
+  connection,
+  canMoveBy,
+  moveBy,
+}: {
+  connection: SavedConnection;
+  canMoveBy: ConnectionMoveActions["canMoveBy"];
+  moveBy: ConnectionMoveActions["moveBy"];
+}) {
+  return (
+    <>
       <MenuItem
         disabled={!canMoveBy(connection.id, -1)}
         onSelect={() => moveBy(connection.id, -1)}
@@ -1040,7 +1092,22 @@ export function ConnectionList() {
     handleAreaClick: handleTreeAreaClick,
     clearSelection: clearConnectionSelection,
     selectSingle: selectConnectionSingle,
+    toggleItem: toggleConnectionSelected,
+    extendTo: extendConnectionSelection,
+    selectAll: selectAllConnections,
   } = useTreeSelection(flatVisibleConnectionIds);
+  // The rows a menu action on `connectionId` acts on: the visible part of the
+  // selection when the row is in a multi-selection, else the row alone. A bulk
+  // action never reaches a row the user cannot see as selected (#6838).
+  const bulkTargetsFor = useCallback(
+    (connectionId: string): string[] => {
+      if (!selectedConnectionIds.has(connectionId) || selectedConnectionIds.size < 2) {
+        return [connectionId];
+      }
+      return flatVisibleConnectionIds.filter((id) => selectedConnectionIds.has(id));
+    },
+    [selectedConnectionIds, flatVisibleConnectionIds]
+  );
 
   // The selected row follows the focused tab's saved connection (#5642).
   const isKnownConnection = useCallback(
@@ -1196,22 +1263,22 @@ export function ConnectionList() {
   );
 
   // Shared roving-nav keydown handler (Up/Down, Home/End, Enter, type-ahead,
-  // Escape). The tree navigates focus without mutating the multi-selection, so
-  // the selection callbacks are intentionally inert; the drag/bulk selection is
-  // driven by mouse via useTreeSelection.
+  // Escape, Ctrl/Cmd+A). Plain navigation moves focus without touching the
+  // multi-selection (APG tree), so the range/single callbacks stay inert;
+  // Shift+Up/Down and Ctrl/Cmd+Space are handled in `handleTreeKeyDown` (#6838).
   const rovingKeyDown = useMemo(
     () =>
       makeKeyDownHandler({
         onActivate: activateNode,
         onNavigateUp: () => {},
         onRename: () => {},
-        onSelectAll: () => {},
+        onSelectAll: selectAllConnections,
         onClearSelection: clearConnectionSelection,
         getAnchorIndex: () => -1,
         onSelectRange: () => {},
         onSelectSingle: () => {},
       }),
-    [makeKeyDownHandler, activateNode, clearConnectionSelection]
+    [makeKeyDownHandler, activateNode, clearConnectionSelection, selectAllConnections]
   );
 
   // Keyboard / menu alternatives to dragging a connection (#4528, WCAG 2.1.1 /
@@ -1247,8 +1314,8 @@ export function ConnectionList() {
   // moves the whole selection; connections already in the folder are skipped.
   const moveConnectionToFolderFromMenu = useCallback(
     (connectionId: string, folderId: string | null) => {
-      const bulk = selectedConnectionIds.size > 1 && selectedConnectionIds.has(connectionId);
-      const candidates = bulk ? [...selectedConnectionIds] : [connectionId];
+      const candidates = bulkTargetsFor(connectionId);
+      const bulk = candidates.length > 1;
       const ids = candidates.filter(
         (id) => connections.find((c) => c.id === id)?.folderId !== folderId
       );
@@ -1257,7 +1324,7 @@ export function ConnectionList() {
       if (bulk) clearConnectionSelection();
     },
     [
-      selectedConnectionIds,
+      bulkTargetsFor,
       connections,
       moveConnectionToFolder,
       bulkMoveConnectionsToFolder,
@@ -1293,6 +1360,25 @@ export function ConnectionList() {
         event.preventDefault();
         event.stopPropagation();
         if (node.kind === "connection") moveConnectionBy(node.id, moveDelta);
+        return;
+      }
+      // Keyboard multi-select (#6838, APG tree): Shift+Up/Down extends the
+      // selection to the next row, Ctrl/Cmd+Space toggles the focused row.
+      const extendDelta = extendSelectionDelta(event);
+      if (extendDelta !== null) {
+        event.preventDefault();
+        const nextIndex = index + extendDelta;
+        const next = treeNodes[nextIndex];
+        if (!next) return;
+        focusRow(nextIndex);
+        if (next.kind === "connection") {
+          extendConnectionSelection(next.id, node.kind === "connection" ? node.id : null);
+        }
+        return;
+      }
+      if (isToggleSelectKey(event)) {
+        event.preventDefault();
+        if (node.kind === "connection") toggleConnectionSelected(node.id);
         return;
       }
       switch (event.key) {
@@ -1334,6 +1420,8 @@ export function ConnectionList() {
       rovingKeyDown,
       handleToggleFolder,
       moveConnectionBy,
+      extendConnectionSelection,
+      toggleConnectionSelected,
     ]
   );
 
@@ -1375,8 +1463,8 @@ export function ConnectionList() {
   // confirms unless the user opted out, like a folder delete (#5158).
   const handleDelete = useCallback(
     (connectionId: string, focusAfter?: FocusTarget) => {
-      const bulk = selectedConnectionIds.size > 1 && selectedConnectionIds.has(connectionId);
-      const targetIds = bulk ? [...selectedConnectionIds] : [connectionId];
+      const targetIds = bulkTargetsFor(connectionId);
+      const bulk = targetIds.length > 1;
       const doDelete = () => {
         deleteConnectionsWithUndo(targetIds);
         if (bulk) clearConnectionSelection();
@@ -1387,8 +1475,11 @@ export function ConnectionList() {
       // any target is still referenced as a saved jump host (#941): deleting it
       // would break those connections' chains once the undo window ends.
       const target = connections.find((c) => c.id === connectionId);
+      // A bulk confirm names what goes (#6838): the first five, then "+N more".
       const baseMessage = bulk
-        ? `Delete ${targetIds.length} connections?`
+        ? `Delete ${targetIds.length} connections? ${bulkNamesList(
+            targetIds.map((id) => connections.find((c) => c.id === id)?.name ?? id)
+          )}.`
         : `Delete “${target?.name ?? "this connection"}”?`;
 
       const subject = bulk ? "These connections are" : "This connection is";
@@ -1427,7 +1518,7 @@ export function ConnectionList() {
     },
     [
       deleteConnectionsWithUndo,
-      selectedConnectionIds,
+      bulkTargetsFor,
       clearConnectionSelection,
       connections,
       confirmUndoableDelete,
@@ -1888,6 +1979,12 @@ export function ConnectionList() {
                 />
               }
             />
+            {!localCollapsed && selectedConnectionIds.size > 1 && (
+              <SelectionCountLine
+                count={selectedConnectionIds.size}
+                onClear={clearConnectionSelection}
+              />
+            )}
             {!localCollapsed && savedNoMatch && (
               <p className="connection-list__no-match" data-testid="connection-list-saved-no-match">
                 No saved connections match.
@@ -2217,6 +2314,7 @@ function RootDropZone({
           onClick={onTreeAreaClick}
           role="tree"
           aria-label="Connections"
+          aria-multiselectable="true"
         >
           {isCreatingFolder && (
             <InlineFolderInput
@@ -2272,6 +2370,7 @@ function RootDropZone({
                 depth={0}
                 siblingNames={rootNames}
                 isSelected={selectedConnectionIds.has(conn.id)}
+                bulkCount={bulkCountFor(selectedConnectionIds, conn.id)}
                 onConnect={onConnect}
                 onEdit={onEdit}
                 onDelete={onDelete}

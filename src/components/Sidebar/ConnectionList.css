@@ -24,6 +24,16 @@
   font-size: var(--font-size-xs);
 }
 
+/* "3 selected · Clear" while the tree holds a multi-selection (#6838). */
+.connection-list__selection {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xxs) var(--spacing-md);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
 /* Wrapper for the entire Remote Agents section (header + agents) */
 .connection-list__remote-agents {
   display: flex;
