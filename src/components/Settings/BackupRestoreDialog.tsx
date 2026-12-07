@@ -3,6 +3,7 @@ import { open as openFileDialog } from "@/services/nativeDialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import {
   applyBackupRestore,
+  classifyBackupFile,
   isVaultError,
   previewBackupRestore,
   readBackupHeader,
@@ -13,15 +14,19 @@ import type {
   BackupRestorePreview,
   BackupRestoreRequest,
   BackupSectionPreview,
+  OtherFileKind,
 } from "@/types/backup";
 import type { VaultConflictStrategy } from "@/types/credential";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
 import { Modal, Button, Checkbox, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
+import { withLoggedFallback } from "@/utils/loggedFallback";
 import { BackupSectionRow, type SectionChoice } from "./BackupSectionRow";
 import { BackupSwitchedOff } from "./BackupSwitchedOff";
 import { startsOfChoice } from "@/utils/restoredStarts";
 import { BackupCredentialsRow } from "./BackupCredentialsRow";
+import { WrongFileAction } from "./WrongFileAction";
+import { useOlderPasswordImport } from "./OlderPasswordImport";
 import { getBasename } from "@/utils/paths";
 import { useAppStore } from "@/store/appStore";
 import { CREDENTIALS_NOT_RESTORED_TEXT } from "@/utils/credentialStorageCopy";
@@ -142,6 +147,11 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   const [error, setError] = useState("");
   // Save what the restore changes first, so it can be undone (#6811).
   const [safetyCopy, setSafetyCopy] = useState(true);
+  // A connections export or an older password export picked here by mistake:
+  // the dialog offers its own import instead (#6813).
+  const [wrongFile, setWrongFile] = useState<{ kind: OtherFileKind; text: string } | null>(null);
+  const olderImport = useOlderPasswordImport();
+  const setImportDialog = useAppStore((s) => s.setImportDialog);
   // A result raised while the dialog is open lands in its status line and
   // vanishes with it (#5830), so it is raised once the dialog closed (#6718).
   const afterClose = useToastAfterClose(open);
@@ -159,6 +169,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
     setRestoreCredentials(false);
     setCredentialStrategy("skip");
     setError("");
+    setWrongFile(null);
   }, [open]);
 
   const handleChooseFile = useCallback(async () => {
@@ -169,8 +180,10 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
       filters: [{ name: "termiHub backup", extensions: ["json"] }],
     });
     if (typeof selected !== "string") return;
+    setWrongFile(null);
+    let text: string | null = null;
     try {
-      const text = await readTextFile(selected);
+      text = await readTextFile(selected);
       setHeader(await readBackupHeader(text));
       setFileContent(text);
       setFileName(getBasename(selected));
@@ -179,6 +192,15 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
       setHeader(null);
       setFileContent("");
       setError(isVaultError(err) ? err.message : `Could not read the file: ${errorMessage(err)}`);
+      if (text !== null && isVaultError(err) && err.kind === "invalidFile") {
+        const kind = await withLoggedFallback(
+          classifyBackupFile(text),
+          null,
+          "backup_restore",
+          "could not tell what kind of file was picked"
+        );
+        if (kind) setWrongFile({ kind, text });
+      }
     }
   }, []);
 
@@ -332,107 +354,124 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   );
 
   return (
-    <Modal
-      open={open}
-      onOpenChange={onOpenChange}
-      title={<span data-testid="backup-restore-title">Restore backup</span>}
-      footer={footer}
-    >
-      {!preview ? (
-        <form id="backup-restore-form" className="credential-vault__form">
-          <p className="credential-vault__note">
-            Nothing is changed until you review the backup and confirm the restore.
-          </p>
-          <div className="credential-vault__file-row">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void handleChooseFile()}
-              data-testid="backup-restore-choose-file"
-            >
-              Choose file…
-            </Button>
-            <span data-testid="backup-restore-file-name">{fileName || "No file selected"}</span>
-          </div>
-          {header && (
-            <p className="credential-vault__note" data-testid="backup-restore-header">
-              Created {formatAbsoluteTime(header.createdAt) || header.createdAt}
-              {header.appVersion ? ` by termiHub ${header.appVersion}` : ""}
-              {header.encrypted ? " · encrypted" : " · not encrypted"}
+    <>
+      <Modal
+        open={open}
+        onOpenChange={onOpenChange}
+        title={<span data-testid="backup-restore-title">Restore backup</span>}
+        footer={footer}
+      >
+        {!preview ? (
+          <form id="backup-restore-form" className="credential-vault__form">
+            <p className="credential-vault__note">
+              Nothing is changed until you review the backup and confirm the restore.
             </p>
-          )}
-          {header?.needsPassphrase && (
-            <PasswordInput
-              className="ui-input"
-              value={passphrase}
-              onChange={(e) => setPassphrase(e.target.value)}
-              placeholder="Backup passphrase"
-              aria-label="Backup passphrase"
-              data-testid="backup-restore-passphrase"
-            />
-          )}
-        </form>
-      ) : (
-        <div className="credential-vault__form" data-testid="backup-restore-preview-panel">
-          <p className="credential-vault__note" data-testid="backup-restore-preview-origin">
-            {backupOriginText(preview.createdAt, preview.appVersion)}
-            {fileName ? ` · ${fileName}` : ""}
-          </p>
-          <ul className="backup-restore__list" data-testid="backup-restore-sections">
-            {firstSections.map(renderSection)}
-            {preview.credentials && (
-              <BackupCredentialsRow
-                credentials={preview.credentials}
-                include={restoreCredentials}
-                strategy={credentialStrategy}
-                onIncludeChange={setRestoreCredentials}
-                onStrategyChange={setCredentialStrategy}
-                onSetUpStorage={storageOff ? () => void handleSetUpStorage() : undefined}
+            <div className="credential-vault__file-row">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleChooseFile()}
+                data-testid="backup-restore-choose-file"
+              >
+                Choose file…
+              </Button>
+              <span data-testid="backup-restore-file-name">{fileName || "No file selected"}</span>
+            </div>
+            {header && (
+              <p className="credential-vault__note" data-testid="backup-restore-header">
+                Created {formatAbsoluteTime(header.createdAt) || header.createdAt}
+                {header.appVersion ? ` by termiHub ${header.appVersion}` : ""}
+                {header.encrypted ? " · encrypted" : " · not encrypted"}
+              </p>
+            )}
+            {header?.needsPassphrase && (
+              <PasswordInput
+                className="ui-input"
+                value={passphrase}
+                onChange={(e) => setPassphrase(e.target.value)}
+                placeholder="Backup passphrase"
+                aria-label="Backup passphrase"
+                data-testid="backup-restore-passphrase"
               />
             )}
-            {otherSections.map(renderSection)}
-          </ul>
-          {emptySections.length > 0 && (
-            <p
-              className="backup-restore__detail backup-restore__folded"
-              title={emptyInBackupTooltip(emptySections)}
-              data-testid="backup-restore-empty-sections"
-            >
-              {emptyInBackupLine(emptySections.length)}
+          </form>
+        ) : (
+          <div className="credential-vault__form" data-testid="backup-restore-preview-panel">
+            <p className="credential-vault__note" data-testid="backup-restore-preview-origin">
+              {backupOriginText(preview.createdAt, preview.appVersion)}
+              {fileName ? ` · ${fileName}` : ""}
             </p>
-          )}
-          <BackupSwitchedOff entries={startsOfChoice(preview.switchedOff, choices)} />
-          <label className="backup-restore__safety-copy">
-            <Checkbox
-              checked={safetyCopy}
-              onCheckedChange={(next) => setSafetyCopy(next === true)}
-              data-testid="backup-restore-safety-copy"
-            />
-            Save a safety copy first, so this restore can be undone
-          </label>
-          {replacing && replacing.length > 0 && (
-            <p
-              className={safetyCopy ? "credential-vault__note" : "credential-vault__warning"}
-              data-testid="backup-restore-replace-warning"
-            >
-              {replaceWarningText(
-                replacing.map((s) => s.label),
-                safetyCopy
+            <ul className="backup-restore__list" data-testid="backup-restore-sections">
+              {firstSections.map(renderSection)}
+              {preview.credentials && (
+                <BackupCredentialsRow
+                  credentials={preview.credentials}
+                  include={restoreCredentials}
+                  strategy={credentialStrategy}
+                  onIncludeChange={setRestoreCredentials}
+                  onStrategyChange={setCredentialStrategy}
+                  onSetUpStorage={storageOff ? () => void handleSetUpStorage() : undefined}
+                />
               )}
-            </p>
-          )}
-          {willRestart && (
-            <p className="credential-vault__note">
-              termiHub restarts to finish the restore. Save any open work first.
-            </p>
-          )}
-        </div>
-      )}
-      {error && (
-        <p className="credential-vault__error" role="alert" data-testid="backup-restore-error">
-          {error}
-        </p>
-      )}
-    </Modal>
+              {otherSections.map(renderSection)}
+            </ul>
+            {emptySections.length > 0 && (
+              <p
+                className="backup-restore__detail backup-restore__folded"
+                title={emptyInBackupTooltip(emptySections)}
+                data-testid="backup-restore-empty-sections"
+              >
+                {emptyInBackupLine(emptySections.length)}
+              </p>
+            )}
+            <BackupSwitchedOff entries={startsOfChoice(preview.switchedOff, choices)} />
+            <label className="backup-restore__safety-copy">
+              <Checkbox
+                checked={safetyCopy}
+                onCheckedChange={(next) => setSafetyCopy(next === true)}
+                data-testid="backup-restore-safety-copy"
+              />
+              Save a safety copy first, so this restore can be undone
+            </label>
+            {replacing && replacing.length > 0 && (
+              <p
+                className={safetyCopy ? "credential-vault__note" : "credential-vault__warning"}
+                data-testid="backup-restore-replace-warning"
+              >
+                {replaceWarningText(
+                  replacing.map((s) => s.label),
+                  safetyCopy
+                )}
+              </p>
+            )}
+            {willRestart && (
+              <p className="credential-vault__note">
+                termiHub restarts to finish the restore. Save any open work first.
+              </p>
+            )}
+          </div>
+        )}
+        {error && (
+          <p className="credential-vault__error" role="alert" data-testid="backup-restore-error">
+            {error}
+          </p>
+        )}
+        {wrongFile && (
+          <WrongFileAction
+            kind={wrongFile.kind}
+            passwordsUnavailable={olderImport.reason}
+            onImportConnections={() => {
+              onOpenChange(false);
+              setImportDialog(true, wrongFile.text);
+            }}
+            onRestorePasswords={async () => {
+              onOpenChange(false);
+              await olderImport.openImport();
+            }}
+          />
+        )}
+      </Modal>
+      {olderImport.dialog}
+    </>
   );
 }

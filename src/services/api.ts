@@ -44,6 +44,7 @@ import type {
   BackupRestorePreview,
   BackupRestoreRequest,
   BackupRestoreResult,
+  OtherFileKind,
   RestoreSafetyNotice,
   RestoredStart,
   BackupSectionInfo,
@@ -3203,6 +3204,14 @@ export async function exportBackup(
 /** Read a backup file's cleartext header (no passphrase needed). */
 export async function readBackupHeader(json: string): Promise<BackupHeader> {
   return await invoke<BackupHeader>("read_backup_header", { json });
+}
+
+/**
+ * What a file that is not a backup is instead (a connections export, an older
+ * password export), so Restore backup can offer its import (#6813).
+ */
+export async function classifyBackupFile(json: string): Promise<OtherFileKind | null> {
+  return await invoke<OtherFileKind | null>("classify_backup_file", { json });
 }
 
 /** Decrypt a backup and preview the restore without writing anything. */
