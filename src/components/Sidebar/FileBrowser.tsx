@@ -72,7 +72,6 @@ import {
   resolveSymlinkTarget,
   sortNeedsMenu,
   fileListEditKey,
-  type FileListEditKey,
   type FileSortKey,
   type SortDirection,
 } from "@/utils/fileBrowserNav";
@@ -84,7 +83,6 @@ import { getBasename, joinPath, normalizeDirPath } from "@/utils/paths";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { useRovingListNav } from "@/hooks/useRovingListNav";
-import { modKeyAccelerator } from "@/services/keybindings";
 import { useOsFileDrop } from "@/hooks/useOsFileDrop";
 import { useLocalDirWatch } from "@/hooks/useLocalDirWatch";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
@@ -106,6 +104,7 @@ import { MoveToDialog, type MoveToRequest } from "./MoveToDialog";
 import { FileBookmarksManageDialog, FileBookmarksSubmenu } from "./FileBookmarksMenu";
 import { FileBrowserActions } from "./FileBrowserActions";
 import { SortHeader, SortedByHint } from "./FileSortHeader";
+import { fileListShortcut } from "./fileListShortcut";
 import { useFileListView, type FileListColumns } from "@/hooks/useFileListView";
 import { buildFileBrowserActions } from "./fileBrowserHeaderActions";
 import { useFileRowDnd } from "./fileBrowserDnd";
@@ -171,25 +170,6 @@ interface FileRowProps {
   dragEntries: FileEntry[];
   /** Which data columns the listing shows (#5623); a column never shows without data. */
   columns: FileListColumns;
-}
-
-/**
- * The key a row menu shows beside Copy, Cut, Paste or Delete (#6642), as the
- * running platform types it: Cmd+C / Ctrl+C, and Cmd+Backspace on macOS
- * (Finder's delete) or Delete elsewhere. The list answers to all of them; see
- * the `fileList` keys in `services/localKeys.ts`.
- */
-export function fileListShortcut(action: FileListEditKey): string {
-  switch (action) {
-    case "copy":
-      return modKeyAccelerator("C");
-    case "cut":
-      return modKeyAccelerator("X");
-    case "paste":
-      return modKeyAccelerator("V");
-    case "delete":
-      return isMac() ? modKeyAccelerator("Backspace") : "Delete";
-  }
 }
 
 /**
