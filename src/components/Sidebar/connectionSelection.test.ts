@@ -3,6 +3,7 @@ import {
   BULK_NAMES_SHOWN,
   bulkCountFor,
   bulkNamesList,
+  connectionClipboardKey,
   extendSelectionDelta,
   isToggleSelectKey,
 } from "./connectionSelection";
@@ -50,5 +51,21 @@ describe("connectionSelection (#6838)", () => {
     expect(extendSelectionDelta(key("ArrowDown", { shiftKey: true, metaKey: true }))).toBeNull();
     expect(extendSelectionDelta(key("ArrowDown", { shiftKey: true, altKey: true }))).toBeNull();
     expect(extendSelectionDelta(key("Home", { shiftKey: true }))).toBeNull();
+  });
+});
+
+describe("connectionClipboardKey (#6841)", () => {
+  it("maps Ctrl/Cmd+D, C and V, in either case", () => {
+    expect(connectionClipboardKey(key("d", { ctrlKey: true }))).toBe("duplicate");
+    expect(connectionClipboardKey(key("D", { metaKey: true }))).toBe("duplicate");
+    expect(connectionClipboardKey(key("c", { metaKey: true }))).toBe("copy");
+    expect(connectionClipboardKey(key("v", { ctrlKey: true }))).toBe("paste");
+  });
+
+  it("ignores the plain letters, Shift or Alt combos and other keys", () => {
+    expect(connectionClipboardKey(key("d"))).toBeNull();
+    expect(connectionClipboardKey(key("d", { ctrlKey: true, shiftKey: true }))).toBeNull();
+    expect(connectionClipboardKey(key("c", { metaKey: true, altKey: true }))).toBeNull();
+    expect(connectionClipboardKey(key("a", { ctrlKey: true }))).toBeNull();
   });
 });
