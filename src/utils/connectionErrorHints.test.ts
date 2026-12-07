@@ -171,8 +171,8 @@ describe("connectionErrorHint — every kind for every family", () => {
     timeout: FAMILIES,
     auth: ["ssh", "telnet", "rdp", "vnc", "ftp", "unknown"],
     "agent-auth": ["ssh"],
-    "not-found": ["serial", "docker"],
-    permission: ["serial"],
+    "not-found": ["serial", "docker", "local"],
+    permission: ["serial", "local"],
     busy: ["serial"],
     // Only network backends raise these; the copy is family-neutral (#5183).
     refused: FAMILIES,
@@ -465,5 +465,68 @@ describe("editFieldsForFailure (#6589)", () => {
     for (const family of ["ssh", "telnet", "rdp", "vnc", "ftp"] as const) {
       expect(editFieldsForFailure("auth", family)[0]).toBe("username");
     }
+  });
+});
+
+describe("local shell start failures (#6749)", () => {
+  it("heads a local start failure with shell wording, not 'Connection'", () => {
+    for (const kind of ["not-found", "permission", "other"] as const) {
+      expect(connectionErrorHeading(kind, "local")).toBe("Couldn't start the shell");
+    }
+    // A timeout keeps its own heading; other families are unchanged.
+    expect(connectionErrorHeading("timeout", "local")).toBeNull();
+    expect(connectionErrorHeading("other", "ssh")).toBeNull();
+    expect(connectionErrorHeading("permission", "serial")).toBeNull();
+  });
+
+  it("points a saved connection's missing shell at its Shell setting", () => {
+    expect(
+      connectionErrorHint("local", "not-found", "linux", {
+        shellProgram: "/opt/foo",
+        savedConnection: true,
+      })?.text
+    ).toBe("termiHub could not find /opt/foo. Check the Shell setting of this connection.");
+  });
+
+  it("points a default-shell failure at Settings", () => {
+    for (const savedConnection of [true, false]) {
+      expect(connectionErrorHint("local", "not-found", "macos", { savedConnection })?.text).toBe(
+        "termiHub could not find the default shell. Check the default shell in Settings ▸ General."
+      );
+    }
+  });
+
+  it("asks an unsaved terminal to check the path of its named shell", () => {
+    expect(connectionErrorHint("local", "not-found", "linux", { shellProgram: "fish" })?.text).toBe(
+      "termiHub could not find fish. Check the path, or choose another shell."
+    );
+  });
+
+  it("says a non-executable shell can't be run", () => {
+    expect(
+      connectionErrorHint("local", "permission", "linux", {
+        shellProgram: "/opt/mysh",
+        savedConnection: true,
+      })?.text
+    ).toBe(
+      "termiHub can't run /opt/mysh: it is not an executable program. Check the Shell setting of this connection."
+    );
+  });
+
+  it("leads with the hint and keeps the raw spawn text behind Details", () => {
+    const hint = connectionErrorHint("local", "not-found");
+    expect(isHintLedErrorKind("not-found", hint)).toBe(true);
+  });
+
+  it("opens the editor on the custom shell path, then the shell picker", () => {
+    for (const kind of ["not-found", "permission", "other"] as const) {
+      expect(editFieldsForFailure(kind, "local")).toEqual(["customShellPath", "shell"]);
+    }
+  });
+
+  it("classifies the backend's typed codes, not the message", () => {
+    expect(
+      connectionErrorKindFromCode(parseBackendError({ code: "not_found", message: "x" }).code)
+    ).toBe("not-found");
   });
 });

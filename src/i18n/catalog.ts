@@ -106,6 +106,16 @@ const en = {
   "connection.heading.shellRefused": "Signed in, but the server did not start a shell",
   "connection.hint.shellRefused":
     "The server accepted the sign-in but refused a terminal for this account, for example because of a restricted account, a forced command or a session limit. Ask the server's administrator; the server's reply is under Details.",
+  // A local shell that cannot start (#6749): "start" / "shell" wording, not
+  // "connection". The hint says what is wrong, then where to fix it.
+  "connection.heading.shellStart": "Couldn't start the shell",
+  "connection.hint.notFound.local": "termiHub could not find {program}.",
+  "connection.hint.permission.local":
+    "termiHub can't run {program}: it is not an executable program.",
+  "connection.hint.shellProgram.default": "the default shell",
+  "connection.hint.shellFix.connection": "Check the Shell setting of this connection.",
+  "connection.hint.shellFix.default": "Check the default shell in Settings ▸ General.",
+  "connection.hint.shellFix.named": "Check the path, or choose another shell.",
   "connection.details.show": "Details",
   "connection.details.copy": "Copy error",
   "connection.details.copied": "Error copied to clipboard",
