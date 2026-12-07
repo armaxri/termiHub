@@ -1,0 +1,166 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import {
+  LOCAL_KEY_CONTEXTS,
+  formatLocalKeys,
+  localKeyAriaTokens,
+  localKeyContext,
+  localKeysMarkdownRows,
+  type LocalKeyContextId,
+} from "./localKeys";
+import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
+import { SERVICE_ROW_SHORTCUTS } from "@/utils/serviceModel";
+
+const SRC = resolve(__dirname, "..");
+const DOCS = resolve(SRC, "../docs/keyboard-shortcuts.md");
+
+/**
+ * Which widget each file's `aria-keyshortcuts` belong to. A new file that
+ * declares keys must be added here — with its keys in `localKeys.ts` (#6597).
+ */
+const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
+  "components/Sidebar/AgentNode.tsx": ["treeRow"],
+  "components/Sidebar/ConnectionList.tsx": ["treeRow"],
+  "components/Sidebar/FileBrowser.tsx": ["fileList"],
+  "components/ServiceListItem/ServiceListItem.tsx": ["serviceRow"],
+  "components/Terminal/Tab.tsx": ["tab"],
+  "components/Terminal/StripTab.tsx": ["tab"],
+  "components/Terminal/TabGroupChips.tsx": ["tabGroupChip"],
+  "components/Terminal/TerminalSearchBar.tsx": ["terminalSearch"],
+  "components/TransferView/TransferView.tsx": ["transferList"],
+  "components/TransferView/TransferPane.tsx": ["transferList"],
+  "components/WorkspaceEditor/WorkspaceEditor.tsx": ["workspaceGroupTab"],
+};
+
+/**
+ * Computed `aria-keyshortcuts` expressions, and every value each can take.
+ * An expression with string literals is checked by its literals instead.
+ */
+const DYNAMIC_VALUES: Record<string, () => string[]> = {
+  "treeRowKeyShortcuts({ rename: true, delete: true })": () => [
+    treeRowKeyShortcuts({ rename: true, delete: true }),
+  ],
+  shortcuts: () => Object.values(SERVICE_ROW_SHORTCUTS),
+};
+
+interface Declaration {
+  file: string;
+  /** The attribute's source: `"F2 Delete"` or `{expression}`. */
+  source: string;
+}
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return /\.tsx$/.test(entry.name) && !/\.test\.tsx$/.test(entry.name) ? [path] : [];
+  });
+}
+
+/** The value source after `aria-keyshortcuts=`: a quoted string or a balanced `{…}`. */
+function attributeSource(text: string, start: number): string {
+  if (text[start] === '"') return text.slice(start, text.indexOf('"', start + 1) + 1);
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) return text.slice(start, i + 1);
+  }
+  throw new Error(`Unbalanced aria-keyshortcuts value at ${start}`);
+}
+
+function declarations(): Declaration[] {
+  return sourceFiles(SRC).flatMap((path) => {
+    const text = readFileSync(path, "utf8");
+    const file = relative(SRC, path).split("\\").join("/");
+    const found: Declaration[] = [];
+    const attr = /aria-keyshortcuts=/g;
+    for (let m = attr.exec(text); m; m = attr.exec(text)) {
+      found.push({ file, source: attributeSource(text, m.index + m[0].length) });
+    }
+    return found;
+  });
+}
+
+/** Every value a declaration can announce. */
+function declaredValues({ source }: Declaration): string[] {
+  if (source.startsWith('"')) return [source.slice(1, -1)];
+  const expression = source.slice(1, -1).trim();
+  const literals = [...expression.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+  if (literals.length > 0) return literals;
+  const dynamic = DYNAMIC_VALUES[expression];
+  if (!dynamic) throw new Error(`Add "${expression}" to DYNAMIC_VALUES with its possible values`);
+  return dynamic();
+}
+
+/** Collapse markdown table padding so prettier's column widths do not matter. */
+function normalizeMarkdown(text: string): string {
+  return text
+    .replace(/[ \t]*\|[ \t]*/g, "|")
+    .replace(/[ \t]+/g, " ")
+    .trim();
+}
+
+describe("local keys table (#6597)", () => {
+  it("gives every context and key a unique id and at least one key", () => {
+    const contextIds = LOCAL_KEY_CONTEXTS.map((c) => c.id);
+    expect(new Set(contextIds).size).toBe(contextIds.length);
+    for (const context of LOCAL_KEY_CONTEXTS) {
+      const keyIds = context.keys.map((k) => k.id);
+      expect(new Set(keyIds).size, context.id).toBe(keyIds.length);
+      for (const key of context.keys) expect(key.keys.length, key.id).toBeGreaterThan(0);
+    }
+  });
+
+  it("shows Mod as Cmd on macOS and Ctrl elsewhere, naming shared modifiers once", () => {
+    const keys = ["Mod+Shift+ArrowLeft", "Mod+Shift+ArrowRight"];
+    expect(formatLocalKeys(keys, true)).toEqual(["Cmd+Shift+← / →"]);
+    expect(formatLocalKeys(keys, false)).toEqual(["Ctrl+Shift+← / →"]);
+    expect(formatLocalKeys(["Shift+F10", "ContextMenu"], false)).toEqual(["Shift+F10", "Menu key"]);
+    expect(formatLocalKeys(["Delete", "Backspace"], true)).toEqual(["Delete", "Backspace"]);
+  });
+
+  it("lists the tab, Services row, tree row and palette keys the issue names", () => {
+    const keysOf = (id: LocalKeyContextId) => localKeyAriaTokens(localKeyContext(id));
+    expect([...keysOf("tab")]).toEqual(expect.arrayContaining(["Delete", "Backspace", "Home"]));
+    expect([...keysOf("tabGroupChip")]).toContain("Delete");
+    expect([...keysOf("serviceRow")]).toEqual(expect.arrayContaining(["Space", "Enter", "Delete"]));
+    expect([...keysOf("treeRow")]).toEqual(expect.arrayContaining(["Shift+F10", "F2"]));
+    expect([...keysOf("palette")]).toEqual(expect.arrayContaining(["Backspace", "Escape"]));
+  });
+
+  it("has an entry for every key the code declares in aria-keyshortcuts", () => {
+    const found = declarations();
+    expect(found.length).toBeGreaterThan(10);
+    for (const declaration of found) {
+      const contexts = FILE_CONTEXTS[declaration.file];
+      expect(contexts, `map ${declaration.file} to its widget in FILE_CONTEXTS`).toBeDefined();
+      const allowed = new Set(
+        contexts.flatMap((id) => [...localKeyAriaTokens(localKeyContext(id))])
+      );
+      for (const value of declaredValues(declaration)) {
+        for (const token of value.split(/\s+/).filter(Boolean)) {
+          expect(allowed.has(token), `${declaration.file}: "${token}" is not in ${contexts}`).toBe(
+            true
+          );
+        }
+      }
+    }
+  });
+
+  it("matches docs/keyboard-shortcuts.md, section by section", () => {
+    const docs = readFileSync(DOCS, "utf8");
+    for (const context of LOCAL_KEY_CONTEXTS) {
+      const heading = `## ${context.docsSection}\n`;
+      const start = docs.indexOf(heading);
+      expect(start, `docs section "${context.docsSection}"`).toBeGreaterThanOrEqual(0);
+      const next = docs.indexOf("\n## ", start + heading.length);
+      const section = normalizeMarkdown(docs.slice(start, next === -1 ? undefined : next));
+      for (const row of localKeysMarkdownRows(context)) {
+        expect(section, `${context.id} row in "${context.docsSection}"`).toContain(
+          normalizeMarkdown(row)
+        );
+      }
+    }
+  });
+});
