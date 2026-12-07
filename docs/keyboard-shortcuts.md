@@ -145,12 +145,14 @@ other shell integrations (starship, VS Code's scripts, …) emit them natively.
 keys VS Code and browsers use. The regions are the app shell's landmarks, in
 this order:
 
-| Region        | Landmark | Focus lands on                                   |
-| ------------- | -------- | ------------------------------------------------ |
-| Activity bar  | `nav`    | The active activity-bar item                     |
-| Sidebar       | `aside`  | The sidebar's first control                      |
-| Terminal area | `main`   | The active terminal, or the active tab otherwise |
-| Status bar    | `footer` | The first status-bar control                     |
+| Region        | Landmark | Focus lands on                                    |
+| ------------- | -------- | ------------------------------------------------- |
+| Activity bar  | `nav`    | The active activity-bar item                      |
+| Sidebar       | `aside`  | The sidebar's first control                       |
+| Terminal area | `main`   | The active terminal, or the active tab otherwise  |
+| Notices       | `region` | The first action of the bottom banner             |
+| Transfers     | `region` | A failed transfer's Retry, else its first control |
+| Status bar    | `footer` | The first status-bar control                      |
 
 | Action                                     | macOS          | Windows / Linux | Works while a terminal has focus |
 | ------------------------------------------ | -------------- | --------------- | -------------------------------- |
@@ -169,7 +171,8 @@ this order:
   work in a terminal, because <kbd>Ctrl</kbd>+<kbd>F6</kbd> is the system's
   "move focus to the floating window" key.
 - Regions that are not on screen — a collapsed sidebar, a hidden activity bar
-  or status bar — are skipped.
+  or status bar — are skipped. Notices (a crash-report banner) and Transfers
+  (the Transfers panel) are visited only while they show.
 - Focus inside a dialog stays there; the keys do nothing until the dialog
   closes.
 - All four actions can be rebound in **Settings → Keyboard shortcuts**. A

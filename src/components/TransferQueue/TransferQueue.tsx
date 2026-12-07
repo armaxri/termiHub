@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownUp, Minus } from "lucide-react";
 import { Button, Tooltip, toast, TOAST_AVOID_PROPS } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
@@ -29,6 +29,64 @@ function summarize(entries: TransferEntry[]): string {
   if (count("failed")) parts.push(`${count("failed")} failed`);
   if (count("cancelled")) parts.push(`${count("cancelled")} cancelled`);
   return parts.join(" · ");
+}
+
+/**
+ * Where a row sorts in the panel (#6599): running work first, then what waits
+ * to run, then what needs the user (failed, cancelled), then what is done. The
+ * list is capped in height, so the transfer still moving — and its Pause and
+ * Cancel — must never be the row pushed out of view by failed rows above it.
+ */
+const ROW_ORDER: Record<TransferEntry["state"], number> = {
+  active: 0,
+  paused: 0,
+  queued: 1,
+  failed: 2,
+  cancelled: 2,
+  completed: 3,
+};
+
+/** The rows in display order: by {@link ROW_ORDER}, otherwise in queue order. */
+export function sortTransferRows(entries: TransferEntry[]): TransferEntry[] {
+  // Array.prototype.sort is stable, so rows of one group keep their queue order.
+  return [...entries].sort((a, b) => (ROW_ORDER[a.state] ?? 0) - (ROW_ORDER[b.state] ?? 0));
+}
+
+/**
+ * How many rows of `list` end below its visible area (#6599). The list scrolls,
+ * but overlay scrollbars do not show it, so the panel says how many rows are
+ * out of view.
+ */
+export function countRowsBelow(list: Element): number {
+  const bottom = list.getBoundingClientRect().bottom;
+  let hidden = 0;
+  for (const row of Array.from(list.children)) {
+    const box = row.getBoundingClientRect();
+    if (box.height > 0 && box.bottom > bottom + 1) hidden++;
+  }
+  return hidden;
+}
+
+/** Track {@link countRowsBelow} for the list as it scrolls, resizes or changes. */
+function useRowsBelow(list: HTMLElement | null, rows: unknown): number {
+  const [hidden, setHidden] = useState(0);
+  useLayoutEffect(() => {
+    if (!list) {
+      setHidden(0);
+      return;
+    }
+    const measure = () => setHidden(countRowsBelow(list));
+    measure();
+    list.addEventListener("scroll", measure, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(list);
+    for (const row of Array.from(list.children)) observer?.observe(row);
+    return () => {
+      list.removeEventListener("scroll", measure);
+      observer?.disconnect();
+    };
+  }, [list, rows]);
+  return hidden;
 }
 
 /**
@@ -111,6 +169,9 @@ export function TransferQueue() {
   const setMinimized = useAppStore((s) => s.setTransferQueueMinimized);
 
   const entries = useMemo(() => Object.values(transferQueue), [transferQueue]);
+  const rows = useMemo(() => sortTransferRows(entries), [entries]);
+  const [list, setList] = useState<HTMLDivElement | null>(null);
+  const hiddenBelow = useRowsBelow(list, rows);
   const summary = useMemo(() => summarize(entries), [entries]);
   const throughput = useMemo(() => summarizeQueueThroughput(entries), [entries]);
 
@@ -139,7 +200,14 @@ export function TransferQueue() {
   const hasPending = entries.some((e) => !isTerminalTransferState(e.state));
 
   return (
-    <div className="transfer-queue" data-testid="transfer-queue" {...TOAST_AVOID_PROPS}>
+    // A named region landmark (#6596): screen-reader landmark navigation and the
+    // F6 region cycle both reach it.
+    <section
+      className="transfer-queue"
+      aria-label="Transfers"
+      data-testid="transfer-queue"
+      {...TOAST_AVOID_PROPS}
+    >
       <div className="transfer-queue__header">
         <ArrowDownUp size={ICON_SIZE.xs} />
         <span className="transfer-queue__title">Transfers</span>
@@ -161,21 +229,37 @@ export function TransferQueue() {
         </div>
       </div>
 
-      <div className="transfer-queue__list">
-        {entries.map((entry) => (
-          <TransferEntryRow
-            key={entry.id}
-            entry={entry}
-            onPause={handlePause}
-            onResume={handleResume}
-            onCancel={handleCancel}
-            onRetry={handleRetry}
-            onRemove={removeTransfer}
-          />
+      <div
+        ref={setList}
+        className="transfer-queue__list"
+        role="list"
+        data-testid="transfer-queue-list"
+      >
+        {rows.map((entry) => (
+          <div key={entry.id} role="listitem">
+            <TransferEntryRow
+              entry={entry}
+              onPause={handlePause}
+              onResume={handleResume}
+              onCancel={handleCancel}
+              onRetry={handleRetry}
+              onRemove={removeTransfer}
+            />
+          </div>
         ))}
       </div>
 
       <div className="transfer-queue__footer">
+        {hiddenBelow > 0 && (
+          // Visual only: the list itself tells a screen reader how many rows it has.
+          <span
+            className="transfer-queue__more"
+            aria-hidden="true"
+            data-testid="transfer-queue-more"
+          >
+            {hiddenBelow} more below
+          </span>
+        )}
         {throughput.bytesPerSec != null && (
           <span
             className="transfer-queue__throughput"
@@ -206,6 +290,6 @@ export function TransferQueue() {
           </Button>
         )}
       </div>
-    </div>
+    </section>
   );
 }

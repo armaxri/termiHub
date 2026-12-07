@@ -1615,6 +1615,16 @@ until the killed connections have exited, #6353). A connection
 counts when a non-sshd process runs below it and none carries the twin's own
 exec marker.
 
+Parallel xdist workers share the one native sshd, so a server-drop test never
+kills every connection that appeared since it connected: that diff also holds
+the connections other workers opened meanwhile (#6600). Instead
+`session_snapshot(app_pid)` / `new_sessions(before, app_pid)` keep only the
+connection whose peer is this test's own app. The client ports come from the
+app's sockets (`psutil`), and the server side names each connection's peer:
+`lsof` as the login user on macOS, and the fixture's `client-ports` action on
+Windows (the TCP table, else the PID-prefixed sshd log line that logged the
+connection's client port).
+
 **Deployed agent (#5424 macOS, #5511 Windows).** `remote_agent_fixtures` builds the
 `--features test-hooks` agent for the host
 (`scripts/internal/build-system-test-agent.sh --host`, into

@@ -177,7 +177,8 @@ class TestProductRunSessionEndLive(
         ):
             native = self.need_native()
             control = NativeSshServerControl(native.target)
-            before = control.session_pids()
+            # Only this app's connection: parallel workers share the sshd (#6600).
+            before = control.session_snapshot(self.app.pid)
             self.switch_to_connections_sidebar()
             self.create_ssh_connection(
                 name, host=SSH_HOST, port=native.target.port, username=native.target.username,
@@ -190,7 +191,8 @@ class TestProductRunSessionEndLive(
             self.switch_to_tab(tab)
             self.echo_round_trip(tab, "PR_END_LIVE_BEFORE_DROP")
             pids = self.wait(
-                lambda: (control.session_pids() - before) or False, what="its sshd session"
+                lambda: control.new_sessions(before, self.app.pid) or False,
+                what="its sshd session",
             )
             problems = self._grade_chip(session_down=False, label="chip-live")
             assert not problems, problems

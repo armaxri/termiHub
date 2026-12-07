@@ -5,6 +5,7 @@ import { useAppStore } from "@/store/appStore";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import {
   discoverMobaxtermConfigs,
+  discoverPuttySessions,
   importInventoryHosts,
   importSshConfigConnections,
 } from "@/services/api";
@@ -21,6 +22,7 @@ import {
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
   discoverMobaxtermConfigs: vi.fn(),
+  discoverPuttySessions: vi.fn(() => Promise.resolve(0)),
   importInventoryHosts: vi.fn(),
   importSshConfigConnections: vi.fn(() => Promise.resolve([])),
 }));
@@ -32,6 +34,7 @@ vi.mock("@/utils/frontendLog", async (importOriginal) => ({
 }));
 
 const mockedDiscover = vi.mocked(discoverMobaxtermConfigs);
+const mockedPutty = vi.mocked(discoverPuttySessions);
 const mockedOpen = vi.mocked(openFileDialog);
 const mockedRead = vi.mocked(readTextFile);
 const mockedInventory = vi.mocked(importInventoryHosts);
@@ -78,6 +81,7 @@ describe("ImportMigrationSettings", () => {
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     mockedSshConfig.mockResolvedValue([]);
+    mockedPutty.mockResolvedValue(0);
   });
 
   afterEach(() => {
@@ -154,6 +158,7 @@ describe("ImportMigrationSettings", () => {
       "import-migration-inventory",
       "import-migration-json",
       "import-migration-mobaxterm",
+      "import-migration-putty",
       "import-migration-backup",
     ]) {
       expect(q(id), id).not.toBeNull();
@@ -282,6 +287,7 @@ describe("ImportMigrationSettings", () => {
       expect(groups).toEqual(["import-migration-from-tool", "import-migration-between-installs"]);
       expect(sectionsIn("import-migration-from-tool")).toEqual([
         "import-migration-mobaxterm",
+        "import-migration-putty",
         "import-migration-ssh-config",
         "import-migration-inventory",
       ]);
@@ -321,6 +327,7 @@ describe("ImportMigrationSettings", () => {
       expect(sectionsIn("import-migration-from-tool")).toEqual([
         "import-migration-ssh-config",
         "import-migration-mobaxterm",
+        "import-migration-putty",
         "import-migration-inventory",
       ]);
       expect(q("import-migration-ssh-config-hint")?.textContent).toContain(
@@ -342,6 +349,7 @@ describe("ImportMigrationSettings", () => {
       expect(sectionsIn("import-migration-from-tool")).toEqual([
         "import-migration-mobaxterm",
         "import-migration-ssh-config",
+        "import-migration-putty",
         "import-migration-inventory",
       ]);
     });
@@ -352,6 +360,54 @@ describe("ImportMigrationSettings", () => {
       await renderSettings();
       expect(q("import-migration-ssh-config-hint")).toBeNull();
       expect(sectionsIn("import-migration-from-tool")[0]).toBe("import-migration-mobaxterm");
+    });
+
+    describe("PuTTY (#6583)", () => {
+      it("counts the saved PuTTY sessions found on this computer and moves PuTTY first", async () => {
+        mockedDiscover.mockResolvedValue([{ path: "C:\\MobaXterm.ini", source: "installed" }]);
+        mockedSshConfig.mockResolvedValue(sshHosts(2));
+        mockedPutty.mockResolvedValue(14);
+        await renderSettings();
+        expect(q("import-migration-putty-hint")?.textContent).toBe(
+          "Found 14 PuTTY sessions on this computer."
+        );
+        expect(q("import-migration-putty")?.dataset.detected).toBe("true");
+        expect(sectionsIn("import-migration-from-tool")).toEqual([
+          "import-migration-putty",
+          "import-migration-mobaxterm",
+          "import-migration-ssh-config",
+          "import-migration-inventory",
+        ]);
+      });
+
+      it("says 1 PuTTY session, not 1 sessions", async () => {
+        mockedDiscover.mockResolvedValue([]);
+        mockedPutty.mockResolvedValue(1);
+        await renderSettings();
+        expect(q("import-migration-putty-hint")?.textContent).toBe(
+          "Found 1 PuTTY session on this computer."
+        );
+      });
+
+      it("offers a .reg export when nothing is found or discovery fails", async () => {
+        mockedDiscover.mockResolvedValue([]);
+        mockedPutty.mockRejectedValue("boom");
+        await renderSettings();
+        expect(q("import-migration-putty-hint")?.textContent).toContain(
+          "No saved PuTTY sessions were found on this computer"
+        );
+        expect(q("import-migration-putty")?.dataset.detected).toBeUndefined();
+      });
+
+      it("opens the PuTTY import dialog through the store", async () => {
+        mockedDiscover.mockResolvedValue([]);
+        await renderSettings();
+        expect(useAppStore.getState().puttyImportOpen).toBe(false);
+        await act(async () => {
+          q("import-migration-putty-btn")!.click();
+        });
+        expect(useAppStore.getState().puttyImportOpen).toBe(true);
+      });
     });
   });
 });

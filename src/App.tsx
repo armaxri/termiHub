@@ -24,7 +24,12 @@ import { ScheduleEditorHost } from "@/components/Schedules";
 import { RecordingHost } from "@/components/Recording";
 import { AutomationEditorHost } from "@/components/AutomationEditor";
 import { CustomizeLayoutDialog } from "@/components/Settings/CustomizeLayoutDialog";
-import { ExportDialog, ImportDialog, MobaxtermImportHost } from "@/components/ExportImport";
+import {
+  ExportDialog,
+  ImportDialog,
+  MobaxtermImportHost,
+  PuttyImportHost,
+} from "@/components/ExportImport";
 import { UnlockDialog } from "@/components/UnlockDialog";
 import { SpawnPicker } from "@/components/Spawn";
 import { RestoredOffHost } from "@/components/RestoredOff/RestoredOffHost";
@@ -43,7 +48,8 @@ import { SessionRestoreDialog } from "@/components/SessionRestoreDialog";
 import { UpdateNotification } from "@/components/UpdateNotification/UpdateNotification";
 import { XServerConnectConsent } from "@/components/OpenConnections/XServerConnectConsent";
 import { PluginDenialToasts } from "@/components/Plugins/PluginDenialToasts";
-import { ErrorBoundary, ToastProvider, TooltipProvider } from "@/components/ui";
+import { Announcer, ErrorBoundary, ToastProvider, TooltipProvider } from "@/components/ui";
+import { installSessionAnnouncements } from "@/store/statusAnnouncements";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { useTransferEvents } from "@/hooks/useTransferEvents";
 import { useSessionOwnershipSuperseded } from "@/hooks/useSessionOwnershipSuperseded";
@@ -349,6 +355,11 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Speak background-tab session ends through the app-level announcer (#6595).
+  useEffect(() => {
+    installSessionAnnouncements();
+  }, []);
+
   // Suppress the browser's default context menu globally so only custom
   // Radix UI context menus appear on right-click.
   useEffect(() => {
@@ -412,6 +423,7 @@ function App() {
           <ExportDialog />
           <ImportDialog />
           <MobaxtermImportHost />
+          <PuttyImportHost />
           <DiagnosticsExportDialog />
           <CrashReportViewer />
           <UnlockDialog
@@ -477,6 +489,7 @@ function App() {
           <SessionRestoreDialog />
           <XServerConnectConsent />
           <ToastProvider />
+          <Announcer />
         </div>
       </TooltipProvider>
     </ErrorBoundary>

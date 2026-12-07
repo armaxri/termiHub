@@ -28,10 +28,20 @@ interface ShellOptions {
   activityBar?: boolean;
   sidebar?: boolean;
   statusBar?: boolean;
+  /** Render the Transfers panel; `"failed"` adds a failed row with Retry. */
+  transfers?: false | "active" | "failed";
+  /** Render a bottom banner, which names the Notices region. */
+  notices?: boolean;
 }
 
 /** Build a shell fixture; omitted regions model a hidden/collapsed region. */
-function renderShell({ activityBar = true, sidebar = true, statusBar = true }: ShellOptions = {}) {
+function renderShell({
+  activityBar = true,
+  sidebar = true,
+  statusBar = true,
+  transfers = false,
+  notices = false,
+}: ShellOptions = {}) {
   document.body.innerHTML = `
     ${
       activityBar
@@ -61,6 +71,28 @@ function renderShell({ activityBar = true, sidebar = true, statusBar = true }: S
         </div>
       </div>
     </main>
+    ${
+      notices
+        ? `<div class="bottom-banners" role="region" aria-label="Notices">
+             <button id="notice-send">Send report</button>
+           </div>`
+        : `<div class="bottom-banners"></div>`
+    }
+    ${
+      transfers
+        ? `<section class="transfer-queue" aria-label="Transfers">
+             <button id="transfer-minimize">Minimize</button>
+             <div class="transfer-queue__list" role="list">
+               <div role="listitem"><button id="active-pause" data-testid="transfer-pause">Pause</button></div>
+               ${
+                 transfers === "failed"
+                   ? `<div role="listitem"><button id="failed-retry" data-testid="transfer-retry">Retry</button></div>`
+                   : ""
+               }
+             </div>
+           </section>`
+        : ""
+    }
     ${
       statusBar
         ? `<footer class="status-bar" aria-label="Status bar">
@@ -141,6 +173,51 @@ describe("cycleLandmarkFocus", () => {
     byId("toolbar-broadcast").focus();
 
     expect(cycleLandmarkFocus(1)).toBe("activity-bar");
+  });
+
+  it("reaches the Transfers panel from the terminal area while it shows (#6596)", () => {
+    renderShell({ transfers: "failed" });
+    byId("toolbar-broadcast").focus();
+
+    expect(cycleLandmarkFocus(1)).toBe("transfers");
+    // A failed transfer's Retry first, though it is not the first control.
+    expect(activeId()).toBe("failed-retry");
+    expect(cycleLandmarkFocus(1)).toBe("status-bar");
+    expect(cycleLandmarkFocus(-1)).toBe("transfers");
+    expect(cycleLandmarkFocus(-1)).toBe("terminal");
+  });
+
+  it("lands on the first transfer control when nothing failed", () => {
+    renderShell({ transfers: "active" });
+    byId("toolbar-broadcast").focus();
+
+    expect(cycleLandmarkFocus(1)).toBe("transfers");
+    expect(activeId()).toBe("active-pause");
+  });
+
+  it("skips the Transfers panel while it is hidden", () => {
+    renderShell();
+    byId("toolbar-broadcast").focus();
+
+    expect(cycleLandmarkFocus(1)).toBe("status-bar");
+  });
+
+  it("visits the notices, then the transfers, in screen order", () => {
+    renderShell({ transfers: "failed", notices: true });
+    byId("toolbar-broadcast").focus();
+
+    expect(cycleLandmarkFocus(1)).toBe("notices");
+    expect(activeId()).toBe("notice-send");
+    expect(cycleLandmarkFocus(1)).toBe("transfers");
+    expect(cycleLandmarkFocus(1)).toBe("status-bar");
+  });
+
+  it("skips the unnamed, empty banner stack", () => {
+    renderShell({ transfers: "failed" });
+    byId("status-window").focus();
+
+    expect(cycleLandmarkFocus(-1)).toBe("transfers");
+    expect(cycleLandmarkFocus(-1)).toBe("terminal");
   });
 
   it("does nothing while focus is inside a modal dialog", () => {

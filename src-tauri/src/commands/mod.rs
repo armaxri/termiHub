@@ -27,6 +27,7 @@ pub mod plugin_index;
 pub mod plugin_update;
 pub mod portable;
 pub mod projection;
+pub mod putty_import;
 // Test-bridge-only diagnostic projection region (#2164). Gated (SEC-005) so it
 // is compiled out of release builds along with the rest of the test bridge.
 #[cfg(feature = "test-bridge")]
