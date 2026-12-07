@@ -2698,7 +2698,10 @@ mod tests {
         );
         assert_eq!(prompts[0].fingerprint, "sha256:BB");
         let json = serde_json::to_value(&prompts[0]).unwrap();
-        assert_eq!(json["previous_fingerprints"], serde_json::json!(["sha256:AA"]));
+        assert_eq!(
+            json["previous_fingerprints"],
+            serde_json::json!(["sha256:AA"])
+        );
     }
 }
 
