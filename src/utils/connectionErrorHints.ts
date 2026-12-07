@@ -155,7 +155,19 @@ export function isHintLedErrorKind(
   return isNetworkErrorKind(kind) || (HINT_LED_KINDS.has(kind) && hint !== null);
 }
 
-/** Local-shell failure kinds headed "Couldn't start the shell" (#6749). */
+/**
+ * Whether a session of `sessionType` starts a shell rather than connecting
+ * to something (#6757): a local shell, a WSL distribution's shell, and a
+ * shell exec'd into an existing Docker container (`dockerExec`). Their
+ * start failures are headed "Couldn't start the shell".
+ */
+export function startsAShell(sessionType: string, dockerExec = false): boolean {
+  return (
+    sessionType === "local" || sessionType === "wsl" || (sessionType === "docker" && dockerExec)
+  );
+}
+
+/** Shell-start failure kinds headed "Couldn't start the shell" (#6749). */
 const LOCAL_START_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
   "not-found",
   "permission",
@@ -166,14 +178,20 @@ const LOCAL_START_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
  * The headline the failure screen shows for `kind` on a backend `family`, or
  * `null` for the generic "Connection failed" (#5183). A missing target names
  * itself only where the backend says what is missing: a container or a serial
- * port (#6631).
+ * port (#6631). A session that starts a shell (`startsShell`, see
+ * {@link startsAShell}) says it could not start the shell (#6749, #6757).
  */
 export function connectionErrorHeading(
   kind: ConnectionErrorKind,
-  family: BackendFamily = "unknown"
+  family: BackendFamily = "unknown",
+  startsShell: boolean = family === "local"
 ): string | null {
-  // A local shell starts a program, it does not connect (#6749).
-  if (family === "local" && LOCAL_START_KINDS.has(kind)) return t("connection.heading.shellStart");
+  // A shell is started, not connected to (#6749). A missing container still
+  // names itself (#6631).
+  const containerMissing = family === "docker" && kind === "not-found";
+  if (startsShell && LOCAL_START_KINDS.has(kind) && !containerMissing) {
+    return t("connection.heading.shellStart");
+  }
   switch (kind) {
     case "not-found":
       if (family === "docker") return t("connection.heading.notFound.docker");

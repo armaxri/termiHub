@@ -631,6 +631,23 @@ describe("TerminalConnectionOverlay — failed state", () => {
     expect(text).toContain("Check the default shell in Settings ▸ General.");
   });
 
+  // #6757: WSL and a shell exec'd into an existing container start a shell,
+  // they do not connect; a missing container and a new container keep theirs.
+  it("heads a WSL or Docker exec start failure 'Couldn't start the shell'", async () => {
+    for (const [type, container] of [
+      ["wsl", undefined],
+      ["docker", "web"],
+    ] as const) {
+      const text = await renderFailure("exec failed", "other", type, container);
+      expect(text).toContain("Couldn't start the shell");
+      expect(text).not.toContain("Connection failed");
+    }
+    expect(await renderFailure("run failed", "other", "docker")).toContain("Connection failed");
+    expect(await renderFailure("No such container", "not-found", "docker", "web")).not.toContain(
+      "Couldn't start the shell"
+    );
+  });
+
   // Without a curated hint the raw text is all there is, so it stays in view.
   it("keeps the generic layout for a not-found failure on other backends", async () => {
     const text = await renderFailure("No such file or directory", "not-found", "ssh");

@@ -26,6 +26,7 @@ import {
   connectionErrorHint,
   isHintLedErrorKind,
   isSelfExplainingErrorKind,
+  startsAShell,
 } from "@/utils/connectionErrorHints";
 import { t } from "@/i18n/catalog";
 import { formatElapsed } from "@/utils/formatters";
@@ -398,7 +399,12 @@ export function TerminalConnectionOverlay({
   const headings: Record<ConnectProgressPhase, string> = {
     // A refused / unreachable / unresolvable host names itself (#5183), as
     // does a missing container or serial port (#6631).
-    failed: connectionErrorHeading(errorKind, backendFamily) ?? connectionStateHeading("failed"),
+    failed:
+      connectionErrorHeading(
+        errorKind,
+        backendFamily,
+        startsAShell(sessionType, containerName !== undefined)
+      ) ?? connectionStateHeading("failed"),
     timeout: "Timed out",
     aborted: "Connection aborted",
     connecting: "",
