@@ -940,13 +940,16 @@ for (const win of EMPTY_STATE_WINDOWS) {
       });
 
       test("first launch", async ({ page }, testInfo) => {
-        // #6582: what a new user sees first: an empty window, the empty
-        // connections list, and the one-time file-manager offer.
+        // #6582: what a new user sees first: the empty window with its one
+        // first step (#6578) and the empty connections list. The one-time
+        // file-manager offer is due, but waits until a connection is saved,
+        // so it never covers the start screen (#6578).
         const report = new SurfaceReport(page, testInfo, where);
         await bootEmpty(page, theme, { firstLaunch: true });
-        await expect(page.locator("[data-testid=file-manager-offer]")).toBeVisible();
+        await expect(page.locator("[data-testid=empty-window-new-connection]")).toBeVisible();
         await expect(page.locator("[data-testid=connections-empty-new-connection]")).toBeVisible();
         await report.check("window/first-launch", "body");
+        await expect(page.locator("[data-testid=file-manager-offer]")).toHaveCount(0);
         await report.finish();
       });
     });

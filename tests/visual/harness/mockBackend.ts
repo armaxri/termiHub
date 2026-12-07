@@ -174,7 +174,8 @@ export interface VisualScenario {
   transfers?: Record<string, unknown>;
   /**
    * The real first launch (#6582): the one-time file-manager offer has not
-   * been shown yet, so it comes up as a toast once the crash checks are done.
+   * been shown yet, so it is due once the crash checks are done and a
+   * connection is saved (#6578).
    */
   firstLaunch?: boolean;
   /**

@@ -770,8 +770,9 @@ and 1280x800 in dark and light. Its screenshots land in
     800x600 in the dark and light themes (screens in
     `screens/empty-states/<window>--<theme>/`): Workspaces, Recent sessions,
     Files with no tab open, Network tools with no monitors, Remote agents and
-    Schedules expanded and empty, and the first launch (empty window, empty
-    Connections list and the one-time file-manager offer toast);
+    Schedules expanded and empty, and the first launch (empty window with its
+    first step and empty Connections list; the file-manager offer, though due,
+    waits for a saved connection, #6578);
   - General and Sessions at a ~420px Settings tab (1024x700 only);
   - per sidebar at 1280x800 (#4954, MT-UI-53): every action a toolbar shows at
     a wide sidebar is still reachable at the minimum width, and each item of
