@@ -244,6 +244,14 @@ pub enum SidecarFailureKind {
     /// The host name could not be resolved (#5380). Appended for wire
     /// compatibility.
     Dns,
+    /// The user rejected the server certificate in the trust prompt (#6590).
+    /// Not a fault a retry fixes: reconnecting re-opens the prompt. Appended
+    /// for wire compatibility.
+    CertificateRejected,
+    /// The TLS upgrade of the RDP connection failed (#6590): the server's TLS
+    /// handshake broke off or the two sides could not agree on TLS. Appended
+    /// for wire compatibility.
+    Tls,
 }
 
 /// Serialize `msg` and write it as one length-prefixed MessagePack frame.

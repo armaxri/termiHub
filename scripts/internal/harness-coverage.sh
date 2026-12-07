@@ -29,8 +29,13 @@
 #       a scheduled run's metadata names main even when it built develop.
 #       Needs the `env` variables in its environment.
 #
-# ADVISORY: `report` exits 0 whenever it can write anything; a missing half is
-# a note in its output, never a failure of the lane.
+# ADVISORY for the lane (the workflow step is continue-on-error), but NOT
+# silent about the frontend half (#6712). When the frontend was meant to be
+# measured (TERMIHUB_FRONTEND_COVERAGE=1, or dumps exist) and no frontend lcov
+# came out, `report` still writes whatever it has (the Rust half, the json
+# with "frontend":false), then prints a `::error::` annotation, adds a
+# "frontend coverage missing" line to $GITHUB_STEP_SUMMARY when set, and exits
+# 1. A missing Rust half stays a note: cargo-llvm-cov is optional.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -87,9 +92,29 @@ cmd_report() {
     local frontend=0 rust=0
     rm -f "$out/frontend.lcov" "$out/rust.lcov" "$out/harness.lcov"
 
+    local ndumps=0 frontend_expected=0 frontend_why=""
+    if [ -d "$dumps" ]; then
+        ndumps="$(find "$dumps" -maxdepth 1 -name '*.json' -type f | wc -l | tr -d ' ')"
+    fi
+    if [ "${TERMIHUB_FRONTEND_COVERAGE:-}" = "1" ] || [ "$ndumps" -gt 0 ]; then
+        frontend_expected=1
+    fi
+
+    # No `|| true` here: an OOM or crash in the converter used to vanish into
+    # a green step and a Rust-only "whole-app" figure (#6712).
+    local rc=0
     node scripts/internal/istanbul-to-lcov.mjs --in-dir "$dumps" \
-        --out "$out/frontend.lcov" --root "$PWD" || true
-    [ -s "$out/frontend.lcov" ] && frontend=1
+        --out "$out/frontend.lcov" --root "$PWD" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        rm -f "$out/frontend.lcov"
+        frontend_why="istanbul-to-lcov.mjs exited $rc on $ndumps dump(s)"
+    elif [ -s "$out/frontend.lcov" ]; then
+        frontend=1
+    elif [ "$ndumps" -eq 0 ]; then
+        frontend_why="no frontend dumps in $dumps"
+    else
+        frontend_why="istanbul-to-lcov.mjs wrote no lcov from $ndumps dump(s)"
+    fi
 
     if [ -n "${CARGO_LLVM_COV:-}" ]; then
         if node scripts/internal/llvm-cov-report.mjs "$out/rust.lcov"; then
@@ -117,6 +142,18 @@ cmd_report() {
     else
         rm -f "$out/harness.lcov"
         echo "note: no harness coverage was produced" >&2
+    fi
+
+    if [ "$frontend_expected" -eq 1 ] && [ "$frontend" -eq 0 ]; then
+        local msg="frontend coverage missing: $frontend_why"
+        [ "$rust" -eq 1 ] && msg="$msg; the harness figure is Rust-only"
+        echo "::error title=Harness coverage::$msg"
+        echo "FRONTEND COVERAGE MISSING: $msg" >&2
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '> [!CAUTION]\n> **Harness frontend coverage missing** (%s).\n\n' \
+                "$msg" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        return 1
     fi
 }
 

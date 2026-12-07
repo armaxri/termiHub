@@ -237,6 +237,12 @@ class TestProductRunMonitoringStates(
             self.evidence(f"status bar {present}; tooltip {reason!r}; polls {polls}")
             assert not bad, f"unexplained stats-less states on the way: {bad[:3]}"
             assert reason, "the unavailable state has no reason tooltip"
+            if chip == "monitoring-unsupported":
+                # A permanent cause: Retry could only fail the same way (#6696).
+                assert not self.driver.exists("monitoring-unsupported-retry"), \
+                    "Retry offered on an unsupported host"
+                label = (self.driver.get_text(chip) or "").lower()
+                assert "no shell" not in label, f"the label contradicts the open shell: {label!r}"
         self.close_all_tabs()
 
 

@@ -257,9 +257,9 @@ pub fn register_core_backends(registry: &mut ConnectionTypeRegistry) {
     // WSL (Windows only)
     #[cfg(all(feature = "wsl", windows))]
     registry.register(
-        "wsl",
-        "WSL",
-        "wsl",
+        crate::backends::wsl_schema::TYPE_ID,
+        crate::backends::wsl_schema::DISPLAY_NAME,
+        crate::backends::wsl_schema::ICON,
         Box::new(|| Box::new(crate::backends::wsl::Wsl::new())),
     );
 }

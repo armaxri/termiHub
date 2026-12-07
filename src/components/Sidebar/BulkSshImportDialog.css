@@ -89,3 +89,26 @@
   background: var(--bg-hover);
   border-color: var(--border-primary);
 }
+
+/* "Skip hosts already present" (#6698), the same row as the inventory importer's. */
+.bulk-ssh-import__dedupe {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm-md);
+  padding: var(--spacing-xxs);
+  cursor: pointer;
+}
+
+/* What Import will do, or why it is disabled (#6698). */
+.bulk-ssh-import__summary {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+/* A host already in the target folder, skipped on import (#6698). */
+.bulk-ssh-import__present {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  font-style: italic;
+}

@@ -423,7 +423,8 @@ async fn assert_typed_at_the_prompt(
 
 #[cfg(unix)]
 pub(super) fn local_shell() -> Box<dyn ConnectionType> {
-    Box::new(termihub_core::backends::local_shell::LocalShell::new())
+    // A scratch HOME/ZDOTDIR/XDG_*/HISTFILE for every shell it starts (#6759).
+    Box::new(termihub_core::backends::local_shell_scratch_env::ScratchShellEnv::new().local_shell())
 }
 
 /// The env entries for a local shell test, as `envVars`.

@@ -114,9 +114,10 @@ describe("every surface uses the map", () => {
     ]) {
       expect(areas).toContain(area);
     }
-    // Toasts: the connect flow's "Connecting…" and the editor's failed Test.
+    // The connect flow's "Connecting…" toast, and the editor's failed Test,
+    // whose result line takes its words from testResultCopy (#6645).
     expect(CONNECTION_STATE_SURFACES).toContain("utils/connectSavedConnection.ts");
-    expect(CONNECTION_STATE_SURFACES).toContain("components/ConnectionEditor/ConnectionEditor.tsx");
+    expect(CONNECTION_STATE_SURFACES).toContain("components/ConnectionEditor/testResultCopy.ts");
   });
 
   it("no other file types a state word, heading or verb of its own", () => {

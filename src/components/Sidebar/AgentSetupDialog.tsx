@@ -19,6 +19,7 @@ import {
 } from "@/services/api";
 import { onAgentSetupProgress } from "@/services/events";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
+import { useAgentSetupElapsed } from "@/hooks/useAgentSetupElapsed";
 import { useListenerGroup } from "@/hooks/useTauriListener";
 import { useAppStore } from "@/store/appStore";
 import {
@@ -35,6 +36,15 @@ import {
   toast,
 } from "@/components/ui";
 import { choiceHelp, type ChoiceValue } from "@/utils/choiceHelp";
+import { AgentSetupArchNotice } from "./AgentSetupArchNotice";
+import { AgentSetupPath } from "./AgentSetupPath";
+import { AgentSetupUrl } from "./AgentSetupUrl";
+import {
+  agentSetupToastId,
+  settleBackgroundSetupToast,
+  showBackgroundSetupToast,
+} from "./agentSetupToast";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./AgentSetupDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import {
@@ -107,6 +117,16 @@ function isKnownSuffix(s: string | null): s is ArchSuffix {
   return ARCH_OPTIONS.some((o) => o.suffix === s);
 }
 
+/** Returns true if a detected `uname -s` / `%OS%` names a Windows host. */
+function isWindowsOsName(os: string): boolean {
+  return /^(mingw|msys|cygwin|windows)/i.test(os);
+}
+
+/** Returns true if a detected `uname -s` names a Linux host. */
+function isLinuxOsName(os: string): boolean {
+  return /^linux$/i.test(os.trim());
+}
+
 /** Returns true if the given arch suffix targets a Windows host. */
 function isWindowsSuffix(s: ArchSuffix): boolean {
   return ARCH_OPTIONS.find((o) => o.suffix === s)?.os === "Windows_NT";
@@ -123,7 +143,10 @@ function assetFileTail(s: ArchSuffix): string {
 
 export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSetupDialogProps) {
   const [phase, setPhase] = useState<DialogPhase>({ kind: "detecting" });
-  const [selectedArch, setSelectedArch] = useState<ArchSuffix>("linux-x64");
+  // `null` until a build is chosen: a host no agent is built for gets no
+  // guessed preselection (#6659).
+  const [selectedArch, setSelectedArch] = useState<ArchSuffix | null>(null);
+  const [allowMismatch, setAllowMismatch] = useState(false);
   const posixInstallPath = initialPosixInstallPath(agent.config.agentPath);
   const [remotePath, setRemotePath] = useState(posixInstallPath);
   const [installService, setInstallService] = useState(false);
@@ -137,11 +160,40 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   // The progress listener is registered from the Start Setup click; the group
   // unlistens it on unmount, including one still registering (#4576).
   const progressListener = useListenerGroup();
-  const progressToastIdRef = useRef<string | number | null>(null);
+  // A setup is running from this dialog: closing it mid-run hands the report
+  // to one toast (#6721). While it is open, its progress block is the only one.
+  const runningRef = useRef(false);
+  // A result raised while the dialog is open lands in its status line and
+  // vanishes with it (#5830), so results are raised once it closed (#6718).
+  const afterClose = useToastAfterClose(isOpen);
   const addTab = useAppStore((s) => s.addTab);
   const requestPassword = useAppStore((s) => s.requestPassword);
 
-  const isWindows = isWindowsSuffix(selectedArch);
+  const detectedInfo = phase.kind === "ready" ? phase.archInfo : null;
+  const hostSuffix =
+    detectedInfo && isKnownSuffix(detectedInfo.archSuffix) ? detectedInfo.archSuffix : null;
+  const hostUnsupported = detectedInfo !== null && hostSuffix === null;
+  // A download of a build that is not the host's own needs the user's
+  // explicit confirmation; the backend refuses it otherwise (#6659).
+  const mismatchedBuild =
+    detectedInfo !== null &&
+    binarySource !== "local" &&
+    selectedArch !== null &&
+    selectedArch !== hostSuffix
+      ? selectedArch
+      : null;
+  const isWindows =
+    selectedArch !== null
+      ? isWindowsSuffix(selectedArch)
+      : detectedInfo !== null && isWindowsOsName(detectedInfo.os);
+  // A systemd service only exists on Linux: a macOS or Windows target is not
+  // offered one (#6692).
+  const isLinux =
+    selectedArch !== null
+      ? ARCH_OPTIONS.find((o) => o.suffix === selectedArch)?.os === "Linux"
+      : detectedInfo !== null && isLinuxOsName(detectedInfo.os);
+  // The running setup's clock: elapsed time, and a stall note once it is quiet.
+  const setupElapsed = useAgentSetupElapsed(agent.id);
 
   /** Tear down the progress subscription (idempotent). */
   const stopProgressListener = useCallback(() => {
@@ -171,7 +223,8 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       configRef.current = config;
       const archInfo = await detectAgentArch(config);
       setPhase({ kind: "ready", archInfo });
-      setSelectedArch(isKnownSuffix(archInfo.archSuffix) ? archInfo.archSuffix : "linux-x64");
+      setSelectedArch(isKnownSuffix(archInfo.archSuffix) ? archInfo.archSuffix : null);
+      setAllowMismatch(false);
       if (archInfo.buildBranch) {
         setBranchName(archInfo.buildBranch);
         setBinarySource("branch");
@@ -188,14 +241,20 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   // installs to a fixed `%LOCALAPPDATA%` location, POSIX to `~/.local/bin`.
   useEffect(() => {
     setRemotePath(isWindows ? WINDOWS_INSTALL_PATH : posixInstallPath);
-    if (isWindows) setInstallService(false);
   }, [isWindows, posixInstallPath]);
+
+  // Only a Linux target can keep a systemd service ticked (#6692).
+  useEffect(() => {
+    if (!isLinux) setInstallService(false);
+  }, [isLinux]);
 
   useEffect(() => {
     if (!isOpen) {
-      // Leaving the dialog: drop any live progress subscription.
+      // Leaving the dialog: drop any live progress subscription. A setup still
+      // running is reported by a toast from now on (#6721).
       stopProgressListener();
-      progressToastIdRef.current = null;
+      if (runningRef.current) showBackgroundSetupToast(agent.id, agent.name);
+      runningRef.current = false;
       return;
     }
     setRemotePath(posixInstallPath);
@@ -228,19 +287,19 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     if (!configRef.current || phase.kind !== "ready") return;
     if (binarySource === "local" && !localBinaryPath) return;
     if (binarySource === "branch" && !branchName.trim()) return;
+    if (binarySource !== "local" && selectedArch === null) return;
+    if (mismatchedBuild !== null && !allowMismatch) return;
 
     setLoading(true);
     setSubmitError(null);
 
-    const archOption = ARCH_OPTIONS.find((o) => o.suffix === selectedArch);
+    const archOption =
+      selectedArch === null ? undefined : ARCH_OPTIONS.find((o) => o.suffix === selectedArch);
     const remoteOs = archOption?.os ?? phase.archInfo.os;
     const remoteArch = archOption?.uname ?? phase.archInfo.arch;
 
-    // Long-running background op: a single loading toast resolves in place as
-    // progress events arrive (done → success, error/cancelled → error).
-    const toastId = toast.loading(`Deploying agent to ${agent.name}…`);
-    progressToastIdRef.current = toastId;
-
+    // While the dialog is open, its progress block reports the setup; a toast
+    // takes over only once it closes (#6721).
     try {
       const binarySourcePayload =
         binarySource === "github"
@@ -263,29 +322,27 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
             // The commands run in the setup tab, and the app-wide listener
             // reports the outcome: a checked Windows setup's (#5992), a POSIX
             // setup's once its shell ended (#5518). Nothing is deployed yet.
-            toast.dismiss(progressToastIdRef.current ?? undefined);
+            runningRef.current = false;
             stopProgressListener();
             onOpenChange(false);
             return;
           }
 
           if (step === "done") {
+            runningRef.current = false;
             // toast-policy: background — the deploy runs on after its dialog closed
-            toast.success(`Agent deployed to ${agent.name}`, {
-              id: progressToastIdRef.current ?? undefined,
-            });
+            afterClose(() =>
+              toast.success(`Agent deployed to ${agent.name}`, { id: agentSetupToastId(agent.id) })
+            );
             stopProgressListener();
             onOpenChange(false);
             return;
           }
 
           if (step === "error" || step === "cancelled") {
+            // The open dialog says it in place: no toast beside it (#6721).
             const failure = setupFailureView(detail?.failureKind, message);
-            const reason =
-              step === "cancelled" ? `cancelled: ${message}` : `failed: ${failure.title}`;
-            toast.error(`Agent deploy to ${agent.name} ${reason}`, {
-              id: progressToastIdRef.current ?? undefined,
-            });
+            runningRef.current = false;
             stopProgressListener();
             setSubmitError(step === "cancelled" ? null : failure);
             setPhase({ kind: "ready", archInfo: phase.archInfo });
@@ -300,19 +357,22 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       if (!held) {
         // The dialog closed or unmounted while subscribing: the late listener is
         // already unlistened, so abandon the deploy instead of starting it blind.
-        toast.dismiss(toastId);
         setLoading(false);
         return;
       }
 
       // The agent row reads "Installing…" from here on (#5906).
       useAgentSetupStatus.getState().markInstalling(agent.id);
+      runningRef.current = true;
       const result = await setupRemoteAgent(agent.id, configRef.current, {
         binarySource: binarySourcePayload,
         remoteOs,
         remoteArch,
         remotePath,
-        installService,
+        installService: isLinux && installService,
+        detectedOs: phase.archInfo.os,
+        detectedArch: phase.archInfo.arch,
+        allowArchMismatch: mismatchedBuild !== null && allowMismatch,
       });
 
       // The SSH terminal session now exists — surface it immediately so the user
@@ -343,7 +403,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
           agentId: agent.id,
           agentName: agent.name,
           sessionId: result.sessionId,
-          reportsExit: !isWindowsSuffix(selectedArch),
+          reportsExit: !isWindows,
         });
       }
 
@@ -354,15 +414,22 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       });
     } catch (err) {
       const message = errorMessage(err);
+      runningRef.current = false;
       stopProgressListener();
       useAgentSetupStatus.getState().clear(agent.id);
       setSubmitError(setupFailureView(setupFailureKindOfError(err), message));
       setLoading(false);
-      toast.error(`Agent deploy to ${agent.name} failed: ${message}`, { id: toastId });
+      // The open dialog shows the failure; one closed meanwhile handed the
+      // report to its toast, which settles here (#6721).
+      settleBackgroundSetupToast(agent.id, "error", message);
     }
   }, [
     phase,
     selectedArch,
+    mismatchedBuild,
+    allowMismatch,
+    isWindows,
+    isLinux,
     binarySource,
     branchName,
     localBinaryPath,
@@ -373,6 +440,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     onOpenChange,
     stopProgressListener,
     progressListener,
+    afterClose,
   ]);
 
   /**
@@ -384,10 +452,14 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   const handleCancelRunning = useCallback(async () => {
     try {
       await cancelAgentSetup(agent.id);
+      // The cancel reports through its own toast; no second one on close.
+      runningRef.current = false;
       // toast-policy: background — resolves the background deploy's progress toast
-      toast.success(`Canceling agent deploy to ${agent.name}…`, {
-        id: progressToastIdRef.current ?? undefined,
-      });
+      afterClose(() =>
+        toast.success(`Canceling agent deploy to ${agent.name}…`, {
+          id: agentSetupToastId(agent.id),
+        })
+      );
     } catch (err) {
       const message = errorMessage(err);
       toast.error(`Failed to cancel agent deploy: ${message}`);
@@ -396,10 +468,10 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       stopProgressListener();
     }
     onOpenChange(false);
-  }, [agent.id, agent.name, onOpenChange, stopProgressListener]);
+  }, [agent.id, agent.name, onOpenChange, stopProgressListener, afterClose]);
 
   const effectiveDownloadUrl =
-    phase.kind === "ready"
+    phase.kind === "ready" && selectedArch !== null
       ? `${phase.archInfo.downloadBaseUrl}${assetFileTail(selectedArch)}`
       : null;
 
@@ -409,15 +481,18 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       .replace(/-+/g, "-")
       .replace(/^-|-$/g, "");
 
-  const branchBuildUrl = branchName.trim()
-    ? `https://github.com/armaxri/termiHub/releases/download/agent-branch-${sanitizeBranch(branchName.trim())}/termihub-agent-${assetFileTail(selectedArch)}`
-    : null;
+  const branchBuildUrl =
+    branchName.trim() && selectedArch !== null
+      ? `https://github.com/armaxri/termiHub/releases/download/agent-branch-${sanitizeBranch(branchName.trim())}/termihub-agent-${assetFileTail(selectedArch)}`
+      : null;
 
   const isSubmitDisabled =
     loading ||
     phase.kind !== "ready" ||
     (binarySource === "local" && !localBinaryPath) ||
-    (binarySource === "branch" && !branchName.trim());
+    (binarySource === "branch" && !branchName.trim()) ||
+    (binarySource !== "local" && selectedArch === null) ||
+    (mismatchedBuild !== null && !allowMismatch);
 
   return (
     <Modal
@@ -492,6 +567,17 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
                   </span>
                 </>
               )}
+              {setupElapsed && (
+                <span
+                  className={`agent-setup-dialog__running-elapsed${setupElapsed.stalled ? " agent-setup-dialog__running-elapsed--stalled" : ""}`}
+                  role={setupElapsed.stalled ? "status" : undefined}
+                  data-testid="agent-setup-elapsed"
+                >
+                  {setupElapsed.stalled
+                    ? `Still working on ${phase.view.label.toLowerCase()}… No progress for ${setupElapsed.quietFor}. Cancel setup stops it.`
+                    : `${setupElapsed.elapsed} elapsed`}
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -513,22 +599,28 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
               </label>
               <Select
                 id="arch-select"
-                value={selectedArch}
+                value={selectedArch ?? ""}
                 onChange={(v) => {
-                  if (isKnownSuffix(v)) setSelectedArch(v);
+                  if (!isKnownSuffix(v)) return;
+                  setSelectedArch(v);
+                  // A new choice needs its own confirmation.
+                  setAllowMismatch(false);
                 }}
                 options={ARCH_SELECT_OPTIONS}
+                placeholder="Select a build"
                 data-testid="agent-setup-arch-select"
               />
               <span className="agent-setup-dialog__arch-hint">
                 Detected: {phase.archInfo.os} / {phase.archInfo.arch}
-                {!isKnownSuffix(phase.archInfo.archSuffix) && (
-                  <span className="agent-setup-dialog__unsupported">
-                    {" "}
-                    (unsupported — please verify the selection above)
-                  </span>
-                )}
               </span>
+              <AgentSetupArchNotice
+                hostOs={phase.archInfo.os}
+                hostArch={phase.archInfo.arch}
+                hostUnsupported={hostUnsupported}
+                mismatchedBuild={mismatchedBuild}
+                allowMismatch={allowMismatch}
+                onAllowMismatchChange={setAllowMismatch}
+              />
             </div>
 
             <div className="agent-setup-dialog__field">
@@ -546,9 +638,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
                   selected={binarySource === "github"}
                   label="Download from GitHub"
                 >
-                  {effectiveDownloadUrl && (
-                    <div className="agent-setup-dialog__url">{effectiveDownloadUrl}</div>
-                  )}
+                  {effectiveDownloadUrl && <AgentSetupUrl url={effectiveDownloadUrl} />}
                 </SourceOption>
 
                 <SourceOption
@@ -564,9 +654,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
                         placeholder="e.g. feature/666-my-branch"
                         data-testid="agent-setup-branch-name"
                       />
-                      {branchBuildUrl && (
-                        <div className="agent-setup-dialog__url">{branchBuildUrl}</div>
-                      )}
+                      {branchBuildUrl && <AgentSetupUrl url={branchBuildUrl} />}
                     </>
                   )}
                 </SourceOption>
@@ -601,10 +689,10 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
               <label className="agent-setup-dialog__label" htmlFor="agent-setup-remote-path">
                 Remote install path
               </label>
-              <Input
+              <AgentSetupPath
                 id="agent-setup-remote-path"
                 value={remotePath}
-                onChange={(e) => setRemotePath(e.target.value)}
+                onChange={setRemotePath}
                 readOnly={isWindows}
                 data-testid="agent-setup-remote-path"
               />
@@ -615,7 +703,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
               )}
             </div>
 
-            {!isWindows && (
+            {isLinux && (
               <div className="agent-setup-dialog__checkbox-row">
                 <Checkbox
                   id="install-service"
@@ -675,12 +763,15 @@ interface SourceOptionProps {
 
 /**
  * One binary source: its radio and name, and a line saying what it means
- * (#6036). The chosen one also says more, in place under it, so the options
- * stay in view while comparing; the others carry it as their description.
+ * (#6036). The chosen one also says how it works and when to pick it, in
+ * place under it, so the options stay in view while comparing; the others
+ * carry it as their description. The help's lead sentence only restates the
+ * summary line, so it is said once (#6721).
  */
 function SourceOption({ value, label, selected, children }: SourceOptionProps) {
   const id = useId();
   const help = choiceHelp("agentBinarySource", value)!;
+  const more = help.lines.slice(1).join(" ");
   return (
     <label
       className={`agent-setup-dialog__source-option${selected ? " agent-setup-dialog__source-option--selected" : ""}`}
@@ -707,11 +798,11 @@ function SourceOption({ value, label, selected, children }: SourceOptionProps) {
           id={`${id}-lines`}
           data-testid={`agent-setup-source-${value}-help`}
         >
-          {help.lines.join(" ")}
+          {more}
         </div>
       ) : (
         <span id={`${id}-lines`} hidden>
-          {help.lines.join(" ")}
+          {more}
         </span>
       )}
       {children}

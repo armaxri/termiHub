@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { setupPhaseAfterStep, useAgentSetupStatus } from "./agentSetupStatus";
 
 describe("agentSetupStatus (#5906)", () => {
@@ -145,5 +145,53 @@ describe("agentSetupStatus setup tabs (#5865)", () => {
     s.dismissSetupTab("t1");
     s.dismissSetupTab("unknown");
     expect(useAgentSetupStatus.getState().tabs).toBe(after);
+  });
+});
+
+describe("agentSetupStatus install clock (#6692)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+    useAgentSetupStatus.setState({ phases: {}, tabs: {}, installingSince: {}, lastActivityAt: {} });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("starts the clock once and counts each step as activity", () => {
+    const s = useAgentSetupStatus.getState();
+    s.markInstalling("a");
+    vi.setSystemTime(1_030_000);
+    s.applyProgress("a", "upload");
+    vi.setSystemTime(1_045_000);
+    s.applyProgress("a", "sent");
+    const state = useAgentSetupStatus.getState();
+    expect(state.installingSince).toEqual({ a: 1_000_000 });
+    expect(state.lastActivityAt).toEqual({ a: 1_045_000 });
+  });
+
+  it("drops the clock when the setup ends, and restarts it for a new run", () => {
+    const s = useAgentSetupStatus.getState();
+    s.markInstalling("a");
+    s.applyProgress("a", "done");
+    expect(useAgentSetupStatus.getState().installingSince).toEqual({});
+    expect(useAgentSetupStatus.getState().lastActivityAt).toEqual({});
+    vi.setSystemTime(2_000_000);
+    s.markInstalling("a");
+    expect(useAgentSetupStatus.getState().installingSince).toEqual({ a: 2_000_000 });
+    s.clear("a");
+    expect(useAgentSetupStatus.getState().installingSince).toEqual({});
+  });
+
+  it("stopSetup forgets the phase and marks the agent's running tabs cancelled", () => {
+    const s = useAgentSetupStatus.getState();
+    s.registerSetupTab("tab-a", { agentId: "a", agentName: "A", reportsExit: true });
+    s.registerSetupTab("tab-b", { agentId: "b", agentName: "B", reportsExit: true });
+    s.markInstalling("a");
+    s.markInstalling("b");
+    s.stopSetup("a");
+    const state = useAgentSetupStatus.getState();
+    expect(state.phases).toEqual({ b: "installing" });
+    expect(state.installingSince).toEqual({ b: 1_000_000 });
+    expect(state.tabs["tab-a"].progress).toEqual({ kind: "cancelled" });
+    expect(state.tabs["tab-b"].progress).toEqual({ kind: "running" });
   });
 });

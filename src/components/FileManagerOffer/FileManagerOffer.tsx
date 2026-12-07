@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
+import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
 import type { ShellIntegrationStatus } from "@/types/connection";
 import { toast } from "@/components/ui";
@@ -46,6 +47,10 @@ export function __resetFileManagerOfferForTest(): void {
  *   the whole session when either found one; it is then offered on a later,
  *   crash-free launch. A crash notice that turns up while the toast is showing
  *   (an agent crash pushed after a connect) takes the toast down.
+ * - **Not before the first connection.** While the profile has no saved
+ *   connection, the empty start screen's first step comes first: the offer
+ *   waits until at least one connection is saved (#6578). At small window
+ *   sizes the toast would also cover the start screen's buttons.
  * - **Persistent.** An offer with two buttons does not auto-dismiss: it stays
  *   until the user answers it (sonner's non-finite duration).
  *
@@ -56,6 +61,8 @@ export function FileManagerOffer() {
   const updateShellIntegration = useAppStore((s) => s.updateShellIntegration);
   const crashChecked = useBottomBannerStore(crashChecksDone);
   const crashThisSession = useBottomBannerStore((s) => s.crashNoticeThisSession);
+  // Nothing saved yet: the start screen's first step comes first (#6578).
+  const hasConnections = useProjectedConnections().connections.length > 0;
   // Only once the persisted document is in (the pre-load default has no
   // `shellIntegration`): a stale default must never raise the offer again.
   const eligible =
@@ -81,6 +88,7 @@ export function FileManagerOffer() {
   useEffect(() => {
     if (!eligible || !storedSi || offeredThisSession) return;
     if (!status || status.registered || !crashChecked || crashThisSession) return;
+    if (!hasConnections) return;
     offeredThisSession = true;
     const place = fileManagerPlace();
     // toast-policy: background — an offer termiHub makes on its own, with an add action
@@ -120,7 +128,15 @@ export function FileManagerOffer() {
     updateShellIntegration({ ...storedSi, firstLaunchBannerDismissed: true }).catch((e) =>
       frontendLog("shell_integration", `offer shown persist failed: ${errorMessage(e)}`)
     );
-  }, [eligible, storedSi, status, crashChecked, crashThisSession, updateShellIntegration]);
+  }, [
+    eligible,
+    storedSi,
+    status,
+    crashChecked,
+    crashThisSession,
+    hasConnections,
+    updateShellIntegration,
+  ]);
 
   // A crash notice later in the session (an agent crash pushed after a
   // connect) outranks the offer: take it down.

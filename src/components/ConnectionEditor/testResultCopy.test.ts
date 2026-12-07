@@ -1,0 +1,124 @@
+import { describe, it, expect } from "vitest";
+import { classifyTestFailure, schemaFieldLabel, testReachedText } from "./testResultCopy";
+import type { SettingsSchema } from "@/types/schema";
+
+describe("testReachedText (#6645)", () => {
+  it("names an SSH target by user, host and port", () => {
+    expect(
+      testReachedText("ssh", { host: "build.example.com", port: 22, username: "ops" }, "Build")
+    ).toBe("Reached ops@build.example.com:22");
+  });
+
+  it("leaves out the parts the form does not set", () => {
+    expect(testReachedText("telnet", { host: "switch-1" }, "")).toBe("Reached switch-1");
+    expect(testReachedText("vnc", { host: "kiosk", port: "5901" }, "")).toBe("Reached kiosk:5901");
+  });
+
+  it("names a serial port, a container and a shell", () => {
+    expect(testReachedText("serial", { port: "/dev/ttyUSB0" }, "Board")).toBe(
+      "Opened /dev/ttyUSB0"
+    );
+    expect(testReachedText("docker", { existingContainer: "web-1", image: "x" }, "")).toBe(
+      "Found container web-1"
+    );
+    expect(testReachedText("docker", { composeService: "shop/web" }, "")).toBe(
+      "Found service shop/web"
+    );
+    expect(testReachedText("docker", { image: "ubuntu:24.04" }, "")).toBe("Started ubuntu:24.04");
+    expect(testReachedText("local", { shell: "zsh" }, "Mine")).toBe("Started zsh");
+    expect(testReachedText("local", {}, "Mine")).toBe("Started the default shell");
+  });
+
+  it("falls back to the name, then to 'the target'", () => {
+    expect(testReachedText("ssh", { host: "  " }, "Lab")).toBe("Reached Lab");
+    expect(testReachedText("plugin-x", {}, "")).toBe("Reached the target");
+  });
+});
+
+describe("classifyTestFailure (#6645)", () => {
+  it("uses the shared heading and hint for a network failure, raw text for Details", () => {
+    const failure = classifyTestFailure(
+      { code: "dns", message: "failed to lookup address information" },
+      "ssh"
+    );
+    expect(failure.heading).toBe("Host not found");
+    expect(failure.hint).not.toBeNull();
+    expect(failure.raw).toBe("failed to lookup address information");
+    expect(failure.fields).toEqual(["host"]);
+  });
+
+  it("points a refused connection at the port", () => {
+    const failure = classifyTestFailure({ code: "refused", message: "refused" }, "ssh");
+    expect(failure.heading).toBe("Connection refused");
+    expect(failure.fields).toEqual(["port"]);
+  });
+
+  it("points a rejected sign-in at the user name", () => {
+    const failure = classifyTestFailure({ code: "auth_failed", message: "denied" }, "ssh");
+    expect(failure.heading).toBe("Authentication failed");
+    expect(failure.fields[0]).toBe("username");
+  });
+
+  it("names the key path in an unusable-key fix command", () => {
+    const failure = classifyTestFailure({ code: "key_unusable", message: "bad cipher" }, "ssh", {
+      keyPath: "~/.ssh/id_ed25519",
+    });
+    expect(failure.command).toBe("ssh-keygen -p -f ~/.ssh/id_ed25519");
+    expect(failure.fields[0]).toBe("keyPath");
+  });
+
+  it("says Timed out for a timeout", () => {
+    expect(classifyTestFailure({ code: "timeout", message: "t" }, "ssh").heading).toBe("Timed out");
+  });
+
+  it("keeps an unclassified failure generic, with no field to point at", () => {
+    const failure = classifyTestFailure(new Error("boom"), "ssh");
+    expect(failure.heading).toBe("Connection failed");
+    expect(failure.raw).toBe("boom");
+    expect(failure.fields).toEqual([]);
+  });
+
+  it("does not send a mistyped one-time code to a field", () => {
+    const failure = classifyTestFailure(
+      { code: "second_factor_failed", message: "bad code" },
+      "ssh"
+    );
+    expect(failure.heading).toBe("Verification failed");
+    expect(failure.fields).toEqual([]);
+  });
+});
+
+describe("schemaFieldLabel (#6645)", () => {
+  const schema = {
+    groups: [
+      {
+        key: "connection",
+        label: "Connection",
+        fields: [
+          { key: "host", label: "Host", fieldType: { type: "text" }, required: true },
+          { key: "port", label: "Port", fieldType: { type: "text" }, required: false },
+        ],
+      },
+    ],
+  } as unknown as SettingsSchema;
+
+  it("returns the label of the first key the schema has", () => {
+    expect(schemaFieldLabel(schema, ["sshKeyPath", "port"])).toBe("Port");
+  });
+
+  it("returns null when the schema has none of the keys", () => {
+    expect(schemaFieldLabel(schema, ["username"])).toBeNull();
+    expect(schemaFieldLabel(undefined, ["host"])).toBeNull();
+  });
+});
+
+describe("classifyTestFailure host keys (#6645)", () => {
+  it("does not claim the user rejected an unanswered review", () => {
+    const ssh = classifyTestFailure({ code: "host_key_untrusted", message: "not reviewed" }, "ssh");
+    expect(ssh.heading).toBe("Host key not accepted");
+    expect(ssh.raw).toBe("not reviewed");
+    expect(classifyTestFailure({ code: "host_key_untrusted", message: "x" }, "rdp").heading).toBe(
+      "Certificate not accepted"
+    );
+  });
+});

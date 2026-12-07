@@ -41,6 +41,7 @@ import {
   REOPEN_COALESCE_MS,
   REOPEN_TOAST_ID,
   reopenPayloadForTab,
+  distinctTabTitles,
   reopenToastDescription,
   reopenToastMessage,
   resetReopenToastBatch,
@@ -111,7 +112,7 @@ describe("showReopenToast (#5828)", () => {
     for (const call of info.mock.calls) expect(call[1].id).toBe(REOPEN_TOAST_ID);
     const t = theToast();
     expect(t.message).toBe("Closed 3 tabs");
-    expect(t.opts.description).toBe("Terminal, Terminal, build-server");
+    expect(t.opts.description).toBe("Terminal, Terminal (tab 2), build-server");
     expect(t.opts.action.label).toBe("Reopen all");
   });
 
@@ -177,6 +178,17 @@ describe("reopen toast copy", () => {
     expect(reopenToastMessage(closed)).toBe("Closed 5 tabs");
     expect(reopenToastDescription(closed)).toBe("a, b, c +2 more");
     expect(reopenToastDescription([payload("a")])).toBeUndefined();
+  });
+
+  it("tells closed tabs with the same title apart by their place (#6693)", () => {
+    const closed = ["zsh", "zsh 2", "zsh"].map(payload);
+    expect(reopenToastDescription(closed)).toBe("zsh, zsh 2, zsh (tab 3)");
+    expect(reopenToastDescription(["zsh", "zsh"].map(payload))).toBe("zsh, zsh (tab 2)");
+  });
+
+  it("names a repeated title by its place in the whole batch", () => {
+    expect(distinctTabTitles(["a", "b", "a", "a"])).toEqual(["a", "b", "a (tab 3)", "a (tab 4)"]);
+    expect(distinctTabTitles(["a", "b", "c"])).toEqual(["a", "b", "c"]);
   });
 });
 

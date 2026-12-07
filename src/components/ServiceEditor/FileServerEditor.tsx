@@ -155,6 +155,8 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
     : undefined;
   const onAgent = isAgentHost(form.host);
   const active = isServiceActive(serverServiceState(existing && states[existing.id]?.status));
+  // Saved changes it does not run with yet (#6774).
+  const restartPending = !!existing && !!states[existing.id]?.restartPending;
   const moves = existing !== undefined && !sameHost(form.host, hostChoice(existing.host));
 
   // ── What it is for ─────────────────────────────────────────────────────────
@@ -345,7 +347,8 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
         !existing,
         t(`service.new.${form.serverType}.technical`),
         // The hint is about the fields: Settings only, never Activity (#6259).
-        active && !moves && view === "settings"
+        active && !moves && view === "settings",
+        restartPending
       )}
       onChangeType={choosing ? undefined : () => setChoosing(true)}
       rootProps={rootProps}

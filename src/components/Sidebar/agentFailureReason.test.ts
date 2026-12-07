@@ -18,7 +18,10 @@ describe("agentFailureReason (#6160)", () => {
     expect(reason("[thub-code:agent_missing] not found").text).toBe(
       "The termiHub agent is not installed on box.example."
     );
-    expect(steps("[thub-code:agent_missing] not found")).toEqual(["setup", "details"]);
+    // A host without the agent is a next step, not an error to show (#6692).
+    expect(steps("[thub-code:agent_missing] not found")).toEqual(["setup"]);
+    expect(reason("[thub-code:agent_missing] not found").tone).toBe("info");
+    expect(reason("[thub-code:unreachable] x").tone).toBe("error");
 
     expect(steps("[thub-code:agent_outdated] v1")).toEqual(["update", "details"]);
     expect(steps("[thub-code:already_connected] x")).toEqual(["force-reconnect", "details"]);
@@ -63,6 +66,7 @@ describe("agentFailureReason (#6160)", () => {
     expect(reason("[thub-code:some_future_kind] Exec failed: odd")).toEqual({
       text: "Exec failed: odd",
       steps: [{ id: "details", label: "Show error" }],
+      tone: "error",
     });
   });
 
@@ -70,6 +74,7 @@ describe("agentFailureReason (#6160)", () => {
     expect(reason("Broken pipe (os error 32)")).toEqual({
       text: "Broken pipe (os error 32)",
       steps: [{ id: "details", label: "Show error" }],
+      tone: "error",
     });
   });
 

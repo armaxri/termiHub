@@ -33,6 +33,12 @@ export function RemoteDesktopCertPrompt({
   connectionName,
   onDecision,
 }: RemoteDesktopCertPromptProps) {
+  // On a changed certificate the backend sends the fingerprint(s) its RDP trust
+  // store remembered for this host, so the user can compare old vs new (#6792),
+  // as the SSH host-key prompt does. Absent on first contact: never invented.
+  const priorFingerprints = prompt?.changed ? (prompt.previous_fingerprints ?? []) : [];
+  const hasPrior = priorFingerprints.length > 0;
+
   const facts: TrustFact[] = prompt
     ? [
         ...(connectionName?.trim()
@@ -45,11 +51,29 @@ export function RemoteDesktopCertPrompt({
         ...(prompt.issuer
           ? [{ label: "Issuer", value: prompt.issuer, testId: "cert-issuer" }]
           : []),
+        ...priorFingerprints.map((fingerprint, i): TrustFact => {
+          const testId = `cert-prev-fingerprint${i === 0 ? "" : `-${i}`}`;
+          return {
+            label: "Previously trusted",
+            value: fingerprint,
+            mono: true,
+            copyable: true,
+            copyNoun: "previously trusted fingerprint",
+            glyph: true,
+            glyphTestId: `${testId}-glyph`,
+            testId,
+            copyTestId: `${testId}-copy`,
+          };
+        }),
         {
-          label: "Fingerprint",
+          label: hasPrior ? "Now presented" : "Fingerprint",
           value: prompt.fingerprint,
+          ...(hasPrior ? { copyNoun: "new fingerprint" } : {}),
           mono: true,
           copyable: true,
+          // The same block glyph as the SSH host-key prompt (#6699).
+          glyph: true,
+          glyphTestId: "cert-fingerprint-glyph",
           testId: "cert-fingerprint",
           copyTestId: "cert-fingerprint-copy",
         },

@@ -111,8 +111,11 @@ def empty_window_problems(m: dict[str, Any]) -> list[str]:
     buttons = list(m.get("buttons") or [])
     if m.get("open_connection") or OLD_OPEN_CONNECTION_LABEL in buttons:
         problems.append("the empty window still offers the generic 'Open connection…' (R-087)")
-    if not buttons or buttons[0] != "New terminal":
-        problems.append(f"the empty window does not start with New terminal: {buttons}")
+    # The first step: New terminal with saved connections, New connection on a
+    # fresh profile, where the welcome's one primary is New connection (#6578).
+    first = "New terminal" if saved else "New connection"
+    if not buttons or buttons[0] != first:
+        problems.append(f"the empty window does not start with {first}: {buttons}")
     if saved:
         want = min(len(saved), RECENT_LIMIT)
         if len(recent) != want:
@@ -270,8 +273,8 @@ class TestProductRunFirstLaunch(ProductRunUi, CrashReportUi, SystemTest):
             "first-launch.restore",
             "A profile without connections offers New connection and Restore from backup… "
             "(#5856, R-085)",
-            expect="the empty window card with New terminal, New connection and Restore from "
-            "backup…",
+            expect="the welcome card with New connection first, New terminal, Restore from "
+            "backup… and an import route (#6578)",
         ):
             self.restart_app(self._wipe_connections)
             self.wait(lambda: self.driver.exists(EMPTY_RESTORE), what="Restore from backup…")
@@ -362,7 +365,12 @@ def _good_recent() -> dict[str, Any]:
 def _good_fresh() -> dict[str, Any]:
     return {
         "saved": [],
-        "buttons": ["New terminal", "New connection", "Restore from backup…"],
+        "buttons": [
+            "New connection",
+            "New terminal",
+            "Restore from backup…",
+            "Import from another tool…",
+        ],
         "recent": [],
         "open_connection": False,
         "new_connection": True,
@@ -391,6 +399,14 @@ def test_the_old_empty_window_fails():
     problems = empty_window_problems(old)
     assert "the empty window still offers the generic 'Open connection…' (R-087)" in problems
     assert "0 one-click connections for 2 saved, want 2" in problems
+
+
+def test_a_fresh_profile_led_by_new_terminal_fails():
+    # #6578: the welcome's one first step is New connection.
+    m = _good_fresh()
+    m["buttons"] = ["New terminal", "New connection", "Restore from backup…"]
+    problems = empty_window_problems(m)
+    assert any("does not start with New connection" in p for p in problems)
 
 
 def test_a_duplicate_new_connection_fails():

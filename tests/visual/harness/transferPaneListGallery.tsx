@@ -1,0 +1,156 @@
+/**
+ * The transfer view's two panes with a large folder (#6643): the real
+ * `TransferPane`s side by side in one dnd-kit context wired like the view's
+ * (pointer sensor, folder-row-first collisions), in the theme named by
+ * `?theme=`. The local pane lists 3,000 files (virtualized) with a few
+ * selected; the remote pane has folders to drop onto and, like the view, a
+ * connection picker in its header (#6662). Audited, dragged and
+ * screenshotted by tests/visual/transferPaneList.spec.ts.
+ */
+
+import React, { useState } from "react";
+import ReactDOM from "react-dom/client";
+import { DndContext, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
+
+import "../../../src/styles/global.css";
+import "../../../src/components/TransferView/TransferView.css";
+import { applyTheme } from "../../../src/themes/engine";
+import { Select, TooltipProvider } from "../../../src/components/ui";
+import { TransferPane } from "../../../src/components/TransferView/TransferPane";
+import { paneCollisionDetection } from "../../../src/components/TransferView/paneDnd";
+import type { PaneListing } from "../../../src/components/TransferView/usePaneListing";
+import type { FileEntry } from "../../../src/types/connection";
+
+const THEMES = ["dark", "light", "solarized-dark", "solarized-light"];
+const requested = new URLSearchParams(location.search).get("theme") ?? "dark";
+const theme = THEMES.includes(requested) ? requested : "dark";
+applyTheme(theme);
+
+const DAY = 86_400_000;
+const NOW = Date.parse("2026-12-01T12:00:00Z");
+
+function file(dir: string, name: string, i: number): FileEntry {
+  return {
+    name,
+    path: `${dir}/${name}`,
+    isDirectory: false,
+    size: 1024 * ((i * 7919) % 50_000),
+    modified: new Date(NOW - (i % 400) * DAY).toISOString(),
+    permissions: null,
+  } as FileEntry;
+}
+
+function folder(dir: string, name: string): FileEntry {
+  return {
+    name,
+    path: `${dir}/${name}`,
+    isDirectory: true,
+    size: 0,
+    modified: new Date(NOW - 3 * DAY).toISOString(),
+    permissions: null,
+  } as FileEntry;
+}
+
+const LOCAL_DIR = "/home/visual/captures";
+const LOCAL: FileEntry[] = [
+  folder(LOCAL_DIR, "raw"),
+  ...Array.from({ length: 3000 }, (_, i) =>
+    file(LOCAL_DIR, `capture-${String(i).padStart(4, "0")}.pcap`, i)
+  ),
+];
+const REMOTE_DIR = "/srv/app";
+const REMOTE: FileEntry[] = [
+  folder(REMOTE_DIR, "incoming"),
+  folder(REMOTE_DIR, "logs"),
+  folder(REMOTE_DIR, "releases"),
+  file(REMOTE_DIR, "README.md", 3),
+  file(REMOTE_DIR, "deploy.sh", 11),
+];
+
+const noopAsync = () => Promise.resolve();
+
+function listing(path: string, entries: FileEntry[]): PaneListing {
+  return {
+    path,
+    entries,
+    loading: false,
+    error: null,
+    navigate: noopAsync,
+    refresh: noopAsync,
+    up: noopAsync,
+    ops: {
+      list: () => Promise.resolve([]),
+      mkdir: noopAsync,
+      rename: noopAsync,
+      remove: noopAsync,
+    },
+  };
+}
+
+/** A name long enough that a title beside the picker would be cut (#6662). */
+const REMOTE_TITLE = "build.example.com";
+
+const LOCAL_LISTING = listing(LOCAL_DIR, LOCAL);
+const REMOTE_LISTING = listing(REMOTE_DIR, REMOTE);
+
+function Gallery() {
+  const [localSelected, setLocalSelected] = useState<Set<string>>(new Set());
+  const [remoteSelected, setRemoteSelected] = useState<Set<string>>(new Set());
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={paneCollisionDetection}
+      onDragEnd={(e) => {
+        const over = e.over?.data.current as { destDir?: string } | undefined;
+        document.body.dataset.lastDrop = over?.destDir ?? "pane";
+      }}
+    >
+      <div className="tpl" data-testid="transfer-pane-list-gallery" data-theme={theme}>
+        <TransferPane
+          side="local"
+          title="Local"
+          listing={LOCAL_LISTING}
+          selected={localSelected}
+          onSelectedChange={setLocalSelected}
+          onCopy={() => {}}
+          canCopy
+          bookmarkScope={null}
+        />
+        <TransferPane
+          side="remote"
+          title={REMOTE_TITLE}
+          listing={REMOTE_LISTING}
+          selected={remoteSelected}
+          onSelectedChange={setRemoteSelected}
+          onCopy={() => {}}
+          canCopy
+          bookmarkScope={null}
+          headerControls={
+            <Select
+              value="build"
+              onChange={() => {}}
+              options={[{ value: "build", label: REMOTE_TITLE }]}
+              aria-label="Remote connection"
+              data-testid="transfer-view-remote-picker"
+            />
+          }
+        />
+      </div>
+    </DndContext>
+  );
+}
+
+const GALLERY_CSS = `
+  body { font-family: var(--font-family); color: var(--text-primary); background: var(--bg-primary); }
+  .tpl { display: flex; gap: 8px; padding: 12px; width: 900px; height: 520px; background: var(--bg-primary); }
+`;
+
+ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+  <React.StrictMode>
+    <style>{GALLERY_CSS}</style>
+    <TooltipProvider>
+      <Gallery />
+    </TooltipProvider>
+  </React.StrictMode>
+);

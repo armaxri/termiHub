@@ -11,6 +11,7 @@ pub mod agent_setup;
 mod agent_setup_outcome;
 mod agent_setup_posix;
 mod agent_setup_progress;
+mod agent_setup_target;
 mod agent_setup_windows;
 pub mod agent_update_auth;
 pub mod backend;

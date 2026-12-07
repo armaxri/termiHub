@@ -25,7 +25,7 @@
  * and the copy is resolved through the i18n catalog (`@/i18n/catalog`).
  */
 
-import { t, type MessageId } from "@/i18n/catalog";
+import { t, tf, type MessageId } from "@/i18n/catalog";
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
 import type { Platform } from "@/utils/platform";
 import { sshAgentStartCommand } from "@/utils/sshAgentSetup";
@@ -71,6 +71,9 @@ export type ConnectionErrorKind =
   | "no-common-algorithm"
   | "proxy-failed"
   | "shell-refused"
+  | "tls-failed"
+  | "helper-unavailable"
+  | "security-unsupported"
   | "other";
 
 /**
@@ -88,8 +91,9 @@ const CODE_TO_KIND: Partial<Record<IpcErrorCode, Exclude<ConnectionErrorKind, "o
   refused: "refused",
   unreachable: "unreachable",
   dns: "dns",
-  // An attended connect only gets this when the user rejected the key in the
-  // trust prompt (#5185); an unattended refusal never opens a terminal tab.
+  // An attended connect only gets this when the user rejected the key — or an
+  // RDP server's certificate — in the trust prompt (#5185, #6590); an
+  // unattended refusal never opens a tab.
   host_key_untrusted: "host-key-rejected",
   // A stopped attach target, and an unreachable Docker / Podman (#6588).
   not_running: "not-running",
@@ -100,6 +104,11 @@ const CODE_TO_KIND: Partial<Record<IpcErrorCode, Exclude<ConnectionErrorKind, "o
   no_common_algorithm: "no-common-algorithm",
   proxy_failed: "proxy-failed",
   shell_refused: "shell-refused",
+  // A failed TLS handshake, a missing or damaged RDP helper and a server
+  // offering no usable security type (#6590).
+  tls_failed: "tls-failed",
+  helper_unavailable: "helper-unavailable",
+  security_unsupported: "security-unsupported",
 };
 
 /**
@@ -112,6 +121,30 @@ const NETWORK_KINDS: ReadonlySet<ConnectionErrorKind> = new Set(["refused", "unr
 /** Whether `kind` is a TCP connect category (refused / unreachable / DNS). */
 export function isNetworkErrorKind(kind: ConnectionErrorKind): boolean {
   return NETWORK_KINDS.has(kind);
+}
+
+/**
+ * Failure kinds a retry can never fix, so the failure screen offers no
+ * **Retry** (#6590): a missing or damaged RDP helper needs a reinstall.
+ */
+const NOT_RETRYABLE_KINDS: ReadonlySet<ConnectionErrorKind> = new Set(["helper-unavailable"]);
+
+/** Whether the failure screen hides **Retry** for `kind` (#6590). */
+export function isRetryableErrorKind(kind: ConnectionErrorKind): boolean {
+  return !NOT_RETRYABLE_KINDS.has(kind);
+}
+
+/**
+ * Whether **Edit connection** can fix a failure of `kind` (#6590): not a
+ * missing or damaged RDP helper, which is about termiHub, not the connection.
+ */
+export function isEditableErrorKind(kind: ConnectionErrorKind): boolean {
+  return kind !== "helper-unavailable";
+}
+
+/** Whether a rejected trust decision on `family` was about a certificate, not an SSH host key. */
+function rejectsCertificate(family: BackendFamily): boolean {
+  return family === "rdp" || family === "vnc";
 }
 
 /**
@@ -130,6 +163,9 @@ export function isSelfExplainingErrorKind(kind: ConnectionErrorKind): boolean {
  * "Details" (#6588) — as for a network failure (#5183).
  */
 const HINT_LED_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
+  // A missing container or serial port: the heading names it and the hint
+  // says what to check, so the raw 404 / OS text goes behind Details (#6631).
+  "not-found",
   "not-running",
   "runtime-unavailable",
   // The key path, russh's algorithm lists, the proxy's reply and the
@@ -138,12 +174,18 @@ const HINT_LED_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
   "no-common-algorithm",
   "proxy-failed",
   "shell-refused",
+  // The TLS library's words, the helper's path and build instructions, and
+  // the server's security offer are technical; the hint says what to do
+  // (#6590).
+  "tls-failed",
+  "helper-unavailable",
+  "security-unsupported",
 ]);
 
 /**
  * Whether the failure screen shows the raw error only behind "Details" for
- * `kind`, given the `hint` it resolved: network kinds always; a stopped target
- * or an unavailable runtime when a hint exists (#6588).
+ * `kind`, given the `hint` it resolved: network kinds always; a missing or
+ * stopped target or an unavailable runtime when a hint exists (#6588, #6631).
  */
 export function isHintLedErrorKind(
   kind: ConnectionErrorKind,
@@ -152,12 +194,29 @@ export function isHintLedErrorKind(
   return isNetworkErrorKind(kind) || (HINT_LED_KINDS.has(kind) && hint !== null);
 }
 
+/** Local-shell failure kinds headed "Couldn't start the shell" (#6749). */
+const LOCAL_START_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
+  "not-found",
+  "permission",
+  "other",
+]);
+
 /**
- * The headline the failure screen shows for `kind`, or `null` for the generic
- * "Connection failed" (#5183).
+ * The headline the failure screen shows for `kind` on a backend `family`, or
+ * `null` for the generic "Connection failed" (#5183). A missing target names
+ * itself only where the backend says what is missing: a container or a serial
+ * port (#6631).
  */
-export function connectionErrorHeading(kind: ConnectionErrorKind): string | null {
+export function connectionErrorHeading(
+  kind: ConnectionErrorKind,
+  family: BackendFamily = "unknown"
+): string | null {
+  // A local shell starts a program, it does not connect (#6749).
+  if (family === "local" && LOCAL_START_KINDS.has(kind)) return t("connection.heading.shellStart");
   switch (kind) {
+    case "not-found":
+      if (family === "docker") return t("connection.heading.notFound.docker");
+      return family === "serial" ? t("connection.heading.notFound.serial") : null;
     case "refused":
       return t("connection.heading.refused");
     case "unreachable":
@@ -165,7 +224,11 @@ export function connectionErrorHeading(kind: ConnectionErrorKind): string | null
     case "dns":
       return t("connection.heading.dns");
     case "host-key-rejected":
-      return t("connection.heading.hostKeyRejected");
+      // An RDP server's certificate is rejected in the same kind of prompt
+      // (#6590).
+      return rejectsCertificate(family)
+        ? t("connection.heading.certificateRejected")
+        : t("connection.heading.hostKeyRejected");
     // Only the container backend raises these today (#6588).
     case "not-running":
       return t("connection.heading.notRunning");
@@ -180,6 +243,13 @@ export function connectionErrorHeading(kind: ConnectionErrorKind): string | null
       return t("connection.heading.proxyFailed");
     case "shell-refused":
       return t("connection.heading.shellRefused");
+    // Remote-desktop TLS, helper and security-type failures (#6590).
+    case "tls-failed":
+      return t("connection.heading.tlsFailed");
+    case "helper-unavailable":
+      return t("connection.heading.helperUnavailable");
+    case "security-unsupported":
+      return t("connection.heading.securityUnsupported");
     default:
       return null;
   }
@@ -252,6 +322,35 @@ const SERIAL_DIALOUT_COMMAND = "sudo usermod -aG dialout $USER";
 export interface ConnectionErrorHintContext {
   /** The SSH key path the connection uses, as configured. */
   keyPath?: string;
+  /** The existing container a Docker connection attaches to, as configured (#6631). */
+  containerName?: string;
+  /** The shell a local connection starts, when it names one (#6749). */
+  shellProgram?: string;
+  /** The tab was opened from a saved connection, so it has settings to edit (#6749). */
+  savedConnection?: boolean;
+}
+
+/**
+ * The hint for a local shell that cannot start (#6749): what is wrong with
+ * the program, then where to fix it — the connection's Shell setting, the
+ * default shell in Settings, or the path of an unsaved terminal's shell.
+ */
+function localShellHint(
+  kind: "not-found" | "permission",
+  context: ConnectionErrorHintContext
+): ConnectionErrorHint {
+  const named = context.shellProgram?.trim();
+  const program = named || t("connection.hint.shellProgram.default");
+  const what = tf(
+    kind === "not-found" ? "connection.hint.notFound.local" : "connection.hint.permission.local",
+    { program }
+  );
+  const fix = !named
+    ? "connection.hint.shellFix.default"
+    : context.savedConnection
+      ? "connection.hint.shellFix.connection"
+      : "connection.hint.shellFix.named";
+  return { text: `${what} ${t(fix)}` };
 }
 
 /** The placeholder the re-encrypt command shows when the key path is unknown. */
@@ -325,9 +424,19 @@ export function connectionErrorHint(
         : null;
     case "not-found":
       if (family === "serial") return { text: t("connection.hint.notFound.serial") };
-      // A missing / stopped container or Compose service (#3784).
-      return family === "docker" ? { text: t("connection.hint.notFound.docker") } : null;
+      if (family === "local") return localShellHint(kind, context);
+      if (family !== "docker") return null;
+      // A missing container or Compose service (#3784). It never says "is
+      // running": a stopped container is `not-running` (#6631).
+      return context.containerName?.trim()
+        ? {
+            text: tf("connection.hint.notFound.dockerNamed", {
+              name: context.containerName.trim(),
+            }),
+          }
+        : { text: t("connection.hint.notFound.docker") };
     case "permission":
+      if (family === "local") return localShellHint(kind, context);
       if (family !== "serial") return null;
       // Only Linux has the dialout group, so only Linux gets the usermod fix
       // (#1831).
@@ -355,7 +464,8 @@ export function connectionErrorHint(
     case "dns":
       return { text: t("connection.hint.dns") };
     case "host-key-rejected":
-      // Only SSH has a host key to reject.
+      // SSH has a host key to reject, RDP a server certificate (#6590).
+      if (rejectsCertificate(family)) return { text: t("connection.hint.certificateRejected") };
       return family === "ssh" || family === "unknown"
         ? { text: t("connection.hint.hostKeyRejected") }
         : null;
@@ -378,6 +488,21 @@ export function connectionErrorHint(
       return { text: t("connection.hint.proxyFailed") };
     case "shell-refused":
       return { text: t("connection.hint.shellRefused") };
+    // Only the remote desktops raise these three (#6590).
+    case "tls-failed":
+      return {
+        text: t(family === "vnc" ? "connection.hint.tlsFailed.vnc" : "connection.hint.tlsFailed"),
+      };
+    case "helper-unavailable":
+      return { text: t("connection.hint.helperUnavailable") };
+    case "security-unsupported":
+      return {
+        text: t(
+          family === "vnc"
+            ? "connection.hint.securityUnsupported.vnc"
+            : "connection.hint.securityUnsupported"
+        ),
+      };
     case "other":
       return null;
   }
@@ -408,6 +533,12 @@ export function editFieldsForFailure(
       return ["username", "sshUsername"];
     case "runtime-unavailable":
       return family === "docker" ? ["runtime"] : defaultEditFields(family);
+    // The CA bundle a VNC connection verifies with (shown only for a custom
+    // CA), else its verification mode; an RDP connection's security layer
+    // (#6590).
+    case "tls-failed":
+      if (family === "vnc") return ["tlsCaPath", "tlsVerify"];
+      return family === "rdp" ? ["securityMode"] : defaultEditFields(family);
     default:
       return defaultEditFields(family);
   }
@@ -422,11 +553,14 @@ function defaultEditFields(family: BackendFamily): readonly string[] {
     case "docker":
       return DOCKER_TARGET_FIELDS;
     case "local":
-      return ["shell"];
+      return LOCAL_SHELL_FIELDS;
     default:
       return ["host"];
   }
 }
+
+/** A local connection's shell: a custom path when shown, else the shell picker (#6749). */
+const LOCAL_SHELL_FIELDS = ["customShellPath", "shell"] as const;
 
 /** A Docker connection's target: an existing container, a Compose service or an image. */
 const DOCKER_TARGET_FIELDS = ["existingContainer", "composeService", "image"] as const;

@@ -1183,3 +1183,7 @@ mod reconnect_resume;
 /// The browse side channel following the session's lifecycle (#4384).
 #[path = "graphical_side_channel_lifecycle_tests.rs"]
 mod side_channel_lifecycle;
+
+/// Failures that wait on the user stop auto-reconnect (#6756).
+#[path = "graphical_supervisor_decision_tests.rs"]
+mod user_decision;

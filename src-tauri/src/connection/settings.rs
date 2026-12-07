@@ -254,6 +254,20 @@ settings_union! {
         Pointer = "pointer",
         /// Never ask.
         Never = "never",
+        /// Ask only while a program is running in the session (#6751), told by
+        /// the shell's OSC 133 command marks. A session whose shell reports no
+        /// marks still asks: unknown never counts as idle.
+        Running = "running",
+    }
+}
+
+settings_union! {
+    /// What happens to a shell tab when its shell exits normally (#6751).
+    ShellExitTabAction {
+        /// Close the tab (the default), with a Reopen toast.
+        Close = "close",
+        /// Keep the tab open on its session-end strip.
+        Keep = "keep",
     }
 }
 
@@ -456,6 +470,15 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<CloseLiveSessionConfirm>", optional))]
     pub close_live_session_confirm: Option<CloseLiveSessionConfirm>,
+    /// What a local or Docker shell tab does when its shell exits normally
+    /// (exit code 0, not ended by the user or a dropped link) (#6751):
+    /// `"close"` the tab, or `"keep"` it open on its session-end strip.
+    /// `None` → the frontend default `"close"`. A non-zero exit, a drop or a
+    /// crash always keeps the tab. Owned by the frontend
+    /// `AppSettings.shellExitTabAction`; the backend only persists it.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<ShellExitTabAction>", optional))]
+    pub shell_exit_tab_action: Option<ShellExitTabAction>,
     /// Show a one-time notice when closing a tab attached to a persistent
     /// background session, reassuring the user that the session keeps running.
     /// The notice's "Don't show again" opt-out flips this to `false`. Defaults to
@@ -473,6 +496,15 @@ pub struct AppSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub confirm_undoable_delete: Option<bool>,
+    /// Ask before a paste that holds a line break into a terminal whose
+    /// program has bracketed paste off, where each line runs as a command as
+    /// it arrives (#6748). The dialog's "Don't ask again" opt-out flips this to
+    /// `false`. `None` → the frontend default (treated as `true`). Owned by the
+    /// frontend `AppSettings.warnMultiLinePaste`; persisted here so the opt-out
+    /// survives a restart.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub warn_multi_line_paste: Option<bool>,
     /// When true (default), saving terminal content to a file shows a dialog
     /// offering to open the saved file in a Monaco editor tab. When false, the
     /// file is saved silently and no dialog or editor tab is opened.
@@ -581,6 +613,17 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<RightClickBehavior>", optional))]
     pub right_click_behavior: Option<RightClickBehavior>,
+    /// Copy terminal text to the clipboard as soon as it is selected
+    /// (#6755). `None` → the platform default (on for Linux, off elsewhere).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub copy_on_select: Option<bool>,
+    /// Paste with a middle-click in the terminal (#6755); on Linux the
+    /// primary selection, else the clipboard. `None` → the platform default
+    /// (on for Linux, off elsewhere).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub middle_click_paste: Option<bool>,
     /// Default line ending sent on Enter and used to normalize pasted text:
     /// "cr", "lf", or "crlf". None = frontend default ("lf").
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
@@ -773,6 +816,14 @@ pub struct AppSettings {
         )
     )]
     pub status_bar_metrics: Option<Vec<String>>,
+    /// What was picked in the command palette lately (#6676), newest first, as
+    /// palette entry keys (`"command:new-terminal"`, `"connection:<id>"`). The
+    /// frontend caps and prunes the list; `None` → nothing picked yet. Owned by
+    /// the frontend `AppSettings.paletteRecents`; the backend only persists it
+    /// so the "Recent" part survives a restart and is shared by every window.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, type = "Array<string>"))]
+    pub palette_recents: Option<Vec<String>>,
     /// Forward-compatibility catch-all (#2311).
     ///
     /// Preserves any field the frontend `AppSettings` interface
@@ -839,8 +890,10 @@ impl Default for AppSettings {
             power_monitoring_enabled: true,
             file_browser_enabled: true,
             close_live_session_confirm: None,
+            shell_exit_tab_action: None,
             confirm_close_attached_tab: true,
             confirm_undoable_delete: None,
+            warn_multi_line_paste: None,
             ask_open_saved_file_in_tab: true,
             warn_large_port_scan: true,
             warn_large_ping_sweep: true,
@@ -859,6 +912,8 @@ impl Default for AppSettings {
             credential_storage_chosen: None,
             credential_auto_lock_minutes: None,
             right_click_behavior: None,
+            copy_on_select: None,
+            middle_click_paste: None,
             default_line_ending: None,
             keybinding_overrides: None,
             terminal_key_passthrough: None,
@@ -887,6 +942,7 @@ impl Default for AppSettings {
             network_host_order: None,
             monitor_local_shells: None,
             status_bar_metrics: None,
+            palette_recents: None,
             extra: serde_json::Map::new(),
         }
     }
@@ -2429,6 +2485,40 @@ mod tests {
     }
 
     #[test]
+    fn copy_on_select_and_middle_click_paste_round_trip_and_are_omitted_when_unset() {
+        // #6755: both opt-ins must survive save→load and stay absent when unset.
+        let settings = AppSettings {
+            copy_on_select: Some(true),
+            middle_click_paste: Some(false),
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&settings).unwrap();
+        assert!(json.contains("\"copyOnSelect\":true"));
+        assert!(json.contains("\"middleClickPaste\":false"));
+        let back: AppSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.copy_on_select, Some(true));
+        assert_eq!(back.middle_click_paste, Some(false));
+        let unset = serde_json::to_string(&AppSettings::default()).unwrap();
+        assert!(!unset.contains("copyOnSelect"));
+        assert!(!unset.contains("middleClickPaste"));
+    }
+
+    #[test]
+    fn warn_multi_line_paste_round_trips_and_is_omitted_when_unset() {
+        // #6748: the multi-line paste opt-out must survive save→load.
+        let settings = AppSettings {
+            warn_multi_line_paste: Some(false),
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&settings).unwrap();
+        assert!(json.contains("\"warnMultiLinePaste\":false"));
+        let back: AppSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.warn_multi_line_paste, Some(false));
+        let unset = serde_json::to_string(&AppSettings::default()).unwrap();
+        assert!(!unset.contains("warnMultiLinePaste"));
+    }
+
+    #[test]
     fn confirm_undoable_delete_round_trips_and_is_omitted_when_unset() {
         // #5158: the delete-confirm opt-out must survive save→load.
         let settings = AppSettings {
@@ -2915,6 +3005,32 @@ mod tests {
     }
 
     #[test]
+    fn palette_recents_default_unset_and_survive_save_load() {
+        // #6676: the command palette's "Recent" part is remembered across restarts.
+        assert!(AppSettings::default().palette_recents.is_none());
+
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let incoming = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "paletteRecents": ["connection:c1", "command:new-terminal"]
+        }"#;
+        let settings: AppSettings = serde_json::from_str(incoming).unwrap();
+        assert!(settings.extra.is_empty(), "{:?}", settings.extra);
+        storage.save(&settings).unwrap();
+
+        let reloaded = storage.load_with_recovery().unwrap().data;
+        assert_eq!(
+            reloaded.palette_recents,
+            Some(vec![
+                "connection:c1".to_string(),
+                "command:new-terminal".to_string()
+            ])
+        );
+    }
+
+    #[test]
     fn network_host_order_defaults_unset_and_survives_save_load() {
         // #5067: the Network Tools host-list order is remembered across restarts.
         // Absent means the frontend default (address order).
@@ -2998,6 +3114,39 @@ mod tests {
         let bad = r#"{"version":"1","externalConnectionFiles":[],"reduceMotion":"sometimes"}"#;
         let lenient: AppSettings = serde_json::from_str(bad).unwrap();
         assert!(lenient.reduce_motion.is_none());
+    }
+
+    #[test]
+    fn close_tab_settings_default_absent_and_survive_save_load() {
+        // #6751: the clean-exit tab action and the "running" close-confirm
+        // choice are absent-means-default and must persist once set.
+        let settings = AppSettings::default();
+        assert!(settings.shell_exit_tab_action.is_none());
+
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let incoming = r#"{
+            "version": "3",
+            "externalConnectionFiles": [],
+            "shellExitTabAction": "keep",
+            "closeLiveSessionConfirm": "running"
+        }"#;
+        let settings: AppSettings = serde_json::from_str(incoming).unwrap();
+        storage.save(&settings).unwrap();
+        let reloaded = storage.load_with_recovery().unwrap().data;
+        assert_eq!(
+            reloaded.shell_exit_tab_action,
+            Some(ShellExitTabAction::Keep)
+        );
+        assert_eq!(
+            reloaded.close_live_session_confirm,
+            Some(CloseLiveSessionConfirm::Running)
+        );
+
+        // An unknown value falls back to the default instead of failing the load.
+        let bad = r#"{"version":"3","externalConnectionFiles":[],"shellExitTabAction":"maybe"}"#;
+        let lenient: AppSettings = serde_json::from_str(bad).unwrap();
+        assert!(lenient.shell_exit_tab_action.is_none());
     }
 
     #[test]

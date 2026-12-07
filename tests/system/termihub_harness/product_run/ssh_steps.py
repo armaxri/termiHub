@@ -49,8 +49,7 @@ class SshPhaseUi(HarnessMixin):
 
     hosts: ClassVar[RunHosts]
 
-    if TYPE_CHECKING:  # supplied by ProductRunUi / TabsUi / SystemTest
-        def find_tab(self, name: str) -> Optional[dict[str, Any]]: ...
+    if TYPE_CHECKING:  # supplied by ProductRunUi / SystemTest
         def evidence(self, text: str, step_id: Optional[str] = None) -> None: ...
 
     @classmethod
@@ -76,10 +75,6 @@ class SshPhaseUi(HarnessMixin):
         sessions = self.projection_region_cache(SESSION_LIFECYCLE_REGION).get("sessions")  # type: ignore[attr-defined]
         life = sessions.get(tab_id) if isinstance(sessions, dict) else None
         return life.get("status") if isinstance(life, dict) else None
-
-    def tab_id_of(self, name: str) -> str:
-        tab = self.wait(lambda: self.find_tab(name), what=f"the {name!r} tab")
-        return tab["id"]
 
     def wait_connected(self, tab_id: str, *, timeout: float = 90.0) -> None:
         try:

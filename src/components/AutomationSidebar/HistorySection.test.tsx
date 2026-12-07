@@ -466,8 +466,9 @@ describe("HistorySection (#5818, slice 9)", () => {
         ".automation-history__line"
       )!;
       const parts = Array.from(line.querySelectorAll<HTMLElement>(".automation-history__part"));
-      // Outcome, time and trigger: never an empty part.
-      expect(parts.map((p) => p.dataset.part)).toEqual(["outcome", "time", "tag"]);
+      // How it started, time and outcome: never an empty part. The origin
+      // leads, so rows that all completed still read apart (#6700).
+      expect(parts.map((p) => p.dataset.part)).toEqual(["tag", "time", "outcome"]);
       for (const part of parts) {
         // One separator, first, then the part's words: a wrap takes both along,
         // and the line clips the one that leads a line.

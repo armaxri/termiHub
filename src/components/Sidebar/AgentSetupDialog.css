@@ -134,6 +134,17 @@
   word-break: break-word;
 }
 
+/* The running setup's clock, and its stall note (#6692) */
+.agent-setup-dialog__running-elapsed {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-setup-dialog__running-elapsed--stalled {
+  color: var(--color-warning);
+}
+
 /* Detection error */
 .agent-setup-dialog__detection-error {
   display: flex;
@@ -193,20 +204,77 @@
   color: var(--text-secondary);
 }
 
-.agent-setup-dialog__unsupported {
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
+/* Architecture warning (#6659): no agent for the host, or a build for another processor. */
+.agent-setup-dialog__warning {
+  display: flex;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  border-radius: var(--radius-md);
+  background: var(--bg-warning);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 40%, transparent);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  line-height: 1.4;
 }
 
-/* Download URL display */
+.agent-setup-dialog__warning-icon {
+  flex-shrink: 0;
+  color: var(--color-warning);
+  margin-top: 1px;
+}
+
+.agent-setup-dialog__warning-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.agent-setup-dialog__warning-title {
+  margin: 0;
+  font-weight: var(--font-weight-medium);
+}
+
+.agent-setup-dialog__warning-text {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+/* Download URL display: one line, cut in its middle (#6721). */
 .agent-setup-dialog__url {
+  display: flex;
+  min-width: 0;
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  word-break: break-all;
   padding: var(--spacing-xs) var(--spacing-sm);
   background: var(--bg-primary);
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-primary);
   margin-top: var(--spacing-xs);
+}
+
+/* The install path at rest: cut in its middle over the input, whose own text
+   hides until it is focused for editing (#6721). */
+.agent-setup-path {
+  position: relative;
+  min-width: 0;
+}
+
+.agent-setup-path--at-rest .ui-input {
+  color: transparent;
+}
+
+.agent-setup-path__display {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 calc(var(--spacing-sm) + 1px);
+  font-family: var(--font-family);
+  font-size: var(--font-size-md);
+  letter-spacing: var(--letter-spacing-ui);
+  color: var(--text-primary);
+  pointer-events: none;
 }
