@@ -12,6 +12,7 @@ import { toast } from "@/components/ui";
 import type { ConnectProgressPhase } from "@/components/ui/ConnectProgress";
 import {
   connectionErrorHeading,
+  type BackendFamily,
   type ConnectionErrorHint,
   type ConnectionErrorKind,
 } from "@/utils/connectionErrorHints";
@@ -124,11 +125,13 @@ export function restingConnectPhase(
 /**
  * The heading of a resting connect screen — the same words as the
  * {@link ConnectProgress} defaults, with a refused / unreachable / unresolvable
- * host naming itself (#5183).
+ * host (#5183) or a missing container / serial port on `family` (#6631)
+ * naming itself.
  */
 export function restingConnectHeading(
   phase: Extract<ConnectProgressPhase, "failed" | "timeout" | "aborted">,
-  kind: ConnectionErrorKind
+  kind: ConnectionErrorKind,
+  family: BackendFamily = "unknown"
 ): string {
   switch (phase) {
     case "aborted":
@@ -136,7 +139,7 @@ export function restingConnectHeading(
     case "timeout":
       return "Timed out";
     case "failed":
-      return connectionErrorHeading(kind) ?? connectionStateHeading("failed");
+      return connectionErrorHeading(kind, family) ?? connectionStateHeading("failed");
   }
 }
 
