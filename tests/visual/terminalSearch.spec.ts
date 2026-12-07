@@ -1,7 +1,11 @@
 /**
- * The terminal search bar's three states (#6543, after #6527), in the rendered
- * app at the minimum window and the usual one, in dark and light: empty, a
- * found match (`x/N`), and "Invalid pattern" after an incomplete regex `(`.
+ * The terminal search bar's states (#6543, after #6527), in the rendered app at
+ * the minimum window and the usual one, in dark and light: empty, a found match
+ * (`x/N`), "Invalid pattern" after an incomplete regex `(`, and "No results"
+ * (#6621).
+ *
+ * While the bar is open the terminal starts below it, so it never covers the
+ * first rows, nor a match on them (#6621).
  *
  * The count slot sits between the field and the toggles in a right-anchored
  * bar, so a count text wider than its slot widens the bar to the left. The
@@ -141,7 +145,9 @@ for (const viewport of [
         await test.info().attach(`${name} (${size}, ${theme})`, { path, contentType: "image/png" });
       }
 
-      test("empty, found and invalid pattern, with the field held in place", async ({ page }) => {
+      test("empty, found, invalid pattern and no results, with the field held in place", async ({
+        page,
+      }) => {
         const tabId = await bootTerminal(page, theme);
         await page.evaluate(
           (id) => window.__visual.store.getState().setTerminalSearchVisible(id, true),
@@ -153,6 +159,19 @@ for (const viewport of [
         expect
           .soft(await page.evaluate(auditLayout, { root: BAR, styledClasses: STYLED_CLASSES }))
           .toEqual([]);
+        // The terminal starts below the bar instead of under it (#6621).
+        const barBottom = await page
+          .locator(BAR)
+          .evaluate((el) => el.getBoundingClientRect().bottom);
+        await expect
+          .poll(
+            () =>
+              page
+                .locator(`[data-testid="terminal-renderer-${tabId}"]`)
+                .evaluate((el) => el.getBoundingClientRect().top),
+            { message: "the terminal starts below the search bar" }
+          )
+          .toBeGreaterThanOrEqual(barBottom);
         await shoot(page, "empty");
 
         await input.fill("upstream");
@@ -190,6 +209,15 @@ for (const viewport of [
           .soft(await page.evaluate(auditLayout, { root: BAR, styledClasses: STYLED_CLASSES }))
           .toEqual([]);
         await shoot(page, "invalid-pattern");
+
+        // A valid pattern that matches nothing says so (#6621).
+        await input.fill("no such text");
+        await expect(count).toHaveText("No results");
+        await expect(input).not.toHaveAttribute("aria-invalid", "true");
+        expect
+          .soft(await page.evaluate(auditLayout, { root: BAR, styledClasses: STYLED_CLASSES }))
+          .toEqual([]);
+        await shoot(page, "no-results");
       });
     });
   }

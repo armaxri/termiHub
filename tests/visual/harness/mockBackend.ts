@@ -1425,6 +1425,19 @@ export function handleCommand(cmd: string, args: Args): unknown {
         return SSH_DIR_ENTRIES;
       }
       return scenario.fileListing ? LOCAL_ENTRIES : [];
+    case "local_stat": {
+      // A file dropped from the OS (#6621): newer and larger than the listed copy.
+      const path = String(args?.path ?? "");
+      if (!scenario.fileListing || !path.startsWith("/tmp/drop/")) return null;
+      return {
+        name: path.slice("/tmp/drop/".length),
+        path,
+        isDirectory: false,
+        size: 2048,
+        modified: "2026-11-15T09:30:00Z",
+        permissions: null,
+      };
+    }
     case "session_monitoring_set_interval":
       (window.__VISUAL_MONITOR_INTERVALS__ ??= []).push(`${args?.sessionId}:${args?.intervalMs}`);
       return null;
