@@ -1,5 +1,5 @@
 import { toast } from "@/components/ui";
-import { clock } from "@/utils/clock";
+import { clock, type TimerHandle } from "@/utils/clock";
 
 /**
  * How long a delete stays undoable: the Undo toast's lifetime, and for a
@@ -63,8 +63,17 @@ export interface DeferredDelete {
   cancel: () => boolean;
 }
 
-/** Commit functions of the deferred deletes still inside their undo window. */
-const pending = new Set<() => void>();
+/**
+ * Commit functions of the deferred deletes still inside their undo window. Each
+ * returns its commit's settlement, so a flush can wait for the writes.
+ */
+const pending = new Set<() => Promise<void>>();
+
+/**
+ * Longest a flush waits for the flushed commits before letting the window
+ * close or the app quit anyway, so a hung backend cannot block a quit.
+ */
+export const FLUSH_TIMEOUT_MS = 5_000;
 
 /**
  * Hold a delete back for {@link UNDO_WINDOW_MS} before committing it, so an
@@ -82,8 +91,8 @@ export function deferDelete(commit: () => Promise<void>): DeferredDelete {
   });
   let settled = false;
 
-  const run = () => {
-    if (settled) return;
+  const run = (): Promise<void> => {
+    if (settled) return promise.then(noop, noop);
     settled = true;
     clock.clearTimeout(timer);
     pending.delete(run);
@@ -94,8 +103,9 @@ export function deferDelete(commit: () => Promise<void>): DeferredDelete {
       committed = Promise.reject(err);
     }
     committed.then(resolveFn, rejectFn);
+    return committed.then(noop, noop);
   };
-  const timer = clock.setTimeout(run, UNDO_WINDOW_MS);
+  const timer = clock.setTimeout(() => void run(), UNDO_WINDOW_MS);
   pending.add(run);
 
   const cancel = () => {
@@ -112,13 +122,21 @@ export function deferDelete(commit: () => Promise<void>): DeferredDelete {
 
 /**
  * Commit every deferred delete now. Called before a window closes or the app
- * quits so a delete inside its undo window is not lost. Resolves once the
- * commits settled (failures are reported by each delete's own handler).
+ * quits so a delete inside its undo window is not lost — for a connection that
+ * includes removing its stored credentials, so none is left orphaned (#6837).
+ * Resolves once the commits settled, or after {@link FLUSH_TIMEOUT_MS} at the
+ * latest (failures are reported by each delete's own handler).
  */
 export async function flushPendingDeletes(): Promise<void> {
   const runs = [...pending];
   if (runs.length === 0) return;
-  runs.forEach((run) => run());
-  // Let the commits' IPC calls be issued before the caller tears down.
-  await Promise.resolve();
+  const settledAll = Promise.all(runs.map((run) => run()));
+  let timer: TimerHandle | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = clock.setTimeout(resolve, FLUSH_TIMEOUT_MS);
+  });
+  await Promise.race([settledAll, timeout]);
+  if (timer !== undefined) clock.clearTimeout(timer);
 }
+
+function noop(): void {}

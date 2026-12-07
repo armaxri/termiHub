@@ -913,13 +913,14 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     id: "confirmUndoableDelete",
     label: "Confirm before deletes that can be undone",
     description:
-      "Ask for confirmation before deleting a connection folder, a custom theme, an idle tunnel, or an idle file server. The Undo toast appears either way",
+      "Ask for confirmation before deleting a connection, a connection folder, a custom theme, an idle tunnel, or an idle file server. Deleting several connections, or one that others use, always asks. The Undo toast appears either way",
     category: "safety-prompts",
     keywords: [
       "confirm",
       "delete",
       "remove",
       "undo",
+      "connection",
       "folder",
       "theme",
       "tunnel",
