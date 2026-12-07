@@ -205,6 +205,12 @@ pub(crate) fn failure_message(err: &SessionError) -> String {
 /// `changed` distinguishes first contact (`false`) from a *changed* fingerprint
 /// for a previously-trusted host (`true`) — the possible-MITM case the dialog
 /// warns about prominently.
+///
+/// `previous_fingerprints` carries the fingerprint(s) termiHub's RDP trust store
+/// remembered for this host when the presented certificate *changed*, so the
+/// dialog can show the previously-trusted one beside the new one (#6792). It
+/// comes from the local trust store only, never from the server, and is absent
+/// on first contact.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -219,6 +225,9 @@ pub struct RemoteDesktopCertPromptEvent {
     #[cfg_attr(test, ts(optional))]
     pub issuer: Option<String>,
     pub changed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub previous_fingerprints: Option<Vec<String>>,
 }
 
 // ── Event sink abstraction (for test injection) ────────────────────
@@ -1810,6 +1819,8 @@ pub(crate) async fn cert_pump<S: GraphicalEventSink>(
                 if changed {
                     warn!(session_id = %session_id, host = %host, "RDP certificate fingerprint CHANGED for a trusted host (possible MITM)");
                 }
+                // The comparison side comes from the local trust store only.
+                let previous_fingerprints = trust_store.previous_fingerprints(&host, lookup);
                 let event = RemoteDesktopCertPromptEvent {
                     session_id: session_id.clone(),
                     host: host.clone(),
@@ -1817,6 +1828,7 @@ pub(crate) async fn cert_pump<S: GraphicalEventSink>(
                     subject,
                     issuer,
                     changed,
+                    previous_fingerprints,
                 };
                 // Record it before emitting, so a tab that subscribes after this
                 // event can still fetch it (`pending_cert_prompt`, #4004).
@@ -2639,6 +2651,7 @@ mod tests {
         assert_eq!(prompts.len(), 1);
         assert!(!prompts[0].changed, "first contact is not a MITM warning");
         assert_eq!(prompts[0].fingerprint, "sha256:AA");
+        assert_eq!(prompts[0].previous_fingerprints, None, "no invented prior");
     }
 
     /// A followed RDP server redirection (#5137) presents the target's
@@ -2678,6 +2691,14 @@ mod tests {
         let prompts = sink.cert_prompts.lock().unwrap();
         assert_eq!(prompts.len(), 1);
         assert!(prompts[0].changed, "changed fingerprint must warn (MITM)");
+        // The previously trusted fingerprint comes from the trust store (#6792).
+        assert_eq!(
+            prompts[0].previous_fingerprints,
+            Some(vec!["sha256:AA".to_string()])
+        );
+        assert_eq!(prompts[0].fingerprint, "sha256:BB");
+        let json = serde_json::to_value(&prompts[0]).unwrap();
+        assert_eq!(json["previous_fingerprints"], serde_json::json!(["sha256:AA"]));
     }
 }
 
