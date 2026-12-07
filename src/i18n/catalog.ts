@@ -1051,6 +1051,9 @@ const en = {
   "service.refused.once": "once",
   "service.refused.times": "{count} times",
   "service.reason.portHeld": 'Port {port} is used by "{name}".',
+  // As the backend says it of an offline agent (#6778).
+  "service.reason.agentOffline":
+    "Its agent is not connected. It may still run there; termiHub cannot tell.",
   "service.reason.agentRemoved": "Its agent was removed from termiHub. It may still run there.",
   "service.reason.needsConnection": "Its SSH connection was deleted.",
   "service.action.start": "Start",

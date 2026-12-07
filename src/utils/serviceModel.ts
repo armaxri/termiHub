@@ -397,15 +397,32 @@ function nextStepsFor(
   }
 }
 
+/**
+ * What the backend reported, as it reads now (#6778): an agent that did not
+ * answer and is now known to be offline is simply offline. Every service under
+ * its line then says the same and offers to connect it.
+ */
+function currentReport(
+  reported: { error?: string; cause?: ServiceCause } | undefined,
+  where: ServiceWhere,
+  context: ServiceContext
+): { error?: string; cause?: ServiceCause } | undefined {
+  if (reported?.cause !== "agentSilent") return reported;
+  const agent = context.agents.find((a) => a.id === where.agentId);
+  if (agent?.connectionState !== "disconnected") return reported;
+  return { error: t("service.reason.agentOffline"), cause: "agentOffline" };
+}
+
 /** State, words, reason and remedies: the same for both kinds. */
 function stateParts(
   reportedState: ServiceState,
-  reported: { error?: string; cause?: ServiceCause } | undefined,
+  report: { error?: string; cause?: ServiceCause } | undefined,
   where: ServiceWhere,
   port: number | undefined,
   context: ServiceContext,
   via?: string
 ): Pick<ServiceModel, "state" | "stateLabel" | "dot" | "health" | "reason" | "nextSteps"> {
+  const reported = currentReport(report, where, context);
   // Nobody can say that it runs on a machine termiHub no longer talks to.
   const lost = where.removed && reportedState === "running";
   const state = lost ? "notReachable" : reportedState;
