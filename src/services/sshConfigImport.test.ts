@@ -3,6 +3,7 @@ import type { SavedConnection, SshConfigImportConnection } from "@/types/connect
 import {
   buildBulkSshConnections,
   importFolderOptions,
+  presentSshConfigHosts,
   resolveImportFolderId,
   ROOT_FOLDER_VALUE,
   uniqueConnectionName,
@@ -118,5 +119,45 @@ describe("resolveImportFolderId", () => {
     expect(resolveImportFolderId(ROOT_FOLDER_VALUE)).toBeNull();
     expect(resolveImportFolderId("")).toBeNull();
     expect(resolveImportFolderId("f1")).toBe("f1");
+  });
+});
+
+describe("presentSshConfigHosts (#6698)", () => {
+  it("matches an SSH connection named after the Host alias in the same folder", () => {
+    const existing = [saved({ name: "web", folderId: "f1" })];
+    const imported = [importConn({ name: "web" }), importConn({ name: "db", host: "db.internal" })];
+    expect(presentSshConfigHosts(imported, "f1", existing)).toEqual(new Set(["web"]));
+    // Per folder: the same alias elsewhere is not a duplicate.
+    expect(presentSshConfigHosts(imported, null, existing)).toEqual(new Set());
+  });
+
+  it("matches a renamed connection by user, host, port and jump chain", () => {
+    const hop = { host: "Bastion.example", port: 22, username: "j", authMethod: "agent" };
+    const existing = [
+      saved({
+        name: "Web server",
+        config: {
+          type: "ssh",
+          config: { host: "WEB.internal", port: 2022, username: "me", proxyJump: [hop] },
+        },
+      }),
+    ];
+    const same = importConn({ name: "web", host: "web.internal", port: 2022, proxyJump: [hop] });
+    const direct = importConn({ name: "web-direct", host: "web.internal", port: 2022 });
+    const otherUser = importConn({
+      name: "web-root",
+      host: "web.internal",
+      port: 2022,
+      username: "root",
+      proxyJump: [hop],
+    });
+    expect(presentSshConfigHosts([same, direct, otherUser], null, existing)).toEqual(
+      new Set(["web"])
+    );
+  });
+
+  it("ignores connections of other types", () => {
+    const existing = [saved({ name: "web", config: { type: "telnet", config: {} } })];
+    expect(presentSshConfigHosts([importConn({ name: "web" })], null, existing).size).toBe(0);
   });
 });

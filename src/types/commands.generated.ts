@@ -121,6 +121,7 @@ import type { RemoteDesktopFileChannel } from "@/types/generated/RemoteDesktopFi
 import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktopUploadStarted";
 import type { RestoredStart } from "@/types/generated/RestoredStart";
 import type { RestorePrompt } from "@/types/generated/RestorePrompt";
+import type { RestoreSafetyNotice } from "@/types/generated/RestoreSafetyNotice";
 import type { RunCoverage } from "@/types/generated/RunCoverage";
 import type { RunLocation } from "@/types/generated/RunLocation";
 import type { SavedConnection } from "@/types/generated/SavedConnection";
@@ -195,7 +196,13 @@ export interface Commands {
   agent_session_ids: { args: { sessionIds: Array<string> }; result: Record<string, string> };
   apply_agent_settings: { args: { agentId: string; settings: AgentSettings }; result: unknown };
   apply_backup_restore: {
-    args: { json: string; passphrase: null | string; request: BackupRestoreRequest };
+    args: {
+      json: string;
+      passphrase: null | string;
+      request: BackupRestoreRequest;
+      safetyCopy: boolean;
+      source: null | string;
+    };
     result: BackupRestoreResult;
   };
   assess_plugin_trust: { args: { path: string }; result: PluginTrustInfo };
@@ -227,6 +234,10 @@ export interface Commands {
   };
   check_podman_available: { args: undefined; result: boolean };
   claim_session: { args: { sessionId: string }; result: null | string };
+  classify_backup_file: {
+    args: { json: string };
+    result: null | "connectionsExport" | "vaultExport";
+  };
   clear_automation_run_history: {
     args: { runIds: undefined | Array<string> };
     result: Array<AutomationRun>;
@@ -272,6 +283,7 @@ export interface Commands {
     args: { agentId: string; config: RemoteAgentConfig; agentSettings: null | AgentSettings };
     result: AgentConnectResult;
   };
+  count_all_saved_credentials: { args: undefined; result: number };
   count_saved_credentials: { args: undefined; result: number };
   create_agent_folder: {
     args: { agentId: string; name: string; parentId: null | string };
@@ -296,6 +308,7 @@ export interface Commands {
   };
   delete_agent_definition: { args: { agentId: string; definitionId: string }; result: unknown };
   delete_agent_folder: { args: { agentId: string; folderId: string }; result: unknown };
+  delete_all_saved_credentials: { args: undefined; result: number };
   delete_automation: { args: { automationId: string }; result: unknown };
   delete_connection: { args: { id: string; sourceFile: null | string }; result: unknown };
   delete_embedded_server: { args: { serverId: string }; result: unknown };
@@ -303,6 +316,7 @@ export interface Commands {
   delete_named_credential: { args: { id: string }; result: unknown };
   delete_network_tool_run: { args: { id: string }; result: unknown };
   delete_remote_agent: { args: { id: string }; result: unknown };
+  delete_restore_safety_copy: { args: undefined; result: unknown };
   delete_schedule: { args: { scheduleId: string }; result: unknown };
   delete_workspace: { args: { workspaceId: string }; result: unknown };
   detach_persistent_tab: { args: { sessionId: string; tabId: string }; result: number };
@@ -315,6 +329,7 @@ export interface Commands {
   };
   discover_mobaxterm_configs: { args: undefined; result: Array<MobaxtermConfigCandidate> };
   discover_putty_sessions: { args: undefined; result: number };
+  dismiss_restore_safety_notice: { args: undefined; result: unknown };
   dismiss_restored_off: { args: undefined; result: unknown };
   download_app_update: { args: { expectedVersion: string }; result: unknown };
   download_plugin_from_index: { args: { pluginId: string }; result: string };
@@ -398,6 +413,7 @@ export interface Commands {
   get_plugin_host_platform: { args: undefined; result: string };
   get_plugin_settings: { args: { id: string }; result: Record<string, JsonValue> };
   get_recovery_warnings: { args: undefined; result: Array<RecoveryWarning> };
+  get_restore_safety_notice: { args: undefined; result: null | RestoreSafetyNotice };
   get_service_events: { args: { serviceId: string }; result: Array<ServiceEvent> };
   get_session_history: { args: undefined; result: Array<SessionHistoryEntry> };
   get_settings: { args: undefined; result: AppSettings };
@@ -1042,6 +1058,7 @@ export interface Commands {
   transfer_pause: { args: { transferId: string }; result: boolean };
   transfer_resume: { args: { transferId: string }; result: boolean };
   transfer_retry: { args: { transferId: string }; result: boolean };
+  undo_backup_restore: { args: undefined; result: BackupRestoreResult };
   uninstall_plugin: { args: { id: string }; result: unknown };
   uninstall_shell_integration: { args: undefined; result: ShellIntegrationStatus };
   unlock_credential_store: { args: { password: string }; result: unknown };

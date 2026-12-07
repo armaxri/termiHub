@@ -40,8 +40,9 @@ import { isFitReady, isProposedFitSafe } from "./safeFit";
 import { isValidSearchPattern } from "./terminalSearchPattern";
 import { errorMessage } from "@/utils/errorMessage";
 import { clock } from "@/utils/clock";
-
-const LARGE_PASTE_THRESHOLD = 5000;
+import { getComposedLayout } from "@/store/layoutHelpers";
+import { findLeafByTab } from "@/utils/panelTree";
+import { joinPasteLines, pasteConfirmKind } from "./pasteSafety";
 
 /**
  * How long (ms) a paste waiting on the large-paste confirmation keeps its place
@@ -50,6 +51,12 @@ const LARGE_PASTE_THRESHOLD = 5000;
  * injected input forever. After it the paste, if confirmed, simply goes last.
  */
 const PASTE_CONFIRM_SLOT_MAX_MS = 60_000;
+
+/** The title of the tab `tabId` in the composed layout, if it is open. */
+function tabTitle(tabId: string): string | undefined {
+  const leaf = findLeafByTab(getComposedLayout(useAppStore.getState()).rootPanel, tabId);
+  return leaf?.tabs.find((t) => t.id === tabId)?.title;
+}
 
 /**
  * The number of connected broadcast targets a paste into `tabId` would reach
@@ -254,8 +261,12 @@ interface TerminalRegistryContextType {
   registerSession: (tabId: string, sessionId: SessionId) => void;
   /** Remove the session ID association for a tab. */
   unregisterSession: (tabId: string) => void;
-  /** Paste clipboard text into a terminal by sending it as input. */
-  pasteToTerminal: (tabId: string) => Promise<void>;
+  /**
+   * Paste into a terminal by sending it as input. Pastes `text` when given (the
+   * Linux primary selection on middle-click, #6755), otherwise the clipboard.
+   * Either way the paste safety checks apply.
+   */
+  pasteToTerminal: (tabId: string, text?: string) => Promise<void>;
   /**
    * Write `data` into the backend session bound to `tabId`, returning `true` when
    * a session was found and the input was sent, or `false` when no session is
@@ -659,7 +670,7 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
   );
 
   const pasteToTerminal = useCallback(
-    async (tabId: string) => {
+    async (tabId: string, provided?: string) => {
       const sessionId = sessionRegistryRef.current.get(tabId);
       if (!sessionId) return;
       // #3368: a window another window took this session over from sends it no
@@ -707,7 +718,7 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
 
       let text: string;
       try {
-        text = await readClipboard();
+        text = provided ?? (await readClipboard());
       } catch (err) {
         releaseSlots();
         throw err;
@@ -717,14 +728,14 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const doPaste = async () => {
+      const doPaste = async (pasted: string = text) => {
         // Bracket the payload per-terminal — bracketed-paste mode is a per-terminal
         // protocol state; line-ending normalization happens in the backend
         // send_input choke point, so paste only handles bracketing here.
         const pasteInto = (targetTabId: string, targetSessionId: SessionId) => {
           const xterm = xtermRegistryRef.current.get(targetTabId);
           const payload =
-            xterm && xterm.modes.bracketedPasteMode ? `\x1b[200~${text}\x1b[201~` : text;
+            xterm && xterm.modes.bracketedPasteMode ? `\x1b[200~${pasted}\x1b[201~` : pasted;
           // Recorded once, as it is sent to the terminal it was pasted into.
           if (targetTabId === tabId) recorded?.fill(payload);
           // A target that ended meanwhile drops its share of the paste (#5384).
@@ -743,19 +754,33 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
         }
       };
 
+      // The one paste safety check (#6748): every paste path reaches it here.
       // A multi-line paste from a broadcast source would run on every target at
       // once, so it always asks first and names the target count (#3443).
+      const targets = pasteTargets(tabId, sessionId);
       const broadcastTargetCount = broadcastPasteTargetCount(tabId, text);
-      if (text.length > LARGE_PASTE_THRESHOLD || broadcastTargetCount > 1) {
+      const kind = pasteConfirmKind({
+        text,
+        bracketedPaste: targets.every(
+          (t) => xtermRegistryRef.current.get(t.tabId)?.modes.bracketedPasteMode === true
+        ),
+        broadcastTargetCount,
+        warnMultiLinePaste: currentSettingsView().warnMultiLinePaste ?? true,
+      });
+      if (kind !== "none") {
         // Keep the paste's place while the user decides; declining gives it up.
         slots.forEach((slot) => slot.extend(PASTE_CONFIRM_SLOT_MAX_MS));
         useAppStore
           .getState()
           .showLargePasteDialog(
             text.length,
-            doPaste,
+            () => doPaste(),
             broadcastTargetCount || undefined,
-            releaseSlots
+            releaseSlots,
+            {
+              details: { kind, text, targetName: tabTitle(tabId) },
+              onConfirmOneLine: () => doPaste(joinPasteLines(text)),
+            }
           );
       } else {
         await doPaste();

@@ -288,6 +288,87 @@ describe("RemoteDesktopOverlay", () => {
       render("connectFailed", { message: "x", editable: false });
       expect(query("remote-desktop-edit")).toBeNull();
     });
+
+    // Each remote-desktop failure cause reads as its own message with a next
+    // step, not a bare "Connection failed" (#6590).
+    describe("certificate, TLS, helper and security failures (#6590)", () => {
+      it("a rejected RDP certificate says so once and offers Review certificate, not Retry", () => {
+        const raw = "you rejected the RDP server certificate (server key sha256:AA)";
+        const { onReconnect } = render("connectFailed", {
+          message: raw,
+          errorKind: connectionErrorKindFromCode("host_key_untrusted"),
+        });
+        const el = query("remote-desktop-overlay-error");
+        expect(el?.textContent).toContain("You rejected the certificate");
+        expect(el?.textContent).toContain("Review the certificate again");
+        expect(el?.textContent).not.toContain("Connection failed");
+        expect(el?.textContent).not.toContain(raw);
+        expect(query("remote-desktop-retry")).toBeNull();
+        expect(query("remote-desktop-edit")).not.toBeNull();
+        const review = query("remote-desktop-review-certificate");
+        expect(review?.textContent).toBe("Review certificate");
+        act(() => review?.click());
+        expect(onReconnect).toHaveBeenCalledOnce();
+      });
+
+      it("a missing RDP helper asks for a reinstall, with no Retry or Edit", () => {
+        const raw =
+          "failed to read RDP helper '/x/termihub-rdp-helper' for integrity verification: " +
+          "No such file or directory. Build it with scripts/build-rdp-sidecar.sh " +
+          "(or set TERMIHUB_RDP_HELPER).";
+        render("connectFailed", {
+          message: raw,
+          errorKind: connectionErrorKindFromCode("helper_unavailable"),
+        });
+        const el = query("remote-desktop-overlay-error");
+        expect(el?.textContent).toContain("termiHub's RDP component is missing or damaged");
+        expect(el?.textContent).toContain("Reinstall termiHub");
+        expect(query("remote-desktop-retry")).toBeNull();
+        expect(query("remote-desktop-edit")).toBeNull();
+        expect(query("remote-desktop-close-tab")).not.toBeNull();
+        // The developer instructions stay behind Details only.
+        const details = query("terminal-connection-error-details");
+        expect(details?.textContent).toContain("build-rdp-sidecar.sh");
+        const outsideDetails = (el?.textContent ?? "").replace(details?.textContent ?? "", "");
+        expect(outsideDetails).not.toContain("build-rdp-sidecar.sh");
+      });
+
+      it("a VNC TLS failure points at the TLS settings, with the library text behind Details", () => {
+        const raw = "VeNCrypt TLS handshake failed: invalid peer certificate: UnknownIssuer";
+        render("connectFailed", {
+          message: raw,
+          protocol: "vnc",
+          errorKind: connectionErrorKindFromCode("tls_failed"),
+        });
+        const el = query("remote-desktop-overlay-error");
+        expect(el?.textContent).toContain("The secure connection could not be set up");
+        expect(el?.textContent).toContain("CA bundle");
+        expect(query("terminal-connection-error-details")?.textContent).toContain(raw);
+        expect(query("remote-desktop-retry")).not.toBeNull();
+        expect(query("remote-desktop-edit")).not.toBeNull();
+      });
+
+      it("an RDP TLS failure names the security setting", () => {
+        render("connectFailed", {
+          message: "RDP TLS upgrade failed: received fatal alert: HandshakeFailure",
+          errorKind: connectionErrorKindFromCode("tls_failed"),
+        });
+        expect(query("remote-desktop-overlay-error")?.textContent).toContain("security setting");
+      });
+
+      it("an unsupported VNC security type says what to enable on the server", () => {
+        const raw = "server offered no supported security type";
+        render("connectFailed", {
+          message: raw,
+          protocol: "vnc",
+          errorKind: connectionErrorKindFromCode("security_unsupported"),
+        });
+        const el = query("remote-desktop-overlay-error");
+        expect(el?.textContent).toContain("The server's security type isn't supported");
+        expect(el?.textContent).toContain("VNC password authentication");
+        expect(query("terminal-connection-error-details")?.textContent).toContain(raw);
+      });
+    });
   });
 
   it("shows a server-ended session with its reason and a manual Reconnect", () => {

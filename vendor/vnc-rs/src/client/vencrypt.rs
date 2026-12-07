@@ -146,7 +146,9 @@ where
     let minor = stream.read_u8().await?;
     // 2. Only 0.2 is implemented; require the server to support at least it.
     if major != 0 || minor < 2 {
-        return Err(VncError::Vencrypt(format!(
+        // termiHub fork (#6590): an unsupported version is a security-type
+        // mismatch the user fixes on the server, typed as such.
+        return Err(VncError::UnsupportedSecurity(format!(
             "unsupported VeNCrypt version {major}.{minor} (this client requires 0.2)"
         )));
     }
@@ -156,7 +158,7 @@ where
     // 3. Version ack.
     let ack = stream.read_u8().await?;
     if ack != 0 {
-        return Err(VncError::Vencrypt(
+        return Err(VncError::UnsupportedSecurity(
             "server rejected VeNCrypt version 0.2".to_string(),
         ));
     }
@@ -179,7 +181,7 @@ where
             // Tell the server we cannot proceed, then report a clear error.
             let _ = stream.write_u32(0).await;
             let _ = stream.flush().await;
-            return Err(VncError::Vencrypt(format!(
+            return Err(VncError::UnsupportedSecurity(format!(
                 "no supported VeNCrypt sub-type offered (got {offered:?}); the \
                  anonymous-TLS sub-types 257-259 are unsupported (rustls has no \
                  anonymous-cipher support)"
@@ -275,9 +277,9 @@ where
         if let VncVersion::RFB38 = rfb_version {
             // Bounded read (termiHub fork, #3473): the length is server-chosen.
             let reason = super::auth::read_reason(&mut stream).await?;
-            return Err(VncError::Vencrypt(format!(
-                "VeNCrypt authentication failed: {reason}"
-            )));
+            // termiHub fork (#6590): the server rejected the credentials, a
+            // typed rejection like VNC Authentication's (#6566).
+            return Err(VncError::AuthRejected(reason));
         }
         return Err(VncError::WrongPassword);
     }
@@ -632,8 +634,8 @@ mod tests {
         )
         .await;
         match result {
-            Err(VncError::Vencrypt(_)) => {}
-            Err(other) => panic!("expected Vencrypt error, got {other:?}"),
+            Err(VncError::UnsupportedSecurity(_)) => {}
+            Err(other) => panic!("expected UnsupportedSecurity error, got {other:?}"),
             Ok(_) => panic!("expected an error, connection unexpectedly succeeded"),
         }
         server_task.await.unwrap();

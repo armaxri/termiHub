@@ -248,12 +248,13 @@ describe("CollapsingBreadcrumbs", () => {
       });
     }
 
-    it.each([150, 200, 260])("shows only the root and the cut leaf at %ipx (#6396)", (w) => {
+    it.each([150, 200, 260])("shows the root, the fold and the cut leaf at %ipx (#6698)", (w) => {
       width.value = w;
       render(DEEP);
-      // Every ancestor folds and the "…" goes too: the leaf gets that room.
-      expect(visible()).toEqual(["/", LEAF]);
-      expect(container.querySelector('[data-testid="file-browser-crumb-overflow"]')).toBeNull();
+      // Every ancestor folds and the leaf is cut, but the "…" stays (#6698):
+      // it is the in-place way back to the folded ancestors.
+      expect(visible()).toEqual(["/", "…", LEAF]);
+      expect(container.querySelector('[data-testid="file-browser-crumb-overflow"]')).not.toBeNull();
       const nav = container.querySelector('[data-testid="file-browser-current-path"]')!;
       expect(nav.getAttribute("data-collapsed")).toBe("7");
       const leaf = container.querySelector<HTMLElement>(

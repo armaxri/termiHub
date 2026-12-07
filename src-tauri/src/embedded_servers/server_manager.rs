@@ -44,7 +44,7 @@ use termihub_core::util::service_host::{HostChoice, ServiceHost};
 
 use super::activity::ActivitySnapshot;
 use super::config::{
-    EmbeddedServerConfig, EmbeddedServerStore, ServerState, ServerStats, ServerStatus,
+    EmbeddedServerConfig, EmbeddedServerStore, FtpAuth, ServerState, ServerStats, ServerStatus,
 };
 use super::migration::{load_and_migrate, persist_store};
 use super::secrets::{self, ServerSecrets, TakenSecrets};
@@ -148,6 +148,10 @@ pub struct EmbeddedServerManager<R: Runtime = Wry> {
     /// (#6028): durable, so its row keeps saying it. Cleared by a good start,
     /// a stop, a save or a delete.
     refusals: Mutex<HashMap<String, Reason>>,
+    /// What each server last started on an agent was sent, by config id
+    /// (#6774): it runs with that until it restarts, whatever is saved since.
+    /// The ones on this computer keep it in their service.
+    applied: Mutex<HashMap<String, EmbeddedServerConfig>>,
     /// Servers whose delete can still be undone.
     deleted: Mutex<HashMap<String, Deleted>>,
     /// The single periodic agent `service.status` poller (#2214). Runs while at
@@ -179,6 +183,7 @@ impl<R: Runtime> EmbeddedServerManager<R> {
             services: Mutex::new(HashMap::new()),
             hosted,
             refusals: Mutex::new(HashMap::new()),
+            applied: Mutex::new(HashMap::new()),
             deleted: Mutex::new(HashMap::new()),
             // App-owned (ARCH-007, #3105): teardown cancels + awaits the poller.
             agent_status_poller: AgentStatusPoller::with_tasks(AppTasks::for_app(app_handle)),
@@ -277,6 +282,7 @@ impl<R: Runtime> EmbeddedServerManager<R> {
             remove_local_service(&mut services, server_id);
         }
         self.lock_refusals().remove(server_id);
+        self.lock_applied().remove(server_id);
         let secrets = self.secrets.take(server_id);
         {
             let mut store = self.lock_configs()?;
@@ -381,7 +387,7 @@ impl<R: Runtime> EmbeddedServerManager<R> {
             _ => None,
         };
         if let Some(view) = self.hosted.view(&cfg.id, host) {
-            return Ok(self.hosted_state(&cfg.id, view));
+            return Ok(self.hosted_state(cfg, view));
         }
         if let Some(reason) = self.lock_refusals().get(&cfg.id) {
             return Ok(ServerState {
@@ -391,18 +397,31 @@ impl<R: Runtime> EmbeddedServerManager<R> {
                 ..stopped_state(&cfg.id)
             });
         }
-        Ok(self
-            .lock_services()?
-            .get(&cfg.id)
-            .and_then(|svc| svc.state())
-            .unwrap_or_else(|| stopped_state(&cfg.id)))
+        let services = self.lock_services()?;
+        let Some(service) = services.get(&cfg.id) else {
+            return Ok(stopped_state(&cfg.id));
+        };
+        let mut state = service.state().unwrap_or_else(|| stopped_state(&cfg.id));
+        // It listens with what it was started with, until it restarts (#6774).
+        state.restart_pending = service
+            .running_config()
+            .is_some_and(|running| waits_for_restart(running, cfg));
+        Ok(state)
     }
 
     /// The row of a server that [`HostedServices`] decides.
-    fn hosted_state(&self, server_id: &str, view: View<ServerState>) -> ServerState {
+    fn hosted_state(&self, cfg: &EmbeddedServerConfig, view: View<ServerState>) -> ServerState {
+        let server_id = cfg.id.as_str();
         let app = &self.app_handle;
         let (status, reason) = match view {
-            View::Running { state, .. } => return state,
+            View::Running { mut state, .. } => {
+                // What the agent was sent is what it runs, until it restarts (#6774).
+                state.restart_pending = self
+                    .lock_applied()
+                    .get(server_id)
+                    .is_some_and(|sent| waits_for_restart(sent, cfg));
+                return state;
+            }
             View::Starting => (ServerStatus::Starting, None),
             View::Stopping { agent_id } => (
                 ServerStatus::Stopping,
@@ -715,6 +734,9 @@ impl<R: Runtime> EmbeddedServerManager<R> {
         }
 
         let agent = agent_id.to_string();
+        // Without its passwords: only what a save can change is compared.
+        self.lock_applied()
+            .insert(server_id.to_string(), without_secrets(&config));
         match client.send_request(agent_id, SERVICE_START, params) {
             Ok(result) => {
                 let state = server_state_from_start_reply(server_id, &result);
@@ -781,6 +803,10 @@ impl<R: Runtime> EmbeddedServerManager<R> {
 
     fn lock_refusals(&self) -> std::sync::MutexGuard<'_, HashMap<String, Reason>> {
         self.refusals.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn lock_applied(&self) -> std::sync::MutexGuard<'_, HashMap<String, EmbeddedServerConfig>> {
+        self.applied.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Stop `server_id` if it runs on an agent, starts or waits. Returns whether
@@ -1194,6 +1220,45 @@ fn plain_reason(error: &TerminalError) -> String {
     }
 }
 
+/// `config` without its passwords.
+fn without_secrets(config: &EmbeddedServerConfig) -> EmbeddedServerConfig {
+    let mut config = config.clone();
+    if let Some(FtpAuth::Credentials { password, .. }) = &mut config.ftp_auth {
+        password.clear();
+    }
+    if let Some(auth) = &mut config.http_auth {
+        auth.password.clear();
+    }
+    config
+}
+
+/// Whether the server saved as `saved` would listen or serve otherwise than it
+/// does with `running` (#6774): a save while it runs applies when it restarts.
+///
+/// Its name, description, start option and host do not count (a move stops it
+/// anyway), nor do passwords: the saved config never holds them.
+pub(super) fn waits_for_restart(
+    running: &EmbeddedServerConfig,
+    saved: &EmbeddedServerConfig,
+) -> bool {
+    let serving = |config: &EmbeddedServerConfig| {
+        let config = without_secrets(config);
+        (
+            config.server_type,
+            config.root_directory,
+            config.bind_host.trim().to_string(),
+            config.port,
+            config.read_only,
+            config.directory_listing,
+            config.ftp_auth,
+            config.http_auth,
+            config.max_transfer_bytes,
+            config.max_concurrent_sessions,
+        )
+    };
+    serving(running) != serving(saved)
+}
+
 fn stopped_state(server_id: &str) -> ServerState {
     ServerState {
         server_id: server_id.to_string(),
@@ -1202,6 +1267,8 @@ fn stopped_state(server_id: &str) -> ServerState {
         cause: None,
         stats: ServerStats::default(),
         started_at: None,
+        bound_address: None,
+        restart_pending: false,
     }
 }
 
@@ -1329,6 +1396,8 @@ fn synth_state_from_service_status(server_id: &str, status: &ServiceStatus) -> S
         cause: None,
         stats: ServerStats::default(),
         started_at: None,
+        bound_address: None,
+        restart_pending: false,
     }
 }
 

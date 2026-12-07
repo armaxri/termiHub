@@ -91,9 +91,34 @@ impl<'de> Deserialize<'de> for ServiceHost {
     }
 }
 
+/// The `host:port` a service listens on, as its row shows and copies it
+/// (#6774): the host as it was asked for, so a name stays a name, and IPv6 in
+/// brackets. An empty host is the loopback the backends read it as.
+pub fn listen_address(host: &str, port: u16) -> String {
+    let host = host.trim();
+    if host.is_empty() {
+        return format!("localhost:{port}");
+    }
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    if bare.contains(':') {
+        format!("[{bare}]:{port}")
+    } else {
+        format!("{bare}:{port}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_listen_address_keeps_the_host_and_brackets_ipv6() {
+        assert_eq!(listen_address("127.0.0.1", 15432), "127.0.0.1:15432");
+        assert_eq!(listen_address("db.lan", 80), "db.lan:80");
+        assert_eq!(listen_address(" ", 80), "localhost:80");
+        assert_eq!(listen_address("::", 80), "[::]:80");
+        assert_eq!(listen_address("[::1]", 80), "[::1]:80");
+    }
 
     #[derive(Serialize, Deserialize, PartialEq, Debug)]
     struct Entry {

@@ -74,10 +74,11 @@ export function EmbeddedServerItem({
     onAgent: host.kind === "agent",
   });
 
-  const onNextStep = useServiceNextStep(model, { edit: onEdit, listenOn: onUsePort });
   const tell = (what: string, work: void | Promise<void>) => told(what, config.name, work);
   // A start's failure toast is keyed to the server (#6248).
   const service = { kind: "fileServer" as const, id: config.id };
+  const restart = (id: string) => told("restart", config.name, onRestart(id), service);
+  const onNextStep = useServiceNextStep(model, { edit: onEdit, listenOn: onUsePort, restart });
 
   const onAction = (action: ServiceRowAction): void | Promise<void> => {
     switch (action) {
@@ -88,7 +89,7 @@ export function EmbeddedServerItem({
       case "stopWaiting":
         return tell("stop", onStop(config.id));
       case "restart":
-        return told("restart", config.name, onRestart(config.id), service);
+        return restart(config.id);
       case "activity":
         return onActivity?.(config.id);
       case "edit":

@@ -7,6 +7,7 @@
 //! user's history. Windows runs `cmd.exe`, which keeps no history file.
 
 use super::*;
+use crate::backends::local_shell_scratch_env::ScratchShellEnv;
 use serial_test::serial;
 use std::time::Duration;
 
@@ -65,7 +66,7 @@ fn shell_and_probe(home: &std::path::Path) -> (serde_json::Value, &'static str) 
 async fn exit_status_of(exit_line: &str) -> Option<i32> {
     let home = tempfile::tempdir().expect("scratch HOME");
     let (settings, probe) = shell_and_probe(home.path());
-    let mut shell = LocalShell::new();
+    let mut shell = ScratchShellEnv::new().local_shell();
     shell.connect(settings).await.expect("connect");
     let mut rx = shell.subscribe_output();
 

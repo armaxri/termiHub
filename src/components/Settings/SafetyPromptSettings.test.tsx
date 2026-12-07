@@ -167,6 +167,16 @@ describe("SafetyPromptSettings", () => {
     );
   });
 
+  it("toggles the multi-line paste confirmation, default on (#6748)", () => {
+    const onChange = renderWith(defaultSettings);
+    const toggle = query("settings-warn-multi-line-paste")!;
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    act(() => toggle.click());
+    expect(applied(onChange, defaultSettings)).toEqual(
+      expect.objectContaining({ warnMultiLinePaste: false })
+    );
+  });
+
   it("emits true when a disabled warning is toggled back on", () => {
     const start = { ...defaultSettings, warnLargePortScan: false };
     const onChange = renderWith(start);

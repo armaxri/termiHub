@@ -1,7 +1,7 @@
 import { Activity } from "lucide-react";
 import { useEditorViews } from "@/components/ServiceEditor/editorView";
 import { Button } from "@/components/ui";
-import { useServiceNextStep } from "@/hooks/useServiceNextStep";
+import { told, useServiceNextStep } from "@/hooks/useServiceNextStep";
 import { t } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 import type { ServiceModel } from "@/utils/serviceModel";
@@ -24,6 +24,8 @@ export function ServiceRemedies({ model, sshConnectionId, onLeave }: ServiceReme
   const showIn = useEditorViews((s) => s.show);
   const openTunnelEditorTab = useAppStore((s) => s.openTunnelEditorTab);
   const openServerEditorTab = useAppStore((s) => s.openServerEditorTab);
+  const reconnectTunnel = useAppStore((s) => s.reconnectTunnel);
+  const restartEmbeddedServer = useAppStore((s) => s.restartEmbeddedServer);
 
   const open = (view: "settings" | "activity") => {
     onLeave?.();
@@ -36,6 +38,11 @@ export function ServiceRemedies({ model, sshConnectionId, onLeave }: ServiceReme
     // Another port is a change to look at: in its editor.
     listenOn: () => open("settings"),
     sshConnectionId,
+    // Applies the saved changes (#6774).
+    restart: (id) =>
+      model.kind === "tunnel"
+        ? reconnectTunnel(id)
+        : told("restart", model.name, restartEmbeddedServer(id), { kind: model.kind, id }),
   });
 
   const ids = `oc-service-${model.id}`;

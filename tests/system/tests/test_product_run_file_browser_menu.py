@@ -12,7 +12,7 @@ with sizes and dates, then:
 
 1. opens "…": the first line names the folder, "Show hidden files" is a
    checkbox entry whose tick follows the listing (toggled on and back off),
-   the terminal-folder command reads "Go to terminal folder";
+   the terminal-folder command reads "Show the terminal's folder here" (#6698);
 2. at a wide and at the minimum sidebar width: "Sort by" is in the menu
    exactly while a column header is hidden, naming the current column and
    direction;
@@ -61,7 +61,7 @@ def _menu(**over: Any) -> dict[str, Any]:
         "hidden_role": "menuitemcheckbox",
         "hidden_checked": "false",
         "cwd_role": "menuitem",
-        "cwd_text": "Go to terminal folder",
+        "cwd_text": "Show the terminal's folder here",
         "sort_present": False,
         "sort_label": None,
         "sort_current": None,
@@ -188,7 +188,7 @@ class TestProductRunFileBrowserMenu(ProductRunUi, FilesUi, TerminalUi, TabsUi, S
             "The '…' menu names its folder and ticks 'Show hidden files' (#5832)",
             expect="#5832: the open '…' menu starts with a muted folder line "
             f"'{FOLDER}'; 'Show hidden files' carries a tick exactly while the dot-file is "
-            "listed; the cwd command reads 'Go to terminal folder'",
+            "listed; the cwd command reads \"Show the terminal's folder here\"",
         ):
             folder = self.recorder.run_dir / FOLDER
             folder.mkdir(parents=True, exist_ok=True)

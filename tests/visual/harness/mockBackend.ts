@@ -791,6 +791,14 @@ const CHOICE_HELP_TYPES = [
               required: false,
               default: "zrle",
             },
+            // A toggle row, for the editor's toggle-distance check (#6732).
+            {
+              key: "savePassword",
+              label: "Save credentials",
+              description: "Store credentials for automatic login",
+              fieldType: { type: "boolean" },
+              required: false,
+            },
           ],
         },
       ],
@@ -1302,6 +1310,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "get_cli_workspace":
     case "load_last_session":
     case "get_default_shell":
+    // No restore to undo unless a scenario answers one (#6811).
+    case "get_restore_safety_notice":
       return null;
     case "get_session_history":
     case "get_agent_crash_notices":
