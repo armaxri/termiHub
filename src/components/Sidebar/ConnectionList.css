@@ -269,6 +269,28 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The agent's name keeps priority over the "Installing…" marker in a narrow
+   sidebar (#6721): the row is a container, and below these widths the
+   marker drops its time, then cuts its word (the dot still says it). */
+.connection-list__group-header--agent .connection-list__group-row {
+  container: agent-row / inline-size;
+}
+
+@container agent-row (max-width: 259px) {
+  .connection-list__group-status-elapsed {
+    display: none;
+  }
+}
+
+@container agent-row (max-width: 199px) {
+  .connection-list__group-status {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 .connection-list__tree {
   flex: 1;
   overflow-y: auto;

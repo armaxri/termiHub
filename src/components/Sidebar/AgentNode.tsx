@@ -1539,6 +1539,9 @@ export function AgentNode({
     failedError && (rowPresentation.action === "reconnect" || rowPresentation.action === "setup")
       ? agentFailureReason(failedError, agent.config.host)
       : null;
+  // The reason line's "Set up agent" is the row's one Set up action; the icon
+  // stands in only when no reason line offers it (#6721).
+  const reasonOffersSetup = !!failureReason?.steps.some((step) => step.id === "setup");
   // Edit connection opens the agent's settings on the field the failure
   // points at: the port for a refused connect, the user name for a rejected
   // sign-in, the key path for an unusable key, else the host (#6591).
@@ -2155,8 +2158,9 @@ export function AgentNode({
                   )}
                 </span>
               )}
-              {isDisconnected && rowPresentation.action === "setup" && (
+              {isDisconnected && rowPresentation.action === "setup" && !reasonOffersSetup && (
                 // The host has no agent yet (#5851): the next step, not a retry.
+                // Only without a reason line saying the same (#6721).
                 <div className="connection-list__group-actions connection-list__group-actions--inline">
                   <Tooltip content={`Set up the agent on ${agent.config.host}`} side="top">
                     <Button
