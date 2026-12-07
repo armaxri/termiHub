@@ -44,6 +44,12 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
+  /* The Modified / Size columns hide by the pane's own width (#6643). */
+  container-type: inline-size;
+  container-name: transfer-pane;
+  /* Data-column widths, shared by the sort headers and the row cells. */
+  --transfer-pane-col-modified: 6.5em;
+  --transfer-pane-col-size: 5em;
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-sm);
   background-color: var(--bg-secondary);
@@ -104,10 +110,104 @@
 }
 
 .transfer-pane__list {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   outline: none;
+}
+
+/* The virtual list's full-height spacer (#6643); rows are absolutely placed
+   in it at their slot's offset. */
+.transfer-pane__list-inner {
+  position: relative;
+  width: 100%;
+}
+
+/* Filter + hidden toggle, then the sort headers (#6643). */
+.transfer-pane__subbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-bottom: 1px solid var(--border-secondary);
+}
+
+.transfer-pane__filter-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.transfer-pane__filter-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Sort headers, aligned over the row columns: the icon gutter on the left,
+   Modified / Size at their cell widths. */
+.transfer-pane__columns {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding-left: calc(var(--icon-sm) + var(--spacing-sm));
+}
+
+.transfer-pane__col {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xxs);
+  background: transparent;
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.transfer-pane__col:hover {
+  color: var(--text-primary);
+}
+
+.transfer-pane__col--active {
+  color: var(--text-accent);
+}
+
+.transfer-pane__col-caret {
+  flex-shrink: 0;
+}
+
+.transfer-pane__col--name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.transfer-pane__col--modified,
+.transfer-pane__col--size {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+
+.transfer-pane__col--modified,
+.transfer-pane__modified {
+  width: var(--transfer-pane-col-modified);
+}
+
+.transfer-pane__col--size,
+.transfer-pane__size {
+  width: var(--transfer-pane-col-size);
+}
+
+/* Narrow panes drop the Modified column, then Size, header and cells alike. */
+@container transfer-pane (max-width: 279px) {
+  .transfer-pane__columns .transfer-pane__col--modified,
+  .transfer-pane__modified {
+    display: none;
+  }
+}
+
+@container transfer-pane (max-width: 199px) {
+  .transfer-pane__columns .transfer-pane__col--size,
+  .transfer-pane__size {
+    display: none;
+  }
 }
 
 .transfer-pane__list:focus-visible {
@@ -115,6 +215,10 @@
 }
 
 .transfer-pane__row {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
   display: flex;
   align-items: center;
   gap: var(--spacing-sm);
@@ -157,6 +261,17 @@
   opacity: 0.5;
 }
 
+/* A folder row a drag from the other pane hovers: the drop lands in it
+   (#6643), highlighted like the sidebar's folder drop targets. */
+.transfer-pane__row--drop-target,
+.transfer-pane__row--drop-target:hover {
+  /* #5398: secondary/muted text here sits on the accent-tinted --bg-selected. */
+  --text-secondary: var(--text-secondary-on-selection);
+  --text-muted: var(--text-muted-on-selection);
+  background-color: var(--bg-selected);
+  box-shadow: inset 0 0 0 1px var(--accent-color);
+}
+
 .transfer-pane__icon {
   flex-shrink: 0;
   color: var(--text-secondary);
@@ -170,9 +285,13 @@
   white-space: nowrap;
 }
 
-.transfer-pane__size {
-  flex-shrink: 0;
+.transfer-pane__cell {
+  flex: 0 0 auto;
+  overflow: hidden;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

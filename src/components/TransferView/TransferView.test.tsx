@@ -62,6 +62,14 @@ vi.mock("@dnd-kit/core", async () => {
 });
 
 import { TooltipProvider } from "@/components/ui";
+import { setupVirtualListSizing } from "@/test/virtualListSize";
+
+// The pane rows are virtualized (#6643): give the list a viewport under jsdom.
+setupVirtualListSizing({
+  listClass: "transfer-pane__list",
+  innerClass: "transfer-pane__list-inner",
+  height: 600,
+});
 import { useAppStore } from "@/store/appStore";
 import { useFileBookmarksStore } from "@/store/fileBookmarksStore";
 import type { FileBookmark } from "@/types/fileBookmark";

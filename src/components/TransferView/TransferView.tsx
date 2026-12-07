@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { DndContext, pointerWithin, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { DndContext, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { Button, ConfirmDialog, Select, TOAST_AVOID_PROPS, Tooltip } from "@/components/ui";
+import { Button, ConfirmDialog, Select, TOAST_AVOID_PROPS, toast, Tooltip } from "@/components/ui";
 import { TransferEntryRow } from "@/components/TransferQueue";
 import { useTransferControls } from "@/hooks/useTransferControls";
 import { sessionSupportsTransferQueue } from "@/services/api";
@@ -16,7 +16,9 @@ import { describeEntries, findNameConflicts } from "@/utils/fileDragMove";
 import { fileBookmarkScope, LOCAL_BOOKMARK_SCOPE } from "@/utils/fileBookmarkScope";
 import { frontendLog } from "@/utils/frontendLog";
 import { transferRemoteOptions } from "@/utils/transferViewRemotes";
-import { TransferPane, type PaneDragData, type PaneDropData } from "./TransferPane";
+import { TransferPane } from "./TransferPane";
+import { paneCollisionDetection, type PaneDragData, type PaneDropData } from "./paneDnd";
+import { errorMessage } from "@/utils/errorMessage";
 import { usePaneListing } from "./usePaneListing";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TransferView.css";
@@ -103,24 +105,37 @@ export function TransferView({ meta, isVisible }: TransferViewProps) {
     [local, remoteListing]
   );
 
+  /**
+   * Copy `entries` out of the `from` pane into `destDir` (the other pane's
+   * folder by default, or a folder row dropped on, #6643), asking first when
+   * names clash there.
+   */
   const requestCopy = useCallback(
-    (from: PaneSide, entries: FileEntry[]) => {
+    async (from: PaneSide, entries: FileEntry[], destDir?: string) => {
       if (!sessionId || entries.length === 0) return;
       const dest = from === "local" ? remoteListing : local;
-      if (!dest.path) return;
+      const target = destDir ?? dest.path;
+      if (!target) return;
       const request: PaneCopyRequest = {
         from,
         entries,
-        destDir: dest.path,
+        destDir: target,
         remote: { sessionId, queueCapable },
       };
       frontendLog(
         "transfer_view",
-        `copy ${describeEntries(entries)} ${from} → ${dest.path} (queue: ${queueCapable})`
+        `copy ${describeEntries(entries)} ${from} → ${target} (queue: ${queueCapable})`
       );
+      let existing: FileEntry[];
+      try {
+        existing = target === dest.path ? dest.entries : await dest.ops.list(target);
+      } catch (err) {
+        toast.error(`Could not open ${target}`, { description: errorMessage(err) });
+        return;
+      }
       const conflicts = findNameConflicts(
         entries,
-        dest.entries.map((e) => e.name)
+        existing.map((e) => e.name)
       );
       if (conflicts.length > 0) {
         setPending({ request, conflicts });
@@ -145,7 +160,7 @@ export function TransferView({ meta, isVisible }: TransferViewProps) {
       const drag = event.active.data.current as PaneDragData | undefined;
       const drop = event.over?.data.current as PaneDropData | undefined;
       if (!drag || !drop || drag.side === drop.side) return;
-      requestCopy(drag.side, drag.entries);
+      void requestCopy(drag.side, drag.entries, drop.destDir);
     },
     [requestCopy]
   );
@@ -174,7 +189,11 @@ export function TransferView({ meta, isVisible }: TransferViewProps) {
       aria-busy={running > 0}
       data-testid="transfer-view"
     >
-      <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={handleDragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={paneCollisionDetection}
+        onDragEnd={handleDragEnd}
+      >
         <div className="transfer-view__panes">
           <TransferPane
             side="local"
@@ -182,7 +201,7 @@ export function TransferView({ meta, isVisible }: TransferViewProps) {
             listing={local}
             selected={localSelected}
             onSelectedChange={setLocalSelected}
-            onCopy={(entries) => requestCopy("local", entries)}
+            onCopy={(entries) => void requestCopy("local", entries)}
             canCopy={connected}
             bookmarkScope={LOCAL_BOOKMARK_SCOPE}
           />
@@ -195,7 +214,7 @@ export function TransferView({ meta, isVisible }: TransferViewProps) {
                 aria-label="Copy selected local items to the remote folder"
                 aria-keyshortcuts="F5"
                 disabled={!connected || localToRemote.length === 0}
-                onClick={() => requestCopy("local", localToRemote)}
+                onClick={() => void requestCopy("local", localToRemote)}
                 data-testid="transfer-view-copy-to-remote"
               />
             </Tooltip>
@@ -207,7 +226,7 @@ export function TransferView({ meta, isVisible }: TransferViewProps) {
                 aria-label="Copy selected remote items to the local folder"
                 aria-keyshortcuts="F5"
                 disabled={!connected || remoteToLocal.length === 0}
-                onClick={() => requestCopy("remote", remoteToLocal)}
+                onClick={() => void requestCopy("remote", remoteToLocal)}
                 data-testid="transfer-view-copy-to-local"
               />
             </Tooltip>
@@ -218,7 +237,7 @@ export function TransferView({ meta, isVisible }: TransferViewProps) {
             listing={remoteListing}
             selected={remoteSelected}
             onSelectedChange={setRemoteSelected}
-            onCopy={(entries) => requestCopy("remote", entries)}
+            onCopy={(entries) => void requestCopy("remote", entries)}
             canCopy={connected}
             headerControls={remotePicker}
             bookmarkScope={remoteBookmarkScope}

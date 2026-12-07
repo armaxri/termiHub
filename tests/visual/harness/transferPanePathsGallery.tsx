@@ -113,6 +113,12 @@ function listing(path: string): PaneListing {
     navigate: noopAsync,
     refresh: noopAsync,
     up: noopAsync,
+    ops: {
+      list: () => Promise.resolve([]),
+      mkdir: noopAsync,
+      rename: noopAsync,
+      remove: noopAsync,
+    },
   };
 }
 
