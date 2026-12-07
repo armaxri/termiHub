@@ -20,6 +20,7 @@ import { formatBytes } from "@/utils/formatters";
 import { AgentCrashReportsSection, agentReportKey } from "./AgentCrashReportsSection";
 import { AgentLogsSection } from "./AgentLogsSection";
 import { useDiagnosticsDialogStore } from "./diagnosticsDialogStore";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./Diagnostics.css";
 
 /** Default file name for a diagnostics bundle, dated so successive exports don't collide. */
@@ -72,6 +73,9 @@ function toggleExcluded(prev: ReadonlySet<string>, key: string, include: boolean
 export function DiagnosticsExportDialog() {
   const open = useDiagnosticsDialogStore((s) => s.exportOpen);
   const setOpen = useDiagnosticsDialogStore((s) => s.setExportOpen);
+  // A result raised while the dialog is open lands in its status line and
+  // vanishes with it (#5830), so it is raised once the dialog closed (#6718).
+  const afterClose = useToastAfterClose(open);
   const [entries, setEntries] = useState<DiagnosticsBundleEntry[] | null>(null);
   const [error, setError] = useState("");
   const [agentReports, setAgentReports] = useState<AgentCrashReports[] | null>(null);
@@ -142,14 +146,16 @@ export function DiagnosticsExportDialog() {
         selectedAgentLogs(agentLogs, excludedLogs)
       );
       // toast-policy: no-in-place-surface — the bundle is a file on disk
-      toast.success(`Diagnostics saved (${result.fileCount} files)`, { description: result.path });
+      afterClose(() =>
+        toast.success(`Diagnostics saved (${result.fileCount} files)`, { description: result.path })
+      );
       setOpen(false);
     } catch (err) {
       const message = errorMessage(err);
       setError(`Export failed: ${message}`);
       throw err;
     }
-  }, [setOpen, agentReports, excluded, agentLogs, excludedLogs]);
+  }, [setOpen, agentReports, excluded, agentLogs, excludedLogs, afterClose]);
 
   return (
     <Modal

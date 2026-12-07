@@ -37,6 +37,7 @@ import {
 } from "@/components/ui";
 import { choiceHelp, type ChoiceValue } from "@/utils/choiceHelp";
 import { AgentSetupArchNotice } from "./AgentSetupArchNotice";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./AgentSetupDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import {
@@ -153,6 +154,9 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   // unlistens it on unmount, including one still registering (#4576).
   const progressListener = useListenerGroup();
   const progressToastIdRef = useRef<string | number | null>(null);
+  // A result raised while the dialog is open lands in its status line and
+  // vanishes with it (#5830), so results are raised once it closed (#6718).
+  const afterClose = useToastAfterClose(isOpen);
   const addTab = useAppStore((s) => s.addTab);
   const requestPassword = useAppStore((s) => s.requestPassword);
 
@@ -317,10 +321,9 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
           }
 
           if (step === "done") {
+            const id = progressToastIdRef.current ?? undefined;
             // toast-policy: background — the deploy runs on after its dialog closed
-            toast.success(`Agent deployed to ${agent.name}`, {
-              id: progressToastIdRef.current ?? undefined,
-            });
+            afterClose(() => toast.success(`Agent deployed to ${agent.name}`, { id }));
             stopProgressListener();
             onOpenChange(false);
             return;
@@ -427,6 +430,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     onOpenChange,
     stopProgressListener,
     progressListener,
+    afterClose,
   ]);
 
   /**
@@ -438,10 +442,9 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   const handleCancelRunning = useCallback(async () => {
     try {
       await cancelAgentSetup(agent.id);
+      const id = progressToastIdRef.current ?? undefined;
       // toast-policy: background — resolves the background deploy's progress toast
-      toast.success(`Canceling agent deploy to ${agent.name}…`, {
-        id: progressToastIdRef.current ?? undefined,
-      });
+      afterClose(() => toast.success(`Canceling agent deploy to ${agent.name}…`, { id }));
     } catch (err) {
       const message = errorMessage(err);
       toast.error(`Failed to cancel agent deploy: ${message}`);
@@ -450,7 +453,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       stopProgressListener();
     }
     onOpenChange(false);
-  }, [agent.id, agent.name, onOpenChange, stopProgressListener]);
+  }, [agent.id, agent.name, onOpenChange, stopProgressListener, afterClose]);
 
   const effectiveDownloadUrl =
     phase.kind === "ready" && selectedArch !== null

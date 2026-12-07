@@ -27,6 +27,7 @@ import { useAppStore } from "@/store/appStore";
 import { CREDENTIALS_NOT_RESTORED_TEXT } from "@/utils/credentialStorageCopy";
 import { formatAbsoluteTime } from "@/utils/formatters";
 import { midSentence } from "./backupExportForm";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./CredentialVault.css";
 import "./BackupRestore.css";
 
@@ -128,6 +129,9 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   const [restoreCredentials, setRestoreCredentials] = useState(false);
   const [credentialStrategy, setCredentialStrategy] = useState<VaultConflictStrategy>("skip");
   const [error, setError] = useState("");
+  // A result raised while the dialog is open lands in its status line and
+  // vanishes with it (#5830), so it is raised once the dialog closed (#6718).
+  const afterClose = useToastAfterClose(open);
   const storageOff = useAppStore((s) => s.credentialStoreStatus?.mode === "none");
   const requestStorageChoice = useAppStore((s) => s.requestStorageChoice);
 
@@ -225,14 +229,14 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
         await restartAfterBackupRestore();
       } else {
         // toast-policy: off-screen — the restored credentials are not listed here
-        toast.success("Credentials restored.");
+        afterClose(() => toast.success("Credentials restored."));
       }
       onOpenChange(false);
     } catch (err) {
       setError(isVaultError(err) ? err.message : errorMessage(err));
       throw err;
     }
-  }, [request, nothingChosen, fileContent, passphrase, onOpenChange]);
+  }, [request, nothingChosen, fileContent, passphrase, onOpenChange, afterClose]);
 
   const setChoice = useCallback((id: string, patch: Partial<SectionChoice>) => {
     setChoices((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
