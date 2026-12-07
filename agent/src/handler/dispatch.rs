@@ -270,7 +270,12 @@ use termihub_core::monitoring::{
 /// …), so the file browser names it as it does for a direct session. The
 /// error code and message are unchanged: an older desktop ignores the data,
 /// an older agent sends none and the desktop types the failure by its code.
-const AGENT_PROTOCOL_VERSION: &str = "0.47.0";
+/// Bumped to 0.49.0 (following 0.48.0, #6757) for the additive
+/// `connection.serialLineState` / `connection.serialLine` methods (#6761):
+/// BREAK, DTR, RTS and Pulse DTR on an agent-hosted serial session's port. An older agent answers
+/// method-not-found, which the desktop reads as "no serial line" and hides
+/// the serial rows of its terminal menus; an older desktop never asks.
+const AGENT_PROTOCOL_VERSION: &str = "0.49.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -951,6 +956,7 @@ fn register_all(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<(
     register_processes_list(module)?;
     register_processes_kill(module)?;
     ssh_algorithms::register(module)?;
+    serial_line::register(module)?;
     register_tunnel_start(module)?;
     register_tunnel_stop(module)?;
     register_tunnel_status(module)?;
@@ -1902,6 +1908,7 @@ fn register_connections_folders_delete(
 // ── connection.files.* ────────────────────────────────────────────
 
 mod file_ranges;
+mod serial_line;
 mod ssh_algorithms;
 
 /// Resolve the [`FileBrowser`] capability for a `connection.files.*` request.
@@ -4188,10 +4195,11 @@ mod tests {
     /// `replay_id` of `connection.output` and the end position of
     /// `session.getBuffer` (#5990), and 0.46.0 `host.addresses` with its
     /// `hostAddresses` capability (#6086), and 0.47.0 the optional
-    /// `data.file_failure` of a file error (#6611).
+    /// `data.file_failure` of a file error (#6611), and 0.49.0
+    /// `connection.serialLineState` / `connection.serialLine` (#6761).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.47.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.49.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and

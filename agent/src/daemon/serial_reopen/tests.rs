@@ -9,6 +9,7 @@ use serde_json::json;
 use tokio::sync::mpsc;
 
 use super::*;
+use termihub_core::connection::SerialLinePort;
 use termihub_core::reconnect_backoff::RECONNECT_POLICY;
 
 const PORT: &str = "/dev/ttyUSB0";
@@ -63,6 +64,23 @@ struct FakeSerial {
     opens: SharedOpens,
     index: Option<usize>,
     rx: Mutex<Option<OutputReceiver>>,
+    /// The opened port's line control (#6761), one per open.
+    line: Option<Arc<SerialLineControl>>,
+}
+
+/// A line port that accepts every change.
+struct NullLinePort;
+
+impl SerialLinePort for NullLinePort {
+    fn set_break(&self, _on: bool) -> std::io::Result<()> {
+        Ok(())
+    }
+    fn set_dtr(&self, _on: bool) -> std::io::Result<()> {
+        Ok(())
+    }
+    fn set_rts(&self, _on: bool) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 #[async_trait::async_trait]
@@ -94,6 +112,10 @@ impl ConnectionType for FakeSerial {
         opens.opened.push((port, tx));
         self.index = Some(opens.opened.len() - 1);
         *self.rx.lock().unwrap() = Some(rx);
+        self.line = Some(Arc::new(SerialLineControl::new(
+            Arc::new(NullLinePort),
+            false,
+        )));
         Ok(())
     }
     async fn disconnect(&mut self) -> Result<(), SessionError> {
@@ -123,6 +145,9 @@ impl ConnectionType for FakeSerial {
     fn file_browser(&self) -> Option<&dyn FileBrowser> {
         None
     }
+    fn serial_line_control(&self) -> Option<Arc<SerialLineControl>> {
+        self.line.clone()
+    }
 }
 
 struct Harness {
@@ -145,6 +170,7 @@ impl Harness {
                 opens: Arc::clone(&factory_opens),
                 index: None,
                 rx: Mutex::new(None),
+                line: None,
             }) as Box<dyn ConnectionType>
         });
         // No jitter, so the backoff windows are the policy's nominal ones.
@@ -388,4 +414,28 @@ fn a_status_serializes_with_its_sequence_and_state() {
     );
     assert!(status.is_running());
     assert!(!status.is_gave_up());
+}
+
+/// #6761: line control reaches the port that is open now — none while the
+/// port is down, the reopened port's own once it is back.
+#[tokio::test(start_paused = true)]
+async fn line_control_follows_the_reopened_port() {
+    let mut h = Harness::open().await;
+    let first = h.reopen.serial_line_control().expect("the open port's");
+    assert!(h.reopen.serial_line().is_some());
+
+    h.probe.unplug(PORT);
+    h.drop_port(0);
+    h.wait_for(|s| matches!(s, SessionReconnectStatus::Waiting { .. }))
+        .await;
+    assert!(
+        h.reopen.serial_line_control().is_none(),
+        "no port while down"
+    );
+
+    h.probe.set(PORT, Some(identity("S1")));
+    h.wait_for(|s| matches!(s, SessionReconnectStatus::Reconnected))
+        .await;
+    let reopened = h.reopen.serial_line_control().expect("the reopened port's");
+    assert!(!Arc::ptr_eq(&first, &reopened));
 }

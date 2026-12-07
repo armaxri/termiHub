@@ -10,7 +10,9 @@ use std::sync::Mutex as StdMutex;
 use termihub_core::monitoring::{KillSignal, ProcessError, ProcessInfo, ProcessManager};
 
 use crate::session::manager::SessionProcessError;
-use termihub_core::connection::SshNegotiatedAlgorithms;
+use termihub_core::connection::{
+    SerialLine, SerialLineControl, SerialLinePort, SshNegotiatedAlgorithms,
+};
 
 /// A per-session process manager standing in for a session backend's own
 /// (an SSH exec, a `docker exec`, a `wsl.exe -d`).
@@ -57,7 +59,11 @@ struct ProcessSessionManager {
     resolutions: StdMutex<HashMap<String, Resolution>>,
     /// Scripted `session_ssh_algorithms` answers (#5896).
     algorithms: StdMutex<HashMap<String, AlgorithmsResolution>>,
+    /// Scripted `session_serial_line` answers (#6761).
+    serial_lines: StdMutex<HashMap<String, SerialLineResolution>>,
 }
+
+type SerialLineResolution = Result<Arc<dyn SerialLine>, SessionProcessError>;
 
 type AlgorithmsResolution = Result<Option<SshNegotiatedAlgorithms>, SessionProcessError>;
 
@@ -67,6 +73,7 @@ impl ProcessSessionManager {
             registry: crate::registry::build_registry(),
             resolutions: StdMutex::new(HashMap::new()),
             algorithms: StdMutex::new(HashMap::new()),
+            serial_lines: StdMutex::new(HashMap::new()),
         })
     }
 
@@ -100,6 +107,14 @@ impl SessionManagerApi for ProcessSessionManager {
     }
     async fn session_process_manager(&self, session_id: &str) -> Resolution {
         self.resolutions
+            .lock()
+            .unwrap()
+            .get(session_id)
+            .cloned()
+            .unwrap_or(Err(SessionProcessError::Unknown))
+    }
+    async fn session_serial_line(&self, session_id: &str) -> SerialLineResolution {
+        self.serial_lines
             .lock()
             .unwrap()
             .get(session_id)
@@ -448,4 +463,153 @@ async fn ssh_algorithms_refuse_sessions_this_client_does_not_hold() {
     )
     .await;
     assert_eq!(r["error"]["code"], errors::SESSION_NOT_FOUND, "{r}");
+}
+
+// ── connection.serialLineState / connection.serialLine (#6761) ───────
+
+/// A serial port on the agent host that records every line change.
+#[derive(Default)]
+struct RecordingLinePort {
+    calls: StdMutex<Vec<String>>,
+}
+
+impl SerialLinePort for RecordingLinePort {
+    fn set_break(&self, on: bool) -> std::io::Result<()> {
+        self.calls.lock().unwrap().push(format!("break={on}"));
+        Ok(())
+    }
+    fn set_dtr(&self, on: bool) -> std::io::Result<()> {
+        self.calls.lock().unwrap().push(format!("dtr={on}"));
+        Ok(())
+    }
+    fn set_rts(&self, on: bool) -> std::io::Result<()> {
+        self.calls.lock().unwrap().push(format!("rts={on}"));
+        Ok(())
+    }
+}
+
+/// A handler whose `serial` session drives a recording port (RTS under
+/// hardware flow control), whose `ssh` session has no serial line and whose
+/// `theirs` session is held by another client.
+async fn serial_handler() -> (Arc<RecordingLinePort>, AgentHandler) {
+    let sessions = ProcessSessionManager::new();
+    let port = Arc::new(RecordingLinePort::default());
+    let control: Arc<dyn SerialLine> = Arc::new(SerialLineControl::new(port.clone(), true));
+    {
+        let mut lines = sessions.serial_lines.lock().unwrap();
+        lines.insert("serial".into(), Ok(control));
+        lines.insert(
+            "ssh".into(),
+            Err(SessionProcessError::Unsupported("not serial".into())),
+        );
+        lines.insert("theirs".into(), Err(SessionProcessError::HeldElsewhere));
+    }
+    (port, handler_with(sessions).await)
+}
+
+#[tokio::test]
+async fn serial_line_state_reports_the_levels_or_null() {
+    let (_, handler) = serial_handler().await;
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_SERIAL_LINE_STATE,
+        json!({ "session_id": "serial" }),
+        2,
+    )
+    .await;
+    assert_eq!(
+        r["result"]["state"],
+        json!({ "dtr": true, "rts": true, "rtsFlowControlled": true }),
+        "{r}"
+    );
+    // No serial line is not an error: the desktop hides the rows.
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_SERIAL_LINE_STATE,
+        json!({ "session_id": "ssh" }),
+        3,
+    )
+    .await;
+    assert!(r["result"]["state"].is_null(), "{r}");
+    assert!(r.get("error").is_none(), "{r}");
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_SERIAL_LINE_STATE,
+        json!({ "session_id": "theirs" }),
+        4,
+    )
+    .await;
+    assert_eq!(r["error"]["code"], errors::SESSION_HELD_BY_OTHER, "{r}");
+}
+
+#[tokio::test]
+async fn serial_line_actions_reach_the_port_on_the_agent_host() {
+    let (port, handler) = serial_handler().await;
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_SERIAL_LINE,
+        json!({ "session_id": "serial", "action": { "kind": "setDtr", "on": false } }),
+        2,
+    )
+    .await;
+    assert_eq!(
+        r["result"]["state"],
+        json!({ "dtr": false, "rts": true, "rtsFlowControlled": true }),
+        "{r}"
+    );
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_SERIAL_LINE,
+        json!({ "session_id": "serial", "action": { "kind": "pulseDtr", "durationMs": 5 } }),
+        3,
+    )
+    .await;
+    assert_eq!(r["result"]["state"]["dtr"], json!(false), "{r}");
+    assert_eq!(
+        *port.calls.lock().unwrap(),
+        vec!["dtr=false", "dtr=true", "dtr=false"]
+    );
+}
+
+#[tokio::test]
+async fn serial_line_failures_keep_their_codes() {
+    let (port, handler) = serial_handler().await;
+    let call = |session: &str, action: Value| json!({ "session_id": session, "action": action });
+    // RTS under hardware flow control and an out-of-range pulse are refused.
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_SERIAL_LINE,
+        call("serial", json!({ "kind": "setRts", "on": false })),
+        2,
+    )
+    .await;
+    assert_eq!(r["error"]["code"], errors::INVALID_PARAMS, "{r}");
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_SERIAL_LINE,
+        call("serial", json!({ "kind": "sendBreak", "durationMs": 0 })),
+        3,
+    )
+    .await;
+    assert_eq!(r["error"]["code"], errors::INVALID_PARAMS, "{r}");
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_SERIAL_LINE,
+        call("ssh", json!({ "kind": "setDtr", "on": true })),
+        4,
+    )
+    .await;
+    assert_eq!(r["error"]["code"], errors::SERIAL_LINE_NOT_SUPPORTED, "{r}");
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_SERIAL_LINE,
+        call("nobody", json!({ "kind": "setDtr", "on": true })),
+        5,
+    )
+    .await;
+    assert_eq!(r["error"]["code"], errors::SESSION_NOT_FOUND, "{r}");
+    assert!(
+        port.calls.lock().unwrap().is_empty(),
+        "nothing reached the port"
+    );
 }

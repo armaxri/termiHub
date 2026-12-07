@@ -41,7 +41,7 @@ pub(super) fn register(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
 }
 
 /// Map a refused session lookup to its JSON-RPC error.
-fn session_error(id: &str, e: SessionProcessError) -> ErrorObjectOwned {
+pub(super) fn session_error(id: &str, e: SessionProcessError) -> ErrorObjectOwned {
     match e {
         SessionProcessError::Unknown => rpc_err(
             errors::SESSION_NOT_FOUND,
