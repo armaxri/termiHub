@@ -4,7 +4,11 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 // group closes, without re-running what the tab ran at its start, #6065), and
 // close others / close to the right through the close guard (#5189).
 
+// The local foreground probe (#6804): `null` = the backend cannot tell.
+const foreground = vi.fn<(sessionId: string) => Promise<unknown>>(() => Promise.resolve(null));
+
 vi.mock("@/services/api", () => ({
+  sessionForegroundProgram: (sessionId: string) => foreground(sessionId),
   closeTerminal: vi.fn(() => Promise.resolve()),
   detachPersistentTab: vi.fn(() => Promise.resolve()),
   sftpOpen: vi.fn(),
@@ -55,6 +59,8 @@ describe("tab shortcuts (#6161)", () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
     resetClosedTabs();
+    foreground.mockReset();
+    foreground.mockResolvedValue(null);
   });
 
   describe("switch to tab N", () => {
@@ -128,13 +134,27 @@ describe("tab shortcuts (#6161)", () => {
       expect(hasClosedTab()).toBe(true);
     });
 
-    it("asks first when a live session would end", () => {
+    it("asks first when a live session would end and its activity is unknown", async () => {
       const ids = [open("a"), open("b", { sessionId: "s-b" }), open("c")];
       ended(ids[2]); // c's shell failed to start: only b's session would end
       closeTabsGuarded(leaf().id, tabsToClose(leaf(), ids[0], "others"));
+      // b has no marks, so the close waits for the foreground probe (#6804),
+      // which cannot tell: unknown still asks.
+      await vi.waitFor(() =>
+        expect(useAppStore.getState().pendingSessionCloseConfirm).not.toBeNull()
+      );
+      expect(foreground).toHaveBeenCalledWith("s-b");
       expect(titles()).toEqual(["a", "b", "c"]);
       const request = useAppStore.getState().pendingSessionCloseConfirm;
       expect(request).toMatchObject({ kind: "tabs", liveCount: 1, tabCount: 2 });
+    });
+
+    it("closes at once when the probe reports the live session idle", async () => {
+      foreground.mockResolvedValue({ name: "zsh", isShell: true });
+      const ids = [open("a"), open("b", { sessionId: "s-b" })];
+      closeTabsGuarded(leaf().id, tabsToClose(leaf(), ids[0], "others"));
+      await vi.waitFor(() => expect(titles()).toEqual(["a"]));
+      expect(useAppStore.getState().pendingSessionCloseConfirm).toBeNull();
     });
   });
 });
