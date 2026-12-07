@@ -41,6 +41,8 @@ const STATES = {
     "A saved monitor in the form: titled by its name, Cancel and Save and restart while it runs.",
   "panel--set-up-again":
     "termiHub cannot read where one runs: set it up again, choosing where it runs.",
+  "panel--open-down":
+    "A Down monitor opened from the sidebar: its checks on top, the New monitor form folded.",
 } as const;
 type State = keyof typeof STATES;
 
@@ -115,14 +117,31 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function boot(page: Page, theme: string): Promise<void> {
+/** A monitor whose site stopped answering, and its recent checks (#6830). */
+const DOWN = {
+  config: { ...config("down", "https://shop.example.com/health"), name: "Shop" },
+  running: true,
+  paused: false,
+  lastResult: { monitorId: "down", statusCode: 503, latencyMs: 120, ok: false, timestampMs: AT },
+  status: "running",
+};
+const DOWN_CHECKS = [0, 1, 2, 3, 4, 5].map((i) => ({
+  monitorId: "down",
+  statusCode: i < 3 ? 200 : 503,
+  latencyMs: 40 + i * 15,
+  ok: i < 3,
+  timestampMs: AT - (5 - i) * 30000,
+}));
+
+async function boot(
+  page: Page,
+  theme: string,
+  answers: Record<string, unknown> = { network_http_monitor_list: MONITORS }
+): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript((monitors) => {
-    window.__VISUAL_SCENARIO__ = {
-      populated: true,
-      answers: { network_http_monitor_list: monitors },
-    };
-  }, MONITORS as unknown[]);
+  await page.addInitScript((scenarioAnswers) => {
+    window.__VISUAL_SCENARIO__ = { populated: true, answers: scenarioAnswers };
+  }, answers);
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator(id("sidebar")).waitFor();
@@ -290,6 +309,30 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("http-monitor-repair-cancel"))).toBeVisible();
         await page.locator(id("http-monitor-run-location")).scrollIntoViewIfNeeded();
         await shot(page, "panel--set-up-again", ".network-panel");
+      });
+
+      test("panel--open-down", async ({ page }) => {
+        await boot(page, theme, {
+          network_http_monitor_list: [DOWN, ...MONITORS],
+          list_http_monitor_checks: DOWN_CHECKS,
+        });
+        // Opened from its sidebar row (#6830): that monitor, in one tab.
+        const row = (monitorId: string) =>
+          page.locator(`${id("network-monitors-section")} ${id(`monitor-row-${monitorId}`)}`);
+        await row("down").click();
+        await page.locator(".http-monitor-row").first().waitFor();
+        await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
+        await expect(page.locator(id("http-monitor-editor"))).toHaveCount(0);
+        await expect(page.locator(id("http-monitor-new"))).toBeVisible();
+        await row("here").click();
+        await expect(page.locator(id("http-monitor-displayed-title"))).toContainText(
+          "api.example.com"
+        );
+        await row("down").click();
+        await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
+        await expect(page.locator(".tab", { hasText: "HTTP monitor" })).toHaveCount(1);
+        await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
+        await shot(page, "panel--open-down", ".network-panel");
       });
     });
   }
