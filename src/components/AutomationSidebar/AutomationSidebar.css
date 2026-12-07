@@ -1,5 +1,7 @@
 /* The Automations sidebar (#5818, slice 6). Tokens only. */
 .automation-sidebar {
+  /* A row with its one subline: what the list's floor counts in (#6700). */
+  --automation-row-height: calc(2 * var(--control-height-md));
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -28,6 +30,13 @@
  * fade sticks to the bottom of the view while there is more below and rests
  * after the last row (adding its own height) once the end is in view.
  */
+/* Keyboard focus and scroll-into-view stop clear of that fade (#6700), so a
+   run's buttons scrolled to at the bottom show whole, not under it. */
+.automation-sidebar__list,
+.automation-history__list {
+  scroll-padding-bottom: var(--spacing-lg);
+}
+
 .automation-sidebar__list::after,
 .automation-history__list::after {
   content: "";
@@ -70,13 +79,18 @@
 }
 
 /*
- * The History is read by scrolling through many runs (#6418): open, it takes
- * three parts of the room to the list's one, so the smallest window shows
- * several runs while the list keeps its two rows. Closing the list gives it all.
+ * Of four rows or more it keeps three and a half (#6700): History took three
+ * parts of the room to the list's one and left it 150px, so a third row was cut
+ * mid-line. The list and the open section share the room half and half; the
+ * section scrolls its own runs.
  */
+.automation-sidebar:has(> [data-open="true"])
+  > .automation-sidebar__list:has(> .sidebar-list-item:nth-child(4)) {
+  min-height: calc(3.5 * var(--automation-row-height));
+}
+
+/* Its last run ends inside the pane, clear of the status bar. */
 .automation-sidebar > .automation-history[data-open="true"] {
-  flex-grow: 3;
-  /* Its last run ends inside the pane, clear of the status bar. */
   padding-bottom: var(--spacing-xs);
 }
 
@@ -220,14 +234,19 @@
 }
 
 /*
- * The row just saved from an editor (#5687): a leading accent bar so the user
- * sees which automation changed. No fill: with the selection's tint it read as
- * a second selected row (live review history-3, store-2). It holds, then fades
- * out over AUTOMATION_JUST_SAVED_MS (3 s); under reduced motion it stays static
- * until the sidebar unmarks the row at the same time.
+ * The row just saved from an editor (#5687): a faint accent wash and a leading
+ * accent bar, so the user sees which automation changed. The wash is lighter
+ * than the selection's fill and never on the selected row, so it does not read
+ * as a second selected row (live review history-3, store-2). It holds, then
+ * fades out over AUTOMATION_JUST_SAVED_MS (3 s); under reduced motion it stays
+ * static until the sidebar unmarks the row at the same time.
  */
 .sidebar-list-item.automation-item--just-saved {
   box-shadow: inset 2px 0 0 var(--accent-color);
+}
+
+.sidebar-list-item.automation-item--just-saved:not(.automation-item--selected) {
+  background: var(--bg-just-saved);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -235,12 +254,25 @@
   .automation-item--just-saved {
     animation: automation-item-just-saved 1s ease-out 2s forwards;
   }
+
+  /* The wash fades with the bar; the selected row keeps its own fill. */
+  .automation-item--just-saved:not(.automation-item--selected) {
+    animation-name: automation-item-just-saved-wash;
+  }
 }
 
 /* Fades the bar (above) out. */
 @keyframes automation-item-just-saved {
   to {
     box-shadow: inset 2px 0 0 transparent;
+  }
+}
+
+/* Fades the bar and the wash out. */
+@keyframes automation-item-just-saved-wash {
+  to {
+    box-shadow: inset 2px 0 0 transparent;
+    background: transparent;
   }
 }
 

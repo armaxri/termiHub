@@ -31,6 +31,7 @@ import { MobaxtermGlobalAppearanceSection } from "./MobaxtermGlobalAppearanceSec
 import { MobaxtermHostKeyList } from "./MobaxtermHostKeyList";
 import { MobaxtermSessionList } from "./MobaxtermSessionList";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "../Sidebar/BulkSshImportDialog.css";
 import "./MobaxtermImportDialog.css";
 
@@ -117,6 +118,9 @@ export function MobaxtermImportDialog({
   const [folderId, setFolderId] = useState<string>(ROOT_FOLDER_VALUE);
   // Host keys are trust anchors: never imported without this explicit opt-in.
   const [importHostKeys, setImportHostKeys] = useState(false);
+  // A result raised while the dialog is open lands in its status line and
+  // vanishes with it (#5830), so it is raised once the dialog closed (#6718).
+  const afterClose = useToastAfterClose(open);
   // Appearance is the user's own setup: never changed without these opt-ins.
   const [appearanceOptIn, setAppearanceOptIn] =
     useState<GlobalAppearanceOptIn>(NO_APPEARANCE_OPT_IN);
@@ -217,7 +221,8 @@ export function MobaxtermImportDialog({
     if (trustCount > 0 && sourcePath) {
       const selections = newHostKeys.map((k) => ({ id: k.id, fingerprint: k.fingerprint ?? "" }));
       try {
-        reportHostKeys(await importMobaxtermHostKeys(sourcePath, selections));
+        const result = await importMobaxtermHostKeys(sourcePath, selections);
+        afterClose(() => reportHostKeys(result));
       } catch (err) {
         toast.error("Could not import the MobaXterm host keys.", {
           description: describeError(err),
