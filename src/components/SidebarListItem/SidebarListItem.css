@@ -95,6 +95,24 @@
   pointer-events: auto;
 }
 
+/* While the overlay shows, the name gives way to it (#6853): the header keeps
+   the overlay's width (measured into --sidebar-list-item-overlay-width by
+   SidebarListItem.tsx) plus the focus ring's reach clear at its trailing edge,
+   so the name and the kept tail of a middle-cut name end before the actions
+   and a focused action's ring, not under them. The ring tokens carry the
+   high-contrast ring (3px) too. The overlay is positioned against the
+   header's padding box, so it stays where it was. */
+.sidebar-list-item:is(:hover, :focus-within):not(
+    .sidebar-list-item--error,
+    .sidebar-list-item--actions-visible,
+    .sidebar-list-item--stacked-actions
+  )
+  > .sidebar-list-item__header:has(> .sidebar-list-item__actions) {
+  padding-right: calc(
+    var(--sidebar-list-item-overlay-width, 0px) + var(--focus-ring-width) + var(--focus-ring-offset)
+  );
+}
+
 /* Narrow rows whose overlay would cover the name down to less than a readable
    stub (a tunnel or service row at the minimum sidebar width has five or six
    actions) reveal the actions on a second line below the name instead (#4972),
@@ -186,6 +204,16 @@
 .sidebar-list-item:focus-within .sidebar-list-item__more {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* With a run control the revealed group overlays the name just before it; the
+   in-flow actions take its width and the ring's reach on hover/focus, so the
+   name ends before the group (#6853). */
+.sidebar-list-item--primary-action:is(:hover, :focus-within):not(.sidebar-list-item--error)
+  .sidebar-list-item__actions:has(> .sidebar-list-item__more) {
+  padding-left: calc(
+    var(--sidebar-list-item-overlay-width, 0px) + var(--focus-ring-width) + var(--focus-ring-offset)
+  );
 }
 
 /* An errored row keeps every recovery action visible in the flow (issue 1240),

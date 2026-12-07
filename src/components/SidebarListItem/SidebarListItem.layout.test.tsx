@@ -12,7 +12,13 @@ import { createRoot, Root } from "react-dom/client";
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
-import { SidebarListItem, overlayCoversName, NAME_STUB_EM } from "./SidebarListItem";
+import {
+  SidebarListItem,
+  overlayCoversName,
+  NAME_STUB_EM,
+  OVERLAY_WIDTH_VAR,
+  reserveOverlayWidth,
+} from "./SidebarListItem";
 import { installResizeObserverMock } from "@/test/resizeObserver";
 import { withTooltip } from "@/test/tooltip";
 import { checkA11y } from "@/test/axe";
@@ -246,5 +252,84 @@ describe("SidebarListItem — actions move to a second line on narrow rows (#497
     } finally {
       restore();
     }
+  });
+});
+
+describe("SidebarListItem — the name ends before revealed actions and their focus ring (#6853)", () => {
+  /** The declaration block of the first rule whose selector contains every fragment. */
+  function ruleWith(...fragments: string[]): string {
+    const rules = CSS.replace(/\/\*[\s\S]*?\*\//g, "").split("}");
+    for (const r of rules) {
+      const [selector, body] = r.split("{");
+      if (body && fragments.every((f) => selector.includes(f))) return body;
+    }
+    throw new Error(`no CSS rule with ${fragments.join(", ")}`);
+  }
+
+  const RESERVE =
+    /calc\(\s*var\(--sidebar-list-item-overlay-width, 0px\) \+ var\(--focus-ring-width\) \+\s*var\(--focus-ring-offset\)\s*\)/;
+
+  it("reserves the overlay plus the focus ring at the header's end on hover/focus", () => {
+    const body = ruleWith(":is(:hover, :focus-within)", "> .sidebar-list-item__header");
+    expect(body).toMatch(new RegExp(`padding-right:\\s*${RESERVE.source}`));
+  });
+
+  it("reserves the revealed group plus the ring before a run control", () => {
+    const body = ruleWith(
+      ".sidebar-list-item--primary-action:is(:hover, :focus-within)",
+      ".sidebar-list-item__actions:has(> .sidebar-list-item__more)"
+    );
+    expect(body).toMatch(new RegExp(`padding-left:\\s*${RESERVE.source}`));
+  });
+
+  function header(): HTMLElement {
+    return container.querySelector<HTMLElement>(".sidebar-list-item__header")!;
+  }
+
+  it("records the overlay's width on the header", () => {
+    const spy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        const width = this.classList.contains("sidebar-list-item__actions") ? 57.4 : 0;
+        return new DOMRect(0, 0, width, 24);
+      });
+    try {
+      renderRow(<button>Open</button>);
+      expect(header().style.getPropertyValue(OVERLAY_WIDTH_VAR)).toBe("58px");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("with a run control records only the group revealed before it", () => {
+    const spy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains("sidebar-list-item__more")) return new DOMRect(0, 0, 40, 24);
+        if (this.classList.contains("sidebar-list-item__actions")) return new DOMRect(0, 0, 64, 24);
+        return new DOMRect(0, 0, 0, 0);
+      });
+    try {
+      act(() =>
+        root.render(
+          withTooltip(
+            <SidebarListItem
+              name="tunnel-with-a-long-name"
+              primaryAction={<button>Start</button>}
+              actions={<button>Edit</button>}
+            />
+          )
+        )
+      );
+      expect(header().style.getPropertyValue(OVERLAY_WIDTH_VAR)).toBe("40px");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("reserveOverlayWidth records zero when there is no overlay", () => {
+    const el = document.createElement("div");
+    reserveOverlayWidth(el, false);
+    expect(el.style.getPropertyValue(OVERLAY_WIDTH_VAR)).toBe("0px");
   });
 });
