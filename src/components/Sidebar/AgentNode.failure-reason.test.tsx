@@ -9,6 +9,7 @@ import { AgentNode } from "./AgentNode";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
+import { useAppStore } from "@/store/appStore";
 
 // --- mocks required by AgentNode --------------------------------------------
 
@@ -46,6 +47,9 @@ vi.mock("@/services/api", () => ({
   updateAgentFolder: vi.fn(),
   deleteAgentFolder: vi.fn(() => Promise.resolve()),
 }));
+
+const clipboard = vi.hoisted(() => ({ writeText: vi.fn(() => Promise.resolve()) }));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => clipboard);
 
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 vi.mock("@/utils/resolveConnectionCredential", () => ({
@@ -124,7 +128,7 @@ describe("AgentNode — a failed agent says why in its row (#6160)", () => {
 
   it("shows the reason and its next step under the header, without hovering", () => {
     renderAgent(makeAgent({ lastError: "[thub-code:unreachable] connect timed out" }));
-    expect(reasonRow()?.textContent).toContain("Could not reach edge.example.");
+    expect(reasonRow()?.textContent).toContain("Host unreachable: edge.example.");
     expect(q(`agent-reason-step-edit-${AGENT_ID}`)?.textContent).toBe("Edit connection");
     expect(q(`agent-reason-step-details-${AGENT_ID}`)?.textContent).toBe("Show error");
   });
@@ -154,5 +158,41 @@ describe("AgentNode — a failed agent says why in its row (#6160)", () => {
   it("shows no reason for an agent that never failed", () => {
     renderAgent(makeAgent());
     expect(reasonRow()).toBeNull();
+  });
+
+  // The same kinds and next steps as a terminal tab (#6591).
+  it("Edit connection opens the settings on the port after a refused connect", () => {
+    const openConnectionEditorTab = vi.fn();
+    useAppStore.setState({ openConnectionEditorTab });
+    renderAgent(makeAgent({ lastError: "[thub-code:refused] Connection refused (os error 61)" }));
+    expect(reasonRow()?.textContent).toContain("Connection refused by edge.example.");
+    act(() => q(`agent-reason-step-edit-${AGENT_ID}`)!.click());
+    expect(openConnectionEditorTab).toHaveBeenCalledWith(
+      AGENT_ID,
+      undefined,
+      expect.objectContaining({ field: "port" })
+    );
+  });
+
+  it("says a timeout in the tab's words, with Edit connection", () => {
+    renderAgent(makeAgent({ lastError: "[thub-code:timeout] timed out after 10s" }));
+    expect(reasonRow()?.textContent).toContain("Timed out connecting to edge.example.");
+    expect(q(`agent-reason-step-edit-${AGENT_ID}`)).not.toBeNull();
+  });
+
+  it("offers Review key for a rejected host key", () => {
+    renderAgent(makeAgent({ lastError: "[thub-code:host_key_untrusted] rejected" }));
+    expect(reasonRow()?.textContent).toContain("You rejected the host key of edge.example.");
+    expect(q(`agent-reason-step-review-key-${AGENT_ID}`)?.textContent).toBe("Review key");
+  });
+
+  it("copies the ssh-agent start command when the SSH agent is not ready", async () => {
+    renderAgent(
+      makeAgent({ lastError: "[thub-code:agent_auth_failed] SSH agent connect failed: x" })
+    );
+    expect(reasonRow()?.textContent).toContain("SSH agent not ready.");
+    await act(async () => q(`agent-reason-step-copy-command-${AGENT_ID}`)!.click());
+    expect(clipboard.writeText).toHaveBeenCalledTimes(1);
+    expect(String((clipboard.writeText.mock.calls[0] as unknown[])[0])).toContain("ssh-agent");
   });
 });

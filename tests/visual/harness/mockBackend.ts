@@ -66,6 +66,8 @@ export interface VisualScenario {
   serviceEvents?: Record<string, unknown[]>;
   /** The lab agent is connected and too old to read the access log of (#3453). */
   oldAgent?: boolean;
+  /** Each listed agent's last connect error, by agent id (#6591). */
+  agentErrors?: Record<string, string>;
   /**
    * Seed saved connections whose schema secrets are stored (#4431): a plugin
    * connection with stored token fields and an SSH connection whose inline
@@ -1061,6 +1063,17 @@ function regionView(region: string, populated: boolean): unknown {
         ...AGENTS_VIEW,
         agents: AGENTS_VIEW.agents.map((a) =>
           a.id === "agent-lab" ? { ...a, capabilities: { hostAddresses: true } } : a
+        ),
+      };
+    }
+    const agentErrors = window.__VISUAL_SCENARIO__?.agentErrors;
+    if (agentErrors) {
+      return {
+        ...AGENTS_VIEW,
+        agents: AGENTS_VIEW.agents.map((a) =>
+          agentErrors[a.id]
+            ? { ...a, connectionState: "disconnected", lastError: agentErrors[a.id] }
+            : a
         ),
       };
     }

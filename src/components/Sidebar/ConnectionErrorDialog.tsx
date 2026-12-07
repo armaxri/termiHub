@@ -5,6 +5,11 @@
  * "agent-missing" errors, offers a "Set up agent" button to open the
  * AgentSetupDialog.
  *
+ * An SSH connect failure (unreachable, refused, host not found, timed out,
+ * rejected sign-in, ssh-agent not ready, rejected host key) offers the next
+ * steps its row offers (#6591): Edit connection and Review key, and shows the
+ * ssh-agent start command with a copy button, in a terminal tab's words.
+ *
  * A host without the agent yet is an expected first-run step, not a failure
  * (R-094/R-095, #5851): that dialog names the host, shows a neutral info icon
  * instead of the red warning triangle, and starts focused on "Set up agent".
@@ -14,6 +19,8 @@ import { useRef } from "react";
 import { AlertTriangle, Info } from "lucide-react";
 import { Modal, Button } from "@/components/ui";
 import { ClassifiedAgentError } from "@/utils/classifyAgentError";
+import { CommandBlock } from "@/components/Terminal/ConnectFailure";
+import { agentFailureStepLabel, agentFailureSteps } from "./agentFailureReason";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./ConnectionErrorDialog.css";
 
@@ -23,6 +30,10 @@ interface ConnectionErrorDialogProps {
   error: ClassifiedAgentError | null;
   onSetupAgent?: () => void;
   onForceReconnect?: () => void;
+  /** Open the agent's connection settings (#6591). */
+  onEditConnection?: () => void;
+  /** Connect again, which asks about the host key again (#6591). */
+  onReviewKey?: () => void;
   /** The agent's host, named in the "not installed" dialog (#5851). */
   host?: string;
 }
@@ -43,9 +54,12 @@ export function ConnectionErrorDialog({
   error,
   onSetupAgent,
   onForceReconnect,
+  onEditConnection,
+  onReviewKey,
   host,
 }: ConnectionErrorDialogProps) {
   const setupRef = useRef<HTMLButtonElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
   if (!error) return null;
 
   const notInstalled = error.category === "agent-missing";
@@ -56,13 +70,21 @@ export function ConnectionErrorDialog({
     (error.category === "agent-missing" || error.category === "agent-outdated") &&
     Boolean(onSetupAgent);
   const showForceReconnect = error.category === "already-connected" && Boolean(onForceReconnect);
+  // The same next steps as the agent's row (#6591).
+  const steps = agentFailureSteps(error);
+  const showReviewKey = steps.includes("review-key") && Boolean(onReviewKey);
+  const showEdit = steps.includes("edit") && Boolean(onEditConnection);
+  // Edit connection is the primary action unless another one is.
+  const editPrimary = showEdit && !showSetupAgent && !showForceReconnect && !showReviewKey;
+  // A hint's command (the ssh-agent start command) shows to copy, as on a tab.
+  const command = error.hint?.command;
 
   return (
     <Modal
       open={open}
       onOpenChange={onOpenChange}
       dismissTransientToasts
-      initialFocusRef={showSetupAgent ? setupRef : undefined}
+      initialFocusRef={showSetupAgent ? setupRef : editPrimary ? editRef : undefined}
       title={
         <span className="connection-error-dialog__title-row">
           <Icon
@@ -84,8 +106,32 @@ export function ConnectionErrorDialog({
           >
             Close
           </Button>
-          {/* At most one primary action: the two categories never coincide. */}
-          {showSetupAgent ? (
+          {showEdit && (
+            <Button
+              ref={editRef}
+              variant={editPrimary ? "primary" : "secondary"}
+              onClick={() => {
+                onOpenChange(false);
+                onEditConnection?.();
+              }}
+              data-testid="connection-error-edit"
+            >
+              {agentFailureStepLabel("edit")}
+            </Button>
+          )}
+          {/* At most one primary action: the categories never coincide. */}
+          {showReviewKey ? (
+            <Button
+              variant="primary"
+              onClick={() => {
+                onOpenChange(false);
+                onReviewKey?.();
+              }}
+              data-testid="connection-error-review-key"
+            >
+              {agentFailureStepLabel("review-key")}
+            </Button>
+          ) : showSetupAgent ? (
             <Button
               ref={setupRef}
               variant="primary"
@@ -115,6 +161,7 @@ export function ConnectionErrorDialog({
       <p className="connection-error-dialog__message" data-testid="connection-error-message">
         {copy.message}
       </p>
+      {command && <CommandBlock command={command} testId="connection-error-copy-command" />}
       {error.rawError !== copy.message && (
         <details
           className="connection-error-dialog__details"

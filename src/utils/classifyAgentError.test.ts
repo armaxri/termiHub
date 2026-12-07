@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { classifyAgentError } from "./classifyAgentError";
+import { connectionErrorHint } from "./connectionErrorHints";
+import { getPlatform } from "./platform";
+import { sshAgentStartCommand } from "./sshAgentSetup";
 
 describe("classifyAgentError", () => {
   // Code-driven classification (ARCH-006 / TAURI-008 / ERR-008 Phase 3): every
@@ -21,13 +24,13 @@ describe("classifyAgentError", () => {
       {
         code: "unreachable",
         category: "unreachable",
-        title: "Could not reach host",
+        title: "Host unreachable",
         localized: "Verbindung fehlgeschlagen: Zeitüberschreitung",
       },
       {
         code: "auth_failed",
         category: "auth-failure",
-        title: "Authentication failed",
+        title: "Connection failed",
         localized: "認証に失敗しました",
       },
       {
@@ -72,13 +75,13 @@ describe("classifyAgentError", () => {
       {
         code: "unreachable",
         category: "unreachable",
-        title: "Could not reach host",
+        title: "Host unreachable",
         localized: "Verbindung fehlgeschlagen: Zeitüberschreitung",
       },
       {
         code: "auth_failed",
         category: "auth-failure",
-        title: "Authentication failed",
+        title: "Connection failed",
         localized: "認証に失敗しました",
       },
       {
@@ -126,7 +129,7 @@ describe("classifyAgentError", () => {
   it("classifies a typed auth-failure code regardless of message language (I18N-001)", () => {
     const result = classifyAgentError("[thub-code:auth_failed] Authentifizierung fehlgeschlagen");
     expect(result.category).toBe("auth-failure");
-    expect(result.title).toBe("Authentication failed");
+    expect(result.title).toBe("Connection failed");
     // The machine marker is stripped from the raw error shown in the dialog.
     expect(result.rawError).toBe("Authentifizierung fehlgeschlagen");
     expect(result.rawError).not.toContain("thub-code");
@@ -202,6 +205,82 @@ describe("classifyAgentError", () => {
       expect(result.category).toBe("unknown");
       // The marker is still stripped from the displayed message.
       expect(result.rawError).not.toContain("thub-code");
+    });
+  });
+
+  // The SSH connect failures a terminal tab shows too are worded from the
+  // shared catalog with the SSH family (#6591): the same heading and hint.
+  describe("words shared SSH failures from the connection-failure catalog (#6591)", () => {
+    const cases: Array<{ code: string; category: string; kind: string; title: string }> = [
+      { code: "timeout", category: "timeout", kind: "timeout", title: "Timed out" },
+      { code: "refused", category: "refused", kind: "refused", title: "Connection refused" },
+      { code: "dns", category: "dns", kind: "dns", title: "Host not found" },
+      {
+        code: "unreachable",
+        category: "unreachable",
+        kind: "unreachable",
+        title: "Host unreachable",
+      },
+      { code: "auth_failed", category: "auth-failure", kind: "auth", title: "Connection failed" },
+      {
+        code: "agent_auth_failed",
+        category: "agent-auth",
+        kind: "agent-auth",
+        title: "SSH agent not ready",
+      },
+      {
+        code: "host_key_untrusted",
+        category: "host-key-rejected",
+        kind: "host-key-rejected",
+        title: "You rejected the host key",
+      },
+      {
+        code: "key_unusable",
+        category: "connect-failure",
+        kind: "key-unusable",
+        title: "The SSH key file can't be read",
+      },
+    ];
+
+    it.each(cases)("maps $code to $category", ({ code, category, kind, title }) => {
+      const result = classifyAgentError({ code, message: "raw text", details: null });
+      expect(result.category).toBe(category);
+      expect(result.kind).toBe(kind);
+      expect(result.title).toBe(title);
+      expect(result.rawError).toBe("raw text");
+    });
+
+    it("uses the terminal tab's hint as the message", () => {
+      const ssh = (code: string, kind: Parameters<typeof connectionErrorHint>[1]) => ({
+        message: classifyAgentError({ code, message: "x", details: null }).message,
+        hint: connectionErrorHint("ssh", kind, getPlatform())?.text,
+      });
+      for (const [code, kind] of [
+        ["timeout", "timeout"],
+        ["refused", "refused"],
+        ["dns", "dns"],
+        ["unreachable", "unreachable"],
+        ["auth_failed", "auth"],
+        ["agent_auth_failed", "agent-auth"],
+        ["host_key_untrusted", "host-key-rejected"],
+      ] as const) {
+        const { message, hint } = ssh(code, kind);
+        expect(message).toBe(hint);
+      }
+      expect(classifyAgentError("[thub-code:auth_failed] x").message).toBe(
+        "The server rejected the sign-in. Check the user name, password or key."
+      );
+    });
+
+    it("carries the ssh-agent start command a terminal tab offers", () => {
+      const result = classifyAgentError("[thub-code:agent_auth_failed] SSH agent connect failed");
+      expect(result.hint?.command).toBe(sshAgentStartCommand(getPlatform()));
+    });
+
+    it("keeps agent-only failures off the shared kinds", () => {
+      const result = classifyAgentError("[thub-code:agent_missing] x");
+      expect(result.kind).toBe("other");
+      expect(result.hint).toBeNull();
     });
   });
 });
