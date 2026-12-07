@@ -147,7 +147,8 @@ export interface VisualScenario {
    * `refused.example` (rejects with the typed `refused` code, #5183) and
    * `rejected.example` (rejects with the typed `auth_failed` code, #6485),
    * the Docker attach targets `missing-web` (`not_found`), `stopped-web`
-   * (`not_running`) and `docker-down` (`runtime_unavailable`, #6588), and
+   * (`not_running`) and `docker-down` (`runtime_unavailable`, #6588), the
+   * serial port `/dev/tty.missing` (`not_found`, #6631), and
    * the SSH hosts `badkey.example` (`key_unusable`) and `oldswitch.example`
    * (`no_common_algorithm`, #6589).
    */
@@ -1539,6 +1540,14 @@ export function handleCommand(cmd: string, args: Args): unknown {
             code: "runtime_unavailable",
             message:
               "Selected runtime is Docker but the daemon at unix:///var/run/docker.sock is unreachable: error trying to connect: No such file or directory (os error 2)",
+          });
+        }
+        // A missing serial port (#6631), in the backend's words.
+        const serialPort = (args?.settings as { port?: unknown } | undefined)?.port;
+        if (serialPort === "/dev/tty.missing") {
+          return Promise.reject({
+            code: "not_found",
+            message: "Serial port '/dev/tty.missing' not found",
           });
         }
         if (host === "timeout.example") {
