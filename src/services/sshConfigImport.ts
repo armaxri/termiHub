@@ -51,6 +51,65 @@ export function uniqueConnectionName(base: string, taken: Set<string>): string {
   return candidate;
 }
 
+/** Lowercased `user@host:port`, plus the jump chain, of an SSH settings record. */
+function endpointKey(
+  host: unknown,
+  port: unknown,
+  username: unknown,
+  proxyJump: unknown
+): string | null {
+  if (typeof host !== "string" || host.trim() === "") return null;
+  const user = typeof username === "string" ? username.trim() : "";
+  const p = typeof port === "number" ? port : Number(port) || 22;
+  const via = Array.isArray(proxyJump)
+    ? proxyJump
+        .map((hop) =>
+          hop && typeof hop === "object" && "host" in hop ? String(hop.host).toLowerCase() : ""
+        )
+        .join(">")
+    : "";
+  return `${user}@${host.trim().toLowerCase()}:${p}|${via}`;
+}
+
+/**
+ * Which imported hosts are already present in the target folder (#6698), so a
+ * second import of the same `~/.ssh/config` does not add "web (2)".
+ *
+ * A host counts as present when an SSH connection in that folder either has
+ * its `Host` alias as its name (the identity the user gave it in the config,
+ * and the name the importer saves it under) or reaches the same endpoint:
+ * user, host, port and jump chain (so a connection renamed after an earlier
+ * import still matches). Matching is per folder, like the other importers:
+ * the same host may live in two folders on purpose.
+ *
+ * Returns the `name` of every present host.
+ */
+export function presentSshConfigHosts(
+  imported: SshConfigImportConnection[],
+  folderId: string | null,
+  existingConnections: SavedConnection[]
+): Set<string> {
+  const target = folderId ?? null;
+  const inFolder = existingConnections.filter(
+    (c) => (c.folderId ?? null) === target && c.config.type === "ssh"
+  );
+  const names = new Set(inFolder.map((c) => c.name));
+  const endpoints = new Set(
+    inFolder
+      .map((c) => {
+        const cfg = c.config.config ?? {};
+        return endpointKey(cfg.host, cfg.port, cfg.username, cfg.proxyJump);
+      })
+      .filter((k): k is string => k !== null)
+  );
+  const present = new Set<string>();
+  for (const conn of imported) {
+    const key = endpointKey(conn.host, conn.port, conn.username, conn.proxyJump);
+    if (names.has(conn.name) || (key !== null && endpoints.has(key))) present.add(conn.name);
+  }
+  return present;
+}
+
 /**
  * Build one SSH {@link SavedConnection} per selected imported host, placed in
  * `folderId` (`null` = root). Each connection's name starts from its `Host`
