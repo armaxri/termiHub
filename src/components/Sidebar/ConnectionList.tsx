@@ -1,10 +1,11 @@
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { memo, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
+import { useStableCallback } from "@/hooks/useStableCallback";
+import { TreeDragSourceProvider, useTreeDragSource } from "./treeDragSource";
 import {
   DndContext,
   DragOverlay,
   useDraggable,
-  useDndContext,
   useDroppable,
   useSensor,
   useSensors,
@@ -188,12 +189,45 @@ interface TreeNavProps {
   folderRename: ConnectionFolderRenameActions;
 }
 
+/**
+ * The tree's folders and connections bucketed by parent folder (#6585), built
+ * once per change of the lists, so a folder finds its children by lookup
+ * instead of filtering every connection on every render. Key `null` = root.
+ */
+interface TreeBuckets {
+  connectionsByFolder: ReadonlyMap<string | null, SavedConnection[]>;
+  foldersByParent: ReadonlyMap<string | null, ConnectionFolder[]>;
+}
+
+const NO_CONNECTIONS: SavedConnection[] = [];
+
+/**
+ * The pointer sensor's options, one object for every render (#6585): dnd-kit
+ * memoises a sensor on its options' identity, and a new sensor hands every
+ * draggable row a new internal context, so each row would re-render.
+ */
+const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 8 } };
+const NO_FOLDERS: ConnectionFolder[] = [];
+
+function bucketTree(folders: ConnectionFolder[], connections: SavedConnection[]): TreeBuckets {
+  const connectionsByFolder = new Map<string | null, SavedConnection[]>();
+  for (const connection of connections) {
+    const bucket = connectionsByFolder.get(connection.folderId);
+    if (bucket) bucket.push(connection);
+    else connectionsByFolder.set(connection.folderId, [connection]);
+  }
+  const foldersByParent = new Map<string | null, ConnectionFolder[]>();
+  for (const folder of folders) {
+    const bucket = foldersByParent.get(folder.parentId);
+    if (bucket) bucket.push(folder);
+    else foldersByParent.set(folder.parentId, [folder]);
+  }
+  return { connectionsByFolder, foldersByParent };
+}
+
 interface TreeNodeProps extends TreeNavProps {
   folder: ConnectionFolder;
-  connections: SavedConnection[];
-  childFolders: ConnectionFolder[];
-  allFolders: ConnectionFolder[];
-  allConnections: SavedConnection[];
+  buckets: TreeBuckets;
   onToggle: (folderId: string) => void;
   onConnect: (connection: SavedConnection) => void;
   onEdit: (connectionId: string) => void;
@@ -212,12 +246,9 @@ interface TreeNodeProps extends TreeNavProps {
   siblingNames?: readonly string[];
 }
 
-function TreeNode({
+const TreeNode = memo(function TreeNode({
   folder,
-  connections,
-  childFolders,
-  allFolders,
-  allConnections,
+  buckets,
   onToggle,
   onConnect,
   onEdit,
@@ -249,13 +280,20 @@ function TreeNode({
   // The input opens only once the menu has closed, or the menu's focus return
   // blurs (and so cancels) it (#5323).
   const subfolderMenu = useOpenAfterMenuClose(() => setCreatingSubfolder(true));
-  const visibleChildFolders = filter
-    ? childFolders.filter((f) => filter.visibleFolderIds.has(f.id))
-    : childFolders;
-  const visibleConnections = filter
-    ? connections.filter((c) => filter.matchingConnectionIds.has(c.id))
-    : connections;
+  const childFolders = buckets.foldersByParent.get(folder.id) ?? NO_FOLDERS;
+  const connections = buckets.connectionsByFolder.get(folder.id) ?? NO_CONNECTIONS;
+  const visibleChildFolders = useMemo(
+    () => (filter ? childFolders.filter((f) => filter.visibleFolderIds.has(f.id)) : childFolders),
+    [filter, childFolders]
+  );
+  const visibleConnections = useMemo(
+    () =>
+      filter ? connections.filter((c) => filter.matchingConnectionIds.has(c.id)) : connections,
+    [filter, connections]
+  );
   // The names its children show side by side: each is cut against them (#6461).
+  // The list keeps its identity while the names do, so the level is split once
+  // and each row only looks its name up (#6585).
   const childNames = useSiblingNames(
     visibleChildFolders.map((f) => f.name),
     visibleConnections.map((c) => c.name)
@@ -276,11 +314,8 @@ function TreeNode({
     },
     [setNodeRef, rowRef]
   );
-  const { active } = useDndContext();
-  const isConnectionOver =
-    isOver &&
-    active?.data.current?.type !== "agent" &&
-    active?.data.current?.type !== "agent-connection";
+  const drag = useTreeDragSource();
+  const isConnectionOver = isOver && drag.type !== "agent" && drag.type !== "agent-connection";
 
   return (
     <div className="connection-tree__node" role="none">
@@ -374,10 +409,7 @@ function TreeNode({
             <TreeNode
               key={child.id}
               folder={child}
-              connections={allConnections.filter((c) => c.folderId === child.id)}
-              childFolders={allFolders.filter((f) => f.parentId === child.id)}
-              allFolders={allFolders}
-              allConnections={allConnections}
+              buckets={buckets}
               onToggle={onToggle}
               onConnect={onConnect}
               onEdit={onEdit}
@@ -403,37 +435,44 @@ function TreeNode({
               siblingNames={childNames}
             />
           ))}
-          {visibleConnections.map((conn) => (
-            <ConnectionItem
-              key={conn.id}
-              connection={conn}
-              depth={depth + 1}
-              siblingNames={childNames}
-              isSelected={selectedConnectionIds.has(conn.id)}
-              onConnect={onConnect}
-              onEdit={onEdit}
-              onDelete={onDelete}
-              onDuplicate={onDuplicate}
-              onPingHost={onPingHost}
-              onConnectionClick={onConnectionClick}
-              activeIndex={activeIndex}
-              getNodeIndex={getNodeIndex}
-              getRowRef={getRowRef}
-              onTreeKeyDown={onTreeKeyDown}
-              onRowFocus={onRowFocus}
-              moveActions={moveActions}
-            />
-          ))}
+          {visibleConnections.map((conn) => {
+            const connIndex = getNodeIndex(conn.id);
+            return (
+              <ConnectionItem
+                key={conn.id}
+                connection={conn}
+                depth={depth + 1}
+                siblingNames={childNames}
+                isSelected={selectedConnectionIds.has(conn.id)}
+                onConnect={onConnect}
+                onEdit={onEdit}
+                onDelete={onDelete}
+                onDuplicate={onDuplicate}
+                onPingHost={onPingHost}
+                onConnectionClick={onConnectionClick}
+                rowIndex={connIndex}
+                tabStop={connIndex === activeIndex}
+                getRowRef={getRowRef}
+                onTreeKeyDown={onTreeKeyDown}
+                onRowFocus={onRowFocus}
+                moveActions={moveActions}
+              />
+            );
+          })}
         </div>
       )}
     </div>
   );
-}
+});
 
 interface ConnectionItemProps extends Pick<
   TreeNavProps,
-  "activeIndex" | "getNodeIndex" | "getRowRef" | "onTreeKeyDown" | "onRowFocus" | "moveActions"
+  "getRowRef" | "onTreeKeyDown" | "onRowFocus" | "moveActions"
 > {
+  /** The row's index in the flattened visible node list. */
+  rowIndex: number;
+  /** Whether the row is the roving-tabindex stop (`tabIndex` 0). */
+  tabStop: boolean;
   connection: SavedConnection;
   depth: number;
   isSelected: boolean;
@@ -447,7 +486,12 @@ interface ConnectionItemProps extends Pick<
   siblingNames?: readonly string[];
 }
 
-function ConnectionItem({
+/**
+ * A saved connection's row. Memoised (#6585): its parent passes only values
+ * and stable callbacks, so a row re-renders only when its own connection,
+ * selection, tab stop or name cut changes, not on every tree render.
+ */
+const ConnectionItem = memo(function ConnectionItem({
   connection,
   depth,
   siblingNames,
@@ -458,8 +502,8 @@ function ConnectionItem({
   onDuplicate,
   onPingHost,
   onConnectionClick,
-  activeIndex,
-  getNodeIndex,
+  rowIndex,
+  tabStop,
   getRowRef,
   onTreeKeyDown,
   onRowFocus,
@@ -482,15 +526,14 @@ function ConnectionItem({
     id: connection.id,
     data: { type: "connection", connection },
   });
-  const { active } = useDndContext();
+  const drag = useTreeDragSource();
   // A connection is the active drag over this row's drop zone (ignore agent drags,
   // which have their own targets) — drives the reorder drop-indicator styling.
   const isConnectionReorderOver =
     isOver &&
     !isDragging &&
-    active?.data.current?.type === "connection" &&
-    (active.data.current.connection as SavedConnection).folderId === connection.folderId;
-  const rowIndex = getNodeIndex(connection.id);
+    drag.type === "connection" &&
+    drag.connectionFolderId === connection.folderId;
   const rowRef = getRowRef(rowIndex);
   // Merge the draggable + droppable refs with the roving-nav row ref so the
   // connection button is draggable, a drop target, and a focusable roving-tabindex
@@ -586,7 +629,7 @@ function ConnectionItem({
               buttonRef={setRowNode}
               indentPx={treeItemPaddingLeft(depth)}
               ariaLevel={depth + 1}
-              tabIndex={rowIndex === activeIndex ? 0 : -1}
+              tabIndex={tabStop ? 0 : -1}
               ariaSelected={isSelected}
               dragging={isDragging}
               selected={isSelected}
@@ -836,7 +879,7 @@ function ConnectionItem({
       </ContextMenuRoot>
     </>
   );
-}
+});
 
 /** Context-menu items that move a connection without dragging it (#4528). */
 function ConnectionMoveItems({
@@ -961,9 +1004,7 @@ export function ConnectionList() {
   const moveAgentDefToFolder = useAppStore((s) => s.moveAgentDefToFolder);
   const bulkMoveAgentDefsToFolder = useAppStore((s) => s.bulkMoveAgentDefsToFolder);
 
-  const pointerSensor = useSensor(ReleaseScopedPointerSensor, {
-    activationConstraint: { distance: 8 },
-  });
+  const pointerSensor = useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS);
   const sensors = useSensors(pointerSensor);
 
   const rootFolders = useMemo(() => folders.filter((f) => f.parentId === null), [folders]);
@@ -1221,14 +1262,19 @@ export function ConnectionList() {
       clearConnectionSelection,
     ]
   );
+  // The move commands run on a menu pick, so they take stable identities: a
+  // selection change must not hand every memoised row new actions (#6585).
+  // `canMoveBy` runs while the menu renders, so it stays a plain callback.
+  const stableMoveBy = useStableCallback(moveConnectionBy);
+  const stableMoveToFolder = useStableCallback(moveConnectionToFolderFromMenu);
   const moveActions = useMemo<ConnectionMoveActions>(
     () => ({
       folderTargets,
       canMoveBy: canMoveConnectionBy,
-      moveBy: moveConnectionBy,
-      moveToFolder: moveConnectionToFolderFromMenu,
+      moveBy: stableMoveBy,
+      moveToFolder: stableMoveToFolder,
     }),
-    [folderTargets, canMoveConnectionBy, moveConnectionBy, moveConnectionToFolderFromMenu]
+    [folderTargets, canMoveConnectionBy, stableMoveBy, stableMoveToFolder]
   );
 
   // Per-row keydown: tree-specific keys (expand/collapse, move to parent/child,
@@ -1492,6 +1538,20 @@ export function ConnectionList() {
     if (!host) return;
     await openLocalCommandTab(`Ping ${host}`, `ping ${host}`);
   }, []);
+
+  // Row handlers with stable identities: they close over the selection and the
+  // visible rows, which change often, and would otherwise re-render every
+  // memoised row each time (#6585).
+  const stableToggleFolder = useStableCallback(handleToggleFolder);
+  const stableConnect = useStableCallback(handleConnect);
+  const stableEdit = useStableCallback(handleEdit);
+  const stableDelete = useStableCallback(handleDelete);
+  const stableDuplicate = useStableCallback(handleDuplicate);
+  const stableDeleteFolder = useStableCallback(handleDeleteFolder);
+  const stableCreateFolder = useStableCallback(handleCreateFolder);
+  const stableNewConnectionInFolder = useStableCallback(handleNewConnectionInFolder);
+  const stableConnectionClick = useStableCallback(handleConnectionClick);
+  const stableRowKeyDown = useStableCallback(handleRowKeyDown);
 
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
@@ -1783,135 +1843,136 @@ export function ConnectionList() {
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
-        <div
-          ref={(el) => {
-            if (outerConnIdx >= 0) outerSectionRefs.current[outerConnIdx] = el;
-          }}
-          className={`connection-list__group${!localCollapsed ? " connection-list__group--expanded" : ""}`}
-          style={
-            savedNoMatch
-              ? { flex: "0 0 auto" }
-              : outerConnIdx >= 0
-                ? { flex: outerFlexValues[outerConnIdx] }
-                : undefined
-          }
-          data-testid="connection-list-group-connections"
-          data-no-match={savedNoMatch || undefined}
-        >
-          <SidebarGroupHeader
-            title="Saved"
-            expanded={!localCollapsed}
-            onToggle={() => setLocalCollapsed((v) => !v)}
-            headerTestId="sidebar-group-header-connections"
-            toggleTestId="connection-list-group-toggle"
-            actions={
-              <ConnectionsNewMenu
-                onNewConnection={handleNewConnection}
-                onNewFolder={() => {
-                  setLocalCollapsed(false);
-                  setCreatingFolder(true);
-                }}
-                onImport={handleOpenImportSettings}
-              />
+        <TreeDragSourceProvider>
+          <div
+            ref={(el) => {
+              if (outerConnIdx >= 0) outerSectionRefs.current[outerConnIdx] = el;
+            }}
+            className={`connection-list__group${!localCollapsed ? " connection-list__group--expanded" : ""}`}
+            style={
+              savedNoMatch
+                ? { flex: "0 0 auto" }
+                : outerConnIdx >= 0
+                  ? { flex: outerFlexValues[outerConnIdx] }
+                  : undefined
             }
-          />
-          {!localCollapsed && savedNoMatch && (
-            <p className="connection-list__no-match" data-testid="connection-list-saved-no-match">
-              No saved connections match.
-            </p>
-          )}
-          {!localCollapsed && (
-            <RootDropZone
-              isCreatingFolder={creatingFolder}
-              onCreateFolder={(name) => {
-                handleCreateFolder(null, name);
-                setCreatingFolder(false);
-              }}
-              onCancelCreateFolder={() => setCreatingFolder(false)}
-              onNewConnection={handleNewConnection}
-              compactEmptyState={experimental && !remoteAgentsEmpty}
-              onNewFolder={() => setCreatingFolder(true)}
-              rootFolders={rootFolders}
-              rootConnections={rootConnections}
-              folders={folders}
-              connections={connections}
-              onToggle={handleToggleFolder}
-              onConnect={handleConnect}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-              onDuplicate={handleDuplicate}
-              onPingHost={handlePingHost}
-              onDeleteFolder={handleDeleteFolder}
-              onCreateSubfolder={handleCreateFolder}
-              onNewConnectionInFolder={handleNewConnectionInFolder}
-              onFolderAppearance={setAppearanceFolderId}
-              selectedConnectionIds={selectedConnectionIds}
-              onConnectionClick={handleConnectionClick}
-              onTreeAreaClick={handleTreeAreaClick}
-              filter={filter}
-              activeConnectionFolderIds={activeConnectionFolderIds}
-              activeIndex={activeIndex}
-              getNodeIndex={getNodeIndex}
-              getRowRef={getRowRef}
-              onTreeKeyDown={handleRowKeyDown}
-              onRowFocus={handleRowFocus}
-              folderRename={folderRename}
-              moveActions={moveActions}
-            />
-          )}
-        </div>
-        {experimental && (
-          <>
-            <div
-              className={`connection-list__resize-handle${isOuterResizable ? " connection-list__resize-handle--resizable" : ""}`}
-              data-testid="sidebar-outer-separator"
-              {...outerResizeProps}
-            />
-            <div
-              ref={(el) => {
-                if (outerRemoteIdx >= 0) outerSectionRefs.current[outerRemoteIdx] = el;
-              }}
-              className="connection-list__remote-agents"
-              style={
-                savedNoMatch
-                  ? { flex: "1 1 auto" }
-                  : outerRemoteIdx >= 0
-                    ? { flex: outerFlexValues[outerRemoteIdx] }
-                    : undefined
+            data-testid="connection-list-group-connections"
+            data-no-match={savedNoMatch || undefined}
+          >
+            <SidebarGroupHeader
+              title="Saved"
+              expanded={!localCollapsed}
+              onToggle={() => setLocalCollapsed((v) => !v)}
+              headerTestId="sidebar-group-header-connections"
+              toggleTestId="connection-list-group-toggle"
+              actions={
+                <ConnectionsNewMenu
+                  onNewConnection={handleNewConnection}
+                  onNewFolder={() => {
+                    setLocalCollapsed(false);
+                    setCreatingFolder(true);
+                  }}
+                  onImport={handleOpenImportSettings}
+                />
               }
-            >
-              <SidebarGroupHeader
-                title="Remote agents"
-                hint={REMOTE_AGENTS_PURPOSE}
-                expanded={!remoteAgentsCollapsed}
-                onToggle={toggleRemoteAgentsCollapsed}
-                headerTestId="sidebar-group-header-remote-agents"
-                toggleTestId="connection-list-remote-agents-toggle"
-                actions={
-                  <Tooltip content="New remote agent" side="top">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      icon={<Plus size={ICON_SIZE.md} />}
-                      onClick={handleNewAgent}
-                      aria-label="New remote agent"
-                      data-testid="connection-list-new-agent"
-                    />
-                  </Tooltip>
-                }
+            />
+            {!localCollapsed && savedNoMatch && (
+              <p className="connection-list__no-match" data-testid="connection-list-saved-no-match">
+                No saved connections match.
+              </p>
+            )}
+            {!localCollapsed && (
+              <RootDropZone
+                isCreatingFolder={creatingFolder}
+                onCreateFolder={(name) => {
+                  handleCreateFolder(null, name);
+                  setCreatingFolder(false);
+                }}
+                onCancelCreateFolder={() => setCreatingFolder(false)}
+                onNewConnection={handleNewConnection}
+                compactEmptyState={experimental && !remoteAgentsEmpty}
+                onNewFolder={() => setCreatingFolder(true)}
+                rootFolders={rootFolders}
+                rootConnections={rootConnections}
+                folders={folders}
+                connections={connections}
+                onToggle={stableToggleFolder}
+                onConnect={stableConnect}
+                onEdit={stableEdit}
+                onDelete={stableDelete}
+                onDuplicate={stableDuplicate}
+                onPingHost={handlePingHost}
+                onDeleteFolder={stableDeleteFolder}
+                onCreateSubfolder={stableCreateFolder}
+                onNewConnectionInFolder={stableNewConnectionInFolder}
+                onFolderAppearance={setAppearanceFolderId}
+                selectedConnectionIds={selectedConnectionIds}
+                onConnectionClick={stableConnectionClick}
+                onTreeAreaClick={handleTreeAreaClick}
+                filter={filter}
+                activeConnectionFolderIds={activeConnectionFolderIds}
+                activeIndex={activeIndex}
+                getNodeIndex={getNodeIndex}
+                getRowRef={getRowRef}
+                onTreeKeyDown={stableRowKeyDown}
+                onRowFocus={handleRowFocus}
+                folderRename={folderRename}
+                moveActions={moveActions}
               />
-              {!remoteAgentsCollapsed && (
-                <SortableContext
-                  items={visibleAgents.map((a) => a.id)}
-                  strategy={verticalListSortingStrategy}
-                >
-                  <div
-                    className="connection-list__agents-scroll"
-                    data-testid="remote-agents-scroll"
-                    data-agent-list
+            )}
+          </div>
+          {experimental && (
+            <>
+              <div
+                className={`connection-list__resize-handle${isOuterResizable ? " connection-list__resize-handle--resizable" : ""}`}
+                data-testid="sidebar-outer-separator"
+                {...outerResizeProps}
+              />
+              <div
+                ref={(el) => {
+                  if (outerRemoteIdx >= 0) outerSectionRefs.current[outerRemoteIdx] = el;
+                }}
+                className="connection-list__remote-agents"
+                style={
+                  savedNoMatch
+                    ? { flex: "1 1 auto" }
+                    : outerRemoteIdx >= 0
+                      ? { flex: outerFlexValues[outerRemoteIdx] }
+                      : undefined
+                }
+              >
+                <SidebarGroupHeader
+                  title="Remote agents"
+                  hint={REMOTE_AGENTS_PURPOSE}
+                  expanded={!remoteAgentsCollapsed}
+                  onToggle={toggleRemoteAgentsCollapsed}
+                  headerTestId="sidebar-group-header-remote-agents"
+                  toggleTestId="connection-list-remote-agents-toggle"
+                  actions={
+                    <Tooltip content="New remote agent" side="top">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        iconOnly
+                        icon={<Plus size={ICON_SIZE.md} />}
+                        onClick={handleNewAgent}
+                        aria-label="New remote agent"
+                        data-testid="connection-list-new-agent"
+                      />
+                    </Tooltip>
+                  }
+                />
+                {!remoteAgentsCollapsed && (
+                  <SortableContext
+                    items={visibleAgents.map((a) => a.id)}
+                    strategy={verticalListSortingStrategy}
                   >
-                    {/*
+                    <div
+                      className="connection-list__agents-scroll"
+                      data-testid="remote-agents-scroll"
+                      data-agent-list
+                    >
+                      {/*
                       Every agent renders at its natural content height so the
                       whole list overflows and scrolls in this container — an
                       expanded agent's tree is not squeezed into a flex slice
@@ -1919,77 +1980,78 @@ export function ConnectionList() {
                       scroll while clipping expanded content), it just makes the
                       list taller and reachable by scrolling (#2116).
                     */}
-                    {visibleAgents.map((agent) => (
-                      <AgentNode
-                        key={agent.id}
-                        agent={agent}
-                        // A name-matched agent shows its full tree (no content
-                        // filter); one surfaced only by a child match keeps the
-                        // query so just the matching connections show (#2485).
-                        filterQuery={agentNameMatches(agent) ? "" : filterQuery}
-                        canMoveBy={canMoveAgentBy}
-                        onMoveBy={moveAgentBy}
-                      />
-                    ))}
-                    {!normalizedAgentQuery && remoteAgents.length === 0 && (
-                      // The empty section names its action (#5851).
-                      <SidebarEmptyState
-                        compact
-                        icon={Server}
-                        title="No remote agents yet"
-                        purpose={REMOTE_AGENTS_PURPOSE}
-                        primaryAction={{
-                          label: "New remote agent",
-                          icon: <Plus size={ICON_SIZE.sm} />,
-                          onClick: handleNewAgent,
-                          testId: "remote-agents-none-new-agent",
-                        }}
-                        data-testid="remote-agents-none"
-                      />
-                    )}
-                  </div>
-                </SortableContext>
-              )}
-            </div>
-          </>
-        )}
-        <DragOverlay>
-          {draggingSelectionCount > 1 ? (
-            <div className="connection-tree__drag-overlay">
-              <span>{draggingSelectionCount} connections</span>
-            </div>
-          ) : draggingConnection ? (
-            <div className="connection-tree__drag-overlay">
-              <ConnectionIcon
-                config={draggingConnection.config}
-                customIcon={draggingConnection.icon}
-                iconColor={draggingConnection.iconColor}
-                iconEmoji={draggingConnection.iconEmoji}
-                size={ICON_SIZE.md}
-              />
-              <span>{draggingConnection.name}</span>
-            </div>
-          ) : draggingAgentDef ? (
-            <div className="connection-tree__drag-overlay">
-              <ConnectionIcon
-                config={{
-                  type: "remote-session",
-                  config: { sessionType: draggingAgentDef.sessionType },
-                }}
-                customIcon={draggingAgentDef.icon}
-                iconColor={draggingAgentDef.iconColor}
-                iconEmoji={draggingAgentDef.iconEmoji}
-                size={ICON_SIZE.md}
-              />
-              <span>{draggingAgentDef.name}</span>
-            </div>
-          ) : draggingAgentName ? (
-            <div className="connection-tree__drag-overlay">
-              <Server size={ICON_SIZE.sm} />
-              <span>{draggingAgentName}</span>
-            </div>
-          ) : null}
-        </DragOverlay>
+                      {visibleAgents.map((agent) => (
+                        <AgentNode
+                          key={agent.id}
+                          agent={agent}
+                          // A name-matched agent shows its full tree (no content
+                          // filter); one surfaced only by a child match keeps the
+                          // query so just the matching connections show (#2485).
+                          filterQuery={agentNameMatches(agent) ? "" : filterQuery}
+                          canMoveBy={canMoveAgentBy}
+                          onMoveBy={moveAgentBy}
+                        />
+                      ))}
+                      {!normalizedAgentQuery && remoteAgents.length === 0 && (
+                        // The empty section names its action (#5851).
+                        <SidebarEmptyState
+                          compact
+                          icon={Server}
+                          title="No remote agents yet"
+                          purpose={REMOTE_AGENTS_PURPOSE}
+                          primaryAction={{
+                            label: "New remote agent",
+                            icon: <Plus size={ICON_SIZE.sm} />,
+                            onClick: handleNewAgent,
+                            testId: "remote-agents-none-new-agent",
+                          }}
+                          data-testid="remote-agents-none"
+                        />
+                      )}
+                    </div>
+                  </SortableContext>
+                )}
+              </div>
+            </>
+          )}
+          <DragOverlay>
+            {draggingSelectionCount > 1 ? (
+              <div className="connection-tree__drag-overlay">
+                <span>{draggingSelectionCount} connections</span>
+              </div>
+            ) : draggingConnection ? (
+              <div className="connection-tree__drag-overlay">
+                <ConnectionIcon
+                  config={draggingConnection.config}
+                  customIcon={draggingConnection.icon}
+                  iconColor={draggingConnection.iconColor}
+                  iconEmoji={draggingConnection.iconEmoji}
+                  size={ICON_SIZE.md}
+                />
+                <span>{draggingConnection.name}</span>
+              </div>
+            ) : draggingAgentDef ? (
+              <div className="connection-tree__drag-overlay">
+                <ConnectionIcon
+                  config={{
+                    type: "remote-session",
+                    config: { sessionType: draggingAgentDef.sessionType },
+                  }}
+                  customIcon={draggingAgentDef.icon}
+                  iconColor={draggingAgentDef.iconColor}
+                  iconEmoji={draggingAgentDef.iconEmoji}
+                  size={ICON_SIZE.md}
+                />
+                <span>{draggingAgentDef.name}</span>
+              </div>
+            ) : draggingAgentName ? (
+              <div className="connection-tree__drag-overlay">
+                <Server size={ICON_SIZE.sm} />
+                <span>{draggingAgentName}</span>
+              </div>
+            ) : null}
+          </DragOverlay>
+        </TreeDragSourceProvider>
       </DndContext>
       <ConfirmDeleteDialog
         open={deleteConfirm !== null}
@@ -2101,12 +2163,19 @@ function RootDropZone({
     id: "root",
     data: { type: "root" },
   });
-  const visibleRootFolders = filter
-    ? rootFolders.filter((f) => filter.visibleFolderIds.has(f.id))
-    : rootFolders;
-  const visibleRootConnections = filter
-    ? rootConnections.filter((c) => filter.matchingConnectionIds.has(c.id))
-    : rootConnections;
+  const visibleRootFolders = useMemo(
+    () => (filter ? rootFolders.filter((f) => filter.visibleFolderIds.has(f.id)) : rootFolders),
+    [filter, rootFolders]
+  );
+  const visibleRootConnections = useMemo(
+    () =>
+      filter
+        ? rootConnections.filter((c) => filter.matchingConnectionIds.has(c.id))
+        : rootConnections,
+    [filter, rootConnections]
+  );
+  // Each folder finds its children by lookup, not by filtering (#6585).
+  const buckets = useMemo(() => bucketTree(folders, connections), [folders, connections]);
   const hasVisibleResults = visibleRootFolders.length + visibleRootConnections.length > 0;
   // The names the root level shows side by side: each is cut against them (#6461).
   const rootNames = useSiblingNames(
@@ -2115,11 +2184,8 @@ function RootDropZone({
   );
   // As for New Subfolder: open the input only once the menu has closed (#5323).
   const newFolderMenu = useOpenAfterMenuClose(onNewFolder);
-  const { active } = useDndContext();
-  const isConnectionOver =
-    isOver &&
-    active?.data.current?.type !== "agent" &&
-    active?.data.current?.type !== "agent-connection";
+  const drag = useTreeDragSource();
+  const isConnectionOver = isOver && drag.type !== "agent" && drag.type !== "agent-connection";
 
   return (
     <ContextMenuRoot>
@@ -2146,10 +2212,7 @@ function RootDropZone({
             <TreeNode
               key={folder.id}
               folder={folder}
-              connections={connections.filter((c) => c.folderId === folder.id)}
-              childFolders={folders.filter((f) => f.parentId === folder.id)}
-              allFolders={folders}
-              allConnections={connections}
+              buckets={buckets}
               onToggle={onToggle}
               onConnect={onConnect}
               onEdit={onEdit}
@@ -2175,27 +2238,30 @@ function RootDropZone({
               siblingNames={rootNames}
             />
           ))}
-          {visibleRootConnections.map((conn) => (
-            <ConnectionItem
-              key={conn.id}
-              connection={conn}
-              depth={0}
-              siblingNames={rootNames}
-              isSelected={selectedConnectionIds.has(conn.id)}
-              onConnect={onConnect}
-              onEdit={onEdit}
-              onDelete={onDelete}
-              onDuplicate={onDuplicate}
-              onPingHost={onPingHost}
-              onConnectionClick={onConnectionClick}
-              activeIndex={activeIndex}
-              getNodeIndex={getNodeIndex}
-              getRowRef={getRowRef}
-              onTreeKeyDown={onTreeKeyDown}
-              onRowFocus={onRowFocus}
-              moveActions={moveActions}
-            />
-          ))}
+          {visibleRootConnections.map((conn) => {
+            const connIndex = getNodeIndex(conn.id);
+            return (
+              <ConnectionItem
+                key={conn.id}
+                connection={conn}
+                depth={0}
+                siblingNames={rootNames}
+                isSelected={selectedConnectionIds.has(conn.id)}
+                onConnect={onConnect}
+                onEdit={onEdit}
+                onDelete={onDelete}
+                onDuplicate={onDuplicate}
+                onPingHost={onPingHost}
+                onConnectionClick={onConnectionClick}
+                rowIndex={connIndex}
+                tabStop={connIndex === activeIndex}
+                getRowRef={getRowRef}
+                onTreeKeyDown={onTreeKeyDown}
+                onRowFocus={onRowFocus}
+                moveActions={moveActions}
+              />
+            );
+          })}
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent onCloseAutoFocus={newFolderMenu.onCloseAutoFocus}>

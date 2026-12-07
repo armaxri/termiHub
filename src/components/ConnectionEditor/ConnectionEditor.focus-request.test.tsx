@@ -43,6 +43,14 @@ const NET_TYPE: ConnectionTypeInfo = {
           { key: "port", label: "Port", fieldType: { type: "text" }, required: false },
         ],
       },
+      {
+        key: "proxy",
+        label: "Proxy",
+        collapsed: true,
+        fields: [
+          { key: "proxyHost", label: "Proxy host", fieldType: { type: "text" }, required: false },
+        ],
+      },
     ],
   },
   capabilities: { monitoring: false, fileBrowser: false, resize: true, persistent: false },
@@ -119,6 +127,28 @@ describe("ConnectionEditor — focus request (#5183)", () => {
     render({ connectionId: CONN.id, folderId: null, focusRequest: { field: "host", nonce: 2 } });
     await settle();
     expect(document.activeElement).toBe(field("host"));
+  });
+
+  it("falls back to the first alternate the form shows (#6589)", async () => {
+    render({
+      connectionId: CONN.id,
+      folderId: null,
+      focusRequest: { field: "existingContainer", alternates: ["sshKeyPath", "host"], nonce: 1 },
+    });
+    await settle();
+    expect(document.activeElement).toBe(field("host"));
+  });
+
+  it("opens the collapsed group that holds the field (#6589)", async () => {
+    render({
+      connectionId: CONN.id,
+      folderId: null,
+      focusRequest: { field: "proxyHost", nonce: 1 },
+    });
+    await settle();
+    const toggle = container.querySelector('[data-testid="form-group-proxy-toggle"]');
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(field("proxyHost"));
   });
 
   it("keeps the name focused without a request", async () => {

@@ -6,9 +6,9 @@ import { describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 
-vi.mock("@/utils/ellipsisGap", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/utils/ellipsisGap")>()),
-  textWidthIn: (_el: HTMLElement, text: string) => text.length * 10,
+vi.mock("@/utils/textMeasure", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/textMeasure")>()),
+  textMeasurer: () => (text: string) => text.length * 10,
 }));
 
 import { lineStarts, secondLineStart, secondLineTail, TwoLineName } from "./TwoLineName";

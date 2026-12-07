@@ -1,8 +1,9 @@
 .terminal-search-bar {
   position: absolute;
   /* Below a top-of-slot notice (view-mode banner, reconnect strip) so it never
-     covers the notice's Reconnect / Cancel button (#5823). */
-  top: calc(4px + var(--terminal-top-notice-inset));
+     covers the notice's Reconnect / Cancel button (#5823). While open, the
+     terminal starts below the bar (--terminal-search-reserve, #6621). */
+  top: calc(var(--spacing-xs) + var(--terminal-top-notice-inset));
   right: 16px;
   /* Never wider than the pane (less the right inset and as much on the left):
      in a narrow pane the field shrinks instead of being cut off by the pane's

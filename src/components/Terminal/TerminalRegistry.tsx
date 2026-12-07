@@ -938,6 +938,7 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         ref={parkingRef}
+        data-terminal-parking=""
         style={{
           position: "fixed",
           left: "-10000px",

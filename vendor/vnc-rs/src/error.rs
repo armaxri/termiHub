@@ -11,6 +11,11 @@ pub enum VncError {
     InvalidSecurityTyep(u8),
     #[error("Wrong password")]
     WrongPassword,
+    /// An RFB 3.8 server rejected the VNC password and said why (termiHub
+    /// fork, #6566). Kept apart from [`General`](Self::General) so callers can
+    /// tell a credential rejection from any other failure.
+    #[error("VNC authentication failed: {0}")]
+    AuthRejected(String),
     #[error("Connect error with unknown reason")]
     ConnectError,
     #[error("Unknown pixel format")]

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Tooltip } from "./Tooltip";
 import {
   rowTooltipPlacement,
@@ -8,10 +8,10 @@ import {
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import {
   MIDDLE_TRUNCATION_TAIL_CHARS,
-  splitNameAmongSiblings,
   splitNameForMiddleTruncation,
   type MiddleTruncationParts,
 } from "@/utils/middleTruncation";
+import { splitNameAmongSiblingsCached } from "@/utils/siblingSplitCache";
 import "./ui.css";
 
 /** Props for {@link TruncatedText}. */
@@ -55,7 +55,8 @@ export interface TruncatedTextProps {
 
 /**
  * How a name is split: at the caller's measured `tailStart`, among its
- * `siblings` (#6452), or on its own.
+ * `siblings` (#6452), or on its own. A sibling list is split once for all its
+ * names and each name looks itself up (#6585).
  */
 function splitName(
   text: string,
@@ -66,7 +67,7 @@ function splitName(
   if (tailStart !== undefined)
     return { head: text.slice(0, tailStart), tail: text.slice(tailStart) };
   return siblings && siblings.length > 1
-    ? splitNameAmongSiblings(text, siblings, keepEnd)
+    ? splitNameAmongSiblingsCached(text, siblings, keepEnd)
     : splitNameForMiddleTruncation(text, keepEnd);
 }
 
@@ -89,11 +90,17 @@ function useNameSplit(
   onSiblingRoom: (fits: boolean) => void;
 } {
   const [siblingFits, setSiblingFits] = useState(true);
-  const sibling = splitName(text, keepEnd, tailStart, siblings);
-  const plain =
-    tailStart === undefined && siblings && siblings.length > 1
-      ? splitNameForMiddleTruncation(text, keepEnd)
-      : sibling;
+  // Split once per name and sibling list, not on every render (#6585).
+  const { sibling, plain } = useMemo(() => {
+    const among = splitName(text, keepEnd, tailStart, siblings);
+    return {
+      sibling: among,
+      plain:
+        tailStart === undefined && siblings && siblings.length > 1
+          ? splitNameForMiddleTruncation(text, keepEnd)
+          : among,
+    };
+  }, [text, keepEnd, tailStart, siblings]);
   const grows = sibling.tail !== "" && sibling.tail !== plain.tail;
   return {
     parts: grows && !siblingFits ? plain : sibling,

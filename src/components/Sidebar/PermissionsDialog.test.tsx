@@ -104,4 +104,88 @@ describe("PermissionsDialog", () => {
     expect(apply.disabled).toBe(true);
     expect(octal.getAttribute("aria-invalid")).toBe("true");
   });
+
+  function q<T extends Element = HTMLElement>(testId: string): T {
+    return document.body.querySelector<T>(`[data-testid="${testId}"]`)!;
+  }
+
+  async function clickApply() {
+    await act(async () => {
+      q<HTMLButtonElement>("permissions-apply").click();
+    });
+  }
+
+  it("sends no chmod when Apply is pressed without a change (#6649)", async () => {
+    const onApply = vi.fn().mockResolvedValue(undefined);
+    const onClose = vi.fn();
+    render(
+      <PermissionsDialog
+        entry={makeEntry({ permissions: "rwxrwxrwt" })}
+        onApply={onApply}
+        onClose={onClose}
+      />
+    );
+
+    await clickApply();
+
+    expect(onApply).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("shows the special bits from the entry (#6649)", () => {
+    render(
+      <PermissionsDialog
+        entry={makeEntry({ permissions: "rwsr-xr-x" })}
+        onApply={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(q<HTMLInputElement>("permissions-octal").value).toBe("4755");
+    expect(q("permissions-preview").textContent).toBe("rwsr-xr-x");
+    expect(q("perm-special-setuid").getAttribute("aria-checked")).toBe("true");
+    expect(q("perm-special-setgid").getAttribute("aria-checked")).toBe("false");
+    expect(q("perm-special-sticky").getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("keeps setuid when only an rwx box changes (#6649)", async () => {
+    const onApply = vi.fn().mockResolvedValue(undefined);
+    render(
+      <PermissionsDialog
+        entry={makeEntry({ permissions: "rwsr-xr-x" })}
+        onApply={onApply}
+        onClose={vi.fn()}
+      />
+    );
+
+    act(() => {
+      q<HTMLButtonElement>("perm-group-write").click();
+    });
+    expect(q<HTMLInputElement>("permissions-octal").value).toBe("4775");
+
+    await clickApply();
+
+    expect(onApply).toHaveBeenCalledWith(expect.anything(), 0o4775);
+  });
+
+  it("lets the user clear the sticky bit", async () => {
+    const onApply = vi.fn().mockResolvedValue(undefined);
+    render(
+      <PermissionsDialog
+        entry={makeEntry({ permissions: "rwxrwxrwt", isDirectory: true })}
+        onApply={onApply}
+        onClose={vi.fn()}
+      />
+    );
+
+    act(() => {
+      q<HTMLButtonElement>("perm-special-sticky").click();
+    });
+    expect(q<HTMLInputElement>("permissions-octal").value).toBe("777");
+    expect(q("permissions-preview").textContent).toBe("rwxrwxrwx");
+
+    await clickApply();
+
+    expect(onApply).toHaveBeenCalledWith(expect.anything(), 0o777);
+  });
 });

@@ -37,26 +37,33 @@ pub fn expand_home_relative(path: &str, home: &str) -> String {
     }
 }
 
-/// Format Unix permission bits as `rwxrwxrwx` string.
+/// Format Unix permission bits as an `ls`-style `rwxrwxrwx` string.
+///
+/// The setuid, setgid and sticky bits are folded into the execute position of
+/// their class, exactly as `ls -l` shows them: `s`/`S` for setuid (owner) and
+/// setgid (group), `t`/`T` for sticky (other). The lowercase letter means the
+/// execute bit is also set; the uppercase one means it is not. So `0o4755`
+/// becomes `rwsr-xr-x` and `0o1777` becomes `rwxrwxrwt`. Without this the
+/// string dropped the special bits and the permissions editor, which pre-fills
+/// from it, wrote them back as cleared (#6649).
 pub fn format_permissions(perm: u32) -> String {
     let mut s = String::with_capacity(9);
-    let bits = [
-        (0o400, 'r'),
-        (0o200, 'w'),
-        (0o100, 'x'),
-        (0o040, 'r'),
-        (0o020, 'w'),
-        (0o010, 'x'),
-        (0o004, 'r'),
-        (0o002, 'w'),
-        (0o001, 'x'),
+    // (read, write, execute, special bit, special letter) per class.
+    let classes = [
+        (0o400, 0o200, 0o100, 0o4000, 's'),
+        (0o040, 0o020, 0o010, 0o2000, 's'),
+        (0o004, 0o002, 0o001, 0o1000, 't'),
     ];
-    for (bit, ch) in bits {
-        if perm & bit != 0 {
-            s.push(ch);
-        } else {
-            s.push('-');
-        }
+    for (r, w, x, special, letter) in classes {
+        s.push(if perm & r != 0 { 'r' } else { '-' });
+        s.push(if perm & w != 0 { 'w' } else { '-' });
+        let exec = perm & x != 0;
+        s.push(match (perm & special != 0, exec) {
+            (true, true) => letter,
+            (true, false) => letter.to_ascii_uppercase(),
+            (false, true) => 'x',
+            (false, false) => '-',
+        });
     }
     s
 }
@@ -218,6 +225,22 @@ mod tests {
     #[test]
     fn format_permissions_777() {
         assert_eq!(format_permissions(0o777), "rwxrwxrwx");
+    }
+
+    #[test]
+    fn format_permissions_keeps_special_bits() {
+        // #6649: setuid/setgid/sticky must survive into the listing string.
+        assert_eq!(format_permissions(0o4755), "rwsr-xr-x");
+        assert_eq!(format_permissions(0o2755), "rwxr-sr-x");
+        assert_eq!(format_permissions(0o1777), "rwxrwxrwt");
+        assert_eq!(format_permissions(0o7777), "rwsrwsrwt");
+        // Special bit without the matching execute bit is uppercase.
+        assert_eq!(format_permissions(0o4644), "rwSr--r--");
+        assert_eq!(format_permissions(0o2640), "rw-r-S---");
+        assert_eq!(format_permissions(0o1776), "rwxrwxrwT");
+        // File-type bits above the low 12 are ignored.
+        assert_eq!(format_permissions(0o104_755), "rwsr-xr-x");
+        assert_eq!(format_permissions(0o041_777), "rwxrwxrwt");
     }
 
     #[test]

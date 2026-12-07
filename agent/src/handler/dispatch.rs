@@ -264,7 +264,13 @@ use termihub_core::monitoring::{
 /// `capabilities.hostAddresses` flag (#6086): the file server editor offers
 /// the agent host's addresses to choose from. An older agent is never asked;
 /// its address is typed.
-const AGENT_PROTOCOL_VERSION: &str = "0.46.0";
+/// Bumped to 0.47.0 for the additive, optional `data.file_failure` of a
+/// `connection.files.*` error (#6611): the failure's cause as a
+/// `FileErrorKind` slug (`disk_full`, `is_directory`, `too_large`, `timeout`,
+/// …), so the file browser names it as it does for a direct session. The
+/// error code and message are unchanged: an older desktop ignores the data,
+/// an older agent sends none and the desktop types the failure by its code.
+const AGENT_PROTOCOL_VERSION: &str = "0.47.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -762,18 +768,26 @@ fn negotiate_protocol_version(requested: &str, agent: &str) -> Option<String> {
     Some(req.min(ag).to_string())
 }
 
+/// Map a [`FileError`] to its JSON-RPC error. The code and message are what
+/// they have always been (an older desktop sees no change); the optional
+/// `data.file_failure` (protocol 0.47.0, #6611) adds the failure's
+/// [`FileErrorKind`](termihub_core::errors::FileErrorKind), so a full disk,
+/// a folder where a file was expected or a timeout keeps its cause although
+/// it shares `FILE_OPERATION_FAILED`.
 fn map_file_error(e: FileError) -> ErrorObjectOwned {
-    match e {
-        FileError::NotFound(msg) => rpc_err(errors::FILE_NOT_FOUND, msg),
-        FileError::PermissionDenied(msg) => rpc_err(errors::PERMISSION_DENIED, msg),
-        FileError::AlreadyExists(msg) => rpc_err(errors::FILE_ALREADY_EXISTS, msg),
-        FileError::OperationFailed(msg) => rpc_err(errors::FILE_OPERATION_FAILED, msg),
+    let data = termihub_core::protocol::errors::FileErrorData::for_kind(e.kind());
+    let (code, message) = match e {
+        FileError::NotFound(msg) => (errors::FILE_NOT_FOUND, msg),
+        FileError::PermissionDenied(msg) => (errors::PERMISSION_DENIED, msg),
+        FileError::AlreadyExists(msg) => (errors::FILE_ALREADY_EXISTS, msg),
+        FileError::OperationFailed(msg) => (errors::FILE_OPERATION_FAILED, msg),
         // A rejected oversized read (CORE-013) surfaces as an operation failure
         // carrying the clean "file too large" message rather than a crash.
-        FileError::TooLarge { .. } => rpc_err(errors::FILE_OPERATION_FAILED, e.to_string()),
-        FileError::NotSupported => rpc_err(errors::FILE_BROWSING_NOT_SUPPORTED, e.to_string()),
-        FileError::Io(e) => rpc_err(errors::FILE_OPERATION_FAILED, e.to_string()),
-    }
+        FileError::TooLarge { .. } => (errors::FILE_OPERATION_FAILED, e.to_string()),
+        FileError::NotSupported => (errors::FILE_BROWSING_NOT_SUPPORTED, e.to_string()),
+        FileError::Io(e) => (errors::FILE_OPERATION_FAILED, e.to_string()),
+    };
+    rpc_err_data(code, message, data)
 }
 
 /// Map a [`ProcessError`] to a JSON-RPC error, preserving the message and
@@ -4173,10 +4187,11 @@ mod tests {
     /// `connection.sshAlgorithms` (#5896), and 0.45.0 the optional
     /// `replay_id` of `connection.output` and the end position of
     /// `session.getBuffer` (#5990), and 0.46.0 `host.addresses` with its
-    /// `hostAddresses` capability (#6086).
+    /// `hostAddresses` capability (#6086), and 0.47.0 the optional
+    /// `data.file_failure` of a file error (#6611).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.46.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.47.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and

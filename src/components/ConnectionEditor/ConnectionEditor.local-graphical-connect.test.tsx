@@ -22,6 +22,11 @@ import { resetRuntimeCache } from "@/hooks/useAvailableRuntimes";
 import { ConnectionEditor } from "./ConnectionEditor";
 import { TooltipProvider } from "@/components/ui";
 import type { ConnectionTypeInfo, SavedConnection } from "@/types/connection";
+import type { AppState } from "@/store/appStore";
+import {
+  graphicalConnectSucceeded,
+  hasHeldGraphicalSecret,
+} from "@/utils/graphicalSecretOnceConnected";
 
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
@@ -83,6 +88,22 @@ function makeType(
 }
 
 const VNC_TYPE = makeType("vnc", { terminal: false, graphical: true });
+/** A VNC type whose schema has a password field, so Save and connect prompts. */
+const VNC_PASSWORD_TYPE: ConnectionTypeInfo = {
+  ...VNC_TYPE,
+  schema: {
+    groups: [
+      {
+        key: "connection",
+        label: "Connection",
+        fields: [
+          ...HOST_PORT_SCHEMA.groups[0].fields,
+          { key: "password", label: "Password", fieldType: { type: "password" }, required: false },
+        ],
+      },
+    ],
+  },
+};
 const FTP_TYPE = makeType("ftp", { terminal: false, fileBrowser: true });
 const TELNET_TYPE = makeType("telnet", { resize: true });
 
@@ -197,5 +218,63 @@ describe("ConnectionEditor — local Save and connect opens the type's tab (#401
     expect(addTab).toHaveBeenCalledTimes(1);
     const options = addTab.mock.calls[0][3] as { contentType?: string };
     expect(options.contentType).toBeUndefined();
+  });
+});
+
+describe("ConnectionEditor — a prompted VNC password with Save is stored once connected (#6566)", () => {
+  let requestPassword: ReturnType<typeof vi.fn<AppState["requestPassword"]>>;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    resetRuntimeCache();
+    mockedInvoke.mockImplementation((cmd) => {
+      if (cmd === "load_connections_and_folders")
+        return Promise.resolve({ connections: CONNS, folders: [] });
+      if (cmd === "save_connection") return Promise.resolve("conn-vnc");
+      return Promise.resolve(null);
+    });
+    requestPassword = vi.fn<AppState["requestPassword"]>();
+    requestPassword.mockResolvedValue({ password: "vnc-s3cret", shouldSave: true });
+    useAppStore.setState({
+      ...useAppStore.getInitialState(),
+      connectionTypes: [VNC_PASSWORD_TYPE],
+      requestPassword,
+    });
+    addTab = vi.fn((..._args: unknown[]) => "tab-vnc-prompted");
+    useAppStore.setState({ addTab });
+    seedConnectionsRegion({ connections: CONNS });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  it("holds the typed password for the remote-desktop tab and stores it on its connect", async () => {
+    await renderFor("conn-vnc");
+    await saveAndConnect();
+
+    expect(requestPassword).toHaveBeenCalledTimes(1);
+    expect(addTab).toHaveBeenCalledTimes(1);
+    // Waiting on a terminal session lifecycle never fires for a canvas tab:
+    // the write must wait for the remote-desktop connect instead.
+    expect(hasHeldGraphicalSecret("tab-vnc-prompted")).toBe(true);
+    const stores = () => mockedInvoke.mock.calls.filter(([cmd]) => cmd === "store_credential");
+    expect(stores()).toHaveLength(0);
+
+    await act(async () => {
+      graphicalConnectSucceeded("tab-vnc-prompted");
+    });
+    await flushAsync();
+
+    expect(stores()).toHaveLength(1);
+    expect(stores()[0][1]).toMatchObject({
+      connectionId: "conn-vnc",
+      credentialType: "password",
+      value: "vnc-s3cret",
+    });
   });
 });

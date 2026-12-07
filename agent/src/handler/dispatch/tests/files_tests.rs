@@ -1155,3 +1155,137 @@ async fn truncate_respects_session_ownership() {
     .await;
     assert_eq!(r["error"]["code"], errors::NOT_INITIALIZED, "{r}");
 }
+
+/// Every file failure keeps its code and message, and carries its cause in
+/// `data.file_failure` (protocol 0.47.0, #6611) — so a full disk, a folder
+/// where a file was expected, a too-large read or a timeout on the agent host
+/// is told apart although each one shares `FILE_OPERATION_FAILED`.
+#[test]
+fn file_errors_carry_their_cause_in_data() {
+    use std::io::{Error as IoError, ErrorKind as K};
+    let cases = [
+        (
+            FileError::NotFound("/a".into()),
+            errors::FILE_NOT_FOUND,
+            "/a",
+            "not_found",
+        ),
+        (
+            FileError::PermissionDenied("/a".into()),
+            errors::PERMISSION_DENIED,
+            "/a",
+            "permission_denied",
+        ),
+        (
+            FileError::AlreadyExists("/a".into()),
+            errors::FILE_ALREADY_EXISTS,
+            "/a",
+            "already_exists",
+        ),
+        (
+            FileError::OperationFailed("odd".into()),
+            errors::FILE_OPERATION_FAILED,
+            "odd",
+            "failed",
+        ),
+        (
+            FileError::TooLarge { size: 9, limit: 8 },
+            errors::FILE_OPERATION_FAILED,
+            "file too large: 9 bytes exceeds the 8 byte limit",
+            "too_large",
+        ),
+        (
+            FileError::NotSupported,
+            errors::FILE_BROWSING_NOT_SUPPORTED,
+            "File browsing not supported for this connection type",
+            "not_supported",
+        ),
+        (
+            FileError::Io(IoError::new(K::StorageFull, "/srv/a: no space")),
+            errors::FILE_OPERATION_FAILED,
+            "/srv/a: no space",
+            "disk_full",
+        ),
+        (
+            FileError::Io(IoError::new(K::IsADirectory, "/srv: is a dir")),
+            errors::FILE_OPERATION_FAILED,
+            "/srv: is a dir",
+            "is_directory",
+        ),
+        (
+            FileError::timed_out("timed out after 30s"),
+            errors::FILE_OPERATION_FAILED,
+            "timed out after 30s",
+            "timeout",
+        ),
+    ];
+    for (error, code, message, slug) in cases {
+        let rpc = map_file_error(error);
+        assert_eq!(i64::from(rpc.code()), code, "{slug}");
+        assert_eq!(rpc.message(), message, "{slug}");
+        let data: Value = serde_json::from_str(rpc.data().expect("data").get()).unwrap();
+        assert_eq!(data, json!({ "file_failure": slug }));
+    }
+}
+
+/// End to end through `connection.files.write`: a full disk on an
+/// agent-hosted session's backend answers `FILE_OPERATION_FAILED` with
+/// `data.file_failure: "disk_full"` (#6611).
+#[tokio::test]
+async fn a_full_disk_reaches_the_desktop_typed() {
+    struct FullDisk;
+    #[async_trait::async_trait]
+    impl FileBrowser for FullDisk {
+        async fn list_dir(&self, _path: &str) -> Result<Vec<FileEntry>, FileError> {
+            Ok(Vec::new())
+        }
+        async fn read_file(&self, _path: &str) -> Result<Vec<u8>, FileError> {
+            Ok(Vec::new())
+        }
+        async fn write_file(&self, path: &str, _data: &[u8]) -> Result<(), FileError> {
+            Err(FileError::disk_full(format!("{path}: no space left")))
+        }
+        async fn delete(&self, _path: &str) -> Result<(), FileError> {
+            Ok(())
+        }
+        async fn rename(&self, _from: &str, _to: &str) -> Result<(), FileError> {
+            Ok(())
+        }
+        async fn stat(&self, _path: &str) -> Result<FileEntry, FileError> {
+            Ok(FileEntry::default())
+        }
+        async fn mkdir(&self, _path: &str) -> Result<(), FileError> {
+            Ok(())
+        }
+        async fn set_permissions(&self, _path: &str, _mode: u32) -> Result<(), FileError> {
+            Ok(())
+        }
+        async fn set_owner(
+            &self,
+            _path: &str,
+            _uid: Option<u32>,
+            _gid: Option<u32>,
+        ) -> Result<(), FileError> {
+            Ok(())
+        }
+        async fn create_symlink(&self, _target: &str, _link_path: &str) -> Result<(), FileError> {
+            Ok(())
+        }
+        async fn copy(&self, _src: &str, _dest: &str) -> Result<(), FileError> {
+            Ok(())
+        }
+    }
+    let sessions = FilesSessionManager::new();
+    sessions.script("ssh-session", Ok(Arc::new(FullDisk)));
+    let handler = handler_with(sessions).await;
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_WRITE,
+        json!({"connection_id": "ssh-session", "path": "/f", "data": b64(b"X")}),
+        3,
+    )
+    .await;
+    assert_eq!(r["error"]["code"], errors::FILE_OPERATION_FAILED, "{r}");
+    assert_eq!(r["error"]["message"], "/f: no space left", "{r}");
+    assert_eq!(r["error"]["data"]["file_failure"], "disk_full", "{r}");
+}

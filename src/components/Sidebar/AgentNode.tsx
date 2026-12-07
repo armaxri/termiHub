@@ -6,9 +6,9 @@
  * local connections experience).
  */
 
-import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { memo, useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useSortable } from "@dnd-kit/sortable";
-import { useDraggable, useDroppable, useDndContext, useDndMonitor } from "@dnd-kit/core";
+import { useDraggable, useDroppable, useDndMonitor } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import {
   ChevronDown,
@@ -84,6 +84,8 @@ import type { RemoteAgentConfig } from "@/types/terminal";
 import { classifyAgentError, ClassifiedAgentError } from "@/utils/classifyAgentError";
 import { agentFailureReason, type AgentFailureStepId } from "./agentFailureReason";
 import { AgentReasonLine } from "./AgentReasonLine";
+import { copyCommand } from "@/components/Terminal/ConnectFailure";
+import { focusRequestForFailure } from "@/utils/connectFailureActions";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import { connectionStateLabel } from "@/utils/statusLabel";
 import { resolveAgentUpdateState } from "@/utils/agentVersion";
@@ -139,6 +141,8 @@ import { connectionStateHeading, connectionStateWord } from "@/utils/connectionS
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
+import { useTreeDragSource } from "./treeDragSource";
+import { useStableCallback } from "@/hooks/useStableCallback";
 
 const EMPTY_SESSIONS: AgentSessionInfo[] = [];
 const EMPTY_DEFINITIONS: AgentDefinitionInfo[] = [];
@@ -313,10 +317,47 @@ interface AgentTreeNavProps {
 }
 
 /** Roving-nav props needed by a leaf (definition) row. */
-type AgentItemNavProps = Pick<
+interface AgentItemNavProps extends Pick<
   AgentTreeNavProps,
-  "activeIndex" | "getNodeIndex" | "getRowRef" | "onTreeKeyDown" | "onRowFocus"
->;
+  "getRowRef" | "onTreeKeyDown" | "onRowFocus"
+> {
+  /** The row's index in the flattened visible node list. */
+  rowIndex: number;
+  /** Whether the row is the roving-tabindex stop (`tabIndex` 0). */
+  tabStop: boolean;
+}
+
+/**
+ * An agent's folders and definitions bucketed by parent folder (#6623), built
+ * once per change of the lists, so a folder finds its children by lookup
+ * instead of filtering all of the agent's items on every render. Key `null` =
+ * the agent's root.
+ */
+interface AgentTreeBuckets {
+  foldersByParent: ReadonlyMap<string | null, AgentFolderInfo[]>;
+  definitionsByFolder: ReadonlyMap<string | null, AgentDefinitionInfo[]>;
+}
+
+const NO_AGENT_FOLDERS: AgentFolderInfo[] = [];
+const NO_AGENT_DEFINITIONS: AgentDefinitionInfo[] = [];
+
+function pushToBucket<T>(map: Map<string | null, T[]>, key: string | null, item: T): void {
+  const bucket = map.get(key);
+  if (bucket) bucket.push(item);
+  else map.set(key, [item]);
+}
+
+/** Buckets an agent's folders and definitions by their parent folder (#6623). */
+export function bucketAgentTree(
+  folders: AgentFolderInfo[],
+  definitions: AgentDefinitionInfo[]
+): AgentTreeBuckets {
+  const foldersByParent = new Map<string | null, AgentFolderInfo[]>();
+  for (const folder of folders) pushToBucket(foldersByParent, folder.parentId ?? null, folder);
+  const definitionsByFolder = new Map<string | null, AgentDefinitionInfo[]>();
+  for (const def of definitions) pushToBucket(definitionsByFolder, def.folderId ?? null, def);
+  return { foldersByParent, definitionsByFolder };
+}
 
 /** Icon for a session/connection type string — the shared type glyph (#5622). */
 function SessionTypeIcon({ type, size = ICON_SIZE.sm }: { type: string; size?: number }) {
@@ -353,7 +394,12 @@ interface AgentConnectionItemProps extends AgentItemNavProps {
   /** The names shown at this row's level, for its name's cut (#6461). */
   siblingNames?: readonly string[];
   isSelected: boolean;
-  selectedDefIds: string[];
+  /**
+   * The definitions a drag of this row carries: the whole selection when the
+   * row is part of a multi-selection, else the row alone. Read when the drag
+   * reads its data, so a selection change does not re-render every row (#6623).
+   */
+  dragSelection: (defId: string) => string[];
   onOpen: (def: AgentDefinitionInfo) => void;
   onEdit: (def: AgentDefinitionInfo) => void;
   onDuplicate: (def: AgentDefinitionInfo) => void;
@@ -367,13 +413,18 @@ interface AgentConnectionItemProps extends AgentItemNavProps {
   onMoveToFolder: (defId: string, folderId: string | null) => void;
 }
 
-function AgentConnectionItem({
+/**
+ * A saved connection's row on an agent. Memoised (#6623): its parent passes
+ * only values and stable callbacks, so a row re-renders only when its own
+ * definition, selection, tab stop or name cut changes.
+ */
+const AgentConnectionItem = memo(function AgentConnectionItem({
   agentId,
   definition,
   depth,
   siblingNames,
   isSelected,
-  selectedDefIds,
+  dragSelection,
   onOpen,
   onEdit,
   onDuplicate,
@@ -383,8 +434,8 @@ function AgentConnectionItem({
   onStopPersistent,
   folderTargets,
   onMoveToFolder,
-  activeIndex,
-  getNodeIndex,
+  rowIndex,
+  tabStop,
   getRowRef,
   onTreeKeyDown,
   onRowFocus,
@@ -397,9 +448,6 @@ function AgentConnectionItem({
   const persistentEntry = useAppStore((s) => s.persistentSessions[`${agentId}:${definition.id}`]);
   const runState = persistentEntry?.state ?? null;
 
-  const effectiveSelectedIds =
-    isSelected && selectedDefIds.length > 1 ? selectedDefIds : [definition.id];
-
   const {
     attributes,
     listeners,
@@ -411,12 +459,17 @@ function AgentConnectionItem({
       type: "agent-connection",
       definition,
       agentId,
-      selectedDefIds: effectiveSelectedIds,
-      selectionCount: effectiveSelectedIds.length,
+      // Getters: the selection is read when the drag reads its data, not
+      // passed to every row as a prop (#6623).
+      get selectedDefIds() {
+        return dragSelection(definition.id);
+      },
+      get selectionCount() {
+        return dragSelection(definition.id).length;
+      },
     },
   });
 
-  const rowIndex = getNodeIndex(definition.id);
   const rowRef = getRowRef(rowIndex);
   // Merge the draggable ref with the roving-nav row ref so the definition button
   // is both draggable and a focusable roving-tabindex row.
@@ -437,7 +490,7 @@ function AgentConnectionItem({
           buttonRef={setRowNode}
           indentPx={treeItemPaddingLeft(depth)}
           ariaLevel={depth}
-          tabIndex={rowIndex === activeIndex ? 0 : -1}
+          tabIndex={tabStop ? 0 : -1}
           ariaSelected={isSelected}
           dragging={isDragging}
           selected={isSelected}
@@ -664,7 +717,7 @@ function AgentConnectionItem({
       )}
     </ContextMenuRoot>
   );
-}
+});
 
 /**
  * Move to Folder submenu for an agent's saved connection: the keyboard / menu
@@ -720,13 +773,12 @@ function AgentDefMoveToFolder({
 interface AgentFolderNodeProps extends AgentTreeNavProps {
   agentId: string;
   folder: AgentFolderInfo;
-  allFolders: AgentFolderInfo[];
-  allDefinitions: AgentDefinitionInfo[];
+  buckets: AgentTreeBuckets;
   /** The names shown at this folder's level, for its label's cut (#6461). */
   siblingNames?: readonly string[];
   depth: number;
   selectedDefIds: Set<string>;
-  allSelectedDefIds: string[];
+  dragSelection: (defId: string) => string[];
   onOpenDefinition: (def: AgentDefinitionInfo) => void;
   onNewConnection: (folderId: string | null) => void;
   onEditDefinition: (def: AgentDefinitionInfo) => void;
@@ -739,15 +791,18 @@ interface AgentFolderNodeProps extends AgentTreeNavProps {
   onMoveDefinitionToFolder: (defId: string, folderId: string | null) => void;
 }
 
-function AgentFolderNode({
+/**
+ * An agent folder and its subtree. Memoised (#6623) with its children looked
+ * up in the agent's buckets, so a change elsewhere in the tree skips it.
+ */
+const AgentFolderNode = memo(function AgentFolderNode({
   agentId,
   folder,
-  allFolders,
-  allDefinitions,
+  buckets,
   siblingNames,
   depth,
   selectedDefIds,
-  allSelectedDefIds,
+  dragSelection,
   onOpenDefinition,
   onNewConnection,
   onEditDefinition,
@@ -789,20 +844,19 @@ function AgentFolderNode({
   // their stored state (auto-expand matches).
   const expanded = filter ? filter.visibleFolderIds.has(folder.id) : folder.isExpanded;
 
-  const childFolders = useMemo(
-    () => allFolders.filter((f) => f.parentId === folder.id),
-    [allFolders, folder.id]
+  const childFolders = buckets.foldersByParent.get(folder.id) ?? NO_AGENT_FOLDERS;
+  const childDefinitions = buckets.definitionsByFolder.get(folder.id) ?? NO_AGENT_DEFINITIONS;
+  const visibleChildFolders = useMemo(
+    () => (filter ? childFolders.filter((f) => filter.visibleFolderIds.has(f.id)) : childFolders),
+    [filter, childFolders]
   );
-  const childDefinitions = useMemo(
-    () => allDefinitions.filter((d) => d.folderId === folder.id),
-    [allDefinitions, folder.id]
+  const visibleChildDefinitions = useMemo(
+    () =>
+      filter
+        ? childDefinitions.filter((d) => filter.matchingDefinitionIds.has(d.id))
+        : childDefinitions,
+    [filter, childDefinitions]
   );
-  const visibleChildFolders = filter
-    ? childFolders.filter((f) => filter.visibleFolderIds.has(f.id))
-    : childFolders;
-  const visibleChildDefinitions = filter
-    ? childDefinitions.filter((d) => filter.matchingDefinitionIds.has(d.id))
-    : childDefinitions;
   // The names its children show side by side: each is cut against them (#6461).
   const childNames = useSiblingNames(
     visibleChildFolders.map((f) => f.name),
@@ -825,7 +879,8 @@ function AgentFolderNode({
     },
     [setDropRef, rowRef]
   );
-  const { active } = useDndContext();
+  // Plain drag values, not dnd-kit's per-pointer-move context (#6585).
+  const drag = useTreeDragSource();
 
   const startRename = useCallback(() => {
     renamingRef.current = true;
@@ -842,11 +897,11 @@ function AgentFolderNode({
     (name: string) =>
       folderRenameError(
         name,
-        allFolders
-          .filter((f) => f.parentId === folder.parentId && f.id !== folder.id)
+        (buckets.foldersByParent.get(folder.parentId ?? null) ?? NO_AGENT_FOLDERS)
+          .filter((f) => f.id !== folder.id)
           .map((f) => f.name)
       ),
-    [allFolders, folder.parentId, folder.id]
+    [buckets, folder.parentId, folder.id]
   );
   const commitRename = useCallback(
     (name: string) => {
@@ -864,9 +919,7 @@ function AgentFolderNode({
   }, [renaming]);
 
   const isAgentConnectionOver =
-    isOver &&
-    active?.data.current?.type === "agent-connection" &&
-    active?.data.current?.agentId === agentId;
+    isOver && drag.type === "agent-connection" && drag.agentId === agentId;
 
   return (
     <div>
@@ -979,12 +1032,11 @@ function AgentFolderNode({
               key={f.id}
               agentId={agentId}
               folder={f}
-              allFolders={allFolders}
-              allDefinitions={allDefinitions}
+              buckets={buckets}
               siblingNames={childNames}
               depth={depth + 1}
               selectedDefIds={selectedDefIds}
-              allSelectedDefIds={allSelectedDefIds}
+              dragSelection={dragSelection}
               onOpenDefinition={onOpenDefinition}
               onNewConnection={onNewConnection}
               onEditDefinition={onEditDefinition}
@@ -1004,36 +1056,39 @@ function AgentFolderNode({
               onToggleFolder={onToggleFolder}
             />
           ))}
-          {visibleChildDefinitions.map((def) => (
-            <AgentConnectionItem
-              key={def.id}
-              agentId={agentId}
-              definition={def}
-              depth={depth + 1}
-              siblingNames={childNames}
-              isSelected={selectedDefIds.has(def.id)}
-              selectedDefIds={allSelectedDefIds}
-              onOpen={onOpenDefinition}
-              onEdit={onEditDefinition}
-              onDuplicate={onDuplicateDefinition}
-              onConnectionClick={onDefinitionClick}
-              onStartPersistent={onStartPersistent}
-              onAttachPersistent={onAttachPersistent}
-              onStopPersistent={onStopPersistent}
-              folderTargets={folderTargets}
-              onMoveToFolder={onMoveDefinitionToFolder}
-              activeIndex={activeIndex}
-              getNodeIndex={getNodeIndex}
-              getRowRef={getRowRef}
-              onTreeKeyDown={onTreeKeyDown}
-              onRowFocus={onRowFocus}
-            />
-          ))}
+          {visibleChildDefinitions.map((def) => {
+            const defIndex = getNodeIndex(def.id);
+            return (
+              <AgentConnectionItem
+                key={def.id}
+                agentId={agentId}
+                definition={def}
+                depth={depth + 1}
+                siblingNames={childNames}
+                isSelected={selectedDefIds.has(def.id)}
+                dragSelection={dragSelection}
+                onOpen={onOpenDefinition}
+                onEdit={onEditDefinition}
+                onDuplicate={onDuplicateDefinition}
+                onConnectionClick={onDefinitionClick}
+                onStartPersistent={onStartPersistent}
+                onAttachPersistent={onAttachPersistent}
+                onStopPersistent={onStopPersistent}
+                folderTargets={folderTargets}
+                onMoveToFolder={onMoveDefinitionToFolder}
+                rowIndex={defIndex}
+                tabStop={defIndex === activeIndex}
+                getRowRef={getRowRef}
+                onTreeKeyDown={onTreeKeyDown}
+                onRowFocus={onRowFocus}
+              />
+            );
+          })}
         </div>
       )}
     </div>
   );
-}
+});
 
 // ── Agent root drop zone ────────────────────────────────────────────
 
@@ -1058,11 +1113,10 @@ function AgentRootDropZone({
     id: `agent-root:${agentId}`,
     data: { type: "agent-root", agentId },
   });
-  const { active } = useDndContext();
+  // Plain drag values, not dnd-kit's per-pointer-move context (#6585).
+  const drag = useTreeDragSource();
   const isAgentConnectionOver =
-    isOver &&
-    active?.data.current?.type === "agent-connection" &&
-    active?.data.current?.agentId === agentId;
+    isOver && drag.type === "agent-connection" && drag.agentId === agentId;
 
   return (
     // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys; a click on empty space clears the selection, as Escape on a row does
@@ -1237,14 +1291,13 @@ export function AgentNode({
     (agentUpdateState === "update-available" || agentUpdateState === "incompatible");
 
   // Derived: root-level folders and definitions (no parent/folder)
-  const rootFolders = useMemo(
-    () => agentFolders.filter((f) => f.parentId === null || f.parentId === undefined),
-    [agentFolders]
+  // Folders and definitions by parent, once per change of the lists (#6623).
+  const treeBuckets = useMemo(
+    () => bucketAgentTree(agentFolders, agentDefinitions),
+    [agentFolders, agentDefinitions]
   );
-  const rootDefinitions = useMemo(
-    () => agentDefinitions.filter((d) => d.folderId === null || d.folderId === undefined),
-    [agentDefinitions]
-  );
+  const rootFolders = treeBuckets.foldersByParent.get(null) ?? NO_AGENT_FOLDERS;
+  const rootDefinitions = treeBuckets.definitionsByFolder.get(null) ?? NO_AGENT_DEFINITIONS;
 
   const toggleAgentFolder = useAppStore((s) => s.toggleAgentFolder);
 
@@ -1282,7 +1335,12 @@ export function AgentNode({
     clearSelection: clearDefSelection,
   } = useTreeSelection(flatVisibleDefIds);
 
-  const allSelectedDefIds = useMemo(() => [...selectedDefIds], [selectedDefIds]);
+  // What a drag of a definition row carries: the whole selection when the row
+  // is part of a multi-selection, else the row alone. Stable, so a selection
+  // change does not hand every memoised row a new prop (#6623).
+  const dragSelection = useStableCallback((defId: string): string[] =>
+    selectedDefIds.size > 1 && selectedDefIds.has(defId) ? [...selectedDefIds] : [defId]
+  );
 
   // Flat-list index lookup by node id so each row can resolve its position in
   // the roving-nav item array (`visibleNodes`) for tabindex and ref wiring.
@@ -1476,11 +1534,28 @@ export function AgentNode({
     failedError && (rowPresentation.action === "reconnect" || rowPresentation.action === "setup")
       ? agentFailureReason(failedError, agent.config.host)
       : null;
+  // Edit connection opens the agent's settings on the field the failure
+  // points at: the port for a refused connect, the user name for a rejected
+  // sign-in, the key path for an unusable key, else the host (#6591).
+  const handleEditForFailure = useCallback(() => {
+    openConnectionEditorTab(
+      agent.id,
+      undefined,
+      failedError ? focusRequestForFailure(failedError.kind, "ssh") : undefined
+    );
+  }, [agent.id, openConnectionEditorTab, failedError]);
   const handleFailureStep = useCallback(
     (step: AgentFailureStepId) => {
       switch (step) {
         case "edit":
-          openConnectionEditorTab(agent.id);
+          handleEditForFailure();
+          return;
+        // Connecting again asks about the host key again (#6591).
+        case "review-key":
+          void handleConnect();
+          return;
+        case "copy-command":
+          if (failedError?.hint?.command) void copyCommand(failedError.hint.command);
           return;
         case "setup":
         case "update":
@@ -1494,7 +1569,7 @@ export function AgentNode({
           setErrorDialogOpen(true);
       }
     },
-    [agent.id, openConnectionEditorTab, handleForceReconnect, failedError]
+    [handleEditForFailure, handleConnect, handleForceReconnect, failedError]
   );
 
   // Disconnect (detach) — drop the transport but leave persistent daemon-backed
@@ -1873,14 +1948,29 @@ export function AgentNode({
     visibleRootDefinitions.map((d) => d.name)
   );
 
+  // Row handlers with stable identities: they close over the selection, the
+  // visible rows and the filter, which change often, and would otherwise
+  // re-render every memoised row each time (#6623).
+  const stableOpenDefinition = useStableCallback(handleOpenDefinition);
+  const stableNewConnection = useStableCallback(handleNewConnection);
+  const stableEditDefinition = useStableCallback(handleEditDefinition);
+  const stableDuplicateDefinition = useStableCallback(handleDuplicateDefinition);
+  const stableDefClick = useStableCallback(handleDefClick);
+  const stableStartPersistent = useStableCallback(handleStartPersistent);
+  const stableAttachPersistent = useStableCallback(handleAttachPersistent);
+  const stableStopPersistent = useStableCallback(handleStopPersistent);
+  const stableMoveDefinitionToFolder = useStableCallback(handleMoveDefinitionToFolder);
+  const stableTreeKeyDown = useStableCallback(handleTreeKeyDown);
+  const stableToggleFolder = useStableCallback(handleToggleFolder);
+
   const treeNav: AgentTreeNavProps = {
     filter,
     activeIndex,
     getNodeIndex,
     getRowRef,
-    onTreeKeyDown: handleTreeKeyDown,
+    onTreeKeyDown: stableTreeKeyDown,
     onRowFocus: handleRowFocus,
-    onToggleFolder: handleToggleFolder,
+    onToggleFolder: stableToggleFolder,
   };
 
   const hasContent =
@@ -2310,6 +2400,8 @@ export function AgentNode({
         host={agent.config.host}
         onSetupAgent={handleSetupFromError}
         onForceReconnect={handleForceReconnect}
+        onEditConnection={handleEditForFailure}
+        onReviewKey={() => void handleConnect()}
       />
 
       {agent.isExpanded && (
@@ -2419,52 +2511,54 @@ export function AgentNode({
                   key={folder.id}
                   agentId={agent.id}
                   folder={folder}
-                  allFolders={agentFolders}
-                  allDefinitions={agentDefinitions}
+                  buckets={treeBuckets}
                   siblingNames={rootNames}
                   depth={1}
                   selectedDefIds={selectedDefIds}
-                  allSelectedDefIds={allSelectedDefIds}
-                  onOpenDefinition={handleOpenDefinition}
-                  onNewConnection={handleNewConnection}
-                  onEditDefinition={handleEditDefinition}
-                  onDuplicateDefinition={handleDuplicateDefinition}
-                  onDefinitionClick={handleDefClick}
-                  onStartPersistent={handleStartPersistent}
-                  onAttachPersistent={handleAttachPersistent}
-                  onStopPersistent={handleStopPersistent}
+                  dragSelection={dragSelection}
+                  onOpenDefinition={stableOpenDefinition}
+                  onNewConnection={stableNewConnection}
+                  onEditDefinition={stableEditDefinition}
+                  onDuplicateDefinition={stableDuplicateDefinition}
+                  onDefinitionClick={stableDefClick}
+                  onStartPersistent={stableStartPersistent}
+                  onAttachPersistent={stableAttachPersistent}
+                  onStopPersistent={stableStopPersistent}
                   folderTargets={agentFolderTargets}
-                  onMoveDefinitionToFolder={handleMoveDefinitionToFolder}
+                  onMoveDefinitionToFolder={stableMoveDefinitionToFolder}
                   {...treeNav}
                 />
               ))}
 
               {/* Root connections (no folder) */}
-              {visibleRootDefinitions.map((def) => (
-                <AgentConnectionItem
-                  key={def.id}
-                  agentId={agent.id}
-                  definition={def}
-                  depth={1}
-                  siblingNames={rootNames}
-                  isSelected={selectedDefIds.has(def.id)}
-                  selectedDefIds={allSelectedDefIds}
-                  onOpen={handleOpenDefinition}
-                  onEdit={handleEditDefinition}
-                  onDuplicate={handleDuplicateDefinition}
-                  onConnectionClick={handleDefClick}
-                  onStartPersistent={handleStartPersistent}
-                  onAttachPersistent={handleAttachPersistent}
-                  onStopPersistent={handleStopPersistent}
-                  folderTargets={agentFolderTargets}
-                  onMoveToFolder={handleMoveDefinitionToFolder}
-                  activeIndex={activeIndex}
-                  getNodeIndex={getNodeIndex}
-                  getRowRef={getRowRef}
-                  onTreeKeyDown={handleTreeKeyDown}
-                  onRowFocus={handleRowFocus}
-                />
-              ))}
+              {visibleRootDefinitions.map((def) => {
+                const defIndex = getNodeIndex(def.id);
+                return (
+                  <AgentConnectionItem
+                    key={def.id}
+                    agentId={agent.id}
+                    definition={def}
+                    depth={1}
+                    siblingNames={rootNames}
+                    isSelected={selectedDefIds.has(def.id)}
+                    dragSelection={dragSelection}
+                    onOpen={stableOpenDefinition}
+                    onEdit={stableEditDefinition}
+                    onDuplicate={stableDuplicateDefinition}
+                    onConnectionClick={stableDefClick}
+                    onStartPersistent={stableStartPersistent}
+                    onAttachPersistent={stableAttachPersistent}
+                    onStopPersistent={stableStopPersistent}
+                    folderTargets={agentFolderTargets}
+                    onMoveToFolder={stableMoveDefinitionToFolder}
+                    rowIndex={defIndex}
+                    tabStop={defIndex === activeIndex}
+                    getRowRef={getRowRef}
+                    onTreeKeyDown={stableTreeKeyDown}
+                    onRowFocus={handleRowFocus}
+                  />
+                );
+              })}
 
               {/* No-match state while filtering */}
               {filter && !hasFilterMatches && agentSessions.length === 0 && (

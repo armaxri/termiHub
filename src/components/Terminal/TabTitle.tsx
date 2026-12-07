@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Tooltip } from "@/components/ui";
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
-import { textWidthIn } from "@/utils/ellipsisGap";
+import { textMeasurer } from "@/utils/textMeasure";
 import {
   TAB_STRIP_MIN_TABS,
   fitTabTitle,
@@ -79,7 +79,8 @@ export function TabTitle({
       const strip = tab.closest<HTMLElement>(".tab-bar__scroller")?.clientWidth ?? 0;
       // Less 2px: the floor below is rounded up and padded by a pixel.
       const cap = strip > 0 ? Math.floor(strip / TAB_STRIP_MIN_TABS) - chrome - 2 : undefined;
-      const measure = (text: string) => textWidthIn(titleEl, text);
+      // One measurer per fit: its widths come from a cached canvas, no reflow (#6584).
+      const measure = textMeasurer(titleEl);
       const result = fitTabTitle(title, available, measure, others, cap);
       setParts((prev) => (sameParts(prev, result.parts) ? prev : result.parts));
       // A pixel of slack: the browser's text widths round differently.

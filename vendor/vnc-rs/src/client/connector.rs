@@ -168,7 +168,9 @@ where
                                 // error message before closing the connection.
                                 return Err(VncError::WrongPassword);
                             } else {
-                                return Err(VncError::General(
+                                // termiHub fork (#6566): a typed rejection, so a
+                                // missing or wrong password is not a generic error.
+                                return Err(VncError::AuthRejected(
                                     super::auth::read_reason(&mut connector.stream).await?,
                                 ));
                             }

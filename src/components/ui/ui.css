@@ -1390,8 +1390,10 @@
   align-items: center;
   gap: var(--spacing-sm);
   margin-top: var(--spacing-md);
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
+  /* A control label, read like the radio labels beside it: primary text at
+     the body size. The old secondary small text was too faint in dark themes
+     (#6621). */
+  color: var(--text-primary);
   cursor: pointer;
 }
 

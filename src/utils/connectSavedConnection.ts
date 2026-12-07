@@ -79,7 +79,11 @@ import {
   ensureCredentialStoreUnlockedForConnect,
 } from "@/utils/ensureCredentialStoreUnlocked";
 import { frontendError, frontendLog } from "@/utils/frontendLog";
-import { holdTypedGraphicalSecret, resolveGraphicalSettings } from "@/utils/graphicalSecret";
+import {
+  holdTypedGraphicalSecret,
+  resolveGraphicalSettings,
+  storedGraphicalPassword,
+} from "@/utils/graphicalSecret";
 import { pluginConnectionIssue } from "@/utils/pluginConnectionTypes";
 import {
   resolveConnectionCredential,
@@ -448,6 +452,19 @@ export async function connectSavedConnection(
     // A typed password with Save ticked is written only once the tab connects (#5197).
     if (opened.status === "opened") holdTypedGraphicalSecret(opened.tabId, resolved);
     return opened;
+  }
+
+  // Without the option, a password a prompt's Save box stored is still used
+  // (#6566), never asked for here; with nothing stored the connect goes out
+  // without one, and the tab asks if the server rejects it.
+  if (isGraphical && !readConfigString(connection.config, "password")) {
+    const stored = await storedGraphicalPassword(connection.id, connection.sourceFile ?? null);
+    if (stored) {
+      return openTab({ ...config, config: { ...cfg, password: stored } } as typeof config, {
+        terminalOptions: connection.terminalOptions,
+        contentType,
+      });
+    }
   }
 
   // Connections with authMethod and password support credential store resolution

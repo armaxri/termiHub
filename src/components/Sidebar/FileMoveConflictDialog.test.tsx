@@ -156,3 +156,72 @@ describe("FileMoveConflictDialog batch confirm label (#6561)", () => {
     expect(confirmLabel()).toBe("Upload and replace");
   });
 });
+
+describe("FileMoveConflictDialog size and date of both copies (#6621)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  const details = {
+    existing: { size: 1834, modified: "2026-10-01T12:00:00Z" },
+    incoming: { size: 2048, modified: "2026-11-15T09:30:00Z" },
+  };
+  const details$ = () => dialog().querySelector('[data-testid="file-conflict-details"]');
+
+  it("shows them on a batch's per-item prompt", () => {
+    render(
+      <FileMoveConflictDialog
+        pending={{ ...perItem, ...details }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        onBatchAnswer={vi.fn()}
+      />
+    );
+    expect(details$()?.textContent).toContain("1.8 KB");
+    expect(details$()?.textContent).toContain("2.0 KB");
+    expect(details$()?.textContent).toContain("Newer");
+  });
+
+  it("shows them on a single upload's prompt", () => {
+    render(
+      <FileMoveConflictDialog
+        pending={{ ...perItem, ...details, batch: undefined }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        onKeepBoth={vi.fn()}
+      />
+    );
+    expect(details$()?.textContent).toContain("2.0 KB");
+  });
+
+  it("shows nothing when neither copy has details", () => {
+    render(
+      <FileMoveConflictDialog
+        pending={perItem}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        onBatchAnswer={vi.fn()}
+      />
+    );
+    expect(details$()).toBeNull();
+  });
+});
+
+describe("FileMoveConflictDialog 'Do the same for the rest' contrast (#6621)", () => {
+  it("draws the checkbox label in --text-primary, like the radio labels", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const css = readFileSync(join(process.cwd(), "src/components/ui/ui.css"), "utf8");
+    const rule = css.match(/\.ui-confirm__ask-again \{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toContain("color: var(--text-primary);");
+    expect(rule).not.toContain("--text-secondary");
+  });
+});
