@@ -65,7 +65,9 @@ attach() { # <image> <mountpoint> [extra hdiutil flags...]
 
 detach() { # <mountpoint>
   local mount="$1" i rest=()
-  sync
+  # No global `sync` first: on macOS it flushes every mounted filesystem and
+  # can block in the kernel for good on one slow disk (#6689). Detaching the
+  # volume flushes its own writes.
   if ! "$HDIUTIL" detach "$mount" -quiet; then
     # A just-closed file can keep the volume busy for a moment.
     sleep 2

@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
-import { SplitSquareHorizontal, SplitSquareVertical, Plus, X, RotateCcw } from "lucide-react";
-import { Button, NumberInput, Tooltip, EmptyState } from "@/components/ui";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SquareSplitHorizontal, SquareSplitVertical, Plus, X, RotateCcw } from "lucide-react";
+import { Button, NumberInput, Tooltip, EmptyState, toast } from "@/components/ui";
+import { showUndoToast } from "@/utils/undoableDelete";
 import { WorkspaceLayoutNode, WorkspaceSplitNode, WorkspaceTabDef } from "@/types/workspace";
 import {
   getWorkspaceLeaves,
@@ -66,15 +67,58 @@ export function LayoutDesigner({ layout, onChange }: LayoutDesignerProps) {
     [layout, onChange]
   );
 
+  // The Undo offer for the last removed panel that held tabs (#6679). It
+  // restores the layout from before the removal, so it holds only while the
+  // layout is still the one the removal produced: any later edit (or switching
+  // to another group) withdraws the offer rather than undoing that edit too.
+  const panelUndoRef = useRef<{ toastId: string | number; after: WorkspaceLayoutNode } | null>(
+    null
+  );
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+  useEffect(() => {
+    const offer = panelUndoRef.current;
+    if (offer && offer.after !== layout) {
+      toast.dismiss(offer.toastId);
+      panelUndoRef.current = null;
+    }
+  }, [layout]);
+  useEffect(
+    () => () => {
+      if (panelUndoRef.current) toast.dismiss(panelUndoRef.current.toastId);
+    },
+    []
+  );
+
   const handleRemoveLeaf = useCallback(
     (leafIdx: number) => {
       const result = removeWorkspaceLeaf(layout, leafIdx);
-      if (result) {
-        onChange(result);
-        if (selectedLeaf >= getWorkspaceLeaves(result).length) {
-          setSelectedLeaf(Math.max(0, getWorkspaceLeaves(result).length - 1));
-        }
+      if (!result) return;
+      const removedTabs = getWorkspaceLeaves(layout)[leafIdx]?.tabs.length ?? 0;
+      const before = layout;
+      if (panelUndoRef.current) toast.dismiss(panelUndoRef.current.toastId);
+      panelUndoRef.current = null;
+      onChange(result);
+      if (selectedLeaf >= getWorkspaceLeaves(result).length) {
+        setSelectedLeaf(Math.max(0, getWorkspaceLeaves(result).length - 1));
       }
+      // An empty panel goes at once; one with tabs can be brought back.
+      if (removedTabs === 0) return;
+      const toastId = showUndoToast(
+        `Removed panel ${leafIdx + 1} (${removedTabs} ${removedTabs === 1 ? "tab" : "tabs"})`,
+        {
+          testId: "layout-panel-removed-toast",
+          onUndo: () => {
+            if (panelUndoRef.current?.toastId !== toastId) return;
+            panelUndoRef.current = null;
+            onChangeRef.current(before);
+            setSelectedLeaf(leafIdx);
+          },
+        }
+      );
+      panelUndoRef.current = { toastId, after: result };
     },
     [layout, selectedLeaf, onChange]
   );
@@ -176,7 +220,7 @@ function LayoutNodePreview({
 
   const directionLabel = node.direction === "horizontal" ? "Horizontal" : "Vertical";
   const DirectionIcon =
-    node.direction === "horizontal" ? SplitSquareHorizontal : SplitSquareVertical;
+    node.direction === "horizontal" ? SquareSplitHorizontal : SquareSplitVertical;
   const hasSizes = !!node.sizes;
 
   return (
@@ -200,24 +244,24 @@ function LayoutNodePreview({
               />
             </Tooltip>
           )}
-          <Tooltip content="Split horizontal" side="top">
+          <Tooltip content="Split right" side="top">
             <Button
               variant="secondary"
               size="xs"
               iconOnly
-              icon={<SplitSquareHorizontal size={ICON_SIZE.xs} />}
+              icon={<SquareSplitHorizontal size={ICON_SIZE.xs} />}
               onClick={() => onSplitContainer(node, "horizontal")}
-              aria-label="Split horizontal"
+              aria-label="Split right"
             />
           </Tooltip>
-          <Tooltip content="Split vertical" side="top">
+          <Tooltip content="Split down" side="top">
             <Button
               variant="secondary"
               size="xs"
               iconOnly
-              icon={<SplitSquareVertical size={ICON_SIZE.xs} />}
+              icon={<SquareSplitVertical size={ICON_SIZE.xs} />}
               onClick={() => onSplitContainer(node, "vertical")}
-              aria-label="Split vertical"
+              aria-label="Split down"
             />
           </Tooltip>
         </div>
@@ -380,31 +424,31 @@ function LeafPanel({
     >
       <div className="layout-leaf__header">
         <div className="layout-leaf__actions">
-          <Tooltip content="Split horizontal" side="top">
+          <Tooltip content="Split right" side="top">
             <Button
               variant="secondary"
               size="xs"
               iconOnly
-              icon={<SplitSquareHorizontal size={ICON_SIZE.xs} />}
+              icon={<SquareSplitHorizontal size={ICON_SIZE.xs} />}
               onClick={(e) => {
                 e.stopPropagation();
                 onSplitH();
               }}
-              aria-label="Split horizontal"
+              aria-label="Split right"
               data-testid={`layout-leaf-split-h-${idx}`}
             />
           </Tooltip>
-          <Tooltip content="Split vertical" side="top">
+          <Tooltip content="Split down" side="top">
             <Button
               variant="secondary"
               size="xs"
               iconOnly
-              icon={<SplitSquareVertical size={ICON_SIZE.xs} />}
+              icon={<SquareSplitVertical size={ICON_SIZE.xs} />}
               onClick={(e) => {
                 e.stopPropagation();
                 onSplitV();
               }}
-              aria-label="Split vertical"
+              aria-label="Split down"
               data-testid={`layout-leaf-split-v-${idx}`}
             />
           </Tooltip>
