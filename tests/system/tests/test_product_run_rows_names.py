@@ -157,7 +157,7 @@ class TestProductRunRowsNames(
 
             self.ids["schedule"] = self.schedule_automation(
                 self.ids["macro"], f"Rows schedule {t}", self.ids["conn"],
-                description="Every minute check",
+                description="Smoke-tests the build",
             )
             self.show_automations()
 
@@ -241,7 +241,7 @@ class TestProductRunRowsNames(
             "rows-names.schedule",
             "A schedule row shows its name and description, and answers when, what and where",
             expect="Automations ▸ Schedules: 'Rows schedule …' in full beside only Edit and "
-            "More, 'Every minute check' muted under the name, 'Off until you switch it on · "
+            "More, 'Smoke-tests the build' muted under the name, 'Off until you switch it on · "
             "Every minute' with the switch at that line's end, and 'Rows macro … on "
             "pr-rows-local-…' on one line, a long connection name cut in its middle; nothing "
             "else is cut (#5757, the schedule exception of #6024, #6327)",
@@ -261,7 +261,7 @@ class TestProductRunRowsNames(
             )
             self.evidence(f"row {texts}")
             text = self.row_text(row)
-            shown = [f"Rows schedule {t}", "Every minute check", "·", *texts.values()]
+            shown = [f"Rows schedule {t}", "Smoke-tests the build", "·", *texts.values()]
             left = row_leftover_text(text, shown)
             self.shot(label="schedule")
             assert not problems, problems

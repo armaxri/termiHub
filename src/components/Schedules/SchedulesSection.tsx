@@ -147,10 +147,11 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   // A verb, not a switch (A-019): an "off" switch beside "Schedules" read as if
   // the schedules were off.
   const pauseLabel = paused ? "Resume all schedules" : "Pause all schedules";
-  // There is nothing to pause without a schedule (R-135); a pause left on stays
-  // reachable.
+  // There is nothing to pause while no schedule is switched on (R-135, #6734);
+  // a pause left on stays reachable so it can be undone.
+  const anyOn = schedules.some((s) => s.enabled);
   const pauseToggle =
-    schedules.length === 0 && !paused ? null : (
+    !anyOn && !paused ? null : (
       <Tooltip content={pauseLabel} side="top" disabled={!compactHeader}>
         <Button
           variant="ghost"
