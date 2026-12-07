@@ -117,7 +117,7 @@ export const CONNECTION_STATE_SURFACES = [
   "components/StatusBar/StatusBar.tsx",
   // Toasts and the labels behind dots
   "utils/connectSavedConnection.ts",
-  "components/ConnectionEditor/ConnectionEditor.tsx",
+  "components/ConnectionEditor/testResultCopy.ts",
   "utils/classifyAgentError.ts",
   "utils/statusLabel.ts",
   "utils/reconnectStatus.ts",

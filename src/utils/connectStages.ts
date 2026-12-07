@@ -151,6 +151,11 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
    * the re-encrypt command of an unusable-key failure (#6589).
    */
   keyPath?: string;
+  /**
+   * The existing container a Docker connection attaches to, when set — named
+   * in the hint of a missing-container failure (#6631).
+   */
+  containerName?: string;
 }
 
 /** Derive the connect overlay's type / target / chips from a tab's config. */
@@ -169,10 +174,18 @@ export function connectOverlayIdentity(config: {
     sessionType === "ssh" && typeof inner.keyPath === "string" && inner.keyPath.trim() !== ""
       ? inner.keyPath
       : undefined;
+  const containerName =
+    sessionType === "docker" &&
+    inner.containerMode === "existing" &&
+    typeof inner.existingContainer === "string" &&
+    inner.existingContainer.trim() !== ""
+      ? inner.existingContainer.trim()
+      : undefined;
   return {
     sessionType,
     viaAgent,
     ...connectTargetOf(sessionType, config.config),
     ...(keyPath ? { keyPath } : {}),
+    ...(containerName ? { containerName } : {}),
   };
 }

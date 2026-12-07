@@ -35,6 +35,7 @@ from typing import Optional
 import pytest
 
 from termihub_harness import (
+    AutomationSidebarUi,
     LIVE_CONNECT_REQUEST_TIMEOUT,
     RDP_HELPER_ENV,
     SETTINGS_REGION,
@@ -507,7 +508,15 @@ class TestProductRunMonitoring(
 
 # ── Settings + themes ────────────────────────────────────────────────────────
 class TestProductRunSettingsThemes(
-    ProductRunUi, ThemeUi, SettingsUi, TerminalUi, TabsUi, SidebarUi, ConnectionsUi, SystemTest
+    ProductRunUi,
+    ThemeUi,
+    SettingsUi,
+    AutomationSidebarUi,
+    TerminalUi,
+    TabsUi,
+    SidebarUi,
+    ConnectionsUi,
+    SystemTest,
 ):
     phase = "Settings & themes"
 

@@ -1,10 +1,25 @@
-import { useMemo } from "react";
 import { Plus, X } from "lucide-react";
 
-import { Button, Field, Input, NumberInput, Select, Tooltip } from "@/components/ui";
-import type { SelectOption } from "@/components/ui";
-import { customThemeSetting } from "@/themes";
+import {
+  Button,
+  Field,
+  Input,
+  NumberInput,
+  Select,
+  SelectItem,
+  SelectSeparator,
+  Tooltip,
+  TooltipProvider,
+} from "@/components/ui";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
+import { useAppStore } from "@/store/appStore";
+import { DEFAULT_FONT_SIZE } from "@/components/Terminal/terminalDefaults";
+import { ThemeOptionItems } from "@/components/Settings/ThemeOptionItems";
+import { themeLabel } from "@/components/Settings/themeOptions";
+import { FontFamilyInput } from "@/components/Settings/FontFamilyInput";
+import { fontWarnings, parseFontFamilyList } from "@/components/Settings/fontCheck";
+import { useFontResolution } from "@/components/Settings/useFontResolution";
+import { useInstalledMonospaceFonts } from "@/components/Settings/useInstalledMonospaceFonts";
 import {
   MAX_FONT_SIZE,
   MIN_FONT_SIZE,
@@ -17,17 +32,10 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Select sentinel for "no override" (Radix Select rejects an empty value). */
 const INHERIT = "__inherit__";
 
-const BUILTIN_THEMES: SelectOption[] = [
-  { value: "dark", label: "Dark" },
-  { value: "light", label: "Light" },
-  // eslint-disable-next-line copy/copy-style -- "Solarized Dark" is the theme's name
-  { value: "solarized-dark", label: "Solarized Dark" },
-  // eslint-disable-next-line copy/copy-style -- "Solarized Light" is the theme's name
-  { value: "solarized-light", label: "Solarized Light" },
-  { value: "high-contrast-dark", label: "High contrast dark" },
-  { value: "high-contrast-light", label: "High contrast light" },
-  { value: "system", label: "System" },
-];
+/** How an empty override field names the global value it inherits (#6680). */
+function inheritedText(value: string): string {
+  return `Using global: ${value}`;
+}
 
 interface WorkspaceSettingsSectionProps {
   /** The workspace's current (unsaved) overrides. */
@@ -42,15 +50,23 @@ interface WorkspaceSettingsSectionProps {
  * inherits the global setting. A connection's own values still win.
  */
 export function WorkspaceSettingsSection({ value, onChange }: WorkspaceSettingsSectionProps) {
-  const { customThemes } = useProjectedSettings();
-  const themeOptions = useMemo<SelectOption[]>(
-    () => [
-      { value: INHERIT, label: "Use global setting" },
-      ...BUILTIN_THEMES,
-      ...(customThemes ?? []).map((t) => ({ value: customThemeSetting(t.id), label: t.name })),
-    ],
-    [customThemes]
+  const global = useProjectedSettings();
+  const customThemes = global.customThemes ?? [];
+  /** Themes from active theme plugins (#1996), offered here as in Appearance. */
+  const pluginThemes = useAppStore((s) => s.pluginThemes);
+  /** Installed monospace fonts, the same picker Appearance uses (#6536). */
+  const installedFonts = useInstalledMonospaceFonts();
+  /** Warn about an override font that is missing or not monospace (#6525). */
+  const fontResolution = useFontResolution(value.fontFamily);
+  const fontWarning =
+    value.fontFamily && fontResolution ? fontWarnings(fontResolution).join(" ") : "";
+
+  // What each empty field inherits, so it never just says "global setting".
+  const globalTheme = inheritedText(themeLabel(global.theme, customThemes, pluginThemes));
+  const globalFont = inheritedText(
+    parseFontFamilyList(global.fontFamily)[0] ?? "default font chain"
   );
+  const globalFontSize = inheritedText(String(global.fontSize ?? DEFAULT_FONT_SIZE));
   const envVars = value.envVars ?? [];
 
   const update = (patch: Partial<WorkspaceSettings>) => onChange({ ...value, ...patch });
@@ -70,20 +86,36 @@ export function WorkspaceSettingsSection({ value, onChange }: WorkspaceSettingsS
 
       <div className="workspace-settings__grid">
         <Field label="Theme" htmlFor="ws-theme">
-          <Select
-            id="ws-theme"
-            value={value.theme ?? INHERIT}
-            options={themeOptions}
-            onChange={(v) => update({ theme: v === INHERIT ? undefined : v })}
-            data-testid="workspace-settings-theme"
-          />
+          {/* Local provider so each option's hover preview works wherever the
+              editor renders, as in Appearance. */}
+          <TooltipProvider>
+            <Select
+              id="ws-theme"
+              value={value.theme ?? INHERIT}
+              onChange={(v) => update({ theme: v === INHERIT ? undefined : v })}
+              data-testid="workspace-settings-theme"
+            >
+              <SelectItem value={INHERIT}>{globalTheme}</SelectItem>
+              <SelectSeparator />
+              <ThemeOptionItems
+                customThemes={customThemes}
+                pluginThemes={pluginThemes}
+                testIdPrefix="workspace-settings-theme"
+              />
+            </Select>
+          </TooltipProvider>
         </Field>
-        <Field label="Terminal font family" htmlFor="ws-font-family">
-          <Input
-            id="ws-font-family"
-            value={value.fontFamily ?? ""}
-            placeholder="Use global setting"
-            onChange={(e) => update({ fontFamily: e.target.value || undefined })}
+        <Field
+          label="Terminal font family"
+          hint={fontWarning || (value.fontFamily ? undefined : globalFont)}
+          hintVariant={fontWarning ? "warning" : "default"}
+          hintTestId="workspace-settings-font-family-hint"
+        >
+          <FontFamilyInput
+            value={value.fontFamily}
+            fonts={installedFonts}
+            defaultLabel={globalFont}
+            onChange={(v) => update({ fontFamily: v })}
             data-testid="workspace-settings-font-family"
           />
         </Field>
@@ -97,7 +129,7 @@ export function WorkspaceSettingsSection({ value, onChange }: WorkspaceSettingsS
             min={MIN_FONT_SIZE}
             max={MAX_FONT_SIZE}
             value={value.fontSize ?? ""}
-            placeholder="Use global setting"
+            placeholder={globalFontSize}
             onValueChange={(v) => update({ fontSize: v === "" ? undefined : v })}
             data-testid="workspace-settings-font-size"
           />

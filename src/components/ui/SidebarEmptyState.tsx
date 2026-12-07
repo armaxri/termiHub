@@ -35,6 +35,11 @@ export interface SidebarEmptyStateProps {
   /** At most one other way to start, as a secondary button. */
   secondaryAction?: SidebarEmptyAction;
   /**
+   * A quieter way in, shown as a link-styled button under the buttons
+   * (Connections: "Import from another tool…", #6578).
+   */
+  link?: SidebarEmptyAction;
+  /**
    * For an area whose first step is a choice between kinds (Services): the
    * list of choices, shown instead of the two buttons.
    */
@@ -54,7 +59,8 @@ export interface SidebarEmptyStateProps {
 /**
  * The one first-use empty state for every sidebar area (#6579): the area's
  * icon, "No <things> yet", one sentence on what the area is for, one primary
- * button for the first step and at most one secondary button.
+ * button for the first step, at most one secondary button and an optional
+ * link-styled way in under them.
  *
  * Every sidebar area's "nothing here yet" goes through this component, so the
  * pattern cannot drift between call sites. Search-no-results and loading
@@ -67,13 +73,14 @@ export function SidebarEmptyState({
   purpose,
   primaryAction,
   secondaryAction,
+  link,
   choices,
   compact = false,
   className,
   "data-testid": dataTestId,
 }: SidebarEmptyStateProps): React.ReactElement {
   const buttons =
-    primaryAction || secondaryAction ? (
+    primaryAction || secondaryAction || link ? (
       <>
         {primaryAction && (
           <Button
@@ -97,6 +104,18 @@ export function SidebarEmptyState({
             data-testid={secondaryAction.testId}
           >
             {secondaryAction.label}
+          </Button>
+        )}
+        {link && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={link.icon}
+            onClick={link.onClick}
+            disabled={link.disabled}
+            data-testid={link.testId}
+          >
+            {link.label}
           </Button>
         )}
       </>

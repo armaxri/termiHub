@@ -54,7 +54,7 @@ mod executed {
     /// The tools the script may use; no `sudo`, no `systemctl`.
     const TOOLS: &[&str] = &[
         "sh", "cat", "cp", "mv", "ln", "rm", "mkdir", "rmdir", "chmod", "dirname", "head", "cksum",
-        "wc", "id", "readlink", "ps", "find", "tee", "ls",
+        "wc", "id", "readlink", "ps", "find", "tee", "ls", "uname", "grep",
     ];
 
     fn shells() -> Vec<&'static str> {
@@ -270,6 +270,10 @@ mod executed {
 
     /// Index of the marker in front of the first line starting with `line`.
     fn marker_before(line: &str) -> usize {
+        assert!(
+            SETUP_SCRIPT_TEMPLATE.contains(line),
+            "not in the script: {line}"
+        );
         let head = SETUP_SCRIPT_TEMPLATE.split(line).next().unwrap();
         head.lines().filter(|l| l.trim() == "#@").count() - 1
     }
@@ -773,7 +777,7 @@ mod executed {
     fn a_roll_back_never_replaces_a_newer_install() {
         for shell in shells() {
             let host = Host::update(shell, NEW);
-            let after_swap = marker_before("$SUDO sync \"$TARGET_DIR\"");
+            let after_swap = marker_before("flush \"$TARGET_DIR\"");
             let newer = host.path("newer");
             write_exec(&newer, OTHER);
             let fault = format!(
@@ -945,6 +949,108 @@ mod executed {
                         assert_service(&host, Some("old unit\n"), true, &what);
                     }
                 }
+            }
+        }
+    }
+    /// A `sync` that logs its arguments, answers `--version` as GNU coreutils
+    /// when `gnu`, and otherwise blocks for `block` seconds, like a flush
+    /// stuck on a slow disk.
+    fn blocking_sync(host: &Host, gnu: bool, block: u32) {
+        let version = if gnu {
+            "echo 'sync (GNU coreutils) 9.4'"
+        } else {
+            "true"
+        };
+        host.tool(
+            "sync",
+            &format!(
+                "echo \"sync $*\" >> '{}'\n\
+                 [ \"$1\" = --version ] && {{ {version}; exit 0; }}\n\
+                 echo $$ >> '{}'\n\
+                 exec /bin/sleep {block}",
+                host.path("sync.log").display(),
+                host.path("sync.pids").display()
+            ),
+        );
+    }
+
+    fn sync_calls(host: &Host) -> Vec<String> {
+        std::fs::read_to_string(host.path("sync.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn macos_and_bsd_never_run_the_global_sync() {
+        // BSD/macOS `sync` ignores its argument and flushes every mount, which
+        // blocked an install for good on a Mac with a slow disk (#6689).
+        for shell in shells() {
+            for os in ["Darwin", "FreeBSD"] {
+                let host = Host::update(shell, NEW);
+                host.tool("uname", &format!("echo {os}"));
+                blocking_sync(&host, false, 600);
+                let (status, out) = host.setup();
+                let what = format!("{shell} {os}: {out}");
+                assert_eq!(status, Some(0), "{what}");
+                host.assert_only(Some(NEW), &what);
+                assert!(sync_calls(&host).is_empty(), "{what}");
+            }
+        }
+    }
+
+    #[test]
+    fn linux_flushes_only_the_new_agent_and_its_dir() {
+        for shell in shells() {
+            let host = Host::update(shell, NEW);
+            host.tool("uname", "echo Linux");
+            host.tool("sleep", "exec /bin/sleep \"$@\"");
+            blocking_sync(&host, true, 0);
+            let (status, out) = host.setup();
+            let what = format!("{shell}: {out}");
+            assert_eq!(status, Some(0), "{what}");
+            host.assert_only(Some(NEW), &what);
+            assert!(!out.contains("Still flushing"), "{what}");
+            let flushed: Vec<String> = sync_calls(&host)
+                .into_iter()
+                .filter(|c| c != "sync --version")
+                .collect();
+            let new = host.file(".new.");
+            let expected_dir = format!("sync {}", host.path("opt").display());
+            assert_eq!(flushed.len(), 2, "{flushed:?}: {what}");
+            assert!(
+                flushed[0].starts_with(&format!("sync {}", new.display())),
+                "{flushed:?}: {what}"
+            );
+            assert_eq!(flushed[1], expected_dir, "{what}");
+        }
+    }
+
+    #[test]
+    fn a_flush_that_never_ends_does_not_stop_the_setup() {
+        for shell in shells() {
+            let host = Host::update(shell, NEW);
+            host.tool("uname", "echo Linux");
+            host.tool("sleep", "exec /bin/sleep \"$@\"");
+            blocking_sync(&host, true, 600);
+            let script = without_markers(&host.script(&host.target(), false))
+                .replace("FLUSH_SECONDS=20", "FLUSH_SECONDS=2");
+            let started = std::time::Instant::now();
+            let (status, out) = host.run(&script);
+            let what = format!("{shell}: {out}");
+            assert!(started.elapsed().as_secs() < 30, "{what}");
+            assert_eq!(status, Some(0), "{what}");
+            host.assert_only(Some(NEW), &what);
+            assert!(
+                out.contains("[..] Still flushing") && out.contains("continuing without it"),
+                "{what}"
+            );
+            // The blocked flushes are left to themselves; end them here.
+            let pids = std::fs::read_to_string(host.path("sync.pids")).unwrap_or_default();
+            assert_eq!(pids.lines().count(), 2, "{what}");
+            for pid in pids.lines() {
+                let _ = Command::new("/bin/kill").arg(pid.trim()).status();
             }
         }
     }

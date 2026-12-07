@@ -725,6 +725,18 @@ class TestProductRunChecklist(
                 self._set_hscroll_5693(tab_id, False)
 
     # ── 4. settings wording ───────────────────────────────────────────────────
+    def _advanced_heading(self) -> str:
+        """The folded Advanced group's own label, without its summary (#5860, G-007).
+
+        Folded, the toggle also lists what it holds ("X server, Portable mode")
+        in a nested span; that summary is not part of the heading.
+        """
+        text = self.driver.get_text("settings-navgroup-advanced-toggle").strip()
+        contents = "settings-navgroup-advanced-contents"
+        if self.driver.exists(contents):
+            text = text.removesuffix(self.driver.get_text(contents).strip()).strip()
+        return text
+
     def _content(self) -> str:
         return self.wait(
             lambda: self.driver.get_text("settings-panel-content"), what="the settings page"
@@ -751,7 +763,7 @@ class TestProductRunChecklist(
             headings = [
                 self.driver.get_text(f"settings-navgroup-{group}").strip()
                 for group in SETTINGS_NAV_GROUPS
-            ] + [self.driver.get_text("settings-navgroup-advanced-toggle").strip()]
+            ] + [self._advanced_heading()]
             self.evidence("nav groups: " + ", ".join(headings))
             assert all(is_sentence_case(h) for h in headings), headings
             folded = self.driver.get_attribute("settings-nav-portable", "data-group-collapsed")

@@ -1,10 +1,17 @@
 import { Network, Plus } from "lucide-react";
-import { EmptyState, SidebarEmptyState } from "@/components/ui";
-
+import { EmptyState, SidebarEmptyState, type SidebarEmptyAction } from "@/components/ui";
+import { ImportIcon } from "@/components/ui/transferIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-/** What the Connections area is for (#6579). */
+
+/**
+ * What the Connections area is for (#6579), naming what a connection can be
+ * (#6578).
+ */
 export const CONNECTIONS_PURPOSE =
-  "Save the hosts, shells and devices you use, and open each one again in one click.";
+  "Save your SSH, serial, Telnet and local shell sessions, and open each one again in one click.";
+
+/** The import route's label on the first-run surfaces (#6578). */
+export const IMPORT_FROM_TOOL_LABEL = "Import from another tool…";
 
 /** The compact line, which points at the header's "New" menu (#5848). */
 export const COMPACT_EMPTY_TEXT = "No saved connections. Add one with “New” above.";
@@ -21,6 +28,17 @@ export interface ConnectionsEmptyStateProps {
    * push that group half-way down the sidebar (R-077 / R-122, #5702).
    */
   compact?: boolean;
+  /**
+   * Opens Settings ▸ Import & migration ▸ From another tool (#6578). Shown as a
+   * link under the button; omitted, the card has no import link.
+   */
+  onImport?: () => void;
+  /**
+   * The main area is showing the empty-window welcome, whose "New connection"
+   * is the one primary button on screen (#6578): this card's button steps down
+   * to secondary, so the two surfaces never offer two primaries.
+   */
+  primaryInWindow?: boolean;
 }
 
 /**
@@ -31,6 +49,10 @@ export interface ConnectionsEmptyStateProps {
  * blank pane. It says nothing about experimental features: connections need no
  * switch (#5954).
  *
+ * Under the button, "Import from another tool…" leads to the importers for
+ * `~/.ssh/config`, MobaXterm and inventory files (#6578). While the main area
+ * shows the empty-window welcome, that welcome holds the one primary button.
+ *
  * When the sidebar already shows other content (remote agents), the card
  * collapses to one line, so it stops dominating the column. That line carries
  * no link of its own: the header's "New ▾" menu sits right above it (#5848).
@@ -38,6 +60,8 @@ export interface ConnectionsEmptyStateProps {
 export function ConnectionsEmptyState({
   onNewConnection,
   compact = false,
+  onImport,
+  primaryInWindow = false,
 }: ConnectionsEmptyStateProps) {
   if (compact) {
     return (
@@ -52,6 +76,13 @@ export function ConnectionsEmptyState({
     );
   }
 
+  const newConnection: SidebarEmptyAction = {
+    label: "New connection",
+    icon: <Plus size={ICON_SIZE.sm} />,
+    onClick: onNewConnection,
+    testId: "connections-empty-new-connection",
+  };
+
   // The shared sidebar pattern (#6579): the area's icon, title, purpose, button.
   return (
     <SidebarEmptyState
@@ -59,12 +90,16 @@ export function ConnectionsEmptyState({
       title="No connections yet"
       purpose={CONNECTIONS_PURPOSE}
       data-testid="connections-empty-state"
-      primaryAction={{
-        label: "New connection",
-        icon: <Plus size={ICON_SIZE.sm} />,
-        onClick: onNewConnection,
-        testId: "connections-empty-new-connection",
-      }}
+      primaryAction={primaryInWindow ? undefined : newConnection}
+      secondaryAction={primaryInWindow ? newConnection : undefined}
+      link={
+        onImport && {
+          label: IMPORT_FROM_TOOL_LABEL,
+          icon: <ImportIcon size={ICON_SIZE.sm} />,
+          onClick: onImport,
+          testId: "connections-empty-import",
+        }
+      }
     />
   );
 }

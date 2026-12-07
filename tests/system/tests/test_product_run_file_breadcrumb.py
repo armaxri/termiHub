@@ -5,14 +5,17 @@ deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` saw the current folder of a deep path truncated
 ("… > 5-a-rather-long-folder-name-for-the-…", R-034 / R-036), no affordance
 on the "…" fold, and "Copy path" buried in a menu (R-118). The path bar now
-folds earlier segments into the "…" menu first and wraps a current folder
-wider than the bar onto more lines, never cutting it; the "…" menu lists the
-folded folders and navigates; a "Copy path" button sits at the bar's end.
+folds earlier segments into the "…" menu first, so a current folder that fits
+the bar shows whole; the "…" menu lists the folded folders and navigates; a
+"Copy path" button sits at the bar's end. The bar is one line since #6387: only
+a current folder wider than the whole bar is cut, in its middle, and then the
+"…" makes way for it (#6396), so the fixture's current folder is one that fits
+even at the minimum width (#6691).
 
-The grade opens the local file browser six long folders deep (the run's
-shape, with a long current folder), then at the normal and the minimum
-sidebar width checks the current folder is whole and inside the bar, the
-middle folds, the tooltip is the full path and "Copy path" is in the bar. It
+The grade opens the local file browser five long folders deep, then a short
+current folder (the run's shape), and at the normal and the minimum sidebar
+width checks the current folder is whole and inside the bar, the middle
+folds, the tooltip is the full path and "Copy path" is in the bar. It
 then opens the "…" menu, checks it lists the folded folders in order and
 navigates to one. The copy click itself is graded by the component tests: the
 live run must not overwrite the operator's clipboard. No servers needed.
@@ -41,8 +44,12 @@ from termihub_harness.product_run.breadcrumb import (
     menu_item_testid,
 )
 
-#: The run's deep path: six long folders, the last one the current folder.
-SEGMENTS = [f"{i}-a-rather-long-folder-name-for-the-path-bar-check" for i in range(1, 7)]
+#: The run's deep path: five long folders, then a current folder short enough
+#: to fit beside the "…" at the minimum sidebar width. A current folder wider
+#: than the bar is cut in its middle and drops the "…" by design (#6387, #6396).
+SEGMENTS = [f"{i}-a-rather-long-folder-name-for-the-path-bar-check" for i in range(1, 6)] + [
+    "breadcrumb-leaf"
+]
 LEAF = SEGMENTS[-1]
 RESIZE_HANDLE = "sidebar-resize-handle"
 PATH_EDIT = "file-browser-path-edit"
@@ -177,11 +184,11 @@ class TestProductRunFileBreadcrumb(ProductRunUi, FilesUi, TerminalUi, TabsUi, Si
     def test_10_long_current_folder_whole(self):
         with self.step(
             "file-breadcrumb.leaf",
-            "Six long folders deep: the current folder shows whole, the middle folds, "
+            "Five long folders deep: the current folder shows whole, the middle folds, "
             "'Copy path' in the bar (#5833)",
-            expect="#5833: the path bar reads '… > 6-a-rather-long-folder-name-for-the-path-"
-            "bar-check' with the current folder wrapped onto more lines, never cut with "
-            "'…'; a copy icon at the bar's end; also at the minimum sidebar width",
+            expect="#5833: the path bar reads '… > breadcrumb-leaf' on one line, the current "
+            "folder whole, never cut with '…'; a copy icon at the bar's end; also at the "
+            "minimum sidebar width",
             screenshot=False,
         ):
             deep = self.recorder.run_dir.joinpath("breadcrumb-deep", *SEGMENTS)
