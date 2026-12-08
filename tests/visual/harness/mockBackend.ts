@@ -17,6 +17,9 @@ import connectionsWire from "../../../src/test/fixtures/wire/connections.json";
 import type { ConnectionFolder } from "../../../src/types/connection";
 import { placeFolder } from "../../../src/utils/folderMove";
 import {
+  PLUGIN_JS_PACKAGE,
+  PLUGIN_JS_PREVIEW,
+  PLUGIN_JS_TRUST,
   PLUGIN_UPDATE_PACKAGE,
   PLUGIN_UPDATE_PREVIEW,
   PLUGIN_UPDATE_TRUST,
@@ -94,6 +97,11 @@ export interface VisualScenario {
    * with an update whose preview carries an access diff (#4418).
    */
   pluginUpdate?: boolean;
+  /**
+   * Answer the plugin file picker, `preview_plugin` and `assess_plugin_trust`
+   * with a fresh install of an unsigned JavaScript protocol parser (#6923).
+   */
+  pluginJsInstall?: boolean;
   /** `list_plugins` answers with one plugin of each detail-tab shape (#6513). */
   installedPlugins?: boolean;
   /**
@@ -1794,14 +1802,17 @@ export function handleCommand(cmd: string, args: Args): unknown {
       });
       return null;
     case "plugin:dialog|open":
+      if (scenario.pluginJsInstall) return PLUGIN_JS_PACKAGE;
       return scenario.pluginUpdate ? PLUGIN_UPDATE_PACKAGE : (scenario.openFile?.path ?? null);
     case "plugin:fs|read_text_file":
       return Array.from(new TextEncoder().encode(scenario.openFile?.text ?? ""));
     case "preview_plugin":
       // Answered at once, like every other mock: a loading toast dismissed
       // before it mounted is still removed (#4812).
+      if (scenario.pluginJsInstall) return PLUGIN_JS_PREVIEW;
       return scenario.pluginUpdate ? PLUGIN_UPDATE_PREVIEW : null;
     case "assess_plugin_trust":
+      if (scenario.pluginJsInstall) return PLUGIN_JS_TRUST;
       return scenario.pluginUpdate ? PLUGIN_UPDATE_TRUST : null;
     case "discover_mobaxterm_configs":
       return scenario.mobaxtermImport ? MOBAXTERM_CANDIDATES : [];

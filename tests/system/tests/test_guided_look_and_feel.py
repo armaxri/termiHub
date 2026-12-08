@@ -108,9 +108,11 @@ class TestGuidedLookAndFeel(
         self.ensure_terminal()
         self.run_command(
             "printf '日本語한국|\\ne\\314\\201a\\314\\210x|\\nשלום سلام|\\n"
-            "👨\\342\\200\\215👩\\342\\200\\215👧|\\n'"
+            "👨\\342\\200\\215👩\\342\\200\\215👧|\\nMT46\\072END\\n'"
         )
-        self.wait_for_output("שלום")
+        # Wait on the decoded end marker (\072 is ':'): it only appears once printf
+        # has rendered all four lines, never in the typed command echo (#6912).
+        self.wait_for_output("MT46:END")
         tab = self.switch_to_terminal_tab()["id"]
         # macOS window captures lack the WebGL canvas: show its own readback (#4970).
         readback = self.capture_terminal_webgl(tab) if self.grades_webgl_readback(tab) else None
@@ -124,7 +126,7 @@ class TestGuidedLookAndFeel(
         )
         sheet = save_sheet([webgl, self.try_capture_app_window()], "webgl-dom")
         self.manual_observe(
-            "Look at the four printed lines"
+            "Look at the four printed lines above MT46:END"
             + (f" in the WebGL | DOM contact sheet ({sheet})." if sheet else " (now on DOM)."),
             "CJK fill two columns each and the '|' lines up; accents sit on é and ä; Hebrew "
             "and Arabic use a real font; the family shows three emoji in six columns — in "

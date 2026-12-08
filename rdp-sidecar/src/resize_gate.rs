@@ -52,6 +52,9 @@ pub enum LayoutRequest {
         width: u32,
         /// Height in pixels.
         height: u32,
+        /// The client's display scale in percent, sent as the monitor's
+        /// desktop scale factor (#6928); `None` sends no scale.
+        scale: Option<u32>,
     },
     /// A multi-monitor layout (#3696).
     Monitors(Vec<MonitorRect>),

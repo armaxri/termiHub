@@ -233,6 +233,45 @@ describe("settingsSchemaToZod", () => {
     expect(zod.safeParse({ existingContainer: "web" }).success).toBe(true);
   });
 
+  describe("baudRate (#6931)", () => {
+    const baud = (required: boolean) =>
+      settingsSchemaToZod(
+        makeSchema([
+          {
+            key: "baudRate",
+            label: "Baud rate",
+            fieldType: { type: "baudRate", options: [{ value: "115200", label: "115200" }] },
+            required,
+          },
+        ])
+      );
+
+    it("accepts a listed rate, a custom rate and a stored number", () => {
+      const zod = baud(true);
+      for (const v of ["115200", "1843200", 74880]) {
+        expect(zod.safeParse({ baudRate: v }).success).toBe(true);
+      }
+    });
+
+    it("rejects zero, negative, fractional and non-numeric rates", () => {
+      const zod = baud(true);
+      for (const v of ["0", "-9600", "9600.5", "fast", 0]) {
+        const result = zod.safeParse({ baudRate: v });
+        expect(result.success).toBe(false);
+        expect(result.error?.issues[0].message).toBe("Enter a positive whole number");
+      }
+    });
+
+    it("says a cleared required rate is required", () => {
+      const result = baud(true).safeParse({ baudRate: "" });
+      expect(result.error?.issues[0].message).toBe("Baud rate is required");
+    });
+
+    it("an optional rate accepts null", () => {
+      expect(baud(false).safeParse({ baudRate: null }).success).toBe(true);
+    });
+  });
+
   describe("optional fields accept null (type-switch clears to null, #2467)", () => {
     it("optional text/password/filePath/serialPort/dockerContainer accept null", () => {
       const types: FieldType["type"][] = [

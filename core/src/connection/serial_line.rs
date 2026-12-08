@@ -1,5 +1,5 @@
 //! Line control of an open serial port (#6753): send a BREAK, set DTR and
-//! RTS, and pulse DTR to reset a board.
+//! RTS, pulse DTR to reset a board, and switch the baud rate in place (#6931).
 //!
 //! The port sits behind the [`SerialLinePort`] seam, so the logic here (state
 //! tracking, the hardware-flow-control lock on RTS, restoring a line after a
@@ -54,6 +54,13 @@ pub enum SerialLineAction {
         /// How long DTR stays flipped, 1 to [`MAX_LINE_PULSE_MS`].
         duration_ms: u32,
     },
+    /// Reconfigure the open port to `baud_rate` in place, without closing it
+    /// (#6931). Only offered while [`SerialLineState::baud_rate`] is `Some`.
+    #[serde(rename_all = "camelCase")]
+    SetBaudRate {
+        /// The new rate, at least 1.
+        baud_rate: u32,
+    },
 }
 
 /// The control lines' levels as termiHub last set them.
@@ -72,6 +79,13 @@ pub struct SerialLineState {
     pub rts: bool,
     /// Hardware (RTS/CTS) flow control drives RTS, so it cannot be set by hand.
     pub rts_flow_controlled: bool,
+    /// The port's current baud rate, when it can be switched in place with
+    /// [`SerialLineAction::SetBaudRate`] (#6931). `None` when the platform
+    /// cannot reconfigure an open port, or the port is on an agent from
+    /// before protocol 0.51.0 (which never sends the key).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub baud_rate: Option<u32>,
 }
 
 /// The modem-status input lines of an open port, read from the device
@@ -101,6 +115,12 @@ pub enum SerialLineError {
     /// A BREAK or pulse duration outside 1 to [`MAX_LINE_PULSE_MS`] ms.
     #[error("duration must be between 1 and {MAX_LINE_PULSE_MS} ms, got {0}")]
     InvalidDuration(u32),
+    /// A baud rate of 0 (#6931).
+    #[error("the baud rate must be a positive number, got {0}")]
+    InvalidBaudRate(u32),
+    /// The port cannot switch its baud rate while open (#6931).
+    #[error("this serial port cannot change its baud rate while open")]
+    BaudRateUnsupported,
     /// The port refused the change (unplugged, driver without the ioctl, …).
     #[error("serial line control failed: {0}")]
     Io(#[from] std::io::Error),
@@ -155,6 +175,20 @@ pub trait SerialLinePort: Send + Sync {
     fn read_cd(&self) -> std::io::Result<bool>;
     /// Read the Ring Indicator input line (#6770).
     fn read_ri(&self) -> std::io::Result<bool>;
+    /// Whether [`set_baud_rate`](Self::set_baud_rate) can reconfigure the
+    /// open port (#6931). A port that cannot keeps the default `false`.
+    fn can_set_baud_rate(&self) -> bool {
+        false
+    }
+    /// Reconfigure the open port to `baud_rate`, keeping its other framing
+    /// (#6931). On failure the port must be left at its previous rate.
+    fn set_baud_rate(&self, baud_rate: u32) -> std::io::Result<()> {
+        let _ = baud_rate;
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "baud rate change not supported",
+        ))
+    }
 }
 
 /// Line control of one open serial port, shared by the session and every
@@ -176,9 +210,20 @@ impl SerialLineControl {
                 dtr: true,
                 rts: true,
                 rts_flow_controlled,
+                baud_rate: None,
             }),
             busy: tokio::sync::Mutex::new(()),
         }
+    }
+
+    /// Record the rate the port was opened at (#6931). The state reports it,
+    /// and so offers [`SerialLineAction::SetBaudRate`], only when the port can
+    /// switch its rate while open.
+    pub fn with_baud_rate(self, baud_rate: u32) -> Self {
+        if self.port.can_set_baud_rate() {
+            self.update(|s| s.baud_rate = Some(baud_rate));
+        }
+        self
     }
 
     /// The lines' current levels.
@@ -244,6 +289,16 @@ impl SerialLineControl {
                 tokio::time::sleep(duration).await;
                 guard.finish()?;
                 Ok(self.state())
+            }
+            SerialLineAction::SetBaudRate { baud_rate } => {
+                if baud_rate == 0 {
+                    return Err(SerialLineError::InvalidBaudRate(baud_rate));
+                }
+                if self.state().baud_rate.is_none() {
+                    return Err(SerialLineError::BaudRateUnsupported);
+                }
+                self.port.set_baud_rate(baud_rate)?;
+                Ok(self.update(|s| s.baud_rate = Some(baud_rate)))
             }
         }
     }
