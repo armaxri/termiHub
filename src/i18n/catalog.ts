@@ -729,6 +729,7 @@ const en = {
   "serialLine.baudRate.custom": "Custom rate…",
   "serialLine.baudRate.save": "Save {rate} baud to the connection",
   "serialLine.baudRate.saved": "Saved {rate} baud to the connection",
+  "serialLine.baudRate.saveFailed": "Couldn't save {rate} baud to the connection",
   "serialLine.baudRate.dialogTitle": "Custom baud rate",
   "serialLine.baudRate.dialogConfirm": "Switch",
   "serialLine.marker.baudRate": "— baud rate {rate} {time} —",
