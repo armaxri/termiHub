@@ -1,24 +1,11 @@
 {
-  "components/LogViewer/LogViewer.tsx": 1,
   "components/RemoteDesktop/browseRemoteFiles.ts": 1,
   "components/RemoteDesktop/fileTransfer.ts": 1,
   "components/RemoteDesktop/RemoteDesktopTab.tsx": 1,
-  "components/ServiceActivity/ServerAccessLog.tsx": 2,
-  "components/ServiceListItem/ServiceListItem.tsx": 1,
-  "components/StatusBar/ProcessTablePanel.tsx": 1,
-  "components/StatusBar/StatusBar.tsx": 3,
-  "components/Terminal/BroadcastGroupSaveRow.tsx": 1,
-  "components/Terminal/BroadcastScopeDialog.tsx": 1,
-  "components/Terminal/CloseWindowDecisionDialog.tsx": 1,
-  "components/Terminal/TerminalView.tsx": 2,
   "components/TransferQueue/revealDownload.ts": 1,
   "components/TransferQueue/TransferQueue.tsx": 1,
   "components/TransferView/TransferView.tsx": 1,
   "components/TransferView/usePaneFileActions.tsx": 1,
-  "components/ui/ResponsiveToolbar.tsx": 1,
-  "components/ui/TrustPrompt.tsx": 1,
   "hooks/useFileDragOut.ts": 2,
-  "hooks/useRemoteDesktopFiles.ts": 1,
-  "hooks/useSpawnRequests.ts": 3,
-  "services/serialLine.ts": 1
+  "hooks/useRemoteDesktopFiles.ts": 1
 }

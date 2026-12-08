@@ -4,6 +4,8 @@
  * once their agent reports the levels (#6761).
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 
 const api = vi.hoisted(() => ({
   getSerialLineState: vi.fn(),
@@ -12,7 +14,9 @@ const api = vi.hoisted(() => ({
 vi.mock("@/services/api", () => api);
 
 const toastError = vi.hoisted(() => vi.fn());
-vi.mock("@/components/ui", () => ({ toast: { error: toastError } }));
+vi.mock("@/components/ui", () => ({
+  toast: { error: toastError, failure: (f: ToastFailure) => failureTo(toastError, f) },
+}));
 
 import {
   TERMINAL_NOTE_EVENT,

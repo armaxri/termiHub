@@ -707,7 +707,7 @@ const en = {
   "serialLine.marker.rtsOn": "— RTS on {time} —",
   "serialLine.marker.rtsOff": "— RTS off {time} —",
   "serialLine.marker.pulseDtr": "— DTR pulsed {time} —",
-  "serialLine.failed": "Serial line control failed: {error}",
+  "serialLine.failed": "Couldn't change the serial line",
   "drop.overlay.scrollbackKept": "Scrollback is kept.",
   // ── Why a session ended: one cause line everywhere (#5831) ──────────────
   "drop.cause.user": "You disconnected this session.",

@@ -821,7 +821,11 @@ function MonitoringStatus() {
           "monitoring",
           `Failed to ${paused ? "pause" : "resume"} monitoring: ${errorMessage(err)}`
         );
-        toast.error(`Failed to ${paused ? "pause" : "resume"} monitoring: ${errorMessage(err)}`);
+        toast.failure({
+          title: `Couldn't ${paused ? "pause" : "resume"} monitoring`,
+          reason: err,
+          retry: () => void handleSetPaused(paused),
+        });
       }
     },
     [activeMonitorKey, setMonitoringPaused]
@@ -835,7 +839,7 @@ function MonitoringStatus() {
         await setMonitoringInterval(activeMonitorKey, intervalMs);
       } catch (err) {
         frontendLog("monitoring", `Failed to set monitoring interval: ${errorMessage(err)}`);
-        toast.error(`Failed to set interval: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't set interval`, reason: err });
       }
     },
     [activeMonitorKey, setMonitoringInterval]
@@ -848,7 +852,7 @@ function MonitoringStatus() {
       await cancelMonitoring(activeMonitorKey);
     } catch (err) {
       frontendLog("monitoring", `Failed to cancel monitoring: ${errorMessage(err)}`);
-      toast.error(`Failed to cancel: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't cancel`, reason: err });
     }
   }, [activeMonitorKey, cancelMonitoring]);
 
