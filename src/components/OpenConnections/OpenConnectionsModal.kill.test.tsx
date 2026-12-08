@@ -11,6 +11,8 @@
  * still live) while the others disappear (UX-033).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureLine } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
@@ -25,6 +27,8 @@ import {
 } from "@/test/sessionLifecycleRegionTestHarness";
 
 const toastError = vi.fn();
+/** Every `toast.failure` call, for its Retry button (#6903). */
+const toastFailure = vi.fn();
 const toastSuccess = vi.fn();
 // Hoisted: appStore logs through these during module init, before the
 // test-body consts would be initialised.
@@ -71,6 +75,10 @@ vi.mock("@/components/ui", async (importOriginal) => {
     toast: {
       ...actual.toast,
       error: (m: string) => toastError(m),
+      failure: (f: ToastFailure) => {
+        toastFailure(f);
+        return toastError(failureLine(f));
+      },
       success: (m: string) => toastSuccess(m),
     },
   };
@@ -195,7 +203,8 @@ describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
-    for (const m of [toastError, toastSuccess, frontendErrorMock, frontendLogMock]) m.mockClear();
+    for (const m of [toastError, toastFailure, toastSuccess, frontendErrorMock, frontendLogMock])
+      m.mockClear();
     listLocalSessions.mockReset().mockResolvedValue([]);
     listAgentSessions.mockReset().mockResolvedValue([]);
     closeTerminal.mockReset().mockResolvedValue(undefined);
@@ -272,7 +281,7 @@ describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
       expect(cancelConnecting).toHaveBeenCalledTimes(2);
       expect(closeTab).toHaveBeenCalledTimes(2);
       expect(toastError).toHaveBeenCalledTimes(1);
-      expect(toastError).toHaveBeenCalledWith("Failed to cancel 1 connection");
+      expect(toastError).toHaveBeenCalledWith("Couldn't cancel 1 connection");
       expect(frontendErrorMock).toHaveBeenCalledTimes(1);
       expect(frontendErrorMock).toHaveBeenCalledWith(
         "open_connections",
@@ -287,7 +296,7 @@ describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
 
       await bulkAndConfirm("Stop all Connecting");
 
-      expect(toastError).toHaveBeenCalledWith("Failed to cancel 2 connections");
+      expect(toastError).toHaveBeenCalledWith("Couldn't cancel 2 connections");
       expect(frontendErrorMock).toHaveBeenCalledTimes(2);
     });
 
@@ -300,7 +309,7 @@ describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
 
       expect(cancelConnecting).toHaveBeenCalledWith("tab-1");
       expect(closeTab).toHaveBeenCalledWith("tab-1", leafId);
-      expect(toastError).toHaveBeenCalledWith("Failed to cancel connection: gone");
+      expect(toastError).toHaveBeenCalledWith("Couldn't cancel connection — gone");
       expect(frontendErrorMock).toHaveBeenCalledWith(
         "open_connections",
         expect.stringContaining("tab-1")
@@ -342,7 +351,7 @@ describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
 
       expect(disconnectRemoteAgent).toHaveBeenCalledWith("a2");
       expect(toastError).toHaveBeenCalledTimes(1);
-      expect(toastError).toHaveBeenCalledWith("Failed to cancel 1 agent");
+      expect(toastError).toHaveBeenCalledWith("Couldn't cancel 1 agent");
       expect(frontendErrorMock).toHaveBeenCalledWith(
         "open_connections",
         expect.stringContaining("a1")
@@ -356,7 +365,7 @@ describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
 
       await bulkAndConfirm("Cancel all Establishing / recovering");
 
-      expect(toastError).toHaveBeenCalledWith("Failed to cancel 2 agents");
+      expect(toastError).toHaveBeenCalledWith("Couldn't cancel 2 agents");
       expect(frontendErrorMock).toHaveBeenCalledTimes(2);
     });
 
@@ -379,7 +388,7 @@ describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
 
       await clickKill("build-box");
 
-      expect(toastError).toHaveBeenCalledWith("Failed to cancel: refused");
+      expect(toastError).toHaveBeenCalledWith("Couldn't cancel connecting — refused");
       expect(toastSuccess).not.toHaveBeenCalled();
       expect(frontendLogMock).toHaveBeenCalledWith(
         "open_connections",
@@ -439,7 +448,7 @@ describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
       expect(killed["p-ok"]).toBe(true);
       expect(killed["p-bad"]).toBeUndefined();
       expect(toastError).toHaveBeenCalledTimes(1);
-      expect(toastError).toHaveBeenCalledWith("Failed to kill 1 session");
+      expect(toastError).toHaveBeenCalledWith("Couldn't stop 1 session");
       expect(frontendErrorMock).toHaveBeenCalledWith(
         "open_connections",
         expect.stringMatching(/p-bad.*a1/)
@@ -466,7 +475,7 @@ describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
       expect(closeTerminal).toHaveBeenCalledWith("p-bad", true);
       expect(rowsMatching("Bad Proxy")).toHaveLength(1);
       expect(useAppStore.getState().intentionallyKilledSessions["p-bad"]).toBeUndefined();
-      expect(toastError).toHaveBeenCalledWith("Failed to kill session: agent gone");
+      expect(toastError).toHaveBeenCalledWith("Couldn't stop session — agent gone");
       expect(frontendErrorMock).toHaveBeenCalledWith(
         "open_connections",
         expect.stringMatching(/p-bad.*a1/)
@@ -506,11 +515,27 @@ describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
 
       expect(closeAgentSession).toHaveBeenCalledWith("a1", "s-bad");
       expect(rowsMatching("bash bad")).toHaveLength(1);
-      expect(toastError).toHaveBeenCalledWith("Failed to kill session: not found");
+      expect(toastError).toHaveBeenCalledWith("Couldn't stop session — not found");
       expect(frontendErrorMock).toHaveBeenCalledWith(
         "open_connections",
         expect.stringMatching(/s-bad.*a1/)
       );
+    });
+
+    it("offers Retry on a failed close, which stops the session again (#6903)", async () => {
+      closeAgentSession.mockRejectedValueOnce(new Error("not found"));
+      await renderAgentSessions();
+
+      await clickKill("bash bad");
+      const { retry } = toastFailure.mock.calls[0][0] as ToastFailure;
+      await act(async () => {
+        retry?.();
+        await flushAsync();
+      });
+
+      expect(closeAgentSession).toHaveBeenCalledTimes(2);
+      expect(closeAgentSession).toHaveBeenLastCalledWith("a1", "s-bad");
+      expect(rowsMatching("bash bad")).toHaveLength(0);
     });
 
     it("Stop all closes every agent session and drops the section", async () => {
@@ -535,7 +560,7 @@ describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
       expect(rowsMatching("bash ok")).toHaveLength(0);
       expect(rowsMatching("bash bad")).toHaveLength(1);
       expect(toastError).toHaveBeenCalledTimes(1);
-      expect(toastError).toHaveBeenCalledWith("Failed to kill 1 session");
+      expect(toastError).toHaveBeenCalledWith("Couldn't stop 1 session");
       expect(frontendErrorMock).toHaveBeenCalledWith(
         "open_connections",
         expect.stringContaining("s-bad")
@@ -550,7 +575,7 @@ describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
 
       expect(rowsMatching("bash ok")).toHaveLength(1);
       expect(rowsMatching("bash bad")).toHaveLength(1);
-      expect(toastError).toHaveBeenCalledWith("Failed to kill 2 sessions");
+      expect(toastError).toHaveBeenCalledWith("Couldn't stop 2 sessions");
     });
   });
 
@@ -602,7 +627,7 @@ describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
       await cancelOne("notes.txt");
 
       expect(sftpCancelTransfer).toHaveBeenCalledWith("t2");
-      expect(toastError).toHaveBeenCalledWith("Failed to cancel transfer: already done");
+      expect(toastError).toHaveBeenCalledWith("Couldn't cancel transfer — already done");
       expect(toastSuccess).not.toHaveBeenCalled();
     });
 
@@ -627,7 +652,7 @@ describe("OpenConnectionsModal — kill / cancel paths (COV-015)", () => {
 
       expect(sftpCancelTransfer).toHaveBeenCalledWith("t1");
       expect(sftpCancelTransfer).toHaveBeenCalledWith("t2");
-      expect(toastError).toHaveBeenCalledWith("Failed to cancel transfers: io error");
+      expect(toastError).toHaveBeenCalledWith("Couldn't cancel transfers — io error");
       expect(toastSuccess).not.toHaveBeenCalled();
     });
   });

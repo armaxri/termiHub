@@ -1207,7 +1207,7 @@ const en = {
   "service.agent.tip.unknown": "May still run there: {services}",
   "service.agent.tip.stopping": "Stop when it connects: {services}",
   "service.agent.keepAll": "Keep all running",
-  "service.agent.keepFailed": "Failed to keep them running",
+  "service.agent.keepFailed": "Couldn't keep them running",
   "service.agent.tunnel": "1 tunnel",
   "service.agent.tunnels": "{count} tunnels",
   "service.agent.server": "1 file server",

@@ -6,7 +6,6 @@ import { useTunnelDeleteConfirm } from "@/hooks/useTunnelDeleteConfirm";
 import { useAppStore } from "@/store/appStore";
 import { newId } from "@/services/transport/ids";
 import type { TunnelConfig } from "@/types/tunnel";
-import { errorMessage } from "@/utils/errorMessage";
 import type { ServiceModel } from "@/utils/serviceModel";
 
 /** `tunnel`, listening on another port. */
@@ -87,7 +86,7 @@ export function useTunnelActions(
       };
       // The copy's row is the confirmation (#5859).
       saveTunnel(copy).catch((err: unknown) =>
-        toast.error(`Failed to duplicate "${original.name}"`, { description: errorMessage(err) })
+        toast.failure({ title: `Couldn't duplicate "${original.name}"`, reason: err })
       );
     },
     [tunnels, saveTunnel]
@@ -101,9 +100,7 @@ export function useTunnelActions(
       try {
         await saveTunnel(withLocalPort(tunnel, port));
       } catch (err) {
-        toast.error(`Failed to change the port of "${tunnel.name}"`, {
-          description: errorMessage(err),
-        });
+        toast.failure({ title: `Couldn't change the port of "${tunnel.name}"`, reason: err });
         return;
       }
       await start(id);

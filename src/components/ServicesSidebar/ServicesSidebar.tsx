@@ -43,7 +43,6 @@ import { EmbeddedServerItem } from "./EmbeddedServerItem";
 import { newServiceGroups, type NewServiceEntry } from "./newServiceEntries";
 import { GROUP_LABEL, pairStatusOf, useServiceEntries } from "./useServiceEntries";
 import { keepEmbeddedServerRunning } from "@/services/embeddedServerApi";
-import { errorMessage } from "@/utils/errorMessage";
 import { useServicesView } from "./servicesView";
 import { TunnelListItem } from "./TunnelListItem";
 import { useFileServerActions } from "./useFileServerActions";
@@ -150,8 +149,7 @@ export function ServicesSidebar() {
           )
         ).then(
           () => undefined,
-          (err: unknown) =>
-            void toast.error(t("service.stopAll.failed"), { description: errorMessage(err) })
+          (err: unknown) => void toast.failure({ title: t("service.stopAll.failed"), reason: err })
         ),
       // Who it cuts off, by name (#6117, F-002).
       stoppable
@@ -178,8 +176,7 @@ export function ServicesSidebar() {
         )
       ).then(
         () => undefined,
-        (err: unknown) =>
-          void toast.error(t("service.agent.keepFailed"), { description: errorMessage(err) })
+        (err: unknown) => void toast.failure({ title: t("service.agent.keepFailed"), reason: err })
       ),
     [keepTunnelRunning]
   );
