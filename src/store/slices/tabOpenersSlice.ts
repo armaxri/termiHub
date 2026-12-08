@@ -110,6 +110,7 @@ export interface TabOpenersSlice {
 
   openLogViewerTab: () => void;
 
+  /** Open a network tool's tab; the HTTP monitor's single tab is focused if open (#6830). */
   openNetworkDiagnosticTab: (
     tool: NetworkTool,
     prefillHost?: string,
@@ -329,6 +330,20 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
     openNetworkDiagnosticTab: (tool, prefillHost, connectionId) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
+        // The HTTP monitor page is one tab (#6830): focus it if it is open.
+        if (tool === "http-monitor") {
+          for (const leaf of allLeaves) {
+            const existing = leaf.tabs.find((t) => t.networkDiagnosticMeta?.tool === tool);
+            if (existing) {
+              const rootPanel = updateLeaf(state.rootPanel, leaf.id, (l) => ({
+                ...l,
+                tabs: l.tabs.map((t) => ({ ...t, isActive: t.id === existing.id })),
+                activeTabId: existing.id,
+              }));
+              return { rootPanel, activePanelId: leaf.id };
+            }
+          }
+        }
         const targetPanelId = state.activePanelId ?? allLeaves[0]?.id;
         if (!targetPanelId) return state;
 

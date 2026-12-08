@@ -16,11 +16,14 @@ import {
   networkHttpMonitorPause,
   networkHttpMonitorResume,
   networkHttpMonitorRemove,
+  networkHttpMonitorStop,
   networkHttpMonitorList,
 } from "@/services/networkApi";
 import type { HttpMonitorState } from "@/types/network";
 import { toast } from "@/components/ui";
 import { HttpMonitorPanel } from "./HttpMonitorPanel";
+import { flushPendingDeletes } from "@/utils/undoableDelete";
+import { useDeletedMonitors } from "./monitorDelete";
 import { withTooltip } from "@/test/tooltip";
 
 vi.mock("@/services/networkApi", () => ({
@@ -80,6 +83,7 @@ async function renderPanel() {
 
 describe("HttpMonitorPanel — pause/resume + stop vs remove (#1147 gaps #5, #6)", () => {
   beforeEach(() => {
+    useDeletedMonitors.setState({ ids: [] });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -168,10 +172,13 @@ describe("HttpMonitorPanel — pause/resume + stop vs remove (#1147 gaps #5, #6)
       removeBtn!.click();
     });
     await flush();
+    // Gone from the list at once; removed once the Undo window ends (#6831).
+    expect(container.querySelector('[data-testid="monitor-row-mon-1"]')).toBeNull();
+    await act(() => flushPendingDeletes());
     expect(networkHttpMonitorRemove).toHaveBeenCalledWith("mon-1");
   });
 
-  it("Remove calls the remove API (not stop) without a toast", async () => {
+  it("Remove calls the remove API (not stop) once the Undo window ends", async () => {
     vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor("mon-1")]);
     await renderPanel();
 
@@ -182,7 +189,10 @@ describe("HttpMonitorPanel — pause/resume + stop vs remove (#1147 gaps #5, #6)
     });
     await flush();
 
+    expect(networkHttpMonitorRemove).not.toHaveBeenCalled();
+    await act(() => flushPendingDeletes());
     expect(networkHttpMonitorRemove).toHaveBeenCalledWith("mon-1");
+    expect(networkHttpMonitorStop).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
   });
 });

@@ -75,7 +75,7 @@ describe("HttpMonitorRow", () => {
     );
     expect(container.textContent).toContain("last check HTTP 200");
     expect(container.textContent).toContain("on Edge box");
-    expect(text("monitor-state-m")).toBe("Running");
+    expect(text("monitor-state-m")).toBe("Up");
   });
 
   it("says why it does not check now", () => {

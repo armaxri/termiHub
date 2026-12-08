@@ -1314,7 +1314,11 @@ describe("one section label (#6156)", () => {
  * The count-badge rules allowed the 2xs tier: numbers overlaid on a row's dot
  * or icon, where a larger digit would not fit. Everything else is xs or up.
  */
-const COUNT_BADGE_2XS = [".connection-tree__jump-count", ".connection-tree__state-badge"];
+const COUNT_BADGE_2XS = [
+  ".connection-tree__jump-count",
+  ".connection-tree__state-badge",
+  ".activity-bar__badge",
+];
 
 describe("the 2xs tier is for count badges only (#6156)", () => {
   it("uses --font-size-2xs only in the count-badge rules", () => {
@@ -1332,8 +1336,9 @@ describe("the 2xs tier is for count badges only (#6156)", () => {
   });
 
   it("still finds the count badges (guard is not vacuous)", () => {
-    const list = readFileSync(join(COMPONENTS_DIR, "Sidebar", "ConnectionList.css"), "utf8");
-    const users = cssRules(list).filter((r) => r.body.includes("--font-size-2xs"));
+    const users = ["Sidebar/ConnectionList.css", "ActivityBar/ActivityBar.css"]
+      .flatMap((f) => cssRules(readFileSync(join(COMPONENTS_DIR, f), "utf8")))
+      .filter((r) => r.body.includes("--font-size-2xs"));
     expect(users.map((r) => r.selector).sort()).toEqual([...COUNT_BADGE_2XS].sort());
   });
 });

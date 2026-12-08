@@ -23,6 +23,8 @@ import { paramNumber, paramString, recordToolRun, useRerunAfterUpdate } from "./
 import { validatePort, validateHost, validateMac } from "@/utils/fieldValidation";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
+import { showUndoToast } from "@/utils/undoableDelete";
+import { tf } from "@/i18n/catalog";
 import { newId } from "@/services/transport/ids";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -129,11 +131,20 @@ export function WolPanel() {
     }
   }, [saveName, macError, mac, broadcast, port, loadDevices]);
 
+  /** Delete a saved device with Undo (#6831): Undo saves it back as it was. */
   const handleDeleteDevice = useCallback(
-    async (id: string) => {
+    async (device: WolDevice) => {
       try {
-        await networkWolDeviceDelete(id);
+        await networkWolDeviceDelete(device.id);
         await loadDevices();
+        showUndoToast(tf("wol.deleted", { name: device.name }), {
+          testId: "wol-delete-undo-toast",
+          onUndo: () => {
+            networkWolDeviceSave(device)
+              .then(loadDevices)
+              .catch((err) => toast.error(`Undo failed: ${errorMessage(err)}`));
+          },
+        });
       } catch (err) {
         setError(errorMessage(err));
         frontendLog("wol_panel", `WoL device delete failed: ${errorMessage(err)}`);
@@ -237,7 +248,7 @@ export function WolPanel() {
               variant="ghost"
               size="sm"
               icon={<Trash2 size={ICON_SIZE.xs} />}
-              onClick={() => handleDeleteDevice(device.id)}
+              onClick={() => handleDeleteDevice(device)}
               aria-label={`Delete ${device.name}`}
             />
           </Tooltip>

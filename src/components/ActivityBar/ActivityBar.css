@@ -71,6 +71,28 @@
   border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
 }
 
+/* A count that needs attention on the icon, e.g. monitors down (#6829). */
+.activity-bar__badge {
+  position: absolute;
+  top: var(--spacing-xs);
+  right: var(--spacing-xs);
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--spacing-xxs);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+  border-radius: var(--radius-full);
+  /* The filled danger button's pair, readable in every theme. */
+  background-color: var(--color-error);
+  color: var(--bg-primary);
+  pointer-events: none;
+}
+
 .activity-bar--right .activity-bar__indicator {
   left: auto;
   right: 0;
