@@ -105,9 +105,23 @@ const HINT_SQUEEZED: ByDesign = {
   why: "known defect #6938: the keyboard hint has no room at the minimum window",
 };
 
+/**
+ * Known (#6938): at 800x600 the toolbar with the monitor selector is wider
+ * than the window, so Disconnect is pushed past the right edge. Kept in the
+ * shots for the review; remove once #6938 lands.
+ */
+const MONITOR_TOOLBAR_OVERFLOW: ByDesign[] = (["overflow", "clipped-control"] as const).map(
+  (kind) => ({
+    kind,
+    match: /remote-desktop-disconnect/,
+    why: "known defect #6938: the monitor toolbar is wider than the minimum window",
+  })
+);
+
 /** The known findings a state shows until their fixes land. */
 function knownFindings(state: State): ByDesign[] {
   if (state.startsWith("clipboard-")) return [CLIPBOARD_UNDER_TOOLBAR, HINT_SQUEEZED];
+  if (state === "toolbar-monitors") return [HINT_SQUEEZED, ...MONITOR_TOOLBAR_OVERFLOW];
   return state.startsWith("serial-") || state.startsWith("first-frame") ? [] : [HINT_SQUEEZED];
 }
 
