@@ -23,7 +23,10 @@ import {
   pluginGateWaitCopy,
   pluginHasNativeCode,
   pluginInstallGateNote,
+  pluginNoPermissionsText,
+  pluginPermissionsHeading,
   pluginRowMarker,
+  pluginRunsJavaScript,
   pluginsIndicatorCopy,
   pluginTypeIcon,
   pluginTypeName,
@@ -144,6 +147,34 @@ describe("pluginHasNativeCode", () => {
       pluginHasNativeCode({ statusBarWidget: { entryPoint: "w.js", position: "right" } })
     ).toBe(false);
     expect(pluginHasNativeCode({})).toBe(false);
+  });
+});
+
+describe("JavaScript plugin access copy (#6923)", () => {
+  const parser: PluginExtensions = {
+    protocolParser: { name: "hex", description: "Hex", entryPoint: "parser.js" },
+  };
+  const widget: PluginExtensions = { statusBarWidget: { entryPoint: "w.js", position: "right" } };
+  const native: PluginExtensions = {
+    terminalBackend: { connectionType: "k8s", displayName: "K8s", configSchema: {} },
+  };
+
+  it("treats parsers and status-bar widgets as JavaScript", () => {
+    expect(pluginRunsJavaScript(parser)).toBe(true);
+    expect(pluginRunsJavaScript(widget)).toBe(true);
+    expect(pluginRunsJavaScript(native)).toBe(false);
+    expect(pluginRunsJavaScript({ theme: { themes: [] } })).toBe(false);
+  });
+
+  it("labels a JavaScript plugin's list as what it says it uses", () => {
+    expect(pluginPermissionsHeading(parser)).toBe("What it says it uses");
+    expect(pluginPermissionsHeading(native)).toBe("Requested permissions");
+  });
+
+  it("never says a JavaScript plugin requests no special permissions", () => {
+    expect(pluginNoPermissionsText(widget)).not.toContain("no special permissions");
+    expect(pluginNoPermissionsText(widget)).toContain("app and your connections");
+    expect(pluginNoPermissionsText(native)).toBe("This plugin requests no special permissions.");
   });
 });
 

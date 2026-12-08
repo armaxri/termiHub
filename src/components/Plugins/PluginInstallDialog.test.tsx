@@ -177,7 +177,9 @@ describe("PluginInstallDialog (#1997/#2036)", () => {
     );
     expect(document.querySelector('[data-testid="plugin-install-native-warning"]')).toBeNull();
     expect(
-      document.querySelector('[data-testid="plugin-install-frontend-gate"]')?.textContent
+      document.querySelector(
+        '[data-testid="plugin-install-frontend-warning"] [data-testid="plugin-install-gate-note"]'
+      )?.textContent
     ).toBe(
       "After installing, turn on frontend (JavaScript) plugins in Settings ▸ Plugins before it runs."
     );
@@ -211,6 +213,86 @@ describe("PluginInstallDialog (#1997/#2036)", () => {
   it("shows a no-permissions note when none are requested", () => {
     render(manifest({ permissions: [] }));
     expect(document.querySelector('[data-testid="plugin-install-no-perms"]')).not.toBeNull();
+  });
+
+  describe("JavaScript plugin access (#6923)", () => {
+    const parser = (permissions: PluginManifest["permissions"] = []) =>
+      manifest({
+        permissions,
+        extensions: {
+          protocolParser: { name: "hex", description: "Hex", entryPoint: "parser.js" },
+        },
+      });
+    const q = (id: string) => document.querySelector(`[data-testid="${id}"]`);
+
+    it("warns that a protocol parser runs weakly isolated JavaScript with full access", () => {
+      render(parser());
+      const text = q("plugin-install-frontend-warning")?.textContent ?? "";
+      expect(text).toContain("JavaScript — weakly isolated");
+      expect(text).toContain(
+        "full access to the app and your connections, and only weak isolation"
+      );
+      expect(text).toContain("whatever it lists below");
+      expect(text).toContain("sources you trust");
+      expect(q("plugin-install-native-warning")).toBeNull();
+    });
+
+    it("warns for a status-bar widget too", () => {
+      render(
+        manifest({
+          permissions: [],
+          extensions: {
+            statusBarWidget: { entryPoint: "widget.js", position: "right" },
+          },
+        })
+      );
+      expect(q("plugin-install-frontend-warning")).not.toBeNull();
+    });
+
+    it("never calls a JavaScript plugin harmless when it lists no permissions", () => {
+      render(parser());
+      expect(q("plugin-install-perm-title")?.textContent).toBe("What it says it uses");
+      const empty = q("plugin-install-no-perms")?.textContent ?? "";
+      expect(empty).not.toContain("no special permissions");
+      expect(empty).toContain("does not limit its JavaScript");
+    });
+
+    it("labels a JavaScript plugin's permissions as what it says it uses", () => {
+      render(parser(["terminal"]));
+      expect(q("plugin-install-perm-title")?.textContent).toBe("What it says it uses");
+      expect(q("plugin-install-perm-terminal")).not.toBeNull();
+    });
+
+    it("keeps the warning on the update route", () => {
+      act(() =>
+        root.render(
+          withTooltip(
+            React.createElement(PluginInstallDialog, {
+              filePath: "/tmp/hex-2.0.0.termihub-plugin",
+              manifest: parser(),
+              trust: trust(),
+              installedVersion: "1.0.0",
+              onClose,
+            })
+          )
+        )
+      );
+      expect(q("plugin-install-frontend-warning")).not.toBeNull();
+    });
+
+    it("hides the warning for a tampered (blocked) package", () => {
+      render(parser(), trust({ level: "tampered", warning: "blocked", isBlocked: true }));
+      expect(q("plugin-install-frontend-warning")).toBeNull();
+    });
+
+    it("leaves native and theme plugins with the requested-permissions wording", () => {
+      render(manifest({ permissions: [] }));
+      expect(q("plugin-install-frontend-warning")).toBeNull();
+      expect(q("plugin-install-perm-title")?.textContent).toBe("Requested permissions");
+      expect(q("plugin-install-no-perms")?.textContent).toBe(
+        "This plugin requests no special permissions."
+      );
+    });
   });
 
   it("shows the untrusted-source banner for an unsigned package", () => {
