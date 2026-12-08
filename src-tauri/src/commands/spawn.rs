@@ -363,8 +363,10 @@ pub fn take_pending_spawn(pending: State<'_, PendingSpawn>) -> Option<SpawnReque
 /// (SI-3, #1366).
 ///
 /// Every list is "what exists right now" — the picker renders a section per
-/// non-empty group, so an absent runtime simply drops its section rather than
-/// showing a disabled one. `wsl_distros` is always empty off Windows (the picker
+/// non-empty group. A runtime whose CLI is installed but whose engine is not
+/// running reports `*_installed` without `*_available`, and the picker shows it
+/// as a disabled "not running" row (#6996); an absent runtime drops its section.
+/// `wsl_distros` is always empty off Windows (the picker
 /// hides the WSL section there), and the image lists are only populated when the
 /// matching runtime reports itself available, so a stopped daemon costs one
 /// probe instead of a hanging `images` call.
@@ -379,10 +381,16 @@ pub struct SpawnOptions {
     pub wsl_distros: Vec<String>,
     /// Whether a usable Docker daemon responded.
     pub docker_available: bool,
+    /// Whether the Docker CLI is installed, running or not. Always true when
+    /// `docker_available` is.
+    pub docker_installed: bool,
     /// Local Docker images (`repository:tag`). Empty unless `docker_available`.
     pub docker_images: Vec<String>,
     /// Whether a usable Podman runtime responded.
     pub podman_available: bool,
+    /// Whether the Podman CLI is installed, running or not. Always true when
+    /// `podman_available` is.
+    pub podman_installed: bool,
     /// Local Podman images (`repository:tag`). Empty unless `podman_available`.
     pub podman_images: Vec<String>,
 }
@@ -410,16 +418,21 @@ pub async fn list_spawn_options() -> SpawnOptions {
 fn detect_spawn_options() -> SpawnOptions {
     let docker_available = crate::utils::docker_detect::is_docker_available();
     let podman_available = crate::utils::docker_detect::is_podman_available();
+    // Only a runtime that did not answer needs the cheaper client-only probe.
+    let docker_installed = docker_available || crate::utils::docker_detect::is_docker_installed();
+    let podman_installed = podman_available || crate::utils::docker_detect::is_podman_installed();
     SpawnOptions {
         shells: termihub_core::session::shell::detect_available_shells(),
         wsl_distros: wsl_distros(),
         docker_available,
+        docker_installed,
         docker_images: if docker_available {
             crate::utils::docker_detect::list_docker_images()
         } else {
             Vec::new()
         },
         podman_available,
+        podman_installed,
         podman_images: if podman_available {
             crate::utils::docker_detect::list_podman_images()
         } else {
@@ -464,6 +477,13 @@ mod tests {
         }
         if !options.podman_available {
             assert!(options.podman_images.is_empty());
+        }
+        // A running engine implies an installed CLI (#6996).
+        if options.docker_available {
+            assert!(options.docker_installed);
+        }
+        if options.podman_available {
+            assert!(options.podman_installed);
         }
 
         // WSL exists only on Windows; elsewhere the section must stay empty so

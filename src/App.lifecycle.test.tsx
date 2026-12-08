@@ -465,8 +465,10 @@ describe("App lifecycle (#5173)", () => {
         shells: ["bash"],
         wslDistros: [],
         dockerAvailable: false,
+        dockerInstalled: false,
         dockerImages: [],
         podmanAvailable: false,
+        podmanInstalled: false,
         podmanImages: [],
       });
       await mount();

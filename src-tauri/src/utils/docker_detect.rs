@@ -40,6 +40,32 @@ pub fn is_docker_available() -> bool {
         .unwrap_or(false)
 }
 
+/// Whether the Docker CLI is installed, whether or not its engine is running.
+///
+/// `docker --version` answers from the client alone, so it succeeds with the
+/// daemon stopped; the Session Picker uses it to show "Docker — not running"
+/// instead of dropping the section (#6996).
+pub fn is_docker_installed() -> bool {
+    cli_answers_version("docker")
+}
+
+/// Whether the Podman CLI is installed, whether or not its machine is running
+/// (#6996). See [`is_docker_installed`].
+pub fn is_podman_installed() -> bool {
+    cli_answers_version("podman")
+}
+
+/// Whether the container CLI `name` runs and answers `--version`.
+fn cli_answers_version(name: &str) -> bool {
+    no_window_command(container_cli(name))
+        .args(["--version"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
 /// List locally available Docker images as "repository:tag" strings.
 ///
 /// Filters out images with `<none>` repository or tag.
@@ -111,6 +137,19 @@ mod tests {
     fn docker_available_returns_bool() {
         // Should not panic regardless of whether Docker is installed
         let _available = is_docker_available();
+    }
+
+    #[test]
+    fn installed_probes_return_bool() {
+        // Only asks the CLI for its version: never starts an engine, and must
+        // not panic whether or not Docker / Podman is installed.
+        let _docker = is_docker_installed();
+        let _podman = is_podman_installed();
+    }
+
+    #[test]
+    fn a_missing_cli_is_not_installed() {
+        assert!(!cli_answers_version("termihub-no-such-container-cli-6996"));
     }
 
     #[test]

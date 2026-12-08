@@ -314,8 +314,10 @@ describe("api pass-through wrappers (#2975)", () => {
         shells: ["bash"],
         wslDistros: [],
         dockerAvailable: false,
+        dockerInstalled: false,
         dockerImages: [],
         podmanAvailable: false,
+        podmanInstalled: false,
         podmanImages: [],
       };
       mockedInvoke.mockResolvedValue(options);
