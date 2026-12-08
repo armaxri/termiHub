@@ -16,7 +16,7 @@ The checklist (supersedes the hand-run kit and #5516):
    ``test_product_run_file_manager_offer.py``).
 2. First-save credential chooser (#5409, #5484): OS Keychain pre-selected with
    *Recommended* and the change-later hint; master-password footers
-   Don't save this password·Continue → Back … Don't save this password·Create
+   Not for this connection·Continue → Back … Not for this connection·Create
    vault (#5825); Back; OS Keychain + Continue closes it with Save credentials
    still on (and in view, #5630), named in place with no toast (#5825); it is
    shown only once. Before that, #5630 grades one emphasised card, a disabled Create
@@ -497,7 +497,7 @@ class TestProductRunChecklist(
                 self.driver.get_text(t).strip() for t in (CHOOSER_BACK, CHOOSER_CANCEL, CHOOSER_CONTINUE)
             ]
             self.evidence(f"footer: {' · '.join(labels)}")
-            assert labels == ["Back", "Don't save this password", "Create vault"], labels
+            assert labels == ["Back", "Not for this connection", "Create vault"], labels
         with self.step(
             "checklist.chooser.back",
             "Back returns to the storage choice",

@@ -265,9 +265,7 @@ describe("CredentialStorageChooser (#5187)", () => {
     await act(async () => {
       void useAppStore.getState().requestStorageChoice("save");
     });
-    expect(query("credential-storage-chooser-cancel")!.textContent).toBe(
-      "Don't save this password"
-    );
+    expect(query("credential-storage-chooser-cancel")!.textContent).toBe("Not for this connection");
     await click("credential-storage-chooser-cancel");
 
     await openChooser();

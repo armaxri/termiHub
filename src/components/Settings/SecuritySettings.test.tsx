@@ -890,4 +890,48 @@ describe("SecuritySettings", () => {
       expect(await checkA11y(container)).toHaveNoViolations();
     });
   });
+  describe("before any storage choice (#6695)", () => {
+    const NOT_CHOSEN = { mode: "none", status: "unlocked", storageChosen: false } as const;
+
+    it("selects no card, so 'Don't save passwords' is not shown as the choice", async () => {
+      useAppStore.setState({ credentialStoreStatus: NOT_CHOSEN });
+      await render();
+      for (const id of [
+        "storage-mode-os-keychain",
+        "storage-mode-master-password",
+        "storage-mode-none",
+      ]) {
+        expect(query(id)?.getAttribute("aria-checked")).toBe("false");
+      }
+      expect(query("storage-mode-not-chosen")?.textContent).toContain("Not chosen yet.");
+    });
+
+    it("records 'Don't save passwords' as the choice when picked, keeping storage off", async () => {
+      useAppStore.setState({ credentialStoreStatus: NOT_CHOSEN });
+      backend.handle({
+        mark_credential_storage_chosen: () => ({
+          mode: "none",
+          status: "unlocked",
+          storageChosen: true,
+        }),
+      });
+      await render();
+      await act(async () => {
+        (query("storage-mode-none") as HTMLElement).click();
+      });
+      expect(backend.callsTo("mark_credential_storage_chosen")).toHaveLength(1);
+      expect(backend.callsTo("switch_credential_store")).toHaveLength(0);
+      expect(query("storage-mode-none")?.getAttribute("aria-checked")).toBe("true");
+      expect(query("storage-mode-not-chosen")).toBeNull();
+    });
+
+    it("shows the deliberate choice once it was made", async () => {
+      useAppStore.setState({
+        credentialStoreStatus: { mode: "none", status: "unlocked", storageChosen: true },
+      });
+      await render();
+      expect(query("storage-mode-none")?.getAttribute("aria-checked")).toBe("true");
+      expect(query("storage-mode-not-chosen")).toBeNull();
+    });
+  });
 });

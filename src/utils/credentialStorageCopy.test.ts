@@ -3,6 +3,7 @@ import type { SettingsField } from "@/types/schema";
 import {
   CREDENTIAL_STORAGE_CHOICES,
   CREDENTIAL_STORAGE_CHOOSE_TEXT,
+  CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL,
   CREDENTIAL_STORAGE_OFF_TEXT,
   credentialStorageOffText,
   credentialStorageParagraph,
@@ -100,5 +101,18 @@ describe("storage-off copy in Settings ▸ Passwords (#5685)", () => {
   it("uses one casing for OS Keychain in the editor help text", () => {
     expect(CREDENTIAL_STORAGE_CHOOSE_TEXT).toContain("OS Keychain");
     expect(CREDENTIAL_STORAGE_CHOOSE_TEXT).not.toContain("OS keychain");
+  });
+});
+
+describe("per-connection dismiss vs the app-wide option (#6695)", () => {
+  it("cannot be read as the 'Don't save passwords' storage option", () => {
+    const appWide = CREDENTIAL_STORAGE_CHOICES.find((c) => c.mode === "none")?.label ?? "";
+    const words = (s: string) => new Set(s.toLowerCase().split(/\s+/));
+    const shared = [...words(CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL)].filter((w) =>
+      words(appWide).has(w)
+    );
+    // The two used to differ by one word ("Don't save this password").
+    expect(shared).toEqual([]);
+    expect(CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL).toBe("Not for this connection");
   });
 });
