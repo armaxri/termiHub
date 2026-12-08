@@ -1,5 +1,14 @@
 import type { ReactNode } from "react";
-import { Check, CircleDot, MoreHorizontal, Play, Radio, ScrollText, Square } from "lucide-react";
+import {
+  Check,
+  CircleDot,
+  Merge,
+  MoreHorizontal,
+  Play,
+  Radio,
+  ScrollText,
+  Square,
+} from "lucide-react";
 import {
   Button,
   DropdownMenuContent,
@@ -47,6 +56,11 @@ export interface TerminalToolbarMoreProps {
   playback: PlaybackProgress | null;
   onRunAutomation: () => void;
   onStopPlayback: () => void;
+  /**
+   * Merge the active split into its neighbour, keeping its sessions (#6750).
+   * Omitted with one panel, which hides the row.
+   */
+  onMergePanel?: () => void;
   /** The active tab when it is a connected, direct serial terminal (#6753). */
   serialTab?: { id: string; sessionId: string } | null;
 }
@@ -196,10 +210,24 @@ function MoreMenuItems({
   playback,
   onRunAutomation,
   onStopPlayback,
+  onMergePanel,
   serialTab,
 }: TerminalToolbarMoreProps) {
   return (
     <>
+      {onMergePanel && (
+        <>
+          <MenuItem
+            icon={<RowIcon icon={<Merge size={ICON_SIZE.sm} />} />}
+            shortcut={getActionAccelerator("merge-panel")}
+            onSelect={onMergePanel}
+            data-testid="terminal-view-merge-panel"
+          >
+            {t("terminalToolbar.mergePanel")}
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      )}
       <MenuItem
         icon={<RowIcon icon={<Radio size={ICON_SIZE.sm} />} />}
         shortcut={getActionAccelerator("toggle-broadcast")}

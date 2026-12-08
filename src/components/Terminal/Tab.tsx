@@ -59,6 +59,7 @@ import {
 } from "@/components/ui";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import type { WindowInfo } from "@/types/window";
+import type { PanelMoveTarget } from "@/utils/panelTargets";
 import { buildWindowPickerEntries, hasOtherWindows, tabCountHint } from "@/utils/windowPicker";
 import type { RunningAutomationInfo } from "@/utils/automationTabBadge";
 import { TabAutomationBadge } from "./TabAutomationBadge";
@@ -243,14 +244,26 @@ interface TabProps {
   onMoveRight?: () => void;
   /** Split the tab out into a new panel (#4329). Omitted when it is alone in its panel. */
   onMoveToNewPanel?: () => void;
+  /**
+   * The group's other panels, for "Move to panel ▸" (#6750). Empty or omitted
+   * with one panel, which hides the submenu.
+   */
+  moveTargets?: readonly PanelMoveTarget[];
+  /** Move the tab into the existing panel `panelId` (#6750). */
+  onMoveToPanel?: (panelId: string) => void;
 }
 
-/** Context-menu items that reorder or split out a tab without dragging it (#4329). */
+/** Context-menu items that reorder or split out a tab without dragging it (#4329, #6750). */
 function TabMoveItems({
   onMoveLeft,
   onMoveRight,
   onMoveToNewPanel,
-}: Pick<TabProps, "onMoveLeft" | "onMoveRight" | "onMoveToNewPanel">) {
+  moveTargets,
+  onMoveToPanel,
+}: Pick<
+  TabProps,
+  "onMoveLeft" | "onMoveRight" | "onMoveToNewPanel" | "moveTargets" | "onMoveToPanel"
+>) {
   return (
     <>
       <MenuItem
@@ -271,6 +284,25 @@ function TabMoveItems({
         <MenuItem onSelect={() => onMoveToNewPanel()} data-testid="tab-context-move-new-panel">
           <SquareSplitHorizontal size={ICON_SIZE.sm} /> Move to new panel
         </MenuItem>
+      )}
+      {moveTargets && moveTargets.length > 0 && onMoveToPanel && (
+        <MenuSub>
+          <MenuSubTrigger data-testid="tab-context-move-panel">
+            <LayoutGrid size={ICON_SIZE.sm} /> Move to panel
+          </MenuSubTrigger>
+          <MenuSubContent data-testid="tab-context-move-panel-submenu">
+            {moveTargets.map((target) => (
+              <MenuItem
+                key={target.panelId}
+                onSelect={() => onMoveToPanel(target.panelId)}
+                data-testid={`tab-context-move-panel-${target.panelId}`}
+              >
+                <LayoutGrid size={ICON_SIZE.sm} /> {target.place}
+                {target.activeTitle && <span className="ui-menu__hint">{target.activeTitle}</span>}
+              </MenuItem>
+            ))}
+          </MenuSubContent>
+        </MenuSub>
       )}
     </>
   );
@@ -313,12 +345,16 @@ export function Tab({
   onMoveLeft,
   onMoveRight,
   onMoveToNewPanel,
+  moveTargets,
+  onMoveToPanel,
 }: TabProps) {
   const moveItems = (
     <TabMoveItems
       onMoveLeft={onMoveLeft}
       onMoveRight={onMoveRight}
       onMoveToNewPanel={onMoveToNewPanel}
+      moveTargets={moveTargets}
+      onMoveToPanel={onMoveToPanel}
     />
   );
   const shownTitle = displayTitle ?? tab.title;

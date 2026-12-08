@@ -13,6 +13,7 @@ import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import { TerminalTab } from "@/types/terminal";
 import { getAllLeaves } from "@/utils/panelTree";
 import { closePanelGuarded } from "@/utils/tabGroupCloseGuard";
+import { mergePanel } from "@/utils/panelMove";
 import { Button, Tooltip, toast } from "@/components/ui";
 import { TerminalPortalProvider } from "./TerminalRegistry";
 import { TerminalCommandBridge } from "./TerminalCommandBridge";
@@ -358,6 +359,9 @@ export function TerminalView() {
               aria-orientation="vertical"
             />
             <TerminalToolbarMore
+              onMergePanel={
+                activePanelId && allLeaves.length > 1 ? () => mergePanel(activePanelId) : undefined
+              }
               broadcastActive={broadcastActive}
               onToggleBroadcast={handleToggleBroadcast}
               loggingActive={isActiveSessionLogging}

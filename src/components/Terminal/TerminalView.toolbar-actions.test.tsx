@@ -365,7 +365,9 @@ describe("TerminalView — toolbar layout icons and the … menu (#5559, #5756)"
     expect(sidebar.closest('[data-testid="terminal-view-toolbar-layout"]')).toBeNull();
     expect(sidebar.previousElementSibling?.getAttribute("role")).toBe("separator");
     expect(button("terminal-view-more-actions")).not.toBeNull();
+    // Two panels: "Merge panels" leads the menu (#6750).
     expect(ids('[data-testid="terminal-view-more-menu"]')).toEqual([
+      "terminal-view-merge-panel",
       "terminal-view-broadcast",
       "terminal-view-toggle-logging",
       "terminal-view-record",

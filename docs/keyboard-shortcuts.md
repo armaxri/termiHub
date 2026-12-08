@@ -47,6 +47,12 @@ shell keymap and cannot collide with `Ctrl+<key>` shell shortcuts. Close panel
 is `Cmd+Alt+W` there, next to Close tab (`Cmd+W`) and Close tab group
 (`Cmd+Shift+W`).
 
+**Move tab to panel ↑↓←→** moves the active tab into the panel on that side,
+keeping its session (#6750). On macOS it is `Cmd+Alt+Shift+<Arrow>`, the Focus
+panel chord plus Shift. On Windows/Linux it ships unbound:
+`Ctrl+Alt+Shift+<Arrow>` moves the window to another workspace on GNOME and KDE.
+Bind it in Settings ▸ Keyboard if you want it.
+
 ### Chords termiHub keeps clear of
 
 - **Close tab group** moved from `Ctrl+Shift+Q` to `Ctrl+Shift+F4` (#5316).
@@ -125,6 +131,7 @@ binding:
 | New terminal             | `` Cmd+Shift+` ``       | `` Ctrl+Shift+` ``            |
 | Split right / Split down | `Cmd+\` / `Cmd+Shift+\` | `Alt+Shift+\` / `Alt+Shift+-` |
 | Close panel              | `Cmd+Alt+W`             | `Alt+Shift+W`                 |
+| Merge panels             | unbound                 | unbound                       |
 | Toggle sidebar           | `Cmd+B`                 | `Ctrl+Shift+B`                |
 | Broadcast input…         | `Cmd+Shift+B`           | `Alt+Shift+B`                 |
 | Log session output       | unbound                 | unbound                       |
@@ -422,6 +429,23 @@ A **tab-group chip** above the strip answers to:
 | Key                                      | Action              |
 | ---------------------------------------- | ------------------- |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Close the tab group |
+
+## Moving tabs between panels
+
+With two or more panels open, a tab moves into another panel without dragging:
+
+- The tab's context menu has **Move to panel ▸**, which lists the other panels
+  by where they sit ("Right", "Top left", or "Pane 3" when two share a place)
+  and the tab each one shows.
+- **Move tab to panel left / right / above / below** move the active tab from
+  the keyboard or the command palette.
+- **Merge panels** (in the toolbar's "…" menu and the command palette) moves
+  every tab of the active panel into the panel next to it and removes the
+  split. No session ends.
+
+Closing a panel that holds sessions or unsaved editors asks first, and leads
+with **Merge into …**, which keeps them all. **Close and end N sessions** is the second choice. Only **Never** in **Ask before closing a live
+session** closes such a panel without asking.
 
 ## Closing tabs
 
