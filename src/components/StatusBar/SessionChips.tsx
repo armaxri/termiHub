@@ -1,6 +1,5 @@
 import { Cable, Route, Shield, ShieldAlert, ShieldCheck, TerminalSquare } from "lucide-react";
 import { useAppStore, getActiveTab } from "@/store/appStore";
-import { useEffect } from "react";
 import { serialStatusChip, telnetStatusChip } from "@/utils/sessionStatusChips";
 import { sshSecurityChip, type SshTrustLevel } from "@/utils/sshSecurityChip";
 import { localShellChip } from "@/utils/localShellChip";
