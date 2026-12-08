@@ -1,6 +1,7 @@
 /**
  * Serial line control for serial tabs (#6753): send a BREAK, set DTR / RTS
- * and pulse DTR to reset a board.
+ * and pulse DTR to reset a board — on a direct port, or on one on a remote
+ * agent's host (#6761).
  *
  * The backend is the source of truth for the line levels; this store mirrors
  * them per session so the "…" menu, the terminal context menu and the palette
@@ -13,6 +14,7 @@ import { toast } from "@/components/ui";
 import { formatClock } from "@/components/Terminal/dropCopy";
 import { t, tf } from "@/i18n/catalog";
 import { errorMessage } from "@/utils/errorMessage";
+import { readConfigString } from "@/utils/connectionConfigFields";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
 import type { TerminalTab } from "@/types/terminal";
@@ -49,14 +51,66 @@ export const useSerialLineStore = create<SerialLineStore>((set) => ({
     }),
 }));
 
+/** A connected terminal tab with its session. */
+type SessionTab = TerminalTab & { sessionId: string };
+
 /**
- * Whether a tab is a connected, direct serial terminal. Serial tabs on a
- * remote agent are not offered line control yet.
+ * Where a connected serial terminal's port is: `"direct"` on this machine,
+ * `"agent"` on a remote agent's host (#6761), `null` for any other tab.
  */
-export function isSerialTerminalTab(tab: TerminalTab | null | undefined): tab is TerminalTab & {
-  sessionId: string;
-} {
-  return !!tab && tab.contentType === "terminal" && tab.config.type === "serial" && !!tab.sessionId;
+export function serialTabKind(tab: TerminalTab | null | undefined): "direct" | "agent" | null {
+  if (!tab || tab.contentType !== "terminal" || !tab.sessionId) return null;
+  if (tab.config.type === "serial") return "direct";
+  if (
+    tab.config.type === "remote-session" &&
+    readConfigString(tab.config, "sessionType") === "serial"
+  ) {
+    return "agent";
+  }
+  return null;
+}
+
+/**
+ * Whether a tab is a connected serial terminal offered line control. A direct
+ * serial tab always is; an agent-hosted one (#6761) only once its agent has
+ * reported the line levels — an older agent never does, so its tab keeps the
+ * menus without the serial section. Pass the store's `states` from a
+ * subscription to re-render when they arrive.
+ */
+export function isSerialTerminalTab(
+  tab: TerminalTab | null | undefined,
+  states: Record<string, SerialLineState> = useSerialLineStore.getState().states
+): tab is SessionTab {
+  switch (serialTabKind(tab)) {
+    case "direct":
+      return true;
+    case "agent":
+      return !!states[(tab as SessionTab).sessionId];
+    default:
+      return false;
+  }
+}
+
+/** Agent sessions already asked for their line levels (#6761). */
+const probedAgentSessions = new Set<string>();
+
+/**
+ * Ask an agent-hosted serial tab's agent for its line levels once per
+ * session, so its menus can offer the serial section (#6761). A direct tab
+ * and an already-asked session are left alone; an agent that cannot answer
+ * leaves the section hidden.
+ */
+export function probeAgentSerialLine(tab: TerminalTab | null | undefined): void {
+  if (serialTabKind(tab) !== "agent") return;
+  const { sessionId } = tab as SessionTab;
+  if (probedAgentSessions.has(sessionId)) return;
+  probedAgentSessions.add(sessionId);
+  void refreshSerialLineState(sessionId);
+}
+
+/** Forget which agent sessions were asked (tests). */
+export function resetSerialLineProbes(): void {
+  probedAgentSessions.clear();
 }
 
 /** Fetch a session's line levels into the store; quietly drops a failure. */

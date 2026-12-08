@@ -106,6 +106,13 @@ pub const MSG_OUTPUT_FLOW: u8 = 0x0E;
 /// takes credit (#4768).
 pub const MSG_OUTPUT_ACK: u8 = 0x0F;
 
+/// Agent → Daemon: a serial line state / action request for this session's
+/// port (#6761). Payload: JSON
+/// [`SerialLineRequest`](super::serial_line_rpc::SerialLineRequest). Sent only
+/// to a daemon that advertised [`CAP2_SERIAL_LINE`] in [`MSG_CAPABILITIES`];
+/// a daemon from before it would log and skip the unknown frame.
+pub const MSG_SERIAL_LINE_REQUEST: u8 = 0x10;
+
 /// Output bytes a daemon keeps sent but unacknowledged to a worker that
 /// returns credit with [`MSG_OUTPUT_ACK`] (#4439). Matches the worker's
 /// per-session transport budget, so the bytes queued on the worker's transport
@@ -207,6 +214,12 @@ pub const MSG_RECONNECT: u8 = 0x8F;
 /// carries on; a pre-#5896 daemon never sends it, and the desktop's security
 /// popover then says only "Encrypted (SSH)".
 pub const MSG_SSH_ALGORITHMS: u8 = 0x90;
+/// Daemon → Agent: the reply to a [`MSG_SERIAL_LINE_REQUEST`] (#6761).
+/// Payload: JSON
+/// [`SerialLineResponse`](super::serial_line_rpc::SerialLineResponse),
+/// carrying the request's id. Only the connection that sent the request
+/// receives it.
+pub const MSG_SERIAL_LINE_RESPONSE: u8 = 0x91;
 
 /// [`MSG_CAPABILITIES`] flag: the daemon serves [`MSG_PROCESS_REQUEST`] through
 /// its session backend's process manager.
@@ -262,6 +275,12 @@ pub const CAP_FILE_REALPATH: u8 = 0x80;
 /// worker answers "not supported" without asking and the upload restarts
 /// from zero.
 pub const CAP2_FILE_TRUNCATE: u8 = 0x01;
+
+/// Second [`MSG_CAPABILITIES`] flag byte: the daemon's backend is a serial
+/// port and it serves [`MSG_SERIAL_LINE_REQUEST`] (#6761). A daemon from
+/// before it does not set it, so the worker never asks it and the desktop
+/// hides the serial line rows for that session.
+pub const CAP2_SERIAL_LINE: u8 = 0x02;
 
 /// Maximum allowed frame payload size (16 MiB).
 const MAX_PAYLOAD_SIZE: u32 = 16 * 1024 * 1024;

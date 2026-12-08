@@ -103,7 +103,11 @@ import { ZoomOverlay } from "./ZoomOverlay";
 import { NetworkToolHost } from "./NetworkToolHost";
 import { NetworkToolSlot } from "./NetworkToolSlot";
 import { TerminalContextMenu, useTerminalQuickActionMode } from "./TerminalContextMenu";
-import { isSerialTerminalTab } from "@/services/serialLine";
+import {
+  isSerialTerminalTab,
+  probeAgentSerialLine,
+  useSerialLineStore,
+} from "@/services/serialLine";
 import {
   describePointerHits,
   dispatchTabDrop,
@@ -269,6 +273,8 @@ export function SplitView() {
   const moveTabToWindow = useAppStore((s) => s.moveTabToWindow);
   const setDraggingTabId = useAppStore((s) => s.setDraggingTabId);
   const zoomedTabId = useAppStore((s) => s.zoomedTabId);
+  // An agent-hosted serial tab's rows appear once its levels are known (#6761).
+  const serialLineStates = useSerialLineStore((s) => s.states);
   const setZoomedTabId = useAppStore((s) => s.setZoomedTabId);
   const terminalSpawnErrors = useAppStore((s) => s.terminalSpawnErrors);
   // Connecting flags sourced from the authoritative `session-lifecycle` region
@@ -616,7 +622,9 @@ export function SplitView() {
                 // in-panel one (#4915) — previously only the title's tab menu.
                 <TerminalContextMenu
                   tabId={zoomedTabId}
-                  serialSessionId={isSerialTerminalTab(zoomedTab) ? zoomedTab.sessionId : null}
+                  serialSessionId={
+                    isSerialTerminalTab(zoomedTab, serialLineStates) ? zoomedTab.sessionId : null
+                  }
                   quickAction={zoomQuickAction}
                   triggerTestId={`zoom-terminal-context-trigger-${zoomedTabId}`}
                   className="terminal-context-trigger"
@@ -858,6 +866,13 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
 
   const zoomedTabId = useAppStore((s) => s.zoomedTabId);
   const renameTab = useAppStore((s) => s.renameTab);
+  // Serial line levels: an agent-hosted serial tab gets its serial menu rows
+  // once its agent reported them (#6761); the shown tab asks for them.
+  const serialLineStates = useSerialLineStore((s) => s.states);
+  const shownTab = panel.tabs.find((t) => t.id === panel.activeTabId);
+  useEffect(() => {
+    probeAgentSerialLine(shownTab);
+  }, [shownTab]);
   const tabHorizontalScrolling = useAppStore((s) => s.tabHorizontalScrolling);
   const setTabHorizontalScrolling = useAppStore((s) => s.setTabHorizontalScrolling);
   const tabColors = useAppStore((s) => s.tabColors);
@@ -1063,7 +1078,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
               <TerminalContextMenu
                 key={tab.id}
                 tabId={tab.id}
-                serialSessionId={isSerialTerminalTab(tab) ? tab.sessionId : null}
+                serialSessionId={isSerialTerminalTab(tab, serialLineStates) ? tab.sessionId : null}
                 quickAction={useQuickAction}
                 triggerTestId={`terminal-context-trigger-${tab.id}`}
                 className={
