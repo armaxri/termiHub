@@ -1259,7 +1259,7 @@ export function FileBrowser() {
         refresh();
       } else {
         frontendLog("file_browser", `VS Code edit failed for ${remotePath}: ${errorMessage(err)}`);
-        toast.error(`Failed to save "${name}" from VS Code: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't save "${name}" from VS Code`, reason: err });
       }
     })
       .then((fn) => {
@@ -1458,21 +1458,24 @@ export function FileBrowser() {
         case "vscode":
           openInVscode(entry.path).catch((err: unknown) => {
             frontendLog("file_browser", `Open in VS Code failed: ${errorMessage(err)}`);
-            toast.error(`Failed to open "${entry.name}" in VS Code: ${errorMessage(err)}`);
+            toast.failure({ title: `Couldn't open "${entry.name}" in VS Code`, reason: err });
           });
           break;
         case "openInExplorer":
           // Local-only: open the OS-native file manager at this folder.
           localOpenFolder(entry.path).catch((err: unknown) => {
             frontendLog("file_browser", `Open in file manager failed: ${errorMessage(err)}`);
-            toast.error(`Failed to open "${entry.name}" in the file manager: ${errorMessage(err)}`);
+            toast.failure({
+              title: `Couldn't open "${entry.name}" in the file manager`,
+              reason: err,
+            });
           });
           break;
         case "openFolderVscode":
           // Local-only: open this folder as a VS Code workspace (`code <dir>`).
           openInVscode(entry.path).catch((err: unknown) => {
             frontendLog("file_browser", `Open folder in VS Code failed: ${errorMessage(err)}`);
-            toast.error(`Failed to open "${entry.name}" in VS Code: ${errorMessage(err)}`);
+            toast.failure({ title: `Couldn't open "${entry.name}" in VS Code`, reason: err });
           });
           break;
         case "copy":
@@ -1494,7 +1497,7 @@ export function FileBrowser() {
             .then(() => toast.success("Copied name"))
             .catch((err: unknown) => {
               frontendLog("file_browser", `Copy name failed: ${errorMessage(err)}`);
-              toast.error(`Failed to copy name: ${errorMessage(err)}`);
+              toast.failure({ title: "Couldn't copy name", reason: err });
             });
           break;
         case "copyPath":
@@ -1503,7 +1506,7 @@ export function FileBrowser() {
             .then(() => toast.success("Copied path"))
             .catch((err: unknown) => {
               frontendLog("file_browser", `Copy path failed: ${errorMessage(err)}`);
-              toast.error(`Failed to copy path: ${errorMessage(err)}`);
+              toast.failure({ title: "Couldn't copy path", reason: err });
             });
           break;
         case "rename": {
@@ -1666,7 +1669,11 @@ export function FileBrowser() {
   const handleOpenInExplorer = useCallback(() => {
     localOpenFolder(currentPath).catch((err: unknown) => {
       frontendLog("file_browser", `Open in file manager failed: ${errorMessage(err)}`);
-      toast.error(`Failed to open the file manager: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't open the file manager",
+        reason: err,
+        retry: handleOpenInExplorer,
+      });
     });
   }, [currentPath]);
 
@@ -1674,7 +1681,11 @@ export function FileBrowser() {
   const handleOpenFolderInVscode = useCallback(() => {
     openInVscode(currentPath).catch((err: unknown) => {
       frontendLog("file_browser", `Open folder in VS Code failed: ${errorMessage(err)}`);
-      toast.error(`Failed to open the folder in VS Code: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't open the folder in VS Code",
+        reason: err,
+        retry: handleOpenFolderInVscode,
+      });
     });
   }, [currentPath, openInVscode]);
 
@@ -1800,9 +1811,10 @@ export function FileBrowser() {
                   // A clean delete shows as the rows going away (#5859).
                   if (failed.length > 0) {
                     const names = failed.map((e) => e.name).join(", ");
-                    toast.error(
-                      `Deleted ${deleted} ${noun(deleted)}, ${failed.length} failed: ${names}`
-                    );
+                    toast.failure({
+                      title: `Couldn't delete ${failed.length} ${noun(failed.length)}`,
+                      reason: `${names} (${deleted} ${noun(deleted)} deleted)`,
+                    });
                   }
                 }
               );
@@ -1882,7 +1894,7 @@ export function FileBrowser() {
       .then(() => toast.success("Copied path"))
       .catch((err: unknown) => {
         frontendLog("file_browser", `Copy path failed: ${errorMessage(err)}`);
-        toast.error(`Failed to copy path: ${errorMessage(err)}`);
+        toast.failure({ title: "Couldn't copy path", reason: err });
       });
   }, [currentPath]);
 

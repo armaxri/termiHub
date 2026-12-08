@@ -3,7 +3,6 @@ import { FolderOpen, Pencil, Trash2 } from "lucide-react";
 import { Button, Input, Modal, Tooltip, toast, EmptyState } from "@/components/ui";
 import { useFileBookmarksStore } from "@/store/fileBookmarksStore";
 import type { FileBookmark } from "@/types/fileBookmark";
-import { errorMessage } from "@/utils/errorMessage";
 import { isImeComposing } from "@/utils/imeComposition";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -61,7 +60,7 @@ export function FileBookmarksDialog({
     try {
       await rename(b.id, name);
     } catch (err) {
-      toast.error(`Could not rename bookmark: ${errorMessage(err)}`);
+      toast.failure({ title: "Couldn't rename bookmark", reason: err });
     }
   };
 
@@ -69,7 +68,11 @@ export function FileBookmarksDialog({
     try {
       await remove(b.id);
     } catch (err) {
-      toast.error(`Could not remove bookmark: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't remove bookmark",
+        reason: err,
+        retry: () => void handleRemove(b),
+      });
     }
   };
 
