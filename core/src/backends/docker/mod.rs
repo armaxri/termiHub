@@ -6,11 +6,13 @@
 
 mod exit;
 mod file_browser;
+mod image;
 mod list;
 mod monitoring;
 mod process;
 mod reattach;
 mod runtime;
+mod shell;
 mod transfer;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,7 +22,6 @@ use bollard::container::{
     Config, CreateContainerOptions, RemoveContainerOptions, StopContainerOptions,
 };
 use bollard::exec::{CreateExecOptions, ResizeExecOptions, StartExecOptions, StartExecResults};
-use bollard::image::CreateImageOptions;
 use bollard::models::HostConfig;
 use futures_util::StreamExt;
 use tokio::io::AsyncWriteExt;
@@ -52,6 +53,7 @@ pub use self::transfer::{
 use self::file_browser::DockerFileBrowser;
 use self::monitoring::docker_monitoring_provider;
 use self::process::docker_process_manager;
+use self::shell::{shell_command, AUTO_SHELL_LABEL};
 
 use crate::output::OUTPUT_CHANNEL_CAPACITY;
 
@@ -871,15 +873,17 @@ impl ConnectionType for Docker {
                             key: "shell".to_string(),
                             label: "Shell".to_string(),
                             description: Some(
-                                "Shell to use inside the container. Default: /bin/sh".to_string(),
+                                "Shell to use inside the container. Empty: bash when the \
+                                 container has it, else sh"
+                                    .to_string(),
                             ),
                             help_text: None,
                             field_type: FieldType::Text,
                             required: false,
                             default: None,
-                            // The placeholder is the shell an empty field uses, so it
-                            // does not read as a different default (#6644).
-                            placeholder: Some("/bin/sh".to_string()),
+                            // The placeholder says what an empty field does, so it
+                            // does not read as a different default (#6644, #6994).
+                            placeholder: Some(AUTO_SHELL_LABEL.to_string()),
                             supports_env_expansion: false,
                             supports_tilde_expansion: false,
                             visible_when: None,
@@ -1087,10 +1091,7 @@ impl ConnectionType for Docker {
         let client =
             super::race_connect(cancel.clone(), connect_to_runtime(&config.runtime)).await?;
 
-        let shell = config
-            .shell
-            .clone()
-            .unwrap_or_else(|| "/bin/sh".to_string());
+        let shell_cmd = shell_command(config.shell.as_deref());
 
         // Obtain the container to exec into. `New` mode (default) pulls the image
         // and creates + starts a fresh container; `Existing` mode targets a
@@ -1099,33 +1100,12 @@ impl ConnectionType for Docker {
         // down on disconnect/drop.
         let (container_id, manage_container): (String, bool) = match config.container_mode {
             ContainerMode::New => {
-                // Pull the image if it's not already available locally. Racing the
-                // whole pull against the token lets a cancel abort a long download
+                // Pull the image only when it is not available locally (#6994),
+                // reporting the pull as its own connect stage. Racing the pull
+                // against the token lets a cancel abort a long download
                 // promptly; still no container exists, so nothing leaks on cancel.
-                info!(image = %config.image, "Pulling Docker image");
-                let pull = async {
-                    let pull_opts = CreateImageOptions {
-                        from_image: config.image.as_str(),
-                        ..Default::default()
-                    };
-                    let mut pull_stream = client.create_image(Some(pull_opts), None, None);
-                    while let Some(result) = pull_stream.next().await {
-                        match result {
-                            Ok(info) => {
-                                debug!(?info, "Image pull progress");
-                            }
-                            Err(e) => {
-                                return Err(SessionError::SpawnFailed(format!(
-                                    "Failed to pull image '{}': {e}",
-                                    config.image
-                                )));
-                            }
-                        }
-                    }
-                    Ok(())
-                };
-                super::race_connect(cancel.clone(), pull).await?;
-                info!(image = %config.image, "Image ready");
+                super::race_connect(cancel.clone(), image::ensure_image(&client, &config.image))
+                    .await?;
 
                 let container_name = generate_container_name();
 
@@ -1270,7 +1250,7 @@ impl ConnectionType for Docker {
                 attach_stdout: Some(true),
                 attach_stderr: Some(true),
                 tty: Some(true),
-                cmd: Some(vec![shell]),
+                cmd: Some(shell_cmd),
                 working_dir: config.working_directory.clone(),
                 ..Default::default()
             };
@@ -2002,9 +1982,9 @@ mod tests {
             .unwrap();
         assert!(!shell.required);
         assert!(matches!(shell.field_type, FieldType::Text));
-        // The placeholder is the shell an empty field uses (#6644).
-        assert_eq!(shell.placeholder.as_deref(), Some("/bin/sh"));
-        assert!(shell.description.as_deref().unwrap().contains("/bin/sh"));
+        // The placeholder says what an empty field does (#6644, #6994).
+        assert_eq!(shell.placeholder.as_deref(), Some("Auto (bash, else sh)"));
+        assert!(shell.description.as_deref().unwrap().contains("bash"));
     }
 
     #[test]
