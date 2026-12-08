@@ -505,8 +505,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // moving it would disturb the ConnectionSettingsForm/DynamicForm lifecycle for
   // no validation benefit (the type is picked from a closed list).
   // A new connection opened on a type and settings, e.g. the host a palette
-  // search named (#6685). Like a carried draft it seeds the form while the
-  // baseline stays the default, so the editor is dirty: nothing is saved yet.
+  // search named (#6685) or a port a network tool found open (#6833). Like a
+  // carried draft it seeds the form while the baseline stays the default, so
+  // the editor is dirty: nothing is saved yet.
   // Captured once at mount (a lazy state initializer), like the baseline above.
   const [prefilled] = useState(() => {
     const prefill = meta.prefill;

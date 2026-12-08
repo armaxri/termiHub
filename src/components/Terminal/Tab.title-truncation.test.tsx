@@ -177,3 +177,17 @@ describe("middle truncation (#5827)", () => {
     expect(q("tab-a")!.getAttribute("title")).toBe("/dev/ttyUSB0");
   });
 });
+
+describe("dotted numbers (#6895)", () => {
+  it("draws a title with an IP address in tabular figures, so its dots show", () => {
+    renderTabs([makeTab("a", "Ping: 192.168.1.10"), makeTab("b", "Ping: db1.example.com")]);
+    const title = (id: string) => q(`tab-${id}`)!.querySelector(".tab__title")!;
+    expect(title("a").classList.contains("tab__title--figures")).toBe(true);
+    // The text itself is intact: every dot is in the DOM.
+    expect(title("a").textContent).toBe("Ping: 192.168.1.10");
+    expect(title("b").classList.contains("tab__title--figures")).toBe(false);
+    expect(ruleBody(tabBarCss, ".tab__title--figures")).toMatch(
+      /font-variant-numeric:\s*tabular-nums;/
+    );
+  });
+});

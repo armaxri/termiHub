@@ -112,6 +112,18 @@ pub enum HostMessage {
     /// one Display Control monitor-layout PDU. Appended (never reordered) for
     /// wire compatibility.
     SetMonitorLayout(Vec<MonitorRect>),
+    /// [`Resize`](Self::Resize) with the client's display scale (#6928): the
+    /// sidecar sends `scale_percent` as the monitor's desktop scale factor, so
+    /// the server scales its UI to the HiDPI resolution instead of showing tiny
+    /// text. Appended (never reordered) for wire compatibility.
+    ResizeScaled {
+        /// Requested width in pixels.
+        width: u16,
+        /// Requested height in pixels.
+        height: u16,
+        /// The client's display scale in percent (100 = no scaling).
+        scale_percent: u32,
+    },
 }
 
 /// A message from the sidecar **to** the desktop (written to the sidecar's stdout).
@@ -437,6 +449,17 @@ mod tests {
         ];
         let out = round_trip_host(HostMessage::SetMonitorLayout(monitors.clone())).await;
         assert_eq!(out, HostMessage::SetMonitorLayout(monitors));
+    }
+
+    #[tokio::test]
+    async fn scaled_resize_round_trips() {
+        // #6928: the HiDPI display scale crosses to the sidecar with the size.
+        let msg = HostMessage::ResizeScaled {
+            width: 2400,
+            height: 1600,
+            scale_percent: 200,
+        };
+        assert_eq!(round_trip_host(msg.clone()).await, msg);
     }
 
     #[tokio::test]

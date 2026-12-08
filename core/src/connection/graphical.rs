@@ -986,6 +986,21 @@ pub trait GraphicalBackend: Send + Sync {
     /// running at its current size either way.
     async fn resize(&self, width_px: u16, height_px: u16) -> Result<(), SessionError>;
 
+    /// [`resize`](Self::resize) carrying the client's display scale in percent
+    /// (200 on a Retina screen, #6928), so a server that can scale its UI does.
+    ///
+    /// The default ignores the scale; RDP passes it on as the desktop scale
+    /// factor of its Display Control layout.
+    async fn resize_scaled(
+        &self,
+        width_px: u16,
+        height_px: u16,
+        scale_percent: Option<u32>,
+    ) -> Result<(), SessionError> {
+        let _ = scale_percent;
+        self.resize(width_px, height_px).await
+    }
+
     /// Ask the backend to re-emit a full framebuffer frame.
     ///
     /// Used when a window (re)attaches to a still-live session — a cross-window

@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Cpu, MonitorX, Package, ShieldAlert } from "lucide-react";
+import { Braces, Cpu, MonitorX, Package, ShieldAlert } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type {
   PluginAccessDiff,
   PluginInstallConfirmations,
@@ -11,9 +12,15 @@ import type {
 } from "@/types/plugin";
 import { BreakableToken, Button, Checkbox, Modal } from "@/components/ui";
 import {
+  FRONTEND_PLUGIN_RISK_DESCRIPTION,
+  FRONTEND_PLUGIN_RISK_TITLE,
   PERMISSION_DESCRIPTIONS,
   PERMISSION_LABELS,
   pluginHasNativeCode,
+  pluginInstallGateNote,
+  pluginNoPermissionsText,
+  pluginPermissionsHeading,
+  pluginRunsJavaScript,
   pluginTypeLabel,
   trustBanner,
 } from "./pluginPresentation";
@@ -158,7 +165,15 @@ export function installButtonLabel(
  * type, file) comes first, for every trust level, so the user knows which
  * plugin the trust decision is about. The call-outs follow as one block in
  * priority order: added access (the strongest), provenance with the trust
- * checkbox, then the neutral sandbox note.
+ * checkbox, the JavaScript warning, then the neutral sandbox note.
+ *
+ * A plugin that will not run straight after install says so (#6922): a native
+ * plugin waits for the native switch and its trust step, a JavaScript plugin
+ * for the frontend switch while that is off.
+ *
+ * A JavaScript plugin gets its own warning call-out (#6923): its code runs
+ * inside termiHub with only weak isolation, so the permission list is what it
+ * says it uses, not a limit on what it can reach.
  */
 export function PluginInstallDialog({
   filePath,
@@ -174,6 +189,7 @@ export function PluginInstallDialog({
   const installPlugin = useAppStore((s) => s.installPlugin);
   const enablePlugin = useAppStore((s) => s.enablePlugin);
   const selectPlugin = useAppStore((s) => s.selectPlugin);
+  const frontendPluginsEnabled = useProjectedSettings().frontendPluginsEnabled ?? false;
 
   const [trustPublisher, setTrustPublisher] = useState(false);
   const [pending, setPending] = useState<PluginInstallPendingConfirmation | null>(null);
@@ -183,6 +199,8 @@ export function PluginInstallDialog({
   const unavailable = !platformSupported;
   const blocked = trust.isBlocked || unavailable;
   const isNative = pluginHasNativeCode(manifest.extensions);
+  const runsJavaScript = pluginRunsJavaScript(manifest.extensions);
+  const gateNote = pluginInstallGateNote(manifest.extensions, frontendPluginsEnabled);
   const platforms = pluginPlatformSupport(manifest, hostPlatform);
   const kind = pluginInstallKind(installedVersion, manifest.version);
   const { verb, gerund } = KIND_VERB[kind];
@@ -348,6 +366,26 @@ export function PluginInstallDialog({
           </div>
         )}
 
+        {!blocked && runsJavaScript && (
+          <div
+            className="plugin-install__banner plugin-install__banner--warning"
+            data-testid="plugin-install-frontend-warning"
+          >
+            <Braces className="plugin-install__banner-icon" aria-hidden="true" />
+            <div>
+              <span className="plugin-install__banner-title">{FRONTEND_PLUGIN_RISK_TITLE}</span>{" "}
+              <span className="plugin-install__banner-desc">
+                — {FRONTEND_PLUGIN_RISK_DESCRIPTION}
+              </span>
+              {!isNative && gateNote && (
+                <div className="plugin-install__gate-note" data-testid="plugin-install-gate-note">
+                  {gateNote}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {!blocked && isNative && (
           <div className="plugin-install__native" data-testid="plugin-install-native-warning">
             <Cpu className="plugin-install__native-icon" aria-hidden="true" />
@@ -359,6 +397,11 @@ export function PluginInstallDialog({
                 checks every network or file request it makes. It still controls what appears in its
                 terminal, so only install native plugins from sources you trust.
               </span>
+              {gateNote && (
+                <div className="plugin-install__gate-note" data-testid="plugin-install-gate-note">
+                  {gateNote}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -373,10 +416,15 @@ export function PluginInstallDialog({
             </>
           )}
 
-          <div className="ui-section-label plugin-install__perm-title">Requested permissions</div>
+          <div
+            className="ui-section-label plugin-install__perm-title"
+            data-testid="plugin-install-perm-title"
+          >
+            {pluginPermissionsHeading(manifest.extensions)}
+          </div>
           {manifest.permissions.length === 0 ? (
             <div className="plugin-install__perm-empty" data-testid="plugin-install-no-perms">
-              This plugin requests no special permissions.
+              {pluginNoPermissionsText(manifest.extensions)}
             </div>
           ) : (
             manifest.permissions.map((perm) => (

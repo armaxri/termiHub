@@ -47,6 +47,7 @@ async fn the_agent_reports_the_levels_and_runs_the_action() {
             dtr: true,
             rts: true,
             rts_flow_controlled: false,
+            baud_rate: None,
         }
     );
     let state = line

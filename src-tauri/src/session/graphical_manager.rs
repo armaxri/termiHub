@@ -51,7 +51,7 @@ use crate::session::graphical_file_channel::{
 };
 use crate::session::graphical_held_input::{deliver_releases, lock_held, SharedHeldInput};
 use crate::session::graphical_supervisor::{
-    Generation, LastSize, PumpEnd, Supervisor, RECONNECT_DIAL_TIMEOUT,
+    Generation, LastSize, PumpEnd, RequestedSize, Supervisor, RECONNECT_DIAL_TIMEOUT,
 };
 use crate::session::rdp_trust_store::{RdpTrustStore, TrustLookup};
 use crate::session::remote_desktop_frames::{encode_cursor, RemoteDesktopFrameChannels};
@@ -1215,13 +1215,15 @@ impl GraphicalSessionManager {
             .ok_or_else(|| TerminalError::SessionNotFound(session_id.to_string()))
     }
 
-    /// Request a new session resolution in pixels. A fixed-resolution session
+    /// Request a new session resolution in pixels, with the client's display
+    /// scale in percent (#6928; only RDP uses it). A fixed-resolution session
     /// (PROD-026) ignores the request.
     pub async fn resize(
         &self,
         session_id: &str,
         width_px: u16,
         height_px: u16,
+        scale_percent: Option<u32>,
         sink: impl GraphicalEventSink,
     ) -> Result<(), TerminalError> {
         if self.is_fixed_resolution(session_id).await? {
@@ -1236,7 +1238,11 @@ impl GraphicalSessionManager {
         }
         let (conn, state, last_size) = self.session_handles(session_id).await?;
         if let Ok(mut size) = last_size.lock() {
-            *size = Some((width_px, height_px));
+            *size = Some(RequestedSize {
+                width: width_px,
+                height: height_px,
+                scale_percent,
+            });
         }
         {
             let mut sm = state.lock().await;
@@ -1256,7 +1262,7 @@ impl GraphicalSessionManager {
                 .graphical()
                 .ok_or_else(|| TerminalError::SessionNotFound(session_id.to_string()))?;
             backend
-                .resize(width_px, height_px)
+                .resize_scaled(width_px, height_px, scale_percent)
                 .await
                 .map_err(|e| TerminalError::InternalError(e.to_string()))
         };
@@ -2193,7 +2199,7 @@ mod tests {
             .await
             .expect("connect");
 
-        mgr.resize(&sid, 640, 480, sink.clone())
+        mgr.resize(&sid, 640, 480, None, sink.clone())
             .await
             .expect("resize");
         mgr.send_input(
@@ -2380,7 +2386,7 @@ mod tests {
     }
 
     /// The size recorded for replay after an auto-reconnect.
-    async fn recorded_size(mgr: &GraphicalSessionManager, sid: &str) -> Option<(u16, u16)> {
+    async fn recorded_size(mgr: &GraphicalSessionManager, sid: &str) -> Option<RequestedSize> {
         let (_, _, last_size) = mgr.session_handles(sid).await.expect("session");
         let size = *last_size.lock().unwrap();
         size
@@ -2402,7 +2408,7 @@ mod tests {
             .await
             .expect("connect");
 
-        mgr.resize(&sid, 640, 480, sink.clone())
+        mgr.resize(&sid, 640, 480, None, sink.clone())
             .await
             .expect("a refused resize is not an error");
         assert_eq!(recorded_size(&mgr, &sid).await, None);
@@ -2430,10 +2436,18 @@ mod tests {
             .await
             .expect("connect");
 
-        mgr.resize(&sid, 640, 480, sink.clone())
+        mgr.resize(&sid, 1280, 960, Some(200), sink.clone())
             .await
             .expect("resize");
-        assert_eq!(recorded_size(&mgr, &sid).await, Some((640, 480)));
+        // The display scale is replayed with the size (#6928).
+        assert_eq!(
+            recorded_size(&mgr, &sid).await,
+            Some(RequestedSize {
+                width: 1280,
+                height: 960,
+                scale_percent: Some(200),
+            })
+        );
         assert!(sink
             .states
             .lock()
@@ -2490,7 +2504,7 @@ mod tests {
     async fn resize_of_unknown_session_is_not_found() {
         let mgr = manager();
         let err = mgr
-            .resize("nope", 640, 480, RecordingSink::default())
+            .resize("nope", 640, 480, None, RecordingSink::default())
             .await
             .unwrap_err();
         assert!(matches!(err, TerminalError::SessionNotFound(_)));

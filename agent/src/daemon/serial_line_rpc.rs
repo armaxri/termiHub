@@ -92,6 +92,10 @@ pub enum WireSerialLineError {
     RtsFlowControlled,
     /// A BREAK or pulse duration out of range.
     InvalidDuration { duration_ms: u32 },
+    /// A baud rate of 0 (#6931).
+    InvalidBaudRate { baud_rate: u32 },
+    /// The port cannot switch its baud rate while open (#6931).
+    BaudRateUnsupported,
     /// The port refused the change; `message` is the OS error.
     Io { message: String },
     /// The action could not run at all (the port is being reopened, the
@@ -104,6 +108,8 @@ impl From<SerialLineError> for WireSerialLineError {
         match e {
             SerialLineError::RtsFlowControlled => Self::RtsFlowControlled,
             SerialLineError::InvalidDuration(duration_ms) => Self::InvalidDuration { duration_ms },
+            SerialLineError::InvalidBaudRate(baud_rate) => Self::InvalidBaudRate { baud_rate },
+            SerialLineError::BaudRateUnsupported => Self::BaudRateUnsupported,
             SerialLineError::Io(e) => Self::Io {
                 message: e.to_string(),
             },
@@ -119,6 +125,8 @@ impl From<WireSerialLineError> for SerialLineError {
             WireSerialLineError::InvalidDuration { duration_ms } => {
                 Self::InvalidDuration(duration_ms)
             }
+            WireSerialLineError::InvalidBaudRate { baud_rate } => Self::InvalidBaudRate(baud_rate),
+            WireSerialLineError::BaudRateUnsupported => Self::BaudRateUnsupported,
             WireSerialLineError::Io { message } => Self::Io(std::io::Error::other(message)),
             WireSerialLineError::Unavailable { message } => Self::Remote(message),
         }

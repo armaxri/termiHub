@@ -230,6 +230,13 @@
   white-space: nowrap;
 }
 
+/* A title with an IP address or version (#6895): the UI font kerns `2.1` so
+   tight the dot vanishes at tab size (`192168.1.10`). Tabular figures keep
+   the digits' side bearings, so every dot shows. */
+.tab__title--figures {
+  font-variant-numeric: tabular-nums;
+}
+
 .tab__title-head {
   flex: 0 1 auto;
   min-width: 0;
