@@ -5,7 +5,12 @@
  * they run, and summarising the per-target outcomes in one toast.
  */
 import { toast } from "@/components/ui";
-import { collapseWorkflowRunOutcome, keepWorkflowRunFailure } from "./workflowRunToasts";
+import {
+  collapseWorkflowRunOutcome,
+  keepWorkflowRunFailure,
+  lineLeftAt,
+  lineLeftNote,
+} from "./workflowRunToasts";
 import type { WorkflowRunResult } from "@/services/workflowRunner";
 
 import type { AppState } from "../appStore";
@@ -162,9 +167,16 @@ export function toastFanoutSummary(
     });
     keepWorkflowRunFailure(toastId);
   } else if (cancelled) {
+    // Keys a stopped target typed may be left at its prompt (#6926).
+    const left = outcomes
+      .filter((o) => o.result.status === "cancelled" && lineLeftAt(o.result) !== undefined)
+      .map((o) => o.title);
+    const description = left.length > 0 ? `${summary}. ${lineLeftNote(left.join(", "))}` : summary;
     // toast-policy: explains-outcome — says how far the canceled run got
-    toast.info(`“${workflowName}” stopped`, { id: toastId, description: summary });
-    collapseWorkflowRunOutcome(toastId);
+    toast.info(`“${workflowName}” stopped`, { id: toastId, description });
+    // A warning about the command line is not replaced by the next run's outcome.
+    if (left.length > 0) keepWorkflowRunFailure(toastId);
+    else collapseWorkflowRunOutcome(toastId);
   } else if (skipped > 0 || tolerated) {
     // toast-policy: explains-outcome — some terminals were skipped or tolerated failures
     toast.info(`Ran automation “${workflowName}” on ${terminalCount(completed)}`, {
