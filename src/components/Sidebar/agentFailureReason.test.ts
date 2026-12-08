@@ -10,7 +10,7 @@ describe("agentFailureReason (#6160)", () => {
     expect(reason("[thub-code:unreachable] connect timed out").text).toBe(
       "Host unreachable: box.example."
     );
-    expect(steps("[thub-code:unreachable] x")).toEqual(["edit", "details"]);
+    expect(steps("[thub-code:unreachable] x")).toEqual(["edit", "ping", "details"]);
 
     expect(reason("[thub-code:auth_failed] denied").text).toBe("box.example rejected the sign-in.");
     expect(steps("[thub-code:auth_failed] denied")).toEqual(["edit", "details"]);
@@ -36,12 +36,13 @@ describe("agentFailureReason (#6160)", () => {
     expect(steps("[thub-code:refused] x")).toEqual(["edit", "details"]);
 
     expect(reason("[thub-code:dns] no such host").text).toBe("Host not found: box.example.");
-    expect(steps("[thub-code:dns] x")).toEqual(["edit", "details"]);
+    // A host that is not there is looked up or pinged next (#6833).
+    expect(steps("[thub-code:dns] x")).toEqual(["edit", "dns-lookup", "details"]);
 
     expect(reason("[thub-code:timeout] timed out").text).toBe(
       "Timed out connecting to box.example."
     );
-    expect(steps("[thub-code:timeout] x")).toEqual(["edit", "details"]);
+    expect(steps("[thub-code:timeout] x")).toEqual(["edit", "ping", "details"]);
 
     expect(reason("[thub-code:agent_auth_failed] SSH agent connect failed: x").text).toBe(
       "SSH agent not ready."
@@ -82,6 +83,7 @@ describe("agentFailureReason (#6160)", () => {
     const labels = Object.fromEntries(
       [
         ...reason("[thub-code:unreachable] x").steps,
+        ...reason("[thub-code:dns] x").steps,
         ...reason("[thub-code:agent_missing] x").steps,
         ...reason("[thub-code:agent_outdated] x").steps,
         ...reason("[thub-code:already_connected] x").steps,
@@ -97,6 +99,8 @@ describe("agentFailureReason (#6160)", () => {
       "force-reconnect": "Force reconnect",
       "review-key": "Review key",
       "copy-command": "Copy start command",
+      ping: "Ping host",
+      "dns-lookup": "Look up host",
     });
   });
 
