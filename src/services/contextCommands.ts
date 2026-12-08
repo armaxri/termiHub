@@ -10,7 +10,11 @@ import {
 } from "@/store/layoutSelectors";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { getAllLeaves, findAdjacentLeaf, FocusDirection } from "@/utils/panelTree";
-import { closePanelGuarded, requestTabGroupCloseConfirm } from "@/utils/tabGroupCloseGuard";
+import {
+  closeAfterProbe,
+  closePanelGuarded,
+  requestTabGroupCloseConfirm,
+} from "@/utils/tabGroupCloseGuard";
 import { requestTabClose } from "@/utils/tabCloseFlow";
 import { settingsAskBeforeClose } from "@/utils/closeConfirm";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
@@ -274,23 +278,28 @@ function closeActiveTabGroup(): void {
   const groups = getLayoutTabGroups();
   if (groups.length <= 1) return;
   const activeTabGroupId = getActiveTabGroupId();
-  // A group holding live sessions or unsaved editors gets the count-aware group
-  // confirm (UX2-001), the same one the chip X raises.
-  if (requestTabGroupCloseConfirm(activeTabGroupId, "shortcut")) return;
-  const state = useAppStore.getState();
-  // Nothing in the group holds a session the guard above would ask about, so
-  // nothing runs there: the "running" choice does not ask (#6751).
-  const confirmEnabled = settingsAskBeforeClose(currentSettingsView(), "shortcut", "idle");
-  if (confirmEnabled) {
-    const activeGroup = groups.find((g) => g.id === activeTabGroupId);
-    state.setPendingShortcutCloseConfirm({
-      kind: "tab-group",
-      tabGroupId: activeTabGroupId,
-      label: activeGroup?.name ?? "this tab group",
-    });
-  } else {
-    state.closeTabGroup(activeTabGroupId);
-  }
+  const activeGroup = groups.find((g) => g.id === activeTabGroupId);
+  const tabs = activeGroup ? getAllLeaves(activeGroup.rootPanel).flatMap((leaf) => leaf.tabs) : [];
+  // A local shell without OSC 133 marks is asked of the foreground probe first (#6804).
+  closeAfterProbe(tabs, "shortcut", (probed, waited) => {
+    if (waited && !getLayoutTabGroups().some((g) => g.id === activeTabGroupId)) return;
+    // A group holding live sessions or unsaved editors gets the count-aware group
+    // confirm (UX2-001), the same one the chip X raises.
+    if (requestTabGroupCloseConfirm(activeTabGroupId, "shortcut", probed)) return;
+    const state = useAppStore.getState();
+    // Nothing in the group holds a session the guard above would ask about, so
+    // nothing runs there: the "running" choice does not ask (#6751).
+    const confirmEnabled = settingsAskBeforeClose(currentSettingsView(), "shortcut", "idle");
+    if (confirmEnabled) {
+      state.setPendingShortcutCloseConfirm({
+        kind: "tab-group",
+        tabGroupId: activeTabGroupId,
+        label: activeGroup?.name ?? "this tab group",
+      });
+    } else {
+      state.closeTabGroup(activeTabGroupId);
+    }
+  });
 }
 
 /** Continue the automation that waits in the active terminal, else the one that waits longest. */

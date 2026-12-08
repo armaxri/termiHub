@@ -2144,6 +2144,15 @@ step:
   reads raw and never counts. It is asked only when the recorder or a Continue reads the prompt,
   never polled. Remote sessions (SSH, telnet, serial, agent) and Windows ConPTY answer `null`: the
   echo is decided on the far host, and ConPTY has no echo flag, so there the words are all there is.
+  The close confirm's "Only when a program is running" choice (#6751) asks the same PTY master
+  what runs in the foreground when a local shell sends no OSC 133 marks (#6804):
+  `session_foreground_program` answers whether the foreground process group is the shell's own
+  (idle) or another program's, by name (`classify_foreground`,
+  `core/src/connection/foreground_program.rs`). The close flows decide synchronously, so
+  `withProbedActivity` (`utils/foregroundProbe.ts`) runs the decision at once when no tab needs the
+  probe, and otherwise after it answers (bounded by `FOREGROUND_PROBE_TIMEOUT_MS`); a probe that
+  cannot tell, fails or times out leaves the tab `unknown`, which still asks. Windows ConPTY has no
+  foreground process group and answers `null`.
   What the terminal asks is read through `promptOfTerminal` (`services/passwordPrompt.ts`, #6070):
   its `read` answers once all output that had arrived at the call is in xterm's buffer
   (`TerminalOutputFlow.whenShown`, behind a plugin's parser and a repaint in progress), and never when
