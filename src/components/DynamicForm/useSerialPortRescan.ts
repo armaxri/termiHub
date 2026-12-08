@@ -45,6 +45,11 @@ export interface SerialPortRescanOptions {
    * is not rendered — e.g. the editor sits in an inactive, hidden tab.
    */
   targetRef?: RefObject<Element | null>;
+  /**
+   * The agent whose host `lister` lists (#6956), so the devices it reports
+   * are remembered for that host, not for this computer. Omitted: local.
+   */
+  host?: string;
 }
 
 export interface SerialPortRescanResult {
@@ -128,6 +133,7 @@ export function useSerialPortRescan({
   enabled,
   lister = listSerialPortInfos,
   targetRef,
+  host,
 }: SerialPortRescanOptions): SerialPortRescanResult {
   const [ports, setPorts] = useState<readonly string[]>(NO_PORTS);
   const [loaded, setLoaded] = useState(false);
@@ -138,6 +144,8 @@ export function useSerialPortRescan({
   const appearedAtRef = useRef(new Map<string, number>());
   const listerRef = useRef(lister);
   listerRef.current = lister;
+  const hostRef = useRef(host);
+  hostRef.current = host;
 
   const documentVisible = useDocumentVisible();
   const elementShown = useElementShown(targetRef);
@@ -153,7 +161,7 @@ export function useSerialPortRescan({
       const raw = listed.map((d): SerialPortDevice => (typeof d === "string" ? { path: d } : d));
       const next = sortSerialPorts(raw.map((d) => d.path));
       const nextDevices = new Map(raw.map((d) => [d.path, d]));
-      rememberSerialDevices(raw);
+      rememberSerialDevices(raw, hostRef.current);
       const now = clock.now();
       const appearedAt = appearedAtRef.current;
       const previous = previousRef.current;

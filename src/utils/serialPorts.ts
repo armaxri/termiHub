@@ -95,23 +95,40 @@ export function rankSerialPortsFor(
   return scored.map(({ port, score }) => ({ port, sameDevice: score > 0 }));
 }
 
-/** The last details seen per port path in this session, newest wins (#6932). */
+/**
+ * The last details seen per port in this session, newest wins (#6932), keyed
+ * by host and path: a path on an agent's host (#6956) is another device than
+ * the same path on this computer.
+ */
 const lastSeenDevices = new Map<string, SerialPortDevice>();
+
+/** The map key of `path` on `host` (`undefined` = this computer). */
+function deviceKey(path: string, host: string | undefined): string {
+  return host === undefined ? path : `${host}\u0000${path}`;
+}
 
 /**
  * Remember the devices of a listing, so a port that later goes missing can be
  * matched to the same device under another name. Ports without a USB
- * identity are not remembered.
+ * identity are not remembered. `host` is the agent whose host was listed
+ * (#6956); omitted for this computer.
  */
-export function rememberSerialDevices(ports: readonly SerialPortDevice[]): void {
+export function rememberSerialDevices(ports: readonly SerialPortDevice[], host?: string): void {
   for (const port of ports) {
-    if (port.vendorId && port.productId) lastSeenDevices.set(port.path, port);
+    if (port.vendorId && port.productId) lastSeenDevices.set(deviceKey(port.path, host), port);
   }
 }
 
-/** The device last seen on `path` in this session, if any (see {@link rememberSerialDevices}). */
-export function lastSeenSerialDevice(path: string): SerialPortDevice | undefined {
-  return lastSeenDevices.get(path) ?? lastSeenDevices.get(macosCalloutTwin(path) ?? "");
+/**
+ * The device last seen on `path` of `host` in this session, if any (see
+ * {@link rememberSerialDevices}).
+ */
+export function lastSeenSerialDevice(path: string, host?: string): SerialPortDevice | undefined {
+  const twin = macosCalloutTwin(path);
+  return (
+    lastSeenDevices.get(deviceKey(path, host)) ??
+    (twin === undefined ? undefined : lastSeenDevices.get(deviceKey(twin, host)))
+  );
 }
 
 /** Forget every remembered device (tests). */

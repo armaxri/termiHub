@@ -150,4 +150,12 @@ describe("remembered devices", () => {
     expect(lastSeenSerialDevice("/dev/tty.usbserial-110")?.vendorId).toBe("10c4");
     expect(lastSeenSerialDevice("/dev/ttyS0")).toBeUndefined();
   });
+
+  it("keeps an agent host's devices apart from this computer's (#6956)", () => {
+    const ftdi = { path: "/dev/ttyUSB0", vendorId: "0403", productId: "6001" };
+    rememberSerialDevices([ftdi], "agent-1");
+    expect(lastSeenSerialDevice("/dev/ttyUSB0", "agent-1")).toEqual(ftdi);
+    expect(lastSeenSerialDevice("/dev/ttyUSB0")).toBeUndefined();
+    expect(lastSeenSerialDevice("/dev/ttyUSB0", "agent-2")).toBeUndefined();
+  });
 });

@@ -79,6 +79,7 @@ export function SerialPortField({
     enabled: externalPorts === undefined || agentRescan,
     lister: agentRescan ? agentLister : undefined,
     targetRef: inputRef,
+    host: agentRescan ? agentId : undefined,
   });
   const suppliedPorts = useMemo(
     () => (externalPorts === undefined ? undefined : sortSerialPorts(externalPorts)),
