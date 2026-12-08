@@ -19,8 +19,14 @@
 //! prompt with no owning terminal tab (a tunnel, an SFTP browser, an agent)
 //! still tells the user which connection asks. It is scoped the same way and
 //! carried across to russh's session task by the SSH handler the same way.
+//!
+//! A jump-host connect also names **where on the path** each handshake runs —
+//! hop 1 of 2, or the target behind the hops — with [`with_prompt_host_role`]
+//! (#6968), so a trust prompt for a bastion says it is for a hop.
 
 use std::future::Future;
+
+use super::host_key::HostKeyRole;
 
 tokio::task_local! {
     /// The owner of the connect running in this task.
@@ -28,6 +34,8 @@ tokio::task_local! {
     /// The user-facing name of the connection the connect in this task runs
     /// for (#5943).
     static PROMPT_CONNECTION_NAME: String;
+    /// Where the handshake in this task sits on a jump-host path (#6968).
+    static PROMPT_HOST_ROLE: HostKeyRole;
 }
 
 /// Run `fut` with `owner` recorded as the owner of any prompt it raises.
@@ -74,6 +82,25 @@ pub fn with_prompt_connection_name_sync<R>(name: Option<&str>, f: impl FnOnce() 
 /// [`with_prompt_connection_name`], if any.
 pub fn current_prompt_connection_name() -> Option<String> {
     PROMPT_CONNECTION_NAME.try_with(Clone::clone).ok()
+}
+
+/// Run `fut` with `role` recorded as where its SSH handshake sits on a
+/// jump-host path (#6968). `None` runs `fut` unscoped.
+///
+/// `fut` is boxed for the same reason as [`with_prompt_connection_name`]: it
+/// wraps whole SSH connects.
+pub async fn with_prompt_host_role<F: Future>(role: Option<HostKeyRole>, fut: F) -> F::Output {
+    let fut = Box::pin(fut);
+    match role {
+        Some(role) => PROMPT_HOST_ROLE.scope(role, fut).await,
+        None => fut.await,
+    }
+}
+
+/// The host role scoped around the current task by [`with_prompt_host_role`],
+/// if any.
+pub fn current_prompt_host_role() -> Option<HostKeyRole> {
+    PROMPT_HOST_ROLE.try_with(|r| *r).ok()
 }
 
 #[cfg(test)]
@@ -142,5 +169,16 @@ mod tests {
         });
         assert_eq!(seen.as_deref(), Some("tunnel web"));
         assert_eq!(current_prompt_connection_name(), None);
+    }
+
+    #[tokio::test]
+    async fn host_role_scope_is_visible_inside_and_not_outside() {
+        assert_eq!(current_prompt_host_role(), None);
+        let hop = HostKeyRole::JumpHost { index: 1, count: 2 };
+        let inside = with_prompt_host_role(Some(hop), async { current_prompt_host_role() }).await;
+        assert_eq!(inside, Some(hop));
+        assert_eq!(current_prompt_host_role(), None);
+        let direct = with_prompt_host_role(None, async { current_prompt_host_role() }).await;
+        assert_eq!(direct, None);
     }
 }
