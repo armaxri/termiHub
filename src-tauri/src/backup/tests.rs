@@ -665,6 +665,7 @@ fn older_section_versions_are_migrated() {
             id: "connections".into(),
             schema_version: 3,
             data: old,
+            details: None,
         }],
         BACKUP_FORMAT_VERSION,
     );
@@ -696,11 +697,13 @@ fn newer_section_versions_are_refused() {
                 id: "macros".into(),
                 schema_version: 99,
                 data: newer,
+                details: None,
             },
             BackupSection {
                 id: "fromTheFuture".into(),
                 schema_version: 1,
                 data: json!({}),
+                details: None,
             },
         ],
         BACKUP_FORMAT_VERSION,
@@ -1398,6 +1401,7 @@ fn v1_workspace_section_restores_migrated() {
             id: "workspaces".into(),
             schema_version: 1,
             data: legacy_v1_workspaces(),
+            details: None,
         }],
         BACKUP_FORMAT_VERSION,
     );

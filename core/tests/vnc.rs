@@ -327,6 +327,7 @@ async fn vnc_03_input_and_clipboard() {
         .send_input(InputEvent::Key {
             code: "KeyA".to_string(),
             pressed: true,
+            keysym: None,
         })
         .await
         .expect("VNC-03: key-down should reach the server");
@@ -334,6 +335,7 @@ async fn vnc_03_input_and_clipboard() {
         .send_input(InputEvent::Key {
             code: "KeyA".to_string(),
             pressed: false,
+            keysym: None,
         })
         .await
         .expect("VNC-03: key-up should reach the server");

@@ -2413,6 +2413,14 @@ pub struct SerialListPortsResult {
     /// Port paths / names; empty when the host has none.
     #[serde(default)]
     pub ports: Vec<String>,
+    /// The ports worth offering, with the device behind each (protocol
+    /// 0.52.0, #6932): on a macOS host one `cu.*` entry per device, without
+    /// Bluetooth and debug consoles. Absent from an older agent, whose `ports`
+    /// the desktop then shows as bare paths. `ports` stays the full
+    /// enumeration, so a configured port that is hidden here still counts as
+    /// present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<Vec<crate::session::serial_port_info::SerialPortInfo>>,
 }
 
 /// One network address of the agent host (#6086).
@@ -5340,6 +5348,7 @@ mod tests {
         assert_eq!(SERIAL_LIST_PORTS, "serial.list_ports");
         let r = SerialListPortsResult {
             ports: vec!["COM3".to_string(), "COM10".to_string()],
+            details: None,
         };
         assert_eq!(
             serde_json::to_value(&r).unwrap(),
@@ -5350,6 +5359,45 @@ mod tests {
         assert_eq!(back, r);
         let empty: SerialListPortsResult = serde_json::from_value(json!({})).unwrap();
         assert!(empty.ports.is_empty());
+        assert_eq!(empty.details, None);
+    }
+
+    /// `serial.list_ports` `details` (0.52.0, #6932): additive and optional. An
+    /// older agent's reply has none; a newer one carries each offered port
+    /// with its device, unknown members omitted.
+    #[test]
+    fn serial_list_ports_details_are_additive() {
+        use crate::session::serial_port_info::SerialPortInfo;
+        let r = SerialListPortsResult {
+            ports: vec![
+                "/dev/cu.usbserial-110".to_string(),
+                "/dev/tty.usbserial-110".to_string(),
+            ],
+            details: Some(vec![SerialPortInfo {
+                path: "/dev/cu.usbserial-110".to_string(),
+                description: Some("CP2102 USB to UART Bridge Controller".to_string()),
+                vendor_id: Some("10c4".to_string()),
+                product_id: Some("ea60".to_string()),
+                ..SerialPortInfo::default()
+            }]),
+        };
+        let v = serde_json::to_value(&r).unwrap();
+        assert_eq!(
+            v["details"],
+            json!([{
+                "path": "/dev/cu.usbserial-110",
+                "description": "CP2102 USB to UART Bridge Controller",
+                "vendorId": "10c4",
+                "productId": "ea60"
+            }])
+        );
+        assert_eq!(
+            serde_json::from_value::<SerialListPortsResult>(v).unwrap(),
+            r
+        );
+        let old: SerialListPortsResult =
+            serde_json::from_value(json!({ "ports": ["COM3"] })).unwrap();
+        assert_eq!(old.details, None);
     }
 
     // ── DUP-001 (#3226): desktop-side DTOs keep the historical wire shape ──

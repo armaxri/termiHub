@@ -34,8 +34,16 @@ const SAVED = {
 
 const RDP = {
   type: "rdp",
-  config: { host: "desk.lan", username: "ada", password: "old", savePassword: true },
+  config: {
+    host: "desk.lan",
+    username: "ada",
+    domain: "CORP",
+    password: "old",
+    savePassword: true,
+  },
 };
+
+const VNC = { type: "vnc", config: { host: "desk.lan", username: "ada", password: "old" } };
 
 function addRdpTab(connectionId?: string): string {
   return useAppStore
@@ -43,9 +51,13 @@ function addRdpTab(connectionId?: string): string {
     .addTab("Desk", "rdp", RDP, { contentType: "remote-desktop", connectionId });
 }
 
-function tabPassword(tabId: string): unknown {
+function tabSettings(tabId: string): Record<string, unknown> {
   const tab = activeTreeTabs(useAppStore.getState()).find((t) => t.id === tabId);
-  return (tab?.config.config as Record<string, unknown>).password;
+  return tab?.config.config as Record<string, unknown>;
+}
+
+function tabPassword(tabId: string): unknown {
+  return tabSettings(tabId).password;
 }
 
 async function flush(): Promise<void> {
@@ -69,7 +81,14 @@ describe("passwordReentryTarget", () => {
       agentHosted: false,
       credentialId: "Lab/Desk",
       saveDefault: true,
+      identity: { domain: "CORP" },
     });
+  });
+
+  it("offers the user name and domain for RDP only (#6933)", () => {
+    expect(passwordReentryTarget(VNC, "Lab/Desk", true)).not.toHaveProperty("identity");
+    const noDomain = { type: "rdp", config: { host: "h", username: "u" } };
+    expect(passwordReentryTarget(noDomain, undefined, true)?.identity).toEqual({ domain: "" });
   });
 
   it("offers no Save for an unsaved tab, an unknown id, or when saving is off", () => {
@@ -136,5 +155,117 @@ describe("reconnectGraphicalWithPassword", () => {
     graphicalConnectSucceeded(tabId);
     await flush();
     expect(mockedStore).not.toHaveBeenCalled();
+  });
+});
+
+describe("reconnectGraphicalWithPassword — user name and domain (#6933)", () => {
+  let updateConnection: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    updateConnection = vi.fn(() => Promise.resolve("Lab/Desk"));
+    useAppStore.setState({ updateConnection } as never);
+    setConnectionsViewForTest({
+      folders: [],
+      connections: [
+        {
+          ...SAVED,
+          config: { type: "rdp", config: { host: "desk.lan", username: "ada", domain: "CORP" } },
+        } as SavedConnection,
+      ],
+    });
+  });
+
+  it("puts the edited user name and domain on the tab with the password", async () => {
+    const tabId = addRdpTab("Lab/Desk");
+    const target = passwordReentryTarget(RDP, "Lab/Desk", true)!;
+    await reconnectGraphicalWithPassword(
+      tabId,
+      target,
+      { secret: "new", save: false, username: "ada.l", domain: "" },
+      vi.fn()
+    );
+    expect(tabSettings(tabId)).toMatchObject({ username: "ada.l", domain: "", password: "new" });
+  });
+
+  it("saves a changed user name and domain to the connection only once signed in", async () => {
+    const tabId = addRdpTab("Lab/Desk");
+    const target = passwordReentryTarget(RDP, "Lab/Desk", true)!;
+    await reconnectGraphicalWithPassword(
+      tabId,
+      target,
+      { secret: "new", save: false, username: "ada.l", domain: "LAB" },
+      vi.fn()
+    );
+    expect(updateConnection).not.toHaveBeenCalled();
+    graphicalConnectSucceeded(tabId);
+    await flush();
+    expect(updateConnection).toHaveBeenCalledOnce();
+    const saved = updateConnection.mock.calls[0][0] as SavedConnection;
+    const settings = saved.config.config as Record<string, unknown>;
+    expect(settings).toMatchObject({ host: "desk.lan", username: "ada.l", domain: "LAB" });
+    // The password never goes to the saved connection.
+    expect(settings).not.toHaveProperty("password");
+    // Save was unticked: the password is not written to the credential store.
+    expect(mockedStore).not.toHaveBeenCalled();
+  });
+
+  it("writes both the identity and, with Save ticked, the password", async () => {
+    const tabId = addRdpTab("Lab/Desk");
+    const target = passwordReentryTarget(RDP, "Lab/Desk", true)!;
+    await reconnectGraphicalWithPassword(
+      tabId,
+      target,
+      { secret: "new", save: true, username: "ada", domain: "LAB" },
+      vi.fn()
+    );
+    graphicalConnectSucceeded(tabId);
+    await flush();
+    const settings = (updateConnection.mock.calls[0][0] as SavedConnection).config.config;
+    expect(settings).toMatchObject({ username: "ada", domain: "LAB" });
+    expect(mockedStore).toHaveBeenCalledWith("Lab/Desk", "password", "new", "/team.json");
+  });
+
+  it("never saves an identity the server rejects again", async () => {
+    const tabId = addRdpTab("Lab/Desk");
+    const target = passwordReentryTarget(RDP, "Lab/Desk", true)!;
+    await reconnectGraphicalWithPassword(
+      tabId,
+      target,
+      { secret: "new", save: true, username: "typo", domain: "CORP" },
+      vi.fn()
+    );
+    graphicalConnectFailed(tabId);
+    await flush();
+    expect(updateConnection).not.toHaveBeenCalled();
+    expect(mockedStore).not.toHaveBeenCalled();
+  });
+
+  it("leaves the saved connection alone when the user name and domain are unchanged", async () => {
+    const tabId = addRdpTab("Lab/Desk");
+    const target = passwordReentryTarget(RDP, "Lab/Desk", true)!;
+    await reconnectGraphicalWithPassword(
+      tabId,
+      target,
+      { secret: "new", save: false, username: "ada", domain: "CORP" },
+      vi.fn()
+    );
+    graphicalConnectSucceeded(tabId);
+    await flush();
+    expect(updateConnection).not.toHaveBeenCalled();
+  });
+
+  it("an unsaved tab uses the new identity for this attempt only", async () => {
+    const tabId = addRdpTab();
+    const target = passwordReentryTarget(RDP, undefined, true)!;
+    await reconnectGraphicalWithPassword(
+      tabId,
+      target,
+      { secret: "new", save: false, username: "ada.l", domain: "LAB" },
+      vi.fn()
+    );
+    graphicalConnectSucceeded(tabId);
+    await flush();
+    expect(tabSettings(tabId)).toMatchObject({ username: "ada.l", domain: "LAB" });
+    expect(updateConnection).not.toHaveBeenCalled();
   });
 });

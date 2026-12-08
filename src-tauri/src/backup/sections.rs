@@ -215,6 +215,22 @@ pub const LOCAL_PERMISSION_KEYS: &[&str] = &[
     "workspaceImportAllowlist",
 ];
 
+/// Settings keys that are **this machine's own records**, not configuration
+/// (#6969): the USB identities last seen on its serial ports. They are left out
+/// of a backup ([`strip_machine_only_settings`]) and a restore keeps this
+/// machine's value, so device serial numbers never travel in a backup file.
+pub const MACHINE_ONLY_SETTINGS_KEYS: &[&str] = &["serialDeviceMemory"];
+
+/// Remove the [`MACHINE_ONLY_SETTINGS_KEYS`] from a settings document before it
+/// goes into a backup.
+pub fn strip_machine_only_settings(doc: &mut Value) {
+    if let Some(obj) = doc.as_object_mut() {
+        for key in MACHINE_ONLY_SETTINGS_KEYS {
+            obj.remove(*key);
+        }
+    }
+}
+
 fn to_doc<T: Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or_default()
 }
@@ -830,13 +846,17 @@ pub fn keep_current_hosts(spec: &SectionSpec, doc: &mut Value, current: &Value) 
 /// The sections whose entries say which machine they run on.
 const HOSTED_SECTIONS: &[&str] = &["tunnels", "embeddedServers", "httpMonitors"];
 
-/// For a settings replace: keep this machine's credential-storage keys and the
-/// permissions given on it.
+/// For a settings replace: keep this machine's credential-storage keys, the
+/// permissions given on it and its own records ([`MACHINE_ONLY_SETTINGS_KEYS`]).
 pub fn preserve_local_settings(backup: &mut Value, current: Option<&Value>) {
     let Some(obj) = backup.as_object_mut() else {
         return;
     };
-    for key in LOCAL_SETTINGS_KEYS.iter().chain(LOCAL_PERMISSION_KEYS) {
+    for key in LOCAL_SETTINGS_KEYS
+        .iter()
+        .chain(LOCAL_PERMISSION_KEYS)
+        .chain(MACHINE_ONLY_SETTINGS_KEYS)
+    {
         match current.and_then(|c| c.get(*key)) {
             Some(value) => {
                 obj.insert((*key).to_string(), value.clone());

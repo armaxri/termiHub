@@ -8,7 +8,14 @@ import {
   FileArchive,
   Info,
   Keyboard,
+  BookOpen,
+  ScrollText,
+  Bug,
 } from "lucide-react";
+import { openReportProblem } from "@/components/Help/reportProblemStore";
+import { useAppInfo } from "@/hooks/useAppInfo";
+import { openDocumentation, openReleaseNotes, runHelpAction } from "@/services/helpActions";
+import { releaseNotesLabel } from "@/services/helpLinks";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
@@ -57,6 +64,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
   const setLayoutDialogOpen = useAppStore((s) => s.setLayoutDialogOpen);
   const toggleActivityBarView = useAppStore((s) => s.toggleActivityBarView);
   const showRecentSessions = useProjectedSettings().showRecentSessions;
+  const appInfo = useAppInfo();
   // Monitors that went down and were not opened yet (#6829).
   const downMonitors = useDownMonitorCount();
 
@@ -132,14 +140,6 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   Settings
                 </MenuItem>
                 <MenuItem
-                  onSelect={() => setShortcutsOverlayOpen(true)}
-                  data-testid="settings-menu-shortcuts"
-                  shortcut={getActionAccelerator("show-shortcuts")}
-                >
-                  <Keyboard size={ICON_SIZE.sm} />
-                  Keyboard shortcuts
-                </MenuItem>
-                <MenuItem
                   onSelect={() => setLayoutDialogOpen(true)}
                   data-testid="settings-menu-customize-layout"
                 >
@@ -167,6 +167,35 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 >
                   <FileArchive size={ICON_SIZE.sm} />
                   Export diagnostics…
+                </MenuItem>
+                <MenuSeparator />
+                {/* Help (#6900): where to read, what changed, where to report. */}
+                <MenuLabel data-testid="settings-menu-help-label">Help</MenuLabel>
+                <MenuItem
+                  onSelect={() => setShortcutsOverlayOpen(true)}
+                  data-testid="settings-menu-shortcuts"
+                  shortcut={getActionAccelerator("show-shortcuts")}
+                >
+                  <Keyboard size={ICON_SIZE.sm} />
+                  Keyboard shortcuts
+                </MenuItem>
+                <MenuItem
+                  onSelect={() => runHelpAction(openDocumentation)}
+                  data-testid="settings-menu-docs"
+                >
+                  <BookOpen size={ICON_SIZE.sm} />
+                  Documentation
+                </MenuItem>
+                <MenuItem
+                  onSelect={() => runHelpAction(() => openReleaseNotes(appInfo))}
+                  data-testid="settings-menu-release-notes"
+                >
+                  <ScrollText size={ICON_SIZE.sm} />
+                  {releaseNotesLabel(appInfo)}
+                </MenuItem>
+                <MenuItem onSelect={openReportProblem} data-testid="settings-menu-report-problem">
+                  <Bug size={ICON_SIZE.sm} />
+                  Report a problem…
                 </MenuItem>
                 <MenuItem
                   onSelect={() => openOverlayView("about")}

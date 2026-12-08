@@ -2,6 +2,7 @@ import { StateCreator } from "zustand";
 
 import type { AppState, AgentPendingUpdate, AgentUpdatePending } from "../appStore";
 import type { RemoteAgentDefinition, AgentCapabilities, AgentSettings } from "@/types/connection";
+import { forgetSerialDevicesOfHost } from "@/utils/serialPorts";
 import { persistAgent, removeAgent, reorderAgents as persistAgentOrder } from "@/services/storage";
 import {
   cancelAgentUpdateReconnect as apiCancelAgentUpdateReconnect,
@@ -344,7 +345,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       agentSettings: agent.agentSettings,
     }).catch((err) => {
       frontendLog("app_store", `Failed to persist new agent: ${errorMessage(err)}`);
-      toast.error(`Failed to save agent ${agent.name}: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't save agent ${agent.name}`, reason: err });
     });
   },
 
@@ -365,7 +366,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       agentSettings: agent.agentSettings,
     }).catch((err) => {
       frontendLog("app_store", `Failed to persist agent update: ${errorMessage(err)}`);
-      toast.error(`Failed to save agent ${agent.name}: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't save agent ${agent.name}`, reason: err });
     });
   },
 
@@ -379,7 +380,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
     mirrorAgentIntent("agent.reorder", { oldIndex, newIndex });
     persistAgentOrder(agentIds).catch((err) => {
       frontendLog("app_store", `Failed to persist agent reorder: ${errorMessage(err)}`);
-      toast.error(`Failed to save agent order: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't save agent order`, reason: err });
     });
   },
 
@@ -417,10 +418,15 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
         // drop them from the UI cache too.
         const prefix = agentBookmarkScopePrefix(agentId);
         useFileBookmarksStore.getState().forgetScopes((scope) => scope.startsWith(prefix));
+        // Its hosts' serial ports are gone with it (#6969).
+        forgetSerialDevicesOfHost(agentId);
       })
       .catch((err) => {
         frontendLog("app_store", `Failed to persist agent deletion: ${errorMessage(err)}`);
-        toast.error(`Failed to delete agent ${agent?.name ?? ""}: ${errorMessage(err)}`);
+        toast.failure({
+          title: agent ? `Couldn't delete agent ${agent.name}` : "Couldn't delete the agent",
+          reason: err,
+        });
       });
   },
 
@@ -582,7 +588,11 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
         "app_store",
         `Failed to refresh agent sessions for ${agentId}: ${errorMessage(err)}`
       );
-      toast.error(`Failed to load agent sessions: ${errorMessage(err)}`);
+      toast.failure({
+        title: `Couldn't load agent sessions`,
+        reason: err,
+        retry: () => void get().refreshAgentSessions(agentId),
+      });
     }
   },
 
@@ -596,7 +606,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
         "app_store",
         `Failed to save agent definition on ${agentId}: ${errorMessage(err)}`
       );
-      toast.error(`Failed to save connection: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't save connection`, reason: err });
     }
   },
 
@@ -634,7 +644,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
         "app_store",
         `Failed to delete agent definition on ${agentId}: ${errorMessage(err)}`
       );
-      toast.error(`Failed to delete connection: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't delete connection`, reason: err });
     }
   },
 
@@ -648,7 +658,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
         "app_store",
         `Failed to update agent definition on ${agentId}: ${errorMessage(err)}`
       );
-      toast.error(`Failed to update connection: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't update connection`, reason: err });
     }
   },
 
@@ -667,7 +677,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       mirrorAgentIntent("agent.createFolder", { id: agentId, folder });
     } catch (err) {
       frontendLog("app_store", `Failed to create agent folder on ${agentId}: ${errorMessage(err)}`);
-      toast.error(`Failed to create folder: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't create folder`, reason: err });
     }
   },
 
@@ -682,7 +692,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
     } catch (err) {
       frontendLog("app_store", `Failed to update agent folder on ${agentId}: ${errorMessage(err)}`);
       if (isRename) {
-        toast.error(`Failed to rename folder: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't rename folder`, reason: err });
       }
     }
   },
@@ -695,7 +705,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       mirrorAgentIntent("agent.deleteFolder", { id: agentId, folderId });
     } catch (err) {
       frontendLog("app_store", `Failed to delete agent folder on ${agentId}: ${errorMessage(err)}`);
-      toast.error(`Failed to delete folder: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't delete folder`, reason: err });
     }
   },
 

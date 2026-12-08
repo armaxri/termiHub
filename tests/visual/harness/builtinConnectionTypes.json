@@ -1138,13 +1138,13 @@
               }
             },
             {
-              "description": "Shell to use inside the container. Default: /bin/sh",
+              "description": "Shell to use inside the container. Empty: bash when the container has it, else sh",
               "fieldType": {
                 "type": "text"
               },
               "key": "shell",
               "label": "Shell",
-              "placeholder": "/bin/sh",
+              "placeholder": "Auto (bash, else sh)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -2135,7 +2135,7 @@
             },
             {
               "default": true,
-              "description": "Sync text clipboard both ways",
+              "description": "Share text copied here or on the remote desktop",
               "fieldType": {
                 "type": "boolean"
               },
@@ -2930,6 +2930,18 @@
               "supportsTildeExpansion": false
             },
             {
+              "description": "Windows domain for authentication. Leave empty for a local account or a user@domain UPN.",
+              "fieldType": {
+                "type": "text"
+              },
+              "key": "domain",
+              "label": "Domain",
+              "placeholder": "WORKGROUP",
+              "required": false,
+              "supportsEnvExpansion": true,
+              "supportsTildeExpansion": false
+            },
+            {
               "fieldType": {
                 "type": "password"
               },
@@ -3134,7 +3146,7 @@
             },
             {
               "default": true,
-              "description": "Sync text clipboard both ways",
+              "description": "Share text copied here or on the remote desktop",
               "fieldType": {
                 "type": "boolean"
               },
@@ -3178,18 +3190,6 @@
         },
         {
           "fields": [
-            {
-              "description": "Windows domain for authentication. Leave empty for a local account or a user@domain UPN.",
-              "fieldType": {
-                "type": "text"
-              },
-              "key": "domain",
-              "label": "Domain",
-              "placeholder": "WORKGROUP",
-              "required": false,
-              "supportsEnvExpansion": true,
-              "supportsTildeExpansion": false
-            },
             {
               "default": "auto",
               "description": "Will not connect? Try Auto, then TLS.",

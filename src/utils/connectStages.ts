@@ -178,6 +178,19 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
    * in its hint (#6749). Absent: the default shell.
    */
   shellProgram?: string;
+  /**
+   * The port a serial connection opens, offered alternatives for when it is
+   * not found (#6932): a direct one's, or an agent-hosted one's (#6956).
+   */
+  serialPort?: string;
+  /** The agent hosting a serial session, whose host's ports are offered (#6956). */
+  serialAgentId?: string;
+}
+
+/** A non-blank string setting, or `undefined`. */
+function textSetting(inner: Record<string, unknown>, key: string): string | undefined {
+  const value = inner[key];
+  return typeof value === "string" && value.trim() !== "" ? value : undefined;
 }
 
 /** The shell a local connection's settings name, if any (#6749). */
@@ -220,6 +233,15 @@ export function connectOverlayIdentity(config: {
         : "auto"
       : undefined;
   const shellProgram = sessionType === "local" ? localShellProgram(inner) : undefined;
+  // An ad-hoc agent session names its port `serialPort` (#6956).
+  const serialPort =
+    sessionType !== "serial"
+      ? undefined
+      : viaAgent
+        ? (textSetting(inner, "port") ?? textSetting(inner, "serialPort"))
+        : textSetting(inner, "port");
+  const serialAgentId =
+    serialPort !== undefined && viaAgent ? textSetting(inner, "agentId") : undefined;
   return {
     sessionType,
     viaAgent,
@@ -228,5 +250,7 @@ export function connectOverlayIdentity(config: {
     ...(containerName ? { containerName } : {}),
     ...(containerRuntime ? { containerRuntime } : {}),
     ...(shellProgram ? { shellProgram } : {}),
+    ...(serialPort ? { serialPort } : {}),
+    ...(serialAgentId ? { serialAgentId } : {}),
   };
 }

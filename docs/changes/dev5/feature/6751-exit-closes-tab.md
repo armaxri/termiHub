@@ -1,8 +1,9 @@
 ### Added
 
 - Ending a local, WSL or Docker shell with `exit` or Ctrl+D closes its tab, with
-  a Reopen toast. A shell that fails, a dropped connection and an SSH logout
-  keep their tab. **Settings ▸ Safety prompts ▸ When a shell exits normally**
+  a Reopen toast, also right after a failed or Ctrl+C'd command (#6992). A
+  shell that fails, `exit 3`, a dropped connection and an SSH logout keep
+  their tab. **Settings ▸ Safety prompts ▸ When a shell exits normally**
   can keep every tab open instead (#6751).
 - **Ask before closing a live session** has a new choice, **Only when a program
   is running**, and it is the default: a shell sitting at its prompt closes

@@ -2,7 +2,6 @@ import { toast } from "@/components/ui";
 import { runPreview } from "@/components/Automations/runPreview";
 import { useAppStore } from "@/store/appStore";
 import type { ScheduleView } from "@/types/schedule";
-import { errorMessage } from "@/utils/errorMessage";
 import { ScheduleEnableConfirmDialog } from "./ScheduleEnableConfirmDialog";
 import { useScheduleLabels } from "./useScheduleLabels";
 
@@ -40,7 +39,7 @@ export function ScheduleSwitchOn({ schedule, onDone }: ScheduleSwitchOnProps) {
           try {
             await setScheduleEnabled(schedule.id, true, true);
           } catch (err) {
-            toast.error(`Failed to update schedule: ${errorMessage(err)}`);
+            toast.failure({ title: `Couldn't update schedule`, reason: err });
           }
         }
         onDone();

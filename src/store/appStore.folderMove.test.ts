@@ -7,6 +7,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 
 import { ConnectionsBackendDouble } from "@/test/connectionsBackendDouble";
 
@@ -16,6 +18,7 @@ const { toastMock } = vi.hoisted(() => ({
   toastMock: {
     success: vi.fn(),
     error: vi.fn(),
+    failure: vi.fn((f: ToastFailure) => failureTo(toastMock.error, f)),
     info: vi.fn(),
     loading: vi.fn(() => "toast-id"),
     promise: vi.fn(),

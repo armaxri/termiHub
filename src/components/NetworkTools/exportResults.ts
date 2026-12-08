@@ -11,6 +11,7 @@ import type {
 } from "@/types/network";
 import { errorMessage } from "@/utils/errorMessage";
 import { serviceForPort } from "./wellKnownPorts";
+import { hopRouterName } from "./tracerouteText";
 
 /** A single scanned host/port result, as rendered by the Port Scanner panel. */
 export interface PortScanExportRow {
@@ -68,13 +69,17 @@ export function pingResultsTable(results: PingResult[]): ResultTable {
   };
 }
 
-/** Traceroute hops as a table (one row per hop, three RTT columns). */
+/**
+ * Traceroute hops as a table (one row per hop: the router's address, its
+ * reverse-DNS name when it has one (#6835), and three RTT columns).
+ */
 export function tracerouteHopsTable(hops: TracerouteHop[]): ResultTable {
   return {
-    columns: ["hop", "host", "rtt1_ms", "rtt2_ms", "rtt3_ms"],
+    columns: ["hop", "host", "name", "rtt1_ms", "rtt2_ms", "rtt3_ms"],
     rows: hops.map((h) => [
       h.hop,
-      h.ip ?? h.host ?? "",
+      h.ip ?? "",
+      hopRouterName(h) ?? "",
       h.rttMs[0] ?? "",
       h.rttMs[1] ?? "",
       h.rttMs[2] ?? "",

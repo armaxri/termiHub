@@ -490,8 +490,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
         })
       );
     } catch (err) {
-      const message = errorMessage(err);
-      toast.error(`Failed to cancel agent deploy: ${message}`);
+      toast.failure({ title: "Couldn't cancel the agent deploy", reason: err });
       throw err;
     } finally {
       stopProgressListener();

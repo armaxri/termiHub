@@ -55,6 +55,14 @@ export const TURN_ON_SAVING_LABEL = "Turn on saving…";
 /** Label of the action that leads a user in None mode to the storage setting. */
 export const ENABLE_CREDENTIAL_STORAGE_LABEL = "Enable credential storage…";
 
+/**
+ * What turning the editor's save toggle off does (#6963): saving the
+ * connection then removes its saved password or passphrase, so termiHub asks
+ * on every connect.
+ */
+export const SAVE_OFF_REMOVES_TEXT =
+  "Turning this off removes the saved password or passphrase when you save.";
+
 const MODE_PARAGRAPH: Record<CredentialStorageMode, string> = {
   none: CREDENTIAL_STORAGE_OFF_TEXT,
   os_keychain:
@@ -94,7 +102,10 @@ export function modeAwareSaveHelpText(
   const paragraph = credentialStorageParagraph(mode, needsChoice);
   if (!paragraph) return base;
   if (!base) return paragraph;
-  return mode === "none" ? `${paragraph}\n\n${base}` : `${base}\n\n${paragraph}`;
+  if (mode === "none") return `${paragraph}\n\n${base}`;
+  // With a store in use, say that unticking forgets the saved secret (#6963).
+  const forget = needsChoice ? "" : `\n\n${SAVE_OFF_REMOVES_TEXT}`;
+  return `${base}\n\n${paragraph}${forget}`;
 }
 
 /** Apply {@link modeAwareSaveHelpText} to a `savePassword` field; other fields pass through. */

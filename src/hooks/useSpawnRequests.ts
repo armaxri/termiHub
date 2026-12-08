@@ -195,7 +195,9 @@ async function handleSpawnRequest(
       });
     } catch (err) {
       frontendLog("spawn", `Failed to resolve container spawn: ${errorMessage(err)}`);
-      toast.error(`Failed to open spawned container: ${errorMessage(err)}`, {
+      toast.failure({
+        title: `Couldn't open spawned container`,
+        reason: err,
         testId: "spawn-toast-error",
       });
     }
@@ -244,7 +246,9 @@ async function handleSpawnRequest(
     }
   } catch (err) {
     frontendLog("spawn", `Failed to resolve shell spawn: ${errorMessage(err)}`);
-    toast.error(`Failed to open spawned shell: ${errorMessage(err)}`, {
+    toast.failure({
+      title: `Couldn't open spawned shell`,
+      reason: err,
       testId: "spawn-toast-error",
     });
   }
@@ -346,7 +350,10 @@ async function persistRememberedChoice(
     await rememberSpawnChoice(req.entry_id, choice.target);
   } catch (err) {
     frontendLog("spawn", `Failed to remember spawn choice: ${errorMessage(err)}`);
-    toast.error(`Opened the session, but could not remember the choice: ${errorMessage(err)}`);
+    toast.failure({
+      title: "Opened the session, but couldn't remember the choice",
+      reason: err,
+    });
   }
 }
 

@@ -1195,10 +1195,12 @@ async fn assert_input_reaches_the_server(port: u16, label: &str) {
             InputEvent::Key {
                 code: "KeyA".into(),
                 pressed: true,
+                keysym: None,
             },
             InputEvent::Key {
                 code: "KeyA".into(),
                 pressed: false,
+                keysym: None,
             },
         ],
         || xrdp_input_events("KeyPress", "keysym 0x61, a)", label) > keys_before,

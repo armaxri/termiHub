@@ -152,6 +152,7 @@ import {
   terminalFontFamily,
 } from "./terminalDefaults";
 import { clock } from "@/utils/clock";
+import { readConfigString } from "@/utils/connectionConfigFields";
 import { terminalInputLabel } from "@/components/SplitView/paneA11y";
 
 /** Encodes the scrollback lines termiHub writes itself (the exit line, #5955). */
@@ -948,6 +949,7 @@ export function Terminal({
                   attempt,
                   maxAttempts: MAX_AGENT_SPAWN_ATTEMPTS,
                   setClassifiedSpawnError,
+                  sessionType: readConfigString(config, "sessionType"),
                 });
                 if (action.kind !== "retryAfterDelay") return;
 
@@ -1432,19 +1434,30 @@ export function Terminal({
             sessionIdRef.current = null;
             unregisterSession(tabId);
             store.setTerminalExited(tabId, { code: exitCode, reason }, endCause);
-            // A restarted shell must prove again that it reports running
-            // commands before an idle prompt closes without asking (#6751).
-            commandMarksRef.current?.endSession();
-            // A shell ended on purpose (`exit`, Ctrl+D) closes its tab (#6751).
-            // Deferred: the tab unmounts this terminal, so not from inside its handler.
-            const exitFacts = {
-              connectionType: config.type,
-              persistent: Boolean(persistentConnectionIdRef.current),
-              exitCode,
-              reason,
-              endCause,
-            };
-            clock.setTimeout(() => closeTabAfterShellExit(tabId, exitFacts), 0);
+            const persistent = Boolean(persistentConnectionIdRef.current);
+            const marks = commandMarksRef.current;
+            // Once xterm parsed the output written so far, so the `C` mark of a
+            // typed `exit` is counted (#6992).
+            xterm.write("", () => {
+              // Whether the shell ended at its prompt with its last command's
+              // status, read before the session's activity is forgotten (#6992).
+              const shellEnd = marks?.shellEndState() ?? null;
+              // A restarted shell must prove again that it reports running
+              // commands before an idle prompt closes without asking (#6751).
+              marks?.endSession();
+              // A shell ended on purpose (`exit`, Ctrl+D) closes its tab (#6751).
+              // Deferred: the tab unmounts this terminal, so not from inside its
+              // handler.
+              const exitFacts = {
+                connectionType: config.type,
+                persistent,
+                exitCode,
+                reason,
+                endCause,
+                shellEnd,
+              };
+              clock.setTimeout(() => closeTabAfterShellExit(tabId, exitFacts), 0);
+            });
           },
           shownStream
         );
