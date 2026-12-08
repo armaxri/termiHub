@@ -1,0 +1,113 @@
+import { describe, it, expect, beforeEach, vi } from "vitest";
+
+// Mock sonner so tests exercise the wrapper's behavior, not real DOM toasts.
+const error = vi.fn((_message: unknown, _opts?: unknown) => "sonner-id");
+
+vi.mock("sonner", () => ({
+  toast: {
+    error: (message: unknown, opts?: unknown) => error(message, opts),
+    dismiss: vi.fn(),
+  },
+}));
+
+const frontendError = vi.fn();
+vi.mock("@/utils/frontendLog", () => ({
+  frontendError: (...args: unknown[]) => frontendError(...args),
+}));
+
+import { FAILURE_REASON_MAX, failureReason, toast } from "./toast";
+
+/** The options sonner received for the last error toast. */
+function lastOpts(): Record<string, unknown> {
+  return error.mock.calls[error.mock.calls.length - 1][1] as Record<string, unknown>;
+}
+
+describe("toast.failure (#6903)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("puts the title in the title and the error's message in the description", () => {
+    toast.failure({ title: "Couldn't stop tunnel", reason: new Error("port in use") });
+    expect(error).toHaveBeenCalledWith(
+      "Couldn't stop tunnel",
+      expect.objectContaining({ description: "port in use", duration: Infinity })
+    );
+  });
+
+  it("accepts a string or a structured backend error as the reason", () => {
+    toast.failure({ title: "Couldn't save", reason: "disk full" });
+    expect(lastOpts().description).toBe("disk full");
+    toast.failure({ title: "Couldn't save", reason: { code: "io", message: "read-only" } });
+    expect(lastOpts().description).toBe("read-only");
+  });
+
+  it("strips a legacy backend code marker from the reason", () => {
+    toast.failure({ title: "Couldn't connect", reason: "[thub-code:auth_failed] Wrong password" });
+    expect(lastOpts().description).toBe("Wrong password");
+  });
+
+  it("shows no description without a reason", () => {
+    toast.failure({ title: "Couldn't copy" });
+    expect(lastOpts().description).toBeUndefined();
+  });
+
+  it("adds a Retry button that runs retry", () => {
+    const retry = vi.fn();
+    toast.failure({ title: "Couldn't pause monitor", reason: "boom", retry });
+    const action = lastOpts().action as { label: unknown; onClick: () => void };
+    expect(action.label).toBe("Retry");
+    action.onClick();
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes another recovery action through when there is no retry", () => {
+    const onClick = vi.fn();
+    toast.failure({ title: "Couldn't open file", action: { label: "Show", onClick } });
+    expect(lastOpts().action).toEqual({ label: "Show", onClick });
+  });
+
+  it("prefers Retry over another action", () => {
+    const retry = vi.fn();
+    toast.failure({
+      title: "Couldn't stop",
+      retry,
+      action: { label: "Show", onClick: vi.fn() },
+    });
+    expect((lastOpts().action as { label: unknown }).label).toBe("Retry");
+  });
+
+  it("keeps the caller's id and test id", () => {
+    const id = toast.failure({ title: "Couldn't load", id: "load-1", testId: "load-error" });
+    expect(id).toBe("load-1");
+    expect(lastOpts()).toEqual(expect.objectContaining({ testId: "load-error" }));
+  });
+
+  it("shows only the first line of a multi-line reason and logs the rest", () => {
+    toast.failure({ title: "Couldn't run", reason: "exit 1\nstack line 1\nstack line 2" });
+    expect(lastOpts().description).toBe("exit 1");
+    expect(frontendError).toHaveBeenCalledWith(
+      "toast",
+      "Couldn't run: exit 1\nstack line 1\nstack line 2"
+    );
+  });
+
+  it("does not log a reason that fits", () => {
+    toast.failure({ title: "Couldn't run", reason: "exit 1" });
+    expect(frontendError).not.toHaveBeenCalled();
+  });
+});
+
+describe("failureReason", () => {
+  it("cuts a long first line with an ellipsis", () => {
+    const { description, full } = failureReason("x".repeat(FAILURE_REASON_MAX + 50));
+    expect(description).toHaveLength(FAILURE_REASON_MAX);
+    expect(description?.endsWith("…")).toBe(true);
+    expect(full).toHaveLength(FAILURE_REASON_MAX + 50);
+  });
+
+  it("treats a blank reason as none", () => {
+    expect(failureReason("   ")).toEqual({ description: undefined, full: undefined });
+    expect(failureReason(null)).toEqual({ description: undefined, full: undefined });
+  });
+});

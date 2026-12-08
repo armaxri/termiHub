@@ -4,6 +4,8 @@
  * current connection and routed through the backend-owned store.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import type { FileBookmark } from "@/types/fileBookmark";
@@ -20,6 +22,7 @@ vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 
 const toastSuccess = vi.hoisted(() => vi.fn());
 const toastError = vi.hoisted(() => vi.fn());
+const toastFailure = vi.hoisted(() => vi.fn());
 vi.mock("@/components/ui/Toast", async () => {
   const actual =
     await vi.importActual<typeof import("@/components/ui/Toast")>("@/components/ui/Toast");
@@ -28,6 +31,10 @@ vi.mock("@/components/ui/Toast", async () => {
     toast: {
       success: (...args: unknown[]) => toastSuccess(...args),
       error: (...args: unknown[]) => toastError(...args),
+      failure: (f: ToastFailure) => {
+        toastFailure(f);
+        return failureTo(toastError, f);
+      },
       info: vi.fn(),
       loading: vi.fn(),
       dismiss: vi.fn(),
@@ -156,7 +163,22 @@ describe("FileBookmarksMenu", () => {
     render("connection:c1", "/srv/app");
     await openMenu();
     await select("file-bookmarks-add");
-    expect(toastError).toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledWith("Couldn't add bookmark — limit reached");
+  });
+
+  it("offers Retry on a failed add, which adds the bookmark again (#6903)", async () => {
+    api.addFileBookmark.mockRejectedValueOnce(new Error("limit reached"));
+    render("connection:c1", "/srv/app");
+    await openMenu();
+    await select("file-bookmarks-add");
+    const { retry } = toastFailure.mock.calls[
+      toastFailure.mock.calls.length - 1
+    ][0] as ToastFailure;
+    await act(async () => {
+      retry?.();
+    });
+    expect(api.addFileBookmark).toHaveBeenCalledTimes(2);
+    expect(api.addFileBookmark.mock.calls[1].slice(0, 2)).toEqual(["connection:c1", "/srv/app"]);
   });
 
   it("explains why bookmarks are unavailable without a scope", async () => {
