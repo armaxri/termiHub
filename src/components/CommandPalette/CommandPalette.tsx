@@ -21,7 +21,6 @@ import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntrie
 import type { ServiceModel } from "@/utils/serviceModel";
 import { toast } from "@/components/ui";
 import { tf } from "@/i18n/catalog";
-import { errorMessage } from "@/utils/errorMessage";
 import { buildCommands } from "@/services/commands";
 import { useExperimentalFeatures, useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import { runBlockedReason, runBlockedShort } from "@/utils/runBlocked";
@@ -352,8 +351,7 @@ function startService({ kind, id, name }: ServiceModel): Promise<void> {
   const store = useAppStore.getState();
   const start = kind === "tunnel" ? store.startTunnel(id) : store.startEmbeddedServer(id);
   return start.catch(
-    (err: unknown) =>
-      void toast.error(`Failed to start ${name}`, { description: errorMessage(err) })
+    (err: unknown) => void toast.failure({ title: `Couldn't start ${name}`, reason: err })
   );
 }
 
@@ -362,7 +360,7 @@ function stopService({ kind, id, name }: ServiceModel): Promise<void> {
   const store = useAppStore.getState();
   const stop = kind === "tunnel" ? store.stopTunnel(id) : store.stopEmbeddedServer(id);
   return stop.catch(
-    (err: unknown) => void toast.error(`Failed to stop ${name}`, { description: errorMessage(err) })
+    (err: unknown) => void toast.failure({ title: `Couldn't stop ${name}`, reason: err })
   );
 }
 

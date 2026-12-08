@@ -7,6 +7,8 @@
  * config carries `agentId`) instead of an agent terminal session.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -27,6 +29,9 @@ vi.mock("@/components/ui/Toast", async () => {
     toast: {
       success: vi.fn(),
       error: vi.fn(),
+      failure(f: ToastFailure) {
+        return failureTo(this.error, f);
+      },
       info: vi.fn(),
       loading: vi.fn(),
       dismiss: vi.fn(),
@@ -253,7 +258,7 @@ describe("ConnectionEditor — VNC/RDP under an agent (#3241)", () => {
     });
     await flush();
     expect(vi.mocked(toast.error).mock.calls).toEqual([
-      ["Failed to save agent connection", { description: "disk full" }],
+      ["Couldn't save agent connection — disk full"],
     ]);
   });
 

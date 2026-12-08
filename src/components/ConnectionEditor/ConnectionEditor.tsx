@@ -1322,7 +1322,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         await storedSecrets.applyPendingClears();
       } catch (err) {
         frontendLog("connection_editor", `Failed to clear stored secrets: ${errorMessage(err)}`);
-        toast.error(`Could not remove the cleared secrets: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't remove the cleared secrets`, reason: err });
         return null;
       }
     }
@@ -1485,9 +1485,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       } catch (err) {
         // Save and connect suppresses the Button's default error toast so it can
         // choose the right severity; surface the save failure explicitly here.
-        toast.error("Failed to save agent connection", {
-          description: errorMessage(err),
-        });
+        toast.failure({ title: "Couldn't save agent connection", reason: err });
         throw new AlreadyReportedError(errorMessage(err));
       }
       if (isAgentTunnelledGraphicalType(selectedType)) {
@@ -1667,8 +1665,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     } catch (err) {
       if (!(err instanceof PromptCanceledError) && !(err instanceof AlreadyReportedError)) {
         frontendLog("connection_editor", `Save and connect failed: ${errorMessage(err)}`);
-        toast.error(`Could not connect “${name.trim() || "the connection"}”`, {
-          description: errorMessage(err),
+        toast.failure({
+          title: `Couldn't connect “${name.trim() || "the connection"}”`,
+          reason: err,
         });
       }
       throw err;
