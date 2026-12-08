@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   CircleAlert,
   Info,
@@ -11,11 +11,7 @@ import {
 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { useLayoutRenderTree } from "@/store/layoutSelectors";
-import { getAllLeaves } from "@/utils/panelTree";
-import { pluginConnectionTypeId } from "@/utils/pluginConnectionTypes";
 import type { PluginDetailMeta } from "@/types/terminal";
-import type { InstalledPlugin } from "@/types/plugin";
 import { Button, ConfirmDialog, StatusDot, EmptyState } from "@/components/ui";
 import {
   PERMISSION_DESCRIPTIONS,
@@ -35,6 +31,12 @@ import { pluginPlatformSupport } from "./pluginPlatforms";
 import { PluginPlatformList } from "./PluginPlatformList";
 import { PluginFilesystemPaths } from "./PluginFilesystemPaths";
 import { describeConnectionPolicy } from "./pluginAccessDiff";
+import {
+  openSessionsText,
+  uninstallMessage,
+  usePluginOpenSessions,
+  usePluginSavedConnections,
+} from "./pluginSessionImpact";
 import { autoDisabledReason } from "@/components/Settings/nativePluginSandbox";
 import {
   FRONTEND_PLUGIN_GATE_ANCHOR,
@@ -54,29 +56,6 @@ export interface PluginDetailPanelProps {
   meta: PluginDetailMeta;
   /** Whether this tab is the active, front-most tab (SplitView convention). */
   isVisible: boolean;
-}
-
-/**
- * Count open terminal tabs whose connection type is served by this plugin's
- * terminal-backend extension — i.e. sessions that would be torn down by an
- * uninstall. Non-backend plugins never own sessions, so this is always 0.
- */
-function useActiveSessionCount(plugin: InstalledPlugin | undefined): number {
-  const rootPanel = useLayoutRenderTree();
-  return useMemo(() => {
-    const declared = plugin?.manifest.extensions.terminalBackend?.connectionType;
-    if (!plugin || !declared) return 0;
-    // Sessions carry the plugin's namespaced registry id, not the bare
-    // manifest `connectionType` (PLG-007).
-    const backendType = pluginConnectionTypeId(plugin.manifest.id, declared);
-    let count = 0;
-    for (const leaf of getAllLeaves(rootPanel)) {
-      for (const tab of leaf.tabs) {
-        if (tab.contentType === "terminal" && tab.config.type === backendType) count += 1;
-      }
-    }
-    return count;
-  }, [rootPanel, plugin]);
 }
 
 /**
@@ -100,7 +79,9 @@ function gateWaitSection(wait: PluginGateWait, pluginId: string): string {
  * requested permissions, and state-appropriate
  * actions: Enable/Disable, Retry (on error), Settings… (when the plugin declares
  * settings — deep-links into the Plugins settings category, #2000), and Uninstall.
- * Uninstall warns first when the plugin has live sessions.
+ * Uninstall always confirms, naming the open sessions it ends and the saved
+ * connections that stop working; Disable confirms when it would end open
+ * sessions (#6924).
  *
  * A plugin held back by a Settings ▸ Plugins switch or trust step (#6922) —
  * a native plugin while native plugins are off or it is not trusted, or a
@@ -127,7 +108,9 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   const frontendPluginsEnabled = useProjectedSettings().frontendPluginsEnabled ?? false;
 
   const [confirmUninstall, setConfirmUninstall] = useState(false);
-  const activeSessions = useActiveSessionCount(plugin);
+  const [confirmDisable, setConfirmDisable] = useState(false);
+  const activeSessions = usePluginOpenSessions(plugin);
+  const savedConnections = usePluginSavedConnections(plugin);
   const hostPlatform = usePluginHostPlatform();
   const sandbox = usePluginSandbox();
   const hasIndexOffer = usePluginUpdateStore((s) =>
@@ -177,6 +160,18 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
     connectionPolicy !== undefined && connectionPolicy !== "host defaults";
 
   const handleUninstall = () => uninstallPlugin(manifest.id);
+  // Disabling a terminal backend ends its open sessions, so ask first (#6924).
+  const requestDisable = (): Promise<void> | void => {
+    if (activeSessions > 0) {
+      setConfirmDisable(true);
+      return;
+    }
+    return disablePlugin(manifest.id);
+  };
+  const handleConfirmDisable = async () => {
+    await disablePlugin(manifest.id);
+    setConfirmDisable(false);
+  };
 
   return (
     <div className="plugin-detail" data-testid="plugin-detail">
@@ -349,7 +344,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
               <Button
                 variant="secondary"
                 icon={<Power size={ICON_SIZE.sm} />}
-                onClick={() => disablePlugin(manifest.id)}
+                onClick={requestDisable}
                 data-testid="plugin-action-disable"
               >
                 Disable
@@ -369,7 +364,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
           <Button
             variant="secondary"
             icon={<Power size={ICON_SIZE.sm} />}
-            onClick={() => disablePlugin(manifest.id)}
+            onClick={requestDisable}
             data-testid="plugin-action-disable"
           >
             Disable
@@ -411,17 +406,23 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
         title={`Uninstall ${manifest.name}?`}
         variant="danger"
         confirmLabel="Uninstall"
-        message={
-          activeSessions > 0
-            ? `This plugin has ${activeSessions} active ${
-                activeSessions === 1 ? "session" : "sessions"
-              } that will be closed. This removes the plugin and its configuration.`
-            : "This removes the plugin and its configuration."
-        }
+        message={uninstallMessage(activeSessions, savedConnections)}
         confirmErrorToast={false}
         onConfirm={handleUninstall}
         onCancel={() => setConfirmUninstall(false)}
         testIdBase="plugin-uninstall"
+      />
+
+      <ConfirmDialog
+        open={confirmDisable}
+        title={`Disable ${manifest.name}?`}
+        variant="warn"
+        confirmLabel="Disable"
+        message={`This ends its ${openSessionsText(activeSessions)}.`}
+        confirmErrorToast={false}
+        onConfirm={handleConfirmDisable}
+        onCancel={() => setConfirmDisable(false)}
+        testIdBase="plugin-disable"
       />
     </div>
   );
