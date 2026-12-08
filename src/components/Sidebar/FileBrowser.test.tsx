@@ -2065,9 +2065,22 @@ describe("FileBrowser – symlinks (#1513)", () => {
 
   it("shows the link target in the row", async () => {
     await renderAt("/home");
-    const target = container.querySelector(".file-browser__symlink-target");
+    const target = container.querySelector('[data-testid="file-row-target-mylink"]');
+    expect(target?.classList.contains("file-browser__symlink-target")).toBe(true);
     expect(target?.textContent).toContain("/etc/target");
-    expect(target?.getAttribute("title")).toContain("/etc/target");
+    // Cut in its middle at the last segment, named in the shared tooltip (#6661).
+    expect(target?.querySelector(".ui-truncate__tail")?.textContent).toBe("target");
+    expect(target?.querySelector("[data-full-text-tooltip]")).not.toBeNull();
+  });
+
+  it("gives the link's name priority over its target (#6661)", async () => {
+    await renderAt("/home");
+    const linkName = container.querySelector('[data-testid="file-row-mylink"] .file-browser__name');
+    const plainName = container.querySelector(
+      '[data-testid="file-row-plain.txt"] .file-browser__name'
+    );
+    expect(linkName?.classList.contains("file-browser__name--link")).toBe(true);
+    expect(plainName?.classList.contains("file-browser__name--link")).toBe(false);
   });
 
   it("follows the symlink to its resolved target on double-click", async () => {
