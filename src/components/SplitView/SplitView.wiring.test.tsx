@@ -106,7 +106,11 @@ vi.mock("@/components/Terminal/TerminalRegistry", () => ({
 
 function stub(name: string) {
   return (props: { tabId?: string; isVisible?: boolean }) => (
-    <div data-testid={`stub-${name}`} data-visible={String(props.isVisible)} />
+    <div
+      data-testid={`stub-${name}`}
+      data-visible={String(props.isVisible)}
+      data-tab-id={props.tabId}
+    />
   );
 }
 vi.mock("@/components/FileEditor", () => ({ FileEditor: stub("editor") }));
@@ -676,7 +680,6 @@ describe("SplitView zoomed tab menu and dialogs (#5171)", () => {
     "tunnel-editor",
     "server-editor",
     "workspace-editor",
-    "network-diagnostic",
     "transfer-view",
     "plugin-detail",
     "agent-error",
@@ -691,6 +694,25 @@ describe("SplitView zoomed tab menu and dialogs (#5171)", () => {
     // The in-panel copy stays mounted but hidden while zoomed.
     const inPanel = q(`panel-content-left`)!.querySelector(`[data-testid="stub-${contentType}"]`);
     expect(inPanel?.getAttribute("data-visible")).toBe("false");
+  });
+
+  // #6873: a network tool tab's panel is one live instance; zooming moves it into
+  // the overlay (like a terminal), so the zoom never shows an empty copy.
+  it("zooming a network-diagnostic tab moves its one panel into the overlay and back", async () => {
+    await zoom("x1", leaf("left", [tab("x1", "left", "network-diagnostic")]));
+    await settle();
+    const stubs = () => document.querySelectorAll('[data-testid="stub-network-diagnostic"]');
+    expect(stubs()).toHaveLength(1);
+    const instance = stubs()[0];
+    expect(q("zoom-overlay")!.contains(instance)).toBe(true);
+    expect(q("panel-content-left")!.contains(instance)).toBe(false);
+
+    await act(async () => useAppStore.setState({ zoomedTabId: null }));
+    await settle();
+    expect(stubs()).toHaveLength(1);
+    // The same element, not a remount: its state survives the round trip.
+    expect(stubs()[0]).toBe(instance);
+    expect(q("panel-content-left")!.contains(instance)).toBe(true);
   });
 });
 
@@ -759,7 +781,6 @@ describe("SplitView panel surfaces (#5171)", () => {
     "tunnel-editor",
     "server-editor",
     "workspace-editor",
-    "network-diagnostic",
     "transfer-view",
     "plugin-detail",
     "agent-error",
@@ -773,6 +794,26 @@ describe("SplitView panel surfaces (#5171)", () => {
     );
     expect(surfaces).toHaveLength(2);
     expect([...surfaces].map((s) => s.getAttribute("data-visible"))).toEqual(["false", "true"]);
+  });
+
+  // #6873: each network tool tab renders its panel once; only the active tab's
+  // slot holds it, the hidden tab's panel stays mounted out of the document.
+  it("renders one panel per network-diagnostic tab, shown only in the active slot", async () => {
+    seed(
+      leaf(
+        "left",
+        [tab("x1", "left", "network-diagnostic"), tab("x2", "left", "network-diagnostic")],
+        "x2"
+      )
+    );
+    await render();
+    await settle();
+    const inPanel = q("panel-content-left")!.querySelectorAll(
+      '[data-testid="stub-network-diagnostic"]'
+    );
+    expect([...inPanel].map((s) => s.getAttribute("data-tab-id"))).toEqual(["x2"]);
+    expect(q("network-tool-slot-x1")!.classList).toContain("network-tool-slot--hidden");
+    expect(q("network-tool-slot-x2")!.classList).not.toContain("network-tool-slot--hidden");
   });
 
   it("a connecting terminal shows its connection overlay, not the terminal slot", async () => {
