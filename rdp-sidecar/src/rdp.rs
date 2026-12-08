@@ -122,7 +122,9 @@ pub(crate) fn build_connector_config(cfg: &RdpConfig) -> Result<ConnectorConfig>
         enable_standard_rdp_security: false,
         keyboard_type: KeyboardType::IBM_ENHANCED,
         keyboard_subtype: 0,
-        keyboard_layout: 0,
+        // The host's layout, so a server that follows the client layout types
+        // what the keyboard shows (#6929); 0 = unknown.
+        keyboard_layout: crate::keyboard_layout::host_keyboard_layout(),
         keyboard_functional_keys_count: 12,
         // What IronRDP's connector hardcoded before it became configurable
         // (ironrdp-connector 0.11, #5117).
@@ -3308,7 +3310,9 @@ mod tests {
         if let Some(input_flags) = input_flags {
             capability_sets.push(CapabilitySet::Input(Input {
                 input_flags,
-                keyboard_layout: 0,
+                // The host's layout, so a server that follows the client layout types
+                // what the keyboard shows (#6929); 0 = unknown.
+                keyboard_layout: crate::keyboard_layout::host_keyboard_layout(),
                 keyboard_type: None,
                 keyboard_subtype: 0,
                 keyboard_function_key: 0,

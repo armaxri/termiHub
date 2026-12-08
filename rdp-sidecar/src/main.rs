@@ -36,6 +36,7 @@ mod folder_watch;
 mod host_clipboard;
 mod host_clipboard_watch;
 mod input;
+mod keyboard_layout;
 mod keymap;
 mod monitors;
 mod nla;
