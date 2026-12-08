@@ -718,6 +718,20 @@ const en = {
   "serialLine.marker.rtsOff": "— RTS off {time} —",
   "serialLine.marker.pulseDtr": "— DTR pulsed {time} —",
   "serialLine.failed": "Serial line control failed: {error}",
+  // ── Serial baud rate (#6931): picker, live switch and save ─────────────
+  "baudRate.custom": "Custom…",
+  "baudRate.customLabel": "Custom baud rate",
+  "baudRate.customPlaceholder": "e.g. 1843200",
+  "baudRate.invalid": "Enter a positive whole number",
+  "serialLine.baudRate": "Baud rate",
+  "statusBar.serial.ariaLabel": "Serial {label} — change baud rate",
+  "serialLine.baudRate.current": "Baud rate: {rate}",
+  "serialLine.baudRate.custom": "Custom rate…",
+  "serialLine.baudRate.save": "Save {rate} baud to the connection",
+  "serialLine.baudRate.saved": "Saved {rate} baud to the connection",
+  "serialLine.baudRate.dialogTitle": "Custom baud rate",
+  "serialLine.baudRate.dialogConfirm": "Switch",
+  "serialLine.marker.baudRate": "— baud rate {rate} {time} —",
   "drop.overlay.scrollbackKept": "Scrollback is kept.",
   // ── Why a session ended: one cause line everywhere (#5831) ──────────────
   "drop.cause.user": "You disconnected this session.",
@@ -793,6 +807,13 @@ const en = {
   "automation.missingCalleeChoose": "Choose one",
   "automation.importedNote": "Imported in part, without {parts}. Check what it does, then save it.",
   "automation.blockedShort.unknown": "needs a newer termiHub",
+  "automation.blockedShort.missingCallee": "runs a deleted automation",
+  "automation.notice.missingSkipped":
+    "Step {step} runs a deleted automation and will be skipped. The other steps run.",
+  "automation.notice.missingMayStop":
+    "Step {step} runs a deleted automation. The run stops there if it reaches that step.",
+  "automation.noticeShort.missingSkipped": "step {step} will be skipped",
+  "automation.noticeShort.missingMayStop": "step {step} may stop the run",
   "automation.blockedShort.local": "needs experimental features",
   "automation.blockedShort.localPrograms": "local programs are off in Security",
   "automation.replace.title": "Run “{name}”?",
@@ -832,6 +853,10 @@ const en = {
     "Step {step} ({kind}) is from a newer termiHub. Update termiHub or delete the step.",
   "automation.blocked.unknownStepIn":
     "Step {step} runs “{name}”, which has a step ({kind}) from a newer termiHub. Update termiHub or delete the step.",
+  "automation.blocked.missingCallee":
+    "Step {step} runs an automation that was deleted, so the run would stop there. Choose another one in the step.",
+  "automation.blocked.missingCalleeIn":
+    "Step {step} runs “{name}”, which runs an automation that was deleted, so the run would stop there. Choose another one in that step.",
   "automation.blocked.localProcess":
     "It starts a program on this computer, which is experimental. Turn on {path}.",
   "automation.blocked.localPrograms": "It starts a program on this computer, and {path} is off.",

@@ -12,7 +12,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
@@ -114,7 +114,7 @@ async function expectFullyVisible(page: Page, what: string): Promise<void> {
     .toBe(1);
 }
 
-async function shoot(page: Page, name: string, testInfo: { attach: Function }) {
+async function shoot(page: Page, name: string, testInfo: TestInfo) {
   for (const theme of THEMES) {
     await page.evaluate((t) => window.__visual.applyTheme(t), theme);
     await settle(page);
