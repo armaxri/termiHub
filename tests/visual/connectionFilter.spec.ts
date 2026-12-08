@@ -6,7 +6,10 @@
  * - `folder-match.png`: "work" matches the Work folder, which shows with all
  *   of its contents, its subfolder included.
  * - `name-match.png`: "frankfurt" is painted inside a long, cut name, and the
- *   cut still loses the name's middle, never its end (the shared audit).
+ *   cut still loses the name's middle, never its end (the shared audit). A
+ *   match the usual cut would hide moves the cut to the match's word
+ *   (#6847), `Production…Frankfurt datacenter`, so the matched word is on
+ *   screen.
  * - `host-match.png`: a match on the host shows the host under the name.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts
@@ -96,6 +99,34 @@ async function filter(page: Page, query: string): Promise<void> {
   await settle(page);
 }
 
+/**
+ * The highlighted text drawn on screen in the label of `testId`'s row: the
+ * part of each match range that lies before its head's "…" (or in its tail).
+ */
+function visibleMatchText(testId: string): string {
+  const row = document.querySelector(`[data-testid="${CSS.escape(testId)}"]`);
+  const registry = (CSS as unknown as { highlights?: Map<string, Iterable<Range>> }).highlights;
+  const highlight = registry?.get("tree-filter-match");
+  if (!row || !highlight) return "";
+  let shown = "";
+  for (const range of highlight) {
+    const holder = range.startContainer.parentElement;
+    if (!holder || !row.contains(holder)) continue;
+    const box = holder.getBoundingClientRect();
+    // A cut head draws its "…" over its last ~8px: count what lies before it.
+    const clipped = holder.scrollWidth > holder.clientWidth;
+    const room = clipped ? box.right - 8 : box.right;
+    const node = range.startContainer;
+    const probe = document.createRange();
+    for (let i = range.startOffset; i < range.endOffset; i++) {
+      probe.setStart(node, i);
+      probe.setEnd(node, i + 1);
+      if (probe.getBoundingClientRect().right <= room + 0.5) shown += node.textContent![i];
+    }
+  }
+  return shown;
+}
+
 /** The text of every range in the filter's match highlight. */
 function highlightedText(): string[] {
   const registry = (CSS as unknown as { highlights?: Map<string, Iterable<Range>> }).highlights;
@@ -134,6 +165,15 @@ test("a match inside a cut name is highlighted and the cut keeps its end", async
   );
   await expect(longName.locator(".ui-truncate__tail")).toBeVisible();
   await expect(longName.locator("mark")).toHaveCount(0);
+  // #6847: the usual cut, `Production…datacenter`, hid the match; the cut
+  // moves to the matched word, so every row shows why it matched.
+  await expect(longName.locator(".ui-truncate__tail")).toHaveText("Frankfurt datacenter");
+  for (const id of [
+    "connection-item-Work/Production database replica in the Frankfurt datacenter",
+    "connection-item-Frankfurt jump host",
+  ]) {
+    expect((await page.evaluate(visibleMatchText, id)).toLowerCase()).toBe("frankfurt");
+  }
   await page.getByTestId("sidebar").screenshot({ path: join(DIR, "name-match.png") });
 });
 

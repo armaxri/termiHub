@@ -12,7 +12,12 @@ import {
   type MiddleTruncationParts,
 } from "@/utils/middleTruncation";
 import { splitNameAmongSiblingsCached } from "@/utils/siblingSplitCache";
-import { paintMatch, type MatchRange } from "@/utils/textHighlight";
+import {
+  matchHiddenInHead,
+  paintMatch,
+  tailStartForMatch,
+  type MatchRange,
+} from "@/utils/textHighlight";
 import "./ui.css";
 
 /** Props for {@link TruncatedText}. */
@@ -55,7 +60,8 @@ export interface TruncatedTextProps {
   /**
    * Part of a string label to highlight, e.g. a filter's match (#6840). Painted
    * with the CSS Custom Highlight API, so the DOM (and a middle cut's
-   * single-text-node head, which the cut measures) stays as it is.
+   * single-text-node head, which the cut measures) stays as it is. A match
+   * the middle cut would hide moves the cut instead, so it shows (#6847).
    */
   highlight?: MatchRange | null;
 }
@@ -342,10 +348,16 @@ export function TruncatedText({
     tailStart !== undefined &&
     tailStart > 0 &&
     tailStart < children.length;
+  const fullText = typeof children === "string" ? children : "";
+  // A match the middle cut would hide moves the cut to the match's word
+  // (#6847), for this text and match only: a new query cuts as usual again.
+  const matchKey = highlight ? `${highlight.start}:${highlight.end}:${fullText}` : null;
+  const [matchCut, setMatchCut] = useState<{ key: string; tailStart: number } | null>(null);
+  const matchTail = matchCut !== null && matchCut.key === matchKey ? matchCut.tailStart : undefined;
   const split = useNameSplit(
-    typeof children === "string" ? children : "",
+    fullText,
     keepEnd,
-    atTail ? tailStart : undefined,
+    matchTail ?? (atTail ? tailStart : undefined),
     siblings
   );
   const parts = typeof children === "string" && (atTail || keepEnd > 0) ? split.parts : null;
@@ -370,6 +382,38 @@ export function TruncatedText({
     paintMatch(owner, rootRef.current, { start: highlightStart, end: highlightEnd });
     return () => paintMatch(owner, null, null);
   }, [highlightStart, highlightEnd, headText, tailText, children]);
+
+  // A label resized (the sidebar dragged): cut as usual and measure again, so
+  // a wider label gets its usual tail back once the match fits in the head.
+  const [widthTick, setWidthTick] = useState(0);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (matchKey === null || !middle || !root || typeof ResizeObserver === "undefined")
+      return undefined;
+    let width = root.getBoundingClientRect().width;
+    const observer = new ResizeObserver(() => {
+      const next = root.getBoundingClientRect().width;
+      if (Math.abs(next - width) < 1) return;
+      width = next;
+      setMatchCut(null);
+      setWidthTick((t) => t + 1);
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [matchKey, middle]);
+
+  // A match in the hidden middle of the cut (#6847): the tail starts at the
+  // match's word instead, `Production…Frankfurt datacenter`, so the row shows
+  // why it matched.
+  useLayoutEffect(() => {
+    if (matchKey === null || highlightStart === undefined || highlightEnd === undefined) return;
+    if (matchTail !== undefined || headText === undefined || !tailText) return;
+    const head = ref.current;
+    const match = { start: highlightStart, end: highlightEnd };
+    if (!head || !matchHiddenInHead(head, match)) return;
+    const at = tailStartForMatch(fullText, match);
+    if (at !== null && at < headText.length) setMatchCut({ key: matchKey, tailStart: at });
+  }, [matchKey, matchTail, highlightStart, highlightEnd, headText, tailText, fullText, widthTick]);
 
   const isClipped = useCallback(() => {
     const el = ref.current;
