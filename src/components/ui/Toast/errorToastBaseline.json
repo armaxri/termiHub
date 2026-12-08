@@ -63,16 +63,11 @@
   "services/serialLine.ts": 1,
   "store/appStore.ts": 1,
   "store/slices/agentsSlice.ts": 11,
-  "store/slices/connectionDuplicate.ts": 1,
-  "store/slices/connectionImportResult.ts": 1,
-  "store/slices/connectionTreeSlice.ts": 18,
-  "store/slices/connectionTreeTools.ts": 3,
   "store/slices/embedded-serversSlice.ts": 1,
   "store/slices/layoutPersistenceSlice.ts": 5,
   "store/slices/pluginsSlice.ts": 5,
   "store/slices/recordingSlice.ts": 1,
   "store/slices/settingsSlice.ts": 1,
-  "store/slices/startupSlice.ts": 1,
   "store/slices/windowManagementSlice.ts": 2,
   "store/slices/workspacesSlice.ts": 1
 }

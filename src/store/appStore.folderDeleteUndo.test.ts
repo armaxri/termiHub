@@ -4,9 +4,17 @@
  * Undo restores the folder and its children's parent exactly, with no write.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 
 const { toastMock } = vi.hoisted(() => ({
-  toastMock: { success: vi.fn(), error: vi.fn(), info: vi.fn(), loading: vi.fn() },
+  toastMock: {
+    success: vi.fn(),
+    error: vi.fn(),
+    failure: vi.fn((f: ToastFailure) => failureTo(toastMock.error, f)),
+    info: vi.fn(),
+    loading: vi.fn(),
+  },
 }));
 
 vi.mock("@/services/storage", () => ({
@@ -150,7 +158,7 @@ describe("appStore — deleteFolderWithUndo (#5158)", () => {
     vi.advanceTimersByTime(UNDO_WINDOW_MS);
     await vi.waitFor(() =>
       expect(toastMock.error).toHaveBeenCalledWith(
-        expect.stringContaining("Failed to delete folder: busy")
+        expect.stringContaining("Couldn't delete folder — busy")
       )
     );
   });

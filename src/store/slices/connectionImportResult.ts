@@ -185,7 +185,8 @@ function reportRemovalFailures(removals: readonly PendingRemoval[]): void {
       })
     )
   ).then(() => {
-    if (failures.length > 0) toast.error(`Failed to undo the import: ${failures.join("; ")}`);
+    if (failures.length > 0)
+      toast.failure({ title: "Couldn't undo the import", reason: failures.join("; ") });
   });
 }
 
