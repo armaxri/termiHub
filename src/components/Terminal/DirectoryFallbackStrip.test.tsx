@@ -194,6 +194,48 @@ describe("DirectoryFallbackStrip (#6757)", () => {
     );
   });
 
+  it("shows for a WSL shell on an agent and edits its agent definition (#7008)", async () => {
+    getFallback.mockResolvedValueOnce({ missing: "/srv/gone", startedIn: "/home/alice" });
+    seedTab({
+      connectionType: "remote-session",
+      connectionId: undefined,
+      config: {
+        type: "remote-session",
+        config: {
+          agentId: "agent-win",
+          sessionType: "wsl",
+          distribution: "Ubuntu",
+          startingDirectory: "/srv/gone",
+          definitionId: "def-wsl",
+        },
+      },
+    });
+    const open = vi.fn();
+    useAppStore.setState({ openAgentDefinitionEditorTab: open });
+    await render();
+    expect(getFallback).toHaveBeenCalledWith("s1");
+    expect(strip()?.textContent).toContain(
+      "/srv/gone does not exist, so the shell started in /home/alice."
+    );
+    act(() => button("edit")?.click());
+    expect(open).toHaveBeenCalledWith(
+      "agent-win",
+      "def-wsl",
+      undefined,
+      expect.objectContaining({ field: "startingDirectory" })
+    );
+  });
+
+  it("never asks for an agent session that is neither a shell nor WSL", async () => {
+    seedTab({
+      connectionType: "remote-session",
+      config: { type: "remote-session", config: { agentId: "agent-1", sessionType: "ssh" } },
+    });
+    await render();
+    expect(getFallback).not.toHaveBeenCalled();
+    expect(strip()).toBeNull();
+  });
+
   it("Edit workspace opens the workspace whose default directory it was", async () => {
     seedTab({ config: { type: "local", config: {} } });
     setActiveWorkspaceLocal({ id: "ws-1", name: "Work" });

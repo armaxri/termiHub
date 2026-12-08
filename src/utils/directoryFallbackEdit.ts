@@ -7,8 +7,8 @@
  * - A saved WSL connection: its connection editor, on `startingDirectory`.
  * - A direct shell without its own directory got the active workspace's
  *   default working directory (PROD-052): the workspace editor, on that field.
- * - An agent-hosted shell opened from a saved agent definition: that
- *   definition's editor, on `startingDirectory`.
+ * - An agent-hosted shell (local or WSL, #7008) opened from a saved agent
+ *   definition: that definition's editor, on `startingDirectory`.
  * - Anything else (an unsaved terminal, an ad-hoc agent shell): nowhere; the
  *   strip offers only its dismiss.
  */
@@ -20,8 +20,11 @@ export type DirectoryFallbackEdit =
 /** The connection settings field the editors focus. */
 export const STARTING_DIRECTORY_FIELD = "startingDirectory";
 
-/** The session types a local shell runs as, directly or on an agent. */
-const LOCAL_SESSION_TYPES: ReadonlySet<string> = new Set(["local", "shell"]);
+/**
+ * The agent session types that report a fallback: a local shell (#6757) and
+ * a WSL shell on a Windows agent (#7008).
+ */
+const FALLBACK_SESSION_TYPES: ReadonlySet<string> = new Set(["local", "shell", "wsl"]);
 
 /** What the strip needs to know about the tab. */
 export interface DirectoryFallbackTab {
@@ -36,13 +39,13 @@ function text(record: Record<string, unknown>, key: string): string | undefined 
 
 /**
  * Whether `tab` can start outside its starting directory and report it: a
- * local shell, directly or on an agent, or a WSL shell (#7000).
+ * local shell or a WSL shell (#7000), directly or on an agent (#7008).
  */
 export function reportsDirectoryFallback(tab: DirectoryFallbackTab): boolean {
   if (tab.config.type === "local" || tab.config.type === "wsl") return true;
   if (tab.config.type !== "remote-session") return false;
   const inner = (tab.config.config ?? {}) as Record<string, unknown>;
-  return LOCAL_SESSION_TYPES.has(text(inner, "sessionType") ?? "");
+  return FALLBACK_SESSION_TYPES.has(text(inner, "sessionType") ?? "");
 }
 
 /**

@@ -712,7 +712,7 @@ For serial sessions:
 }
 ```
 
-A local shell whose `startingDirectory` is missing starts in home, and its result adds `"directory_fallback": { "missing": "/srv/build", "startedIn": "/home/alice" }` (0.48.0, #6757). `startedIn` is omitted when home is not a directory either.
+A local shell whose `startingDirectory` is missing starts in home, and its result adds `"directory_fallback": { "missing": "/srv/build", "startedIn": "/home/alice" }` (0.48.0, #6757). `startedIn` is omitted when home is not a directory either. A WSL shell on a Windows agent reports the same member (#7008): a missing directory starts it in home (`--cd ~`), and `startedIn` is the distribution's home, or `~` when the check could not read it. This is the same optional member, so the protocol version is unchanged; an agent that predates #7008 never sends it for WSL, and the desktop then shows no strip.
 
 | Param            | Type      | Description                                                                                                                                                                                                                                                                                                 |
 | ---------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
