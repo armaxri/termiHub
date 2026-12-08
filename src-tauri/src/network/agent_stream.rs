@@ -52,8 +52,12 @@ pub enum StreamOutcome {
     Done {
         /// The run's aggregate; absent when the run failed.
         result: Option<Value>,
-        /// The agent's failure message, if any.
+        /// The failure message, if any.
         error: Option<String>,
+        /// The failure's machine slug (#6846): from the local tool, or the
+        /// `errorCode` of a 0.50.0+ agent's `tool.done`. `None` for an
+        /// uncategorised failure and from an older agent.
+        error_code: Option<String>,
         /// Whether the run stopped early (Stop, or the agent's lifetime cap).
         cancelled: bool,
     },
@@ -128,6 +132,7 @@ where
                     return StreamOutcome::Done {
                         result: done.result,
                         error: done.error,
+                        error_code: done.error_code,
                         cancelled: done.cancelled || cancel.is_cancelled(),
                     };
                 }
@@ -170,6 +175,10 @@ async fn request<P: serde::Serialize>(
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())
 }
+
+/// A run's failure: its message and, when it has one, its machine slug
+/// (#6846).
+type RunFailure = (String, Option<String>);
 
 /// Await the timer when armed; pend forever otherwise.
 async fn wait_optional(timer: &mut Option<Pin<Box<Sleep>>>) {
@@ -244,7 +253,10 @@ impl StreamTool {
     ) -> (&'static str, Value) {
         match self.completion(task_id, outcome) {
             Ok(done) => done,
-            Err(e) => (self.error_event(), events::error_payload(task_id, &e)),
+            Err((e, code)) => (
+                self.error_event(),
+                events::error_payload(task_id, &e, code.as_deref()),
+            ),
         }
     }
 
@@ -252,10 +264,14 @@ impl StreamTool {
         self,
         task_id: &str,
         outcome: StreamOutcome,
-    ) -> Result<(&'static str, Value), String> {
+    ) -> Result<(&'static str, Value), RunFailure> {
         let (result, cancelled) = match outcome {
-            StreamOutcome::Failed(e) => return Err(e),
-            StreamOutcome::Done { error: Some(e), .. } => return Err(e),
+            StreamOutcome::Failed(e) => return Err((e, None)),
+            StreamOutcome::Done {
+                error: Some(e),
+                error_code,
+                ..
+            } => return Err((e, error_code)),
             StreamOutcome::Done {
                 result, cancelled, ..
             } => (result, cancelled),
@@ -287,9 +303,9 @@ impl StreamTool {
 }
 
 /// Decode a run's aggregate into the tool's summary type.
-fn summary<T: DeserializeOwned>(result: Option<Value>) -> Result<T, String> {
-    let result = result.ok_or_else(|| "agent returned no result".to_string())?;
-    serde_json::from_value(result).map_err(|e| e.to_string())
+fn summary<T: DeserializeOwned>(result: Option<Value>) -> Result<T, RunFailure> {
+    let result = result.ok_or_else(|| ("agent returned no result".to_string(), None))?;
+    serde_json::from_value(result).map_err(|e| (e.to_string(), None))
 }
 
 /// Decode an event payload; a malformed one is skipped rather than failing the

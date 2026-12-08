@@ -128,7 +128,7 @@
 }
 
 .plugin-catalog__url {
-  margin-top: var(--spacing-lg);
+  margin-top: var(--spacing-sm);
 }
 
 .plugin-catalog__subtitle {
@@ -138,4 +138,10 @@
   margin: 0 0 var(--spacing-sm);
   font-size: var(--font-size-sm);
   color: var(--text-primary);
+}
+
+/* "Use a different plugin index": the folded index URL override (#6678). */
+.plugin-catalog__index-override-body {
+  margin-top: var(--spacing-xs);
+  padding-left: var(--spacing-md);
 }

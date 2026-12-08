@@ -12,6 +12,7 @@ import {
 import type { NetworkToolRun, PingSweepSummary } from "@/types/network";
 import { formatLatencyMs } from "@/utils/formatters";
 import { resolveUiLocale } from "@/utils/locale";
+import { NetworkToolError } from "./NetworkToolError";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { pingSweepResultsTable } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -106,13 +107,13 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
     register(
       await onSweepError((p) =>
         forTask(p.taskId, () => {
-          finish("error", p.error);
+          finish("error", p.error, p.code);
         })
       )
     );
   }, []);
 
-  const { status, error, run, stop } = useNetworkTask({
+  const { status, error, errorCode, run, stop } = useNetworkTask({
     logScope: "ping_sweep",
     start: useCallback(
       () => networkPingSweep(host, Number(timeoutMs), Number(concurrency)),
@@ -281,7 +282,7 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
         </div>
       </div>
 
-      {error && <div className="network-panel__error">{error}</div>}
+      {error && <NetworkToolError error={error} code={errorCode} tool="ping-sweep" />}
 
       <DiagnosticResultsTable
         columns={columns}

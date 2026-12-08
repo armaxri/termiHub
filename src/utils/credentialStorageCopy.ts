@@ -15,7 +15,7 @@ export const SAVE_PASSWORD_KEY = "savePassword";
 
 /** Shown wherever saving is offered while credential storage is off. */
 export const CREDENTIAL_STORAGE_OFF_TEXT =
-  "Credential storage is off — enable it under Settings ▸ Security to save this.";
+  "Credential storage is off — enable it under Settings ▸ Passwords to save this.";
 
 /**
  * Help paragraph for the editor's save toggle before any storage choice exists
@@ -23,7 +23,7 @@ export const CREDENTIAL_STORAGE_OFF_TEXT =
  */
 export const CREDENTIAL_STORAGE_CHOOSE_TEXT =
   "Turning this on asks once where termiHub should keep passwords — the OS Keychain " +
-  "is recommended. You can change it later under Settings ▸ Security.";
+  "is recommended. You can change it later under Settings ▸ Passwords.";
 
 /**
  * Under a connect-time prompt's save box before any storage choice exists
@@ -118,10 +118,19 @@ export interface CredentialStorageChoiceCopy {
 
 /**
  * The irreversible fact about a master password, shown as a warning callout
- * above the setup inputs in the chooser and in Settings ▸ Security (#5560).
+ * above the setup inputs in the chooser and in Settings ▸ Passwords (#5560).
  */
 export const MASTER_PASSWORD_NOT_RECOVERABLE_TEXT =
   "Your master password cannot be recovered if you forget it.";
+
+/**
+ * Settings ▸ Security line under the storage cards while no choice exists yet
+ * (#6695). No card is selected then: storage is off, but the first save asks
+ * where to keep passwords, unlike a deliberate "Don't save passwords".
+ */
+export const CREDENTIAL_STORAGE_NOT_CHOSEN_TEXT =
+  "Not chosen yet. Passwords aren't saved until you pick one; the first time you tick " +
+  "a save box, termiHub asks where to keep them.";
 
 /** Title of the first-use credential-storage chooser (#5187). */
 export const CREDENTIAL_STORAGE_CHOOSER_TITLE = "Where should termiHub keep passwords?";
@@ -129,9 +138,11 @@ export const CREDENTIAL_STORAGE_CHOOSER_TITLE = "Where should termiHub keep pass
 /**
  * The chooser's dismiss action when ticking a save control opened it (#5825):
  * it names what dismissing does — this secret is not saved and the tick goes
- * back off — instead of a bare "Cancel".
+ * back off — instead of a bare "Cancel". It names the connection, not the
+ * secret (#6695): "Don't save this password" sat one word from the app-wide
+ * "Don't save passwords" card above it, so users could pick the wrong one.
  */
-export const CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL = "Don't save this password";
+export const CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL = "Not for this connection";
 
 /**
  * The line a save control shows in place, under itself, once the chooser set
@@ -151,12 +162,12 @@ export function credentialStorageChosenText(mode: CredentialStorageMode): string
 
 /** Where the choice can be changed later — the same setting the chooser writes. */
 export const CREDENTIAL_STORAGE_CHANGE_LATER_TEXT =
-  "You can change this any time under Settings ▸ Security ▸ Credential storage.";
+  "You can change this any time under Settings ▸ Passwords ▸ Credential storage.";
 
 /**
  * The credential-storage options, OS Keychain first (recommended, pre-selected
  * in the chooser). The single list both the first-use chooser and Settings ▸
- * Security ▸ Credential storage render (#5553), so the user meets the same
+ * Passwords ▸ Credential storage render (#5553), so the user meets the same
  * order, names, descriptions and badge on both surfaces.
  */
 export const CREDENTIAL_STORAGE_CHOICES: CredentialStorageChoiceCopy[] = [
@@ -194,7 +205,7 @@ function storingOptionLabels(): string {
 }
 
 /**
- * Settings ▸ Security line shown in place of a vault-dependent action while no
+ * Settings ▸ Passwords line shown in place of a vault-dependent action while no
  * credential storage is chosen (#5685), e.g. "Passwords aren't saved —
  * choose OS Keychain or Master password above to use shared credentials."
  */

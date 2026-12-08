@@ -70,8 +70,15 @@ export interface TabOpenersSlice {
    * pendingSettingsPluginId}; passing none leaves the current category alone.
    * An optional `section` scrolls to that part of the category (the element
    * marked `data-settings-anchor="<section>"`), e.g. Plugins ▸ Browse (#6476).
+   * An optional `search` fills in the Settings search, e.g. from the command
+   * palette's "Search settings for …" (#6675).
    */
-  openSettingsTab: (target?: { category?: string; pluginId?: string; section?: string }) => void;
+  openSettingsTab: (target?: {
+    category?: string;
+    pluginId?: string;
+    section?: string;
+    search?: string;
+  }) => void;
 
   /**
    * Category the Settings panel should switch to when it next reads this, or
@@ -93,6 +100,13 @@ export interface TabOpenersSlice {
    * cleared by the panel after it applies (#6476).
    */
   pendingSettingsSection: string | null;
+
+  /**
+   * Text the Settings search should be filled with when the panel next reads
+   * this, or `null`. Set by {@link openSettingsTab} and cleared by the panel
+   * after it applies (#6675).
+   */
+  pendingSettingsSearch: string | null;
 
   openLogViewerTab: () => void;
 
@@ -228,6 +242,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
 
     pendingSettingsSection: null,
 
+    pendingSettingsSearch: null,
+
     openSettingsTab: (target) =>
       setAndReseed((state) => {
         // Deep-link target (#2000): a null category leaves the panel's current
@@ -236,6 +252,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           pendingSettingsCategory: target?.category ?? null,
           pendingSettingsPluginId: target?.pluginId ?? null,
           pendingSettingsSection: target?.section ?? null,
+          pendingSettingsSearch: target?.search ?? null,
         };
         const allLeaves = getAllLeaves(state.rootPanel);
 

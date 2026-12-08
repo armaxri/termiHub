@@ -39,27 +39,32 @@ const STATES = {
   "ping--idle": "Ping before a run: the host, interval and count, then Start.",
   "ping--running": "A ping in progress: replies so far, the live stats, and Stop.",
   "ping--results": "A finished ping: every reply, the latency graph and the closing stats.",
-  "ping--error": "A ping that failed: the host could not be resolved.",
+  "ping--error": "A ping that failed: host name not found, with a DNS lookup as the next step.",
   "port-scan--idle": "A port scan before a run: host, ports, timeout and concurrency, then Start.",
   "port-scan--running": "A port scan in progress: the ports found so far, and Stop.",
   "port-scan--results": "A finished port scan: open, closed and filtered ports, and the summary.",
-  "port-scan--error": "A port scan that failed: the host could not be resolved.",
-  "dns--idle": "A DNS lookup before a run: the name, record type and server, then Look up.",
+  "port-scan--error":
+    "A port scan that failed: host name not found, with a DNS lookup as the next step.",
+  "dns--idle":
+    "A DNS lookup before a run: the name, record type and DNS server (system default), then Start.",
   "dns--results": "A DNS lookup's records with their TTLs and the query time.",
   "dns--error": "A DNS lookup that failed: the name does not exist.",
   "ping-sweep--idle":
     "A ping sweep before a run: range, timeout, concurrency and order, then Start.",
   "ping-sweep--running": "A ping sweep in progress: the hosts up so far, and Stop.",
   "ping-sweep--results": "A finished ping sweep: the hosts that answered, and the up/down summary.",
-  "ping-sweep--error": "A ping sweep that failed: the range could not be parsed.",
+  "ping-sweep--error":
+    "A ping sweep that failed: the range is not valid, the raw text behind Details.",
   "traceroute--idle": "A traceroute before a run: the host and max hops, then Start.",
   "traceroute--running": "A traceroute in progress: the hops so far, and Stop.",
   "traceroute--results": "A finished traceroute: every hop, a silent one, and the footer.",
-  "traceroute--error": "A traceroute that failed: the host could not be resolved.",
+  "traceroute--error":
+    "A traceroute that failed: host name not found, with a DNS lookup as the next step.",
   "open-ports--running": "Open ports while the first listing loads, right after the tab opens.",
   "open-ports--results": "The listening TCP and UDP ports with their processes, and Refresh.",
   "open-ports--empty": "Open ports when nothing is listening.",
-  "open-ports--error": "Open ports when the listing failed.",
+  "open-ports--error":
+    "Open ports when listing needs more rights: what is hidden and how to see all.",
   "wol--idle": "Wake-on-LAN before a send: MAC, broadcast and port, no saved devices.",
   "wol--results": "Wake-on-LAN after a send: the sent confirmation and two saved devices.",
   "wol--error": "Wake-on-LAN when the send failed.",
@@ -143,6 +148,21 @@ async function expectRunAfterFields(page: Page, run: string): Promise<void> {
     );
   }, run);
   expect(ordered, `${run} follows every field`).toBe(true);
+}
+
+/**
+ * A failed tool shows a heading and one next step, with the raw text behind a
+ * collapsed Details (#6836).
+ */
+async function expectErrorStep(
+  page: Page,
+  tool: string,
+  heading: string,
+  step: string
+): Promise<void> {
+  await expect(page.locator(".network-error__heading")).toHaveText(heading);
+  await expect(page.locator(id(`${tool}-error-step`))).toHaveText(step);
+  await expect(page.locator(id(`${tool}-error-details`))).not.toHaveAttribute("open", "");
 }
 
 /** The tool's tab shows a lucide icon of its own, not a connection icon. */
@@ -318,6 +338,7 @@ for (const viewport of WINDOWS) {
           error: "Could not resolve host nowhere.invalid",
         });
         await expect(page.locator(".network-panel__error")).toContainText("Could not resolve");
+        await expectErrorStep(page, "ping", "Host name not found", "Look up the name");
         await shot(page, "ping--error");
       });
 
@@ -358,6 +379,7 @@ for (const viewport of WINDOWS) {
           error: "Could not resolve host nowhere.invalid",
         });
         await expect(page.locator(".network-panel__error")).toContainText("Could not resolve");
+        await expectErrorStep(page, "port-scanner", "Host name not found", "Look up the name");
         await shot(page, "port-scan--error");
       });
 
@@ -379,6 +401,8 @@ for (const viewport of WINDOWS) {
         await page.locator(id("dns-hostname")).fill("nowhere.invalid");
         await page.locator(id("dns-run")).click();
         await expect(page.locator(".network-panel__error")).toContainText("NXDOMAIN");
+        await expect(page.locator(".network-error__heading")).toHaveText("Name not found");
+        await expect(page.locator(id("dns-lookup-error-step"))).toHaveCount(0);
         await shot(page, "dns--error");
       });
 
@@ -460,6 +484,7 @@ for (const viewport of WINDOWS) {
           error: "Could not resolve host nowhere.invalid",
         });
         await expect(page.locator(".network-panel__error")).toContainText("Could not resolve");
+        await expectErrorStep(page, "traceroute", "Host name not found", "Look up the name");
         await shot(page, "traceroute--error");
       });
 
@@ -490,6 +515,11 @@ for (const viewport of WINDOWS) {
           rejects: { network_open_ports: "Permission denied reading the socket table" },
         });
         await expect(page.locator(".network-panel__error")).toContainText("Permission denied");
+        await expect(page.locator(".network-panel__error")).toContainText(
+          "termiHub can only see its own user's ports"
+        );
+        // No "Click Refresh" placeholder under the error (#6836).
+        await expect(page.locator(id("open-ports-placeholder"))).toHaveCount(0);
         await shot(page, "open-ports--error");
       });
 

@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Folder } from "lucide-react";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { TruncatedText } from "@/components/ui/TruncatedText";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
+import type { MatchRange } from "@/utils/textHighlight";
 /**
  * Shared row primitives for the connection + agent sidebar trees.
  *
@@ -133,6 +134,8 @@ export interface TreeFolderRowProps extends Omit<
    * label sharing their start keeps the word where it parts from them (#6461).
    */
   labelSiblings?: readonly string[];
+  /** Part of the label a filter matched, highlighted (#6840). */
+  labelHighlight?: MatchRange | null;
 }
 
 /**
@@ -155,6 +158,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
       icon,
       containsActiveLabel,
       labelSiblings,
+      labelHighlight,
       ...rest
     },
     ref
@@ -198,7 +202,12 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
         {/* A name loses its middle, never its distinguishing end (#6413). A cut
             name shows itself whole on hover, like other sidebar rows (#6393),
             unless the row's native title already does. */}
-        <TreeLabel testId={labelTestId} noTooltip={titled} siblings={labelSiblings}>
+        <TreeLabel
+          testId={labelTestId}
+          noTooltip={titled}
+          siblings={labelSiblings}
+          highlight={labelHighlight}
+        >
           {label}
         </TreeLabel>
         {containsActiveLabel && (
@@ -228,6 +237,8 @@ export interface TreeLabelProps {
    * `Kube…production cluster` and `Kube…staging cluster` stay apart (#6461).
    */
   siblings?: readonly string[];
+  /** Part of the name a filter matched, highlighted without touching its cut (#6840). */
+  highlight?: MatchRange | null;
 }
 
 /**
@@ -235,7 +246,13 @@ export interface TreeLabelProps {
  * middle when too long, so the end that tells similar names apart stays
  * visible (#6413), the same word-aware cut every name in the app uses.
  */
-export function TreeLabel({ children, testId, noTooltip = true, siblings }: TreeLabelProps) {
+export function TreeLabel({
+  children,
+  testId,
+  noTooltip = true,
+  siblings,
+  highlight,
+}: TreeLabelProps) {
   if (typeof children !== "string") {
     return (
       <span className="connection-tree__label" data-testid={testId}>
@@ -250,6 +267,7 @@ export function TreeLabel({ children, testId, noTooltip = true, siblings }: Tree
       keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
       siblings={siblings}
       noTooltip={noTooltip}
+      highlight={highlight}
     >
       {children}
     </TruncatedText>

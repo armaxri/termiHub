@@ -75,6 +75,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "find-in-terminal": Search,
   "jump-prev-prompt": ArrowUpFromLine,
   "jump-next-prompt": ArrowDownToLine,
+  "scroll-to-latest-output": ArrowDown,
   "select-last-command-output": TextSelect,
   "copy-last-command-output": ClipboardCopy,
   "move-tab-to-new-window": ExternalLink,

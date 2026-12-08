@@ -258,7 +258,18 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
     )
       .filter((h) => h.getAttribute("data-testid") !== "settings-page-heading")
       .map((h) => h.textContent?.trim());
-    expect(headings.slice(0, 2)).toEqual(["Installed plugins", "Browse plugins"]);
+    expect(headings.slice(0, 2)).toEqual(["Installed plugins", "Add a plugin"]);
+  });
+
+  it("finds each way to add a plugin and opens the folded one it matched (#6678)", async () => {
+    await render();
+    const q = (id: string) => container.querySelector(`[data-testid='${id}']`);
+    await searchSettled("from file");
+    expect(q("plugin-settings-install-from-file")).not.toBeNull();
+    await searchSettled("sha-256");
+    expect(q("plugin-url-install")).not.toBeNull();
+    await searchSettled("different index");
+    expect(q("plugin-catalog-url")).not.toBeNull();
   });
 
   it("ends a search when a page is chosen in the nav (#5860)", async () => {
@@ -279,7 +290,9 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
       "import",
       "backup",
       "security",
+      "trusted-hosts",
       "schedules",
+      "local-programs",
       "monitoring",
       "x-server",
       "portable",
@@ -304,7 +317,7 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
     const sshSection = () => container.querySelector("[data-testid='settings-ssh-trust']");
 
     function openSecurity() {
-      act(() => navItem("security")?.click());
+      act(() => navItem("trusted-hosts")?.click());
     }
 
     it("hides the section and its search entry while experimental features are off", async () => {
@@ -334,7 +347,49 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
 
       search("remote desktop");
       expect(rdpSection()).not.toBeNull();
-      expect(navItem("security")?.className).not.toContain("settings-nav__item--dimmed");
+      expect(navItem("trusted-hosts")?.className).not.toContain("settings-nav__item--dimmed");
+    });
+  });
+
+  describe("Security split by task (#6677)", () => {
+    const has = (testId: string) => container.querySelector(`[data-testid='${testId}']`) !== null;
+
+    it("shows passwords on Passwords, trust lists on Trusted hosts, programs on Local programs", async () => {
+      seedSettings({ experimentalFeaturesEnabled: true });
+      await render();
+
+      await act(async () => navItem("security")!.click());
+      expect(has("security-credential-storage-title")).toBe(true);
+      expect(has("settings-ssh-trust")).toBe(false);
+      expect(has("workflow-local-process-toggle")).toBe(false);
+
+      await act(async () => navItem("trusted-hosts")!.click());
+      expect(has("settings-ssh-trust")).toBe(true);
+      expect(has("settings-rdp-trust")).toBe(true);
+      expect(has("security-credential-storage-title")).toBe(false);
+      expect(has("workflow-local-process-toggle")).toBe(false);
+
+      await act(async () => navItem("local-programs")!.click());
+      expect(has("workflow-local-process-toggle")).toBe(true);
+      expect(has("settings-ssh-trust")).toBe(false);
+      expect(has("security-credential-storage-title")).toBe(false);
+    });
+
+    it("finds the host keys and the local-programs switch in their new place", async () => {
+      await render();
+
+      await searchSettled("host key");
+      expect(has("settings-result-path-trusted-hosts")).toBe(true);
+      expect(
+        container.querySelector("[data-testid='settings-result-path-trusted-hosts']")?.textContent
+      ).toContain("Security and data ▸ Trusted hosts");
+      expect(has("settings-ssh-trust")).toBe(true);
+
+      await searchSettled("local programs");
+      expect(
+        container.querySelector("[data-testid='settings-result-path-local-programs']")?.textContent
+      ).toContain("Automation ▸ Local programs");
+      expect(has("workflow-local-process-toggle")).toBe(true);
     });
   });
 });

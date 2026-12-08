@@ -128,7 +128,7 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
           title={none ? "No plugins installed yet." : "Installed plugins have no settings."}
           description={
             none
-              ? "Browse plugins below, or install one from a file in the Plugins view."
+              ? "Add one below: browse the plugin index, or install from a file or a URL."
               : "Enable, disable or remove them in the Plugins view."
           }
           action={<OpenPluginsViewButton />}
@@ -184,7 +184,7 @@ function OpenPluginsViewButton() {
       onClick={showPluginsView}
       data-testid="plugin-settings-open-view"
     >
-      Show the plugin list
+      Show plugins in the sidebar
     </Button>
   );
 }

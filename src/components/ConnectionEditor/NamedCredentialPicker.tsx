@@ -57,7 +57,7 @@ export function NamedCredentialPicker({ authMethod, value, onChange }: NamedCred
   const hint = missing
     ? "The selected shared credential no longer exists (or holds a different kind of secret). Choose another one, or use this connection's own."
     : selected
-      ? "Uses the shared credential — change or rotate it once in Settings → Security for every connection that uses it."
+      ? "Uses the shared credential — change or rotate it once in Settings ▸ Passwords for every connection that uses it."
       : undefined;
 
   return (
