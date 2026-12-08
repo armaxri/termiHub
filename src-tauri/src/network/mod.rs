@@ -205,13 +205,6 @@ impl NetworkManager {
             .unwrap_or_default()
     }
 
-    /// Resolve where a network tool should run from its recorded preference
-    /// (#2190). Defaults to [`ResolvedLocation::Local`] (no preference), and
-    /// refuses an agent for a [`Locality::DesktopOnly`] tool.
-    pub fn resolve_tool_location(&self, tool: &str) -> Result<ResolvedLocation, TerminalError> {
-        self.resolve_tool_location_for(tool, None)
-    }
-
     /// Resolve where one run of a network tool goes (#6878): `requested`, the
     /// run location of the tool tab that started it, when it has one, else the
     /// tool's recorded preference. A tab's own location never changes the
@@ -1201,7 +1194,7 @@ mod tests {
             agent_tools::tool::HTTP_MONITOR,
         ] {
             assert_eq!(
-                mgr.resolve_tool_location(t).expect("resolve"),
+                mgr.resolve_tool_location_for(t, None).expect("resolve"),
                 ResolvedLocation::Local,
                 "{t} must default to local"
             );
@@ -1217,12 +1210,14 @@ mod tests {
         )
         .expect("set agent");
         assert_eq!(
-            mgr.resolve_tool_location(agent_tools::tool::PING).unwrap(),
+            mgr.resolve_tool_location_for(agent_tools::tool::PING, None)
+                .unwrap(),
             ResolvedLocation::Agent("build-box".into())
         );
         // Other tools are unaffected — the preference is per-tool.
         assert_eq!(
-            mgr.resolve_tool_location(agent_tools::tool::DNS).unwrap(),
+            mgr.resolve_tool_location_for(agent_tools::tool::DNS, None)
+                .unwrap(),
             ResolvedLocation::Local
         );
     }
@@ -1238,7 +1233,7 @@ mod tests {
         mgr.set_run_location(agent_tools::tool::TRACEROUTE, RunLocation::ThisComputer)
             .expect("clear");
         assert_eq!(
-            mgr.resolve_tool_location(agent_tools::tool::TRACEROUTE)
+            mgr.resolve_tool_location_for(agent_tools::tool::TRACEROUTE, None)
                 .unwrap(),
             ResolvedLocation::Local
         );
@@ -1298,7 +1293,7 @@ mod tests {
         assert!(err.is_err(), "http monitor must refuse an agent location");
         // And it still resolves local.
         assert_eq!(
-            mgr.resolve_tool_location(agent_tools::tool::HTTP_MONITOR)
+            mgr.resolve_tool_location_for(agent_tools::tool::HTTP_MONITOR, None)
                 .unwrap(),
             ResolvedLocation::Local
         );
