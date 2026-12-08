@@ -5,7 +5,12 @@
  * the parallel cap.
  */
 import { describe, expect, it, vi } from "vitest";
-import { findAutomationCycle, runAutomation, runAutomationOnTargets } from "./automationRunner";
+import {
+  findAutomationCycle,
+  findStoppingMissingCallee,
+  runAutomation,
+  runAutomationOnTargets,
+} from "./automationRunner";
 import {
   MAX_AUTOMATION_DEPTH,
   runWorkflow,
@@ -240,9 +245,9 @@ describe("run-automation", () => {
   });
 
   it("fails clearly when the callee does not exist", async () => {
-    const outer = automation("outer", [call("ghost")]);
-    const { deps } = setup([outer]);
-    const result = await runAutomation(outer, deps).done;
+    // Run on the bare engine: `runAutomation` refuses this before step 1 (#6925).
+    const { deps } = setup([]);
+    const result = await runWorkflow([call("ghost")], deps).done;
     expect(result.status).toBe("failed");
     expect(result.error).toBe(
       "The automation this step runs was deleted. Choose another one in the step."
@@ -330,6 +335,94 @@ describe("run-automation", () => {
     const { deps } = setup([inner, outer], (n) => n < 1);
     const result = await runAutomation(outer, deps).done;
     expect(result.error).toMatch(/^in automation “INNER”, step 2: /);
+  });
+});
+
+describe("a deleted automation a step runs (#6925)", () => {
+  const find = (root: Automation, library: Automation[] = []) =>
+    findStoppingMissingCallee(root, (id) => library.find((a) => a.id === id));
+
+  it("refuses a stop-policy step before step 1, with 0 steps run", async () => {
+    const outer = automation("outer", [typeKeys([chunk("a")]), call("ghost")], {
+      name: "Deploy and check",
+    });
+    const { send, deps } = setup([outer]);
+    const result = await runAutomation(outer, deps).done;
+    expect(send).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      status: "failed",
+      stepsCompleted: 0,
+      failedStepIndex: 1,
+      notStarted: true,
+    });
+    expect(result.error).toBe(
+      "Step 2 runs an automation that was deleted, so the run would stop there. " +
+        "Choose another one in the step."
+    );
+  });
+
+  it("names the called automation that holds the deleted step", async () => {
+    const inner = automation("inner", [typeKeys([chunk("in")]), call("ghost")]);
+    const outer = automation("outer", [typeKeys([chunk("a")]), call("inner")]);
+    const { send, deps } = setup([inner, outer]);
+    const result = await runAutomation(outer, deps).done;
+    expect(send).not.toHaveBeenCalled();
+    expect(result.failedStepIndex).toBe(1);
+    expect(result.error).toContain(
+      "Step 2 runs “INNER”, which runs an automation that was deleted"
+    );
+  });
+
+  it("refuses a step that chooses no automation", () => {
+    expect(find(automation("outer", [call("")]))).toEqual({ automation: "OUTER", stepIndex: 0 });
+  });
+
+  it("refuses one inside a counted loop that runs", () => {
+    const loop = (count: number): AutomationStep => ({
+      kind: "loop",
+      loop: { kind: "count", count },
+      body: [call("ghost")],
+    });
+    expect(find(automation("outer", [loop(2)]))?.stepIndex).toBe(0);
+    expect(find(automation("outer", [loop(0)]))).toBeNull();
+  });
+
+  it("runs a continue-on-error step and reports it skipped", async () => {
+    const outer = automation("outer", [
+      typeKeys([chunk("a")]),
+      call("ghost", { continueOnError: true }),
+      typeKeys([chunk("b")]),
+    ]);
+    expect(find(outer)).toBeNull();
+    const { sent, deps } = setup([outer]);
+    const onStepContinued = vi.fn();
+    const result = await runAutomation(outer, deps, { onStepContinued }).done;
+    expect(result.status).toBe("completed");
+    expect(sent.map((s) => s.data)).toEqual(["a", "b"]);
+    expect(onStepContinued).toHaveBeenCalledTimes(1);
+    expect(onStepContinued.mock.calls[0][0]).toMatchObject({
+      stepIndex: 1,
+      error: "The automation this step runs was deleted. Choose another one in the step.",
+    });
+  });
+
+  it("does not refuse one that sits in a branch, a while loop or a tolerated caller", () => {
+    const branch: AutomationStep = {
+      kind: "conditional",
+      condition: { kind: "always" },
+      then: [call("ghost")],
+    } as unknown as AutomationStep;
+    const whileLoop = {
+      kind: "loop",
+      loop: { kind: "while", condition: { kind: "always" } },
+      body: [call("ghost")],
+    } as unknown as AutomationStep;
+    const inner = automation("inner", [call("ghost")]);
+    expect(find(automation("outer", [branch]))).toBeNull();
+    expect(find(automation("outer", [whileLoop]))).toBeNull();
+    expect(
+      find(automation("outer", [call("inner", { continueOnError: true })]), [inner])
+    ).toBeNull();
   });
 });
 
