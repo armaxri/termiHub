@@ -1208,7 +1208,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       return true;
     } catch (err) {
       frontendLog("connection_editor", `Failed to clear the saved password: ${errorMessage(err)}`);
-      toast.error(`Could not remove the saved password: ${errorMessage(err)}`);
+      toast.failure({ title: "Couldn't remove the saved password", reason: err });
       return false;
     }
   }, [ownSecrets]);
