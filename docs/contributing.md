@@ -201,24 +201,24 @@ whole suite.
 ([`scripts/internal/ci-changes.mjs`](../scripts/internal/ci-changes.mjs)) and
 each job runs only if the PR can affect it:
 
-| Check                                                      | Runs on a PR when…                                                     |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Rust Code Quality (fmt, clippy, feature iso)               | Rust or `rdp-sidecar/` changed                                         |
-| Frontend Code Quality (lint, tsc, prettier, IPC contract)  | frontend, Rust, or docs/Markdown changed                               |
-| Rendered Visual Checks (headless Chromium, screenshots)    | frontend changed (incl. `tests/visual/`)                               |
-| Run Tests (ubuntu-latest, 1/2) and (ubuntu-latest, 2/2)    | Rust changed — each shard runs half of the Rust tests (#5465)          |
-| Frontend Tests (1/3, 2/3, 3/3) + Frontend Tests (coverage) | frontend changed — vitest in 3 shards, merged coverage floors          |
-| Build on ubuntu-latest (release compile)                   | Rust or frontend changed                                               |
-| RDP Sidecar Quality                                        | `rdp-sidecar/` changed                                                 |
-| Shell Script Quality                                       | a shell/cmd script changed                                             |
-| Workflow Lint (actionlint)                                 | a `.github/` file changed                                              |
-| Rustdoc (-D warnings) + `cargo fmt`                        | Rust changed, including comment-only Rust changes                      |
-| Plugin IPC Fuzz Crate (stable check)                       | `plugin-runner/`, `plugin-api/`, `win-security/` or Cargo.toml changed |
-| System-Test Harness / Test-ID Drift Guard                  | `tests/system/` or files it reads (drift guard: also frontend)         |
-| Security Audit                                             | a dependency manifest/lockfile changed                                 |
-| Vendored Forks Consistency                                 | `vendor/**`, a lockfile or `docs/supply-chain.md` changed              |
-| Plugin Packaging (ubuntu + windows, merge)                 | the plugin surface changed (API, host, packer, examples)               |
-| Lint Commit Messages                                       | always                                                                 |
+| Check                                                     | Runs on a PR when…                                                     |
+| --------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Rust Code Quality (fmt, clippy, feature iso)              | Rust or `rdp-sidecar/` changed                                         |
+| Frontend Code Quality (lint, tsc, prettier, IPC contract) | frontend, Rust, or docs/Markdown changed                               |
+| Rendered Visual Checks (1/4 … 4/4, headless Chromium)     | frontend changed (incl. `tests/visual/`) — 4 shards on a PR            |
+| Run Tests (ubuntu-latest, 1/2) and (ubuntu-latest, 2/2)   | Rust changed — each shard runs half of the Rust tests (#5465)          |
+| Frontend Tests (1/3, 2/3, 3/3)                            | frontend changed — vitest in 3 shards, no coverage on a PR             |
+| Build on ubuntu-latest (release compile)                  | Rust or frontend changed                                               |
+| RDP Sidecar Quality                                       | `rdp-sidecar/` changed                                                 |
+| Shell Script Quality                                      | a shell/cmd script changed                                             |
+| Workflow Lint (actionlint)                                | a `.github/` file changed                                              |
+| Rustdoc (-D warnings) + `cargo fmt`                       | Rust changed, including comment-only Rust changes                      |
+| Plugin IPC Fuzz Crate (stable check)                      | `plugin-runner/`, `plugin-api/`, `win-security/` or Cargo.toml changed |
+| System-Test Harness / Test-ID Drift Guard                 | `tests/system/` or files it reads (drift guard: also frontend)         |
+| Security Audit                                            | a dependency manifest/lockfile changed                                 |
+| Vendored Forks Consistency                                | `vendor/**`, a lockfile or `docs/supply-chain.md` changed              |
+| Plugin Packaging (ubuntu + windows, merge)                | the plugin surface changed (API, host, packer, examples)               |
+| Lint Commit Messages                                      | always                                                                 |
 
 The test and build rows (Run Tests, Frontend Tests, Build, Plugin Packaging,
 System-Test Harness) also skip when the PR head commit carries `[skip-tests]`;
@@ -231,8 +231,11 @@ hash partition of the bulk phase (`CI_RUST_TESTS_SHARD=k/2` in
 the once-only steps: the doc-tests, the heavy (capped-thread) phase, the
 real-keychain tests and a check that the partitions are disjoint and list every
 bulk test. The vitest suite runs as three `Frontend Tests (k/3)` legs, each a
-`--shard` with blob reports. **Frontend Tests (coverage)** merges them and checks
-the coverage floors once, over the whole suite. The shard counts live in
+`--shard` with blob reports. Post-merge only, the legs collect coverage and
+**Frontend Tests (coverage)** merges them and checks the coverage floors once,
+over the whole suite; on a PR the legs run without coverage (CI strategy
+2026-12-08). The rendered visual checks run as four `Rendered Visual Checks (k/4)`
+legs on a PR (Playwright `--shard`) and as one unsharded job post-merge. The shard counts live in
 [`ci-changes.mjs`](../scripts/internal/ci-changes.mjs) (`LINUX_TEST_SHARDS`) and
 in the Frontend Tests matrix; `ci-changes.test.mjs` fails if the workflow copies
 drift.
@@ -302,7 +305,8 @@ a PR branch before merging, dispatch it by hand
 on **every** platform — Code Quality with the full three-OS test matrix (plus the
 Windows clippy and serial live-agent jobs), Security
 Audit (also daily), Bundle Size, Rustdoc, the full Agent matrix
-and Dev Build. A push to `develop` also runs Integration (Docker fixtures), WSL
+and Dev Build. **Terminal Glyph Checks** (Windows + macOS) and **Frontend Tests
+(coverage)** run only here, never on a PR (CI strategy 2026-12-08). A push to `develop` also runs Integration (Docker fixtures), WSL
 Live (Windows) and Windows SSH Host when it touches their path filters (the lists
 that were their PR filters before #5461). **Coverage** (the blocking unit-coverage ratchet) runs nightly on
 `develop` (dispatched, see

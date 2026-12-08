@@ -591,14 +591,29 @@ jobs:
   # (#4711) reached user testing. This boots the real Vite frontend in headless
   # Chromium against the in-browser IPC mock (tests/visual/harness) and audits
   # Settings, every sidebar at default + minimum width and the main dialogs at
-  # three window sizes with baseline-free layout assertions. The suite itself
-  # runs in well under a minute, so it is a PR gate for frontend changes. The
-  # screenshots are uploaded for human review on every run, pass or fail.
+  # three window sizes with baseline-free layout assertions. It is a PR gate for
+  # frontend changes. The screenshots are uploaded for human review on every
+  # run, pass or fail.
+  #
+  # Sharded four ways on a PR (CI strategy 2026-12-08): on one runner the suite
+  # took ~35 min and was the critical path of every frontend PR (a third of
+  # all PR runner minutes). Each PR shard runs `--shard=k/4` of the tests and
+  # uploads its own screenshots; together they run every test. Pushes and
+  # dispatch keep one unsharded job (`--shard=1/1`) under the plain job name, with the
+  # complete `visual-check-screenshots` artifact and the stale-allowlist
+  # warning, which only a complete run reports (globalTeardown.ts).
   visual-checks:
-    name: Rendered Visual Checks
+    name: >-
+      ${{ strategy.job-total == 1 && 'Rendered Visual Checks' ||
+      format('Rendered Visual Checks ({0}/{1})', matrix.shard, strategy.job-total) }}
     runs-on: ubuntu-latest
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.frontend != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4]' || '[1]') }}
 
     steps:
       - name: Checkout code
@@ -625,13 +640,17 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Run rendered visual checks
-        run: pnpm test:visual
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: pnpm test:visual --shard="$SHARD"
 
       - name: Upload screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: visual-check-screenshots
+          name: >-
+            ${{ strategy.job-total == 1 && 'visual-check-screenshots' ||
+            format('visual-check-screenshots-shard-{0}', matrix.shard) }}
           path: tests/visual/test-results/
           if-no-files-found: warn
 
@@ -643,16 +662,20 @@ jobs:
   # WebView2 / WKWebView grade (incl. 1.5x / 2x WebGL) is the display-critical
   # lane's test_terminal_glyph_geometry.py.
   #
-  # The macOS leg sits in GitHub's capacity-constrained macOS arm64 pool: ~1 in 5
-  # PR runs it is never placed on a runner and GitHub cancels it after ~15-25 min
-  # ("not acquired by Runner", #6449). The PR Gate reports such a leg as not
-  # graded instead of blocking (RUNNER_STARVATION_TOLERANT in pr-gate.mjs); a leg
-  # that ran and failed still blocks. develop's post-merge run grades it again.
+  # POST-MERGE ONLY (CI strategy 2026-12-08), not a PR gate (pr-gate.mjs
+  # GATE_EXCLUDED): it ran a Windows and a macOS leg on every frontend PR (9% of
+  # PR minutes) and its macOS leg sat in GitHub's capacity-constrained macOS
+  # arm64 pool, where ~1 in 5 PR runs it was never placed on a runner (#6449).
+  # Every push to develop/main and workflow_dispatch grade it; a red develop run
+  # is the alarm (docs/contributing.md, "Post-merge lane"). The Linux glyph rows
+  # still gate the PR inside Rendered Visual Checks.
   terminal-glyph-checks:
     name: Terminal Glyph Checks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.frontend != 'false' }}
+    if: >-
+      ${{ !cancelled() && github.event_name != 'pull_request' &&
+      needs.changes.outputs.frontend != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -1940,17 +1963,22 @@ jobs:
 
       # `--reporter=github-actions` keeps the failure annotations that vitest's
       # default CI reporters add; naming any reporter replaces the defaults.
-      - name: Run frontend tests with coverage (shard)
+      # Coverage is collected only off a PR: Frontend Tests (coverage), the one
+      # consumer of the blob reports, is post-merge only (CI strategy
+      # 2026-12-08), and the instrumentation slows every shard.
+      - name: Run frontend tests (shard)
         env:
           TERMIHUB_VITEST_COVERAGE_SHARD: '1'
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           BLOB: .vitest-reports/blob-${{ matrix.shard }}.json
+          COVERAGE: ${{ github.event_name != 'pull_request' }}
         run: >-
-          pnpm exec vitest run --coverage --shard="$SHARD"
+          pnpm exec vitest run --coverage.enabled="$COVERAGE" --shard="$SHARD"
           --reporter=default --reporter=github-actions --reporter=blob
           --outputFile.blob="$BLOB"
 
       - name: Upload the blob report
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: vitest-blob-${{ matrix.shard }}
@@ -1964,12 +1992,20 @@ jobs:
   # Merges the Frontend Tests shards (#5465): every shard's results and coverage
   # are combined, the coverage floors from vitest.config.ts are checked once
   # over the whole suite, and the report is published (TOOL-004). Runs only when
-  # every shard passed; a failed shard already fails the PR Gate.
+  # every shard passed.
+  #
+  # POST-MERGE ONLY (CI strategy 2026-12-08), not a PR gate (pr-gate.mjs
+  # GATE_EXCLUDED): the PR keeps the three test shards, which run without
+  # coverage. Every push to develop/main and workflow_dispatch check the floors;
+  # a red develop run is the alarm, and the nightly Coverage ratchet is
+  # unchanged.
   frontend-coverage:
     name: Frontend Tests (coverage)
     runs-on: ubuntu-latest
     needs: [changes, frontend-tests]
-    if: ${{ !cancelled() && needs.frontend-tests.result == 'success' }}
+    if: >-
+      ${{ !cancelled() && github.event_name != 'pull_request' &&
+      needs.frontend-tests.result == 'success' }}
     env:
       FRONTEND_TEST_SHARDS: '3'
 
@@ -2270,13 +2306,11 @@ jobs:
       - rdp-sidecar-quality
       - frontend-quality
       - visual-checks
-      - terminal-glyph-checks
       - shellcheck
       - actionlint
       - cmd-scripts-windows
       - tests
       - frontend-tests
-      - frontend-coverage
       - system-test-machinery
       - testid-drift-guard
       - commit-lint
