@@ -299,7 +299,6 @@ interface ConnectionEditorDraft {
 export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorProps) {
   const { connections, folders } = useProjectedConnections();
   const connectionTypes = useAppStore((s) => s.connectionTypes);
-  const refreshConnectionTypes = useAppStore((s) => s.refreshConnectionTypes);
   const rescanConnectionType = useAppStore((s) => s.rescanConnectionType);
   const addConnection = useAppStore((s) => s.addConnection);
   const updateConnection = useAppStore((s) => s.updateConnection);
@@ -2638,10 +2637,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         onOpenChange={(open) => {
           setGitBashSetupOpen(open);
           // Re-detect on close so a just-installed Git Bash appears in the
-          // shell picker without reopening the editor (#1692).
-          if (!open) void refreshConnectionTypes();
+          // shell picker without reopening the editor (#1692). A rescan, not a
+          // registry re-fetch: the registry caches each type's form (#7001).
+          if (!open) void rescanConnectionType("local");
         }}
-        onInstallGuided={() => void refreshConnectionTypes()}
+        onInstallGuided={() => void rescanConnectionType("local")}
       />
     </div>
   );
