@@ -3,7 +3,10 @@ import {
   classifyWindowCloseSessions,
   windowCloseActivityLabel,
   windowCloseActivitySentence,
+  windowCloseEndLabel,
   windowCloseEndsOnlyIdleSessions,
+  windowCloseOutcomeSentence,
+  windowCloseRowOutcome,
   windowCloseWouldLoseData,
 } from "./windowClose";
 import type { TerminalTab } from "@/types/terminal";
@@ -192,5 +195,58 @@ describe("window close activity (#6805)", () => {
       (id) => (id === "t1" ? { state: "running", command: "make" } : { state: "idle" })
     );
     expect(rows.map((r) => r.activity)).toEqual([{ state: "running", program: "make" }, undefined]);
+  });
+});
+
+describe("window close wording (#6889)", () => {
+  const row = (overrides: Partial<WindowCloseSessionRow>): WindowCloseSessionRow => ({
+    tabId: "t",
+    sessionId: "s",
+    title: "t",
+    connectionType: "local",
+    contentType: "terminal",
+    outcome: "terminate",
+    ...overrides,
+  });
+
+  it("says detached sessions stay in the background, never 'running'", () => {
+    const sessions = [row({}), row({ tabId: "d", outcome: "detach" })];
+    const sentence = windowCloseOutcomeSentence(sessions, 0, false);
+    expect(sentence).toBe("Closing ends 1 and keeps 1 in the background.");
+    expect(sentence).not.toContain("running");
+    expect(windowCloseOutcomeSentence([row({ outcome: "detach" })], 0, true)).toBe(
+      "Quitting keeps it in the background."
+    );
+    expect(windowCloseOutcomeSentence([row({}), row({ tabId: "b" })], 2, false)).toBe(
+      "Closing ends them and stops 2 automations."
+    );
+  });
+
+  it("counts a connection still starting as ended", () => {
+    const sessions = [row({ starting: true, sessionId: null }), row({ outcome: "detach" })];
+    expect(windowCloseOutcomeSentence(sessions, 0, false)).toBe(
+      "Closing ends 1 and keeps 1 in the background."
+    );
+  });
+
+  it("names everything the destructive button destroys", () => {
+    expect(windowCloseEndLabel(false, 1, 2)).toBe("Close, end 1 session and discard 2 editors");
+    expect(windowCloseEndLabel(true, 2, 1)).toBe("Quit, end 2 sessions and discard 1 editor");
+    expect(windowCloseEndLabel(false, 2, 0)).toBe("Close and end 2 sessions");
+    expect(windowCloseEndLabel(true, 0, 3)).toBe("Quit and discard 3 editors");
+    expect(windowCloseEndLabel(false, 0, 0)).toBeNull();
+  });
+
+  it("says per row what closing does to it", () => {
+    expect(windowCloseRowOutcome(row({ activity: { state: "running", program: "make" } }))).toBe(
+      'Ends — running "make"'
+    );
+    expect(windowCloseRowOutcome(row({ activity: { state: "running", program: null } }))).toBe(
+      "Ends — running a program"
+    );
+    expect(windowCloseRowOutcome(row({ activity: { state: "idle" } }))).toBe("Ends — idle prompt");
+    expect(windowCloseRowOutcome(row({ activity: { state: "unknown" } }))).toBe("Ends");
+    expect(windowCloseRowOutcome(row({}))).toBe("Ends");
+    expect(windowCloseRowOutcome(row({ outcome: "detach" }))).toBe("Keeps in background");
   });
 });
