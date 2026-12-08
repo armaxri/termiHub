@@ -63,6 +63,7 @@ async fn non_owner_close_keeps_the_graphical_session_connected() {
         termihub_core::connection::InputEvent::Key {
             code: "KeyA".to_string(),
             pressed: true,
+            keysym: None,
         },
     )
     .await

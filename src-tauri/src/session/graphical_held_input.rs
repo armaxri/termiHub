@@ -40,7 +40,7 @@ impl HeldInput {
     /// Record an event that was forwarded to the remote from `source`.
     pub(crate) fn observe(&mut self, source: Option<&str>, event: &InputEvent) {
         match event {
-            InputEvent::Key { code, pressed } => {
+            InputEvent::Key { code, pressed, .. } => {
                 if *pressed {
                     self.keys.insert(code.clone());
                 } else {
@@ -80,6 +80,7 @@ impl HeldInput {
             .map(|code| InputEvent::Key {
                 code,
                 pressed: false,
+                keysym: None,
             })
             .collect();
         if self.buttons != 0 {
@@ -129,6 +130,7 @@ mod tests {
         InputEvent::Key {
             code: code.to_string(),
             pressed,
+            keysym: None,
         }
     }
 
