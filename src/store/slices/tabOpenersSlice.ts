@@ -11,6 +11,7 @@ import { resolveEditorSessionKey } from "../tabQueries";
 import {
   TerminalTab,
   PanelNode,
+  LeafPanel,
   ConnectionConfig,
   EditorTabMeta,
   EditorSessionRef,
@@ -30,6 +31,7 @@ import { currentAgentsView } from "@/store/agentsBridge";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { createLayoutCommit } from "./layoutCommit";
 import { getBasename } from "@/utils/paths";
+import { isIdleNetworkToolTab, networkToolTabTitle } from "@/utils/networkToolTabTitle";
 
 /**
  * Tab-openers slice (ARCH-001/FES-011, appStore god-module split via #2881): the
@@ -96,12 +98,26 @@ export interface TabOpenersSlice {
 
   openLogViewerTab: () => void;
 
-  /** Open a network tool's tab; the HTTP monitor's single tab is focused if open (#6830). */
+  /**
+   * Open a network tool's tab. The HTTP monitor's single tab is focused if open
+   * (#6830); a targeted tool focuses its idle tab, one that has never run and
+   * holds no input, before it opens another (#6832).
+   */
   openNetworkDiagnosticTab: (
     tool: NetworkTool,
     prefillHost?: string,
     connectionId?: string
   ) => void;
+
+  /**
+   * Record that the network tool tab `tabId` started a run aimed at `target`
+   * (#6832): the tab is retitled after it (`Ping: db1`, `DNS: example.com (MX)`)
+   * and a quick action no longer reuses it.
+   */
+  markNetworkToolRun: (tabId: string, target: string, detail?: string) => void;
+
+  /** Mark whether the network tool tab `tabId` holds typed form input (#6832). */
+  setNetworkToolEdited: (tabId: string, edited: boolean) => void;
 
   /**
    * Open (or focus) the dual-pane local ↔ remote transfer view for the terminal
@@ -190,6 +206,30 @@ export interface TabOpenersSlice {
   // (ARCH-001/FES-011, extracted under #2077 via #2881). The workspace-editor
   // tab opener lives here; launch / save live in LayoutPersistenceSlice.
   openWorkspaceEditorTab: (workspaceId: string | null) => void;
+}
+
+/**
+ * The tab a quick action for `tool` focuses instead of opening another: the
+ * HTTP monitor's one tab (#6830), or an idle tab of a targeted tool (#6832),
+ * preferring one in the active panel. `null` when a new tab is due.
+ */
+function findReusableNetworkToolTab(
+  leaves: LeafPanel[],
+  tool: NetworkTool,
+  activePanelId: string | null
+): { leafId: string; tab: TerminalTab } | null {
+  const fits = (t: TerminalTab) =>
+    tool === "http-monitor"
+      ? t.networkDiagnosticMeta?.tool === tool
+      : isIdleNetworkToolTab(t.networkDiagnosticMeta, tool);
+  const ordered = [...leaves].sort(
+    (a, b) => Number(b.id === activePanelId) - Number(a.id === activePanelId)
+  );
+  for (const leaf of ordered) {
+    const tab = leaf.tabs.find(fits);
+    if (tab) return { leafId: leaf.id, tab };
+  }
+  return null;
 }
 
 export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSlice> = (
@@ -313,36 +353,32 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
     openNetworkDiagnosticTab: (tool, prefillHost, connectionId) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
-        // The HTTP monitor page is one tab (#6830): focus it if it is open.
-        if (tool === "http-monitor") {
-          for (const leaf of allLeaves) {
-            const existing = leaf.tabs.find((t) => t.networkDiagnosticMeta?.tool === tool);
-            if (existing) {
-              const rootPanel = updateLeaf(state.rootPanel, leaf.id, (l) => ({
-                ...l,
-                tabs: l.tabs.map((t) => ({ ...t, isActive: t.id === existing.id })),
-                activeTabId: existing.id,
-              }));
-              return { rootPanel, activePanelId: leaf.id };
-            }
-          }
+        const title = networkToolTabTitle(tool, prefillHost);
+        const meta: NetworkDiagnosticMeta = { tool, prefillHost, connectionId };
+        // The HTTP monitor page is one tab (#6830); a targeted tool reuses a tab
+        // that has never run and holds no input (#6832). Either is focused.
+        const reuse = findReusableNetworkToolTab(allLeaves, tool, state.activePanelId);
+        if (reuse) {
+          const { leafId, tab } = reuse;
+          // A reused idle tab takes the new prefill; the HTTP monitor is left as is.
+          const patch = tool === "http-monitor" ? {} : { title, networkDiagnosticMeta: meta };
+          const rootPanel = updateLeaf(state.rootPanel, leafId, (l) => ({
+            ...l,
+            tabs: l.tabs.map((t) =>
+              t.id === tab.id ? { ...t, ...patch, isActive: true } : { ...t, isActive: false }
+            ),
+            activeTabId: tab.id,
+          }));
+          return {
+            rootPanel,
+            activePanelId: leafId,
+            tabContent: patchTabContentEntry(state.tabContent, tab.id, patch),
+          };
         }
         const targetPanelId = state.activePanelId ?? allLeaves[0]?.id;
         if (!targetPanelId) return state;
 
-        const meta: NetworkDiagnosticMeta = { tool, prefillHost, connectionId };
         const dummyConfig: ConnectionConfig = { type: "local", config: {} };
-        const toolLabel: Record<NetworkTool, string> = {
-          "port-scanner": "Port scanner",
-          ping: "Ping",
-          "ping-sweep": "Ping sweep",
-          "dns-lookup": "DNS lookup",
-          "http-monitor": "HTTP monitor",
-          traceroute: "Traceroute",
-          wol: "Wake-on-LAN",
-          "open-ports": "Open ports",
-        };
-        const title = prefillHost ? `${toolLabel[tool]}: ${prefillHost}` : toolLabel[tool];
         const newTab = createTab(title, "local", dummyConfig, targetPanelId, "network-diagnostic");
         (
           newTab as TerminalTab & { networkDiagnosticMeta: NetworkDiagnosticMeta }
@@ -358,6 +394,31 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           // Track the new tab's content (incl. its diagnostic meta) in the by-id
           // map (part of #2283).
           tabContent: setTabContentEntry(state.tabContent, newTab),
+        };
+      }),
+
+    markNetworkToolRun: (tabId, target, detail) =>
+      set((raw) => {
+        const entry = raw.tabContent[tabId];
+        const meta = entry?.networkDiagnosticMeta;
+        if (!meta || !target.trim()) return raw;
+        return {
+          tabContent: patchTabContentEntry(raw.tabContent, tabId, {
+            title: networkToolTabTitle(meta.tool, target, detail),
+            networkDiagnosticMeta: { ...meta, hasRun: true },
+          }),
+        };
+      }),
+
+    setNetworkToolEdited: (tabId, edited) =>
+      set((raw) => {
+        const meta = raw.tabContent[tabId]?.networkDiagnosticMeta;
+        // Called on every keystroke: only a change writes the store.
+        if (!meta || !!meta.edited === edited) return raw;
+        return {
+          tabContent: patchTabContentEntry(raw.tabContent, tabId, {
+            networkDiagnosticMeta: { ...meta, edited },
+          }),
         };
       }),
 

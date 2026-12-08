@@ -25,6 +25,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { insertSortedByHost } from "@/utils/hostSort";
 import { HostOrderField } from "./HostOrderField";
 import { useHostOrder } from "./useHostOrder";
+import { useReportNetworkRun } from "./networkToolTab";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Host count above which the sweep warns before starting. */
@@ -52,6 +53,7 @@ const sweepRowHost = (r: SweepRow) => r.host;
  */
 export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
   const [host, setHost] = useState(prefillHost ?? "");
+  const reportRun = useReportNetworkRun();
   const [timeoutMs, setTimeoutMs] = useState<number | "">(1000);
   const [concurrency, setConcurrency] = useState<number | "">(64);
   // Responders in arrival ("response") order, plus the same rows kept in
@@ -115,10 +117,10 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
 
   const { status, error, run, stop } = useNetworkTask({
     logScope: "ping_sweep",
-    start: useCallback(
-      () => networkPingSweep(host, Number(timeoutMs), Number(concurrency)),
-      [host, timeoutMs, concurrency]
-    ),
+    start: useCallback(() => {
+      reportRun(host);
+      return networkPingSweep(host, Number(timeoutMs), Number(concurrency));
+    }, [host, timeoutMs, concurrency, reportRun]),
     cancel: networkPingSweepCancel,
     onReset: useCallback(() => {
       setResults([]);

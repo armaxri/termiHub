@@ -683,6 +683,7 @@ export function SplitView() {
                 zoomedTab.networkDiagnosticMeta ? (
                 <NetworkDiagnosticPanel
                   key={`zoom-${zoomedTabId}`}
+                  tabId={zoomedTabId}
                   meta={zoomedTab.networkDiagnosticMeta}
                   isVisible={true}
                 />
@@ -1006,6 +1007,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
             ) : tab.contentType === "network-diagnostic" && tab.networkDiagnosticMeta ? (
               <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
                 <NetworkDiagnosticPanel
+                  tabId={tab.id}
                   meta={tab.networkDiagnosticMeta}
                   isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
                 />
