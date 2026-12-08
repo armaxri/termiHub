@@ -63,6 +63,8 @@ class ConnectionsUi(HarnessMixin):
     CTX_EDIT = "context-connection-edit"
     CTX_DUPLICATE = "context-connection-duplicate"
     CTX_DELETE = "context-connection-delete"
+    # "Network tools" submenu (#6833) and its Ping item.
+    CTX_NETWORK_TOOLS = "context-connection-network-tools"
     CTX_PING = "context-connection-ping"
 
     # Confirm button of the connection-delete confirmation dialog. Deleting a
