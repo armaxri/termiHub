@@ -129,7 +129,7 @@ describe("network tool tab title and idle state (#6832)", () => {
     expect(markRun).toHaveBeenCalledWith("tab-1", "example.com", "A");
   });
 
-  it("typing marks the tab edited; hiding the tab clears it", async () => {
+  it("typing marks the tab edited, and hiding the tab keeps it so (#6871)", async () => {
     await render("ping");
     const input = container.querySelector<HTMLInputElement>('[data-testid="ping-host"]')!;
     await act(async () => setValue(input, "db"));
@@ -137,6 +137,6 @@ describe("network tool tab title and idle state (#6832)", () => {
 
     setEdited.mockClear();
     await render("ping", false);
-    expect(setEdited).toHaveBeenCalledWith("tab-1", false);
+    expect(setEdited).not.toHaveBeenCalled();
   });
 });

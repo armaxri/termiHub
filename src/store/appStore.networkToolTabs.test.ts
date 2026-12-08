@@ -152,7 +152,7 @@ describe("network tool tabs (#6832)", () => {
     ]);
   });
 
-  it("never reuses a tab with typed input; an emptied (hidden) form is idle again", () => {
+  it("never reuses a tab with typed input; one marked not edited is idle again", () => {
     const s = useAppStore.getState();
     s.openNetworkDiagnosticTab("traceroute");
     const id = toolTabs("traceroute")[0].id;
