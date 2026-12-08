@@ -45,6 +45,7 @@ use crate::session::graphical_file_channel::{AgentFiles, RemoteDesktopFileChanne
 use crate::session::graphical_manager::{
     GraphicalEventSink, GraphicalSessionManager, RemoteDesktopCertPromptEvent,
 };
+use crate::session::graphical_supervisor::RequestedSize;
 use crate::session::graphical_upload::{
     place, plan_local, resolve_dest_dir, start_uploads, AgentHostFiles, AgentRequests,
     RemoteDesktopUploadStarted, UploadCarrier,
@@ -178,16 +179,20 @@ pub(crate) async fn gated_resize(
     window_manager: &WindowManager,
     window_label: &str,
     session_id: &str,
-    width: u16,
-    height: u16,
-    scale_percent: Option<u32>,
+    size: RequestedSize,
     sink: impl GraphicalEventSink,
 ) -> Result<bool, TerminalError> {
     if !window_controls(window_manager, session_id, window_label, GatedOp::Resize) {
         return Ok(false);
     }
     manager
-        .resize(session_id, width, height, scale_percent, sink)
+        .resize(
+            session_id,
+            size.width,
+            size.height,
+            size.scale_percent,
+            sink,
+        )
         .await?;
     Ok(true)
 }
@@ -535,6 +540,7 @@ pub(crate) fn unavailable_message(
 /// RDP server scales its UI by it (#6928).
 ///
 /// Ownership-gated (#3388): dropped unless the calling window controls the session.
+#[allow(clippy::too_many_arguments)] // The arguments of the IPC call.
 pub async fn remote_desktop_resize(
     session_id: String,
     width: u16,
@@ -550,9 +556,11 @@ pub async fn remote_desktop_resize(
         &window_manager,
         window.label(),
         &session_id,
-        width,
-        height,
-        scale_percent,
+        RequestedSize {
+            width,
+            height,
+            scale_percent,
+        },
         app_handle,
     )
     .await
@@ -978,6 +986,15 @@ mod tests {
     use crate::session::rdp_trust_store::RdpTrustStore;
     use crate::window::OutputEmitTarget;
 
+    /// A resize request without a display scale.
+    fn size(width: u16, height: u16) -> RequestedSize {
+        RequestedSize {
+            width,
+            height,
+            scale_percent: None,
+        }
+    }
+
     #[derive(Clone, Default)]
     struct Sink {
         states: Arc<StdMutex<usize>>,
@@ -1037,7 +1054,7 @@ mod tests {
         // Resize: a dropped resize never reaches the backend (no Resizing state).
         let before = *sink.states.lock().expect("states");
         assert!(
-            !gated_resize(&mgr, &wm, "win-1", &sid, 800, 600, None, sink.clone())
+            !gated_resize(&mgr, &wm, "win-1", &sid, size(800, 600), sink.clone())
                 .await
                 .expect("non-owner resize"),
             "a non-owning window's resize is dropped"
@@ -1048,7 +1065,7 @@ mod tests {
             "a dropped resize emits no lifecycle state"
         );
         assert!(
-            gated_resize(&mgr, &wm, "main", &sid, 800, 600, None, sink.clone())
+            gated_resize(&mgr, &wm, "main", &sid, size(800, 600), sink.clone())
                 .await
                 .expect("owner resize")
         );
@@ -1126,7 +1143,7 @@ mod tests {
                 .await
                 .expect("input"));
             assert!(
-                gated_resize(&mgr, &wm, label, &sid, 640, 480, None, sink.clone())
+                gated_resize(&mgr, &wm, label, &sid, size(640, 480), sink.clone())
                     .await
                     .expect("resize")
             );

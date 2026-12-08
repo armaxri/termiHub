@@ -2466,7 +2466,7 @@ mod tests {
     async fn resize_of_unknown_session_is_not_found() {
         let mgr = manager();
         let err = mgr
-            .resize("nope", 640, 480, RecordingSink::default())
+            .resize("nope", 640, 480, None, RecordingSink::default())
             .await
             .unwrap_err();
         assert!(matches!(err, TerminalError::SessionNotFound(_)));
