@@ -11,6 +11,8 @@ import { useAppStore } from "@/store/appStore";
 import { withTooltip } from "@/test/tooltip";
 import type { RemoteDesktopSession } from "@/hooks/useRemoteDesktopSession";
 import { remoteDesktopGetClipboard } from "@/services/api";
+import { readText } from "@tauri-apps/plugin-clipboard-manager";
+import { toast } from "sonner";
 import { RemoteDesktopTab } from "./RemoteDesktopTab";
 
 const hoisted = vi.hoisted(() => ({
@@ -22,7 +24,9 @@ vi.mock("@/hooks/useRemoteDesktopSession", () => ({
 }));
 
 vi.mock("./RemoteDesktopCanvas", () => ({
-  RemoteDesktopCanvas: () => <div data-testid="remote-desktop-canvas" />,
+  RemoteDesktopCanvas: () => (
+    <canvas className="rd-canvas__surface" tabIndex={0} data-testid="remote-desktop-canvas" />
+  ),
 }));
 
 vi.mock("./RemoteDesktopClipboardImage", () => ({
@@ -45,7 +49,10 @@ vi.mock("sonner", () => ({
 
 const SID = "rd-clip-push";
 
-function fakeSession(remoteClipboard: string | null): RemoteDesktopSession {
+function fakeSession(
+  remoteClipboard: string | null,
+  over: Partial<RemoteDesktopSession> = {}
+): RemoteDesktopSession {
   return {
     sessionId: SID,
     state: "active",
@@ -64,7 +71,7 @@ function fakeSession(remoteClipboard: string | null): RemoteDesktopSession {
     sendInput: vi.fn(),
     releaseInput: vi.fn(),
     resize: vi.fn(),
-    sendClipboard: vi.fn(),
+    sendClipboard: vi.fn(async () => ({ sent: true as const })),
     remoteClipboardFiles: vi.fn(async () => []),
     bindClipboardFiles: vi.fn(async () => 0),
     reconnect: vi.fn(),
@@ -73,6 +80,7 @@ function fakeSession(remoteClipboard: string | null): RemoteDesktopSession {
     disconnect: vi.fn(),
     awaitingFirstFrame: false,
     noteFirstFrame: vi.fn(),
+    ...over,
   };
 }
 
@@ -81,6 +89,7 @@ let root: Root;
 let tabId: string;
 
 beforeEach(() => {
+  vi.clearAllMocks();
   useAppStore.setState(useAppStore.getInitialState());
   vi.mocked(remoteDesktopGetClipboard).mockResolvedValue("on open");
   container = document.createElement("div");
@@ -109,8 +118,8 @@ const byTestId = <T extends HTMLElement = HTMLElement>(id: string) =>
 const draft = () => byTestId<HTMLTextAreaElement>("remote-desktop-clipboard-text")?.value;
 
 /** Render with the session's current remote clipboard. */
-function render(remoteClipboard: string | null) {
-  hoisted.session = fakeSession(remoteClipboard);
+function render(remoteClipboard: string | null, over: Partial<RemoteDesktopSession> = {}) {
+  hoisted.session = fakeSession(remoteClipboard, over);
   act(() => root.render(withTooltip(<RemoteDesktopTab tabId={tabId} isVisible />)));
 }
 
@@ -184,7 +193,10 @@ describe("RemoteDesktopTab — live remote clipboard (#4836)", () => {
     render(null);
     await openPanel();
     type("to send");
-    act(() => byTestId<HTMLButtonElement>("remote-desktop-clipboard-send")?.click());
+    await act(async () => {
+      byTestId<HTMLButtonElement>("remote-desktop-clipboard-send")?.click();
+      await Promise.resolve();
+    });
     expect(hoisted.session.sendClipboard).toHaveBeenCalledWith("to send");
 
     // The backend's echo of the send, then a later server copy.
@@ -193,5 +205,139 @@ describe("RemoteDesktopTab — live remote clipboard (#4836)", () => {
     render("server copy");
     expect(draft()).toBe("server copy");
     expect(byTestId("remote-desktop-clipboard-changed")).toBeNull();
+  });
+});
+
+describe("RemoteDesktopTab — Send to remote reports the real outcome (#6927)", () => {
+  async function send() {
+    await act(async () => {
+      byTestId<HTMLButtonElement>("remote-desktop-clipboard-send")?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  }
+
+  it("shows the success toast only once the send is confirmed", async () => {
+    render(null);
+    await openPanel();
+    type("hello");
+    await send();
+    expect(toast.success).toHaveBeenCalledWith("Clipboard sent to remote", expect.anything());
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("shows an error with the reason when this window does not control the session", async () => {
+    render(null, {
+      sendClipboard: vi.fn(async () => ({
+        sent: false as const,
+        reason: "This window does not control the session.",
+      })),
+    });
+    await openPanel();
+    type("hello");
+    await send();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(
+      "Clipboard not sent to remote",
+      expect.objectContaining({ description: "This window does not control the session." })
+    );
+    // The unsent draft stays marked as edited: a server copy waits behind Apply.
+    render("server copy", { sendClipboard: hoisted.session.sendClipboard });
+    expect(draft()).toBe("hello");
+    expect(byTestId("remote-desktop-clipboard-changed")).not.toBeNull();
+  });
+
+  it("offers no Send to remote in a view-only session", async () => {
+    render(null, { viewOnly: true });
+    await openPanel();
+    expect(byTestId("remote-desktop-clipboard-panel")).not.toBeNull();
+    expect(byTestId("remote-desktop-clipboard-send")).toBeNull();
+  });
+});
+
+describe("RemoteDesktopTab — local clipboard to the remote on canvas focus (#6927)", () => {
+  beforeEach(() => {
+    vi.mocked(readText).mockReset();
+    vi.mocked(readText).mockResolvedValue("copied locally");
+  });
+
+  async function focusCanvas() {
+    await act(async () => {
+      byTestId("remote-desktop-canvas")?.focus();
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+  }
+
+  async function blurCanvas() {
+    await act(async () => {
+      byTestId("remote-desktop-canvas")?.blur();
+      await Promise.resolve();
+    });
+  }
+
+  it("pushes the local clipboard once, and again only after it changed", async () => {
+    render(null);
+    await focusCanvas();
+    expect(readText).toHaveBeenCalledTimes(1);
+    expect(hoisted.session.sendClipboard).toHaveBeenCalledWith("copied locally");
+
+    await blurCanvas();
+    await focusCanvas();
+    expect(hoisted.session.sendClipboard).toHaveBeenCalledTimes(1);
+
+    vi.mocked(readText).mockResolvedValue("copied again");
+    await blurCanvas();
+    await focusCanvas();
+    expect(hoisted.session.sendClipboard).toHaveBeenLastCalledWith("copied again");
+    expect(hoisted.session.sendClipboard).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not bounce a remote copy back to the remote", async () => {
+    render("from the remote");
+    vi.mocked(readText).mockResolvedValue("from the remote");
+    await focusCanvas();
+    expect(hoisted.session.sendClipboard).not.toHaveBeenCalled();
+  });
+
+  it("retries a send that did not happen on the next focus", async () => {
+    const sendClipboard = vi
+      .fn<RemoteDesktopSession["sendClipboard"]>()
+      .mockResolvedValueOnce({ sent: false, reason: "boom" })
+      .mockResolvedValue({ sent: true });
+    render(null, { sendClipboard });
+    await focusCanvas();
+    await blurCanvas();
+    await focusCanvas();
+    expect(sendClipboard).toHaveBeenCalledTimes(2);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("never reads the local clipboard while Clipboard sync is off", async () => {
+    tabId = useAppStore
+      .getState()
+      .addTab(
+        "Mock RD",
+        "mock-remote-desktop",
+        { type: "mock-remote-desktop", config: { host: "mock.local", clipboardSync: false } },
+        { contentType: "remote-desktop" }
+      );
+    act(() => useAppStore.getState().setTabSessionId(tabId, SID));
+    render(null);
+    await focusCanvas();
+    expect(readText).not.toHaveBeenCalled();
+    expect(hoisted.session.sendClipboard).not.toHaveBeenCalled();
+  });
+
+  it("never reads the local clipboard in a view-only session", async () => {
+    render(null, { viewOnly: true });
+    await focusCanvas();
+    expect(readText).not.toHaveBeenCalled();
+  });
+
+  it("never reads the local clipboard while another window controls the session", async () => {
+    useAppStore.setState({ sessionOwners: { [SID]: "win-2" } });
+    render(null);
+    await focusCanvas();
+    expect(readText).not.toHaveBeenCalled();
   });
 });

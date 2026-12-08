@@ -1023,8 +1023,11 @@ export async function remoteDesktopReleaseInput(sessionId: SessionId): Promise<v
 export async function remoteDesktopSendClipboard(
   sessionId: SessionId,
   text: string
-): Promise<void> {
-  await invoke("remote_desktop_send_clipboard", { sessionId, text });
+): Promise<boolean> {
+  // `false`: this window does not control the session, so nothing was sent (#6927).
+  return (
+    (await invoke<boolean | null>("remote_desktop_send_clipboard", { sessionId, text })) === true
+  );
 }
 
 /** Read the remote clipboard text, if any. */

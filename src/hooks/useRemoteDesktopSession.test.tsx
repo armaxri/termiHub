@@ -10,7 +10,13 @@ import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { toast } from "@/components/ui";
-import { useRemoteDesktopSession, type RemoteDesktopSession } from "./useRemoteDesktopSession";
+import {
+  CLIPBOARD_NOT_CONTROLLING,
+  CLIPBOARD_VIEW_ONLY,
+  useRemoteDesktopSession,
+  type ClipboardSendOutcome,
+  type RemoteDesktopSession,
+} from "./useRemoteDesktopSession";
 import { remoteDesktopDispatcher } from "@/services/remoteDesktopDispatcher";
 import {
   remoteDesktopConnect,
@@ -51,7 +57,7 @@ vi.mock("@/services/api", () => ({
   remoteDesktopResize: vi.fn(() => Promise.resolve()),
   remoteDesktopSendInput: vi.fn(() => Promise.resolve()),
   remoteDesktopReleaseInput: vi.fn(() => Promise.resolve()),
-  remoteDesktopSendClipboard: vi.fn(() => Promise.resolve()),
+  remoteDesktopSendClipboard: vi.fn(() => Promise.resolve(true)),
   remoteDesktopGetClipboard: vi.fn(() => Promise.resolve(null)),
   remoteDesktopRemoteClipboardFiles: vi.fn(() => Promise.resolve([])),
   remoteDesktopBindClipboardFiles: vi.fn(() => Promise.resolve(0)),
@@ -614,11 +620,47 @@ describe("useRemoteDesktopSession", () => {
     const h = renderSession(tabId);
     await flush();
 
-    act(() => h.get().sendClipboard("hello"));
+    let outcome: ClipboardSendOutcome | undefined;
+    await act(async () => {
+      outcome = await h.get().sendClipboard("hello");
+    });
     expect(mockedSendClipboard).toHaveBeenCalledWith("rd-1", "hello");
+    expect(outcome).toEqual({ sent: true });
 
     act(() => hoisted.clipCbs.forEach((cb) => cb({ session_id: "rd-1", text: "from-remote" })));
     expect(h.get().remoteClipboard).toBe("from-remote");
+  });
+
+  it("reports a send the backend dropped or failed, never as sent (#6927)", async () => {
+    const tabId = addTab();
+    const h = renderSession(tabId);
+    await flush();
+
+    mockedSendClipboard.mockResolvedValueOnce(false);
+    let outcome: ClipboardSendOutcome | undefined;
+    await act(async () => {
+      outcome = await h.get().sendClipboard("dropped");
+    });
+    expect(outcome).toEqual({ sent: false, reason: CLIPBOARD_NOT_CONTROLLING });
+
+    mockedSendClipboard.mockRejectedValueOnce(new Error("channel closed"));
+    await act(async () => {
+      outcome = await h.get().sendClipboard("failed");
+    });
+    expect(outcome).toEqual({ sent: false, reason: "channel closed" });
+  });
+
+  it("never sends the clipboard from a view-only session (#6927)", async () => {
+    const tabId = addTab(true);
+    const h = renderSession(tabId);
+    await flush();
+
+    let outcome: ClipboardSendOutcome | undefined;
+    await act(async () => {
+      outcome = await h.get().sendClipboard("nope");
+    });
+    expect(outcome).toEqual({ sent: false, reason: CLIPBOARD_VIEW_ONLY });
+    expect(mockedSendClipboard).not.toHaveBeenCalled();
   });
 
   it("lists surfaced remote clipboard files and binds them to the host on paste (#1804)", async () => {
@@ -887,7 +929,9 @@ describe("useRemoteDesktopSession — window takeover (#3388)", () => {
 
     act(() => h.get().sendInput({ kind: "key", code: "KeyA", pressed: true }));
     act(() => h.get().resize(800, 600));
-    act(() => h.get().sendClipboard("secret"));
+    await act(async () => {
+      await h.get().sendClipboard("secret");
+    });
     let files: RemoteClipboardFile[] = [
       { name: "x", relativePath: null, size: 1, isDir: false, index: 0 },
     ];
