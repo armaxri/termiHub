@@ -7,9 +7,18 @@
 //! returns [`NetworkError::InsufficientPrivileges`] — except on Linux, where an
 //! unprivileged process falls back to `IP_RECVERR` on the UDP probe socket
 //! (the `recverr` submodule, #4964), so no root or capability is needed.
+//!
+//! Each responding router is named by a best-effort reverse-DNS lookup
+//! (#6835). The lookups run alongside the probing, are bounded in time
+//! ([`REVERSE_LOOKUP_TIMEOUT`]) and in number (one per distinct router, at most
+//! [`MAX_CONCURRENT_REVERSE_LOOKUPS`] at once), and never hold a hop back for
+//! longer than the timeout. Hops are still reported once each, in TTL order.
 
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::future::Future;
 use std::mem::MaybeUninit;
 use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use pnet_packet::icmp::{IcmpPacket, IcmpTypes};
@@ -17,8 +26,11 @@ use pnet_packet::icmpv6::{Icmpv6Packet, Icmpv6Types};
 use pnet_packet::ipv4::Ipv4Packet;
 use pnet_packet::Packet;
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
+use tokio::sync::{mpsc, Semaphore};
+use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use super::dns;
 use super::error::NetworkError;
 use super::types::TracerouteHop;
 
@@ -26,6 +38,13 @@ use super::types::TracerouteHop;
 mod recverr;
 
 const PROBE_TIMEOUT_MS: u64 = 3000;
+/// Longest a hop waits for its router's reverse-DNS name before it is reported
+/// without one (#6835). Counted from when the hop's probes finished, so a slow
+/// resolver delays each hop by at most this much and never stalls the trace.
+pub const REVERSE_LOOKUP_TIMEOUT: Duration = Duration::from_millis(1500);
+/// Upper bound on reverse lookups in flight at once, so a long trace cannot
+/// flood the resolver (#6835).
+pub const MAX_CONCURRENT_REVERSE_LOOKUPS: usize = 4;
 /// Base UDP destination port. Each probe uses `UDP_DEST_PORT + probe_index` so
 /// the ICMP error a router quotes back can be correlated to the exact probe that
 /// triggered it (CORE-026), the same scheme classic `traceroute(8)` uses.
@@ -127,6 +146,9 @@ fn quoted_udp_dst_port_from_inner(inner: &[u8], is_ipv6: bool) -> Option<u16> {
 
 /// Run a traceroute to `host`, streaming each hop via `on_hop`.
 ///
+/// Each answering hop carries its router's reverse-DNS name in
+/// [`TracerouteHop::host`] when one resolves within [`REVERSE_LOOKUP_TIMEOUT`].
+///
 /// * `max_hops` – Maximum TTL / hop count (typically 30).
 /// * `cancel` – Token to abort the trace.
 pub async fn traceroute(
@@ -137,10 +159,137 @@ pub async fn traceroute(
 ) -> Result<(), NetworkError> {
     let dest_ip = resolve(host).await?;
 
+    let (tx, rx) = mpsc::unbounded_channel();
     let cancel_clone = cancel.clone();
-    tokio::task::spawn_blocking(move || run_trace(dest_ip, max_hops, on_hop, cancel_clone))
+    let trace = tokio::task::spawn_blocking(move || {
+        run_trace(
+            dest_ip,
+            max_hops,
+            move |hop| {
+                let _ = tx.send(hop);
+            },
+            cancel_clone,
+        )
+    });
+
+    // The probing thread drops its sender when it ends, which closes `rx` and
+    // lets the naming loop drain and return.
+    name_hops(
+        rx,
+        dns::reverse_lookup,
+        REVERSE_LOOKUP_TIMEOUT,
+        on_hop,
+        &cancel,
+    )
+    .await;
+
+    trace
         .await
         .map_err(|e| NetworkError::Platform(e.to_string()))?
+}
+
+/// How a queued hop gets its name.
+enum PendingName {
+    /// No router answered: nothing to look up.
+    None,
+    /// This hop started the lookup for its router.
+    Lookup(IpAddr, JoinHandle<Option<String>>),
+    /// An earlier hop already looks up the same router; reuse its answer.
+    SameAs(IpAddr),
+}
+
+/// Give each hop from `hops` its router's reverse-DNS name and report it via
+/// `on_hop`, in the order received (#6835).
+///
+/// Lookups start as soon as a hop arrives, so they overlap the probing of
+/// later hops. They are bounded three ways: each one gives up after `timeout`,
+/// at most [`MAX_CONCURRENT_REVERSE_LOOKUPS`] run at once, and a router seen on
+/// an earlier hop is not looked up again. A lookup that fails or times out
+/// leaves `host` as `None`. When `cancel` fires, queued hops are reported at
+/// once without waiting for their names.
+async fn name_hops<L, Fut>(
+    mut hops: mpsc::UnboundedReceiver<TracerouteHop>,
+    lookup: L,
+    timeout: Duration,
+    on_hop: impl Fn(TracerouteHop),
+    cancel: &CancellationToken,
+) where
+    L: Fn(IpAddr) -> Fut,
+    Fut: Future<Output = Option<String>> + Send + 'static,
+{
+    let permits = Arc::new(Semaphore::new(MAX_CONCURRENT_REVERSE_LOOKUPS));
+    let mut queue: VecDeque<(TracerouteHop, PendingName)> = VecDeque::new();
+    let mut looked_up: HashSet<IpAddr> = HashSet::new();
+    let mut names: HashMap<IpAddr, Option<String>> = HashMap::new();
+    let mut open = true;
+
+    while open || !queue.is_empty() {
+        // A head hop that needs no lookup of its own goes out at once.
+        if matches!(
+            queue.front(),
+            Some((_, PendingName::None | PendingName::SameAs(_)))
+        ) {
+            if let Some((mut hop, pending)) = queue.pop_front() {
+                if let PendingName::SameAs(ip) = pending {
+                    hop.host = names.get(&ip).cloned().flatten();
+                }
+                on_hop(hop);
+            }
+            continue;
+        }
+
+        tokio::select! {
+            biased;
+            received = hops.recv(), if open => match received {
+                Some(mut hop) => {
+                    hop.host = None;
+                    let ip = hop.ip.as_deref().and_then(|s| s.parse::<IpAddr>().ok());
+                    let pending = match ip {
+                        None => PendingName::None,
+                        Some(ip) if !looked_up.insert(ip) => PendingName::SameAs(ip),
+                        Some(ip) => {
+                            let fut = lookup(ip);
+                            let permits = Arc::clone(&permits);
+                            let handle = tokio::spawn(async move {
+                                tokio::time::timeout(timeout, async move {
+                                    let _permit = permits.acquire_owned().await.ok()?;
+                                    fut.await
+                                })
+                                .await
+                                .ok()
+                                .flatten()
+                            });
+                            PendingName::Lookup(ip, handle)
+                        }
+                    };
+                    queue.push_back((hop, pending));
+                }
+                None => open = false,
+            },
+            name = async {
+                match queue.front_mut() {
+                    Some((_, PendingName::Lookup(_, handle))) => handle.await.ok().flatten(),
+                    _ => std::future::pending().await,
+                }
+            }, if !cancel.is_cancelled() => {
+                if let Some((mut hop, pending)) = queue.pop_front() {
+                    if let PendingName::Lookup(ip, _) = pending {
+                        names.insert(ip, name.clone());
+                    }
+                    hop.host = name;
+                    on_hop(hop);
+                }
+            }
+            _ = cancel.cancelled(), if !queue.is_empty() => {
+                for (hop, pending) in queue.drain(..) {
+                    if let PendingName::Lookup(_, handle) = pending {
+                        handle.abort();
+                    }
+                    on_hop(hop);
+                }
+            }
+        }
+    }
 }
 
 fn run_trace(
@@ -269,18 +418,18 @@ fn run_trace(
 ///
 /// `router_ip` is the first responder that answered one of the hop's probes;
 /// `None` (every probe timed out) is the `* * *` hop, reported with no address.
-/// The host is the bare address: no reverse lookup happens here.
+/// `host` stays `None` here: the router's name is filled in afterwards by
+/// [`name_hops`].
 fn hop_record(
     ttl: u8,
     router_ip: Option<IpAddr>,
     rtt_ms: [Option<f64>; 3],
     dest_ip: IpAddr,
 ) -> (TracerouteHop, bool) {
-    let addr = router_ip.map(|ip| ip.to_string());
     let hop = TracerouteHop {
         hop: ttl,
-        host: addr.clone(),
-        ip: addr,
+        host: None,
+        ip: router_ip.map(|ip| ip.to_string()),
         rtt_ms,
     };
     (hop, router_ip == Some(dest_ip))
@@ -660,7 +809,7 @@ mod tests {
         let rtts = [Some(1.25), None, Some(1.5)];
         let (hop, reached) = hop_record(2, Some(router), rtts, DEST_V4);
         assert_eq!(hop.ip.as_deref(), Some("10.0.0.1"));
-        assert_eq!(hop.host, hop.ip);
+        assert_eq!(hop.host, None, "the name is resolved later, by name_hops");
         assert_eq!(hop.rtt_ms, rtts);
         assert!(!reached, "an intermediate router does not end the trace");
     }
@@ -682,6 +831,194 @@ mod tests {
         let (last, reached) = hop_record(7, Some(dest), [None, Some(20.0), None], dest);
         assert_eq!(last.ip.as_deref(), Some("2001:4860:4860::8888"));
         assert!(reached);
+    }
+
+    // ── Hop naming (#6835) ──────────────────────────────────────────────────
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+
+    fn answered(ttl: u8, ip: &str) -> TracerouteHop {
+        TracerouteHop {
+            hop: ttl,
+            // What a pre-#6835 producer put here: the bare address.
+            host: Some(ip.to_string()),
+            ip: Some(ip.to_string()),
+            rtt_ms: [Some(1.0), None, None],
+        }
+    }
+
+    fn silent(ttl: u8) -> TracerouteHop {
+        TracerouteHop {
+            hop: ttl,
+            host: None,
+            ip: None,
+            rtt_ms: [None; 3],
+        }
+    }
+
+    /// Feed `hops` through `name_hops` and collect what it reports.
+    async fn run_naming<L, Fut>(
+        hops: Vec<TracerouteHop>,
+        lookup: L,
+        timeout: Duration,
+        cancel: &CancellationToken,
+    ) -> Vec<TracerouteHop>
+    where
+        L: Fn(IpAddr) -> Fut,
+        Fut: Future<Output = Option<String>> + Send + 'static,
+    {
+        let (tx, rx) = mpsc::unbounded_channel();
+        for hop in hops {
+            tx.send(hop).unwrap();
+        }
+        drop(tx);
+        let out = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&out);
+        name_hops(
+            rx,
+            lookup,
+            timeout,
+            move |h| sink.lock().unwrap().push(h),
+            cancel,
+        )
+        .await;
+        let reported = out.lock().unwrap().clone();
+        reported
+    }
+
+    fn names(hops: &[TracerouteHop]) -> Vec<(u8, Option<String>)> {
+        hops.iter().map(|h| (h.hop, h.host.clone())).collect()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn hops_get_their_router_names_in_ttl_order() {
+        let hops = vec![answered(1, "10.0.0.1"), silent(2), answered(3, "10.0.0.3")];
+        // The first router answers slowly, the third at once: order still holds.
+        let lookup = |ip: IpAddr| async move {
+            if ip == IpAddr::from([10, 0, 0, 1]) {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                Some("gw.lan".to_string())
+            } else {
+                Some("edge.isp.example".to_string())
+            }
+        };
+        let out = run_naming(
+            hops,
+            lookup,
+            Duration::from_secs(2),
+            &CancellationToken::new(),
+        )
+        .await;
+        assert_eq!(
+            names(&out),
+            vec![
+                (1, Some("gw.lan".into())),
+                (2, None),
+                (3, Some("edge.isp.example".into())),
+            ]
+        );
+        assert_eq!(out[1].ip, None, "the silent hop keeps no address");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unnamed_router_reports_no_host_not_its_address() {
+        let out = run_naming(
+            vec![answered(1, "192.0.2.7")],
+            |_| async { None },
+            Duration::from_secs(1),
+            &CancellationToken::new(),
+        )
+        .await;
+        assert_eq!(out[0].host, None);
+        assert_eq!(out[0].ip.as_deref(), Some("192.0.2.7"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_hung_resolver_delays_a_hop_by_at_most_the_timeout() {
+        let started = tokio::time::Instant::now();
+        let out = run_naming(
+            vec![answered(1, "10.0.0.1"), answered(2, "10.0.0.2")],
+            |_| std::future::pending::<Option<String>>(),
+            Duration::from_millis(300),
+            &CancellationToken::new(),
+        )
+        .await;
+        assert_eq!(names(&out), vec![(1, None), (2, None)]);
+        // Both lookups run side by side, so two hung lookups cost one timeout.
+        assert!(started.elapsed() < Duration::from_millis(400));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_router_seen_twice_is_looked_up_once() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&calls);
+        let lookup = move |_ip: IpAddr| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            async { Some("loop.example".to_string()) }
+        };
+        let hops = vec![
+            answered(1, "10.0.0.1"),
+            answered(2, "10.0.0.1"),
+            answered(3, "10.0.0.1"),
+        ];
+        let out = run_naming(
+            hops,
+            lookup,
+            Duration::from_secs(1),
+            &CancellationToken::new(),
+        )
+        .await;
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert!(out
+            .iter()
+            .all(|h| h.host.as_deref() == Some("loop.example")));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn lookups_in_flight_never_exceed_the_cap() {
+        let in_flight = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let (inf, pk) = (Arc::clone(&in_flight), Arc::clone(&peak));
+        let lookup = move |_ip: IpAddr| {
+            let (inf, pk) = (Arc::clone(&inf), Arc::clone(&pk));
+            async move {
+                let now = inf.fetch_add(1, Ordering::SeqCst) + 1;
+                pk.fetch_max(now, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                inf.fetch_sub(1, Ordering::SeqCst);
+                Some("r".to_string())
+            }
+        };
+        let hops: Vec<_> = (1..=30u8)
+            .map(|ttl| answered(ttl, &format!("10.0.1.{ttl}")))
+            .collect();
+        let out = run_naming(
+            hops,
+            lookup,
+            Duration::from_secs(10),
+            &CancellationToken::new(),
+        )
+        .await;
+        assert_eq!(out.len(), 30);
+        assert_eq!(peak.load(Ordering::SeqCst), MAX_CONCURRENT_REVERSE_LOOKUPS);
+        assert!(out.iter().all(|h| h.host.as_deref() == Some("r")));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn cancelling_reports_queued_hops_without_waiting_for_names() {
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let started = tokio::time::Instant::now();
+        let out = run_naming(
+            vec![answered(1, "10.0.0.1"), silent(2)],
+            |_| std::future::pending::<Option<String>>(),
+            Duration::from_secs(60),
+            &cancel,
+        )
+        .await;
+        assert_eq!(names(&out), vec![(1, None), (2, None)]);
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 
     // ── Existing tests ────────────────────────────────────────────────────────

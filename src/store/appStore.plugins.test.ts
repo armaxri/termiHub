@@ -11,16 +11,23 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 
 // Toast hub — assert feedback without real DOM toasts. Declared via vi.hoisted
 // so the (hoisted) vi.mock factory can reference them at init time.
-const { toastSuccess, toastError, toastLoading, loadPluginInSandbox, unloadPluginFromSandbox } =
-  vi.hoisted(() => ({
-    toastSuccess: vi.fn(),
-    toastError: vi.fn(),
-    toastLoading: vi.fn(() => "toast-id"),
-    // Mock the sandbox host so the frontend-plugin reconcile is observable without
-    // spinning up a real Web Worker (#2266).
-    loadPluginInSandbox: vi.fn(),
-    unloadPluginFromSandbox: vi.fn(),
-  }));
+const {
+  toastSuccess,
+  toastError,
+  toastLoading,
+  toastInfo,
+  loadPluginInSandbox,
+  unloadPluginFromSandbox,
+} = vi.hoisted(() => ({
+  toastSuccess: vi.fn(),
+  toastInfo: vi.fn(),
+  toastError: vi.fn(),
+  toastLoading: vi.fn(() => "toast-id"),
+  // Mock the sandbox host so the frontend-plugin reconcile is observable without
+  // spinning up a real Web Worker (#2266).
+  loadPluginInSandbox: vi.fn(),
+  unloadPluginFromSandbox: vi.fn(),
+}));
 vi.mock("@/plugins/sandbox/pluginSandboxHost", () => ({
   loadPluginInSandbox,
   unloadPluginFromSandbox,
@@ -30,7 +37,7 @@ vi.mock("@/components/ui", () => ({
     success: toastSuccess,
     error: toastError,
     loading: toastLoading,
-    info: vi.fn(),
+    info: toastInfo,
     dismiss: vi.fn(),
   },
 }));
@@ -268,6 +275,29 @@ describe("appStore — plugins (#1993)", () => {
     // The plugin list shows the change; no success toast (#5859).
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(useAppStore.getState().plugins).toHaveLength(1);
+  });
+
+  it("installPlugin names the settings an update reset to their defaults (#6924)", async () => {
+    const installed = { ...makePlugin("new-plugin", "active"), resetSettings: ["namespace"] };
+    vi.mocked(apiInstallPlugin).mockResolvedValueOnce({ status: "installed", plugin: installed });
+    vi.mocked(apiListPlugins).mockResolvedValueOnce([installed]);
+    toastInfo.mockClear();
+
+    await useAppStore.getState().installPlugin("/tmp/new-plugin.termihub-plugin", true, false);
+
+    expect(toastInfo).toHaveBeenCalledTimes(1);
+    expect(toastInfo.mock.calls[0][0]).toContain("reset to its default: namespace");
+  });
+
+  it("installPlugin says nothing extra when no setting was reset", async () => {
+    const installed = makePlugin("new-plugin", "active");
+    vi.mocked(apiInstallPlugin).mockResolvedValueOnce({ status: "installed", plugin: installed });
+    vi.mocked(apiListPlugins).mockResolvedValueOnce([installed]);
+    toastInfo.mockClear();
+
+    await useAppStore.getState().installPlugin("/tmp/new-plugin.termihub-plugin", true, false);
+
+    expect(toastInfo).not.toHaveBeenCalled();
   });
 
   it("installPlugin resolves the version change when confirmation is required (PLG-012)", async () => {

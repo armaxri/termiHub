@@ -1,0 +1,491 @@
+/**
+ * #6934: the surfaces a user spends a remote-desktop or serial session in, for
+ * the usability review. remoteDesktopConnect.spec.ts covers only the connect
+ * and failure states; this spec captures the session itself:
+ *
+ * - the hover toolbar: keyboard released and captured, view-only, a
+ *   two-monitor session, and the Files button in its warning and disabled
+ *   states;
+ * - Reconnecting (attempt n of N) and the two Session ended states;
+ * - the clipboard panel: empty, with a pending remote change, and with remote
+ *   files and an image;
+ * - the Files popover and the drop overlay;
+ * - the first-frame wait and its timeout;
+ * - an open serial tab with its status chip, and its "…" menu's serial
+ *   section with RTS locked by hardware flow control.
+ *
+ * The mock backend paints a stand-in desktop as the canvas's first frame
+ * (harness/remoteDesktopFrames.ts); lifecycle states and clipboard changes
+ * arrive through the mocked event bus. Each state is shot at 1280x800 and
+ * 800x600, in dark and light, audited for layout.
+ *
+ * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts remoteDesktopSession --workers=1`.
+ * The shots land in `test-results/screens/remote-desktop-session/`, named
+ * `<state>--<window>--<theme>.png`, with `index.json` beside them.
+ */
+
+import { expect, test, type Page } from "@playwright/test";
+
+import {
+  boot,
+  type ByDesign,
+  CAPTURE_THEMES,
+  CAPTURE_WINDOWS,
+  CaptureSet,
+  id,
+  restPointer,
+  settle,
+  store,
+} from "./captureKit";
+import { VISUAL_SESSION_ID } from "./harness/interactionIds";
+import type { VisualScenario } from "./harness/mockBackend";
+import type { MockDesktop } from "./harness/remoteDesktopFrames";
+
+const STATES = {
+  "toolbar-released":
+    "A remote desktop just opened: where do my keystrokes go, and what can I do from the toolbar?",
+  "toolbar-captured":
+    "I clicked into the remote desktop: do I see that my keyboard goes there, and how to get it back?",
+  "toolbar-view-only": "I watch a desktop I may not control: is it clear that input is off?",
+  "toolbar-monitors": "A session spans two monitors: can I tell which one I see and switch?",
+  "toolbar-files-warning": "Files is offered, but its route has a problem: do I notice, and why?",
+  "toolbar-files-disabled": "Files cannot work for this connection: is it clear why it is off?",
+  "files-popover": "Send files to the remote desktop: where do they go, and how do I start?",
+  "drop-overlay": "I drag two files over the remote desktop: what happens when I let go?",
+  "clipboard-empty": "Open the clipboard panel with nothing copied: what can I do here?",
+  "clipboard-pending":
+    "I am editing clipboard text and the remote copied something new: do I notice, and can I take it?",
+  "clipboard-files": "The remote copied files and an image: can I bring them to this computer?",
+  reconnecting: "The connection dropped and termiHub retries: how far is it, can I stop it?",
+  "session-ended": "The session dropped and no retry runs: what happened, what now?",
+  "session-ended-by-server": "The remote signed me out: is it clear the server ended it?",
+  "first-frame-wait": "Signed in, but no picture yet: is it still working, can I give up?",
+  "first-frame-timed-out": "No picture after 20 s: what went wrong, what can I try?",
+  "serial-tab": "A serial console is open: which port and settings, and is it connected?",
+  "serial-menu":
+    "Control the serial line: send a break, set DTR, and why can't I change RTS right now?",
+} as const;
+type State = keyof typeof STATES;
+
+const CAPTURES = new CaptureSet<State>("remote-desktop-session", STATES);
+
+const SESSION = "rd-session";
+const HOST = "desk.example";
+const TAB = id("remote-desktop-tab");
+const DESKTOP: MockDesktop = { width: 1280, height: 720 };
+const TWO_MONITORS: MockDesktop = { width: 2560, height: 720, monitors: 2 };
+
+/** A file route over SSH to the desktop's own host. */
+const ROUTE = { kind: "ssh", host: HOST, user: "ana", sameHost: true };
+const FILES_READY = {
+  status: "ready",
+  channel: ROUTE,
+  agentId: null,
+  defaultDir: "/home/ana/Desktop",
+};
+
+/**
+ * Known (#6936): the open clipboard panel covers the end of the toolbar,
+ * which stays shown while its Clipboard button holds focus. Kept visible in
+ * the shots so the review grades it; remove once #6936 lands.
+ */
+const CLIPBOARD_UNDER_TOOLBAR: ByDesign = {
+  kind: "text-overlap",
+  match: /"Clipboard"|remote-desktop-(scale|monitor|files|fullscreen|disconnect|cad|clipboard-btn)/,
+  why: "known defect #6936: the clipboard panel is drawn over the hover toolbar",
+};
+
+/**
+ * Known (#6938): at 800x600 a toolbar with Files or the monitor selector
+ * squeezes the keyboard hint to a letter. Kept in the shots for the review.
+ */
+const HINT_SQUEEZED: ByDesign = {
+  kind: "truncated-text",
+  match: /^\[data-testid=remote-desktop-release-hint\]/,
+  why: "known defect #6938: the keyboard hint has no room at the minimum window",
+};
+
+/**
+ * Known (#6938): at 800x600 the toolbar with the monitor selector is wider
+ * than the window, so Disconnect is pushed past the right edge. Kept in the
+ * shots for the review; remove once #6938 lands.
+ */
+const MONITOR_TOOLBAR_OVERFLOW: ByDesign[] = (["overflow", "clipped-control"] as const).map(
+  (kind) => ({
+    kind,
+    match: /remote-desktop-disconnect/,
+    why: "known defect #6938: the monitor toolbar is wider than the minimum window",
+  })
+);
+
+/** The known findings a state shows until their fixes land. */
+function knownFindings(state: State): ByDesign[] {
+  if (state.startsWith("clipboard-")) return [CLIPBOARD_UNDER_TOOLBAR, HINT_SQUEEZED];
+  if (state === "toolbar-monitors") return [HINT_SQUEEZED, ...MONITOR_TOOLBAR_OVERFLOW];
+  return state.startsWith("serial-") || state.startsWith("first-frame") ? [] : [HINT_SQUEEZED];
+}
+
+/** What the session's backend answers, per capture. */
+function scenario(answers: Record<string, unknown>, desktop?: MockDesktop): VisualScenario {
+  return {
+    remoteDesktop: desktop,
+    answers: {
+      remote_desktop_connect: SESSION,
+      remote_desktop_monitor_layout: [],
+      remote_desktop_file_channel: { status: "unavailable", reason: "notOffered" },
+      remote_desktop_get_clipboard: null,
+      remote_desktop_clipboard_image_info: { supported: true, image: null },
+      remote_desktop_remote_clipboard_files: [],
+      ...answers,
+    },
+  };
+}
+
+/** Open a remote-desktop tab and wait until its connect returned. */
+async function openDesktop(
+  page: Page,
+  theme: string,
+  s: VisualScenario,
+  type: "rdp" | "vnc" = "rdp",
+  settings: Record<string, unknown> = {}
+): Promise<void> {
+  await boot(page, s, theme);
+  await store(
+    page,
+    "addTab",
+    HOST,
+    type,
+    {
+      type,
+      config: { host: HOST, port: type === "rdp" ? 3389 : 5900, username: "ana", ...settings },
+    },
+    { contentType: "remote-desktop" }
+  );
+  await page.waitForFunction(() =>
+    (window.__VISUAL_INVOKED__ ?? []).includes("remote_desktop_connect")
+  );
+}
+
+/** Emit one `remote-desktop-state` event for the session. */
+async function state(page: Page, payload: Record<string, unknown>): Promise<void> {
+  await page.evaluate(
+    ([sid, p]) =>
+      window.__visual.emit("remote-desktop-state", {
+        session_id: sid,
+        reconnect_attempt: 0,
+        ...p,
+      }),
+    [SESSION, payload] as const
+  );
+  await settle(page);
+}
+
+/** Bring the session up and wait until the desktop painted its first frame. */
+async function live(page: Page): Promise<void> {
+  await state(page, { state: "active" });
+  await page.locator(id("remote-desktop-toolbar")).waitFor();
+  await expect(page.locator(id("remote-desktop-overlay-first-frame"))).toHaveCount(0);
+}
+
+/** Put the pointer on the desktop, which shows the hover toolbar. */
+async function hoverDesktop(page: Page): Promise<void> {
+  const box = await page.locator(TAB).boundingBox();
+  if (!box) throw new Error("remote-desktop tab has no box");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.6, { steps: 4 });
+  await expect(page.locator(id("remote-desktop-toolbar"))).toBeVisible();
+}
+
+/** Open the clipboard panel from the toolbar. */
+async function openClipboard(page: Page): Promise<void> {
+  await hoverDesktop(page);
+  await page.locator(id("remote-desktop-clipboard-btn")).click();
+  await page.locator(id("remote-desktop-clipboard-panel")).waitFor();
+}
+
+test.beforeAll(() => CAPTURES.writeIndex());
+
+for (const win of CAPTURE_WINDOWS) {
+  for (const theme of CAPTURE_THEMES) {
+    test.describe(`remote desktop session at ${win.width}x${win.height}, ${theme}`, () => {
+      test.use({ viewport: win });
+      const shoot = (page: Page, s: State, root = TAB) =>
+        CAPTURES.shoot(page, s, win, theme, root, knownFindings(s));
+
+      test("toolbar with the keyboard released and captured", async ({ page }) => {
+        await openDesktop(page, theme, scenario({}, DESKTOP));
+        await live(page);
+        await hoverDesktop(page);
+        await expect(page.locator(id("remote-desktop-release-hint"))).toHaveAttribute(
+          "data-state",
+          "released"
+        );
+        await shoot(page, "toolbar-released");
+
+        await page.locator(`${TAB} canvas`).first().click();
+        await hoverDesktop(page);
+        await expect(page.locator(id("remote-desktop-release-hint"))).toHaveAttribute(
+          "data-state",
+          "captured"
+        );
+        await shoot(page, "toolbar-captured");
+      });
+
+      test("toolbar of a view-only session", async ({ page }) => {
+        await openDesktop(page, theme, scenario({}, DESKTOP), "rdp", { viewOnly: true });
+        await live(page);
+        await hoverDesktop(page);
+        await expect(page.locator(id("remote-desktop-viewonly"))).toBeVisible();
+        await shoot(page, "toolbar-view-only");
+      });
+
+      test("toolbar of a two-monitor session", async ({ page }) => {
+        const monitors = [
+          { x: 0, y: 0, width: 1280, height: 720, primary: true, scale: 1 },
+          { x: 1280, y: 0, width: 1280, height: 720, primary: false, scale: 1 },
+        ];
+        await openDesktop(
+          page,
+          theme,
+          scenario({ remote_desktop_monitor_layout: monitors }, TWO_MONITORS),
+          "rdp",
+          { monitors: "custom", monitorCount: 2 }
+        );
+        await live(page);
+        await hoverDesktop(page);
+        await page.locator(id("remote-desktop-monitor")).click();
+        await expect(page.locator(id("remote-desktop-monitor"))).toHaveText("1/2");
+        await hoverDesktop(page);
+        await shoot(page, "toolbar-monitors");
+      });
+
+      test("Files button in its warning and disabled states", async ({ page }) => {
+        await openDesktop(
+          page,
+          theme,
+          scenario(
+            {
+              remote_desktop_file_channel: {
+                status: "degraded",
+                channel: ROUTE,
+                agentId: null,
+                message: "SFTP is disabled on desk.example.",
+              },
+            },
+            DESKTOP
+          ),
+          "vnc"
+        );
+        await live(page);
+        await hoverDesktop(page);
+        await expect(page.locator(id("remote-desktop-files-warning"))).toBeVisible();
+        await shoot(page, "toolbar-files-warning");
+      });
+
+      test("Files button with no file route", async ({ page }) => {
+        await openDesktop(
+          page,
+          theme,
+          scenario(
+            { remote_desktop_file_channel: { status: "unavailable", reason: "noRoute" } },
+            DESKTOP
+          ),
+          "vnc"
+        );
+        await live(page);
+        await hoverDesktop(page);
+        await expect(page.locator(id("remote-desktop-files-btn"))).toBeDisabled();
+        await shoot(page, "toolbar-files-disabled");
+      });
+
+      test("Files popover and drop overlay", async ({ page }) => {
+        await openDesktop(
+          page,
+          theme,
+          scenario({ remote_desktop_file_channel: FILES_READY }, DESKTOP),
+          "vnc"
+        );
+        await live(page);
+        await hoverDesktop(page);
+        await page.locator(id("remote-desktop-files-btn")).click();
+        await page.locator(id("remote-desktop-files")).waitFor();
+        await expect(page.locator(id("remote-desktop-files-route"))).toBeVisible();
+        await shoot(page, "files-popover");
+
+        await page.locator(id("remote-desktop-files-close")).click();
+        await restPointer(page);
+        const box = await page.locator(TAB).boundingBox();
+        if (!box) throw new Error("remote-desktop tab has no box");
+        const position = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        const paths = ["/Users/ana/Documents/report.pdf", "/Users/ana/Pictures/diagram.png"];
+        await page.evaluate(
+          async ([p, pos]) => {
+            await window.__visual.emit("tauri://drag-enter", { paths: p, position: pos });
+            await window.__visual.emit("tauri://drag-over", { position: pos });
+          },
+          [paths, position] as const
+        );
+        await page.locator(id("remote-desktop-drop-overlay")).waitFor();
+        await shoot(page, "drop-overlay");
+      });
+
+      test("clipboard panel: empty, then a pending remote change", async ({ page }) => {
+        await openDesktop(page, theme, scenario({}, DESKTOP));
+        await live(page);
+        await openClipboard(page);
+        await expect(page.locator(id("remote-desktop-clipboard-image"))).toBeVisible();
+        await restPointer(page);
+        await shoot(page, "clipboard-empty");
+
+        await page.locator(id("remote-desktop-clipboard-text")).fill("kubectl get pods -n web");
+        await page.evaluate(
+          (sid) =>
+            window.__visual.emit("remote-desktop-clipboard", {
+              session_id: sid,
+              text: "C:\\Users\\ana\\Documents\\Quarterly report.xlsx",
+            }),
+          SESSION
+        );
+        await page.locator(id("remote-desktop-clipboard-changed")).waitFor();
+        await restPointer(page);
+        await shoot(page, "clipboard-pending");
+      });
+
+      test("clipboard panel with remote files and an image", async ({ page }) => {
+        const files = [
+          "Quarterly report.xlsx",
+          "Meeting notes 2026-12-08.docx",
+          "Screenshots",
+          "a-very-long-export-file-name-from-the-finance-system-2026-q4-final-v3.csv",
+        ].map((name, index) => ({
+          name,
+          relativePath: null,
+          size: name === "Screenshots" ? null : 48_213 * (index + 1),
+          isDir: name === "Screenshots",
+          index,
+        }));
+        await openDesktop(
+          page,
+          theme,
+          scenario(
+            {
+              remote_desktop_get_clipboard: "\\\\fileserver\\finance\\2026\\Q4",
+              remote_desktop_clipboard_image_info: {
+                supported: true,
+                image: { width: 1920, height: 1080 },
+              },
+              remote_desktop_remote_clipboard_files: files,
+            },
+            DESKTOP
+          )
+        );
+        await live(page);
+        await openClipboard(page);
+        await page.locator(id("remote-desktop-clipboard-files")).waitFor();
+        await page.locator(id("remote-desktop-clipboard-copy-image")).waitFor();
+        await restPointer(page);
+        await shoot(page, "clipboard-files");
+      });
+
+      test("Reconnecting and the two Session ended states", async ({ page }) => {
+        await openDesktop(page, theme, scenario({}, DESKTOP));
+        await live(page);
+        await restPointer(page);
+
+        await state(page, { state: "reconnecting", reconnect_attempt: 2 });
+        await page.locator(id("remote-desktop-overlay-reconnecting")).waitFor();
+        await shoot(page, "reconnecting");
+
+        await state(page, {
+          state: "disconnected",
+          message: "The connection to desk.example was lost.",
+        });
+        await expect(page.locator(id("remote-desktop-overlay-error"))).toContainText(
+          "Session ended"
+        );
+        await shoot(page, "session-ended");
+
+        await state(page, { state: "serverClosed" });
+        await expect(page.locator(id("remote-desktop-overlay-error"))).toContainText(
+          "Session ended by the server"
+        );
+        await shoot(page, "session-ended-by-server");
+      });
+
+      test("first-frame wait and its timeout", async ({ page }) => {
+        await page.clock.install();
+        // No desktop: the session is up, but no frame ever arrives.
+        await openDesktop(page, theme, scenario({}));
+        await state(page, { state: "active" });
+        await page.locator(id("remote-desktop-overlay-first-frame")).waitFor();
+        await page.clock.runFor(3_000);
+        await restPointer(page);
+        await shoot(page, "first-frame-wait");
+
+        await page.clock.runFor(20_000);
+        await page.locator(id("remote-desktop-overlay-no-frame")).waitFor();
+        await restPointer(page);
+        await shoot(page, "first-frame-timed-out");
+      });
+
+      test("serial tab with its status chip and line menu", async ({ page }) => {
+        await boot(
+          page,
+          {
+            terminal: true,
+            answers: { get_serial_line_state: { dtr: true, rts: true, rtsFlowControlled: true } },
+          },
+          theme
+        );
+        await store(
+          page,
+          "addTab",
+          "Bench console",
+          "serial",
+          {
+            type: "serial",
+            config: {
+              port: "/dev/tty.usbserial-A10K3ZQ1",
+              baudRate: 115200,
+              dataBits: 8,
+              parity: "none",
+              stopBits: 1,
+              flowControl: "hardware",
+            },
+          },
+          { contentType: "terminal" }
+        );
+        await page.waitForFunction(() =>
+          (window.__VISUAL_INVOKED__ ?? []).includes("create_connection")
+        );
+        const bootLog = [
+          "U-Boot 2024.01 (Nov 12 2026 - 09:14:02 +0000)",
+          "",
+          "DRAM:  512 MiB",
+          "Loading kernel from mmc 0:1 ...",
+          "Starting kernel ...",
+          "",
+          "bench-01 login: ",
+        ].join("\r\n");
+        await page.evaluate(
+          ([sid, data]) =>
+            window.__visual.emit("terminal-output", {
+              session_id: sid,
+              data: btoa(data),
+            }),
+          [VISUAL_SESSION_ID, bootLog] as const
+        );
+        await expect(page.locator(id("status-bar-serial"))).toContainText("115200 8N1");
+        await restPointer(page);
+        await shoot(page, "serial-tab", "body");
+
+        await page.locator(id("terminal-view-more-actions")).click();
+        await page.locator(id("terminal-view-serial-rts")).waitFor();
+        await expect(page.locator(id("terminal-view-serial-rts"))).toHaveAttribute(
+          "data-disabled",
+          ""
+        );
+        await shoot(page, "serial-menu", "[role=menu]");
+      });
+    });
+  }
+}

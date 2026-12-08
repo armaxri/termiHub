@@ -53,6 +53,8 @@ function Notice({ note }: { note?: string }) {
 
 let container: HTMLDivElement;
 let root: Root;
+/** Set while a test's root is mounted; afterEach unmounts it (#6942). */
+let mounted = false;
 
 function renderNotice(note?: string) {
   act(() => {
@@ -72,9 +74,16 @@ function renderInSlot(): {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
+  mounted = true;
   renderNotice();
   const host = container.querySelector<HTMLElement>(".terminal-context-trigger")!;
-  return { host, unmount: () => act(() => root.unmount()), rerender: renderNotice };
+  return { host, unmount: unmountNotice, rerender: renderNotice };
+}
+
+function unmountNotice() {
+  if (!mounted) return;
+  mounted = false;
+  act(() => root.unmount());
 }
 
 beforeEach(() => {
@@ -95,6 +104,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Unmount while the rAF stubs are still installed: the hook's cleanup cancels a
+  // pending write's frame and its fallback timer. A test that left the notice
+  // mounted used to leave a real 50ms timer behind, which fired after jsdom was
+  // torn down and threw "cancelAnimationFrame is not defined" (#6942).
+  unmountNotice();
   container?.remove();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -169,6 +183,22 @@ describe("useTopNoticeInset keeps up with a notice that grows (#6702)", () => {
       vi.advanceTimersByTime(DEFERRED_WRITE_FALLBACK_MS);
       expect(host.style.getPropertyValue(TOP_NOTICE_INSET_VAR)).toBe("58px");
       // The fallback cancelled the frame, so a late frame does not write again.
+      expect(rafQueue.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("unmounting with a write pending leaves no timer and no frame behind (#6942)", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { unmount } = renderInSlot();
+      height = 40;
+      deliverResize();
+      expect(vi.getTimerCount()).toBe(1);
+      expect(rafQueue.size).toBe(1);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
       expect(rafQueue.size).toBe(0);
     } finally {
       vi.useRealTimers();
