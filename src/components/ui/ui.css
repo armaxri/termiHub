@@ -1161,6 +1161,15 @@
   pointer-events: none !important;
 }
 
+/* Radix wraps the content in a positioning <div> of the same size, and that
+   bare <div> took the click too: a "More actions" tooltip left showing over
+   the "…" of the row above caught the click meant for it (#6983). Only the
+   tooltip's wrapper is click-through; a popover (the "?" help) keeps its
+   clicks, as its text is selected and its links followed. */
+[data-radix-popper-content-wrapper]:has(> .ui-tooltip__content) {
+  pointer-events: none !important;
+}
+
 /* Multi-line help (#6027): a lead line, then the details. */
 .ui-tooltip__lines {
   display: flex;
