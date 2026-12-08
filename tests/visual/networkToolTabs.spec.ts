@@ -34,6 +34,9 @@ const SITUATION = "Two finished pings, each tab named after its host, with the s
 const KEPT = "ping-results-kept";
 const KEPT_SITUATION =
   "A finished ping after switching to a DNS lookup tab and back: host, graph and stats are kept.";
+const ZOOMED = "ping-zoomed";
+const ZOOMED_SITUATION =
+  "A ping's tab zoomed: the zoom shows the live run (host, graph, stats, Stop), not an empty copy.";
 const id = (testId: string) => `[data-testid="${testId}"]`;
 /** `testId` inside the shown tool tab; hidden tool tabs stay mounted (#6871). */
 const shown = (testId: string) =>
@@ -104,6 +107,7 @@ test.beforeAll(() => {
       [
         [NAME, SITUATION],
         [KEPT, KEPT_SITUATION],
+        [ZOOMED, ZOOMED_SITUATION],
       ].map(([name, situation]) => ({
         name,
         situation,
@@ -183,6 +187,65 @@ for (const viewport of WINDOWS) {
 
       await settle(page);
       await page.screenshot({ path: join(DIR, `${KEPT}--${size}--${theme}.png`) });
+    });
+
+    test(`zooming a ping shows its live run at ${size}, ${theme} (#6873)`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await boot(page, theme);
+      const reply = (seq: number) =>
+        page.evaluate(
+          (n) =>
+            window.__visual.emit("network-ping-result", {
+              taskId: "task-1",
+              result: { seq: n, latencyMs: 11 + n, ttl: 56, timedOut: false, tcpFallback: false },
+            }),
+          seq
+        );
+      const zoomTo = (tabId: string | null) =>
+        page.evaluate((t) => {
+          const store = window.__visual.store.getState() as unknown as {
+            setZoomedTabId(id: string | null): void;
+          };
+          store.setZoomedTabId(t);
+        }, tabId);
+
+      await page.locator(id("network-quick-action-ping")).click();
+      // The tool still takes focus when it opens, though it renders into its own element.
+      await expect(page.locator(shown("ping-host"))).toBeFocused();
+      await page.locator(shown("ping-host")).fill("db1.example.com");
+      await page.locator(shown("ping-start")).click();
+      await page.locator(shown("ping-stop")).waitFor();
+      for (const seq of [1, 2, 3]) await reply(seq);
+      await expect(page.locator(shown("ping-stats"))).toContainText("Received: 3");
+
+      const tabId = await page.evaluate(() => {
+        const state = window.__visual.store.getState() as unknown as {
+          tabContent: Record<string, { contentType: string }>;
+        };
+        return Object.entries(state.tabContent).find(
+          ([, c]) => c.contentType === "network-diagnostic"
+        )![0];
+      });
+
+      // The zoom shows the same live tool: host, graph, stats, and the run keeps going.
+      await zoomTo(tabId);
+      const overlay = page.locator(id("zoom-overlay"));
+      await expect(overlay.locator(id("ping-host"))).toHaveValue("db1.example.com");
+      await expect(overlay.locator(id("ping-chart"))).toBeVisible();
+      await expect(overlay.locator(id("ping-stop"))).toBeVisible();
+      await reply(4);
+      await expect(overlay.locator(id("ping-stats"))).toContainText("Received: 4");
+      // One instance of the tool, not a second copy behind the overlay.
+      await expect(page.locator(id("ping-host"))).toHaveCount(1);
+      await settle(page);
+      await page.screenshot({ path: join(DIR, `${ZOOMED}--${size}--${theme}.png`) });
+
+      // Unzoomed, the tab still holds the run, with the reply that came in while zoomed.
+      await zoomTo(null);
+      await expect(overlay).toHaveCount(0);
+      await expect(page.locator(shown("ping-host"))).toHaveValue("db1.example.com");
+      await expect(page.locator(shown("ping-stats"))).toContainText("Received: 4");
+      await expect(page.locator(shown("ping-stop"))).toBeVisible();
     });
   }
 }
