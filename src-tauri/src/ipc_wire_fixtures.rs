@@ -200,7 +200,19 @@ fn session_fixture() -> Value {
             )),
         )
     };
+    // `get_directory_fallback` (#6757): home known, home unknown (the key
+    // is omitted, not `null`), and a shell that started where asked.
+    use termihub_core::connection::DirectoryFallback;
+    let fallback = |started_in: Option<&str>| DirectoryFallback {
+        missing: "/srv/gone".into(),
+        started_in: started_in.map(str::to_string),
+    };
     json!({
+        "directoryFallback": {
+            "home": wire("directory fallback", &Some(fallback(Some("/home/u")))),
+            "unknownHome": wire("directory fallback without home", &Some(fallback(None))),
+            "none": wire("no directory fallback", &None::<DirectoryFallback>),
+        },
         "sshAlgorithms": {
             "withMac": ssh_algorithms("ssh algorithms", "aes256-ctr"),
             "aead": ssh_algorithms("aead ssh algorithms", "chacha20-poly1305@openssh.com"),

@@ -3,6 +3,8 @@ import { StateCreator } from "zustand";
 import type { AppState } from "../appStore";
 import {
   createTab,
+  type LayoutAwareState,
+  type LayoutReducerResult,
   patchTabContentEntry,
   setTabContentEntry,
   tabContentFromGroups,
@@ -20,6 +22,7 @@ import {
   ServerEditorMeta,
   TunnelEditorMeta,
   WorkspaceEditorMeta,
+  WorkspaceEditorFocusRequest,
   NetworkDiagnosticMeta,
   PluginDetailMeta,
   NetworkTool,
@@ -32,6 +35,28 @@ import { currentConnectionsView } from "@/store/connectionsBridge";
 import { createLayoutCommit } from "./layoutCommit";
 import { getBasename } from "@/utils/paths";
 import { isIdleNetworkToolTab, networkToolTabTitle } from "@/utils/networkToolTabTitle";
+
+/**
+ * Activate the existing editor tab `tab` in leaf `leafId`, writing its
+ * updated meta (a focus request, #6757) to the tab-content map when `changed`.
+ */
+function activateExisting(
+  state: LayoutAwareState,
+  leafId: string,
+  tab: TerminalTab,
+  changed: boolean
+): LayoutReducerResult {
+  const rootPanel = updateLeaf(state.rootPanel, leafId, (l) => ({
+    ...l,
+    tabs: l.tabs.map((t) =>
+      t.id === tab.id ? { ...tab, isActive: true } : { ...t, isActive: false }
+    ),
+    activeTabId: tab.id,
+  }));
+  return changed
+    ? { rootPanel, activePanelId: leafId, tabContent: setTabContentEntry(state.tabContent, tab) }
+    : { rootPanel, activePanelId: leafId };
+}
 
 /**
  * Tab-openers slice (ARCH-001/FES-011, appStore god-module split via #2881): the
@@ -174,10 +199,15 @@ export interface TabOpenersSlice {
     prefill?: ConnectionConfig
   ) => void;
 
+  /**
+   * Open (or focus) the editor for an agent's saved connection definition.
+   * `focusRequest` focuses one of its fields once shown (#6757).
+   */
   openAgentDefinitionEditorTab: (
     agentId: string,
     definitionId: string,
-    folderId?: string | null
+    folderId?: string | null,
+    focusRequest?: ConnectionEditorFocusRequest
   ) => void;
 
   // Remote agents — the ordered agent list plus each agent's live sessions, saved
@@ -223,7 +253,15 @@ export interface TabOpenersSlice {
   // `duplicateWorkspaceInBackend`) is provided by createWorkspacesSlice
   // (ARCH-001/FES-011, extracted under #2077 via #2881). The workspace-editor
   // tab opener lives here; launch / save live in LayoutPersistenceSlice.
-  openWorkspaceEditorTab: (workspaceId: string | null) => void;
+  /**
+   * Open (or focus) the workspace editor. `focusRequest` focuses one of its
+   * settings fields once shown — the default working directory of a local
+   * shell that could not start there (#6757).
+   */
+  openWorkspaceEditorTab: (
+    workspaceId: string | null,
+    focusRequest?: WorkspaceEditorFocusRequest
+  ) => void;
 }
 
 /**
@@ -667,7 +705,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         };
       }),
 
-    openAgentDefinitionEditorTab: (agentId, definitionId, folderId) =>
+    openAgentDefinitionEditorTab: (agentId, definitionId, folderId, focusRequest) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
 
@@ -680,12 +718,15 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
               t.connectionEditorMeta?.agentDefinitionId === definitionId
           );
           if (existing) {
-            const rootPanel = updateLeaf(state.rootPanel, leaf.id, (l) => ({
-              ...l,
-              tabs: l.tabs.map((t) => ({ ...t, isActive: t.id === existing.id })),
-              activeTabId: existing.id,
-            }));
-            return { rootPanel, activePanelId: leaf.id };
+            // A focus request reaches the already-open editor through its meta.
+            const focused =
+              focusRequest && existing.connectionEditorMeta
+                ? {
+                    ...existing,
+                    connectionEditorMeta: { ...existing.connectionEditorMeta, focusRequest },
+                  }
+                : existing;
+            return activateExisting(state, leaf.id, focused, focused !== existing);
           }
         }
 
@@ -706,6 +747,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           folderId: null,
           agentDefinitionId: definitionId,
           agentFolderId: folderId ?? null,
+          ...(focusRequest ? { focusRequest } : {}),
         };
         const newTab = createTab(title, "local", dummyConfig, targetPanelId, "connection-editor");
         newTab.connectionEditorMeta = meta;
@@ -941,7 +983,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         };
       }),
 
-    openWorkspaceEditorTab: (workspaceId) =>
+    openWorkspaceEditorTab: (workspaceId, focusRequest) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
 
@@ -953,12 +995,15 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
               t.workspaceEditorMeta?.workspaceId === workspaceId
           );
           if (existing) {
-            const rootPanel = updateLeaf(state.rootPanel, leaf.id, (l) => ({
-              ...l,
-              tabs: l.tabs.map((t) => ({ ...t, isActive: t.id === existing.id })),
-              activeTabId: existing.id,
-            }));
-            return { rootPanel, activePanelId: leaf.id };
+            // A focus request reaches the already-open editor through its meta.
+            const focused =
+              focusRequest && existing.workspaceEditorMeta
+                ? {
+                    ...existing,
+                    workspaceEditorMeta: { ...existing.workspaceEditorMeta, focusRequest },
+                  }
+                : existing;
+            return activateExisting(state, leaf.id, focused, focused !== existing);
           }
         }
 
@@ -975,7 +1020,10 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         }
 
         const dummyConfig: ConnectionConfig = { type: "local", config: { shell: "zsh" } };
-        const meta: WorkspaceEditorMeta = { workspaceId };
+        const meta: WorkspaceEditorMeta = {
+          workspaceId,
+          ...(focusRequest ? { focusRequest } : {}),
+        };
         const newTab = createTab(title, "local", dummyConfig, targetPanelId, "workspace-editor");
         newTab.workspaceEditorMeta = meta;
 

@@ -199,6 +199,19 @@ export interface ServerEditorMeta {
 
 export interface WorkspaceEditorMeta {
   workspaceId: string | null;
+  /**
+   * Focus this settings field once the editor shows it — set by a local
+   * shell's "starting directory not found" strip (#6757).
+   */
+  focusRequest?: WorkspaceEditorFocusRequest;
+}
+
+/** A request to focus one field of the workspace editor (#6757). */
+export interface WorkspaceEditorFocusRequest {
+  /** The workspace setting, e.g. `defaultWorkingDirectory`. */
+  field: "defaultWorkingDirectory";
+  /** Distinguishes repeat requests for the same field. */
+  nonce: number;
 }
 
 /** Which network diagnostic tool to show in a network-diagnostic tab. */

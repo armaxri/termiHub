@@ -16,6 +16,7 @@ import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktop
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
+import type { DirectoryFallback } from "@/types/generated/DirectoryFallback";
 import type { ForegroundProgram } from "@/types/generated/ForegroundProgram";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
@@ -2982,6 +2983,16 @@ export async function sessionGetCapabilities(
  */
 export async function getSshAlgorithms(sessionId: string): Promise<SshNegotiatedAlgorithms | null> {
   return await invoke<SshNegotiatedAlgorithms | null>("get_ssh_algorithms", { sessionId });
+}
+
+/**
+ * The starting directory a local shell could not use and where it started
+ * instead (#6757), for the strip above the terminal. `null` when the shell
+ * started where it was asked to, for other session types, and for an
+ * agent-hosted shell on an agent that predates it.
+ */
+export async function getDirectoryFallback(sessionId: string): Promise<DirectoryFallback | null> {
+  return await invoke<DirectoryFallback | null>("get_directory_fallback", { sessionId });
 }
 
 /**
