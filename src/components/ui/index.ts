@@ -162,7 +162,10 @@ export {
 export type { ToastApi, ToastFailure, ToastOptions, ToastPromiseMessages } from "./Toast";
 
 export { ErrorBoundary } from "./ErrorBoundary";
-export type { ErrorBoundaryProps } from "./ErrorBoundary";
+export type { ErrorBoundaryProps, ErrorBoundaryCrashInfo } from "./ErrorBoundary";
+
+export { CrashFallback, KEEPS_FAILING_AFTER } from "./CrashFallback";
+export type { CrashFallbackProps, CrashFallbackAction } from "./CrashFallback";
 
 export { TrustPrompt } from "./TrustPrompt";
 export { FingerprintText } from "./FingerprintText";
