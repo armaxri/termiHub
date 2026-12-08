@@ -160,6 +160,14 @@ export function TerminalConnectionOverlay({
   const deadlineAt = deadlinePaused ? undefined : connectDeadline?.at;
   const firesAt = connectDeadline ? connectDeadlineFiresAt(connectDeadline) : undefined;
 
+  // A Docker image pull can take minutes (#6994). While it keeps reporting
+  // progress it is not hung, so every report re-arms the deadline; a pull that
+  // stalls still times out a full timeout after its last report.
+  const extendConnectDeadline = useAppStore((s) => s.extendConnectDeadline);
+  useEffect(() => {
+    if (progress?.stage === "pullImage") extendConnectDeadline(tabId);
+  }, [progress, tabId, extendConnectDeadline]);
+
   useEffect(() => {
     if (firesAt === undefined || !deadlineKind) return;
     const id = clock.setTimeout(
@@ -241,7 +249,7 @@ export function TerminalConnectionOverlay({
         : "terminal-connection-serial-copy-btn";
 
   const cls = `terminal-connection-overlay${isVisible ? "" : " terminal-connection-overlay--hidden"}`;
-  const steps = stepsFor(sessionType, viaAgent);
+  const steps = stepsFor(sessionType, viaAgent, progress?.stage);
   const reported: StepId | undefined =
     progress && steps.includes(progress.stage) ? progress.stage : undefined;
   const slowHint = isSlowConnect ? (
