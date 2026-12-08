@@ -30,8 +30,10 @@ const OPTIONS: SpawnOptions = {
   shells: ["bash", "zsh"],
   wslDistros: [],
   dockerAvailable: true,
+  dockerInstalled: true,
   dockerImages: ["alpine:3"],
   podmanAvailable: false,
+  podmanInstalled: false,
   podmanImages: [],
 };
 
@@ -39,14 +41,26 @@ const OPTIONS: SpawnOptions = {
 async function renderPicker(
   options: Partial<SpawnOptions> = {},
   onConfirm: (choice: SpawnChoice) => void = vi.fn(),
-  onCancel: () => void = vi.fn()
+  onCancel: () => void = vi.fn(),
+  defaults: { defaultShell?: string; platformDefaultShell?: string } = {}
 ): Promise<void> {
   mockedListSpawnOptions.mockResolvedValue({ ...OPTIONS, ...options });
   await act(async () => {
     root.render(
-      <SpawnPicker open location="/home/user/app" onConfirm={onConfirm} onCancel={onCancel} />
+      <SpawnPicker
+        open
+        location="/home/user/app"
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+        {...defaults}
+      />
     );
   });
+}
+
+/** The visible label of a picker row. */
+function rowLabel(id: string): string | null | undefined {
+  return query(`spawn-picker-row-${id}`)?.querySelector(".spawn-picker__row-label")?.textContent;
 }
 
 beforeEach(() => {
@@ -83,8 +97,13 @@ describe("SpawnPicker", () => {
     expect(query("spawn-picker-row-wsl:Debian")).not.toBeNull();
   });
 
-  it("omits a container section whose runtime is unavailable", async () => {
-    await renderPicker({ dockerAvailable: false, podmanAvailable: true });
+  it("omits a container section whose runtime is not installed", async () => {
+    await renderPicker({
+      dockerAvailable: false,
+      dockerInstalled: false,
+      podmanAvailable: true,
+      podmanInstalled: true,
+    });
 
     expect(query("spawn-picker-row-container:docker")).toBeNull();
     expect(query("spawn-picker-row-container:podman")).not.toBeNull();
@@ -170,10 +189,97 @@ describe("SpawnPicker", () => {
   });
 
   it("reports no targets and blocks Open when the host offers nothing", async () => {
-    await renderPicker({ shells: [], dockerAvailable: false, podmanAvailable: false });
+    await renderPicker({
+      shells: [],
+      dockerAvailable: false,
+      dockerInstalled: false,
+      podmanAvailable: false,
+    });
 
     expect(query("spawn-picker-none")).not.toBeNull();
     expect((query("spawn-picker-open") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("names shells like Settings does and marks the default (#6996)", async () => {
+    await renderPicker({ shells: ["pwsh", "gitbash", "nushell"] }, vi.fn(), vi.fn(), {
+      platformDefaultShell: "pwsh",
+    });
+
+    expect(rowLabel("local:pwsh")).toBe("PowerShell 7 (default)");
+    expect(rowLabel("local:gitbash")).toBe("Git Bash");
+    expect(rowLabel("local:nushell")).toBe("Nushell");
+  });
+
+  it("preselects the configured default shell, not the first one (#6996)", async () => {
+    const onConfirm = vi.fn();
+    await renderPicker({ shells: ["zsh", "bash", "fish"] }, onConfirm, vi.fn(), {
+      defaultShell: "fish",
+      platformDefaultShell: "zsh",
+    });
+
+    expect(rowLabel("local:fish")).toBe("Fish (default)");
+    expect(rowLabel("local:zsh")).toBe("Zsh");
+    click("spawn-picker-open");
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({ target: { kind: "local", shell: "fish" } })
+    );
+  });
+
+  it("falls back to the platform default when the configured shell is gone", async () => {
+    const onConfirm = vi.fn();
+    await renderPicker({ shells: ["zsh", "bash"] }, onConfirm, vi.fn(), {
+      defaultShell: "fish",
+      platformDefaultShell: "bash",
+    });
+
+    expect(rowLabel("local:bash")).toBe("Bash (default)");
+    click("spawn-picker-open");
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({ target: { kind: "local", shell: "bash" } })
+    );
+  });
+
+  it("shows an installed engine that is not running as a disabled row (#6996)", async () => {
+    await renderPicker({
+      dockerAvailable: false,
+      dockerInstalled: true,
+      dockerImages: [],
+      podmanAvailable: false,
+      podmanInstalled: true,
+    });
+
+    expect(rowLabel("container:docker")).toBe("Docker — not running");
+    expect(rowLabel("container:podman")).toBe("Podman — not running");
+    const radio = query("spawn-picker-radio-container:docker") as HTMLButtonElement;
+    expect(radio.disabled).toBe(true);
+    expect(query("spawn-picker-row-container:docker")?.className).toContain(
+      "spawn-picker__row--disabled"
+    );
+    // The container form never opens for an engine that cannot run one.
+    click("spawn-picker-row-container:docker");
+    expect(query("spawn-picker-form-docker")).toBeNull();
+  });
+
+  it("keeps the empty state hidden while any row is listed (#6996)", async () => {
+    // No shell to preselect, but a not-running engine is still a listed row.
+    await renderPicker({
+      shells: [],
+      dockerAvailable: false,
+      dockerInstalled: true,
+      podmanAvailable: false,
+      podmanInstalled: false,
+    });
+
+    expect(query("spawn-picker-row-container:docker")).not.toBeNull();
+    expect(query("spawn-picker-none")).toBeNull();
+    expect((query("spawn-picker-open") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("keeps the empty state hidden when container rows exist but none is selected", async () => {
+    await renderPicker({ shells: [], dockerAvailable: true, dockerInstalled: true });
+
+    expect(query("spawn-picker-row-container:docker")).not.toBeNull();
+    expect(query("spawn-picker-none")).toBeNull();
   });
 
   it("never paints the previous open's options when it is reopened (#4862)", async () => {
