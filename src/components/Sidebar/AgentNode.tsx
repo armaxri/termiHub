@@ -1803,7 +1803,8 @@ export function AgentNode({
         config: {
           agentId: agent.id,
           sessionType: "serial",
-          serialPort: port,
+          // The agent's serial backend reads `port` (#6970).
+          port,
           persistent: false,
         },
       });
