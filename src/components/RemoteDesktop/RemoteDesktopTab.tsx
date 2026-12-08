@@ -394,7 +394,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           .catch((err: unknown) => {
             // The panel still opens with the last draft; tell the user it is stale.
             frontendWarn("remote_desktop", `get remote clipboard failed: ${errorMessage(err)}`);
-            toast.error("Could not read the remote clipboard", { description: errorMessage(err) });
+            toast.failure({ title: "Couldn't read the remote clipboard", reason: err });
           });
         void session.remoteClipboardFiles().then(setClipboardFiles);
       }
