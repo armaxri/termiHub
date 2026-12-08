@@ -251,8 +251,10 @@ describe("appStore — comprehensive tabContent map for every tab type (#2283 sl
     expect(monitors()[0].isActive).toBe(true);
     expect(allTabs().find((t) => t.id === shellId)?.isActive).toBe(false);
 
-    // Other tools still open a tab per run.
+    // Other tools open a tab per run: an idle one is reused until it runs (#6832).
     useAppStore.getState().openNetworkDiagnosticTab("ping");
+    const ping = allTabs().find((t) => t.networkDiagnosticMeta?.tool === "ping")!;
+    useAppStore.getState().markNetworkToolRun(ping.id, "db1");
     useAppStore.getState().openNetworkDiagnosticTab("ping");
     expect(allTabs().filter((t) => t.networkDiagnosticMeta?.tool === "ping")).toHaveLength(2);
   });

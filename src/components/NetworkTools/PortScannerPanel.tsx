@@ -27,6 +27,7 @@ import { insertSortedByHost } from "@/utils/hostSort";
 import { HostOrderField } from "./HostOrderField";
 import { useHostOrder } from "./useHostOrder";
 import { serviceForPort } from "./wellKnownPorts";
+import { useReportNetworkRun } from "./networkToolTab";
 import {
   defaultPortScanShow,
   filterPortScanRows,
@@ -105,6 +106,7 @@ function HostCell({ host, first, open }: { host: string; first: boolean; open: n
 /** Port Scanner diagnostic tab content. */
 export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
   const [host, setHost] = useState(prefillHost ?? "");
+  const reportRun = useReportNetworkRun();
   const [ports, setPorts] = useState("22,80,443,8080,8443");
   const [timeoutMs, setTimeoutMs] = useState<number | "">(2000);
   const [concurrency, setConcurrency] = useState<number | "">(100);
@@ -175,10 +177,10 @@ export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
 
   const { status, error, errorCode, run, stop } = useNetworkTask({
     logScope: "port_scanner",
-    start: useCallback(
-      () => networkPortScan(host, ports, Number(timeoutMs), Number(concurrency)),
-      [host, ports, timeoutMs, concurrency]
-    ),
+    start: useCallback(() => {
+      reportRun(host);
+      return networkPortScan(host, ports, Number(timeoutMs), Number(concurrency));
+    }, [host, ports, timeoutMs, concurrency, reportRun]),
     cancel: networkPortScanCancel,
     onReset: useCallback(() => {
       setResults([]);

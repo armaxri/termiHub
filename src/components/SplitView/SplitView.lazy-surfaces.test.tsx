@@ -22,6 +22,9 @@ import { describe, it, expect } from "vitest";
 
 const SRC_ROOT = join(process.cwd(), "src");
 const SPLIT_VIEW = join(SRC_ROOT, "components/SplitView/SplitView.tsx");
+// The network tool panels are rendered once per tab by the host (#6873).
+const LOADER_FILES = [SPLIT_VIEW, join(SRC_ROOT, "components/SplitView/NetworkToolHost.tsx")];
+const readLoaderSources = () => LOADER_FILES.map((f) => readFileSync(f, "utf8")).join("\n");
 
 /** Matches `lazy(() => import("<path>").then((m) => ({ default: m.<Name> })))`. */
 const LAZY_LOADER =
@@ -33,7 +36,7 @@ interface LazyLoader {
 }
 
 function readLazyLoaders(): LazyLoader[] {
-  const source = readFileSync(SPLIT_VIEW, "utf8");
+  const source = readLoaderSources();
   return [...source.matchAll(LAZY_LOADER)].map(([, path, name]) => ({ path, name }));
 }
 
@@ -67,7 +70,7 @@ describe("SplitView lazy tab surfaces (PERF-003)", () => {
   it("finds every lazy surface loader in SplitView", () => {
     // FileEditor plus the eleven PERF-003 surfaces. If a loader is reshaped so the
     // pattern no longer matches, this fails instead of silently checking fewer.
-    const lazyCallCount = readFileSync(SPLIT_VIEW, "utf8").match(/\blazy\(/g)?.length ?? 0;
+    const lazyCallCount = readLoaderSources().match(/\blazy\(/g)?.length ?? 0;
     expect(loaders.length).toBe(lazyCallCount);
     expect(loaders.map((l) => l.name)).toEqual(
       expect.arrayContaining([
