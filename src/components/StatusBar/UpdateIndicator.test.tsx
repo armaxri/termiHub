@@ -12,6 +12,7 @@ import { resetAppInfoCache } from "@/hooks/useAppInfo";
 import type { AppInfo } from "@/types/generated/AppInfo";
 import type { UpdateInfo } from "@/types/generated/UpdateInfo";
 import { UpdateIndicator } from "./UpdateIndicator";
+import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 
 const { invoke } = await import("@tauri-apps/api/core");
 const mockedInvoke = vi.mocked(invoke);
@@ -33,6 +34,8 @@ const UPDATE: UpdateInfo = {
   channel: "stable",
   outcome: "updateAvailable",
 };
+
+setupSettingsRegion();
 
 let container: HTMLDivElement;
 let root: Root;
@@ -116,5 +119,61 @@ describe("UpdateIndicator — live state only (#5559)", () => {
     useAppStore.setState({ updateCheckState: "available", updateInfo: UPDATE });
     await render(RELEASE);
     expect(chip()?.tagName).toBe("BUTTON");
+  });
+});
+
+describe("UpdateIndicator — follows the update (#6899)", () => {
+  it("opens Settings ▸ Updates for a skipped version instead of a popup that never shows", async () => {
+    seedSettings({ updates: { autoCheck: true, skippedVersion: "0.2.0" } });
+    const openSettingsTab = vi.fn();
+    useAppStore.setState({
+      updateCheckState: "available",
+      updateInfo: UPDATE,
+      updateNotificationDismissed: true,
+      openSettingsTab,
+    });
+    await render(RELEASE);
+    expect(chip()?.textContent).toBe("Skipped v0.2.0");
+    expect(chip()?.getAttribute("title")).toBe("v0.2.0 skipped — click to review");
+    expect(container.querySelector("[data-testid='update-indicator-dot']")).toBeNull();
+    await act(async () => chip()!.click());
+    expect(openSettingsTab).toHaveBeenCalledWith({ category: "updates" });
+  });
+
+  it("shows the download progress", async () => {
+    useAppStore.setState({
+      updateCheckState: "available",
+      updateInfo: UPDATE,
+      appUpdateInstall: { phase: "downloading", version: "0.2.0", downloaded: 21, total: 50 },
+    });
+    await render(RELEASE);
+    expect(chip()?.textContent).toBe("Downloading 42%");
+    expect(chip()?.getAttribute("data-state")).toBe("downloading");
+  });
+
+  it("says Restart to update once downloaded, and restarts on click", async () => {
+    const restartToInstallUpdate = vi.fn(() => Promise.resolve());
+    useAppStore.setState({
+      updateCheckState: "available",
+      updateInfo: UPDATE,
+      appUpdateInstall: { phase: "ready", version: "0.2.0", downloaded: 50, total: 50 },
+      restartToInstallUpdate,
+    });
+    await render(RELEASE);
+    expect(chip()?.textContent).toBe("Restart to update");
+    expect(chip()?.className).toContain("update-indicator--ready");
+    await act(async () => chip()!.click());
+    expect(restartToInstallUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("cannot be clicked again while restarting", async () => {
+    useAppStore.setState({
+      updateCheckState: "available",
+      updateInfo: UPDATE,
+      appUpdateInstall: { phase: "restarting", version: "0.2.0", downloaded: 50, total: 50 },
+    });
+    await render(RELEASE);
+    expect(chip()?.textContent).toBe("Restarting…");
+    expect((chip() as HTMLButtonElement).disabled).toBe(true);
   });
 });
