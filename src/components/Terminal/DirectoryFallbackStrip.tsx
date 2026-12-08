@@ -13,7 +13,7 @@ import { t, tf } from "@/i18n/catalog";
 import { clock } from "@/utils/clock";
 import {
   directoryFallbackEdit,
-  isLocalShellTab,
+  reportsDirectoryFallback,
   STARTING_DIRECTORY_FIELD,
   type DirectoryFallbackEdit,
 } from "@/utils/directoryFallbackEdit";
@@ -25,7 +25,8 @@ interface DirectoryFallbackStripProps {
 }
 
 /**
- * The "starting directory not found" strip of a local shell tab (#6757).
+ * The "starting directory not found" strip of a local shell tab (#6757),
+ * and of a WSL shell tab (#7000).
  *
  * A local shell whose starting directory is missing starts in home, and the
  * terminal says so in a dim line (#6749). This strip, pinned to the top of the
@@ -42,7 +43,7 @@ export function DirectoryFallbackStrip({ tabId }: DirectoryFallbackStripProps) {
   const openAgentDefinitionEditorTab = useAppStore((s) => s.openAgentDefinitionEditorTab);
   const openWorkspaceEditorTab = useAppStore((s) => s.openWorkspaceEditorTab);
   const activeWorkspaceId = useActiveWorkspace()?.id ?? null;
-  const localShell = tab ? isLocalShellTab(tab) : false;
+  const localShell = tab ? reportsDirectoryFallback(tab) : false;
   const fallback = useDirectoryFallback(localShell ? sessionId : null);
 
   useEffect(() => {

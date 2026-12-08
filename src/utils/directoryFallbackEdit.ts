@@ -1,9 +1,10 @@
 /**
  * Where a local shell's "starting directory not found" strip sends the user
- * to fix the directory (#6757).
+ * to fix the directory (#6757). A WSL shell shows the same strip (#7000).
  *
  * - A saved direct connection that sets its own starting directory: its
  *   connection editor, on `startingDirectory`.
+ * - A saved WSL connection: its connection editor, on `startingDirectory`.
  * - A direct shell without its own directory got the active workspace's
  *   default working directory (PROD-052): the workspace editor, on that field.
  * - An agent-hosted shell opened from a saved agent definition: that
@@ -33,9 +34,12 @@ function text(record: Record<string, unknown>, key: string): string | undefined 
   return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 }
 
-/** Whether `tab` runs a local shell, directly or on an agent. */
-export function isLocalShellTab(tab: DirectoryFallbackTab): boolean {
-  if (tab.config.type === "local") return true;
+/**
+ * Whether `tab` can start outside its starting directory and report it: a
+ * local shell, directly or on an agent, or a WSL shell (#7000).
+ */
+export function reportsDirectoryFallback(tab: DirectoryFallbackTab): boolean {
+  if (tab.config.type === "local" || tab.config.type === "wsl") return true;
   if (tab.config.type !== "remote-session") return false;
   const inner = (tab.config.config ?? {}) as Record<string, unknown>;
   return LOCAL_SESSION_TYPES.has(text(inner, "sessionType") ?? "");
@@ -55,6 +59,10 @@ export function directoryFallbackEdit(
     const agentId = text(inner, "agentId");
     const definitionId = text(inner, "definitionId");
     return agentId && definitionId ? { kind: "agent-definition", agentId, definitionId } : null;
+  }
+  if (tab.config.type === "wsl") {
+    // The workspace default directory applies to local shells only.
+    return tab.connectionId ? { kind: "connection", connectionId: tab.connectionId } : null;
   }
   if (tab.config.type !== "local") return null;
   if (!text(inner, STARTING_DIRECTORY_FIELD)) {
