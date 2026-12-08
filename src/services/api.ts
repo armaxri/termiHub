@@ -313,6 +313,22 @@ export interface TestTerminalOptions {
 }
 
 /**
+ * The settings an agent (`remote-session`) tab's session is created with.
+ * The agent's serial backend reads the port as `port` only (#6970); a tab
+ * config written before that, or restored from one, may still carry it as
+ * `serialPort`, so it is sent as `port` — a `port` already there wins.
+ */
+export function agentSessionSettings(
+  sessionType: string,
+  settings: Record<string, unknown>
+): Record<string, unknown> {
+  if (sessionType !== "serial" || !("serialPort" in settings)) return settings;
+  const { serialPort, ...rest } = settings;
+  if (typeof rest.port === "string" && rest.port !== "") return rest;
+  return typeof serialPort === "string" ? { ...rest, port: serialPort } : rest;
+}
+
+/**
  * Test a {@link ConnectionConfig} without saving it — the {@link createTerminal}
  * analogue for validation (UX-007). Routes an agent (`remote-session`) config to
  * its `agentId` + `sessionType` exactly as {@link createTerminal} does; a direct
@@ -331,7 +347,14 @@ export async function testTerminal(
       sessionType: string;
       [key: string]: unknown;
     };
-    return await testConnection(sessionType, rest, agentId, connectId, reviewCert, connectionName);
+    return await testConnection(
+      sessionType,
+      agentSessionSettings(sessionType, rest),
+      agentId,
+      connectId,
+      reviewCert,
+      connectionName
+    );
   }
   return await testConnection(
     config.type,
@@ -541,7 +564,7 @@ export async function createTerminal(
     };
     return await createConnection(
       sessionType,
-      rest,
+      agentSessionSettings(sessionType, rest),
       agentId,
       connectId,
       undefined,
@@ -968,13 +991,23 @@ export async function remoteDesktopCancelConnect(connectId: string): Promise<boo
   return await invoke<boolean>("remote_desktop_cancel_connect", { connectId });
 }
 
-/** Request a new session resolution in pixels (Match Window / dynamic resize). */
+/**
+ * Request a new session resolution in pixels (Match Window / dynamic resize).
+ * `scalePercent` is the client's display scale (200 on a Retina screen); an
+ * RDP server scales its UI by it, other protocols ignore it (#6928).
+ */
 export async function remoteDesktopResize(
   sessionId: SessionId,
   width: number,
-  height: number
+  height: number,
+  scalePercent?: number
 ): Promise<void> {
-  await invoke("remote_desktop_resize", { sessionId, width, height });
+  await invoke("remote_desktop_resize", {
+    sessionId,
+    width,
+    height,
+    ...(scalePercent !== undefined ? { scalePercent } : {}),
+  });
 }
 
 /**
@@ -1029,8 +1062,11 @@ export async function remoteDesktopReleaseInput(sessionId: SessionId): Promise<v
 export async function remoteDesktopSendClipboard(
   sessionId: SessionId,
   text: string
-): Promise<void> {
-  await invoke("remote_desktop_send_clipboard", { sessionId, text });
+): Promise<boolean> {
+  // `false`: this window does not control the session, so nothing was sent (#6927).
+  return (
+    (await invoke<boolean | null>("remote_desktop_send_clipboard", { sessionId, text })) === true
+  );
 }
 
 /** Read the remote clipboard text, if any. */

@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import { useAppStore } from "@/store/appStore";
 import { useRemoteDesktopBrowseStore } from "@/store/remoteDesktopBrowseStore";
 import type { FileSideChannel } from "@/types/generated/FileSideChannel";
@@ -8,6 +10,9 @@ const hoisted = vi.hoisted(() => ({
   source: vi.fn(),
   list: vi.fn(),
   error: vi.fn(),
+  failure(f: ToastFailure) {
+    return failureTo(this.error, f);
+  },
 }));
 
 vi.mock("@/services/api", () => ({
@@ -15,7 +20,7 @@ vi.mock("@/services/api", () => ({
   remoteDesktopFileBrowserSource: hoisted.source,
   sessionListFiles: hoisted.list,
 }));
-vi.mock("@/components/ui", () => ({ toast: { error: hoisted.error } }));
+vi.mock("@/components/ui", () => ({ toast: { error: hoisted.error, failure: hoisted.failure } }));
 
 import {
   forgetRemoteDesktopBrowser,
@@ -59,8 +64,7 @@ describe("browseRemoteFiles (#4193)", () => {
     hoisted.open.mockRejectedValue("File transfer is not available in a view-only session");
     expect(await openRemoteDesktopBrowser("tab-1", "rd-1")).toBe(false);
     expect(hoisted.error).toHaveBeenCalledWith(
-      "Cannot browse remote files: File transfer is not available in a view-only session",
-      expect.anything()
+      "Couldn't browse the remote files — File transfer is not available in a view-only session"
     );
     expect(useRemoteDesktopBrowseStore.getState().sources["tab-1"]).toBeUndefined();
   });

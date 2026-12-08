@@ -71,7 +71,7 @@ interface RenderOptions {
   scaleMode: ScaleMode;
   viewOnly: boolean;
   onInput: (event: RemoteDesktopInput) => void;
-  onResize: (width: number, height: number) => void;
+  onResize: (width: number, height: number, scalePercent: number) => void;
   onDimensions: (width: number, height: number) => void;
   onFirstFrame: () => void;
   onReleaseAll: () => void;
@@ -894,7 +894,7 @@ describe("RemoteDesktopCanvas", () => {
       act(() => {
         vi.advanceTimersByTime(300);
       });
-      expect(onResize).toHaveBeenCalledWith(320, 240);
+      expect(onResize).toHaveBeenCalledWith(320, 240, 100);
     } finally {
       globalThis.ResizeObserver = prevRO;
       vi.useRealTimers();

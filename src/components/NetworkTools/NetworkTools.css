@@ -275,6 +275,14 @@
   background-color: var(--bg-hover);
 }
 
+/* A result row's "More actions" button (#6833): a narrow trailing column. */
+.network-panel__table .network-panel__row-actions {
+  width: 1%;
+  padding: 0 var(--spacing-xxs);
+  text-align: right;
+  white-space: nowrap;
+}
+
 .network-panel__row--error td {
   color: var(--color-error);
 }
@@ -284,6 +292,19 @@
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
   border-top: 1px solid var(--border-secondary);
+}
+
+/* Traceroute Router cell (#6835): the address after a resolved name is
+   secondary; a silent hop reads as a quiet, explained "No reply". */
+.network-panel__router-ip {
+  color: var(--text-secondary);
+}
+
+.network-panel__no-reply {
+  color: var(--text-secondary);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
 }
 
 /* Chart section */

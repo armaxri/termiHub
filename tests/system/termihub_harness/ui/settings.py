@@ -131,6 +131,37 @@ class SettingsUi(HarnessMixin):
         self.wait(lambda: self.driver.exists(testid), what=f"the {testid!r} action")
         self.driver.click(testid)
 
+    # ── Settings → Plugins → Add a plugin (#6678, #6982) ───────────────────────
+    def open_plugin_index_url_field(self) -> None:
+        """Show the custom plugin index URL field (``plugin-catalog-url``).
+
+        Since #6678 the field sits behind the *Use a different plugin index*
+        disclosure. Idempotent: an already-expanded disclosure is not clicked
+        (a click would fold it again). Call it on Settings → Plugins.
+        """
+        toggle = "plugin-catalog-url-disclosure"
+        self.wait(lambda: self.driver.exists(toggle), what="the plugin index disclosure")
+        if self.driver.get_attribute(toggle, "aria-expanded") != "true":
+            self.driver.click(toggle)
+        self.wait(
+            lambda: self.driver.exists("plugin-catalog-url"), what="the plugin index URL field"
+        )
+
+    def open_plugin_url_install(self) -> None:
+        """Open *Add a plugin ▸ From URL…* so ``plugin-url-install-url`` mounts.
+
+        Since #6678 the Install from URL form only mounts after its route button
+        is pressed. Idempotent like :meth:`open_plugin_index_url_field`. Call it
+        on Settings → Plugins.
+        """
+        toggle = "plugin-url-install-toggle"
+        self.wait(lambda: self.driver.exists(toggle), what="the From URL… route")
+        if self.driver.get_attribute(toggle, "aria-expanded") != "true":
+            self.driver.click(toggle)
+        self.wait(
+            lambda: self.driver.exists("plugin-url-install-url"), what="Install from URL"
+        )
+
     # ── persisted settings (settings.json) ─────────────────────────────────────
     def persisted_settings(self) -> dict[str, Any]:
         """The on-disk ``settings.json`` document (``{}`` if absent/unreadable)."""

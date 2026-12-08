@@ -479,8 +479,16 @@ describe("wire contract: workspace load", () => {
     expect(agentTab.contentType).toBe("terminal");
     expect(agentTab.config).toMatchObject({
       type: "remote-session",
-      config: { agentId: "agent-pi", sessionType: "serial", serialPort: "/dev/ttyUSB0" },
+      config: {
+        agentId: "agent-pi",
+        sessionType: "serial",
+        port: "/dev/ttyUSB0",
+        baudRate: 115200,
+        dataBits: 8,
+      },
     });
+    // The agent's serial backend reads `port` only (#6970).
+    expect("serialPort" in (agentTab.config.config as Record<string, unknown>)).toBe(false);
     expect(collectLeaves(groups[1].rootPanel)[0].tabs[0].connectionType).toBe("local");
   });
 });

@@ -167,7 +167,7 @@ export function LogViewer({ isVisible }: LogViewerProps) {
       clearFrontendLogHistory();
       setEntries([]);
     } catch (err) {
-      toast.error("Could not clear logs", { description: errorMessage(err) });
+      toast.failure({ title: "Couldn't clear logs", reason: err });
     }
   }, []);
 

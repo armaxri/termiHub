@@ -19,6 +19,7 @@ import {
   EditorSessionRef,
   ConnectionEditorMeta,
   ConnectionEditorFocusRequest,
+  ConnectionEditorPrefill,
   ServerEditorMeta,
   TunnelEditorMeta,
   WorkspaceEditorMeta,
@@ -35,6 +36,7 @@ import { currentConnectionsView } from "@/store/connectionsBridge";
 import { createLayoutCommit } from "./layoutCommit";
 import { getBasename } from "@/utils/paths";
 import { isIdleNetworkToolTab, networkToolTabTitle } from "@/utils/networkToolTabTitle";
+import { newConnectionTitle } from "@/utils/networkToolActions";
 
 /**
  * Activate the existing editor tab `tab` in leaf `leafId`, writing its
@@ -140,12 +142,14 @@ export interface TabOpenersSlice {
   /**
    * Open a network tool's tab. The HTTP monitor's single tab is focused if open
    * (#6830); a targeted tool focuses its idle tab, one that has never run and
-   * holds no input, before it opens another (#6832).
+   * holds no input, before it opens another (#6832). `prefillPorts` fills the
+   * port scanner's ports (#6833).
    */
   openNetworkDiagnosticTab: (
     tool: NetworkTool,
     prefillHost?: string,
-    connectionId?: string
+    connectionId?: string,
+    prefillPorts?: string
   ) => void;
 
   /**
@@ -190,13 +194,14 @@ export interface TabOpenersSlice {
    * its fields once shown — a failed connect's Edit connection action (#5183).
    * `prefill` starts a new connection from that type and settings instead of
    * the default (#6685); an open new-connection editor is reused only when it
-   * was opened with the same prefill.
+   * was opened with the same prefill, so a prefilled one (#6833) never takes
+   * over an open blank draft.
    */
   openConnectionEditorTab: (
     connectionId: string,
     folderId?: string | null,
     focusRequest?: ConnectionEditorFocusRequest,
-    prefill?: ConnectionConfig
+    prefill?: ConnectionEditorPrefill
   ) => void;
 
   /**
@@ -409,11 +414,16 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         };
       }),
 
-    openNetworkDiagnosticTab: (tool, prefillHost, connectionId) =>
+    openNetworkDiagnosticTab: (tool, prefillHost, connectionId, prefillPorts) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
         const title = networkToolTabTitle(tool, prefillHost);
-        const meta: NetworkDiagnosticMeta = { tool, prefillHost, connectionId };
+        const meta: NetworkDiagnosticMeta = {
+          tool,
+          prefillHost,
+          connectionId,
+          ...(prefillPorts ? { prefillPorts } : {}),
+        };
         // The HTTP monitor page is one tab (#6830); a targeted tool reuses a tab
         // that has never run and holds no input (#6832). Either is focused.
         const reuse = findReusableNetworkToolTab(allLeaves, tool, state.activePanelId);
@@ -671,9 +681,12 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         const targetPanelId = state.activePanelId ?? allLeaves[0]?.id;
         if (!targetPanelId) return state;
 
-        // Determine tab title
+        // Determine tab title: a prefilled new connection names its type (#6833).
+        const prefillNew = connectionId === "new" && prefill ? prefill : undefined;
         let title = "New connection";
-        if (connectionId === "new-remote-agent") {
+        if (prefillNew) {
+          title = newConnectionTitle(prefillNew);
+        } else if (connectionId === "new-remote-agent") {
           title = "New remote agent";
         } else if (connectionId !== "new") {
           const conn = currentConnectionsView().connections.find((c) => c.id === connectionId);
@@ -783,8 +796,9 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
             config: {
               agentId,
               sessionType: def.sessionType,
-              shell: def.config["shell"] as string | undefined,
-              serialPort: def.config["port"] as string | undefined,
+              // The whole definition config, as the sidebar opens it: the agent
+              // reads a serial port as `port`, with its baud rate and framing (#6970).
+              ...def.config,
               persistent: def.persistent,
               title: def.name,
             },

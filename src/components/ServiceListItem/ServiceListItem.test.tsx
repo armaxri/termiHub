@@ -3,6 +3,8 @@
  * accessible names for a tunnel and a file server.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 
@@ -16,7 +18,15 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
-  return { ...actual, toast: { ...actual.toast, error: toastError, success: toastSuccess } };
+  return {
+    ...actual,
+    toast: {
+      ...actual.toast,
+      error: toastError,
+      failure: (f: ToastFailure) => failureTo(toastError, f),
+      success: toastSuccess,
+    },
+  };
 });
 
 import { withTooltip } from "@/test/tooltip";
@@ -457,9 +467,7 @@ describe("what the row offers", () => {
     render(serverIn("running"));
     await act(async () => q("server-copy-address-s")!.click());
     await flush();
-    expect(toastError).toHaveBeenCalledWith("Failed to copy the address", {
-      description: "no clipboard",
-    });
+    expect(toastError).toHaveBeenCalledWith("Couldn't copy the address — no clipboard");
     // Nor does the menu say that it was copied.
     writeText.mockRejectedValueOnce(new Error("no clipboard"));
     await openMenu(serverIn("running"));

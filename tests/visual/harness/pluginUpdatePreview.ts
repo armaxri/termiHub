@@ -68,3 +68,46 @@ export const PLUGIN_UPDATE_TRUST = {
   requiresAcceptance: true,
   isBlocked: false,
 };
+
+/** The `pluginJsInstall` scenario (#6923): a JavaScript plugin's package path. */
+export const PLUGIN_JS_PACKAGE = "/home/visual/Downloads/hex-inspector-1.0.0.termihub-plugin";
+
+/**
+ * `preview_plugin` for the `pluginJsInstall` scenario (#6923): a fresh install
+ * of a protocol parser that lists no permissions, so the dialog shows the
+ * JavaScript warning and the "What it says it uses" list.
+ */
+export const PLUGIN_JS_PREVIEW = {
+  manifest: {
+    id: "hex-inspector",
+    name: "Hex Inspector",
+    version: "1.0.0",
+    author: "bytes-and-co",
+    description: "Show serial output as hex next to the text",
+    license: "MIT",
+    apiVersion: "1.1",
+    platforms: [],
+    permissions: [],
+    extensions: {
+      protocolParser: {
+        name: "hex",
+        description: "Hex view of incoming bytes",
+        entryPoint: "frontend/index.js",
+      },
+    },
+  },
+  hostPlatform: "x86_64-unknown-linux-gnu",
+  platformSupported: true,
+  resolvedFilesystemPaths: [],
+};
+
+/** `assess_plugin_trust` for the `pluginJsInstall` scenario: an unsigned package. */
+export const PLUGIN_JS_TRUST = {
+  level: "untrusted",
+  warning: "This plugin comes from an unverified source. Only install plugins you trust.",
+  keyId: null,
+  publisher: null,
+  publicKey: null,
+  requiresAcceptance: true,
+  isBlocked: false,
+};

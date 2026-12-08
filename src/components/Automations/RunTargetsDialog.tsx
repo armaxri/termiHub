@@ -25,7 +25,7 @@ import {
   type RunTargetKind,
   type RunTargetOptions,
 } from "./runTargetChoice";
-import { runBlockedReason } from "@/utils/runBlocked";
+import { missingCalleeNotice, missingCalleeNoticeText, runBlockedReason } from "@/utils/runBlocked";
 import { useRunTargets } from "./useRunTargets";
 import { RUN_PREVIEW_STEPS, runPreview, stepCountText } from "./runPreview";
 import "./RunTargetsDialog.css";
@@ -164,9 +164,16 @@ export function RunTargetsDialog({
   const library = useAppStore((s) => s.automations);
   const localSwitches = useLocalProcessSwitches();
   const automation = library.find((a) => a.id === automationId);
-  const blocked = automation
-    ? runBlockedReason(automation, (id) => library.find((a) => a.id === id), localSwitches)
-    : null;
+  const resolve = (id: string) => library.find((a) => a.id === id);
+  const blocked = automation ? runBlockedReason(automation, resolve, localSwitches) : null;
+  // A deleted automation the run goes on past (or may never reach): said before it starts (#6937).
+  const missingNotice =
+    automation && blocked === null ? missingCalleeNotice(automation, resolve) : null;
+  const notice = missingNotice ? (
+    <p className="run-targets__hint" role="status" data-testid="run-targets-notice">
+      {missingCalleeNoticeText(missingNotice)}
+    </p>
+  ) : null;
   const canRun = selected !== null && selected.stepCount > 0 && count > 0 && blocked === null;
   const needsConfirm = count > 1;
 
@@ -271,6 +278,7 @@ export function RunTargetsDialog({
           </ol>
         </div>
       )}
+      {notice}
     </div>
   ) : automations.length === 0 ? (
     <EmptyState title={emptyText} data-testid="run-targets-empty" />
@@ -350,6 +358,7 @@ export function RunTargetsDialog({
           </label>
         </div>
       )}
+      {notice}
       {hint && (
         <p className="run-targets__hint" role="status" data-testid="run-targets-hint">
           {hint}

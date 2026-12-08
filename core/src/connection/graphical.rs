@@ -193,7 +193,7 @@ pub fn shared_field_base(default_port: u16) -> Vec<SettingsGroup> {
                 },
                 SettingsField {
                     default: Some(serde_json::json!(true)),
-                    description: Some("Sync text clipboard both ways".to_string()),
+                    description: Some("Share text copied here or on the remote desktop".to_string()),
                     ..field(CLIPBOARD_SYNC_KEY, "Clipboard sync", FieldType::Boolean)
                 },
                 SettingsField {
@@ -233,8 +233,8 @@ pub type CertPromptReceiver = tokio::sync::mpsc::Receiver<CertPrompt>;
 /// first copy); every remote copy marks it changed, even when the text repeats.
 pub type ClipboardTextReceiver = tokio::sync::watch::Receiver<String>;
 
-/// Settings key of the shared "Clipboard sync" toggle ("Sync text clipboard
-/// both ways").
+/// Settings key of the shared "Clipboard sync" toggle: text copied on either
+/// side reaches the other side's clipboard (#4836, #6927).
 pub const CLIPBOARD_SYNC_KEY: &str = "clipboardSync";
 
 /// Whether a graphical connection's settings enable clipboard sync (#4836):
@@ -985,6 +985,21 @@ pub trait GraphicalBackend: Send + Sync {
     /// an error carrying the user-facing reason (VNC, #3463); the session keeps
     /// running at its current size either way.
     async fn resize(&self, width_px: u16, height_px: u16) -> Result<(), SessionError>;
+
+    /// [`resize`](Self::resize) carrying the client's display scale in percent
+    /// (200 on a Retina screen, #6928), so a server that can scale its UI does.
+    ///
+    /// The default ignores the scale; RDP passes it on as the desktop scale
+    /// factor of its Display Control layout.
+    async fn resize_scaled(
+        &self,
+        width_px: u16,
+        height_px: u16,
+        scale_percent: Option<u32>,
+    ) -> Result<(), SessionError> {
+        let _ = scale_percent;
+        self.resize(width_px, height_px).await
+    }
 
     /// Ask the backend to re-emit a full framebuffer frame.
     ///

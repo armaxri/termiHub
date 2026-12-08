@@ -506,8 +506,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // moving it would disturb the ConnectionSettingsForm/DynamicForm lifecycle for
   // no validation benefit (the type is picked from a closed list).
   // A new connection opened on a type and settings, e.g. the host a palette
-  // search named (#6685). Like a carried draft it seeds the form while the
-  // baseline stays the default, so the editor is dirty: nothing is saved yet.
+  // search named (#6685) or a port a network tool found open (#6833). Like a
+  // carried draft it seeds the form while the baseline stays the default, so
+  // the editor is dirty: nothing is saved yet.
   // Captured once at mount (a lazy state initializer), like the baseline above.
   const [prefilled] = useState(() => {
     const prefill = meta.prefill;
@@ -1207,7 +1208,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       return true;
     } catch (err) {
       frontendLog("connection_editor", `Failed to clear the saved password: ${errorMessage(err)}`);
-      toast.error(`Could not remove the saved password: ${errorMessage(err)}`);
+      toast.failure({ title: "Couldn't remove the saved password", reason: err });
       return false;
     }
   }, [ownSecrets]);
@@ -1330,7 +1331,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         await storedSecrets.applyPendingClears();
       } catch (err) {
         frontendLog("connection_editor", `Failed to clear stored secrets: ${errorMessage(err)}`);
-        toast.error(`Could not remove the cleared secrets: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't remove the cleared secrets`, reason: err });
         return null;
       }
     }
@@ -1494,9 +1495,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       } catch (err) {
         // Save and connect suppresses the Button's default error toast so it can
         // choose the right severity; surface the save failure explicitly here.
-        toast.error("Failed to save agent connection", {
-          description: errorMessage(err),
-        });
+        toast.failure({ title: "Couldn't save agent connection", reason: err });
         throw new AlreadyReportedError(errorMessage(err));
       }
       if (isAgentTunnelledGraphicalType(selectedType)) {
@@ -1679,8 +1678,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     } catch (err) {
       if (!(err instanceof PromptCanceledError) && !(err instanceof AlreadyReportedError)) {
         frontendLog("connection_editor", `Save and connect failed: ${errorMessage(err)}`);
-        toast.error(`Could not connect “${name.trim() || "the connection"}”`, {
-          description: errorMessage(err),
+        toast.failure({
+          title: `Couldn't connect “${name.trim() || "the connection"}”`,
+          reason: err,
         });
       }
       throw err;

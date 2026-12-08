@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import { act, createElement } from "react";
 import { createRoot, Root } from "react-dom/client";
 
@@ -22,6 +24,7 @@ vi.mock("@/components/ui", () => ({
   toast: {
     success: (...args: unknown[]) => toastSuccess(...args),
     error: (...args: unknown[]) => toastError(...args),
+    failure: (f: ToastFailure) => failureTo(toastError, f),
   },
 }));
 
@@ -112,7 +115,7 @@ describe("useJsonFileExport / useJsonFileImport", () => {
       await act(async () => {
         await exportFn({ defaultPath: "x.json", content: "DATA", successMessage: "ok" });
       });
-      expect(toastError).toHaveBeenCalledWith("Failed to export macros: disk full");
+      expect(toastError).toHaveBeenCalledWith("Couldn't export macros — disk full");
       expect(toastSuccess).not.toHaveBeenCalled();
     });
 
@@ -127,7 +130,7 @@ describe("useJsonFileExport / useJsonFileImport", () => {
         });
       });
       expect(dialogSave).not.toHaveBeenCalled();
-      expect(toastError).toHaveBeenCalledWith("Failed to export macros: serialize boom");
+      expect(toastError).toHaveBeenCalledWith("Couldn't export macros — serialize boom");
     });
   });
 
@@ -172,7 +175,7 @@ describe("useJsonFileExport / useJsonFileImport", () => {
         await importFn(onParsed);
       });
       expect(onParsed).not.toHaveBeenCalled();
-      expect(toastError).toHaveBeenCalledWith("Failed to import macros: nope");
+      expect(toastError).toHaveBeenCalledWith("Couldn't import macros — nope");
     });
 
     it("surfaces a labelled error toast when onParsed throws", async () => {
@@ -183,7 +186,7 @@ describe("useJsonFileExport / useJsonFileImport", () => {
           throw new Error("parse failed");
         });
       });
-      expect(toastError).toHaveBeenCalledWith("Failed to import macros: parse failed");
+      expect(toastError).toHaveBeenCalledWith("Couldn't import macros — parse failed");
     });
   });
 });

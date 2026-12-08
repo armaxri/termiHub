@@ -27,6 +27,7 @@ import { frontendLog } from "@/utils/frontendLog";
 
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
+import { resetSettingsMessage } from "@/utils/pluginResetSettings";
 
 /**
  * Project the connection-type selector's plugin-backend entries from the
@@ -131,7 +132,8 @@ export interface PluginsSlice {
   loadPlugins: (frontendEnabled?: boolean) => Promise<void>;
   /**
    * Install a `.termihub-plugin` package from `filePath`, then refresh the list.
-   * Surfaces a pending → success/error toast; rejects on failure.
+   * Surfaces a pending → success/error toast; rejects on failure. An update
+   * that reset settings to their defaults says which ones (#6924).
    *
    * Resolves `null` once installed. Resolves a
    * {@link PluginInstallPendingConfirmation} instead — with nothing installed —
@@ -233,11 +235,17 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       }
       await get().loadPlugins();
       toast.dismiss(toastId);
+      const resetNotice = resetSettingsMessage(
+        result.plugin.manifest.name,
+        result.plugin.resetSettings
+      );
+      if (resetNotice) {
+        // toast-policy: explains-outcome — the install dialog closes, and nothing on screen says which settings went back to their defaults (#6924)
+        toast.info(resetNotice, { duration: 15000 });
+      }
       return null;
     } catch (err) {
-      toast.error(`Failed to install plugin: ${errorMessage(err)}`, {
-        id: toastId,
-      });
+      toast.failure({ title: `Couldn't install plugin`, reason: err, id: toastId });
       throw err;
     }
   },
@@ -250,9 +258,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       await get().loadPlugins();
       toast.dismiss(toastId);
     } catch (err) {
-      toast.error(`Failed to uninstall ${name}: ${errorMessage(err)}`, {
-        id: toastId,
-      });
+      toast.failure({ title: `Couldn't uninstall ${name}`, reason: err, id: toastId });
       throw err;
     }
   },
@@ -265,9 +271,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       await get().loadPlugins();
       toast.dismiss(toastId);
     } catch (err) {
-      toast.error(`Failed to enable ${name}: ${errorMessage(err)}`, {
-        id: toastId,
-      });
+      toast.failure({ title: `Couldn't enable ${name}`, reason: err, id: toastId });
       throw err;
     }
   },
@@ -280,9 +284,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       await get().loadPlugins();
       toast.dismiss(toastId);
     } catch (err) {
-      toast.error(`Failed to disable ${name}: ${errorMessage(err)}`, {
-        id: toastId,
-      });
+      toast.failure({ title: `Couldn't disable ${name}`, reason: err, id: toastId });
       throw err;
     }
   },
@@ -306,7 +308,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
     try {
       await apiUpdatePluginSettings(pluginId, settings);
     } catch (err) {
-      toast.error(`Failed to save ${name} settings: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't save ${name} settings`, reason: err });
       throw err;
     }
   },

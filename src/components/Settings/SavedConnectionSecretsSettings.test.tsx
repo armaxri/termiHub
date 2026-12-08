@@ -16,10 +16,14 @@ import {
 
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
-  return { ...actual, toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } };
+  return {
+    ...actual,
+    toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), failure: vi.fn() },
+  };
 });
 
 import { toast } from "@/components/ui";
+import { errorMessage } from "@/utils/errorMessage";
 
 const OWNERS: SavedSecretOwner[] = [
   { ownerId: "conn-b", name: "Bastion", kinds: ["keyPassphrase", "field"] },
@@ -130,7 +134,10 @@ describe("SavedConnectionSecretsSettings (#6965)", () => {
     await click("saved-connection-secret-forget-conn-a");
     await click("saved-connection-secret-forget-confirm");
 
-    expect(vi.mocked(toast.error)).toHaveBeenCalledWith(expect.stringContaining("store is locked"));
+    expect(vi.mocked(toast.failure)).toHaveBeenCalledTimes(1);
+    const shown = vi.mocked(toast.failure).mock.calls[0][0];
+    expect(shown.title).toBe("Couldn't forget the saved secrets of Web");
+    expect(errorMessage(shown.reason)).toContain("store is locked");
     expect(query("saved-connection-secret-conn-a")).toBeTruthy();
   });
 

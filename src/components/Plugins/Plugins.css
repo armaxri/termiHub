@@ -306,7 +306,8 @@
   background: color-mix(in srgb, var(--state-connected) 16%, transparent);
 }
 
-.plugin-detail__status--disabled {
+.plugin-detail__status--disabled,
+.plugin-detail__status--waiting {
   color: var(--text-secondary);
   background: var(--bg-tertiary);
 }
@@ -361,6 +362,16 @@
   color: var(--color-warning);
   flex: 0 0 auto;
   margin-top: 1px;
+}
+
+/* A plugin that waits for a switch or trust step (#6922): neutral, not a warning. */
+.plugin-detail__notice--info {
+  border-color: color-mix(in srgb, var(--color-info) 40%, var(--border-secondary));
+  background: color-mix(in srgb, var(--color-info) 10%, transparent);
+}
+
+.plugin-detail__notice--info .plugin-detail__notice-icon {
+  color: var(--color-info);
 }
 
 .plugin-detail__actions {
@@ -477,6 +488,17 @@
   color: var(--text-secondary);
   /* Static prose: kept as the last resort, like the banner text above (#6392). */
   overflow-wrap: anywhere;
+}
+
+/* What else the plugin needs before it runs (#6922). */
+.plugin-install__gate-note {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.plugin-install__native-desc + .plugin-install__gate-note,
+.plugin-install__banner-desc + .plugin-install__gate-note {
+  margin-top: var(--spacing-xs-sm);
 }
 
 /* Identity header (#6475): which plugin this is, before any trust question. */

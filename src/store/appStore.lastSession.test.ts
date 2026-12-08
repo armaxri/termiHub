@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 
 // Mock service modules before importing the store
 vi.mock("@/services/storage", () => ({
@@ -71,6 +73,9 @@ vi.mock("@/components/ui", () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
+    failure(f: ToastFailure) {
+      return failureTo(this.error, f);
+    },
     info: vi.fn(),
     loading: vi.fn(),
     promise: vi.fn(),

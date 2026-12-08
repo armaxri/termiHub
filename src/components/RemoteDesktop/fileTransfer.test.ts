@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import type { FileSideChannel } from "@/types/generated/FileSideChannel";
 import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktopUploadStarted";
 import type { TransferProgress } from "@/services/api";
@@ -13,6 +15,9 @@ const hoisted = vi.hoisted(() => ({
     loading: vi.fn(() => "t1"),
     success: vi.fn(),
     error: vi.fn(),
+    failure(f: ToastFailure) {
+      return failureTo(this.error, f);
+    },
     info: vi.fn(),
     dismiss: vi.fn(),
   },
@@ -173,7 +178,7 @@ describe("uploadToRemoteDesktop", () => {
     hoisted.upload.mockRejectedValue("File transfer is not available in a view-only session");
     expect(await uploadToRemoteDesktop("rd-1", ["/l/a"])).toBeNull();
     expect(hoisted.toast.error).toHaveBeenCalledWith(
-      "Upload failed: File transfer is not available in a view-only session",
+      "Couldn't upload the files — File transfer is not available in a view-only session",
       expect.objectContaining({ id: "t1" })
     );
     expect(hoisted.seed).not.toHaveBeenCalled();
@@ -287,7 +292,7 @@ describe("uploadToRemoteDesktop", () => {
       expect(await uploadToRemoteDesktop("rd-1", ["/l/a"])).toBeNull();
       expect(hoisted.upload).not.toHaveBeenCalled();
       expect(hoisted.toast.error).toHaveBeenCalledWith(
-        "Upload failed: no event bridge",
+        "Couldn't upload the files — no event bridge",
         expect.objectContaining({ id: "t1" })
       );
       // The batch window closed again: later uploads on the session toast normally.

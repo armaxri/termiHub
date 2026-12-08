@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureLine } from "@/test/toastFailure";
 
 // Settable callbacks the mocked subscriptions hand their event streams to, so
 // tests can drive `spawn-request` / `spawn-picker-requested` events directly
@@ -53,6 +55,9 @@ vi.mock("@/components/ui", () => ({
   toast: {
     success: vi.fn((_message: unknown, _opts?: unknown) => undefined),
     error: vi.fn((_message: unknown, _opts?: unknown) => undefined),
+    failure(f: ToastFailure) {
+      return this.error(failureLine(f), { testId: f.testId });
+    },
     info: vi.fn((_message: unknown, _opts?: unknown) => undefined),
     loading: vi.fn((_message: unknown, _opts?: unknown) => "toast-id"),
     dismiss: vi.fn((_id?: unknown) => undefined),
@@ -976,6 +981,9 @@ describe('useSpawnChoiceHandler — persisting "Remember this choice" (#1561)', 
     });
 
     expect(resolveShellSpawn).toHaveBeenCalled();
-    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("could not remember"));
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining("couldn't remember"),
+      expect.anything()
+    );
   });
 });

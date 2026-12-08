@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { CircleArrowUp, FileUp, Puzzle, RefreshCw, Store } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { InstalledPlugin } from "@/types/plugin";
 import {
   BreakableToken,
@@ -15,6 +16,7 @@ import {
 import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import {
+  pluginDisplayState,
   pluginDotLabel,
   pluginDotState,
   pluginDotTone,
@@ -50,7 +52,7 @@ const pluginNameFields: ListFilterFields<InstalledPlugin> = (plugin) => [
  * Add a plugin, which also offers both other routes, #6678) and "Install from file…" (#6476). With nothing installed the
  * search box and footer give way to an empty state that says what plugins are
  * and offers the same two actions. Each plugin is a row with a state dot
- * (green enabled / grey disabled / red error), a type icon, its name, and
+ * (green enabled / grey disabled / red error / hollow ring not running, #6922), a type icon, its name, and
  * description. The dot and the icon name themselves in a tooltip and as their
  * accessible names (#5931). Selecting a row opens the plugin's detail panel in the main area.
  *
@@ -63,6 +65,7 @@ export function PluginManagerView() {
   const selectedPluginId = useAppStore((s) => s.selectedPluginId);
   const selectPlugin = useAppStore((s) => s.selectPlugin);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
+  const frontendPluginsEnabled = useProjectedSettings().frontendPluginsEnabled ?? false;
 
   const updateEntries = usePluginUpdateStore((s) => s.entries);
   const indexOffers = usePluginUpdateStore((s) => s.indexOffers);
@@ -87,7 +90,7 @@ export function PluginManagerView() {
     if (failed > 0) {
       toast.error(`Update check failed for ${failed} ${failed === 1 ? "plugin" : "plugins"}`);
     } else if (indexError !== null) {
-      toast.error(`Could not check the plugin index: ${indexError}`);
+      toast.failure({ title: "Couldn't check the plugin index", reason: indexError });
     } else {
       // toast-policy: explains-outcome — the check changed nothing, and this says so
       toast.info("All plugins are up to date");
@@ -172,7 +175,10 @@ export function PluginManagerView() {
               <EmptyState title="No plugins match your search" data-testid="plugin-list-empty" />
             ) : (
               filtered.map((plugin, _index, rows) => {
-                const { manifest, state } = plugin;
+                const { manifest } = plugin;
+                // A switched-on plugin held back by a switch or trust step
+                // reads "Not running", not Error or Enabled (#6922).
+                const state = pluginDisplayState(plugin, frontendPluginsEnabled);
                 const dot = pluginDotState(state);
                 const TypeIcon = pluginTypeIcon(manifest.extensions);
                 const typeName = pluginTypeName(manifest.extensions);
@@ -212,6 +218,7 @@ export function PluginManagerView() {
                           hover and to a screen reader. */}
                       <StatusDot
                         tone={pluginDotTone(dot)}
+                        hollow={dot === "waiting"}
                         label={dotLabel}
                         title={dotLabel}
                         testId={`plugin-state-dot-${manifest.id}`}
