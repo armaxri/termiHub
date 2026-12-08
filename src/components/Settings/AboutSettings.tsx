@@ -26,9 +26,12 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 const GITHUB_URL = REPO_URL;
-const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
-/** The full privacy notice (`docs/privacy.md`); `PRIVACY.md` at the repo root links to it. */
-const PRIVACY_URL = `${REPO_URL}/blob/main/docs/privacy.md`;
+const LICENSE_URL = "https://github.com/armaxri/termiHub/blob/main/LICENSE";
+/**
+ * The full privacy notice (`docs/privacy.md`); `PRIVACY.md` at the repo root links to it.
+ * Kept a literal: `scripts/internal/check-privacy-notice.mjs` reads it.
+ */
+const PRIVACY_URL = "https://github.com/armaxri/termiHub/blob/main/docs/privacy.md";
 
 /** Settings page section showing app version, project links, and license info. */
 export function AboutSettings() {
