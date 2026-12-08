@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
-import { X, Shield, RefreshCw } from "lucide-react";
+import { X, Shield, ScrollText } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { Button, StatusDot } from "@/components/ui";
+import { Button, StatusDot, TOAST_AVOID_PROPS } from "@/components/ui";
 import { useDesktopVersion } from "@/hooks/useAppInfo";
 import { frontendLog } from "@/utils/frontendLog";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
@@ -14,6 +14,7 @@ import {
   isDevelopUpdate,
 } from "./developUpdate";
 import { AppUpdateInstallActions } from "./AppUpdateInstallActions";
+import { AppUpdateFailureLine } from "./AppUpdateFailureLine";
 import { isInAppUpdate } from "./installRoute";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./UpdateNotification.css";
@@ -37,6 +38,7 @@ export function UpdateNotification() {
   const updateNotificationDismissed = useAppStore((s) => s.updateNotificationDismissed);
   const dismissUpdateNotification = useAppStore((s) => s.dismissUpdateNotification);
   const skipUpdate = useAppStore((s) => s.skipUpdate);
+  const failure = useAppStore((s) => s.appUpdateFailure);
   const settings = useProjectedSettings();
 
   const [showNotes, setShowNotes] = useState(false);
@@ -54,6 +56,8 @@ export function UpdateNotification() {
   const isSecurity = updateInfo.isSecurity;
   const isDevelop = isDevelopUpdate(updateInfo);
   const inApp = isInAppUpdate(updateInfo);
+  // A refused signature leaves the downloads page as the only way on (#6898).
+  const rejected = failure?.kind === "signature" && failure.version === updateInfo.latestVersion;
   const skippedVersion = settings.updates?.skippedVersion;
   // For non-security updates: don't show the popup if the user already
   // skipped this exact version (the dot still appears).
@@ -83,6 +87,8 @@ export function UpdateNotification() {
       role="alertdialog"
       aria-labelledby="update-notification-title"
       data-testid="update-notification"
+      // A failure toast must never cover the popup's actions (#6898).
+      {...TOAST_AVOID_PROPS}
     >
       <div className="update-notification__header">
         <div className="update-notification__title-row">
@@ -132,6 +138,15 @@ export function UpdateNotification() {
             <pre className="update-notification__notes-body">{updateInfo.releaseNotes}</pre>
           </div>
         )}
+
+        {inApp && (
+          <div className="update-notification__failure">
+            <AppUpdateFailureLine
+              version={updateInfo.latestVersion}
+              testId="update-notification-install-error"
+            />
+          </div>
+        )}
       </div>
 
       <div className="update-notification__actions">
@@ -139,7 +154,7 @@ export function UpdateNotification() {
           <Button
             variant="ghost"
             size="sm"
-            icon={<RefreshCw size={ICON_SIZE.xs} />}
+            icon={<ScrollText size={ICON_SIZE.xs} />}
             onClick={() => setShowNotes((v) => !v)}
             data-testid="update-notification-whats-new"
           >
@@ -148,7 +163,7 @@ export function UpdateNotification() {
         )}
         {inApp && <AppUpdateInstallActions testIdPrefix="update-notification-install" />}
         <Button
-          variant={inApp ? "secondary" : "primary"}
+          variant={inApp && !rejected ? "secondary" : "primary"}
           size="sm"
           onClick={handleOpenDownloads}
           data-testid="update-notification-open-downloads"
