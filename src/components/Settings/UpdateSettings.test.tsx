@@ -439,7 +439,7 @@ describe("UpdateSettings", () => {
         (query("update-install-download") as HTMLElement).click();
       });
       expect(error).toHaveBeenCalledWith(
-        "Update download stopped",
+        "Couldn't download the update",
         expect.objectContaining({
           description:
             "The download stopped before it finished. Nothing was installed. Check your connection and retry.",
@@ -471,7 +471,7 @@ describe("UpdateSettings", () => {
       });
       expect(error).toHaveBeenCalledTimes(1);
       const [title, opts] = error.mock.calls[0];
-      expect(title).toBe("Update rejected");
+      expect(title).toBe("Couldn't verify the update");
       expect(opts?.description).toMatch(/failed its signature check and was discarded/);
       expect(opts?.description).toMatch(/Nothing was installed/);
       expect(opts?.description).not.toMatch(/download failed/i);
