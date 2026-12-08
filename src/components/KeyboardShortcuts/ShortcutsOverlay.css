@@ -93,13 +93,3 @@
   letter-spacing: normal;
   color: var(--text-secondary);
 }
-
-/* A search that finds nothing says so and offers to clear it (#6905). */
-.shortcuts-overlay__empty {
-  padding-top: var(--spacing-md);
-  color: var(--text-secondary);
-}
-
-.shortcuts-overlay__empty .ui-btn {
-  margin-left: var(--spacing-sm);
-}

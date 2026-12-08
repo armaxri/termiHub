@@ -1,6 +1,6 @@
 import { Fragment, useRef, useState } from "react";
 import { Pencil } from "lucide-react";
-import { Modal, Button, SearchInput } from "@/components/ui";
+import { Modal, Button, SearchInput, EmptyState } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
@@ -251,16 +251,20 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
           <LocalKeysRows rows={localRows} />
           {nothingMatches && (
             <tr data-testid="shortcuts-overlay-empty">
-              <td colSpan={2} className="shortcuts-overlay__empty">
-                No shortcut matches “{query.trim()}”.
-                <Button
-                  variant="link"
-                  size="sm"
-                  onClick={handleClearSearch}
-                  data-testid="shortcuts-overlay-clear-search"
-                >
-                  Clear search
-                </Button>
+              <td colSpan={2}>
+                <EmptyState
+                  title={`No shortcut matches “${query.trim()}”.`}
+                  action={
+                    <Button
+                      variant="link"
+                      size="sm"
+                      onClick={handleClearSearch}
+                      data-testid="shortcuts-overlay-clear-search"
+                    >
+                      Clear search
+                    </Button>
+                  }
+                />
               </td>
             </tr>
           )}
