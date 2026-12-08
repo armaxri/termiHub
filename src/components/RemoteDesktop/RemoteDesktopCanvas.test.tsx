@@ -827,7 +827,8 @@ describe("RemoteDesktopCanvas", () => {
     });
 
     it("follows the setting changing while the canvas stays mounted", () => {
-      const { onInput } = render({ commandSendsControl: false });
+      const onInput = vi.fn<(event: RemoteDesktopInput) => void>();
+      render({ commandSendsControl: false, onInput });
       render({ commandSendsControl: true, onInput });
       key("keydown", "MetaRight", { key: "Meta", metaKey: true });
       expect(onInput).toHaveBeenLastCalledWith({
