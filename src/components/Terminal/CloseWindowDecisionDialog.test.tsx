@@ -141,7 +141,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
 
       act(() => end.focus());
       expect(q("close-window-decision-rows-caption").textContent).toBe("If you close the window:");
-      expect(pills()).toEqual([" Detaches — keeps running", " Will be ended"]);
+      expect(pills()).toEqual([" Keeps in background", " Ends"]);
 
       // Hovering Move previews it; leaving goes back to the focused button.
       // React derives enter and leave from the mouseout of the left element.
@@ -194,7 +194,20 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       expect(q("close-window-decision-end").textContent).toBe(" Close and end 1 session");
     });
 
-    it("names the button Close window when it ends no session", () => {
+    it("names the button Close window when it ends and discards nothing", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingWindowClose(
+          request({
+            sessions: [request().sessions[0]],
+            runs: [],
+          })
+        )
+      );
+      expect(q("close-window-decision-end").textContent).toBe(" Close window");
+    });
+
+    it("names the discarded editors when the close ends no session (#6889)", () => {
       render();
       act(() =>
         useAppStore.getState().setPendingWindowClose(
@@ -204,7 +217,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
           })
         )
       );
-      expect(q("close-window-decision-end").textContent).toBe(" Close window");
+      expect(q("close-window-decision-end").textContent).toBe(" Close and discard 1 editor");
     });
 
     it("puts each consequence on its own line", () => {
@@ -221,7 +234,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       );
       expect(q("close-window-decision-lead-move").textContent).toBe("Moving the tabs keeps them.");
       expect(q("close-window-decision-lead-close").textContent).toBe(
-        "Closing ends 1 and leaves 1 running."
+        "Closing ends 1 and keeps 1 in the background."
       );
       expect(q("close-window-decision-lead-editors").textContent).toBe(
         "1 unsaved editor: moving keeps it, closing discards it."
@@ -463,14 +476,14 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       expect(q("close-window-decision-dialog").textContent).toContain("1 unsaved editor");
     });
 
-    it("offers Discard & close and no move for a window with only a dirty editor", () => {
+    it("offers to close and discard, and no move, for a window with only a dirty editor", () => {
       render();
       act(() =>
         useAppStore.getState().setPendingWindowClose(request({ sessions: [], dirtyEditors }))
       );
 
       expect(q("close-window-decision-move")).toBeNull();
-      expect(q("close-window-decision-end").textContent).toContain("Discard & close");
+      expect(q("close-window-decision-end").textContent).toBe(" Close and discard 1 editor");
       expect(q("close-window-decision-dialog").textContent).not.toContain("open session");
     });
 
@@ -484,7 +497,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       expect(useAppStore.getState().pendingWindowClose).toBeNull();
     });
 
-    it("Discard & close destroys the window", async () => {
+    it("Close and discard destroys the window", async () => {
       render();
       act(() =>
         useAppStore.getState().setPendingWindowClose(request({ sessions: [], dirtyEditors }))
@@ -881,5 +894,123 @@ describe("CloseWindowDecisionDialog — running programs apart from idle session
     );
     expect(q("close-window-decision-lead-activity")).toBeNull();
     expect(qa("close-window-decision-row-activity")).toHaveLength(0);
+  });
+});
+
+describe("CloseWindowDecisionDialog — what ends, what stays in the background (#6889)", () => {
+  beforeEach(() => {
+    useAppStore.setState(useAppStore.getInitialState());
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  /** One running program, one idle prompt, one detaching session, two unsaved editors. */
+  const mixed = (overrides: Partial<WindowCloseRequest> = {}): WindowCloseRequest => ({
+    sessions: [
+      {
+        tabId: "build",
+        sessionId: "s-build",
+        title: "build",
+        connectionType: "local",
+        contentType: "terminal",
+        outcome: "terminate",
+        activity: { state: "running", program: "make" },
+      },
+      {
+        tabId: "idle",
+        sessionId: "s-idle",
+        title: "zsh",
+        connectionType: "local",
+        contentType: "terminal",
+        outcome: "terminate",
+        activity: { state: "idle" },
+      },
+      {
+        tabId: "prod",
+        sessionId: "s-prod",
+        title: "prod.example.com",
+        connectionType: "ssh",
+        contentType: "terminal",
+        outcome: "detach",
+      },
+    ],
+    otherWindows: [{ label: "win-1" }],
+    dirtyEditors: [
+      { tabId: "e1", title: "deploy.yaml", movable: true },
+      { tabId: "e2", title: "nginx.conf", movable: true },
+    ],
+    ...overrides,
+  });
+  const sessionPills = () =>
+    qa("close-window-decision-row").map((row) => row.lastChild?.textContent?.trim());
+
+  it("keeps 'running' for programs and says detached sessions stay in the background", () => {
+    render();
+    act(() => useAppStore.getState().setPendingWindowClose(mixed()));
+    expect(q("close-window-decision-lead-activity").textContent).toBe(
+      '1 program is still running ("make") and 1 session sits idle at the prompt.'
+    );
+    expect(q("close-window-decision-lead-close").textContent).toBe(
+      "Closing ends 2 and keeps 1 in the background."
+    );
+  });
+
+  it("names the ended sessions and the discarded editors in the red button", () => {
+    render();
+    act(() => useAppStore.getState().setPendingWindowClose(mixed()));
+    expect(q("close-window-decision-end").textContent).toBe(
+      " Close, end 2 sessions and discard 2 editors"
+    );
+  });
+
+  it("says per row what closing does to it", () => {
+    render();
+    act(() => useAppStore.getState().setPendingWindowClose(mixed()));
+    act(() => q("close-window-decision-end").focus());
+    expect(sessionPills()).toEqual([
+      'Ends — running "make"',
+      "Ends — idle prompt",
+      "Keeps in background",
+    ]);
+    expect(qa("close-window-decision-outcome-discard").map((p) => p.textContent?.trim())).toEqual([
+      "Unsaved — discarded",
+      "Unsaved — discarded",
+    ]);
+    // The pill carries what runs, so it is not repeated beside the type.
+    expect(qa("close-window-decision-row-activity")).toHaveLength(0);
+  });
+
+  it("shows what runs beside the type while the rows describe the move", () => {
+    render();
+    act(() => useAppStore.getState().setPendingWindowClose(mixed()));
+    act(() => q("close-window-decision-move").focus());
+    expect(qa("close-window-decision-row-activity").map((el) => el.textContent)).toEqual([
+      ' · running "make"',
+      " · idle",
+    ]);
+  });
+
+  it("says the same for a quit", () => {
+    render();
+    act(() =>
+      useAppStore.getState().setPendingWindowClose(mixed({ mode: "quit", otherWindows: [] }))
+    );
+    expect(q("close-window-decision-end").textContent).toBe(
+      " Quit, end 2 sessions and discard 2 editors"
+    );
+    expect(q("close-window-decision-lead-close").textContent).toBe(
+      "Quitting ends 2 and keeps 1 in the background."
+    );
+    expect(sessionPills()).toEqual([
+      'Ends — running "make"',
+      "Ends — idle prompt",
+      "Keeps in background",
+    ]);
   });
 });

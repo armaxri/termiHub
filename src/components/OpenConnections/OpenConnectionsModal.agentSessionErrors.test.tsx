@@ -5,6 +5,8 @@
  * on Agent Connections swallowed disconnect failures with no feedback.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureLine } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
@@ -43,7 +45,11 @@ vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {
     ...actual,
-    toast: { success: (m: string) => toastSuccess(m), error: (m: string) => toastError(m) },
+    toast: {
+      success: (m: string) => toastSuccess(m),
+      error: (m: string) => toastError(m),
+      failure: (f: ToastFailure) => toastError(failureLine(f)),
+    },
   };
 });
 
@@ -179,7 +185,7 @@ describe("OpenConnectionsModal — agent session-list and kill-all errors (#4377
 
     expect(disconnectRemoteAgent).toHaveBeenCalledWith("a1");
     expect(disconnectRemoteAgent).toHaveBeenCalledWith("a2");
-    expect(toastError).toHaveBeenCalledWith("Failed to disconnect 1 agent");
+    expect(toastError).toHaveBeenCalledWith("Couldn't disconnect 1 agent");
     expect(
       entries.some(
         (e) =>

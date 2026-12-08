@@ -245,6 +245,11 @@ pub struct TunnelState {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub restart_pending: bool,
+    /// While it waits: until when, in epoch milliseconds, so the row formats the
+    /// time itself; after that, it is not started (#6892). Older builds send none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(type = "number", optional))]
+    pub waits_until_ms: Option<i64>,
 }
 
 impl TunnelState {
@@ -268,6 +273,7 @@ impl TunnelState {
             bound_address: None,
             reachable_from: None,
             restart_pending: false,
+            waits_until_ms: None,
         }
     }
 }
@@ -530,6 +536,7 @@ mod tests {
             bound_address: Some("127.0.0.1:5432".to_string()),
             reachable_from: Some(ReachableFrom::AgentOnly),
             restart_pending: false,
+            waits_until_ms: None,
         };
         let json = serde_json::to_value(&state).unwrap();
         assert_eq!(json["boundOn"], "build-box");

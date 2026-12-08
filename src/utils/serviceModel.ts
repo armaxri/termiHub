@@ -58,6 +58,8 @@ export interface ServiceAction {
   label: string;
   /** The key on the focused row, as `aria-keyshortcuts` writes it. */
   shortcut?: string;
+  /** What it does here, when the label alone does not say it: its tooltip (#6888). */
+  help?: string;
 }
 
 /** What helps when a service cannot simply be started. */
@@ -151,6 +153,8 @@ export interface ServiceModel {
   startMode: string;
   /** A stopped one that starts by itself: when, after its state (#6776). */
   startsBy?: string;
+  /** A waiting one: until when, in epoch milliseconds, as the backend sent it (#6892). */
+  waitsUntil?: number;
 }
 
 /** How a service starts (#6776). */
@@ -298,7 +302,14 @@ function serviceActions(
   return SERVICE_ACTION_ORDER.filter((id) => offered.has(id)).map((id) => {
     const cancels = id === "stop" && state === "starting";
     const label = t(cancels ? "service.action.cancelStart" : ACTION_LABELS[id]);
-    return { id, label, shortcut: SERVICE_ROW_SHORTCUTS[id] };
+    // Its agent cannot be reached: the stop waits for it (#6888).
+    const queues = id === "stop" && state === "notReachable";
+    return {
+      id,
+      label,
+      shortcut: SERVICE_ROW_SHORTCUTS[id],
+      ...(queues ? { help: t("service.action.stop.whenAgentBack") } : {}),
+    };
   });
 }
 
@@ -478,11 +489,28 @@ export function offlineAgentOf(model: ServiceModel): string | undefined {
 }
 
 /**
+ * "14:32" from the backend's "… Waits until 14:32; after that, …": only for an
+ * older backend that does not send the time as data (#6892).
+ */
+const WAITS_UNTIL = /\bWaits until (\d{1,2}:\d{2})\b/;
+
+/** Until when a waiting row waits, as "14:32": from the data, else from its sentence. */
+function waitingUntil(model: ServiceModel): string | undefined {
+  if (model.state !== "waiting") return undefined;
+  if (model.waitsUntil !== undefined) {
+    const time = formatTimeOfDay(model.waitsUntil);
+    if (time) return time;
+  }
+  return model.reason?.match(WAITS_UNTIL)?.[1];
+}
+
+/**
  * `model` for a row under the line of its offline agent (#6028): the line names
- * the agent, says that it is offline, and connects it.
+ * the agent, says that it is offline, and connects it. A waiting row says only
+ * "Waiting for agent · until 14:32"; the rest is the tooltip of Don't start (#6888).
  */
 export function withoutAgent(model: ServiceModel): ServiceModel {
-  return {
+  const base: ServiceModel = {
     ...model,
     machine: undefined,
     reason:
@@ -493,6 +521,19 @@ export function withoutAgent(model: ServiceModel): ServiceModel {
           ? undefined
           : model.reason,
     nextSteps: model.nextSteps.filter((step) => step.id !== "connectAgent"),
+  };
+  const until = waitingUntil(model);
+  if (until === undefined || model.reason === undefined) return base;
+  const stateLabel = t("service.state.waitingForAgent");
+  const detail = model.reason;
+  return {
+    ...base,
+    stateLabel,
+    dot: { ...base.dot, label: stateLabel, title: stateLabel },
+    reason: tf("service.reason.waitingUntil", { time: until }),
+    actions: base.actions.map((action) =>
+      action.id === "stopWaiting" ? { ...action, help: detail } : action
+    ),
   };
 }
 
@@ -662,6 +703,15 @@ function targetRefused(
     : tf("service.reason.siteRefused", { last, times });
 }
 
+/** Until when a waiting one waits, when the backend sent it (#6892). */
+function waitsUntilOf(
+  state: ServiceState,
+  reported: { waitsUntilMs?: number } | undefined
+): Pick<ServiceModel, "waitsUntil"> {
+  const at = reported?.waitsUntilMs;
+  return state === "waiting" && at !== undefined ? { waitsUntil: at } : {};
+}
+
 /** The model of a tunnel; `chain` when it is one half of a chained pair. */
 export function tunnelModel(
   config: TunnelConfig,
@@ -721,6 +771,7 @@ export function tunnelModel(
       total: stats.totalConnections,
     },
     actions: serviceActions(parts.state, offered),
+    ...waitsUntilOf(parts.state, state),
   };
   return withPendingRestart(model, state?.restartPending);
 }
@@ -805,6 +856,7 @@ export function fileServerModel(
       total: stats.totalConnections,
     },
     actions: serviceActions(parts.state, offered),
+    ...waitsUntilOf(parts.state, state),
   };
   return withPendingRestart(model, state?.restartPending);
 }

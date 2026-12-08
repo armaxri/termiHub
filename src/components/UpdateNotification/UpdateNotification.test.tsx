@@ -64,6 +64,7 @@ beforeEach(() => {
       outcome: "updateAvailable",
     },
     updateNotificationDismissed: false,
+    appUpdateFailure: null,
     dismissUpdateNotification: vi.fn(),
     skipUpdate: vi.fn(() => Promise.resolve()),
   });
@@ -276,5 +277,94 @@ describe("UpdateNotification in-app update (#5758)", () => {
     await render();
     expect(byTestId("update-notification-install-download")).toBeNull();
     expect(byTestId("update-notification-open-downloads")!.className).toContain("ui-btn--primary");
+  });
+});
+
+describe("UpdateNotification failures (#6898)", () => {
+  it("raises an error toast and stays open when skipping fails", async () => {
+    const dismiss = vi.fn();
+    useAppStore.setState({
+      skipUpdate: vi.fn(() => Promise.reject(new Error("Could not skip this version: disk full"))),
+      dismissUpdateNotification: dismiss,
+    });
+    await render();
+    await act(async () => {
+      byTestId("update-notification-skip")!.click();
+    });
+    await flush();
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining("Could not skip this version: disk full")
+    );
+    expect(byTestId("update-notification")).not.toBeNull();
+    expect(dismiss).not.toHaveBeenCalled();
+  });
+
+  it("uses a notes icon, not the refresh icon, for What's new", async () => {
+    await render();
+    const button = byTestId("update-notification-whats-new")!;
+    expect(button.querySelector(".lucide-scroll-text")).not.toBeNull();
+    expect(button.querySelector(".lucide-refresh-cw")).toBeNull();
+  });
+
+  it("shows a refused signature inline and offers only the downloads page", async () => {
+    useAppStore.setState({
+      updateInfo: { ...useAppStore.getState().updateInfo!, installMethod: "inApp" },
+      appUpdateFailure: {
+        kind: "signature",
+        message: "The update download failed: Invalid signature",
+        version: "2.0.0",
+      },
+    });
+    await render();
+    const line = byTestId("update-notification-install-error-summary");
+    expect(line?.textContent).toContain("failed its signature check and was discarded");
+    expect(line?.textContent).toContain("Nothing was installed");
+    expect(byTestId("update-notification-install-download")).toBeNull();
+    expect(byTestId("update-notification-open-downloads")!.className).toContain("ui-btn--primary");
+  });
+
+  it("keeps a dropped download inline and still offers the download", async () => {
+    useAppStore.setState({
+      updateInfo: { ...useAppStore.getState().updateInfo!, installMethod: "inApp" },
+      appUpdateFailure: { kind: "network", message: "reset", version: "2.0.0" },
+    });
+    await render();
+    expect(byTestId("update-notification-install-error-summary")?.textContent).toContain(
+      "The download stopped"
+    );
+    expect(byTestId("update-notification-install-download")).not.toBeNull();
+  });
+});
+
+describe("UpdateNotification skip undo (#6899)", () => {
+  it("offers Undo after skipping, which restores the version", async () => {
+    const info = vi.spyOn(toast, "info");
+    const undoSkipUpdate = vi.fn(() => Promise.resolve());
+    useAppStore.setState({ undoSkipUpdate });
+    await render();
+    await act(async () => {
+      byTestId("update-notification-skip")!.click();
+    });
+    await flush();
+    expect(info).toHaveBeenCalledWith(
+      "Skipped v2.0.0",
+      expect.objectContaining({
+        testId: "update-skip-toast",
+        action: expect.objectContaining({ label: "Undo" }),
+      })
+    );
+    info.mock.calls[0][1]?.action?.onClick();
+    expect(undoSkipUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no Undo when the skip failed", async () => {
+    const info = vi.spyOn(toast, "info");
+    useAppStore.setState({ skipUpdate: vi.fn(() => Promise.reject(new Error("disk full"))) });
+    await render();
+    await act(async () => {
+      byTestId("update-notification-skip")!.click();
+    });
+    await flush();
+    expect(info).not.toHaveBeenCalled();
   });
 });

@@ -261,33 +261,28 @@ describe("DynamicField", () => {
         expect(query("field-shellIntegration-help")).toBeNull();
       });
 
-      it("opens an accessible modal dialog with the field label as its name", () => {
+      it("opens the shared help tip in place, named after the field (#6902)", () => {
         renderField(helpField, false, vi.fn());
-        act(() => {
-          (query("field-shellIntegration-help") as HTMLElement).click();
-        });
-        // Radix Dialog portals to document.body, so query the whole document.
-        const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
-        expect(dialog).toBeTruthy();
-        // The dialog is labelled by its title (Radix wires aria-labelledby).
-        expect(dialog.textContent).toContain("Shell Integration");
-        expect(dialog.textContent).toContain("First paragraph.");
-        expect(dialog.textContent).toContain("Second paragraph.");
-        // The shared Modal provides a real close affordance (focus trap/ESC come
-        // from Radix and are covered by the Modal primitive's own tests).
-        expect(document.querySelector('[data-testid="modal-close"]')).toBeTruthy();
+        const button = query("field-shellIntegration-help") as HTMLElement;
+        expect(button.getAttribute("aria-label")).toBe("More about Shell Integration");
+        act(() => button.click());
+        // A help tip, not a modal: nothing traps focus or covers the form.
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        expect(button.getAttribute("aria-expanded")).toBe("true");
+        const help = document.querySelector('[data-testid="field-shellIntegration-help-content"]');
+        expect(help?.querySelectorAll("p")).toHaveLength(2);
+        expect(help?.textContent).toContain("First paragraph.");
+        expect(help?.textContent).toContain("Second paragraph.");
       });
 
-      it("closes the modal when the close button is clicked", () => {
+      it("closes the help tip when the button is clicked again", () => {
         renderField(helpField, false, vi.fn());
-        act(() => {
-          (query("field-shellIntegration-help") as HTMLElement).click();
-        });
-        expect(document.querySelector('[role="dialog"]')).toBeTruthy();
-        act(() => {
-          (document.querySelector('[data-testid="modal-close"]') as HTMLElement).click();
-        });
-        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        const button = query("field-shellIntegration-help") as HTMLElement;
+        act(() => button.click());
+        act(() => button.click());
+        expect(
+          document.querySelector('[data-testid="field-shellIntegration-help-content"]')
+        ).toBeNull();
       });
     });
   });
@@ -311,7 +306,7 @@ describe("DynamicField", () => {
       expect(query("field-host-help")).toBeNull();
     });
 
-    it("opens a modal with the field's helpText paragraphs from a number field", () => {
+    it("opens the help tip with the field's helpText paragraphs from a number field", () => {
       const field: SettingsField = {
         key: "connectTimeoutSecs",
         label: "Connect Timeout (s)",
@@ -323,11 +318,14 @@ describe("DynamicField", () => {
       act(() => {
         (query("field-connectTimeoutSecs-help") as HTMLElement).click();
       });
-      const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
-      expect(dialog).toBeTruthy();
-      expect(dialog.textContent).toContain("Connect Timeout (s)");
-      expect(dialog.textContent).toContain("First paragraph.");
-      expect(dialog.textContent).toContain("Second paragraph.");
+      const help = document.querySelector(
+        '[data-testid="field-connectTimeoutSecs-help-content"]'
+      ) as HTMLElement;
+      expect(help.textContent).toContain("First paragraph.");
+      expect(help.textContent).toContain("Second paragraph.");
+      expect(query("field-connectTimeoutSecs-help")?.getAttribute("aria-label")).toBe(
+        "More about Connect Timeout (s)"
+      );
     });
 
     it("shows a help button for a key-value list field with helpText", () => {

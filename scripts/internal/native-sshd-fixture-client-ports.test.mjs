@@ -3,7 +3,8 @@
 // (#6709). The log is only the fallback after the TCP table, so a log it cannot
 // read must leave those connections out, never fail. The functions are taken
 // out of native-sshd-fixture.ps1 (its top level needs Windows) and run on a
-// local pwsh with the Windows cmdlets replaced.
+// local pwsh with the Windows cmdlets replaced. Since #6882 it also lists the
+// connections and sockets with their creation times, for the harness to pair.
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -37,6 +38,8 @@ ${body}
 
 const CLIENT_PORTS = [
   "Write-FixtureClientPort",
+  "ConvertTo-UnixMillisecond",
+  "Get-FixtureServerSocket",
   "Add-ClientPortFromTcpTable",
   "Add-ClientPortFromLog",
   "Read-SharedLogLine",
@@ -69,8 +72,20 @@ describe.skipIf(!HAS_PWSH)("native sshd fixture client-ports", () => {
 $PortFile = '${path.join(dir, "port")}'
 $LogFile = '${log}'
 function Get-SshdMasterPid { 7 }
-function Get-CimInstance { @(41, 42, 43) | ForEach-Object { [pscustomobject]@{ ProcessId = $_ } } }
-function Get-NetTCPConnection { @([pscustomobject]@{ OwningProcess = 43; RemotePort = 50043 }) }
+function Get-CimInstance {
+    @(41, 42, 43) | ForEach-Object {
+        [pscustomobject]@{ ProcessId = $_; Name = 'sshd.exe'; CreationDate = [datetime]::new(2026, 1, 1, 0, 0, $_ - 40, [DateTimeKind]::Utc) }
+    }
+    [pscustomobject]@{ ProcessId = 44; Name = 'conhost.exe'; CreationDate = $null }
+}
+function Get-NetTCPConnection {
+    param([int]$LocalPort, [string]$State)
+    if ($LocalPort -ne 2299 -or $State -ne 'Established') { throw "unexpected query $LocalPort $State" }
+    @(
+        [pscustomobject]@{ OwningProcess = 7; RemotePort = 50041; CreationTime = [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc) },
+        [pscustomobject]@{ OwningProcess = 43; RemotePort = 50043; CreationTime = $null }
+    )
+}
 function Start-Sleep { }
 ${overrides}
 Write-FixtureClientPort '${pids}'
@@ -81,13 +96,39 @@ Write-FixtureClientPort '${pids}'
     const result = clientPorts("41 42 43 99");
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
-    expect(JSON.parse(result.stdout)).toEqual({ 43: 50043, 41: 50001, 42: 50003 });
+    expect(JSON.parse(result.stdout).ports).toEqual({ 43: 50043, 41: 50001, 42: 50003 });
+  });
+
+  it("lists every connection and established socket with its creation time (#6882)", () => {
+    const result = clientPorts("41");
+    expect(result.status).toBe(0);
+    const out = JSON.parse(result.stdout);
+    const base = Date.UTC(2026, 0, 1);
+    // conhost.exe is no connection.
+    expect(out.connections).toEqual([
+      { pid: 41, created: base + 1000 },
+      { pid: 42, created: base + 2000 },
+      { pid: 43, created: base + 3000 },
+    ]);
+    expect(out.sockets).toEqual([
+      { port: 50041, owner: 7, created: base },
+      { port: 50043, owner: 43, created: null },
+    ]);
+  });
+
+  it("still lists connections and sockets when no PID is asked for", () => {
+    const result = clientPorts("");
+    expect(result.status).toBe(0);
+    const out = JSON.parse(result.stdout);
+    expect(out.ports).toEqual({});
+    expect(out.connections).toHaveLength(3);
+    expect(out.sockets).toHaveLength(2);
   });
 
   it("leaves the log's connections out when the log stays locked (#6709)", () => {
     const result = clientPorts("41 42 43", `function Read-SharedLogLine { $null }`);
     expect(result.status).toBe(0);
-    expect(JSON.parse(result.stdout)).toEqual({ 43: 50043 });
+    expect(JSON.parse(result.stdout).ports).toEqual({ 43: 50043 });
     expect(result.stderr).toMatch(/is locked/);
   });
 
@@ -97,7 +138,7 @@ Write-FixtureClientPort '${pids}'
       `function Read-SharedLogLine { throw 'The process cannot access the file' }`
     );
     expect(result.status).toBe(0);
-    expect(JSON.parse(result.stdout)).toEqual({ 43: 50043 });
+    expect(JSON.parse(result.stdout).ports).toEqual({ 43: 50043 });
     expect(result.stderr).toMatch(/sshd log not read/);
   });
 
