@@ -578,12 +578,12 @@ describe("useRemoteDesktopSession", () => {
     expect(mockedSendInput).not.toHaveBeenCalled();
   });
 
-  it("requests a resize in pixels", async () => {
+  it("requests a resize in pixels, with the display scale (#6928)", async () => {
     const tabId = addTab();
     const h = renderSession(tabId);
     await flush();
-    act(() => h.get().resize(640, 480));
-    expect(mockedResize).toHaveBeenCalledWith("rd-1", 640, 480);
+    act(() => h.get().resize(1280, 960, 200));
+    expect(mockedResize).toHaveBeenCalledWith("rd-1", 1280, 960, 200);
   });
 
   it("surfaces a refused remote resize once per session (#3463)", async () => {
@@ -929,13 +929,13 @@ describe("useRemoteDesktopSession — window takeover (#3388)", () => {
     act(() => h.get().resize(640, 480));
     takeOverFromOtherWindow();
     // A resize while evicted is recorded but not sent.
-    act(() => h.get().resize(1024, 768));
+    act(() => h.get().resize(1024, 768, 150));
     expect(mockedResize).toHaveBeenCalledTimes(1);
 
     // Explicit Reclaim lands: this window owns the session again.
     act(() => useAppStore.setState({ sessionOwners: { "rd-1": "main" } }));
 
-    expect(mockedResize).toHaveBeenLastCalledWith("rd-1", 1024, 768);
+    expect(mockedResize).toHaveBeenLastCalledWith("rd-1", 1024, 768, 150);
     expect(mockedRequestFullFrame).toHaveBeenCalledWith("rd-1");
     act(() => h.get().sendInput({ kind: "key", code: "KeyB", pressed: true }));
     expect(mockedSendInput).toHaveBeenCalledOnce();

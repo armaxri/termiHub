@@ -100,10 +100,10 @@ export interface RemoteDesktopSession {
    */
   releaseInput: () => void;
   /**
-   * Request a new pixel resolution (Match Window / dynamic resize). No-op for a
-   * fixed-resolution session.
+   * Request a new pixel resolution (Match Window / dynamic resize), with the
+   * display scale in percent (#6928). No-op for a fixed-resolution session.
    */
-  resize: (width: number, height: number) => void;
+  resize: (width: number, height: number, scalePercent?: number) => void;
   /** Push local clipboard text to the remote. */
   sendClipboard: (text: string) => void;
   /**
@@ -188,7 +188,11 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
   // The last pixel size this tab asked the remote for (Match Window), recorded
   // even while another window controls the session so a Reclaim can re-assert
   // it (#3388). `null` until the canvas first requests a size.
-  const desiredSizeRef = useRef<{ width: number; height: number } | null>(null);
+  const desiredSizeRef = useRef<{
+    width: number;
+    height: number;
+    scalePercent?: number;
+  } | null>(null);
   // The session whose refused remote resize was already surfaced (#3463), so a
   // server that cannot resize (e.g. VNC without ExtendedDesktopSize) is
   // reported once, not on every debounced tab resize.
@@ -523,8 +527,9 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
       frontendLog("multi_window", `window regained graphical session ${sessionId}; repainting`);
       const size = desiredSizeRef.current;
       if (size) {
-        void remoteDesktopResize(sessionId, size.width, size.height).catch((err) =>
-          frontendLog("remote_desktop", `resize after reclaim failed: ${errorMessage(err)}`)
+        void remoteDesktopResize(sessionId, size.width, size.height, size.scalePercent).catch(
+          (err) =>
+            frontendLog("remote_desktop", `resize after reclaim failed: ${errorMessage(err)}`)
         );
       }
       void remoteDesktopRequestFullFrame(sessionId).catch((err) =>
@@ -566,17 +571,17 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
   }, [viewOnly]);
 
   const resize = useCallback(
-    (width: number, height: number) => {
+    (width: number, height: number, scalePercent?: number) => {
       const id = sessionIdRef.current;
       // A fixed-resolution session never asks the remote to resize (PROD-026);
       // nothing is recorded either, so a Reclaim does not re-assert a size.
       if (!id || fixedResolution || width <= 0 || height <= 0) return;
-      const size = { width: Math.round(width), height: Math.round(height) };
+      const size = { width: Math.round(width), height: Math.round(height), scalePercent };
       desiredSizeRef.current = size;
       // Another window sizes the remote while it controls the session (#3388);
       // the recorded size is re-asserted on Reclaim instead.
       if (isWindowEvicted(id)) return;
-      void remoteDesktopResize(id, size.width, size.height).catch((err) => {
+      void remoteDesktopResize(id, size.width, size.height, scalePercent).catch((err) => {
         const reason = backendErrorMessage(err);
         frontendLog("remote_desktop", `resize failed: ${reason}`);
         // The session keeps its size and the canvas scales locally; tell the
