@@ -238,6 +238,7 @@ fn a_hand_made_unencrypted_backup_cannot_inject_host_keys() {
         id: "sshKnownHosts".into(),
         schema_version: 1,
         data: json!({"bank.example:22": ["SHA256:ATTACKER"]}),
+        details: None,
     }]);
     let dst = tempfile::tempdir().unwrap();
     let opened = restore::open(&json, None).unwrap();
@@ -293,11 +294,13 @@ fn newer_or_malformed_trust_sections_are_refused() {
             id: "sshKnownHosts".into(),
             schema_version: sections::TRUST_STORE_SCHEMA_VERSION + 1,
             data: json!({"a:22": ["SHA256:A"]}),
+            details: None,
         },
         BackupSection {
             id: "rdpKnownHosts".into(),
             schema_version: 1,
             data: json!({"a:3389": "not-a-list"}),
+            details: None,
         },
     ]);
     let dst = tempfile::tempdir().unwrap();

@@ -173,6 +173,12 @@ pub struct BackupSection {
     pub schema_version: u32,
     /// The store file's JSON document.
     pub data: serde_json::Value,
+    /// Display-only companion data of the store, kept best-effort: the SSH key
+    /// details (`ssh_known_hosts.meta.json`) of the trusted-host-keys section
+    /// (#6976, see [`key_details`]). Absent in older backups and in every
+    /// other section; an older build ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<serde_json::Value>,
 }
 
 /// What to put in a backup.
