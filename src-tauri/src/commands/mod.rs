@@ -37,6 +37,7 @@ pub mod remote_desktop_browse;
 pub mod remote_desktop_image;
 pub mod remote_desktop_monitors;
 pub mod restore_mode;
+pub mod saved_secrets;
 pub mod schedules;
 pub mod session;
 pub mod session_history;
