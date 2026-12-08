@@ -87,6 +87,8 @@ mod tests_deferred_import;
 #[cfg(test)]
 mod tests_embedded_servers;
 #[cfg(test)]
+mod tests_key_details;
+#[cfg(test)]
 mod tests_named_credentials;
 #[cfg(test)]
 mod tests_permissions;
