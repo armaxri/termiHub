@@ -54,7 +54,8 @@ const mockedCreateTerminal = vi.mocked(createTerminal);
 const mockedStoreCredential = vi.mocked(storeCredential);
 const mockedIsSshKeyEncrypted = vi.mocked(isSshKeyEncrypted);
 
-function makeSshConn(id: string, authMethod: string, savePassword?: boolean): SavedConnection {
+/** A saved SSH connection; "Save credentials" defaults to on (#6963). */
+function makeSshConn(id: string, authMethod: string, savePassword = true): SavedConnection {
   return {
     id,
     name: `SSH ${id}`,
@@ -65,7 +66,7 @@ function makeSshConn(id: string, authMethod: string, savePassword?: boolean): Sa
         host: "host.example.com",
         username: "user",
         authMethod,
-        ...(savePassword !== undefined ? { savePassword } : {}),
+        savePassword,
       },
     },
   };
@@ -185,6 +186,49 @@ describe("useConnectSavedConnection", () => {
     expect(useAppStore.getState().passwordPromptOpen).toBe(false);
     expect(addTabSpy).toHaveBeenCalledTimes(2);
     expect(addTabSpy.mock.calls.map((c) => c[0])).toEqual(["SSH pw-a", "SSH pw-b"]);
+  });
+
+  describe("the Save box decides whether a stored secret is used (#6963)", () => {
+    const cases = [
+      { auth: "password", save: true, reads: true },
+      { auth: "password", save: false, reads: false },
+      { auth: "key", save: true, reads: true },
+      { auth: "key", save: false, reads: false },
+    ] as const;
+    it.each(cases)(
+      "$auth auth, Save $save → stored secret used: $reads",
+      async ({ auth, save, reads }) => {
+        mockedResolveCredential.mockResolvedValue("stored-secret");
+        const { connect } = await renderHook();
+        await act(async () => {
+          void connect(makeSshConn(`${auth}-${save}`, auth, save));
+          for (let i = 0; i < 8; i++) await Promise.resolve();
+        });
+        const state = useAppStore.getState();
+        if (reads) {
+          expect(mockedResolveCredential).toHaveBeenCalled();
+          expect(state.passwordPromptOpen).toBe(false);
+        } else {
+          // Not even looked up: the prompt asks, its Save box unticked.
+          expect(mockedResolveCredential).not.toHaveBeenCalled();
+          expect(state.passwordPromptOpen).toBe(true);
+          expect(state.passwordPromptSaveDefault).toBe(false);
+        }
+      }
+    );
+
+    it.each(["password", "key"] as const)(
+      "%s auth with Save on and nothing stored prompts with the box ticked",
+      async (auth) => {
+        const { connect } = await renderHook();
+        await act(async () => {
+          void connect(makeSshConn(`${auth}-empty`, auth, true));
+          for (let i = 0; i < 8; i++) await Promise.resolve();
+        });
+        expect(useAppStore.getState().passwordPromptOpen).toBe(true);
+        expect(useAppStore.getState().passwordPromptSaveDefault).toBe(true);
+      }
+    );
   });
 
   it("does not prompt for password auth when a stored credential exists", async () => {
