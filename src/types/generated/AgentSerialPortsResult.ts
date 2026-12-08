@@ -12,4 +12,10 @@ supported: boolean,
 /**
  * The agent host's serial ports in natural order (empty when unsupported).
  */
-ports: Array<string>, };
+ports: Array<string>, 
+/**
+ * The ports to offer, with the device behind each (agent protocol
+ * 0.52.0, #6932). Absent from an older agent: the field shows `ports` as
+ * bare paths.
+ */
+details?: Array<import("./SerialPortInfo").SerialPortInfo>, };
