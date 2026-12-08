@@ -128,9 +128,11 @@ pub(super) fn tunnel_state(
     };
     match view {
         View::Starting => row(TunnelStatus::Connecting, None),
-        View::Waiting { on, until } => {
-            row(TunnelStatus::Waiting, Some(reasons.waiting(&on, until)))
-        }
+        // Until when, as data: the row formats the time itself (#6892).
+        View::Waiting { on, until } => TunnelState {
+            waits_until_ms: Some(until.timestamp_millis()),
+            ..row(TunnelStatus::Waiting, Some(reasons.waiting(&on, until)))
+        },
         View::Stopping { agent_id } => {
             row(TunnelStatus::Stopping, Some(reasons.stopping(&agent_id)))
         }
