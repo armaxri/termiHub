@@ -557,24 +557,13 @@ fn parse_wsl_config(settings: &serde_json::Value) -> Result<WslConfig, SessionEr
 /// Parse the `env` key/value list from connection settings into a map of
 /// environment variables to apply to the WSL distribution.
 ///
-/// Mirrors the SSH backend's parsing: each entry is an object with `key`/`value`
-/// string fields (the shape produced by the `KeyValueList` form widget). Entries
-/// missing either field are skipped; on a duplicate key the last entry wins.
-/// Returns an empty map when the field is absent or not an array.
+/// Each entry is an object with `key`/`value` string fields (the shape produced
+/// by the `KeyValueList` form widget). Entries missing either field, or with an
+/// invalid name, are skipped (#6995) — so `WSLENV` never lists an empty name or
+/// one with `:` or `/`. On a duplicate key the last entry wins. Returns an
+/// empty map when the field is absent or not an array.
 fn parse_wsl_env(settings: &serde_json::Value) -> std::collections::HashMap<String, String> {
-    settings
-        .get("env")
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|item| {
-                    let key = item.get("key").and_then(|v| v.as_str())?;
-                    let value = item.get("value").and_then(|v| v.as_str())?;
-                    Some((key.to_string(), value.to_string()))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    super::env_list::parse_env_list(settings, "env", "WSL")
 }
 
 /// Build the `WSLENV` value that shares the given variable names across the
@@ -1701,6 +1690,22 @@ mod tests {
         assert_eq!(env.len(), 2);
         assert_eq!(env.get("FOO").map(String::as_str), Some("bar"));
         assert_eq!(env.get("BAZ").map(String::as_str), Some("qux"));
+    }
+
+    /// #6995: an invalid name never reaches `WSLENV`.
+    #[test]
+    fn parse_wsl_env_skips_invalid_names() {
+        let settings = serde_json::json!({
+            "env": [
+                {"key": "FOO", "value": "bar"},
+                {"key": "", "value": "x"},
+                {"key": "A:B", "value": "x"},
+                {"key": "A/B", "value": "x"}
+            ]
+        });
+        let env = super::parse_wsl_env(&settings);
+        assert_eq!(env.len(), 1);
+        assert_eq!(env.get("FOO").map(String::as_str), Some("bar"));
     }
 
     #[test]

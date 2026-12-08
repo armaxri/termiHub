@@ -148,6 +148,14 @@ export interface ModalProps {
    * hosting a whole surface such as a zoomed tab (#4329).
    */
   size?: "md" | "lg" | "full";
+  /**
+   * Where the dialog sits vertically. `center` (default) centres it in the
+   * window. `top` pins its top edge a fixed distance below the window's top,
+   * so a dialog whose height changes as the user types (a searchable list that
+   * narrows) grows and shrinks downwards while its search field stays put
+   * instead of jumping as the dialog re-centres (#6973). Ignored for `full`.
+   */
+  anchor?: "center" | "top";
   /** Extra head content between the title and the close button (e.g. a hint). */
   headExtra?: React.ReactNode;
   /**
@@ -260,6 +268,7 @@ export function Modal({
   footer,
   hideClose = false,
   size = "md",
+  anchor = "center",
   headExtra,
   onEscapeKeyDown,
   onKeyDown,
@@ -336,7 +345,13 @@ export function Modal({
         />
         <Dialog.Content
           ref={setContentEl}
-          className={size === "md" ? "ui-modal" : `ui-modal ui-modal--${size}`}
+          className={[
+            "ui-modal",
+            size !== "md" ? `ui-modal--${size}` : "",
+            anchor === "top" && size !== "full" ? "ui-modal--top" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
           data-testid={rest["data-testid"]}
           // The whole dialog is a toast keep-clear zone (#5686): a toast raised
           // while it is open never covers its body, only the space around it.

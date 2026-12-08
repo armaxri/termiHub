@@ -158,7 +158,7 @@ export function PluginCatalogSettings({
         setPending(review);
       } catch (err) {
         frontendLog("plugin_catalog", `Download of ${view.entry.id} failed: ${errorMessage(err)}`);
-        toast.error(`Could not download ${view.entry.name}: ${errorMessage(err)}`, { id: toastId });
+        toast.failure({ title: `Couldn't download ${view.entry.name}`, reason: err, id: toastId });
       }
     },
     [setPending]

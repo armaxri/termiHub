@@ -475,7 +475,8 @@ export async function connectSavedConnection(
   // Connections with authMethod and password support credential store resolution
   if (cfg.authMethod && cfg.host) {
     const authMethod = readConfigString(connection.config, "authMethod") ?? "";
-    const savePassword = readConfigBoolean(connection.config, "savePassword");
+    // The Save box decides whether a stored secret is read (#6963).
+    const savePassword = readConfigBoolean(connection.config, "savePassword") === true;
     // A shared named credential (#3557) replaces the per-connection secret.
     const credentialRef = readConfigString(connection.config, "credentialRef");
 
@@ -705,6 +706,9 @@ export async function connectSavedConnection(
     const promptOptions = {
       // Nothing is stored while the store stays locked (#5188).
       allowSave: !sharedCredential && !isGraphical && !storeStaysLocked,
+      // The Save box starts as the connection's own (#6963); ticking it turns
+      // the connection's flag on once the secret is saved.
+      saveDefault: savePassword,
       label: connection.name,
       ...(savedRejected ? { savedRejected: true } : {}),
       // Titled after the real transport, never "SSH" for telnet (#5617).

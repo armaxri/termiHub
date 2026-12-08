@@ -146,7 +146,10 @@ describe("duplicating connections (#6841)", () => {
 
     expect(id).toBeNull();
     expect(ids()).toEqual(["web01"]);
-    expect(error).toHaveBeenCalledWith("Failed to duplicate web01: disk");
+    expect(error).toHaveBeenCalledWith(
+      "Couldn't duplicate web01",
+      expect.objectContaining({ description: "disk" })
+    );
     error.mockRestore();
   });
 });

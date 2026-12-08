@@ -160,6 +160,12 @@ const en = {
   "credentialReentry.open": "Update credentials",
   "credentialReentry.target": "New credentials for {target}",
   "credentialReentry.password.label": "Password",
+  // RDP only (#6933): a rejected sign-in may be a wrong user name or domain.
+  "credentialReentry.username.label": "User name",
+  "credentialReentry.domain.label": "Domain",
+  "credentialReentry.domain.hint": "Leave empty for a local account or a user@domain name.",
+  "credentialReentry.domain.hintSaved":
+    "Leave empty for a local account or a user@domain name. A changed user name or domain is saved to the connection once sign-in succeeds.",
   "credentialReentry.passphrase.label": "Key passphrase",
   "credentialReentry.passphrase.hint": "Leave empty if the key has no passphrase.",
   "credentialReentry.keyPath.label": "Private key file",
@@ -723,7 +729,7 @@ const en = {
   "serialLine.marker.rtsOn": "— RTS on {time} —",
   "serialLine.marker.rtsOff": "— RTS off {time} —",
   "serialLine.marker.pulseDtr": "— DTR pulsed {time} —",
-  "serialLine.failed": "Serial line control failed: {error}",
+  "serialLine.failed": "Couldn't change the serial line",
   // ── Serial baud rate (#6931): picker, live switch and save ─────────────
   "baudRate.custom": "Custom…",
   "baudRate.customLabel": "Custom baud rate",
@@ -735,9 +741,20 @@ const en = {
   "serialLine.baudRate.custom": "Custom rate…",
   "serialLine.baudRate.save": "Save {rate} baud to the connection",
   "serialLine.baudRate.saved": "Saved {rate} baud to the connection",
+  "serialLine.baudRate.saveFailed": "Couldn't save {rate} baud to the connection",
   "serialLine.baudRate.dialogTitle": "Custom baud rate",
   "serialLine.baudRate.dialogConfirm": "Switch",
   "serialLine.marker.baudRate": "— baud rate {rate} {time} —",
+  // ── Serial port list and "port not found" picks (#6932) ──────────────────
+  "serialPort.found.none": "No serial ports found — plug in a device",
+  "serialPort.found.one": "1 port found",
+  "serialPort.found.many": "{count} ports found",
+  "serialPort.pick.heading": "Ports found now",
+  "serialPort.pick.use": "Use {port}",
+  "serialPort.pick.sameDevice": "Same device",
+  "serialPort.pick.save": "Save the chosen port to the connection",
+  "serialPort.pick.saved": "Saved {port} to the connection",
+  "serialPort.pick.saveFailed": "Couldn't save {port} to the connection",
   "drop.overlay.scrollbackKept": "Scrollback is kept.",
   // ── Why a session ended: one cause line everywhere (#5831) ──────────────
   "drop.cause.user": "You disconnected this session.",

@@ -2,6 +2,10 @@ import { z } from "zod";
 import type { SettingsField, SettingsSchema } from "@/types/schema";
 import { t } from "@/i18n/catalog";
 import { isStaleSelectValue, staleSelectMessage } from "@/utils/staleSelectValue";
+import { envVarRowError } from "@/utils/envVars";
+
+/** The field-level line under an environment variable list with a bad row (#6995). */
+export const ENV_ROWS_INVALID = "Fix the variable names marked above.";
 
 /**
  * Convert a SettingsSchema into a zod object schema for client-side validation.
@@ -99,7 +103,20 @@ function fieldToZod(field: SettingsField): z.ZodTypeAny {
       return field.required ? z.string(required).min(1, required.error) : z.string().nullish();
 
     case "keyValueList":
-      return z.array(z.object({ key: z.string(), value: z.string() })).nullish();
+      // Environment variables (#6995): the workspace editor's name rules, so an
+      // invalid or duplicate name blocks Save. A fully blank row is dropped.
+      // Each row says what is wrong with it; the field-level line only points there.
+      return z
+        .array(z.object({ key: z.string(), value: z.string() }))
+        .superRefine((rows, ctx) => {
+          rows.forEach((_, index) => {
+            const problem = envVarRowError(rows, index);
+            if (problem) {
+              ctx.addIssue({ code: "custom", message: ENV_ROWS_INVALID, path: [index, "key"] });
+            }
+          });
+        })
+        .nullish();
 
     case "objectList":
       return z.array(z.record(z.string(), z.unknown())).nullish();

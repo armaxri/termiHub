@@ -10,6 +10,8 @@
  * Use from a `vi.mock` factory:
  * `vi.mock("@/components/ui", async () => (await import("@/test/terminalViewUiMock")).terminalViewUiMock());`
  */
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import React from "react";
 import { vi } from "vitest";
 
@@ -116,6 +118,13 @@ export function terminalViewUiMock() {
     MenuCheckboxItem,
     MenuItemIndicator,
     MenuSeparator: () => <hr />,
-    toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() },
+    toast: {
+      info: vi.fn(),
+      success: vi.fn(),
+      error: vi.fn(),
+      failure(f: ToastFailure) {
+        return failureTo(this.error, f);
+      },
+    },
   };
 }

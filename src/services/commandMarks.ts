@@ -248,6 +248,20 @@ export type CommandActivity =
   | { state: "idle" }
   | { state: "unknown" };
 
+/**
+ * What the OSC 133 marks said when the shell process ended (#6992).
+ *
+ * - `lastStatus`: the status of the last command the shell reported finished
+ *   (`D;<code>`). bash, zsh and fish exit with it on a bare `exit` or Ctrl+D.
+ * - `pending`: the command line the shell accepted (`C`) and never reported
+ *   finished, `null` when the shell sat at its prompt. `line` is the typed text,
+ *   `null` when the shell did not mark where the input starts (`B`).
+ */
+export interface ShellEndState {
+  lastStatus: number;
+  pending: { line: string | null } | null;
+}
+
 /** Words that run the next word as the command: `sudo make` names `make`. */
 const COMMAND_PREFIXES = new Set([
   "sudo",
@@ -299,7 +313,9 @@ export class CommandMarkTracker implements IDisposable {
    * whose prompt line was trimmed out of the scrollback (a long build) is
    * pruned there but still runs. `null` until this session's shell sent a `C`.
    */
-  private activity: { running: boolean; command: string | null } | null = null;
+  private activity: { running: boolean; command: string | null; line: string | null } | null = null;
+  /** The status of the last `D` mark in this session (#6992), `null` before the first. */
+  private lastStatus: number | null = null;
 
   constructor(term: CommandMarkTerminal, options: CommandMarkTrackerOptions = {}) {
     this.term = term;
@@ -344,6 +360,21 @@ export class CommandMarkTracker implements IDisposable {
    */
   endSession(): void {
     this.activity = null;
+    this.lastStatus = null;
+  }
+
+  /**
+   * How the shell stood when its process ended (#6992), read before
+   * {@link endSession}. `null` when the shell reported no finished command in
+   * this session (no shell integration, cmd, or no `D` mark yet), so a caller
+   * cannot tell a deliberate exit from a failure.
+   */
+  shellEndState(): ShellEndState | null {
+    if (this.disposed || this.lastStatus === null) return null;
+    return {
+      lastStatus: this.lastStatus,
+      pending: this.activity?.running ? { line: this.activity.line } : null,
+    };
   }
 
   /** Whether any prompt has been marked (i.e. the shell emits OSC 133). */
@@ -486,6 +517,7 @@ export class CommandMarkTracker implements IDisposable {
     this.records = [];
     this.nav = null;
     this.activity = null;
+    this.lastStatus = null;
   }
 
   /**
@@ -583,6 +615,8 @@ export class CommandMarkTracker implements IDisposable {
     if (this.term.buffer.active.type === "alternate") return;
     this.prune();
     this.trackActivity(event.kind);
+    // A `D` without a status makes the last status unknown again.
+    if (event.kind === "D") this.lastStatus = event.exitCode ?? null;
     switch (event.kind) {
       case "A":
         this.onPromptStart();
@@ -606,10 +640,12 @@ export class CommandMarkTracker implements IDisposable {
       const current = this.current();
       const typed =
         current?.state === "input" && current.input ? this.inputText(current.input) : "";
-      this.activity = { running: true, command: commandProgramName(typed) };
+      // The whole line only when the shell marked where it starts (`B`).
+      const line = current?.state === "input" && current.input ? typed.trim() : null;
+      this.activity = { running: true, command: commandProgramName(typed), line };
     } else if (this.activity) {
       // A, B and D all mean the shell is back at (or drawing) its prompt.
-      this.activity = { running: false, command: null };
+      this.activity = { running: false, command: null, line: null };
     }
   }
 

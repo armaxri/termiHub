@@ -40,6 +40,8 @@ import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { textFieldsMatchQuery } from "@/utils/searchMatching";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { EnvVarList } from "@/components/EnvVarList/EnvVarList";
+import { ENV_PLAIN_TEXT_NOTE, type EnvVarRow } from "@/utils/envVars";
 interface DynamicFieldProps {
   field: SettingsField;
   value: unknown;
@@ -1418,70 +1420,20 @@ function BrowseButton({ label, onClick, testId }: BrowseButtonProps) {
   );
 }
 
-interface KeyValuePair {
-  key: string;
-  value: string;
-}
-
+/**
+ * A connection's environment variable list (local shell, WSL, Docker): the
+ * workspace editor's rows, validation and secret-name warning (#6995), under
+ * the plain-text note.
+ */
 function KeyValueListField({ value, onChange, testIdBase }: FieldProps & { testIdBase: string }) {
-  const items = (value as KeyValuePair[]) ?? [];
-
-  const handleAdd = () => {
-    onChange([...items, { key: "", value: "" }]);
-  };
-
-  const handleUpdate = (index: number, itemField: "key" | "value", v: string) => {
-    const updated = [...items];
-    updated[index] = { ...updated[index], [itemField]: v };
-    onChange(updated);
-  };
-
-  const handleRemove = (index: number) => {
-    onChange(items.filter((_, i) => i !== index));
-  };
-
+  const rows = (value as EnvVarRow[] | null | undefined) ?? [];
   return (
     <>
-      {items.map((item, index) => (
-        <div key={index} className="settings-form__list-row">
-          <Input
-            type="text"
-            value={item.key}
-            onChange={(e) => handleUpdate(index, "key", e.target.value)}
-            placeholder="KEY"
-            className="settings-form__list-input"
-            data-testid={`${testIdBase}-key-${index}`}
-          />
-          <Input
-            type="text"
-            value={item.value}
-            onChange={(e) => handleUpdate(index, "value", e.target.value)}
-            placeholder="value"
-            className="settings-form__list-input"
-            data-testid={`${testIdBase}-value-${index}`}
-          />
-          <Button
-            variant="ghost"
-            size="sm"
-            className="settings-form__list-remove"
-            onClick={() => handleRemove(index)}
-            title="Remove"
-            aria-label="Remove"
-            data-testid={`${testIdBase}-remove-${index}`}
-          >
-            <X size={ICON_SIZE.sm} />
-          </Button>
-        </div>
-      ))}
-      <Button
-        variant="ghost"
-        size="sm"
-        icon={<Plus size={ICON_SIZE.sm} />}
-        onClick={handleAdd}
-        data-testid={`${testIdBase}-add`}
-      >
-        Add
-      </Button>
+      {/* Above the rows, as in the workspace editor: read before typing a value. */}
+      <p className="settings-form__hint" data-testid={`${testIdBase}-plain-text-note`}>
+        {ENV_PLAIN_TEXT_NOTE}
+      </p>
+      <EnvVarList rows={rows} onChange={onChange} testIdBase={testIdBase} />
     </>
   );
 }

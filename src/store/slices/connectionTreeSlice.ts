@@ -359,7 +359,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
       })
       .catch((err) => {
         frontendLog("app_store", `Failed to move folder: ${errorMessage(err)}`);
-        toast.error(`Failed to move folder \u201c${folder.name}\u201d: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't move folder \u201c${folder.name}\u201d`, reason: err });
       });
   };
 
@@ -409,7 +409,10 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         await apiReloadExternalConnections();
       } catch (err) {
         frontendLog("app_store", `Failed to reload external connections: ${errorMessage(err)}`);
-        toast.error(`Failed to reload external connections: ${errorMessage(err)}`, {
+        toast.failure({
+          title: `Couldn't reload external connections`,
+          reason: err,
+          retry: () => void get().reloadExternalConnections(),
           id: "reload-external-connections-error",
         });
       }
@@ -425,7 +428,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         persistFolder(toggled)
       ).catch((err) => {
         frontendLog("app_store", `Failed to persist folder toggle: ${errorMessage(err)}`);
-        toast.error(`Failed to save folder state: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't save folder state`, reason: err });
       });
     },
 
@@ -460,7 +463,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         })
         .catch((err): string | null => {
           frontendLog("app_store", `Failed to persist new connection: ${errorMessage(err)}`);
-          toast.error(`Failed to save ${connection.name}: ${errorMessage(err)}`);
+          toast.failure({ title: `Couldn't save ${connection.name}`, reason: err });
           return null;
         });
     },
@@ -484,7 +487,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         if (failed) {
           const err = (failed as PromiseRejectedResult).reason;
           frontendLog("app_store", `Failed to persist imported connections: ${errorMessage(err)}`);
-          toast.error(`Failed to import connections: ${errorMessage(err)}`);
+          toast.failure({ title: `Couldn't import connections`, reason: err });
         }
         const saved = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
         if (saved.length === 0) return;
@@ -526,7 +529,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         }
       } catch (err) {
         frontendLog("app_store", `Failed to persist imported folders: ${errorMessage(err)}`);
-        toast.error(`Failed to import connections: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't import connections`, reason: err });
         return;
       }
       get().bulkAddConnections(connections, folders);
@@ -547,7 +550,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         })
         .catch((err): string | null => {
           frontendLog("app_store", `Failed to persist connection update: ${errorMessage(err)}`);
-          toast.error(`Failed to save ${connection.name}: ${errorMessage(err)}`);
+          toast.failure({ title: `Couldn't save ${connection.name}`, reason: err });
           return null;
         });
     },
@@ -569,7 +572,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         })
         .catch((err) => {
           frontendLog("app_store", `Failed to persist connection deletion: ${errorMessage(err)}`);
-          toast.error(`Failed to delete ${conn?.name ?? "connection"}: ${errorMessage(err)}`);
+          toast.failure({ title: `Couldn't delete ${conn?.name ?? "connection"}`, reason: err });
         });
     },
 
@@ -607,7 +610,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
             "app_store",
             `Failed to persist bulk connection deletion: ${errorMessage(err)}`
           );
-          toast.error(`Failed to delete connections: ${errorMessage(err)}`);
+          toast.failure({ title: `Couldn't delete connections`, reason: err });
         });
     },
 
@@ -678,7 +681,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
       frontendLog("connection_sync", `addFolder: persisting ${folder.id}`);
       persistWithOverlay(upsertFolder(folder), () => persistFolder(folder)).catch((err) => {
         frontendLog("app_store", `Failed to persist new folder: ${errorMessage(err)}`);
-        toast.error(`Failed to create folder ${folder.name}: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't create folder ${folder.name}`, reason: err });
       });
     },
 
@@ -686,7 +689,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
       frontendLog("connection_sync", `updateFolder: persisting ${folder.id}`);
       persistWithOverlay(upsertFolder(folder), () => persistFolder(folder)).catch((err) => {
         frontendLog("app_store", `Failed to persist folder update: ${errorMessage(err)}`);
-        toast.error(`Failed to save folder ${folder.name}: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't save folder ${folder.name}`, reason: err });
       });
     },
 
@@ -697,7 +700,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
       frontendLog("connection_sync", `deleteFolder: removing ${folderId}`);
       persistWithOverlay(removeFolderFold(folderId), () => removeFolder(folderId)).catch((err) => {
         frontendLog("app_store", `Failed to persist folder deletion: ${errorMessage(err)}`);
-        toast.error(`Failed to delete folder: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't delete folder`, reason: err });
       });
     },
 
@@ -709,7 +712,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
       persistWithOverlay(removeFolderFold(folderId), () => deferred.promise).catch((err) => {
         if (isDeleteUndone(err)) return;
         frontendLog("app_store", `Failed to persist folder deletion: ${errorMessage(err)}`);
-        toast.error(`Failed to delete folder: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't delete folder`, reason: err });
       });
       showUndoToast(`Deleted folder "${folder.name}"`, {
         testId: "folder-delete-undo-toast",
@@ -743,7 +746,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         );
       } catch (err) {
         frontendLog("app_store", `Failed to move connection to file: ${errorMessage(err)}`);
-        toast.error(`Failed to move ${conn.name}: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't move ${conn.name}`, reason: err });
       }
     },
 
@@ -761,7 +764,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         return saved;
       } catch (err) {
         frontendLog("app_store", `Failed to save connection to file: ${errorMessage(err)}`);
-        toast.error(`Failed to save ${connection.name}: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't save ${connection.name}`, reason: err });
         return null;
       }
     },
@@ -778,7 +781,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         persistConnection(stripPassword(moved))
       ).catch((err) => {
         frontendLog("app_store", `Failed to persist connection move: ${errorMessage(err)}`);
-        toast.error(`Failed to move ${moved.name}: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't move ${moved.name}`, reason: err });
       });
     },
 
@@ -801,7 +804,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         )
       ).catch((err) => {
         frontendLog("app_store", `Failed to persist bulk connection move: ${errorMessage(err)}`);
-        toast.error(`Failed to move connections: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't move connections`, reason: err });
       });
     },
 
@@ -829,7 +832,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         persistConnectionOrder(connectionIds)
       ).catch((err) => {
         frontendLog("app_store", `Failed to persist connection reorder: ${errorMessage(err)}`);
-        toast.error(`Failed to save connection order: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't save connection order`, reason: err });
       });
     },
   };

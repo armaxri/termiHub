@@ -226,7 +226,7 @@ describe("embedded-servers slice (TFE-006)", () => {
       vi.mocked(apiRestoreEmbeddedServer).mockRejectedValueOnce(new Error("too late"));
       (info.mock.calls[0][1] as { action: { onClick: () => void } }).action.onClick();
       await vi.waitFor(() =>
-        expect(error).toHaveBeenCalledWith("Failed to restore file server", {
+        expect(error).toHaveBeenCalledWith("Couldn't restore file server", {
           description: "too late",
         })
       );

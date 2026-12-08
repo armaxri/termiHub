@@ -136,7 +136,8 @@ class TestProductRunUndoSurvivesDialog(
         self.wait(lambda: self.driver.read_terminal(tab).strip(), what="the prompt")
         title = next(t.get("title", "") for t in self._all_tabs() if t["id"] == tab)
         # An exited tab closes at once, without its confirm dialog.
-        self.run_command("exit")
+        # `exit 3`: a clean `exit` would close the tab itself (#6751, #6981).
+        self.run_command("exit 3")
         self.wait(lambda: self.terminal_session_exited(tab), what="the shell to exit")
         return tab, title
 
@@ -203,7 +204,8 @@ class TestProductRunUndoSurvivesDialog(
                 f"Closed “{t.get('title', '')}”" for t in self._all_tabs() if t["id"] == tab
             )
             # An exited tab closes at once, without its confirm dialog.
-            self.run_command("exit")
+            # `exit 3`: a clean `exit` would close the tab itself (#6751, #6981).
+            self.run_command("exit 3")
             self.wait(lambda: self.terminal_session_exited(tab), what="the shell to exit")
             self.close_tab(tab)
             before = self.wait(lambda: self._offer_items(title), timeout=5.0, what=title)

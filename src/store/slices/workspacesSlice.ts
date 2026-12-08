@@ -93,7 +93,7 @@ export const createWorkspacesSlice: StateCreator<AppState, [], [], WorkspacesSli
       await get().loadWorkspaces();
     } catch (err) {
       frontendLog("app_store", `Failed to duplicate workspace: ${errorMessage(err)}`);
-      toast.error(`Failed to duplicate workspace: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't duplicate workspace`, reason: err });
     }
   },
 });

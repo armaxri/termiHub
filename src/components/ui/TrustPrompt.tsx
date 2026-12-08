@@ -4,7 +4,6 @@ import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manage
 import { Modal } from "./Modal";
 import { Button } from "./Button";
 import { toast } from "./Toast";
-import { errorMessage } from "@/utils/errorMessage";
 import { FingerprintGlyph } from "./FingerprintGlyph";
 import { FingerprintText, fingerprintChunks, fingerprintGroups } from "./FingerprintText";
 import { ICON_SIZE } from "./iconSize";
@@ -194,7 +193,7 @@ export function TrustPrompt({
         toast.success(`Copied ${noun} to clipboard`);
       })
       .catch((err: unknown) => {
-        toast.error(`Failed to copy ${noun}`, { description: errorMessage(err) });
+        toast.failure({ title: `Couldn't copy ${noun}`, reason: err });
       });
   };
 
