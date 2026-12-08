@@ -148,7 +148,14 @@ export type { AnnouncerProps } from "./Announcer";
 export { LiveRegion } from "./LiveRegion";
 export type { LiveRegionProps, LiveRegionPoliteness } from "./LiveRegion";
 
-export { ToastProvider, toast, TOAST_AVOID_PROPS, TOAST_AVOID_FORM_PROPS } from "./Toast";
+export {
+  ToastProvider,
+  toast,
+  TOAST_AVOID_PROPS,
+  TOAST_AVOID_FORM_PROPS,
+  openNotificationHistory,
+  useToastHistory,
+} from "./Toast";
 export type { ToastApi, ToastFailure, ToastOptions, ToastPromiseMessages } from "./Toast";
 
 export { ErrorBoundary } from "./ErrorBoundary";
