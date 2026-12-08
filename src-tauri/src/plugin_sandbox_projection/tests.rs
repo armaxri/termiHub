@@ -56,6 +56,7 @@ fn trusted_plugin(root: &std::path::Path) -> InstalledPlugin {
         resolved_filesystem_paths: Vec::new(),
         trust_snapshot: None,
         installed_at: 0,
+        reset_settings: Vec::new(),
     }
 }
 

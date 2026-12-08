@@ -19,7 +19,6 @@ import { SaveAsConnectionDialog } from "./SaveAsConnectionDialog";
 import { fireAndForget } from "@/utils/frontendLog";
 import { connectionString } from "./connectionString";
 import "./RecentSessionsSidebar.css";
-import { errorMessage } from "@/utils/errorMessage";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
@@ -65,7 +64,7 @@ export function RecentSessionsSidebar() {
       try {
         await connect(synthetic);
       } catch (err) {
-        toast.error(`Failed to connect: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't connect`, reason: err });
       }
     },
     [connect]
@@ -90,7 +89,7 @@ export function RecentSessionsSidebar() {
   const handleTogglePin = useCallback(
     (entry: SessionHistoryEntry) => {
       void pinHistoryEntry(entry.dedupKey, !entry.pinned).catch((err) => {
-        toast.error(`Failed to update pin: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't update pin`, reason: err });
       });
     },
     [pinHistoryEntry]
@@ -100,7 +99,7 @@ export function RecentSessionsSidebar() {
     (entry: SessionHistoryEntry) => {
       // The row goes away; that is the confirmation (#5859).
       void removeHistoryEntry(entry.dedupKey).catch((err) => {
-        toast.error(`Failed to remove entry: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't remove entry`, reason: err });
       });
     },
     [removeHistoryEntry]
@@ -111,7 +110,9 @@ export function RecentSessionsSidebar() {
     writeClipboard(text)
       // toast-policy: no-in-place-surface — the string is on the clipboard
       .then(() => toast.success("Copied connection string"))
-      .catch(() => toast.error("Failed to copy connection string"));
+      .catch((err: unknown) =>
+        toast.failure({ title: "Couldn't copy the connection string", reason: err })
+      );
   }, []);
 
   const handleSaveConnection = useCallback(
@@ -127,7 +128,7 @@ export function RecentSessionsSidebar() {
   const closeConfirmClear = useCallback(() => setConfirmClear(false), []);
   // The emptied list is the confirmation (#5859); only a failure needs a toast.
   const handleClearError = useCallback((message: string) => {
-    toast.error(`Failed to clear history: ${message}`);
+    toast.failure({ title: `Couldn't clear history`, reason: message });
   }, []);
 
   const handleActivate = useCallback(

@@ -9,7 +9,6 @@ import {
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import { deleteBroadcastGroup, useBroadcastGroups } from "@/store/broadcastGroups";
 import { groupableConnectionIds, resolveBroadcastGroup } from "@/utils/broadcastGroups";
-import { errorMessage } from "@/utils/errorMessage";
 import { BroadcastGroupSaveRow } from "./BroadcastGroupSaveRow";
 import { getAllLeaves } from "@/utils/panelTree";
 import type { BroadcastScope, ConnectionType, TerminalTab } from "@/types/terminal";
@@ -185,7 +184,7 @@ export function BroadcastScopeDialog({
       await deleteBroadcastGroup(selectedGroup.id);
       setScopeValue("custom");
     } catch (err) {
-      toast.error(`Failed to delete broadcast group: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't delete broadcast group`, reason: err });
     }
   };
 

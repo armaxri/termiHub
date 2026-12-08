@@ -1609,8 +1609,9 @@ export function AgentNode({
         // for the full error (#6526). A host without the agent is no failure:
         // its row offers Set up agent.
         if (!notInstalled) {
-          toast.error(`Could not connect to ${agent.name}`, {
-            description: agentFailureReason(classified, agent.config.host).text,
+          toast.failure({
+            title: `Couldn't connect to ${agent.name}`,
+            reason: agentFailureReason(classified, agent.config.host).text,
             action: {
               label: "Show error",
               onClick: () => {
@@ -1641,7 +1642,7 @@ export function AgentNode({
       // The store action rejects and leaves the feedback to us (#5278). The
       // reconnect still runs: it is what the user asked for, and it reports its
       // own outcome. The store action has already logged the failure.
-      toast.error(`Failed to disconnect agent: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't disconnect agent`, reason: err });
     }
     void handleConnect();
   }, [agent.id, disconnectRemoteAgent, handleConnect, markUserEnded]);
@@ -1721,7 +1722,7 @@ export function AgentNode({
     } catch (err) {
       clearUserEnded();
       // The store action has already logged the failure.
-      toast.error(`Failed to disconnect agent: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't disconnect agent`, reason: err });
       throw err;
     }
   }, [agent.id, disconnectRemoteAgent, markUserEnded, clearUserEnded]);
@@ -1756,7 +1757,7 @@ export function AgentNode({
   // The "…" and context menus have no error state: report a failed shutdown here.
   const handleShutdownFromMenu = useCallback(() => {
     handleShutdown().catch((err: unknown) => {
-      toast.error(`Failed to shut down agent: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't shut down agent`, reason: err });
     });
   }, [handleShutdown]);
 
@@ -1794,7 +1795,7 @@ export function AgentNode({
       setUpdateDialog({ config, otherHosts });
     } catch (err) {
       frontendLog("agent_node", `Failed to prepare agent update: ${errorMessage(err)}`);
-      toast.error(`Could not check who is connected to ${agent.name}: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't check who is connected to ${agent.name}`, reason: err });
     }
   }, [agent.id, agent.name, agent.config, requestPassword]);
 
@@ -1810,7 +1811,7 @@ export function AgentNode({
       await cancelConnectAgent(agent.id);
     } catch (err) {
       frontendLog("agent_node", `Failed to cancel agent connect: ${errorMessage(err)}`);
-      toast.error(`Failed to cancel: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't cancel`, reason: err });
     }
   }, [agent.id, markUserEnded]);
 
@@ -1841,7 +1842,8 @@ export function AgentNode({
         config: {
           agentId: agent.id,
           sessionType: "serial",
-          serialPort: port,
+          // The agent's serial backend reads `port` (#6970).
+          port,
           persistent: false,
         },
       });

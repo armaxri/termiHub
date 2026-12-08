@@ -45,7 +45,7 @@ async function startNativeDrag(paths: string[], control: DragOutControl): Promis
     const result = await dragOutStart(paths);
     frontendLog("file_drag_out", `Native drag-out of ${paths.length} path(s): ${result}`);
   } catch (err) {
-    toast.error(`Drag out failed: ${errorMessage(err)}`);
+    toast.failure({ title: "Couldn't drag the files out", reason: err });
   } finally {
     endDragOut();
   }
@@ -78,7 +78,7 @@ function reportStagingFailure(err: unknown, label: string, toastId: string | num
     // toast-policy: explains-outcome — the drag-out is refused, and this says why
     toast.info(`Can't drag ${label} out: ${err.message}`, { id: toastId });
   } else {
-    toast.error(`Preparing ${label} failed: ${errorMessage(err)}`, { id: toastId });
+    toast.failure({ title: `Couldn't prepare ${label}`, reason: err, id: toastId });
   }
 }
 

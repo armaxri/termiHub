@@ -68,7 +68,7 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
       setFileLogLevel(value).catch((err) => {
         const message = errorMessage(err);
         frontendError("general_settings", `failed to set log level: ${message}`);
-        toast.error(`Failed to change log verbosity: ${message}`);
+        toast.failure({ title: `Couldn't change log verbosity`, reason: message });
       });
     },
     [onChange]
@@ -111,7 +111,7 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
     } catch (err) {
       const message = errorMessage(err);
       frontendError("general_settings", `failed to copy debug info: ${message}`);
-      toast.error(`Failed to copy debug info: ${message}`);
+      toast.failure({ title: `Couldn't copy debug info`, reason: message });
       throw err;
     }
   }, [appInfo, logFilePath]);

@@ -19,7 +19,6 @@ import type { PromptReader } from "@/services/passwordPrompt";
 import type { Automation } from "@/types/generated/Automation";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
 import { t } from "@/i18n/catalog";
-import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { showUndoToast } from "@/utils/undoableDelete";
 
@@ -347,7 +346,7 @@ export const createRecordingSlice: StateCreator<AppState, [], [], RecordingSlice
         return automation.id;
       } catch (err) {
         // The take and the dialog stay, so the user can retry.
-        toast.error(`Failed to save the recording: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't save the recording`, reason: err });
         throw err;
       }
     },

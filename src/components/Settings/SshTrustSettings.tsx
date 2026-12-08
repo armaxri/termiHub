@@ -27,7 +27,7 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
     } catch (err) {
       const message = errorMessage(err);
       frontendLog("ssh_trust_settings", `failed to load trust store: ${message}`);
-      toast.error(`Failed to load remembered SSH host keys: ${message}`);
+      toast.failure({ title: `Couldn't load remembered SSH host keys`, reason: message });
     } finally {
       setLoading(false);
     }
@@ -53,7 +53,7 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
       );
     } catch (err) {
       const message = errorMessage(err);
-      toast.error(`Failed to revoke host key: ${message}`);
+      toast.failure({ title: `Couldn't revoke host key`, reason: message });
       throw err; // keep the async Button in its error path (no success flash)
     }
   }, []);
@@ -64,7 +64,7 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
       setHosts((prev) => prev.filter((h) => h.host !== host));
     } catch (err) {
       const message = errorMessage(err);
-      toast.error(`Failed to forget host: ${message}`);
+      toast.failure({ title: `Couldn't forget host`, reason: message });
       throw err; // keep the async Button in its error path (no success flash)
     }
   }, []);

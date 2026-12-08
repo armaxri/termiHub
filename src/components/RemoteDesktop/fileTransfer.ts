@@ -17,7 +17,6 @@ import {
   openBatchWindow,
   releaseBatchTransfers,
 } from "@/hooks/batchTransferToasts";
-import { errorMessage } from "@/utils/errorMessage";
 import type { FileChannelUnavailable } from "@/types/generated/FileChannelUnavailable";
 import type { FileSideChannel } from "@/types/generated/FileSideChannel";
 import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktopUploadStarted";
@@ -229,7 +228,9 @@ export async function uploadToRemoteDesktop(
   } catch (err) {
     closeWindow();
     watch?.stop();
-    toast.error(`Upload failed: ${errorMessage(err)}`, {
+    toast.failure({
+      title: "Couldn't upload the files",
+      reason: err,
       id: toastId,
       testId: "remote-desktop-upload-toast",
     });

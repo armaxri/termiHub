@@ -305,6 +305,19 @@
   border-top: 1px solid var(--border-secondary);
 }
 
+/* Traceroute Router cell (#6835): the address after a resolved name is
+   secondary; a silent hop reads as a quiet, explained "No reply". */
+.network-panel__router-ip {
+  color: var(--text-secondary);
+}
+
+.network-panel__no-reply {
+  color: var(--text-secondary);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
+}
+
 /* Chart section */
 .network-panel__chart-section {
   display: flex;

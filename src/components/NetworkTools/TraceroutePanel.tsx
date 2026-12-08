@@ -1,7 +1,7 @@
 import { useState, useCallback } from "react";
 import { Play, StopCircle } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
-import { Button, Field, Input, NumberInput } from "@/components/ui";
+import { Button, Field, Input, NumberInput, Tooltip } from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, tracerouteHopsTable, tracerouteHopsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -20,6 +20,13 @@ import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useNetworkTask, type NetworkTaskContext } from "@/hooks/useNetworkTask";
+import {
+  NO_REPLY_LABEL,
+  NO_REPLY_TOOLTIP,
+  hopRouterLabel,
+  hopRouterName,
+  traceOutcome,
+} from "./tracerouteText";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface TraceroutePanelProps {
@@ -34,6 +41,9 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
   const runLocation = useTabRunLocation();
   const [maxHops, setMaxHops] = useState<number | "">(30);
   const [hops, setHops] = useState<TracerouteHop[]>([]);
+  // What the last run traced, so editing the form afterwards does not rewrite
+  // the finished run's footer.
+  const [ran, setRan] = useState<{ host: string; maxHops: number }>({ host: "", maxHops: 30 });
 
   const hostRef = useAutofocusSelect<HTMLInputElement>();
 
@@ -68,6 +78,7 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
   const { status, error, errorCode, run, stop } = useNetworkTask({
     logScope: "traceroute",
     start: useCallback(() => {
+      setRan({ host, maxHops: Number(maxHops) });
       reportRun(host);
       return networkTraceroute(host, Number(maxHops), runLocation);
     }, [host, maxHops, reportRun, runLocation]),
@@ -80,9 +91,10 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
     await exportNetworkResults(`traceroute-${host || "results"}`, tracerouteHopsToCsv(hops));
   }, [host, hops]);
 
+  // The column keeps the `ip` key: the live suite addresses its cells by it.
   const columns = [
     { key: "hop", label: "Hop" },
-    { key: "ip", label: "Host" },
+    { key: "ip", label: "Router" },
     { key: "rtt1", label: "RTT 1" },
     { key: "rtt2", label: "RTT 2" },
     { key: "rtt3", label: "RTT 3" },
@@ -90,26 +102,19 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
 
   const formattedRows = hops.map((h) => ({
     hop: h.hop,
-    ip: h.ip ?? "* * *",
+    ip: routerCell(h),
     rtt1: h.rttMs[0] != null ? `${h.rttMs[0].toFixed(1)}ms` : "—",
     rtt2: h.rttMs[1] != null ? `${h.rttMs[1].toFixed(1)}ms` : "—",
     rtt3: h.rttMs[2] != null ? `${h.rttMs[2].toFixed(1)}ms` : "—",
   }));
 
-  // Average the last hop's *valid* round-trips only. When the final hop never
-  // answered (all `null`) there is no meaningful average — keep it `null` so the
-  // footer omits it rather than rendering "avg NaNms" (or a misleading 0ms).
-  const lastHop = hops[hops.length - 1];
-  const lastValidRtts = lastHop?.rttMs.filter((r): r is number => r != null) ?? [];
-  const avgRtt =
-    lastValidRtts.length > 0
-      ? lastValidRtts.reduce((a, b) => a + b, 0) / lastValidRtts.length
-      : null;
+  const outcome = traceOutcome(hops, ran.host, ran.maxHops);
+  const hopCount = `${hops.length} hop${hops.length === 1 ? "" : "s"}`;
 
   // Record every finished run to the local history (PROD-032).
   useRecordRunOnFinish("traceroute", status, () => ({
     params: { host, maxHops: maxHops === "" ? null : maxHops },
-    summary: `${hops.length} hop${hops.length === 1 ? "" : "s"}${avgRtt != null ? `, last hop avg ${avgRtt.toFixed(0)}ms` : ""}`,
+    summary: status === "completed" ? outcome : hopCount,
     table: tracerouteHopsTable(hops),
     error,
   }));
@@ -214,9 +219,9 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
         footerTestId="traceroute-footer"
         footer={
           status === "completed"
-            ? `Trace complete: ${hops.length} hops${avgRtt != null ? `, avg ${avgRtt.toFixed(0)}ms` : ""}`
+            ? outcome
             : status === "canceled"
-              ? `Trace canceled: ${hops.length} hops`
+              ? `Trace canceled after ${hopCount}`
               : status === "running"
                 ? `Tracing… hop ${hops.length}`
                 : null
@@ -229,5 +234,30 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
         rerunDisabled={status === "running"}
       />
     </form>
+  );
+}
+
+/**
+ * The Router cell (#6835): "name (ip)", the bare address when the router has no
+ * name, or "No reply" with a note that a silent router is normal.
+ */
+function routerCell(hop: TracerouteHop) {
+  const label = hopRouterLabel(hop);
+  if (label == null) {
+    return (
+      <Tooltip content={NO_REPLY_TOOLTIP} side="top">
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable so a keyboard user can open its tooltip (WCAG 1.4.13); the tooltip becomes its description */}
+        <span className="network-panel__no-reply" tabIndex={0}>
+          {NO_REPLY_LABEL}
+        </span>
+      </Tooltip>
+    );
+  }
+  const name = hopRouterName(hop);
+  if (!name) return label;
+  return (
+    <span className="network-panel__router">
+      {name} <span className="network-panel__router-ip">({hop.ip})</span>
+    </span>
   );
 }

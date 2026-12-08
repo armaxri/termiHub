@@ -85,6 +85,29 @@ describe("Modal", () => {
     ).toBe(true);
   });
 
+  describe("vertical anchor (#6973)", () => {
+    const classesFor = (props: Partial<React.ComponentProps<typeof Modal>>) => {
+      render(
+        <Modal data-testid="modal" open onOpenChange={() => {}} title="Search" {...props}>
+          <p>Body</p>
+        </Modal>
+      );
+      return document.querySelector('[data-testid="modal"]')!.className;
+    };
+
+    it("is centred by default", () => {
+      expect(classesFor({})).toBe("ui-modal");
+    });
+
+    it("pins the top edge with anchor='top', alongside a size class", () => {
+      expect(classesFor({ anchor: "top", size: "lg" })).toBe("ui-modal ui-modal--lg ui-modal--top");
+    });
+
+    it("ignores anchor='top' for the full-window size", () => {
+      expect(classesFor({ anchor: "top", size: "full" })).toBe("ui-modal ui-modal--full");
+    });
+  });
+
   describe("full-size variant and head slots (#4329)", () => {
     it("applies the full size class when size='full'", () => {
       render(

@@ -25,6 +25,18 @@ export const TOAST_DOCK_CHROME_PROPS = { [TOAST_DOCK_CHROME_ATTR]: "" } as const
  */
 export const TOAST_DOCKED_WIDTH_VAR = "--app-toast-docked-width";
 
+/**
+ * Class on `<html>` while the docked toast is moved into a gap in a dialog
+ * head (#6797), so toast.css applies {@link TOAST_DOCKED_WIDTH_VAR}.
+ *
+ * A class, never a `[style*=…]` attribute selector: a stylesheet that matches
+ * on the `style` attribute makes WebKit re-serialize an element's inline style
+ * on every inline-style write. The screenshot verb's DOM copy (html-to-image)
+ * writes hundreds of properties per element, so one such selector made every
+ * capture ~16x slower on WebKitGTK (Linux) and WKWebView (#6984).
+ */
+export const TOAST_DOCKED_GAP_CLASS = "th-toast-docked-gap";
+
 /** Narrowest docked toast fitted into a gap in a dialog head (#6797). */
 export const MIN_DOCKED_WIDTH = 200;
 

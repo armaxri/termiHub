@@ -1140,6 +1140,13 @@ trust is bound to, so a folder written differently but resolving to the same
 place is not a change. Ask only for what a release needs: every addition is
 shown to the user on update.
 
+An update keeps the installed copy's on/off state: a plugin the user disabled
+stays disabled, and the dialog says so. An enabled terminal backend is reloaded
+in place, which ends its open sessions — the dialog says how many first. Stored
+settings that no longer fit the new version's `settings` schema are reset to
+their defaults, and termiHub names them after the update, so keep a setting's
+key and type stable across releases where you can.
+
 A plugin can additionally publish an **update check** by setting `updateUrl` in
 its manifest to an HTTPS URL serving this JSON document:
 

@@ -8,7 +8,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
@@ -45,12 +45,7 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function shoot(
-  page: Page,
-  target: Locator,
-  name: string,
-  testInfo: { attach: Function }
-): Promise<void> {
+async function shoot(page: Page, target: Locator, name: string, testInfo: TestInfo): Promise<void> {
   for (const theme of THEMES) {
     await page.evaluate((t) => window.__visual.applyTheme(t), theme);
     await settle(page);
