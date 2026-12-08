@@ -1,0 +1,140 @@
+/**
+ * #6832: network tool tabs name what they ran against. Two pings, to
+ * `db1.example.com` and `gateway.lan`, leave a strip reading
+ * `Ping: db1.example.com | Ping: gateway.lan`, never `Ping | Ping`. A quick
+ * action focuses an idle tab of its tool instead of opening another, and
+ * opens a new tab once every tab of that tool holds a run. Screenshots and
+ * `index.json` land in screens/network-tool-tabs/ for review.
+ */
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { VisualHandle } from "./harness/visualHandle";
+import type { VisualScenario } from "./harness/mockBackend";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+    __VISUAL_SCENARIO__?: VisualScenario;
+  }
+}
+
+const DIR = join(SCREENS, "network-tool-tabs");
+const WINDOWS = [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+];
+const THEMES = ["dark", "light"];
+const NAME = "two-ping-tabs";
+const SITUATION = "Two finished pings, each tab named after its host, with the second tab active.";
+const id = (testId: string) => `[data-testid="${testId}"]`;
+const TABS = '[data-testid=tab-bar] [role="tab"]';
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+async function boot(page: Page, theme: string): Promise<void> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    window.__VISUAL_SCENARIO__ = { populated: true, answers: { network_ping_start: "task-1" } };
+  });
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator(id("sidebar")).waitFor();
+  await page.evaluate((t) => {
+    const store = window.__visual.store.getState() as unknown as {
+      setSidebarView(view: string): void;
+    };
+    store.setSidebarView("network-tools");
+    window.__visual.applyTheme(t);
+  }, theme);
+  await page.locator(id("network-quick-action-ping")).waitFor();
+}
+
+/** Press the sidebar's Ping quick action, ping `host` and let the run finish. */
+async function pingFromQuickAction(page: Page, host: string): Promise<void> {
+  await page.locator(id("network-quick-action-ping")).click();
+  await page.locator(id("ping-host")).fill(host);
+  await page.locator(id("ping-start")).click();
+  await page.evaluate(() =>
+    window.__visual.emit("network-ping-complete", {
+      taskId: "task-1",
+      canceled: false,
+      stats: {
+        sent: 4,
+        received: 4,
+        lossPercent: 0,
+        minMs: 11.8,
+        avgMs: 12.4,
+        maxMs: 13.1,
+        jitterMs: 0.5,
+      },
+    })
+  );
+  await page.locator(id("ping-start")).waitFor();
+}
+
+async function tabTitles(page: Page): Promise<string[]> {
+  return page
+    .locator(TABS)
+    .evaluateAll((tabs) => tabs.map((t) => t.getAttribute("aria-label") ?? t.textContent ?? ""));
+}
+
+test.beforeAll(() => {
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(
+    join(DIR, "index.json"),
+    `${JSON.stringify(
+      [
+        {
+          name: NAME,
+          situation: SITUATION,
+          screenshots: WINDOWS.flatMap((w) =>
+            THEMES.map((theme) => `${NAME}--${w.width}x${w.height}--${theme}.png`)
+          ),
+        },
+      ],
+      null,
+      2
+    )}\n`
+  );
+});
+
+for (const viewport of WINDOWS) {
+  const size = `${viewport.width}x${viewport.height}`;
+  for (const theme of THEMES) {
+    test(`ping tabs are named after their hosts at ${size}, ${theme}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await boot(page, theme);
+
+      // An idle Ping tab is focused again, not doubled.
+      await page.locator(id("network-quick-action-ping")).click();
+      await page.locator(id("ping-host")).waitFor();
+      await page.locator(id("network-quick-action-ping")).click();
+      await expect(page.locator(TABS)).toHaveCount(1);
+
+      await page.locator(id("ping-host")).fill("db1.example.com");
+      await page.locator(id("ping-start")).click();
+      await expect(page.locator(TABS).first()).toContainText("db1");
+
+      // That tab holds a run now, so the quick action opens a second one.
+      await pingFromQuickAction(page, "gateway.lan");
+      await expect(page.locator(TABS)).toHaveCount(2);
+      const titles = await tabTitles(page);
+      expect(titles.join(" | ")).toMatch(/Ping: db1.*\|.*Ping: gateway/su);
+
+      await settle(page);
+      await page.screenshot({ path: join(DIR, `${NAME}--${size}--${theme}.png`) });
+    });
+  }
+}
