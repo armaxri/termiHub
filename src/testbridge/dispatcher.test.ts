@@ -451,6 +451,70 @@ describe("dispatchCommand", () => {
     });
   });
 
+  describe("readSerialInputLines", () => {
+    const lines = { dsr: true, cts: false, cd: false, ri: false };
+
+    it("forwards the session id to the injected dep and returns the lines", async () => {
+      const readSerialInputLines = vi.fn(async () => lines);
+      const { deps } = setup(`<div></div>`, { readSerialInputLines });
+
+      const res = await dispatchCommand(
+        { action: "readSerialInputLines", sessionId: "session-3" },
+        deps
+      );
+
+      expect(res).toEqual({ ok: true, action: "readSerialInputLines", value: lines });
+      expect(readSerialInputLines).toHaveBeenCalledWith("session-3");
+    });
+
+    it("passes through null for a session without serial line control", async () => {
+      const readSerialInputLines = vi.fn(async () => null);
+      const { deps } = setup(`<div></div>`, { readSerialInputLines });
+
+      const res = await dispatchCommand({ action: "readSerialInputLines", sessionId: "ssh" }, deps);
+
+      expect(res).toEqual({ ok: true, action: "readSerialInputLines", value: null });
+    });
+
+    it("fails when the session id is empty", async () => {
+      const readSerialInputLines = vi.fn(async () => lines);
+      const { deps } = setup(`<div></div>`, { readSerialInputLines });
+
+      const res = await dispatchCommand({ action: "readSerialInputLines", sessionId: "" }, deps);
+
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("sessionId");
+      expect(readSerialInputLines).not.toHaveBeenCalled();
+    });
+
+    it("fails cleanly when the dep is not wired", async () => {
+      const { deps } = setup(`<div></div>`);
+
+      const res = await dispatchCommand(
+        { action: "readSerialInputLines", sessionId: "session-3" },
+        deps
+      );
+
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("not available");
+    });
+
+    it("reports a port error from the dep", async () => {
+      const readSerialInputLines = vi.fn(async () => {
+        throw new Error("serial line control failed: device gone");
+      });
+      const { deps } = setup(`<div></div>`, { readSerialInputLines });
+
+      const res = await dispatchCommand(
+        { action: "readSerialInputLines", sessionId: "session-3" },
+        deps
+      );
+
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("device gone");
+    });
+  });
+
   describe("severAgentTransport", () => {
     it("forwards the agent id to the injected dep and returns its result", async () => {
       const severAgentTransport = vi.fn(async () => true);

@@ -38,11 +38,13 @@ import {
 import { auditLayout, type LayoutIssue } from "./layoutAudit";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import {
+  EMPTY_STATE_WINDOWS,
   SCREENS,
   SIDEBAR_ROWS,
   SIDEBAR_WIDTHS,
   SIDEBARS,
   STORE_DIALOGS,
+  THEMES,
   USAGE_DIR,
   WINDOWS,
   type SidebarRowKind,
@@ -744,8 +746,9 @@ for (const win of WINDOWS) {
 
     test("empty plugins view leads to the plugin index and back", async ({ page }, testInfo) => {
       // #6476: with nothing installed the Plugins view says what plugins are,
-      // shows no search box, and reaches Browse plugins in one click; Settings
-      // ▸ Plugins says nothing is installed and leads back to the view.
+      // shows no search box, and "Browse plugins…" reaches Settings ▸ Plugins ▸
+      // Add a plugin in one click (#6678); Settings ▸ Plugins says nothing is
+      // installed and leads back to the view.
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page);
       await showSidebar(page, "plugins");
@@ -757,7 +760,7 @@ for (const win of WINDOWS) {
       await empty.locator("[data-testid=plugin-browse]").click();
       const browse = page.locator("[data-testid=settings-plugin-catalog]");
       await browse.waitFor();
-      await expect(browse.getByRole("heading", { name: "Browse plugins" })).toBeInViewport();
+      await expect(browse.getByRole("heading", { name: "Add a plugin" })).toBeInViewport();
       await expect(page.locator("[data-testid=plugin-settings-empty]")).toContainText(
         "No plugins installed yet."
       );
@@ -869,6 +872,89 @@ for (const win of WINDOWS) {
       });
     }
   });
+}
+
+/** Expand a collapsible sidebar group by its toggle, if it is collapsed. */
+async function expandGroup(page: Page, toggle: string): Promise<void> {
+  const button = page.locator(`[data-testid=${toggle}]`);
+  await button.waitFor();
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+}
+
+/** Boot an empty profile in `theme`, with no tab open. */
+async function bootEmpty(page: Page, theme: string, scenario: VisualScenario = {}): Promise<void> {
+  await boot(page, { populated: false, ...scenario });
+  await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+  await settle(page);
+}
+
+for (const win of EMPTY_STATE_WINDOWS) {
+  for (const theme of THEMES) {
+    test.describe(`first use ${win.name} ${theme}`, () => {
+      test.use({ viewport: { width: win.width, height: win.height } });
+      // Screens land in screens/empty-states/<window>--<theme>/.
+      const where = `empty-states/${win.name}--${theme}`;
+
+      test("sidebar empty states", async ({ page }, testInfo) => {
+        // #6582: every sidebar a new user opens on an empty profile, with its
+        // collapsible groups expanded so their empty states show.
+        const report = new SurfaceReport(page, testInfo, where);
+        await bootEmpty(page, theme);
+        const sidebar = page.locator("[data-testid=sidebar]");
+        const cases = [
+          { view: "workspaces", empty: "[data-testid=workspace-empty-message]" },
+          { view: "recent-sessions", empty: "[data-testid=recent-sessions-empty]" },
+          { view: "files", empty: "[data-testid=file-browser-placeholder]" },
+          {
+            view: "network-tools",
+            empty: "[data-testid=network-monitors-section] .ui-empty",
+          },
+        ] as const;
+        for (const { view, empty } of cases) {
+          await showSidebar(page, view);
+          await expect(sidebar.locator(empty)).toBeVisible();
+          await report.check(`sidebar/${view}-empty`, "[data-testid=sidebar]");
+        }
+        // Files with no tab open offers a terminal.
+        await showSidebar(page, "files");
+        await expect(
+          sidebar.locator("[data-testid=file-browser-placeholder-new-terminal]")
+        ).toBeVisible();
+
+        // Remote agents start collapsed on a new profile: open the group.
+        await showSidebar(page, "connections");
+        await expandGroup(page, "connection-list-remote-agents-toggle");
+        const agents = sidebar.locator("[data-testid=remote-agents-none]");
+        await agents.scrollIntoViewIfNeeded();
+        await expect(agents).toBeVisible();
+        await report.check("sidebar/remote-agents-empty", "[data-testid=sidebar]");
+
+        // Schedules sit collapsed under the automations: open the group.
+        await showSidebar(page, "automations");
+        await expandGroup(page, "schedules-section-toggle");
+        const schedules = sidebar.locator("[data-testid=schedules-empty]");
+        await schedules.scrollIntoViewIfNeeded();
+        await expect(schedules).toBeVisible();
+        await report.check("sidebar/schedules-empty", "[data-testid=sidebar]");
+        await report.finish();
+      });
+
+      test("first launch", async ({ page }, testInfo) => {
+        // #6582: what a new user sees first: the empty window with its one
+        // first step (#6578) and the empty connections list. The one-time
+        // file-manager offer is due, but waits until a connection is saved,
+        // so it never covers the start screen (#6578).
+        const report = new SurfaceReport(page, testInfo, where);
+        await bootEmpty(page, theme, { firstLaunch: true });
+        await expect(page.locator("[data-testid=empty-window-new-connection]")).toBeVisible();
+        await expect(page.locator("[data-testid=connections-empty-new-connection]")).toBeVisible();
+        await report.check("window/first-launch", "body");
+        await expect(page.locator("[data-testid=file-manager-offer]")).toHaveCount(0);
+        await report.finish();
+      });
+    });
+  }
 }
 
 /** One toolbar action as rendered inline: its accessible name and form. */

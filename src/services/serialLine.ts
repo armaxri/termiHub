@@ -1,0 +1,124 @@
+/**
+ * Serial line control for serial tabs (#6753): send a BREAK, set DTR / RTS
+ * and pulse DTR to reset a board.
+ *
+ * The backend is the source of truth for the line levels; this store mirrors
+ * them per session so the "…" menu, the terminal context menu and the palette
+ * all show the same DTR / RTS ticks. Each action writes a marker into the
+ * tab's scrollback ("— break sent 12:04:31 —"), styled like the drop markers.
+ */
+import { create } from "zustand";
+import { getSerialLineState, serialLineControl } from "@/services/api";
+import { toast } from "@/components/ui";
+import { formatClock } from "@/components/Terminal/dropCopy";
+import { t, tf } from "@/i18n/catalog";
+import { errorMessage } from "@/utils/errorMessage";
+import type { SerialLineAction } from "@/types/generated/SerialLineAction";
+import type { SerialLineState } from "@/types/generated/SerialLineState";
+import type { TerminalTab } from "@/types/terminal";
+
+/** How long "Send break" holds the line (ms), as the backend's default. */
+export const BREAK_MS = 300;
+/** How long "Pulse DTR" drops DTR (ms), as the backend's default. */
+export const DTR_PULSE_MS = 100;
+
+/** Window event that writes a note line into a terminal's scrollback. */
+export const TERMINAL_NOTE_EVENT = "termihub:terminal-note";
+
+/** Detail of {@link TERMINAL_NOTE_EVENT}. */
+export interface TerminalNoteDetail {
+  tabId: string;
+  text: string;
+}
+
+interface SerialLineStore {
+  /** Line levels per session id, once known. */
+  states: Record<string, SerialLineState>;
+  setState: (sessionId: string, state: SerialLineState | null) => void;
+}
+
+/** Per-session line levels of the open serial tabs. */
+export const useSerialLineStore = create<SerialLineStore>((set) => ({
+  states: {},
+  setState: (sessionId, state) =>
+    set((s) => {
+      const states = { ...s.states };
+      if (state) states[sessionId] = state;
+      else delete states[sessionId];
+      return { states };
+    }),
+}));
+
+/**
+ * Whether a tab is a connected, direct serial terminal. Serial tabs on a
+ * remote agent are not offered line control yet.
+ */
+export function isSerialTerminalTab(tab: TerminalTab | null | undefined): tab is TerminalTab & {
+  sessionId: string;
+} {
+  return !!tab && tab.contentType === "terminal" && tab.config.type === "serial" && !!tab.sessionId;
+}
+
+/** Fetch a session's line levels into the store; quietly drops a failure. */
+export async function refreshSerialLineState(sessionId: string): Promise<void> {
+  try {
+    useSerialLineStore.getState().setState(sessionId, await getSerialLineState(sessionId));
+  } catch {
+    useSerialLineStore.getState().setState(sessionId, null);
+  }
+}
+
+/** The scrollback marker for an action that succeeded. */
+export function serialLineMarker(action: SerialLineAction, at: Date): string {
+  const time = formatClock(at);
+  switch (action.kind) {
+    case "sendBreak":
+      return tf("serialLine.marker.break", { time });
+    case "pulseDtr":
+      return tf("serialLine.marker.pulseDtr", { time });
+    case "setDtr":
+      return tf(action.on ? "serialLine.marker.dtrOn" : "serialLine.marker.dtrOff", { time });
+    case "setRts":
+      return tf(action.on ? "serialLine.marker.rtsOn" : "serialLine.marker.rtsOff", { time });
+  }
+}
+
+/**
+ * Run one line action on a serial tab: update the shown levels and mark the
+ * scrollback on success, toast on failure.
+ */
+export async function runSerialLineAction(
+  tab: { id: string; sessionId: string },
+  action: SerialLineAction
+): Promise<void> {
+  try {
+    const state = await serialLineControl(tab.sessionId, action);
+    useSerialLineStore.getState().setState(tab.sessionId, state);
+    const detail: TerminalNoteDetail = {
+      tabId: tab.id,
+      text: serialLineMarker(action, new Date()),
+    };
+    window.dispatchEvent(new CustomEvent(TERMINAL_NOTE_EVENT, { detail }));
+  } catch (err) {
+    toast.error(tf("serialLine.failed", { error: errorMessage(err) }));
+  }
+}
+
+/** The action that flips DTR from its shown level. */
+export function toggleDtrAction(state: SerialLineState | undefined): SerialLineAction {
+  return { kind: "setDtr", on: !(state?.dtr ?? true) };
+}
+
+/** The action that flips RTS from its shown level. */
+export function toggleRtsAction(state: SerialLineState | undefined): SerialLineAction {
+  return { kind: "setRts", on: !(state?.rts ?? true) };
+}
+
+/** Labels of the serial rows, shared by the menus. */
+export const SERIAL_LINE_LABELS = {
+  sendBreak: () => t("serialLine.sendBreak"),
+  dtr: () => t("serialLine.dtr"),
+  rts: () => t("serialLine.rts"),
+  pulseDtr: () => t("serialLine.pulseDtr"),
+  rtsFlowControlled: () => t("serialLine.rtsFlowControlled"),
+};

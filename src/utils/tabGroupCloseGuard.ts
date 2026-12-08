@@ -15,6 +15,7 @@ import { currentSessionView, effectiveExitedMap } from "@/store/sessionBridge";
 import { getAllLeaves } from "@/utils/panelTree";
 import { dirtyEditorTabs, tabCommandActivity, tabHasLiveSession } from "@/utils/tabLiveSession";
 import { settingsAskBeforeClose, type TabCloseTrigger } from "@/utils/closeConfirm";
+import { withProbedActivity, type ProbedActivity } from "@/utils/foregroundProbe";
 import type { TerminalTab } from "@/types/terminal";
 
 /**
@@ -26,11 +27,14 @@ import type { TerminalTab } from "@/types/terminal";
  * unknown) asks, so a group of idle prompts closes at once (#6751). Unsaved
  * editors always prompt, matching the single-tab dirty guard, which has no
  * opt-out. `runningCount` (of `liveCount`) lets the dialog name running
- * programs apart from idle sessions.
+ * programs apart from idle sessions. `probed` holds the local foreground
+ * probe's answers for tabs whose marks cannot tell (#6804, see
+ * {@link closeAfterProbe}).
  */
 export function assessBulkClose(
   tabs: TerminalTab[],
-  trigger: TabCloseTrigger
+  trigger: TabCloseTrigger,
+  probed?: ProbedActivity
 ): {
   liveCount: number;
   runningCount: number;
@@ -49,7 +53,7 @@ export function assessBulkClose(
   let confirmLive = false;
   for (const tab of tabs) {
     if (!tabHasLiveSession(tab, maps)) continue;
-    const activity = tabCommandActivity(tab.id).state;
+    const activity = tabCommandActivity(tab.id, probed).state;
     liveCount += 1;
     if (activity === "running") runningCount += 1;
     if (settingsAskBeforeClose(settings, trigger, activity)) confirmLive = true;
@@ -70,12 +74,13 @@ export function assessBulkClose(
  */
 export function requestTabGroupCloseConfirm(
   groupId: string,
-  trigger: TabCloseTrigger = "pointer"
+  trigger: TabCloseTrigger = "pointer",
+  probed?: ProbedActivity
 ): boolean {
   const group = getLayoutTabGroups().find((g) => g.id === groupId);
   if (!group) return false;
-  const tabs = getAllLeaves(group.rootPanel).flatMap((leaf) => leaf.tabs);
-  const { liveCount, runningCount, dirtyCount, prompt } = assessBulkClose(tabs, trigger);
+  const tabs = groupTabs(group);
+  const { liveCount, runningCount, dirtyCount, prompt } = assessBulkClose(tabs, trigger, probed);
   if (!prompt) return false;
   useAppStore.getState().setPendingSessionCloseConfirm({
     kind: "group",
@@ -91,8 +96,30 @@ export function requestTabGroupCloseConfirm(
 
 /** Close `groupId`, first confirming when it would end live sessions or lose edits. */
 export function closeTabGroupGuarded(groupId: string): void {
-  if (requestTabGroupCloseConfirm(groupId)) return;
-  useAppStore.getState().closeTabGroup(groupId);
+  const group = getLayoutTabGroups().find((g) => g.id === groupId);
+  closeAfterProbe(group ? groupTabs(group) : [], "pointer", (probed, waited) => {
+    if (waited && !getLayoutTabGroups().some((g) => g.id === groupId)) return;
+    if (requestTabGroupCloseConfirm(groupId, "pointer", probed)) return;
+    useAppStore.getState().closeTabGroup(groupId);
+  });
+}
+
+/**
+ * Run a bulk close's decision once the local foreground probe has answered for
+ * those of `tabs` whose marks cannot tell (#6804): at once when none needs it
+ * or the close-confirm choice never asks for `trigger`. See
+ * `withProbedActivity`.
+ */
+export function closeAfterProbe(
+  tabs: readonly TerminalTab[],
+  trigger: TabCloseTrigger,
+  decide: (probed: ProbedActivity, waited: boolean) => void
+): void {
+  withProbedActivity(tabs, decide, settingsAskBeforeClose(currentSettingsView(), trigger));
+}
+
+function groupTabs(group: { rootPanel: Parameters<typeof getAllLeaves>[0] }): TerminalTab[] {
+  return getAllLeaves(group.rootPanel).flatMap((leaf) => leaf.tabs);
 }
 
 /**
@@ -101,12 +128,14 @@ export function closeTabGroupGuarded(groupId: string): void {
  * the confirmation was raised (the caller must not close), `false` when nothing
  * would be lost.
  */
-export function requestPanelCloseConfirm(panelId: string): boolean {
-  const panel = getLayoutTabGroups()
-    .flatMap((g) => getAllLeaves(g.rootPanel))
-    .find((leaf) => leaf.id === panelId);
+export function requestPanelCloseConfirm(panelId: string, probed?: ProbedActivity): boolean {
+  const panel = findPanel(panelId);
   if (!panel) return false;
-  const { liveCount, runningCount, dirtyCount, prompt } = assessBulkClose(panel.tabs, "pointer");
+  const { liveCount, runningCount, dirtyCount, prompt } = assessBulkClose(
+    panel.tabs,
+    "pointer",
+    probed
+  );
   if (!prompt) return false;
   useAppStore.getState().setPendingSessionCloseConfirm({
     kind: "panel",
@@ -121,6 +150,15 @@ export function requestPanelCloseConfirm(panelId: string): boolean {
 
 /** Remove split panel `panelId`, first confirming when it would end sessions or lose edits. */
 export function closePanelGuarded(panelId: string): void {
-  if (requestPanelCloseConfirm(panelId)) return;
-  useAppStore.getState().removePanel(panelId);
+  closeAfterProbe(findPanel(panelId)?.tabs ?? [], "pointer", (probed, waited) => {
+    if (waited && !findPanel(panelId)) return;
+    if (requestPanelCloseConfirm(panelId, probed)) return;
+    useAppStore.getState().removePanel(panelId);
+  });
+}
+
+function findPanel(panelId: string) {
+  return getLayoutTabGroups()
+    .flatMap((g) => getAllLeaves(g.rootPanel))
+    .find((leaf) => leaf.id === panelId);
 }

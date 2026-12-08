@@ -8,7 +8,7 @@ use zeroize::Zeroizing;
 use crate::connection::config::{
     ConnectionFolder, ImportPreview, SavedConnection, SavedRemoteAgent,
 };
-use crate::connection::manager::{self, ConnectionManager};
+use crate::connection::manager::{self, ConnectionManager, DuplicatedConnection};
 use crate::connection::recovery::RecoveryWarning;
 use crate::connection::settings::AppSettings;
 use crate::credential::crypto::DecryptError;
@@ -188,6 +188,34 @@ pub fn save_connection<R: Runtime>(
     })
 }
 
+/// Duplicate saved connection `original_id` (in `original_source`, `None` =
+/// main store) as `connection` (#6841): the copy is placed directly after the
+/// original when it shares its folder, and the original's stored secrets are
+/// copied to it inside the backend. Returns the copy's persisted id and
+/// whether the secrets were copied.
+#[tauri::command]
+pub fn duplicate_connection<R: Runtime>(
+    connection: SavedConnection,
+    original_id: String,
+    original_source: Option<String>,
+    app: AppHandle<R>,
+    manager: State<'_, ConnectionManager>,
+) -> Result<DuplicatedConnection, TerminalError> {
+    debug!(original_id = %original_id, name = %connection.name, "Duplicating connection");
+    let arrived_as = connection.id.clone();
+    commit(&app, &[Fold::Connections], || {
+        let duplicated = manager
+            .duplicate_connection(connection, &original_id, original_source.as_deref())
+            .map_err(config_error)?;
+        crate::connections_projection::projection::record_saved_as(
+            &app,
+            &arrived_as,
+            &duplicated.id,
+        );
+        Ok(duplicated)
+    })
+}
+
 /// Delete a connection by ID, optionally from an external file.
 #[tauri::command]
 pub fn delete_connection<R: Runtime>(
@@ -271,6 +299,25 @@ pub fn save_folder<R: Runtime>(
     // persists a folder's `isExpanded` flip via `save_folder`).
     commit(&app, &[Fold::Connections], || {
         manager.save_folder(folder).map_err(config_error)
+    })
+}
+
+/// Move a folder under `parent_id` (`None` = the top level) to `index` among
+/// its new siblings (`None` = last) (#6839). Returns the folder's id after the
+/// move; its descendants' ids follow, as on a rename. A move into the folder
+/// itself, into one of its subfolders, or onto a sibling's name is refused.
+#[tauri::command]
+pub fn move_folder<R: Runtime>(
+    folder_id: String,
+    parent_id: Option<String>,
+    index: Option<usize>,
+    app: AppHandle<R>,
+    manager: State<'_, ConnectionManager>,
+) -> Result<String, TerminalError> {
+    commit(&app, &[Fold::Connections], || {
+        manager
+            .move_folder(&folder_id, parent_id.as_deref(), index)
+            .map_err(config_error)
     })
 }
 

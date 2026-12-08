@@ -57,6 +57,9 @@
  */
 :root {
   --app-toast-width: 340px;
+  /* Docked toast width (#6797); overridden inline on <html> while the docked
+     stack is moved into a gap in a dialog head. Defaults to the top-centre width. */
+  --app-toast-docked-width: min(340px, calc(100vw - var(--spacing-xl) * 2));
 }
 :root.th-toast-narrow [data-sonner-toaster] {
   --width: var(--app-toast-width) !important;
@@ -64,8 +67,9 @@
 
 /*
  * Docked over a tall dialog (#5715): no room above the dialog nor beside it,
- * so the stack sits top-centre (over the dialog head, clear of its close
- * button) and each toast collapses to one line — icon, ellipsized title,
+ * so the stack sits top-centre (over the dialog head, clear of its title, hints
+ * and close button: `useToastAvoidInset` moves it aside or below when the
+ * centre would hide them, #6797) and each toast collapses to one line — icon, ellipsized title,
  * action, close. The description follows the title on that line (#6693).
  * Pinned top-right above an editor's form (#5830) uses the same compact form,
  * so the toast fits the editor's title strip instead of covering its fields.
@@ -73,6 +77,10 @@
 :root.th-toast-docked [data-sonner-toaster],
 :root.th-toast-pinned [data-sonner-toaster] {
   --width: min(340px, calc(100vw - var(--spacing-xl) * 2)) !important;
+}
+/* Moved off a dialog head's text and buttons (#6797): the gap's width. */
+:root.th-toast-docked[style*="--app-toast-docked-width"] [data-sonner-toaster] {
+  --width: var(--app-toast-docked-width) !important;
 }
 :root.th-toast-pinned.th-toast-narrow [data-sonner-toaster] {
   --width: var(--app-toast-width) !important;

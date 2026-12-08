@@ -52,7 +52,8 @@ const STATES = {
     "toasts still sit one above the other, nothing overlaps and Retry is whole.",
   docked:
     "Three tabs were closed while a tall dialog fills the window: the undo offer sits as one " +
-    "line over the dialog head, 'Closed 3 tabs  zsh, bash, top', clear of the dialog's close.",
+    "line over the dialog head, 'Closed 3 tabs  zsh, bash, top', clear of the dialog's close " +
+    "and of the head's text: the 'Shift+Esc … to close' hint reads in full.",
   pinned:
     "Three tabs were closed while the connection editor is open: the undo offer is pinned as " +
     "one line above the form, over the editor's title strip, and covers no field.",
@@ -340,6 +341,13 @@ for (const viewport of WINDOWS) {
           .first()
           .boundingBox())!;
         expect(overlaps(box, close), "docked: the toast covers the dialog's close").toBe(false);
+        // ...and clear of the head's text (#6797): the hint that tells a
+        // keyboard user how to leave the overlay, and the tab's title.
+        const hint = (await dialog.locator(id("zoom-overlay-hint")).boundingBox())!;
+        expect(hint.width, "docked: the close hint shows").toBeGreaterThan(20);
+        expect(overlaps(box, hint), "docked: the toast covers the close hint").toBe(false);
+        const titleText = (await dialog.locator(".zoom-overlay__title").boundingBox())!;
+        expect(overlaps(box, titleText), "docked: the toast covers the tab title").toBe(false);
         await shot(page, "docked");
       });
 

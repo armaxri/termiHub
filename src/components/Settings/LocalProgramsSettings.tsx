@@ -2,8 +2,8 @@ import { useCallback, useMemo } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { AllowedPrograms } from "./AllowedPrograms";
-import { LocalProgramsSwitch } from "./LocalProgramsSwitch";
 import { ConfirmedCommands } from "./ConfirmedCommands";
+import { LocalProgramsSwitch } from "./LocalProgramsSwitch";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 interface LocalProgramsSettingsProps {

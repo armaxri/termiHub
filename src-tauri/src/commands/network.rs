@@ -89,9 +89,9 @@ pub async fn network_port_scan(
 ) -> Result<String, TerminalError> {
     // Validate up front so a bad spec rejects the command itself, wherever the
     // scan would run.
-    port_scan::parse_port_spec(&ports).map_err(|e| TerminalError::NetworkError(e.to_string()))?;
+    port_scan::parse_port_spec(&ports).map_err(|e| TerminalError::network_failure(e.code(), e))?;
     let targets = port_scan::parse_target_spec(&host)
-        .map_err(|e| TerminalError::NetworkError(e.to_string()))?;
+        .map_err(|e| TerminalError::network_failure(e.code(), e))?;
 
     let target = tool_runner::resolve_target(&manager, agent_tools::tool::PORT_SCAN)?;
     let params =
@@ -199,7 +199,7 @@ pub async fn network_ping_sweep(
     app: AppHandle,
 ) -> Result<String, TerminalError> {
     let targets = port_scan::parse_target_spec(&host)
-        .map_err(|e| TerminalError::NetworkError(e.to_string()))?;
+        .map_err(|e| TerminalError::network_failure(e.code(), e))?;
 
     let target = tool_runner::resolve_target(&manager, agent_tools::tool::PING_SWEEP)?;
     let params =
@@ -236,7 +236,12 @@ pub async fn network_dns_lookup(
     // where the lookup runs.
     record_type
         .parse::<DnsRecordType>()
-        .map_err(|e: ParseDnsRecordTypeError| TerminalError::NetworkError(e.to_string()))?;
+        .map_err(|e: ParseDnsRecordTypeError| {
+            TerminalError::network_failure(
+                Some(termihub_core::network::error::INVALID_PARAMS_CODE),
+                e,
+            )
+        })?;
 
     let target = tool_runner::resolve_target(&manager, agent_tools::tool::DNS)?;
     let params = agent_tools::dns_tool_params(&hostname, &record_type, server.as_deref());

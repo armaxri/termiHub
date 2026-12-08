@@ -17,7 +17,11 @@ import {
 } from "@/services/api";
 import { open as openFileDialog } from "@/services/nativeDialog";
 import { withLoggedFallback } from "@/utils/loggedFallback";
-import { buildMobaxtermImportPlan, isImportable } from "@/services/mobaxtermImport";
+import {
+  buildMobaxtermImportPlan,
+  isImportable,
+  presentImportSessions,
+} from "@/services/mobaxtermImport";
 import {
   applyMobaxtermGlobalAppearance,
   type GlobalAppearanceOptIn,
@@ -30,6 +34,7 @@ import {
 import { MobaxtermGlobalAppearanceSection } from "./MobaxtermGlobalAppearanceSection";
 import { MobaxtermHostKeyList } from "./MobaxtermHostKeyList";
 import { MobaxtermSessionList } from "./MobaxtermSessionList";
+import { useImportSessionSelection } from "./useImportSessionSelection";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "../Sidebar/BulkSshImportDialog.css";
@@ -97,7 +102,9 @@ function reportHostKeys(result: HostKeyImportResult) {
  * target and folder — importable ones selectable (all selected by default),
  * the rest with the reason they are skipped. Importing recreates MobaXterm's
  * folder tree under the chosen target folder; names collide-resolve within
- * each folder like the `~/.ssh/config` import. Passwords are never imported.
+ * each folder like the `~/.ssh/config` import. Sessions already in termiHub
+ * (#6812) are marked and start unticked; ticking them imports a copy.
+ * Passwords are never imported.
  * MobaXterm's accepted SSH host keys (#4852) are listed too and trusted only
  * when the user opts in; conflicting or invalid keys are shown and skipped.
  * MobaXterm's global colours, font and cursor (#4880) are offered the same
@@ -114,7 +121,6 @@ export function MobaxtermImportDialog({
   onApplySettings,
 }: MobaxtermImportDialogProps) {
   const [state, setState] = useState<LoadState>({ status: "discovering" });
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [folderId, setFolderId] = useState<string>(ROOT_FOLDER_VALUE);
   // Host keys are trust anchors: never imported without this explicit opt-in.
   const [importHostKeys, setImportHostKeys] = useState(false);
@@ -126,35 +132,58 @@ export function MobaxtermImportDialog({
     useState<GlobalAppearanceOptIn>(NO_APPEARANCE_OPT_IN);
 
   const folderOptions = useMemo(() => importFolderOptions(folders), [folders]);
+  const sessions = useMemo(() => (state.status === "ready" ? state.sessions : []), [state]);
+  const importable = useMemo(() => sessions.filter(isImportable), [sessions]);
+  // Sessions already in the target folder start unticked (#6812).
+  const present = useMemo(
+    () =>
+      presentImportSessions(
+        importable,
+        resolveImportFolderId(folderId),
+        folders,
+        existingConnections
+      ),
+    [importable, folderId, folders, existingConnections]
+  );
+  const {
+    chosen: selected,
+    reset: resetSelection,
+    toggle,
+    toggleAll,
+    setCopyAll,
+  } = useImportSessionSelection(importable, present);
 
-  const loadPreview = useCallback(async (path: string, isCancelled: () => boolean) => {
-    setState({ status: "loading", path });
-    try {
-      const preview = await previewMobaxtermImport(path);
-      if (isCancelled()) return;
-      const sessions = preview.sessions ?? [];
-      setSelected(new Set(sessions.filter(isImportable).map((s) => s.key)));
-      setImportHostKeys(false);
-      setAppearanceOptIn(NO_APPEARANCE_OPT_IN);
-      setState({
-        status: "ready",
-        path,
-        sessions,
-        hostKeys: preview.hostKeys ?? [],
-        globalAppearance: preview.globalAppearance ?? null,
-        notes: preview.notes ?? [],
-      });
-    } catch (err) {
-      if (!isCancelled()) setState({ status: "error", path, message: describeError(err) });
-    }
-  }, []);
+  const loadPreview = useCallback(
+    async (path: string, isCancelled: () => boolean) => {
+      setState({ status: "loading", path });
+      try {
+        const preview = await previewMobaxtermImport(path);
+        if (isCancelled()) return;
+        const sessions = preview.sessions ?? [];
+        resetSelection(sessions.filter(isImportable));
+        setImportHostKeys(false);
+        setAppearanceOptIn(NO_APPEARANCE_OPT_IN);
+        setState({
+          status: "ready",
+          path,
+          sessions,
+          hostKeys: preview.hostKeys ?? [],
+          globalAppearance: preview.globalAppearance ?? null,
+          notes: preview.notes ?? [],
+        });
+      } catch (err) {
+        if (!isCancelled()) setState({ status: "error", path, message: describeError(err) });
+      }
+    },
+    [resetSelection]
+  );
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     const isCancelled = () => cancelled;
     setState({ status: "discovering" });
-    setSelected(new Set());
+    resetSelection([]);
     setFolderId(ROOT_FOLDER_VALUE);
     void withLoggedFallback(
       discoverMobaxtermConfigs(),
@@ -170,7 +199,7 @@ export function MobaxtermImportDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, loadPreview]);
+  }, [open, loadPreview, resetSelection]);
 
   const handleChooseFile = async () => {
     const picked = await openFileDialog({ multiple: false, filters: MOBAXTERM_FILTERS });
@@ -178,8 +207,6 @@ export function MobaxtermImportDialog({
     await loadPreview(picked, () => false);
   };
 
-  const sessions = state.status === "ready" ? state.sessions : [];
-  const importable = sessions.filter(isImportable);
   const skipped = sessions.filter((s) => !isImportable(s));
   const hostKeys = state.status === "ready" ? state.hostKeys : [];
   const newHostKeys = hostKeys.filter((k) => k.status === "new" && k.fingerprint);
@@ -188,21 +215,6 @@ export function MobaxtermImportDialog({
   const appearanceUpdate = globalAppearance
     ? applyMobaxtermGlobalAppearance(settings, globalAppearance, appearanceOptIn)
     : null;
-
-  const toggleOne = (key: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-
-  const toggleAll = () => {
-    setSelected((prev) =>
-      prev.size === importable.length ? new Set() : new Set(importable.map((s) => s.key))
-    );
-  };
 
   const sourcePath = "path" in state ? state.path : null;
 
@@ -367,8 +379,10 @@ export function MobaxtermImportDialog({
               importable={importable}
               skipped={skipped}
               selected={selected}
-              onToggle={toggleOne}
+              present={present}
+              onToggle={toggle}
               onToggleAll={toggleAll}
+              onCopyAll={setCopyAll}
             />
           </>
         )}

@@ -81,6 +81,7 @@ BRIDGE_ACTIONS: frozenset[str] = frozenset(
         "select",
         "selectOptions",
         "severAgentTransport",
+        "readSerialInputLines",
         "stubNativeDialog",
         "terminalInput",
         "type",

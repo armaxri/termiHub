@@ -10,11 +10,27 @@ import {
 } from "@/store/layoutSelectors";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { getAllLeaves, findAdjacentLeaf, FocusDirection } from "@/utils/panelTree";
-import { closePanelGuarded, requestTabGroupCloseConfirm } from "@/utils/tabGroupCloseGuard";
+import {
+  closeAfterProbe,
+  closePanelGuarded,
+  requestTabGroupCloseConfirm,
+} from "@/utils/tabGroupCloseGuard";
 import { requestTabClose } from "@/utils/tabCloseFlow";
 import { settingsAskBeforeClose } from "@/utils/closeConfirm";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import { getCommandMarkTracker } from "@/services/commandMarks";
+import {
+  BREAK_MS,
+  DTR_PULSE_MS,
+  isSerialTerminalTab,
+  refreshSerialLineState,
+  runSerialLineAction,
+  toggleDtrAction,
+  toggleRtsAction,
+  useSerialLineStore,
+} from "@/services/serialLine";
+import type { SerialLineAction } from "@/types/generated/SerialLineAction";
+import type { SerialLineState } from "@/types/generated/SerialLineState";
 import { resetTerminalTextSize, stepTerminalTextSize } from "@/services/terminalTextSize";
 
 /**
@@ -274,23 +290,28 @@ function closeActiveTabGroup(): void {
   const groups = getLayoutTabGroups();
   if (groups.length <= 1) return;
   const activeTabGroupId = getActiveTabGroupId();
-  // A group holding live sessions or unsaved editors gets the count-aware group
-  // confirm (UX2-001), the same one the chip X raises.
-  if (requestTabGroupCloseConfirm(activeTabGroupId, "shortcut")) return;
-  const state = useAppStore.getState();
-  // Nothing in the group holds a session the guard above would ask about, so
-  // nothing runs there: the "running" choice does not ask (#6751).
-  const confirmEnabled = settingsAskBeforeClose(currentSettingsView(), "shortcut", "idle");
-  if (confirmEnabled) {
-    const activeGroup = groups.find((g) => g.id === activeTabGroupId);
-    state.setPendingShortcutCloseConfirm({
-      kind: "tab-group",
-      tabGroupId: activeTabGroupId,
-      label: activeGroup?.name ?? "this tab group",
-    });
-  } else {
-    state.closeTabGroup(activeTabGroupId);
-  }
+  const activeGroup = groups.find((g) => g.id === activeTabGroupId);
+  const tabs = activeGroup ? getAllLeaves(activeGroup.rootPanel).flatMap((leaf) => leaf.tabs) : [];
+  // A local shell without OSC 133 marks is asked of the foreground probe first (#6804).
+  closeAfterProbe(tabs, "shortcut", (probed, waited) => {
+    if (waited && !getLayoutTabGroups().some((g) => g.id === activeTabGroupId)) return;
+    // A group holding live sessions or unsaved editors gets the count-aware group
+    // confirm (UX2-001), the same one the chip X raises.
+    if (requestTabGroupCloseConfirm(activeTabGroupId, "shortcut", probed)) return;
+    const state = useAppStore.getState();
+    // Nothing in the group holds a session the guard above would ask about, so
+    // nothing runs there: the "running" choice does not ask (#6751).
+    const confirmEnabled = settingsAskBeforeClose(currentSettingsView(), "shortcut", "idle");
+    if (confirmEnabled) {
+      state.setPendingShortcutCloseConfirm({
+        kind: "tab-group",
+        tabGroupId: activeTabGroupId,
+        label: activeGroup?.name ?? "this tab group",
+      });
+    } else {
+      state.closeTabGroup(activeTabGroupId);
+    }
+  });
 }
 
 /** Continue the automation that waits in the active terminal, else the one that waits longest. */
@@ -310,6 +331,60 @@ function cycleTabGroup(delta: 1 | -1): void {
   const nextIdx = (idx + delta + groups.length) % groups.length;
   useAppStore.getState().setActiveTabGroup(groups[nextIdx].id);
 }
+
+// ── Serial line control (#6753) ───────────────────────────────────────────
+
+/** The active tab when it is a connected, direct serial terminal. */
+function activeSerialTab(): (TerminalTab & { sessionId: string }) | null {
+  const tab = getActiveTab(useAppStore.getState());
+  return isSerialTerminalTab(tab) ? tab : null;
+}
+
+/** Whether RTS of the active serial tab can be set by hand. */
+function activeSerialRtsSettable(): boolean {
+  const tab = activeSerialTab();
+  if (!tab) return false;
+  return !useSerialLineStore.getState().states[tab.sessionId]?.rtsFlowControlled;
+}
+
+/**
+ * Run a line action, built from the shown levels, on the active serial tab.
+ * The levels are read first when no menu has shown them yet.
+ */
+async function runOnActiveSerialTab(
+  build: (state: SerialLineState | undefined) => SerialLineAction
+): Promise<void> {
+  const tab = activeSerialTab();
+  if (!tab) return;
+  const states = () => useSerialLineStore.getState().states;
+  if (!states()[tab.sessionId]) await refreshSerialLineState(tab.sessionId);
+  await runSerialLineAction(tab, build(states()[tab.sessionId]));
+}
+
+const NO_SERIAL = "No serial tab selected";
+
+const SERIAL_LINE_COMMANDS: Record<string, ContextCommand> = {
+  "serial-send-break": {
+    isAvailable: () => activeSerialTab() !== null,
+    run: () => void runOnActiveSerialTab(() => ({ kind: "sendBreak", durationMs: BREAK_MS })),
+    unavailableReason: NO_SERIAL,
+  },
+  "serial-toggle-dtr": {
+    isAvailable: () => activeSerialTab() !== null,
+    run: () => void runOnActiveSerialTab(toggleDtrAction),
+    unavailableReason: NO_SERIAL,
+  },
+  "serial-toggle-rts": {
+    isAvailable: activeSerialRtsSettable,
+    run: () => void runOnActiveSerialTab(toggleRtsAction),
+    unavailableReason: "No serial tab whose RTS can be set",
+  },
+  "serial-pulse-dtr": {
+    isAvailable: () => activeSerialTab() !== null,
+    run: () => void runOnActiveSerialTab(() => ({ kind: "pulseDtr", durationMs: DTR_PULSE_MS })),
+    unavailableReason: NO_SERIAL,
+  },
+};
 
 /**
  * Registry of context-bound commands, keyed by keybinding action id. Consumed by
@@ -418,6 +493,12 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     run: () => dispatchToActiveTerminal("termihub:copy-last-command-output"),
     unavailableReason: NO_MARKS,
   },
+  // The "Latest output" pill's action (#6752), handled by the tab's pill.
+  "scroll-to-latest-output": {
+    isAvailable: () => activeTerminalTab() !== null,
+    run: () => dispatchToActiveTerminal("termihub:scroll-to-latest-output"),
+    unavailableReason: NO_TERMINAL,
+  },
   "move-tab-to-new-window": {
     isAvailable: () => activeTerminalTab() !== null,
     run: moveActiveTabToNewWindow,
@@ -445,6 +526,7 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
   // The Services (#6028, slice 6).
   "show-services": { isAvailable: () => true, run: showServicesView },
   "stop-all-services": { isAvailable: () => true, run: stopAllServices },
+  ...SERIAL_LINE_COMMANDS,
   "close-tab-group": {
     isAvailable: hasMultipleTabGroups,
     run: closeActiveTabGroup,

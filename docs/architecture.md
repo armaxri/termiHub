@@ -2144,6 +2144,15 @@ step:
   reads raw and never counts. It is asked only when the recorder or a Continue reads the prompt,
   never polled. Remote sessions (SSH, telnet, serial, agent) and Windows ConPTY answer `null`: the
   echo is decided on the far host, and ConPTY has no echo flag, so there the words are all there is.
+  The close confirm's "Only when a program is running" choice (#6751) asks the same PTY master
+  what runs in the foreground when a local shell sends no OSC 133 marks (#6804):
+  `session_foreground_program` answers whether the foreground process group is the shell's own
+  (idle) or another program's, by name (`classify_foreground`,
+  `core/src/connection/foreground_program.rs`). The close flows decide synchronously, so
+  `withProbedActivity` (`utils/foregroundProbe.ts`) runs the decision at once when no tab needs the
+  probe, and otherwise after it answers (bounded by `FOREGROUND_PROBE_TIMEOUT_MS`); a probe that
+  cannot tell, fails or times out leaves the tab `unknown`, which still asks. Windows ConPTY has no
+  foreground process group and answers `null`.
   What the terminal asks is read through `promptOfTerminal` (`services/passwordPrompt.ts`, #6070):
   its `read` answers once all output that had arrived at the call is in xterm's buffer
   (`TerminalOutputFlow.whenShown`, behind a plugin's parser and a repaint in progress), and never when
@@ -4071,13 +4080,14 @@ forbids it from fetching remote content, so any network access has to happen in 
   that file on the stable `main` branch
   (`https://raw.githubusercontent.com/armaxri/termiHub/main/plugins/index.json`), so a listing
   only changes through a reviewed PR. It ships **empty**: nothing third-party is suggested by
-  default. The URL is a setting (`pluginIndexUrl`, https only) for users who run their own index.
+  default. The URL is a setting (`pluginIndexUrl`, https only) for users who run their own index, folded
+  under "Use a different plugin index".
 - **Backend-only, bounded fetching.** `src-tauri/src/commands/plugin_fetch.rs` is the one client
   for every plugin network call (this and the PROD-051 update check): HTTPS only (validated before
   the request, `https_only` client), at most 3 redirects and only to HTTPS, no credentials in
   URLs, no cookies or auth headers, connect and overall timeouts, and hard size caps (index 1 MiB,
   package 50 MB) enforced by `Content-Length` and again while streaming. Nothing is fetched until
-  the user clicks **Load plugin index**.
+  the user clicks **Browse…** under Settings ▸ Plugins ▸ Add a plugin.
 - **Checksum before parse.** A package is streamed into a private temp file (`0600` in a `0700`
   cache directory on Unix) while it is hashed; only a file whose SHA-256 equals the index entry's
   is kept. Only then is it opened: package validation, then the id and version must equal the

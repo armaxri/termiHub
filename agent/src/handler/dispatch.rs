@@ -270,7 +270,13 @@ use termihub_core::monitoring::{
 /// …), so the file browser names it as it does for a direct session. The
 /// error code and message are unchanged: an older desktop ignores the data,
 /// an older agent sends none and the desktop types the failure by its code.
-const AGENT_PROTOCOL_VERSION: &str = "0.47.0";
+/// Bumped to 0.50.0 (after 0.48.0, #6779, and 0.49.0, #6780) for the
+/// additive, optional `errorCode` of `tool.done` and
+/// `data.tool_failure` of a failed `tool.run` (#6846): a network tool
+/// failure's machine slug (`dns`, `timeout`, `unreachable`,
+/// `permission_denied`, …). An older desktop ignores both; from an older
+/// agent the desktop types the failure by its text.
+const AGENT_PROTOCOL_VERSION: &str = "0.50.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -2506,7 +2512,7 @@ fn register_tool_run(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Res
                 CancellationToken::new(),
             )
             .await
-            .map_err(|e| rpc_err(errors::INTERNAL_ERROR, e.to_string()))?;
+            .map_err(tool_run_error)?;
 
         let mut events = host.take();
         if !fractional_latency {
@@ -2516,6 +2522,21 @@ fn register_tool_run(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Res
         Ok::<_, ErrorObjectOwned>(json!({ "events": events, "result": result }))
     })?;
     Ok(())
+}
+
+/// The error of a failed `tool.run`: `INTERNAL_ERROR` with the tool's
+/// message, and — from protocol 0.50.0 (#6846) — the failure's machine slug in
+/// `data.tool_failure` when it has one, so the desktop types a DNS, timeout,
+/// unreachable or permission failure without reading the message.
+fn tool_run_error(e: termihub_core::tool::ToolError) -> ErrorObjectOwned {
+    match e.code() {
+        Some(code) => rpc_err_data(
+            errors::INTERNAL_ERROR,
+            e.to_string(),
+            termihub_core::protocol::errors::ToolErrorData::for_code(code),
+        ),
+        None => rpc_err(errors::INTERNAL_ERROR, e.to_string()),
+    }
 }
 
 /// `tool.start` (#3353): launch a streaming run and return at once. Events
@@ -4188,10 +4209,11 @@ mod tests {
     /// `replay_id` of `connection.output` and the end position of
     /// `session.getBuffer` (#5990), and 0.46.0 `host.addresses` with its
     /// `hostAddresses` capability (#6086), and 0.47.0 the optional
-    /// `data.file_failure` of a file error (#6611).
+    /// `data.file_failure` of a file error (#6611), and 0.50.0 the optional
+    /// `errorCode` of `tool.done` and `data.tool_failure` of `tool.run` (#6846).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.47.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.50.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
@@ -5993,6 +6015,19 @@ mod tests {
             result.get("error").is_some(),
             "expected error for invalid port spec: {result}"
         );
+        // The failure's slug rides in `data.tool_failure` (0.50.0, #6846).
+        assert_eq!(
+            result["error"]["data"]["tool_failure"], "invalid_params",
+            "{result}"
+        );
+    }
+
+    /// A tool failure without a category carries no `data` (#6846).
+    #[test]
+    fn tool_run_error_omits_data_for_an_uncategorised_failure() {
+        let e = tool_run_error(termihub_core::tool::ToolError::Execution("boom".into()));
+        assert!(e.data().is_none());
+        assert_eq!(e.code(), errors::INTERNAL_ERROR as i32);
     }
 
     #[tokio::test]

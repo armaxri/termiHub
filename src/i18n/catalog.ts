@@ -695,6 +695,19 @@ const en = {
   "drop.separator.restarted": "— restarted {time} —",
   "drop.separator.reconnectedTelnet":
     "— reconnected {time} — new telnet session; the remote state was not restored",
+  // ── Serial line control (#6753): menu rows and scrollback markers ──────
+  "serialLine.sendBreak": "Send break",
+  "serialLine.dtr": "DTR",
+  "serialLine.rts": "RTS",
+  "serialLine.pulseDtr": "Pulse DTR (reset board)",
+  "serialLine.rtsFlowControlled": "Hardware flow control drives RTS",
+  "serialLine.marker.break": "— break sent {time} —",
+  "serialLine.marker.dtrOn": "— DTR on {time} —",
+  "serialLine.marker.dtrOff": "— DTR off {time} —",
+  "serialLine.marker.rtsOn": "— RTS on {time} —",
+  "serialLine.marker.rtsOff": "— RTS off {time} —",
+  "serialLine.marker.pulseDtr": "— DTR pulsed {time} —",
+  "serialLine.failed": "Serial line control failed: {error}",
   "drop.overlay.scrollbackKept": "Scrollback is kept.",
   // ── Why a session ended: one cause line everywhere (#5831) ──────────────
   "drop.cause.user": "You disconnected this session.",
@@ -1028,7 +1041,13 @@ const en = {
   "service.next.edit": "Edit",
   "service.next.connectAgent": "Connect agent",
   "monitor.next.setUpAgain": "Set it up again",
-  "monitor.state.up": "Running",
+  "monitor.state.up": "Up",
+  "monitor.alert.down": "{name} is down: {detail}",
+  "monitor.alert.recovered": "{name} is up again: {detail}",
+  "monitor.alert.noResponse": "no response",
+  "monitor.alert.open": "Open",
+  "monitor.alert.badge.one": "{count} monitor down",
+  "monitor.alert.badge.other": "{count} monitors down",
   "monitor.state.checking": "Checking",
   "monitor.state.agentOffline": "Agent offline",
   "monitor.state.notStarted": "Not started",
@@ -1061,6 +1080,11 @@ const en = {
   "monitor.action.edit": "Edit",
   "monitor.action.open": "Open",
   "monitor.action.delete": "Delete",
+  "monitor.deleted": "Deleted monitor “{name}”.",
+  "monitor.deleted.checks.one": "Deleted monitor “{name}” and its {count} recorded check.",
+  "monitor.deleted.checks.other": "Deleted monitor “{name}” and its {count} recorded checks.",
+  "monitor.deleted.already": "Monitor “{name}” was already deleted",
+  "wol.deleted": "Deleted device “{name}”.",
   "monitor.menu": "Monitor {name}",
   "service.next.keepRunning": "Keep running",
   "service.next.letReach": "Let devices reach it",
@@ -1384,6 +1408,14 @@ const en = {
   "plugin.tooltip.version": "Version {version}",
   "plugin.tooltip.author": "By {author}",
   "plugin.tooltip.id": "ID {id}",
+
+  // ── Latest-output pill (#6752) ──────────────────────────────────────────
+  // Shown while the user is scrolled up and new output arrived below.
+  "terminal.latestOutput.label": "Latest output",
+  "terminal.latestOutput.oneNewLine": "1 new line",
+  "terminal.latestOutput.newLines": "{count} new lines",
+  "terminal.latestOutput.ariaLabel": "Scroll to latest output, {lines} below",
+  "terminal.latestOutput.announce": "New output below",
 
   // ── Terminal toolbar (#5756) ────────────────────────────────────────────
   // Layout icons stay visible; session and automation actions live in the "…"

@@ -90,7 +90,15 @@ for (const win of CAPTURE_WINDOWS) {
               await expect(page.locator(id("agent-setup-submit"))).toBeEnabled();
               break;
             case "ready-unsupported":
-              await expect(dialog).toContainText("unsupported");
+              // #6664: the host is warned (named by its processor) and Start
+              // stays disabled until a usable source is chosen.
+              await expect(page.locator(id("agent-setup-arch-warning"))).toContainText(
+                "Unsupported processor"
+              );
+              await expect(page.locator(id("agent-setup-arch-warning"))).toContainText(
+                "Linux / riscv64"
+              );
+              await expect(page.locator(id("agent-setup-submit"))).toBeDisabled();
               break;
             case "detection-failed":
               await expect(dialog).toContainText("Permission denied");

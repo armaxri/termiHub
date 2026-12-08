@@ -19,7 +19,7 @@ import { useAppStore } from "@/store/appStore";
 import { ConnectionList } from "./ConnectionList";
 import { TooltipProvider } from "@/components/ui";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
-import type { AgentDefinitionInfo } from "@/services/api";
+import type { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
 
 vi.mock("@/services/api", () => ({
   listAvailableShells: vi.fn(() => Promise.resolve([])),
@@ -38,16 +38,19 @@ vi.mock("./AgentNode", () => ({
   AgentNode: ({
     agent,
     filterQuery,
+    highlightQuery,
     sectionRef,
   }: {
     agent: RemoteAgentDefinition;
     filterQuery?: string;
+    highlightQuery?: string;
     sectionRef?: (el: HTMLDivElement | null) => void;
   }) =>
     React.createElement("div", {
       ref: sectionRef,
       "data-testid": `agent-node-${agent.id}`,
       "data-filter-query": filterQuery ?? "",
+      "data-highlight-query": highlightQuery ?? "",
     }),
 }));
 
@@ -73,6 +76,10 @@ function makeDef(overrides: Partial<AgentDefinitionInfo> = {}): AgentDefinitionI
     folderId: null,
     ...overrides,
   };
+}
+
+function makeAgentFolder(overrides: Partial<AgentFolderInfo> = {}): AgentFolderInfo {
+  return { id: "af-1", name: "Folder", parentId: null, isExpanded: false, ...overrides };
 }
 
 const baseSettings = {
@@ -275,5 +282,65 @@ describe("ConnectionList — Remote Agents search by agent name (#2485)", () => 
 
     expect(container.querySelector('[data-testid="agent-node-agent-dev0"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="agent-node-agent-prod"]')).not.toBeNull();
+  });
+
+  it("surfaces an agent by a matching folder name, filtering its tree (#6848)", async () => {
+    seedAgentsRegion({
+      remoteAgents: [
+        makeAgent({ id: "agent-a", name: "Alpha" }),
+        makeAgent({ id: "agent-b", name: "Beta" }),
+      ],
+      agentFolders: {
+        "agent-a": [makeAgentFolder({ id: "af-lab", name: "Lab racks" })],
+        "agent-b": [makeAgentFolder({ id: "af-other", name: "Other" })],
+      },
+    });
+    await render();
+
+    typeInto(agentFilterInput(), "racks");
+
+    const nodeA = container.querySelector('[data-testid="agent-node-agent-a"]');
+    expect(nodeA).not.toBeNull();
+    expect(nodeA?.getAttribute("data-filter-query")).toBe("racks");
+    expect(container.querySelector('[data-testid="agent-node-agent-b"]')).toBeNull();
+    expect(container.querySelector('[data-testid="connections-filter-empty"]')).toBeNull();
+  });
+
+  it("counts agent folder matches in the match count (#6848)", async () => {
+    seedAgentsRegion({
+      remoteAgents: [makeAgent({ id: "agent-a", name: "Alpha" })],
+      agentFolders: {
+        "agent-a": [
+          makeAgentFolder({ id: "af-lab", name: "Lab" }),
+          makeAgentFolder({ id: "af-bench", name: "Lab bench", parentId: "af-lab" }),
+        ],
+      },
+      agentDefinitions: {
+        "agent-a": [
+          makeDef({ id: "def-1", name: "lab console", folderId: "af-bench" }),
+          makeDef({ id: "def-2", name: "shell", folderId: "af-bench" }),
+        ],
+      },
+    });
+    await render();
+    const count = container.querySelector('[data-testid="connection-filter-count"]')!;
+
+    // Two folders and the one connection whose own name matches; "shell" is
+    // shown inside a matched folder but not counted.
+    typeInto(agentFilterInput(), "lab");
+    expect(count.textContent).toBe("3 matches");
+  });
+
+  it("passes the query for highlighting, also to a name-matched agent (#6848)", async () => {
+    seedAgentsRegion({
+      remoteAgents: [makeAgent({ id: "agent-dev0", name: "Dev Agent (dev0)" })],
+    });
+    await render();
+
+    typeInto(agentFilterInput(), " DEV0 ");
+
+    const node = container.querySelector('[data-testid="agent-node-agent-dev0"]');
+    expect(node?.getAttribute("data-filter-query")).toBe("");
+    expect(node?.getAttribute("data-highlight-query")).toBe("dev0");
   });
 });

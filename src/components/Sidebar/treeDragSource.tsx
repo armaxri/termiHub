@@ -15,7 +15,15 @@ export interface TreeDragSource {
   connectionFolderId?: string | null;
   /** For a dragged agent item: the agent it belongs to. */
   agentId?: string;
+  /**
+   * For a dragged connection folder (#6839): the folder and its subfolders,
+   * where it cannot be dropped.
+   */
+  blockedFolderIds?: ReadonlySet<string>;
 }
+
+/** `data.type` of a dragged connection folder (#6839). */
+export const FOLDER_DRAG_TYPE = "connection-folder";
 
 const IDLE: TreeDragSource = { type: null };
 
@@ -30,10 +38,14 @@ function dragSourceOf(event: DragStartEvent): TreeDragSource {
   const data = event.active.data.current;
   const type = typeof data?.type === "string" ? data.type : "unknown";
   const connection = data?.connection as SavedConnection | undefined;
+  // A folder drag carries a getter, so the subtree is only walked on drag start.
+  const blocked = data?.blockedFolderIds;
   return {
     type,
     connectionFolderId: connection ? connection.folderId : undefined,
     agentId: typeof data?.agentId === "string" ? data.agentId : undefined,
+    blockedFolderIds:
+      typeof blocked === "function" ? (blocked as () => ReadonlySet<string>)() : undefined,
   };
 }
 
