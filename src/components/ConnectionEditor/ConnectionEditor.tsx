@@ -123,6 +123,7 @@ import { sshJumpHostOptions } from "@/utils/jumpHost";
 import { remoteAgentConfigToRecord, toRemoteAgentConfig } from "@/utils/remoteAgentConfig";
 import { AgentSettingsForm } from "./AgentSettingsForm";
 import { buildTypeDefaults } from "./connectionTypeDefaults";
+import { labelLocalShellSchema } from "./localShellSchema";
 import { NamedCredentialPicker } from "./NamedCredentialPicker";
 import { findLeafByTab } from "@/utils/panelTree";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
@@ -1195,10 +1196,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         return;
       }
       const typeInfo = findSchema(effectiveRegistry, typeId);
-      const defaults = buildTypeDefaults(typeInfo, settings);
+      // This host's default shell does not apply to an agent's shells.
+      const defaults = buildTypeDefaults(
+        typeInfo,
+        isAgentDefinitionMode ? { ...settings, defaultShell: undefined } : settings
+      );
       setConnSettings(defaults);
     },
-    [effectiveRegistry, settings]
+    [effectiveRegistry, settings, isAgentDefinitionMode]
   );
 
   const closeThisTab = useCallback(() => {
@@ -1958,6 +1963,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     if (selectedType === "docker" && !runtimesLoading) {
       schema = filterRuntimeOptions(schema, dockerAvailable, podmanAvailable);
     }
+    if (selectedType === "local") {
+      // Display names and the default marker shared with Settings and the
+      // Session Picker (#6996); an agent's shells keep the agent's own default.
+      schema = labelLocalShellSchema(
+        schema,
+        isAgentDefinitionMode ? undefined : settings.defaultShell
+      );
+    }
     return filterCredentialFields(schema, credentialStoreStatus?.mode, credentialStorageChoose);
   }, [
     isAgentTransportMode,
@@ -1966,6 +1979,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     runtimesLoading,
     dockerAvailable,
     podmanAvailable,
+    isAgentDefinitionMode,
+    settings.defaultShell,
     credentialStoreStatus?.mode,
     credentialStorageChoose,
   ]);
