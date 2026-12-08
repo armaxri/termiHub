@@ -532,7 +532,7 @@ describe("UpdateSettings", () => {
         (query("update-auto-check") as HTMLElement).click();
       });
       expect(error).toHaveBeenCalledWith(
-        "Could not save the automatic update check setting",
+        "Couldn't save the automatic update check setting",
         expect.objectContaining({ description: "disk full" })
       );
       expect(query("update-auto-check")?.getAttribute("aria-checked")).toBe("true");
