@@ -48,7 +48,6 @@ Divergences from the original, by design:
 
 from __future__ import annotations
 
-import os
 import sys
 
 import pytest
@@ -69,6 +68,7 @@ from termihub_harness import (
     ssh_server_control,
     unique_name,
 )
+from termihub_harness.executable_stub import write_host_executable_stub
 
 pytestmark = pytest.mark.integration
 
@@ -109,7 +109,9 @@ class TestRemoteAgent(
     @pytest.fixture(autouse=True)
     def _cleanup_between_tests(self):
         yield
-        # Dismiss any leftover error dialog, then clear the tab slate.
+        # Close a setup dialog a failed attempt left open (#6880) and any
+        # leftover error dialog, then clear the tab slate.
+        self.close_agent_setup_if_present()
         self.dismiss_connection_error_if_present()
         self.close_all_tabs()
         self.switch_to_connections_sidebar()
@@ -215,8 +217,9 @@ class TestRemoteAgent(
     @pytest.mark.native_sshd
     def test_cancel_setup_leaves_no_partial_upload(self, tmp_path):
         # MT-AGENT-29 (#3686): cancelling a running setup aborts it and rolls the
-        # partial upload back. The throwaway file is random (incompressible) and
-        # not an ELF binary, so the arch check is skipped and the upload proceeds.
+        # partial upload back. The throwaway file is a host executable header
+        # (ELF on Linux, PE on Windows) padded with random, incompressible
+        # bytes: setup refuses a binary that is not one (#6659, #6880).
         # POSIX hosts upload into a fresh private dir per setup (#4287), so only
         # an upload that was not there before counts; Windows hosts upload to
         # one fixed name in the profile (#5449), which must not exist yet.
@@ -228,10 +231,7 @@ class TestRemoteAgent(
             pytest.skip(f"{sorted(before)} already exists on the SSH host (stale run)")
 
         binary = tmp_path / "termihub-agent"
-        with binary.open("wb") as fh:
-            chunk = os.urandom(1024 * 1024)
-            for _ in range(CANCEL_UPLOAD_BYTES // len(chunk)):
-                fh.write(chunk)
+        write_host_executable_stub(binary, CANCEL_UPLOAD_BYTES)
 
         name = unique_name("agent-setup-cancel")
         self.create_remote_agent(
