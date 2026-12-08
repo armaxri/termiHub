@@ -155,7 +155,8 @@ export function SerialStatus() {
   const tabId = useAppStore((s) => getActiveTab(s)?.id);
   const sessionId = useAppStore((s) => getActiveTab(s)?.sessionId ?? undefined);
   const liveRate = useLiveBaudRate(sessionId);
-  const isSerial = config?.type === "serial";
+  // A direct or an agent-hosted serial session (#6945).
+  const isSerial = serialStatusChip(config) !== null;
   useEffect(() => {
     if (isSerial && sessionId) void refreshSerialLineState(sessionId);
   }, [isSerial, sessionId]);

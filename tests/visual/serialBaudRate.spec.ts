@@ -1,7 +1,8 @@
 /**
  * #6931: the serial baud rate — the editor's picker with every common rate and
  * "Custom…", a custom rate typed in, and the status-bar chip's menu that
- * switches an open tab's rate and offers to save it. Each at the default and
+ * switches an open tab's rate and offers to save it — on a direct tab and on an
+ * agent-hosted one, which saves to its agent definition (#6945). Each at the default and
  * the minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts serialBaudRate --workers=1`.
@@ -42,13 +43,27 @@ const STATES = {
   "editor-custom": "A serial connection with a rate outside the list: is it shown, and editable?",
   "chip-menu":
     "Switch an open serial tab's baud rate from the status bar: which rate is it on, and can the switched rate be saved?",
+  "chip-menu-agent":
+    "Switch an agent-hosted serial tab's baud rate from the status bar: which rate is it on, and can the switched rate be saved to the agent's connection?",
 } as const;
 
 const CAPTURES = new CaptureSet("serial-baud", STATES);
 
+/** A serial connection saved on the lab agent (#6945), at 115200. */
+const AGENT_LAB = "agent-lab";
+const AGENT_UART = {
+  id: "agent-def-uart",
+  name: "Lab UART",
+  sessionType: "serial",
+  config: { port: "/dev/ttyAMA0", baudRate: "115200" },
+  persistent: false,
+  folderId: null,
+};
+
 const SCENARIO: VisualScenario = {
   builtinTypes: true,
   extraConnections: [BENCH, CUSTOM],
+  agentDefinitions: { [AGENT_LAB]: [AGENT_UART] },
   answers: {
     list_serial_ports: ["/dev/ttyUSB0", "/dev/ttyACM0"],
     list_serial_port_infos: [
@@ -84,6 +99,31 @@ async function openSerialTab(page: Page): Promise<void> {
   );
 }
 
+/** Open a connected serial tab on the lab agent's definition, as the agent tree does. */
+async function openAgentSerialTab(page: Page): Promise<void> {
+  await page.evaluate(
+    ({ agentId, def }) => {
+      window.__visual.store.getState().addTab(
+        def.name,
+        "remote-session",
+        {
+          type: "remote-session",
+          config: {
+            agentId,
+            sessionType: "serial",
+            ...def.config,
+            persistent: false,
+            title: def.name,
+            definitionId: def.id,
+          },
+        } as never,
+        { contentType: "terminal", sessionId: "agent-serial-1" }
+      );
+    },
+    { agentId: AGENT_LAB, def: AGENT_UART }
+  );
+}
+
 for (const win of CAPTURE_WINDOWS) {
   for (const theme of CAPTURE_THEMES) {
     test.describe(`serial baud rate at ${win.width}x${win.height}, ${theme}`, () => {
@@ -112,6 +152,16 @@ for (const win of CAPTURE_WINDOWS) {
         await chip.click();
         await expect(page.locator(id("status-bar-serial-baud-save"))).toBeVisible();
         await CAPTURES.shoot(page, "chip-menu", win, theme, "body");
+        await page.keyboard.press("Escape");
+
+        await openAgentSerialTab(page);
+        const agentChip = page.locator(id("status-bar-serial"));
+        await expect(agentChip).toContainText("ttyAMA0 · 921600");
+        await agentChip.click();
+        await expect(page.locator(id("status-bar-serial-baud-save"))).toContainText(
+          "Save 921600 baud to the connection"
+        );
+        await CAPTURES.shoot(page, "chip-menu-agent", win, theme, "body");
       });
     });
   }
