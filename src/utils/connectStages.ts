@@ -162,6 +162,11 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
    * in its hint (#6749). Absent: the default shell.
    */
   shellProgram?: string;
+  /**
+   * The port a direct serial connection opens, offered alternatives for when
+   * it is not found (#6932). Absent for an agent-hosted serial session.
+   */
+  serialPort?: string;
 }
 
 /** The shell a local connection's settings name, if any (#6749). */
@@ -198,6 +203,10 @@ export function connectOverlayIdentity(config: {
       ? inner.existingContainer.trim()
       : undefined;
   const shellProgram = sessionType === "local" ? localShellProgram(inner) : undefined;
+  const serialPort =
+    config.type === "serial" && typeof inner.port === "string" && inner.port.trim() !== ""
+      ? inner.port
+      : undefined;
   return {
     sessionType,
     viaAgent,
@@ -205,5 +214,6 @@ export function connectOverlayIdentity(config: {
     ...(keyPath ? { keyPath } : {}),
     ...(containerName ? { containerName } : {}),
     ...(shellProgram ? { shellProgram } : {}),
+    ...(serialPort ? { serialPort } : {}),
   };
 }

@@ -33,6 +33,7 @@ import { t } from "@/i18n/catalog";
 import { formatElapsed } from "@/utils/formatters";
 import { CredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
 import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
+import { SerialPortQuickPicks } from "./SerialPortQuickPicks";
 import { markTerminalRefocusPending } from "./terminalRefocus";
 import { DEFAULT_SHELL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { MAX_AGENT_SPAWN_ATTEMPTS } from "./terminalConnectionPlan";
@@ -72,6 +73,8 @@ interface TerminalConnectionOverlayProps {
   containerName?: string;
   /** The shell a local connection starts, named in its start-failure hint (#6749). */
   shellProgram?: string;
+  /** The port a direct serial connection opens; a missing one gets quick picks (#6932). */
+  serialPort?: string;
 }
 
 /** Seconds after which a still-pending connect is flagged as unusually slow. */
@@ -115,6 +118,7 @@ export function TerminalConnectionOverlay({
   keyPath,
   containerName,
   shellProgram,
+  serialPort,
 }: TerminalConnectionOverlayProps) {
   const closeTab = useAppStore((s) => s.closeTab);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
@@ -401,6 +405,13 @@ export function TerminalConnectionOverlay({
   const hostKeyRejected = phase === "failed" && errorKind === "host-key-rejected";
   const selfExplaining = phase === "failed" && isSelfExplainingErrorKind(errorKind);
   const showSteps = failedAt !== undefined || steps.length === 1;
+  // A missing serial port offers the ports that are there now (#6932).
+  const serialPortMissing =
+    phase === "failed" &&
+    errorKind === "not-found" &&
+    backendFamily === "serial" &&
+    !viaAgent &&
+    serialPort !== undefined;
   // Same words as the ConnectProgress defaults; spelled out for the announcement.
   const headings: Record<ConnectProgressPhase, string> = {
     // A refused / unreachable / unresolvable host names itself (#5183), as
@@ -508,6 +519,13 @@ export function TerminalConnectionOverlay({
             to enter new credentials inline and reconnect (#3089), as the
             primary action (#6485). */}
         {errorKind === "auth" && <CredentialReentry tabId={tabId} primary={reentryPrimary} />}
+        {serialPortMissing && (
+          <SerialPortQuickPicks
+            tabId={tabId}
+            configuredPort={serialPort}
+            connectionId={connectionId}
+          />
+        )}
         {detailsOnly && <ConnectErrorDetails error={error} />}
       </ConnectProgress>
     </div>

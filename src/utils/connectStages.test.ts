@@ -76,6 +76,21 @@ describe("connectOverlayIdentity", () => {
     });
   });
 
+  it("carries a direct serial connection's port, not an agent-hosted one's (#6932)", () => {
+    expect(
+      connectOverlayIdentity({ type: "serial", config: { port: "/dev/ttyUSB0" } }).serialPort
+    ).toBe("/dev/ttyUSB0");
+    expect(connectOverlayIdentity({ type: "serial", config: { port: " " } }).serialPort).toBe(
+      undefined
+    );
+    expect(
+      connectOverlayIdentity({
+        type: "remote-session",
+        config: { agentId: "a", sessionType: "serial", port: "/dev/ttyUSB0" },
+      }).serialPort
+    ).toBeUndefined();
+  });
+
   it("names an attached Docker container, but not a Compose service or image (#6631)", () => {
     const docker = (config: Record<string, unknown>) =>
       connectOverlayIdentity({ type: "docker", config }).containerName;
