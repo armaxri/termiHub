@@ -166,6 +166,34 @@ describe("SecuritySettings", () => {
     expect(query("auto-lock-timeout")).not.toBeNull();
   });
 
+  it("says when the OS keychain cannot be reached and offers a master password (#6964)", async () => {
+    useAppStore.setState({
+      credentialStoreStatus: { mode: "os_keychain", status: "unavailable" },
+    });
+
+    await render();
+
+    const notice = query("os-keychain-unavailable");
+    expect(notice?.getAttribute("role")).toBe("alert");
+    expect(notice?.textContent).toContain("termiHub can't reach the OS Keychain");
+    await act(async () => {
+      (query("os-keychain-unavailable-use-master-password") as HTMLButtonElement).click();
+    });
+    // The master-password setup opens in its place.
+    expect(query("master-password-setup")).not.toBeNull();
+    expect(query("os-keychain-unavailable")).toBeNull();
+  });
+
+  it("shows no keychain notice while the OS keychain answers", async () => {
+    useAppStore.setState({
+      credentialStoreStatus: { mode: "os_keychain", status: "unlocked" },
+    });
+
+    await render();
+
+    expect(query("os-keychain-unavailable")).toBeNull();
+  });
+
   it("hides auto-lock dropdown when mode is not master_password", async () => {
     useAppStore.setState({
       credentialStoreStatus: { mode: "none", status: "unlocked" },
