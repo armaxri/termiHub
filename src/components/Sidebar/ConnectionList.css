@@ -678,6 +678,17 @@
   color: var(--text-primary);
   box-shadow: var(--shadow-dropdown);
   white-space: nowrap;
+  flex-wrap: wrap;
+}
+
+/* Why the folder under a dragged folder refuses it (#6895): its own line, in
+   the error colour of the refused row's outline. */
+.connection-tree__drag-overlay-refusal {
+  flex-basis: 100%;
+  max-width: 280px;
+  white-space: normal;
+  font-size: var(--font-size-xs);
+  color: var(--color-error);
 }
 
 /* Agent node — the connection-state dot now renders via the shared StatusDot

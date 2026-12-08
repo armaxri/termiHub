@@ -91,3 +91,17 @@ export function splitNetworkToolTitle(
   if (!target) return null;
   return { prefix, target, detail };
 }
+
+/** A dot between two digits: an IP address (`192.168.1.10`) or a version. */
+const DOTTED_NUMBER = /\d\.\d/u;
+
+/**
+ * Whether `title` holds a dotted number such as an IP address (#6895). The UI
+ * font kerns `2.` and `.1` so tightly that, at tab size, the dot between them
+ * all but disappears (`192.168.1.10` reads `192168.1.10`): the text is intact,
+ * only drawn too tight. Such a title is drawn with tabular figures, whose
+ * digits keep their side bearings, so every dot shows.
+ */
+export function hasDottedNumber(title: string): boolean {
+  return DOTTED_NUMBER.test(title);
+}

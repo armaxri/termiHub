@@ -20,6 +20,8 @@ export interface TreeDragSource {
    * where it cannot be dropped.
    */
   blockedFolderIds?: ReadonlySet<string>;
+  /** For a dragged connection folder: its id (#6895). */
+  folderId?: string;
 }
 
 /** `data.type` of a dragged connection folder (#6839). */
@@ -40,12 +42,14 @@ function dragSourceOf(event: DragStartEvent): TreeDragSource {
   const connection = data?.connection as SavedConnection | undefined;
   // A folder drag carries a getter, so the subtree is only walked on drag start.
   const blocked = data?.blockedFolderIds;
+  const folder = data?.folder as { id?: unknown } | undefined;
   return {
     type,
     connectionFolderId: connection ? connection.folderId : undefined,
     agentId: typeof data?.agentId === "string" ? data.agentId : undefined,
     blockedFolderIds:
       typeof blocked === "function" ? (blocked as () => ReadonlySet<string>)() : undefined,
+    folderId: typeof folder?.id === "string" ? folder.id : undefined,
   };
 }
 

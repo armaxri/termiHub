@@ -35,9 +35,10 @@ export const REOPEN_TOAST_ID = "th-reopen-closed-tabs";
  * How long the reopen toast stays up (#5828). Every close made while it is
  * still on offer joins it (#5919), and replacing it restarts its timer, so the
  * undo stays reachable for this long after the last close. Once it is gone,
- * the next close starts a fresh toast for just that tab.
+ * the next close starts a fresh toast for just that tab. It is the shortest
+ * lifetime of any toast with a button, `MIN_ACTION_TOAST_MS` (#6904).
  */
-export const REOPEN_COALESCE_MS = 6000;
+export const REOPEN_COALESCE_MS = 10_000;
 
 /** At most this many tab titles are listed under a multi-tab toast. */
 const MAX_LISTED_TITLES = 3;

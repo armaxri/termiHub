@@ -5,6 +5,7 @@ import {
   computeLatencyTicks,
   computeYMax,
   formatLatencyTicks,
+  latencyLegend,
   niceCeil,
 } from "./latencyChartData";
 
@@ -245,5 +246,27 @@ describe("formatLatencyTicks (#4734)", () => {
 
   it("returns no labels for no ticks", () => {
     expect(formatLatencyTicks([])).toEqual([]);
+  });
+});
+
+describe("latencyLegend (#6895)", () => {
+  it("names a time axis in words with its unit, never a bare `t`", () => {
+    const legend = latencyLegend(true, "Response time");
+    expect(legend.x.label).toBe("Elapsed");
+    expect(legend.x.value(150)).toBe("150 s");
+    expect(legend.x.value(1.5)).toBe("1.5 s");
+    expect(legend.y.label).toBe("Response time");
+  });
+
+  it("counts samples from 1 without a time axis, and names latency by default", () => {
+    const legend = latencyLegend(false);
+    expect(legend.x.label).toBe("Sample");
+    expect(legend.x.value(0)).toBe("1");
+    expect(legend.x.value(4)).toBe("5");
+    expect(legend.y.label).toBe("Latency");
+  });
+
+  it("shows a dash when there is no value", () => {
+    expect(latencyLegend(true).x.value(null)).toBe("—");
   });
 });

@@ -176,3 +176,24 @@ export function resolveFolderDrop(
   if (parentId === folderId || parentId === (folder.parentId ?? null)) return null;
   return { parentId, index: null };
 }
+
+/**
+ * Why a folder dragged over `over` cannot be dropped there (#6895), or `null`
+ * when it can (or the drop would do nothing, as on its own parent). Shown
+ * while the folder is dragged, so a refused target says why before the drop:
+ * the same reasons {@link folderMoveRefusal} gives the store.
+ */
+export function folderDropRefusal(
+  folders: readonly ConnectionFolder[],
+  folderId: string,
+  over: FolderDropOver | null
+): string | null {
+  const folder = folders.find((f) => f.id === folderId);
+  if (!folder || !over) return null;
+  let parentId: string | null;
+  if (over.id === "root") parentId = null;
+  else if (over.type === "folder") parentId = over.id;
+  else return null;
+  if (parentId === (folder.parentId ?? null)) return null;
+  return folderMoveRefusal(folders, folderId, parentId);
+}

@@ -100,6 +100,19 @@ beside a new decision. Undo offers (any toast with a button) are not lost that w
 come back, with the time they had left, once it closes. Only a toast raised with `dismissOnModal`
 goes for good; no toast uses it today.
 
+**A toast with a button stays at least 10 seconds**
+([#6904](https://github.com/armaxri/termiHub/issues/6904)): Retry, Undo, Reopen, Switch on. Two
+parts to read and a button to reach, by pointer or by the toast hotkey, do not fit in the 4 seconds a
+plain toast gets. `toast.ts` raises any shorter lifetime to `MIN_ACTION_TOAST_MS` (the undo window);
+pass a longer one if the offer lasts longer. The timer pauses while the pointer is over the stack,
+while keyboard focus is in it, and while the window is hidden. Failures stay until dismissed anyway.
+
+**Every toast that reached the stack can be read again** under **Recent notifications** (the bell
+in the status bar, or the command palette): failures, background events and undo offers, the last
+50 of the session, newest first, with the time and any button still on offer. An undo's button
+shows there only while its toast is still on offer. Feedback a dialog showed in its own status line
+and loading toasts are not listed. The list is kept in memory only and is empty after a restart.
+
 Every `toast.success`, `toast.info` and `toast.promise` call carries a `// toast-policy: <reason>`
 comment naming why it is not visible in place (`background`, `off-screen`, `undo`,
 `no-in-place-surface`, `dialog-status`, `explains-outcome`). `src/components/ui/Toast/toastPolicy.test.ts`
