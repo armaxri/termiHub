@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  hasDottedNumber,
   isIdleNetworkToolTab,
   networkToolTabTitle,
   splitNetworkToolTitle,
@@ -65,5 +66,22 @@ describe("splitNetworkToolTitle (#6832)", () => {
       head: "DNS: build-server-01.eu.",
       tail: "example.com (AAAA) (2)",
     });
+  });
+});
+
+describe("hasDottedNumber (#6895)", () => {
+  it("finds IP addresses and versions, not host names", () => {
+    expect(hasDottedNumber("Ping: 192.168.1.10")).toBe(true);
+    expect(hasDottedNumber("Port scan: 10.0.0.0/24")).toBe(true);
+    expect(hasDottedNumber("agent v1.2")).toBe(true);
+    expect(hasDottedNumber("Ping: db1.example.com")).toBe(false);
+    expect(hasDottedNumber("Ping")).toBe(false);
+  });
+
+  it("keeps every dot of an IP target in the title text", () => {
+    const title = networkToolTabTitle("ping", "192.168.1.10");
+    expect(title).toBe("Ping: 192.168.1.10");
+    const parts = splitTabTitle(title);
+    expect(parts.head + parts.tail).toBe(title);
   });
 });

@@ -5,6 +5,8 @@
  * sidebar or the tunnel's Activity already shows is not toasted again.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 
 import type { IntentAck, ProjectionCacheState } from "@/services/transport";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
@@ -18,6 +20,7 @@ const { clientHooks, dispatchMock, toastMock } = vi.hoisted(() => ({
     loading: vi.fn(() => "toast-id"),
     success: vi.fn(),
     error: vi.fn(),
+    failure: (f: ToastFailure) => failureTo(toastMock.error, f),
     dismiss: vi.fn(),
   },
 }));
@@ -155,7 +158,7 @@ describe("tunnelSlice — the start-failure toast belongs to its tunnel (#6248)"
     const t1 = makeTunnel("t1", "db");
     pushView({ t1: makeState("t1", "disconnected") }, [t1]);
     await failStart("t1", [t1]);
-    expect(toastMock.error).toHaveBeenCalledWith("Failed to start db: refused", {
+    expect(toastMock.error).toHaveBeenCalledWith("Couldn't start db — refused", {
       id: "loading-1",
     });
 

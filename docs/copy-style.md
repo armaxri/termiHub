@@ -100,10 +100,61 @@ beside a new decision. Undo offers (any toast with a button) are not lost that w
 come back, with the time they had left, once it closes. Only a toast raised with `dismissOnModal`
 goes for good; no toast uses it today.
 
+**A toast with a button stays at least 10 seconds**
+([#6904](https://github.com/armaxri/termiHub/issues/6904)): Retry, Undo, Reopen, Switch on. Two
+parts to read and a button to reach, by pointer or by the toast hotkey, do not fit in the 4 seconds a
+plain toast gets. `toast.ts` raises any shorter lifetime to `MIN_ACTION_TOAST_MS` (the undo window);
+pass a longer one if the offer lasts longer. The timer pauses while the pointer is over the stack,
+while keyboard focus is in it, and while the window is hidden. Failures stay until dismissed anyway.
+
+**Every toast that reached the stack can be read again** under **Recent notifications** (the bell
+in the status bar, or the command palette): failures, background events and undo offers, the last
+50 of the session, newest first, with the time and any button still on offer. An undo's button
+shows there only while its toast is still on offer. Feedback a dialog showed in its own status line
+and loading toasts are not listed. The list is kept in memory only and is empty after a restart.
+
 Every `toast.success`, `toast.info` and `toast.promise` call carries a `// toast-policy: <reason>`
 comment naming why it is not visible in place (`background`, `off-screen`, `undo`,
 `no-in-place-surface`, `dialog-status`, `explains-outcome`). `src/components/ui/Toast/toastPolicy.test.ts`
 fails on an untagged call, so a new success toast always comes with its justification.
+
+## Error toasts
+
+A failure toast has one form ([#6903](https://github.com/armaxri/termiHub/issues/6903)):
+
+- **Title: "Couldn't <verb> <thing>".** It says what did not happen, names the thing, and is in
+  sentence case: "Couldn't stop tunnel “db”", "Couldn't save the recording".
+- **Description: the reason.** The error's human message, with any backend code stripped. Only its
+  first line shows; longer output (a stack, a command's stderr) goes to the log viewer.
+- **The raw error never goes in the title.** Not "Failed to stop monitor: connection refused".
+- **A Retry button when trying again is safe**: stop, pause, resume, save, reload, connect, copy.
+  Not for an action that would repeat a side effect (sending a file twice, running a command
+  twice).
+- **Words from the [glossary](#glossary)**: "Couldn't stop session", never "Failed to kill session".
+
+`toast.failure` builds it:
+
+```ts
+toast.failure({ title: `Couldn't stop ${name}`, reason: err, retry: () => stop(id) });
+```
+
+| Do                                                   | Don't                                       |
+| ---------------------------------------------------- | ------------------------------------------- |
+| Couldn't stop monitor — _connection refused_ · Retry | Failed to stop monitor: connection refused  |
+| Couldn't load bookmarks — _permission denied_        | Could not load bookmarks: permission denied |
+| Couldn't stop 3 sessions — _session not found_       | Failed to kill 3 sessions                   |
+
+Why "Couldn't": it reads as plain speech, it is the shortest of the three phrasings in use ("Failed
+to", "Could not", "Couldn't"), and it keeps the user's goal in front ("Couldn't save" rather than
+a report about the program). Why the split: a title that only names the action stays scannable in
+a stack of toasts, and screen readers announce the short title first, then the reason.
+
+Titles that already name the outcome ("Connection failed", "Upload interrupted") are fine; the rule
+is about the action toasts. `src/components/ui/Toast/errorToastCopy.test.ts` fails on a new error
+toast title that starts "Failed to" or "Could not" or carries the raw error. The toasts written
+before the rule are counted per file in `src/components/ui/Toast/errorToastBaseline.json`; the
+counts must match exactly, so the list only shrinks. After fixing toasts, lower the file's count
+(or remove the entry) in the same commit.
 
 ## Discarding unsaved changes
 

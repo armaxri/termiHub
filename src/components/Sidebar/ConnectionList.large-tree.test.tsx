@@ -133,6 +133,15 @@ describe("ConnectionList — large-tree tools (#6842)", () => {
     expect(q("folder-toggle-Ops").hasAttribute("aria-label")).toBe(false);
   });
 
+  it("shows no 0 on an empty collapsed folder, but still names it empty (#6895)", async () => {
+    await render([...FOLDERS, folder("Empty")]);
+    expect(q("folder-toggle-Empty")).not.toBeNull();
+    expect(q("folder-toggle-Empty-count")).toBeNull();
+    expect(q("folder-toggle-Empty").getAttribute("aria-label")).toBe("Empty, 0 connections");
+    // A folder with connections keeps its count.
+    expect(q("folder-toggle-Dev-count").textContent).toBe("3");
+  });
+
   it("Collapse all and Expand all set every folder", async () => {
     await render();
     await openTreeMenu();

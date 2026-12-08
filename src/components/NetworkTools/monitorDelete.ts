@@ -70,7 +70,7 @@ export async function deleteMonitorWithUndo(monitor: HttpMonitorState): Promise<
     if (isDeleteUndone(err)) return;
     deleted.show(id);
     frontendLog("http_monitor", `Failed to delete monitor ${id}: ${errorMessage(err)}`);
-    toast.error(`Failed to delete monitor: ${errorMessage(err)}`);
+    toast.failure({ title: "Couldn't delete monitor", reason: err });
   });
   showUndoToast(deletedMonitorMessage(name, checks), {
     testId: "monitor-delete-undo-toast",

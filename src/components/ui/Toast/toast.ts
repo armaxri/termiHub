@@ -1,6 +1,11 @@
 import { createElement } from "react";
 import { toast as sonnerToast } from "sonner";
 import { clock } from "@/utils/clock";
+import { failureReason } from "./failureReason";
+import { frontendError } from "@/utils/frontendLog";
+import { recordToast, type ToastHistoryKind } from "./toastHistory";
+
+export { FAILURE_REASON_MAX, failureReason } from "./failureReason";
 
 /**
  * A single inline action button rendered on a toast (a token-styled skin over
@@ -52,6 +57,7 @@ export interface ToastOptions {
   /**
    * Auto-dismiss duration in ms. Defaults follow the intent: success/info
    * auto-dismiss, errors persist until dismissed. Pass `Infinity` to persist.
+   * A toast with a button stays at least {@link MIN_ACTION_TOAST_MS} (#6904).
    */
   duration?: number;
   /** Optional inline action button (e.g. a retry affordance). */
@@ -74,6 +80,43 @@ export interface ToastOptions {
    * dialog, over a backdrop that blocks it.
    */
   dismissOnModal?: boolean;
+  /**
+   * Keep this toast out of the notification history (#6904). For a toast that
+   * only repeats what another one in the history already says.
+   */
+  history?: false;
+}
+
+/**
+ * A failed action, for {@link ToastApi.failure} (#6903). It follows the error
+ * toast rule in `docs/copy-style.md`: the title says what did not happen, the
+ * description says why, and a Retry is offered when trying again is safe.
+ */
+export interface ToastFailure {
+  /**
+   * What did not happen, as "Couldn't <verb> <thing>" in sentence case
+   * ("Couldn't stop tunnel “db”"). Never contains the error text.
+   */
+  title: string;
+  /**
+   * Why: the caught error (or a sentence). It is mapped to its human message
+   * (any backend code marker stripped) and shown as the description; only its
+   * first line shows, the full text goes to the log viewer.
+   */
+  reason?: unknown;
+  /**
+   * Run the action again. Adds a "Retry" button; pass it only when trying
+   * again is safe (stop, pause, resume, save, reload, connect).
+   */
+  retry?: () => void;
+  /** Another recovery button ("Show", "Open settings"). Ignored with `retry`. */
+  action?: ToastAction;
+  /** Test id of the Retry button, so a system test can press it. */
+  retryTestId?: string;
+  /** Explicit id, to replace a loading toast or an earlier failure in place. */
+  id?: string | number;
+  /** `data-testid` rendered on the toast element. */
+  testId?: string;
 }
 
 /** The success/error messages a loading toast resolves into. */
@@ -249,6 +292,56 @@ let deferring = false;
  * `TOAST_LIFETIME`; the `Toaster` sets none of its own).
  */
 const SONNER_DEFAULT_DURATION = 4000;
+
+/**
+ * The shortest lifetime of a toast with a button (#6904): the undo window
+ * (`UNDO_WINDOW_MS`). A toast offering Retry, Undo or Reopen has two parts to
+ * read and a button to reach, by pointer or by the toast hotkey; sonner's 4 s
+ * is too short for that. Hover, keyboard focus and a hidden window pause the
+ * timer (see `useToastFocusPause`), per WCAG 2.2.1.
+ */
+export const MIN_ACTION_TOAST_MS = 10_000;
+
+/** `opts` with a toast with a button given at least {@link MIN_ACTION_TOAST_MS}. */
+function withActionMinimum<T extends ToastOptions>(opts: T, fallback?: number): T {
+  if (!opts.action && !opts.cancel) return opts;
+  const duration = opts.duration ?? fallback ?? MIN_ACTION_TOAST_MS;
+  return { ...opts, duration: Math.max(duration, MIN_ACTION_TOAST_MS) };
+}
+
+/**
+ * Record a toast in the notification history (#6904) and return `opts` with
+ * its button tracked there, unless it opted out.
+ */
+function recorded<T extends ToastOptions & { id: string | number }>(
+  kind: ToastHistoryKind,
+  message: string,
+  opts: T
+): T {
+  if (opts.history === false) return opts;
+  const action = recordToast({
+    id: opts.id,
+    kind,
+    message,
+    description: opts.description,
+    action: opts.action,
+  });
+  return action ? { ...opts, action } : opts;
+}
+
+/**
+ * A success/info toast that is raised: recorded unless it goes to an open
+ * dialog's status line (feedback the dialog shows in place, #5830).
+ */
+function raiseTransient(
+  kind: "success" | "info",
+  message: string,
+  given: ToastOptions | undefined
+): string | number {
+  const opts = withActionMinimum(withId(given));
+  const inline = inlineSinks.length > 0 && !opts.action && !opts.cancel;
+  return showTransient({ kind, message, opts: inline ? opts : recorded(kind, message, opts) });
+}
 
 /**
  * The shortest lifetime an undo offer gets when it comes back after a dialog
@@ -530,6 +623,12 @@ export interface ToastApi {
   success(message: string, opts?: ToastOptions): string | number;
   /** Recoverable error. Persists until dismissed. Returns the toast id. */
   error(message: string, opts?: ToastOptions): string | number;
+  /**
+   * A failed action, in the one error toast form (#6903): `title` as the
+   * title, the human message of `reason` as the description, and a Retry
+   * button when `retry` is given. Persists until dismissed. Returns the id.
+   */
+  failure(failure: ToastFailure): string | number;
   /** Neutral informational message (auto-dismiss). Returns the toast id. */
   info(message: string, opts?: ToastOptions): string | number;
   /**
@@ -571,29 +670,39 @@ export interface ToastApi {
  */
 export const toast: ToastApi = {
   success(message, opts) {
-    return showTransient({ kind: "success", message, opts: withId(opts) });
+    return raiseTransient("success", message, opts);
   },
 
-  error(message, opts) {
-    cancelRedismiss(opts?.id);
-    forgetTransientSpec(opts?.id);
-    const shown = sonnerToast.error(message, {
-      id: sonnerIdOf(opts?.id),
-      description: opts?.description,
-      duration: opts?.duration ?? PERSIST_DURATION,
-      action: sonnerAction(opts?.action),
-      cancel: sonnerAction(opts?.cancel),
-      testId: opts?.testId,
+  error(message, given) {
+    cancelRedismiss(given?.id);
+    forgetTransientSpec(given?.id);
+    // An error without an id gets one, so its history entry can dismiss it.
+    const opts = recorded("error", message, withActionMinimum(withId(given), PERSIST_DURATION));
+    sonnerToast.error(message, {
+      id: sonnerIdOf(opts.id),
+      description: opts.description,
+      duration: opts.duration ?? PERSIST_DURATION,
+      action: sonnerAction(opts.action),
+      cancel: sonnerAction(opts.cancel),
+      testId: opts.testId,
     });
-    // Callers keep using their own id; sonner's own only when they gave none.
-    const id = opts?.id ?? adoptSonnerId(shown);
+    const { id } = opts;
     trackTransient(id, false);
-    trackModalStale(id, opts?.dismissOnModal);
+    trackModalStale(id, opts.dismissOnModal);
     return id;
   },
 
+  failure({ title, reason, retry, action, retryTestId, id, testId }) {
+    const { description, full } = failureReason(reason);
+    if (full !== undefined) frontendError("toast", `${title}: ${full}`);
+    const recovery: ToastAction | undefined = retry
+      ? { label: "Retry", onClick: retry, testId: retryTestId }
+      : action;
+    return toast.error(title, { description, action: recovery, id, testId });
+  },
+
   info(message, opts) {
-    return showTransient({ kind: "info", message, opts: withId(opts) });
+    return raiseTransient("info", message, opts);
   },
 
   loading(message, opts) {
@@ -620,10 +729,11 @@ export const toast: ToastApi = {
       (value) => {
         const msg =
           typeof messages.success === "function" ? messages.success(value) : messages.success;
-        showTransient({ kind: "success", message: msg, opts: { id } });
+        raiseTransient("success", msg, { id });
       },
       (error: unknown) => {
         const msg = typeof messages.error === "function" ? messages.error(error) : messages.error;
+        recordToast({ id, kind: "error", message: msg });
         sonnerToast.error(msg, { id: sonnerIdOf(id), duration: PERSIST_DURATION });
       }
     );

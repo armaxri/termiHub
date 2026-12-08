@@ -57,6 +57,27 @@ export interface MacroPlaybackResult {
   status: MacroPlaybackStatus;
   /** Number of steps successfully injected before the run ended. */
   stepsPlayed: number;
+  /**
+   * Text it typed is left on the input line without an Enter after it (#6926):
+   * a stop between keys leaves the part typed so far at the prompt, where the
+   * next thing typed is appended to it. Never cleared automatically.
+   */
+  lineLeft?: boolean;
+}
+
+/** Keys that end what is on an input line: Enter (CR or LF), Ctrl+C and Ctrl+U. */
+const LINE_ENDS = new Set(["\r", "\n", "\u0003", "\u0015"]);
+
+/**
+ * Whether text is left on the input line after `data` is typed, given whether
+ * some was left before it (#6926). Enter submits the line, and Ctrl+C or Ctrl+U
+ * clear it; anything typed after the last of them stays.
+ */
+export function lineLeftAfter(before: boolean, data: string): boolean {
+  let end = data.length - 1;
+  while (end >= 0 && !LINE_ENDS.has(data[end])) end -= 1;
+  if (end < 0) return before || data.length > 0;
+  return end < data.length - 1;
 }
 
 /** Optional lifecycle hooks fired as playback advances. */
@@ -158,15 +179,17 @@ export function runMacroPlayback(
     });
 
   const done = (async (): Promise<MacroPlaybackResult> => {
+    let lineLeft = false;
     for (let i = 0; i < steps.length; i++) {
-      if (cancelled) return { status: "cancelled", stepsPlayed: i };
+      if (cancelled) return { status: "cancelled", stepsPlayed: i, lineLeft };
       await sleep(computeStepDelay(steps[i], i, options));
-      if (cancelled) return { status: "cancelled", stepsPlayed: i };
+      if (cancelled) return { status: "cancelled", stepsPlayed: i, lineLeft };
       const delivered = await inject(steps[i].data);
-      if (!delivered) return { status: "error", stepsPlayed: i };
+      if (!delivered) return { status: "error", stepsPlayed: i, lineLeft };
+      lineLeft = lineLeftAfter(lineLeft, steps[i].data);
       hooks?.onProgress?.(i + 1, steps.length);
     }
-    return { status: "completed", stepsPlayed: steps.length };
+    return { status: "completed", stepsPlayed: steps.length, lineLeft };
   })();
 
   return { done, cancel };
