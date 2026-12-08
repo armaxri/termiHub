@@ -3579,13 +3579,16 @@ export async function checkForUpdates(force: boolean): Promise<UpdateInfo> {
  * Download and verify the in-app update to `expectedVersion` (#5758). Rejects
  * when this install updates from the release page, when the signed manifest
  * offers another version, or when the signature does not verify. Installs
- * nothing.
+ * nothing. A rejection is an `AppUpdateError` (`{ kind, message }`, #6898).
  */
 export async function downloadAppUpdate(expectedVersion: string): Promise<void> {
   await invoke("download_app_update", { expectedVersion });
 }
 
-/** Install the downloaded update and restart termiHub (#5758). */
+/**
+ * Install the downloaded update and restart termiHub (#5758). A rejection is an
+ * `AppUpdateError` (`{ kind, message }`, #6898).
+ */
 export async function installAppUpdateAndRestart(): Promise<void> {
   await invoke("install_app_update_and_restart");
 }
