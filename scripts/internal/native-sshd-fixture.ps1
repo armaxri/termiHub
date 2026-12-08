@@ -61,14 +61,18 @@
     self-test failure the sshd log, `sshd -t`, the task result and the
     OpenSSH event log are printed so CI shows the real cause.
 
-    client-ports -Pids '<pid> ...' (#6600) prints, as a JSON object, the
-    client (source) port of each named connection of the main sshd: the
-    socket's remote port when the TCP table names the connection as its
-    owner, else the last "Connection from ... port N" / "Accepted ... port N"
-    line that connection's PID wrote to the sshd log. The harness matches it
+    client-ports -Pids '<pid> ...' (#6600) prints, as JSON, the client
+    (source) port of each named connection of the main sshd it knows exactly
+    ("ports": the socket's remote port when the TCP table names the
+    connection as its owner, else the last "Connection from ... port N" /
+    "Accepted ... port N" line that connection's PID wrote to the sshd log),
+    plus every connection and server-side socket with its creation time
+    ("connections", "sockets"). On the runner the master owns every accepted
+    socket and sshd keeps its log locked (#6709, #6882), so the harness pairs
+    connections with sockets in creation order instead. It matches the result
     against its own app's sockets, so a test drops only its own connection
-    and never a parallel worker's. A log that cannot be read (sshd may hold
-    it without sharing reads, #6709) only leaves those connections out.
+    and never a parallel worker's. A log that cannot be read only leaves
+    those connections out of "ports".
 
     This script cannot be exercised off Windows; it is first verified by the
     nightly native-sshd jobs (integration-fixtures.yml, system-integration.yml).
@@ -546,19 +550,42 @@ function Write-FixtureSession {
 }
 
 function Write-FixtureClientPort([string]$PidList) {
-    # JSON {"<pid>": <client port>} for the named connections of the main
-    # sshd (direct children of its master; anything else is left out), so the
-    # harness can tell its own app's connection from a parallel worker's
-    # (#6600). A connection whose port is not known yet is left out too.
+    # JSON for the harness, so it can tell its own app's connection from a
+    # parallel worker's (#6600):
+    #   ports       {"<pid>": <client port>} for the named connections of the
+    #               main sshd whose port is known exactly (the TCP table, else
+    #               the sshd log). A connection whose port is not known yet,
+    #               or that is no direct child of the master, is left out.
+    #   connections every connection of the main sshd (the master's direct
+    #               sshd* children) with its creation time (Unix ms).
+    #   sockets     every server-side socket on the listen port with its
+    #               client port, owning PID and creation time (Unix ms).
+    # On the runner the master owns every accepted socket and sshd keeps its
+    # log locked (#6882), so "ports" often stays empty; the harness then pairs
+    # connections with sockets in creation order (termihub_harness/native_ssh.py).
     $ports = [ordered]@{}
+    $connections = @()
+    $sockets = @()
     $masterPid = Get-SshdMasterPid
     $tokens = @($PidList -split '[\s,]+' | Where-Object { $_ })
-    if ($null -ne $masterPid -and $tokens.Count -gt 0) {
-        $connections = @(Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId=$masterPid" |
-                ForEach-Object { [int]$_.ProcessId })
-        $wanted = @($tokens | ForEach-Object { [int]$_ } | Where-Object { $connections -contains $_ })
+    if ($null -ne $masterPid) {
+        $children = @(Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId=$masterPid" |
+                Where-Object { [string]$_.Name -like 'sshd*' })
+        $connectionPids = @($children | ForEach-Object { [int]$_.ProcessId })
+        $connections = @($children | ForEach-Object {
+                [ordered]@{ pid = [int]$_.ProcessId; created = ConvertTo-UnixMillisecond $_.CreationDate }
+            })
+        $table = @(Get-FixtureServerSocket)
+        $sockets = @($table | ForEach-Object {
+                [ordered]@{
+                    port    = [int]$_.RemotePort
+                    owner   = [int]$_.OwningProcess
+                    created = ConvertTo-UnixMillisecond $_.CreationTime
+                }
+            })
+        $wanted = @($tokens | ForEach-Object { [int]$_ } | Where-Object { $connectionPids -contains $_ })
         if ($wanted.Count -gt 0) {
-            Add-ClientPortFromTcpTable $wanted $ports
+            Add-ClientPortFromTcpTable -Wanted $wanted -Ports $ports -Table $table
             $missing = @($wanted | Where-Object { -not $ports.Contains("$_") })
             if ($missing.Count -gt 0) {
                 # The log is only the fallback: a problem reading it leaves
@@ -572,15 +599,34 @@ function Write-FixtureClientPort([string]$PidList) {
             }
         }
     }
-    Write-Output (ConvertTo-Json -InputObject $ports -Compress)
+    $result = [ordered]@{ ports = $ports; connections = $connections; sockets = $sockets }
+    Write-Output (ConvertTo-Json -InputObject $result -Depth 4 -Compress)
 }
 
-function Add-ClientPortFromTcpTable([int[]]$Wanted, $Ports) {
+function ConvertTo-UnixMillisecond($When) {
+    # A CIM / TCP-table timestamp as Unix milliseconds, $null when unknown.
+    if ($null -eq $When) {
+        return $null
+    }
+    try {
+        return [DateTimeOffset]::new(([datetime]$When).ToUniversalTime()).ToUnixTimeMilliseconds()
+    } catch {
+        return $null
+    }
+}
+
+function Get-FixtureServerSocket {
+    # The main sshd's established server-side sockets (local port = its
+    # listen port). A closing socket is left out: it may outlive its
+    # connection's process and would shift the creation-order pairing.
+    $listenPort = [int]((Get-Content -LiteralPath $PortFile -Raw).Trim())
+    @(Get-NetTCPConnection -LocalPort $listenPort -State Established -ErrorAction SilentlyContinue)
+}
+
+function Add-ClientPortFromTcpTable([int[]]$Wanted, $Ports, [object[]]$Table) {
     # An inherited socket stays owned by the process that accepted it (the
     # master), so this finds a connection only when it owns its own socket.
-    $listenPort = [int]((Get-Content -LiteralPath $PortFile -Raw).Trim())
-    $sockets = @(Get-NetTCPConnection -LocalPort $listenPort -State Established -ErrorAction SilentlyContinue)
-    foreach ($socket in $sockets) {
+    foreach ($socket in $Table) {
         $owner = [int]$socket.OwningProcess
         if ($Wanted -contains $owner) {
             $Ports["$owner"] = [int]$socket.RemotePort

@@ -190,10 +190,7 @@ class TestProductRunSessionEndLive(
             self.wait_connected(tab)
             self.switch_to_tab(tab)
             self.echo_round_trip(tab, "PR_END_LIVE_BEFORE_DROP")
-            pids = self.wait(
-                lambda: control.new_sessions(before, self.app.pid) or False,
-                what="its sshd session",
-            )
+            pids = self.wait_for_own_sessions(control, before, what="its sshd session")
             problems = self._grade_chip(session_down=False, label="chip-live")
             assert not problems, problems
         with self.step(

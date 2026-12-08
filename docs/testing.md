@@ -1631,8 +1631,14 @@ the connections other workers opened meanwhile (#6600). Instead
 connection whose peer is this test's own app. The client ports come from the
 app's sockets (`psutil`), and the server side names each connection's peer:
 `lsof` as the login user on macOS, and the fixture's `client-ports` action on
-Windows (the TCP table, else the PID-prefixed sshd log line that logged the
-connection's client port).
+Windows. That action names a connection's port exactly when it can (the TCP
+table, else the PID-prefixed sshd log line that logged the client port), and
+also lists every connection and established server-side socket with its
+creation time. On the runner the master owns every accepted socket and sshd
+keeps its log locked, so the harness pairs the master's connections with its
+sockets in creation order, the order the master accepts and spawns them
+(#6882). A wait for the session that times out names the app's ports, the
+connections seen and the ports mapped to them.
 
 **Deployed agent (#5424 macOS, #5511 Windows).** `remote_agent_fixtures` builds the
 `--features test-hooks` agent for the host
