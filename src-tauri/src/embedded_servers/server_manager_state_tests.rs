@@ -319,7 +319,10 @@ fn an_auto_start_waits_for_its_agent_and_then_starts_there_once() {
         "Starts when its agent connects. Waits until ",
     );
     // Until when, as data too: the same time the sentence names (#6892).
-    let until_ms = h.state("web").waits_until_ms.expect("a waiting row sends its deadline");
+    let until_ms = h
+        .state("web")
+        .waits_until_ms
+        .expect("a waiting row sends its deadline");
     let until = chrono::DateTime::from_timestamp_millis(until_ms)
         .unwrap()
         .with_timezone(&chrono::Local);
