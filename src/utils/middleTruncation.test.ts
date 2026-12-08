@@ -4,8 +4,9 @@ import {
   MIDDLE_TRUNCATION_TAIL_CHARS,
   middleTruncationWordsBudget,
   minCutHead,
+  nameSplitLadder,
   siblingTailBudget,
-  siblingTailLeavesHeadRoom,
+  tailLeavesHeadRoom,
   splitForMiddleTruncation,
   splitNameAmongSiblings,
   splitNameAmongSiblingsWithin,
@@ -325,7 +326,7 @@ describe('a sibling tail leaves its head room for its "…" (#6471)', () => {
     const room = 19 * 7;
     const { head, tail } = splitNameAmongSiblings(PROD, both);
     expect(drawn(head, tail, room)).toBe("Kproduction cluster");
-    expect(siblingTailLeavesHeadRoom(head, tail, room, measure)).toBe(false);
+    expect(tailLeavesHeadRoom(head, tail, room, measure)).toBe(false);
   });
 
   it("falls back to the plain cut when the head would get less than `K…`", () => {
@@ -335,11 +336,21 @@ describe('a sibling tail leaves its head room for its "…" (#6471)', () => {
     expect(drawn(parts.head, parts.tail, room)).toBe("Kubernetes…cluster");
   });
 
-  it("keeps the sibling tail while the head still draws its first character and `…`", () => {
-    const room = 20 * 7;
+  it("keeps the sibling tail while the head still draws a readable start and `…`", () => {
+    const room = 23 * 7;
     const parts = splitNameAmongSiblingsWithin(PROD, both, room, measure);
     expect(parts.tail).toBe("production cluster");
-    expect(drawn(parts.head, parts.tail, room)).toBe("K…production cluster");
+    expect(drawn(parts.head, parts.tail, room)).toBe("Kube…production cluster");
+  });
+
+  it("gives up the sibling tail before the head shrinks to a stub (#6861)", () => {
+    // `Ku…production cluster` fits, but two characters do not read as the name.
+    const room = 21 * 7;
+    const sibling = splitNameAmongSiblings(PROD, both);
+    expect(drawn(sibling.head, sibling.tail, room)).toBe("Ku…production cluster");
+    const parts = splitNameAmongSiblingsWithin(PROD, both, room, measure);
+    expect(parts).toEqual(splitNameForMiddleTruncation(PROD));
+    expect(drawn(parts.head, parts.tail, room)).toBe("Kubernetes ex…cluster");
   });
 
   it("keeps the sibling split when the whole name fits", () => {
@@ -360,8 +371,35 @@ describe('a sibling tail leaves its head room for its "…" (#6471)', () => {
     }
   });
 
-  it("keeps the first code point whole in the minimum head", () => {
-    expect(minCutHead("🚀 Launch")).toBe("🚀…");
+  it("gives way from the plain tail to its last words before the head is a stub (#6861)", () => {
+    const NIGHTLY = "Nightly backup of the Frankfurt database replica";
+    const siblings = [NIGHTLY, "Nightly cleanup"];
+    expect(
+      nameSplitLadder(NIGHTLY, splitNameAmongSiblings(NIGHTLY, siblings)).map((p) => p.tail)
+    ).toEqual(["database replica", "replica"]);
+    // The selected automation row at the minimum sidebar width: `Ni…database replica`.
+    const room = 19 * 7;
+    const parts = splitNameAmongSiblingsWithin(NIGHTLY, siblings, room, measure);
+    expect(drawn(parts.head, parts.tail, room)).toBe("Nightly bac…replica");
+  });
+
+  it("lists each shorter tail once, and only the split of a name that is not cut", () => {
+    expect(nameSplitLadder(PROD, splitNameAmongSiblings(PROD, both)).map((p) => p.tail)).toEqual([
+      "production cluster",
+      "cluster",
+    ]);
+    expect(nameSplitLadder("Release", { head: "Release", tail: "" })).toEqual([
+      { head: "Release", tail: "" },
+    ]);
+  });
+
+  it("keeps whole code points in the minimum head", () => {
+    expect(minCutHead("🚀🛰️ Launch")).toBe("🚀🛰️…");
+    expect(minCutHead("🚀 Launch")).toBe("🚀 La…");
+  });
+
+  it("never ends the minimum head on a space", () => {
+    expect(minCutHead("Run the job")).toBe("Run…");
   });
 });
 

@@ -867,7 +867,11 @@ shows that its fix passes before it deletes them.
 
 The `Rendered Visual Checks` job in `code-quality.yml` runs on every PR that
 touches the `frontend` area (`tests/visual/` is part of it) and on every push to
-`develop` and `main`. It is part of the `PR Gate`. The suite itself takes a few
+`develop` and `main`. It is part of the `PR Gate`. On a PR it runs as four
+Playwright shards, `Rendered Visual Checks (1/4)` to `(4/4)`, each uploading
+`visual-check-screenshots-shard-<k>`; a push or dispatch runs one unsharded job
+that uploads the complete `visual-check-screenshots` artifact and is the only
+run that reports stale allowlist entries. The suite itself takes a few
 minutes on the two CI workers; the sidebar row and overflow checks (#4954) are
 the slowest part, because they hover every row and boot a fresh app per
 overflow action.
@@ -877,7 +881,9 @@ overflow action.
 The `Terminal Glyph Checks` job runs only the glyph specs on `windows-latest`
 and `macos-latest` (DirectWrite and CoreText rasterise the terminal font
 differently from Linux) and uploads the graded rows as
-`terminal-glyph-rows-<os>`. It is part of the `PR Gate` too.
+`terminal-glyph-rows-<os>`. It runs post-merge only (every push to `develop`
+and `main`, and on dispatch), not on a PR and not in the `PR Gate` (CI strategy
+2026-12-08); the Linux glyph rows still gate a PR inside the visual checks.
 
 ## Test Data Attributes
 
@@ -1631,8 +1637,14 @@ the connections other workers opened meanwhile (#6600). Instead
 connection whose peer is this test's own app. The client ports come from the
 app's sockets (`psutil`), and the server side names each connection's peer:
 `lsof` as the login user on macOS, and the fixture's `client-ports` action on
-Windows (the TCP table, else the PID-prefixed sshd log line that logged the
-connection's client port).
+Windows. That action names a connection's port exactly when it can (the TCP
+table, else the PID-prefixed sshd log line that logged the client port), and
+also lists every connection and established server-side socket with its
+creation time. On the runner the master owns every accepted socket and sshd
+keeps its log locked, so the harness pairs the master's connections with its
+sockets in creation order, the order the master accepts and spawns them
+(#6882). A wait for the session that times out names the app's ports, the
+connections seen and the ports mapped to them.
 
 **Deployed agent (#5424 macOS, #5511 Windows).** `remote_agent_fixtures` builds the
 `--features test-hooks` agent for the host

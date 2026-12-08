@@ -87,21 +87,35 @@
 .services-sidebar__agent {
   display: flex;
   flex-direction: column;
+  gap: var(--spacing-xxs);
   padding: var(--spacing-xs) var(--spacing-md);
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
 }
 
-.services-sidebar__agent-name {
+.services-sidebar__agent:hover {
+  background: var(--bg-hover);
+}
+
+/* Name, state and count on one line, like the line of a group (#6888). */
+.services-sidebar__agent-head {
   display: flex;
   align-items: center;
   gap: var(--spacing-xs);
   min-width: 0;
+  font-size: var(--font-size-sm);
+}
+
+.services-sidebar__agent-head > svg {
+  flex-shrink: 0;
   color: var(--text-primary);
 }
 
-.services-sidebar__agent-name > svg {
-  flex-shrink: 0;
+.services-sidebar__agent-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
 }
 
 .services-sidebar__under-agent {

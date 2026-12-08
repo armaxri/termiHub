@@ -8,6 +8,7 @@ bastion's gateway count, and the server-control twin's session lookup and
 
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import subprocess
@@ -1136,3 +1137,152 @@ def test_windows_peer_ports_go_through_the_powershell_fixture(monkeypatch):
     assert control.peer_ports({"200"}) == {"200": 51001}
     assert calls[0][calls[0].index("-Action") + 1] == "client-ports"
     assert calls[0][-2:] == ["-Pids", "200"]
+
+
+# ── Windows: pairing connections with sockets in creation order (#6882) ─────
+# On the runner the master owns every accepted socket and sshd keeps its log
+# locked, so the fixture's exact "ports" is empty and the harness pairs the
+# master's connections with its sockets by creation time.
+
+
+def test_windows_peer_ports_pairs_connections_with_sockets_by_creation_time():
+    peers = native_ssh.windows_peer_ports(
+        json.dumps(
+            {
+                "ports": {},
+                "connections": [
+                    {"pid": 300, "created": 1_000_120},
+                    {"pid": 200, "created": 1_000_020},
+                ],
+                "sockets": [
+                    # All owned by the master (7): the TCP table cannot tell them apart.
+                    {"port": 51002, "owner": 7, "created": 1_000_100},
+                    {"port": 51001, "owner": 7, "created": 1_000_000},
+                    # Accepted, but its connection's sshd is not spawned yet.
+                    {"port": 51003, "owner": 7, "created": 1_000_200},
+                ],
+            }
+        )
+    )
+    assert peers == {"200": 51001, "300": 51002}
+
+
+def test_pair_by_creation_follows_the_masters_accept_order_under_a_backlog():
+    """Two clients connect before the master spawns the first connection's sshd."""
+    peers = native_ssh.pair_by_creation(
+        [("200", 1_000_300), ("300", 1_000_500)],
+        [(51002, 1_000_010), (51001, 1_000_000)],
+    )
+    assert peers == {"200": 51001, "300": 51002}
+
+
+def test_pair_by_creation_keeps_exact_matches_and_pairs_the_rest():
+    peers = native_ssh.pair_by_creation(
+        [("200", 1_000_020), ("300", 1_000_120), ("400", 1_000_220)],
+        [(51001, 1_000_000), (51002, 1_000_100), (51003, 1_000_200)],
+        {"300": 51002},
+    )
+    assert peers == {"200": 51001, "300": 51002, "400": 51003}
+
+
+def test_pair_by_creation_never_gives_a_connection_a_later_socket():
+    # 300's socket is not in the table (it is closing): it stays unpaired
+    # rather than taking the socket of the connection after it.
+    peers = native_ssh.pair_by_creation(
+        [("300", 1_000_000), ("400", 1_000_500)],
+        [(51004, 1_000_400)],
+    )
+    assert peers == {"400": 51004}
+
+
+def test_pair_by_creation_allows_rounding_slack_only():
+    slack = native_ssh.CREATION_SLACK_MS
+    peers = native_ssh.pair_by_creation([("200", 1_000_000)], [(51001, 1_000_000 + slack)])
+    assert peers == {"200": 51001}
+    late = native_ssh.pair_by_creation([("200", 1_000_000)], [(51001, 1_000_001 + slack)])
+    assert late == {}
+
+
+def test_windows_peer_ports_skips_entries_without_a_creation_time():
+    peers = native_ssh.windows_peer_ports(
+        json.dumps(
+            {
+                "ports": {"500": 51005},
+                "connections": [{"pid": 200, "created": None}, {"pid": 300, "created": 1_000_100}],
+                "sockets": [
+                    {"port": 51001, "created": 0},
+                    {"port": 51002, "created": 1_000_050},
+                    {"port": 51005, "created": 1_000_000},
+                ],
+            }
+        )
+    )
+    assert peers == {"500": 51005, "300": 51002}
+
+
+def test_new_sessions_on_windows_finds_the_apps_connection_without_the_log(monkeypatch):
+    """Nightly 47883132862: the fixture knew no port exactly, the wait timed out."""
+    control = native_ssh.NativeSshServerControl(KEYED, platform="win32")
+    ports = iter([{50000}, {50000, 51002}])
+    sessions = iter([{"100"}, {"100", "200", "300"}])
+    monkeypatch.setattr(native_ssh, "app_client_ports", lambda pid, port: next(ports))
+    monkeypatch.setattr(control, "session_pids", lambda: next(sessions))
+    fixture_json = json.dumps(
+        {
+            "ports": {},
+            "connections": [
+                {"pid": 100, "created": 900_000},
+                {"pid": 200, "created": 1_000_020},
+                {"pid": 300, "created": 1_000_120},
+            ],
+            "sockets": [
+                {"port": 50000, "owner": 7, "created": 899_990},
+                {"port": 51001, "owner": 7, "created": 1_000_000},
+                {"port": 51002, "owner": 7, "created": 1_000_100},
+            ],
+        }
+    )
+    monkeypatch.setattr(control, "_windows_fixture", lambda action, *extra: fixture_json)
+    before = control.session_snapshot(1234)
+    # 200 is a parallel worker's connection (port 51001); 300 is this app's.
+    assert control.new_sessions(before, 1234) == {"300"}
+    note = control.attribution_note()
+    assert "[51002]" in note and "'300': 51002" in note and "fixture:" in note
+
+
+def test_attribution_note_names_the_gap_when_nothing_is_mapped(monkeypatch):
+    control = native_ssh.NativeSshServerControl(KEYED, platform="win32")
+    assert "never polled" in control.attribution_note()
+    monkeypatch.setattr(native_ssh, "app_client_ports", lambda pid, port: {51002})
+    monkeypatch.setattr(control, "session_pids", lambda: {"300"})
+    monkeypatch.setattr(control, "_windows_fixture", lambda action, *extra: '{"ports":{}}')
+    before = native_ssh.SessionSnapshot(frozenset(), frozenset())
+    assert control.new_sessions(before, 1234) == set()
+    note = control.attribution_note()
+    assert "[51002]" in note and "['300']" in note and "peer ports {}" in note
+
+
+def test_wait_for_own_sessions_names_the_last_poll_on_a_timeout():
+    from types import SimpleNamespace
+
+    from termihub_harness.systemtest import SystemTest
+
+    class _Control:
+        def new_sessions(self, before, app_pid):
+            return set()
+
+        def attribution_note(self):
+            return "app's new client ports [51002], new connections ['300'], peer ports {}"
+
+    test = SystemTest.__new__(SystemTest)
+    test.app = SimpleNamespace(pid=1234)
+
+    def timed_out(predicate, *, what, **_kw):
+        assert predicate() is False
+        raise AssertionError(f"timed out waiting for {what} (last error: None)")
+
+    test.wait = timed_out
+    with pytest.raises(AssertionError, match=r"last poll: app's new client ports \[51002\]"):
+        test.wait_for_own_sessions(_Control(), None, what="its sshd session")
+    test.wait = lambda predicate, **_kw: predicate() or {"300"}
+    assert test.wait_for_own_sessions(_Control(), None) == {"300"}

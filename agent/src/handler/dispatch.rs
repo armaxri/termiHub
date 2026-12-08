@@ -957,6 +957,7 @@ fn register_all(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<(
     register_processes_list(module)?;
     register_processes_kill(module)?;
     ssh_algorithms::register(module)?;
+    serial_line::register(module)?;
     register_tunnel_start(module)?;
     register_tunnel_stop(module)?;
     register_tunnel_status(module)?;
@@ -1202,6 +1203,8 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
         }
 
         let title = p.title.unwrap_or_else(|| default_session_title(type_id));
+        // A local shell's settings, checked for a directory fallback (#6757).
+        let local_settings = (type_id == "local").then(|| p.config.clone());
 
         // Scope this session's agent-side logs under the desktop's correlation
         // id (#3085, OBS-004) so they join the desktop's `termihub.log` lines.
@@ -1249,6 +1252,12 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
             stamp_definition_used(&ctx, definition_id).await;
         }
 
+        // A local shell whose directory is missing started in home (#6757):
+        // checked here on the same host, as the shell runs in its daemon.
+        let directory_fallback = local_settings
+            .as_ref()
+            .and_then(termihub_core::backends::local_shell::local_shell_directory_fallback);
+
         to_result_value(&SessionCreateResult {
             session_id: snapshot.id,
             title: snapshot.title,
@@ -1256,6 +1265,7 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
             status: snapshot.status.as_str().to_string(),
             created_at: snapshot.created_at.to_rfc3339(),
             definition_id: snapshot.definition_id,
+            directory_fallback,
         })
     })?;
     Ok(())
@@ -1908,6 +1918,7 @@ fn register_connections_folders_delete(
 // ── connection.files.* ────────────────────────────────────────────
 
 mod file_ranges;
+mod serial_line;
 mod ssh_algorithms;
 
 /// Resolve the [`FileBrowser`] capability for a `connection.files.*` request.
@@ -4209,7 +4220,9 @@ mod tests {
     /// `replay_id` of `connection.output` and the end position of
     /// `session.getBuffer` (#5990), and 0.46.0 `host.addresses` with its
     /// `hostAddresses` capability (#6086), and 0.47.0 the optional
-    /// `data.file_failure` of a file error (#6611), and 0.50.0 the optional
+    /// `data.file_failure` of a file error (#6611), and 0.48.0 the optional
+    /// `directory_fallback` of a `connection.create` result (#6757), and 0.49.0
+    /// `connection.serialLineState` / `connection.serialLine` (#6761), and 0.50.0 the optional
     /// `errorCode` of `tool.done` and `data.tool_failure` of `tool.run` (#6846).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
@@ -7657,6 +7670,9 @@ mod tests {
 
     /// `connection.create` correlation id on the session's log span (#3085).
     mod correlation_tests;
+
+    /// `connection.create` reports a local shell's directory fallback (#6757).
+    mod directory_fallback_tests;
 
     /// `connection.create` with `unattended` + its capability (#3877).
     mod unattended_tests;

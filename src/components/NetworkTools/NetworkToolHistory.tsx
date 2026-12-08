@@ -5,7 +5,6 @@ import { useNetworkToolHistoryStore } from "@/store/networkToolHistoryStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { NetworkHistoryTool, NetworkToolRun } from "@/types/network";
-import { errorMessage } from "@/utils/errorMessage";
 import { exportNetworkResults } from "./exportResults";
 import { ClearNetworkToolHistoryDialog } from "./ClearNetworkToolHistoryDialog";
 import { NetworkRunDetailDialog } from "./NetworkRunDetailDialog";
@@ -58,12 +57,16 @@ export function NetworkToolHistory({ tool, onRerun, rerunDisabled }: NetworkTool
     try {
       await remove(run.id);
     } catch (err) {
-      toast.error("Couldn't delete the run", { description: errorMessage(err) });
+      toast.failure({
+        title: "Couldn't delete the run",
+        reason: err,
+        retry: () => void handleDelete(run),
+      });
     }
   };
 
   const handleClearError = (message: string) => {
-    toast.error("Couldn't clear the history", { description: message });
+    toast.failure({ title: "Couldn't clear the history", reason: message });
   };
 
   const Chevron = expanded ? ChevronDown : ChevronRight;

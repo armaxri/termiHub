@@ -50,8 +50,8 @@ import { isMainModule } from "./is-main-module.mjs";
  *   whose post-merge audit is red could still be tagged. release.yml's
  *   verify-supply-chain job re-runs the Rust checks at tag time (advisories
  *   are time-based); this entry adds the npm-side checks release.yml does not
- *   repeat. Like Code Quality it is cancel-in-progress on develop only (never
- *   on main, where releases are cut), so a superseded develop run is re-run.
+ *   repeat. Like Code Quality its push runs are never cancelled (a newer
+ *   develop push waits as the one pending run), so every started run grades.
  */
 export const REQUIRED_WORKFLOWS = [
   {

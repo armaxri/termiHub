@@ -8,6 +8,7 @@ import {
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import {
   MIDDLE_TRUNCATION_TAIL_CHARS,
+  nameSplitLadder,
   splitNameForMiddleTruncation,
   type MiddleTruncationParts,
 } from "@/utils/middleTruncation";
@@ -79,12 +80,13 @@ function splitName(
 }
 
 /**
- * How a name is split, and the sibling-aware tail it may fall back from
- * (#6471): a tail that keeps the word a name parts from its siblings by
- * (#6452) is longer than the plain one, and in a narrow label it could leave
- * the head no room for its "…" (`Kproduction cluster`). The tail element
- * carries that tail as `data-sibling-tail`; while the measure says it does
- * not fit, the name is cut as it is alone (`Kubernetes…cluster`).
+ * How a name is split, and the shorter tails it may give way to (#6471,
+ * #6861): a tail that keeps the word a name parts from its siblings by
+ * (#6452), or a plain one of whole words (`database replica`), can leave a
+ * narrow label's head no readable start (`Ni…database replica`). While the
+ * measure says a tail leaves the head less than `minCutHead`, the name keeps
+ * the next, shorter one of its {@link nameSplitLadder}
+ * (`Nightly backup…replica`).
  */
 function useNameSplit(
   text: string,
@@ -93,27 +95,20 @@ function useNameSplit(
   siblings?: readonly string[]
 ): {
   parts: MiddleTruncationParts;
-  siblingTail: string | undefined;
-  onSiblingRoom: (fits: boolean) => void;
+  tailRoom: { tails: readonly string[]; onFit: (index: number) => void } | undefined;
 } {
-  const [siblingFits, setSiblingFits] = useState(true);
+  const [fit, setFit] = useState(0);
   // Split once per name and sibling list, not on every render (#6585).
-  const { sibling, plain } = useMemo(() => {
-    const among = splitName(text, keepEnd, tailStart, siblings);
-    return {
-      sibling: among,
-      plain:
-        tailStart === undefined && siblings && siblings.length > 1
-          ? splitNameForMiddleTruncation(text, keepEnd)
-          : among,
-    };
+  const ladder = useMemo(() => {
+    const first = splitName(text, keepEnd, tailStart, siblings);
+    // A tail the caller measured (a file name) is never given up.
+    return tailStart === undefined && keepEnd > 0 ? nameSplitLadder(text, first, keepEnd) : [first];
   }, [text, keepEnd, tailStart, siblings]);
-  const grows = sibling.tail !== "" && sibling.tail !== plain.tail;
-  return {
-    parts: grows && !siblingFits ? plain : sibling,
-    siblingTail: grows ? sibling.tail : undefined,
-    onSiblingRoom: setSiblingFits,
-  };
+  const tailRoom = useMemo(
+    () => (ladder.length > 1 ? { tails: ladder.map((p) => p.tail), onFit: setFit } : undefined),
+    [ladder]
+  );
+  return { parts: ladder[Math.min(fit, ladder.length - 1)], tailRoom };
 }
 
 /**
@@ -138,20 +133,15 @@ export function MiddleCutText({
    */
   siblings?: readonly string[];
 }): React.ReactElement {
-  const { parts, siblingTail, onSiblingRoom } = useNameSplit(text, keepEnd, tailStart, siblings);
+  const { parts, tailRoom } = useNameSplit(text, keepEnd, tailStart, siblings);
   const { head, tail } = parts;
   // The tail starts right at the drawn "…" (#6405).
-  const closeGap = useCloseEllipsisGap(tail ? `${head}|${tail}` : "", onSiblingRoom);
+  const closeGap = useCloseEllipsisGap(tail ? `${head}|${tail}` : "", tailRoom);
   if (!tail) return <>{text}</>;
   return (
     <>
       <span className="ui-truncate__head">{head}</span>
-      <span
-        className="ui-truncate__tail"
-        data-cut="word"
-        data-sibling-tail={siblingTail}
-        ref={closeGap}
-      >
+      <span className="ui-truncate__tail" data-cut="word" ref={closeGap}>
         {tail}
       </span>
     </>
@@ -353,7 +343,7 @@ export function TruncatedText({
   // The tail starts right at the drawn "…" (#6405).
   const closeGap = useCloseEllipsisGap(
     middle ? `${parts.head}|${parts.tail}` : "",
-    split.onSiblingRoom
+    middle ? split.tailRoom : undefined
   );
   const [armed, setArmed] = useState(false);
   const [open, setOpen] = useState(false);
@@ -401,12 +391,7 @@ export function TruncatedText({
       <span ref={ref} className="ui-truncate__head">
         {parts.head}
       </span>
-      <span
-        className="ui-truncate__tail"
-        data-cut="word"
-        data-sibling-tail={split.siblingTail}
-        ref={closeGap}
-      >
+      <span className="ui-truncate__tail" data-cut="word" ref={closeGap}>
         {parts.tail}
       </span>
     </span>

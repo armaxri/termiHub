@@ -11,7 +11,6 @@ import { t, tf } from "@/i18n/catalog";
 import { newId } from "@/services/transport/ids";
 import { useAppStore } from "@/store/appStore";
 import type { EmbeddedServerConfig } from "@/types/embeddedServer";
-import { errorMessage } from "@/utils/errorMessage";
 import { serviceDeleteEffect } from "@/utils/serviceDelete";
 import type { ServiceModel } from "@/utils/serviceModel";
 import { isServiceActive, serverServiceState } from "@/utils/serviceState";
@@ -72,7 +71,7 @@ export function useFileServerActions(
       try {
         await saveEmbeddedServer(copy);
       } catch (err) {
-        toast.error(`Failed to duplicate "${original.name}"`, { description: errorMessage(err) });
+        toast.failure({ title: `Couldn't duplicate "${original.name}"`, reason: err });
       }
     },
     [servers, saveEmbeddedServer, openServerEditorTab]
@@ -111,7 +110,7 @@ export function useFileServerActions(
       try {
         await deleteEmbeddedServer(id);
       } catch (err) {
-        toast.error(`Failed to delete "${name}"`, { description: errorMessage(err) });
+        toast.failure({ title: `Couldn't delete "${name}"`, reason: err });
       }
     },
     [servers, deleteEmbeddedServer]

@@ -17,6 +17,14 @@ interface DisconnectStripProps {
   onDismiss: () => void;
   /** Accessible name of the dismiss control. */
   dismissLabel?: string;
+  /**
+   * The strip's test id. Session-end strips share the default, so the system
+   * harness finds "the disconnect notice" for each; a strip on a live session
+   * (#6757) names its own.
+   */
+  testId?: string;
+  /** The dismiss control's test id, beside {@link testId}. */
+  dismissTestId?: string;
   /** The strip body (a `ContentOverlay`, laid out as a row by the strip's CSS). */
   children: ReactNode;
 }
@@ -34,6 +42,8 @@ export function DisconnectStrip({
   tone,
   onDismiss,
   dismissLabel = "Dismiss and view scrollback",
+  testId = "terminal-disconnect-overlay",
+  dismissTestId = "terminal-disconnect-dismiss-btn",
   children,
 }: DisconnectStripProps) {
   const stripRef = useRef<HTMLDivElement>(null);
@@ -44,7 +54,7 @@ export function DisconnectStrip({
       className={`terminal-disconnect-strip terminal-disconnect-strip--${tone}`}
       // The root id is shared with the reconnect strip so the system-test
       // harness finds "the disconnect notice" for every variant.
-      data-testid="terminal-disconnect-overlay"
+      data-testid={testId}
       data-variant={variant}
       data-cause={cause}
       // A toast keep-clear zone (#5823): its actions stay uncovered when the
@@ -58,7 +68,7 @@ export function DisconnectStrip({
           className="terminal-disconnect-overlay__dismiss terminal-disconnect-strip__dismiss"
           onClick={onDismiss}
           aria-label={dismissLabel}
-          data-testid="terminal-disconnect-dismiss-btn"
+          data-testid={dismissTestId}
         >
           <X size={ICON_SIZE.sm} />
         </button>

@@ -102,5 +102,6 @@ fn session(session_id: String, session_type: &str) -> AgentSessionInfo {
         status: "running".into(),
         attached: false,
         definition_id: None,
+        directory_fallback: None,
     }
 }

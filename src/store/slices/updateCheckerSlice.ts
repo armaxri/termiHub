@@ -14,6 +14,8 @@ import { currentSettingsView, mirrorSettingsIntent } from "../settingsBridge";
 import { getSettings } from "@/services/storage";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
+import type { AppUpdateErrorKind } from "@/types/generated/AppUpdateErrorKind";
+import { toAppUpdateError } from "@/components/UpdateNotification/appUpdateError";
 
 /**
  * Update-checker domain slice (ARCH-001/FES-011, appStore god-module split via
@@ -43,6 +45,15 @@ export interface AppUpdateInstallState {
   total: number | null;
 }
 
+/** The last in-app update failure (#6898), kept so the popup can show it inline. */
+export interface AppUpdateFailure {
+  kind: AppUpdateErrorKind;
+  /** The technical reason, for "Details". */
+  message: string;
+  /** The version whose download or install failed. */
+  version: string | null;
+}
+
 const IDLE_INSTALL: AppUpdateInstallState = {
   phase: "idle",
   version: null,
@@ -61,12 +72,21 @@ export interface UpdateCheckerSlice {
   dismissUpdateNotification: () => void;
   skipUpdate: () => Promise<void>;
   clearSkippedUpdateVersion: () => Promise<void>;
+  /**
+   * Undo "Skip this version" (#6899): clear the skipped version and show the
+   * popup again. Rejects when the setting cannot be saved.
+   */
+  undoSkipUpdate: () => Promise<void>;
   /** In-app update install state (#5758). */
   appUpdateInstall: AppUpdateInstallState;
+  /** The last in-app update failure, or `null` (cleared by a new download). */
+  appUpdateFailure: AppUpdateFailure | null;
   /**
    * Download and verify the available update in the background (#5758). Only
    * for an update whose `installMethod` is `inApp`; rejects with the reason
-   * when the download or its signature check fails. Installs nothing.
+   * when the download or its signature check fails (the rejection is a
+   * `{ kind, message }` {@link AppUpdateFailure}, also kept in
+   * `appUpdateFailure`). Installs nothing.
    */
   downloadAppUpdate: () => Promise<void>;
   /** Install the downloaded update and restart termiHub (#5758). */
@@ -97,6 +117,7 @@ export const createUpdateCheckerSlice: StateCreator<AppState, [], [], UpdateChec
   updateCheckFailureReason: null,
   updateNotificationDismissed: false,
   appUpdateInstall: IDLE_INSTALL,
+  appUpdateFailure: null,
   checkForUpdates: async (force: boolean) => {
     const previousState = get().updateCheckState;
     set({ updateCheckState: "checking" });
@@ -166,7 +187,11 @@ export const createUpdateCheckerSlice: StateCreator<AppState, [], [], UpdateChec
       set({ updateNotificationDismissed: true });
       mirrorSettingsIntent("settings.replace", { settings: updatedSettings });
     } catch (err) {
-      frontendLog("update", `Failed to skip version: ${errorMessage(err)}`);
+      const reason = errorMessage(err);
+      frontendLog("update", `Failed to skip version: ${reason}`);
+      // The caller's button turns this into an error toast (#6898): the popup
+      // stays open, so the user sees the skip did not stick.
+      throw new Error(`Could not skip this version: ${reason}`);
     }
   },
   downloadAppUpdate: async () => {
@@ -175,7 +200,10 @@ export const createUpdateCheckerSlice: StateCreator<AppState, [], [], UpdateChec
       throw new Error("No in-app update is available for this install.");
     }
     const version = info.latestVersion;
-    set({ appUpdateInstall: { ...IDLE_INSTALL, phase: "downloading", version } });
+    set({
+      appUpdateInstall: { ...IDLE_INSTALL, phase: "downloading", version },
+      appUpdateFailure: null,
+    });
     const unlisten = await onAppUpdateDownloadProgress(({ downloaded, total }) => {
       if (get().appUpdateInstall.phase !== "downloading") return;
       set({ appUpdateInstall: { phase: "downloading", version, downloaded, total } });
@@ -183,9 +211,10 @@ export const createUpdateCheckerSlice: StateCreator<AppState, [], [], UpdateChec
     try {
       await apiDownloadAppUpdate(version);
     } catch (err) {
-      set({ appUpdateInstall: IDLE_INSTALL });
-      frontendLog("update", `In-app update download failed: ${errorMessage(err)}`);
-      throw err;
+      const failure = { ...toAppUpdateError(err, "network"), version };
+      set({ appUpdateInstall: IDLE_INSTALL, appUpdateFailure: failure });
+      frontendLog("update", `In-app update download failed (${failure.kind}): ${failure.message}`);
+      throw failure;
     } finally {
       unlisten();
     }
@@ -201,10 +230,23 @@ export const createUpdateCheckerSlice: StateCreator<AppState, [], [], UpdateChec
       await apiInstallAppUpdateAndRestart();
     } catch (err) {
       // The backend consumed the download; start over from a fresh download.
-      set({ appUpdateInstall: IDLE_INSTALL });
-      frontendLog("update", `In-app update install failed: ${errorMessage(err)}`);
-      throw err;
+      const version = get().appUpdateInstall.version;
+      const failure = { ...toAppUpdateError(err, "install"), version };
+      set({ appUpdateInstall: IDLE_INSTALL, appUpdateFailure: failure });
+      frontendLog("update", `In-app update install failed (${failure.kind}): ${failure.message}`);
+      throw failure;
     }
+  },
+  undoSkipUpdate: async () => {
+    try {
+      await apiClearSkippedVersion();
+      mirrorSettingsIntent("settings.replace", { settings: await getSettings() });
+    } catch (err) {
+      const reason = errorMessage(err);
+      frontendLog("update", `Failed to undo the skip: ${reason}`);
+      throw new Error(`Could not undo the skip: ${reason}`);
+    }
+    set({ updateNotificationDismissed: false });
   },
   clearSkippedUpdateVersion: async () => {
     try {

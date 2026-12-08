@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { open } from "@/services/nativeDialog";
-import { FolderOpen, HelpCircle, Info, Plus, RefreshCw, TriangleAlert, X } from "lucide-react";
+import { ChevronDown, FolderOpen, Info, Plus, RefreshCw, TriangleAlert, X } from "lucide-react";
 import type { SettingsField, FieldType } from "@/types/schema";
 import { KeyPathInput } from "@/components/Settings/KeyPathInput";
 import { listAgentDockerContainers, listDockerContainers } from "@/services/api";
@@ -10,7 +10,16 @@ import {
   groupContainersByComposeProject,
 } from "./dockerContainerGroups";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Button, Field, Input, Modal, NumberInput, Select, Toggle, Tooltip } from "@/components/ui";
+import {
+  Button,
+  Field,
+  HelpTip,
+  Input,
+  NumberInput,
+  Select,
+  Toggle,
+  Tooltip,
+} from "@/components/ui";
 import { choiceHelp, schemaChoiceTopic } from "@/utils/choiceHelp";
 import { fieldPlatformLimitation } from "@/utils/platformFieldSupport";
 import { SavedConnectionField, type SavedConnectionContext } from "./SavedConnectionField";
@@ -622,41 +631,25 @@ interface FieldA11y {
 }
 
 /**
- * The "?" help affordance shared by every field type (UX-009). Renders a ghost
- * icon Button that opens a {@link Modal} with the field's extended `helpText`,
- * split on blank lines into paragraphs. Returns `null` when the field has no
- * `helpText`, so it costs nothing for the common case. Test hooks:
- * `${testIdBase}-help` (button) and `${testIdBase}-help-dialog` (modal).
+ * The "?" help affordance shared by every field type (UX-009): the app's one
+ * {@link HelpTip} (#6902) with the field's extended `helpText`, split on blank
+ * lines into paragraphs. Returns `null` when the field has no `helpText`, so it
+ * costs nothing for the common case. Test hooks: `${testIdBase}-help` (button)
+ * and `${testIdBase}-help-content` (the help).
  */
 function FieldHelp({ field, testIdBase }: { field: SettingsField; testIdBase: string }) {
-  const [dialogOpen, setDialogOpen] = useState(false);
   if (!field.helpText) return null;
   return (
-    <>
-      <Button
-        variant="ghost"
-        size="sm"
-        iconOnly
-        className="settings-form__help"
-        icon={<HelpCircle size={ICON_SIZE.xs} />}
-        onClick={(e) => {
-          e.preventDefault();
-          setDialogOpen(true);
-        }}
-        title="Learn more"
-        data-testid={`${testIdBase}-help`}
-      />
-      <Modal
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        title={field.label}
-        data-testid={`${testIdBase}-help-dialog`}
-      >
-        {field.helpText.split("\n\n").map((paragraph, i) => (
-          <p key={i}>{paragraph}</p>
-        ))}
-      </Modal>
-    </>
+    <HelpTip
+      name={field.label}
+      size="sm"
+      className="settings-form__help"
+      data-testid={`${testIdBase}-help`}
+    >
+      {field.helpText.split("\n\n").map((paragraph, i) => (
+        <p key={i}>{paragraph}</p>
+      ))}
+    </HelpTip>
   );
 }
 
@@ -882,18 +875,24 @@ function SelectField({
           <span id={choiceId} data-testid={`${testIdBase}-choice`}>
             {chosen.summary}.
           </span>
+          {/* A text disclosure, not a "?": its lines open in place under the
+              choice, which a "?" never does (#6902). */}
           <Button
-            variant="ghost"
-            size="sm"
-            iconOnly
-            className="settings-form__help"
-            icon={<HelpCircle size={ICON_SIZE.xs} />}
-            aria-label={`About ${chosenLabel}`}
+            variant="link"
+            size="xs"
+            className="settings-form__choice-toggle"
             aria-expanded={moreOpen}
             aria-controls={linesId}
             onClick={() => setMoreOpen((open) => !open)}
             data-testid={`${testIdBase}-choice-about`}
-          />
+          >
+            More about {chosenLabel}
+            <ChevronDown
+              size={ICON_SIZE.xs}
+              className="settings-form__choice-chevron"
+              aria-hidden="true"
+            />
+          </Button>
         </div>
       )}
       {/* More, in place under the line: it never covers the choices (#6036). */}

@@ -2276,10 +2276,37 @@ impl SessionManager {
         connection.ssh_algorithms().await
     }
 
-    /// The serial line control of an open direct serial session (#6753);
-    /// `None` for an unknown session, any other backend and an agent-hosted
-    /// serial session. Cloned out so a timed BREAK or DTR pulse never holds
-    /// the sessions lock.
+    /// The starting directory an open local shell could not use and where it
+    /// started instead (#6757): a direct shell's own, an agent-hosted one's
+    /// from the agent's create result. `None` for an unknown session, one
+    /// that started where it was asked to, and other connection types.
+    pub async fn directory_fallback(
+        &self,
+        session_id: &str,
+    ) -> Option<termihub_core::connection::DirectoryFallback> {
+        let sessions = self.sessions.lock().await;
+        sessions.get(session_id)?.connection.directory_fallback()
+    }
+
+    /// Line control of an open serial session's port (#6753): a direct
+    /// session's own, an agent-hosted one's reached through its agent (#6761).
+    /// `None` for an unknown session and any other backend. Cloned out so a
+    /// timed BREAK or DTR pulse never holds the sessions lock.
+    pub async fn serial_line(
+        &self,
+        session_id: &str,
+    ) -> Option<std::sync::Arc<dyn termihub_core::connection::SerialLine>> {
+        let connection = {
+            let sessions = self.sessions.lock().await;
+            sessions.get(session_id)?.connection.clone()
+        };
+        connection.serial_line()
+    }
+
+    /// The serial line control of an open direct serial session's own port,
+    /// for reading its input lines (#6770); `None` for an unknown session, any
+    /// other backend and an agent-hosted serial session. Cloned out so a
+    /// timed BREAK or DTR pulse never holds the sessions lock.
     pub async fn serial_line_control(
         &self,
         session_id: &str,

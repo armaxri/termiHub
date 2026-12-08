@@ -105,6 +105,44 @@ comment naming why it is not visible in place (`background`, `off-screen`, `undo
 `no-in-place-surface`, `dialog-status`, `explains-outcome`). `src/components/ui/Toast/toastPolicy.test.ts`
 fails on an untagged call, so a new success toast always comes with its justification.
 
+## Error toasts
+
+A failure toast has one form ([#6903](https://github.com/armaxri/termiHub/issues/6903)):
+
+- **Title: "Couldn't <verb> <thing>".** It says what did not happen, names the thing, and is in
+  sentence case: "Couldn't stop tunnel “db”", "Couldn't save the recording".
+- **Description: the reason.** The error's human message, with any backend code stripped. Only its
+  first line shows; longer output (a stack, a command's stderr) goes to the log viewer.
+- **The raw error never goes in the title.** Not "Failed to stop monitor: connection refused".
+- **A Retry button when trying again is safe**: stop, pause, resume, save, reload, connect, copy.
+  Not for an action that would repeat a side effect (sending a file twice, running a command
+  twice).
+- **Words from the [glossary](#glossary)**: "Couldn't stop session", never "Failed to kill session".
+
+`toast.failure` builds it:
+
+```ts
+toast.failure({ title: `Couldn't stop ${name}`, reason: err, retry: () => stop(id) });
+```
+
+| Do                                                   | Don't                                       |
+| ---------------------------------------------------- | ------------------------------------------- |
+| Couldn't stop monitor — _connection refused_ · Retry | Failed to stop monitor: connection refused  |
+| Couldn't load bookmarks — _permission denied_        | Could not load bookmarks: permission denied |
+| Couldn't stop 3 sessions — _session not found_       | Failed to kill 3 sessions                   |
+
+Why "Couldn't": it reads as plain speech, it is the shortest of the three phrasings in use ("Failed
+to", "Could not", "Couldn't"), and it keeps the user's goal in front ("Couldn't save" rather than
+a report about the program). Why the split: a title that only names the action stays scannable in
+a stack of toasts, and screen readers announce the short title first, then the reason.
+
+Titles that already name the outcome ("Connection failed", "Upload interrupted") are fine; the rule
+is about the action toasts. `src/components/ui/Toast/errorToastCopy.test.ts` fails on a new error
+toast title that starts "Failed to" or "Could not" or carries the raw error. The toasts written
+before the rule are counted per file in `src/components/ui/Toast/errorToastBaseline.json`; the
+counts must match exactly, so the list only shrinks. After fixing toasts, lower the file's count
+(or remove the entry) in the same commit.
+
 ## Discarding unsaved changes
 
 The button that throws away unsaved edits says **Discard changes**, everywhere.

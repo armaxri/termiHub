@@ -13,7 +13,7 @@
  * the longest prefix of the head's text that leaves room for the ellipsis.
  */
 
-import { siblingTailLeavesHeadRoom } from "./middleTruncation";
+import { firstTailWithHeadRoom } from "./middleTruncation";
 import { ceilToLayoutUnit, textMeasurer, textWidthIn } from "./textMeasure";
 
 export { textWidthIn } from "./textMeasure";
@@ -265,37 +265,44 @@ function resetHeadWidths(head: HTMLElement): void {
 }
 
 /**
- * Who hears whether a tail's sibling-aware split leaves its head room
- * (#6471), keyed by the tail; see {@link onSiblingTailRoom}.
+ * The tails a cut name may keep and who hears which one its label has room
+ * for ({@link onTailRoom}, #6471, #6861).
  */
-const siblingRoomListeners = new WeakMap<HTMLElement, (fits: boolean) => void>();
+export interface TailRoom {
+  /** The tails, longest first; read on each measure. */
+  tails: () => readonly string[];
+  /** Hears the index of the longest tail that leaves the head room. */
+  listener: (index: number) => void;
+}
+
+/** Who hears which of a cut name's tails fit, keyed by its tail element. */
+const tailRoomListeners = new WeakMap<HTMLElement, TailRoom>();
 
 /**
- * Tell `listener` whether the sibling-aware tail named by `tail`'s
- * `data-sibling-tail` leaves its head room for its first character and "…"
- * (#6471), each time the tail is re-measured; `null` stops it. The label
- * shows the plain cut while it does not.
+ * Each time `tail` is re-measured, tell `room`'s listener which of its tails
+ * (longest first) is the longest that leaves the head room for a readable
+ * start and "…" (#6471, #6861: `minCutHead`); `null` stops it. A label too
+ * narrow for its sibling-aware tail (`production cluster`) gives way to the
+ * plain one, and one too narrow for that to whole words of no more than its
+ * tail's length (`replica`, not `database replica`).
  */
-export function onSiblingTailRoom(
-  tail: HTMLElement,
-  listener: ((fits: boolean) => void) | null
-): void {
-  if (listener) siblingRoomListeners.set(tail, listener);
-  else siblingRoomListeners.delete(tail);
+export function onTailRoom(tail: HTMLElement, room: TailRoom | null): void {
+  if (room) tailRoomListeners.set(tail, room);
+  else tailRoomListeners.delete(tail);
 }
 
 /**
- * Whether a label with `head` cut in it has room for `siblingTail` and at
- * least the head's first character and "…" (#6471). The head's own widths
+ * Which of `tails` (longest first) leaves a label with `head` cut in it room
+ * for the head's readable start and "…" (#6471, #6861). The head's own widths
  * must be reset, so it asks for its whole text and its label gives the room
- * it really has. `true` when the head is not cut (the whole name shows,
+ * it really has. `0` when the head is not cut (the whole name shows,
  * whichever its split) or the layout cannot be measured (jsdom).
  */
-export function siblingTailHasRoom(head: HTMLElement, siblingTail: string): boolean {
-  if (head.scrollWidth <= head.clientWidth) return true;
+export function tailWithHeadRoom(head: HTMLElement, tails: readonly string[]): number {
+  if (tails.length < 2 || head.scrollWidth <= head.clientWidth) return 0;
   const room = head.parentElement?.clientWidth ?? 0;
-  if (room <= 0) return true;
-  return siblingTailLeavesHeadRoom(head.textContent ?? "", siblingTail, room, textMeasurer(head));
+  if (room <= 0) return 0;
+  return firstTailWithHeadRoom(head.textContent ?? "", tails, room, textMeasurer(head));
 }
 
 /** How a batch of tails is re-measured ({@link closeEllipsisGaps}). */
@@ -306,8 +313,8 @@ export interface CloseEllipsisGapsOptions {
    */
   measured?: (tail: HTMLElement) => void;
   /**
-   * Runs the sibling-room listeners ({@link onSiblingTailRoom}) of the whole
-   * batch, after every cut is written; by default they are just called.
+   * Runs the tail-room listeners ({@link onTailRoom}) of the whole batch,
+   * after every cut is written; by default they are just called.
    */
   notify?: (run: () => void) => void;
 }
@@ -316,7 +323,9 @@ export interface CloseEllipsisGapsOptions {
 interface TailMeasure {
   tail: HTMLElement;
   head: HTMLElement | null;
-  siblingFits?: boolean;
+  /** The tails it may keep, when it asks which fits ({@link onTailRoom}). */
+  tails?: readonly string[];
+  fitting?: number;
   cut: HeadCut | null;
   transform: string;
   recut: string | null;
@@ -343,18 +352,19 @@ export function closeEllipsisGaps(
       recut: null,
     };
   });
-  const asksSibling = (m: TailMeasure) =>
-    m.tail.dataset.siblingTail !== undefined && siblingRoomListeners.has(m.tail);
-  // Writes: a head cut at a word's end, or asked whether a sibling-aware tail
-  // leaves it room (#6471), asks for its whole text again.
   for (const m of batch) {
-    if (m.head && (m.tail.dataset.cut === "word" || asksSibling(m))) resetHeadWidths(m.head);
+    const tails = tailRoomListeners.get(m.tail)?.tails();
+    if (tails && tails.length > 1) m.tails = tails;
+  }
+  // Writes: a head cut at a word's end, or asked which of its tails leaves it
+  // room (#6471), asks for its whole text again.
+  for (const m of batch) {
+    if (m.head && (m.tail.dataset.cut === "word" || m.tails)) resetHeadWidths(m.head);
   }
   // Reads.
   for (const m of batch) {
     if (!m.head) continue;
-    if (asksSibling(m))
-      m.siblingFits = siblingTailHasRoom(m.head, m.tail.dataset.siblingTail ?? "");
+    if (m.tails) m.fitting = tailWithHeadRoom(m.head, m.tails);
     if (m.tail.dataset.cut === "word") m.cut = measureHeadCut(m.head);
     if (m.cut) continue;
     const gap = ellipsisGap(m.head);
@@ -377,10 +387,10 @@ export function closeEllipsisGaps(
     m.cut.head.style.maxWidth = m.recut;
   }
   // A listener re-renders its label: only once every cut is written.
-  const asked = batch.filter((m) => m.siblingFits !== undefined);
+  const asked = batch.filter((m) => m.fitting !== undefined);
   if (asked.length === 0) return;
   const run = () => {
-    for (const m of asked) siblingRoomListeners.get(m.tail)?.(m.siblingFits ?? true);
+    for (const m of asked) tailRoomListeners.get(m.tail)?.listener(m.fitting ?? 0);
   };
   if (options.notify) options.notify(run);
   else run();
@@ -390,8 +400,8 @@ export function closeEllipsisGaps(
  * Move `tail` back over the blank space after its head's "…" (the head is the
  * tail's previous sibling). Clears the shift when there is no gap. A tail
  * marked `data-cut="word"` (a name, #6413) has its head cut at a word's end
- * instead, which leaves no gap to close. A tail with `data-sibling-tail` tells
- * its {@link onSiblingTailRoom} listener whether that tail fits. Many tails
+ * instead, which leaves no gap to close. A tail with an {@link onTailRoom}
+ * listener hears which of its name's tails fits. Many tails
  * are measured together with {@link closeEllipsisGaps}.
  */
 export function closeEllipsisGap(tail: HTMLElement): void {

@@ -91,6 +91,8 @@ async function pingFromQuickAction(page: Page, host: string): Promise<void> {
     })
   );
   await page.locator(shown("ping-start")).waitFor();
+  // Start resting after the run, never a success flash (#6886).
+  await expect(page.locator(shown("ping-start"))).not.toHaveClass(/ui-btn--success/);
 }
 
 async function tabTitles(page: Page): Promise<string[]> {
