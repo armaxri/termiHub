@@ -6,6 +6,8 @@
  * (toast on success/failure) per the reactive design rule.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import {
@@ -32,7 +34,12 @@ vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
   return {
     ...actual,
-    toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+    toast: {
+      success: vi.fn(),
+      error: vi.fn(),
+      info: vi.fn(),
+      failure: (f: ToastFailure) => failureTo(toast.error, f),
+    },
   };
 });
 
@@ -124,7 +131,7 @@ describe("WolPanel — Button migration", () => {
     });
     await flush();
 
-    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("Wake failed"));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't wake /));
   });
 
   it("toasts on a successful device wake", async () => {
@@ -157,7 +164,7 @@ describe("WolPanel — Button migration", () => {
     await flush();
 
     expect(networkWolDeviceDelete).toHaveBeenCalledWith("d1");
-    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("Delete failed"));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't delete /));
   });
 
   // #6831: a saved device is deleted with Undo, which saves it back as it was.
