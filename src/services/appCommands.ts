@@ -5,15 +5,20 @@
  *
  * Settings and Keyboard shortcuts are left out here: their key-bound commands
  * already offer them. So is Services, which has its own "Show services".
+ * The gear menu's Help group adds Documentation, Release notes and Report a
+ * problem (#6900).
  */
 import {
   Activity,
+  BookOpen,
+  Bug,
   FileArchive,
   FileText,
   Info,
   LayoutDashboard,
   Plus,
   RefreshCw,
+  ScrollText,
   type LucideIcon,
 } from "lucide-react";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
@@ -23,6 +28,8 @@ import {
   REQUIRED_ITEMS,
   isViewOffBySetting,
 } from "@/components/ActivityBar/activityBarItems";
+import { openReportProblem } from "@/components/Help/reportProblemStore";
+import { openDocumentation, openReleaseNotes, runHelpAction } from "@/services/helpActions";
 import { useAppStore } from "@/store/appStore";
 import { currentSettingsView } from "@/store/settingsBridge";
 
@@ -64,6 +71,24 @@ function gearCommands(): AppCommand[] {
       label: "Export diagnostics…",
       icon: FileArchive,
       run: () => openDiagnosticsExport(),
+    },
+    {
+      id: "documentation",
+      label: "Documentation",
+      icon: BookOpen,
+      run: () => runHelpAction(openDocumentation),
+    },
+    {
+      id: "release-notes",
+      label: "Release notes for this version",
+      icon: ScrollText,
+      run: () => runHelpAction(() => openReleaseNotes()),
+    },
+    {
+      id: "report-problem",
+      label: "Report a problem…",
+      icon: Bug,
+      run: () => openReportProblem(),
     },
     {
       id: "about",
