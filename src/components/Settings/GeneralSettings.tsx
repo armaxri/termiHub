@@ -2,7 +2,7 @@ import { useCallback, useState, useEffect } from "react";
 import { AppSettings } from "@/types/connection";
 import { ShellType } from "@/types/terminal";
 import { detectAvailableShells } from "@/utils/shell-detection";
-import { getShellLabel } from "@/utils/shellLabels";
+import { getShellLabel, shellDisplayName } from "@/utils/shellLabels";
 import { useAppStore } from "@/store/appStore";
 import { isWindows, getPlatform } from "@/utils/platform";
 import { shouldOfferGitBashSetup } from "@/utils/gitBashSetup";
@@ -158,16 +158,11 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
               }}
             >
               <SelectItem value={PLATFORM_DEFAULT_SHELL}>
-                Platform default (
-                {getShellLabel(platformDefaultShell, platformDefaultShell).replace(
-                  " (platform default)",
-                  ""
-                )}
-                )
+                Platform default ({shellDisplayName(platformDefaultShell)})
               </SelectItem>
               {availableShells.map((shell) => (
                 <SelectItem key={shell} value={shell}>
-                  {getShellLabel(shell, platformDefaultShell)}
+                  {getShellLabel(shell, platformDefaultShell, "platform default")}
                 </SelectItem>
               ))}
               {offerGitBashSetup && (
