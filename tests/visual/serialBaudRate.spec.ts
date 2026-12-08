@@ -51,6 +51,10 @@ const SCENARIO: VisualScenario = {
   extraConnections: [BENCH, CUSTOM],
   answers: {
     list_serial_ports: ["/dev/ttyUSB0", "/dev/ttyACM0"],
+    list_serial_port_infos: [
+      { path: "/dev/ttyACM0", description: "Arduino Uno" },
+      { path: "/dev/ttyUSB0", description: "FT232R USB UART" },
+    ],
     // The open port was switched to 921600, the connection stores 115200.
     get_serial_line_state: { dtr: true, rts: true, rtsFlowControlled: false, baudRate: 921600 },
   },

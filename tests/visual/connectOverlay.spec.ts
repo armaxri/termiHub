@@ -39,8 +39,8 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function boot(page: Page): Promise<void> {
-  const scenario: VisualScenario = { connectOverlay: true };
+async function boot(page: Page, answers?: Record<string, unknown>): Promise<void> {
+  const scenario: VisualScenario = { connectOverlay: true, ...(answers ? { answers } : {}) };
   await page.addInitScript((s) => {
     window.__VISUAL_SCENARIO__ = s;
   }, scenario);
@@ -272,9 +272,38 @@ test("docker attach failures name the container or the runtime", async ({ page }
 });
 
 // #6631: a missing serial port names itself like a missing container, with the
-// OS text behind Details.
+// OS text behind Details. #6932: it offers the ports that are there now, the
+// same USB device (seen on the missing port earlier) first.
 test("a missing serial port names itself", async ({ page }, testInfo) => {
-  await boot(page);
+  await boot(page, {
+    list_serial_port_infos: [
+      {
+        path: "/dev/cu.usbmodem14201",
+        description: "STM32 STLink",
+        vendorId: "0483",
+        productId: "374b",
+      },
+      {
+        path: "/dev/cu.usbserial-2",
+        description: "CP2102 USB to UART Bridge Controller",
+        vendorId: "10c4",
+        productId: "ea60",
+        serialNumber: "0001",
+      },
+    ],
+  });
+  // The adapter was seen on the missing port before it came back renamed.
+  await page.evaluate(() =>
+    window.__visual.rememberSerialDevices([
+      {
+        path: "/dev/tty.missing",
+        description: "CP2102 USB to UART Bridge Controller",
+        vendorId: "10c4",
+        productId: "ea60",
+        serialNumber: "0001",
+      },
+    ])
+  );
   await page.evaluate(() => {
     window.__VISUAL_HOLD_CONNECT__ = false;
   });
@@ -292,6 +321,12 @@ test("a missing serial port names itself", async ({ page }, testInfo) => {
   await expect(
     page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
   ).toContainText("Serial port '/dev/tty.missing' not found");
+  const picks = page.locator(`${OVERLAY} [data-testid=serial-port-picks] li`);
+  await expect(picks).toHaveCount(2);
+  await expect(picks.first()).toContainText("Use /dev/cu.usbserial-2");
+  await expect(picks.first()).toContainText("Same device");
+  await expect(picks.nth(1)).toContainText("STM32 STLink");
+  await expect(page.locator(`${OVERLAY} [data-testid=serial-port-picks-save]`)).toBeVisible();
   await shoot(page, "serial-port-not-found", testInfo);
 });
 
