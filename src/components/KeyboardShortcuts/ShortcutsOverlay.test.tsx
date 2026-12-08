@@ -119,15 +119,16 @@ describe("ShortcutsOverlay", () => {
     expect(texts).toContain("Terminal");
   });
 
-  it("shows a scope hint for each action's row", () => {
+  it("shows a scope hint on each limited action's row", () => {
     act(() => {
       root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
     });
     const hints = Array.from(document.querySelectorAll(".shortcuts-overlay__scope")).map(
       (el) => el.textContent
     );
-    // A global action, the terminal-scoped find, and an editor-delegated clipboard action.
-    expect(hints).toContain("Everywhere");
+    // The terminal-scoped find and an editor-delegated clipboard action; a
+    // global action says nothing (#6905).
+    expect(hints).not.toContain("Everywhere");
     expect(hints).toContain("Terminal tabs");
     expect(hints).toContain("Except in text fields and editors");
     // No internal words (#6478).
@@ -183,7 +184,8 @@ describe("ShortcutsOverlay", () => {
         row?.querySelector('[data-testid="shortcut-key-show-shortcuts-outside-terminal"]')
           ?.textContent
       ).toBe("F1");
-      expect(row?.querySelector(".shortcuts-overlay__scope")?.textContent).toBe("Everywhere");
+      // It works everywhere, so the row carries no scope hint (#6905).
+      expect(row?.querySelector(".shortcuts-overlay__scope")).toBeNull();
     });
 
     it("finds a row by its second key's name", () => {
@@ -433,7 +435,7 @@ describe("ShortcutsOverlay", () => {
         root.render(<ShortcutsOverlay open={true} onOpenChange={vi.fn()} />);
       });
       const row = document.querySelector('[data-testid="shortcut-row-focus-next-region"]');
-      expect(row?.querySelector(".shortcuts-overlay__scope")?.textContent).toBe("Everywhere");
+      expect(row?.querySelector(".shortcuts-overlay__scope")).toBeNull();
       expect(
         row?.querySelector('[data-testid="shortcut-key-focus-next-region"]')?.textContent
       ).toBe("F6");

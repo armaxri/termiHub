@@ -132,6 +132,9 @@ describe("ShortcutsOverlay — search by key, empty state, scope hints (#6905)",
       act(() => clear?.click());
       expect(empty()).toBeNull();
       expect(rowIds()).toContain("toggle-sidebar");
+      expect(document.activeElement).toBe(
+        document.querySelector('input[data-testid="shortcuts-overlay-search"]')
+      );
     });
 
     it("shows no empty state while something matches", () => {
