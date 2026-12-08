@@ -1,0 +1,73 @@
+/*
+ * The "Recent notifications" panel (#6904): one row per notification, its
+ * intent icon, title and reason, when it came, and its button while that still
+ * stands. Tokens only.
+ */
+.th-notification-history__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.th-notification-history__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "icon text time"
+    ". action action";
+  column-gap: var(--spacing-sm);
+  row-gap: var(--spacing-xs);
+  align-items: start;
+  padding: var(--spacing-sm);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+}
+
+.th-notification-history__icon {
+  grid-area: icon;
+  margin-top: var(--spacing-xxs);
+  color: var(--color-info);
+}
+.th-notification-history__row--error .th-notification-history__icon {
+  color: var(--color-error);
+}
+.th-notification-history__row--success .th-notification-history__icon {
+  color: var(--color-success);
+}
+
+.th-notification-history__text {
+  grid-area: text;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.th-notification-history__title {
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+}
+
+.th-notification-history__description {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.th-notification-history__time {
+  grid-area: time;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.th-notification-history__action {
+  grid-area: action;
+  justify-self: start;
+}

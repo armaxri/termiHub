@@ -27,7 +27,7 @@ interface NetworkDiagnosticPanelProps {
 function renderTool(meta: NetworkDiagnosticMeta) {
   switch (meta.tool) {
     case "port-scanner":
-      return <PortScannerPanel prefillHost={meta.prefillHost} />;
+      return <PortScannerPanel prefillHost={meta.prefillHost} prefillPorts={meta.prefillPorts} />;
     case "ping":
       return <PingPanel prefillHost={meta.prefillHost} />;
     case "ping-sweep":
@@ -82,7 +82,9 @@ export function NetworkDiagnosticPanel({ tabId, meta, isVisible }: NetworkDiagno
           </div>
         )}
         {/* A reused idle tab gets a new prefill: remount so the form takes it. */}
-        <Fragment key={meta.prefillHost ?? ""}>{renderTool(meta)}</Fragment>
+        <Fragment key={`${meta.prefillHost ?? ""}|${meta.prefillPorts ?? ""}`}>
+          {renderTool(meta)}
+        </Fragment>
       </div>
     </NetworkToolTabContext.Provider>
   );

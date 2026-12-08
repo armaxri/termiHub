@@ -15,7 +15,12 @@ vi.mock("sonner", () => ({
   },
 }));
 
-import { dismissModalStaleToasts, MIN_RESTORED_OFFER_MS, toast } from "./toast";
+import {
+  dismissModalStaleToasts,
+  MIN_ACTION_TOAST_MS,
+  MIN_RESTORED_OFFER_MS,
+  toast,
+} from "./toast";
 import { useDismissOnModalOpen } from "./toastModal";
 
 /**
@@ -208,7 +213,7 @@ describe("undo offers survive a dialog (#5914)", () => {
   });
 
   it("restores it with the lifetime it had left when the dialog opened", async () => {
-    toast.success("Deleted “prod”", { id: "undo", action: undo, duration: 6000 });
+    toast.success("Deleted “prod”", { id: "undo", action: undo, duration: 16_000 });
     vi.advanceTimersByTime(2000);
     const dialog = openDialog();
     await settle();
@@ -216,22 +221,22 @@ describe("undo offers survive a dialog (#5914)", () => {
     vi.advanceTimersByTime(60_000);
     dialog.remove();
     await settle();
-    expect(lastShown("Deleted “prod”")?.duration).toBe(4000);
+    expect(lastShown("Deleted “prod”")?.duration).toBe(14_000);
   });
 
-  it("counts sonner's default lifetime for an offer without a duration", async () => {
+  it("counts the action toast minimum for an offer without a duration (#6904)", async () => {
     toast.success("Deleted “prod”", { id: "undo", action: undo });
     vi.advanceTimersByTime(1000);
     const dialog = openDialog();
     await settle();
     dialog.remove();
     await settle();
-    expect(lastShown("Deleted “prod”")?.duration).toBe(3000);
+    expect(lastShown("Deleted “prod”")?.duration).toBe(MIN_ACTION_TOAST_MS - 1000);
   });
 
   it("gives an offer about to expire a short readable lifetime, not a flash", async () => {
-    toast.success("Deleted “prod”", { id: "undo", action: undo, duration: 6000 });
-    vi.advanceTimersByTime(5900);
+    toast.success("Deleted “prod”", { id: "undo", action: undo, duration: 16_000 });
+    vi.advanceTimersByTime(15_900);
     const dialog = openDialog();
     await settle();
     dialog.remove();
@@ -282,7 +287,8 @@ describe("undo offers survive a dialog (#5914)", () => {
     dialog.remove();
     await settle();
     expect(success.mock.calls.map(([m]) => m)).toEqual(["Closed 2 tabs"]);
-    expect(lastShown("Closed 2 tabs")?.duration).toBe(6000);
+    // An offer's 6 s is raised to the action toast minimum (#6904).
+    expect(lastShown("Closed 2 tabs")?.duration).toBe(MIN_ACTION_TOAST_MS);
   });
 
   it("does not bring back an offer dismissed or replaced while hidden", async () => {

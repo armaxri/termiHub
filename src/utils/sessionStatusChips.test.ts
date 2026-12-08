@@ -75,6 +75,12 @@ describe("sshStatusChip (#5628)", () => {
 });
 
 describe("serialStatusChip (#5628)", () => {
+  it("shows the live rate after a switch on the open port (#6931)", () => {
+    const chip = serialStatusChip(serial({ port: "/dev/ttyUSB0", baudRate: "115200" }), 1500000);
+    expect(chip?.label).toBe("ttyUSB0 · 1500000 8N1");
+    expect(chip?.tooltip).toBe("Serial: /dev/ttyUSB0 · 1500000 8N1");
+  });
+
   it("shows port, baud and line settings", () => {
     const chip = serialStatusChip(
       serial({ port: "/dev/ttyPR0", baudRate: 9600, dataBits: 8, parity: "none", stopBits: 1 })

@@ -21,6 +21,7 @@ vi.mock("@/components/ui", () => ({ toast: mocks.toast }));
 import { toastRunOutcome } from "./workflowRunOnTarget";
 import { toastFanoutSummary } from "./workflowFanout";
 import { claimWorkflowRunToast, resetWorkflowRunToasts } from "./workflowRunToasts";
+import type { WorkflowRunResult } from "@/services/workflowRunner";
 
 const OK = { status: "completed", stepsCompleted: 3 } as const;
 const FAILED = { status: "failed", stepsCompleted: 1, error: "nope" } as const;
@@ -96,5 +97,41 @@ describe("workflow run outcome toasts (#5675)", () => {
     toastFanoutSummary("deploy", [{ title: "a", result: FAILED }], 1, 0, "workflow-run-w1-fanout");
     toastRunOutcome("cleanup", CANCELLED, 3, "workflow-run-w2-t1");
     expect(mocks.toast.dismiss).not.toHaveBeenCalled();
+  });
+});
+
+describe("a fan-out stopped while it typed (#6926)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetWorkflowRunToasts();
+  });
+
+  it("names the terminals whose command line may hold its keys", () => {
+    toastFanoutSummary(
+      "deploy",
+      [
+        { title: "web-1", result: { ...CANCELLED, lineLeftAt: 1 } as WorkflowRunResult },
+        { title: "web-2", result: CANCELLED },
+        { title: "web-3", result: { ...CANCELLED, lineLeftAt: 0 } as WorkflowRunResult },
+      ],
+      3,
+      0,
+      "workflow-run-w1-fanout"
+    );
+    expect(mocks.toast.info.mock.calls[0][1].description).toBe(
+      "0 of 3 completed, 3 not finished. Keys from a step may still be on the command line " +
+        "in web-1, web-3. Clear the line before typing there."
+    );
+  });
+
+  it("is not replaced by the next run's outcome while it warns of the command line", () => {
+    toastRunOutcome("deploy", { ...CANCELLED, lineLeftAt: 1 } as WorkflowRunResult, 3, "w1-t1");
+    toastRunOutcome("cleanup", CANCELLED, 3, "w2-t1");
+    expect(mocks.toast.dismiss).not.toHaveBeenCalled();
+  });
+
+  it("says nothing of the command line when no stopped terminal holds keys", () => {
+    toastFanoutSummary("deploy", [{ title: "a", result: CANCELLED }], 1, 0, "id");
+    expect(mocks.toast.info.mock.calls[0][1].description).toBe("0 of 1 completed, 1 not finished");
   });
 });

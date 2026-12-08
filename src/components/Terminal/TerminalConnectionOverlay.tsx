@@ -33,6 +33,7 @@ import { t } from "@/i18n/catalog";
 import { formatElapsed } from "@/utils/formatters";
 import { CredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
 import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
+import { NetworkStepButton } from "./NetworkStepButton";
 import { markTerminalRefocusPending } from "./terminalRefocus";
 import { DEFAULT_SHELL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { MAX_AGENT_SPAWN_ATTEMPTS } from "./terminalConnectionPlan";
@@ -73,6 +74,9 @@ interface TerminalConnectionOverlayProps {
   /** The shell a local connection starts, named in its start-failure hint (#6749). */
   shellProgram?: string;
 }
+
+/** The connection types whose target is a network host (#6833). */
+const NETWORK_HOST_TYPES: ReadonlySet<string> = new Set(["ssh", "telnet"]);
 
 /** Seconds after which a still-pending connect is flagged as unusually slow. */
 const SLOW_CONNECT_THRESHOLD_SECONDS = 20;
@@ -466,6 +470,16 @@ export function TerminalConnectionOverlay({
               >
                 Retry
               </Button>
+            )}
+            {/* A host that is not there is pinged or looked up from this
+                computer (#6833); an agent session's host is the agent's to reach. */}
+            {!viaAgent && NETWORK_HOST_TYPES.has(sessionType) && phase !== "aborted" && (
+              <NetworkStepButton
+                errorKind={errorKind}
+                host={target}
+                connectionId={connectionId}
+                testId="terminal-connection-network-step-btn"
+              />
             )}
             {showOpenSettings && phase !== "aborted" && (
               <Button
