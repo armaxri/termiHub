@@ -21,6 +21,7 @@ import type { Viewport } from "./monitorLayout";
 import { errorMessage } from "@/utils/errorMessage";
 import { LiveRegion } from "@/components/ui/LiveRegion";
 import { isReleaseChord, useReleaseChordLabel } from "./releaseChord";
+import { KeyTranslator } from "./keyboardInput";
 import {
   canvasLayout,
   currentDevicePixelRatio,
@@ -170,8 +171,10 @@ export function RemoteDesktopCanvas({
   const rafRef = useRef<number | null>(null);
   // Pressed pointer-button bitmask (DOM MouseEvent.buttons convention).
   const buttonsRef = useRef(0);
-  // Held modifier keys, released on focus loss to avoid stuck keys.
-  const heldKeysRef = useRef<Set<string>>(new Set());
+  // Held keys (with the character each sent), released on focus loss to avoid
+  // stuck keys (#6929).
+  const keysRef = useRef<KeyTranslator | null>(null);
+  keysRef.current ??= new KeyTranslator();
   // Whether the canvas holds keyboard focus (#4328): drives the focus ring, the
   // on-canvas release hint and the capture/release announcement.
   const [captured, setCaptured] = useState(false);
@@ -480,8 +483,7 @@ export function RemoteDesktopCanvas({
   );
 
   const releaseHeldKeys = useCallback(() => {
-    const held = heldKeysRef.current;
-    heldKeysRef.current = new Set();
+    const releases = keysRef.current?.releaseAll() ?? [];
     buttonsRef.current = 0;
     // View-only / evicted: this window cannot send; on a takeover the backend
     // releases what this window held (#3402).
@@ -492,9 +494,7 @@ export function RemoteDesktopCanvas({
       onReleaseAll();
       return;
     }
-    for (const code of held) {
-      onInput({ kind: "key", code, pressed: false });
-    }
+    for (const input of releases) onInput(input);
   }, [viewOnly, onInput, onReleaseAll]);
 
   // Window blur / document hidden (#3402): the canvas may not see the key-up or
@@ -507,7 +507,7 @@ export function RemoteDesktopCanvas({
     const releaseIfEngaged = () => {
       const engaged =
         document.activeElement === canvasRef.current ||
-        heldKeysRef.current.size > 0 ||
+        (keysRef.current?.heldCount ?? 0) > 0 ||
         buttonsRef.current !== 0;
       if (engaged) releaseHeldKeysRef.current();
     };
@@ -538,9 +538,10 @@ export function RemoteDesktopCanvas({
       e.preventDefault();
       e.stopPropagation();
       if (viewOnly) return;
-      if (pressed) heldKeysRef.current.add(e.code);
-      else heldKeysRef.current.delete(e.code);
-      onInput({ kind: "key", code: e.code, pressed });
+      const keys = keysRef.current;
+      if (!keys) return;
+      const event = e.nativeEvent;
+      for (const input of pressed ? keys.keyDown(event) : keys.keyUp(event)) onInput(input);
     },
     [viewOnly, releaseHeldKeys, onInput]
   );
