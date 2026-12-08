@@ -14,6 +14,8 @@
  */
 
 import connectionsWire from "../../../src/test/fixtures/wire/connections.json";
+import type { ConnectionFolder } from "../../../src/types/connection";
+import { placeFolder } from "../../../src/utils/folderMove";
 import {
   PLUGIN_UPDATE_PACKAGE,
   PLUGIN_UPDATE_PREVIEW,
@@ -65,6 +67,11 @@ export interface VisualScenario {
   serverActivity?: unknown;
   /** Answer `get_service_events` with these, by service id (#6028, slice 9). */
   serviceEvents?: Record<string, unknown[]>;
+  /**
+   * The lab agent is expanded with a small folder tree, for the shared filter
+   * on agent folders and its highlight (#6848).
+   */
+  agentFilterTree?: boolean;
   /** The lab agent is connected and too old to read the access log of (#3453). */
   oldAgent?: boolean;
   /** Each listed agent's last connect error, by agent id (#6591). */
@@ -100,6 +107,13 @@ export interface VisualScenario {
   answers?: Record<string, unknown>;
   /** More saved connections for the `connections` region (#6461). */
   extraConnections?: unknown[];
+  /** More folders for the `connections` region (#6842). */
+  extraFolders?: unknown[];
+  /**
+   * How `duplicate_connection` reports the original's secrets (#6841);
+   * default "copied". The copy itself is folded into the `connections` region.
+   */
+  duplicateSecrets?: "copied" | "none" | "notCopied";
   /** Reject these commands with these errors, as the backend does on a failure (#6479). */
   rejects?: Record<string, unknown>;
   /** Never answer these commands, to hold a panel in its loading state (#6502). */
@@ -427,6 +441,34 @@ const ICON_STYLE_AGENTS_VIEW = {
     "agent-lab": [
       agentDefinition("agent-def-emoji", "Lab shell", { iconEmoji: "\u{1F9EA}" }),
       agentDefinition("agent-def-green", "Lab serial console", { iconColor: "green" }),
+    ],
+  },
+};
+
+/**
+ * The `agents` region for the agent-filter scenario (#6848): the connected lab
+ * agent expanded, with a "Bench racks" folder holding a subfolder and
+ * connections, and an unrelated folder beside it.
+ */
+const AGENT_FILTER_TREE_VIEW = {
+  ...AGENTS_VIEW,
+  agents: AGENTS_VIEW.agents.map((a) => (a.id === "agent-lab" ? { ...a, isExpanded: true } : a)),
+  definitions: {
+    "agent-lab": [
+      { ...agentDefinition("agent-def-uart", "UART console", {}), folderId: "agent-f-racks" },
+      { ...agentDefinition("agent-def-probe", "Probe shell", {}), folderId: "agent-f-left" },
+      {
+        ...agentDefinition("agent-def-desc", "Bench power", {}),
+        description: "Relay board on the racks",
+      },
+      { ...agentDefinition("agent-def-home", "Home shell", {}), folderId: "agent-f-misc" },
+    ],
+  },
+  folders: {
+    "agent-lab": [
+      { id: "agent-f-racks", name: "Bench racks", parentId: null, isExpanded: false },
+      { id: "agent-f-left", name: "Left shelf", parentId: "agent-f-racks", isExpanded: false },
+      { id: "agent-f-misc", name: "Misc", parentId: null, isExpanded: false },
     ],
   },
 };
@@ -1070,6 +1112,67 @@ function settingsFor(scenario: VisualScenario): unknown {
   };
 }
 
+/** A saved connection as the region carries it, as far as the mock reads it. */
+interface ConnectionRow {
+  id: string;
+  folderId: string | null;
+}
+
+/** The copies `duplicate_connection` made (#6841), in order, each after its original. */
+const duplicates: { copy: ConnectionRow; afterId: string | null }[] = [];
+/** Whether the `connections` region changed since it was last sent. */
+let connectionsChanged = false;
+
+/** Folders saved by `save_folder` (#6842: collapse / expand all), by id. */
+const savedFolders = new Map<string, ConnectionFolder>();
+/** Same-parent `move_folder` calls (#6842: sort by name), in order. */
+const folderMoves: { folderId: string; parentId: string | null; index: number | null }[] = [];
+/** The order `reorder_connections` last set (#6842), or `null`. */
+let connectionOrder: string[] | null = null;
+
+/** Fold `save_folder` and `move_folder` into the folders, like the backend. */
+function withFolderEdits(folders: ConnectionFolder[]): ConnectionFolder[] {
+  let out = folders.map((f) => savedFolders.get(f.id) ?? f);
+  for (const { folderId, parentId, index } of folderMoves) {
+    out = placeFolder(out, folderId, { parentId, index });
+  }
+  return out;
+}
+
+/** Fold `reorder_connections` into the connections: listed first, the rest after. */
+function withConnectionOrder(connections: ConnectionRow[]): ConnectionRow[] {
+  if (!connectionOrder) return connections;
+  const rank = new Map(connectionOrder.map((id, i) => [id, i]));
+  const unlisted = connectionOrder.length;
+  return connections
+    .map((c, i) => ({ c, key: rank.get(c.id) ?? unlisted + i }))
+    .sort((a, b) => a.key - b.key)
+    .map(({ c }) => c);
+}
+
+/** `connections` with the duplicates placed like the backend places them. */
+function withDuplicates(connections: ConnectionRow[]): ConnectionRow[] {
+  const out = [...connections];
+  for (const { copy, afterId } of duplicates) {
+    const at = afterId === null ? -1 : out.findIndex((c) => c.id === afterId);
+    if (at === -1) out.push(copy);
+    else out.splice(at + 1, 0, copy);
+  }
+  return out;
+}
+
+/** Like the backend's `duplicate_connection`: the copy follows its original in its folder. */
+function duplicateConnection(args: Args, populated: boolean): unknown {
+  const copy = args?.connection as ConnectionRow;
+  const view = regionView("connections", populated) as { connections?: ConnectionRow[] };
+  const original = view.connections?.find((c) => c.id === args?.originalId);
+  const afterId = original && original.folderId === copy.folderId ? original.id : null;
+  duplicates.push({ copy, afterId });
+  connectionsChanged = true;
+  const secrets = window.__VISUAL_SCENARIO__?.duplicateSecrets ?? "copied";
+  return { id: copy.id, secrets };
+}
+
 function regionView(region: string, populated: boolean): unknown {
   const wire = connectionsWire.loadConnectionsAndFolders;
   if (region === "settings") return settingsFor(window.__VISUAL_SCENARIO__ ?? {});
@@ -1084,8 +1187,14 @@ function regionView(region: string, populated: boolean): unknown {
       ...(scenario.editorPickers ? EDITOR_PICKER_ROWS : []),
     ];
     return {
-      folders: [...wire.folders, ...(scenario.iconStyles ? ICON_STYLE_FOLDERS : [])],
-      connections: [...wire.connections, LONG_CONNECTION, ...extra],
+      folders: withFolderEdits([
+        ...wire.folders,
+        ...(scenario.iconStyles ? ICON_STYLE_FOLDERS : []),
+        ...(scenario.extraFolders ?? []),
+      ] as ConnectionFolder[]),
+      connections: withConnectionOrder(
+        withDuplicates([...wire.connections, LONG_CONNECTION, ...extra] as ConnectionRow[])
+      ),
     };
   }
   if (region === "agents") {
@@ -1118,6 +1227,7 @@ function regionView(region: string, populated: boolean): unknown {
         ),
       };
     }
+    if (window.__VISUAL_SCENARIO__?.agentFilterTree) return AGENT_FILTER_TREE_VIEW;
     return window.__VISUAL_SCENARIO__?.iconStyles ? ICON_STYLE_AGENTS_VIEW : AGENTS_VIEW;
   }
   const { serviceData } = window.__VISUAL_SCENARIO__ ?? {};
@@ -1242,6 +1352,35 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return { kind: "snapshot", region, version: ++version, view: regionView(region, populated) };
     }
     case "projection_resync":
+      // A persist's catch-up adopts the region the mock folded it into (#6841).
+      if (args?.region === "connections" && connectionsChanged) {
+        connectionsChanged = false;
+        return {
+          kind: "snapshot",
+          region: "connections",
+          version: ++version,
+          view: regionView("connections", populated),
+        };
+      }
+      return null;
+    case "duplicate_connection":
+      return duplicateConnection(args, populated);
+    case "save_folder": {
+      const folder = args?.folder as ConnectionFolder;
+      savedFolders.set(folder.id, folder);
+      connectionsChanged = true;
+      return null;
+    }
+    case "move_folder": {
+      const folderId = String(args?.folderId);
+      const parentId = (args?.parentId as string | null) ?? null;
+      folderMoves.push({ folderId, parentId, index: (args?.index as number | null) ?? null });
+      connectionsChanged = true;
+      return folderId;
+    }
+    case "reorder_connections":
+      connectionOrder = [...((args?.connectionIds as string[]) ?? [])];
+      connectionsChanged = true;
       return null;
     case "projection_unsubscribe":
       return null;

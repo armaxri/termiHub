@@ -1,3 +1,6 @@
+import { Fragment, useCallback } from "react";
+
+import { useAppStore } from "@/store/appStore";
 import type { NetworkDiagnosticMeta } from "@/types/terminal";
 import "./NetworkTools.css";
 import { PortScannerPanel } from "./PortScannerPanel";
@@ -10,9 +13,13 @@ import { WolPanel } from "./WolPanel";
 import { OpenPortsPanel } from "./OpenPortsPanel";
 import { NetworkToolRunLocation } from "./NetworkToolRunLocation";
 import { NETWORK_TOOL_LOCATION } from "./networkToolLocation";
+import { NetworkToolTabContext } from "./networkToolTab";
 
 interface NetworkDiagnosticPanelProps {
+  /** The tab the panel renders in; a run retitles it (#6832). */
+  tabId?: string;
   meta: NetworkDiagnosticMeta;
+  /** Whether the tab is shown; a hidden panel stays mounted (#6871). */
   isVisible: boolean;
 }
 
@@ -46,20 +53,37 @@ function renderTool(meta: NetworkDiagnosticMeta) {
 
 /**
  * Router component: renders the correct diagnostic panel based on `meta.tool`,
- * topped by the per-tool "Run on" selector (#2191).
+ * topped by the per-tool "Run on" selector (#2191). While its tab is not shown
+ * the panel is hidden, not unmounted (#6871).
  */
-export function NetworkDiagnosticPanel({ meta, isVisible }: NetworkDiagnosticPanelProps) {
-  if (!isVisible) return null;
+export function NetworkDiagnosticPanel({ tabId, meta, isVisible }: NetworkDiagnosticPanelProps) {
+  const setEdited = useAppStore((s) => s.setNetworkToolEdited);
 
+  // Any typing in the form marks the tab edited: a quick action then opens a
+  // new tab rather than taking this one over (#6832).
+  const handleInput = useCallback(() => {
+    if (tabId) setEdited(tabId, true);
+  }, [tabId, setEdited]);
+
+  // A hidden tab stays mounted (#6871): its form, its results and a running
+  // tool's event stream survive while another tab is shown.
   return (
-    <div className="network-diagnostic" data-testid={`network-diagnostic-${meta.tool}`}>
-      {/* An HTTP monitor chooses its machine per monitor (F-009). */}
-      {!NETWORK_TOOL_LOCATION[meta.tool]?.perItem && (
-        <div className="network-diagnostic__runbar">
-          <NetworkToolRunLocation tool={meta.tool} />
-        </div>
-      )}
-      {renderTool(meta)}
-    </div>
+    <NetworkToolTabContext.Provider value={tabId ?? null}>
+      <div
+        className={`network-diagnostic${isVisible ? "" : " network-diagnostic--hidden"}`}
+        data-testid={`network-diagnostic-${meta.tool}`}
+        onInput={handleInput}
+        onChange={handleInput}
+      >
+        {/* An HTTP monitor chooses its machine per monitor (F-009). */}
+        {!NETWORK_TOOL_LOCATION[meta.tool]?.perItem && (
+          <div className="network-diagnostic__runbar">
+            <NetworkToolRunLocation tool={meta.tool} />
+          </div>
+        )}
+        {/* A reused idle tab gets a new prefill: remount so the form takes it. */}
+        <Fragment key={meta.prefillHost ?? ""}>{renderTool(meta)}</Fragment>
+      </div>
+    </NetworkToolTabContext.Provider>
   );
 }

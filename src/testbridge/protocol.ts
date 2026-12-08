@@ -790,6 +790,24 @@ export interface SeverAgentTransportCommand {
 }
 
 /**
+ * Read the DSR / CTS / CD / RI input lines of a direct serial session from the
+ * device (#6770), so a guided serial test on a loopback adapter (DTR→DSR,
+ * RTS→CTS) asserts the output levels instead of asking the operator.
+ *
+ * Read-only: it calls the `get_serial_input_lines` Tauri command, which only
+ * reads the modem-status lines and never changes the port. Resolves to `null`
+ * for an unknown session, any other connection type and an agent-hosted serial
+ * session. Resolves against an injected `readSerialInputLines` dep, so unit
+ * tests supply a stub and the verb fails with a clear "not available" error
+ * outside the harness.
+ */
+export interface ReadSerialInputLinesCommand {
+  action: "readSerialInputLines";
+  /** Backend session id of the serial tab (its `session-lifecycle` `sessionId`). */
+  sessionId: string;
+}
+
+/**
  * Request that **this** window close, exactly as the OS title-bar close button
  * would (multi-window, TIN-014 / #3720).
  *
@@ -1312,6 +1330,7 @@ export type BridgeCommand =
   | ScreenshotCommand
   | EmitEventCommand
   | SeverAgentTransportCommand
+  | ReadSerialInputLinesCommand
   | CloseWindowCommand
   | ListWindowsCommand
   | OsInputProbeCommand

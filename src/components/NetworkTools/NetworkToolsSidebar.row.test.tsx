@@ -9,11 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import {
-  networkHttpMonitorList,
-  networkHttpMonitorPause,
-  networkHttpMonitorRemove,
-} from "@/services/networkApi";
+import { networkHttpMonitorList, networkHttpMonitorPause } from "@/services/networkApi";
 import type { HttpMonitorState } from "@/types/network";
 import { useAppStore } from "@/store/appStore";
 import { withTooltip } from "@/test/tooltip";
@@ -103,7 +99,7 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
     // Like a Services row, it names the machine only when that is not this
     // computer (live review 2026-11-28); its state is one word.
     expect(q('[data-testid="monitor-machine-up"]')).toBeNull();
-    expect(q('[data-testid="monitor-marker-up"]')?.textContent).toBe("Running");
+    expect(q('[data-testid="monitor-marker-up"]')?.textContent).toBe("Up");
     expect(row.getAttribute("aria-description")).toBe(
       "GET every 30s · expects 200. Last check: 200 in 42 ms, just now"
     );
@@ -203,19 +199,18 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
     expect(dot.getAttribute("aria-label")).toBe(label);
   });
 
-  it("offers Open, Pause, Stop and Remove on a running monitor, Resume when paused", async () => {
+  // Delete is in the row's menu only, not beside Stop (#6831).
+  it("offers Open, Pause and Stop on a running monitor, Resume when paused", async () => {
     await render([monitor("run"), monitor("halt", { paused: true })]);
     expect(actionLabels("run")).toEqual([
       "Open monitor https://run.example.com/health",
       "Pause monitor",
       "Stop monitor",
-      "Delete monitor",
     ]);
     expect(actionLabels("halt")).toEqual([
       "Open monitor https://halt.example.com/health",
       "Resume monitor",
       "Stop monitor",
-      "Delete monitor",
     ]);
   });
 
@@ -237,12 +232,6 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
       q<HTMLButtonElement>('[data-testid="monitor-row-run"] [aria-label="Pause monitor"]')!.click();
     });
     expect(networkHttpMonitorPause).toHaveBeenCalledWith("run");
-    await act(async () => {
-      q<HTMLButtonElement>(
-        '[data-testid="monitor-row-run"] [aria-label="Delete monitor"]'
-      )!.click();
-    });
-    expect(networkHttpMonitorRemove).toHaveBeenCalledWith("run");
     expect(openTab).toHaveBeenCalledTimes(1);
   });
 

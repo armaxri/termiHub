@@ -180,13 +180,17 @@ describe("AgentNode — folder paths (#5322)", () => {
       expect(defRow("root-web")).toBeNull();
     });
 
-    it("matches definition names only, never folder names", async () => {
+    it("a matching folder name shows the folder with its contents (#6848)", async () => {
       seed(DEFS, FOLDERS);
       await render("web");
       expect(defRow("root-web")).not.toBeNull();
-      // The Web folder's name matches, but nothing inside it does.
-      expect(folderRow("web")).toBeNull();
-      expect(folderRow("prod")).toBeNull();
+      // The Web folder's name matches: it shows with what is inside it, and
+      // its parent opens to reveal it; the rest of Prod stays hidden.
+      expect(folderRow("web")).not.toBeNull();
+      expect(defRow("nginx")).not.toBeNull();
+      expect(folderRow("prod").getAttribute("aria-expanded")).toBe("true");
+      expect(defRow("db")).toBeNull();
+      expect(folderRow("lab")).toBeNull();
     });
 
     it("suppresses folder toggles while filtering, so the stored state is kept", async () => {

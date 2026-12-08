@@ -6,6 +6,7 @@ vi.mock("@/services/storage", () => ({
     Promise.resolve({ connections: [], folders: [], agents: [], externalErrors: [] })
   ),
   persistConnection: vi.fn(() => Promise.resolve()),
+  persistDuplicate: vi.fn((c: { id: string }) => Promise.resolve({ id: c.id, secrets: "none" })),
   removeConnection: vi.fn(() => Promise.resolve()),
   persistFolder: vi.fn(() => Promise.resolve()),
   removeFolder: vi.fn(() => Promise.resolve()),

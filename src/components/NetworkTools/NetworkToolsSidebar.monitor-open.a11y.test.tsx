@@ -12,6 +12,7 @@ import { useAppStore } from "@/store/appStore";
 import { withTooltip } from "@/test/tooltip";
 import { checkA11y } from "@/test/axe";
 import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
+import { useMonitorShowRequest } from "./monitorShowRequest";
 
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
@@ -78,6 +79,8 @@ describe("NetworkToolsSidebar — monitor info is a button (#4349)", () => {
     // Enter/Space on a native button dispatch click.
     act(() => info!.click());
     expect(openTab).toHaveBeenCalledWith("http-monitor");
+    // It opens that monitor, not an empty form (#6830).
+    expect(useMonitorShowRequest.getState().showId).toBe("m1");
   });
 
   it("has no axe violations in the monitor row", async () => {

@@ -1634,6 +1634,65 @@ pub async fn get_directory_fallback(
     Ok(manager.directory_fallback(&session_id).await)
 }
 
+/// The DTR / RTS levels of a direct serial session (#6753), for the serial
+/// rows of the terminal menus. `null` for an unknown session, any other
+/// connection type and an agent-hosted serial session, which hides the rows.
+#[tauri::command]
+pub async fn get_serial_line_state(
+    session_id: String,
+    manager: State<'_, SessionManager>,
+) -> Result<Option<termihub_core::connection::SerialLineState>, TerminalError> {
+    Ok(manager
+        .serial_line_control(&session_id)
+        .await
+        .map(|control| control.state()))
+}
+
+/// Read the DSR / CTS / CD / RI input lines of a direct serial session from
+/// the device (#6770). Unlike [`get_serial_line_state`] this is a measurement:
+/// on an adapter wired DTR→DSR and RTS→CTS the system tests assert the output
+/// levels through it. `null` for an unknown session, any other connection type
+/// and an agent-hosted serial session. Waits out a running BREAK or DTR pulse.
+#[tauri::command]
+pub async fn get_serial_input_lines(
+    session_id: String,
+    manager: State<'_, SessionManager>,
+) -> Result<Option<termihub_core::connection::SerialInputLines>, TerminalError> {
+    let Some(control) = manager.serial_line_control(&session_id).await else {
+        return Ok(None);
+    };
+    control
+        .read_inputs()
+        .await
+        .map(Some)
+        .map_err(serial_line_error)
+}
+
+/// Send a BREAK, set DTR or RTS, or pulse DTR on a direct serial session
+/// (#6753), returning the line levels afterwards. A BREAK or pulse resolves
+/// once the line is restored.
+#[tauri::command]
+pub async fn serial_line_control(
+    session_id: String,
+    action: termihub_core::connection::SerialLineAction,
+    manager: State<'_, SessionManager>,
+) -> Result<termihub_core::connection::SerialLineState, TerminalError> {
+    let control = manager
+        .serial_line_control(&session_id)
+        .await
+        .ok_or_else(|| TerminalError::SessionNotFound(session_id.clone()))?;
+    control.apply(action).await.map_err(serial_line_error)
+}
+
+/// A refused line action is the caller's mistake; a port failure is I/O.
+fn serial_line_error(err: termihub_core::connection::SerialLineError) -> TerminalError {
+    use termihub_core::connection::SerialLineError;
+    match err {
+        SerialLineError::Io(e) => TerminalError::Io(e),
+        other => TerminalError::InvalidParams(other.to_string()),
+    }
+}
+
 /// Terminate a process in a session (PROD-0028).
 ///
 /// Destructive. `signal` is limited to SIGTERM / SIGKILL and is delivered to the

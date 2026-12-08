@@ -40,6 +40,7 @@ pub mod save_password;
 pub mod schema;
 pub mod schema_defaults;
 pub mod secrets;
+pub mod serial_line;
 pub mod shell_hook;
 pub mod ssh_algorithms;
 pub mod validation;
@@ -91,6 +92,10 @@ pub use registry::{
 };
 pub use save_password::{normalize_save_password, LEGACY_SAVE_TO_STORE_KEY, SAVE_PASSWORD_KEY};
 pub use schema::*;
+pub use serial_line::{
+    SerialInputLines, SerialLineAction, SerialLineControl, SerialLineError, SerialLinePort,
+    SerialLineState,
+};
 pub use ssh_algorithms::SshNegotiatedAlgorithms;
 pub use validation::{validate_settings, ValidationError};
 pub use x11_forwarding::{X11ForwardingMode, X11ForwardingReason};
@@ -417,6 +422,15 @@ pub trait ConnectionType: Send + Sync {
     /// that can never be files-only returns `None`, the default. The sender lives in the backend, so a receiver's `changed()`
     /// errors once the connection is dropped — a watcher never outlives it.
     fn files_only_watch(&self) -> Option<tokio::sync::watch::Receiver<bool>> {
+        None
+    }
+
+    /// Line control of a serial port (#6753): BREAK, DTR and RTS. `Some` while
+    /// a serial session is connected, `None` otherwise and for every other
+    /// backend (the default). Returned as an [`Arc`] so the session owner can
+    /// clone it out from under its lock and await a timed BREAK or DTR pulse
+    /// without holding that lock (CONC-007).
+    fn serial_line_control(&self) -> Option<Arc<SerialLineControl>> {
         None
     }
 
