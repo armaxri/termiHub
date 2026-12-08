@@ -27,7 +27,7 @@ export function RdpTrustSettings({ visibleFields }: RdpTrustSettingsProps) {
     } catch (err) {
       const message = errorMessage(err);
       frontendLog("rdp_trust_settings", `failed to load trust store: ${message}`);
-      toast.error(`Failed to load remembered RDP certificates: ${message}`);
+      toast.failure({ title: `Couldn't load remembered RDP certificates`, reason: message });
     } finally {
       setLoading(false);
     }
@@ -53,7 +53,7 @@ export function RdpTrustSettings({ visibleFields }: RdpTrustSettingsProps) {
       );
     } catch (err) {
       const message = errorMessage(err);
-      toast.error(`Failed to revoke certificate: ${message}`);
+      toast.failure({ title: `Couldn't revoke certificate`, reason: message });
       throw err; // keep the async Button in its error path (no success flash)
     }
   }, []);
@@ -64,7 +64,7 @@ export function RdpTrustSettings({ visibleFields }: RdpTrustSettingsProps) {
       setHosts((prev) => prev.filter((h) => h.host !== host));
     } catch (err) {
       const message = errorMessage(err);
-      toast.error(`Failed to forget host: ${message}`);
+      toast.failure({ title: `Couldn't forget host`, reason: message });
       throw err; // keep the async Button in its error path (no success flash)
     }
   }, []);

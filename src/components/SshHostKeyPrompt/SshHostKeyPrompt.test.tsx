@@ -432,6 +432,35 @@ describe("SshHostKeyPrompt — connection name and comparison aid (#5862)", () =
     expect(q("ssh-hostkey-connection")?.textContent).toBe("draft web");
   });
 
+  it("says a jump-host prompt is for a hop, between connection and host (#6968)", async () => {
+    render(<SshHostKeyPrompt />);
+    await fire({
+      ...unknownPrompt,
+      host: "bastion.example.com",
+      connection_name: "prod",
+      role: { kind: "jumpHost", index: 1, count: 2 },
+    });
+    expect(q("ssh-hostkey-role")?.textContent).toBe("Jump host 1 of 2");
+    expect(q("ssh-hostkey-connection")!.compareDocumentPosition(q("ssh-hostkey-role")!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    expect(q("ssh-hostkey-role")!.compareDocumentPosition(q("ssh-hostkey-host")!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  });
+
+  it("says how many hops the target sits behind (#6968)", async () => {
+    render(<SshHostKeyPrompt />);
+    await fire({ ...changedWithPriorPrompt, role: { kind: "target", hops: 2 } });
+    expect(q("ssh-hostkey-role")?.textContent).toBe("2 jump hosts");
+  });
+
+  it("shows no Via line for a direct connect (#6968)", async () => {
+    render(<SshHostKeyPrompt />);
+    await fire(unknownPrompt);
+    expect(q("ssh-hostkey-role")).toBeNull();
+  });
+
   it("shows no connection line for a blank backend name (#5943)", async () => {
     render(<SshHostKeyPrompt />);
     await fire({ ...unknownPrompt, connection_name: "   " });

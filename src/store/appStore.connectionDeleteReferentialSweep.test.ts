@@ -33,6 +33,7 @@ const { mockStopPersistentSession, toastMock } = vi.hoisted(() => ({
   toastMock: {
     success: vi.fn(),
     error: vi.fn(),
+    failure: vi.fn(),
     info: vi.fn(),
     loading: vi.fn(() => "toast-id"),
     promise: vi.fn(),
@@ -221,6 +222,9 @@ describe("connection delete sweeps dependent state (FES-009)", () => {
     expect(useAppStore.getState().persistentSessions["ssh-1"]).toBeDefined();
     expect(useAppStore.getState().tabContent["tab-from-conn"].connectionId).toBe("ssh-1");
     expect(toastMock.info).not.toHaveBeenCalled();
+    expect(toastMock.failure).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Couldn't delete Conn ssh-1" })
+    );
   });
 
   it("bulkDeleteConnections sweeps each successfully-deleted connection's references", async () => {
@@ -296,6 +300,9 @@ describe("connection delete sweeps dependent state (FES-009)", () => {
     expect(useAppStore.getState().persistentSessions["ssh-2"]).toBeDefined();
     expect(mockStopPersistentSession).toHaveBeenCalledWith("ssh-1");
     expect(mockStopPersistentSession).not.toHaveBeenCalledWith("ssh-2");
+    expect(toastMock.failure).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Couldn't delete connections" })
+    );
   });
 
   it("drops the deleted connection's bookmarks from the UI cache only once the delete is durable (#3562)", async () => {

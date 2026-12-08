@@ -6,7 +6,7 @@
  * and classes the harnesses key off stay where they were.
  *
  * The views that draw their own section titles follow the same pattern
- * (#6626): Network tools' Quick actions, Monitors and Local, and the Plugins
+ * (#6626): Network tools' Quick actions, Monitors and This computer, and the Plugins
  * view's Installed count are h3s under the view's h2.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -168,7 +168,7 @@ describe("NetworkToolsSidebar section titles (#6626)", () => {
 
   it("are h3s; the Monitors heading leaves its Refresh button outside", async () => {
     await renderView();
-    expect(h3s()).toEqual(["Quick actions", "Monitors", "Local"]);
+    expect(h3s()).toEqual(["Quick actions", "Monitors", "This computer"]);
     const refresh = container.querySelector('[data-testid="network-refresh-monitors"]');
     expect(refresh).not.toBeNull();
     expect(refresh?.closest("h3")).toBeNull();

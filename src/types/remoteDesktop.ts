@@ -97,7 +97,17 @@ export type { CursorShape } from "./generated/CursorShape";
  * reverse-scaled to framebuffer pixels before being sent.
  */
 export type RemoteDesktopInput =
-  | { kind: "key"; code: string; pressed: boolean }
+  | {
+      kind: "key";
+      /** Physical key (`KeyboardEvent.code`). */
+      code: string;
+      pressed: boolean;
+      /**
+       * X11 keysym of the character the user's layout produced, for a
+       * printable key (#6929). VNC types it; RDP sends scancodes and ignores it.
+       */
+      keysym?: number;
+    }
   | { kind: "pointer"; x: number; y: number; buttons: number }
   | { kind: "wheel"; x: number; y: number; deltaX: number; deltaY: number };
 

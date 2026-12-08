@@ -4,7 +4,6 @@ import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
 import { describeEntries } from "@/utils/fileDragMove";
-import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { joinPath } from "@/utils/paths";
 import { PaneNameDialog } from "./PaneNameDialog";
@@ -40,7 +39,7 @@ export function usePaneFileActions(side: PaneSide, listing: PaneListing): PaneFi
       try {
         await action();
       } catch (err) {
-        toast.error(`Could not ${what}`, { description: errorMessage(err) });
+        toast.failure({ title: `Couldn't ${what}`, reason: err });
       } finally {
         void refresh();
       }

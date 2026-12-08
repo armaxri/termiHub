@@ -14,7 +14,7 @@
 
 use std::ffi::{c_char, c_void, CStr, CString};
 
-use super::SerialDeviceIdentity;
+use super::{SerialDeviceDetails, SerialDeviceIdentity};
 
 type CFTypeRef = *const c_void;
 type CFStringRef = *const c_void;
@@ -201,6 +201,10 @@ pub(super) struct BsdSerialPort {
     pub dialin: Option<String>,
     /// The USB identity, when the port belongs to a USB device.
     pub identity: Option<SerialDeviceIdentity>,
+    /// The USB device's product string (`USB Product Name`, #6932).
+    pub product: Option<String>,
+    /// The USB device's vendor string (`USB Vendor Name`, #6932).
+    pub vendor: Option<String>,
 }
 
 impl BsdSerialPort {
@@ -234,9 +238,21 @@ pub(super) fn serial_ports() -> Vec<BsdSerialPort> {
         }
         let service = Io(service);
         let identity = usb_identity_of(&service);
+        // Only a USB port's ancestors name a USB product; another port's
+        // nearest "USB Product Name" would belong to an unrelated hub.
+        let ancestor_string = |key: &str| {
+            identity.as_ref()?;
+            service
+                .ancestor_property(key)
+                .and_then(|s| s.to_rust_string())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        };
         ports.push(BsdSerialPort {
             callout: service.property_string("IOCalloutDevice"),
             dialin: service.property_string("IODialinDevice"),
+            product: ancestor_string("USB Product Name"),
+            vendor: ancestor_string("USB Vendor Name"),
             identity,
         });
     }
@@ -266,4 +282,24 @@ pub(super) fn usb_identity(port: &str) -> Option<SerialDeviceIdentity> {
         .into_iter()
         .find(|p| p.names(port) || canonical.as_deref().is_some_and(|c| p.names(c)))
         .and_then(|p| p.identity)
+}
+
+/// The device details of each of `ports` (`/dev/cu.*` or `/dev/tty.*`), from
+/// one registry walk (#6932).
+pub(super) fn port_details(ports: &[String]) -> Vec<SerialDeviceDetails> {
+    let registry = serial_ports();
+    ports
+        .iter()
+        .map(|port| {
+            registry
+                .iter()
+                .find(|p| p.names(port))
+                .map(|p| SerialDeviceDetails {
+                    description: p.product.clone(),
+                    manufacturer: p.vendor.clone(),
+                    identity: p.identity.clone(),
+                })
+                .unwrap_or_default()
+        })
+        .collect()
 }

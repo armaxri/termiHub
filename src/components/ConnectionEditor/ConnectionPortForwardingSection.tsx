@@ -10,7 +10,6 @@ import { showServicesView } from "@/components/ServicesSidebar/servicesView";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import { t, tf } from "@/i18n/catalog";
 import type { TunnelConfig } from "@/types/tunnel";
-import { errorMessage } from "@/utils/errorMessage";
 import { TUNNEL_TYPE_KINDS, tunnelTypeHelp } from "@/utils/tunnelTypeHelp";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -58,7 +57,7 @@ export function ConnectionPortForwardingSection({
   const handleStartWithConnection = useCallback(
     (tunnel: TunnelConfig, startWithConnection: boolean) => {
       saveTunnel({ ...tunnel, startWithConnection }).catch((err: unknown) =>
-        toast.error(`Failed to update "${tunnel.name}"`, { description: errorMessage(err) })
+        toast.failure({ title: `Couldn't update "${tunnel.name}"`, reason: err })
       );
     },
     [saveTunnel]

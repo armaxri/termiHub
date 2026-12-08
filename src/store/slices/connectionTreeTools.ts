@@ -49,7 +49,7 @@ export function setFoldersExpandedPersisted(folderIds: readonly string[], expand
     }
   ).catch((err) => {
     frontendLog("app_store", `Failed to persist folder expansion: ${errorMessage(err)}`);
-    toast.error(`Failed to save folder state: ${errorMessage(err)}`);
+    toast.failure({ title: `Couldn't save folder state`, reason: err });
   });
 }
 
@@ -107,14 +107,14 @@ export function sortLevelByName(parentId: string | null): void {
         onUndo: () => {
           applyLevelOrder(parentId, before).catch((err) => {
             frontendLog("app_store", `Failed to undo sort: ${errorMessage(err)}`);
-            toast.error(`Failed to undo the sort: ${errorMessage(err)}`);
+            toast.failure({ title: `Couldn't undo the sort`, reason: err });
           });
         },
       });
     })
     .catch((err) => {
       frontendLog("app_store", `Failed to sort by name: ${errorMessage(err)}`);
-      toast.error(`Failed to sort ${name} by name: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't sort ${name} by name`, reason: err });
     });
 }
 

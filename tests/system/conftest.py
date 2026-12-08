@@ -221,7 +221,12 @@ def pytest_collection_modifyitems(config, items):
             platforms=marker.kwargs.get("platforms"),
         )
         if reason:
-            item.add_marker(pytest.mark.skip(reason=reason))
+            # A prepended unconditional ``skipif``, not a ``skip``: pytest checks
+            # every ``skipif`` before any ``skip``, so a test's own env-var
+            # ``skipif`` (e.g. ``TERMIHUB_SERIAL_DEVICE`` unset) would otherwise
+            # win and report a reason the skip guard does not count as
+            # guided-manual (#6985). Prepending puts the gate ahead of them all.
+            item.add_marker(pytest.mark.skipif(True, reason=reason), append=False)
     native_ssh.apply_markers(items, NATIVE_SSH_TARGET)
 
 

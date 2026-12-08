@@ -97,7 +97,7 @@ export function BiometricUnlockSettings() {
       try {
         await disableBiometricUnlock();
       } catch (err) {
-        toast.error(`Could not turn off unlock with ${label}: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't turn off unlock with ${label}`, reason: err });
       } finally {
         await refresh();
       }

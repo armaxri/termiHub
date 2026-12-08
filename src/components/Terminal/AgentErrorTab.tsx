@@ -4,6 +4,7 @@ import { useAppStore } from "@/store/appStore";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { Button, ContentOverlay, Spinner } from "@/components/ui";
 import { AgentErrorMeta } from "@/types/terminal";
+import { agentReadsStoredSecret } from "@/utils/agentStoredSecret";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
 import { errorMessage } from "@/utils/errorMessage";
@@ -44,7 +45,7 @@ export function AgentErrorTab({ tabId: _tabId, meta, isVisible }: AgentErrorTabP
         // store and this agent uses a stored credential (no-op otherwise).
         const proceed = await ensureCredentialStoreUnlocked({
           authMethod: agent.config.authMethod,
-          savePassword: agent.config.savePassword,
+          savePassword: agentReadsStoredSecret(agent.config),
           credentialRef: agent.config.credentialRef,
         });
         if (!proceed) {
@@ -54,7 +55,7 @@ export function AgentErrorTab({ tabId: _tabId, meta, isVisible }: AgentErrorTabP
         const resolution = await resolveConnectionCredential(
           meta.agentId,
           agent.config.authMethod,
-          agent.config.savePassword,
+          agentReadsStoredSecret(agent.config),
           agent.config.credentialRef
         );
         if (resolution.usedStoredCredential && resolution.password) {
