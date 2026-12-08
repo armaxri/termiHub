@@ -102,6 +102,20 @@ describe("connectOverlayIdentity", () => {
     expect(docker({ containerMode: "new", image: "ubuntu" })).toBeUndefined();
   });
 
+  it("carries a Docker connection's runtime, detect by default (#6993)", () => {
+    const runtimeOf = (type: string, config: Record<string, unknown>) =>
+      connectOverlayIdentity({ type, config }).containerRuntime;
+    expect(runtimeOf("docker", { runtime: "podman" })).toBe("podman");
+    expect(runtimeOf("docker", {})).toBe("auto");
+    expect(
+      connectOverlayIdentity({
+        type: "remote-session",
+        config: { agentId: "a", sessionType: "docker", runtime: "docker" },
+      }).containerRuntime
+    ).toBe("docker");
+    expect(runtimeOf("ssh", { runtime: "podman" })).toBeUndefined();
+  });
+
   it("names a local connection's shell program, custom path first (#6749)", () => {
     const local = (config: Record<string, unknown>) =>
       connectOverlayIdentity({ type: "local", config }).shellProgram;

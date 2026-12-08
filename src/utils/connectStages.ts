@@ -168,6 +168,11 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
    */
   containerName?: string;
   /**
+   * A Docker connection's container runtime setting (`docker`, `podman` or
+   * `auto`), named in the heading and hint of an unreachable runtime (#6993).
+   */
+  containerRuntime?: string;
+  /**
    * The shell program a local connection starts, when it names one — the
    * custom path for a custom shell — so a shell that cannot start is named
    * in its hint (#6749). Absent: the default shell.
@@ -208,6 +213,12 @@ export function connectOverlayIdentity(config: {
     inner.existingContainer.trim() !== ""
       ? inner.existingContainer.trim()
       : undefined;
+  const containerRuntime =
+    sessionType === "docker"
+      ? typeof inner.runtime === "string" && inner.runtime.trim() !== ""
+        ? inner.runtime.trim()
+        : "auto"
+      : undefined;
   const shellProgram = sessionType === "local" ? localShellProgram(inner) : undefined;
   return {
     sessionType,
@@ -215,6 +226,7 @@ export function connectOverlayIdentity(config: {
     ...connectTargetOf(sessionType, config.config),
     ...(keyPath ? { keyPath } : {}),
     ...(containerName ? { containerName } : {}),
+    ...(containerRuntime ? { containerRuntime } : {}),
     ...(shellProgram ? { shellProgram } : {}),
   };
 }
