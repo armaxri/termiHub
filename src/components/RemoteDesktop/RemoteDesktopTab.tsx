@@ -470,7 +470,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
   const handleSendClipboard = useCallback(async () => {
     const outcome = await session.sendClipboard(clipboardDraft);
     if (!outcome.sent) {
-      toast.error("Clipboard not sent to remote", { description: outcome.reason });
+      toast.failure({ title: "Couldn't send clipboard to remote", reason: outcome.reason });
       return;
     }
     // The remote now holds the draft, so it is in sync again.

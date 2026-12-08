@@ -238,7 +238,7 @@ describe("RemoteDesktopTab — Send to remote reports the real outcome (#6927)",
     await send();
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(
-      "Clipboard not sent to remote",
+      "Couldn't send clipboard to remote",
       expect.objectContaining({ description: "This window does not control the session." })
     );
     // The unsent draft stays marked as edited: a server copy waits behind Apply.
