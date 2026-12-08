@@ -75,6 +75,7 @@ import type { AgentDeployConfig } from "@/types/generated/AgentDeployConfig";
 import type { AgentDeployResult } from "@/types/generated/AgentDeployResult";
 import type { AgentDockerContainersResult } from "@/types/generated/AgentDockerContainersResult";
 import type { AgentSerialPortsResult } from "@/types/generated/AgentSerialPortsResult";
+import type { SerialPortInfo } from "@/types/generated/SerialPortInfo";
 import type { AgentFolderInfo } from "@/types/generated/AgentFolderInfo";
 import type { AgentHostSessionInfo } from "@/types/generated/AgentHostSessionInfo";
 import type { AgentHostSessionsResult } from "@/types/generated/AgentHostSessionsResult";
@@ -1389,6 +1390,18 @@ export async function listLocalSessions(): Promise<LocalSessionInfo[]> {
 /** List available serial ports */
 export async function listSerialPorts(): Promise<string[]> {
   return await invoke<string[]>("list_serial_ports");
+}
+
+/** A detected serial port with the device behind it (#6932), generated via ts-rs. */
+export type { SerialPortInfo };
+
+/**
+ * List the serial ports to offer, with the device behind each (#6932): one
+ * `cu.*` entry per macOS device, no Bluetooth or debug consoles, and the
+ * device's name, maker and USB ids where the OS reports them.
+ */
+export async function listSerialPortInfos(): Promise<SerialPortInfo[]> {
+  return await invoke<SerialPortInfo[]>("list_serial_port_infos");
 }
 
 /** Result of {@link listAgentSerialPorts}, generated via ts-rs. */

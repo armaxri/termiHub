@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
-import { listSerialPorts } from "@/services/api";
+import { listSerialPortInfos } from "@/services/api";
 import { createRoot, Root } from "react-dom/client";
 import { withTooltip } from "@/test/tooltip";
 import type { SettingsField } from "@/types/schema";
@@ -20,7 +20,7 @@ vi.mock("@/utils/platformFieldSupport", () => ({
 
 // Mock serial port listing
 vi.mock("@/services/api", () => ({
-  listSerialPorts: vi.fn().mockResolvedValue(["/dev/ttyUSB0", "/dev/ttyS0"]),
+  listSerialPortInfos: vi.fn().mockResolvedValue(["/dev/ttyUSB0", "/dev/ttyS0"]),
 }));
 
 // Mock KeyPathInput to avoid heavy dependencies in unit tests
@@ -584,21 +584,23 @@ describe("DynamicField", () => {
       expect(query("field-port-disconnected")).toBeNull();
     });
 
-    it("calls listSerialPorts on mount", async () => {
+    it("calls listSerialPortInfos on mount", async () => {
       await act(async () => {
         renderField(serialPortField, "", vi.fn());
       });
-      expect(listSerialPorts).toHaveBeenCalled();
+      expect(listSerialPortInfos).toHaveBeenCalled();
     });
 
-    it("uses provided availablePorts instead of calling listSerialPorts", async () => {
-      const callCountBefore = (listSerialPorts as ReturnType<typeof vi.fn>).mock.calls.length;
+    it("uses provided availablePorts instead of calling listSerialPortInfos", async () => {
+      const callCountBefore = (listSerialPortInfos as ReturnType<typeof vi.fn>).mock.calls.length;
       await act(async () => {
         renderField(serialPortField, "/dev/ttyAMA0", vi.fn(), {
           availablePorts: ["/dev/ttyAMA0", "/dev/ttyAMA1"],
         });
       });
-      expect((listSerialPorts as ReturnType<typeof vi.fn>).mock.calls.length).toBe(callCountBefore);
+      expect((listSerialPortInfos as ReturnType<typeof vi.fn>).mock.calls.length).toBe(
+        callCountBefore
+      );
       const datalist = datalistFor(query("field-port") as HTMLInputElement);
       const optionValues = Array.from(datalist.options).map((o) => o.value);
       expect(optionValues).toContain("/dev/ttyAMA0");

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { listSerialPorts } from "@/services/api";
-import { sortSerialPorts } from "@/utils/serialPorts";
+import { listSerialPortInfos } from "@/services/api";
+import { rememberSerialDevices, sortSerialPorts, type SerialPortDevice } from "@/utils/serialPorts";
 import { clock } from "@/utils/clock";
 
 /** How often the port list is re-enumerated while it is visible (#5066). */
@@ -27,15 +27,18 @@ export const NEW_SERIAL_PORT_HIGHLIGHT_MS = 5000;
 
 const NO_PORTS: readonly string[] = [];
 const NO_NEW_PORTS: ReadonlySet<string> = new Set();
+const NO_DEVICES: ReadonlyMap<string, SerialPortDevice> = new Map();
 
 export interface SerialPortRescanOptions {
   /** Scan at all — false when the port list is supplied externally (remote agent). */
   enabled: boolean;
   /**
-   * Port enumerator; defaults to the local `list_serial_ports` command. An
-   * agent-hosted field passes one that asks the agent (#5069).
+   * Port enumerator; defaults to the local `list_serial_port_infos` command,
+   * which names each port's device (#6932). An agent-hosted field passes one
+   * that asks the agent (#5069). A lister may report bare paths (an agent
+   * before protocol 0.52.0), which are devices without details.
    */
-  lister?: () => Promise<string[]>;
+  lister?: () => Promise<ReadonlyArray<string | SerialPortDevice>>;
   /**
    * Element whose on-screen visibility gates polling. When given (and the
    * environment supports `IntersectionObserver`), scans pause while the element
@@ -53,6 +56,8 @@ export interface SerialPortRescanResult {
   scanned: boolean;
   /** Ports that appeared within the last {@link NEW_SERIAL_PORT_HIGHLIGHT_MS}. */
   newPorts: ReadonlySet<string>;
+  /** Each detected port's device details, by path (#6932). */
+  devices: ReadonlyMap<string, SerialPortDevice>;
 }
 
 function sameList(a: readonly string[], b: readonly string[]): boolean {
@@ -61,6 +66,23 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
 
 function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return a.size === b.size && [...a].every((v) => b.has(v));
+}
+
+function sameDevices(
+  a: ReadonlyMap<string, SerialPortDevice>,
+  b: ReadonlyMap<string, SerialPortDevice>
+): boolean {
+  if (a.size !== b.size) return false;
+  for (const [path, device] of a) {
+    const other = b.get(path);
+    if (!other || serialPortLabelKey(other) !== serialPortLabelKey(device)) return false;
+  }
+  return true;
+}
+
+/** Everything a listing shows of a device, to tell an unchanged scan apart. */
+function serialPortLabelKey(d: SerialPortDevice): string {
+  return [d.description, d.manufacturer, d.vendorId, d.productId, d.serialNumber].join("\u0000");
 }
 
 /** Whether the document (window) is currently shown. */
@@ -104,13 +126,14 @@ function useElementShown(ref: RefObject<Element | null> | undefined): boolean {
  */
 export function useSerialPortRescan({
   enabled,
-  lister = listSerialPorts,
+  lister = listSerialPortInfos,
   targetRef,
 }: SerialPortRescanOptions): SerialPortRescanResult {
   const [ports, setPorts] = useState<readonly string[]>(NO_PORTS);
   const [loaded, setLoaded] = useState(false);
   const [scanned, setScanned] = useState(false);
   const [newPorts, setNewPorts] = useState<ReadonlySet<string>>(NO_NEW_PORTS);
+  const [devices, setDevices] = useState<ReadonlyMap<string, SerialPortDevice>>(NO_DEVICES);
   const previousRef = useRef<ReadonlySet<string> | null>(null);
   const appearedAtRef = useRef(new Map<string, number>());
   const listerRef = useRef(lister);
@@ -126,8 +149,11 @@ export function useSerialPortRescan({
     let failures = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const apply = (raw: string[]) => {
-      const next = sortSerialPorts(raw);
+    const apply = (listed: ReadonlyArray<string | SerialPortDevice>) => {
+      const raw = listed.map((d): SerialPortDevice => (typeof d === "string" ? { path: d } : d));
+      const next = sortSerialPorts(raw.map((d) => d.path));
+      const nextDevices = new Map(raw.map((d) => [d.path, d]));
+      rememberSerialDevices(raw);
       const now = clock.now();
       const appearedAt = appearedAtRef.current;
       const previous = previousRef.current;
@@ -146,6 +172,7 @@ export function useSerialPortRescan({
       const fresh = new Set(appearedAt.keys());
       setPorts((prev) => (sameList(prev, next) ? prev : next));
       setNewPorts((prev) => (sameSet(prev, fresh) ? prev : fresh));
+      setDevices((prev) => (sameDevices(prev, nextDevices) ? prev : nextDevices));
       setLoaded(true);
       setScanned(true);
     };
@@ -176,5 +203,5 @@ export function useSerialPortRescan({
     };
   }, [active]);
 
-  return { ports, loaded, scanned, newPorts };
+  return { ports, loaded, scanned, newPorts, devices };
 }

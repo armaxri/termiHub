@@ -2,7 +2,14 @@ import { useMemo, useRef, useState } from "react";
 import type { SettingsField } from "@/types/schema";
 import { Input } from "@/components/ui";
 import { listAgentSerialPorts } from "@/services/api";
-import { sortSerialPorts } from "@/utils/serialPorts";
+import {
+  isSerialPortListed,
+  serialDeviceName,
+  serialPortLabel,
+  sortSerialPorts,
+  type SerialPortDevice,
+} from "@/utils/serialPorts";
+import { tf, t } from "@/i18n/catalog";
 import { useSerialPortRescan } from "./useSerialPortRescan";
 
 interface SerialPortFieldProps {
@@ -24,14 +31,16 @@ interface SerialPortFieldProps {
 }
 
 const NO_PORTS: string[] = [];
+const NO_DEVICES: ReadonlyMap<string, SerialPortDevice> = new Map();
 
 /** Raised by the agent lister when the agent cannot list its ports on demand. */
 class AgentRescanUnsupported extends Error {}
 
 /**
  * Editable combobox for a `serialPort` field: detected ports in natural order,
- * rescanned while visible (#5066) — on the agent's host for an agent-hosted
- * connection (#5069) — with "(new)" / "(not connected)" hints.
+ * named by their device (#6932), rescanned while visible (#5066) — on the
+ * agent's host for an agent-hosted connection (#5069) — with a "N ports found"
+ * line, the selected port's device name and "(new)" / "(not connected)" hints.
  */
 export function SerialPortField({
   field,
@@ -58,7 +67,8 @@ export function SerialPortField({
               setUnsupportedAgent(agentId);
               throw new AgentRescanUnsupported(agentId);
             }
-            return result.ports;
+            // An agent before protocol 0.52.0 sends bare paths (#6932).
+            return result.details ?? result.ports;
           },
     [agentId]
   );
@@ -82,7 +92,13 @@ export function SerialPortField({
   const currentValue = (value as string) ?? "";
   // The selection is never changed by a rescan: an unplugged selected port
   // stays selected and is flagged instead.
-  const isDisconnected = loaded && currentValue !== "" && !availablePorts.includes(currentValue);
+  const isDisconnected =
+    loaded && currentValue !== "" && !isSerialPortListed(currentValue, availablePorts);
+  const devices: ReadonlyMap<string, SerialPortDevice> = showDetected
+    ? detected.devices
+    : NO_DEVICES;
+  const device = (port: string): SerialPortDevice => devices.get(port) ?? { path: port };
+  const selectedName = isDisconnected ? undefined : serialDeviceName(device(currentValue));
   // An editable combobox (input + datalist) rather than a plain <select>: the
   // detected ports are offered as suggestions, but the user can still type any
   // device path the OS doesn't enumerate (a virtual/socat PTY, an uncommon
@@ -107,14 +123,36 @@ export function SerialPortField({
         data-testid={testIdBase}
       />
       <datalist id={listId}>
-        {availablePorts.map((port) => (
-          <option
-            key={port}
-            value={port}
-            label={showDetected && detected.newPorts.has(port) ? `${port} (new)` : undefined}
-          />
-        ))}
+        {availablePorts.map((port) => {
+          const label = serialPortLabel(device(port));
+          const isNew = showDetected && detected.newPorts.has(port);
+          return (
+            <option
+              key={port}
+              value={port}
+              label={isNew ? `${label} (new)` : label === port ? undefined : label}
+            />
+          );
+        })}
       </datalist>
+      {loaded && (
+        // One line: the selected port's device, then how many ports were found.
+        <p className="settings-form__hint">
+          {selectedName && (
+            <>
+              <span data-testid={`${testIdBase}-device`}>{selectedName}</span>
+              {" · "}
+            </>
+          )}
+          <span role="status" data-testid={`${testIdBase}-count`}>
+            {availablePorts.length === 0
+              ? t("serialPort.found.none")
+              : tf(availablePorts.length === 1 ? "serialPort.found.one" : "serialPort.found.many", {
+                  count: availablePorts.length,
+                })}
+          </span>
+        </p>
+      )}
       {isDisconnected && (
         <p className="settings-form__hint" data-testid={`${testIdBase}-disconnected`}>
           {currentValue} (not connected)
