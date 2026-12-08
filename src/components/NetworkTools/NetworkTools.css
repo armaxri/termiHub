@@ -37,7 +37,9 @@
 .network-panel__runon {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--spacing-xs);
+  min-width: 0;
 }
 
 .network-panel__runon-label {
@@ -53,6 +55,15 @@
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
   font-style: italic;
+}
+
+/* The agent the tool runs on is not connected (#6878): why, and Connect agent. */
+.network-panel__runon-offline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  min-width: 0;
 }
 
 /* Panel container */

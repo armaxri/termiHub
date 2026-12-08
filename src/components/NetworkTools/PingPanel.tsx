@@ -5,7 +5,7 @@ import { Button, Field, Input, NumberInput } from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, pingResultsTable, pingResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
-import { useReportNetworkRun } from "./networkToolTab";
+import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useListenerGroup } from "@/hooks/useTauriListener";
@@ -55,6 +55,8 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
 
   const hostRef = useAutofocusSelect<HTMLInputElement>();
   const reportRun = useReportNetworkRun();
+  // The tab's own run location (#6878); a plain tab follows "Run on".
+  const runLocation = useTabRunLocation();
 
   const taskIdRef = useRef<string | null>(null);
   // The listeners are registered from the Start click, not an effect; the group
@@ -160,7 +162,8 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
       const taskId = await networkPingStart(
         host,
         Number(intervalMs),
-        count !== "" ? Number(count) : undefined
+        count !== "" ? Number(count) : undefined,
+        runLocation
       );
       if (isStale()) {
         // The panel unmounted or a newer run started while this one was
@@ -181,7 +184,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
       endSession();
       frontendLog("ping_panel", `Ping failed: ${errorMessage(err)}`);
     }
-  }, [host, intervalMs, count, canStart, endSession, listeners, reportRun]);
+  }, [host, intervalMs, count, canStart, endSession, listeners, reportRun, runLocation]);
 
   const handleStop = useCallback(async () => {
     if (!taskIdRef.current) return;

@@ -9,7 +9,7 @@ import { paramString, recordToolRun, useRerunAfterUpdate } from "./runHistory";
 import { networkDnsLookup } from "@/services/networkApi";
 import type { DnsRecord, DnsRecordType, DnsResult, NetworkToolRun } from "@/types/network";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
-import { useReportNetworkRun } from "./networkToolTab";
+import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { validateHost } from "@/utils/fieldValidation";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { errorMessage } from "@/utils/errorMessage";
@@ -44,6 +44,8 @@ interface DnsLookupPanelProps {
 export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
   const [hostname, setHostname] = useState(prefillHost ?? "");
   const reportRun = useReportNetworkRun();
+  // The tab's own run location (#6878); a plain tab follows "Run on".
+  const runLocation = useTabRunLocation();
   const [recordType, setRecordType] = useState<DnsRecordType>("A");
   const [server, setServer] = useState("");
   const [records, setRecords] = useState<DnsRecord[]>([]);
@@ -83,7 +85,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
           cancelRef.current = null;
           reject(new Error("DNS lookup canceled"));
         };
-        networkDnsLookup(hostname, recordType, server.trim() || undefined)
+        networkDnsLookup(hostname, recordType, server.trim() || undefined, runLocation)
           .then((r) => {
             clock.clearTimeout(timer);
             cancelRef.current = null;
@@ -102,6 +104,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
         status: "completed",
         startedAt,
         params,
+        runLocation,
         summary: `${result.records.length} ${recordType} record(s) in ${result.queryMs}ms`,
         table: dnsRecordsTable(result.records),
       });
@@ -112,6 +115,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
         status: canceled ? "canceled" : "error",
         startedAt,
         params,
+        runLocation,
         summary: canceled ? "Lookup canceled" : "Lookup failed",
         error: canceled ? undefined : errorMessage(err),
       });
@@ -120,7 +124,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
     } finally {
       setRunning(false);
     }
-  }, [hostname, recordType, server, reportRun]);
+  }, [hostname, recordType, server, reportRun, runLocation]);
 
   const requestRerun = useRerunAfterUpdate(handleRun);
   const handleRerun = useCallback(

@@ -28,7 +28,7 @@ import { insertSortedByHost } from "@/utils/hostSort";
 import { HostOrderField } from "./HostOrderField";
 import { useHostOrder } from "./useHostOrder";
 import { serviceForPort } from "./wellKnownPorts";
-import { useReportNetworkRun } from "./networkToolTab";
+import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import {
   defaultPortScanShow,
   filterPortScanRows,
@@ -110,6 +110,8 @@ function HostCell({ host, first, open }: { host: string; first: boolean; open: n
 export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanelProps) {
   const [host, setHost] = useState(prefillHost ?? "");
   const reportRun = useReportNetworkRun();
+  // The tab's own run location (#6878); a plain tab follows "Run on".
+  const runLocation = useTabRunLocation();
   const [ports, setPorts] = useState(prefillPorts || "22,80,443,8080,8443");
   const [timeoutMs, setTimeoutMs] = useState<number | "">(2000);
   const [concurrency, setConcurrency] = useState<number | "">(100);
@@ -182,8 +184,8 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
     logScope: "port_scanner",
     start: useCallback(() => {
       reportRun(host);
-      return networkPortScan(host, ports, Number(timeoutMs), Number(concurrency));
-    }, [host, ports, timeoutMs, concurrency, reportRun]),
+      return networkPortScan(host, ports, Number(timeoutMs), Number(concurrency), runLocation);
+    }, [host, ports, timeoutMs, concurrency, reportRun, runLocation]),
     cancel: networkPortScanCancel,
     onReset: useCallback(() => {
       setResults([]);

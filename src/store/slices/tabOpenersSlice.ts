@@ -34,6 +34,7 @@ import { createLayoutCommit } from "./layoutCommit";
 import { getBasename } from "@/utils/paths";
 import { isIdleNetworkToolTab, networkToolTabTitle } from "@/utils/networkToolTabTitle";
 import { newConnectionTitle } from "@/utils/networkToolActions";
+import type { RunLocation } from "@/types/tunnel";
 
 /**
  * Tab-openers slice (ARCH-001/FES-011, appStore god-module split via #2881): the
@@ -104,14 +105,23 @@ export interface TabOpenersSlice {
    * Open a network tool's tab. The HTTP monitor's single tab is focused if open
    * (#6830); a targeted tool focuses its idle tab, one that has never run and
    * holds no input, before it opens another (#6832). `prefillPorts` fills the
-   * port scanner's ports (#6833).
+   * port scanner's ports (#6833). `runLocation` gives the tab a place to run of
+   * its own, e.g. the agent a connection is saved on (#6878); without one the
+   * tab follows the tool's "Run on" choice.
    */
   openNetworkDiagnosticTab: (
     tool: NetworkTool,
     prefillHost?: string,
     connectionId?: string,
-    prefillPorts?: string
+    prefillPorts?: string,
+    runLocation?: RunLocation
   ) => void;
+
+  /**
+   * Set where one network tool tab runs (#6878), leaving the tool's "Run on"
+   * choice, and so its other tabs, as they are.
+   */
+  setNetworkToolTabRunLocation: (tabId: string, location: RunLocation) => void;
 
   /**
    * Record that the network tool tab `tabId` started a run aimed at `target`
@@ -357,7 +367,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         };
       }),
 
-    openNetworkDiagnosticTab: (tool, prefillHost, connectionId, prefillPorts) =>
+    openNetworkDiagnosticTab: (tool, prefillHost, connectionId, prefillPorts, runLocation) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
         const title = networkToolTabTitle(tool, prefillHost);
@@ -366,6 +376,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           prefillHost,
           connectionId,
           ...(prefillPorts ? { prefillPorts } : {}),
+          ...(runLocation ? { runLocation } : {}),
         };
         // The HTTP monitor page is one tab (#6830); a targeted tool reuses a tab
         // that has never run and holds no input (#6832). Either is focused.
@@ -418,6 +429,17 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           tabContent: patchTabContentEntry(raw.tabContent, tabId, {
             title: networkToolTabTitle(meta.tool, target, detail),
             networkDiagnosticMeta: { ...meta, hasRun: true },
+          }),
+        };
+      }),
+
+    setNetworkToolTabRunLocation: (tabId, location) =>
+      set((raw) => {
+        const meta = raw.tabContent[tabId]?.networkDiagnosticMeta;
+        if (!meta) return raw;
+        return {
+          tabContent: patchTabContentEntry(raw.tabContent, tabId, {
+            networkDiagnosticMeta: { ...meta, runLocation: location },
           }),
         };
       }),

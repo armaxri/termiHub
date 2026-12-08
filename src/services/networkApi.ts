@@ -53,13 +53,16 @@ export async function networkPortScan(
   host: string,
   ports: string,
   timeoutMs?: number,
-  concurrency?: number
+  concurrency?: number,
+  runLocation?: RunLocation
 ): Promise<string> {
   return await invoke<string>("network_port_scan", {
     host,
     ports,
     timeoutMs: timeoutMs ?? null,
     concurrency: concurrency ?? null,
+    // The tab's own run location (#6878); null: the tool's "Run on" choice.
+    runLocation: runLocation ?? null,
   });
 }
 
@@ -96,12 +99,15 @@ export async function probeTargetReachable(
 export async function networkPingStart(
   host: string,
   intervalMs?: number,
-  count?: number
+  count?: number,
+  runLocation?: RunLocation
 ): Promise<string> {
   return await invoke<string>("network_ping_start", {
     host,
     intervalMs: intervalMs ?? null,
     count: count ?? null,
+    // The tab's own run location (#6878); null: the tool's "Run on" choice.
+    runLocation: runLocation ?? null,
   });
 }
 
@@ -147,12 +153,15 @@ export async function networkPingSweepCancel(taskId: string): Promise<void> {
 export async function networkDnsLookup(
   hostname: string,
   recordType: DnsRecordType,
-  server?: string
+  server?: string,
+  runLocation?: RunLocation
 ): Promise<DnsResult> {
   return await invoke<DnsResult>("network_dns_lookup", {
     hostname,
     recordType,
     server: server ?? null,
+    // The tab's own run location (#6878); null: the tool's "Run on" choice.
+    runLocation: runLocation ?? null,
   });
 }
 
@@ -171,10 +180,16 @@ export async function networkOpenPorts(): Promise<OpenPort[]> {
  * - `network-traceroute-complete` — trace finished
  * - `network-traceroute-error` — trace failed
  */
-export async function networkTraceroute(host: string, maxHops?: number): Promise<string> {
+export async function networkTraceroute(
+  host: string,
+  maxHops?: number,
+  runLocation?: RunLocation
+): Promise<string> {
   return await invoke<string>("network_traceroute", {
     host,
     maxHops: maxHops ?? null,
+    // The tab's own run location (#6878); null: the tool's "Run on" choice.
+    runLocation: runLocation ?? null,
   });
 }
 

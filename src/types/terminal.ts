@@ -7,6 +7,7 @@ import type { LineEnding } from "./generated/LineEnding";
 import type { TerminalExitReason } from "./generated/TerminalExitReason";
 import type { BroadcastScope } from "./generated/BroadcastScope";
 import type { DropEdge } from "./generated/DropEdge";
+import type { RunLocation } from "./generated/RunLocation";
 
 export type SessionId = string;
 
@@ -245,6 +246,13 @@ export interface NetworkDiagnosticMeta {
   prefillPorts?: string;
   /** Connection ID that triggered this diagnostic (for context). */
   connectionId?: string;
+  /**
+   * Where this tab's tool runs (#6878), when the tab has a place of its own:
+   * a tool opened from a connection saved on an agent, or from an agent
+   * session's failure, runs on that agent. Absent: the tool's "Run on" choice,
+   * shared by its plain tabs.
+   */
+  runLocation?: RunLocation;
   /**
    * The tab has run at least once (#6832): its title names the run's target and
    * a quick action never reuses it, since its results may still be wanted.

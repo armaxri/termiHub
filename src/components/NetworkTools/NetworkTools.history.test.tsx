@@ -145,7 +145,7 @@ describe("PingPanel run history", () => {
     await act(async () => q("network-history-rerun")!.click());
     await flush();
 
-    expect(net.networkPingStart).toHaveBeenCalledWith("rerun.example", 250, 7);
+    expect(net.networkPingStart).toHaveBeenCalledWith("rerun.example", 250, 7, undefined);
     expect((q("ping-host") as HTMLInputElement).value).toBe("rerun.example");
   });
 });

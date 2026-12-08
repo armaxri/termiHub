@@ -16,7 +16,7 @@ import {
 import type { NetworkToolRun, TracerouteHop } from "@/types/network";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { hopRowActions } from "@/utils/networkToolActions";
-import { useReportNetworkRun } from "./networkToolTab";
+import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useNetworkTask, type NetworkTaskContext } from "@/hooks/useNetworkTask";
@@ -30,6 +30,8 @@ interface TraceroutePanelProps {
 export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
   const [host, setHost] = useState(prefillHost ?? "");
   const reportRun = useReportNetworkRun();
+  // The tab's own run location (#6878); a plain tab follows "Run on".
+  const runLocation = useTabRunLocation();
   const [maxHops, setMaxHops] = useState<number | "">(30);
   const [hops, setHops] = useState<TracerouteHop[]>([]);
 
@@ -67,8 +69,8 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
     logScope: "traceroute",
     start: useCallback(() => {
       reportRun(host);
-      return networkTraceroute(host, Number(maxHops));
-    }, [host, maxHops, reportRun]),
+      return networkTraceroute(host, Number(maxHops), runLocation);
+    }, [host, maxHops, reportRun, runLocation]),
     cancel: networkTracerouteCancel,
     onReset: useCallback(() => setHops([]), []),
     subscribe,
