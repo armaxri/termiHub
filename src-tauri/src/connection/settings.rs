@@ -354,6 +354,33 @@ pub struct BroadcastGroup {
     pub name: String,
 }
 
+/// The USB identity last seen on a serial port (#6969), so the "Same device"
+/// ranking of the serial "port not found" picks survives a restart.
+///
+/// Only the identity is kept: no descriptions, no other ports. A USB serial
+/// number identifies a device, not a secret, but it is this machine's own
+/// data, so the key is left out of backups (`backup::sections`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct RememberedSerialDevice {
+    /// The agent whose host has the port; absent for this computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub host: Option<String>,
+    /// The configured port path (`/dev/ttyUSB0`, `COM5`).
+    pub path: String,
+    /// USB vendor id, hex (`"10c4"`).
+    pub vendor_id: String,
+    /// USB product id, hex (`"ea60"`).
+    pub product_id: String,
+    /// USB serial number, when the device reports one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub serial_number: Option<String>,
+}
+
 /// Application-wide settings persisted to disk.
 ///
 /// The TypeScript `AppSettings` is generated from this struct via ts-rs (audit
@@ -824,6 +851,14 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional, type = "Array<string>"))]
     pub palette_recents: Option<Vec<String>>,
+    /// The USB identity last seen per serial port and host (#6969), newest
+    /// first, so a renamed adapter is still marked "Same device" after a
+    /// restart. The frontend caps the list (least recently seen dropped) and
+    /// forgets a deleted agent's entries; `None` → nothing seen yet. Owned by
+    /// the frontend; the backend only persists it, and backups leave it out.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<Vec<RememberedSerialDevice>>", optional))]
+    pub serial_device_memory: Option<Vec<RememberedSerialDevice>>,
     /// Forward-compatibility catch-all (#2311).
     ///
     /// Preserves any field the frontend `AppSettings` interface
@@ -943,6 +978,7 @@ impl Default for AppSettings {
             monitor_local_shells: None,
             status_bar_metrics: None,
             palette_recents: None,
+            serial_device_memory: None,
             extra: serde_json::Map::new(),
         }
     }
@@ -3028,6 +3064,61 @@ mod tests {
                 "command:new-terminal".to_string()
             ])
         );
+    }
+
+    #[test]
+    fn serial_device_memory_default_unset_and_survives_save_load() {
+        // #6969: the last-seen USB identity of a serial port survives a restart.
+        assert!(AppSettings::default().serial_device_memory.is_none());
+
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let incoming = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "serialDeviceMemory": [
+                { "path": "/dev/ttyUSB0", "vendorId": "0403", "productId": "6001",
+                  "serialNumber": "A50285BI" },
+                { "host": "agent-1", "path": "COM5", "vendorId": "10c4", "productId": "ea60" }
+            ]
+        }"#;
+        let settings: AppSettings = serde_json::from_str(incoming).unwrap();
+        assert!(settings.extra.is_empty(), "{:?}", settings.extra);
+        storage.save(&settings).unwrap();
+
+        let reloaded = storage.load_with_recovery().unwrap().data;
+        assert_eq!(
+            reloaded.serial_device_memory,
+            Some(vec![
+                RememberedSerialDevice {
+                    host: None,
+                    path: "/dev/ttyUSB0".to_string(),
+                    vendor_id: "0403".to_string(),
+                    product_id: "6001".to_string(),
+                    serial_number: Some("A50285BI".to_string()),
+                },
+                RememberedSerialDevice {
+                    host: Some("agent-1".to_string()),
+                    path: "COM5".to_string(),
+                    vendor_id: "10c4".to_string(),
+                    product_id: "ea60".to_string(),
+                    serial_number: None,
+                },
+            ])
+        );
+        let json = serde_json::to_value(&reloaded).unwrap();
+        assert!(json["serialDeviceMemory"][0].get("host").is_none());
+        assert!(json["serialDeviceMemory"][1].get("serialNumber").is_none());
+    }
+
+    #[test]
+    fn serial_device_memory_malformed_reads_as_unset() {
+        // `lenient`: a broken list must not fail the whole settings load.
+        let settings: AppSettings = serde_json::from_str(
+            r#"{ "version": "1", "externalConnectionFiles": [], "serialDeviceMemory": 3 }"#,
+        )
+        .unwrap();
+        assert!(settings.serial_device_memory.is_none());
     }
 
     #[test]

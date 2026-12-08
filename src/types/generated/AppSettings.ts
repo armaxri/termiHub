@@ -10,6 +10,7 @@ import type { KeybindingOverrideEntry } from "./KeybindingOverrideEntry";
 import type { LayoutConfig } from "./LayoutConfig";
 import type { LineEnding } from "./LineEnding";
 import type { ReduceMotion } from "./ReduceMotion";
+import type { RememberedSerialDevice } from "./RememberedSerialDevice";
 import type { RestoreLastSessionMode } from "./RestoreLastSessionMode";
 import type { RightClickBehavior } from "./RightClickBehavior";
 import type { SerialPortScanPrefix } from "./SerialPortScanPrefix";
@@ -421,4 +422,12 @@ statusBarMetrics?: Array<"cpu" | "memory" | "disk" | "swap" | "network">,
  * the frontend `AppSettings.paletteRecents`; the backend only persists it
  * so the "Recent" part survives a restart and is shared by every window.
  */
-paletteRecents?: Array<string>, };
+paletteRecents?: Array<string>, 
+/**
+ * The USB identity last seen per serial port and host (#6969), newest
+ * first, so a renamed adapter is still marked "Same device" after a
+ * restart. The frontend caps the list (least recently seen dropped) and
+ * forgets a deleted agent's entries; `None` → nothing seen yet. Owned by
+ * the frontend; the backend only persists it, and backups leave it out.
+ */
+serialDeviceMemory?: Array<RememberedSerialDevice>, };
