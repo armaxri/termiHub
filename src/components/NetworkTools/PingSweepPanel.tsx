@@ -14,6 +14,7 @@ import { formatLatencyMs } from "@/utils/formatters";
 import { resolveUiLocale } from "@/utils/locale";
 import { NetworkToolError } from "./NetworkToolError";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
+import { hostRowActions } from "@/utils/networkToolActions";
 import { pingSweepResultsTable } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
@@ -291,6 +292,8 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
         rows={formattedRows}
         rowTestIdPrefix="ping-sweep-result"
         footerTestId="ping-sweep-footer"
+        rowActions={(i) => hostRowActions(displayed[i]?.host ?? "")}
+        rowLabel={(i) => displayed[i]?.host ?? ""}
         footer={
           summary
             ? `Swept ${summary.total} host${summary.total === 1 ? "" : "s"} in ${(

@@ -152,6 +152,20 @@ export interface ConnectionEditorMeta {
    * request so a repeat request refocuses an editor that is already open.
    */
   focusRequest?: ConnectionEditorFocusRequest;
+  /**
+   * A new connection's type and settings to start from (#6833), e.g. an SSH
+   * connection to a host a port scan found with port 22 open. Only read when
+   * `connectionId` is `"new"`; the type's defaults fill the other fields.
+   */
+  prefill?: ConnectionEditorPrefill;
+}
+
+/** The starting type and settings of a new connection's editor (#6833). */
+export interface ConnectionEditorPrefill {
+  /** The connection type id, e.g. `ssh` or `telnet`. */
+  typeId: string;
+  /** Settings laid over the type's defaults, e.g. `{ host, port }`. */
+  settings: Record<string, unknown>;
 }
 
 /** A request to focus one field of the connection editor (#5183). */
@@ -224,6 +238,11 @@ export interface NetworkDiagnosticMeta {
   tool: NetworkTool;
   /** Pre-fill the host/hostname field with this value. */
   prefillHost?: string;
+  /**
+   * Pre-fill the port scanner's ports field (#6833): a saved connection's
+   * port, or the port of a scan result to check again.
+   */
+  prefillPorts?: string;
   /** Connection ID that triggered this diagnostic (for context). */
   connectionId?: string;
   /**

@@ -405,6 +405,15 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     if (editingConnectionId === "new-remote-agent") {
       return { typeId: "remote", settings: buildDefaults(AGENT_SCHEMA) };
     }
+    // A new connection started from a network tool result (#6833): its type,
+    // with the found host and port laid over the type's defaults.
+    const prefillType = meta.prefill && findSchema(connectionTypes, meta.prefill.typeId);
+    if (meta.prefill && prefillType) {
+      return {
+        typeId: meta.prefill.typeId,
+        settings: { ...buildTypeDefaults(prefillType, settings), ...meta.prefill.settings },
+      };
+    }
     // New local connection defaults to local shell
     const localType = findSchema(connectionTypes, "local");
     const defaults = localType ? buildTypeDefaults(localType, settings) : { shell: defaultShell };
@@ -417,6 +426,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     isAgentDefinitionMode,
     agentConnectionTypes,
     meta.agentDefinitionId,
+    meta.prefill,
     connectionTypes,
     settings,
     defaultShell,

@@ -17,6 +17,7 @@ import {
   EditorSessionRef,
   ConnectionEditorMeta,
   ConnectionEditorFocusRequest,
+  ConnectionEditorPrefill,
   ServerEditorMeta,
   TunnelEditorMeta,
   WorkspaceEditorMeta,
@@ -32,6 +33,7 @@ import { currentConnectionsView } from "@/store/connectionsBridge";
 import { createLayoutCommit } from "./layoutCommit";
 import { getBasename } from "@/utils/paths";
 import { isIdleNetworkToolTab, networkToolTabTitle } from "@/utils/networkToolTabTitle";
+import { newConnectionTitle } from "@/utils/networkToolActions";
 
 /**
  * Tab-openers slice (ARCH-001/FES-011, appStore god-module split via #2881): the
@@ -101,12 +103,14 @@ export interface TabOpenersSlice {
   /**
    * Open a network tool's tab. The HTTP monitor's single tab is focused if open
    * (#6830); a targeted tool focuses its idle tab, one that has never run and
-   * holds no input, before it opens another (#6832).
+   * holds no input, before it opens another (#6832). `prefillPorts` fills the
+   * port scanner's ports (#6833).
    */
   openNetworkDiagnosticTab: (
     tool: NetworkTool,
     prefillHost?: string,
-    connectionId?: string
+    connectionId?: string,
+    prefillPorts?: string
   ) => void;
 
   /**
@@ -149,11 +153,14 @@ export interface TabOpenersSlice {
   /**
    * Open (or focus) the editor for a connection. `focusRequest` focuses one of
    * its fields once shown — a failed connect's Edit connection action (#5183).
+   * A `prefill` always opens a new connection's editor of its own, starting
+   * from that type and settings (#6833), never taking over a draft.
    */
   openConnectionEditorTab: (
     connectionId: string,
     folderId?: string | null,
-    focusRequest?: ConnectionEditorFocusRequest
+    focusRequest?: ConnectionEditorFocusRequest,
+    prefill?: ConnectionEditorPrefill
   ) => void;
 
   openAgentDefinitionEditorTab: (
@@ -350,11 +357,16 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         };
       }),
 
-    openNetworkDiagnosticTab: (tool, prefillHost, connectionId) =>
+    openNetworkDiagnosticTab: (tool, prefillHost, connectionId, prefillPorts) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
         const title = networkToolTabTitle(tool, prefillHost);
-        const meta: NetworkDiagnosticMeta = { tool, prefillHost, connectionId };
+        const meta: NetworkDiagnosticMeta = {
+          tool,
+          prefillHost,
+          connectionId,
+          ...(prefillPorts ? { prefillPorts } : {}),
+        };
         // The HTTP monitor page is one tab (#6830); a targeted tool reuses a tab
         // that has never run and holds no input (#6832). Either is focused.
         const reuse = findReusableNetworkToolTab(allLeaves, tool, state.activePanelId);
@@ -567,12 +579,15 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         };
       }),
 
-    openConnectionEditorTab: (connectionId, folderId, focusRequest) =>
+    openConnectionEditorTab: (connectionId, folderId, focusRequest, prefill) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
+        // A prefilled new connection gets its own editor (#6833): taking over
+        // an open "New connection" tab would drop what the user typed there.
+        const prefillNew = connectionId === "new" && prefill ? prefill : undefined;
 
         // Look for an existing connection-editor tab for this connection
-        for (const leaf of allLeaves) {
+        for (const leaf of prefillNew ? [] : allLeaves) {
           const existing = leaf.tabs.find(
             (t) =>
               t.contentType === "connection-editor" &&
@@ -610,7 +625,9 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
 
         // Determine tab title
         let title = "New connection";
-        if (connectionId === "new-remote-agent") {
+        if (prefillNew) {
+          title = newConnectionTitle(prefillNew);
+        } else if (connectionId === "new-remote-agent") {
           title = "New remote agent";
         } else if (connectionId !== "new") {
           const conn = currentConnectionsView().connections.find((c) => c.id === connectionId);
@@ -624,6 +641,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           connectionId,
           folderId: folderId ?? null,
           ...(focusRequest ? { focusRequest } : {}),
+          ...(prefillNew ? { prefill: prefillNew } : {}),
         };
         const newTab = createTab(title, "local", dummyConfig, targetPanelId, "connection-editor");
         newTab.connectionEditorMeta = meta;

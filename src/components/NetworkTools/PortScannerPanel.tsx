@@ -18,6 +18,7 @@ import type { NetworkToolRun, PortScanSummary } from "@/types/network";
 import { formatLatencyMs } from "@/utils/formatters";
 import { resolveUiLocale } from "@/utils/locale";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
+import { portScanRowActions } from "@/utils/networkToolActions";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { estimateScanProbes } from "@/utils/scanEstimate";
 import { useNetworkTask, type NetworkTaskContext } from "@/hooks/useNetworkTask";
@@ -41,6 +42,8 @@ const LARGE_SCAN_THRESHOLD = 1000;
 
 interface PortScannerPanelProps {
   prefillHost?: string;
+  /** The ports to start with, e.g. a saved connection's port (#6833). */
+  prefillPorts?: string;
 }
 
 interface ScanRow {
@@ -104,10 +107,10 @@ function HostCell({ host, first, open }: { host: string; first: boolean; open: n
 }
 
 /** Port Scanner diagnostic tab content. */
-export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
+export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanelProps) {
   const [host, setHost] = useState(prefillHost ?? "");
   const reportRun = useReportNetworkRun();
-  const [ports, setPorts] = useState("22,80,443,8080,8443");
+  const [ports, setPorts] = useState(prefillPorts || "22,80,443,8080,8443");
   const [timeoutMs, setTimeoutMs] = useState<number | "">(2000);
   const [concurrency, setConcurrency] = useState<number | "">(100);
   // Results in arrival ("response") order, plus the same rows kept in address
@@ -242,20 +245,26 @@ export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
   const shown = useMemo(() => filterPortScanRows(displayed, show), [displayed, show]);
   // A multi-host scan lists each host's rows together, its first row carrying
   // the host's open count (#6834).
+  const grouped = useMemo(
+    () =>
+      showHostColumn
+        ? groupPortScanRows(shown, results)
+        : shown.map((row) => ({ row, firstOfHost: true, hostOpen: 0 })),
+    [shown, results, showHostColumn]
+  );
   const formattedRows = useMemo(
     () =>
-      (showHostColumn
-        ? groupPortScanRows(shown, results)
-        : shown.map((row) => ({ row, firstOfHost: true, hostOpen: 0 }))
-      ).map(({ row: r, firstOfHost, hostOpen }) => ({
+      grouped.map(({ row: r, firstOfHost, hostOpen }) => ({
         host: <HostCell host={r.host} first={firstOfHost} open={hostOpen} />,
         port: r.port,
         service: serviceForPort(r.port),
         state: <PortStateBadge state={r.state} />,
         latencyMs: formatLatencyMs(r.latencyMs),
       })),
-    [shown, results, showHostColumn]
+    [grouped]
   );
+  // The scan rows in table order, for each row's actions (#6833).
+  const shownRows = useMemo(() => grouped.map(({ row }) => row), [grouped]);
   const hiddenCount = displayed.length - shown.length;
   const showsFiltered = useMemo(() => shown.some((r) => r.state === "filtered"), [shown]);
 
@@ -453,6 +462,11 @@ export function PortScannerPanel({ prefillHost }: PortScannerPanelProps) {
         rows={formattedRows}
         rowTestIdPrefix="port-scanner-result"
         footerTestId="port-scanner-footer"
+        rowActions={(i) => {
+          const r = shownRows[i];
+          return r ? portScanRowActions(r.host, r.port, r.state) : [];
+        }}
+        rowLabel={(i) => (shownRows[i] ? `${shownRows[i].host} port ${shownRows[i].port}` : "")}
         footer={
           summary
             ? `Scanned ${summary.total} ports in ${(summary.elapsedMs / 1000).toFixed(1)}s — ${summary.open} open, ${summary.closed} closed, ${summary.filtered} filtered${status === "canceled" ? " (scan canceled)" : ""}`
