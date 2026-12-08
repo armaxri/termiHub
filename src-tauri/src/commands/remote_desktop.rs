@@ -688,7 +688,9 @@ pub async fn remote_desktop_release_input(
 
 /// Push local clipboard text to the remote.
 ///
-/// Ownership-gated (#3388): dropped unless the calling window controls the session.
+/// Ownership-gated (#3388): dropped unless the calling window controls the
+/// session. Returns whether it was sent, so the frontend never reports a
+/// dropped send as delivered (#6927).
 #[tauri::command]
 pub async fn remote_desktop_send_clipboard(
     session_id: String,
@@ -697,7 +699,7 @@ pub async fn remote_desktop_send_clipboard(
     window: tauri::WebviewWindow,
     manager: State<'_, GraphicalSessionManager>,
     window_manager: State<'_, WindowManager>,
-) -> Result<(), TerminalError> {
+) -> Result<bool, TerminalError> {
     gated_send_clipboard(
         &manager,
         &window_manager,
@@ -707,7 +709,6 @@ pub async fn remote_desktop_send_clipboard(
         app_handle,
     )
     .await
-    .map(|_| ())
 }
 
 /// Read the remote clipboard text, if any.
