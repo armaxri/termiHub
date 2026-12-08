@@ -147,7 +147,8 @@ export async function resolveConnectSecret({
   // stays locked, so the stored secret is skipped and the prompt offers no Save.
   let storeStaysLocked = skipStoredCredential;
   if (authMethod && (connectionId || credentialRef) && !skipStoredCredential) {
-    const savePassword = settings.savePassword as boolean | undefined;
+    // The Save box decides whether a stored secret is read (#6963).
+    const savePassword = settings.savePassword === true;
     // Unlock gate (G3, #1144): a locked master-password store must be unlocked
     // before the stored credential can be read.
     const unlock = await ensureCredentialStoreUnlockedForConnect({
@@ -181,8 +182,11 @@ export async function resolveConnectSecret({
   }
 
   // Only pass options when there are any, so the default call shape is unchanged.
+  const offerSave = allowSave && !credentialRef && !storeStaysLocked;
   const options: PasswordPromptOptions = {
-    ...(allowSave && !credentialRef && !storeStaysLocked ? {} : { allowSave: false }),
+    ...(offerSave ? {} : { allowSave: false }),
+    // The Save box starts as the form's own "Save credentials" (#6963).
+    ...(offerSave && settings.savePassword !== true ? { saveDefault: false } : {}),
     ...(label ? { label } : {}),
     ...(transport ? { transport } : {}),
     // Name the key a passphrase unlocks (#5617).

@@ -1053,7 +1053,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       return;
     }
     let cancelled = false;
-    resolveCredential(credentialId, "password", credentialSourceFile)
+    // Key auth saves the key's passphrase, not a password (#6963).
+    const savedType = connSettings.authMethod === "key" ? "key_passphrase" : "password";
+    resolveCredential(credentialId, savedType, credentialSourceFile)
       .then((val) => {
         if (!cancelled) setCredentialExistsInStore(val !== null);
       })
@@ -1063,7 +1065,13 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     return () => {
       cancelled = true;
     };
-  }, [credentialId, credentialSourceFile, credentialStoreStatus?.mode, connSettings.savePassword]);
+  }, [
+    credentialId,
+    credentialSourceFile,
+    credentialStoreStatus?.mode,
+    connSettings.savePassword,
+    connSettings.authMethod,
+  ]);
 
   // Show a "Password saved in credential store" hint on empty password fields when editing
   // an existing connection that has savePassword=true, an active credential store, and a

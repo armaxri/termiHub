@@ -101,6 +101,55 @@ describe("PasswordPrompt", () => {
     expect(checkbox?.getAttribute("aria-label")).toBe("Save passphrase");
   });
 
+  it.each([
+    { saveDefault: undefined, checked: "true" },
+    { saveDefault: true, checked: "true" },
+    { saveDefault: false, checked: "false" },
+  ])(
+    "starts the save box as the request's saveDefault ($saveDefault) (#6963)",
+    async ({ saveDefault, checked }) => {
+      useAppStore.setState({
+        credentialStoreStatus: { mode: "master_password", status: "unlocked" },
+      });
+      await act(async () => {
+        useAppStore
+          .getState()
+          .requestPassword(
+            "example.com",
+            "alice",
+            "",
+            "password",
+            saveDefault === undefined ? {} : { saveDefault }
+          );
+      });
+      render();
+
+      const checkbox = query("password-prompt-save-checkbox");
+      const state = checkbox?.getAttribute("aria-checked") ?? checkbox?.getAttribute("data-state");
+      expect(state === "checked" ? "true" : state).toBe(checked);
+    }
+  );
+
+  it("submits shouldSave false when an unticked-by-default box is left alone (#6963)", async () => {
+    useAppStore.setState({
+      credentialStoreStatus: { mode: "master_password", status: "unlocked" },
+    });
+    let answer: PasswordPromptAnswer | null = null;
+    await act(async () => {
+      void useAppStore
+        .getState()
+        .requestPassword("example.com", "alice", "", "password", { saveDefault: false })
+        .then((a) => {
+          answer = a;
+        });
+    });
+    render();
+    await act(async () => {
+      useAppStore.getState().submitPassword("pw", false);
+    });
+    expect(answer).toEqual({ password: "pw", shouldSave: false });
+  });
+
   it("renders no notice for an ordinary prompt (UX-013)", async () => {
     await act(async () => {
       useAppStore.getState().requestPassword("example.com", "alice");

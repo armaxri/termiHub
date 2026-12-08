@@ -41,6 +41,7 @@ import {
   loadLastSession as apiLoadLastSession,
   clearLastSession as apiClearLastSession,
 } from "@/services/lastSessionApi";
+import { agentReadsStoredSecret } from "@/utils/agentStoredSecret";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
 import {
   activateWorkspace,
@@ -280,9 +281,10 @@ export const createLayoutPersistenceSlice: StateCreator<
               const authMethod = readConfigString(saved.config, "authMethod");
               const savePassword = readConfigBoolean(saved.config, "savePassword");
               const credentialRef = readConfigString(saved.config, "credentialRef");
+              // The Save box decides whether a stored secret is read (#6963).
               return (
-                authMethod === "password" ||
-                (authMethod === "key" && (savePassword || Boolean(credentialRef)))
+                (authMethod === "password" || authMethod === "key") &&
+                (savePassword === true || Boolean(credentialRef))
               );
             }) || disconnectedAgentsNeedingCreds.length > 0;
           if (needsStoredCredential) {
@@ -308,7 +310,7 @@ export const createLayoutPersistenceSlice: StateCreator<
                 const resolution = await resolveConnectionCredential(
                   agent.id,
                   agent.config.authMethod,
-                  agent.config.savePassword,
+                  agentReadsStoredSecret(agent.config),
                   agent.config.credentialRef
                 );
                 const password =
