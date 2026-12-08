@@ -64,6 +64,13 @@ export interface SidebarListItemProps extends React.HTMLAttributes<HTMLDivElemen
   moreActionsTestId?: string;
   /** Test hook for the always-visible run control's wrapper. */
   primaryActionTestId?: string;
+  /**
+   * With a `primaryAction`: keep the hover-revealed group an overlay on the
+   * name's tail, never in the flow or on a second line, so the name's room
+   * never changes as the group shows (the automation row, #6723). Off by
+   * default: the group takes its room before the run control (#6853).
+   */
+  moreOverlaysName?: boolean;
   /** Optional leading status indicator (typically a {@link SidebarStatusDot}). */
   status?: React.ReactNode;
   /** Optional badge content shown next to the name (e.g. a protocol/type tag). */
@@ -229,6 +236,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
       moreActionsLabel,
       moreActionsTestId,
       primaryActionTestId,
+      moreOverlaysName = false,
       status,
       badge,
       badgeTestId,
@@ -271,7 +279,8 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
         hasPrimary ? ".sidebar-list-item__more" : ".sidebar-list-item__actions"
       );
       const nameEl = header?.querySelector<HTMLElement>(".sidebar-list-item__name");
-      if (!header || !overlay || !nameEl || error || (actionsVisible && !hasPrimary)) {
+      const keepsRoom = (actionsVisible && !hasPrimary) || (hasPrimary && moreOverlaysName);
+      if (!header || !overlay || !nameEl || error || keepsRoom) {
         setStacked(false);
         return;
       }
@@ -285,7 +294,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
           actions: actionsWidth(overlay),
         })
       );
-    }, [error, actionsVisible, hasPrimary]);
+    }, [error, actionsVisible, hasPrimary, moreOverlaysName]);
 
     // Re-measure after every render: the action set changes with the row's
     // state (a running tunnel has more actions than a stopped one).
@@ -311,6 +320,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
       error ? "sidebar-list-item--error" : "",
       inFlow ? "sidebar-list-item--actions-visible" : "",
       hasPrimary ? "sidebar-list-item--primary-action" : "",
+      hasPrimary && moreOverlaysName ? "sidebar-list-item--more-overlay" : "",
       stacked ? "sidebar-list-item--stacked-actions" : "",
       status != null && status !== false ? "sidebar-list-item--with-status" : "",
       className ?? "",
