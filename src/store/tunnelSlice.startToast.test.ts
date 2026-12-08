@@ -11,6 +11,8 @@
  * or to error on a `→ error` transition (the #2169 first-connect failure path).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 
 import type { IntentAck, ProjectionCacheState } from "@/services/transport";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
@@ -24,6 +26,7 @@ const { clientHooks, dispatchMock, toastMock } = vi.hoisted(() => ({
     loading: vi.fn(() => "toast-id"),
     success: vi.fn(),
     error: vi.fn(),
+    failure: (f: ToastFailure) => failureTo(toastMock.error, f),
     dismiss: vi.fn(),
   },
 }));
@@ -171,7 +174,7 @@ describe("tunnelSlice — start/reconnect toast resolves on connected, not on ac
     pushView({ t1: makeState("t1", "error", "connection refused") }, [t1]);
     expect(toastMock.success).not.toHaveBeenCalled();
     expect(toastMock.error).toHaveBeenCalledTimes(1);
-    expect(toastMock.error).toHaveBeenCalledWith("Failed to start db: connection refused", {
+    expect(toastMock.error).toHaveBeenCalledWith("Couldn't start db — connection refused", {
       id: "toast-id",
     });
   });
@@ -234,7 +237,7 @@ describe("tunnelSlice — start/reconnect toast resolves on connected, not on ac
 
     await useAppStore.getState().startTunnel("t1");
 
-    expect(toastMock.error).toHaveBeenCalledWith("Failed to start db: agent offline", {
+    expect(toastMock.error).toHaveBeenCalledWith("Couldn't start db — agent offline", {
       id: "toast-1",
     });
   });
@@ -273,7 +276,7 @@ describe("tunnelSlice — start/reconnect toast resolves on connected, not on ac
     pushView({ t1: makeState("t1", "connecting") }, [t1]);
     pushView({ t1: makeState("t1", "error", "refused") }, [t1]);
 
-    expect(toastMock.error).toHaveBeenCalledWith("Failed to start db: refused", { id: "toast-1" });
+    expect(toastMock.error).toHaveBeenCalledWith("Couldn't start db — refused", { id: "toast-1" });
   });
 
   it("dismisses the toast of a start that changes nothing on the row (#6216)", async () => {

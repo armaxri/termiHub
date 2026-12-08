@@ -7,6 +7,8 @@
  * failure (design-system rule 4: every action gives feedback).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { networkHttpMonitorList, networkHttpMonitorStop } from "@/services/networkApi";
@@ -29,7 +31,11 @@ vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
   return {
     ...actual,
-    toast: { success: vi.fn(), error: vi.fn() },
+    toast: {
+      success: vi.fn(),
+      error: vi.fn(),
+      failure: vi.fn((f: ToastFailure) => failureTo(toast.error, f)),
+    },
   };
 });
 
@@ -108,7 +114,33 @@ describe("NetworkToolsSidebar — stop feedback (#1147 gap #10)", () => {
     });
     await flush();
 
-    expect(toast.error).toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith("Couldn't stop monitor — boom");
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("offers Retry on a failed stop, which stops the monitor again (#6903)", async () => {
+    vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor("mon-1")]);
+    vi.mocked(networkHttpMonitorStop).mockRejectedValueOnce(new Error("boom"));
+    await act(async () => {
+      root.render(withTooltip(<NetworkToolsSidebar />));
+    });
+    await flush();
+
+    const stopBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="monitor-row-mon-1"] [aria-label="Stop monitor"]'
+    );
+    await act(async () => {
+      stopBtn!.click();
+    });
+    await flush();
+    const { retry } = vi.mocked(toast.failure).mock.calls[0][0];
+    await act(async () => {
+      retry?.();
+    });
+    await flush();
+
+    expect(networkHttpMonitorStop).toHaveBeenCalledTimes(2);
+    expect(networkHttpMonitorStop).toHaveBeenLastCalledWith("mon-1");
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 });

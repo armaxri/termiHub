@@ -473,7 +473,11 @@ export function NetworkToolsSidebar() {
         await refreshMonitors();
       } catch (err) {
         frontendLog("network_sidebar", `Failed to stop monitor: ${errorMessage(err)}`);
-        toast.error(`Failed to stop monitor: ${errorMessage(err)}`);
+        toast.failure({
+          title: "Couldn't stop monitor",
+          reason: err,
+          retry: () => void handleStopMonitor(id),
+        });
       }
     },
     [refreshMonitors]
@@ -486,7 +490,11 @@ export function NetworkToolsSidebar() {
         await refreshMonitors();
       } catch (err) {
         frontendLog("network_sidebar", `Failed to pause monitor: ${errorMessage(err)}`);
-        toast.error(`Failed to pause monitor: ${errorMessage(err)}`);
+        toast.failure({
+          title: "Couldn't pause monitor",
+          reason: err,
+          retry: () => void handlePauseMonitor(id),
+        });
       }
     },
     [refreshMonitors]
@@ -499,7 +507,11 @@ export function NetworkToolsSidebar() {
         await refreshMonitors();
       } catch (err) {
         frontendLog("network_sidebar", `Failed to resume monitor: ${errorMessage(err)}`);
-        toast.error(`Failed to resume monitor: ${errorMessage(err)}`);
+        toast.failure({
+          title: "Couldn't resume monitor",
+          reason: err,
+          retry: () => void handleResumeMonitor(id),
+        });
       }
     },
     [refreshMonitors]

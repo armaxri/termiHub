@@ -5,7 +5,6 @@ import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { checkEmbeddedServers, keepEmbeddedServerRunning } from "@/services/embeddedServerApi";
 import { useAppStore } from "@/store/appStore";
-import { errorMessage } from "@/utils/errorMessage";
 import type { ServiceKind, ServiceModel, ServiceNextStep } from "@/utils/serviceModel";
 import { clearServiceFailure, showServiceFailure } from "@/store/serviceFailureToasts";
 
@@ -42,14 +41,13 @@ export async function told(
   try {
     await work;
   } catch (err) {
-    const message = `Failed to ${what} ${name}`;
-    const description = errorMessage(err);
+    const title = `Couldn't ${what} ${name}`;
     if (service) {
-      showServiceFailure(useAppStore.getState(), service.kind, service.id, message, {
-        description,
+      showServiceFailure(useAppStore.getState(), service.kind, service.id, title, {
+        reason: err,
       });
     } else {
-      toast.error(message, { description });
+      toast.failure({ title, reason: err });
     }
     throw err;
   }
