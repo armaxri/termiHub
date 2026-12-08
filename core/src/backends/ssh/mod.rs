@@ -154,6 +154,8 @@ struct ConnectedState {
     x11_forwarding: Option<crate::connection::X11ForwardingMode>,
     /// Why X11 is not active or fell back (#5601).
     x11_forwarding_reason: Option<crate::connection::X11ForwardingReason>,
+    /// What became of SSH agent forwarding (#6966); `None` when it is off.
+    agent_forwarding: Option<crate::connection::SshAgentForwarding>,
     /// The algorithms the transport negotiated (#5896).
     algorithms: Option<crate::connection::SshNegotiatedAlgorithms>,
     /// Why the shell channel ended on its own (#5696).
@@ -999,6 +1001,7 @@ impl ConnectionType for Ssh {
             prompt_settle,
             x11_forwarding: handle.x11_forwarding,
             x11_forwarding_reason: handle.x11_forwarding_reason,
+            agent_forwarding: handle.agent_forwarding,
             algorithms: handle.algorithms,
             end_cause: handle.end_cause,
             exit_status: handle.exit_status,
@@ -1130,6 +1133,10 @@ impl ConnectionType for Ssh {
         self.state.as_ref()?.x11_forwarding_reason
     }
 
+    fn ssh_agent_forwarding(&self) -> Option<crate::connection::SshAgentForwarding> {
+        self.state.as_ref()?.agent_forwarding
+    }
+
     async fn ssh_algorithms(&self) -> Option<crate::connection::SshNegotiatedAlgorithms> {
         self.state.as_ref()?.algorithms.clone()
     }
@@ -1216,6 +1223,8 @@ mod tests {
         x11_forwarding: Option<crate::connection::X11ForwardingMode>,
         /// Reported as [`SshShellHandle::x11_forwarding_reason`] (#5601).
         x11_forwarding_reason: Option<crate::connection::X11ForwardingReason>,
+        /// Reported as [`SshShellHandle::agent_forwarding`] (#6966).
+        agent_forwarding: Option<crate::connection::SshAgentForwarding>,
         /// Reported as [`SshShellHandle::algorithms`] (#5896).
         algorithms: Option<crate::connection::SshNegotiatedAlgorithms>,
         /// Pre-recorded in [`SshShellHandle::end_cause`] (#5696).
@@ -1239,6 +1248,7 @@ mod tests {
                 script: None,
                 x11_forwarding: None,
                 x11_forwarding_reason: None,
+                agent_forwarding: None,
                 algorithms: None,
                 end_cause: None,
                 exit_status: None,
@@ -1259,6 +1269,7 @@ mod tests {
                 script: None,
                 x11_forwarding: None,
                 x11_forwarding_reason: None,
+                agent_forwarding: None,
                 algorithms: None,
                 end_cause: None,
                 exit_status: None,
@@ -1280,6 +1291,7 @@ mod tests {
                 script: None,
                 x11_forwarding: None,
                 x11_forwarding_reason: None,
+                agent_forwarding: None,
                 algorithms: None,
                 end_cause: None,
                 exit_status: None,
@@ -1384,6 +1396,7 @@ mod tests {
                 integration_typed: self.integration_typed,
                 x11_forwarding: self.x11_forwarding,
                 x11_forwarding_reason: self.x11_forwarding_reason,
+                agent_forwarding: self.agent_forwarding,
                 algorithms: self.algorithms.clone(),
                 end_cause: {
                     let slot = crate::connection::EndCauseSlot::new();
@@ -2720,6 +2733,41 @@ mod tests {
         );
     }
 
+    /// #6966: the agent-forwarding outcome is a session fact while connected,
+    /// so the desktop can say forwarding was skipped for want of a local agent.
+    #[tokio::test]
+    async fn the_agent_forwarding_outcome_is_reported_while_connected() {
+        use crate::connection::SshAgentForwarding;
+        for outcome in [
+            SshAgentForwarding::Requested,
+            SshAgentForwarding::NoLocalAgent,
+            SshAgentForwarding::RequestFailed,
+        ] {
+            let connector = MockSshConnector {
+                agent_forwarding: Some(outcome),
+                ..MockSshConnector::new()
+            };
+            let mut ssh = Ssh::with_connector(Box::new(connector));
+            assert_eq!(
+                ssh.ssh_agent_forwarding(),
+                None,
+                "nothing before the connect"
+            );
+            ssh.connect(mock_settings()).await.unwrap();
+            assert_eq!(ssh.ssh_agent_forwarding(), Some(outcome));
+            ssh.disconnect().await.unwrap();
+            assert_eq!(ssh.ssh_agent_forwarding(), None, "nothing after disconnect");
+        }
+    }
+
+    #[tokio::test]
+    async fn forwarding_off_reports_no_agent_forwarding() {
+        let mut ssh = Ssh::with_connector(Box::new(MockSshConnector::new()));
+        ssh.connect(mock_settings()).await.unwrap();
+        assert_eq!(ssh.ssh_agent_forwarding(), None);
+        ssh.disconnect().await.unwrap();
+    }
+
     #[tokio::test]
     async fn the_negotiated_algorithms_are_reported_while_connected() {
         use crate::connection::SshNegotiatedAlgorithms;
@@ -3033,6 +3081,7 @@ mod tests {
             prompt_settle: Arc::new(OutputSettle::new()),
             x11_forwarding: None,
             x11_forwarding_reason: None,
+            agent_forwarding: None,
             algorithms: None,
             end_cause: crate::connection::EndCauseSlot::new(),
             exit_status: shell_exit::ShellExitSlot::new(),

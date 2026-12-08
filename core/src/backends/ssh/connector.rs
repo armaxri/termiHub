@@ -89,6 +89,8 @@ pub struct SshShellHandle {
     /// Why X11 is not active or fell back (#5601); `None` when it is off
     /// or the server forwards it.
     pub x11_forwarding_reason: Option<crate::connection::X11ForwardingReason>,
+    /// What became of SSH agent forwarding (#6966); `None` when it is off.
+    pub agent_forwarding: Option<crate::connection::SshAgentForwarding>,
     /// The algorithms the transport negotiated (#5896); `None` when unknown.
     pub algorithms: Option<crate::connection::SshNegotiatedAlgorithms>,
     /// Why the shell channel ended on its own (#5696): the server closed it,
@@ -602,24 +604,34 @@ impl SshConnector for RusshSshConnector {
         // final target so the local agent's keys reach the host — and, since this
         // channel rides the jump-host tunnel, end to end through the chain. The
         // server later opens an `auth-agent@openssh.com` channel that the handler
-        // bridges to the local agent. Skipped (with a clear log) when no agent is
-        // running, and best-effort (`want_reply=false`) so a server that does not
-        // support forwarding never fails the connection.
-        if config.forward_agent {
-            if super::agent_forward::local_agent_available().await {
-                match channel.agent_forward(false).await {
-                    Ok(()) => {
-                        tracing::debug!(host = %config.host, "requested SSH agent forwarding")
-                    }
-                    Err(e) => tracing::warn!("SSH agent forwarding request failed: {e}"),
-                }
+        // bridges to the local agent. Best-effort (`want_reply=false`) so a server
+        // that does not support forwarding never fails the connection. Skipped
+        // when no local agent is running; the outcome is a session fact (#6966)
+        // so the UI says so instead of the user's onward `ssh` failing unexplained.
+        let agent_forwarding = if config.forward_agent {
+            let request = if super::agent_forward::local_agent_available().await {
+                Some(channel.agent_forward(false).await)
             } else {
-                tracing::debug!(
+                None
+            };
+            let outcome =
+                crate::connection::SshAgentForwarding::from_request(request.map(|sent| {
+                    sent.map_err(|e| tracing::warn!("SSH agent forwarding request failed: {e}"))
+                }));
+            match outcome {
+                crate::connection::SshAgentForwarding::NoLocalAgent => tracing::info!(
                     host = %config.host,
                     "forwardAgent is set but no local SSH agent is available; skipping"
-                );
+                ),
+                crate::connection::SshAgentForwarding::Requested => {
+                    tracing::debug!(host = %config.host, "requested SSH agent forwarding")
+                }
+                crate::connection::SshAgentForwarding::RequestFailed => {}
             }
-        }
+            Some(outcome)
+        } else {
+            None
+        };
 
         // User-specified environment variables via the SSH channel env request.
         // Best-effort: the server only accepts names whitelisted in its
@@ -1131,6 +1143,7 @@ impl SshConnector for RusshSshConnector {
             integration_typed,
             x11_forwarding,
             x11_forwarding_reason: x11_reason,
+            agent_forwarding,
             algorithms: liveness.algorithms(),
         })
     }

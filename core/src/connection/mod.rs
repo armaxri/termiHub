@@ -42,6 +42,7 @@ pub mod schema_defaults;
 pub mod secrets;
 pub mod serial_line;
 pub mod shell_hook;
+pub mod ssh_agent_forwarding;
 pub mod ssh_algorithms;
 pub mod validation;
 pub mod x11_forwarding;
@@ -96,6 +97,7 @@ pub use serial_line::{
     SerialInputLines, SerialLine, SerialLineAction, SerialLineControl, SerialLineError,
     SerialLinePort, SerialLineState,
 };
+pub use ssh_agent_forwarding::SshAgentForwarding;
 pub use ssh_algorithms::SshNegotiatedAlgorithms;
 pub use validation::{validate_settings, ValidationError};
 pub use x11_forwarding::{X11ForwardingMode, X11ForwardingReason};
@@ -465,6 +467,13 @@ pub trait ConnectionType: Send + Sync {
     /// server forwards it, while disconnected, and for every backend without
     /// X11 forwarding (the default).
     fn x11_forwarding_reason(&self) -> Option<X11ForwardingReason> {
+        None
+    }
+
+    /// What became of SSH agent forwarding for this session (#6966), read
+    /// once connected. `None` when forwarding is off, while disconnected, and
+    /// for every backend without agent forwarding (the default).
+    fn ssh_agent_forwarding(&self) -> Option<SshAgentForwarding> {
         None
     }
 
