@@ -9,7 +9,8 @@
  *   cut still loses the name's middle, never its end (the shared audit). A
  *   match the usual cut would hide moves the cut to the match's word
  *   (#6847), `Production…Frankfurt datacenter`, so the matched word is on
- *   screen.
+ *   screen. Taken a little over the minimum width, where that tail leaves
+ *   the head room for its "…" (#6471); where it does not, the usual cut stays.
  * - `host-match.png`: a match on the host shows the host under the name.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts
@@ -33,6 +34,13 @@ declare global {
 }
 
 const DIR = join(SCREENS, "connection-filter");
+
+/**
+ * How much wider than its minimum the sidebar is when a match moves a cut
+ * (#6847): `P…Frankfurt datacenter` needs about the minimum row's room, to a
+ * fraction of a pixel that depends on the platform's text metrics.
+ */
+const MATCH_TAIL_ROOM = 24;
 
 test.use({ viewport: { width: 800, height: 600 } });
 
@@ -64,8 +72,23 @@ const SCENARIO: VisualScenario = {
   ],
 };
 
-/** Boot the app on the Connections sidebar at its minimum width. */
-async function boot(page: Page): Promise<void> {
+/** Set the sidebar `extra` pixels wider than its minimum width. */
+async function sidebarAtMinimum(page: Page, extra = 0): Promise<void> {
+  const width = Number(
+    await page.locator("[role=separator][aria-valuemin]").first().getAttribute("aria-valuemin")
+  );
+  await page.evaluate(
+    (w) =>
+      (
+        window.__visual.store.getState() as unknown as { setSidebarWidth(w: number): void }
+      ).setSidebarWidth(w),
+    width + extra
+  );
+  await settle(page);
+}
+
+/** Boot the app on the Connections sidebar, `extra` pixels over its minimum width. */
+async function boot(page: Page, extra = 0): Promise<void> {
   await page.addInitScript((s) => {
     window.__VISUAL_SCENARIO__ = s;
   }, SCENARIO);
@@ -81,17 +104,7 @@ async function boot(page: Page): Promise<void> {
     if (state.sidebarView !== "connections" || state.sidebarCollapsed)
       state.setSidebarView("connections");
   });
-  const width = Number(
-    await page.locator("[role=separator][aria-valuemin]").first().getAttribute("aria-valuemin")
-  );
-  await page.evaluate(
-    (w) =>
-      (
-        window.__visual.store.getState() as unknown as { setSidebarWidth(w: number): void }
-      ).setSidebarWidth(w),
-    width
-  );
-  await settle(page);
+  await sidebarAtMinimum(page, extra);
 }
 
 async function filter(page: Page, query: string): Promise<void> {
@@ -150,7 +163,10 @@ test("a folder name match shows the folder with all its contents", async ({ page
 });
 
 test("a match inside a cut name is highlighted and the cut keeps its end", async ({ page }) => {
-  await boot(page);
+  // A little over the minimum width: the long name is still cut, and its
+  // match tail leaves the head room for its first character and "…" (#6471)
+  // whatever the platform's text metrics.
+  await boot(page, MATCH_TAIL_ROOM);
   await filter(page, "frankfurt");
 
   // Two saved connections and the harness's "Edge gateway in the Frankfurt
@@ -175,6 +191,12 @@ test("a match inside a cut name is highlighted and the cut keeps its end", async
     expect((await page.evaluate(visibleMatchText, id)).toLowerCase()).toBe("frankfurt");
   }
   await page.getByTestId("sidebar").screenshot({ path: join(DIR, "name-match.png") });
+
+  // At the minimum width the match tail may leave the head no room for its
+  // "…": the name then keeps its usual cut, never a bare stub (#6471).
+  await sidebarAtMinimum(page);
+  await expect(longName.locator(".ui-truncate__tail")).toBeVisible();
+  await expect.poll(() => page.evaluate(middleEllipsisProblems)).toEqual([]);
 });
 
 test("a host match shows the host under the name", async ({ page }) => {
