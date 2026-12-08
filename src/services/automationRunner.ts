@@ -188,6 +188,84 @@ export function unknownStepReason(
   );
 }
 
+/** A "Run automation" step whose automation is missing and whose failure stops the run (#6925). */
+export interface StoppingMissingCallee {
+  /** The name of the automation that holds the step. */
+  automation: string;
+  /** The 0-based index of the root automation's top-level step that leads to it. */
+  stepIndex: number;
+}
+
+/**
+ * Whether running `steps` is sure to reach a "Run automation" step whose
+ * automation `resolve` does not find (or that chooses none) **and** to stop the
+ * run there (#6925): every step on the way has the stop policy (no
+ * `continueOnError`) and none sits in a conditional branch or a `while` loop,
+ * which might not run. A `count` loop of one or more runs its body; an existing
+ * automation the step runs is followed the same way. Returns the name of the
+ * automation that holds the missing step, or `null`.
+ */
+function stoppingMissingIn(
+  holder: string,
+  steps: readonly RunnableStep[],
+  resolve: (id: string) => Automation | undefined,
+  seen: ReadonlySet<string>
+): string | null {
+  for (const step of steps) {
+    // Whatever fails inside a tolerated step, the run goes on past it.
+    if (step.continueOnError === true) continue;
+    if (step.kind === "run-automation") {
+      const callee = resolve(step.automationId);
+      if (!callee) return holder;
+      if (seen.has(callee.id)) continue;
+      const found = stoppingMissingIn(
+        callee.name,
+        callee.steps,
+        resolve,
+        new Set([...seen, callee.id])
+      );
+      if (found !== null) return found;
+    } else if (step.kind === "loop" && step.loop.kind === "count" && step.loop.count >= 1) {
+      const found = stoppingMissingIn(holder, step.body, resolve, seen);
+      if (found !== null) return found;
+    }
+  }
+  return null;
+}
+
+/**
+ * Find a "Run automation" step whose automation was deleted (or that chooses
+ * none) and that would stop the run (#6925): a run would do every step before
+ * it, with real effects, and then fail. Like a cycle or an unknown step, it is
+ * known before the run starts, so the run is refused before step 1. A missing
+ * automation the run tolerates (continue on error) or may never reach (a branch,
+ * a `while` loop) is not found here: the run goes on and that step fails on its
+ * own. A **pure** helper.
+ */
+export function findStoppingMissingCallee(
+  root: Automation,
+  resolve: (id: string) => Automation | undefined
+): StoppingMissingCallee | null {
+  for (const [stepIndex, step] of root.steps.entries()) {
+    const automation = stoppingMissingIn(root.name, [step], resolve, new Set([root.id]));
+    if (automation !== null) return { automation, stepIndex };
+  }
+  return null;
+}
+
+/** What to do about a "Run automation" step whose automation was deleted (#6925). */
+export function missingCalleeReason(
+  automation: Pick<Automation, "name">,
+  found: StoppingMissingCallee
+): string {
+  return tf(
+    found.automation === automation.name
+      ? "automation.blocked.missingCallee"
+      : "automation.blocked.missingCalleeIn",
+    { step: found.stepIndex + 1, name: found.automation }
+  );
+}
+
 /**
  * Find a `run-automation` cycle reachable from `root` (#5818), or `null` when
  * there is none. Every reference counts, whichever conditional branch it sits
@@ -232,8 +310,9 @@ function failedHandle(result: WorkflowRunResult): WorkflowRunHandle {
 /**
  * Run one automation against the target `deps` is bound to (#5818). The
  * automation's own id seeds the call chain, so it cannot call itself. A
- * `run-automation` cycle or a step of an unknown kind anywhere below it fails
- * the run before any step runs, with `failedStepIndex` naming the top-level step that leads into it.
+ * `run-automation` cycle, a step of an unknown kind anywhere below it, or a
+ * "Run automation" step whose automation was deleted and whose failure would stop
+ * the run (#6925) fails the run before any step runs, with `failedStepIndex` naming the top-level step that leads into it.
  */
 export function runAutomation(
   automation: Automation,
@@ -258,6 +337,15 @@ export function runAutomation(
       stepsCompleted: 0,
       failedStepIndex: unknown.stepIndex,
       error: unknownStepReason(automation, unknown),
+    });
+  }
+  const missing = findStoppingMissingCallee(automation, lookup);
+  if (missing) {
+    return failedHandle({
+      status: "failed",
+      stepsCompleted: 0,
+      failedStepIndex: missing.stepIndex,
+      error: missingCalleeReason(automation, missing),
     });
   }
   return runWorkflow(automation.steps, deps, hooks, paramValues, {

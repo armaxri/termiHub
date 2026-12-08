@@ -70,6 +70,7 @@ def _graded(result: ProbeResult) -> ProbeResult:
 
 class TestPluginDiscoveryOverHttps(SettingsUi, SystemTest):
     def _set_custom_index_url(self, url: str) -> None:
+        self.open_plugin_index_url_field()
         self.driver.type("plugin-catalog-url", url)
         self.driver.press_key("Enter", "plugin-catalog-url")
         self.wait(
@@ -130,7 +131,7 @@ class TestPluginDiscoveryOverHttps(SettingsUi, SystemTest):
         installed = self.config_dir / "plugins" / PINNED_PLUGIN_ID / "manifest.json"
         assert not installed.exists()
         self.open_settings_category("plugins")
-        self.wait(lambda: self.driver.exists("plugin-url-install-url"), what="Install from URL")
+        self.open_plugin_url_install()
         self.driver.type("plugin-url-install-url", PINNED_PACKAGE_URL)
         self.driver.type("plugin-url-install-sha", PINNED_PACKAGE_SHA256)
         self.driver.click("plugin-url-install-download")
