@@ -25,7 +25,7 @@ describe("importEntryNotes: a local program (live product run, #5518)", () => {
   it("points at the local-programs switch once experimental features are on", () => {
     const [note] = importEntryNotes(entry(), { experimental: true, localPrograms: false });
     expect(note).toBe(
-      "Runs a program on this computer: not until you turn on Settings ▸ Security ▸ Allow automations to run local programs."
+      "Runs a program on this computer: not until you turn on Settings ▸ Local programs ▸ Allow automations to run local programs."
     );
   });
 

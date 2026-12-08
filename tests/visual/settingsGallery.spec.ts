@@ -77,6 +77,8 @@ const STATES = {
   "nav--general": "Find a setting by browsing: which group holds what?",
   "nav--advanced-open": "Find the X server or portable mode, folded under Advanced.",
   "general--plugins": "Turn plugins on or manage them, found by browsing under General.",
+  "general--plugins-add":
+    "Add a plugin from a file, a URL or the index, all in one place; change the index (#6678).",
   "general--open-in-termihub": "Add termiHub to the file manager's menu.",
   "connections--defaults":
     "Set the user and key a new SSH connection starts with, X11 forwarding, and the file browser.",
@@ -85,6 +87,9 @@ const STATES = {
   "connections--external-files": "Keep connections in a file shared with others.",
   "automation--schedules": "Find where the scheduled runs are and what they do.",
   "automation--schedules-opened": "Open schedules was chosen: the list, next to its automations.",
+  "automation--local-programs":
+    "Let automations run programs on this computer, and see which are allowed (#6677).",
+  "security--trusted-hosts": "Forget a remembered SSH host key: where is the list? (#6677)",
   "security--password-backup":
     "Back up the passwords saved in the OS Keychain: where does that happen?",
   "security--password-backup-off": "Passwords are not saved: is there anything to back up?",
@@ -108,6 +113,7 @@ const STATES = {
   "search--old-name": "Search by the old name 'vault': find where backing up passwords went.",
   "search--advanced": "Search by the old group name 'advanced': find what used to be folded there.",
   "search--ssh-default": "Search 'default user': find the SSH default where it lives now.",
+  "search--host-key": "Search 'host key': find the remembered host keys on Trusted hosts (#6677).",
 } as const;
 type State = keyof typeof STATES;
 
@@ -220,6 +226,10 @@ for (const viewport of WINDOWS) {
       test("general", async ({ page }) => {
         await boot(page, theme, "plugins");
         await shot(page, "general--plugins");
+        await page.locator(id("plugin-url-install-toggle")).click();
+        await page.locator(id("plugin-catalog-url-disclosure")).click();
+        await page.locator(id("plugin-url-install")).scrollIntoViewIfNeeded();
+        await shot(page, "general--plugins-add");
         await open(page, "shell-integration");
         await shot(page, "general--open-in-termihub");
       });
@@ -245,6 +255,28 @@ for (const viewport of WINDOWS) {
         await page.locator(id("schedules-settings-open")).click();
         await page.locator(id("schedules-section")).waitFor();
         await shot(page, "automation--schedules-opened", "body");
+      });
+
+      test("automation, local programs", async ({ page }) => {
+        await boot(page, theme, "local-programs", {
+          localProgramsOn: true,
+          allowedPrograms: ["/usr/bin/notify-send"],
+        });
+        await page.locator(id("workflow-local-process-toggle")).waitFor();
+        await page.locator(id("workflow-allowlist")).waitFor();
+        await shot(page, "automation--local-programs");
+      });
+
+      test("security, trusted hosts", async ({ page }) => {
+        await boot(page, theme, "trusted-hosts", {
+          answers: {
+            ssh_trust_list: [
+              { host: "build.example.com:22", fingerprints: ["SHA256:Qm9vdHN0cmFwIGtleSBvbmU"] },
+            ],
+          },
+        });
+        await page.locator(id("ssh-trust-host")).waitFor();
+        await shot(page, "security--trusted-hosts");
       });
 
       test("security and data", async ({ page }) => {
@@ -329,6 +361,12 @@ for (const viewport of WINDOWS) {
         await search.fill("default user");
         await page.locator(id("settings-default-user")).waitFor();
         await shot(page, "search--ssh-default");
+        await search.fill("host key");
+        await page.locator(id("settings-ssh-trust")).waitFor();
+        await expect(page.locator(id("settings-result-path-trusted-hosts"))).toContainText(
+          "Trusted hosts"
+        );
+        await shot(page, "search--host-key");
       });
     });
   }

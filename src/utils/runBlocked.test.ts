@@ -52,7 +52,7 @@ describe("blockedReasonParts (#6492)", () => {
 
   it("ends the local-programs reason with a full stop, then its action", () => {
     expect(securityOff).toBe(
-      "It starts a program on this computer, and Settings ▸ Security ▸ Allow automations " +
+      "It starts a program on this computer, and Settings ▸ Local programs ▸ Allow automations " +
         "to run local programs is off. Turn it on."
     );
   });
@@ -60,7 +60,7 @@ describe("blockedReasonParts (#6492)", () => {
   it("splits off the action, keeping the reason's own full stop", () => {
     expect(blockedReasonParts(securityOff)).toEqual({
       text:
-        "It starts a program on this computer, and Settings ▸ Security ▸ Allow automations " +
+        "It starts a program on this computer, and Settings ▸ Local programs ▸ Allow automations " +
         "to run local programs is off.",
       action: "Turn it on.",
     });

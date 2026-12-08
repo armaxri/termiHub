@@ -2,6 +2,7 @@ import { useState, useCallback, useRef } from "react";
 import { Play, StopCircle } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, Field, Input, Select } from "@/components/ui";
+import { NetworkToolError } from "./NetworkToolError";
 import { dnsRecordsTable, dnsRecordsToCsv, exportNetworkResults } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { paramString, recordToolRun, useRerunAfterUpdate } from "./runHistory";
@@ -11,6 +12,7 @@ import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { validateHost } from "@/utils/fieldValidation";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { errorMessage } from "@/utils/errorMessage";
+import { parseBackendError } from "@/utils/backendErrorCode";
 import { frontendLog } from "@/utils/frontendLog";
 import { clock } from "@/utils/clock";
 
@@ -46,6 +48,8 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
   const [records, setRecords] = useState<DnsRecord[]>([]);
   const [queryMs, setQueryMs] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The failure's machine slug (#6846), read with `error`.
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
 
   const hostnameRef = useAutofocusSelect<HTMLInputElement>();
@@ -102,7 +106,9 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
         table: dnsRecordsTable(result.records),
       });
     } catch (err) {
-      setError(errorMessage(err));
+      const failure = parseBackendError(err);
+      setError(failure.message);
+      setErrorCode(failure.code ?? null);
       void recordToolRun({
         tool: "dns-lookup",
         status: canceled ? "canceled" : "error",
@@ -190,14 +196,15 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
         </Field>
         <Field
           className="network-panel__field network-panel__field--small"
-          label="Server (auto)"
+          label="DNS server"
           htmlFor="dns-server"
+          hint="e.g. 8.8.8.8"
         >
           <Input
             id="dns-server"
             value={server}
             onChange={(e) => setServer(e.target.value)}
-            placeholder="8.8.8.8"
+            placeholder="System default"
             data-testid="dns-server"
           />
         </Field>
@@ -234,12 +241,12 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
             onClick={handleRun}
             data-testid="dns-run"
           >
-            Run
+            Start
           </Button>
         </div>
       </div>
 
-      {error && <div className="network-panel__error">{error}</div>}
+      {error && <NetworkToolError error={error} code={errorCode} tool="dns-lookup" />}
 
       <DiagnosticResultsTable
         columns={columns}

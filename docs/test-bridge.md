@@ -782,7 +782,10 @@ A native window's close has no DOM control, so the close-with-live-tabs decision
   window whose bridge received it. That emits the same `close-requested` event
   the title-bar button does, so the app's own interceptor decides: an empty or
   all-persistent window is destroyed, a window that would lose a live session
-  raises the "Close this window?" dialog. The bridge never force-destroys. The
+  raises the "Close this window?" dialog. Under the default close confirm ("Only
+  when a program is running") a window whose shells all sit idle at their prompt
+  is destroyed too (#6805); a test about the dialog sets
+  `closeLiveSessionConfirm` to `"always"`. The bridge never force-destroys. The
   close is **deferred** (~50 ms) until after the `ok` response is sent — a window
   that closes at once would otherwise tear its socket down before replying.
 - `{ action: "listWindows" }` returns the backend window registry

@@ -45,7 +45,7 @@ from termihub_harness.product_run.automation_steps import RUN_TARGETS, Automatio
 from termihub_harness.product_run.ssh_steps import SshPhaseUi
 
 DIALOG = "local-process-auth-dialog"
-#: The Security switch "Allow automations to run local programs".
+#: The Local programs switch "Allow automations to run local programs" (#6677).
 LOCAL_PROGRAMS_KEY = "workflowLocalProcessEnabled"
 PROGRAM = "/usr/bin/touch"
 #: What `confirmed_keys` names one command by.
@@ -185,7 +185,7 @@ class TestProductRunAutomationLocalProgram(
             # Wait until the switch is saved on: a lost click left it off in two
             # runs, and the import then (rightly) said the program cannot run.
             self.set_setting_toggle(
-                "security", "workflow-local-process-toggle", key=LOCAL_PROGRAMS_KEY, on=True
+                "local-programs", "workflow-local-process-toggle", key=LOCAL_PROGRAMS_KEY, on=True
             )
             self.evidence("local programs: on, in the settings region and settings.json")
             name = f"pr-program-{t}"
@@ -258,11 +258,11 @@ class TestProductRunAutomationLocalProgram(
         with self.step(
             "imported-program.revoke",
             "The confirmed command is listed in the settings and can be revoked",
-            expect="Settings, Security: the automation's name with one short command and a "
+            expect="Settings, Local programs: the automation's name with one short command and a "
             "revoke button; after revoking, the next run asks again",
         ):
             self.require("imported-program.asks")
-            self.open_settings_category("security")
+            self.open_settings_category("local-programs")
             self.wait(lambda: self.driver.exists("confirmed-commands"), what="the commands")
             text = self.driver.get_text("confirmed-commands")
             problems = []

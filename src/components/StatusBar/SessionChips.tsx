@@ -107,7 +107,7 @@ export function SshStatus() {
         <MenuSeparator />
         <MenuItem
           icon={<ShieldCheck size={ICON_SIZE.sm} aria-hidden />}
-          onSelect={() => openSettingsTab({ category: "security" })}
+          onSelect={() => openSettingsTab({ category: "trusted-hosts" })}
           data-testid="status-bar-ssh-manage-trust"
         >
           {t("statusBar.ssh.manageTrust")}

@@ -79,6 +79,17 @@ const SELECTED_ROW_META: ByDesign = {
   why: "a selected row's mode overlay covers the end of its own row",
 };
 
+/**
+ * The symlink's target gives its room to the link's name (#6661): in the
+ * default sidebar `releases/2026.12.1` keeps its last segment and only a few
+ * letters of its folder, and names itself in full in the tooltip.
+ */
+const LINK_TARGET_CUT: ByDesign = {
+  kind: "truncated-text",
+  match: /^span\.ui-truncate__head "releases\/" — /,
+  why: "a symlink's target is cut first so its name stays whole; the tooltip names it",
+};
+
 const row = (name: string) => id(`file-row-${name}`);
 
 /** Boot with a local terminal and show its listing in the Files sidebar. */
@@ -96,6 +107,38 @@ async function openFiles(page: Page, theme: string): Promise<void> {
   );
   await showSidebar(page, "files");
   await page.locator(row(LISTING_NAMES.notes)).waitFor();
+}
+
+/**
+ * #6661: a symlink row's name has priority over its "→ target" hint. The name
+ * `current` shows whole; the target gives way first, cut in its middle so its
+ * last segment stays, and still shows its arrow.
+ */
+async function expectLinkNameWhole(page: Page): Promise<void> {
+  const link = LISTING_NAMES.symlink;
+  const m = await page.locator(row(link)).evaluate((rowEl) => {
+    const name = rowEl.querySelector<HTMLElement>(".file-browser__name")!;
+    const target = rowEl.querySelector<HTMLElement>(".file-browser__symlink-target")!;
+    const tail = target.querySelector<HTMLElement>(".ui-truncate__tail");
+    const arrow = target.querySelector<HTMLElement>(".file-browser__symlink-arrow")!;
+    const box = (el: Element) => el.getBoundingClientRect();
+    return {
+      text: name.textContent,
+      nameCut: name.scrollWidth > name.clientWidth,
+      nameRight: box(name).right,
+      targetLeft: box(target).left,
+      targetRight: box(target).right,
+      arrowRight: box(arrow).right,
+      tail: tail?.textContent ?? null,
+      tailRight: tail ? box(tail).right : null,
+    };
+  });
+  expect(m.text, "the link's own name").toBe(link);
+  expect(m.nameCut, `"${link}" is shown whole, not cut for its target`).toBe(false);
+  expect(m.nameRight, "the target starts after the name").toBeLessThanOrEqual(m.targetLeft);
+  expect(m.arrowRight, "the target keeps its arrow").toBeLessThanOrEqual(m.targetRight + 0.5);
+  // When the target is cut in its middle, its last segment is the part kept.
+  expect(m.tail, "the target's kept end").toBe("2026.12.1");
 }
 
 /** Open a row's "…" menu. */
@@ -158,13 +201,17 @@ for (const win of CAPTURE_WINDOWS) {
       test("listing, selection and row menu", async ({ page }) => {
         await openFiles(page, theme);
         await restPointer(page);
-        await CAPTURES.shoot(page, "list", win, theme, SIDEBAR);
+        await CAPTURES.shoot(page, "list", win, theme, SIDEBAR, [LINK_TARGET_CUT]);
+        await expectLinkNameWhole(page);
 
         await page.locator(row(LISTING_NAMES.setuid)).click();
         await page.locator(row(LISTING_NAMES.report)).click({ modifiers: ["Shift"] });
         await expect(page.locator(id("file-browser-selected-count"))).toHaveText("3 selected");
         await restPointer(page);
-        await CAPTURES.shoot(page, "multi-select", win, theme, SIDEBAR, [SELECTED_ROW_META]);
+        await CAPTURES.shoot(page, "multi-select", win, theme, SIDEBAR, [
+          SELECTED_ROW_META,
+          LINK_TARGET_CUT,
+        ]);
 
         await page.keyboard.press("Escape");
         await openRowMenu(page, LISTING_NAMES.setuid);

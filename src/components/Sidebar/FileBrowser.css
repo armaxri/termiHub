@@ -201,16 +201,32 @@
 }
 
 /* Inline link target shown after a symlink's name (the "→ target" hint), on the
-   same line as the name. */
+   same line as the name. The name has priority (#6661): this hint gives up its
+   room first, down to its arrow, and its path is cut in the middle
+   (FileRowSymlinkTarget). */
 .file-browser__symlink-target {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  flex: 0 1 auto;
+  min-width: var(--file-browser-link-hint);
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.file-browser__symlink-arrow {
+  flex: 0 0 auto;
+}
+
+.file-browser__symlink-path {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  font-style: italic;
 }
 
 /* Single-row body: just the filename line, flexing to fill the row. */
@@ -224,6 +240,8 @@
 
 /* The filename (dominant) plus any symlink-target hint, on one line. */
 .file-browser__name-line {
+  /* The least room a symlink's target hint keeps: its arrow (#6661). */
+  --file-browser-link-hint: 1.5rem;
   display: flex;
   align-items: center;
   gap: var(--spacing-xs);
@@ -240,6 +258,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-primary);
+}
+
+/* A symlink's name never shrinks for its target (#6661): it keeps all the room
+   it needs, short of the target's arrow and the gap before it. */
+.file-browser__name--link {
+  flex-shrink: 0;
+  max-width: calc(100% - var(--file-browser-link-hint) - var(--spacing-xs));
 }
 
 /* Modified / Size cells, right-aligned under their headers. */

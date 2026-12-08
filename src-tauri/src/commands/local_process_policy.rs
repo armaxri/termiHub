@@ -53,7 +53,7 @@ use crate::connection::settings::AppSettings;
 
 /// Where the user allows programs, for messages.
 const WHERE_ALLOWED: &str = "Run it by hand once and choose \"Always allow\". Allowed programs \
-                             are listed in Settings ▸ Security.";
+                             are listed in Settings ▸ Local programs.";
 
 /// What programs are resolved against.
 #[derive(Debug, Clone)]
@@ -195,7 +195,7 @@ pub fn judge(
     }
     if !settings.workflow_local_process_enabled {
         return Err(format!(
-            "\"{name}\" was not started: local programs are off. Turn on Settings ▸ Security ▸ \
+            "\"{name}\" was not started: local programs are off. Turn on Settings ▸ Local programs ▸ \
              Allow automations to run local programs."
         ));
     }

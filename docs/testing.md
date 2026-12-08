@@ -759,11 +759,20 @@ and 1280x800 in dark and light. Its screenshots land in
     cut by an ellipsis shows its full text in a `title` or in the tooltip that
     hovering the start of the name opens, and hovering the row or giving it
     keyboard focus shows every row action painted, unclipped and on top;
-  - Settings → Security with confirmed imported workspace commands (#4445),
+  - Settings → Trusted hosts with confirmed imported workspace commands (#4445),
     and its revoke-all dialog;
   - the unlock, password-prompt, shortcuts, command-palette, customize-layout
     and export dialogs (the unlock dialog also with a wrong-password error);
   - Settings → External files with the create-file prompt open;
+  - Settings → Import & migration with a found MobaXterm configuration,
+    scrolled so its hint is in view;
+  - the first-use empty states on an empty profile (#6582), at 1280x800 and
+    800x600 in the dark and light themes (screens in
+    `screens/empty-states/<window>--<theme>/`): Workspaces, Recent sessions,
+    Files with no tab open, Network tools with no monitors, Remote agents and
+    Schedules expanded and empty, and the first launch (empty window with its
+    first step and empty Connections list; the file-manager offer, though due,
+    waits for a saved connection, #6578);
   - General and Sessions at a ~420px Settings tab (1024x700 only);
   - per sidebar at 1280x800 (#4954, MT-UI-53): every action a toolbar shows at
     a wide sidebar is still reachable at the minimum width, and each item of

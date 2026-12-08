@@ -173,6 +173,12 @@ export interface VisualScenario {
   /** The `transfers` region (#6543): the Transfers panel's rows, by transfer id. */
   transfers?: Record<string, unknown>;
   /**
+   * The real first launch (#6582): the one-time file-manager offer has not
+   * been shown yet, so it is due once the crash checks are done and a
+   * connection is saved (#6578).
+   */
+  firstLaunch?: boolean;
+  /**
    * `get_connection_types` answers with the real built-in types and their
    * schemas ({@link BUILTIN_CONNECTION_TYPES}), and `test_connection` answers by
    * host ({@link TEST_HOSTS}): the editor's Test states (#6648).
@@ -1047,6 +1053,14 @@ function settingsFor(scenario: VisualScenario): unknown {
       ? { statusBarMetrics: ["cpu", "memory", "disk", "swap", "network"] }
       : {}),
     ...(scenario.experimentalOff ? { experimentalFeaturesEnabled: false } : {}),
+    ...(scenario.firstLaunch
+      ? {
+          shellIntegration: {
+            ...FRESH_SETTINGS.shellIntegration,
+            firstLaunchBannerDismissed: false,
+          },
+        }
+      : {}),
     ...(scenario.localProgramsOn ? { workflowLocalProcessEnabled: true } : {}),
     ...(scenario.allowedPrograms
       ? { workflowLocalProcessAllowlist: scenario.allowedPrograms }

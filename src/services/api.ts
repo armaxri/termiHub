@@ -17,6 +17,7 @@ import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFi
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { DirectoryFallback } from "@/types/generated/DirectoryFallback";
+import type { ForegroundProgram } from "@/types/generated/ForegroundProgram";
 import type {
   ClipboardImageInfo,
   ClipboardImageStatus,
@@ -2904,6 +2905,17 @@ export async function reorderConnections(connectionIds: string[]): Promise<void>
  */
 export async function sessionInputHidden(sessionId: string): Promise<boolean | null> {
   return await invoke<boolean | null>("session_input_hidden", { sessionId });
+}
+
+/**
+ * What runs in the foreground of a local shell's terminal (#6804): the shell
+ * itself at its prompt (`isShell`) or the program it runs, by name. `null`
+ * where the backend cannot tell (remote sessions, Windows).
+ */
+export async function sessionForegroundProgram(
+  sessionId: string
+): Promise<ForegroundProgram | null> {
+  return await invoke<ForegroundProgram | null>("session_foreground_program", { sessionId });
 }
 
 /** Return the capabilities of an active session. */

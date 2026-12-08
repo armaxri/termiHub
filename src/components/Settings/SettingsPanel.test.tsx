@@ -319,6 +319,20 @@ describe("SettingsPanel — dirty state on revert to default", () => {
     }
   });
 
+  // #6675: the command palette's "Search settings for …" fills the search box.
+  it("fills the search box from a pending search, once", async () => {
+    seedSettings(SPARSE_SETTINGS);
+    useAppStore.setState({ pendingSettingsSearch: "scrollback" });
+    render();
+    await act(async () => {});
+
+    const search = container.querySelector<HTMLInputElement>(
+      "[data-testid='settings-search-bar'] input"
+    );
+    expect(search?.value).toBe("scrollback");
+    expect(useAppStore.getState().pendingSettingsSearch).toBeNull();
+  });
+
   // #6581: the Connections sidebar's import link lands on, and focuses, the
   // "From another tool" group of Import & migration.
   it("scrolls to and focuses a deep-linked Import & migration group", async () => {

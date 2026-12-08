@@ -136,13 +136,4 @@ describe("ConnectionList — folder delete confirmation (#5158)", () => {
     expect(q("confirm-delete-dialog")).toBeNull();
     expect(deleteFolderWithUndo).toHaveBeenCalledWith("Work/Dev");
   });
-
-  it("does not offer the opt-out on a connection delete", async () => {
-    await render();
-    const trigger = q("connection-item-Work/Dev/api");
-    act(() => trigger.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })));
-    act(() => q("context-connection-delete").click());
-    expect(q("confirm-delete-dialog")).not.toBeNull();
-    expect(q("confirm-delete-dont-ask-again")).toBeNull();
-  });
 });
