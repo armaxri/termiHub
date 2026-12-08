@@ -188,12 +188,34 @@ class TestLocalShell(
         # suites already gate on.
         self.wait(self.has_terminal, what="the shell to print its prompt")
         self.run_command("exit")
-        # The store flags an exited terminal; that drives the "[Process exited]"
-        # overlay the old test could not read off the canvas.
+        # A clean `exit` (code 0) closes a local shell's tab (#6751, default
+        # "When a shell exits normally: Close the tab"). The close only fires
+        # after the exit is recorded as clean, so the tab vanishing proves the
+        # session ended on `exit` rather than hanging (#6981).
+        self.wait(
+            lambda: self.find_tab(name) is None,
+            what="the tab to close after the shell exited",
+        )
+
+    def test_a_failing_exit_keeps_the_tab_and_reports_it_exited(self):
+        # The other half of #6751: a non-zero exit keeps the tab, so the failure
+        # stays visible, and the session-lifecycle region reports it ended.
+        self.close_all_tabs()
+        name = unique_name("baseline-exit-code")
+        self.create_local_connection(name, shell=self.posix_shell_name())
+        self.switch_to_connections_sidebar()
+        self.connect_connection(name)
+        tab = self.wait(lambda: self.find_tab(name), what=f"the {name!r} tab")
+        self.wait(self.has_terminal, what="the shell to print its prompt")
+        self.run_command("exit 3")
+        # The store flags an exited terminal; that drives the "Process exited"
+        # strip the old test could not read off the canvas.
         self.wait(
             lambda: self._terminal_exited(tab["id"]),
             what="the terminal to report it exited",
         )
+        assert self.find_tab(name) is not None, "a non-zero exit closed the tab"
+        self.close_all_tabs()
 
     def _terminal_exited(self, tab_id: str) -> bool:
         # Region-authoritative since #2625: the per-client `terminalExitedTabs`
