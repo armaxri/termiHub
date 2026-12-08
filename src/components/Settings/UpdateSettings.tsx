@@ -115,7 +115,7 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
     } catch (err) {
       const message = errorMessage(err);
       frontendLog("update", `Failed to copy build info: ${message}`);
-      toast.error(`Failed to copy build info: ${message}`);
+      toast.failure({ title: `Couldn't copy build info`, reason: message });
       throw err;
     }
   };

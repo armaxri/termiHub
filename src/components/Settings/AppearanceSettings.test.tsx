@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -29,6 +31,7 @@ vi.mock("@/components/ui", async (orig) => ({
     success: (...a: unknown[]) => toastSuccess(...a),
     info: (...a: unknown[]) => toastInfo(...a),
     error: (...a: unknown[]) => toastError(...a),
+    failure: (f: ToastFailure) => failureTo(toastError, f),
     loading: vi.fn(),
   },
 }));
@@ -382,7 +385,7 @@ describe("AppearanceSettings — theme import/export (#1880)", () => {
 
     expect(onChange).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalledTimes(1);
-    expect(String(toastError.mock.calls[0][0])).toMatch(/Invalid theme file/);
+    expect(String(toastError.mock.calls[0][0])).toMatch(/^Couldn't import the theme — /);
   });
 
   it("does nothing when the import dialog is cancelled", async () => {
