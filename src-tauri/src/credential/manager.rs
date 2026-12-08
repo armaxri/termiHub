@@ -746,10 +746,14 @@ mod tests {
 
     #[test]
     fn new_creates_os_keychain_store() {
+        // The status probes the platform store off macOS (#6964), and a CI
+        // runner may have no Secret Service, so run against the `keyring`
+        // mock: a reachable store on every platform.
+        let _guard = crate::credential::os_keychain::test_support::install_mock();
         let dir = tempfile::tempdir().unwrap();
         let mgr = CredentialManager::new(StorageMode::OsKeychain, dir.path().to_path_buf());
         assert_eq!(mgr.get_mode(), StorageMode::OsKeychain);
-        // A native store has no in-app lock state — always unlocked.
+        // A reachable native store has no in-app lock state — always unlocked.
         assert_eq!(mgr.status(), CredentialStoreStatus::Unlocked);
     }
 
