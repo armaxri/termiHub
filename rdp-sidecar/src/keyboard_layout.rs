@@ -80,6 +80,10 @@ pub(crate) fn layout_for_locale(tag: &str) -> Option<u32> {
 }
 
 /// macOS keyboard layout names (`com.apple.keylayout.<name>`) and their ids.
+///
+/// Only `platform_layout` on macOS reads it; the mapping is pure, so the tests
+/// cover it on every platform.
+#[cfg(any(target_os = "macos", test))]
 const MACOS_LAYOUTS: &[(&str, u32)] = &[
     ("ABC", 0x0409),
     ("US", 0x0409),
@@ -130,6 +134,7 @@ const MACOS_LAYOUTS: &[(&str, u32)] = &[
 /// The layout id for a macOS input source id such as
 /// `com.apple.keylayout.German`; `None` for an input method or an unknown
 /// layout.
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn layout_for_macos_input_source(id: &str) -> Option<u32> {
     let name = id.strip_prefix("com.apple.keylayout.")?;
     MACOS_LAYOUTS
