@@ -34,20 +34,20 @@ on:
   push:
     branches: [ main, develop ]
 
-# Cancel superseded runs (#4119). A newer commit on the same PR, or a newer push
-# to develop, cancels the in-flight run for the older commit, so a merge burst
-# fully tests only its newest develop commit (develop's tip includes every
-# earlier merge). A develop failure may therefore point at a batch of merges —
-# see docs/contributing.md → "What a green PR proves". Never cancelled: pushes
-# to main, tag/release pushes, schedules and workflow_dispatch. The event name
-# is part of the group, so a push can never cancel a scheduled or dispatched run.
-# (#3588 had made every push run complete; under constant merges that ran each
-# superseded commit to completion — ~440 develop push runs/week.)
+# Concurrency (#4119, CI strategy 2026-12-08). A newer commit on the same PR
+# cancels the PR's in-flight run. A push to develop is NEVER cancelled: GitHub
+# keeps at most one running and one pending run per group, and a newer push
+# replaces the pending one, so develop is debounced — each started run finishes
+# and the next one grades the newest tip (which contains every earlier merge).
+# Cancelling instead threw away ~55% of develop's minutes, and develop's Code
+# Quality completed 1 of 185 push runs in 3 days. A develop failure may point
+# at a batch of merges — see docs/contributing.md → "What a green PR proves".
+# The event name is part of the group, so a push can never cancel a scheduled
+# or dispatched run, and pushes to main, tags, schedules and dispatch never
+# cancel either.
 concurrency:
   group: plugin-packaging-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: >-
-    ${{ github.event_name == 'pull_request' ||
-    (github.event_name == 'push' && github.ref == 'refs/heads/develop') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least-privilege token (CI-010): checkout, build, test and the artifact API
 # (which does not use the GITHUB_TOKEN's contents scope).

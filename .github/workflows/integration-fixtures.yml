@@ -100,14 +100,16 @@ on:
       - ".github/actions/docker-hub-mirror/**"
       - "scripts/internal/registry-mirror.sh"
 
-# A fixture run is self-contained; cancel an in-flight run when a newer commit
-# lands on the same ref (#4119). `github.workflow` is the CALLER's name when this
-# lane is called by release-candidate.yml, so a candidate run and a nightly/push
-# run on the same ref never cancel each other; the event name keeps a develop
-# push from cancelling the nightly dispatch (scheduled-dispatch.yml).
+# A fixture run is self-contained. A develop push run is never cancelled: a newer
+# push replaces only the pending run, so develop is debounced onto its newest
+# tip (#4119, CI strategy 2026-12-08). Other events cancel an older run on the
+# same ref. `github.workflow` is the CALLER's name when this lane is called by
+# release-candidate.yml, so a candidate run and a nightly/push run on the same
+# ref never cancel each other; the event name keeps a develop push from
+# cancelling the nightly dispatch (scheduled-dispatch.yml).
 concurrency:
   group: integration-fixtures-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 # Least-privilege token (CI-010). The job checks out, brings up Docker fixtures,
 # and runs the core integration suite — no PR comment, check-run, or push — so a

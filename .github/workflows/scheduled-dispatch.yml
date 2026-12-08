@@ -58,11 +58,12 @@ on:
         type: string
         default: ""
 
-# A newer develop push supersedes an older catch-up check. Schedules and manual
-# runs are keyed separately and never cancelled.
+# A develop push run (the catch-up check) is never cancelled: a newer push
+# replaces only the pending run, so the check is debounced onto the newest tip
+# (CI strategy 2026-12-08). Schedules and manual runs are keyed separately.
 concurrency:
   group: scheduled-dispatch-${{ github.event_name }}-${{ github.event.schedule || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: false
 
 # Least privilege (CI-010): dispatching needs actions: write; the heartbeat only
 # reads runs. Checkout only for the scripts.
