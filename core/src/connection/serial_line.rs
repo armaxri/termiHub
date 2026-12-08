@@ -74,6 +74,24 @@ pub struct SerialLineState {
     pub rts_flow_controlled: bool,
 }
 
+/// The modem-status input lines of an open port, read from the device
+/// (#6770). Unlike [`SerialLineState`] this is a measurement: on an adapter
+/// wired DTR→DSR and RTS→CTS, DSR and CTS follow the levels termiHub drove.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct SerialInputLines {
+    /// Data Set Ready.
+    pub dsr: bool,
+    /// Clear To Send.
+    pub cts: bool,
+    /// Carrier Detect (DCD).
+    pub cd: bool,
+    /// Ring Indicator.
+    pub ri: bool,
+}
+
 /// Why a line-control action failed.
 #[derive(Debug, thiserror::Error)]
 pub enum SerialLineError {
@@ -129,6 +147,14 @@ pub trait SerialLinePort: Send + Sync {
     fn set_dtr(&self, on: bool) -> std::io::Result<()>;
     /// Set the RTS line.
     fn set_rts(&self, on: bool) -> std::io::Result<()>;
+    /// Read the Data Set Ready input line (#6770).
+    fn read_dsr(&self) -> std::io::Result<bool>;
+    /// Read the Clear To Send input line (#6770).
+    fn read_cts(&self) -> std::io::Result<bool>;
+    /// Read the Carrier Detect input line (#6770).
+    fn read_cd(&self) -> std::io::Result<bool>;
+    /// Read the Ring Indicator input line (#6770).
+    fn read_ri(&self) -> std::io::Result<bool>;
 }
 
 /// Line control of one open serial port, shared by the session and every
@@ -158,6 +184,20 @@ impl SerialLineControl {
     /// The lines' current levels.
     pub fn state(&self) -> SerialLineState {
         *self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Read the input lines (DSR, CTS, CD, RI) from the device (#6770).
+    ///
+    /// Waits for a running BREAK or DTR pulse to finish, so the reading
+    /// reflects settled output levels rather than the middle of a pulse.
+    pub async fn read_inputs(&self) -> Result<SerialInputLines, SerialLineError> {
+        let _busy = self.busy.lock().await;
+        Ok(SerialInputLines {
+            dsr: self.port.read_dsr()?,
+            cts: self.port.read_cts()?,
+            cd: self.port.read_cd()?,
+            ri: self.port.read_ri()?,
+        })
     }
 
     fn update(&self, f: impl FnOnce(&mut SerialLineState)) -> SerialLineState {

@@ -136,3 +136,14 @@
 .split-view__tabpanel {
   display: contents;
 }
+
+/* A network tool tab's slot and the one element its panel renders into (#6873). */
+.network-tool-slot,
+.network-tool-element {
+  height: 100%;
+  min-height: 0;
+}
+
+.network-tool-slot--hidden {
+  display: none;
+}

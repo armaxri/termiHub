@@ -11,6 +11,7 @@ import type { ConnectionConfig } from "@/types/terminal";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { AGENT_TAB_SEPARATOR } from "@/utils/defaultTabTitle";
 import { splitHostForTruncation } from "@/utils/hostTruncation";
+import { splitNetworkToolTitle } from "@/utils/networkToolTabTitle";
 import { splitForMiddleTruncation } from "@/utils/middleTruncation";
 
 /** How many characters of the base name stay visible at the end of a narrow tab. */
@@ -113,6 +114,12 @@ export function splitTabTitle(title: string): TabTitleParts {
   // A `user@host` title is cut the way the status bar cuts hosts (#6421).
   const host = USER_AT_HOST.test(base) ? splitHostForTruncation(base) : null;
   if (host) return { head: host.head, tail: host.tail + counter };
+  // A network tool tab named after its target cuts that host the same way (#6832).
+  const tool = splitNetworkToolTitle(base);
+  const toolHost = tool ? splitHostForTruncation(tool.target) : null;
+  if (tool && toolHost) {
+    return { head: tool.prefix + toolHost.head, tail: toolHost.tail + tool.detail + counter };
+  }
   // Only a base that leaves a meaningful head before the tail is split.
   const parts = splitForMiddleTruncation(base, TAB_TITLE_TAIL_CHARS, TAB_TITLE_WORDS_CHARS);
   return { head: parts.head, tail: parts.tail + counter };

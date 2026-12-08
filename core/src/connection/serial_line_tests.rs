@@ -3,10 +3,26 @@ use std::io;
 use std::sync::Mutex as StdMutex;
 
 /// A fake port that records every line change and can be told to fail.
-#[derive(Default)]
+///
+/// It is wired as a loopback adapter (#6770): DSR reads the level DTR was
+/// last driven to and CTS the level of RTS. CD and RI stay low.
 struct FakePort {
     calls: StdMutex<Vec<String>>,
     fail: StdMutex<bool>,
+    dtr: StdMutex<bool>,
+    rts: StdMutex<bool>,
+}
+
+impl Default for FakePort {
+    fn default() -> Self {
+        Self {
+            calls: StdMutex::default(),
+            fail: StdMutex::default(),
+            // The OS raises both output lines when it opens a port.
+            dtr: StdMutex::new(true),
+            rts: StdMutex::new(true),
+        }
+    }
 }
 
 impl FakePort {
@@ -28,10 +44,35 @@ impl SerialLinePort for FakePort {
         self.record(format!("break={on}"))
     }
     fn set_dtr(&self, on: bool) -> io::Result<()> {
-        self.record(format!("dtr={on}"))
+        self.record(format!("dtr={on}"))?;
+        *self.dtr.lock().unwrap() = on;
+        Ok(())
     }
     fn set_rts(&self, on: bool) -> io::Result<()> {
-        self.record(format!("rts={on}"))
+        self.record(format!("rts={on}"))?;
+        *self.rts.lock().unwrap() = on;
+        Ok(())
+    }
+    fn read_dsr(&self) -> io::Result<bool> {
+        self.read(&self.dtr)
+    }
+    fn read_cts(&self) -> io::Result<bool> {
+        self.read(&self.rts)
+    }
+    fn read_cd(&self) -> io::Result<bool> {
+        self.read(&StdMutex::new(false))
+    }
+    fn read_ri(&self) -> io::Result<bool> {
+        self.read(&StdMutex::new(false))
+    }
+}
+
+impl FakePort {
+    fn read(&self, line: &StdMutex<bool>) -> io::Result<bool> {
+        if *self.fail.lock().unwrap() {
+            return Err(io::Error::other("device gone"));
+        }
+        Ok(*line.lock().unwrap())
     }
 }
 
@@ -216,4 +257,87 @@ async fn the_port_serves_the_serial_line_seam() {
 fn a_remote_refusal_reads_as_the_agents_own_words() {
     let err = SerialLineError::Remote("RTS is driven by hardware flow control".into());
     assert_eq!(err.to_string(), "RTS is driven by hardware flow control");
+}
+
+/// On a looped adapter the input lines follow the outputs (#6770): DSR
+/// tracks DTR and CTS tracks RTS after every change.
+#[tokio::test]
+async fn read_inputs_reports_dsr_and_cts_following_dtr_and_rts() {
+    let (_, control) = control(false);
+    let inputs = control.read_inputs().await.unwrap();
+    assert_eq!(
+        inputs,
+        SerialInputLines {
+            dsr: true,
+            cts: true,
+            cd: false,
+            ri: false
+        }
+    );
+    control
+        .apply(SerialLineAction::SetDtr { on: false })
+        .await
+        .unwrap();
+    let inputs = control.read_inputs().await.unwrap();
+    assert!(!inputs.dsr);
+    assert!(inputs.cts);
+    control
+        .apply(SerialLineAction::SetRts { on: false })
+        .await
+        .unwrap();
+    let inputs = control.read_inputs().await.unwrap();
+    assert!(!inputs.dsr);
+    assert!(!inputs.cts);
+    control
+        .apply(SerialLineAction::SetDtr { on: true })
+        .await
+        .unwrap();
+    let inputs = control.read_inputs().await.unwrap();
+    assert!(inputs.dsr);
+    assert!(!inputs.cts);
+}
+
+/// A read issued during a DTR pulse waits for the pulse to end, so it sees
+/// the restored level rather than the flipped one (#6770).
+#[tokio::test(start_paused = true)]
+async fn read_inputs_waits_out_a_running_pulse() {
+    let (_, control) = control(false);
+    let control = Arc::new(control);
+    let pulse = {
+        let control = control.clone();
+        tokio::spawn(async move {
+            control
+                .apply(SerialLineAction::PulseDtr { duration_ms: 100 })
+                .await
+        })
+    };
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    let started = tokio::time::Instant::now();
+    let inputs = control.read_inputs().await.unwrap();
+    assert!(started.elapsed() >= Duration::from_millis(80));
+    assert!(inputs.dsr, "DSR must read the restored DTR level");
+    pulse.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_failed_input_read_is_an_io_error() {
+    let (port, control) = control(false);
+    *port.fail.lock().unwrap() = true;
+    let err = control.read_inputs().await.unwrap_err();
+    assert!(matches!(err, SerialLineError::Io(_)));
+}
+
+#[test]
+fn input_lines_use_the_camel_case_wire_shape() {
+    let json = serde_json::to_value(SerialInputLines {
+        dsr: true,
+        cts: false,
+        cd: false,
+        ri: true,
+    })
+    .unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({ "dsr": true, "cts": false, "cd": false, "ri": true })
+    );
 }

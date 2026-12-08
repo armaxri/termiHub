@@ -81,6 +81,19 @@ impl SerialLinePort for NullLinePort {
     fn set_rts(&self, _on: bool) -> std::io::Result<()> {
         Ok(())
     }
+    // The input lines (#6770) are not read by these tests.
+    fn read_dsr(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
+    fn read_cts(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
+    fn read_cd(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
+    fn read_ri(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
 }
 
 #[async_trait::async_trait]

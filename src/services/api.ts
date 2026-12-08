@@ -1530,6 +1530,35 @@ export async function saveConnection(connection: SavedConnection): Promise<strin
   return await invoke<string>("save_connection", { connection });
 }
 
+/** What happened to a duplicated connection's stored secrets (#6841). */
+export type DuplicateSecrets = "copied" | "none" | "notCopied";
+
+/** The result of {@link duplicateConnectionInBackend}. */
+export interface DuplicatedConnection {
+  /** The id the copy was saved under (recomputed from folder + name). */
+  id: string;
+  /** Whether the original's stored secrets were copied to the copy. */
+  secrets: DuplicateSecrets;
+}
+
+/**
+ * Save `connection` as a duplicate of `originalId` (#6841). The backend puts
+ * the copy right after the original when they share a folder and copies the
+ * original's stored secrets inside the credential store, so no secret crosses
+ * IPC.
+ */
+export async function duplicateConnectionInBackend(
+  connection: SavedConnection,
+  originalId: string,
+  originalSource: string | null
+): Promise<DuplicatedConnection> {
+  return await invoke<DuplicatedConnection>("duplicate_connection", {
+    connection,
+    originalId,
+    originalSource,
+  });
+}
+
 /** Delete a connection by ID, optionally from an external file */
 export async function deleteConnectionFromBackend(
   id: string,
@@ -1569,6 +1598,20 @@ export async function saveConnectionToFile(
 /** Save (add or update) a folder */
 export async function saveFolder(folder: ConnectionFolder): Promise<void> {
   await invoke("save_folder", { folder });
+}
+
+/**
+ * Move a folder under `parentId` (`null` = the top level) to `index` among its
+ * new siblings (`null` = last) (#6839). Resolves with the folder's id after the
+ * move (ids are paths, so a re-parent changes it); rejects with the reason a
+ * move into itself, a subfolder or onto a sibling's name is refused.
+ */
+export async function moveFolderInBackend(
+  folderId: string,
+  parentId: string | null,
+  index: number | null
+): Promise<string> {
+  return await invoke<string>("move_folder", { folderId, parentId, index });
 }
 
 /** Delete a folder by ID */

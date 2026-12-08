@@ -37,6 +37,19 @@ impl SerialLinePort for RecordingPort {
         self.calls.lock().unwrap().push(format!("rts={on}"));
         Ok(())
     }
+    // The input lines (#6770) are not read by these tests.
+    fn read_dsr(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
+    fn read_cts(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
+    fn read_cd(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
+    fn read_ri(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
 }
 
 /// A persistent backend standing in for a serial port (or, without

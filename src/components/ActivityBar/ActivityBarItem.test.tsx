@@ -12,7 +12,14 @@ function query(testId: string): HTMLElement | null {
   return container.querySelector(`[data-testid="${testId}"]`);
 }
 
-function render(props: { label: string; isActive: boolean; onClick: () => void }) {
+function render(props: {
+  label: string;
+  isActive: boolean;
+  onClick: () => void;
+  view?: string;
+  badge?: number;
+  badgeLabel?: string;
+}) {
   act(() => {
     root.render(
       <TooltipProvider>
@@ -42,6 +49,34 @@ describe("ActivityBarItem", () => {
     expect(button?.getAttribute("aria-label")).toBe("Open Connections");
     // An icon (svg) is rendered inside the button.
     expect(button?.querySelector("svg")).not.toBeNull();
+  });
+
+  // #6829: monitors down show as a count on the Network tools icon.
+  it("shows a badge with its count and says it in the name", () => {
+    render({
+      label: "Network tools",
+      view: "network-tools",
+      isActive: false,
+      onClick: vi.fn(),
+      badge: 2,
+      badgeLabel: "2 monitors down",
+    });
+    expect(query("activity-bar-badge-network-tools")?.textContent).toBe("2");
+    expect(query("activity-bar-network-tools")?.getAttribute("aria-label")).toBe(
+      "Network tools, 2 monitors down"
+    );
+  });
+
+  it("shows no badge for a zero count", () => {
+    render({
+      label: "Network tools",
+      view: "network-tools",
+      isActive: false,
+      onClick: vi.fn(),
+      badge: 0,
+    });
+    expect(query("activity-bar-badge-network-tools")).toBeNull();
+    expect(query("activity-bar-network-tools")?.getAttribute("aria-label")).toBe("Network tools");
   });
 
   it("marks the button active and shows the indicator only when isActive", () => {

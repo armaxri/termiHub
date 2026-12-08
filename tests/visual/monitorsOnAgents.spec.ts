@@ -41,13 +41,19 @@ const STATES = {
     "A saved monitor in the form: titled by its name, Cancel and Save and restart while it runs.",
   "panel--set-up-again":
     "termiHub cannot read where one runs: set it up again, choosing where it runs.",
+  "alert--down":
+    "A monitor went down while another view is open: a named toast with Open, and a count on Network tools.",
+  "delete--undo":
+    "A monitor deleted from its row's menu: gone from the list, a toast naming its checks with Undo.",
+  "panel--open-down":
+    "A Down monitor opened from the sidebar: its checks on top, the New monitor form folded.",
 } as const;
 type State = keyof typeof STATES;
 
 const LAB = { kind: "agent", agentId: "agent-lab" };
 const EDGE = { kind: "agent", agentId: "agent-edge" };
 // Checked just now: a fixed date makes every monitor "Overdue" once it is
-// more than two intervals in the past, and the rows lose their "Running".
+// more than two intervals in the past, and the rows lose their "Up".
 const AT = Date.now();
 
 const config = (monitorId: string, url: string, host?: object) => ({
@@ -115,14 +121,31 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function boot(page: Page, theme: string): Promise<void> {
+/** A monitor whose site stopped answering, and its recent checks (#6830). */
+const DOWN = {
+  config: { ...config("down", "https://shop.example.com/health"), name: "Shop" },
+  running: true,
+  paused: false,
+  lastResult: { monitorId: "down", statusCode: 503, latencyMs: 120, ok: false, timestampMs: AT },
+  status: "running",
+};
+const DOWN_CHECKS = [0, 1, 2, 3, 4, 5].map((i) => ({
+  monitorId: "down",
+  statusCode: i < 3 ? 200 : 503,
+  latencyMs: 40 + i * 15,
+  ok: i < 3,
+  timestampMs: AT - (5 - i) * 30000,
+}));
+
+async function boot(
+  page: Page,
+  theme: string,
+  answers: Record<string, unknown> = { network_http_monitor_list: MONITORS }
+): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript((monitors) => {
-    window.__VISUAL_SCENARIO__ = {
-      populated: true,
-      answers: { network_http_monitor_list: monitors },
-    };
-  }, MONITORS as unknown[]);
+  await page.addInitScript((scenarioAnswers) => {
+    window.__VISUAL_SCENARIO__ = { populated: true, answers: scenarioAnswers };
+  }, answers);
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator(id("sidebar")).waitFor();
@@ -182,7 +205,7 @@ for (const viewport of WINDOWS) {
         // review 2026-11-28), and one state word.
         await expect(page.locator(id("monitor-machine-here"))).toHaveCount(0);
         await expect(page.locator(id("monitor-machine-cloud"))).toHaveText("Location unknown");
-        await expect(page.locator(id("monitor-marker-here"))).toHaveText("Running");
+        await expect(page.locator(id("monitor-marker-here"))).toHaveText("Up");
         await expect(page.locator(id("monitor-marker-edge"))).toHaveText("Agent offline");
         await expect(page.locator(id("monitor-marker-cloud"))).toHaveText("Not started");
         await expect(page.locator(id("monitor-step-connectAgent-edge"))).toBeVisible();
@@ -190,7 +213,8 @@ for (const viewport of WINDOWS) {
         const owedActions = page.locator(
           `${id("monitor-row-owed")} .sidebar-list-item__actions button`
         );
-        await expect(owedActions).toHaveCount(2);
+        // Open only: Delete is in the row's menu, not beside Stop (#6831).
+        await expect(owedActions).toHaveCount(1);
         // The whole reason is there, on as many lines as it needs.
         const reason = page.locator(id("monitor-reason-edge"));
         expect.soft(await reason.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
@@ -290,6 +314,84 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("http-monitor-repair-cancel"))).toBeVisible();
         await page.locator(id("http-monitor-run-location")).scrollIntoViewIfNeeded();
         await shot(page, "panel--set-up-again", ".network-panel");
+      });
+
+      test("panel--open-down", async ({ page }) => {
+        await boot(page, theme, {
+          network_http_monitor_list: [DOWN, ...MONITORS],
+          list_http_monitor_checks: DOWN_CHECKS,
+        });
+        // Opened from its sidebar row (#6830): that monitor, in one tab.
+        const row = (monitorId: string) =>
+          page.locator(`${id("network-monitors-section")} ${id(`monitor-row-${monitorId}`)}`);
+        await row("down").click();
+        await page.locator(".http-monitor-row").first().waitFor();
+        await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
+        await expect(page.locator(id("http-monitor-editor"))).toHaveCount(0);
+        await expect(page.locator(id("http-monitor-new"))).toBeVisible();
+        await row("here").click();
+        await expect(page.locator(id("http-monitor-displayed-title"))).toContainText(
+          "api.example.com"
+        );
+        await row("down").click();
+        await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
+        await expect(page.locator(".tab", { hasText: "HTTP monitor" })).toHaveCount(1);
+        await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
+        await shot(page, "panel--open-down", ".network-panel");
+      });
+
+      test("alert--down", async ({ page }) => {
+        await boot(page, theme, {
+          network_http_monitor_list: [DOWN, ...MONITORS],
+          list_http_monitor_checks: DOWN_CHECKS,
+        });
+        // Another view is open: the alert and the badge are what tell (#6829).
+        await page.evaluate(() => {
+          const store = window.__visual.store.getState() as unknown as {
+            setSidebarView(view: string): void;
+          };
+          store.setSidebarView("connections");
+        });
+        await page.evaluate(
+          (result) => window.__visual.emit("network-http-monitor-check", result),
+          DOWN.lastResult
+        );
+        const toast = page.locator(id("monitor-alert-down"));
+        await expect(toast).toContainText("Shop is down: HTTP 503");
+        await expect(page.locator(id("activity-bar-badge-network-tools"))).toHaveText("1");
+        await expect(page.locator(id("activity-bar-network-tools"))).toHaveAttribute(
+          "aria-label",
+          "Network tools, 1 monitor down"
+        );
+        await shot(page, "alert--down", id("activity-bar"));
+        // Open shows that monitor and the badge goes.
+        await page.locator(id("monitor-alert-open")).click();
+        await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
+        await expect(page.locator(id("activity-bar-badge-network-tools"))).toHaveCount(0);
+      });
+
+      test("delete--undo", async ({ page }) => {
+        await boot(page, theme, {
+          network_http_monitor_list: [DOWN, ...MONITORS],
+          list_http_monitor_checks: DOWN_CHECKS,
+        });
+        const row = page.locator(`${id("network-monitors-section")} ${id("monitor-row-down")}`);
+        // No Delete beside Stop: it is in the row's menu (#6831).
+        await expect(row.locator('[aria-label="Delete monitor"]')).toHaveCount(0);
+        await row.click({ button: "right" });
+        await page.locator(id("monitor-menu-delete-down")).click();
+        const toast = page.locator(id("monitor-delete-undo-toast"));
+        await expect(toast).toContainText("Deleted monitor “Shop” and its 6 recorded checks.");
+        await expect(row).toHaveCount(0);
+        // Focus stays in the list, on the next row (#6850).
+        await expect(page.locator(id("monitor-open-here"))).toBeFocused();
+        // Its ring overlaps the row's kept name tail, a known gap (#6853):
+        // blur for the layout audit until that lands.
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await shot(page, "delete--undo", id("sidebar"));
+        // Undo brings it back.
+        await page.locator(id("monitor-delete-undo-toast-undo")).click();
+        await expect(row).toHaveCount(1);
       });
     });
   }

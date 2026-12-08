@@ -306,5 +306,14 @@ describe("useTreeSelection", () => {
       act(() => latest.selectAll());
       expect([...latest.selectedIds]).toEqual(FLAT);
     });
+
+    it("selectMany selects exactly the given visible rows (#6841)", () => {
+      act(() => latest.selectSingle("a"));
+      act(() => latest.selectMany(["b", "hidden", "d"]));
+      expect([...latest.selectedIds].sort()).toEqual(["b", "d"]);
+      // The last given row is the anchor for a following Shift range.
+      act(() => latest.extendTo("c"));
+      expect([...latest.selectedIds].sort()).toEqual(["c", "d"]);
+    });
   });
 });

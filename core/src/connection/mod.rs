@@ -91,8 +91,8 @@ pub use registry::{
 pub use save_password::{normalize_save_password, LEGACY_SAVE_TO_STORE_KEY, SAVE_PASSWORD_KEY};
 pub use schema::*;
 pub use serial_line::{
-    SerialLine, SerialLineAction, SerialLineControl, SerialLineError, SerialLinePort,
-    SerialLineState,
+    SerialInputLines, SerialLine, SerialLineAction, SerialLineControl, SerialLineError,
+    SerialLinePort, SerialLineState,
 };
 pub use ssh_algorithms::SshNegotiatedAlgorithms;
 pub use validation::{validate_settings, ValidationError};

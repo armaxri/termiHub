@@ -1,4 +1,5 @@
 import type { IntentAck } from "@/services/transport";
+import type { SerialInputLines } from "@/types/generated/SerialInputLines";
 
 import type { ProjectionDispatchRequest, ProjectionRecordingState } from "./projectionRecorder";
 import type {
@@ -174,6 +175,15 @@ export interface BridgeDeps {
    * `severAgentTransport` verb then fails with a clear "not available" error.
    */
   severAgentTransport?: (agentId: string) => Promise<boolean>;
+  /**
+   * Read a direct serial session's DSR / CTS / CD / RI input lines from the
+   * device (#6770), or `null` when the session has no serial line control. The
+   * live {@link import("./TestBridge").TestBridge} wires this to the read-only
+   * `get_serial_input_lines` Tauri command; unit tests supply a stub. Optional,
+   * so the `readSerialInputLines` verb fails with a clear "not available" error
+   * where it is not wired.
+   */
+  readSerialInputLines?: (sessionId: string) => Promise<SerialInputLines | null>;
   /**
    * Request this window's close through the same `close-requested` path the OS
    * close button takes (multi-window journeys, #3720). The live
@@ -2026,6 +2036,18 @@ export async function dispatchCommand(
         return ok("severAgentTransport", await deps.severAgentTransport(command.agentId));
       } catch (error) {
         return fail("severAgentTransport", errorMessage(error));
+      }
+    }
+
+    case "readSerialInputLines": {
+      if (!command.sessionId) return fail("readSerialInputLines", "sessionId is required");
+      if (!deps.readSerialInputLines) {
+        return fail("readSerialInputLines", "serial input line read is not available");
+      }
+      try {
+        return ok("readSerialInputLines", await deps.readSerialInputLines(command.sessionId));
+      } catch (error) {
+        return fail("readSerialInputLines", errorMessage(error));
       }
     }
 

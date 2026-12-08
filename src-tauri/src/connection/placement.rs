@@ -90,6 +90,28 @@ pub(crate) fn place_connection(
     Placement { index, changes }
 }
 
+/// Move the connection at `index` to directly after the connection with id
+/// `after` (#6841), so a duplicate sits next to its original. Returns the
+/// connection's new index; it stays where it is when `after` is not in the
+/// list or names the connection itself. Ids are path-based, not positional, so
+/// the move changes no id.
+pub(crate) fn move_after(
+    connections: &mut Vec<SavedConnection>,
+    index: usize,
+    after: &str,
+) -> usize {
+    if connections.get(index).is_none_or(|c| c.id == after) {
+        return index;
+    }
+    let Some(anchor) = connections.iter().position(|c| c.id == after) else {
+        return index;
+    };
+    let moved = connections.remove(index);
+    let target = if anchor < index { anchor + 1 } else { anchor };
+    connections.insert(target, moved);
+    target
+}
+
 /// The id `connection` gets when the tree is loaded again.
 fn placed_id(connection: &SavedConnection, folders: &[ConnectionFolder]) -> String {
     reloaded_connection_id(connection, folders)
@@ -211,6 +233,41 @@ mod tests {
         assert_eq!(folders.len(), 2);
         assert_eq!(conns[p.index].id, "F/G/a");
         assert!(p.changes.is_empty());
+    }
+
+    fn ids(conns: &[SavedConnection]) -> Vec<&str> {
+        conns.iter().map(|c| c.id.as_str()).collect()
+    }
+
+    #[test]
+    fn move_after_puts_the_connection_right_after_the_anchor() {
+        let mut conns = vec![
+            conn("a", "a", None),
+            conn("b", "b", None),
+            conn("c", "c", None),
+            conn("copy", "copy", None),
+        ];
+        assert_eq!(move_after(&mut conns, 3, "a"), 1);
+        assert_eq!(ids(&conns), ["a", "copy", "b", "c"]);
+    }
+
+    #[test]
+    fn move_after_handles_an_anchor_after_the_connection() {
+        let mut conns = vec![
+            conn("copy", "copy", None),
+            conn("a", "a", None),
+            conn("b", "b", None),
+        ];
+        assert_eq!(move_after(&mut conns, 0, "a"), 1);
+        assert_eq!(ids(&conns), ["a", "copy", "b"]);
+    }
+
+    #[test]
+    fn move_after_an_unknown_anchor_or_itself_changes_nothing() {
+        let mut conns = vec![conn("a", "a", None), conn("b", "b", None)];
+        assert_eq!(move_after(&mut conns, 1, "gone"), 1);
+        assert_eq!(move_after(&mut conns, 1, "b"), 1);
+        assert_eq!(ids(&conns), ["a", "b"]);
     }
 
     #[test]

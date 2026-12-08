@@ -24,6 +24,11 @@ export interface TreeSelectionResult {
   extendTo: (itemId: string, fromId?: string | null) => void;
   /** Select every visible row (Ctrl/Cmd+A). */
   selectAll: () => void;
+  /**
+   * Select exactly the visible rows among `itemIds` (e.g. the copies a
+   * duplicate made, #6841); the last of them is the range anchor.
+   */
+  selectMany: (itemIds: readonly string[]) => void;
 }
 
 /** `ids` without the ones not in `visible`; the same set when nothing is hidden. */
@@ -107,6 +112,15 @@ export function useTreeSelection(flatVisibleIds: string[]): TreeSelectionResult 
     setSelectedIds(new Set(flatVisibleIds));
   }, [flatVisibleIds]);
 
+  const selectMany = useCallback(
+    (itemIds: readonly string[]) => {
+      const shown = itemIds.filter((id) => visibleSet.has(id));
+      setSelectedIds(new Set(shown));
+      setLastSelectedId(shown[shown.length - 1] ?? null);
+    },
+    [visibleSet]
+  );
+
   const handleItemClick = useCallback(
     (itemId: string, event: React.MouseEvent) => {
       if (event.ctrlKey || event.metaKey) {
@@ -147,5 +161,6 @@ export function useTreeSelection(flatVisibleIds: string[]): TreeSelectionResult 
     toggleItem,
     extendTo,
     selectAll,
+    selectMany,
   };
 }

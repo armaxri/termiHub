@@ -2291,6 +2291,21 @@ impl SessionManager {
         connection.serial_line()
     }
 
+    /// The serial line control of an open direct serial session's own port,
+    /// for reading its input lines (#6770); `None` for an unknown session, any
+    /// other backend and an agent-hosted serial session. Cloned out so a
+    /// timed BREAK or DTR pulse never holds the sessions lock.
+    pub async fn serial_line_control(
+        &self,
+        session_id: &str,
+    ) -> Option<std::sync::Arc<termihub_core::connection::SerialLineControl>> {
+        let connection = {
+            let sessions = self.sessions.lock().await;
+            sessions.get(session_id)?.connection.clone()
+        };
+        connection.serial_line_control()
+    }
+
     /// Whether a program in the session now reads a line with its echo off
     /// (#6014); `None` when the session is gone or its backend cannot tell
     /// (remote sessions, Windows ConPTY). Asked on demand, never polled.

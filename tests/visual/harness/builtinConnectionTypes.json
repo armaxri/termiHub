@@ -1065,18 +1065,30 @@
               "key": "image",
               "label": "Image",
               "placeholder": "ubuntu:22.04",
-              "required": false,
+              "required": true,
               "supportsEnvExpansion": true,
-              "supportsTildeExpansion": false
+              "supportsTildeExpansion": false,
+              "visibleWhen": {
+                "allOf": [
+                  {
+                    "equals": "compose",
+                    "field": "containerMode",
+                    "negate": true
+                  }
+                ],
+                "equals": "existing",
+                "field": "containerMode",
+                "negate": true
+              }
             },
             {
-              "description": "Shell to use inside the container (leave empty for /bin/sh)",
+              "description": "Shell to use inside the container. Default: /bin/sh",
               "fieldType": {
                 "type": "text"
               },
               "key": "shell",
               "label": "Shell",
-              "placeholder": "/bin/bash",
+              "placeholder": "/bin/sh",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -1103,7 +1115,19 @@
               "label": "Remove on exit",
               "required": false,
               "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
+              "supportsTildeExpansion": false,
+              "visibleWhen": {
+                "allOf": [
+                  {
+                    "equals": "compose",
+                    "field": "containerMode",
+                    "negate": true
+                  }
+                ],
+                "equals": "existing",
+                "field": "containerMode",
+                "negate": true
+              }
             },
             {
               "default": "auto",
@@ -1561,6 +1585,22 @@
               "required": true,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
+            },
+            {
+              "description": "With the SSH tunnel on, Host and Port are the VNC server as seen from the SSH server: 127.0.0.1 means the SSH server itself.",
+              "fieldType": {
+                "severity": "info",
+                "type": "notice"
+              },
+              "key": "sshTunnelTargetNotice",
+              "label": "",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false,
+              "visibleWhen": {
+                "equals": true,
+                "field": "useSshTunnel"
+              }
             }
           ],
           "key": "connection",
@@ -2544,6 +2584,22 @@
               "required": true,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
+            },
+            {
+              "description": "With the SSH tunnel on, Host and Port are the RDP server as seen from the SSH server: 127.0.0.1 means the SSH server itself.",
+              "fieldType": {
+                "severity": "info",
+                "type": "notice"
+              },
+              "key": "sshTunnelTargetNotice",
+              "label": "",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false,
+              "visibleWhen": {
+                "equals": true,
+                "field": "useSshTunnel"
+              }
             }
           ],
           "key": "connection",

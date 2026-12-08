@@ -32,6 +32,19 @@ impl SerialLinePort for FakePort {
     fn set_rts(&self, on: bool) -> std::io::Result<()> {
         self.record(format!("rts={on}"))
     }
+    // The input lines (#6770) are not read by these tests.
+    fn read_dsr(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
+    fn read_cts(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
+    fn read_cd(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
+    fn read_ri(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
 }
 
 fn line(rts_flow_controlled: bool) -> (Arc<FakePort>, Arc<dyn SerialLine>) {

@@ -221,6 +221,11 @@ fn mutating_commands() -> Vec<(&'static str, Vec<Fold>, Invoke)> {
         ("save_connection", vec![Fold::Connections], |h| {
             save_connection(connection("New", None), h.handle(), h.manager()).is_ok()
         }),
+        ("duplicate_connection", vec![Fold::Connections], |h| {
+            let original = connection_id(h);
+            let copy = connection("Copy of Host", Some("Work"));
+            duplicate_connection(copy, original, None, h.handle(), h.manager()).is_ok()
+        }),
         ("delete_connection", vec![Fold::Connections], |h| {
             delete_connection(connection_id(h), None, h.handle(), h.manager()).is_ok()
         }),
@@ -238,6 +243,17 @@ fn mutating_commands() -> Vec<(&'static str, Vec<Fold>, Invoke)> {
         }),
         ("save_folder", vec![Fold::Connections], |h| {
             save_folder(folder("Other"), h.handle(), h.manager()).is_ok()
+        }),
+        ("move_folder", vec![Fold::Connections], |h| {
+            h.manager().save_folder(folder("Other")).unwrap();
+            let moved = move_folder(
+                "Work".to_string(),
+                Some("Other".to_string()),
+                None,
+                h.handle(),
+                h.manager(),
+            );
+            moved.is_ok_and(|id| id == "Other/Work")
         }),
         ("delete_folder", vec![Fold::Connections], |h| {
             delete_folder("Work".to_string(), h.handle(), h.manager()).is_ok()

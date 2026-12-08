@@ -11,6 +11,11 @@
   min-height: 0;
 }
 
+/* A hidden tab's panel stays mounted so its state survives (#6871). */
+.network-diagnostic--hidden {
+  display: none;
+}
+
 .network-diagnostic > .network-panel {
   /* Override the standalone panel's `height: 100%` so it flexes below the
      run-location bar instead of overflowing it. */
@@ -133,6 +138,11 @@
 .network-panel__editor {
   display: flex;
   flex-direction: column;
+}
+
+/* The folded New monitor form (#6830): a button, not a full-width bar. */
+.network-panel__new-monitor {
+  align-self: flex-start;
 }
 
 .network-panel__editor .network-panel__form {
