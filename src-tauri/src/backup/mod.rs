@@ -69,6 +69,7 @@ use crate::credential::vault::{VaultExportFile, VaultImportPreview, VaultImportR
 pub mod commit;
 pub mod deferred;
 pub mod export;
+pub mod key_details;
 pub mod pending;
 pub mod plugins;
 pub mod restore;

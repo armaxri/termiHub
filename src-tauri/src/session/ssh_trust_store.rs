@@ -63,7 +63,7 @@ use crate::connection::recovery::RecoveryWarning;
 const FILE_NAME: &str = "ssh_known_hosts.json";
 
 /// The key-details file name inside the config directory (#6968).
-const META_FILE_NAME: &str = "ssh_known_hosts.meta.json";
+pub(crate) const META_FILE_NAME: &str = "ssh_known_hosts.meta.json";
 
 /// Display details of one remembered key (#6968). Both fields are optional so
 /// a key remembered before details existed needs no migration.
@@ -78,7 +78,7 @@ pub struct KeyDetails {
 }
 
 /// `host:port` → fingerprint → details.
-type KeyMeta = BTreeMap<String, BTreeMap<String, KeyDetails>>;
+pub(crate) type KeyMeta = BTreeMap<String, BTreeMap<String, KeyDetails>>;
 
 /// One remembered key with its details, for the settings UI (#6968).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,7 +98,7 @@ fn now_rfc3339() -> String {
 
 /// Load the key-details file. Never fails: details are display-only, so a
 /// missing or unreadable file starts empty (logged) rather than blocking trust.
-fn load_meta(path: &Path) -> KeyMeta {
+pub(crate) fn load_meta(path: &Path) -> KeyMeta {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return KeyMeta::new(),

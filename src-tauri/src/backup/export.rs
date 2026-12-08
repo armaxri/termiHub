@@ -7,6 +7,7 @@ use std::path::Path;
 use serde_json::Value;
 use zeroize::Zeroizing;
 
+use super::key_details;
 use super::plugins;
 use super::sections::{self, keyed_items, CurrentDoc, LegacySecret, SectionSpec, Shape, SECTIONS};
 use super::{
@@ -134,6 +135,7 @@ pub(super) fn read_section(
         id: spec.id.to_string(),
         schema_version,
         data,
+        details: key_details::read(spec.id, config_dir),
     }))
 }
 
