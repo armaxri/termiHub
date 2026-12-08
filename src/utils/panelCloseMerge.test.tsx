@@ -3,7 +3,7 @@
  * panel's tabs into its neighbour and keeps their sessions; closing and ending
  * them stays available as the destructive second choice.
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
@@ -13,6 +13,16 @@ import { flushAsync } from "@/test/flushAsync";
 import { ConfirmSessionCloseDialog } from "@/components/Terminal/ConfirmSessionCloseDialog";
 import { getAllLeaves } from "./panelTree";
 import { closePanelGuarded } from "./tabGroupCloseGuard";
+
+// Local shells without OSC 133 marks are asked of the foreground probe before a
+// close decides (#6804); here every one sits at an idle prompt.
+vi.mock("@/services/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/services/api")>();
+  return {
+    ...actual,
+    sessionForegroundProgram: async () => ({ isShell: true, name: "bash" }),
+  };
+});
 
 setupSettingsRegion();
 
@@ -59,6 +69,7 @@ describe("closing a split offers a merge (#6750)", () => {
     const { leftId, rightId } = seed();
     await render();
     act(() => closePanelGuarded(rightId));
+    await flushAsync();
     expect(useAppStore.getState().pendingSessionCloseConfirm).toMatchObject({
       kind: "panel",
       panelId: rightId,
@@ -92,6 +103,7 @@ describe("closing a split offers a merge (#6750)", () => {
     const { leftId, rightId, a, b } = seed();
     await render();
     act(() => closePanelGuarded(rightId));
+    await flushAsync();
     act(() => q("confirm-dialog-confirm")!.click());
     await flushAsync();
     expect(leaves().map((l) => l.id)).toEqual([leftId]);
@@ -106,6 +118,7 @@ describe("closing a split offers a merge (#6750)", () => {
     const { leftId, rightId, a } = seed();
     await render();
     act(() => closePanelGuarded(rightId));
+    await flushAsync();
     act(() => q("confirm-dialog-alternate")!.click());
     await flushAsync();
     expect(leaves().map((l) => l.id)).toEqual([leftId]);

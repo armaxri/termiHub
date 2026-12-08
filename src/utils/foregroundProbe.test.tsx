@@ -221,14 +221,21 @@ describe("closing a local shell without OSC 133 marks (#6804)", () => {
     expect(pending()).toBeNull();
   });
 
-  it("closes a panel of idle prompts without asking", async () => {
+  it("offers a split of idle prompts a merge, naming no running program", async () => {
+    // The panel has a neighbour, so closing it offers "Merge into …", which
+    // keeps the sessions (#6750); the probe still counts none as running.
     foreground.mockResolvedValue(IDLE);
     const { panelId } = seedPanel(2);
     closePanelGuarded(panelId);
     await settle();
     expect(foreground).toHaveBeenCalledTimes(2);
-    expect(panelIds()).not.toContain(panelId);
-    expect(pending()).toBeNull();
+    expect(panelIds()).toContain(panelId);
+    expect(pending()).toMatchObject({
+      kind: "panel",
+      liveCount: 2,
+      runningCount: 0,
+      mergeInto: { place: "Left" },
+    });
   });
 
   it("counts a probed running program apart from idle sessions", async () => {
