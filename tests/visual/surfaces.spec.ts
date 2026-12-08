@@ -626,6 +626,8 @@ for (const win of WINDOWS) {
     test("plugin detail tab", async ({ page }, testInfo) => {
       // #6513: an active plugin with folders and a connection policy, one the
       // host disabled after crashes, and one whose manifest no longer validates.
+      // #6922: a just-installed native plugin waiting for the native switch,
+      // and a JavaScript plugin while frontend plugins are off.
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page, { installedPlugins: true });
       await showSidebar(page, "plugins");
@@ -634,6 +636,8 @@ for (const win of WINDOWS) {
         { kind: "active", action: "plugin-action-disable", name: "Kubernetes Exec" },
         { kind: "disabled", action: "plugin-action-enable", name: "Syslog Highlighter" },
         { kind: "invalid", action: "plugin-action-uninstall", name: "Old Serial Tools" },
+        { kind: "nativeWaiting", action: "plugin-action-open-gate", name: "Docker Exec" },
+        { kind: "frontendWaiting", action: "plugin-action-open-gate", name: "Hex Inspector" },
       ] as const;
       for (const { kind, action, name } of cases) {
         await store(page, "selectPlugin", INSTALLED_PLUGIN_IDS[kind]);
@@ -660,6 +664,18 @@ for (const win of WINDOWS) {
         if (kind === "invalid") {
           await expect(detail.locator("[data-testid=plugin-detail-invalid-hint]")).toBeVisible();
           await expect(detail.locator("[data-testid=plugin-action-retry]")).toHaveCount(0);
+        }
+        if (kind === "nativeWaiting" || kind === "frontendWaiting") {
+          // #6922: "Not running" with the next step, not Error with a dead Retry.
+          await expect(detail.locator("[data-testid=plugin-detail-status]")).toHaveText(
+            "Not running"
+          );
+          await expect(detail.locator("[data-testid=plugin-detail-gate-wait]")).toBeVisible();
+          await expect(detail.locator("[data-testid=plugin-action-retry]")).toHaveCount(0);
+          await expect(detail.locator("[data-testid=plugin-detail-error]")).toHaveCount(0);
+          await expect(
+            page.locator(`[data-testid=plugin-marker-${INSTALLED_PLUGIN_IDS[kind]}]`)
+          ).toHaveText("Not running");
         }
         await report.check(`plugin/detail-${kind}`, "[data-testid=plugin-detail]");
       }
@@ -741,6 +757,31 @@ for (const win of WINDOWS) {
       const removed = page.locator("[data-testid=plugin-install-access-removed]");
       await removed.scrollIntoViewIfNeeded();
       await report.check("dialog/plugin-update-access-diff-removed", "[role=dialog]");
+      await report.finish();
+    });
+
+    test("plugin install dialog for a JavaScript plugin", async ({ page }, testInfo) => {
+      // #6923: a protocol parser gets the weak-isolation warning in the same
+      // words as Settings ▸ Plugins, and its permission list never reads as
+      // "requests no special permissions".
+      const report = new SurfaceReport(page, testInfo, win.name);
+      await boot(page, { pluginJsInstall: true });
+      await showSidebar(page, "plugins");
+      await page.locator("[data-testid=plugin-install-from-file]").click();
+      const warning = page.locator("[data-testid=plugin-install-frontend-warning]");
+      await warning.waitFor();
+      await page.getByText("Validating plugin…").waitFor({ state: "hidden" });
+      await expect(warning).toContainText(
+        "full access to the app and your connections, and only weak isolation"
+      );
+      await expect(page.locator("[data-testid=plugin-install-native-warning]")).toHaveCount(0);
+      await expect(page.locator("[data-testid=plugin-install-perm-title]")).toHaveText(
+        "What it says it uses"
+      );
+      await expect(page.locator("[data-testid=plugin-install-no-perms]")).not.toContainText(
+        "no special permissions"
+      );
+      await report.check("dialog/plugin-install-javascript", "[role=dialog]");
       await report.finish();
     });
 
