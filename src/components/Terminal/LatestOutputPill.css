@@ -1,0 +1,19 @@
+/* "Latest output" pill (#6752): floats at the bottom-right of the terminal,
+   clear of the vertical scroll gutter and of the horizontal scrollbar, while
+   the user is scrolled up and new output arrived below. The search bar sits at
+   the top of the slot, so the two never meet. */
+.terminal-latest-output.ui-btn {
+  position: absolute;
+  right: calc(var(--vscroll-gutter) + var(--spacing-sm));
+  bottom: calc(var(--hscroll-bar) + var(--spacing-sm));
+  z-index: var(--z-float);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-md);
+  font-family: var(--font-family);
+  gap: var(--spacing-xs);
+}
+
+.terminal-latest-output__count {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}

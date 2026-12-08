@@ -67,6 +67,7 @@ import { TabBar } from "@/components/Terminal/TabBar";
 import { ColorPickerDialog } from "@/components/Terminal/ColorPickerDialog";
 import { RenameDialog } from "@/components/Terminal/RenameDialog";
 import { TerminalSearchBar } from "@/components/Terminal/TerminalSearchBar";
+import { LatestOutputPill } from "@/components/Terminal/LatestOutputPill";
 import { TerminalTextSizeIndicator } from "@/components/Terminal/TerminalTextSizeIndicator";
 import { TerminalConnectionOverlay } from "@/components/Terminal/TerminalConnectionOverlay";
 import {
@@ -100,6 +101,7 @@ import { EmptyWindowState } from "./EmptyWindowState";
 import { PanelErrorBoundary } from "./PanelErrorBoundary";
 import { ZoomOverlay } from "./ZoomOverlay";
 import { TerminalContextMenu, useTerminalQuickActionMode } from "./TerminalContextMenu";
+import { isSerialTerminalTab } from "@/services/serialLine";
 import {
   describePointerHits,
   dispatchTabDrop,
@@ -615,6 +617,7 @@ export function SplitView() {
                 // in-panel one (#4915) — previously only the title's tab menu.
                 <TerminalContextMenu
                   tabId={zoomedTabId}
+                  serialSessionId={isSerialTerminalTab(zoomedTab) ? zoomedTab.sessionId : null}
                   quickAction={zoomQuickAction}
                   triggerTestId={`zoom-terminal-context-trigger-${zoomedTabId}`}
                   className="terminal-context-trigger"
@@ -1065,6 +1068,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
               <TerminalContextMenu
                 key={tab.id}
                 tabId={tab.id}
+                serialSessionId={isSerialTerminalTab(tab) ? tab.sessionId : null}
                 quickAction={useQuickAction}
                 triggerTestId={`terminal-context-trigger-${tab.id}`}
                 className={
@@ -1319,6 +1323,8 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
       {!isEvicted && <TerminalFilesOnlyPanel tabId={tabId} isActive={isVisible} />}
       {isImportedConnectionHeld && <ImportedConnectionPrompt tabId={tabId} isVisible />}
       {!isEvicted && !isImportedConnectionHeld && <ImportedCommandBanner tabId={tabId} />}
+      {/* #6752: output arrived below a scrolled-up viewport. */}
+      {!overlayOwnsFocus && <LatestOutputPill tabId={tabId} />}
       {/* #5509: the shell never announced its prompt — offer Send now. */}
       {!isEvicted && <InitialCommandHeldNotice tabId={tabId} />}
       {isExited && isViewMode && (

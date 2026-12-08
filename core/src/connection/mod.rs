@@ -19,6 +19,7 @@ pub mod clipboard_image;
 pub mod connect_progress;
 pub mod connect_timeout;
 pub mod end_cause;
+pub mod foreground_program;
 pub mod graphical;
 pub mod graphical_files;
 pub mod graphical_monitors;
@@ -38,6 +39,7 @@ pub mod save_password;
 pub mod schema;
 pub mod schema_defaults;
 pub mod secrets;
+pub mod serial_line;
 pub mod shell_hook;
 pub mod ssh_algorithms;
 pub mod validation;
@@ -57,6 +59,7 @@ pub use connect_timeout::{
     LEGACY_FTP_TIMEOUT_KEY,
 };
 pub use end_cause::{EndCauseSlot, SessionEndCause};
+pub use foreground_program::ForegroundProgram;
 pub use graphical::{
     clipboard_sync_enabled, rgba_len, shared_field_base, AuthKind, CertPrompt, CertPromptReceiver,
     ClipboardTextReceiver, CursorReceiver, CursorShape, CursorUpdate, CursorViolation, DirtyRect,
@@ -87,6 +90,10 @@ pub use registry::{
 };
 pub use save_password::{normalize_save_password, LEGACY_SAVE_TO_STORE_KEY, SAVE_PASSWORD_KEY};
 pub use schema::*;
+pub use serial_line::{
+    SerialInputLines, SerialLineAction, SerialLineControl, SerialLineError, SerialLinePort,
+    SerialLineState,
+};
 pub use ssh_algorithms::SshNegotiatedAlgorithms;
 pub use validation::{validate_settings, ValidationError};
 pub use x11_forwarding::{X11ForwardingMode, X11ForwardingReason};
@@ -416,6 +423,15 @@ pub trait ConnectionType: Send + Sync {
         None
     }
 
+    /// Line control of a serial port (#6753): BREAK, DTR and RTS. `Some` while
+    /// a serial session is connected, `None` otherwise and for every other
+    /// backend (the default). Returned as an [`Arc`] so the session owner can
+    /// clone it out from under its lock and await a timed BREAK or DTR pulse
+    /// without holding that lock (CONC-007).
+    fn serial_line_control(&self) -> Option<Arc<SerialLineControl>> {
+        None
+    }
+
     /// The algorithms the session's SSH transport negotiated (#5896): cipher,
     /// MAC, key exchange and host-key algorithm, for the status bar's
     /// "Connection security" popover. `None` while disconnected and for every
@@ -502,6 +518,17 @@ pub trait ConnectionType: Send + Sync {
     /// decided on the far host (SSH's own channel modes say nothing about what
     /// a program there does later), so the frontend reads the prompt's words.
     fn hidden_input(&self) -> Option<bool> {
+        None
+    }
+
+    /// What runs in the foreground of the session's terminal now (#6804),
+    /// asked on demand when a close must tell an idle prompt from a running
+    /// program. The local shell reads the PTY's foreground process group on
+    /// Unix. `None`, the default, means the backend cannot tell: Windows
+    /// ConPTY has no foreground process group, and a remote session's
+    /// processes live on the far host. The caller must then assume a program
+    /// may be running.
+    fn foreground_program(&self) -> Option<ForegroundProgram> {
         None
     }
 

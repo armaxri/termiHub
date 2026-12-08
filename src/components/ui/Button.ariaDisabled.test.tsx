@@ -52,6 +52,23 @@ function render(ui: React.ReactElement): HTMLButtonElement {
   return container.querySelector("button") as HTMLButtonElement;
 }
 
+/** `color-mix(in srgb, a p%, b)` for opaque `#rrggbb` colours. */
+function mixHex(a: string, b: string, percent: number): string {
+  const ch = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const [ca, cb] = [ch(a), ch(b)];
+  const p = percent / 100;
+  return (
+    "#" +
+    ca
+      .map((v, i) =>
+        Math.round(v * p + cb[i] * (1 - p))
+          .toString(16)
+          .padStart(2, "0")
+      )
+      .join("")
+  );
+}
+
 /** Escape a literal for use inside a RegExp. */
 function escapeRe(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -142,6 +159,9 @@ describe("Button aria-disabled look (#5286)", () => {
       const dimmed = ruleDecls(`.ui-btn--${variant}${ARIA_DISABLED}`);
       for (const prop of ["background", "color", "border-color"]) {
         const value = base.get(prop);
+        // The primary shares the native disabled primary's opaque look
+        // (#6798), border included; pinned in Button.disabledPrimary.test.tsx.
+        if (variant === "primary") continue;
         if (!value || value === "transparent") {
           expect(dimmed.has(prop), `${prop} needs no dimming`).toBe(false);
           continue;
@@ -164,6 +184,24 @@ describe("Button aria-disabled look (#5286)", () => {
     for (const [selector] of hoverRules) {
       expect(selector).toContain(':not([aria-disabled="true"])');
     }
+  });
+
+  it.each([
+    darkTheme,
+    lightTheme,
+    solarizedDarkTheme,
+    solarizedLightTheme,
+    highContrastDarkTheme,
+    highContrastLightTheme,
+  ])("keeps an aria-disabled primary's label ≥3:1 and its fill apart in the $id theme", (theme) => {
+    const { accentColor, bgTertiary, textPrimary } = theme.colors;
+    const fill = mixHex(accentColor, bgTertiary, 50);
+    // #6695: the label stayed legible (it was ~1.5:1 on Solarized Light).
+    expect(contrastRatio(textPrimary, fill)).toBeGreaterThanOrEqual(NON_TEXT_MIN_CONTRAST);
+    // Still reads as unavailable: visibly weaker than the live accent, and
+    // not the secondary button's surface.
+    expect(contrastRatio(fill, accentColor)).toBeGreaterThanOrEqual(1.2);
+    expect(contrastRatio(fill, bgTertiary)).toBeGreaterThanOrEqual(1.2);
   });
 
   it.each([

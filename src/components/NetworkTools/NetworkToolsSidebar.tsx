@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { monitorServiceState, serviceStateDot } from "@/utils/serviceState";
 import { t, tf } from "@/i18n/catalog";
 import { hostChoice, type HostChoice } from "@/utils/hostChoice";
@@ -23,7 +23,6 @@ import { useAppStore } from "@/store/appStore";
 import {
   networkHttpMonitorList,
   networkHttpMonitorStop,
-  networkHttpMonitorRemove,
   networkHttpMonitorPause,
   networkHttpMonitorResume,
   onHttpMonitorChanged,
@@ -50,6 +49,9 @@ import { UrlCut } from "@/components/ui/UrlCut";
 import { isMonitorStale } from "./monitorStaleness";
 import { NETWORK_TOOL_ICON } from "./networkToolIcon";
 import { useMonitorEditRequest } from "./monitorEditRequest";
+import { openMonitor, openNewMonitor } from "./monitorShowRequest";
+import { deleteMonitorWithUndo, useShownMonitors } from "./monitorDelete";
+import { rescueMonitorFocus } from "./monitorDeleteFocus";
 import {
   monitorNextSteps,
   monitorRowMarker,
@@ -305,16 +307,6 @@ function MonitorRow({
                   />
                 </Tooltip>
               )}
-              <Tooltip content="Delete monitor" side="top">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  aria-label="Delete monitor"
-                  icon={<Trash2 size={ICON_SIZE.xs} />}
-                  onClick={act(onRemove)}
-                />
-              </Tooltip>
             </>
           }
           details={
@@ -402,7 +394,8 @@ function MonitorRow({
  * Shows quick-action launchers, running HTTP monitors, and local utilities.
  */
 export function NetworkToolsSidebar() {
-  const httpMonitors = useAppStore((s) => s.httpMonitors);
+  // A deleted monitor is gone from the list at once; Undo brings it back (#6831).
+  const httpMonitors = useShownMonitors(useAppStore((s) => s.httpMonitors));
   // The names the list shows side by side: each is cut against them (#6461).
   const monitorNames = useSiblingNames(httpMonitors.map(monitorRowName));
   const setHttpMonitors = useAppStore((s) => s.setHttpMonitors);
@@ -512,17 +505,19 @@ export function NetworkToolsSidebar() {
     [refreshMonitors]
   );
 
+  const monitorsRef = useRef<HTMLDivElement>(null);
+  /**
+   * Delete with Undo (#6831): its checks go only once the Undo window ends.
+   * Focus moves to the next row, the previous one or the heading (#6850).
+   */
   const handleRemoveMonitor = useCallback(
-    async (id: string) => {
-      try {
-        await networkHttpMonitorRemove(id);
-        await refreshMonitors();
-      } catch (err) {
-        frontendLog("network_sidebar", `Failed to remove monitor: ${errorMessage(err)}`);
-        toast.error(`Failed to remove monitor: ${errorMessage(err)}`);
-      }
+    (id: string) => {
+      const monitor = httpMonitors.find((m) => m.config.id === id);
+      if (!monitor) return;
+      if (monitorsRef.current) rescueMonitorFocus(monitorsRef.current, id);
+      void deleteMonitorWithUndo(monitor);
     },
-    [refreshMonitors]
+    [httpMonitors]
   );
 
   /** Whether the agent `monitor` runs on is connected. */
@@ -545,12 +540,8 @@ export function NetworkToolsSidebar() {
     openNetworkDiagnosticTab("http-monitor");
   };
 
-  const handleOpenMonitor = useCallback(
-    (_id: string) => {
-      openNetworkDiagnosticTab("http-monitor");
-    },
-    [openNetworkDiagnosticTab]
-  );
+  /** Open the monitor page showing `id`'s checks (#6830). */
+  const handleOpenMonitor = useCallback((id: string) => openMonitor(id), []);
 
   /** Open the monitor page with `id` in its form (#6343). */
   const handleEditMonitor = useCallback(
@@ -575,11 +566,23 @@ export function NetworkToolsSidebar() {
       </div>
 
       {/* HTTP Monitors */}
-      <div className="network-sidebar__section" data-testid="network-monitors-section">
+      <div
+        ref={monitorsRef}
+        className="network-sidebar__section"
+        data-testid="network-monitors-section"
+      >
         {/* The h3 holds the title only (#6626), so the heading's name is
             "Monitors" and the Refresh button stays outside it. */}
         <div className="ui-section-label network-sidebar__section-title">
-          <h3 className="network-sidebar__section-heading">Monitors</h3>
+          {/* Focusable by script only: focus lands here once the last monitor
+              is deleted (#6850). */}
+          <h3
+            className="network-sidebar__section-heading"
+            tabIndex={-1}
+            data-testid="network-monitors-heading"
+          >
+            Monitors
+          </h3>
           {/* Labelled, not icon-only (#6503); the name says what it refreshes. */}
           <Button
             variant="ghost"
@@ -604,7 +607,7 @@ export function NetworkToolsSidebar() {
             primaryAction={{
               label: "New monitor",
               icon: <Plus size={ICON_SIZE.sm} />,
-              onClick: () => openNetworkDiagnosticTab("http-monitor"),
+              onClick: openNewMonitor,
               testId: "network-new-monitor",
             }}
             data-testid="network-monitors-empty"
@@ -635,7 +638,7 @@ export function NetworkToolsSidebar() {
             fullWidth
             className="network-sidebar__list-action"
             icon={<Plus size={ICON_SIZE.xs} />}
-            onClick={() => openNetworkDiagnosticTab("http-monitor")}
+            onClick={openNewMonitor}
             data-testid="network-new-monitor"
           >
             New monitor

@@ -14,7 +14,10 @@ import {
 } from "../windowHelpers";
 import { newId } from "@/services/transport/ids";
 import { collectWindowTabs, getComposedLayout, withComposedLayout } from "../layoutHelpers";
-import { dirtyEditorTabs } from "@/utils/tabLiveSession";
+import { dirtyEditorTabs, tabCommandActivity } from "@/utils/tabLiveSession";
+import { probeTabsActivity } from "@/utils/foregroundProbe";
+import { resolveCloseConfirm } from "@/utils/closeConfirm";
+import { currentSettingsView } from "@/store/settingsBridge";
 import { LAST_SESSION_SAVE_DEBOUNCE_MS } from "../restoreHelpers";
 import {
   cancelConnecting as apiCancelConnecting,
@@ -36,7 +39,11 @@ import type {
   WindowCloseRequest,
 } from "@/types/window";
 import type { TerminalTab } from "@/types/terminal";
-import { classifyWindowCloseSessions, windowCloseWouldLoseData } from "@/utils/windowClose";
+import {
+  classifyWindowCloseSessions,
+  windowCloseEndsOnlyIdleSessions,
+  windowCloseWouldLoseData,
+} from "@/utils/windowClose";
 import { resolveWindowEviction } from "@/utils/tabOwnership";
 import { captureAllTabGroups } from "@/utils/workspaceLayout";
 import { currentWorkflowRunView } from "@/store/workflowRunBridge";
@@ -185,7 +192,9 @@ export interface WindowManagementSlice {
    *
    * - `"proceed"` — nothing would be lost: the window is empty, or every live
    *   session is persistent/agent and is detached here (kept running) with a
-   *   toast. The caller may destroy the window.
+   *   toast. Also when the close-confirm choice is "Only when a program is
+   *   running" and every session the close ends is known to sit idle at its
+   *   prompt (#6805); those end here. The caller may destroy the window.
    * - `"prompt"` — at least one non-persistent session would be terminated, or
    *   an editor tab holds unsaved changes (UX2-003), so the decision dialog is
    *   raised ({@link pendingWindowClose}); the caller
@@ -517,7 +526,14 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
   prepareWindowClose: async (otherWindows) => {
     const tabs = collectWindowTabs(get());
     const starting = startingTabIds(get());
-    const sessions = classifyWindowCloseSessions(tabs, starting);
+    // What runs in each session the close would end (#6805): the shell's marks,
+    // else the local foreground probe (#6804), bounded by its timeout.
+    const probed = await probeTabsActivity(
+      tabs.filter((tab) => !tab.persistentConnectionId && !starting.has(tab.id))
+    );
+    const sessions = classifyWindowCloseSessions(tabs, starting, (tabId) =>
+      tabCommandActivity(tabId, probed)
+    );
     // Unsaved editors carry no session, so the session classification never
     // sees them; a dirty editor alone must still stop the close (UX2-003).
     const dirtyEditors = dirtyEditorRows(tabs, get().editorDirtyTabs);
@@ -561,6 +577,16 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
       );
       return "proceed";
     }
+    if (
+      resolveCloseConfirm(currentSettingsView()) === "running" &&
+      windowCloseEndsOnlyIdleSessions(sessions)
+    ) {
+      // Every session the close ends sits idle at its prompt: under "Only when
+      // a program is running" the window closes like a group of idle tabs
+      // does (#6805). Unknown activity never gets here.
+      await get().endWindowSessions();
+      return "proceed";
+    }
     // At least one non-persistent session would be terminated — raise the
     // detach-vs-terminate decision surface.
     set({ pendingWindowClose: { sessions, otherWindows, ...otherTabs } });
@@ -571,7 +597,10 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
     const tabs = collectWindowTabs(get());
     // Asked about once, in the window that owns them (#6028).
     const services = ownsServices ? servicesField(get()) : {};
-    const sessions = classifyWindowCloseSessions(tabs, startingTabIds(get()));
+    // The quit decides synchronously, so only the shells' marks name what runs.
+    const sessions = classifyWindowCloseSessions(tabs, startingTabIds(get()), (tabId) =>
+      tabCommandActivity(tabId)
+    );
     const dirtyEditors = dirtyEditorRows(tabs, get().editorDirtyTabs);
     const recording = recordingField(get());
     const runs = runsField(get());

@@ -8,6 +8,7 @@ import type {
   TerminalViewport,
 } from "./protocol";
 import type { WindowInfo } from "@/types/window";
+import type { SerialInputLines } from "@/types/generated/SerialInputLines";
 
 /**
  * Transport that carries a {@link BridgeCommand} to the running app and returns
@@ -219,6 +220,11 @@ export interface Driver {
    */
   severAgentTransport(agentId: string): Promise<boolean>;
   /**
+   * Read a direct serial session's DSR / CTS / CD / RI input lines from the
+   * device (#6770); `null` when the session has no serial line control.
+   */
+  readSerialInputLines(sessionId: string): Promise<SerialInputLines | null>;
+  /**
    * Request that the driven window close through the OS close path, so the
    * app's close interceptor (#1903) runs (multi-window, #3720).
    */
@@ -389,6 +395,10 @@ export class InAppBridgeDriver implements Driver {
 
   async severAgentTransport(agentId: string): Promise<boolean> {
     return await this.send<boolean>({ action: "severAgentTransport", agentId });
+  }
+
+  async readSerialInputLines(sessionId: string): Promise<SerialInputLines | null> {
+    return await this.send<SerialInputLines | null>({ action: "readSerialInputLines", sessionId });
   }
 
   async closeWindow(): Promise<void> {

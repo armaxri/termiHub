@@ -9,6 +9,7 @@ import { openPortsTable } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { recordToolRun } from "./runHistory";
 import { errorMessage } from "@/utils/errorMessage";
+import { parseBackendError } from "@/utils/backendErrorCode";
 import { frontendLog } from "@/utils/frontendLog";
 import { useRunLocationStore } from "@/store/runLocationStore";
 
@@ -27,6 +28,8 @@ export function OpenPortsPanel() {
   const [filter, setFilter] = useState("");
   const [protocolFilter, setProtocolFilter] = useState<PortProtocol | "All">("All");
   const [error, setError] = useState<string | null>(null);
+  // The failure's machine slug (#6846), read with `error`.
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const inFlight = useRef<Promise<void> | null>(null);
 
@@ -46,7 +49,9 @@ export function OpenPortsPanel() {
         table: openPortsTable(result),
       });
     } catch (err) {
-      setError(errorMessage(err));
+      const failure = parseBackendError(err);
+      setError(failure.message);
+      setErrorCode(failure.code ?? null);
       void recordToolRun({
         tool: "open-ports",
         status: "error",
@@ -178,7 +183,7 @@ export function OpenPortsPanel() {
         </Field>
       </div>
 
-      {error && <NetworkToolError error={error} tool="open-ports" />}
+      {error && <NetworkToolError error={error} code={errorCode} tool="open-ports" />}
 
       {/* While a listing failed, the error says what to do; "Click Refresh"
           would only fail again (#6836). */}

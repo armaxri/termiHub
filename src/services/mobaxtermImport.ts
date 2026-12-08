@@ -11,6 +11,7 @@
 
 import type { ConnectionFolder, MobaxtermSession, SavedConnection } from "@/types/connection";
 import { uniqueConnectionName } from "@/services/sshConfigImport";
+import { createPresenceIndex } from "@/services/importPresence";
 import { clock } from "@/utils/clock";
 
 /** The folders and connections an import creates, parents before children. */
@@ -107,6 +108,53 @@ export function buildMobaxtermImportPlan(
   });
 
   return { folders: newFolders, connections };
+}
+
+/**
+ * The id of the existing folder `path` resolves to under `targetFolderId`, or
+ * `undefined` when a level of it does not exist yet (the import would create it,
+ * so nothing can be in it).
+ */
+function existingFolderFor(
+  path: string[],
+  targetFolderId: string | null,
+  folders: ConnectionFolder[]
+): string | null | undefined {
+  let parent = targetFolderId;
+  for (const level of path) {
+    const found = folders.find((f) => (f.parentId ?? null) === parent && f.name === level);
+    if (!found) return undefined;
+    parent = found.id;
+  }
+  return parent;
+}
+
+/**
+ * Keys of the importable `sessions` already in termiHub (#6812): a connection of
+ * the same type in the folder the session would land in, with the session's
+ * name or the same user, host, port and jump chain — the rule every importer
+ * shares ({@link createPresenceIndex}). The dialogs leave these unticked, so a
+ * second import adds nothing unless the user asks for copies.
+ */
+export function presentImportSessions(
+  sessions: MobaxtermSession[],
+  targetFolderId: string | null,
+  existingFolders: ConnectionFolder[],
+  existingConnections: SavedConnection[]
+): Set<string> {
+  const index = createPresenceIndex(existingConnections);
+  const present = new Set<string>();
+  for (const session of sessions.filter(isImportable)) {
+    const folderId = existingFolderFor(session.folderPath, targetFolderId, existingFolders);
+    if (folderId === undefined) continue;
+    const candidate = {
+      name: session.name,
+      type: session.connectionType as string,
+      settings: session.settings as Record<string, unknown>,
+    };
+    if (index.isPresent(candidate, folderId)) present.add(session.key);
+  }
+  return present;
 }
 
 /** `Lab / Switches`, or "" for a session at MobaXterm's root. */

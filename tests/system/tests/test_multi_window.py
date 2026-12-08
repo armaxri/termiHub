@@ -57,6 +57,23 @@ def _marker(tag: str) -> str:
     return f"MW_{tag}_{uuid.uuid4().hex[:8]}"
 
 
+def _ask_before_every_close(test: ProjectionHarness) -> None:
+    """Make every close of a live session ask, whatever runs in it.
+
+    Under the default "Only when a program is running", a window whose shells
+    all sit idle at their prompt closes without the decision dialog (#6805).
+    The journeys below are about that dialog, so they ask for it always.
+    """
+    test.projection_dispatch_intent(
+        "settings.patch", {"patch": {"closeLiveSessionConfirm": "always"}}
+    )
+    test.wait(
+        lambda: test.projection_region_cache(SETTINGS_REGION).get("closeLiveSessionConfirm")
+        == "always",
+        what="the close confirm to ask always",
+    )
+
+
 class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SystemTest):
     """Open → move a live tab → restart/restore → close-with-live-tabs, in order.
 
@@ -225,6 +242,7 @@ class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SystemTest):
         assert self.driver.window_label == "main"
 
     def test_closing_a_window_with_live_tabs_follows_the_close_policy(self):
+        _ask_before_every_close(self)
         second, session_id, _tab = self._window_with_live_tab()
         label = second.window_label
 
@@ -268,13 +286,14 @@ class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SystemTest):
     sys.platform == "darwin",
     reason="macOS keeps the app alive in the Dock after the last window (MT-WIN-01, test_os_input_macos_app.py)",
 )
-class TestLastWindowQuitPolicy(TerminalUi, SystemTest):
+class TestLastWindowQuitPolicy(ProjectionHarness, TerminalUi, SystemTest):
     """Linux/Windows: closing the last window quits the app (#1903).
 
     Its own suite (its own app), because the journey ends with the app gone.
     """
 
     def test_closing_the_last_window_quits_the_app(self):
+        _ask_before_every_close(self)
         self.ensure_terminal()
         self.driver.close_window()
         # The main window owns a live local shell and there is no other window

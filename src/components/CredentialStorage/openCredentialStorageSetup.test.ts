@@ -17,7 +17,7 @@ describe("openCredentialStorageSetup", () => {
     useAppStore.getState().resolveStorageChoice("canceled");
   });
 
-  it("opens Settings ▸ Security once a choice was made (#5186)", () => {
+  it("opens Settings ▸ Passwords once a choice was made (#5186)", () => {
     useAppStore.setState({
       credentialStoreStatus: { mode: "none", status: "unavailable", storageChosen: true },
     });

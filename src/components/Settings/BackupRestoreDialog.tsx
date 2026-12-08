@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useId } from "react";
 import { open as openFileDialog } from "@/services/nativeDialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import {
@@ -51,6 +51,9 @@ export function replaceWarningText(labels: string[], safetyCopy: boolean): strin
     ? `${what} Your current setup is saved first, so you can undo this restore.`
     : `${what} This cannot be undone.`;
 }
+
+/** Why Restore is unavailable while nothing is ticked (#6695), beside the button. */
+const NOTHING_CHOSEN_TEXT = "Tick at least one thing to restore.";
 
 /** Whether a previewed section can be restored at all. */
 function isRestorable(section: BackupSectionPreview): boolean {
@@ -145,6 +148,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   const [restoreCredentials, setRestoreCredentials] = useState(false);
   const [credentialStrategy, setCredentialStrategy] = useState<VaultConflictStrategy>("skip");
   const [error, setError] = useState("");
+  const nothingChosenId = useId();
   // Save what the restore changes first, so it can be undone (#6811).
   const [safetyCopy, setSafetyCopy] = useState(true);
   // A connections export or an older password export picked here by mistake:
@@ -251,9 +255,8 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
 
   const handleRestore = useCallback(async () => {
     if (!request || nothingChosen) {
-      const message = "Choose at least one thing to restore.";
-      setError(message);
-      throw new Error(message);
+      setError(NOTHING_CHOSEN_TEXT);
+      throw new Error(NOTHING_CHOSEN_TEXT);
     }
     setError("");
     try {
@@ -310,11 +313,22 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   // The backup carries credentials this restore leaves behind: say so beside
   // the primary action, so continuing is an informed choice (#5631).
   const credentialsSkipped = !!preview?.credentials && !preview.credentials.available;
+  // A greyed Restore says why (#6695): nothing is ticked yet.
+  const showNothingChosen = !!preview && nothingChosen;
   const footer = (
     <>
-      {credentialsSkipped && (
-        <span className="backup-restore__skipped" data-testid="backup-restore-credentials-skipped">
-          {CREDENTIALS_NOT_RESTORED_TEXT}
+      {(credentialsSkipped || showNothingChosen) && (
+        <span className="backup-restore__footer-notes">
+          {showNothingChosen && (
+            <span id={nothingChosenId} data-testid="backup-restore-nothing-chosen">
+              {NOTHING_CHOSEN_TEXT}
+            </span>
+          )}
+          {credentialsSkipped && (
+            <span data-testid="backup-restore-credentials-skipped">
+              {CREDENTIALS_NOT_RESTORED_TEXT}
+            </span>
+          )}
         </span>
       )}
       <Button variant="secondary" onClick={() => onOpenChange(false)}>
@@ -330,6 +344,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
           onClick={handleRestore}
           errorToast={false}
           disabled={nothingChosen}
+          aria-describedby={showNothingChosen ? nothingChosenId : undefined}
           pendingLabel="Restoring…"
           data-testid="backup-restore-submit"
         >

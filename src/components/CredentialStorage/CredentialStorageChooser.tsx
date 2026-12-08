@@ -25,7 +25,7 @@ type Step = "choose" | "master_password";
  *
  * - OS Keychain (pre-selected) switches the store and settles.
  * - Master Password first routes through the master-password setup (the same
- *   fields Settings ▸ Security uses); the vault is created on confirm.
+ *   fields Settings ▸ Passwords uses); the vault is created on confirm.
  * - "Don't save passwords" records the choice and keeps storage off.
  * - Cancel / Escape / × settle `"canceled"`: nothing is chosen, nothing is
  *   saved, and the next save asks again. Opened by ticking a save control

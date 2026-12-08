@@ -50,7 +50,7 @@ describe("AutomationImportDialog: the switch a local program waits for (live rev
 
   it.each([
     [false, false, "general"],
-    [true, false, "security"],
+    [true, false, "local-programs"],
   ])(
     "experimental %s, local programs %s: opens Settings at %s and closes",
     async (experimental, localPrograms, category) => {

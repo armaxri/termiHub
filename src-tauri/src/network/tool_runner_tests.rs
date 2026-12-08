@@ -300,4 +300,6 @@ async fn a_local_run_failure_is_the_tools_error_event() {
     assert_eq!(all[0].0, name::SCAN_ERROR);
     assert_eq!(all[0].1["taskId"], "task-1");
     assert!(all[0].1["error"].is_string());
+    // The failure keeps its machine slug (#6846).
+    assert_eq!(all[0].1["code"], "invalid_params");
 }

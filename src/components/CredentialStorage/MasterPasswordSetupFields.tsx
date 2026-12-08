@@ -36,7 +36,7 @@ interface MasterPasswordSetupFieldsProps {
 
 /**
  * The master-password setup inputs — new password, confirmation, inline error —
- * shared by Settings ▸ Security and the first-use storage chooser (#5187), so
+ * shared by Settings ▸ Passwords and the first-use storage chooser (#5187), so
  * both set up the vault the same way.
  *
  * A one-line warning callout leads the inputs: a forgotten master password

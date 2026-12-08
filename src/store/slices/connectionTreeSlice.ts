@@ -8,14 +8,15 @@ import {
   moveConnectionToFile as apiMoveConnectionToFile,
   saveConnectionToFile as apiSaveConnectionToFile,
   persistFolder,
+  persistFolderMove,
   removeFolder,
   reorderConnections as persistConnectionOrder,
   reloadExternalConnections as apiReloadExternalConnections,
 } from "@/services/storage";
-import { newId } from "@/services/transport/ids";
 import { currentConnectionsView, persistWithOverlay } from "@/store/connectionsBridge";
 import {
   moveConnection,
+  moveFolder as moveFolderFold,
   orderConnections,
   removeConnection as removeConnectionFold,
   removeFolder as removeFolderFold,
@@ -35,6 +36,20 @@ import { readConfigBoolean, readConfigString } from "@/utils/connectionConfigFie
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { deferDelete, isDeleteUndone, showUndoToast } from "@/utils/undoableDelete";
+import { duplicateConnections, type DuplicateTarget } from "./connectionDuplicate";
+import { setFoldersExpandedPersisted, sortLevelByName } from "./connectionTreeTools";
+import {
+  currentFolderPlacement,
+  folderMoveRefusal,
+  type FolderPlacement,
+} from "@/utils/folderMove";
+import {
+  folderPathLabel,
+  importDestination,
+  removeImportWithUndo,
+  revealImport,
+  showImportResultToast,
+} from "./connectionImportResult";
 
 /**
  * Connection-tree domain slice — a cut of the appStore god-module split
@@ -64,13 +79,35 @@ export interface ConnectionTreeSlice {
   reloadConnectionsFromBackend: () => void;
   toggleFolder: (folderId: string) => void;
   /**
+   * Expand or collapse many folders at once (#6842): Collapse all / Expand all
+   * and Alt+click on a folder's subtree. Persists each folder that changes.
+   */
+  setFoldersExpanded: (folderIds: readonly string[], expanded: boolean) => void;
+  /**
+   * Sort the subfolders and connections directly in `parentId` (`null` = the
+   * top level) by name (#6842): a one-shot, persisted reorder (natural order,
+   * folders first) with an Undo toast that restores the old order in one step.
+   */
+  sortFolderByName: (parentId: string | null) => void;
+  /**
    * Add a connection: optimistic overlay, then persist. Resolves with the id it
    * was stored under (the backend recomputes it from folder + name), or `null`
    * when the persist failed (already toasted). Callers may ignore the promise;
    * Save and connect awaits it to bind its tab to the saved connection (#5257).
    */
   addConnection: (connection: SavedConnection) => Promise<string | null>;
-  bulkAddConnections: (connections: SavedConnection[]) => void;
+  /**
+   * Persist imported connections, then raise the import result (#6812): how
+   * many landed in which folder, with "Show" and "Undo". `createdFolders` are
+   * the folders this import created (parents first), which Undo removes too.
+   */
+  bulkAddConnections: (connections: SavedConnection[], createdFolders?: ConnectionFolder[]) => void;
+  /**
+   * Undo an import (#6812): remove exactly these connections (with their
+   * stored credentials) and these new folders, behind a 10 s Undo toast like
+   * {@link deleteConnectionsWithUndo}.
+   */
+  removeImportWithUndo: (connectionIds: readonly string[], folderIds: readonly string[]) => void;
   /**
    * Persist an imported folder tree (#4850): `folders` (parents first) are
    * saved one after another so each exists before its children and
@@ -116,7 +153,31 @@ export interface ConnectionTreeSlice {
    * children's parent, their ids and credentials exactly, with nothing written.
    */
   deleteFolderWithUndo: (folderId: string) => void;
-  duplicateConnection: (connectionId: string) => void;
+  /**
+   * Move a folder under `parentId` (`null` = the top level) to `index` among
+   * its new siblings (`null` = last) (#6839) — drag, menu and keyboard all
+   * land here. A move into the folder itself, one of its subfolders or onto a
+   * sibling's name is refused with a toast that says why. The folder moves at
+   * once (optimistic); the backend recomputes the path ids of the folder and
+   * everything under it, and credentials, tabs and references follow. An Undo
+   * toast moves it back to where it was.
+   */
+  moveFolder: (folderId: string, parentId: string | null, index: number | null) => void;
+  /**
+   * Duplicate one connection (#6841): the copy appears right after it, with
+   * its stored secrets. Resolves with the copy's persisted id, or `null` when
+   * it failed (already toasted).
+   */
+  duplicateConnection: (connectionId: string) => Promise<string | null>;
+  /**
+   * Duplicate several connections in order (#6841) — bulk Duplicate, and
+   * Paste with `target.folderId` set to the folder the copies go into.
+   * Resolves with the persisted ids of the copies that were saved.
+   */
+  duplicateConnections: (
+    connectionIds: readonly string[],
+    target?: DuplicateTarget
+  ) => Promise<string[]>;
   moveConnectionToFolder: (connectionId: string, folderId: string | null) => void;
   bulkMoveConnectionsToFolder: (connectionIds: string[], folderId: string | null) => void;
   /**
@@ -259,7 +320,52 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
     useFileBookmarksStore.getState().forgetScopes((scope) => deletedScopes.has(scope));
   };
 
+  /** Where a folder now is, for the move's toast. */
+  const describePlacement = (placement: FolderPlacement, sameParent: boolean): string => {
+    if (sameParent) return "";
+    if (placement.parentId === null) return " to the top level";
+    const parent = currentConnectionsView().folders.find((f) => f.id === placement.parentId);
+    return parent ? ` into \u201c${parent.name}\u201d` : "";
+  };
+
+  /**
+   * Run a folder move (#6839). With `offerUndo`, a successful move shows an
+   * Undo toast that moves the folder (by its id after the move) back to its
+   * old place; the undo itself offers no further undo.
+   */
+  const runFolderMove = (folderId: string, placement: FolderPlacement, offerUndo: boolean) => {
+    const { folders } = currentConnectionsView();
+    const folder = folders.find((f) => f.id === folderId);
+    const from = currentFolderPlacement(folders, folderId);
+    if (!folder || !from) return;
+    const sameParent = from.parentId === placement.parentId;
+    if (sameParent && (placement.index ?? Number.MAX_SAFE_INTEGER) === from.index) return;
+    const refusal = folderMoveRefusal(folders, folderId, placement.parentId);
+    if (refusal) {
+      toast.error(`Cannot move \u201c${folder.name}\u201d: ${refusal}`);
+      return;
+    }
+    frontendLog("connection_sync", `moveFolder: ${folderId} -> ${placement.parentId ?? "<root>"}`);
+    persistWithOverlay(moveFolderFold(folderId, placement), () =>
+      persistFolderMove(folderId, placement.parentId, placement.index)
+    )
+      .then((movedId) => {
+        if (!offerUndo) return;
+        const where = describePlacement(placement, sameParent);
+        showUndoToast(`Moved \u201c${folder.name}\u201d${where}`, {
+          testId: "folder-move-undo-toast",
+          onUndo: () => runFolderMove(movedId, from, false),
+        });
+      })
+      .catch((err) => {
+        frontendLog("app_store", `Failed to move folder: ${errorMessage(err)}`);
+        toast.error(`Failed to move folder \u201c${folder.name}\u201d: ${errorMessage(err)}`);
+      });
+  };
+
   return {
+    moveFolder: (folderId, parentId, index) => runFolderMove(folderId, { parentId, index }, true),
+
     followConnectionIdChanges: (changes) => {
       // Content-only mutation (#2562), like the delete sweep above: the tabs keep
       // running; they just point at the connection's new id.
@@ -323,6 +429,10 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
       });
     },
 
+    setFoldersExpanded: (folderIds, expanded) => setFoldersExpandedPersisted(folderIds, expanded),
+
+    sortFolderByName: (parentId) => sortLevelByName(parentId),
+
     reloadConnectionsFromBackend: () => {
       frontendLog("connection_sync", "focus reload: triggered by external event");
       // Re-reads the unified connection view and re-folds it into the authoritative
@@ -355,31 +465,54 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         });
     },
 
-    bulkAddConnections: (newConnections) => {
+    bulkAddConnections: (newConnections, createdFolders = []) => {
       if (newConnections.length === 0) return;
       frontendLog(
         "connection_sync",
         `bulkAddConnections: persisting ${newConnections.length} connections`
       );
       // One overlay per item: a partial import failure leaves exactly the rows
-      // that reached disk (FES-005, #2831).
-      Promise.all(
+      // that reached disk (FES-005, #2831), and Undo offers exactly those.
+      void Promise.allSettled(
         newConnections.map((c) =>
           persistWithOverlay(upsertConnection(c), () => persistConnection(stripPassword(c)), {
             previewId: c.id,
-          })
+          }).then((persistedId) => ({ ...c, id: persistedId || c.id }))
         )
-      )
-        .then(() => {
-          // toast-policy: off-screen — the import runs from Settings, off the connection tree
-          toast.success(
-            `Imported ${newConnections.length} ${newConnections.length === 1 ? "connection" : "connections"}`
-          );
-        })
-        .catch((err) => {
+      ).then((results) => {
+        const failed = results.find((r) => r.status === "rejected");
+        if (failed) {
+          const err = (failed as PromiseRejectedResult).reason;
           frontendLog("app_store", `Failed to persist imported connections: ${errorMessage(err)}`);
           toast.error(`Failed to import connections: ${errorMessage(err)}`);
+        }
+        const saved = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+        if (saved.length === 0) return;
+        const folders = [...currentConnectionsView().folders, ...createdFolders];
+        const destination = importDestination(saved, folders);
+        showImportResultToast({
+          count: saved.length,
+          destination: folderPathLabel(destination, folders),
+          onShow: () =>
+            revealImport(destination, saved[0]?.id, {
+              showConnectionsView: () => {
+                const layout = { sidebarView: "connections" as const, sidebarCollapsed: false };
+                set(layout);
+                get().updateLayoutConfig(layout);
+              },
+              toggleFolder: (id) => get().toggleFolder(id),
+            }),
+          onUndo: () =>
+            get().removeImportWithUndo(
+              saved.map((c) => c.id),
+              createdFolders.map((f) => f.id)
+            ),
         });
+      });
+    },
+
+    removeImportWithUndo: (connectionIds, folderIds) => {
+      removeImportWithUndo(connectionIds, folderIds, sweepDeletedConnectionRefs);
     },
 
     importConnectionTree: async (folders, connections) => {
@@ -396,7 +529,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         toast.error(`Failed to import connections: ${errorMessage(err)}`);
         return;
       }
-      get().bulkAddConnections(connections);
+      get().bulkAddConnections(connections, folders);
     },
 
     updateConnection: (connection) => {
@@ -588,28 +721,13 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
       });
     },
 
-    duplicateConnection: (connectionId) => {
-      const original = currentConnectionsView().connections.find((c) => c.id === connectionId);
-      if (!original) return;
-      const duplicate: SavedConnection = {
-        ...original,
-        id: newId("conn"),
-        name: `Copy of ${original.name}`,
-        // A copy has never connected: it ranks as unused (#5940).
-        lastUsedAt: undefined,
-      };
-      frontendLog("connection_sync", `duplicateConnection: persisting copy of ${connectionId}`);
-      // A rejected persist drops the overlay, so a never-persisted duplicate
-      // disappears (FES-005, #2831).
-      persistWithOverlay(
-        upsertConnection(duplicate),
-        () => persistConnection(stripPassword(duplicate)),
-        { previewId: duplicate.id }
-      ).catch((err) => {
-        frontendLog("app_store", `Failed to persist duplicated connection: ${errorMessage(err)}`);
-        toast.error(`Failed to duplicate ${original.name}: ${errorMessage(err)}`);
-      });
+    duplicateConnection: async (connectionId) => {
+      const [id] = await get().duplicateConnections([connectionId]);
+      return id ?? null;
     },
+
+    duplicateConnections: (connectionIds, target = {}) =>
+      duplicateConnections(connectionIds, target, (id) => get().openConnectionEditorTab(id)),
 
     moveConnectionToFile: async (connectionId, targetSource) => {
       const conn = currentConnectionsView().connections.find((c) => c.id === connectionId);

@@ -27,6 +27,7 @@ vi.mock("@/services/storage", () => ({
     Promise.resolve({ connections: [], folders: [], agents: [], externalErrors: [] })
   ),
   persistConnection: vi.fn((...a: [never]) => backend.current!.persistConnection(...a)),
+  persistDuplicate: vi.fn((...a: [never, string]) => backend.current!.persistDuplicate(...a)),
   removeConnection: vi.fn((id: string) => backend.current!.removeConnection(id)),
   persistFolder: vi.fn((...a: [never]) => backend.current!.persistFolder(...a)),
   removeFolder: vi.fn((id: string) => backend.current!.removeFolder(id)),
@@ -189,15 +190,14 @@ describe("connections lifecycle — every action lands through its persist comma
     expect(ids()).toEqual(["b"]);
   });
 
-  it("duplicateConnection appends a copy", async () => {
-    await startWith({ connections: [makeConnection("a")] });
-    useAppStore.getState().duplicateConnection("a");
-    expect(currentConnectionsView().connections).toHaveLength(2);
+  it("duplicateConnection puts the copy right after its original (#6841)", async () => {
+    await startWith({ connections: [makeConnection("a"), makeConnection("b")] });
+    void useAppStore.getState().duplicateConnection("a");
+    expect(currentConnectionsView().connections).toHaveLength(3);
 
     await expectSettledParity();
     const view = currentConnectionsView();
-    expect(view.connections).toHaveLength(2);
-    expect(view.connections[1].name).toBe("Copy of Conn a");
+    expect(view.connections.map((c) => c.name)).toEqual(["Conn a", "Copy of Conn a", "Conn b"]);
   });
 
   it("duplicateConnection starts the copy as never used (#5940)", async () => {

@@ -88,7 +88,9 @@ export interface AutomationRowProps {
  * switch, or what does not start it while they are off; when a schedule runs it
  * next; where it runs and at which step; and why it cannot run. What it types and
  * when it last ran are in the name's tooltip (#5757). The selected row shows
- * Edit; a "…" menu appears on hover or focus and on right-click. Double-click
+ * Edit (A-015); Edit and "…" lie on the name's tail while the row is pointed at
+ * or focused, as on the Services rows, so the name keeps its room (#6723).
+ * Right-click opens the same menu as "…". Double-click
  * opens the editor: only Run types into a terminal.
  */
 export function AutomationRow({
@@ -284,11 +286,13 @@ export function AutomationRow({
   );
 
   // Always in the same place: pressing it focuses and so selects the row, and a
-  // button that moved between press and release would never be clicked.
+  // button that moved between press and release would never be clicked. It
+  // leads the row's run control, so it lies just before it on the name's tail
+  // while pointed at and takes the same spot in the row once selected (#6723).
   const editButton = (
     <Tooltip content="Edit" side="top">
       <Button
-        className={selected ? undefined : "automation-item__edit"}
+        className="automation-item__edit"
         variant="ghost"
         size="sm"
         iconOnly
@@ -353,8 +357,8 @@ export function AutomationRow({
           primaryActionTestId={`automation-primary-${id}`}
           primaryAction={
             <>
-              {markers}
               {editButton}
+              {markers}
               {runControl}
             </>
           }

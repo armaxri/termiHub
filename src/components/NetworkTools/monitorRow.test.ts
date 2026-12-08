@@ -48,7 +48,7 @@ describe("a monitor on an agent reads like a service (#6052)", () => {
   });
 
   it("a running or stopped one keeps its own markers", () => {
-    expect(monitorRowMarker(monitor({ status: "running" }), NOW).label).toBe("Running");
+    expect(monitorRowMarker(monitor({ status: "running" }), NOW).label).toBe("Up");
     expect(monitorRowMarker(monitor({ status: "stopped", running: false }), NOW)?.kind).toBe(
       "stopped"
     );

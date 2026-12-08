@@ -1388,6 +1388,13 @@ flowchart TB
             surface only appears when something would actually be lost.
           </li>
           <li>
+            <strong>Idle prompts → no dialog.</strong> Under the default close confirm,
+            <em>Only when a program is running</em>, a window whose ended sessions all sit idle at
+            their prompt closes like a tab group of idle prompts does: no dialog. A session whose
+            activity is unknown (no shell integration and no local foreground probe) still asks. The
+            dialog counts running programs apart from idle sessions and names the programs (#6805).
+          </li>
+          <li>
             <strong>Unsaved editors → always a dialog.</strong> A file, connection, tunnel or
             workspace editor with unsaved changes carries no session, but closing the window would
             still lose its edits. Such a window always raises the dialog, which lists each unsaved

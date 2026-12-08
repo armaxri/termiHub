@@ -11,7 +11,11 @@ import type {
 import { discoverPuttySessions, importPuttyHostKeys, previewPuttyImport } from "@/services/api";
 import { open as openFileDialog } from "@/services/nativeDialog";
 import { withLoggedFallback } from "@/utils/loggedFallback";
-import { buildMobaxtermImportPlan, isImportable } from "@/services/mobaxtermImport";
+import {
+  buildMobaxtermImportPlan,
+  isImportable,
+  presentImportSessions,
+} from "@/services/mobaxtermImport";
 import {
   importFolderOptions,
   resolveImportFolderId,
@@ -19,6 +23,7 @@ import {
 } from "@/services/sshConfigImport";
 import { MobaxtermHostKeyList } from "./MobaxtermHostKeyList";
 import { MobaxtermSessionList } from "./MobaxtermSessionList";
+import { useImportSessionSelection } from "./useImportSessionSelection";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "../Sidebar/BulkSshImportDialog.css";
@@ -83,7 +88,8 @@ function reportHostKeys(result: HostKeyImportResult) {
  * target — importable ones selectable (all selected by default), the rest with
  * the reason they are skipped — and PuTTY's accepted SSH host keys, trusted only
  * behind an explicit opt-in. PuTTY has no folders, so every session lands in
- * the chosen target folder. Passwords are never imported.
+ * the chosen target folder. Sessions already in that folder (#6812) are marked
+ * and start unticked; ticking them imports a copy. Passwords are never imported.
  */
 export function PuttyImportDialog({
   open,
@@ -93,7 +99,6 @@ export function PuttyImportDialog({
   onImport,
 }: PuttyImportDialogProps) {
   const [state, setState] = useState<LoadState>({ status: "discovering" });
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [folderId, setFolderId] = useState<string>(ROOT_FOLDER_VALUE);
   // Host keys are trust anchors: never imported without this explicit opt-in.
   const [importHostKeys, setImportHostKeys] = useState(false);
@@ -102,27 +107,50 @@ export function PuttyImportDialog({
   const afterClose = useToastAfterClose(open);
 
   const folderOptions = useMemo(() => importFolderOptions(folders), [folders]);
+  const sessions = useMemo(() => (state.status === "ready" ? state.sessions : []), [state]);
+  const importable = useMemo(() => sessions.filter(isImportable), [sessions]);
+  // Sessions already in the target folder start unticked (#6812).
+  const present = useMemo(
+    () =>
+      presentImportSessions(
+        importable,
+        resolveImportFolderId(folderId),
+        folders,
+        existingConnections
+      ),
+    [importable, folderId, folders, existingConnections]
+  );
+  const {
+    chosen: selected,
+    reset: resetSelection,
+    toggle,
+    toggleAll,
+    setCopyAll,
+  } = useImportSessionSelection(importable, present);
 
-  const loadPreview = useCallback(async (source: Source, isCancelled: () => boolean) => {
-    setState({ status: "loading", source });
-    try {
-      const preview = await previewPuttyImport(source.path);
-      if (isCancelled()) return;
-      const sessions = preview.sessions ?? [];
-      setSelected(new Set(sessions.filter(isImportable).map((s) => s.key)));
-      setImportHostKeys(false);
-      setState({ status: "ready", source, sessions, hostKeys: preview.hostKeys ?? [] });
-    } catch (err) {
-      if (!isCancelled()) setState({ status: "error", source, message: describeError(err) });
-    }
-  }, []);
+  const loadPreview = useCallback(
+    async (source: Source, isCancelled: () => boolean) => {
+      setState({ status: "loading", source });
+      try {
+        const preview = await previewPuttyImport(source.path);
+        if (isCancelled()) return;
+        const sessions = preview.sessions ?? [];
+        resetSelection(sessions.filter(isImportable));
+        setImportHostKeys(false);
+        setState({ status: "ready", source, sessions, hostKeys: preview.hostKeys ?? [] });
+      } catch (err) {
+        if (!isCancelled()) setState({ status: "error", source, message: describeError(err) });
+      }
+    },
+    [resetSelection]
+  );
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     const isCancelled = () => cancelled;
     setState({ status: "discovering" });
-    setSelected(new Set());
+    resetSelection([]);
     setFolderId(ROOT_FOLDER_VALUE);
     void withLoggedFallback(
       discoverPuttySessions(),
@@ -137,7 +165,7 @@ export function PuttyImportDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, loadPreview]);
+  }, [open, loadPreview, resetSelection]);
 
   const handleChooseFile = async () => {
     const picked = await openFileDialog({ multiple: false, filters: REG_FILTERS });
@@ -145,28 +173,11 @@ export function PuttyImportDialog({
     await loadPreview({ path: picked, label: picked }, () => false);
   };
 
-  const sessions = state.status === "ready" ? state.sessions : [];
-  const importable = sessions.filter(isImportable);
   const skipped = sessions.filter((s) => !isImportable(s));
   const hostKeys = state.status === "ready" ? state.hostKeys : [];
   const newHostKeys = hostKeys.filter((k) => k.status === "new" && k.fingerprint);
   const trustCount = importHostKeys ? newHostKeys.length : 0;
   const source = "source" in state ? state.source : null;
-
-  const toggleOne = (key: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-
-  const toggleAll = () => {
-    setSelected((prev) =>
-      prev.size === importable.length ? new Set() : new Set(importable.map((s) => s.key))
-    );
-  };
 
   const handleImport = async () => {
     const chosen = importable.filter((s) => selected.has(s.key));
@@ -303,8 +314,10 @@ export function PuttyImportDialog({
               importable={importable}
               skipped={skipped}
               selected={selected}
-              onToggle={toggleOne}
+              present={present}
+              onToggle={toggle}
               onToggleAll={toggleAll}
+              onCopyAll={setCopyAll}
               testIdPrefix="putty-import"
             />
           </>

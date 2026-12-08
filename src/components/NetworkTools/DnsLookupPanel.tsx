@@ -12,6 +12,7 @@ import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { validateHost } from "@/utils/fieldValidation";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { errorMessage } from "@/utils/errorMessage";
+import { parseBackendError } from "@/utils/backendErrorCode";
 import { frontendLog } from "@/utils/frontendLog";
 import { clock } from "@/utils/clock";
 
@@ -47,6 +48,8 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
   const [records, setRecords] = useState<DnsRecord[]>([]);
   const [queryMs, setQueryMs] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The failure's machine slug (#6846), read with `error`.
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
 
   const hostnameRef = useAutofocusSelect<HTMLInputElement>();
@@ -103,7 +106,9 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
         table: dnsRecordsTable(result.records),
       });
     } catch (err) {
-      setError(errorMessage(err));
+      const failure = parseBackendError(err);
+      setError(failure.message);
+      setErrorCode(failure.code ?? null);
       void recordToolRun({
         tool: "dns-lookup",
         status: canceled ? "canceled" : "error",
@@ -241,7 +246,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
         </div>
       </div>
 
-      {error && <NetworkToolError error={error} tool="dns-lookup" />}
+      {error && <NetworkToolError error={error} code={errorCode} tool="dns-lookup" />}
 
       <DiagnosticResultsTable
         columns={columns}

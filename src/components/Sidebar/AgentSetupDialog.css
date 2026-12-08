@@ -184,9 +184,24 @@
   background: var(--bg-hover);
 }
 
+/* A disabled source (#6793) gets no hover look: undo the row-state redirect. */
+.agent-setup-dialog__source-option--disabled:hover {
+  --text-secondary: inherit;
+  background: transparent;
+}
+
 .agent-setup-dialog__source-option--selected {
   border-color: var(--accent-color);
   background: color-mix(in srgb, var(--accent-color) 8%, transparent);
+}
+
+/* A source that cannot be used for this host (#6793): name and reason only. */
+.agent-setup-dialog__source-option--disabled {
+  cursor: not-allowed;
+}
+
+.agent-setup-dialog__source-option--disabled .agent-setup-dialog__source-option-header {
+  color: var(--text-secondary);
 }
 
 .agent-setup-dialog__source-option-header {
@@ -238,6 +253,10 @@
 .agent-setup-dialog__warning-text {
   margin: 0;
   color: var(--text-primary);
+}
+
+.agent-setup-dialog__warning-action {
+  display: flex;
 }
 
 /* Download URL display: one line, cut in its middle (#6721). */
