@@ -24,6 +24,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
+import { MIN_HEAD_READ_CHARS } from "../../src/utils/middleTruncation";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { SCREENS } from "./surfaces";
 
@@ -145,12 +146,14 @@ function visibleMatchText(testId: string): string {
 }
 
 /**
- * How many pixels the label of `testId`'s row lacks to draw `tail` after its
- * head's first character and "…" (#6471), measured in the label's own font:
- * the room a match tail needs depends on the platform's text metrics, so it
- * is read from the page rather than guessed. Negative when it already fits.
+ * How many pixels the label of `testId`'s row lacks to draw `tail` after the
+ * narrowest head the cut allows (#6471, #6861): its first `headChars`
+ * characters and "…", as `minCutHead` in src/utils/middleTruncation.ts. It is
+ * measured in the label's own font: the room a match tail needs depends on the
+ * platform's text metrics, so it is read from the page rather than guessed.
+ * Negative when it already fits.
  */
-function matchTailShortfall([testId, tail]: [string, string]): number {
+function matchTailShortfall([testId, tail, headChars]: [string, string, number]): number {
   const row = document.querySelector(`[data-testid="${CSS.escape(testId)}"]`);
   const head = row?.querySelector<HTMLElement>(".ui-truncate__head");
   const label = head?.parentElement;
@@ -158,8 +161,12 @@ function matchTailShortfall([testId, tail]: [string, string]): number {
   const context = document.createElement("canvas").getContext("2d");
   if (!context) return Number.NaN;
   context.font = getComputedStyle(head).font;
-  const first = Array.from(label.textContent ?? "")[0] ?? "";
-  const needed = context.measureText(`${first}…`).width + context.measureText(tail).width;
+  // Mirrors minCutHead (it cannot be imported into the page).
+  const start = Array.from(label.textContent ?? "")
+    .slice(0, headChars)
+    .join("")
+    .trimEnd();
+  const needed = context.measureText(`${start}…`).width + context.measureText(tail).width;
   return needed - label.clientWidth;
 }
 
@@ -188,12 +195,17 @@ test("a folder name match shows the folder with all its contents", async ({ page
 test("a match inside a cut name is highlighted and the cut keeps its end", async ({ page }) => {
   const longId = "connection-item-Work/Production database replica in the Frankfurt datacenter";
   // A little over the minimum width: the long name is still cut, and its
-  // match tail leaves the head room for its first character and "…" (#6471).
+  // match tail leaves the head room for its first characters and "…"
+  // (#6471, #6861).
   // The room is measured in the page, so it holds whatever the platform's
   // text metrics.
   await boot(page);
   await filter(page, "frankfurt");
-  const shortfall = await page.evaluate(matchTailShortfall, [longId, "Frankfurt datacenter"]);
+  const shortfall = await page.evaluate(matchTailShortfall, [
+    longId,
+    "Frankfurt datacenter",
+    MIN_HEAD_READ_CHARS,
+  ]);
   expect(shortfall).not.toBeNaN();
   await sidebarAtMinimum(page, Math.max(0, Math.ceil(shortfall)) + MATCH_TAIL_MARGIN);
 
