@@ -97,6 +97,9 @@ export type {
   RadioGroupVariant,
 } from "./RadioGroup";
 
+export { HelpTip, helpTipLabel } from "./HelpTip";
+export type { HelpTipProps } from "./HelpTip";
+
 export { Tooltip, TooltipLines, TooltipProvider } from "./Tooltip";
 export type { TooltipLinesProps, TooltipProps, TooltipProviderProps } from "./Tooltip";
 

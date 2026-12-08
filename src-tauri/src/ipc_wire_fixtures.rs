@@ -37,6 +37,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::commands::connection::{ConnectionData, ExternalFileError};
+use crate::commands::update_install::{AppUpdateError, AppUpdateErrorKind};
 use crate::connection::config::{ConnectionFolder, SavedConnection, SavedRemoteAgent};
 use crate::connection::settings::AppSettings;
 use crate::projection::{compute_ops, DiffFrame, DiffKind, ProjectionFrame, SnapshotFrame};
@@ -200,7 +201,19 @@ fn session_fixture() -> Value {
             )),
         )
     };
+    // `get_directory_fallback` (#6757): home known, home unknown (the key
+    // is omitted, not `null`), and a shell that started where asked.
+    use termihub_core::connection::DirectoryFallback;
+    let fallback = |started_in: Option<&str>| DirectoryFallback {
+        missing: "/srv/gone".into(),
+        started_in: started_in.map(str::to_string),
+    };
     json!({
+        "directoryFallback": {
+            "home": wire("directory fallback", &Some(fallback(Some("/home/u")))),
+            "unknownHome": wire("directory fallback without home", &Some(fallback(None))),
+            "none": wire("no directory fallback", &None::<DirectoryFallback>),
+        },
         "sshAlgorithms": {
             "withMac": ssh_algorithms("ssh algorithms", "aes256-ctr"),
             "aead": ssh_algorithms("aead ssh algorithms", "chacha20-poly1305@openssh.com"),
@@ -521,6 +534,44 @@ fn open_ports_fixture() -> Value {
     json!({ "networkOpenPorts": wire("OpenPort[]", &ports) })
 }
 
+// ── in-app update errors (`download_app_update`, `install_app_update_and_restart`) ──
+
+fn app_update_fixture() -> Value {
+    // The command rejects with this object; the frontend reads `kind` to pick
+    // its copy and the retry offer (#6898), and `message` for "Details".
+    let error = |kind, message: &str| wire("AppUpdateError", &AppUpdateError::new(kind, message));
+    json!({
+        "downloadSignature": error(
+            AppUpdateErrorKind::Signature,
+            "The update download failed: Invalid signature"
+        ),
+        "downloadNetwork": error(
+            AppUpdateErrorKind::Network,
+            "The update download failed: `Download request failed with status: 503 Service Unavailable`"
+        ),
+        "manifest": error(
+            AppUpdateErrorKind::Manifest,
+            "Could not read the update manifest: Could not fetch a valid release JSON from the remote"
+        ),
+        "versionMismatch": error(
+            AppUpdateErrorKind::VersionMismatch,
+            "Update refused: the update manifest offers v0.3.0, not the v0.2.0 you chose to install"
+        ),
+        "unavailable": error(
+            AppUpdateErrorKind::Unavailable,
+            "In-app update unavailable: this build has no update signing key"
+        ),
+        "install": error(
+            AppUpdateErrorKind::Install,
+            "The update could not be installed: invalid updater binary format"
+        ),
+        "restart": error(
+            AppUpdateErrorKind::Restart,
+            "The update was installed, but termiHub could not restart itself (denied). Quit and start termiHub again."
+        ),
+    })
+}
+
 // ── projection snapshot / diff frames (`projection_subscribe` + channel) ──────
 
 fn projection_fixture() -> Value {
@@ -584,6 +635,7 @@ fn write_ipc_wire_fixtures() {
     write_fixture("workspace.json", workspace_fixture());
     write_fixture("automations.json", automations_fixture());
     write_fixture("open_ports.json", open_ports_fixture());
+    write_fixture("app_update.json", app_update_fixture());
     write_fixture("projection.json", projection_fixture());
     write_fixture("events.json", events_fixture());
     // The visual harness's built-in connection types (#6663), outside the wire
