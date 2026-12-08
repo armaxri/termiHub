@@ -149,6 +149,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { WslNoDistributionsNotice } from "./WslNoDistributionsNotice";
 type EditorCategory = "connection" | "terminal" | "appearance" | "agent";
 
 /**
@@ -299,6 +300,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const { connections, folders } = useProjectedConnections();
   const connectionTypes = useAppStore((s) => s.connectionTypes);
   const refreshConnectionTypes = useAppStore((s) => s.refreshConnectionTypes);
+  const rescanConnectionType = useAppStore((s) => s.rescanConnectionType);
   const addConnection = useAppStore((s) => s.addConnection);
   const updateConnection = useAppStore((s) => s.updateConnection);
   const saveConnectionToFile = useAppStore((s) => s.saveConnectionToFile);
@@ -2230,6 +2232,20 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                       }
                       value={credentialRef}
                       onChange={handleCredentialRefChange}
+                    />
+                  ),
+                }
+              : undefined
+          }
+          emptySelectNotice={
+            // No distribution installed: say how to get one instead of an
+            // empty, locked select (#6991). Only this computer can re-detect.
+            selectedType === "wsl"
+              ? {
+                  key: "distribution",
+                  node: (
+                    <WslNoDistributionsNotice
+                      onRefresh={isAnyAgentMode ? undefined : () => rescanConnectionType("wsl")}
                     />
                   ),
                 }

@@ -35,6 +35,12 @@
   margin-top: 1px;
 }
 
+/* The text of a notice that ends in an action button takes the free width (#6991). */
+.settings-form__notice-text {
+  flex: 1;
+  min-width: 0;
+}
+
 .settings-form__notice--warning {
   /* #5740: status text misses AA on its own tint (Light, Solarized); the tint and border keeps
      the status cue, the label uses --text-primary. */
