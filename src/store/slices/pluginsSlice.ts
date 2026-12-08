@@ -235,9 +235,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       toast.dismiss(toastId);
       return null;
     } catch (err) {
-      toast.error(`Failed to install plugin: ${errorMessage(err)}`, {
-        id: toastId,
-      });
+      toast.failure({ title: `Couldn't install plugin`, reason: err, id: toastId });
       throw err;
     }
   },
@@ -250,9 +248,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       await get().loadPlugins();
       toast.dismiss(toastId);
     } catch (err) {
-      toast.error(`Failed to uninstall ${name}: ${errorMessage(err)}`, {
-        id: toastId,
-      });
+      toast.failure({ title: `Couldn't uninstall ${name}`, reason: err, id: toastId });
       throw err;
     }
   },
@@ -265,9 +261,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       await get().loadPlugins();
       toast.dismiss(toastId);
     } catch (err) {
-      toast.error(`Failed to enable ${name}: ${errorMessage(err)}`, {
-        id: toastId,
-      });
+      toast.failure({ title: `Couldn't enable ${name}`, reason: err, id: toastId });
       throw err;
     }
   },
@@ -280,9 +274,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       await get().loadPlugins();
       toast.dismiss(toastId);
     } catch (err) {
-      toast.error(`Failed to disable ${name}: ${errorMessage(err)}`, {
-        id: toastId,
-      });
+      toast.failure({ title: `Couldn't disable ${name}`, reason: err, id: toastId });
       throw err;
     }
   },
@@ -306,7 +298,7 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
     try {
       await apiUpdatePluginSettings(pluginId, settings);
     } catch (err) {
-      toast.error(`Failed to save ${name} settings: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't save ${name} settings`, reason: err });
       throw err;
     }
   },

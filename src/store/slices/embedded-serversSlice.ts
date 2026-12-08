@@ -106,7 +106,7 @@ export const createEmbeddedServersSlice: StateCreator<AppState, [], [], Embedded
       testId: "server-delete-undo-toast",
       onUndo: () =>
         void apiRestoreEmbeddedServer(serverId).catch((err: unknown) =>
-          toast.error(`Failed to restore ${name}`, { description: errorMessage(err) })
+          toast.failure({ title: `Couldn't restore ${name}`, reason: err })
         ),
     });
   },
