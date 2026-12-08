@@ -43,6 +43,7 @@ import {
   SSH_KEY_VALID,
 } from "./editorPickers";
 import { BUILTIN_CONNECTION_TYPES, TEST_HOSTS } from "./builtinConnectionTypes";
+import { type MockDesktop, sendDesktopFrame, subscribeDesktopFrames } from "./remoteDesktopFrames";
 
 /** Per-test knobs the spec sets before the app boots. */
 export interface VisualScenario {
@@ -163,6 +164,12 @@ export interface VisualScenario {
    * tab gets a live session the spec feeds output to through `emit` (#4949).
    */
   terminal?: boolean;
+  /**
+   * A remote-desktop canvas gets this desktop as its first frame (#6934): the
+   * frame channel answers `remote_desktop_request_full_frame` with it. Without
+   * it no frame arrives, so a session stays on its first-frame wait.
+   */
+  remoteDesktop?: MockDesktop;
   /**
    * `create_connection` never resolves, so a tab stays on its connect overlay
    * (#5068) — except host `fail.example` (rejects: auth refused),
@@ -1779,6 +1786,11 @@ export function handleCommand(cmd: string, args: Args): unknown {
         ? VISUAL_SESSION_ID
         : `${VISUAL_SESSION_ID}-${terminalSessions}`;
     }
+    case "remote_desktop_subscribe_frames":
+      return subscribeDesktopFrames(args?.channel);
+    case "remote_desktop_request_full_frame":
+      sendDesktopFrame(scenario.remoteDesktop);
+      return null;
     case "resize_terminal":
       (window.__VISUAL_RESIZES__ ??= []).push({
         sessionId: String(args?.sessionId ?? ""),
