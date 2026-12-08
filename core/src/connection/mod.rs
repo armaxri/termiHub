@@ -93,8 +93,8 @@ pub use registry::{
 pub use save_password::{normalize_save_password, LEGACY_SAVE_TO_STORE_KEY, SAVE_PASSWORD_KEY};
 pub use schema::*;
 pub use serial_line::{
-    SerialInputLines, SerialLineAction, SerialLineControl, SerialLineError, SerialLinePort,
-    SerialLineState,
+    SerialInputLines, SerialLine, SerialLineAction, SerialLineControl, SerialLineError,
+    SerialLinePort, SerialLineState,
 };
 pub use ssh_algorithms::SshNegotiatedAlgorithms;
 pub use validation::{validate_settings, ValidationError};
@@ -432,6 +432,16 @@ pub trait ConnectionType: Send + Sync {
     /// without holding that lock (CONC-007).
     fn serial_line_control(&self) -> Option<Arc<SerialLineControl>> {
         None
+    }
+
+    /// Line control of the session's serial port wherever it is (#6761): the
+    /// port's own [`serial_line_control`](Self::serial_line_control) by
+    /// default, so a direct serial session needs nothing more. A proxy for a
+    /// session hosted elsewhere (an agent) overrides it to reach the port
+    /// there. `None` when the session has no serial line to control.
+    fn serial_line(&self) -> Option<Arc<dyn SerialLine>> {
+        self.serial_line_control()
+            .map(|control| control as Arc<dyn SerialLine>)
     }
 
     /// The algorithms the session's SSH transport negotiated (#5896): cipher,

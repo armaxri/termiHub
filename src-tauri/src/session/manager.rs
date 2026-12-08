@@ -2288,10 +2288,25 @@ impl SessionManager {
         sessions.get(session_id)?.connection.directory_fallback()
     }
 
-    /// The serial line control of an open direct serial session (#6753);
-    /// `None` for an unknown session, any other backend and an agent-hosted
-    /// serial session. Cloned out so a timed BREAK or DTR pulse never holds
-    /// the sessions lock.
+    /// Line control of an open serial session's port (#6753): a direct
+    /// session's own, an agent-hosted one's reached through its agent (#6761).
+    /// `None` for an unknown session and any other backend. Cloned out so a
+    /// timed BREAK or DTR pulse never holds the sessions lock.
+    pub async fn serial_line(
+        &self,
+        session_id: &str,
+    ) -> Option<std::sync::Arc<dyn termihub_core::connection::SerialLine>> {
+        let connection = {
+            let sessions = self.sessions.lock().await;
+            sessions.get(session_id)?.connection.clone()
+        };
+        connection.serial_line()
+    }
+
+    /// The serial line control of an open direct serial session's own port,
+    /// for reading its input lines (#6770); `None` for an unknown session, any
+    /// other backend and an agent-hosted serial session. Cloned out so a
+    /// timed BREAK or DTR pulse never holds the sessions lock.
     pub async fn serial_line_control(
         &self,
         session_id: &str,

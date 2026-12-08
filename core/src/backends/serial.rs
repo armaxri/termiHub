@@ -1093,8 +1093,11 @@ mod tests {
         });
         let handed_out = serial.serial_line_control().expect("connected");
         assert!(Arc::ptr_eq(&handed_out, &line_control));
+        // The location-independent seam (#6761) defaults to the same port.
+        assert!(serial.serial_line().is_some());
         serial.disconnect().await.unwrap();
         assert!(serial.serial_line_control().is_none());
+        assert!(serial.serial_line().is_none());
     }
 
     /// Regression for CORE-020. Dropping a connected serial state WITHOUT a

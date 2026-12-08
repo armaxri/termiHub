@@ -31,7 +31,7 @@ use crate::session::types::{
 use crate::transport::JsonRpcOutputSink;
 use termihub_core::buffer::DEFAULT_BUFFER_CAPACITY;
 use termihub_core::connection::{
-    ConnectionType, ConnectionTypeRegistry, OutputReceiver, SessionEndCause,
+    ConnectionType, ConnectionTypeRegistry, OutputReceiver, SerialLine, SessionEndCause,
     SshNegotiatedAlgorithms,
 };
 use termihub_core::errors::SessionError;
@@ -235,6 +235,21 @@ pub trait SessionManagerApi: Send + Sync + 'static {
         &self,
         _session_id: &str,
     ) -> Result<Option<SshNegotiatedAlgorithms>, SessionProcessError> {
+        Err(SessionProcessError::Unknown)
+    }
+
+    /// Line control of the serial port of a session this worker holds
+    /// (#6761): through its session daemon for a persistent session.
+    /// [`SessionProcessError::Unsupported`] for a session without a serial
+    /// line — not a serial session, a port being reopened, or a daemon
+    /// started by an older agent. Refused otherwise with the same reasons as
+    /// [`session_process_manager`](Self::session_process_manager).
+    ///
+    /// The default knows no sessions.
+    async fn session_serial_line(
+        &self,
+        _session_id: &str,
+    ) -> Result<Arc<dyn SerialLine>, SessionProcessError> {
         Err(SessionProcessError::Unknown)
     }
 
@@ -1665,6 +1680,27 @@ impl SessionManager {
         Ok(connection.ssh_algorithms().await)
     }
 
+    /// See [`SessionManagerApi::session_serial_line`] (#6761).
+    pub async fn session_serial_line(
+        &self,
+        session_id: &str,
+    ) -> Result<Arc<dyn SerialLine>, SessionProcessError> {
+        let mut sessions = self.sessions.lock().await;
+        let info = held_session(&mut sessions, session_id)?;
+        let line = match &info.backend {
+            SessionBackend::Daemon(client) => client.serial_line(),
+            SessionBackend::InProcess { connection, .. } => connection.serial_line(),
+            #[cfg(test)]
+            SessionBackend::Stub { .. } => None,
+        };
+        line.ok_or_else(|| {
+            SessionProcessError::Unsupported(format!(
+                "Serial line control is not available for this '{}' session",
+                info.type_id
+            ))
+        })
+    }
+
     /// See [`SessionManagerApi::session_monitoring`] (#3871).
     ///
     /// Like [`session_process_manager`](Self::session_process_manager), the
@@ -3038,6 +3074,13 @@ impl SessionManagerApi for SessionManager {
         session_id: &str,
     ) -> Result<Option<SshNegotiatedAlgorithms>, SessionProcessError> {
         SessionManager::session_ssh_algorithms(self, session_id).await
+    }
+
+    async fn session_serial_line(
+        &self,
+        session_id: &str,
+    ) -> Result<Arc<dyn SerialLine>, SessionProcessError> {
+        SessionManager::session_serial_line(self, session_id).await
     }
 
     async fn session_file_browser(

@@ -4,6 +4,7 @@ import type { WindowInfo } from "@/types/window";
 import type { TabStatus } from "@/utils/tabStatus";
 import type { RunningAutomationInfo } from "@/utils/automationTabBadge";
 import type { ControllingWindow } from "@/utils/tabOwnership";
+import type { PanelMoveTarget } from "@/utils/panelTargets";
 import { sessionTabPanelId } from "@/components/SplitView/paneA11y";
 import { Tab } from "./Tab";
 
@@ -32,6 +33,7 @@ export interface StripTabActions {
   moveToWindow: (tabId: string, label: string) => void;
   moveBy: (tabId: string, delta: -1 | 1) => void;
   moveToNewPanel: (tabId: string) => void;
+  moveToPanel: (tabId: string, panelId: string) => void;
   stopRecording: () => void;
   stopAutomation: (tabId: string) => void;
   focusOwningWindow: (label: string) => void;
@@ -60,6 +62,8 @@ interface StripTabProps {
   runningAutomation: RunningAutomationInfo | null;
   controlledByWindow: ControllingWindow | null;
   status?: TabStatus;
+  /** The group's other panels, for "Move to panel ▸" (#6750); shared by the strip. */
+  moveTargets: readonly PanelMoveTarget[];
 }
 
 /**
@@ -106,6 +110,7 @@ export const StripTab = memo(function StripTab({
       onMoveLeft={first ? undefined : () => actions.moveBy(id, -1)}
       onMoveRight={last ? undefined : () => actions.moveBy(id, 1)}
       onMoveToNewPanel={alone ? undefined : () => actions.moveToNewPanel(id)}
+      onMoveToPanel={(panelId) => actions.moveToPanel(id, panelId)}
       onStopRecording={actions.stopRecording}
       onStopAutomation={() => actions.stopAutomation(id)}
       onFocusOwningWindow={actions.focusOwningWindow}

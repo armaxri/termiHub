@@ -2190,6 +2190,7 @@ mod tests {
     #[cfg(windows)]
     mod file_browser_integration {
         use super::super::*;
+        use crate::connection::FieldType;
         use crate::files::FileBrowser;
 
         /// Helper to create a WslFileBrowser that uses a real WSL distribution.

@@ -7,6 +7,7 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { showReopenToast } from "@/utils/reopenTab";
 import { closeConfirmWithout, resolveCloseConfirm } from "@/utils/closeConfirm";
+import { mergePanel } from "@/utils/panelMove";
 import type { SessionCloseConfirmRequest } from "@/types/terminal";
 
 /**
@@ -46,6 +47,16 @@ export function ConfirmSessionCloseDialog() {
     setRequest(null);
   };
 
+  // A panel with a neighbour leads with "Merge into …" (#6750): it keeps every
+  // session, so the destructive close becomes the secondary choice.
+  const merge = request.kind === "panel" ? request.mergeInto : undefined;
+
+  const handleMerge = () => {
+    if (request.kind === "panel") mergePanel(request.panelId);
+    setDontAsk(false);
+    setRequest(null);
+  };
+
   const handleConfirm = () => {
     if (dontAsk) {
       // Stop asking for the trigger that raised this prompt only (#5189,
@@ -75,16 +86,30 @@ export function ConfirmSessionCloseDialog() {
 
   const { title, message, confirmLabel } = dialogCopy(request);
   // The opt-out only suppresses live-session prompts, so it is not offered when
-  // the close would also discard unsaved editors.
-  const offerDontAsk = request.kind === "tab" || request.dirtyCount === 0;
+  // the close would also discard unsaved editors, nor beside a merge, whose
+  // dialog is a choice between keeping and ending the sessions.
+  const offerDontAsk = !merge && (request.kind === "tab" || request.dirtyCount === 0);
 
   return (
     <ConfirmDialog
       open
       title={title}
       message={message}
-      confirmLabel={confirmLabel}
-      onConfirm={handleConfirm}
+      confirmLabel={merge ? mergeLabel(merge.place) : confirmLabel}
+      confirmVariant={merge ? "primary" : undefined}
+      // Merge, the red close and Cancel do not fit one row of the default
+      // width; the wide dialog keeps them on one line (#6750).
+      size={merge ? "lg" : undefined}
+      onConfirm={merge ? handleMerge : handleConfirm}
+      alternateAction={
+        merge && request.kind === "panel"
+          ? {
+              label: closePanelLabel(request.liveCount, request.dirtyCount),
+              variant: "danger",
+              onClick: handleConfirm,
+            }
+          : undefined
+      }
       onCancel={handleCancel}
       dontAskAgain={
         offerDontAsk
@@ -116,7 +141,8 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
           request.tabCount,
           request.liveCount,
           request.dirtyCount,
-          request.runningCount
+          request.runningCount,
+          request.mergeInto?.place
         ),
         confirmLabel: "Close panel",
       };
@@ -189,8 +215,30 @@ function panelMessage(
   tabCount: number,
   liveCount: number,
   dirtyCount: number,
-  runningCount?: number
+  runningCount?: number,
+  mergePlace?: string
 ): string {
   const tabs = `${tabCount} tab${tabCount === 1 ? "" : "s"}`;
-  return `Closing this panel will close ${tabs}, ${lossPhrase(liveCount, dirtyCount, runningCount)}.`;
+  const loss = lossPhrase(liveCount, dirtyCount, runningCount);
+  const close = `Closing this panel will close ${tabs}${loss ? `, ${loss}` : ""}.`;
+  if (!mergePlace) return close;
+  return `${close} Merging moves ${tabCount === 1 ? "it" : "them"} into ${panelName(mergePlace)} instead, and keeps every session.`;
+}
+
+/** "the left panel", "the top right panel", "pane 2". */
+function panelName(place: string): string {
+  return /^Pane \d+$/.test(place) ? place.toLowerCase() : `the ${place.toLowerCase()} panel`;
+}
+
+/** The merge button: "Merge into left panel", "Merge into pane 2" (#6750). */
+function mergeLabel(place: string): string {
+  return `Merge into ${panelName(place).replace(/^the /, "")}`;
+}
+
+/** The destructive secondary of a merge dialog: what closing ends (#6750). */
+function closePanelLabel(liveCount: number, dirtyCount: number): string {
+  if (liveCount > 0) {
+    return `Close and end ${liveCount} session${liveCount === 1 ? "" : "s"}`;
+  }
+  return dirtyCount > 0 ? "Close and discard edits" : "Close panel";
 }

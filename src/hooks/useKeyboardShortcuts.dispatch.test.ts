@@ -207,10 +207,14 @@ describe.each([
   let container: HTMLDivElement;
   let root: Root;
 
-  /** The binding to press for an action on this platform. */
+  /**
+   * The binding to press for an action on this platform. A test binding is an
+   * override, so it replaces the default on both platforms: an action unbound
+   * on one platform only (move tab to panel, #6750) is pressed by it on both.
+   */
   function bindingFor(action: string): KeyCombo | KeyCombo[] {
     const b = DEFAULT_BINDINGS.find((x) => x.action === action)!;
-    return (mac ? b.macDefault : b.winLinuxDefault) ?? TEST_BINDINGS[action];
+    return TEST_BINDINGS[action] ?? (mac ? b.macDefault : b.winLinuxDefault)!;
   }
 
   beforeEach(() => {

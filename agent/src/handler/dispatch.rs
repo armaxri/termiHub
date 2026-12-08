@@ -957,6 +957,7 @@ fn register_all(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<(
     register_processes_list(module)?;
     register_processes_kill(module)?;
     ssh_algorithms::register(module)?;
+    serial_line::register(module)?;
     register_tunnel_start(module)?;
     register_tunnel_stop(module)?;
     register_tunnel_status(module)?;
@@ -1917,6 +1918,7 @@ fn register_connections_folders_delete(
 // ── connection.files.* ────────────────────────────────────────────
 
 mod file_ranges;
+mod serial_line;
 mod ssh_algorithms;
 
 /// Resolve the [`FileBrowser`] capability for a `connection.files.*` request.
@@ -4219,7 +4221,8 @@ mod tests {
     /// `session.getBuffer` (#5990), and 0.46.0 `host.addresses` with its
     /// `hostAddresses` capability (#6086), and 0.47.0 the optional
     /// `data.file_failure` of a file error (#6611), and 0.48.0 the optional
-    /// `directory_fallback` of a `connection.create` result (#6757), and 0.50.0 the optional
+    /// `directory_fallback` of a `connection.create` result (#6757), and 0.49.0
+    /// `connection.serialLineState` / `connection.serialLine` (#6761), and 0.50.0 the optional
     /// `errorCode` of `tool.done` and `data.tool_failure` of `tool.run` (#6846).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {

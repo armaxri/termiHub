@@ -93,12 +93,15 @@ on:
       - "scripts/internal/native-sshd-fixture.*"
       - ".github/workflows/windows-ssh-host.yml"
 
-# Cancel superseded runs (#4119): a newer push to develop cancels the in-flight
-# push run for the older commit. The event name is part of the group, so a push
-# can never cancel the nightly dispatch (scheduled-dispatch.yml) on develop.
+# Concurrency (#4119, CI strategy 2026-12-08): a push run is never cancelled.
+# GitHub keeps one running and one pending run per group and a newer push
+# replaces the pending one, so develop is debounced onto its newest tip
+# instead of cancelling half-finished runs. The event name is part of the
+# group, so a push can never cancel the nightly dispatch (scheduled-dispatch.yml)
+# on develop; a re-dispatch of the same trigger still supersedes the older run.
 concurrency:
   group: windows-ssh-host-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 # Least-privilege token (CI-010): checkout + build + test only.
 permissions:
