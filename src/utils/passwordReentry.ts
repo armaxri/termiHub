@@ -9,6 +9,7 @@
  * prompt) is held until the reconnect succeeds (#5197), so a typo never
  * replaces the saved entry. The secret is never logged.
  */
+import { reportingSaveFailure, toastReentrySaveFailed } from "@/utils/credentialSaveFailure";
 import { storeCredential } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
 import { activeTreeTabs } from "@/store/layoutSelectors";
@@ -17,8 +18,6 @@ import type { ConnectionConfig } from "@/types/terminal";
 import type { CredentialReentryInput, CredentialReentryTarget } from "@/utils/credentialReentry";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
 import { holdGraphicalSecretUntilConnected } from "@/utils/graphicalSecretOnceConnected";
-import { toast } from "@/components/ui";
-import { t } from "@/i18n/catalog";
 
 function readString(settings: Record<string, unknown>, key: string): string {
   const value = settings[key];
@@ -88,11 +87,14 @@ export async function reconnectGraphicalWithPassword(
     const secret = input.secret;
     const sourceFile =
       currentConnectionsView().connections.find((c) => c.id === credentialId)?.sourceFile ?? null;
-    void holdGraphicalSecretUntilConnected(tabId, () =>
-      storeCredential(credentialId, "password", secret, sourceFile)
-    ).then((outcome) => {
-      if (outcome === "failed") toast.error(t("credentialReentry.saveFailed"));
-    });
+    // A write the store refuses shows its reason (#6964).
+    void holdGraphicalSecretUntilConnected(
+      tabId,
+      reportingSaveFailure(
+        () => storeCredential(credentialId, "password", secret, sourceFile),
+        toastReentrySaveFailed
+      )
+    );
   }
   reconnect();
   return saved;

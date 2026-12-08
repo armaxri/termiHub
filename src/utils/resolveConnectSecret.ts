@@ -30,6 +30,7 @@ import type {
 } from "@/store/slices/passwordPromptSlice";
 import { ensureCredentialStoreUnlockedForConnect } from "@/utils/ensureCredentialStoreUnlocked";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
+import { credentialReadNotice } from "@/utils/credentialReadError";
 import { findKeyPassphrasePromptInfo, findPasswordPromptInfo } from "@/utils/schemaDefaults";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 
@@ -146,6 +147,8 @@ export async function resolveConnectSecret({
   // "Connect without saved password" on the unlock dialog (#5188): the store
   // stays locked, so the stored secret is skipped and the prompt offers no Save.
   let storeStaysLocked = skipStoredCredential;
+  // Why the prompt asks although a secret may be saved (#6964), or "".
+  let notice = "";
   if (authMethod && (connectionId || credentialRef) && !skipStoredCredential) {
     // The Save box decides whether a stored secret is read (#6963).
     const savePassword = settings.savePassword === true;
@@ -169,6 +172,9 @@ export async function resolveConnectSecret({
           credentialRef,
           sourceFile
         );
+    if (resolution?.readError) {
+      notice = credentialReadNotice(resolution.readError, credentialType);
+    }
     if (resolution?.usedStoredCredential && resolution.password) {
       return {
         status: "resolved",
@@ -196,8 +202,8 @@ export async function resolveConnectSecret({
   };
   const answer =
     Object.keys(options).length === 0
-      ? await requestPassword(host, username, "", credentialType)
-      : await requestPassword(host, username, "", credentialType, options);
+      ? await requestPassword(host, username, notice, credentialType)
+      : await requestPassword(host, username, notice, credentialType, options);
   if (answer === null) return { status: "canceled", at: "prompt" };
   return {
     status: "resolved",
