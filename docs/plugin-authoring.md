@@ -1118,12 +1118,12 @@ is confirmed in the same prompt.
 ## Updates and the 0.1 distribution model
 
 For 0.1 there is **no plugin store** and termiHub **never installs or updates a
-plugin automatically**. Plugins are installed from a local `.termihub-plugin`
-file (**Plugins → Install from file…**), from the curated **plugin index**
-(**Settings → Plugins → Browse plugins**, see
-[Getting listed in the plugin index](#getting-listed-in-the-plugin-index)), or
-from an HTTPS URL plus its SHA-256 (**Settings → Plugins → Install from URL**).
-All three end in the same install dialog. Installing a newer file over an
+plugin automatically**. **Settings → Plugins → Add a plugin** offers all three
+routes side by side: **Browse…** lists the curated **plugin index** (see
+[Getting listed in the plugin index](#getting-listed-in-the-plugin-index)),
+**From file…** installs a local `.termihub-plugin` file (also in the Plugins
+view as **Install from file…**), and **From URL…** downloads an HTTPS package
+checked against its SHA-256. All three end in the same install dialog. Installing a newer file over an
 installed plugin upgrades it; an older version or a different build of the same
 version asks for confirmation first.
 

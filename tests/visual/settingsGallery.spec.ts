@@ -77,6 +77,8 @@ const STATES = {
   "nav--general": "Find a setting by browsing: which group holds what?",
   "nav--advanced-open": "Find the X server or portable mode, folded under Advanced.",
   "general--plugins": "Turn plugins on or manage them, found by browsing under General.",
+  "general--plugins-add":
+    "Add a plugin from a file, a URL or the index, all in one place; change the index (#6678).",
   "general--open-in-termihub": "Add termiHub to the file manager's menu.",
   "connections--defaults":
     "Set the user and key a new SSH connection starts with, X11 forwarding, and the file browser.",
@@ -224,6 +226,10 @@ for (const viewport of WINDOWS) {
       test("general", async ({ page }) => {
         await boot(page, theme, "plugins");
         await shot(page, "general--plugins");
+        await page.locator(id("plugin-url-install-toggle")).click();
+        await page.locator(id("plugin-catalog-url-disclosure")).click();
+        await page.locator(id("plugin-url-install")).scrollIntoViewIfNeeded();
+        await shot(page, "general--plugins-add");
         await open(page, "shell-integration");
         await shot(page, "general--open-in-termihub");
       });

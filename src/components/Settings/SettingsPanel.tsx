@@ -584,10 +584,14 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       </>
     ),
     // What is installed and what can be installed first, then the gates (#5860, G-008).
-    plugins: () => (
+    plugins: (fields) => (
       <>
         <PluginSettingsSection focusPluginId={focusPluginId} />
-        <PluginCatalogSettings />
+        {/* A search hit on a folded control opens it (#6678). */}
+        <PluginCatalogSettings
+          revealIndexUrl={fields?.has("pluginIndexUrl") ?? false}
+          revealUrlInstall={fields?.has("pluginInstallFromUrl") ?? false}
+        />
         <FrontendPluginGateSettings />
         <NativePluginGateSettings />
         <PluginUpdateCheckSettings />
