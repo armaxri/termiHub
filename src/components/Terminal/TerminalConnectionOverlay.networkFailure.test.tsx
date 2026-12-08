@@ -43,6 +43,7 @@ const REFUSED = "db.internal:2222: Connection refused (os error 61)";
 let container: HTMLDivElement;
 let root: Root;
 const openConnectionEditorTab = vi.fn();
+const openNetworkDiagnosticTab = vi.fn();
 
 function renderFailure(
   kind: ConnectionErrorKind,
@@ -90,6 +91,7 @@ describe("TerminalConnectionOverlay — network failures (#5183)", () => {
       terminalRetryCounters: {},
       terminalReattaching: {},
       openConnectionEditorTab,
+      openNetworkDiagnosticTab,
     });
   });
 
@@ -170,5 +172,29 @@ describe("TerminalConnectionOverlay — network failures (#5183)", () => {
     );
     // A wrong host or port can cause any failure, so Edit is still offered.
     expect(query("terminal-connection-edit-btn")).not.toBeNull();
+  });
+
+  // A host that is not there is pinged or looked up next (#6833).
+  it("pings an unreachable host from the failure screen", () => {
+    renderFailure("unreachable", "No route to host", { connectionId: "conn-1" });
+    const step = query("terminal-connection-network-step-btn");
+    expect(step?.textContent).toBe("Ping host");
+    act(() => step!.click());
+    expect(openNetworkDiagnosticTab).toHaveBeenCalledWith("ping", "db.internal", "conn-1");
+  });
+
+  it("looks up a host that does not resolve", () => {
+    renderFailure("dns", "Could not resolve host 'db.internal'");
+    const step = query("terminal-connection-network-step-btn");
+    expect(step?.textContent).toBe("Look up host");
+    act(() => step!.click());
+    expect(openNetworkDiagnosticTab).toHaveBeenCalledWith("dns-lookup", "db.internal", undefined);
+  });
+
+  it("offers no network step for a refused connect or an agent session", () => {
+    renderFailure("refused", REFUSED, { connectionId: "conn-1" });
+    expect(query("terminal-connection-network-step-btn")).toBeNull();
+    renderFailure("unreachable", "No route to host", { viaAgent: true });
+    expect(query("terminal-connection-network-step-btn")).toBeNull();
   });
 });

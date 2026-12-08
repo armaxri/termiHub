@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { Binary, Network, Puzzle, SlidersHorizontal } from "lucide-react";
-import type { PluginExtensions, PluginManifest } from "@/types/plugin";
+import type { InstalledPlugin, PluginExtensions, PluginManifest } from "@/types/plugin";
 import type { PluginTrustInfo } from "@/types/plugin";
 import {
   describeFilesystemPath,
@@ -14,9 +14,19 @@ import {
   extensionPoints,
   fingerprintShort,
   hasSettings,
+  NATIVE_PLUGINS_DISABLED_ERROR,
+  pluginDisplayState,
   pluginDotLabel,
   pluginDotState,
+  pluginDotTone,
+  pluginGateWait,
+  pluginGateWaitCopy,
   pluginHasNativeCode,
+  pluginInstallGateNote,
+  pluginNoPermissionsText,
+  pluginPermissionsHeading,
+  pluginRowMarker,
+  pluginRunsJavaScript,
   pluginsIndicatorCopy,
   pluginTypeIcon,
   pluginTypeName,
@@ -137,6 +147,34 @@ describe("pluginHasNativeCode", () => {
       pluginHasNativeCode({ statusBarWidget: { entryPoint: "w.js", position: "right" } })
     ).toBe(false);
     expect(pluginHasNativeCode({})).toBe(false);
+  });
+});
+
+describe("JavaScript plugin access copy (#6923)", () => {
+  const parser: PluginExtensions = {
+    protocolParser: { name: "hex", description: "Hex", entryPoint: "parser.js" },
+  };
+  const widget: PluginExtensions = { statusBarWidget: { entryPoint: "w.js", position: "right" } };
+  const native: PluginExtensions = {
+    terminalBackend: { connectionType: "k8s", displayName: "K8s", configSchema: {} },
+  };
+
+  it("treats parsers and status-bar widgets as JavaScript", () => {
+    expect(pluginRunsJavaScript(parser)).toBe(true);
+    expect(pluginRunsJavaScript(widget)).toBe(true);
+    expect(pluginRunsJavaScript(native)).toBe(false);
+    expect(pluginRunsJavaScript({ theme: { themes: [] } })).toBe(false);
+  });
+
+  it("labels a JavaScript plugin's list as what it says it uses", () => {
+    expect(pluginPermissionsHeading(parser)).toBe("What it says it uses");
+    expect(pluginPermissionsHeading(native)).toBe("Requested permissions");
+  });
+
+  it("never says a JavaScript plugin requests no special permissions", () => {
+    expect(pluginNoPermissionsText(widget)).not.toContain("no special permissions");
+    expect(pluginNoPermissionsText(widget)).toContain("app and your connections");
+    expect(pluginNoPermissionsText(native)).toBe("This plugin requests no special permissions.");
   });
 });
 
@@ -270,5 +308,101 @@ describe("pluginsIndicatorCopy (#5931)", () => {
     expect(pluginsIndicatorCopy(1, 0).label).toBe(
       "1 plugin installed, 0 enabled — click to open the plugin list"
     );
+  });
+});
+
+describe("plugins waiting for a switch or trust (#6922)", () => {
+  const backend = {
+    terminalBackend: { connectionType: "kube-exec", displayName: "Kube", configSchema: {} },
+  } as PluginExtensions;
+  const parser = {
+    protocolParser: { name: "hex", entryPoint: "parser.js" },
+  } as PluginExtensions;
+  const widget = {
+    statusBarWidget: { position: "right", entryPoint: "widget.js" },
+  } as PluginExtensions;
+  const theme = {
+    theme: { themes: [{ id: "a", name: "A", file: "themes/a.json" }] },
+  } as PluginExtensions;
+
+  function installed(
+    extensions: PluginExtensions,
+    state: InstalledPlugin["state"],
+    errorMessage?: string
+  ) {
+    return { manifest: manifest({ name: "Kube", extensions }), state, errorMessage };
+  }
+
+  // The host's refusals, verbatim (core/src/plugin/host.rs HostError).
+  const DISABLED =
+    "native plugins are disabled; enable native plugins and trust this plugin to load it";
+  const UNTRUSTED =
+    "native plugin `kube-exec` is not trusted for its current library and access; review and trust it to load";
+
+  it("reads a native plugin refused because native plugins are off as waiting", () => {
+    expect(DISABLED.startsWith(NATIVE_PLUGINS_DISABLED_ERROR)).toBe(true);
+    const plugin = installed(backend, "error", DISABLED);
+    expect(pluginGateWait(plugin, false)).toBe("nativeOff");
+    expect(pluginGateWait(plugin, true)).toBe("nativeOff");
+    expect(pluginDisplayState(plugin, false)).toBe("waiting");
+  });
+
+  it("reads a native plugin refused because it is not trusted as waiting", () => {
+    expect(pluginGateWait(installed(backend, "error", UNTRUSTED), false)).toBe("nativeUntrusted");
+  });
+
+  it("keeps a real native load failure an error", () => {
+    const plugin = installed(backend, "error", "plugin panicked during `create`");
+    expect(pluginGateWait(plugin, false)).toBeNull();
+    expect(pluginDisplayState(plugin, false)).toBe("error");
+    expect(pluginGateWait(installed(backend, "error"), false)).toBeNull();
+  });
+
+  it("only treats the gate text as waiting for a native plugin in error", () => {
+    expect(pluginGateWait(installed(parser, "error", DISABLED), false)).toBeNull();
+    expect(pluginGateWait(installed(backend, "disabled", DISABLED), false)).toBeNull();
+    expect(pluginGateWait(installed(backend, "active"), false)).toBeNull();
+  });
+
+  it("reads an active JavaScript plugin as waiting while frontend plugins are off", () => {
+    expect(pluginGateWait(installed(parser, "active"), false)).toBe("frontendOff");
+    expect(pluginGateWait(installed(widget, "active"), false)).toBe("frontendOff");
+    expect(pluginDisplayState(installed(parser, "active"), false)).toBe("waiting");
+    // Switched on: it runs.
+    expect(pluginGateWait(installed(parser, "active"), true)).toBeNull();
+    expect(pluginDisplayState(installed(parser, "active"), true)).toBe("active");
+    // A disabled one is just disabled; a theme needs no JavaScript.
+    expect(pluginGateWait(installed(parser, "disabled"), false)).toBeNull();
+    expect(pluginGateWait(installed(theme, "active"), false)).toBeNull();
+  });
+
+  it("shows waiting as a neutral 'Not running', not a red Error or green Enabled", () => {
+    expect(pluginDotState("waiting")).toBe("waiting");
+    expect(pluginDotTone("waiting")).toBe("neutral");
+    expect(pluginStatusLabel("waiting")).toBe("Not running");
+    expect(pluginDotLabel("waiting")).toBe("Not running");
+    expect(pluginRowMarker("waiting")).toBe("Not running");
+  });
+
+  it("names the next step in the reason and the button", () => {
+    const off = pluginGateWaitCopy("nativeOff", "Kubernetes Exec");
+    expect(off.reason).toBe(
+      "Not running: native plugins are switched off. Turn them on and trust Kubernetes Exec in Settings ▸ Plugins."
+    );
+    expect(off.action).toBe("Open native plugin settings");
+    const untrusted = pluginGateWaitCopy("nativeUntrusted", "Kubernetes Exec");
+    expect(untrusted.reason).toContain("Kubernetes Exec is not trusted yet");
+    expect(untrusted.action).toBe("Review and trust Kubernetes Exec");
+    const frontend = pluginGateWaitCopy("frontendOff", "Hex");
+    expect(frontend.reason).toContain("frontend (JavaScript) plugins are switched off");
+    expect(frontend.action).toBe("Open frontend plugin settings");
+  });
+
+  it("tells the install dialog what else a plugin needs before it runs", () => {
+    expect(pluginInstallGateNote(backend, false)).toContain("turn on native plugins and trust");
+    expect(pluginInstallGateNote(backend, true)).toContain("turn on native plugins and trust");
+    expect(pluginInstallGateNote(parser, false)).toContain("turn on frontend (JavaScript) plugins");
+    expect(pluginInstallGateNote(parser, true)).toBeNull();
+    expect(pluginInstallGateNote(theme, false)).toBeNull();
   });
 });

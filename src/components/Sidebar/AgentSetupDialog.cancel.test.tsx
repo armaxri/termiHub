@@ -8,6 +8,8 @@
  * harness (`test_remote_agent.py::test_cancel_setup_leaves_no_partial_upload`).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { AgentSetupDialog } from "./AgentSetupDialog";
@@ -68,6 +70,7 @@ const toastMock = vi.hoisted(() => ({
   loading: vi.fn(() => "toast-1"),
   success: vi.fn(),
   error: vi.fn(),
+  failure: vi.fn((f: ToastFailure) => failureTo(toastMock.error, f)),
 }));
 
 vi.mock("@/components/ui", async (importOriginal) => ({
@@ -212,7 +215,7 @@ describe("AgentSetupDialog — cancel an in-progress setup (MT-AGENT-29)", () =>
     await flush();
 
     expect(toastMock.error).toHaveBeenCalledWith(
-      "Failed to cancel agent deploy: no setup in flight"
+      "Couldn't cancel the agent deploy — no setup in flight"
     );
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });

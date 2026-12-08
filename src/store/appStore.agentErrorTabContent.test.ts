@@ -126,6 +126,36 @@ describe("appStore — agent-error tabs tracked in tabContent (#2539)", () => {
     expect(tabContent["ae1"].contentType).toBe("terminal");
   });
 
+  it("a resolved serial agent-error tab opens its port as `port`, with its framing (#6970)", () => {
+    seedAgentErrorLayout();
+    __emitAgentsViewForTest(
+      {
+        ...EMPTY_AGENTS_VIEW,
+        agentDefinitions: {
+          ag1: [
+            {
+              id: "def1",
+              name: "Def",
+              sessionType: "serial",
+              config: { port: "/dev/ttyUSB0", baudRate: 115200 },
+              persistent: false,
+              folderId: null,
+            },
+          ],
+        },
+      },
+      1
+    );
+
+    useAppStore.getState().resolveAgentErrorTabs("ag1");
+
+    const tab = getAllLeaves(layoutState().rootPanel)[0].tabs[0];
+    const config = tab.config.config as Record<string, unknown>;
+    // The agent's serial backend reads `port` only; `serialPort` opened no port.
+    expect(config).toMatchObject({ sessionType: "serial", port: "/dev/ttyUSB0", baudRate: 115200 });
+    expect("serialPort" in config).toBe(false);
+  });
+
   it("closing an agent-error tab prunes its map entry", () => {
     seedAgentErrorLayout();
     expect(useAppStore.getState().tabContent["ae1"]).toBeDefined();

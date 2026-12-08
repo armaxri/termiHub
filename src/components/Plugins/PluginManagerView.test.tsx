@@ -428,7 +428,8 @@ describe("PluginManagerView (#1997)", () => {
       expect(document.querySelector('[data-testid="plugin-install-dialog"]')).toBeNull();
       expect(validatingToast()).toBeUndefined();
       expect(document.querySelector('[data-sonner-toast][data-type="loading"]')).toBeNull();
-      expect(document.body.textContent).toContain("Invalid plugin package: bad manifest");
+      expect(document.body.textContent).toContain("Couldn't read the plugin package");
+      expect(document.body.textContent).toContain("bad manifest");
     });
 
     it("leaves no toast behind when the install dialog is cancelled", async () => {

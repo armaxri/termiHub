@@ -13,7 +13,6 @@ import { getSerialLineState, serialLineControl } from "@/services/api";
 import { toast } from "@/components/ui";
 import { formatClock } from "@/components/Terminal/dropCopy";
 import { t, tf } from "@/i18n/catalog";
-import { errorMessage } from "@/utils/errorMessage";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
@@ -134,6 +133,8 @@ export function serialLineMarker(action: SerialLineAction, at: Date): string {
       return tf(action.on ? "serialLine.marker.dtrOn" : "serialLine.marker.dtrOff", { time });
     case "setRts":
       return tf(action.on ? "serialLine.marker.rtsOn" : "serialLine.marker.rtsOff", { time });
+    case "setBaudRate":
+      return tf("serialLine.marker.baudRate", { rate: String(action.baudRate), time });
   }
 }
 
@@ -154,7 +155,7 @@ export async function runSerialLineAction(
     };
     window.dispatchEvent(new CustomEvent(TERMINAL_NOTE_EVENT, { detail }));
   } catch (err) {
-    toast.error(tf("serialLine.failed", { error: errorMessage(err) }));
+    toast.failure({ title: t("serialLine.failed"), reason: err });
   }
 }
 
@@ -166,6 +167,23 @@ export function toggleDtrAction(state: SerialLineState | undefined): SerialLineA
 /** The action that flips RTS from its shown level. */
 export function toggleRtsAction(state: SerialLineState | undefined): SerialLineAction {
   return { kind: "setRts", on: !(state?.rts ?? true) };
+}
+
+/**
+ * The rates the live baud switch offers (#6931), as the connection editor's
+ * picker lists them (`COMMON_BAUD_RATES` in `core/src/backends/serial.rs`).
+ */
+export const COMMON_BAUD_RATES: readonly number[] = [
+  300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 74880, 115200, 230400, 250000, 460800, 500000,
+  921600, 1000000, 1500000, 2000000, 3000000,
+];
+
+/** A typed custom rate as a positive whole number, or `null` when it is not one. */
+export function parseBaudRate(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^[1-9]\d*$/.test(trimmed)) return null;
+  const rate = Number(trimmed);
+  return rate <= 0xffff_ffff ? rate : null;
 }
 
 /** Labels of the serial rows, shared by the menus. */

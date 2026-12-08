@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { AboutSettings } from "./AboutSettings";
+import { withTooltip } from "@/test/tooltip";
+import { useAppStore } from "@/store/appStore";
+import { useReportProblemStore } from "@/components/Help/reportProblemStore";
+import { WELCOME_PURPOSE } from "@/components/SplitView/EmptyWindowState";
+import { PRODUCT_SENTENCE } from "@/utils/productCopy";
 
 vi.mock("@/utils/frontendLog", () => ({
   frontendLog: vi.fn(),
@@ -19,7 +24,7 @@ let root: Root;
 
 async function render() {
   await act(async () => {
-    root.render(<AboutSettings />);
+    root.render(withTooltip(<AboutSettings />));
   });
 }
 
@@ -36,6 +41,7 @@ describe("AboutSettings", () => {
           gitHash: "abc1234",
           isDev: false,
           buildBranch: "main",
+          buildCommitTime: null,
         });
       return Promise.resolve(undefined);
     });
@@ -166,5 +172,73 @@ describe("AboutSettings", () => {
       document.querySelector("[data-testid='third-party-notices-text']")?.textContent
     ).toContain("serde 1.0 - MIT");
     expect(mockedOpenUrl).not.toHaveBeenCalled();
+  });
+
+  describe("help route (#6900)", () => {
+    const byId = (id: string) => container.querySelector<HTMLElement>(`[data-testid='${id}']`);
+    const settle = () =>
+      act(async () => {
+        await Promise.resolve();
+      });
+
+    it("says what termiHub is in the first-run words, with Telnet capitalized", async () => {
+      await render();
+      const tagline = byId("about-description")?.textContent ?? "";
+      expect(tagline).toBe(PRODUCT_SENTENCE);
+      expect(WELCOME_PURPOSE.startsWith(PRODUCT_SENTENCE)).toBe(true);
+      expect(tagline).toContain("Telnet");
+      expect(tagline).not.toContain("telnet");
+    });
+
+    it("copies version and build like Settings > Updates", async () => {
+      const { writeText } = await import("@tauri-apps/plugin-clipboard-manager");
+      await render();
+      await settle();
+      const copy = byId("about-copy-build-info");
+      expect(copy?.getAttribute("aria-label")).toBe("Copy version and build");
+      await act(async () => {
+        copy!.click();
+      });
+      expect(vi.mocked(writeText)).toHaveBeenCalledWith("termiHub v1.2.3 (abc1234)");
+    });
+
+    it("links to Check for updates", async () => {
+      await render();
+      await act(async () => {
+        byId("about-check-updates")!.click();
+      });
+      expect(useAppStore.getState().overlayView).toBe("updates");
+    });
+
+    it("opens the documentation", async () => {
+      await render();
+      await act(async () => {
+        byId("about-docs-link")!.click();
+      });
+      expect(mockedOpenUrl).toHaveBeenCalledWith("https://github.com/armaxri/termiHub#usage-guide");
+    });
+
+    it("opens the installed version's release notes", async () => {
+      await render();
+      await settle();
+      const button = byId("about-release-notes-link")!;
+      expect(button.textContent).toContain("Release notes for v1.2.3");
+      await act(async () => {
+        button.click();
+      });
+      expect(mockedOpenUrl).toHaveBeenCalledWith(
+        "https://github.com/armaxri/termiHub/releases/tag/v1.2.3"
+      );
+    });
+
+    it("opens Report a problem without sending anything", async () => {
+      useReportProblemStore.setState({ open: false });
+      await render();
+      await act(async () => {
+        byId("about-report-problem")!.click();
+      });
+      expect(useReportProblemStore.getState().open).toBe(true);
+      expect(mockedOpenUrl).not.toHaveBeenCalled();
+    });
   });
 });

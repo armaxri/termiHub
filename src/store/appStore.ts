@@ -311,7 +311,7 @@ export const useAppStore = create<AppState>((set, get, store) => {
         return true;
       } catch (err) {
         frontendLog("app_store", `Failed to reclaim session for ${tabId}: ${errorMessage(err)}`);
-        toast.error(`Could not reclaim the session: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't reclaim the session`, reason: err });
         return false;
       }
     },

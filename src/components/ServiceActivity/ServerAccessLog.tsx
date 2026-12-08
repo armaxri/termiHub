@@ -4,7 +4,6 @@ import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manage
 import { Button, EmptyState, SearchInput, toast } from "@/components/ui";
 import { useEmbeddedServerActivity } from "@/hooks/useEmbeddedServerActivity";
 import { formatBytes, formatServiceClock } from "@/utils/formatters";
-import { errorMessage } from "@/utils/errorMessage";
 import { t, tf } from "@/i18n/catalog";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
 import type { RemoteAgentDefinition } from "@/types/connection";
@@ -163,7 +162,7 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
       // toast-policy: no-in-place-surface — the entries are on the clipboard
       toast.success(`Copied ${visible.length} requests`);
     } catch (err) {
-      toast.error("Failed to copy the requests", { description: errorMessage(err) });
+      toast.failure({ title: "Couldn't copy the requests", reason: err });
     }
   };
 
@@ -171,7 +170,7 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
     try {
       await clear();
     } catch (err) {
-      toast.error("Failed to clear the requests", { description: errorMessage(err) });
+      toast.failure({ title: "Couldn't clear the requests", reason: err });
     }
   };
 

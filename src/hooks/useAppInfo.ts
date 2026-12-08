@@ -12,6 +12,28 @@ let cachedInfo: AppInfo | null = null;
 let inflight: Promise<AppInfo> | null = null;
 
 /**
+ * Fetch the running desktop app's build info once per session, sharing the
+ * cache with {@link useAppInfo}. For non-React callers (palette commands, #6900).
+ * A failed fetch rejects and is retried on the next call.
+ */
+export function loadAppInfo(): Promise<AppInfo> {
+  if (cachedInfo !== null) return Promise.resolve(cachedInfo);
+  if (!inflight) {
+    inflight = getAppInfo().then(
+      (fetched) => {
+        cachedInfo = fetched;
+        return fetched;
+      },
+      (err: unknown) => {
+        inflight = null;
+        throw err;
+      }
+    );
+  }
+  return inflight;
+}
+
+/**
  * Return the running desktop app's build info ({@link AppInfo}), or `null`
  * until the one-time {@link getAppInfo} fetch resolves. The result is cached at
  * module scope, so mounting any number of consumers triggers the underlying IPC
@@ -30,16 +52,9 @@ export function useAppInfo(): AppInfo | null {
     // info (hidden badge / "—" version) instead of crashing the tree.
     const load = async () => {
       try {
-        if (!inflight) {
-          inflight = getAppInfo().then((fetched) => {
-            cachedInfo = fetched;
-            return fetched;
-          });
-        }
-        const loaded = await inflight;
+        const loaded = await loadAppInfo();
         if (active) setInfo(loaded);
       } catch (err) {
-        inflight = null;
         frontendLog("use_app_info", `Failed to fetch app info: ${errorMessage(err)}`);
       }
     };

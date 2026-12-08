@@ -150,9 +150,10 @@ describe("PortableModeSettings", () => {
       root.render(<PortableModeSettings />);
     });
 
-    expect(errorSpy).toHaveBeenCalledWith("Could not list portable config files", {
-      description: "data dir gone",
-    });
+    expect(errorSpy).toHaveBeenCalledWith(
+      "Couldn't list portable config files",
+      expect.objectContaining({ description: "data dir gone" })
+    );
     errorSpy.mockRestore();
   });
 

@@ -111,6 +111,14 @@ const STATES = {
   "run--password-wait-elsewhere": "A run waits in a terminal that does not show.",
   "run--values": "The automation asks for a value before it runs.",
   "run--failed": "A run failed: see which step and why, and what to do.",
+  "run--missing-refused":
+    "A step runs a deleted automation: see that it cannot run, and choose another (#6925).",
+  "run--missing-skipped":
+    "Run one whose tolerated step runs a deleted automation: see before it starts that it is skipped (#6937).",
+  "run--missing-skipped-confirmation":
+    "Confirm it on several terminals: the skipped step is said there too (#6937).",
+  "editor--missing-refused":
+    "Edit one whose step runs a deleted automation: see why it cannot run (#6925).",
   "run--history": "Find out what ran, when, where and how it ended.",
   "run--history-filtered": "One automation's runs: tell each run apart without opening it.",
   "run--history-list-closed":
@@ -487,9 +495,34 @@ const running = {
         { kind: "run-automation", automationId: "deleted" },
       ],
     }),
+    // Fails at step 2 while it runs: a deleted automation no longer does (#6925).
+    automation({
+      id: "verify",
+      name: "Deploy and verify",
+      steps: [
+        { kind: "send-command", command: "make deploy" },
+        { kind: "wait-for-output", pattern: "deployed", timeoutMs: 300 },
+      ],
+    }),
   ],
   runs: [],
   schedules: { paused: false, schedules: [] },
+};
+
+/** One whose tolerated step runs a deleted automation: it runs, and says so first (#6937). */
+const skipping = {
+  ...running,
+  automations: [
+    automation({
+      id: "skipping",
+      name: "Deploy and check",
+      steps: [
+        { kind: "send-command", command: "make deploy" },
+        { kind: "run-automation", automationId: "deleted", continueOnError: true },
+        { kind: "send-command", command: "make smoke-test" },
+      ],
+    }),
+  ],
 };
 
 /** The store actions and fields the states are set up with. */
@@ -1204,7 +1237,7 @@ for (const viewport of WINDOWS) {
         await bootWithTerminals(page, theme, 1, { automationData: running });
         await page.locator(id("automation-start-health")).click();
         await expect(page.locator(id("automation-running-health"))).toBeVisible();
-        await page.locator(id("automation-start-missing")).click();
+        await page.locator(id("automation-start-verify")).click();
         await page.locator(id("run-replace-dialog")).waitFor();
         await shot(page, "run--replace", id("run-replace-dialog"));
         await page.locator(id("run-replace-cancel")).click();
@@ -1519,9 +1552,39 @@ for (const viewport of WINDOWS) {
 
       test("run, failed", async ({ page }) => {
         await bootWithTerminals(page, theme, 1, { automationData: running });
-        await page.locator(id("automation-start-missing")).click();
+        await page.locator(id("automation-start-verify")).click();
         await expect(page.locator(id("toast-region"))).toContainText("failed at step 2");
         await shot(page, "run--failed", SIDEBAR);
+      });
+
+      test("run, a deleted automation (#6925)", async ({ page }) => {
+        await bootWithTerminals(page, theme, 1, { automationData: running });
+        // Refused before step 1: "Cannot run" and the step to fix, never Run.
+        await expect(page.locator(id("automation-blocked-missing"))).toBeVisible();
+        await expect(page.locator(id("automation-missing-callee-edit-missing"))).toBeVisible();
+        await expect(page.locator(id("automation-start-missing"))).toHaveCount(0);
+        await page.locator(id("automation-missing-callee-missing")).scrollIntoViewIfNeeded();
+        await shot(page, "run--missing-refused", SIDEBAR);
+        await edit(page, "missing");
+        await expect(page.locator(id("automation-editor-footer-note"))).toHaveText(
+          "Cannot run: step 2 runs an automation that was deleted."
+        );
+        await shot(page, "editor--missing-refused", EDITOR);
+      });
+
+      test("run, a tolerated deleted automation (#6937)", async ({ page }) => {
+        await bootWithTerminals(page, theme, 2, { automationData: skipping });
+        await runOn(page, "skipping");
+        await expect(page.locator(id("run-targets-notice"))).toHaveText(
+          "Step 2 runs a deleted automation and will be skipped. The other steps run."
+        );
+        await expect(page.locator(id("run-targets-run"))).toBeEnabled();
+        await shot(page, "run--missing-skipped", id("run-targets-dialog"));
+        await page.locator(id("run-targets-target-all")).click();
+        await page.locator(id("run-targets-run")).click();
+        await page.locator(id("run-targets-confirm-step")).waitFor();
+        await expect(page.locator(id("run-targets-notice"))).toBeVisible();
+        await shot(page, "run--missing-skipped-confirmation", id("run-targets-dialog"));
       });
 
       test("history", async ({ page }) => {
@@ -1925,7 +1988,7 @@ test("Run and Stop never move under the pointer", async ({ page }) => {
   await stop.waitFor();
   const seen = new Set<number>();
   for (let i = 0; i < 25; i += 1) {
-    await page.locator(id("automation-start-missing")).focus();
+    await page.locator(id("automation-start-verify")).focus();
     await page.mouse.move(600, 300);
     await settle(page);
     const at = (await stop.boundingBox())!;

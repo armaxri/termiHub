@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 
 /**
  * TFE-005 — error / rejection / guard-branch coverage for the actions that
@@ -108,6 +110,9 @@ vi.mock("@/components/ui", () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
+    failure(f: ToastFailure) {
+      return failureTo(this.error, f);
+    },
     info: vi.fn(),
     loading: vi.fn(() => "toast-id"),
     promise: vi.fn(),

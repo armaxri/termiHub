@@ -211,7 +211,7 @@ export function useRemoteDesktopFiles(
         const { open } = await import("@/services/nativeDialog");
         picked = await open({ title: "Select files to upload", multiple: true });
       } catch (err) {
-        toast.error(`Upload failed: ${errorMessage(err)}`);
+        toast.failure({ title: "Couldn't choose files to upload", reason: err });
         return;
       }
       if (!picked) return;

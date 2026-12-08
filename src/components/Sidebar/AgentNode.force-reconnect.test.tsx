@@ -6,6 +6,8 @@
  * reconnect sequence without relying on context-menu interaction.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
@@ -61,7 +63,11 @@ vi.mock("@/components/ui", async (importOriginal) => {
     // The row's icon buttons wrap in the Radix-backed Tooltip (#6526), which
     // needs a TooltipProvider: a passthrough keeps this isolated render.
     Tooltip: ({ children }: { children: React.ReactNode }) => children,
-    toast: { ...actual.toast, error: (...args: unknown[]) => toastError(...args) },
+    toast: {
+      ...actual.toast,
+      error: (...args: unknown[]) => toastError(...args),
+      failure: (f: ToastFailure) => failureTo(toastError, f),
+    },
   };
 });
 
@@ -224,7 +230,7 @@ describe("AgentNode — force reconnect wiring", () => {
 
     expect(disconnectAgentMock).toHaveBeenCalledWith(AGENT_ID, { endHostedSessions: false });
     expect(toastError).toHaveBeenCalledTimes(1);
-    expect(toastError).toHaveBeenCalledWith("Failed to disconnect agent: stale transport");
+    expect(toastError).toHaveBeenCalledWith("Couldn't disconnect agent — stale transport");
     expect(mockConnect).toHaveBeenCalled();
   });
 });

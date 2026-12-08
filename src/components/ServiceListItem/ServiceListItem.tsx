@@ -34,7 +34,6 @@ import {
   TwoLineName,
 } from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
-import { errorMessage } from "@/utils/errorMessage";
 import { fireAndForget } from "@/utils/frontendLog";
 import { t, tf } from "@/i18n/catalog";
 import type {
@@ -161,7 +160,7 @@ export function ServiceListItem({
       try {
         await copyAddress();
       } catch (err) {
-        toast.error("Failed to copy the address", { description: errorMessage(err) });
+        toast.failure({ title: "Couldn't copy the address", reason: err });
         throw err;
       }
     } else if (id === "openInBrowser") {

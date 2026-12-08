@@ -10,7 +10,13 @@ import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { toast } from "@/components/ui";
-import { useRemoteDesktopSession, type RemoteDesktopSession } from "./useRemoteDesktopSession";
+import {
+  CLIPBOARD_NOT_CONTROLLING,
+  CLIPBOARD_VIEW_ONLY,
+  useRemoteDesktopSession,
+  type ClipboardSendOutcome,
+  type RemoteDesktopSession,
+} from "./useRemoteDesktopSession";
 import { remoteDesktopDispatcher } from "@/services/remoteDesktopDispatcher";
 import {
   remoteDesktopConnect,
@@ -51,7 +57,7 @@ vi.mock("@/services/api", () => ({
   remoteDesktopResize: vi.fn(() => Promise.resolve()),
   remoteDesktopSendInput: vi.fn(() => Promise.resolve()),
   remoteDesktopReleaseInput: vi.fn(() => Promise.resolve()),
-  remoteDesktopSendClipboard: vi.fn(() => Promise.resolve()),
+  remoteDesktopSendClipboard: vi.fn(() => Promise.resolve(true)),
   remoteDesktopGetClipboard: vi.fn(() => Promise.resolve(null)),
   remoteDesktopRemoteClipboardFiles: vi.fn(() => Promise.resolve([])),
   remoteDesktopBindClipboardFiles: vi.fn(() => Promise.resolve(0)),
@@ -578,12 +584,12 @@ describe("useRemoteDesktopSession", () => {
     expect(mockedSendInput).not.toHaveBeenCalled();
   });
 
-  it("requests a resize in pixels", async () => {
+  it("requests a resize in pixels, with the display scale (#6928)", async () => {
     const tabId = addTab();
     const h = renderSession(tabId);
     await flush();
-    act(() => h.get().resize(640, 480));
-    expect(mockedResize).toHaveBeenCalledWith("rd-1", 640, 480);
+    act(() => h.get().resize(1280, 960, 200));
+    expect(mockedResize).toHaveBeenCalledWith("rd-1", 1280, 960, 200);
   });
 
   it("surfaces a refused remote resize once per session (#3463)", async () => {
@@ -614,11 +620,47 @@ describe("useRemoteDesktopSession", () => {
     const h = renderSession(tabId);
     await flush();
 
-    act(() => h.get().sendClipboard("hello"));
+    let outcome: ClipboardSendOutcome | undefined;
+    await act(async () => {
+      outcome = await h.get().sendClipboard("hello");
+    });
     expect(mockedSendClipboard).toHaveBeenCalledWith("rd-1", "hello");
+    expect(outcome).toEqual({ sent: true });
 
     act(() => hoisted.clipCbs.forEach((cb) => cb({ session_id: "rd-1", text: "from-remote" })));
     expect(h.get().remoteClipboard).toBe("from-remote");
+  });
+
+  it("reports a send the backend dropped or failed, never as sent (#6927)", async () => {
+    const tabId = addTab();
+    const h = renderSession(tabId);
+    await flush();
+
+    mockedSendClipboard.mockResolvedValueOnce(false);
+    let outcome: ClipboardSendOutcome | undefined;
+    await act(async () => {
+      outcome = await h.get().sendClipboard("dropped");
+    });
+    expect(outcome).toEqual({ sent: false, reason: CLIPBOARD_NOT_CONTROLLING });
+
+    mockedSendClipboard.mockRejectedValueOnce(new Error("channel closed"));
+    await act(async () => {
+      outcome = await h.get().sendClipboard("failed");
+    });
+    expect(outcome).toEqual({ sent: false, reason: "channel closed" });
+  });
+
+  it("never sends the clipboard from a view-only session (#6927)", async () => {
+    const tabId = addTab(true);
+    const h = renderSession(tabId);
+    await flush();
+
+    let outcome: ClipboardSendOutcome | undefined;
+    await act(async () => {
+      outcome = await h.get().sendClipboard("nope");
+    });
+    expect(outcome).toEqual({ sent: false, reason: CLIPBOARD_VIEW_ONLY });
+    expect(mockedSendClipboard).not.toHaveBeenCalled();
   });
 
   it("lists surfaced remote clipboard files and binds them to the host on paste (#1804)", async () => {
@@ -887,7 +929,9 @@ describe("useRemoteDesktopSession — window takeover (#3388)", () => {
 
     act(() => h.get().sendInput({ kind: "key", code: "KeyA", pressed: true }));
     act(() => h.get().resize(800, 600));
-    act(() => h.get().sendClipboard("secret"));
+    await act(async () => {
+      await h.get().sendClipboard("secret");
+    });
     let files: RemoteClipboardFile[] = [
       { name: "x", relativePath: null, size: 1, isDir: false, index: 0 },
     ];
@@ -929,13 +973,13 @@ describe("useRemoteDesktopSession — window takeover (#3388)", () => {
     act(() => h.get().resize(640, 480));
     takeOverFromOtherWindow();
     // A resize while evicted is recorded but not sent.
-    act(() => h.get().resize(1024, 768));
+    act(() => h.get().resize(1024, 768, 150));
     expect(mockedResize).toHaveBeenCalledTimes(1);
 
     // Explicit Reclaim lands: this window owns the session again.
     act(() => useAppStore.setState({ sessionOwners: { "rd-1": "main" } }));
 
-    expect(mockedResize).toHaveBeenLastCalledWith("rd-1", 1024, 768);
+    expect(mockedResize).toHaveBeenLastCalledWith("rd-1", 1024, 768, 150);
     expect(mockedRequestFullFrame).toHaveBeenCalledWith("rd-1");
     act(() => h.get().sendInput({ kind: "key", code: "KeyB", pressed: true }));
     expect(mockedSendInput).toHaveBeenCalledOnce();
@@ -961,6 +1005,25 @@ describe("useRemoteDesktopSession — fixed resolution (PROD-026)", () => {
     await flush();
     expect(h.get().fixedResolution).toBe(false);
     expect(h.get().scaleMode).toBe("match");
+  });
+
+  it("tells a Match Window connect the display scale (#6928)", async () => {
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
+    try {
+      const tabId = addTab(false, { scaleMode: "match" });
+      renderSession(tabId);
+      await flush();
+      expect(mockedConnect.mock.calls[0][1]).toMatchObject({ desktopScalePercent: 200 });
+    } finally {
+      Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 1 });
+    }
+  });
+
+  it("sends no display scale for a session the tab does not size (#6928)", async () => {
+    const tabId = addTab(false, { ...FIXED, scaleMode: "match" });
+    renderSession(tabId);
+    await flush();
+    expect(mockedConnect.mock.calls[0][1]).not.toHaveProperty("desktopScalePercent");
   });
 
   it("reports a fixed session and falls back from Match Window to Fit", async () => {

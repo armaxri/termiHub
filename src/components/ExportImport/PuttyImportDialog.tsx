@@ -197,9 +197,7 @@ export function PuttyImportDialog({
         const result = await importPuttyHostKeys(source.path, selections);
         afterClose(() => reportHostKeys(result));
       } catch (err) {
-        toast.error("Could not import the PuTTY host keys.", {
-          description: describeError(err),
-        });
+        toast.failure({ title: "Couldn't import the PuTTY host keys", reason: describeError(err) });
       }
     }
     onOpenChange(false);

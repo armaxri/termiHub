@@ -18,7 +18,6 @@ import { frontendLog } from "@/utils/frontendLog";
 import { transferRemoteOptions } from "@/utils/transferViewRemotes";
 import { TransferPane } from "./TransferPane";
 import { paneCollisionDetection, type PaneDragData, type PaneDropData } from "./paneDnd";
-import { errorMessage } from "@/utils/errorMessage";
 import { usePaneListing } from "./usePaneListing";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TransferView.css";
@@ -134,7 +133,7 @@ export function TransferView({ meta, isVisible }: TransferViewProps) {
       try {
         existing = target === dest.path ? dest.entries : await dest.ops.list(target);
       } catch (err) {
-        toast.error(`Could not open ${target}`, { description: errorMessage(err) });
+        toast.failure({ title: `Couldn't open ${target}`, reason: err });
         return;
       }
       const conflicts = findNameConflicts(

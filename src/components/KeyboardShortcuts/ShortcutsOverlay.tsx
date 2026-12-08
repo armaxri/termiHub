@@ -1,29 +1,37 @@
-import { Fragment } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Pencil } from "lucide-react";
-import { Modal, Button, SearchInput } from "@/components/ui";
+import { Modal, Button, SearchInput, EmptyState } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
-import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
 import { ShortcutCategory, ShortcutScope, KeyBinding } from "@/types/keybindings";
 import { getDefaultBindings, formatActionBindings } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { LocalKeysRows } from "./LocalKeysRows";
+import { LocalKeysRows, matchingLocalKeyRows } from "./LocalKeysRows";
+import { shortcutMatchesQuery } from "./shortcutSearch";
 import "./ShortcutsOverlay.css";
 
 /**
- * Searchable text of a keybinding: its label, action id, and category.
- * Module-level so the {@link useListFilter} memo stays stable across renders.
+ * Whether a keybinding matches the search: by its label, action id and
+ * category, or by its keys on this platform, user overrides included, however
+ * they are written (`ctrl shift w`, `⌘⇧W`, `Strg+Umschalt+W`; #6905). Read at
+ * render, so an override made while the overlay is open is searched too.
  */
-const shortcutFields: ListFilterFields<KeyBinding> = (binding) => [
-  binding.label,
-  binding.action,
-  binding.category,
-];
+function bindingMatches(binding: KeyBinding, query: string): boolean {
+  const keys = formatActionBindings(binding.action);
+  return shortcutMatchesQuery(
+    [binding.label, binding.displayLabel, binding.action, binding.category],
+    keys === null ? [] : [keys],
+    query
+  );
+}
 
-/** Where an action works, in plain words (#6478). */
-const SCOPE_HINTS: Record<ShortcutScope, string> = {
-  global: "Everywhere",
+/**
+ * Where an action works, in plain words (#6478). A row that works everywhere
+ * says nothing: the hint is there for the actions that are limited (#6905).
+ */
+const SCOPE_HINTS: Record<ShortcutScope, string | null> = {
+  global: null,
   terminal: "Terminal tabs",
   "editor-delegated": "Except in text fields and editors",
   "yields-to-terminal": "Not inside a terminal",
@@ -129,7 +137,8 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
   const bindings = getDefaultBindings();
   // Remote Desktop shortcuts are listed only while VNC/RDP are ungated (#5365).
   const experimental = useExperimentalFeatures();
-  const { query, setQuery, filtered: filteredBindings } = useListFilter(bindings, shortcutFields);
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
 
   /**
    * Close the read-only overlay and deep-link to Settings → Keyboard, where the
@@ -141,12 +150,23 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
     openSettingsTab({ category: "keyboard" });
   };
 
-  const rows = shortcutRows(bindings, filteredBindings);
+  /** Empty the search and put the cursor back in it, to type another (#6905). */
+  const handleClearSearch = () => {
+    setQuery("");
+    searchRef.current?.focus();
+  };
+
+  const rows = shortcutRows(
+    bindings,
+    bindings.filter((b) => bindingMatches(b, query))
+  );
   const groupedRows = CATEGORY_ORDER.map((cat) => ({
     category: cat,
     label: CATEGORY_LABELS[cat],
     rows: rows.filter((r) => r.binding.category === cat),
   })).filter((g) => g.rows.length > 0 && isShortcutCategoryVisible(g.category, experimental));
+  const localRows = matchingLocalKeyRows(query);
+  const nothingMatches = groupedRows.length === 0 && localRows.length === 0;
 
   return (
     <Modal
@@ -154,6 +174,7 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
       onOpenChange={onOpenChange}
       title="Keyboard shortcuts"
       size="lg"
+      anchor="top"
       data-testid="shortcuts-overlay"
       footer={
         <Button
@@ -169,6 +190,7 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
     >
       <div className="shortcuts-overlay__search">
         <SearchInput
+          ref={searchRef}
           placeholder="Search shortcuts…"
           value={query}
           onValueChange={setQuery}
@@ -196,11 +218,12 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
               {group.rows.map((row) => {
                 const { binding } = row;
                 const keys = rowKeys(row);
+                const scopeHint = SCOPE_HINTS[rowScope(row)];
                 return (
                   <tr key={binding.action} data-testid={`shortcut-row-${binding.action}`}>
                     <td className="shortcuts-overlay__action">
                       {binding.displayLabel ?? binding.label}
-                      <span className="shortcuts-overlay__scope">{SCOPE_HINTS[rowScope(row)]}</span>
+                      {scopeHint && <span className="shortcuts-overlay__scope">{scopeHint}</span>}
                     </td>
                     <td className="shortcuts-overlay__binding">
                       {keys.length === 0 ? (
@@ -226,7 +249,26 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
               })}
             </Fragment>
           ))}
-          <LocalKeysRows query={query} />
+          <LocalKeysRows rows={localRows} />
+          {nothingMatches && (
+            <tr data-testid="shortcuts-overlay-empty">
+              <td colSpan={2}>
+                <EmptyState
+                  title={`No shortcut matches “${query.trim()}”.`}
+                  action={
+                    <Button
+                      variant="link"
+                      size="sm"
+                      onClick={handleClearSearch}
+                      data-testid="shortcuts-overlay-clear-search"
+                    >
+                      Clear search
+                    </Button>
+                  }
+                />
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
     </Modal>

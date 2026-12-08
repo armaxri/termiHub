@@ -165,7 +165,9 @@ export const createStartupSlice: StateCreator<AppState, [], [], StartupSlice> = 
       });
     } catch (err) {
       frontendLog("app_store", `Failed to load connections from backend: ${errorMessage(err)}`);
-      toast.error(`Failed to load connections: ${errorMessage(err)}`, {
+      toast.failure({
+        title: `Couldn't load connections`,
+        reason: err,
         id: "load-connections-error",
       });
     }

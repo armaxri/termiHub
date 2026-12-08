@@ -63,7 +63,7 @@ vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
-  return { ...actual, toast: { success: vi.fn(), error: vi.fn() } };
+  return { ...actual, toast: { success: vi.fn(), error: vi.fn(), failure: vi.fn() } };
 });
 
 import { TooltipProvider, toast } from "@/components/ui";
@@ -439,7 +439,9 @@ describe("NativePluginGateSettings", () => {
         await renderFlushed();
         await act(async () => query("native-plugin-trust-echo")!.click());
         expect(loadPlugins).not.toHaveBeenCalled();
-        expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("disk full"));
+        expect(toast.failure).toHaveBeenCalledWith(
+          expect.objectContaining({ reason: { code: "failed", message: "disk full" } })
+        );
       });
     });
 
