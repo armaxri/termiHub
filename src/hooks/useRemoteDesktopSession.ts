@@ -31,6 +31,10 @@ import {
   isMultiMonitor,
   monitorModeOf,
 } from "@/components/RemoteDesktop/monitorLayout";
+import {
+  currentDevicePixelRatio,
+  displayScalePercent,
+} from "@/components/RemoteDesktop/canvasGeometry";
 import { useMonitorLayoutRefresh } from "./useMonitorLayoutRefresh";
 import { subscribeGuarded } from "./useTauriListener";
 import { toast } from "@/components/ui";
@@ -153,6 +157,21 @@ export interface RemoteDesktopSession {
  */
 function isWindowEvicted(sessionId: string): boolean {
   return useAppStore.getState().isSessionWindowEvicted(sessionId);
+}
+
+/**
+ * The connect settings plus this display's scale (`desktopScalePercent`) when
+ * the tab matches the remote to the window (#6928), so an RDP server starts
+ * with its UI scaled for a HiDPI screen. Other sessions are left unchanged.
+ */
+function withDisplayScale(settings: Record<string, unknown>): Record<string, unknown> {
+  const sizedByTab = !isFixedResolution(settings) && !isMultiMonitor(settings);
+  const mode = effectiveScaleMode(
+    (settings.scaleMode as ScaleMode | undefined) ?? "fit",
+    !sizedByTab
+  );
+  if (mode !== "match") return settings;
+  return { ...settings, desktopScalePercent: displayScalePercent(currentDevicePixelRatio()) };
 }
 
 /**
@@ -307,9 +326,9 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
         // computer's displays (#3696); the backend normalizes it.
         const layout = await connectMonitorLayout(tab.config.config);
         setConnectLayout(layout);
-        const connectSettings = layout
-          ? { ...tab.config.config, monitorLayout: layout }
-          : tab.config.config;
+        const connectSettings = withDisplayScale(
+          layout ? { ...tab.config.config, monitorLayout: layout } : tab.config.config
+        );
         // Name the saved connection (#4205) so a file transfer over this
         // session's side channel can resume after a restart.
         const id = await remoteDesktopConnect(

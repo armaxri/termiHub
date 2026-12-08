@@ -963,6 +963,25 @@ describe("useRemoteDesktopSession — fixed resolution (PROD-026)", () => {
     expect(h.get().scaleMode).toBe("match");
   });
 
+  it("tells a Match Window connect the display scale (#6928)", async () => {
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
+    try {
+      const tabId = addTab(false, { scaleMode: "match" });
+      renderSession(tabId);
+      await flush();
+      expect(mockedConnect.mock.calls[0][1]).toMatchObject({ desktopScalePercent: 200 });
+    } finally {
+      Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 1 });
+    }
+  });
+
+  it("sends no display scale for a session the tab does not size (#6928)", async () => {
+    const tabId = addTab(false, { ...FIXED, scaleMode: "match" });
+    renderSession(tabId);
+    await flush();
+    expect(mockedConnect.mock.calls[0][1]).not.toHaveProperty("desktopScalePercent");
+  });
+
   it("reports a fixed session and falls back from Match Window to Fit", async () => {
     const tabId = addTab(false, { ...FIXED, scaleMode: "match" });
     const h = renderSession(tabId);
