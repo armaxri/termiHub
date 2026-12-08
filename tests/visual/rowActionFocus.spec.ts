@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 import type { VisualHandle } from "./harness/visualHandle";
-import { auditLayout, type LayoutIssue } from "./layoutAudit";
+import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 
@@ -45,14 +45,6 @@ const SIDEBARS = [
   { view: "services", rows: ".service-row", action: SHARED_ROW_ACTION },
   { view: "automations", rows: "[data-testid^=automation-item-]", action: SHARED_ROW_ACTION },
 ] as const;
-
-/**
- * #6861: the selected automation row (Edit shown beside Run) keeps a long
- * sibling tail, `Ni…database replica`, so its head is cut to ~3 characters.
- * The name is not under any action there; drop this when #6861 lands.
- */
-const KNOWN_6853_FOLLOW_UP = (issue: LayoutIssue): boolean =>
-  issue.kind === "truncated-text" && issue.where.includes('"Nightly backup of the Frankfurt"');
 
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
@@ -124,12 +116,10 @@ for (const theme of THEMES) {
         await page
           .locator("[data-testid=sidebar]")
           .screenshot({ path: join(DIR, `${view}--${theme}--row-${i}.png`) });
-        const issues = (
-          await page.evaluate(auditLayout, {
-            root: "[data-testid=sidebar]",
-            styledClasses: STYLED_CLASSES,
-          })
-        ).filter((issue) => !KNOWN_6853_FOLLOW_UP(issue));
+        const issues = await page.evaluate(auditLayout, {
+          root: "[data-testid=sidebar]",
+          styledClasses: STYLED_CLASSES,
+        });
         expect.soft(issues, `${view} row ${i} focused`).toEqual([]);
       }
     });
