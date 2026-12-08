@@ -72,8 +72,8 @@ export function ReportProblemDialog() {
       }
     >
       <p className="report-problem__note">
-        termiHub sends nothing. Open issue form opens GitHub in your browser with these lines filled
-        in, and you can change or remove them before you submit:
+        termiHub sends nothing. “Open issue form” opens GitHub in your browser with these lines
+        filled in, and you can change or remove them before you submit:
       </p>
       <pre className="report-problem__preview" data-testid="report-problem-preview">
         {lines.join("\n")}

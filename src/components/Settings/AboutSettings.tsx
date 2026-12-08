@@ -113,15 +113,17 @@ export function AboutSettings() {
             <span>MIT</span>
           </div>
         </div>
-        <Button
-          variant="link"
-          size="sm"
-          icon={<RefreshCw size={ICON_SIZE.xs} />}
-          onClick={() => openOverlayView("updates")}
-          data-testid="about-check-updates"
-        >
-          Check for updates
-        </Button>
+        <div className="about-settings__updates">
+          <Button
+            variant="link"
+            size="sm"
+            icon={<RefreshCw size={ICON_SIZE.xs} />}
+            onClick={() => openOverlayView("updates")}
+            data-testid="about-check-updates"
+          >
+            Check for updates
+          </Button>
+        </div>
       </div>
 
       <div className="settings-panel__section">

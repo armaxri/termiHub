@@ -73,7 +73,7 @@ describe("ReportProblemDialog (#6900)", () => {
   it("shows exactly what the report includes before anything is opened", async () => {
     await renderOpen();
     expect(byId("report-problem-preview")?.textContent).toBe(
-      "termiHub: termiHub v0.1.0 (abc1234)\nBuild branch: main\nOS: macOS"
+      "termiHub v0.1.0 (abc1234)\nBuild branch: main\nOS: macOS"
     );
     expect(byId("report-problem-dialog")?.textContent).toContain("termiHub sends nothing");
     expect(mockedOpenUrl).not.toHaveBeenCalled();
@@ -89,7 +89,7 @@ describe("ReportProblemDialog (#6900)", () => {
     const url = new URL(mockedOpenUrl.mock.calls[0][0] as string);
     expect(url.pathname).toBe("/armaxri/termiHub/issues/new");
     const body = url.searchParams.get("body") ?? "";
-    expect(body).toContain("- termiHub: termiHub v0.1.0 (abc1234)");
+    expect(body).toContain("- termiHub v0.1.0 (abc1234)");
     expect(body).toContain("- OS: macOS");
   });
 

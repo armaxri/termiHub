@@ -34,9 +34,14 @@ export function releaseNotesUrl(info: Pick<AppInfo, "version" | "isDev"> | null)
   return `${RELEASES_URL}/tag/v${encodeURIComponent(info.version)}`;
 }
 
-/** The menu and palette label of the release-notes entry. */
-export function releaseNotesLabel(info: Pick<AppInfo, "version"> | null): string {
-  return info ? `Release notes for v${info.version}` : "Release notes";
+/**
+ * The menu and button label of the release-notes entry. It names the version
+ * only when it links to that version's own page (see {@link releaseNotesUrl}).
+ */
+export function releaseNotesLabel(info: Pick<AppInfo, "version" | "isDev"> | null): string {
+  return info && releaseNotesUrl(info) !== RELEASES_URL
+    ? `Release notes for v${info.version}`
+    : "Release notes";
 }
 
 /**
@@ -62,7 +67,7 @@ const OS_NAMES: Record<Platform, string> = {
  */
 export function reportEnvironmentLines(info: AppInfo | null, platform: Platform): string[] {
   return [
-    `termiHub: ${info ? buildInfoText(info) : "unknown version"}`,
+    info ? buildInfoText(info) : "termiHub (unknown version)",
     `Build branch: ${info?.buildBranch ?? "unknown"}`,
     `OS: ${OS_NAMES[platform]}`,
   ];

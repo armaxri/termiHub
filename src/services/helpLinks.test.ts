@@ -41,6 +41,7 @@ describe("help links (#6900)", () => {
   it("names the installed version in the release-notes label", () => {
     expect(releaseNotesLabel(release)).toBe("Release notes for v0.1.0");
     expect(releaseNotesLabel(null)).toBe("Release notes");
+    expect(releaseNotesLabel(dev)).toBe("Release notes");
   });
 
   it("formats build info with the raw UTC commit time", () => {
@@ -59,12 +60,12 @@ describe("help links (#6900)", () => {
 describe("problem report prefill (#6900)", () => {
   it("lists only the build, the branch and the OS", () => {
     expect(reportEnvironmentLines(release, "macos")).toEqual([
-      "termiHub: termiHub v0.1.0 (abc1234, commit time 2026-11-13T09:42:07Z)",
+      "termiHub v0.1.0 (abc1234, commit time 2026-11-13T09:42:07Z)",
       "Build branch: main",
       "OS: macOS",
     ]);
     expect(reportEnvironmentLines(null, "windows")).toEqual([
-      "termiHub: unknown version",
+      "termiHub (unknown version)",
       "Build branch: unknown",
       "OS: Windows",
     ]);
@@ -74,9 +75,7 @@ describe("problem report prefill (#6900)", () => {
     const body = reportIssueBody(release, "linux");
     expect(body).toContain("### What happened");
     expect(body).toContain("### Steps to reproduce");
-    expect(body).toContain(
-      "- termiHub: termiHub v0.1.0 (abc1234, commit time 2026-11-13T09:42:07Z)"
-    );
+    expect(body).toContain("- termiHub v0.1.0 (abc1234, commit time 2026-11-13T09:42:07Z)");
     expect(body).toContain("- OS: Linux");
     expect(body).toContain("nothing is attached for you");
   });
