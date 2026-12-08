@@ -141,6 +141,22 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
         keys: ["Mod+Shift+ArrowUp", "Mod+Shift+ArrowDown"],
         action: "Move the connection or agent up / down",
       },
+      {
+        id: "extend-selection",
+        keys: ["Shift+ArrowUp", "Shift+ArrowDown"],
+        action: "Connections: extend the selection to the row above / below",
+      },
+      {
+        id: "toggle-selection",
+        keys: ["Mod+Space"],
+        action: "Connections: add the row to the selection, or take it out",
+      },
+      {
+        id: "select-all",
+        keys: ["Mod+A"],
+        action: "Connections: select every connection the tree shows",
+      },
+      { id: "clear-selection", keys: ["Escape"], action: "Clear the selection" },
     ],
   },
   {

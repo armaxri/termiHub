@@ -490,11 +490,20 @@ keys are bound to the row itself, so they never fire while a terminal has focus.
 | <kbd>F2</kbd>                                                               | Rename: open the connection's or agent's editor, or rename a folder in place |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the row, after the same confirmation (and Undo) as the menu's Delete  |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the connection or agent up / down                                       |
+| <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd>                                | Connections: extend the selection to the row above / below                   |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Space</kbd>                             | Connections: add the row to the selection, or take it out                    |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                                 | Connections: select every connection the tree shows                          |
+| <kbd>Esc</kbd>                                                              | Clear the selection                                                          |
 
 On an agent, the keys work on its header row. <kbd>Shift</kbd>+<kbd>F10</kbd> works on
 every platform, including macOS keyboards without a Menu key. After a delete, focus
 moves to the next row (or the last one); closing a menu or cancelling a delete puts
 focus back on the row.
+
+With more than one connection selected, a "3 selected · Clear" line shows under the
+**Saved** header, and the menu's **Delete** and **Move to folder** name the count and act
+on the whole selection. A selection only ever holds rows the tree shows: rows hidden by
+the filter or a collapsed folder drop out of it.
 
 Renaming a folder (with <kbd>F2</kbd> or the menu's **Rename** item) turns its row into
 a text field. <kbd>Enter</kbd> saves the new name and <kbd>Escape</kbd> cancels; either
