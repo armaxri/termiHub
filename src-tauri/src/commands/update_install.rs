@@ -82,6 +82,108 @@ pub enum ReleasePageReason {
     UnsupportedInstall,
 }
 
+/// What went wrong with an in-app update download or install (#6898).
+///
+/// The frontend maps each kind to one plain sentence and one next step. A
+/// `Signature` failure is a security event: the file was rejected and nothing
+/// was installed, and the app never offers to install it anyway.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub enum AppUpdateErrorKind {
+    /// This install updates from the release page, or the updater could not
+    /// be prepared.
+    Unavailable,
+    /// The update server could not be reached, or the download stopped.
+    Network,
+    /// The update manifest (`latest.json`) is missing, unreadable or has no
+    /// build for this install.
+    Manifest,
+    /// The download failed its signature check (or its signed version did
+    /// not match) and was discarded.
+    Signature,
+    /// The signed manifest offers another version than the one the check
+    /// showed, or one that is not newer than the running version.
+    VersionMismatch,
+    /// The verified update could not be installed.
+    Install,
+    /// The update was installed, but termiHub could not restart itself.
+    Restart,
+}
+
+/// An in-app update command error: its [`AppUpdateErrorKind`] and the
+/// technical message (shown under "Details").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateError {
+    /// What went wrong.
+    pub kind: AppUpdateErrorKind,
+    /// The technical reason, including the updater's own error text.
+    pub message: String,
+}
+
+impl AppUpdateError {
+    /// An error of `kind` with `message`.
+    pub fn new(kind: AppUpdateErrorKind, message: impl Into<String>) -> Self {
+        Self {
+            kind,
+            message: message.into(),
+        }
+    }
+}
+
+/// The step of the in-app update an updater error came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateStage {
+    /// Reading the signed manifest (`Updater::check`).
+    Manifest,
+    /// Downloading and verifying the bundle (`Update::download`).
+    Download,
+    /// Installing the verified bundle (`Update::install`).
+    Install,
+}
+
+/// Classify an updater plugin error from `stage`.
+///
+/// A signature or signed-version failure is [`AppUpdateErrorKind::Signature`]
+/// at every stage (`install` re-verifies the bytes). Transport errors are
+/// [`AppUpdateErrorKind::Network`]; anything else reading the manifest is
+/// [`AppUpdateErrorKind::Manifest`], while downloading it is a network error,
+/// and while installing an install error.
+pub fn classify_updater_error(
+    err: &tauri_plugin_updater::Error,
+    stage: UpdateStage,
+) -> AppUpdateErrorKind {
+    use tauri_plugin_updater::Error as E;
+    match err {
+        E::Minisign(_)
+        | E::Base64(_)
+        | E::SignatureUtf8(_)
+        | E::SignedVersionMismatch { .. }
+        | E::MissingSignedVersion => AppUpdateErrorKind::Signature,
+        _ if stage == UpdateStage::Install => AppUpdateErrorKind::Install,
+        E::Reqwest(_) | E::Network(_) | E::Io(_) | E::Http(_) => AppUpdateErrorKind::Network,
+        _ if stage == UpdateStage::Download => AppUpdateErrorKind::Network,
+        _ => AppUpdateErrorKind::Manifest,
+    }
+}
+
+/// An [`AppUpdateError`] for an updater plugin error from `stage`, its message
+/// `context: <updater error>`.
+fn updater_error(
+    err: &tauri_plugin_updater::Error,
+    stage: UpdateStage,
+    context: &str,
+) -> AppUpdateError {
+    AppUpdateError::new(
+        classify_updater_error(err, stage),
+        format!("{context}: {err}"),
+    )
+}
+
 /// The kind of bundle this app was installed from (Tauri's bundle type).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallKind {
@@ -366,10 +468,14 @@ pub async fn download_app_update(
     expected_version: String,
     app: AppHandle,
     pending: State<'_, PendingAppUpdate>,
-) -> Result<(), String> {
+) -> Result<(), AppUpdateError> {
     let ctx = live_context(&app, super::update::build_channel());
-    let target = install_route(&ctx)
-        .map_err(|r| format!("In-app update unavailable: {}", reason_text(r)))?;
+    let target = install_route(&ctx).map_err(|r| {
+        AppUpdateError::new(
+            AppUpdateErrorKind::Unavailable,
+            format!("In-app update unavailable: {}", reason_text(r)),
+        )
+    })?;
     let running = app.package_info().version.to_string();
     info!(%target, %expected_version, %running, "Downloading in-app update");
 
@@ -381,16 +487,34 @@ pub async fn download_app_update(
             .restart_after_install(false)
             .installer_args(properties);
     }
-    let updater = builder
-        .build()
-        .map_err(|e| format!("Could not prepare the update: {e}"))?;
+    let updater = builder.build().map_err(|e| {
+        AppUpdateError::new(
+            AppUpdateErrorKind::Unavailable,
+            format!("Could not prepare the update: {e}"),
+        )
+    })?;
     let update = updater
         .check()
         .await
-        .map_err(|e| format!("Could not read the update manifest: {e}"))?
-        .ok_or_else(|| format!("No signed update newer than v{running} was found"))?;
-    check_offered_version(&running, &update.version, &expected_version)
-        .map_err(|e| format!("Update refused: {e}"))?;
+        .map_err(|e| {
+            updater_error(
+                &e,
+                UpdateStage::Manifest,
+                "Could not read the update manifest",
+            )
+        })?
+        .ok_or_else(|| {
+            AppUpdateError::new(
+                AppUpdateErrorKind::Manifest,
+                format!("No signed update newer than v{running} was found"),
+            )
+        })?;
+    check_offered_version(&running, &update.version, &expected_version).map_err(|e| {
+        AppUpdateError::new(
+            AppUpdateErrorKind::VersionMismatch,
+            format!("Update refused: {e}"),
+        )
+    })?;
 
     let mut downloaded: u64 = 0;
     let progress_app = app.clone();
@@ -408,12 +532,13 @@ pub async fn download_app_update(
             || {},
         )
         .await
-        .map_err(|e| format!("The update download failed: {e}"))?;
+        .map_err(|e| {
+            let err = updater_error(&e, UpdateStage::Download, "The update download failed");
+            warn!(kind = ?err.kind, "In-app update download rejected: {}", err.message);
+            err
+        })?;
     info!(version = %update.version, bytes = bytes.len(), "In-app update downloaded and verified");
-    *pending
-        .0
-        .lock()
-        .map_err(|_| "update state poisoned".to_string())? = Some((update, bytes));
+    *pending.0.lock().map_err(|_| poisoned())? = Some((update, bytes));
     Ok(())
 }
 
@@ -427,18 +552,27 @@ pub async fn download_app_update(
 pub fn install_app_update_and_restart(
     app: AppHandle,
     pending: State<'_, PendingAppUpdate>,
-) -> Result<(), String> {
+) -> Result<(), AppUpdateError> {
     let (update, bytes) = pending
         .0
         .lock()
-        .map_err(|_| "update state poisoned".to_string())?
+        .map_err(|_| poisoned())?
         .take()
-        .ok_or_else(|| "No downloaded update to install".to_string())?;
+        .ok_or_else(|| {
+            AppUpdateError::new(
+                AppUpdateErrorKind::Install,
+                "No downloaded update to install",
+            )
+        })?;
     info!(version = %update.version, "Installing in-app update");
     // `install` re-verifies the bytes before it touches anything.
-    update
-        .install(&bytes)
-        .map_err(|e| format!("The update could not be installed: {e}"))?;
+    update.install(&bytes).map_err(|e| {
+        updater_error(
+            &e,
+            UpdateStage::Install,
+            "The update could not be installed",
+        )
+    })?;
     let program = match appimage_path(&app) {
         Some(appimage) => appimage,
         None => crate::utils::relaunch::resolve_executable(std::env::current_exe)
@@ -461,8 +595,16 @@ fn appimage_path(_app: &AppHandle) -> Option<std::path::PathBuf> {
 }
 
 /// The error for an update that installed but could not restart.
-fn restart_error(err: &std::io::Error) -> String {
-    format!("The update was installed, but termiHub could not restart itself ({err}). Quit and start termiHub again.")
+fn restart_error(err: &std::io::Error) -> AppUpdateError {
+    AppUpdateError::new(
+        AppUpdateErrorKind::Restart,
+        format!("The update was installed, but termiHub could not restart itself ({err}). Quit and start termiHub again."),
+    )
+}
+
+/// The error for a poisoned [`PendingAppUpdate`] lock.
+fn poisoned() -> AppUpdateError {
+    AppUpdateError::new(AppUpdateErrorKind::Install, "update state poisoned")
 }
 
 #[cfg(test)]

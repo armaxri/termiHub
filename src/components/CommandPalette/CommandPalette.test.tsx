@@ -978,6 +978,63 @@ describe("settings in the palette (#6675)", () => {
   });
 });
 
+describe("a new connection to a host that found nothing (#6685)", () => {
+  const newConnection = () =>
+    document.querySelector<HTMLButtonElement>('[data-testid="command-palette-new-connection"]');
+  const editorTabs = () =>
+    getAllLeaves(layoutState().rootPanel)
+      .flatMap((leaf) => leaf.tabs)
+      .filter((tab) => tab.contentType === "connection-editor");
+
+  it("offers a new connection to a host name, before the settings search", () => {
+    typeInto("db01.example.com");
+    expect(newConnection()?.textContent).toBe("New connection to db01.example.com…");
+    const buttons = Array.from(
+      document.querySelectorAll('[data-testid="command-palette-empty"] button'),
+      (b) => b.getAttribute("data-testid")
+    );
+    expect(buttons).toEqual(["command-palette-new-connection", "command-palette-search-settings"]);
+  });
+
+  it("opens the connection editor with the host filled in and closes", () => {
+    typeInto("db01.example.com");
+    act(() => {
+      newConnection()!.click();
+    });
+    expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+    const [tab] = editorTabs();
+    expect(tab?.connectionEditorMeta).toMatchObject({
+      connectionId: "new",
+      prefill: { type: "ssh", config: { host: "db01.example.com" } },
+    });
+  });
+
+  it("fills in the user and port when they were typed, on Enter", () => {
+    typeInto("admin@10.0.0.5:2222");
+    keydown("Enter");
+    expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+    expect(useAppStore.getState().pendingSettingsSearch ?? null).toBeNull();
+    expect(editorTabs()[0]?.connectionEditorMeta?.prefill).toEqual({
+      type: "ssh",
+      config: { host: "10.0.0.5", port: 2222, username: "admin" },
+    });
+  });
+
+  it("does not offer a connection to a plain word", () => {
+    typeInto("zzzz-nothing");
+    expect(newConnection()).toBeNull();
+    keydown("Enter");
+    expect(useAppStore.getState().pendingSettingsSearch).toBe("zzzz-nothing");
+    expect(editorTabs()).toHaveLength(0);
+  });
+
+  it("does not offer a connection while something matches", () => {
+    typeInto("prod.example.com");
+    expect(document.querySelector('[data-testid="command-palette-empty"]')).toBeNull();
+    expect(newConnection()).toBeNull();
+  });
+});
+
 describe("palette badges are sentence case (#6183, files-4)", () => {
   it("draws no all-caps badge", () => {
     const css = readFileSync(

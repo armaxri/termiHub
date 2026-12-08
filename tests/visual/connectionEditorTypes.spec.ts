@@ -206,13 +206,15 @@ for (const win of CAPTURE_WINDOWS) {
         }
       });
 
-      // Each on a fresh page, so no toast of an earlier test shows (#6648).
+      // Each on a fresh page, so no result of an earlier test shows (#6648).
       test("Test: reached", async ({ page }) => {
         await boot(page, SCENARIO, theme);
         await runTest(page, TEST_ROW.config.config.host);
-        await expect(page.locator(`${EDITOR} ${id("connection-editor-test-result")}`)).toHaveText(
-          /Reached Lab console server/
-        );
+        // The result names the target it reached and says nothing was saved (#6673).
+        const result = page.locator(`${EDITOR} ${id("connection-editor-test-result")}`);
+        await expect(result).toBeVisible();
+        await expect(result).toContainText("Reached console.lab.example:23");
+        await expect(result).toContainText("Nothing was saved.");
         await restPointer(page);
         await CAPTURES.shoot(page, "test-reached", win, theme, EDITOR);
       });
@@ -224,10 +226,13 @@ for (const win of CAPTURE_WINDOWS) {
           "data-test-outcome",
           "failed"
         );
-        const toast = page.locator("[data-sonner-toast]");
-        await expect(toast).toHaveCount(1);
-        await expect(toast).toContainText("Connection failed");
-        await expect(toast).toContainText("Connection refused");
+        // The failure shows beside the Test button, inside the editor, not in a toast (#6645).
+        const result = page.locator(`${EDITOR} ${id("connection-editor-test-result")}`);
+        await expect(result).toBeVisible();
+        await expect(result).toHaveAttribute("data-kind", "error");
+        await expect(result).toContainText("Connection refused");
+        await expect(result).toContainText("nothing is accepting connections on this port");
+        await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
         await restPointer(page);
         await CAPTURES.shoot(page, "test-refused", win, theme, EDITOR);
       });

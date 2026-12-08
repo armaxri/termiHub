@@ -15,6 +15,7 @@ import {
 } from "@/services/networkApi";
 import type { NetworkToolRun, TracerouteHop } from "@/types/network";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
+import { useReportNetworkRun } from "./networkToolTab";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useNetworkTask, type NetworkTaskContext } from "@/hooks/useNetworkTask";
@@ -34,6 +35,7 @@ interface TraceroutePanelProps {
 /** Traceroute diagnostic tab content. */
 export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
   const [host, setHost] = useState(prefillHost ?? "");
+  const reportRun = useReportNetworkRun();
   const [maxHops, setMaxHops] = useState<number | "">(30);
   const [hops, setHops] = useState<TracerouteHop[]>([]);
   // What the last run traced, so editing the form afterwards does not rewrite
@@ -74,8 +76,9 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
     logScope: "traceroute",
     start: useCallback(() => {
       setRan({ host, maxHops: Number(maxHops) });
+      reportRun(host);
       return networkTraceroute(host, Number(maxHops));
-    }, [host, maxHops]),
+    }, [host, maxHops, reportRun]),
     cancel: networkTracerouteCancel,
     onReset: useCallback(() => setHops([]), []),
     subscribe,
@@ -189,6 +192,7 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
               icon={<Play size={ICON_SIZE.sm} />}
               pendingLabel="Starting…"
               errorToast={false}
+              successFlash={false}
               type="submit"
               disabled={!canRun}
               onClick={run}

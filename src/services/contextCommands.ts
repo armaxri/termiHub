@@ -15,6 +15,7 @@ import {
   closePanelGuarded,
   requestTabGroupCloseConfirm,
 } from "@/utils/tabGroupCloseGuard";
+import { mergePanel, moveTabToPanel, panelMergeTarget } from "@/utils/panelMove";
 import { requestTabClose } from "@/utils/tabCloseFlow";
 import { settingsAskBeforeClose } from "@/utils/closeConfirm";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
@@ -186,6 +187,38 @@ function focusPanel(dir: FocusDirection): void {
     );
   }
 }
+
+/** The active panel's active tab and the panel next to it in `dir`, when both exist. */
+function moveTabTarget(dir: FocusDirection): { tabId: string; from: string; to: string } | null {
+  const panel = activeLeaf();
+  if (!panel?.activeTabId) return null;
+  const target = findAdjacentLeaf(getLayoutRenderTree(), panel.id, dir);
+  return target ? { tabId: panel.activeTabId, from: panel.id, to: target.id } : null;
+}
+
+/** Move the active tab into the panel next to it in `dir` (#6750). */
+function moveActiveTabToPanel(dir: FocusDirection): void {
+  const move = moveTabTarget(dir);
+  if (move) moveTabToPanel(move.tabId, move.from, move.to);
+}
+
+/** Merge the active split into its neighbour, ending no session (#6750). */
+function mergeActivePanel(): void {
+  const panel = activeLeaf();
+  if (panel) mergePanel(panel.id);
+}
+
+/** Move-tab-to-panel commands, one per direction (#6750). */
+const MOVE_TAB_TO_PANEL_COMMANDS: Record<string, ContextCommand> = Object.fromEntries(
+  (["left", "right", "up", "down"] as const).map((dir) => [
+    `move-tab-to-panel-${dir}`,
+    {
+      isAvailable: () => moveTabTarget(dir) !== null,
+      run: () => moveActiveTabToPanel(dir),
+      unavailableReason: NO_PANEL_THERE,
+    },
+  ])
+);
 
 /** Clear the focused terminal (no-op when the active tab is not a terminal). */
 function clearActiveTerminal(): void {
@@ -424,6 +457,15 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     isAvailable: () => canFocusPanel("right"),
     run: () => focusPanel("right"),
     unavailableReason: NO_PANEL_THERE,
+  },
+  ...MOVE_TAB_TO_PANEL_COMMANDS,
+  "merge-panel": {
+    isAvailable: () => {
+      const panel = activeLeaf();
+      return !!panel && panelMergeTarget(panel.id) !== null;
+    },
+    run: mergeActivePanel,
+    unavailableReason: "Only one panel open",
   },
   "clear-terminal": {
     isAvailable: () => activeTerminalTab() !== null,

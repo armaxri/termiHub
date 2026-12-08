@@ -47,6 +47,12 @@ shell keymap and cannot collide with `Ctrl+<key>` shell shortcuts. Close panel
 is `Cmd+Alt+W` there, next to Close tab (`Cmd+W`) and Close tab group
 (`Cmd+Shift+W`).
 
+**Move tab to panel ↑↓←→** moves the active tab into the panel on that side,
+keeping its session (#6750). On macOS it is `Cmd+Alt+Shift+<Arrow>`, the Focus
+panel chord plus Shift. On Windows/Linux it ships unbound:
+`Ctrl+Alt+Shift+<Arrow>` moves the window to another workspace on GNOME and KDE.
+Bind it in Settings ▸ Keyboard if you want it.
+
 ### Chords termiHub keeps clear of
 
 - **Close tab group** moved from `Ctrl+Shift+Q` to `Ctrl+Shift+F4` (#5316).
@@ -125,6 +131,7 @@ binding:
 | New terminal             | `` Cmd+Shift+` ``       | `` Ctrl+Shift+` ``            |
 | Split right / Split down | `Cmd+\` / `Cmd+Shift+\` | `Alt+Shift+\` / `Alt+Shift+-` |
 | Close panel              | `Cmd+Alt+W`             | `Alt+Shift+W`                 |
+| Merge panels             | unbound                 | unbound                       |
 | Toggle sidebar           | `Cmd+B`                 | `Ctrl+Shift+B`                |
 | Broadcast input…         | `Cmd+Shift+B`           | `Alt+Shift+B`                 |
 | Log session output       | unbound                 | unbound                       |
@@ -423,6 +430,23 @@ A **tab-group chip** above the strip answers to:
 | ---------------------------------------- | ------------------- |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Close the tab group |
 
+## Moving tabs between panels
+
+With two or more panels open, a tab moves into another panel without dragging:
+
+- The tab's context menu has **Move to panel ▸**, which lists the other panels
+  by where they sit ("Right", "Top left", or "Pane 3" when two share a place)
+  and the tab each one shows.
+- **Move tab to panel left / right / above / below** move the active tab from
+  the keyboard or the command palette.
+- **Merge panels** (in the toolbar's "…" menu and the command palette) moves
+  every tab of the active panel into the panel next to it and removes the
+  split. No session ends.
+
+Closing a panel that holds sessions or unsaved editors asks first, and leads
+with **Merge into …**, which keeps them all. **Close and end N sessions** is the second choice. Only **Never** in **Ask before closing a live
+session** closes such a panel without asking.
+
 ## Closing tabs
 
 **Ending a shell closes its tab.** When you end a local, WSL or Docker shell on
@@ -470,12 +494,17 @@ same step as the row's run button, whichever it shows now: **Start**, **Stop** o
 The command palette (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>P</kbd>) keeps focus in its
 search field. While it is open:
 
-| Key                                                            | Action                                                             |
-| -------------------------------------------------------------- | ------------------------------------------------------------------ |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another result                                             |
-| <kbd>Enter</kbd>                                               | Run or open the highlighted result; with no match, search Settings |
-| <kbd>Backspace</kbd>                                           | With an empty search in a sub-list, go back to the main list       |
-| <kbd>Esc</kbd>                                                 | Close the palette                                                  |
+| Key                                                            | Action                                                                                        |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another result                                                                        |
+| <kbd>Enter</kbd>                                               | Run or open the highlighted result; with no match, connect to a typed host or search Settings |
+| <kbd>Backspace</kbd>                                           | With an empty search in a sub-list, go back to the main list                                  |
+| <kbd>Esc</kbd>                                                 | Close the palette                                                                             |
+
+When nothing matches, <kbd>Enter</kbd> searches Settings for what was typed. When the
+search reads as a host (`db01.example.com`, `10.0.0.5`, `admin@db01`, `db01:2222`),
+the palette first offers "New connection to …", and <kbd>Enter</kbd> takes that: it
+opens a new SSH connection with the host, and the user and port when typed, filled in.
 
 ## File transfer list keys
 

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Plus, X } from "lucide-react";
 
 import {
@@ -42,6 +43,11 @@ interface WorkspaceSettingsSectionProps {
   value: WorkspaceSettings;
   /** Called with the edited overrides. */
   onChange: (next: WorkspaceSettings) => void;
+  /**
+   * Focus the default working directory field; a new value focuses it again
+   * (#6757: a local shell could not start in it).
+   */
+  focusDefaultDirectory?: number;
 }
 
 /**
@@ -49,7 +55,12 @@ interface WorkspaceSettingsSectionProps {
  * and defaults for new local shells. Every field is optional — leaving it empty
  * inherits the global setting. A connection's own values still win.
  */
-export function WorkspaceSettingsSection({ value, onChange }: WorkspaceSettingsSectionProps) {
+export function WorkspaceSettingsSection({
+  value,
+  onChange,
+  focusDefaultDirectory,
+}: WorkspaceSettingsSectionProps) {
+  const defaultDirRef = useRef<HTMLInputElement>(null);
   const global = useProjectedSettings();
   const customThemes = global.customThemes ?? [];
   /** Themes from active theme plugins (#1996), offered here as in Appearance. */
@@ -68,6 +79,15 @@ export function WorkspaceSettingsSection({ value, onChange }: WorkspaceSettingsS
   );
   const globalFontSize = inheritedText(String(global.fontSize ?? DEFAULT_FONT_SIZE));
   const envVars = value.envVars ?? [];
+
+  // A "starting directory not found" strip asked for this field (#6757).
+  useEffect(() => {
+    if (focusDefaultDirectory === undefined) return;
+    const input = defaultDirRef.current;
+    input?.scrollIntoView?.({ block: "center" });
+    input?.focus();
+    input?.select();
+  }, [focusDefaultDirectory]);
 
   const update = (patch: Partial<WorkspaceSettings>) => onChange({ ...value, ...patch });
   const updateEnv = (next: WorkspaceEnvVar[]) => update({ envVars: next });
@@ -140,6 +160,7 @@ export function WorkspaceSettingsSection({ value, onChange }: WorkspaceSettingsS
           hint="For new local shells that do not set their own starting directory."
         >
           <Input
+            ref={defaultDirRef}
             id="ws-default-dir"
             value={value.defaultWorkingDirectory ?? ""}
             placeholder="e.g. ~/projects/app"

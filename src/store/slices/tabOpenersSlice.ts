@@ -3,6 +3,8 @@ import { StateCreator } from "zustand";
 import type { AppState } from "../appStore";
 import {
   createTab,
+  type LayoutAwareState,
+  type LayoutReducerResult,
   patchTabContentEntry,
   setTabContentEntry,
   tabContentFromGroups,
@@ -11,6 +13,7 @@ import { resolveEditorSessionKey } from "../tabQueries";
 import {
   TerminalTab,
   PanelNode,
+  LeafPanel,
   ConnectionConfig,
   EditorTabMeta,
   EditorSessionRef,
@@ -19,6 +22,7 @@ import {
   ServerEditorMeta,
   TunnelEditorMeta,
   WorkspaceEditorMeta,
+  WorkspaceEditorFocusRequest,
   NetworkDiagnosticMeta,
   PluginDetailMeta,
   NetworkTool,
@@ -30,6 +34,29 @@ import { currentAgentsView } from "@/store/agentsBridge";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { createLayoutCommit } from "./layoutCommit";
 import { getBasename } from "@/utils/paths";
+import { isIdleNetworkToolTab, networkToolTabTitle } from "@/utils/networkToolTabTitle";
+
+/**
+ * Activate the existing editor tab `tab` in leaf `leafId`, writing its
+ * updated meta (a focus request, #6757) to the tab-content map when `changed`.
+ */
+function activateExisting(
+  state: LayoutAwareState,
+  leafId: string,
+  tab: TerminalTab,
+  changed: boolean
+): LayoutReducerResult {
+  const rootPanel = updateLeaf(state.rootPanel, leafId, (l) => ({
+    ...l,
+    tabs: l.tabs.map((t) =>
+      t.id === tab.id ? { ...tab, isActive: true } : { ...t, isActive: false }
+    ),
+    activeTabId: tab.id,
+  }));
+  return changed
+    ? { rootPanel, activePanelId: leafId, tabContent: setTabContentEntry(state.tabContent, tab) }
+    : { rootPanel, activePanelId: leafId };
+}
 
 /**
  * Tab-openers slice (ARCH-001/FES-011, appStore god-module split via #2881): the
@@ -110,12 +137,26 @@ export interface TabOpenersSlice {
 
   openLogViewerTab: () => void;
 
-  /** Open a network tool's tab; the HTTP monitor's single tab is focused if open (#6830). */
+  /**
+   * Open a network tool's tab. The HTTP monitor's single tab is focused if open
+   * (#6830); a targeted tool focuses its idle tab, one that has never run and
+   * holds no input, before it opens another (#6832).
+   */
   openNetworkDiagnosticTab: (
     tool: NetworkTool,
     prefillHost?: string,
     connectionId?: string
   ) => void;
+
+  /**
+   * Record that the network tool tab `tabId` started a run aimed at `target`
+   * (#6832): the tab is retitled after it (`Ping: db1`, `DNS: example.com (MX)`)
+   * and a quick action no longer reuses it.
+   */
+  markNetworkToolRun: (tabId: string, target: string, detail?: string) => void;
+
+  /** Mark whether the network tool tab `tabId` holds typed form input (#6832). */
+  setNetworkToolEdited: (tabId: string, edited: boolean) => void;
 
   /**
    * Open (or focus) the dual-pane local ↔ remote transfer view for the terminal
@@ -147,17 +188,26 @@ export interface TabOpenersSlice {
   /**
    * Open (or focus) the editor for a connection. `focusRequest` focuses one of
    * its fields once shown — a failed connect's Edit connection action (#5183).
+   * `prefill` starts a new connection from that type and settings instead of
+   * the default (#6685); an open new-connection editor is reused only when it
+   * was opened with the same prefill.
    */
   openConnectionEditorTab: (
     connectionId: string,
     folderId?: string | null,
-    focusRequest?: ConnectionEditorFocusRequest
+    focusRequest?: ConnectionEditorFocusRequest,
+    prefill?: ConnectionConfig
   ) => void;
 
+  /**
+   * Open (or focus) the editor for an agent's saved connection definition.
+   * `focusRequest` focuses one of its fields once shown (#6757).
+   */
   openAgentDefinitionEditorTab: (
     agentId: string,
     definitionId: string,
-    folderId?: string | null
+    folderId?: string | null,
+    focusRequest?: ConnectionEditorFocusRequest
   ) => void;
 
   // Remote agents — the ordered agent list plus each agent's live sessions, saved
@@ -203,7 +253,39 @@ export interface TabOpenersSlice {
   // `duplicateWorkspaceInBackend`) is provided by createWorkspacesSlice
   // (ARCH-001/FES-011, extracted under #2077 via #2881). The workspace-editor
   // tab opener lives here; launch / save live in LayoutPersistenceSlice.
-  openWorkspaceEditorTab: (workspaceId: string | null) => void;
+  /**
+   * Open (or focus) the workspace editor. `focusRequest` focuses one of its
+   * settings fields once shown — the default working directory of a local
+   * shell that could not start there (#6757).
+   */
+  openWorkspaceEditorTab: (
+    workspaceId: string | null,
+    focusRequest?: WorkspaceEditorFocusRequest
+  ) => void;
+}
+
+/**
+ * The tab a quick action for `tool` focuses instead of opening another: the
+ * HTTP monitor's one tab (#6830), or an idle tab of a targeted tool (#6832),
+ * preferring one in the active panel. `null` when a new tab is due.
+ */
+function findReusableNetworkToolTab(
+  leaves: LeafPanel[],
+  tool: NetworkTool,
+  activePanelId: string | null
+): { leafId: string; tab: TerminalTab } | null {
+  const fits = (t: TerminalTab) =>
+    tool === "http-monitor"
+      ? t.networkDiagnosticMeta?.tool === tool
+      : isIdleNetworkToolTab(t.networkDiagnosticMeta, tool);
+  const ordered = [...leaves].sort(
+    (a, b) => Number(b.id === activePanelId) - Number(a.id === activePanelId)
+  );
+  for (const leaf of ordered) {
+    const tab = leaf.tabs.find(fits);
+    if (tab) return { leafId: leaf.id, tab };
+  }
+  return null;
 }
 
 export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSlice> = (
@@ -330,36 +412,32 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
     openNetworkDiagnosticTab: (tool, prefillHost, connectionId) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
-        // The HTTP monitor page is one tab (#6830): focus it if it is open.
-        if (tool === "http-monitor") {
-          for (const leaf of allLeaves) {
-            const existing = leaf.tabs.find((t) => t.networkDiagnosticMeta?.tool === tool);
-            if (existing) {
-              const rootPanel = updateLeaf(state.rootPanel, leaf.id, (l) => ({
-                ...l,
-                tabs: l.tabs.map((t) => ({ ...t, isActive: t.id === existing.id })),
-                activeTabId: existing.id,
-              }));
-              return { rootPanel, activePanelId: leaf.id };
-            }
-          }
+        const title = networkToolTabTitle(tool, prefillHost);
+        const meta: NetworkDiagnosticMeta = { tool, prefillHost, connectionId };
+        // The HTTP monitor page is one tab (#6830); a targeted tool reuses a tab
+        // that has never run and holds no input (#6832). Either is focused.
+        const reuse = findReusableNetworkToolTab(allLeaves, tool, state.activePanelId);
+        if (reuse) {
+          const { leafId, tab } = reuse;
+          // A reused idle tab takes the new prefill; the HTTP monitor is left as is.
+          const patch = tool === "http-monitor" ? {} : { title, networkDiagnosticMeta: meta };
+          const rootPanel = updateLeaf(state.rootPanel, leafId, (l) => ({
+            ...l,
+            tabs: l.tabs.map((t) =>
+              t.id === tab.id ? { ...t, ...patch, isActive: true } : { ...t, isActive: false }
+            ),
+            activeTabId: tab.id,
+          }));
+          return {
+            rootPanel,
+            activePanelId: leafId,
+            tabContent: patchTabContentEntry(state.tabContent, tab.id, patch),
+          };
         }
         const targetPanelId = state.activePanelId ?? allLeaves[0]?.id;
         if (!targetPanelId) return state;
 
-        const meta: NetworkDiagnosticMeta = { tool, prefillHost, connectionId };
         const dummyConfig: ConnectionConfig = { type: "local", config: {} };
-        const toolLabel: Record<NetworkTool, string> = {
-          "port-scanner": "Port scanner",
-          ping: "Ping",
-          "ping-sweep": "Ping sweep",
-          "dns-lookup": "DNS lookup",
-          "http-monitor": "HTTP monitor",
-          traceroute: "Traceroute",
-          wol: "Wake-on-LAN",
-          "open-ports": "Open ports",
-        };
-        const title = prefillHost ? `${toolLabel[tool]}: ${prefillHost}` : toolLabel[tool];
         const newTab = createTab(title, "local", dummyConfig, targetPanelId, "network-diagnostic");
         (
           newTab as TerminalTab & { networkDiagnosticMeta: NetworkDiagnosticMeta }
@@ -375,6 +453,31 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           // Track the new tab's content (incl. its diagnostic meta) in the by-id
           // map (part of #2283).
           tabContent: setTabContentEntry(state.tabContent, newTab),
+        };
+      }),
+
+    markNetworkToolRun: (tabId, target, detail) =>
+      set((raw) => {
+        const entry = raw.tabContent[tabId];
+        const meta = entry?.networkDiagnosticMeta;
+        if (!meta || !target.trim()) return raw;
+        return {
+          tabContent: patchTabContentEntry(raw.tabContent, tabId, {
+            title: networkToolTabTitle(meta.tool, target, detail),
+            networkDiagnosticMeta: { ...meta, hasRun: true },
+          }),
+        };
+      }),
+
+    setNetworkToolEdited: (tabId, edited) =>
+      set((raw) => {
+        const meta = raw.tabContent[tabId]?.networkDiagnosticMeta;
+        // Called on every keystroke: only a change writes the store.
+        if (!meta || !!meta.edited === edited) return raw;
+        return {
+          tabContent: patchTabContentEntry(raw.tabContent, tabId, {
+            networkDiagnosticMeta: { ...meta, edited },
+          }),
         };
       }),
 
@@ -523,16 +626,20 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         };
       }),
 
-    openConnectionEditorTab: (connectionId, folderId, focusRequest) =>
+    openConnectionEditorTab: (connectionId, folderId, focusRequest, prefill) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
+        const prefillKey = JSON.stringify(prefill ?? null);
 
-        // Look for an existing connection-editor tab for this connection
+        // Look for an existing connection-editor tab for this connection. A new
+        // connection's editor is the same one only when it started from the same
+        // prefill (#6685), so a palette host never lands in a blank draft.
         for (const leaf of allLeaves) {
           const existing = leaf.tabs.find(
             (t) =>
               t.contentType === "connection-editor" &&
-              t.connectionEditorMeta?.connectionId === connectionId
+              t.connectionEditorMeta?.connectionId === connectionId &&
+              JSON.stringify(t.connectionEditorMeta.prefill ?? null) === prefillKey
           );
           if (existing) {
             // A focus request reaches the already-open editor through its meta.
@@ -580,6 +687,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           connectionId,
           folderId: folderId ?? null,
           ...(focusRequest ? { focusRequest } : {}),
+          ...(prefill ? { prefill } : {}),
         };
         const newTab = createTab(title, "local", dummyConfig, targetPanelId, "connection-editor");
         newTab.connectionEditorMeta = meta;
@@ -597,7 +705,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         };
       }),
 
-    openAgentDefinitionEditorTab: (agentId, definitionId, folderId) =>
+    openAgentDefinitionEditorTab: (agentId, definitionId, folderId, focusRequest) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
 
@@ -610,12 +718,15 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
               t.connectionEditorMeta?.agentDefinitionId === definitionId
           );
           if (existing) {
-            const rootPanel = updateLeaf(state.rootPanel, leaf.id, (l) => ({
-              ...l,
-              tabs: l.tabs.map((t) => ({ ...t, isActive: t.id === existing.id })),
-              activeTabId: existing.id,
-            }));
-            return { rootPanel, activePanelId: leaf.id };
+            // A focus request reaches the already-open editor through its meta.
+            const focused =
+              focusRequest && existing.connectionEditorMeta
+                ? {
+                    ...existing,
+                    connectionEditorMeta: { ...existing.connectionEditorMeta, focusRequest },
+                  }
+                : existing;
+            return activateExisting(state, leaf.id, focused, focused !== existing);
           }
         }
 
@@ -636,6 +747,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           folderId: null,
           agentDefinitionId: definitionId,
           agentFolderId: folderId ?? null,
+          ...(focusRequest ? { focusRequest } : {}),
         };
         const newTab = createTab(title, "local", dummyConfig, targetPanelId, "connection-editor");
         newTab.connectionEditorMeta = meta;
@@ -871,7 +983,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         };
       }),
 
-    openWorkspaceEditorTab: (workspaceId) =>
+    openWorkspaceEditorTab: (workspaceId, focusRequest) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
 
@@ -883,12 +995,15 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
               t.workspaceEditorMeta?.workspaceId === workspaceId
           );
           if (existing) {
-            const rootPanel = updateLeaf(state.rootPanel, leaf.id, (l) => ({
-              ...l,
-              tabs: l.tabs.map((t) => ({ ...t, isActive: t.id === existing.id })),
-              activeTabId: existing.id,
-            }));
-            return { rootPanel, activePanelId: leaf.id };
+            // A focus request reaches the already-open editor through its meta.
+            const focused =
+              focusRequest && existing.workspaceEditorMeta
+                ? {
+                    ...existing,
+                    workspaceEditorMeta: { ...existing.workspaceEditorMeta, focusRequest },
+                  }
+                : existing;
+            return activateExisting(state, leaf.id, focused, focused !== existing);
           }
         }
 
@@ -905,7 +1020,10 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         }
 
         const dummyConfig: ConnectionConfig = { type: "local", config: { shell: "zsh" } };
-        const meta: WorkspaceEditorMeta = { workspaceId };
+        const meta: WorkspaceEditorMeta = {
+          workspaceId,
+          ...(focusRequest ? { focusRequest } : {}),
+        };
         const newTab = createTab(title, "local", dummyConfig, targetPanelId, "workspace-editor");
         newTab.workspaceEditorMeta = meta;
 

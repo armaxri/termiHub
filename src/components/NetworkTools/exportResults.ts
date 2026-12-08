@@ -176,6 +176,6 @@ export async function exportNetworkResults(
     toast.success("Results exported");
   } catch (err) {
     frontendLog("network_export", `Export failed: ${errorMessage(err)}`);
-    toast.error("Failed to export results");
+    toast.failure({ title: "Couldn't export results", reason: err });
   }
 }

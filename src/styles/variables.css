@@ -95,8 +95,8 @@
   /* A compact numeric settings input is its value's width in `ch` plus this
      allowance for its padding, border and spin buttons (#5843). */
   --settings-number-chrome: 40px;
-  /* Widest line of a settings "?" help tooltip (#5843). */
-  --settings-help-tip-max-width: 320px;
+  /* Widest line of a "?" help tip (#5843, #6902). */
+  --help-tip-max-width: 320px;
   /* OSC 133 command-mark gutter bar width (#5563; 5px since #5854 — at 3px the
      marks were too thin to see and to hover). */
   --terminal-command-mark-width: 5px;

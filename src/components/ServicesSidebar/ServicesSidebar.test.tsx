@@ -379,9 +379,11 @@ describe("an offline agent", () => {
     ]);
     await render();
     expect(shown()).toEqual(["service-agent-edge", "tunnel-item-a", "tunnel-item-b"]);
+    // A group header: name, state and count, then one short line (#6888).
     expect(q("service-agent-edge")?.textContent).toBe(
-      "Edge boxNot connected. Waiting for it: 1 tunnel; each starts when it connects. 1 tunnel may still run there. Connect agent"
+      "Edge boxOffline · 2 servicesServices on this agent may still be running; termiHub cannot check until it connects. Connect agent"
     );
+    expect(q("service-agent-count-edge")?.textContent).toBe("Offline · 2 services");
     expect(q("service-agent-edge")?.getAttribute("aria-level")).toBe("1");
     for (const id of ["a", "b"]) {
       expect(q(`tunnel-machine-${id}`)).toBeNull();
@@ -417,9 +419,7 @@ describe("an offline agent", () => {
       "tunnel-item-b",
       "tunnel-item-c",
     ]);
-    expect(q("service-agent-edge")?.textContent).toContain(
-      "Not connected. 3 tunnels may still run there"
-    );
+    expect(q("service-agent-count-edge")?.textContent).toBe("Offline · 3 services");
     // One reason for all of them, said by the line: none asks to check again.
     expect(q("tunnel-reason-c")).toBeNull();
     expect(q("tunnel-check-again-c")).toBeNull();
@@ -435,11 +435,47 @@ describe("an offline agent", () => {
       [[server("s", { host: EDGE }), "waiting", waits]]
     );
     await render();
-    const text = q("service-agent-edge")?.textContent ?? "";
-    expect(text).toContain(
-      "Not connected. Waiting for it: 1 tunnel and 1 file server; each starts when it connects."
+    expect(q("service-agent-note-edge")?.textContent).toBe("Its services start when it connects.");
+    // The row says only what it waits for and until when (#6888).
+    expect(q("tunnel-kind-a")?.textContent).toBe("Waiting for agent · until 02:28 Don't start");
+    // Which ones, by kind, are in the line's tooltip.
+    await act(async () => q("service-agent-edge")!.focus());
+    await flushAsync();
+    expect(document.querySelector("[role=tooltip]")?.textContent).toBe(
+      "Start when it connects: 1 tunnel and 1 file server"
     );
-    expect(text).not.toContain("may still run there");
+  });
+
+  it("names in its tooltip which wait and which may still run (#6888)", async () => {
+    const waits = {
+      ...AWAY,
+      error: "Starts when its agent connects. Waits until 02:28; after that, start it yourself.",
+    };
+    seed([
+      [tunnel("a", { host: EDGE }), "waiting", waits],
+      [tunnel("b", { host: EDGE }), "notReachable", AWAY],
+    ]);
+    await render();
+    await act(async () => q("service-agent-edge")!.focus());
+    await flushAsync();
+    expect(document.querySelector("[role=tooltip]")?.textContent).toBe(
+      "Start when it connects: 1 tunnel · May still run there: 1 tunnel"
+    );
+  });
+
+  it("says what Stop does on a row it cannot reach (#6888)", async () => {
+    seed([
+      [tunnel("a", { host: EDGE }), "notReachable", AWAY],
+      [tunnel("b", { host: EDGE }), "notReachable", AWAY],
+    ]);
+    await render();
+    const stop = q("tunnel-stop-a")!;
+    expect(stop.getAttribute("aria-label")).toBe("Stop");
+    await act(async () => stop.focus());
+    await flushAsync();
+    expect(document.querySelector("[role=tooltip]")?.textContent).toBe(
+      "Stops it when the agent connects"
+    );
   });
 
   it("is said once for file servers, too, and Enter on its line connects it", async () => {
@@ -452,9 +488,7 @@ describe("an offline agent", () => {
     );
     await render();
     expect(shown()).toEqual(["service-agent-edge", "server-item-s", "server-item-t"]);
-    expect(q("service-agent-edge")?.textContent).toContain(
-      "Not connected. 2 file servers may still run there"
-    );
+    expect(q("service-agent-count-edge")?.textContent).toBe("Offline · 2 services");
     expect(q("server-machine-s")).toBeNull();
     expect(q("server-reason-s")).toBeNull();
     act(() => q("service-agent-edge")!.focus());
@@ -481,8 +515,10 @@ describe("an offline agent", () => {
       "service-group-tunnels",
       "tunnel-item-here",
     ]);
-    expect(q("service-agent-edge")?.textContent).toContain(
-      "Not connected. 1 tunnel and 1 file server may still run there; termiHub will know when the agent is back."
+    // The part that runs here is not counted on the agent's line.
+    expect(q("service-agent-count-edge")?.textContent).toBe("Offline · 2 services");
+    expect(q("service-agent-note-edge")?.textContent).toBe(
+      "Services on this agent may still be running; termiHub cannot check until it connects."
     );
     expect(q("service-group-tunnels")?.textContent).toContain("1 of 1 running");
     expect(q("tunnel-item-hop")?.getAttribute("aria-level")).toBe("3");
@@ -501,7 +537,7 @@ describe("an offline agent", () => {
     useAppStore.setState({ keepTunnelRunning });
     await render();
     expect(q("service-agent-edge")?.textContent).toContain(
-      "Not connected. 2 tunnels and 1 file server will stop when the agent is back. Connect agent · Keep all running"
+      "Its services stop when it connects. Connect agent · Keep all running"
     );
     // A button at the end of its state line, not a link in its reason (#6320),
     // and not in the one-icon run slot (#6326).
@@ -520,7 +556,7 @@ describe("an offline agent", () => {
     ]);
     await render();
     expect(q("service-agent-keep-edge")).toBeNull();
-    expect(q("service-agent-edge")?.textContent).toContain("may still run there");
+    expect(q("service-agent-note-edge")?.textContent).toContain("may still be running");
   });
 
   it("with one service here is said on its row", async () => {

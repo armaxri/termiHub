@@ -5,6 +5,8 @@
  * writeTextFile plumbing, including the cancel (no path) and error paths.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import {
@@ -28,6 +30,7 @@ vi.mock("@/components/ui", () => ({
   toast: {
     success: (...a: unknown[]) => toastSuccess(...a),
     error: (...a: unknown[]) => toastError(...a),
+    failure: (f: ToastFailure) => failureTo(toastError, f),
   },
 }));
 

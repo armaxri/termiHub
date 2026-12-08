@@ -413,6 +413,7 @@ impl<R: Runtime> EmbeddedServerManager<R> {
     fn hosted_state(&self, cfg: &EmbeddedServerConfig, view: View<ServerState>) -> ServerState {
         let server_id = cfg.id.as_str();
         let app = &self.app_handle;
+        let mut waits_until_ms = None;
         let (status, reason) = match view {
             View::Running { mut state, .. } => {
                 // What the agent was sent is what it runs, until it restarts (#6774).
@@ -428,6 +429,7 @@ impl<R: Runtime> EmbeddedServerManager<R> {
                 Some(stopping_reason(app, &agent_id)),
             ),
             View::Waiting { on, until } => {
+                waits_until_ms = Some(until.timestamp_millis());
                 (ServerStatus::Waiting, Some(waiting_reason(&on, until)))
             }
             View::NotReachable { agent_id, why, .. } => (
@@ -439,6 +441,7 @@ impl<R: Runtime> EmbeddedServerManager<R> {
             status,
             cause: reason.as_ref().and_then(|reason| reason.cause),
             error: reason.map(|reason| reason.text),
+            waits_until_ms,
             ..stopped_state(server_id)
         }
     }
@@ -1269,6 +1272,7 @@ fn stopped_state(server_id: &str) -> ServerState {
         started_at: None,
         bound_address: None,
         restart_pending: false,
+        waits_until_ms: None,
     }
 }
 
@@ -1398,6 +1402,7 @@ fn synth_state_from_service_status(server_id: &str, status: &ServiceStatus) -> S
         started_at: None,
         bound_address: None,
         restart_pending: false,
+        waits_until_ms: None,
     }
 }
 

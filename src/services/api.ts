@@ -16,6 +16,7 @@ import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktop
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
+import type { DirectoryFallback } from "@/types/generated/DirectoryFallback";
 import type { ForegroundProgram } from "@/types/generated/ForegroundProgram";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
@@ -2985,16 +2986,28 @@ export async function getSshAlgorithms(sessionId: string): Promise<SshNegotiated
 }
 
 /**
- * The DTR / RTS levels of a direct serial session (#6753); `null` for any
- * other session, which hides the serial rows of the terminal menus.
+ * The starting directory a local shell could not use and where it started
+ * instead (#6757), for the strip above the terminal. `null` when the shell
+ * started where it was asked to, for other session types, and for an
+ * agent-hosted shell on an agent that predates it.
+ */
+export async function getDirectoryFallback(sessionId: string): Promise<DirectoryFallback | null> {
+  return await invoke<DirectoryFallback | null>("get_directory_fallback", { sessionId });
+}
+
+/**
+ * The DTR / RTS levels of a serial session (#6753), direct or on an agent
+ * (#6761); `null` for any other session and for an agent that cannot tell
+ * (an older one), which hides the serial rows of the terminal menus.
  */
 export async function getSerialLineState(sessionId: string): Promise<SerialLineState | null> {
   return await invoke<SerialLineState | null>("get_serial_line_state", { sessionId });
 }
 
 /**
- * Send a BREAK, set DTR / RTS, or pulse DTR on a direct serial session
- * (#6753). Resolves with the line levels once the line is restored.
+ * Send a BREAK, set DTR / RTS, or pulse DTR on a serial session (#6753),
+ * direct or on an agent (#6761). Resolves with the line levels once the line
+ * is restored.
  */
 export async function serialLineControl(
   sessionId: string,
@@ -3579,13 +3592,16 @@ export async function checkForUpdates(force: boolean): Promise<UpdateInfo> {
  * Download and verify the in-app update to `expectedVersion` (#5758). Rejects
  * when this install updates from the release page, when the signed manifest
  * offers another version, or when the signature does not verify. Installs
- * nothing.
+ * nothing. A rejection is an `AppUpdateError` (`{ kind, message }`, #6898).
  */
 export async function downloadAppUpdate(expectedVersion: string): Promise<void> {
   await invoke("download_app_update", { expectedVersion });
 }
 
-/** Install the downloaded update and restart termiHub (#5758). */
+/**
+ * Install the downloaded update and restart termiHub (#5758). A rejection is an
+ * `AppUpdateError` (`{ kind, message }`, #6898).
+ */
 export async function installAppUpdateAndRestart(): Promise<void> {
   await invoke("install_app_update_and_restart");
 }

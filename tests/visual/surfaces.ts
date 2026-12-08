@@ -234,7 +234,65 @@ export const STORE_DIALOGS: ReadonlyArray<{
       },
     ],
   },
+  {
+    // #6889: the running/idle/detach mix with unsaved editors, as Close shows
+    // it: which session ends ("Ends — running "make""), which keeps going in the
+    // background, which editors are discarded, and a red button naming them all.
+    name: "close-window-mix",
+    focus: "close-window-decision-end",
+    action: "setPendingWindowClose",
+    args: [closeMix("close")],
+  },
+  {
+    // #6889: the same mix when the app quits.
+    name: "quit-mix",
+    action: "setPendingWindowClose",
+    args: [closeMix("quit")],
+  },
 ];
+
+/**
+ * A window close with one running program, one idle prompt, one session that
+ * detaches and two unsaved editors (#6889).
+ */
+function closeMix(mode: "close" | "quit"): unknown {
+  return {
+    mode,
+    sessions: [
+      {
+        tabId: "t1",
+        sessionId: "s1",
+        title: "build",
+        connectionType: "local",
+        contentType: "terminal",
+        outcome: "terminate",
+        activity: { state: "running", program: "make" },
+      },
+      {
+        tabId: "t2",
+        sessionId: "s2",
+        title: "zsh",
+        connectionType: "local",
+        contentType: "terminal",
+        outcome: "terminate",
+        activity: { state: "idle" },
+      },
+      {
+        tabId: "t3",
+        sessionId: "s3",
+        title: "prod.example.com",
+        connectionType: "ssh",
+        contentType: "terminal",
+        outcome: "detach",
+      },
+    ],
+    otherWindows: mode === "close" ? [{ label: "main" }] : [],
+    dirtyEditors: [
+      { tabId: "e1", title: "deploy.yaml", movable: true },
+      { tabId: "e2", title: "nginx.conf", movable: true },
+    ],
+  };
+}
 
 /**
  * The first-use empty states (#6582) are captured at the default and the

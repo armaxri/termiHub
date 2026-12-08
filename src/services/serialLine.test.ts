@@ -1,6 +1,7 @@
 /**
  * Serial line control (#6753): the per-session line levels, the scrollback
- * marker each action writes, and the failure toast.
+ * marker each action writes, and the failure toast; agent-hosted serial tabs
+ * once their agent reports the levels (#6761).
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
@@ -16,7 +17,9 @@ vi.mock("@/components/ui", () => ({ toast: { error: toastError } }));
 import {
   TERMINAL_NOTE_EVENT,
   isSerialTerminalTab,
+  probeAgentSerialLine,
   refreshSerialLineState,
+  resetSerialLineProbes,
   runSerialLineAction,
   serialLineMarker,
   toggleDtrAction,
@@ -31,6 +34,7 @@ const LEVELS = { dtr: true, rts: true, rtsFlowControlled: false };
 beforeEach(() => {
   vi.clearAllMocks();
   useSerialLineStore.setState({ states: {} });
+  resetSerialLineProbes();
 });
 
 describe("serialLineMarker", () => {
@@ -80,6 +84,46 @@ describe("isSerialTerminalTab", () => {
       )
     ).toBe(false);
     expect(isSerialTerminalTab(null)).toBe(false);
+  });
+
+  // #6761: an agent-hosted serial tab is offered line control only once its
+  // agent reported the levels; an older agent never does.
+  const agentTab = tab({
+    config: {
+      type: "remote-session",
+      config: { agentId: "a1", sessionType: "serial", port: "/dev/ttyUSB0" },
+    } as TerminalTab["config"],
+  });
+
+  it("accepts an agent-hosted serial terminal once its levels are known", () => {
+    expect(isSerialTerminalTab(agentTab)).toBe(false);
+    expect(isSerialTerminalTab(agentTab, { s1: LEVELS })).toBe(true);
+    useSerialLineStore.getState().setState("s1", LEVELS);
+    expect(isSerialTerminalTab(agentTab)).toBe(true);
+    const agentShell = tab({
+      config: {
+        type: "remote-session",
+        config: { agentId: "a1", sessionType: "shell" },
+      } as TerminalTab["config"],
+    });
+    expect(isSerialTerminalTab(agentShell, { s1: LEVELS })).toBe(false);
+  });
+
+  it("asks an agent-hosted serial tab's agent once per session", async () => {
+    api.getSerialLineState.mockResolvedValue(LEVELS);
+    probeAgentSerialLine(agentTab);
+    probeAgentSerialLine(agentTab);
+    probeAgentSerialLine(tab({}));
+    await vi.waitFor(() => expect(useSerialLineStore.getState().states.s1).toEqual(LEVELS));
+    expect(api.getSerialLineState).toHaveBeenCalledTimes(1);
+    expect(api.getSerialLineState).toHaveBeenCalledWith("s1");
+  });
+
+  it("keeps an older agent's tab without the serial section", async () => {
+    api.getSerialLineState.mockResolvedValue(null);
+    probeAgentSerialLine(agentTab);
+    await vi.waitFor(() => expect(api.getSerialLineState).toHaveBeenCalled());
+    expect(isSerialTerminalTab(agentTab)).toBe(false);
   });
 });
 

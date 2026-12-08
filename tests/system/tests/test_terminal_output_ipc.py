@@ -70,7 +70,14 @@ class TestTerminalOutputIpc(TerminalUi, ConnectionsUi, SidebarUi, SystemTest):
         self.run_command(
             r"printf 'IPCCLR:\x1b[31mR\x1b[32mG\x1b[34mB\x1b[0m:END\n'"
         )
-        out = self.wait_for_output("IPCCLR:")
+        # Wait on the rendered tail "B:END", never on "IPCCLR:": the echoed command
+        # line contains "IPCCLR:" too, so that wait returned as soon as the echo
+        # rendered, before the printf output had arrived (#6353, macOS nightly
+        # 47883132862: the buffer ended at the half-drawn echo). The echo carries
+        # "B\x1b[0m:END" as typed escapes, so "B:END" only appears once xterm has
+        # rendered the payload line. A corrupted payload times out, and the timeout
+        # error shows the terminal tail.
+        out = self.wait_for_output("B:END")
         # xterm strips the color escapes from the buffer text; the visible letters
         # must survive verbatim and in order.
         assert "IPCCLR:RGB:END" in out, out

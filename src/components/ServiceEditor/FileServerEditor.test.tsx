@@ -207,7 +207,7 @@ describe("a new one", () => {
     await render();
     type("root", "/srv/fw");
     await press("save-start");
-    expect(toastError).toHaveBeenCalledWith("Failed to start fw", { description: "no" });
+    expect(toastError).toHaveBeenCalledWith("Couldn't start fw", { description: "no" });
     actions.closeTab.mockClear();
     actions.saveEmbeddedServer.mockRejectedValueOnce(new Error("disk full"));
     await press("save");

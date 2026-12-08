@@ -21,6 +21,7 @@ use crate::daemon::heartbeat::{self, Heartbeat};
 use crate::daemon::monitoring_rpc::{DaemonMonitoringProvider, MonitoringChannel};
 use crate::daemon::process_rpc::{DaemonProcessManager, ProcessChannel};
 use crate::daemon::protocol::{self, *};
+use crate::daemon::serial_line_rpc::{DaemonSerialLine, SerialLineChannel};
 use crate::daemon::transport::{self, BoxedReader, BoxedWriter};
 use crate::io::transport::NotificationSender;
 use crate::protocol::messages::JsonRpcNotification;
@@ -344,6 +345,8 @@ pub(crate) struct FeatureChannels {
     /// The algorithms the session's SSH transport negotiated, as the daemon
     /// reported them in [`MSG_SSH_ALGORITHMS`] (#5896).
     pub ssh_algorithms: Arc<std::sync::Mutex<Option<SshNegotiatedAlgorithms>>>,
+    /// Serial line control of a serial session's port (#6761).
+    pub serial_line: Arc<SerialLineChannel>,
 }
 
 impl FeatureChannels {
@@ -360,6 +363,8 @@ impl FeatureChannels {
         self.files.set_realpath_supported(false);
         self.files.set_truncate_supported(false);
         self.files.fail_all();
+        self.serial_line.set_supported(false);
+        self.serial_line.fail_all();
         self.output_flow.store(false, Ordering::SeqCst);
         self.output_credit.store(false, Ordering::SeqCst);
         // The daemon repeats them after Ready on every attach (#5896).
@@ -385,6 +390,8 @@ impl FeatureChannels {
                 && flags & CAP_FILE_RANGES != 0
                 && flags2 & CAP2_FILE_TRUNCATE != 0,
         );
+        self.serial_line
+            .set_supported(flags2 & CAP2_SERIAL_LINE != 0);
         self.output_flow
             .store(flags & CAP_OUTPUT_FLOW != 0, Ordering::SeqCst);
         self.output_credit
@@ -404,6 +411,7 @@ impl FeatureChannels {
         self.processes.fail_all();
         self.monitoring.fail_all();
         self.files.fail_all();
+        self.serial_line.fail_all();
     }
 }
 
@@ -796,6 +804,20 @@ impl DaemonClient {
         Some(Arc::new(DaemonFileBrowser::new(
             self.writer.clone(),
             self.features.files.clone(),
+        )))
+    }
+
+    /// Line control of the session's serial port, run inside the daemon
+    /// (#6761) — `None` when this worker does not currently hold the session
+    /// (evicted, or the daemon is gone) or when the daemon does not serve it
+    /// (not a serial session, or started by an agent that predates it).
+    pub fn serial_line(&self) -> Option<Arc<dyn termihub_core::connection::SerialLine>> {
+        if self.is_evicted() || !self.is_alive() || !self.features.serial_line.supported() {
+            return None;
+        }
+        Some(Arc::new(DaemonSerialLine::new(
+            self.writer.clone(),
+            self.features.serial_line.clone(),
         )))
     }
 
@@ -1725,6 +1747,11 @@ async fn read_frames(
                 MSG_MONITORING_EVENT => {
                     if let Some(features) = features {
                         features.monitoring.deliver(&frame.payload);
+                    }
+                }
+                MSG_SERIAL_LINE_RESPONSE => {
+                    if let Some(features) = features {
+                        features.serial_line.deliver(&frame.payload);
                     }
                 }
                 MSG_FILE_READ_DATA => {

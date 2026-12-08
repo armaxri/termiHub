@@ -132,3 +132,63 @@ export function windowCloseActivityLabel(session: WindowCloseSessionRow): string
   }
   return activity?.state === "idle" ? "idle" : null;
 }
+
+/** `1 session` / `2 sessions`, `1 editor` / `2 editors`. */
+function counted(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/**
+ * What closing (or quitting) does to the window's sessions, in one sentence
+ * (#6889): `Closing ends 1 and keeps 1 in the background, and stops 1
+ * automation.` A persistent session detaches and goes on in the background;
+ * "running" is kept for programs only, so the two are never confused.
+ */
+export function windowCloseOutcomeSentence(
+  sessions: ReadonlyArray<WindowCloseSessionRow>,
+  runs: number,
+  isQuit: boolean
+): string {
+  const kept = sessions.filter((s) => !s.starting && s.outcome === "detach").length;
+  const ended = sessions.length - kept;
+  const all = (n: number) => n === sessions.length;
+  const does = [
+    ...(ended > 0 ? [`ends ${all(ended) ? (ended === 1 ? "it" : "them") : ended}`] : []),
+    ...(kept > 0
+      ? [`keeps ${all(kept) ? (kept === 1 ? "it" : "them") : kept} in the background`]
+      : []),
+    ...(runs > 0 ? [`stops ${counted(runs, "automation")}`] : []),
+  ];
+  return `${isQuit ? "Quitting" : "Closing"} ${joinWords(does)}.`;
+}
+
+/**
+ * The destructive button's label, naming everything it destroys (#6889):
+ * `Close, end 1 session and discard 2 editors`, `Quit and end 2 sessions`,
+ * `Close and discard 1 editor`. `null` when it ends and discards nothing.
+ */
+export function windowCloseEndLabel(
+  isQuit: boolean,
+  endedSessions: number,
+  discardedEditors: number
+): string | null {
+  const verb = isQuit ? "Quit" : "Close";
+  const end = endedSessions > 0 ? `end ${counted(endedSessions, "session")}` : null;
+  const discard = discardedEditors > 0 ? `discard ${counted(discardedEditors, "editor")}` : null;
+  if (end && discard) return `${verb}, ${end} and ${discard}`;
+  if (end ?? discard) return `${verb} and ${end ?? discard}`;
+  return null;
+}
+
+/**
+ * A session row's outcome when the user closes (#6889): `Ends — running
+ * "make"`, `Ends — idle prompt`, `Ends`, or `Keeps in background` for a
+ * persistent session that detaches. A connection still starting has its own
+ * label in the dialog.
+ */
+export function windowCloseRowOutcome(session: WindowCloseSessionRow): string {
+  if (session.outcome === "detach") return "Keeps in background";
+  if (session.activity?.state === "idle") return "Ends — idle prompt";
+  const activity = windowCloseActivityLabel(session);
+  return activity ? `Ends — ${activity}` : "Ends";
+}

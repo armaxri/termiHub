@@ -544,6 +544,53 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     winLinuxDefault: { key: "ArrowRight", alt: true, shift: true },
     configurable: true,
   },
+  // Move tab to panel (#6750): the keyboard path into an existing panel,
+  // mirroring Focus panel. macOS adds Shift to the Focus panel chord; on
+  // Windows/Linux Ctrl+Alt+Shift+Arrow moves the window to another workspace
+  // (GNOME, KDE), so they ship unbound there.
+  {
+    action: "move-tab-to-panel-left",
+    label: "Move tab to panel left",
+    category: "navigation",
+    macDefault: { key: "ArrowLeft", meta: true, alt: true, shift: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "move-tab-to-panel-right",
+    label: "Move tab to panel right",
+    category: "navigation",
+    macDefault: { key: "ArrowRight", meta: true, alt: true, shift: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "move-tab-to-panel-up",
+    label: "Move tab to panel above",
+    category: "navigation",
+    macDefault: { key: "ArrowUp", meta: true, alt: true, shift: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "move-tab-to-panel-down",
+    label: "Move tab to panel below",
+    category: "navigation",
+    macDefault: { key: "ArrowDown", meta: true, alt: true, shift: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "merge-panel",
+    label: "Merge panel into its neighbour",
+    category: "navigation",
+    // Moves every tab of the active split into the neighbour that takes its
+    // space and drops the split, ending no session (#6750). Ships unbound;
+    // the panel toolbar and the panel-close dialog offer it too.
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+  },
   {
     action: "focus-next-region",
     label: "Focus next region",

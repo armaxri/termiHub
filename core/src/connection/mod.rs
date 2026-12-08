@@ -18,6 +18,7 @@ pub mod clipboard_dib;
 pub mod clipboard_image;
 pub mod connect_progress;
 pub mod connect_timeout;
+pub mod directory_fallback;
 pub mod end_cause;
 pub mod foreground_program;
 pub mod graphical;
@@ -58,6 +59,7 @@ pub use connect_timeout::{
     normalize_connection_settings, normalize_ftp_connect_timeout, CONNECT_TIMEOUT_KEY, FTP_TYPE_ID,
     LEGACY_FTP_TIMEOUT_KEY,
 };
+pub use directory_fallback::DirectoryFallback;
 pub use end_cause::{EndCauseSlot, SessionEndCause};
 pub use foreground_program::ForegroundProgram;
 pub use graphical::{
@@ -91,8 +93,8 @@ pub use registry::{
 pub use save_password::{normalize_save_password, LEGACY_SAVE_TO_STORE_KEY, SAVE_PASSWORD_KEY};
 pub use schema::*;
 pub use serial_line::{
-    SerialInputLines, SerialLineAction, SerialLineControl, SerialLineError, SerialLinePort,
-    SerialLineState,
+    SerialInputLines, SerialLine, SerialLineAction, SerialLineControl, SerialLineError,
+    SerialLinePort, SerialLineState,
 };
 pub use ssh_algorithms::SshNegotiatedAlgorithms;
 pub use validation::{validate_settings, ValidationError};
@@ -432,6 +434,16 @@ pub trait ConnectionType: Send + Sync {
         None
     }
 
+    /// Line control of the session's serial port wherever it is (#6761): the
+    /// port's own [`serial_line_control`](Self::serial_line_control) by
+    /// default, so a direct serial session needs nothing more. A proxy for a
+    /// session hosted elsewhere (an agent) overrides it to reach the port
+    /// there. `None` when the session has no serial line to control.
+    fn serial_line(&self) -> Option<Arc<dyn SerialLine>> {
+        self.serial_line_control()
+            .map(|control| control as Arc<dyn SerialLine>)
+    }
+
     /// The algorithms the session's SSH transport negotiated (#5896): cipher,
     /// MAC, key exchange and host-key algorithm, for the status bar's
     /// "Connection security" popover. `None` while disconnected and for every
@@ -453,6 +465,14 @@ pub trait ConnectionType: Send + Sync {
     /// server forwards it, while disconnected, and for every backend without
     /// X11 forwarding (the default).
     fn x11_forwarding_reason(&self) -> Option<X11ForwardingReason> {
+        None
+    }
+
+    /// The starting directory a local shell could not use and where it
+    /// started instead (#6757), read once connected. `None` when the shell
+    /// started where it was asked to, while disconnected, and for every
+    /// backend without a starting directory (the default).
+    fn directory_fallback(&self) -> Option<DirectoryFallback> {
         None
     }
 

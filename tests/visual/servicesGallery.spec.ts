@@ -1404,6 +1404,18 @@ for (const viewport of WINDOWS) {
           const sidebar = id("services-sidebar");
           let over = false;
           switch (state) {
+            case "services--agent-offline": {
+              // A group header: name, state and count; one short line (#6888).
+              const agent = page.locator("[data-testid^=service-agent-count-]");
+              await expect(agent).toHaveText("Offline · 5 services");
+              await expect(page.locator("[data-testid^=service-agent-note-]")).toHaveText(
+                "Services on this agent may still be running; termiHub cannot check until it connects."
+              );
+              await expect(page.locator(id("tunnel-kind-late"))).toContainText(
+                "Waiting for agent · until 14:32"
+              );
+              break;
+            }
             case "services--closed":
               await page.locator(id("service-group-tunnels")).click();
               await expect(page.locator("[data-testid^=tunnel-item-]")).toHaveCount(0);

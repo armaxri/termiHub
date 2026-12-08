@@ -160,7 +160,10 @@ def test_blanket_contended_factor_is_gone():
         deadlines.ui_budget(20.0)  # op is required
 
 
-@pytest.mark.parametrize("op", [deadlines.FILE_ROW_OP, deadlines.HOST_KEY_PROMPT_OP])
+@pytest.mark.parametrize(
+    "op",
+    [deadlines.FILE_ROW_OP, deadlines.TRANSFER_PANE_ROW_OP, deadlines.HOST_KEY_PROMPT_OP],
+)
 def test_formerly_unmeasured_loops_keep_their_effective_budget(monkeypatch, op):
     # #4216: the file-row and host-key loops trade the 2x factor for a named,
     # provisional deadline equal to what the factor gave their 20 s default.

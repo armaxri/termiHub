@@ -489,10 +489,7 @@ class TestProductRunSsh(
             drop_tab = self.tab_id_of(name)
             self.wait_connected(drop_tab)
             self.echo_round_trip(drop_tab, "PR_SSH_BEFORE_DROP")
-            new = self.wait(
-                lambda: control.new_sessions(before, self.app.pid) or False,
-                what="its sshd session",
-            )
+            new = self.wait_for_own_sessions(control, before, what="its sshd session")
             self.evidence(f"killing sshd session(s) {sorted(new)}")
             control.kill_sessions(new)
             self.wait(lambda: self.driver.exists("terminal-disconnect-overlay"), what="the overlay")

@@ -5,6 +5,7 @@ import { Button, Field, Input, NumberInput } from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, pingResultsTable, pingResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
+import { useReportNetworkRun } from "./networkToolTab";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useListenerGroup } from "@/hooks/useTauriListener";
@@ -56,6 +57,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   const [errorCode, setErrorCode] = useState<string | null>(null);
 
   const hostRef = useAutofocusSelect<HTMLInputElement>();
+  const reportRun = useReportNetworkRun();
 
   const taskIdRef = useRef<string | null>(null);
   // The listeners are registered from the Start click, not an effect; the group
@@ -94,6 +96,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   const handleStart = useCallback(async () => {
     if (!canStart) return;
 
+    reportRun(host);
     setStatus("running");
     setResults([]);
     setStats(null);
@@ -184,7 +187,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
       endSession();
       frontendLog("ping_panel", `Ping failed: ${errorMessage(err)}`);
     }
-  }, [host, intervalMs, count, canStart, endSession, listeners]);
+  }, [host, intervalMs, count, canStart, endSession, listeners, reportRun]);
 
   const handleStop = useCallback(async () => {
     if (!taskIdRef.current) return;
@@ -328,6 +331,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
               icon={<Play size={ICON_SIZE.sm} />}
               pendingLabel="Starting…"
               errorToast={false}
+              successFlash={false}
               type="submit"
               disabled={!canStart}
               onClick={handleStart}

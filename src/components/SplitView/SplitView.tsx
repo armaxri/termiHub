@@ -88,6 +88,7 @@ import { TerminalViewModeBanner } from "@/components/Terminal/TerminalViewModeBa
 import { TerminalReconnectPrompt } from "@/components/Terminal/TerminalReconnectPrompt";
 import { ImportedCommandBanner } from "@/components/Terminal/ImportedCommandBanner";
 import { InitialCommandHeldNotice } from "@/components/Terminal/InitialCommandHeldNotice";
+import { DirectoryFallbackStrip } from "@/components/Terminal/DirectoryFallbackStrip";
 import { ImportedConnectionPrompt } from "@/components/Terminal/ImportedConnectionPrompt";
 import {
   Spinner,
@@ -100,8 +101,14 @@ import { PanelDropZone } from "./PanelDropZone";
 import { EmptyWindowState } from "./EmptyWindowState";
 import { PanelErrorBoundary } from "./PanelErrorBoundary";
 import { ZoomOverlay } from "./ZoomOverlay";
+import { NetworkToolHost } from "./NetworkToolHost";
+import { NetworkToolSlot } from "./NetworkToolSlot";
 import { TerminalContextMenu, useTerminalQuickActionMode } from "./TerminalContextMenu";
-import { isSerialTerminalTab } from "@/services/serialLine";
+import {
+  isSerialTerminalTab,
+  probeAgentSerialLine,
+  useSerialLineStore,
+} from "@/services/serialLine";
 import {
   describePointerHits,
   dispatchTabDrop,
@@ -215,11 +222,6 @@ const WorkspaceEditor = lazy(() =>
     default: m.WorkspaceEditor,
   }))
 );
-const NetworkDiagnosticPanel = lazy(() =>
-  import("@/components/NetworkTools/NetworkDiagnosticPanel").then((m) => ({
-    default: m.NetworkDiagnosticPanel,
-  }))
-);
 const TransferView = lazy(() =>
   import("@/components/TransferView").then((m) => ({ default: m.TransferView }))
 );
@@ -272,6 +274,8 @@ export function SplitView() {
   const moveTabToWindow = useAppStore((s) => s.moveTabToWindow);
   const setDraggingTabId = useAppStore((s) => s.setDraggingTabId);
   const zoomedTabId = useAppStore((s) => s.zoomedTabId);
+  // An agent-hosted serial tab's rows appear once its levels are known (#6761).
+  const serialLineStates = useSerialLineStore((s) => s.states);
   const setZoomedTabId = useAppStore((s) => s.setZoomedTabId);
   const terminalSpawnErrors = useAppStore((s) => s.terminalSpawnErrors);
   // Connecting flags sourced from the authoritative `session-lifecycle` region
@@ -459,6 +463,8 @@ export function SplitView() {
 
   return (
     <div className="split-view-groups">
+      {/* Every network tool tab's panel, rendered once; slots show it (#6873). */}
+      <NetworkToolHost />
       {tabGroups.map((group) => {
         const isActive = group.id === activeTabGroupId;
         // The group that owns the drag in flight, else the visible one (#6201).
@@ -617,7 +623,9 @@ export function SplitView() {
                 // in-panel one (#4915) — previously only the title's tab menu.
                 <TerminalContextMenu
                   tabId={zoomedTabId}
-                  serialSessionId={isSerialTerminalTab(zoomedTab) ? zoomedTab.sessionId : null}
+                  serialSessionId={
+                    isSerialTerminalTab(zoomedTab, serialLineStates) ? zoomedTab.sessionId : null
+                  }
                   quickAction={zoomQuickAction}
                   triggerTestId={`zoom-terminal-context-trigger-${zoomedTabId}`}
                   className="terminal-context-trigger"
@@ -684,11 +692,8 @@ export function SplitView() {
                 />
               ) : zoomedTab.contentType === "network-diagnostic" &&
                 zoomedTab.networkDiagnosticMeta ? (
-                <NetworkDiagnosticPanel
-                  key={`zoom-${zoomedTabId}`}
-                  meta={zoomedTab.networkDiagnosticMeta}
-                  isVisible={true}
-                />
+                // The zoom shows the tab's live tool, not a fresh copy (#6873).
+                <NetworkToolSlot key={`zoom-${zoomedTabId}`} tabId={zoomedTabId} isVisible={true} />
               ) : zoomedTab.contentType === "transfer-view" && zoomedTab.transferViewMeta ? (
                 <TransferView
                   key={`zoom-${zoomedTabId}`}
@@ -862,6 +867,13 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
 
   const zoomedTabId = useAppStore((s) => s.zoomedTabId);
   const renameTab = useAppStore((s) => s.renameTab);
+  // Serial line levels: an agent-hosted serial tab gets its serial menu rows
+  // once its agent reported them (#6761); the shown tab asks for them.
+  const serialLineStates = useSerialLineStore((s) => s.states);
+  const shownTab = panel.tabs.find((t) => t.id === panel.activeTabId);
+  useEffect(() => {
+    probeAgentSerialLine(shownTab);
+  }, [shownTab]);
   const tabHorizontalScrolling = useAppStore((s) => s.tabHorizontalScrolling);
   const setTabHorizontalScrolling = useAppStore((s) => s.setTabHorizontalScrolling);
   const tabColors = useAppStore((s) => s.tabColors);
@@ -1007,12 +1019,11 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
                 />
               </Suspense>
             ) : tab.contentType === "network-diagnostic" && tab.networkDiagnosticMeta ? (
-              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-                <NetworkDiagnosticPanel
-                  meta={tab.networkDiagnosticMeta}
-                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-                />
-              </Suspense>
+              <NetworkToolSlot
+                key={tab.id}
+                tabId={tab.id}
+                isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+              />
             ) : tab.contentType === "transfer-view" && tab.transferViewMeta ? (
               <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
                 <TransferView
@@ -1068,7 +1079,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
               <TerminalContextMenu
                 key={tab.id}
                 tabId={tab.id}
-                serialSessionId={isSerialTerminalTab(tab) ? tab.sessionId : null}
+                serialSessionId={isSerialTerminalTab(tab, serialLineStates) ? tab.sessionId : null}
                 quickAction={useQuickAction}
                 triggerTestId={`terminal-context-trigger-${tab.id}`}
                 className={
@@ -1319,6 +1330,11 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
         />
       )}
       {showDisconnectOverlay && <TerminalDisconnectOverlay tabId={tabId} isActive={isVisible} />}
+      {/* #6757: a live local shell that started in home — its directory is missing.
+          It shares the top-notice inset, so only while no other top strip shows. */}
+      {!isEvicted && !isExited && !showDisconnectOverlay && setupNotice === null && (
+        <DirectoryFallbackStrip tabId={tabId} />
+      )}
       {/* #4078: the host refused the shell but SFTP works — no terminal to show. */}
       {!isEvicted && <TerminalFilesOnlyPanel tabId={tabId} isActive={isVisible} />}
       {isImportedConnectionHeld && <ImportedConnectionPrompt tabId={tabId} isVisible />}

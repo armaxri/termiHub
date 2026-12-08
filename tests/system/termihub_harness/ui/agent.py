@@ -725,6 +725,19 @@ class AgentUi(HarnessMixin):
             what="the agent-setup dialog to close",
         )
 
+    def close_agent_setup_if_present(self) -> None:
+        """Close the agent-setup dialog if one is open (for teardown, #6880).
+
+        A failed attempt can leave the dialog open (a running setup, or the
+        form with its "Setup failed" error); its overlay then covers the next
+        attempt's buttons. A running setup is cancelled first; a no-op when no
+        dialog is showing.
+        """
+        if self.driver.exists(self.SETUP_CANCEL_RUNNING):
+            self.cancel_running_agent_setup()
+        if self.driver.exists(self.SETUP_CANCEL):
+            self.cancel_agent_setup()
+
     # ── deferred-update banner ──────────────────────────────────────────────────
     def announce_agent_update(
         self,

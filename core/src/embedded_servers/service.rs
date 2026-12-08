@@ -506,6 +506,7 @@ impl EmbeddedServerService {
                     started_at: Some(active.started_at.clone()),
                     bound_address: Some(bound_address(config, active.local_addr)),
                     restart_pending: false,
+                    waits_until_ms: None,
                 }
             }
             // Not listening: stopped, or why the last start failed.
@@ -520,6 +521,7 @@ impl EmbeddedServerService {
                     started_at: None,
                     bound_address: None,
                     restart_pending: false,
+                    waits_until_ms: None,
                 }
             }
         })
@@ -751,6 +753,7 @@ pub(super) fn build_status_state(
         started_at,
         bound_address: None,
         restart_pending: false,
+        waits_until_ms: None,
     }
 }
 
