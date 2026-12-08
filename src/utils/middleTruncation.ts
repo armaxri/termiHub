@@ -304,20 +304,29 @@ export function splitNamesAmongSiblings(
 }
 
 /**
- * The narrowest a cut head may draw (#6471): its first character and "…"
- * (`K…`). A head narrower than that shows a bare stub with no sign of the cut.
+ * How many characters a cut head keeps before its tail gives way to a shorter
+ * one (#6861): a head of fewer no longer reads as the name
+ * (`Ni…database replica`).
+ */
+export const MIN_HEAD_READ_CHARS = 4;
+
+/**
+ * The narrowest a cut head may draw (#6471, #6861): its first
+ * {@link MIN_HEAD_READ_CHARS} characters and "…" (`Nigh…`). A narrower head
+ * shows a stub that no longer reads as the name, or no "…" at all (`K`).
  */
 export function minCutHead(head: string): string {
-  return `${Array.from(head)[0] ?? ""}…`;
+  return `${Array.from(head).slice(0, MIN_HEAD_READ_CHARS).join("").trimEnd()}…`;
 }
 
 /**
- * Whether a sibling-aware `tail` leaves its `head` room for at least
- * {@link minCutHead} in a label `room` wide (#6471). `measure` gives a text's
- * width in the label's font. A long sibling tail (`production cluster`) in a
- * narrow row would otherwise squeeze the head to `K` with no "…" at all.
+ * Whether `tail` leaves its `head` room for at least {@link minCutHead} in a
+ * label `room` wide (#6471, #6861). `measure` gives a text's width in the
+ * label's font. A long tail (`production cluster`, `database replica`) in a
+ * narrow row would otherwise squeeze the head to a stub (`Ni…`) or to `K`
+ * with no "…" at all.
  */
-export function siblingTailLeavesHeadRoom(
+export function tailLeavesHeadRoom(
   head: string,
   tail: string,
   room: number,
@@ -327,11 +336,50 @@ export function siblingTailLeavesHeadRoom(
 }
 
 /**
- * {@link splitNameAmongSiblings} for a label `room` wide (#6471): a
- * sibling-aware tail is kept only while the head still has room for its
- * first character and "…"; otherwise the name is cut as it is alone
- * ({@link splitNameForMiddleTruncation}), whose shorter tail leaves the head
- * room. A name that fits whole keeps the sibling split (nothing is cut).
+ * The tails a cut name may keep, longest first (#6471, #6861): its own split
+ * (`first`: among its siblings, or alone), then the name cut as it is alone
+ * ({@link splitNameForMiddleTruncation}), then with whole words for no more
+ * than `tailChars` (`replica`, not `database replica`). Each is shorter than
+ * the one before; a label too narrow for one gives way to the next, so the
+ * head keeps a readable start. A name that is not cut has only `first`.
+ */
+export function nameSplitLadder(
+  text: string,
+  first: MiddleTruncationParts,
+  tailChars: number = MIDDLE_TRUNCATION_TAIL_CHARS
+): MiddleTruncationParts[] {
+  const ladder = [first];
+  if (first.tail === "") return ladder;
+  for (const next of [
+    splitNameForMiddleTruncation(text, tailChars),
+    splitForMiddleTruncation(text, tailChars, tailChars),
+  ]) {
+    const last = ladder[ladder.length - 1];
+    if (next.tail !== "" && next.tail.length < last.tail.length) ladder.push(next);
+  }
+  return ladder;
+}
+
+/**
+ * The first of `tails` (longest first, {@link nameSplitLadder}) that leaves
+ * `head` room for {@link minCutHead} in a label `room` wide; the last, the
+ * shortest, when none does.
+ */
+export function firstTailWithHeadRoom(
+  head: string,
+  tails: readonly string[],
+  room: number,
+  measure: (text: string) => number
+): number {
+  const index = tails.findIndex((tail) => tailLeavesHeadRoom(head, tail, room, measure));
+  return index < 0 ? tails.length - 1 : index;
+}
+
+/**
+ * {@link splitNameAmongSiblings} for a label `room` wide (#6471, #6861): the
+ * longest tail of its {@link nameSplitLadder} that still leaves the head
+ * room for {@link minCutHead}. A name that fits whole keeps the sibling split
+ * (nothing is cut).
  */
 export function splitNameAmongSiblingsWithin(
   text: string,
@@ -342,7 +390,7 @@ export function splitNameAmongSiblingsWithin(
 ): MiddleTruncationParts {
   const parts = splitNameAmongSiblings(text, siblings, tailChars);
   if (measure(text) <= room + 0.5) return parts;
-  const plain = splitNameForMiddleTruncation(text, tailChars);
-  if (parts.tail === plain.tail) return parts;
-  return siblingTailLeavesHeadRoom(parts.head, parts.tail, room, measure) ? parts : plain;
+  const ladder = nameSplitLadder(text, parts, tailChars);
+  const tails = ladder.map((p) => p.tail);
+  return ladder[firstTailWithHeadRoom(parts.head, tails, room, measure)];
 }
