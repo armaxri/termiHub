@@ -11,14 +11,14 @@
 use windows_sys::core::GUID;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Get_Device_IDW, CM_Get_Parent, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo,
-    SetupDiGetClassDevsW, SetupDiOpenDevRegKey, CR_SUCCESS, DICS_FLAG_GLOBAL, DIGCF_PRESENT,
-    DIREG_DEV, GUID_DEVCLASS_MODEM, GUID_DEVCLASS_PORTS, HDEVINFO, MAX_DEVICE_ID_LEN,
-    SP_DEVINFO_DATA,
+    SetupDiGetClassDevsW, SetupDiGetDeviceRegistryPropertyW, SetupDiOpenDevRegKey, CR_SUCCESS,
+    DICS_FLAG_GLOBAL, DIGCF_PRESENT, DIREG_DEV, GUID_DEVCLASS_MODEM, GUID_DEVCLASS_PORTS, HDEVINFO,
+    MAX_DEVICE_ID_LEN, SPDRP_FRIENDLYNAME, SPDRP_MFG, SP_DEVINFO_DATA,
 };
 use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
 use windows_sys::Win32::System::Registry::{RegCloseKey, RegQueryValueExW, HKEY, KEY_READ, REG_SZ};
 
-use super::{usb_identity_from_windows_device_id, SerialDeviceIdentity};
+use super::{usb_identity_from_windows_device_id, SerialDeviceDetails, SerialDeviceIdentity};
 
 /// How far up the device tree to look for the USB device. A COM port is at
 /// most a couple of levels below it (interface, vendor bus); the bound only
@@ -39,9 +39,25 @@ impl Drop for DevInfoSet {
 
 /// The USB identity of the device behind COM port `port` (e.g. `COM3`).
 pub(super) fn usb_identity(port: &str) -> Option<SerialDeviceIdentity> {
-    let mut dev_inst = [GUID_DEVCLASS_PORTS, GUID_DEVCLASS_MODEM]
-        .iter()
-        .find_map(|class| find_port_dev_inst(class, port))?;
+    let found = find_port(port)?;
+    identity_above(found.dev_inst)
+}
+
+/// The friendly name, manufacturer and USB identity of the device behind COM
+/// port `port` (#6932).
+pub(super) fn port_details(port: &str) -> SerialDeviceDetails {
+    let Some(found) = find_port(port) else {
+        return SerialDeviceDetails::default();
+    };
+    SerialDeviceDetails {
+        identity: identity_above(found.dev_inst),
+        description: found.friendly_name,
+        manufacturer: found.manufacturer,
+    }
+}
+
+/// The USB identity of the first whole USB device at or above `dev_inst`.
+fn identity_above(mut dev_inst: u32) -> Option<SerialDeviceIdentity> {
     for _ in 0..MAX_ANCESTORS {
         if let Some(identity) = usb_identity_from_windows_device_id(&device_id(dev_inst)?) {
             return Some(identity);
@@ -57,9 +73,25 @@ pub(super) fn usb_identity(port: &str) -> Option<SerialDeviceIdentity> {
     None
 }
 
-/// The devnode of the present device in setup class `class` whose `PortName`
-/// is `port` (compared case-insensitively, like Windows does).
-fn find_port_dev_inst(class: &GUID, port: &str) -> Option<u32> {
+/// A present COM port's devnode and what the device manager calls it.
+struct FoundPort {
+    dev_inst: u32,
+    /// `SPDRP_FRIENDLYNAME`, e.g. `USB Serial Device (COM5)`.
+    friendly_name: Option<String>,
+    /// `SPDRP_MFG`, e.g. `FTDI`.
+    manufacturer: Option<String>,
+}
+
+/// The port `port` in the `Ports` or `Modem` setup class.
+fn find_port(port: &str) -> Option<FoundPort> {
+    [GUID_DEVCLASS_PORTS, GUID_DEVCLASS_MODEM]
+        .iter()
+        .find_map(|class| find_port_in_class(class, port))
+}
+
+/// The present device in setup class `class` whose `PortName` is `port`
+/// (compared case-insensitively, like Windows does).
+fn find_port_in_class(class: &GUID, port: &str) -> Option<FoundPort> {
     // SAFETY: `class` points to a valid GUID; no enumerator or window is passed.
     let set = unsafe {
         SetupDiGetClassDevsW(class, std::ptr::null(), std::ptr::null_mut(), DIGCF_PRESENT)
@@ -91,10 +123,43 @@ fn find_port_dev_inst(class: &GUID, port: &str) -> Option<u32> {
             RegCloseKey(key);
         }
         if name.is_some_and(|n| n.eq_ignore_ascii_case(port)) {
-            return Some(data.DevInst);
+            return Some(FoundPort {
+                dev_inst: data.DevInst,
+                friendly_name: device_property_string(&set, &data, SPDRP_FRIENDLYNAME),
+                manufacturer: device_property_string(&set, &data, SPDRP_MFG),
+            });
         }
     }
     None
+}
+
+/// A string registry property (`SPDRP_*`) of a device in `set`.
+fn device_property_string(
+    set: &DevInfoSet,
+    data: &SP_DEVINFO_DATA,
+    property: u32,
+) -> Option<String> {
+    let mut kind = 0u32;
+    let mut buf = [0u16; 256];
+    // SAFETY: `set.0` and `data` describe a device of that set; `buf` holds
+    // the byte size passed, and a NULL required-size pointer is allowed.
+    let ok = unsafe {
+        SetupDiGetDeviceRegistryPropertyW(
+            set.0,
+            data,
+            property,
+            &mut kind,
+            buf.as_mut_ptr().cast(),
+            std::mem::size_of_val(&buf) as u32,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 || kind != REG_SZ {
+        return None;
+    }
+    let value = utf16_until_nul(&buf);
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_string())
 }
 
 /// A `REG_SZ` value of an open registry key.

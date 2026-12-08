@@ -709,33 +709,60 @@ pub fn get_default_shell() -> Option<String> {
     shell_detect::detect_default_shell()
 }
 
+/// The Linux `/dev` prefixes the user enabled, or `None` when none were saved
+/// (all built-in prefixes apply).
+fn enabled_serial_prefixes(conn_manager: &ConnectionManager) -> Option<Vec<String>> {
+    conn_manager
+        .get_settings()
+        .serial_port_scan_prefixes
+        .map(|prefixes| {
+            prefixes
+                .into_iter()
+                .filter(|p| p.enabled)
+                .map(|p| p.prefix)
+                .collect()
+        })
+}
+
 /// List available serial ports, respecting the user-configured prefix set.
 ///
 /// When no prefix list has been saved, all built-in prefixes are used. The
-/// result is in natural order (`COM3 < COM10`, #5066). The serial editor polls
-/// this every ~1.5 s while it is visible, so the enumeration runs on the
-/// blocking pool rather than the main thread.
+/// result is in natural order (`COM3 < COM10`, #5066) and is the full
+/// enumeration (a macOS `tty.*` twin included), so a configured port is
+/// found as long as it exists. The enumeration runs on the blocking pool
+/// rather than the main thread.
 #[tauri::command]
 pub async fn list_serial_ports(
     conn_manager: State<'_, ConnectionManager>,
 ) -> Result<Vec<String>, TerminalError> {
-    let enabled: Option<Vec<String>> =
-        conn_manager
-            .get_settings()
-            .serial_port_scan_prefixes
-            .map(|prefixes| {
-                prefixes
-                    .into_iter()
-                    .filter(|p| p.enabled)
-                    .map(|p| p.prefix)
-                    .collect()
-            });
+    let enabled = enabled_serial_prefixes(&conn_manager);
     tauri::async_runtime::spawn_blocking(move || match enabled {
         Some(prefixes) => {
             let enabled: Vec<&str> = prefixes.iter().map(String::as_str).collect();
             termihub_core::session::serial::list_serial_ports_with_enabled_prefixes(&enabled)
         }
         None => termihub_core::session::serial::list_serial_ports(),
+    })
+    .await
+    .map_err(|e| TerminalError::InternalError(format!("Serial port enumeration failed: {e}")))
+}
+
+/// List the serial ports to offer in the Port field and on a "port not
+/// found" screen, with the device behind each (#6932): one `cu.*` entry per
+/// macOS device, no Bluetooth or debug consoles, and the device's name,
+/// maker and USB ids where the OS reports them. The serial editor polls this
+/// every ~1.5 s while it is visible, so it runs on the blocking pool.
+#[tauri::command]
+pub async fn list_serial_port_infos(
+    conn_manager: State<'_, ConnectionManager>,
+) -> Result<Vec<termihub_core::session::serial_port_info::SerialPortInfo>, TerminalError> {
+    let enabled = enabled_serial_prefixes(&conn_manager);
+    tauri::async_runtime::spawn_blocking(move || match enabled {
+        Some(prefixes) => {
+            let enabled: Vec<&str> = prefixes.iter().map(String::as_str).collect();
+            termihub_core::session::serial::list_serial_port_infos_with_enabled_prefixes(&enabled)
+        }
+        None => termihub_core::session::serial::list_serial_port_infos(),
     })
     .await
     .map_err(|e| TerminalError::InternalError(format!("Serial port enumeration failed: {e}")))

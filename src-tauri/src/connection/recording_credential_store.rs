@@ -14,6 +14,7 @@ pub(crate) struct RecordingStore {
     pub(crate) calls: Mutex<Vec<String>>,
     pub(crate) fail_gets: bool,
     pub(crate) fail_sets: bool,
+    pub(crate) fail_removes: bool,
     /// Reported as locked by [`CredentialStore::status`] while set.
     pub(crate) locked: std::sync::atomic::AtomicBool,
 }
@@ -75,6 +76,9 @@ impl CredentialStore for RecordingStore {
 
     fn remove(&self, key: &CredentialKey) -> Result<()> {
         self.log(format!("remove {key}"));
+        if self.fail_removes {
+            anyhow::bail!("store is locked");
+        }
         self.values.lock().unwrap().remove(&key.to_string());
         Ok(())
     }

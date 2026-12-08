@@ -199,6 +199,9 @@ pub(crate) struct HandshakeContext {
     /// The name of the connection the connect runs for (#5943): the trust
     /// prompt carries it so a prompt with no owning tab names its connection.
     pub connection_name: Option<String>,
+    /// Where the handshake sits on a jump-host path (#6968): the trust prompt
+    /// says a bastion's key is for a hop. `None` for a direct connect.
+    pub role: Option<super::host_key::HostKeyRole>,
     /// Cancelled when the connecting task stops waiting for the handshake
     /// (abort, connect timeout): the open prompt is then dropped — dismissed.
     pub abandoned: CancellationToken,
@@ -466,6 +469,7 @@ impl russh::client::Handler for TermiHubHandler {
             fingerprint: super::host_key::fingerprint_sha256(server_public_key),
             known_hosts,
             known_hosts_previous,
+            role: self.handshake.role,
         };
         if self.handshake.unattended {
             // Unattended (#3527): never prompt — only an already-trusted key

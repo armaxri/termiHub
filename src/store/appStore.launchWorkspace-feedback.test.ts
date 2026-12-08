@@ -9,6 +9,8 @@
  * both paths now surface user feedback via the shared toast hub.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 
 vi.mock("@/services/storage", () => ({
   loadConnections: vi.fn(() =>
@@ -49,6 +51,9 @@ vi.mock("@/components/ui", () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
+    failure(f: ToastFailure) {
+      return failureTo(this.error, f);
+    },
     info: vi.fn(),
     loading: vi.fn(),
     promise: vi.fn(),

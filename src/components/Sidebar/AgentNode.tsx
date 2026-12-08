@@ -98,6 +98,7 @@ import { collectLiveTabs } from "@/store/layoutHelpers";
 import { agentSessionLabels } from "./agentSessionLabels";
 import { focusTabAnywhere, useOpenAgentSessionTabs } from "./openAgentSessionTabs";
 import { agentShellTabTitle, numberedTabTitle } from "@/utils/defaultTabTitle";
+import { agentReadsStoredSecret } from "@/utils/agentStoredSecret";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
@@ -1571,8 +1572,9 @@ export function AgentNode({
         // for the full error (#6526). A host without the agent is no failure:
         // its row offers Set up agent.
         if (!notInstalled) {
-          toast.error(`Could not connect to ${agent.name}`, {
-            description: agentFailureReason(classified, agent.config.host).text,
+          toast.failure({
+            title: `Couldn't connect to ${agent.name}`,
+            reason: agentFailureReason(classified, agent.config.host).text,
             action: {
               label: "Show error",
               onClick: () => {
@@ -1603,7 +1605,7 @@ export function AgentNode({
       // The store action rejects and leaves the feedback to us (#5278). The
       // reconnect still runs: it is what the user asked for, and it reports its
       // own outcome. The store action has already logged the failure.
-      toast.error(`Failed to disconnect agent: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't disconnect agent`, reason: err });
     }
     void handleConnect();
   }, [agent.id, disconnectRemoteAgent, handleConnect, markUserEnded]);
@@ -1683,7 +1685,7 @@ export function AgentNode({
     } catch (err) {
       clearUserEnded();
       // The store action has already logged the failure.
-      toast.error(`Failed to disconnect agent: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't disconnect agent`, reason: err });
       throw err;
     }
   }, [agent.id, disconnectRemoteAgent, markUserEnded, clearUserEnded]);
@@ -1718,7 +1720,7 @@ export function AgentNode({
   // The "…" and context menus have no error state: report a failed shutdown here.
   const handleShutdownFromMenu = useCallback(() => {
     handleShutdown().catch((err: unknown) => {
-      toast.error(`Failed to shut down agent: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't shut down agent`, reason: err });
     });
   }, [handleShutdown]);
 
@@ -1729,7 +1731,7 @@ export function AgentNode({
   const handleOpenUpdate = useCallback(async () => {
     const proceed = await ensureCredentialStoreUnlocked({
       authMethod: agent.config.authMethod,
-      savePassword: agent.config.savePassword,
+      savePassword: agentReadsStoredSecret(agent.config),
       credentialRef: agent.config.credentialRef,
     });
     if (!proceed) return;
@@ -1739,7 +1741,7 @@ export function AgentNode({
         const resolution = await resolveConnectionCredential(
           agent.id,
           config.authMethod,
-          config.savePassword,
+          agentReadsStoredSecret(config),
           config.credentialRef
         );
         if (resolution.usedStoredCredential && resolution.password) {
@@ -1756,7 +1758,7 @@ export function AgentNode({
       setUpdateDialog({ config, otherHosts });
     } catch (err) {
       frontendLog("agent_node", `Failed to prepare agent update: ${errorMessage(err)}`);
-      toast.error(`Could not check who is connected to ${agent.name}: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't check who is connected to ${agent.name}`, reason: err });
     }
   }, [agent.id, agent.name, agent.config, requestPassword]);
 
@@ -1772,7 +1774,7 @@ export function AgentNode({
       await cancelConnectAgent(agent.id);
     } catch (err) {
       frontendLog("agent_node", `Failed to cancel agent connect: ${errorMessage(err)}`);
-      toast.error(`Failed to cancel: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't cancel`, reason: err });
     }
   }, [agent.id, markUserEnded]);
 
@@ -1803,7 +1805,8 @@ export function AgentNode({
         config: {
           agentId: agent.id,
           sessionType: "serial",
-          serialPort: port,
+          // The agent's serial backend reads `port` (#6970).
+          port,
           persistent: false,
         },
       });

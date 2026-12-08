@@ -19,6 +19,9 @@ pub mod local_shell_scratch_env;
 mod cwd_follow_thread;
 #[cfg(feature = "local-shell")]
 mod local_shell_env;
+// A connection's environment variable list, invalid names skipped (#6995).
+#[cfg(any(feature = "local-shell", all(feature = "wsl", windows)))]
+mod env_list;
 // The exit status of a local shell that ended on its own (#5742); also the
 // slot behind the WSL shell's (#5796).
 #[cfg(any(feature = "local-shell", all(feature = "wsl", windows), test))]

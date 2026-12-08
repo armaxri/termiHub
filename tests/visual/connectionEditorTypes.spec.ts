@@ -152,6 +152,18 @@ const SCENARIO: VisualScenario = {
   extraConnections: [...Object.values(ROWS), TEST_ROW],
   answers: {
     list_serial_ports: ["/dev/ttyUSB0", "/dev/ttyACM0", "/dev/tty.usbserial-A50285BI"],
+    // The Port field lists devices (#6932).
+    list_serial_port_infos: [
+      { path: "/dev/ttyACM0", description: "Arduino Uno", vendorId: "2341", productId: "0043" },
+      {
+        path: "/dev/ttyUSB0",
+        description: "FT232R USB UART",
+        manufacturer: "FTDI",
+        vendorId: "0403",
+        productId: "6001",
+      },
+      { path: "/dev/cu.usbserial-A50285BI", description: "CP2102 USB to UART Bridge Controller" },
+    ],
     list_docker_containers: [
       {
         id: "4f1c2a9e7b3d",
@@ -222,6 +234,15 @@ for (const win of CAPTURE_WINDOWS) {
               (document.activeElement as HTMLElement | null)?.blur();
               el.scrollIntoView({ block: "start" });
             });
+          if (state === "serial") {
+            // The Port field counts the detected ports and names the device (#6932).
+            await expect(page.locator(`${EDITOR} ${id("field-port-count")}`)).toHaveText(
+              "3 ports found"
+            );
+            await expect(page.locator(`${EDITOR} ${id("field-port-device")}`)).toHaveText(
+              "FT232R USB UART"
+            );
+          }
           await restPointer(page);
           await CAPTURES.shoot(page, state, win, theme, EDITOR);
         }

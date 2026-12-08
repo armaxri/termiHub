@@ -22,7 +22,7 @@ import type { AgentSessionInfo } from "@/types/generated/AgentSessionInfo";
 import { TerminalTab } from "@/types/terminal";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { errorMessage } from "@/utils/errorMessage";
-import { backendErrorMessage, isAuthFailure } from "@/utils/backendErrorCode";
+import { backendErrorMessage, isAuthFailure, isNotFoundFailure } from "@/utils/backendErrorCode";
 import { frontendLog } from "@/utils/frontendLog";
 import { resolveAgentSpawnAction, type AgentSpawnAction } from "./terminalConnectionPlan";
 
@@ -169,6 +169,8 @@ export interface AgentSpawnFailureInput {
   maxAttempts: number;
   /** Records the classified spawn error on the tab (the overlay's failure text). */
   setClassifiedSpawnError: (tabId: string, err: unknown) => void;
+  /** The agent session's type (`shell`, `serial`, …), when known (#6956). */
+  sessionType?: string;
 }
 
 /**
@@ -178,6 +180,8 @@ export interface AgentSpawnFailureInput {
  * and applies the effects of every *terminal* outcome:
  *
  * - `authFailed` — stop with the typed auth error (credential re-entry, #3089);
+ * - `serialPortMissing` — stop with the typed not-found error, whose screen
+ *   offers the agent host's ports (#6956);
  * - `waitForAgent` — the transport is still (re)connecting: park the tab; the
  *   `agent-state-change` handler wakes it via {@link wakeWaitingAgentTabs};
  * - `reconnectAgentThenWait` — the transport is gone: park the tab and
@@ -191,7 +195,7 @@ export interface AgentSpawnFailureInput {
  * @returns The chosen action, so the caller can stop or continue its loop.
  */
 export function applyAgentSpawnFailure(input: AgentSpawnFailureInput): AgentSpawnAction {
-  const { tabId, agentId, err, attempt, maxAttempts, setClassifiedSpawnError } = input;
+  const { tabId, agentId, err, attempt, maxAttempts, setClassifiedSpawnError, sessionType } = input;
 
   // Check whether the agent transport itself is still connecting.
   const agentState = currentAgentsView().remoteAgents.find(
@@ -205,12 +209,14 @@ export function applyAgentSpawnFailure(input: AgentSpawnFailureInput): AgentSpaw
     attempt,
     maxAttempts,
     authFailed: isAuthFailure(err),
+    serialPortMissing: sessionType === "serial" && isNotFoundFailure(err),
   });
 
-  if (action.kind === "authFailed") {
+  if (action.kind === "authFailed" || action.kind === "serialPortMissing") {
     // The agent-hosted server rejected the credentials (#3089): stop here with the
     // typed auth error, so the overlay offers credential re-entry instead of
-    // retrying a doomed login.
+    // retrying a doomed login. A missing serial port stops the same way, so
+    // its screen offers the ports that are there (#6956).
     useAppStore.getState().setTerminalAutoRetrying(tabId, 0);
     setClassifiedSpawnError(tabId, err);
   } else if (action.kind === "waitForAgent") {

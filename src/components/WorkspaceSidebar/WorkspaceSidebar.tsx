@@ -71,7 +71,7 @@ export function WorkspaceSidebar() {
       await deleteWorkspace(id);
     } catch (err) {
       const message = errorMessage(err);
-      toast.error(`Failed to delete workspace: ${message}`);
+      toast.failure({ title: `Couldn't delete workspace`, reason: message });
     }
   });
   const requestDelete = workspaceDelete.request;
@@ -133,7 +133,7 @@ export function WorkspaceSidebar() {
         // vanish silently — GAP G2).
         const message = errorMessage(err);
         frontendLog("workspace", `Failed to save workspace "${name}": ${message}`);
-        toast.error(`Failed to save workspace: ${message}`);
+        toast.failure({ title: `Couldn't save workspace`, reason: message });
         return false;
       }
     },

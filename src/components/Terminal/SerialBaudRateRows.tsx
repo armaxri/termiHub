@@ -10,10 +10,10 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
 import { COMMON_BAUD_RATES } from "@/services/serialLine";
 import {
-  saveBaudRateToConnection,
+  baudRateSaveTarget,
+  saveBaudRate,
   switchBaudRate,
   tabById,
-  unsavedBaudRate,
   useBaudRatePrompt,
   type SerialTabRef,
 } from "@/services/serialBaudRate";
@@ -43,9 +43,9 @@ function listedRates(liveRate: number): number[] {
  */
 export function SerialBaudRateRows({ tab, liveRate, testIdPrefix }: SerialBaudRateRowsProps) {
   const openPrompt = useBaudRatePrompt((s) => s.open);
-  const fullTab = tabById(tab.id);
-  const connectionId = fullTab?.connectionId;
-  const unsaved = unsavedBaudRate(fullTab, liveRate);
+  // A direct tab saves to its local connection, an agent-hosted one to its
+  // agent definition (#6945).
+  const saveTarget = baudRateSaveTarget(tabById(tab.id), liveRate);
   return (
     <>
       <MenuRadioGroup
@@ -73,13 +73,13 @@ export function SerialBaudRateRows({ tab, liveRate, testIdPrefix }: SerialBaudRa
       >
         {t("serialLine.baudRate.custom")}
       </MenuItem>
-      {unsaved !== undefined && connectionId && (
+      {saveTarget && (
         <MenuItem
           icon={<Save size={ICON_SIZE.sm} />}
-          onSelect={() => void saveBaudRateToConnection(connectionId, unsaved)}
+          onSelect={() => void saveBaudRate(saveTarget)}
           data-testid={`${testIdPrefix}-baud-save`}
         >
-          {tf("serialLine.baudRate.save", { rate: unsaved })}
+          {tf("serialLine.baudRate.save", { rate: saveTarget.rate })}
         </MenuItem>
       )}
     </>

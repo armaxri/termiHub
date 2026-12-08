@@ -12,7 +12,6 @@ import {
   SHOW_AUTOMATION_RUNS_EVENT,
   type AutomationEventDetail,
 } from "@/store/slices/automationRunActions";
-import { errorMessage } from "@/utils/errorMessage";
 import { AutomationEditorDialog, type AutomationSaveRequest } from "./AutomationEditorDialog";
 import { useAutomationEditor } from "./automationEditorStore";
 
@@ -67,7 +66,7 @@ export function AutomationEditorHost() {
           await saveAutomation(automation);
         } catch (err) {
           // Keep the dialog open so the edits are not lost on a failed save.
-          toast.error(`Failed to save automation: ${errorMessage(err)}`);
+          toast.failure({ title: `Couldn't save automation`, reason: err });
           throw err;
         }
       }

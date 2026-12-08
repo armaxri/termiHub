@@ -26,7 +26,7 @@ vi.mock("@/utils/platform", () => ({
   getPlatform: () => platformMock.value,
 }));
 
-const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), failure: vi.fn() }));
 vi.mock("@/components/ui/Toast", () => ({
   toast: toastMock,
 }));
@@ -303,7 +303,7 @@ describe("ProcessTablePanel (PROD-0028)", () => {
       expect(notice?.textContent).toContain("Update the agent");
       expect(byTestId("monitoring-processes-retry")).toBeNull();
       expect(byTestId("monitoring-processes-error")).toBeNull();
-      expect(toastMock.error).not.toHaveBeenCalled();
+      expect(toastMock.failure).not.toHaveBeenCalled();
     });
 
     it("shows a structured backend error's message", async () => {
@@ -316,6 +316,10 @@ describe("ProcessTablePanel (PROD-0028)", () => {
       const error = byTestId("monitoring-processes-error");
       expect(error?.textContent).toContain("ps missing");
       expect(byTestId("monitoring-processes-agent-outdated")).toBeNull();
+      expect(toastMock.failure).toHaveBeenCalledWith({
+        title: "Couldn't list processes",
+        reason: "failed to list processes: ps missing",
+      });
     });
   });
 });

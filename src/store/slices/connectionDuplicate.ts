@@ -85,7 +85,7 @@ async function duplicateOne(
     return result;
   } catch (err) {
     frontendLog("app_store", `Failed to persist duplicated connection: ${errorMessage(err)}`);
-    toast.error(`Failed to duplicate ${original.name}: ${errorMessage(err)}`);
+    toast.failure({ title: `Couldn't duplicate ${original.name}`, reason: err });
     return null;
   }
 }

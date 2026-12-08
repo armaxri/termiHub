@@ -75,6 +75,7 @@ import type { AgentDeployConfig } from "@/types/generated/AgentDeployConfig";
 import type { AgentDeployResult } from "@/types/generated/AgentDeployResult";
 import type { AgentDockerContainersResult } from "@/types/generated/AgentDockerContainersResult";
 import type { AgentSerialPortsResult } from "@/types/generated/AgentSerialPortsResult";
+import type { SerialPortInfo } from "@/types/generated/SerialPortInfo";
 import type { AgentFolderInfo } from "@/types/generated/AgentFolderInfo";
 import type { AgentHostSessionInfo } from "@/types/generated/AgentHostSessionInfo";
 import type { AgentHostSessionsResult } from "@/types/generated/AgentHostSessionsResult";
@@ -316,6 +317,22 @@ export interface TestTerminalOptions {
 }
 
 /**
+ * The settings an agent (`remote-session`) tab's session is created with.
+ * The agent's serial backend reads the port as `port` only (#6970); a tab
+ * config written before that, or restored from one, may still carry it as
+ * `serialPort`, so it is sent as `port` — a `port` already there wins.
+ */
+export function agentSessionSettings(
+  sessionType: string,
+  settings: Record<string, unknown>
+): Record<string, unknown> {
+  if (sessionType !== "serial" || !("serialPort" in settings)) return settings;
+  const { serialPort, ...rest } = settings;
+  if (typeof rest.port === "string" && rest.port !== "") return rest;
+  return typeof serialPort === "string" ? { ...rest, port: serialPort } : rest;
+}
+
+/**
  * Test a {@link ConnectionConfig} without saving it — the {@link createTerminal}
  * analogue for validation (UX-007). Routes an agent (`remote-session`) config to
  * its `agentId` + `sessionType` exactly as {@link createTerminal} does; a direct
@@ -334,7 +351,14 @@ export async function testTerminal(
       sessionType: string;
       [key: string]: unknown;
     };
-    return await testConnection(sessionType, rest, agentId, connectId, reviewCert, connectionName);
+    return await testConnection(
+      sessionType,
+      agentSessionSettings(sessionType, rest),
+      agentId,
+      connectId,
+      reviewCert,
+      connectionName
+    );
   }
   return await testConnection(
     config.type,
@@ -544,7 +568,7 @@ export async function createTerminal(
     };
     return await createConnection(
       sessionType,
-      rest,
+      agentSessionSettings(sessionType, rest),
       agentId,
       connectId,
       undefined,
@@ -1042,8 +1066,11 @@ export async function remoteDesktopReleaseInput(sessionId: SessionId): Promise<v
 export async function remoteDesktopSendClipboard(
   sessionId: SessionId,
   text: string
-): Promise<void> {
-  await invoke("remote_desktop_send_clipboard", { sessionId, text });
+): Promise<boolean> {
+  // `false`: this window does not control the session, so nothing was sent (#6927).
+  return (
+    (await invoke<boolean | null>("remote_desktop_send_clipboard", { sessionId, text })) === true
+  );
 }
 
 /** Read the remote clipboard text, if any. */
@@ -1408,6 +1435,18 @@ export async function listLocalSessions(): Promise<LocalSessionInfo[]> {
 /** List available serial ports */
 export async function listSerialPorts(): Promise<string[]> {
   return await invoke<string[]>("list_serial_ports");
+}
+
+/** A detected serial port with the device behind it (#6932), generated via ts-rs. */
+export type { SerialPortInfo };
+
+/**
+ * List the serial ports to offer, with the device behind each (#6932): one
+ * `cu.*` entry per macOS device, no Bluetooth or debug consoles, and the
+ * device's name, maker and USB ids where the OS reports them.
+ */
+export async function listSerialPortInfos(): Promise<SerialPortInfo[]> {
+  return await invoke<SerialPortInfo[]>("list_serial_port_infos");
 }
 
 /** Result of {@link listAgentSerialPorts}, generated via ts-rs. */

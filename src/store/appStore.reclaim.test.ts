@@ -5,6 +5,8 @@
  * toast and never retries on its own.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 
 const { mockReclaimSession, toastMocks } = vi.hoisted(() => ({
   mockReclaimSession: vi.fn(),
@@ -12,6 +14,9 @@ const { mockReclaimSession, toastMocks } = vi.hoisted(() => ({
     success: vi.fn(),
     info: vi.fn(),
     error: vi.fn(),
+    failure(f: ToastFailure) {
+      return failureTo(this.error, f);
+    },
     loading: vi.fn(),
     dismiss: vi.fn(),
     promise: vi.fn(),

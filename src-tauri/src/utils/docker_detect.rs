@@ -2,12 +2,36 @@
 //!
 //! Every probe spawns through [`no_window_command`] so the GUI-subsystem app
 //! never flashes a console window on Windows (#3814).
+//!
+//! The CLI is spawned by its absolute path when it is found on `PATH` or in a
+//! well-known install directory (Homebrew, Nix, the Docker Desktop and Podman
+//! installers): an app started from Finder gets the launchd `PATH`, which has
+//! none of those, so a bare `docker` never ran there (#6990).
+
+use std::path::PathBuf;
 
 use termihub_core::util::no_window::no_window_command;
+use termihub_core::util::program_dirs::resolve_program;
+
+/// Install directories of the container CLIs beyond the shared well-known
+/// ones: Docker Desktop's user-level install (`~/.docker/bin`) and the
+/// Podman macOS installer (`/opt/podman/bin`).
+fn container_cli_dirs() -> Vec<PathBuf> {
+    let mut dirs = vec![PathBuf::from("/opt/podman/bin")];
+    if let Some(home) = termihub_core::config::home_directory() {
+        dirs.push(home.join(".docker/bin"));
+    }
+    dirs
+}
+
+/// The program to spawn for the container CLI `name` (`docker` / `podman`).
+fn container_cli(name: &str) -> String {
+    resolve_program(name, &container_cli_dirs())
+}
 
 /// Check if Docker is available and running.
 pub fn is_docker_available() -> bool {
-    no_window_command("docker")
+    no_window_command(container_cli("docker"))
         .args(["info"])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -20,7 +44,7 @@ pub fn is_docker_available() -> bool {
 ///
 /// Filters out images with `<none>` repository or tag.
 pub fn list_docker_images() -> Vec<String> {
-    let output = no_window_command("docker")
+    let output = no_window_command(container_cli("docker"))
         .args(["images", "--format", "{{.Repository}}:{{.Tag}}"])
         .output();
 
@@ -36,7 +60,7 @@ pub fn list_docker_images() -> Vec<String> {
 
 /// Check if Podman is available and running.
 pub fn is_podman_available() -> bool {
-    no_window_command("podman")
+    no_window_command(container_cli("podman"))
         .args(["info"])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -49,7 +73,7 @@ pub fn is_podman_available() -> bool {
 ///
 /// Filters out images with `<none>` repository or tag.
 pub fn list_podman_images() -> Vec<String> {
-    let output = no_window_command("podman")
+    let output = no_window_command(container_cli("podman"))
         .args(["images", "--format", "{{.Repository}}:{{.Tag}}"])
         .output();
 
@@ -66,6 +90,22 @@ pub fn list_podman_images() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn container_cli_is_a_path_or_the_bare_name() {
+        for name in ["docker", "podman"] {
+            let program = container_cli(name);
+            assert!(
+                program == name || program.ends_with(&format!("/{name}")),
+                "{name} -> {program}"
+            );
+        }
+    }
+
+    #[test]
+    fn container_cli_dirs_include_the_podman_installer() {
+        assert!(container_cli_dirs().contains(&PathBuf::from("/opt/podman/bin")));
+    }
 
     #[test]
     fn docker_available_returns_bool() {

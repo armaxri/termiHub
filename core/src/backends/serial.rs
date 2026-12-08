@@ -976,6 +976,29 @@ mod tests {
         assert!(result.is_err());
     }
 
+    /// The settings an agent receives for an ad-hoc serial tab (#6970). The
+    /// serial backend reads the port as `port` only: the `serialPort` key the
+    /// desktop used to send opened no port at all ("must not be empty"), so the
+    /// desktop sends `port`. A real port path gets past that check and fails
+    /// only at open, as it does here with no such device.
+    #[tokio::test]
+    async fn connect_reads_the_port_only_from_port() {
+        let empty = "serial port name must not be empty";
+
+        let mut serial = Serial::new();
+        let legacy = serde_json::json!({ "serialPort": "/dev/ttyUSB0", "persistent": false });
+        let err = serial.connect(legacy).await.unwrap_err().to_string();
+        assert!(err.contains(empty), "got: {err}");
+
+        let mut serial = Serial::new();
+        let sent = serde_json::json!({
+            "port": "/dev/__nonexistent_serial_port__",
+            "persistent": false,
+        });
+        let err = serial.connect(sent).await.unwrap_err().to_string();
+        assert!(!err.contains(empty), "got: {err}");
+    }
+
     /// A pre-cancelled token short-circuits before the port is opened (so no
     /// serial hardware is touched) and surfaces the shared cancellation error,
     /// leaving the backend disconnected (PARITY-007).

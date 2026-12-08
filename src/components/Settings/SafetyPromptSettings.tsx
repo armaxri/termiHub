@@ -99,7 +99,7 @@ export function SafetyPromptSettings({
           {show("shellExitTabAction") && (
             <SettingsField
               label="When a shell exits normally"
-              hint="What happens to a local or Docker shell tab when you end the shell with exit or Ctrl+D."
+              hint="What happens to a local, WSL or Docker shell tab when you end the shell with exit or Ctrl+D."
               hintTestId="settings-shell-exit-tab-action-hint"
               help="Closing offers Reopen. A shell that exits with an error, a dropped connection and an SSH logout always keep the tab, so you can see what happened."
               helpTestId="settings-shell-exit-tab-action-help"

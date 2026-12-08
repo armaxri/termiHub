@@ -77,6 +77,7 @@ export function PasswordPrompt() {
   const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
 
   const allowSave = useAppStore((s) => s.passwordPromptAllowSave);
+  const saveDefault = useAppStore((s) => s.passwordPromptSaveDefault);
   const label = useAppStore((s) => s.passwordPromptLabel);
   const transport = useAppStore((s) => s.passwordPromptTransport);
   const secretLabel = useAppStore((s) => s.passwordPromptSecretLabel);
@@ -129,15 +130,17 @@ export function PasswordPrompt() {
 
   const saveHintId = useId();
   const [password, setPassword] = useState("");
-  const [savePassword, setSavePassword] = useState(showSave);
+  // The box starts as the connection's own Save choice (#6963).
+  const initialSave = showSave && saveDefault;
+  const [savePassword, setSavePassword] = useState(initialSave);
   const [shownRequestId, setShownRequestId] = useState<number | null>(null);
   const [shownShowSave, setShownShowSave] = useState(showSave);
   // A live box: an active store, or none chosen yet (asked after connecting, #5867).
   const saveable = showSave || showChoose;
 
   // Reset the fields whenever a new request is shown (the dialog opening, or
-  // the queue advancing to the next request, #4312), and default "save" to on
-  // when a store is active. This runs while rendering, not in an effect: an
+  // the queue advancing to the next request, #4312), and default "save" to
+  // the request's own default (#6963) when a store is active. This runs while rendering, not in an effect: an
   // effect runs after the input is already on screen, so a password typed in
   // that gap was wiped and an empty one submitted and saved (#4995). A store
   // that turns active or inactive while the prompt is open only updates the
@@ -147,11 +150,11 @@ export function PasswordPrompt() {
     setShownShowSave(showSave);
     if (requestId !== null) {
       setPassword("");
-      setSavePassword(showSave);
+      setSavePassword(initialSave);
     }
   } else if (showSave !== shownShowSave) {
     setShownShowSave(showSave);
-    setSavePassword(showSave);
+    setSavePassword(initialSave);
   }
 
   const handleSubmit = useCallback(() => {

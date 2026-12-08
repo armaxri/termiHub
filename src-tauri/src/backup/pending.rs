@@ -31,7 +31,7 @@ use super::commit::{
     MANIFEST_FORMAT_FILES_ONLY, MANIFEST_FORMAT_WITH_PLUGINS,
 };
 use super::restore::{PendingManifest, MANIFEST_FILE, PENDING_DIR, STAGING_DIR};
-use super::{deferred, plugins, restored_off, safety_copy, sections};
+use super::{deferred, key_details, plugins, restored_off, safety_copy, sections};
 use crate::connection::recovery::RecoveryWarning;
 use crate::utils::fs::write_atomic;
 
@@ -178,6 +178,7 @@ fn read_manifest(pending: &Path) -> Result<PendingManifest, String> {
     let mut seen = std::collections::HashSet::new();
     for file in &manifest.files {
         let known = sections::spec_for_file(file).is_some()
+            || key_details::is_details_file(file)
             || (with_plugins && plugins::is_restorable_root_file(file));
         if !known {
             return Err(format!(

@@ -281,7 +281,12 @@ use termihub_core::monitoring::{
 /// `connection.serialLineState` (#6931): the desktop switches an
 /// agent-hosted serial port's rate while it stays open. An older desktop
 /// ignores the key; an older agent never sends it, so no switch is offered.
-const AGENT_PROTOCOL_VERSION: &str = "0.51.0";
+/// Bumped to 0.52.0 for the additive, optional `details` of
+/// `serial.list_ports` (#6932): the offered ports with the device behind
+/// each (name, maker, USB ids), macOS `tty.*` twins and Bluetooth / debug
+/// consoles left out. An older desktop ignores it; from an older agent the
+/// desktop shows the bare `ports`.
+const AGENT_PROTOCOL_VERSION: &str = "0.52.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -3473,10 +3478,10 @@ fn register_serial_list_ports(module: &mut RpcModule<Mutex<HandlerState>>) -> an
         }
         // Enumeration touches the OS (and `/dev` on Linux): keep it off the
         // async workers, the desktop polls this every ~1.5 s.
-        let ports = tokio::task::spawn_blocking(termihub_core::session::serial::list_serial_ports)
+        let (ports, details) = tokio::task::spawn_blocking(serial_ports_with_details)
             .await
             .map_err(|e| rpc_err(errors::INTERNAL_ERROR, e.to_string()))?;
-        serial_list_reply(ports)
+        serial_list_reply(ports, details)
     })?;
     Ok(())
 }
@@ -3516,8 +3521,26 @@ fn host_addresses() -> Vec<pm::HostAddress> {
 }
 
 /// Wrap an enumeration into the `serial.list_ports` reply.
-fn serial_list_reply(ports: Vec<String>) -> Result<Value, ErrorObjectOwned> {
-    to_result_value(&pm::SerialListPortsResult { ports })
+fn serial_list_reply(
+    ports: Vec<String>,
+    details: Vec<termihub_core::session::serial_port_info::SerialPortInfo>,
+) -> Result<Value, ErrorObjectOwned> {
+    to_result_value(&pm::SerialListPortsResult {
+        ports,
+        details: Some(details),
+    })
+}
+
+/// One enumeration of this host's serial ports: the full list (`ports`) and
+/// the offered ones with their devices (`details`, #6932).
+fn serial_ports_with_details() -> (
+    Vec<String>,
+    Vec<termihub_core::session::serial_port_info::SerialPortInfo>,
+) {
+    use termihub_core::session::serial;
+    let ports = serial::list_serial_ports();
+    let details = serial::describe_serial_ports(serial::visible_serial_ports(ports.clone()));
+    (ports, details)
 }
 
 // ── Capability detection ───────────────────────────────────────────
@@ -4282,10 +4305,11 @@ mod tests {
     /// `directory_fallback` of a `connection.create` result (#6757), and 0.49.0
     /// `connection.serialLineState` / `connection.serialLine` (#6761), and 0.50.0 the optional
     /// `errorCode` of `tool.done` and `data.tool_failure` of `tool.run` (#6846),
-    /// and 0.51.0 the serial `setBaudRate` action and `state.baudRate` (#6931).
+    /// and 0.51.0 the serial `setBaudRate` action and `state.baudRate` (#6931),
+    /// and 0.52.0 the optional `details` of `serial.list_ports` (#6932).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.51.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.52.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and

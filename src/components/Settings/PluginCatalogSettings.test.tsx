@@ -7,6 +7,8 @@
  * the normal install dialog (never installing directly).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -19,6 +21,7 @@ const { toastMock } = vi.hoisted(() => ({
     loading: vi.fn(() => "t1"),
     dismiss: vi.fn(),
     error: vi.fn(),
+    failure: vi.fn((f: ToastFailure) => failureTo(toastMock.error, f)),
     success: vi.fn(),
   },
 }));

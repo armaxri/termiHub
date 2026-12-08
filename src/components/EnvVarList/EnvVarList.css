@@ -1,0 +1,16 @@
+.env-var-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.env-var-list__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: start;
+  gap: var(--spacing-sm);
+}
+
+.env-var-list__remove {
+  margin-top: var(--spacing-lg);
+}
