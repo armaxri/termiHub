@@ -2985,16 +2985,18 @@ export async function getSshAlgorithms(sessionId: string): Promise<SshNegotiated
 }
 
 /**
- * The DTR / RTS levels of a direct serial session (#6753); `null` for any
- * other session, which hides the serial rows of the terminal menus.
+ * The DTR / RTS levels of a serial session (#6753), direct or on an agent
+ * (#6761); `null` for any other session and for an agent that cannot tell
+ * (an older one), which hides the serial rows of the terminal menus.
  */
 export async function getSerialLineState(sessionId: string): Promise<SerialLineState | null> {
   return await invoke<SerialLineState | null>("get_serial_line_state", { sessionId });
 }
 
 /**
- * Send a BREAK, set DTR / RTS, or pulse DTR on a direct serial session
- * (#6753). Resolves with the line levels once the line is restored.
+ * Send a BREAK, set DTR / RTS, or pulse DTR on a serial session (#6753),
+ * direct or on an agent (#6761). Resolves with the line levels once the line
+ * is restored.
  */
 export async function serialLineControl(
   sessionId: string,

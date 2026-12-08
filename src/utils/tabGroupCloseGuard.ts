@@ -14,7 +14,12 @@ import { currentSettingsView } from "@/store/settingsBridge";
 import { currentSessionView, effectiveExitedMap } from "@/store/sessionBridge";
 import { getAllLeaves } from "@/utils/panelTree";
 import { dirtyEditorTabs, tabCommandActivity, tabHasLiveSession } from "@/utils/tabLiveSession";
-import { settingsAskBeforeClose, type TabCloseTrigger } from "@/utils/closeConfirm";
+import {
+  resolveCloseConfirm,
+  settingsAskBeforeClose,
+  type TabCloseTrigger,
+} from "@/utils/closeConfirm";
+import { mergeTargetLeaf, panelPlace } from "@/utils/panelTargets";
 import { withProbedActivity, type ProbedActivity } from "@/utils/foregroundProbe";
 import type { TerminalTab } from "@/types/terminal";
 
@@ -127,16 +132,31 @@ function groupTabs(group: { rootPanel: Parameters<typeof getAllLeaves>[0] }): Te
  * end live sessions or discard unsaved editors (UX2-003). Returns `true` when
  * the confirmation was raised (the caller must not close), `false` when nothing
  * would be lost.
+ *
+ * When the panel has a neighbour, the dialog leads with "Merge into …" (#6750),
+ * which keeps every session, and so it is raised whenever the close would end
+ * a session or lose an edit, even an idle prompt the close-confirm choice
+ * would not ask about. Only "Never ask" closes such a panel without it.
  */
 export function requestPanelCloseConfirm(panelId: string, probed?: ProbedActivity): boolean {
-  const panel = findPanel(panelId);
-  if (!panel) return false;
+  const root = getLayoutTabGroups()
+    .map((g) => g.rootPanel)
+    .find((r) => getAllLeaves(r).some((leaf) => leaf.id === panelId));
+  const panel = root ? getAllLeaves(root).find((leaf) => leaf.id === panelId) : undefined;
+  if (!root || !panel) return false;
   const { liveCount, runningCount, dirtyCount, prompt } = assessBulkClose(
     panel.tabs,
     "pointer",
     probed
   );
-  if (!prompt) return false;
+  const target = mergeTargetLeaf(root, panelId);
+  const mergeInto = target
+    ? { panelId: target.id, place: panelPlace(root, target.id) ?? "the next panel" }
+    : undefined;
+  const offerMerge =
+    !!mergeInto &&
+    (dirtyCount > 0 || (liveCount > 0 && resolveCloseConfirm(currentSettingsView()) !== "never"));
+  if (!prompt && !offerMerge) return false;
   useAppStore.getState().setPendingSessionCloseConfirm({
     kind: "panel",
     panelId,
@@ -144,6 +164,7 @@ export function requestPanelCloseConfirm(panelId: string, probed?: ProbedActivit
     runningCount,
     dirtyCount,
     tabCount: panel.tabs.length,
+    ...(mergeInto ? { mergeInto } : {}),
   });
   return true;
 }

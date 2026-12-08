@@ -484,6 +484,23 @@ describe("appStore — connections, folders, and special tabs", () => {
       expect(editorTabs).toHaveLength(1);
     });
 
+    it("keeps a prefilled new connection apart from a blank one (#6685)", () => {
+      const prefill = { type: "ssh" as const, config: { host: "db01.example.com" } };
+      useAppStore.getState().openConnectionEditorTab("new");
+      useAppStore.getState().openConnectionEditorTab("new", null, undefined, prefill);
+      useAppStore.getState().openConnectionEditorTab("new", null, undefined, prefill);
+
+      const state = layoutState();
+      const editorTabs = getAllLeaves(state.rootPanel).flatMap((l) =>
+        l.tabs.filter((t) => t.contentType === "connection-editor")
+      );
+      expect(editorTabs.map((t) => t.connectionEditorMeta?.prefill ?? null)).toEqual([
+        null,
+        prefill,
+      ]);
+      expect(editorTabs[1].isActive).toBe(true);
+    });
+
     it("creates separate tabs for different connections", () => {
       const conn = makeConnection({ id: "c-1", name: "Conn 1" });
       seedConnectionsRegion({ connections: [conn] });

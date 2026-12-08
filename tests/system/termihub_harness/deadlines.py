@@ -70,6 +70,10 @@ DIAGNOSTIC_PROBE = 60.0
 #: Op name of ``FilesUi.wait_for_file_row`` (its own poll loop, #4216). Matches
 #: its ``timed out waiting for file row '<name>'`` message once normalised.
 FILE_ROW_OP = "wait:file row '…'"
+#: Op name of ``TransferPaneUi.wait_for_transfer_pane_row`` (its own poll loop,
+#: #6881). Matches its ``timed out waiting for transfer-pane row '<name>' in the
+#: '<side>' pane`` message once normalised, so both panes share one op.
+TRANSFER_PANE_ROW_OP = "wait:transfer-pane row '…' in the '…' pane"
 #: Op name of ``PasswordPromptUi.accept_host_key_prompt`` (its own poll loop, #4216).
 HOST_KEY_PROMPT_OP = "wait:the SSH host-key prompt"
 
@@ -81,6 +85,7 @@ HOST_KEY_PROMPT_OP = "wait:the SSH host-key prompt"
 #: ≥10 macOS and ≥10 Windows integration-lane jobs carry its timing lines.
 PROVISIONAL_CONTENDED_OP_DEADLINES: dict[str, float] = {
     FILE_ROW_OP: 40.0,
+    TRANSFER_PANE_ROW_OP: 40.0,
     HOST_KEY_PROMPT_OP: 40.0,
 }
 

@@ -152,6 +152,12 @@ export interface ConnectionEditorMeta {
    * request so a repeat request refocuses an editor that is already open.
    */
   focusRequest?: ConnectionEditorFocusRequest;
+  /**
+   * The type and settings a new connection starts from instead of the default
+   * local shell — e.g. the host a palette search named (#6685). Unsaved: the
+   * editor opens dirty, as if the user had typed them.
+   */
+  prefill?: ConnectionConfig;
 }
 
 /** A request to focus one field of the connection editor (#5183). */
@@ -501,6 +507,12 @@ export type SessionCloseConfirmRequest =
       /** Of `liveCount`, the sessions with a program running (#6751). */
       runningCount?: number;
       tabCount: number;
+      /**
+       * The neighbour the panel can merge into instead (#6750): the dialog's
+       * primary action moves the tabs there and keeps their sessions. `place`
+       * names it ("Left", "Pane 2"). Absent when the panel has no neighbour.
+       */
+      mergeInto?: { panelId: string; place: string };
       /** Editor tabs in the panel with unsaved changes that would be discarded. */
       dirtyCount: number;
     }

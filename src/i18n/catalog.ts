@@ -1424,6 +1424,7 @@ const en = {
   "terminalToolbar.splitRight": "Split terminal right",
   "terminalToolbar.splitDown": "Split terminal down",
   "terminalToolbar.closePanel": "Close panel",
+  "terminalToolbar.mergePanel": "Merge panels",
   "terminalToolbar.toggleSidebar": "Toggle sidebar",
   "terminalToolbar.more": "More terminal actions",
   "terminalToolbar.broadcast.start": "Broadcast input…",

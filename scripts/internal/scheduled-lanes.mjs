@@ -90,7 +90,8 @@ export const LANES = [
   },
   {
     // The nightly full Code Quality grade of develop (#5469). Its develop push
-    // runs cancel each other under steady merging (#4119), and since #5465
+    // runs used to cancel each other under steady merging (#4119; debounced
+    // instead since the 2026-12-08 CI strategy), and since #5465
     // the Windows jobs (Run Tests (windows-latest), Rust Code Quality
     // (Windows), Agent Live Tests (Windows, serial)) run on no PR, so without
     // this develop is almost never graded on Windows or macOS. A

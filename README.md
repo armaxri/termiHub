@@ -699,7 +699,7 @@ A connected serial tab has a serial section in the terminal **…** menu and in 
 | **RTS**                     | Raises or drops RTS. Disabled while the connection uses hardware (RTS/CTS) flow control, because the flow control drives RTS then.   |
 | **Pulse DTR (reset board)** | Flips DTR for 100 ms and puts it back, which resets boards whose reset is wired to DTR (Arduino, many ESP32 boards).                 |
 
-Each action writes a dimmed marker into the scrollback, such as `— break sent 12:04:31 —`, in the same style as the disconnect markers. Line control is available on direct serial connections; serial connections hosted on a remote agent do not offer it yet.
+Each action writes a dimmed marker into the scrollback, such as `— break sent 12:04:31 —`, in the same style as the disconnect markers. Line control works on direct serial connections and on serial connections hosted on a remote agent, where the action reaches the port on the agent's host. An agent too old to support it shows the menus without the serial section; update the agent to get it.
 
 ### Terminal Size
 
