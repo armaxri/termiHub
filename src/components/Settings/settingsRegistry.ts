@@ -638,6 +638,23 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     ],
   },
   {
+    id: "savedConnectionSecrets",
+    label: "Saved connection passwords",
+    description: "Which connections have a saved password or passphrase, and forget one",
+    category: "security",
+    keywords: [
+      "saved",
+      "password",
+      "passphrase",
+      "forget",
+      "clear",
+      "remove",
+      "credential",
+      "keychain",
+      "rotate",
+    ],
+  },
+  {
     id: "sharedCredentials",
     label: "Shared credentials",
     description:

@@ -152,6 +152,7 @@ describe("settingsRegistry", () => {
       for (const id of [
         "credentialStorageMode",
         "credentialAutoLockMinutes",
+        "savedConnectionSecrets",
         "sharedCredentials",
         "credentialVaultBackup",
       ]) {
