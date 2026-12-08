@@ -67,6 +67,11 @@ export interface VisualScenario {
   serverActivity?: unknown;
   /** Answer `get_service_events` with these, by service id (#6028, slice 9). */
   serviceEvents?: Record<string, unknown[]>;
+  /**
+   * The lab agent is expanded with a small folder tree, for the shared filter
+   * on agent folders and its highlight (#6848).
+   */
+  agentFilterTree?: boolean;
   /** The lab agent is connected and too old to read the access log of (#3453). */
   oldAgent?: boolean;
   /** Each listed agent's last connect error, by agent id (#6591). */
@@ -436,6 +441,34 @@ const ICON_STYLE_AGENTS_VIEW = {
     "agent-lab": [
       agentDefinition("agent-def-emoji", "Lab shell", { iconEmoji: "\u{1F9EA}" }),
       agentDefinition("agent-def-green", "Lab serial console", { iconColor: "green" }),
+    ],
+  },
+};
+
+/**
+ * The `agents` region for the agent-filter scenario (#6848): the connected lab
+ * agent expanded, with a "Bench racks" folder holding a subfolder and
+ * connections, and an unrelated folder beside it.
+ */
+const AGENT_FILTER_TREE_VIEW = {
+  ...AGENTS_VIEW,
+  agents: AGENTS_VIEW.agents.map((a) => (a.id === "agent-lab" ? { ...a, isExpanded: true } : a)),
+  definitions: {
+    "agent-lab": [
+      { ...agentDefinition("agent-def-uart", "UART console", {}), folderId: "agent-f-racks" },
+      { ...agentDefinition("agent-def-probe", "Probe shell", {}), folderId: "agent-f-left" },
+      {
+        ...agentDefinition("agent-def-desc", "Bench power", {}),
+        description: "Relay board on the racks",
+      },
+      { ...agentDefinition("agent-def-home", "Home shell", {}), folderId: "agent-f-misc" },
+    ],
+  },
+  folders: {
+    "agent-lab": [
+      { id: "agent-f-racks", name: "Bench racks", parentId: null, isExpanded: false },
+      { id: "agent-f-left", name: "Left shelf", parentId: "agent-f-racks", isExpanded: false },
+      { id: "agent-f-misc", name: "Misc", parentId: null, isExpanded: false },
     ],
   },
 };
@@ -1194,6 +1227,7 @@ function regionView(region: string, populated: boolean): unknown {
         ),
       };
     }
+    if (window.__VISUAL_SCENARIO__?.agentFilterTree) return AGENT_FILTER_TREE_VIEW;
     return window.__VISUAL_SCENARIO__?.iconStyles ? ICON_STYLE_AGENTS_VIEW : AGENTS_VIEW;
   }
   const { serviceData } = window.__VISUAL_SCENARIO__ ?? {};
