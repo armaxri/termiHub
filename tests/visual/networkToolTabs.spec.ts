@@ -293,10 +293,14 @@ test("an IP address in a tab title keeps every dot visible (#6895)", async ({ pa
     };
   });
   expect(measured.numeric).toBe("tabular-nums");
-  // Kerned tight, a dot added about 1.6px and vanished between `2` and `1`;
-  // with tabular figures the digits keep their side bearings around it.
-  expect(measured.tabular).toBeGreaterThanOrEqual(2);
-  expect(measured.tabular - measured.kerned).toBeGreaterThanOrEqual(0.5);
+  // Kerned tight, a dot added about 1.6px on macOS and vanished between `2`
+  // and `1`; with tabular figures the digits keep their side bearings around
+  // it. The absolute room depends on the platform font (about 1.9px on Linux
+  // CI), so the floor is loose; the gap to the kerned rendering is the real
+  // regression signal.
+  const detail = JSON.stringify(measured);
+  expect(measured.tabular, detail).toBeGreaterThanOrEqual(1.5);
+  expect(measured.tabular - measured.kerned, detail).toBeGreaterThanOrEqual(0.5);
   await page
     .locator(id("tab-bar"))
     .screenshot({ path: join(DIR, "ip-tab-title--1280x800--dark.png") });
