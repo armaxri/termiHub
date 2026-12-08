@@ -1,34 +1,36 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, ShieldQuestion } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import {
+  FileUp,
+  Link,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldQuestion,
+  Store,
+} from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { downloadPluginFromIndex, fetchPluginIndex } from "@/services/api";
 import type {
   PluginIndexEntryView,
   PluginIndexResult,
   PluginIndexSignatureStatus,
 } from "@/types/plugin";
-import { Button, EmptyState, Input, SearchInput, toast } from "@/components/ui";
+import { Button, EmptyState, SearchInput, toast } from "@/components/ui";
 import { PluginInstallDialog } from "@/components/Plugins/PluginInstallDialog";
-import type { DownloadedPackageReview } from "@/components/Plugins/pluginDownloadReview";
 import { reviewDownloadedPackage } from "@/components/Plugins/pluginDownloadReview";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { usePluginUpdateStore } from "@/plugins/pluginUpdateStore";
-import { SettingsField } from "./SettingsField";
 import { PluginCatalogEntryCard } from "./PluginCatalogEntryCard";
-import { PluginUrlInstall, urlFieldError } from "./PluginUrlInstall";
+import { PluginUrlInstall } from "./PluginUrlInstall";
+import { PluginIndexUrlOverride } from "./PluginIndexUrlOverride";
+import { usePluginFileInstall } from "@/components/Plugins/usePluginFileInstall";
 import "./PluginCatalogSettings.css";
-import { isImeComposing } from "@/utils/imeComposition";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { PLUGIN_BROWSE_ANCHOR } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-/** Shown when the index URL setting is unset — mirrors the backend default. */
-const DEFAULT_PLUGIN_INDEX_URL =
-  "https://raw.githubusercontent.com/armaxri/termiHub/main/plugins/index.json";
-
 type LoadState =
   | { phase: "idle" }
   | { phase: "loading" }
@@ -94,40 +96,44 @@ export function IndexSignatureNotice({ status }: { status: PluginIndexSignatureS
   }
 }
 
+/** Props for {@link PluginCatalogSettings}. */
+export interface PluginCatalogSettingsProps {
+  /** Settings search matched the index URL: open its disclosure. */
+  revealIndexUrl?: boolean;
+  /** Settings search matched install-from-URL: open that form. */
+  revealUrlInstall?: boolean;
+}
+
 /**
- * Settings → Plugins → Browse plugins (PROD-048).
+ * Settings → Plugins → Add a plugin (PROD-048, #6678).
  *
- * Lists the curated plugin index with each plugin's compatibility on this
- * computer, and installs a listed (or pasted-URL) plugin. The index is fetched
- * by the backend, and only when the user clicks Load / Refresh. Every install
- * downloads the package in the backend, verifies its SHA-256 before anything
- * reads it, and then opens the **same install dialog** as "Install from file…":
- * nothing is installed, enabled or trusted without the user's confirmation.
+ * Every way to add a plugin, side by side: **Browse…** lists the curated plugin
+ * index with each plugin's compatibility on this computer, **From file…** picks
+ * a local package, and **From URL…** downloads one by URL and SHA-256. The
+ * index is fetched by the backend, and only when the user clicks Browse /
+ * Refresh; its URL is an advanced override folded under the routes. Every
+ * route ends in the **same install dialog** as the Plugins view's "Install from
+ * file…": downloads are checksum-verified first, and nothing is installed,
+ * enabled or trusted without the user's confirmation.
  */
-export function PluginCatalogSettings() {
-  const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+export function PluginCatalogSettings({
+  revealIndexUrl = false,
+  revealUrlInstall = false,
+}: PluginCatalogSettingsProps = {}) {
   const plugins = useAppStore((s) => s.plugins);
 
-  const savedUrl = settings.pluginIndexUrl ?? "";
-  const [urlDraft, setUrlDraft] = useState(savedUrl);
   const [load, setLoad] = useState<LoadState>({ phase: "idle" });
   const [query, setQuery] = useState("");
-  const [pending, setPending] = useState<DownloadedPackageReview | null>(null);
+  const [urlInvalid, setUrlInvalid] = useState(false);
+  const [urlInstallOpen, setUrlInstallOpen] = useState(false);
+  const { pickFile, pending, setPending } = usePluginFileInstall();
+  const urlInstallId = useId();
 
-  useEffect(() => setUrlDraft(savedUrl), [savedUrl]);
+  useEffect(() => {
+    if (revealUrlInstall) setUrlInstallOpen(true);
+  }, [revealUrlInstall]);
 
-  const urlError = urlFieldError(urlDraft);
-
-  const saveUrl = useCallback(
-    (next: string) => {
-      const trimmed = next.trim();
-      if (urlFieldError(trimmed) || trimmed === savedUrl) return;
-      void updateSettings({ ...settings, pluginIndexUrl: trimmed === "" ? undefined : trimmed });
-      setLoad({ phase: "idle" });
-    },
-    [savedUrl, settings, updateSettings]
-  );
+  const resetLoad = useCallback(() => setLoad({ phase: "idle" }), []);
 
   const handleLoad = useCallback(async () => {
     setLoad({ phase: "loading" });
@@ -143,17 +149,20 @@ export function PluginCatalogSettings() {
     }
   }, []);
 
-  const handleInstall = useCallback(async (view: PluginIndexEntryView) => {
-    const toastId = toast.loading(`Downloading ${view.entry.name}…`);
-    try {
-      const review = await reviewDownloadedPackage(await downloadPluginFromIndex(view.entry.id));
-      toast.dismiss(toastId);
-      setPending(review);
-    } catch (err) {
-      frontendLog("plugin_catalog", `Download of ${view.entry.id} failed: ${errorMessage(err)}`);
-      toast.error(`Could not download ${view.entry.name}: ${errorMessage(err)}`, { id: toastId });
-    }
-  }, []);
+  const handleInstall = useCallback(
+    async (view: PluginIndexEntryView) => {
+      const toastId = toast.loading(`Downloading ${view.entry.name}…`);
+      try {
+        const review = await reviewDownloadedPackage(await downloadPluginFromIndex(view.entry.id));
+        toast.dismiss(toastId);
+        setPending(review);
+      } catch (err) {
+        frontendLog("plugin_catalog", `Download of ${view.entry.id} failed: ${errorMessage(err)}`);
+        toast.error(`Could not download ${view.entry.name}: ${errorMessage(err)}`, { id: toastId });
+      }
+    },
+    [setPending]
+  );
 
   const installedVersions = useMemo(
     () => new Map(plugins.map((p) => [p.manifest.id, p.manifest.version])),
@@ -170,61 +179,61 @@ export function PluginCatalogSettings() {
         data-testid="settings-plugin-catalog"
         data-settings-anchor={PLUGIN_BROWSE_ANCHOR}
       >
-        <SettingsSectionHeading>Browse plugins</SettingsSectionHeading>
+        <SettingsSectionHeading>Add a plugin</SettingsSectionHeading>
         <p className="settings-panel__description">
-          termiHub can list plugins from a curated plugin index. The index is only fetched when you
-          click Load. Installing downloads the package, checks it against the index&apos;s SHA-256
-          checksum, and then asks you to review it exactly like installing from a file — nothing is
-          installed or trusted automatically.
+          Browse the curated plugin index, or install a package from a file or a URL. The index is
+          only fetched when you click Browse, and downloads are checked against their SHA-256
+          checksum. Every route ends in the same review — nothing is installed or trusted
+          automatically.
         </p>
 
-        <SettingsField
-          label="Plugin index URL"
-          hint={
-            savedUrl
-              ? "A custom index. Only use indexes you trust."
-              : "The termiHub-maintained index (default)."
-          }
-          error={urlError ?? undefined}
-        >
-          <Input
-            value={urlDraft}
-            placeholder={DEFAULT_PLUGIN_INDEX_URL}
-            onChange={(e) => setUrlDraft(e.target.value)}
-            onBlur={() => saveUrl(urlDraft)}
-            onKeyDown={(e) => {
-              if (isImeComposing(e)) return;
-              if (e.key === "Enter") saveUrl(urlDraft);
-            }}
-            spellCheck={false}
-            data-testid="plugin-catalog-url"
-          />
-        </SettingsField>
-
-        <div className="plugin-catalog__actions">
+        <div className="plugin-catalog__actions" data-testid="plugin-add-routes">
           <Button
             variant="secondary"
             size="sm"
-            icon={<RefreshCw size={ICON_SIZE.sm} />}
+            icon={
+              load.phase === "loaded" ? (
+                <RefreshCw size={ICON_SIZE.sm} />
+              ) : (
+                <Store size={ICON_SIZE.sm} />
+              )
+            }
             onClick={handleLoad}
-            disabled={load.phase === "loading" || Boolean(urlError)}
+            disabled={load.phase === "loading" || urlInvalid}
             errorToast={false}
             data-testid="plugin-catalog-load"
           >
-            {load.phase === "loaded" ? "Refresh" : "Load plugin index"}
+            {load.phase === "loaded" ? "Refresh" : "Browse…"}
           </Button>
-          {savedUrl && (
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<RotateCcw size={ICON_SIZE.sm} />}
-              onClick={() => saveUrl("")}
-              data-testid="plugin-catalog-url-reset"
-            >
-              Use default index
-            </Button>
-          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<FileUp size={ICON_SIZE.sm} />}
+            onClick={pickFile}
+            data-testid="plugin-settings-install-from-file"
+          >
+            From file…
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Link size={ICON_SIZE.sm} />}
+            aria-expanded={urlInstallOpen}
+            aria-controls={urlInstallId}
+            onClick={() => setUrlInstallOpen((v) => !v)}
+            data-testid="plugin-url-install-toggle"
+          >
+            From URL…
+          </Button>
         </div>
+
+        {urlInstallOpen && <PluginUrlInstall id={urlInstallId} onReady={setPending} />}
+
+        <PluginIndexUrlOverride
+          reveal={revealIndexUrl}
+          onInvalidChange={setUrlInvalid}
+          onSaved={resetLoad}
+        />
 
         {load.phase === "loading" && <EmptyState loading title="Loading plugin index…" />}
         {load.phase === "error" && (
@@ -269,8 +278,6 @@ export function PluginCatalogSettings() {
             )}
           </>
         )}
-
-        <PluginUrlInstall onReady={setPending} />
       </div>
 
       {pending && (

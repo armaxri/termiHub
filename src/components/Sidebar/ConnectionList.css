@@ -279,6 +279,28 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The agent's name keeps priority over the "Installing…" marker in a narrow
+   sidebar (#6721): the row is a container, and below these widths the
+   marker drops its time, then cuts its word (the dot still says it). */
+.connection-list__group-header--agent .connection-list__group-row {
+  container: agent-row / inline-size;
+}
+
+@container agent-row (max-width: 259px) {
+  .connection-list__group-status-elapsed {
+    display: none;
+  }
+}
+
+@container agent-row (max-width: 199px) {
+  .connection-list__group-status {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 .connection-list__tree {
   flex: 1;
   overflow-y: auto;
@@ -812,4 +834,38 @@
 .connection-list__new-menu {
   gap: var(--spacing-xxs);
   padding: 0 var(--spacing-xs);
+}
+
+/* "N matches" beside the filter (#6840). Empty without a query, but never
+   display:none: the live region must stay in the accessibility tree. */
+.connection-list__filter-count {
+  flex-shrink: 0;
+  margin-left: var(--spacing-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.connection-list__filter-count:empty {
+  margin-left: 0;
+}
+
+/* The part of a row that matched the filter (#6840): a name is painted with the
+   CSS Custom Highlight API, so its middle cut keeps its DOM; a subline uses <mark>. */
+::highlight(tree-filter-match),
+.connection-tree__match {
+  background-color: color-mix(in srgb, var(--accent-color) 35%, transparent);
+  color: inherit;
+}
+
+.connection-tree__match {
+  border-radius: var(--radius-xs);
+}
+
+@media (forced-colors: active) {
+  ::highlight(tree-filter-match),
+  .connection-tree__match {
+    background-color: Mark;
+    color: MarkText;
+  }
 }

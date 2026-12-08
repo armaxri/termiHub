@@ -8,7 +8,7 @@ import {
 } from "@/services/automationFileIo";
 import { EXPERIMENTAL_SETTING_PATH } from "@/utils/experimentalSetting";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { LOCAL_PROGRAMS_SETTING_LABEL } from "@/utils/localProcessGate";
+import { LOCAL_PROGRAMS_SETTING_PATH } from "@/utils/localProcessGate";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useAppStore } from "@/store/appStore";
 import "./AutomationImportDialog.css";
@@ -33,7 +33,7 @@ const IMPORTED_AS = {
 export interface LocalProgramSwitches {
   /** Settings ▸ General ▸ Allow experimental features. */
   experimental: boolean;
-  /** Settings ▸ Security ▸ Allow automations to run local programs. */
+  /** Settings ▸ Local programs ▸ Allow automations to run local programs (#6677). */
   localPrograms: boolean;
 }
 
@@ -43,7 +43,7 @@ function localProgramNote({ experimental, localPrograms }: LocalProgramSwitches)
     return `Runs a program on this computer: not until you turn on ${EXPERIMENTAL_SETTING_PATH} and allow the program.`;
   }
   if (!localPrograms) {
-    return `Runs a program on this computer: not until you turn on Settings ▸ Security ▸ ${LOCAL_PROGRAMS_SETTING_LABEL}.`;
+    return `Runs a program on this computer: not until you turn on ${LOCAL_PROGRAMS_SETTING_PATH}.`;
   }
   return "Runs a program on this computer: termiHub asks you before it runs the program.";
 }
@@ -52,9 +52,9 @@ function localProgramNote({ experimental, localPrograms }: LocalProgramSwitches)
 export function localProgramSettingPage({
   experimental,
   localPrograms,
-}: LocalProgramSwitches): "general" | "security" | null {
+}: LocalProgramSwitches): "general" | "local-programs" | null {
   if (!experimental) return "general";
-  return localPrograms ? null : "security";
+  return localPrograms ? null : "local-programs";
 }
 
 /** What to know about one imported automation, a sentence each. */

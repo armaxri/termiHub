@@ -218,6 +218,16 @@ pub enum IpcErrorCode {
     /// Signed in, but the server refused the session channel, PTY or shell,
     /// from a core `ConnectFailureKind::ShellRefused` (#6589).
     ShellRefused,
+    /// The TLS handshake failed — an untrusted or mismatched server
+    /// certificate, or no common TLS setup — from a core
+    /// `ConnectFailureKind::TlsFailed` (#6590).
+    TlsFailed,
+    /// termiHub's own helper program (the RDP helper) is missing or damaged,
+    /// from a core `ConnectFailureKind::HelperUnavailable` (#6590).
+    HelperUnavailable,
+    /// The server offers no security type termiHub supports, from a core
+    /// `ConnectFailureKind::SecurityUnsupported` (#6590).
+    SecurityUnsupported,
 }
 
 impl IpcErrorCode {
@@ -230,6 +240,9 @@ impl IpcErrorCode {
             codes::AGENT_MISSING => Some(Self::AgentMissing),
             codes::AGENT_OUTDATED => Some(Self::AgentOutdated),
             codes::ALREADY_CONNECTED => Some(Self::AlreadyConnected),
+            // A network tool's invalid input or cancelled run (#6846).
+            termihub_core::network::error::INVALID_PARAMS_CODE => Some(Self::InvalidParams),
+            termihub_core::network::error::CANCELLED_CODE => Some(Self::Cancelled),
             _ => None,
         }
         .or_else(|| Self::from_connect_failure_slug(slug))
@@ -271,6 +284,9 @@ impl IpcErrorCode {
             K::NoCommonAlgorithm => Self::NoCommonAlgorithm,
             K::ProxyFailed => Self::ProxyFailed,
             K::ShellRefused => Self::ShellRefused,
+            K::TlsFailed => Self::TlsFailed,
+            K::HelperUnavailable => Self::HelperUnavailable,
+            K::SecurityUnsupported => Self::SecurityUnsupported,
         }
     }
 
@@ -508,8 +524,21 @@ impl TerminalError {
 
     /// A remote error meaning the agent is already connected, carrying the
     /// [`codes::ALREADY_CONNECTED`] marker.
+    ///
+    /// (See also [`TerminalError::network_failure`].)
     pub fn already_connected(message: impl std::fmt::Display) -> Self {
         TerminalError::RemoteError(with_code(codes::ALREADY_CONNECTED, message))
+    }
+
+    /// A network tool's failure (#6846): a [`TerminalError::NetworkError`]
+    /// whose envelope `code` is the failure's machine slug (`dns`, `timeout`,
+    /// `unreachable`, `permission_denied`, `invalid_params`, …) when it has
+    /// one, tagged in the message marker and stripped from the shown message.
+    pub fn network_failure(code: Option<&str>, message: impl std::fmt::Display) -> Self {
+        match code {
+            Some(code) => TerminalError::NetworkError(with_code(code, message)),
+            None => TerminalError::NetworkError(message.to_string()),
+        }
     }
 
     /// The stable, locale-independent machine [`IpcErrorCode`] for this error —
@@ -551,7 +580,10 @@ impl TerminalError {
             TerminalError::WorkspaceError(_) => C::WorkspaceError,
             TerminalError::SessionHistoryError(_) => C::SessionHistoryError,
             TerminalError::AutomationError(_) => C::AutomationError,
-            TerminalError::NetworkError(_) => C::NetworkError,
+            // A network tool failure's slug rides in the message marker (#6846).
+            TerminalError::NetworkError(msg) => marker_slug(msg)
+                .and_then(C::from_slug)
+                .unwrap_or(C::NetworkError),
             TerminalError::NotFound(_) => C::NotFound,
             TerminalError::InternalError(_) => C::InternalError,
             TerminalError::EmbeddedServerError(_) => C::EmbeddedServerError,
@@ -748,6 +780,29 @@ mod tests {
         assert_eq!(err.to_string(), "SSH error: exec channel failed");
     }
 
+    /// A network tool failure's slug becomes the envelope `code` (#6846), its
+    /// message free of the marker; without a slug it stays `network_error`.
+    #[test]
+    fn network_failure_carries_its_slug_as_the_envelope_code() {
+        for (slug, code) in [
+            ("dns", IpcErrorCode::Dns),
+            ("timeout", IpcErrorCode::Timeout),
+            ("unreachable", IpcErrorCode::Unreachable),
+            ("refused", IpcErrorCode::Refused),
+            ("permission_denied", IpcErrorCode::PermissionDenied),
+            ("invalid_params", IpcErrorCode::InvalidParams),
+            ("cancelled", IpcErrorCode::Cancelled),
+        ] {
+            let err = TerminalError::network_failure(Some(slug), "it failed");
+            assert_eq!(err.code(), code, "{slug}");
+            // The slug is the code's own serde name, so the frontend reads it as is.
+            assert_eq!(serde_json::to_value(code).unwrap(), slug);
+            assert_eq!(err.display_message(), "Network error: it failed");
+        }
+        let plain = TerminalError::network_failure(None, "it failed");
+        assert_eq!(plain.code(), IpcErrorCode::NetworkError);
+    }
+
     /// Every typed core connect-failure kind survives both connect chokepoints
     /// as the envelope `code`, with the human message free of the machine
     /// marker (I18N-009) and of the stacked variant prefixes (#5183) — which
@@ -797,6 +852,18 @@ mod tests {
             ),
             (K::ProxyFailed, IpcErrorCode::ProxyFailed, "proxy_failed"),
             (K::ShellRefused, IpcErrorCode::ShellRefused, "shell_refused"),
+            // Remote-desktop TLS, helper and security-type failures (#6590).
+            (K::TlsFailed, IpcErrorCode::TlsFailed, "tls_failed"),
+            (
+                K::HelperUnavailable,
+                IpcErrorCode::HelperUnavailable,
+                "helper_unavailable",
+            ),
+            (
+                K::SecurityUnsupported,
+                IpcErrorCode::SecurityUnsupported,
+                "security_unsupported",
+            ),
         ];
         // Every core kind but `AuthFailed` (its own variant) has a case.
         assert_eq!(cases.len(), K::ALL.len() - 1);

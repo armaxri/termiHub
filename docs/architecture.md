@@ -1733,7 +1733,7 @@ passwords?", with **OS Keychain** pre-selected, **Master password** and **Don't 
 passwords** (`src/components/CredentialStorage/CredentialStorageChooser.tsx`).
 
 - Choosing a store switches to it (`switch_credential_store`); Master password first asks for the
-  new master password with the same setup fields as Settings → Security. Only then does the
+  new master password with the same setup fields as Settings → Passwords. Only then does the
   waiting save write the secret, through its normal path — nothing is written before the choice
   is confirmed.
 - "Don't save passwords" keeps None mode and records the choice
@@ -1744,17 +1744,25 @@ The choice is persisted as the backend-owned `credentialStorageChosen` setting a
 `storageChosen` on the credential-store status. Any store switch records it, and an install with
 a persisted storage mode or an active store counts as chosen (`storage_choice_made`), so existing
 users are never asked. The frontend's whole-document settings save never changes the storage
-mode or the choice. Both stay changeable under Settings → Security → Credential storage.
+mode or the choice. Both stay changeable under Settings → Passwords → Credential storage.
 
 A later switch there that moves or deletes saved passwords asks first (#5837): the confirmation
 names how many and from where, using `count_saved_credentials`, which lists the current store's
 keys without reading a secret. A switch with nothing saved runs at once. An OS Keychain count
 comes from termiHub's key index, which can miss items saved before the index existed, so an
 empty keychain count still asks before a switch to Don't save passwords.
+Settings → Backup & restore → Stored data deletes every saved password while the store is unlocked
+with `delete_all_saved_credentials` (#6814), removing each key through the store, so the mode and any
+master password stay. On the OS Keychain it first probes every key derivable from saved state and
+adopts the items it finds into the key index, the same seed a store switch runs, so items saved
+before the index existed are deleted too (#6820). The confirmation's count comes from
+`count_all_saved_credentials`, which seeds the same way; both read the keychain, so they run only
+after the user asks to delete, and the row itself shows no keychain count. Only termiHub's own
+service and account names are looked up.
 
 #### Credential vault export / import
 
-Settings → Security → **Credential vault backup** exported every saved credential to an encrypted
+Settings → Passwords → **Credential vault backup** exported every saved credential to an encrypted
 file and imported such a file into the **current** store (PROD-063, `src-tauri/src/credential/vault/`).
 Since #5860 there is one backup flow: passwords are backed up with everything else in Backup &
 restore, Security ▸ **Back up saved passwords** points there, and the export action is gone from the
@@ -1808,7 +1816,7 @@ exported still restores: Backup & restore ▸ **Restore passwords from an older 
 
 ```mermaid
 sequenceDiagram
-    participant UI as Settings → Security
+    participant UI as Settings → Passwords
     participant BE as credential::vault
     participant Store as Current store
     UI->>BE: export(master password, passphrase)
@@ -1829,7 +1837,7 @@ credentials section.
 A **shared (named) credential** is one password or SSH key passphrase that several saved
 connections and remote agents use, so a shared bastion secret is stored and rotated in one place
 ([#3557](https://github.com/armaxri/termiHub/issues/3557), PROD-065,
-`src-tauri/src/credential/named/`). Settings → Security → **Shared credentials** creates, renames,
+`src-tauri/src/credential/named/`). Settings → Passwords → **Shared credentials** creates, renames,
 rotates and deletes them; a connection picks one in its Authentication settings (the picker offers
 only credentials of the kind its auth method needs and hides the connection's own password fields
 while one is chosen).
@@ -2010,7 +2018,7 @@ It is used for two things:
   the credentials section. Nothing is cached: two exports prompt twice. The export passphrase is
   validated first so a weak passphrase never costs a prompt. Master-password mode is unchanged
   (the master password is re-entered; OS verification cannot stand in for it).
-- **Biometric unlock of the master-password store** (opt-in, Settings → Security → Master password
+- **Biometric unlock of the master-password store** (opt-in, Settings → Passwords → Master password
   Options → _Unlock with Touch ID / Windows Hello_; the option is only shown where supported). The
   master password is **not** weakened or replaced — the vault stays sealed with its Argon2id key,
   and the master password remains required to set up, change, or opt in.
@@ -2136,6 +2144,15 @@ step:
   reads raw and never counts. It is asked only when the recorder or a Continue reads the prompt,
   never polled. Remote sessions (SSH, telnet, serial, agent) and Windows ConPTY answer `null`: the
   echo is decided on the far host, and ConPTY has no echo flag, so there the words are all there is.
+  The close confirm's "Only when a program is running" choice (#6751) asks the same PTY master
+  what runs in the foreground when a local shell sends no OSC 133 marks (#6804):
+  `session_foreground_program` answers whether the foreground process group is the shell's own
+  (idle) or another program's, by name (`classify_foreground`,
+  `core/src/connection/foreground_program.rs`). The close flows decide synchronously, so
+  `withProbedActivity` (`utils/foregroundProbe.ts`) runs the decision at once when no tab needs the
+  probe, and otherwise after it answers (bounded by `FOREGROUND_PROBE_TIMEOUT_MS`); a probe that
+  cannot tell, fails or times out leaves the tab `unknown`, which still asks. Windows ConPTY has no
+  foreground process group and answers `null`.
   What the terminal asks is read through `promptOfTerminal` (`services/passwordPrompt.ts`, #6070):
   its `read` answers once all output that had arrived at the call is in xterm's buffer
   (`TerminalOutputFlow.whenShown`, behind a plugin's parser and a repaint in progress), and never when
@@ -4063,13 +4080,14 @@ forbids it from fetching remote content, so any network access has to happen in 
   that file on the stable `main` branch
   (`https://raw.githubusercontent.com/armaxri/termiHub/main/plugins/index.json`), so a listing
   only changes through a reviewed PR. It ships **empty**: nothing third-party is suggested by
-  default. The URL is a setting (`pluginIndexUrl`, https only) for users who run their own index.
+  default. The URL is a setting (`pluginIndexUrl`, https only) for users who run their own index, folded
+  under "Use a different plugin index".
 - **Backend-only, bounded fetching.** `src-tauri/src/commands/plugin_fetch.rs` is the one client
   for every plugin network call (this and the PROD-051 update check): HTTPS only (validated before
   the request, `https_only` client), at most 3 redirects and only to HTTPS, no credentials in
   URLs, no cookies or auth headers, connect and overall timeouts, and hard size caps (index 1 MiB,
   package 50 MB) enforced by `Content-Length` and again while streaming. Nothing is fetched until
-  the user clicks **Load plugin index**.
+  the user clicks **Browse…** under Settings ▸ Plugins ▸ Add a plugin.
 - **Checksum before parse.** A package is streamed into a private temp file (`0600` in a `0700`
   cache directory on Unix) while it is hashed; only a file whose SHA-256 equals the index entry's
   is kept. Only then is it opened: package validation, then the id and version must equal the

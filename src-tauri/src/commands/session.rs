@@ -341,6 +341,7 @@ impl CertReviewer for WindowCertReviewer<'_> {
             subject: request.subject,
             issuer: request.issuer,
             changed: request.changed,
+            previous_fingerprints: request.previous_fingerprints,
         };
         if let Err(e) = self.window.app_handle().emit_to(
             tauri::EventTarget::labeled(self.window.label()),
@@ -1562,6 +1563,18 @@ pub async fn session_input_hidden(
     manager: State<'_, SessionManager>,
 ) -> Result<Option<bool>, TerminalError> {
     Ok(manager.session_hidden_input(&session_id).await)
+}
+
+/// What runs in the foreground of a local shell's terminal (#6804): the shell
+/// itself at its prompt (`isShell`) or the program it runs, by name. `null`
+/// when the backend cannot tell (remote sessions, Windows); the close confirm
+/// then still asks.
+#[tauri::command]
+pub async fn session_foreground_program(
+    session_id: String,
+    manager: State<'_, SessionManager>,
+) -> Result<Option<termihub_core::connection::ForegroundProgram>, TerminalError> {
+    Ok(manager.session_foreground_program(&session_id).await)
 }
 
 /// Return the capabilities of an active session.

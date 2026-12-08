@@ -82,6 +82,12 @@
   text-overflow: ellipsis;
 }
 
+/* A running program reads stronger than an idle prompt (#6805). */
+.close-window-decision__row-activity--running {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
 .close-window-decision__pill {
   flex: 0 0 auto;
   display: inline-flex;

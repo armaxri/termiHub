@@ -32,7 +32,7 @@ interface InUseRefusal {
 }
 
 /**
- * Settings → Security section managing shared named credentials (#3557): one
+ * Settings ▸ Passwords section managing shared named credentials (#3557): one
  * password or key passphrase that many connections use and that is rotated in
  * one place. Deleting a credential that connections still use is refused, and
  * the refusal lists them.

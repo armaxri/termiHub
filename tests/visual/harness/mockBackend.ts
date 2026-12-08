@@ -39,6 +39,7 @@ import {
   SSH_DIR_ENTRIES,
   SSH_KEY_VALID,
 } from "./editorPickers";
+import { BUILTIN_CONNECTION_TYPES, TEST_HOSTS } from "./builtinConnectionTypes";
 
 /** Per-test knobs the spec sets before the app boots. */
 export interface VisualScenario {
@@ -180,6 +181,18 @@ export interface VisualScenario {
   fileListing?: boolean;
   /** The `transfers` region (#6543): the Transfers panel's rows, by transfer id. */
   transfers?: Record<string, unknown>;
+  /**
+   * The real first launch (#6582): the one-time file-manager offer has not
+   * been shown yet, so it is due once the crash checks are done and a
+   * connection is saved (#6578).
+   */
+  firstLaunch?: boolean;
+  /**
+   * `get_connection_types` answers with the real built-in types and their
+   * schemas ({@link BUILTIN_CONNECTION_TYPES}), and `test_connection` answers by
+   * host ({@link TEST_HOSTS}): the editor's Test states (#6648).
+   */
+  builtinTypes?: boolean;
 }
 
 declare global {
@@ -793,6 +806,14 @@ const CHOICE_HELP_TYPES = [
               required: false,
               default: "zrle",
             },
+            // A toggle row, for the editor's toggle-distance check (#6732).
+            {
+              key: "savePassword",
+              label: "Save credentials",
+              description: "Store credentials for automatic login",
+              fieldType: { type: "boolean" },
+              required: false,
+            },
           ],
         },
       ],
@@ -1041,6 +1062,14 @@ function settingsFor(scenario: VisualScenario): unknown {
       ? { statusBarMetrics: ["cpu", "memory", "disk", "swap", "network"] }
       : {}),
     ...(scenario.experimentalOff ? { experimentalFeaturesEnabled: false } : {}),
+    ...(scenario.firstLaunch
+      ? {
+          shellIntegration: {
+            ...FRESH_SETTINGS.shellIntegration,
+            firstLaunchBannerDismissed: false,
+          },
+        }
+      : {}),
     ...(scenario.localProgramsOn ? { workflowLocalProcessEnabled: true } : {}),
     ...(scenario.allowedPrograms
       ? { workflowLocalProcessAllowlist: scenario.allowedPrograms }
@@ -1400,6 +1429,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "get_cli_workspace":
     case "load_last_session":
     case "get_default_shell":
+    // No restore to undo unless a scenario answers one (#6811).
+    case "get_restore_safety_notice":
       return null;
     case "get_session_history":
     case "get_agent_crash_notices":
@@ -1460,6 +1491,7 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "load_connections_and_folders":
       return populated ? wire : { connections: [], folders: [], agents: [], externalErrors: [] };
     case "get_connection_types":
+      if (scenario.builtinTypes) return BUILTIN_CONNECTION_TYPES;
       if (scenario.storedSecrets) return STORED_SECRET_TYPES;
       if (scenario.choiceHelp) return CHOICE_HELP_TYPES;
       if (scenario.statusBarBusy) {
@@ -1583,6 +1615,26 @@ export function handleCommand(cmd: string, args: Args): unknown {
       pendingConnects.delete(connectId);
       cancel?.();
       return cancel !== undefined;
+    }
+    case "test_connection": {
+      if (!scenario.builtinTypes) return null;
+      const host = (args?.settings as { host?: string } | undefined)?.host;
+      if (host === TEST_HOSTS.refused) {
+        return Promise.reject({
+          code: "refused",
+          message: `${TEST_HOSTS.refused}:23: Connection refused (os error 61)`,
+        });
+      }
+      if (host === TEST_HOSTS.held) {
+        // Pending until `cancel_connecting` names it, as a cancelled test does.
+        const connectId = String(args?.connectId ?? "");
+        return new Promise((_resolve, reject) => {
+          pendingConnects.set(connectId, () =>
+            reject({ code: "cancelled", message: "Connection cancelled" })
+          );
+        });
+      }
+      return null;
     }
     case "create_connection": {
       if (scenario.connectOverlay) {

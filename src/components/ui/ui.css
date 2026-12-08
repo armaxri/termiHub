@@ -160,17 +160,21 @@
 
 /*
  * A disabled primary still reads as the dialog's main action (#6719): the
- * grey box above made it look like the Cancel beside it. It keeps a dimmed
- * accent fill (the accent mixed 60% into the raised surface) and a softened
- * label, so it is clearly the primary, just not available yet. Disabled
- * controls are exempt from SC 1.4.3; the fill and label stay recognisable in
- * every built-in theme (pinned in Button.disabledPrimary.test.tsx).
+ * grey box above made it look like the Cancel beside it. Natively disabled
+ * and aria-disabled primaries share one look (#6798): an opaque fill of the
+ * accent mixed 50% into the raised surface, labelled in the theme's body text.
+ * The label stays >=3:1 on the fill in every built-in theme, high contrast
+ * included, and the fill stands apart from both a secondary's surface and the
+ * live accent (pinned in Button.disabledPrimary.test.tsx).
+ *
+ * The aria-disabled half (#5286, #6695) keeps its focus ring: no opacity here.
  */
-.ui-btn--primary[disabled] {
-  --ui-btn-primary-disabled-fill: color-mix(in srgb, var(--accent-color) 60%, var(--bg-tertiary));
+.ui-btn--primary[disabled],
+.ui-btn--primary[aria-disabled="true"]:not([disabled]) {
+  --ui-btn-primary-disabled-fill: color-mix(in srgb, var(--accent-color) 50%, var(--bg-tertiary));
   background: var(--ui-btn-primary-disabled-fill);
   border-color: var(--ui-btn-primary-disabled-fill);
-  color: color-mix(in srgb, var(--text-on-accent) 70%, var(--ui-btn-primary-disabled-fill));
+  color: var(--text-primary);
 }
 
 /*
@@ -205,10 +209,11 @@
 .ui-btn[aria-disabled="true"]:not([disabled]) {
   cursor: not-allowed;
 }
-.ui-btn--primary[aria-disabled="true"]:not([disabled]) {
-  background: color-mix(in srgb, var(--accent-color) 50%, transparent);
-  color: color-mix(in srgb, var(--text-on-accent) 50%, transparent);
-}
+/*
+ * The primary is the exception (#6695): white at half strength on a
+ * half-strength accent nearly vanished on the light themes, so it shares the
+ * opaque disabled-primary look above (#6798). The other variants dim to half.
+ */
 .ui-btn--secondary[aria-disabled="true"]:not([disabled]) {
   background: color-mix(in srgb, var(--bg-tertiary) 50%, transparent);
   color: color-mix(in srgb, var(--text-primary) 50%, transparent);
@@ -302,9 +307,10 @@
 .ui-input--error {
   border-color: var(--color-error);
 }
+/* One ring at a time (#6732): the error ring replaces the focus ring. */
 .ui-input--error:focus {
   border-color: var(--color-error);
-  box-shadow: var(--shadow-focus);
+  box-shadow: var(--shadow-focus-error);
 }
 
 /*
@@ -381,9 +387,10 @@
 .ui-textarea--error {
   border-color: var(--color-error);
 }
+/* One ring at a time (#6732): the error ring replaces the focus ring. */
 .ui-textarea--error:focus {
   border-color: var(--color-error);
-  box-shadow: var(--shadow-focus);
+  box-shadow: var(--shadow-focus-error);
 }
 
 /* ── Field ──────────────────────────────────────────────────────────── */
@@ -1140,6 +1147,12 @@
   letter-spacing: var(--letter-spacing-ui);
   z-index: var(--z-tooltip);
   user-select: none;
+  /* A tooltip never takes a click meant for what lies under it. Tooltips
+     share Radix's layer stack with menus and dialogs (#6711), so one that
+     opens over an open menu is the top layer and Radix styles it
+     `pointer-events: auto`; without this it covered and swallowed clicks on
+     the menu's items. */
+  pointer-events: none !important;
 }
 
 /* Multi-line help (#6027): a lead line, then the details. */

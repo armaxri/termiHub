@@ -51,8 +51,12 @@ const PANEL_CATEGORY: Record<string, SettingsCategory> = {
   "SafetyPromptSettings.tsx": "safety-prompts",
   "XServerSettings.tsx": "x-server",
   "SecuritySettings.tsx": "security",
-  "RdpTrustSettings.tsx": "security",
-  "SshTrustSettings.tsx": "security",
+  // Split off Security by task (#6677).
+  "TrustedHostsSettings.tsx": "trusted-hosts",
+  "RdpTrustSettings.tsx": "trusted-hosts",
+  "SshTrustSettings.tsx": "trusted-hosts",
+  "LocalProgramsSettings.tsx": "local-programs",
+  "StoredDataSettings.tsx": "backup",
   // Rendered beside EditorSettingsSection on the Editor page (#6548).
   "EditorOpeningSettings.tsx": "editor",
   // Rendered inside EditorSettingsSection.
@@ -211,6 +215,17 @@ describe("settings registry coverage (#2828)", () => {
     it("finds the trusted plugin publishers section (#3308)", () => {
       expect(finds("trusted publisher", "trustedPublishers")).toBe(true);
       expect(finds("signing key", "trustedPublishers")).toBe(true);
+    });
+
+    it("finds every way to add a plugin (#6678)", () => {
+      expect(finds("browse plugins", "pluginBrowse")).toBe(true);
+      expect(finds("plugin index", "pluginBrowse")).toBe(true);
+      expect(finds("install from file", "pluginInstallFromFile")).toBe(true);
+      expect(finds("termihub-plugin", "pluginInstallFromFile")).toBe(true);
+      expect(finds("install from url", "pluginInstallFromUrl")).toBe(true);
+      expect(finds("sha-256", "pluginInstallFromUrl")).toBe(true);
+      expect(finds("different index", "pluginIndexUrl")).toBe(true);
+      expect(finds("add a plugin", "pluginInstallFromFile")).toBe(true);
     });
 
     it("finds line height", () => {

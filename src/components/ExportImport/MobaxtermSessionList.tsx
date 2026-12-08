@@ -1,9 +1,10 @@
 import { AlertTriangle, Ban } from "lucide-react";
-import { Checkbox } from "@/components/ui";
+import { Button, Checkbox } from "@/components/ui";
 import type { MobaxtermSession } from "@/types/connection";
 import { folderLabel } from "@/services/mobaxtermImport";
-
+import { PRESENT_COPY_LABEL, PRESENT_SKIPPED_LABEL } from "@/services/importPresence";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+
 interface MobaxtermSessionListProps {
   /** Sessions that can be imported. */
   importable: MobaxtermSession[];
@@ -11,11 +12,17 @@ interface MobaxtermSessionListProps {
   skipped: MobaxtermSession[];
   /** Keys of the selected importable sessions. */
   selected: Set<string>;
+  /** Keys of the importable sessions already in termiHub (#6812). */
+  present?: Set<string>;
   onToggle: (key: string) => void;
   onToggleAll: () => void;
+  /** Import every present session again as a copy, or skip them all (#6812). */
+  onCopyAll?: (copy: boolean) => void;
   /** Prefix of the rows' test ids; the PuTTY import reuses this list (#6583). */
   testIdPrefix?: string;
 }
+
+const EMPTY: Set<string> = new Set();
 
 /** `SSH · netops@10.0.0.1 · Lab / Switches`, leaving out empty parts. */
 function metaLine(session: MobaxtermSession): string {
@@ -24,20 +31,59 @@ function metaLine(session: MobaxtermSession): string {
     .join(" · ");
 }
 
+/** What happens to the sessions already in termiHub, with the switch for all of them. */
+function PresentSummary({
+  present,
+  copies,
+  onCopyAll,
+  testIdPrefix,
+}: {
+  present: number;
+  copies: number;
+  onCopyAll?: (copy: boolean) => void;
+  testIdPrefix: string;
+}) {
+  const sessions = (n: number) => `${n} session${n === 1 ? "" : "s"}`;
+  const text =
+    copies === 0
+      ? `${sessions(present)} already in this folder ${present === 1 ? "is" : "are"} skipped.`
+      : `${copies} of ${sessions(present)} already in this folder will be imported again as copies.`;
+  return (
+    <div className="mobaxterm-import__present-summary" data-testid={`${testIdPrefix}-present`}>
+      <span className="bulk-ssh-import__summary">{text}</span>
+      {onCopyAll && (
+        <Button
+          variant="link"
+          size="sm"
+          onClick={() => onCopyAll(copies === 0)}
+          data-testid={`${testIdPrefix}-copy-all`}
+        >
+          {copies === 0 ? "Import them again as copies" : "Skip them"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /**
  * The preview list of the MobaXterm import (#4850): every importable session
  * with a checkbox, its type, target and MobaXterm folder, plus any notes on
  * settings that were not carried over; then the skipped sessions with the
- * reason each one cannot be imported.
+ * reason each one cannot be imported. Sessions already in termiHub (#6812)
+ * are marked, start unticked, and can be imported again as copies one by one
+ * or all at once.
  */
 export function MobaxtermSessionList({
   importable,
   skipped,
   selected,
+  present = EMPTY,
   onToggle,
   onToggleAll,
+  onCopyAll,
   testIdPrefix = "mobaxterm-import",
 }: MobaxtermSessionListProps) {
+  const copies = [...present].filter((key) => selected.has(key)).length;
   const allSelected = importable.length > 0 && selected.size === importable.length;
   const someSelected = selected.size > 0 && !allSelected;
 
@@ -56,6 +102,14 @@ export function MobaxtermSessionList({
               {selected.size} of {importable.length} selected
             </span>
           </div>
+          {present.size > 0 && (
+            <PresentSummary
+              present={present.size}
+              copies={copies}
+              onCopyAll={onCopyAll}
+              testIdPrefix={testIdPrefix}
+            />
+          )}
           <ul className="ssh-config-import__list" data-testid={`${testIdPrefix}-list`}>
             {importable.map((session) => (
               <li key={session.key}>
@@ -72,6 +126,14 @@ export function MobaxtermSessionList({
                   <span className="ssh-config-import__row-text">
                     <span className="ssh-config-import__row-name">{session.name}</span>
                     <span className="ssh-config-import__row-chain">{metaLine(session)}</span>
+                    {present.has(session.key) && (
+                      <span
+                        className="bulk-ssh-import__present"
+                        data-testid={`${testIdPrefix}-present-${session.key}`}
+                      >
+                        {selected.has(session.key) ? PRESENT_COPY_LABEL : PRESENT_SKIPPED_LABEL}
+                      </span>
+                    )}
                     {session.notes.map((note) => (
                       <span key={note} className="mobaxterm-import__note">
                         <AlertTriangle size={ICON_SIZE.xs} aria-hidden />

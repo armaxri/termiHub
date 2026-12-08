@@ -31,7 +31,7 @@ const KEPT: &str = "credentials from the backup had already been imported";
 const BACKUP_SECRET: &str = "from-backup-4414-secret";
 const ADDED_SECRET: &str = "added-4414-secret";
 
-fn key(id: &str) -> CredentialKey {
+pub(super) fn key(id: &str) -> CredentialKey {
     CredentialKey::new(id, CredentialType::Password)
 }
 
@@ -53,7 +53,7 @@ struct Faults {
 /// An OS-keychain-like store: always unlocked, no vault file, seal keys kept
 /// in a separate slot namespace. Counts writes per credential.
 #[derive(Default)]
-struct KeychainStore {
+pub(super) struct KeychainStore {
     values: Map,
     seal_keys: Map,
     writes: Mutex<HashMap<String, usize>>,
@@ -61,7 +61,7 @@ struct KeychainStore {
 }
 
 impl KeychainStore {
-    fn value(&self, id: &str) -> Option<String> {
+    pub(super) fn value(&self, id: &str) -> Option<String> {
         self.values
             .lock()
             .unwrap()

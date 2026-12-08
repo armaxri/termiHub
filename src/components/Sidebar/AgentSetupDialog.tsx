@@ -37,6 +37,13 @@ import {
 } from "@/components/ui";
 import { choiceHelp, type ChoiceValue } from "@/utils/choiceHelp";
 import { AgentSetupArchNotice } from "./AgentSetupArchNotice";
+import { AgentSetupPath } from "./AgentSetupPath";
+import { AgentSetupUrl } from "./AgentSetupUrl";
+import {
+  agentSetupToastId,
+  settleBackgroundSetupToast,
+  showBackgroundSetupToast,
+} from "./agentSetupToast";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./AgentSetupDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
@@ -150,10 +157,16 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   const [submitError, setSubmitError] = useState<SetupFailureView | null>(null);
 
   const configRef = useRef<RemoteAgentConfig | null>(null);
+  // The local-file path field, focused when an unsupported host opens the
+  // dialog on that source (#6793).
+  const localPathRef = useRef<HTMLInputElement>(null);
+  const [focusLocalPath, setFocusLocalPath] = useState(false);
   // The progress listener is registered from the Start Setup click; the group
   // unlistens it on unmount, including one still registering (#4576).
   const progressListener = useListenerGroup();
-  const progressToastIdRef = useRef<string | number | null>(null);
+  // A setup is running from this dialog: closing it mid-run hands the report
+  // to one toast (#6721). While it is open, its progress block is the only one.
+  const runningRef = useRef(false);
   // A result raised while the dialog is open lands in its status line and
   // vanishes with it (#5830), so results are raised once it closed (#6718).
   const afterClose = useToastAfterClose(isOpen);
@@ -164,6 +177,13 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   const hostSuffix =
     detectedInfo && isKnownSuffix(detectedInfo.archSuffix) ? detectedInfo.archSuffix : null;
   const hostUnsupported = detectedInfo !== null && hostSuffix === null;
+  // No build is released for an unsupported host: the network sources have
+  // nothing to fetch until the user picks a build for another processor by
+  // hand (#6793). Why, said in place on each.
+  const networkSourcesReason =
+    hostUnsupported && selectedArch === null && detectedInfo
+      ? `No ${detectedInfo.arch} build is released.`
+      : null;
   // A download of a build that is not the host's own needs the user's
   // explicit confirmation; the backend refuses it otherwise (#6659).
   const mismatchedBuild =
@@ -216,8 +236,13 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       setPhase({ kind: "ready", archInfo });
       setSelectedArch(isKnownSuffix(archInfo.archSuffix) ? archInfo.archSuffix : null);
       setAllowMismatch(false);
-      if (archInfo.buildBranch) {
-        setBranchName(archInfo.buildBranch);
+      if (archInfo.buildBranch) setBranchName(archInfo.buildBranch);
+      if (!isKnownSuffix(archInfo.archSuffix)) {
+        // No agent is built for this processor: a local binary is the one
+        // source that can work, so the dialog opens on it (#6793).
+        setBinarySource("local");
+        setFocusLocalPath(true);
+      } else if (archInfo.buildBranch) {
         setBinarySource("branch");
       }
     } catch (err) {
@@ -234,6 +259,13 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     setRemotePath(isWindows ? WINDOWS_INSTALL_PATH : posixInstallPath);
   }, [isWindows, posixInstallPath]);
 
+  // Put the cursor in the local path once the form shows it (#6793).
+  useEffect(() => {
+    if (!focusLocalPath || phase.kind !== "ready" || binarySource !== "local") return;
+    localPathRef.current?.focus();
+    setFocusLocalPath(false);
+  }, [focusLocalPath, phase.kind, binarySource]);
+
   // Only a Linux target can keep a systemd service ticked (#6692).
   useEffect(() => {
     if (!isLinux) setInstallService(false);
@@ -241,9 +273,11 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
 
   useEffect(() => {
     if (!isOpen) {
-      // Leaving the dialog: drop any live progress subscription.
+      // Leaving the dialog: drop any live progress subscription. A setup still
+      // running is reported by a toast from now on (#6721).
       stopProgressListener();
-      progressToastIdRef.current = null;
+      if (runningRef.current) showBackgroundSetupToast(agent.id, agent.name);
+      runningRef.current = false;
       return;
     }
     setRemotePath(posixInstallPath);
@@ -272,6 +306,12 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     }
   }, []);
 
+  /** The unsupported-host warning's way forward: the local file source, then its picker (#6793). */
+  const handleChooseLocalFile = useCallback(() => {
+    setBinarySource("local");
+    void handleBrowse();
+  }, [handleBrowse]);
+
   const handleSetup = useCallback(async () => {
     if (!configRef.current || phase.kind !== "ready") return;
     if (binarySource === "local" && !localBinaryPath) return;
@@ -287,11 +327,8 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     const remoteOs = archOption?.os ?? phase.archInfo.os;
     const remoteArch = archOption?.uname ?? phase.archInfo.arch;
 
-    // Long-running background op: a single loading toast resolves in place as
-    // progress events arrive (done → success, error/cancelled → error).
-    const toastId = toast.loading(`Deploying agent to ${agent.name}…`);
-    progressToastIdRef.current = toastId;
-
+    // While the dialog is open, its progress block reports the setup; a toast
+    // takes over only once it closes (#6721).
     try {
       const binarySourcePayload =
         binarySource === "github"
@@ -314,28 +351,27 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
             // The commands run in the setup tab, and the app-wide listener
             // reports the outcome: a checked Windows setup's (#5992), a POSIX
             // setup's once its shell ended (#5518). Nothing is deployed yet.
-            toast.dismiss(progressToastIdRef.current ?? undefined);
+            runningRef.current = false;
             stopProgressListener();
             onOpenChange(false);
             return;
           }
 
           if (step === "done") {
-            const id = progressToastIdRef.current ?? undefined;
+            runningRef.current = false;
             // toast-policy: background — the deploy runs on after its dialog closed
-            afterClose(() => toast.success(`Agent deployed to ${agent.name}`, { id }));
+            afterClose(() =>
+              toast.success(`Agent deployed to ${agent.name}`, { id: agentSetupToastId(agent.id) })
+            );
             stopProgressListener();
             onOpenChange(false);
             return;
           }
 
           if (step === "error" || step === "cancelled") {
+            // The open dialog says it in place: no toast beside it (#6721).
             const failure = setupFailureView(detail?.failureKind, message);
-            const reason =
-              step === "cancelled" ? `cancelled: ${message}` : `failed: ${failure.title}`;
-            toast.error(`Agent deploy to ${agent.name} ${reason}`, {
-              id: progressToastIdRef.current ?? undefined,
-            });
+            runningRef.current = false;
             stopProgressListener();
             setSubmitError(step === "cancelled" ? null : failure);
             setPhase({ kind: "ready", archInfo: phase.archInfo });
@@ -350,13 +386,13 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       if (!held) {
         // The dialog closed or unmounted while subscribing: the late listener is
         // already unlistened, so abandon the deploy instead of starting it blind.
-        toast.dismiss(toastId);
         setLoading(false);
         return;
       }
 
       // The agent row reads "Installing…" from here on (#5906).
       useAgentSetupStatus.getState().markInstalling(agent.id);
+      runningRef.current = true;
       const result = await setupRemoteAgent(agent.id, configRef.current, {
         binarySource: binarySourcePayload,
         remoteOs,
@@ -407,11 +443,14 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       });
     } catch (err) {
       const message = errorMessage(err);
+      runningRef.current = false;
       stopProgressListener();
       useAgentSetupStatus.getState().clear(agent.id);
       setSubmitError(setupFailureView(setupFailureKindOfError(err), message));
       setLoading(false);
-      toast.error(`Agent deploy to ${agent.name} failed: ${message}`, { id: toastId });
+      // The open dialog shows the failure; one closed meanwhile handed the
+      // report to its toast, which settles here (#6721).
+      settleBackgroundSetupToast(agent.id, "error", message);
     }
   }, [
     phase,
@@ -442,9 +481,14 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   const handleCancelRunning = useCallback(async () => {
     try {
       await cancelAgentSetup(agent.id);
-      const id = progressToastIdRef.current ?? undefined;
+      // The cancel reports through its own toast; no second one on close.
+      runningRef.current = false;
       // toast-policy: background — resolves the background deploy's progress toast
-      afterClose(() => toast.success(`Canceling agent deploy to ${agent.name}…`, { id }));
+      afterClose(() =>
+        toast.success(`Canceling agent deploy to ${agent.name}…`, {
+          id: agentSetupToastId(agent.id),
+        })
+      );
     } catch (err) {
       const message = errorMessage(err);
       toast.error(`Failed to cancel agent deploy: ${message}`);
@@ -470,6 +514,27 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     branchName.trim() && selectedArch !== null
       ? `https://github.com/armaxri/termiHub/releases/download/agent-branch-${sanitizeBranch(branchName.trim())}/termihub-agent-${assetFileTail(selectedArch)}`
       : null;
+
+  // The local file is the one source that can work on an unsupported host:
+  // it leads the list there, so it sits right under the warning (#6793).
+  const localOption = (
+    <SourceOption value="local" selected={binarySource === "local"} label="Use local file">
+      {binarySource === "local" && (
+        <div className="agent-setup-dialog__file-row">
+          <Input
+            ref={localPathRef}
+            value={localBinaryPath}
+            onChange={(e) => setLocalBinaryPath(e.target.value)}
+            placeholder="Path to termihub-agent binary"
+            data-testid="agent-setup-binary-path"
+          />
+          <Button variant="secondary" onClick={handleBrowse} data-testid="agent-setup-browse">
+            Browse
+          </Button>
+        </div>
+      )}
+    </SourceOption>
+  );
 
   const isSubmitDisabled =
     loading ||
@@ -605,6 +670,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
                 mismatchedBuild={mismatchedBuild}
                 allowMismatch={allowMismatch}
                 onAllowMismatchChange={setAllowMismatch}
+                onChooseLocalFile={handleChooseLocalFile}
               />
             </div>
 
@@ -618,20 +684,21 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
                 onValueChange={(v) => setBinarySource(v as "github" | "branch" | "local")}
                 aria-labelledby="agent-setup-binary-source-label"
               >
+                {hostUnsupported && localOption}
                 <SourceOption
                   value="github"
                   selected={binarySource === "github"}
                   label="Download from GitHub"
+                  disabledReason={networkSourcesReason}
                 >
-                  {effectiveDownloadUrl && (
-                    <div className="agent-setup-dialog__url">{effectiveDownloadUrl}</div>
-                  )}
+                  {effectiveDownloadUrl && <AgentSetupUrl url={effectiveDownloadUrl} />}
                 </SourceOption>
 
                 <SourceOption
                   value="branch"
                   selected={binarySource === "branch"}
                   label="Branch build"
+                  disabledReason={networkSourcesReason}
                 >
                   {binarySource === "branch" && (
                     <>
@@ -641,36 +708,12 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
                         placeholder="e.g. feature/666-my-branch"
                         data-testid="agent-setup-branch-name"
                       />
-                      {branchBuildUrl && (
-                        <div className="agent-setup-dialog__url">{branchBuildUrl}</div>
-                      )}
+                      {branchBuildUrl && <AgentSetupUrl url={branchBuildUrl} />}
                     </>
                   )}
                 </SourceOption>
 
-                <SourceOption
-                  value="local"
-                  selected={binarySource === "local"}
-                  label="Use local file"
-                >
-                  {binarySource === "local" && (
-                    <div className="agent-setup-dialog__file-row">
-                      <Input
-                        value={localBinaryPath}
-                        onChange={(e) => setLocalBinaryPath(e.target.value)}
-                        placeholder="Path to termihub-agent binary"
-                        data-testid="agent-setup-binary-path"
-                      />
-                      <Button
-                        variant="secondary"
-                        onClick={handleBrowse}
-                        data-testid="agent-setup-browse"
-                      >
-                        Browse
-                      </Button>
-                    </div>
-                  )}
-                </SourceOption>
+                {!hostUnsupported && localOption}
               </RadioGroup>
             </div>
 
@@ -678,10 +721,10 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
               <label className="agent-setup-dialog__label" htmlFor="agent-setup-remote-path">
                 Remote install path
               </label>
-              <Input
+              <AgentSetupPath
                 id="agent-setup-remote-path"
                 value={remotePath}
-                onChange={(e) => setRemotePath(e.target.value)}
+                onChange={setRemotePath}
                 readOnly={isWindows}
                 data-testid="agent-setup-remote-path"
               />
@@ -746,18 +789,51 @@ interface SourceOptionProps {
   value: ChoiceValue<"agentBinarySource">;
   label: string;
   selected: boolean;
+  /**
+   * Why this source cannot be used here, said in place of its summary; the
+   * option is disabled while set (#6793).
+   */
+  disabledReason?: string | null;
   /** What only the chosen option shows: the URL, the branch or the file. */
   children?: React.ReactNode;
 }
 
 /**
  * One binary source: its radio and name, and a line saying what it means
- * (#6036). The chosen one also says more, in place under it, so the options
- * stay in view while comparing; the others carry it as their description.
+ * (#6036). The chosen one also says how it works and when to pick it, in
+ * place under it, so the options stay in view while comparing; the others
+ * carry it as their description. The help's lead sentence only restates the
+ * summary line, so it is said once (#6721).
  */
-function SourceOption({ value, label, selected, children }: SourceOptionProps) {
+function SourceOption({ value, label, selected, disabledReason, children }: SourceOptionProps) {
   const id = useId();
   const help = choiceHelp("agentBinarySource", value)!;
+  const more = help.lines.slice(1).join(" ");
+  if (disabledReason) {
+    // Only the name and why it is off: a source that cannot be picked needs no
+    // explanation of how it works, and the one that can stays in view (#6793).
+    return (
+      <label className="agent-setup-dialog__source-option agent-setup-dialog__source-option--disabled">
+        <div className="agent-setup-dialog__source-option-header">
+          <RadioGroupItem
+            value={value}
+            disabled
+            aria-label={label}
+            aria-describedby={`${id}-reason`}
+            data-testid={`agent-setup-source-${value}`}
+          />
+          <span>{label}</span>
+        </div>
+        <div
+          className="agent-setup-dialog__source-summary"
+          id={`${id}-reason`}
+          data-testid={`agent-setup-source-${value}-disabled-reason`}
+        >
+          {disabledReason}
+        </div>
+      </label>
+    );
+  }
   return (
     <label
       className={`agent-setup-dialog__source-option${selected ? " agent-setup-dialog__source-option--selected" : ""}`}
@@ -784,11 +860,11 @@ function SourceOption({ value, label, selected, children }: SourceOptionProps) {
           id={`${id}-lines`}
           data-testid={`agent-setup-source-${value}-help`}
         >
-          {help.lines.join(" ")}
+          {more}
         </div>
       ) : (
         <span id={`${id}-lines`} hidden>
-          {help.lines.join(" ")}
+          {more}
         </span>
       )}
       {children}

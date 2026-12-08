@@ -119,7 +119,7 @@ export function RowLines({
                   onClick={(e) => {
                     // The row acts on clicks: this one is the link's alone.
                     e.stopPropagation();
-                    openSettingsTab({ category: "security" });
+                    openSettingsTab({ category: "local-programs" });
                   }}
                   data-testid={`automation-blocked-turn-on-${id}`}
                 >

@@ -16,6 +16,7 @@ import type {
 } from "@/types/connection";
 import { compareNames } from "@/utils/locale";
 import { clock } from "@/utils/clock";
+import { presentInFolder } from "@/services/importPresence";
 
 /**
  * Build the SSH settings record for a {@link SavedConnection} from an imported
@@ -49,6 +50,29 @@ export function uniqueConnectionName(base: string, taken: Set<string>): string {
     candidate = `${base} (${n})`;
   }
   return candidate;
+}
+
+/**
+ * Which imported hosts are already present in the target folder (#6698), so a
+ * second import of the same `~/.ssh/config` does not add "web (2)". Uses the
+ * shared rule of every importer ({@link presentInFolder}, #6812): an SSH
+ * connection in that folder with the `Host` alias as its name, or reaching the
+ * same user, host, port and jump chain.
+ *
+ * Returns the `name` of every present host.
+ */
+export function presentSshConfigHosts(
+  imported: SshConfigImportConnection[],
+  folderId: string | null,
+  existingConnections: SavedConnection[]
+): Set<string> {
+  const candidates = imported.map((conn) => ({
+    name: conn.name,
+    type: "ssh",
+    settings: buildSshSettings(conn),
+  }));
+  const present = presentInFolder(candidates, folderId, existingConnections);
+  return new Set([...present].map((i) => imported[i].name));
 }
 
 /**

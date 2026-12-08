@@ -103,8 +103,8 @@ RDP_PASSWORD = "product-run-rdp-pw"
 SETTINGS_CATEGORIES = (
     "general", "appearance", "accessibility", "keyboard", "shell-integration", "plugins",
     "updates", "terminal", "sessions", "editor", "connection-defaults", "serial", "monitoring",
-    "external-files", "schedules", "security", "safety-prompts", "backup", "import", "x-server",
-    "portable",
+    "external-files", "schedules", "local-programs", "security", "trusted-hosts",
+    "safety-prompts", "backup", "import", "x-server", "portable",
 )
 #: Numeric settings and where they live: (category, testid, key, label); ids from #5573.
 NUMERIC_SETTINGS = (
@@ -497,8 +497,12 @@ class TestProductRunMonitoring(
             self.evidence(f"status bar: {label!r}; tooltip {reason!r}")
             assert "Monitoring unavailable" in label, label
             assert "sh" in reason, reason
-            # A capability state, not an error (#5628, R-043): muted, no Retry.
-            assert not self.driver.exists("monitoring-retry-btn"), "Retry on an unsupported host"
+            # The terminal shell works, so the label must not say there is none (#6696).
+            assert "no shell" not in label.lower(), label
+            # A capability state, not an error (#5628, R-043): muted, no Retry —
+            # neither the offline chip's nor the unsupported chip's own (#6696).
+            for retry in ("monitoring-retry-btn", "monitoring-unsupported-retry"):
+                assert not self.driver.exists(retry), f"Retry ({retry}) on an unsupported host"
             color = self.driver.get_computed_style("color", "monitoring-unsupported")
             error = self.driver.get_computed_style("--color-error")
             self.evidence(f"text colour {color}; error token {error}")
@@ -825,7 +829,8 @@ class TestProductRunSettingsThemes(
             "Settings ▸ Schedules opens the one schedules list, which offers New schedule "
             "(#5633, #5860)",
             expect="Settings ▸ Schedules says the list is in the Automations sidebar; Open "
-            "schedules shows it there with a Pause all switch and a New schedule button",
+            "schedules shows it there with a New schedule button, and Pause all only while a "
+            "schedule is on",
         ):
             self.open_settings_category("schedules")
             self.wait(
@@ -843,8 +848,16 @@ class TestProductRunSettingsThemes(
                 problems.append(f"no New schedule button ({create})")
             elif self.driver.get_text(create).strip() != "New schedule":
                 problems.append(f"{create} reads {self.driver.get_text(create).strip()!r}")
-            if not self.driver.exists("schedules-pause-toggle"):
-                problems.append("the Pause all button is missing")
+            # Pause all is offered only while a schedule is on or a pause is
+            # left on (R-135, #6734).
+            schedules = self.driver.get_state("schedules") or []
+            pausable = bool(self.driver.get_state("schedulesPaused")) or any(
+                isinstance(s, dict) and s.get("enabled") for s in schedules
+            )
+            if self.driver.exists("schedules-pause-toggle") != pausable:
+                problems.append(
+                    f"the Pause all button is {'missing' if pausable else 'shown with nothing on'}"
+                )
             assert not problems, "; ".join(problems)
 
         with self.step(

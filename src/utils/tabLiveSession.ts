@@ -1,4 +1,5 @@
 import { TerminalTab } from "@/types/terminal";
+import { getCommandMarkTracker, type CommandActivity } from "@/services/commandMarks";
 
 /**
  * The subset of the app store's tab-lifecycle maps needed to decide whether a
@@ -45,6 +46,22 @@ export function countLiveSessions(
   maps: LiveSessionMaps
 ): number {
   return tabs.reduce((n, tab) => (tabHasLiveSession(tab, maps) ? n + 1 : n), 0);
+}
+
+/**
+ * What runs in a tab's session (#6751), from its shell's OSC 133 command marks,
+ * else from the local foreground-process probe's answer in `probed` (#6804, see
+ * `withProbedActivity` in `@/utils/foregroundProbe`). `unknown` when neither
+ * tells: no mounted terminal, a shell that does not report running commands
+ * and no probe answer. Callers treat that like `running` (the safe default).
+ */
+export function tabCommandActivity(
+  tabId: string,
+  probed?: ReadonlyMap<string, CommandActivity>
+): CommandActivity {
+  const marks = getCommandMarkTracker(tabId)?.commandActivity() ?? { state: "unknown" };
+  if (marks.state !== "unknown") return marks;
+  return probed?.get(tabId) ?? marks;
 }
 
 /**

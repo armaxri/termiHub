@@ -216,17 +216,46 @@ describe("BackupRestoreDialog with credential storage off (#5631)", () => {
     expect(query("backup-restore-credentials-skipped")).not.toBeNull();
   });
 
+  it("says why Restore is greyed when nothing is ticked (#6695)", async () => {
+    await openPreview();
+    expect(query("backup-restore-nothing-chosen")).toBeNull();
+    // Storage off and Connections unticked: nothing left to restore.
+    await click("backup-restore-include-connections");
+    const submit = query("backup-restore-submit") as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    const reason = query("backup-restore-nothing-chosen");
+    expect(reason?.textContent).toBe("Tick at least one thing to restore.");
+    expect(submit.getAttribute("aria-describedby")).toBe(reason?.id);
+    // The credentials note stays beside it.
+    expect(query("backup-restore-credentials-skipped")).not.toBeNull();
+
+    await click("backup-restore-include-connections");
+    expect(query("backup-restore-nothing-chosen")).toBeNull();
+    expect(query("backup-restore-submit")?.hasAttribute("aria-describedby")).toBe(false);
+  });
+
   it("shows Restore filled (destructive while replacing), never the Preview success state", async () => {
     await openPreview();
     let submit = query("backup-restore-submit")!;
     // Nothing is replaced by default (#5824): the plain filled primary.
     expect(submit.className).toMatch(/ui-btn--primary/);
     expect(submit.className).not.toMatch(/ui-btn--success/);
-    // Ticking Settings replaces it: the action cannot be undone.
+    // Ticking Settings replaces it, but a safety copy is saved first (#6811):
+    // the restore can be undone, so it stays primary.
     await click("backup-restore-include-settings");
+    submit = query("backup-restore-submit")!;
+    expect(submit.className).toMatch(/ui-btn--primary/);
+    expect(query("backup-restore-replace-warning")?.textContent).toMatch(
+      /saved first, so you can undo this restore\.$/
+    );
+    // Without the safety copy the action cannot be undone: destructive.
+    await click("backup-restore-safety-copy");
     submit = query("backup-restore-submit")!;
     expect(submit.className).toMatch(/ui-btn--danger/);
     expect(submit.className).not.toMatch(/ui-btn--success/);
+    expect(query("backup-restore-replace-warning")?.textContent).toMatch(
+      /This cannot be undone\.$/
+    );
   });
 
   it("words the replace warning in sentence case", async () => {

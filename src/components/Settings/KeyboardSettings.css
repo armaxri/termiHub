@@ -79,6 +79,24 @@
   font-size: var(--font-size-xs);
 }
 
+/* A changed row's state (#6698): muted, not a pill, so it never looks clickable. */
+.keyboard-settings__custom-tag {
+  margin-left: var(--spacing-xs);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.keyboard-settings__legend .keyboard-settings__custom-tag {
+  margin-left: 0;
+}
+
+/* How to read the rows' state and actions (#6698). */
+.keyboard-settings__legend {
+  margin: var(--spacing-sm) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
 .keyboard-settings__binding-cell {
   width: 36%;
 }

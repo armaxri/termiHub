@@ -5,7 +5,8 @@
  * Each closed tab joins the Reopen toast and can be reopened later.
  */
 import { useAppStore } from "@/store/appStore";
-import { assessBulkClose } from "@/utils/tabGroupCloseGuard";
+import { assessBulkClose, closeAfterProbe } from "@/utils/tabGroupCloseGuard";
+import { openTabIds } from "@/store/layoutSelectors";
 import { reopenPayloadForTab, showReopenToast } from "@/utils/reopenTab";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 
@@ -34,17 +35,28 @@ export function closeTabsNow(panelId: string, tabs: readonly TerminalTab[]): voi
 /** Close `tabs` of `panelId`, first confirming when a session would end or edits be lost. */
 export function closeTabsGuarded(panelId: string, tabs: readonly TerminalTab[]): void {
   if (tabs.length === 0) return;
-  const { liveCount, dirtyCount, prompt } = assessBulkClose([...tabs], "pointer");
-  if (!prompt) {
-    closeTabsNow(panelId, tabs);
-    return;
-  }
-  useAppStore.getState().setPendingSessionCloseConfirm({
-    kind: "tabs",
-    panelId,
-    tabIds: tabs.map((t) => t.id),
-    liveCount,
-    dirtyCount,
-    tabCount: tabs.length,
+  closeAfterProbe(tabs, "pointer", (probed, waited) => {
+    // Tabs closed while the local foreground probe ran (#6804) are left out.
+    const open = waited ? openTabIds() : null;
+    const left = open ? tabs.filter((t) => open.has(t.id)) : tabs;
+    if (left.length === 0) return;
+    const { liveCount, runningCount, dirtyCount, prompt } = assessBulkClose(
+      [...left],
+      "pointer",
+      probed
+    );
+    if (!prompt) {
+      closeTabsNow(panelId, left);
+      return;
+    }
+    useAppStore.getState().setPendingSessionCloseConfirm({
+      kind: "tabs",
+      panelId,
+      tabIds: left.map((t) => t.id),
+      liveCount,
+      runningCount,
+      dirtyCount,
+      tabCount: left.length,
+    });
   });
 }

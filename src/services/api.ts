@@ -16,6 +16,7 @@ import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktop
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
+import type { ForegroundProgram } from "@/types/generated/ForegroundProgram";
 import type {
   ClipboardImageInfo,
   ClipboardImageStatus,
@@ -44,6 +45,8 @@ import type {
   BackupRestorePreview,
   BackupRestoreRequest,
   BackupRestoreResult,
+  OtherFileKind,
+  RestoreSafetyNotice,
   RestoredStart,
   BackupSectionInfo,
 } from "@/types/backup";
@@ -2946,6 +2949,17 @@ export async function sessionInputHidden(sessionId: string): Promise<boolean | n
   return await invoke<boolean | null>("session_input_hidden", { sessionId });
 }
 
+/**
+ * What runs in the foreground of a local shell's terminal (#6804): the shell
+ * itself at its prompt (`isShell`) or the program it runs, by name. `null`
+ * where the backend cannot tell (remote sessions, Windows).
+ */
+export async function sessionForegroundProgram(
+  sessionId: string
+): Promise<ForegroundProgram | null> {
+  return await invoke<ForegroundProgram | null>("session_foreground_program", { sessionId });
+}
+
 /** Return the capabilities of an active session. */
 export async function sessionGetCapabilities(
   sessionId: string
@@ -3070,6 +3084,28 @@ export async function getCredentialStoreStatus(): Promise<CredentialStoreStatusI
  */
 export async function countSavedCredentials(): Promise<number> {
   return await invoke<number>("count_saved_credentials");
+}
+
+/**
+ * Count every saved credential, including OS Keychain items saved before
+ * termiHub's key index existed (#6820). Unlike {@link countSavedCredentials}
+ * it probes the keychain (and so can show an OS access prompt), so call it
+ * only once the user has asked to delete. Rejects while a master-password
+ * store is locked.
+ */
+export async function countAllSavedCredentials(): Promise<number> {
+  return await invoke<number>("count_all_saved_credentials");
+}
+
+/**
+ * Delete every saved password and passphrase in the current credential store
+ * (#6814), keeping the store itself (its mode and any master password).
+ * Resolves to how many were deleted. Rejects while a master-password store is
+ * locked. On the OS Keychain it also deletes items saved before termiHub's key
+ * index existed (#6820).
+ */
+export async function deleteAllSavedCredentials(): Promise<number> {
+  return await invoke<number>("delete_all_saved_credentials");
 }
 
 /** Unlock the master password credential store. */
@@ -3247,12 +3283,28 @@ export async function readBackupHeader(json: string): Promise<BackupHeader> {
   return await invoke<BackupHeader>("read_backup_header", { json });
 }
 
+/**
+ * What a file that is not a backup is instead (a connections export, an older
+ * password export), so Restore backup can offer its import (#6813).
+ */
+export async function classifyBackupFile(json: string): Promise<OtherFileKind | null> {
+  return await invoke<OtherFileKind | null>("classify_backup_file", { json });
+}
+
 /** Decrypt a backup and preview the restore without writing anything. */
 export async function previewBackupRestore(
   json: string,
   passphrase: string | null
 ): Promise<BackupRestorePreview> {
   return await invoke<BackupRestorePreview>("preview_backup_restore", { json, passphrase });
+}
+
+/** How a restore protects what it changes (#6811). */
+export interface RestoreSafetyOptions {
+  /** Save a safety copy first, so the restore can be undone (default on). */
+  safetyCopy: boolean;
+  /** The restored backup's file name, shown in the notice after the restart. */
+  source: string | null;
 }
 
 /**
@@ -3262,13 +3314,39 @@ export async function previewBackupRestore(
 export async function applyBackupRestore(
   json: string,
   passphrase: string | null,
-  request: BackupRestoreRequest
+  request: BackupRestoreRequest,
+  options: RestoreSafetyOptions = { safetyCopy: true, source: null }
 ): Promise<BackupRestoreResult> {
   return await invoke<BackupRestoreResult>("apply_backup_restore", {
     json,
     passphrase,
     request,
+    safetyCopy: options.safetyCopy,
+    source: options.source,
   });
+}
+
+/** The one-time notice after a restore that can be undone, or after an undo (#6811). */
+export async function getRestoreSafetyNotice(): Promise<RestoreSafetyNotice | null> {
+  return await invoke<RestoreSafetyNotice | null>("get_restore_safety_notice");
+}
+
+/** Close the restore notice; the safety copy is kept. */
+export async function dismissRestoreSafetyNotice(): Promise<void> {
+  await invoke("dismiss_restore_safety_notice");
+}
+
+/** Delete the last restore's safety copy. */
+export async function deleteRestoreSafetyCopy(): Promise<void> {
+  await invoke("delete_restore_safety_copy");
+}
+
+/**
+ * Undo the last restore from its safety copy. When the result says
+ * `restartRequired`, call {@link restartAfterBackupRestore} to apply it.
+ */
+export async function undoBackupRestore(): Promise<BackupRestoreResult> {
+  return await invoke<BackupRestoreResult>("undo_backup_restore");
 }
 
 /** What the last restores left switched off and nobody has dealt with (#6056). */

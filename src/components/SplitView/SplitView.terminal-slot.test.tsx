@@ -18,6 +18,8 @@ termEl.setAttribute("data-testid", "term");
 let elementRegistered = false;
 const getElement = vi.fn((_tabId: string) => (elementRegistered ? termEl : null));
 
+// The latest-output pill (#6752) reads the live xterm, which these mocks lack.
+vi.mock("@/components/Terminal/LatestOutputPill", () => ({ LatestOutputPill: () => null }));
 vi.mock("@/components/Terminal/TerminalRegistry", () => ({
   useTerminalRegistry: () => ({
     getElement,

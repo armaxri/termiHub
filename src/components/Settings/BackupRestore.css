@@ -19,9 +19,19 @@
   gap: var(--spacing-sm);
 }
 
+/* A section: its head line (label + controls), then any explanation below. */
 .backup-restore__body {
   display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+/* The Merge/Replace select sits on its label's line, not under the paragraphs
+   that explain the section (#6732). */
+.backup-restore__head {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -67,9 +77,12 @@
   color: var(--text-primary);
 }
 
-/* Restore footer: "Credentials will not be restored." on the left, beside the
-   actions (#5631). */
-.backup-restore__skipped {
+/* Restore footer notes on the left, beside the actions: why Restore is greyed
+   (#6695) and "Credentials will not be restored." (#5631). */
+.backup-restore__footer-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
   align-self: center;
   margin-right: auto;
   font-size: var(--font-size-sm);
@@ -128,4 +141,13 @@
   margin-top: var(--spacing-lg);
   padding-top: var(--spacing-md);
   border-top: 1px solid var(--border-secondary);
+}
+
+/* "Save a safety copy first" on the restore preview (#6811). */
+.backup-restore__safety-copy {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
 }

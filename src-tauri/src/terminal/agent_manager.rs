@@ -305,8 +305,15 @@ impl AgentRpcFailure {
         Self {
             code,
             message,
+            // A failed `tool.run` (0.50.0, #6846) names its category in
+            // `data.tool_failure`; the network ones share the connect-failure
+            // slugs, so they ride the same typed field to the envelope `code`.
             connect_failure:
-                termihub_core::protocol::errors::SessionCreateErrorData::connect_failure_from(data),
+                termihub_core::protocol::errors::SessionCreateErrorData::connect_failure_from(data)
+                    .or_else(|| {
+                        termihub_core::protocol::errors::ToolErrorData::tool_failure_from(data)
+                            .and_then(termihub_core::errors::ConnectFailureKind::from_code)
+                    }),
             file_failure: termihub_core::protocol::errors::FileErrorData::file_failure_from(data),
             transport_closed: false,
         }
@@ -1921,6 +1928,17 @@ impl<R: Runtime> AgentConnectionManager<R> {
             );
         }
 
+        // Record what this agent reported in the agents region before announcing
+        // `connected` (#6353). The region used to learn the capabilities only
+        // from the connecting window's mirror after this command returned, so
+        // every window (and the system harness) could read `connected` with no
+        // shells, or with the previous connect's set. A no-op without a store.
+        capabilities::record_capabilities_in_region(
+            &self.app_handle,
+            agent_id,
+            &result.capabilities,
+        );
+
         // Announced only once the entry is published, so an observer reacting to
         // `connected` finds the agent in the map.
         emit_agent_state(&self.app_handle, agent_id, "connected");
@@ -2208,16 +2226,10 @@ impl<R: Runtime> AgentConnectionManager<R> {
             ))),
             ReattachDecision::Reconnect(retained) => {
                 match self.connect_agent(agent_id, &retained.config, Some(&retained.settings)) {
-                    // The re-established agent may be another binary: record
-                    // what it reports in the agents region too (#4440).
-                    Ok(connected) => {
-                        capabilities::record_capabilities_in_region(
-                            &self.app_handle,
-                            agent_id,
-                            &connected.capabilities,
-                        );
-                        Ok(())
-                    }
+                    // The re-established agent may be another binary (#4440):
+                    // `connect_agent` records what it reports in the agents
+                    // region before announcing `connected` (#6353).
+                    Ok(_) => Ok(()),
                     // A concurrent redrive won the connect race and already
                     // re-established the transport — treat that as success, not a
                     // failure to fold.

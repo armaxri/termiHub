@@ -514,6 +514,36 @@ impl CredentialManager {
         Ok(())
     }
 
+    /// Every saved credential in the active store, including OS keychain items
+    /// written before termiHub's key index existed (#6820).
+    ///
+    /// `probe_keys` are the keys derivable from saved state (connections,
+    /// agents, embedded servers, shared credentials). The OS keychain cannot be
+    /// enumerated, so they are first adopted into its key index when the
+    /// keychain holds them ([`CredentialStore::seed_key_index`], the same seed
+    /// a store switch and a vault export run); then the index is listed. Only
+    /// this store's own service and account names are looked up. The seed
+    /// reads the keychain, so call this only from a user-initiated action. A
+    /// no-op seed for the other stores, which list every key themselves.
+    pub fn list_all_credentials(&self, probe_keys: &[CredentialKey]) -> Result<Vec<CredentialKey>> {
+        self.seed_key_index(probe_keys);
+        self.list_keys()
+    }
+
+    /// Delete every saved credential in the active store, keeping the store
+    /// itself (its mode, and a master password) in place (#6814).
+    ///
+    /// Removes each key [`Self::list_all_credentials`] finds, so OS keychain
+    /// items that predate the key index go too (#6820). Returns how many were
+    /// removed. A locked master-password store fails before anything is removed.
+    pub fn remove_all_credentials(&self, probe_keys: &[CredentialKey]) -> Result<usize> {
+        let keys = self.list_all_credentials(probe_keys)?;
+        for key in &keys {
+            self.remove(key)?;
+        }
+        Ok(keys.len())
+    }
+
     /// Delete a (corrupt) master-password store and its biometric-unlock
     /// enrollment.
     pub fn reset_master_password_store(&self) -> Result<()> {
@@ -933,5 +963,99 @@ mod tests {
         let mgr = CredentialManager::new(StorageMode::MasterPassword, dir.path().to_path_buf());
         let result = mgr.with_master_password_store(|_| 42);
         assert_eq!(result, Some(42));
+    }
+
+    #[test]
+    fn remove_all_credentials_empties_the_store_and_keeps_it_unlocked() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = CredentialManager::new(StorageMode::MasterPassword, dir.path().to_path_buf());
+        mgr.with_master_password_store(|s| s.setup("test-pw"))
+            .unwrap()
+            .unwrap();
+        mgr.set(&CredentialKey::new("c1", CredentialType::Password), "a")
+            .unwrap();
+        mgr.set(
+            &CredentialKey::new("c2", CredentialType::KeyPassphrase),
+            "b",
+        )
+        .unwrap();
+
+        assert_eq!(mgr.remove_all_credentials(&[]).unwrap(), 2);
+        assert!(mgr.list_keys().unwrap().is_empty());
+        // The store and its master password stay: nothing to set up again.
+        assert_eq!(mgr.status(), CredentialStoreStatus::Unlocked);
+    }
+
+    #[test]
+    fn remove_all_credentials_on_an_empty_store_removes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = CredentialManager::new(StorageMode::None, dir.path().to_path_buf());
+        assert_eq!(mgr.remove_all_credentials(&[]).unwrap(), 0);
+    }
+
+    /// An OS keychain manager on the `keyring` mock (never the real keychain)
+    /// holding `keys`, with its key index emptied as if they were saved before
+    /// the index existed (#6820).
+    fn keychain_with_unindexed(dir: &std::path::Path, keys: &[CredentialKey]) -> CredentialManager {
+        let mgr = CredentialManager::new(StorageMode::OsKeychain, dir.to_path_buf());
+        for key in keys {
+            mgr.set(key, "secret").unwrap();
+        }
+        match *mgr.inner.read().unwrap() {
+            StoreBackend::OsKeychain(ref store) => store.forget_index_for_test(),
+            _ => unreachable!("an OS keychain manager"),
+        }
+        assert!(mgr.list_keys().unwrap().is_empty());
+        mgr
+    }
+
+    #[test]
+    fn list_all_credentials_adopts_keychain_items_missing_from_the_index() {
+        let _guard = crate::credential::os_keychain::test_support::install_mock();
+        let dir = tempfile::tempdir().unwrap();
+        let saved = CredentialKey::new("conn-old", CredentialType::Password);
+        let never_saved = CredentialKey::new("conn-old", CredentialType::KeyPassphrase);
+        let mgr = keychain_with_unindexed(dir.path(), std::slice::from_ref(&saved));
+
+        let all = mgr
+            .list_all_credentials(&[saved.clone(), never_saved])
+            .unwrap();
+
+        assert_eq!(all, vec![saved.clone()]);
+        // Adopted: the plain index-only count now sees it as well.
+        assert_eq!(mgr.list_keys().unwrap(), vec![saved]);
+    }
+
+    #[test]
+    fn remove_all_credentials_deletes_keychain_items_missing_from_the_index() {
+        let _guard = crate::credential::os_keychain::test_support::install_mock();
+        let dir = tempfile::tempdir().unwrap();
+        let old = CredentialKey::new("conn-old", CredentialType::Password);
+        let mgr = keychain_with_unindexed(dir.path(), std::slice::from_ref(&old));
+        let indexed = CredentialKey::new("conn-new", CredentialType::Password);
+        mgr.set(&indexed, "new-secret").unwrap();
+
+        assert_eq!(
+            mgr.remove_all_credentials(std::slice::from_ref(&old))
+                .unwrap(),
+            2
+        );
+
+        assert_eq!(mgr.get(&old).unwrap(), None);
+        assert_eq!(mgr.get(&indexed).unwrap(), None);
+        assert!(mgr.list_all_credentials(&[old]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn remove_all_credentials_leaves_keys_it_was_not_given_to_probe() {
+        // Only derivable keys are looked up, so nothing outside termiHub's own
+        // naming is ever touched; an un-indexed key nobody derives stays.
+        let _guard = crate::credential::os_keychain::test_support::install_mock();
+        let dir = tempfile::tempdir().unwrap();
+        let orphan = CredentialKey::new("conn-gone", CredentialType::Password);
+        let mgr = keychain_with_unindexed(dir.path(), std::slice::from_ref(&orphan));
+
+        assert_eq!(mgr.remove_all_credentials(&[]).unwrap(), 0);
+        assert_eq!(mgr.get(&orphan).unwrap().as_deref(), Some("secret"));
     }
 }

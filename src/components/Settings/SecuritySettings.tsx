@@ -1,22 +1,20 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { CredentialStorageMode } from "@/types/credential";
 import {
   countSavedCredentials,
+  markCredentialStorageChosen,
   switchCredentialStore,
   changeMasterPassword,
   setAutoLockTimeout,
 } from "@/services/api";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Button, RadioGroup, Select, Toggle, toast } from "@/components/ui";
+import { Button, RadioGroup, Select, toast } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { PasswordBackupLink } from "./PasswordBackupLink";
 import { SharedCredentialsSettings } from "./SharedCredentialsSettings";
 import { BiometricUnlockSettings } from "./BiometricUnlockSettings";
-import { AllowedPrograms } from "./AllowedPrograms";
-import { ConfirmedCommands } from "./ConfirmedCommands";
-import { ImportedWorkspaceConfirmations } from "./ImportedWorkspaceConfirmations";
 import { MasterPasswordSetupFields } from "@/components/CredentialStorage/MasterPasswordSetupFields";
 import { credentialStorageRadioOptions } from "@/components/CredentialStorage/credentialStorageOptions";
 import { validateNewMasterPassword } from "@/utils/masterPasswordValidation";
@@ -33,17 +31,17 @@ import {
   type SavedPasswordCount,
   type SwitchResultView,
 } from "./credentialSwitchCopy";
-import { EXPERIMENTAL_SETTING_PATH } from "@/utils/experimentalSetting";
-import { LOCAL_PROGRAMS_SETTING_LABEL } from "@/utils/localProcessGate";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { clock } from "@/utils/clock";
+import { credentialStorageNeedsChoice } from "@/utils/credentialStorageChoice";
+import { CREDENTIAL_STORAGE_NOT_CHOSEN_TEXT } from "@/utils/credentialStorageCopy";
 
 interface SecuritySettingsProps {
   visibleFields?: Set<string>;
 }
 
 /**
- * Settings ▸ Security test id of each storage-mode card. The cards themselves
+ * Settings ▸ Passwords test id of each storage-mode card. The cards themselves
  * (order, names, descriptions, badge) come from the shared option list the
  * first-use chooser renders too (#5553).
  */
@@ -89,11 +87,14 @@ const AUTO_LOCK_SELECT_OPTIONS = AUTO_LOCK_OPTIONS.map((opt) => ({
 }));
 
 /**
- * Security settings panel for credential storage configuration.
+ * Settings ▸ Passwords (category id `security`): where saved passwords are kept,
+ * the master password options, shared credentials and backing them up. The
+ * trust lists and the local-programs switch have their own pages (#6677).
  */
 export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
   const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
   const loadCredentialStoreStatus = useAppStore((s) => s.loadCredentialStoreStatus);
+  const setCredentialStoreStatus = useAppStore((s) => s.setCredentialStoreStatus);
   const requestUnlock = useAppStore((s) => s.requestUnlock);
   const settings = useProjectedSettings();
   const updateSettings = useAppStore((s) => s.updateSettings);
@@ -120,7 +121,11 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
   const [changePasswordError, setChangePasswordError] = useState("");
 
   const currentMode = credentialStoreStatus?.mode ?? "none";
-  const shownMode = pendingMode ?? currentMode;
+  // No choice made yet (#6695): storage is off by default, but no card is
+  // selected, so "Don't save passwords" is not shown as the user's choice while
+  // the first save still asks where to keep passwords.
+  const needsChoice = credentialStorageNeedsChoice(credentialStoreStatus);
+  const shownMode = pendingMode ?? (needsChoice ? "" : currentMode);
   const switchCopy = confirmSwitch
     ? switchConfirmCopy(currentMode, confirmSwitch, savedCount)
     : null;
@@ -205,7 +210,18 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
    */
   const handleModeSelect = useCallback(
     async (mode: CredentialStorageMode) => {
-      if (mode === currentMode || switching) return;
+      if (switching) return;
+      if (mode === "none" && needsChoice) {
+        // Picking "Don't save passwords" here records the choice, as the
+        // first-use chooser does; storage stays off.
+        try {
+          setCredentialStoreStatus(await markCredentialStorageChosen());
+        } catch (err) {
+          setDirectSwitchError(errorMessage(err));
+        }
+        return;
+      }
+      if (mode === currentMode) return;
       if (
         currentMode === "master_password" &&
         mode !== "master_password" &&
@@ -236,6 +252,8 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
     },
     [
       currentMode,
+      needsChoice,
+      setCredentialStoreStatus,
       switching,
       credentialStoreStatus?.status,
       requestUnlock,
@@ -317,27 +335,6 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
     [settings, updateSettings]
   );
 
-  const localProcessEnabled = settings.workflowLocalProcessEnabled ?? false;
-  const localProcessAllowlist = useMemo(
-    () => settings.workflowLocalProcessAllowlist ?? [],
-    [settings.workflowLocalProcessAllowlist]
-  );
-
-  const handleToggleLocalProcess = useCallback(
-    (enabled: boolean) => {
-      void updateSettings({ ...settings, workflowLocalProcessEnabled: enabled });
-    },
-    [settings, updateSettings]
-  );
-
-  const handleRemoveAllowedProgram = useCallback(
-    (program: string) => {
-      const next = localProcessAllowlist.filter((p) => p !== program);
-      void updateSettings({ ...settings, workflowLocalProcessAllowlist: next });
-    },
-    [settings, updateSettings, localProcessAllowlist]
-  );
-
   return (
     <div className="settings-panel__category">
       {show("credentialStorageMode") && (
@@ -359,6 +356,11 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
             data-testid="storage-mode-group"
             options={credentialStorageRadioOptions(storageModeTestId)}
           />
+          {needsChoice && !pendingMode && (
+            <p className="settings-panel__description" data-testid="storage-mode-not-chosen">
+              {CREDENTIAL_STORAGE_NOT_CHOSEN_TEXT}
+            </p>
+          )}
 
           {masterPasswordSetup && confirmSwitch === "master_password" && (
             <form className="settings-panel__inline-dialog" data-testid="master-password-setup">
@@ -570,39 +572,6 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
       {show("sharedCredentials") && <SharedCredentialsSettings />}
 
       {show("credentialVaultBackup") && <PasswordBackupLink />}
-
-      {show("workflowLocalProcess") && (
-        <div className="settings-panel__section">
-          <SettingsSectionHeading>Local programs run by automations</SettingsSectionHeading>
-          <p className="settings-panel__description">
-            The “Run local process” step of an automation runs a program on this computer. This is
-            off by default. When enabled, each not-yet-trusted program still requires a one-time
-            confirmation before it can run; imported automations are never pre-authorized.
-          </p>
-
-          <SettingsField
-            label={LOCAL_PROGRAMS_SETTING_LABEL}
-            hint={`Master switch. While off, any “Run local process” step is refused. The step is experimental: ${EXPERIMENTAL_SETTING_PATH} must be on too.`}
-          >
-            <Toggle
-              checked={localProcessEnabled}
-              onCheckedChange={handleToggleLocalProcess}
-              aria-label={LOCAL_PROGRAMS_SETTING_LABEL}
-              data-testid="workflow-local-process-toggle"
-            />
-          </SettingsField>
-
-          {localProcessEnabled && (
-            <AllowedPrograms
-              programs={localProcessAllowlist}
-              onRemove={handleRemoveAllowedProgram}
-            />
-          )}
-          <ConfirmedCommands />
-        </div>
-      )}
-
-      {show("workspaceImportConfirmations") && <ImportedWorkspaceConfirmations />}
     </div>
   );
 }
