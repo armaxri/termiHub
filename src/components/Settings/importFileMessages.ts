@@ -1,4 +1,3 @@
-import { errorMessage } from "@/utils/errorMessage";
 import { getBasename } from "@/utils/paths";
 
 /** The inventory files "Onboard from a file…" accepts (#6813). */
@@ -6,13 +5,13 @@ export const INVENTORY_FORMAT_HINT =
   "Use a CSV with a header row naming host, label, port and user (in any order), the same four columns without a header, or one host per line. Example: host,label,port,user then web1.example.com,Web 1,22,deploy.";
 
 /**
- * Why a picked import file could not be read, naming the file and the
- * backend's reason (#6813): "Could not read hosts.csv: line 4: …".
+ * The failure toast title for a picked import file that could not be read,
+ * naming the file (#6813, #6972): "Couldn't read hosts.csv". The backend's
+ * reason goes in the toast's description (`toast.failure`'s `reason`).
  */
-export function readFailureText(path: string, err: unknown): string {
-  const reason = errorMessage(err).trim();
-  const name = getBasename(path) || "the file";
-  return reason ? `Could not read ${name}: ${reason}` : `Could not read ${name}.`;
+export function readFailureTitle(path: string | null): string {
+  const name = (path && getBasename(path)) || "the file";
+  return `Couldn't read ${name}`;
 }
 
 /** An inventory file with no host in it, and what one should look like. */

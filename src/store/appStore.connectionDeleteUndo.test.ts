@@ -24,6 +24,7 @@ const { mockStopPersistentSession, toastMock } = vi.hoisted(() => ({
   toastMock: {
     success: vi.fn(),
     error: vi.fn(),
+    failure: vi.fn(),
     info: vi.fn(),
     loading: vi.fn(() => "toast-id"),
     promise: vi.fn(),
@@ -267,7 +268,11 @@ describe("appStore — deleteConnectionsWithUndo (#6837)", () => {
     expect(currentConnectionsView().connections.find((c) => c.id === "db01")?.folderId).toBe(
       "Work"
     );
-    expect(toastMock.error).toHaveBeenCalledWith(expect.stringContaining("disk full"));
+    // One "Couldn't …" failure toast, the reason in its description (#6972).
+    expect(toastMock.failure).toHaveBeenCalledWith({
+      title: "Couldn't delete “db01”",
+      reason: expect.objectContaining({ message: "disk full" }),
+    });
     // The connection that stays keeps its secret and its session.
     expect(secrets.get("db01")).toBe("secret-db01");
     expect(mockStopPersistentSession).not.toHaveBeenCalled();

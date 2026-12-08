@@ -14,7 +14,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { BulkSshImportDialog } from "@/components/Sidebar/BulkSshImportDialog";
 import { FleetOnboardDialog } from "@/components/Sidebar/FleetOnboardDialog";
-import { INVENTORY_FORMAT_HINT, noHostsText, readFailureText } from "./importFileMessages";
+import { INVENTORY_FORMAT_HINT, noHostsText, readFailureTitle } from "./importFileMessages";
 import "./CredentialVault.css";
 import "./ImportMigrationSettings.css";
 import { AutomationFileSettings } from "./AutomationFileSettings";
@@ -84,7 +84,7 @@ export function ImportMigrationSettings() {
     } catch (err) {
       // The backend's reason, in the toast and the LogViewer (#6813).
       frontendError("import_migration", `failed to read inventory file: ${errorMessage(err)}`);
-      toast.error(readFailureText(selected, err));
+      toast.failure({ title: readFailureTitle(selected), reason: err });
     }
   }, []);
 
@@ -103,9 +103,7 @@ export function ImportMigrationSettings() {
     } catch (err) {
       // Record the read failure in the user-openable LogViewer (OBS-005).
       frontendError("import_migration", `failed to read import file: ${errorMessage(err)}`);
-      toast.error(
-        filePath ? readFailureText(filePath, err) : "Could not read that connections file."
-      );
+      toast.failure({ title: readFailureTitle(filePath), reason: err });
     }
   }, [setImportDialog]);
 
