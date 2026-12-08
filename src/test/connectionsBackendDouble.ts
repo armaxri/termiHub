@@ -43,13 +43,16 @@ import type {
 } from "@/services/transport";
 import type { ConnectionsView } from "@/store/connectionsOverlay";
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
+import { placeFolder } from "@/utils/folderMove";
 
 /** The persist commands the double serves (the `@/services/storage` names). */
 export type ConnectionsCommand =
   | "persistConnection"
+  | "persistDuplicate"
   | "removeConnection"
   | "persistFolder"
   | "removeFolder"
+  | "persistFolderMove"
   | "reorderConnections"
   | "moveConnectionToFile"
   | "saveConnectionToFile";
@@ -154,6 +157,35 @@ export class ConnectionsBackendDouble implements Transport {
     return persistedId;
   };
 
+  /**
+   * The Rust `duplicate_connection` twin (#6841): store the copy right after
+   * its original when they share a folder (else at the end), and report the
+   * secrets copied.
+   */
+  persistDuplicate = async (
+    connection: SavedConnection,
+    originalId: string
+  ): Promise<{ id: string; secrets: "copied" }> => {
+    const persistedId = this.persistedIdFor?.(connection) ?? connection.id;
+    const saved = { ...connection, id: persistedId };
+    await this.commit(
+      "persistDuplicate",
+      (disk) => {
+        const at = disk.connections.findIndex((c) => c.id === originalId);
+        const sameFolder = at !== -1 && disk.connections[at].folderId === saved.folderId;
+        const connections = [...disk.connections];
+        if (sameFolder) connections.splice(at + 1, 0, saved);
+        else connections.push(saved);
+        return { folders: disk.folders, connections };
+      },
+      connection.id,
+      () => {
+        if (persistedId !== connection.id) this.savedAs[connection.id] = persistedId;
+      }
+    );
+    return { id: persistedId, secrets: "copied" };
+  };
+
   removeConnection = (connectionId: string): Promise<void> =>
     this.commit(
       "removeConnection",
@@ -183,6 +215,43 @@ export class ConnectionsBackendDouble implements Transport {
         ),
       };
     });
+
+  /**
+   * The Rust `move_folder` twin (#6839): place the folder like
+   * `apply_folder_move`, then recompute the path ids (`Parent/Name`) of the
+   * folder and everything under it. Resolves with the folder's new id.
+   */
+  persistFolderMove = async (
+    folderId: string,
+    parentId: string | null,
+    index: number | null
+  ): Promise<string> => {
+    const folder = this.disk.folders.find((f) => f.id === folderId);
+    const newId = parentId === null ? (folder?.name ?? folderId) : `${parentId}/${folder?.name}`;
+    const rebase = (id: string) =>
+      id === folderId
+        ? newId
+        : id.startsWith(`${folderId}/`)
+          ? newId + id.slice(folderId.length)
+          : id;
+    await this.commit(
+      "persistFolderMove",
+      (disk) => ({
+        folders: placeFolder(disk.folders, folderId, { parentId, index }).map((f) => ({
+          ...f,
+          id: rebase(f.id),
+          parentId: f.parentId === null ? null : rebase(f.parentId),
+        })),
+        connections: disk.connections.map((c) => ({
+          ...c,
+          id: c.folderId === null ? c.id : rebase(c.id),
+          folderId: c.folderId === null ? null : rebase(c.folderId),
+        })),
+      }),
+      folderId
+    );
+    return newId;
+  };
 
   reorderConnections = (connectionIds: string[]): Promise<void> =>
     this.commit("reorderConnections", (disk) => {

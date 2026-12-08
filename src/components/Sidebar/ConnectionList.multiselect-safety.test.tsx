@@ -5,7 +5,7 @@
  *   filter or a collapsed folder hides drop out of the selection.
  * - A "N selected · Clear" line shows the count; the row menu names it
  *   ("Delete 3 connections", "Move 3 to folder") and hides the one-row items
- *   (Duplicate — bulk duplicate is #6841 — and Move up / down).
+ *   (Move up / down).
  * - The bulk confirm names its rows: the first five, then "+N more".
  * - Keyboard: Shift+Up/Down extends, Ctrl/Cmd+Space toggles, Ctrl/Cmd+A selects
  *   the visible connections; the tree is `aria-multiselectable`.
@@ -192,7 +192,9 @@ describe("ConnectionList — safe multi-select (#6838)", () => {
     openMenu("b");
     expect(q("context-connection-delete").textContent).toContain("Delete 3 connections");
     expect(q("context-connection-move-folder").textContent).toContain("Move 3 to folder");
-    expect(q("context-connection-duplicate")).toBeNull();
+    // Duplicate and Copy act on the whole selection (#6841).
+    expect(q("context-connection-duplicate").textContent).toContain("Duplicate 3 connections");
+    expect(q("context-connection-copy").textContent).toContain("Copy 3 connections");
     expect(q("context-connection-move-up")).toBeNull();
   });
 

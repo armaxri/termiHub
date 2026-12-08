@@ -20,6 +20,18 @@ import { requestTabClose } from "@/utils/tabCloseFlow";
 import { settingsAskBeforeClose } from "@/utils/closeConfirm";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import { getCommandMarkTracker } from "@/services/commandMarks";
+import {
+  BREAK_MS,
+  DTR_PULSE_MS,
+  isSerialTerminalTab,
+  refreshSerialLineState,
+  runSerialLineAction,
+  toggleDtrAction,
+  toggleRtsAction,
+  useSerialLineStore,
+} from "@/services/serialLine";
+import type { SerialLineAction } from "@/types/generated/SerialLineAction";
+import type { SerialLineState } from "@/types/generated/SerialLineState";
 import { resetTerminalTextSize, stepTerminalTextSize } from "@/services/terminalTextSize";
 
 /**
@@ -353,6 +365,60 @@ function cycleTabGroup(delta: 1 | -1): void {
   useAppStore.getState().setActiveTabGroup(groups[nextIdx].id);
 }
 
+// ── Serial line control (#6753) ───────────────────────────────────────────
+
+/** The active tab when it is a connected, direct serial terminal. */
+function activeSerialTab(): (TerminalTab & { sessionId: string }) | null {
+  const tab = getActiveTab(useAppStore.getState());
+  return isSerialTerminalTab(tab) ? tab : null;
+}
+
+/** Whether RTS of the active serial tab can be set by hand. */
+function activeSerialRtsSettable(): boolean {
+  const tab = activeSerialTab();
+  if (!tab) return false;
+  return !useSerialLineStore.getState().states[tab.sessionId]?.rtsFlowControlled;
+}
+
+/**
+ * Run a line action, built from the shown levels, on the active serial tab.
+ * The levels are read first when no menu has shown them yet.
+ */
+async function runOnActiveSerialTab(
+  build: (state: SerialLineState | undefined) => SerialLineAction
+): Promise<void> {
+  const tab = activeSerialTab();
+  if (!tab) return;
+  const states = () => useSerialLineStore.getState().states;
+  if (!states()[tab.sessionId]) await refreshSerialLineState(tab.sessionId);
+  await runSerialLineAction(tab, build(states()[tab.sessionId]));
+}
+
+const NO_SERIAL = "No serial tab selected";
+
+const SERIAL_LINE_COMMANDS: Record<string, ContextCommand> = {
+  "serial-send-break": {
+    isAvailable: () => activeSerialTab() !== null,
+    run: () => void runOnActiveSerialTab(() => ({ kind: "sendBreak", durationMs: BREAK_MS })),
+    unavailableReason: NO_SERIAL,
+  },
+  "serial-toggle-dtr": {
+    isAvailable: () => activeSerialTab() !== null,
+    run: () => void runOnActiveSerialTab(toggleDtrAction),
+    unavailableReason: NO_SERIAL,
+  },
+  "serial-toggle-rts": {
+    isAvailable: activeSerialRtsSettable,
+    run: () => void runOnActiveSerialTab(toggleRtsAction),
+    unavailableReason: "No serial tab whose RTS can be set",
+  },
+  "serial-pulse-dtr": {
+    isAvailable: () => activeSerialTab() !== null,
+    run: () => void runOnActiveSerialTab(() => ({ kind: "pulseDtr", durationMs: DTR_PULSE_MS })),
+    unavailableReason: NO_SERIAL,
+  },
+};
+
 /**
  * Registry of context-bound commands, keyed by keybinding action id. Consumed by
  * both the keyboard handler and the command palette so the two never diverge.
@@ -502,6 +568,7 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
   // The Services (#6028, slice 6).
   "show-services": { isAvailable: () => true, run: showServicesView },
   "stop-all-services": { isAvailable: () => true, run: stopAllServices },
+  ...SERIAL_LINE_COMMANDS,
   "close-tab-group": {
     isAvailable: hasMultipleTabGroups,
     run: closeActiveTabGroup,

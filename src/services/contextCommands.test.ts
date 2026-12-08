@@ -88,6 +88,11 @@ describe("CONTEXT_COMMANDS registry", () => {
         "scroll-to-latest-output",
         "show-services",
         "stop-all-services",
+        // #6753
+        "serial-send-break",
+        "serial-toggle-dtr",
+        "serial-toggle-rts",
+        "serial-pulse-dtr",
         // #6161
         "reopen-closed-tab",
         // #6750

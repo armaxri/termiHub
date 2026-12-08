@@ -96,8 +96,13 @@ describe("Connections sidebar — no duplicate heading (#5559)", () => {
     seedSettings({ ...baseSettings });
     await render();
     const header = container.querySelector("[data-testid='sidebar-group-header-connections']")!;
-    // One "New ▾" trigger, no bare icons (#5848, R-022).
-    expect(header.querySelectorAll("button:not(.connection-list__group-toggle)")).toHaveLength(1);
+    // One "New ▾" trigger, no bare icons (#5848, R-022); the one other button
+    // is the "⋯" overflow of tree actions (#6842), named for screen readers.
+    const buttons = header.querySelectorAll("button:not(.connection-list__group-toggle)");
+    expect([...buttons].map((b) => b.getAttribute("aria-label"))).toEqual([
+      "More tree actions",
+      "New",
+    ]);
     expect(header.querySelector("[data-testid='connection-list-new-menu']")).not.toBeNull();
     await openConnectionsNewMenu();
     for (const id of [

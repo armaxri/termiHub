@@ -21,6 +21,7 @@ import { Terminal } from "./Terminal";
 import { handleAgentStateChange, type AgentStateChangePayload } from "./agentStateHandlers";
 import { TabGroupChips } from "./TabGroupChips";
 import { TerminalToolbarMore } from "./TerminalToolbarMore";
+import { isSerialTerminalTab } from "@/services/serialLine";
 import { RecordingBar } from "@/components/Recording";
 import { useRecordingLabel } from "@/components/Recording/useRecordingLabel";
 import { EditorAsideBar } from "@/components/AutomationEditor/EditorAsideBar";
@@ -119,6 +120,12 @@ export function TerminalView() {
     const tab = getActiveTab(s);
     return tab && tab.contentType === "terminal" ? (tab.sessionId ?? null) : null;
   });
+  // The active tab's serial session, for the "…" menu's serial section (#6753).
+  const activeSerialSessionId = useAppStore((s) => {
+    const tab = getActiveTab(s);
+    return isSerialTerminalTab(tab) ? tab.sessionId : null;
+  });
+  const activeSerialTabId = useAppStore((s) => getActiveTab(s)?.id ?? null);
   // From the keybinding service so the hint shows the platform default and any
   // user override (#4374) — never a hand-built, platform-sniffed string.
   const sidebarToggleTitle = withActionAccelerator(
@@ -365,6 +372,11 @@ export function TerminalView() {
               playback={macroPlayback}
               onRunAutomation={() => setRunDialog({})}
               onStopPlayback={cancelMacroPlayback}
+              serialTab={
+                activeSerialSessionId && activeSerialTabId
+                  ? { id: activeSerialTabId, sessionId: activeSerialSessionId }
+                  : null
+              }
             />
           </div>
         </div>

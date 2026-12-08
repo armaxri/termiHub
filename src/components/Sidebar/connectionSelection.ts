@@ -2,6 +2,8 @@
  * Helpers for the Connections tree's multi-selection (#6838).
  */
 
+import { isMac } from "@/utils/platform";
+
 /** How many names a bulk confirm lists before "+N more". */
 export const BULK_NAMES_SHOWN = 5;
 
@@ -45,4 +47,33 @@ export function extendSelectionDelta(event: {
   if (event.key === "ArrowDown") return 1;
   if (event.key === "ArrowUp") return -1;
   return null;
+}
+
+/** A Duplicate / Copy / Paste key on a tree row (#6841). */
+export type ConnectionClipboardKey = "duplicate" | "copy" | "paste";
+
+const CLIPBOARD_KEYS: Readonly<Record<string, ConnectionClipboardKey>> = {
+  d: "duplicate",
+  c: "copy",
+  v: "paste",
+};
+
+/**
+ * Which of Ctrl/Cmd+D (Duplicate), Ctrl/Cmd+C (Copy) and Ctrl/Cmd+V (Paste)
+ * a keydown is, or `null` for any other key (Shift or Alt held included).
+ */
+export function connectionClipboardKey(event: {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+}): ConnectionClipboardKey | null {
+  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return null;
+  return CLIPBOARD_KEYS[event.key.toLowerCase()] ?? null;
+}
+
+/** The menu hint for a Ctrl/Cmd+letter shortcut: `⌘D` on macOS, `Ctrl+D` elsewhere. */
+export function modKeyHint(letter: string): string {
+  return isMac() ? `⌘${letter}` : `Ctrl+${letter}`;
 }

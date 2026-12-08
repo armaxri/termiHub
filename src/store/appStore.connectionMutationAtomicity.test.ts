@@ -33,6 +33,7 @@ vi.mock("@/services/storage", () => ({
     Promise.resolve({ connections: [], folders: [], agents: [], externalErrors: [] })
   ),
   persistConnection: vi.fn((...a: [never]) => backend.current!.persistConnection(...a)),
+  persistDuplicate: vi.fn((...a: [never, string]) => backend.current!.persistDuplicate(...a)),
   removeConnection: vi.fn((id: string) => backend.current!.removeConnection(id)),
   persistFolder: vi.fn((...a: [never]) => backend.current!.persistFolder(...a)),
   removeFolder: vi.fn((id: string) => backend.current!.removeFolder(id)),
@@ -175,7 +176,7 @@ const MUTATIONS: Array<{
   },
   {
     name: "duplicateConnection",
-    command: "persistConnection",
+    command: "persistDuplicate",
     run: () => useAppStore.getState().duplicateConnection("b"),
     optimistic: () => expect(ids()).toHaveLength(5),
   },

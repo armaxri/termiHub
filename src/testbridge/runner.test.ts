@@ -15,6 +15,7 @@ import type {
 import type { CanvasSample, DragModifiers, DragObservations, TerminalViewport } from "./protocol";
 import { BridgeError } from "./driver";
 import type { Scenario } from "./scenario";
+import type { SerialInputLines } from "@/types/generated/SerialInputLines";
 import type { WindowInfo } from "@/types/window";
 
 /**
@@ -181,6 +182,10 @@ class FakeDriver implements Driver {
 
   async severAgentTransport(_agentId: string): Promise<boolean> {
     return true;
+  }
+
+  async readSerialInputLines(_sessionId: string): Promise<SerialInputLines | null> {
+    return null;
   }
 
   async closeWindow(): Promise<void> {}

@@ -36,6 +36,10 @@ SERIAL_DEVICE_ENV = "TERMIHUB_SERIAL_DEVICE"
 #: A physical serial device path on the agent host of ``TERMIHUB_REAL_AGENT_HOST``
 #: (``/dev/ttyUSB0`` on a Raspberry Pi, ``COM3`` on a Windows notebook).
 AGENT_SERIAL_DEVICE_ENV = "TERMIHUB_AGENT_SERIAL_DEVICE"
+#: Set (``1``/``true``/``yes``/``on``) when the ``TERMIHUB_SERIAL_DEVICE``
+#: adapter is looped DTR→DSR and RTS→CTS (#6770): the line-control test then
+#: reads DSR and CTS back and asserts the DTR / RTS levels itself.
+SERIAL_LOOPBACK_LINES_ENV = "TERMIHUB_SERIAL_LOOPBACK_LINES"
 #: A real Windows RDP host (``user@host[:port]``; a domain user is ``DOMAIN\\user``).
 RDP_HOST_ENV = "TERMIHUB_RDP_HOST"
 
@@ -88,6 +92,32 @@ def host_from_env(
 def missing_env_reason(var: str, example: str, purpose: str) -> str:
     """The skip reason for a guided test whose real host/device is not named."""
     return f"set {var}={example} to run this guided test ({purpose})"
+
+
+def serial_loopback_lines(*, environ: Optional[dict] = None) -> bool:
+    """Whether ``TERMIHUB_SERIAL_LOOPBACK_LINES`` says the adapter is looped."""
+    value = (os.environ if environ is None else environ).get(SERIAL_LOOPBACK_LINES_ENV, "")
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
+def serial_input_lines_problem(
+    inputs: Optional[dict], *, dtr: bool, rts: bool
+) -> Optional[str]:
+    """Why the input lines read on a looped adapter do not match DTR / RTS.
+
+    On an adapter wired DTR→DSR and RTS→CTS, DSR reads the DTR level and CTS
+    the RTS level (#6770). ``inputs`` is what the bridge's
+    ``read_serial_input_lines`` returned. ``None`` when they match.
+    """
+    if not isinstance(inputs, dict):
+        return f"no input lines were read (got {inputs!r}); is this a direct serial session?"
+    wrong = [
+        f"{name.upper()} is {'on' if inputs.get(name) else 'off'}, "
+        f"expected {'on' if want else 'off'} (it follows {source})"
+        for name, want, source in (("dsr", dtr, "DTR"), ("cts", rts, "RTS"))
+        if inputs.get(name) is not want
+    ]
+    return "; ".join(wrong) or None
 
 
 # ── Other termiHub instances (never quit by name) ────────────────────────────

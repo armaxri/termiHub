@@ -1,8 +1,8 @@
 /**
  * Multi-select in the Connections tree (#6838), in the rendered app: three rows
  * selected show the "3 selected · Clear" line, and the row menu names the
- * count ("Delete 3 connections", "Move 3 to folder") without the one-row
- * Duplicate. Then a filter that hides one of the rows drops it, and the line
+ * count ("Delete 3 connections", "Move 3 to folder", "Duplicate 3
+ * connections", #6841). Then a filter that hides one of the rows drops it, and the line
  * reads "2 selected". Screenshots of the selection with its open menu land in
  * the usual screens/ folder, in every built-in theme, for human review.
  */
@@ -72,7 +72,9 @@ test("three selected rows show the count, and the menu names it", async ({ page 
     await expect(page.locator("[data-testid=context-connection-move-folder]")).toContainText(
       "Move 3 to folder"
     );
-    await expect(page.locator("[data-testid=context-connection-duplicate]")).toHaveCount(0);
+    await expect(page.locator("[data-testid=context-connection-duplicate]")).toContainText(
+      "Duplicate 3 connections"
+    );
     await settle(page);
     const file = join(SCREENS, "connection-multiselect", `selected-menu-${theme}.png`);
     await page.screenshot({ path: file, animations: "disabled" });

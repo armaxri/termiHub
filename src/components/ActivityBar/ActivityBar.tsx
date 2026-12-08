@@ -28,6 +28,7 @@ import {
 } from "@/components/ui";
 import { getActionAccelerator } from "@/services/keybindings";
 import { ActivityBarItem } from "./ActivityBarItem";
+import { downMonitorLabel, useDownMonitorCount } from "@/components/NetworkTools/monitorDownAlerts";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { OPTIONAL_ITEMS, REQUIRED_ITEMS, isViewOffBySetting } from "./activityBarItems";
 import "./ActivityBar.css";
@@ -56,6 +57,8 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
   const setLayoutDialogOpen = useAppStore((s) => s.setLayoutDialogOpen);
   const toggleActivityBarView = useAppStore((s) => s.toggleActivityBarView);
   const showRecentSessions = useProjectedSettings().showRecentSessions;
+  // Monitors that went down and were not opened yet (#6829).
+  const downMonitors = useDownMonitorCount();
 
   const availableOptionalItems = OPTIONAL_ITEMS.filter(
     (item) => !isViewOffBySetting(item.view, { showRecentSessions })
@@ -82,6 +85,10 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 view={item.view}
                 isActive={sidebarView === item.view && !sidebarCollapsed}
                 onClick={() => setSidebarView(item.view)}
+                {...(item.view === "network-tools" && {
+                  badge: downMonitors,
+                  badgeLabel: downMonitorLabel(downMonitors),
+                })}
               />
             ))}
           </div>

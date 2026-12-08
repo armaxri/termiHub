@@ -238,6 +238,25 @@ describe("appStore — comprehensive tabContent map for every tab type (#2283 sl
     expect(views()[0].isActive).toBe(true);
   });
 
+  // #6830: the HTTP monitor page is one tab; opening it again focuses it.
+  it("openNetworkDiagnosticTab keeps one HTTP monitor tab and focuses it", () => {
+    const monitors = () =>
+      allTabs().filter((t) => t.networkDiagnosticMeta?.tool === "http-monitor");
+    useAppStore.getState().openNetworkDiagnosticTab("http-monitor");
+    const shellId = useAppStore.getState().addTab("Shell", "local", LOCAL_CONFIG);
+    expect(monitors()[0].isActive).toBe(false);
+
+    useAppStore.getState().openNetworkDiagnosticTab("http-monitor");
+    expect(monitors()).toHaveLength(1);
+    expect(monitors()[0].isActive).toBe(true);
+    expect(allTabs().find((t) => t.id === shellId)?.isActive).toBe(false);
+
+    // Other tools still open a tab per run.
+    useAppStore.getState().openNetworkDiagnosticTab("ping");
+    useAppStore.getState().openNetworkDiagnosticTab("ping");
+    expect(allTabs().filter((t) => t.networkDiagnosticMeta?.tool === "ping")).toHaveLength(2);
+  });
+
   // #5183: a failed connect's Edit connection action carries a focus request
   // into a new editor tab, and into an already-open one (with a fresh nonce).
   it("openConnectionEditorTab carries a focus request into new and open editors", () => {

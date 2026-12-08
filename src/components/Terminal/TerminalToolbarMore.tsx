@@ -23,6 +23,7 @@ import {
 import { typedPercent } from "@/utils/runProgress";
 import { t, tf } from "@/i18n/catalog";
 import { getActionAccelerator, withActionAccelerator } from "@/services/keybindings";
+import { SerialLineMenuItems } from "./SerialLineMenuItems";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Keeps the open menu this far from every window edge (same as the file browser menu, #5624). */
@@ -60,6 +61,8 @@ export interface TerminalToolbarMoreProps {
    * Omitted with one panel, which hides the row.
    */
   onMergePanel?: () => void;
+  /** The active tab when it is a connected, direct serial terminal (#6753). */
+  serialTab?: { id: string; sessionId: string } | null;
 }
 
 /**
@@ -208,6 +211,7 @@ function MoreMenuItems({
   onRunAutomation,
   onStopPlayback,
   onMergePanel,
+  serialTab,
 }: TerminalToolbarMoreProps) {
   return (
     <>
@@ -279,6 +283,13 @@ function MoreMenuItems({
             })
           : t("terminalToolbar.play.start")}
       </MenuItem>
+      {serialTab && (
+        <SerialLineMenuItems
+          tab={serialTab}
+          rowIcon={(icon, toggle) => <RowIcon icon={icon} toggle={toggle} />}
+          testIdPrefix="terminal-view"
+        />
+      )}
     </>
   );
 }
