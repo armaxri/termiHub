@@ -132,6 +132,7 @@ import type { RunCoverage } from "@/types/generated/RunCoverage";
 import type { RunLocation } from "@/types/generated/RunLocation";
 import type { SavedConnection } from "@/types/generated/SavedConnection";
 import type { SavedRemoteAgent } from "@/types/generated/SavedRemoteAgent";
+import type { SavedSecretOwner } from "@/types/generated/SavedSecretOwner";
 import type { ScheduleInput } from "@/types/generated/ScheduleInput";
 import type { SchedulerState } from "@/types/generated/SchedulerState";
 import type { ScheduleRule } from "@/types/generated/ScheduleRule";
@@ -156,6 +157,7 @@ import type { SshConfigImportHost } from "@/types/generated/SshConfigImportHost"
 import type { SshKeyValidation } from "@/types/generated/SshKeyValidation";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { SshTrustedHost } from "@/types/generated/SshTrustedHost";
+import type { StoredConnectionSecrets } from "@/types/generated/StoredConnectionSecrets";
 import type { TrustedPublisher } from "@/types/generated/TrustedPublisher";
 import type { UpdateInfo } from "@/types/generated/UpdateInfo";
 import type { VaultImportPreview } from "@/types/generated/VaultImportPreview";
@@ -250,6 +252,15 @@ export interface Commands {
   clear_automation_run_history: {
     args: { runIds: undefined | Array<string> };
     result: Array<AutomationRun>;
+  };
+  clear_connection_secrets: {
+    args: {
+      connectionId: string;
+      sourceFile: null | string;
+      password: boolean;
+      keyPassphrase: boolean;
+    };
+    result: unknown;
   };
   clear_embedded_server_activity: { args: { serverId: string }; result: unknown };
   clear_field_secrets: {
@@ -403,6 +414,7 @@ export interface Commands {
   folder_paste_end: { args: { pasteId: string }; result: unknown };
   folder_paste_link_transfer: { args: { pasteId: string; transferId: string }; result: unknown };
   folder_paste_take_interrupted: { args: undefined; result: Array<InterruptedFolderPaste> };
+  forget_saved_secrets: { args: { ownerId: string }; result: number };
   get_active_workspace: { args: undefined; result: null | ActiveWorkspaceInfo };
   get_agent_crash_notices: { args: undefined; result: Array<AgentCrashNotice> };
   get_agent_session_buffer: { args: { sessionId: string }; result: ScrollbackReplay };
@@ -523,10 +535,15 @@ export interface Commands {
   list_plugins: { args: undefined; result: Array<InstalledPlugin> };
   list_processes: { args: { sessionId: string }; result: Array<ProcessInfo> };
   list_restored_off: { args: undefined; result: Array<RestoredStart> };
+  list_saved_secret_owners: { args: undefined; result: null | Array<SavedSecretOwner> };
   list_schedules: { args: undefined; result: SchedulerState };
   list_serial_ports: { args: undefined; result: Array<string> };
   list_session_owners: { args: undefined; result: Record<string, string> };
   list_spawn_options: { args: undefined; result: SpawnOptions };
+  list_stored_connection_secrets: {
+    args: { connectionId: string; sourceFile: null | string };
+    result: null | StoredConnectionSecrets;
+  };
   list_stored_field_secret_keys: {
     args: { connectionId: string; sourceFile: null | string };
     result: null | StoredFieldSecretKeys;

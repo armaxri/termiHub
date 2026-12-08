@@ -12,30 +12,67 @@ import { vncPortForDisplay } from "@/utils/vncDisplayPort";
 import { settingsSchemaToZod } from "./settingsSchemaToZod";
 import { DynamicField } from "./DynamicField";
 import { savedConnectionValues } from "./savedConnectionValues";
-import { storedSecretState, type StoredSecretsControl } from "./storedSecrets";
+import {
+  connectionSecretState,
+  storedSecretState,
+  untickedSecrets,
+  type StoredSecretsControl,
+} from "./storedSecrets";
+import type { StoredSecretState } from "./DynamicField";
 import { SAVE_PASSWORD_KEY } from "@/utils/credentialStorageCopy";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
- * The settings key whose secret has its own credential entries (the
- * "Password saved" hint); every other password field is a field secret.
+ * The settings key whose secret has its own credential entries (with the key
+ * passphrase, the connection's own saved secrets, #6965); every other
+ * password field is a field secret.
  */
 const PASSWORD_KEY = "password";
+
+/** The key-auth field the saved key passphrase is shown under (#6965). */
+const KEY_PATH_KEY = "keyPath";
 
 /** Stable empty lists for the optional saved-connection props. */
 const NO_CONNECTIONS: SavedConnection[] = [];
 const NO_FOLDERS: ConnectionFolder[] = [];
+
+/**
+ * The stored-secret row of `field`: the connection's own password or key
+ * passphrase (#6965), or one of its other stored field secrets (#4431).
+ */
+function storedSecretFor(
+  field: { key: string; fieldType: { type: string } },
+  value: unknown,
+  fieldSecrets: StoredSecretsControl | undefined,
+  connectionSecrets: StoredSecretsControl | undefined
+): StoredSecretState | undefined {
+  if (field.key === PASSWORD_KEY) {
+    return field.fieldType.type === "password"
+      ? connectionSecretState(connectionSecrets, field.key, value)
+      : undefined;
+  }
+  if (field.key === KEY_PATH_KEY) return connectionSecretState(connectionSecrets, field.key, value);
+  return field.fieldType.type === "password"
+    ? storedSecretState(fieldSecrets, field.key, value)
+    : undefined;
+}
 
 interface ConnectionSettingsFormProps {
   schema: SettingsSchema;
   settings: Record<string, unknown>;
   onChange: (settings: Record<string, unknown>) => void;
   /**
-   * When true, a "Password saved in credential store" hint is shown below
-   * password fields that are currently empty (i.e. the credential is stored
-   * and will not be overwritten unless the user types a new value).
+   * The connection's own saved password / key passphrase, with the user's
+   * pending clears (#6965): a "saved · Clear" row under the empty password
+   * field (password auth) or under the key path (key auth).
    */
-  credentialSavedHint?: boolean;
+  storedConnectionSecrets?: StoredSecretsControl;
+  /**
+   * The saved record has "Save credentials" on: unticking it removes the
+   * saved password / passphrase on save (#6963), which their rows then say
+   * in place, with Undo re-ticking the box (#6978).
+   */
+  savedWithSaveCredentials?: boolean;
   /**
    * When true, credential storage is off (None mode, #5186): the
    * `savePassword` toggle renders disabled with an "Enable credential
@@ -141,7 +178,8 @@ export function ConnectionSettingsForm({
   schema,
   settings,
   onChange,
-  credentialSavedHint,
+  storedConnectionSecrets,
+  savedWithSaveCredentials = false,
   credentialStorageOff,
   credentialStorageChoose,
   storedFieldSecrets,
@@ -312,6 +350,18 @@ export function ConnectionSettingsForm({
     return () => subscription.unsubscribe();
   }, [watch, onChange]);
 
+  // The connection's own saved secrets, read as cleared while the draft
+  // unticks "Save credentials" (#6978).
+  const unticked = savedWithSaveCredentials && watchedValues?.[SAVE_PASSWORD_KEY] !== true;
+  const retick = useCallback(
+    () => setValue(SAVE_PASSWORD_KEY, true, { shouldDirty: true, shouldValidate: true }),
+    [setValue]
+  );
+  const connectionSecrets = useMemo(
+    () => untickedSecrets(storedConnectionSecrets, unticked, retick),
+    [storedConnectionSecrets, unticked, retick]
+  );
+
   // `visibilityValues` overlays the live form values on the schema defaults so a
   // key the saved config omits evaluates `visibleWhen` as its default (the value
   // the field itself renders), plus the values derived from picked saved
@@ -472,12 +522,6 @@ export function ConnectionSettingsForm({
                           error={
                             revealedKeys.has(field.key) ? validity.errors[field.key] : undefined
                           }
-                          credentialSaved={
-                            credentialSavedHint &&
-                            field.fieldType.type === "password" &&
-                            field.key === PASSWORD_KEY &&
-                            !rhfField.value
-                          }
                           credentialStorageOff={
                             credentialStorageOff && field.key === SAVE_PASSWORD_KEY
                           }
@@ -486,11 +530,12 @@ export function ConnectionSettingsForm({
                           }
                           passwordNotSaved={passwordNotSaved && field.key === PASSWORD_KEY}
                           hideStorageOffNote={passwordNotSaved}
-                          storedSecret={
-                            field.fieldType.type === "password" && field.key !== PASSWORD_KEY
-                              ? storedSecretState(storedFieldSecrets, field.key, rhfField.value)
-                              : undefined
-                          }
+                          storedSecret={storedSecretFor(
+                            field,
+                            rhfField.value,
+                            storedFieldSecrets,
+                            connectionSecrets
+                          )}
                           availablePorts={availablePorts}
                           serialPortAgentId={serialPortAgentId}
                           containerContext={
