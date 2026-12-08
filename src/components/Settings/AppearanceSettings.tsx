@@ -43,7 +43,6 @@ import { useUndoableDeleteOptOut } from "@/hooks/useUndoableDeleteOptOut";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { restoreTheme } from "./restoreTheme";
 import "./AppearanceSettings.css";
-import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 /** Built-in ids usable as a base for a brand-new custom theme. */
@@ -170,7 +169,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
       // toast-policy: no-in-place-surface — the export is a file on disk
       toast.success(`Theme "${selectedCustom.name}" exported`);
     } catch (err) {
-      toast.error(`Failed to export theme: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't export theme`, reason: err });
     }
   };
 
@@ -191,7 +190,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
     try {
       text = await readTextFile(filePath);
     } catch (err) {
-      toast.error(`Could not read theme file: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't read theme file`, reason: err });
       return;
     }
 
@@ -199,7 +198,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
     try {
       result = parseThemeFile(text);
     } catch (err) {
-      toast.error(`Invalid theme file: ${errorMessage(err)}`);
+      toast.failure({ title: "Couldn't import the theme", reason: err });
       return;
     }
 

@@ -169,6 +169,11 @@ for (const viewport of WINDOWS) {
         );
       }
       await expect(page.locator(shown("ping-stats"))).toContainText("Received: 3");
+      // The chart's legend names its series in words (#6895), never a bare `t:`.
+      const legend = page.locator(`${shown("ping-chart")} .u-legend`);
+      await expect(legend).toContainText(/Elapsed|Sample/u);
+      await expect(legend).toContainText("Latency");
+      await expect(legend).not.toContainText(/(^|\s)t\s*:?\s*\d/u);
 
       // Another tool's tab takes the panel; the ping tab is hidden, not unmounted.
       await page.locator(id("network-quick-action-dns-lookup")).click();
@@ -251,3 +256,52 @@ for (const viewport of WINDOWS) {
     });
   }
 }
+
+/**
+ * #6895: an IP's first dot looked lost in its tab (`Ping: 192168.1.10`). The
+ * title text was whole; the UI font kerned `2.1` so tight that the dot all
+ * but vanished at tab size. The title is drawn in tabular figures now: each
+ * dot must add clear room between its digits.
+ */
+test("an IP address in a tab title keeps every dot visible (#6895)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await boot(page, "dark");
+  await pingFromQuickAction(page, "192.168.1.10");
+  const title = page.locator(`${TABS} .tab__title`).first();
+  await expect(title).toHaveText("Ping: 192.168.1.10");
+  await settle(page);
+  const measured = await title.evaluate((el) => {
+    // The room each dot adds: the title's text with and without its dots,
+    // drawn in the title's own style, with the given figures.
+    const perDot = (figures: string) => {
+      const probe = document.createElement("span");
+      probe.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font-variant-numeric:${figures}`;
+      el.parentElement!.appendChild(probe);
+      const width = (text: string) => {
+        probe.textContent = text;
+        return probe.getBoundingClientRect().width;
+      };
+      const text = el.textContent ?? "";
+      const added = (width(text) - width(text.replace(/\./gu, ""))) / 3;
+      probe.remove();
+      return added;
+    };
+    return {
+      numeric: getComputedStyle(el).fontVariantNumeric,
+      tabular: perDot("tabular-nums"),
+      kerned: perDot("normal"),
+    };
+  });
+  expect(measured.numeric).toBe("tabular-nums");
+  // Kerned tight, a dot added about 1.6px on macOS and vanished between `2`
+  // and `1`; with tabular figures the digits keep their side bearings around
+  // it. The absolute room depends on the platform font (about 1.9px on Linux
+  // CI), so the floor is loose; the gap to the kerned rendering is the real
+  // regression signal.
+  const detail = JSON.stringify(measured);
+  expect(measured.tabular, detail).toBeGreaterThanOrEqual(1.5);
+  expect(measured.tabular - measured.kerned, detail).toBeGreaterThanOrEqual(0.5);
+  await page
+    .locator(id("tab-bar"))
+    .screenshot({ path: join(DIR, "ip-tab-title--1280x800--dark.png") });
+});

@@ -180,9 +180,10 @@ describe("ShellIntegrationSettings", () => {
     await act(async () => {
       byTestId("shell-integration-entry-save")?.click();
     });
-    expect(errorSpy).toHaveBeenCalledWith("Could not save the “Open in termiHub” settings", {
-      description: "registry key is locked",
-    });
+    expect(errorSpy).toHaveBeenCalledWith(
+      "Couldn't save the “Open in termiHub” settings",
+      expect.objectContaining({ description: "registry key is locked" })
+    );
     errorSpy.mockRestore();
   });
 

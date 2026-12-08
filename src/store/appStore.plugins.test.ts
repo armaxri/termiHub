@@ -8,19 +8,28 @@
  * silently desyncing state.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 
 // Toast hub — assert feedback without real DOM toasts. Declared via vi.hoisted
 // so the (hoisted) vi.mock factory can reference them at init time.
-const { toastSuccess, toastError, toastLoading, loadPluginInSandbox, unloadPluginFromSandbox } =
-  vi.hoisted(() => ({
-    toastSuccess: vi.fn(),
-    toastError: vi.fn(),
-    toastLoading: vi.fn(() => "toast-id"),
-    // Mock the sandbox host so the frontend-plugin reconcile is observable without
-    // spinning up a real Web Worker (#2266).
-    loadPluginInSandbox: vi.fn(),
-    unloadPluginFromSandbox: vi.fn(),
-  }));
+const {
+  toastSuccess,
+  toastError,
+  toastLoading,
+  toastInfo,
+  loadPluginInSandbox,
+  unloadPluginFromSandbox,
+} = vi.hoisted(() => ({
+  toastSuccess: vi.fn(),
+  toastInfo: vi.fn(),
+  toastError: vi.fn(),
+  toastLoading: vi.fn(() => "toast-id"),
+  // Mock the sandbox host so the frontend-plugin reconcile is observable without
+  // spinning up a real Web Worker (#2266).
+  loadPluginInSandbox: vi.fn(),
+  unloadPluginFromSandbox: vi.fn(),
+}));
 vi.mock("@/plugins/sandbox/pluginSandboxHost", () => ({
   loadPluginInSandbox,
   unloadPluginFromSandbox,
@@ -29,8 +38,9 @@ vi.mock("@/components/ui", () => ({
   toast: {
     success: toastSuccess,
     error: toastError,
+    failure: (f: ToastFailure) => failureTo(toastError, f),
     loading: toastLoading,
-    info: vi.fn(),
+    info: toastInfo,
     dismiss: vi.fn(),
   },
 }));
@@ -270,6 +280,29 @@ describe("appStore — plugins (#1993)", () => {
     expect(useAppStore.getState().plugins).toHaveLength(1);
   });
 
+  it("installPlugin names the settings an update reset to their defaults (#6924)", async () => {
+    const installed = { ...makePlugin("new-plugin", "active"), resetSettings: ["namespace"] };
+    vi.mocked(apiInstallPlugin).mockResolvedValueOnce({ status: "installed", plugin: installed });
+    vi.mocked(apiListPlugins).mockResolvedValueOnce([installed]);
+    toastInfo.mockClear();
+
+    await useAppStore.getState().installPlugin("/tmp/new-plugin.termihub-plugin", true, false);
+
+    expect(toastInfo).toHaveBeenCalledTimes(1);
+    expect(toastInfo.mock.calls[0][0]).toContain("reset to its default: namespace");
+  });
+
+  it("installPlugin says nothing extra when no setting was reset", async () => {
+    const installed = makePlugin("new-plugin", "active");
+    vi.mocked(apiInstallPlugin).mockResolvedValueOnce({ status: "installed", plugin: installed });
+    vi.mocked(apiListPlugins).mockResolvedValueOnce([installed]);
+    toastInfo.mockClear();
+
+    await useAppStore.getState().installPlugin("/tmp/new-plugin.termihub-plugin", true, false);
+
+    expect(toastInfo).not.toHaveBeenCalled();
+  });
+
   it("installPlugin resolves the version change when confirmation is required (PLG-012)", async () => {
     const pending = {
       pluginId: "new-plugin",
@@ -369,7 +402,7 @@ describe("appStore — plugins (#1993)", () => {
       useAppStore.getState().installPlugin("/tmp/bad.termihub-plugin", true, false)
     ).rejects.toThrow("bad package");
 
-    expect(toastError).toHaveBeenCalledWith("Failed to install plugin: bad package", {
+    expect(toastError).toHaveBeenCalledWith("Couldn't install plugin — bad package", {
       id: "toast-id",
     });
     expect(apiListPlugins).not.toHaveBeenCalled();
@@ -395,7 +428,7 @@ describe("appStore — plugins (#1993)", () => {
 
     await expect(useAppStore.getState().uninstallPlugin("gone")).rejects.toThrow("in use");
 
-    expect(toastError).toHaveBeenCalledWith("Failed to uninstall Plugin gone: in use", {
+    expect(toastError).toHaveBeenCalledWith("Couldn't uninstall Plugin gone — in use", {
       id: "toast-id",
     });
     // The list is not refreshed / cleared on failure.
@@ -424,7 +457,7 @@ describe("appStore — plugins (#1993)", () => {
 
     await expect(useAppStore.getState().enablePlugin("toggle")).rejects.toThrow("incompatible");
 
-    expect(toastError).toHaveBeenCalledWith("Failed to enable Plugin toggle: incompatible", {
+    expect(toastError).toHaveBeenCalledWith("Couldn't enable Plugin toggle — incompatible", {
       id: "toast-id",
     });
   });
@@ -448,7 +481,7 @@ describe("appStore — plugins (#1993)", () => {
 
     await expect(useAppStore.getState().disablePlugin("toggle")).rejects.toThrow("cannot disable");
 
-    expect(toastError).toHaveBeenCalledWith("Failed to disable Plugin toggle: cannot disable", {
+    expect(toastError).toHaveBeenCalledWith("Couldn't disable Plugin toggle — cannot disable", {
       id: "toast-id",
     });
   });
@@ -486,7 +519,7 @@ describe("appStore — plugins (#1993)", () => {
       await expect(
         useAppStore.getState().updatePluginSettings("k8s", { namespace: "prod" })
       ).rejects.toThrow("disk full");
-      expect(toastError).toHaveBeenCalledWith("Failed to save Plugin k8s settings: disk full");
+      expect(toastError).toHaveBeenCalledWith("Couldn't save Plugin k8s settings — disk full");
     });
   });
 
@@ -528,7 +561,7 @@ describe("appStore — plugins (#1993)", () => {
       await expect(
         useAppStore.getState().installPlugin("/tmp/x.termihub-plugin", false, false)
       ).rejects.toBe("corrupt archive");
-      expect(toastError).toHaveBeenCalledWith("Failed to install plugin: corrupt archive", {
+      expect(toastError).toHaveBeenCalledWith("Couldn't install plugin — corrupt archive", {
         id: "toast-id",
       });
     });
@@ -538,7 +571,7 @@ describe("appStore — plugins (#1993)", () => {
       vi.mocked(apiUninstallPlugin).mockRejectedValueOnce(new Error("in use"));
       await expect(useAppStore.getState().uninstallPlugin("ghost")).rejects.toThrow("in use");
       expect(toastLoading).toHaveBeenCalledWith("Uninstalling ghost…");
-      expect(toastError).toHaveBeenCalledWith("Failed to uninstall ghost: in use", {
+      expect(toastError).toHaveBeenCalledWith("Couldn't uninstall ghost — in use", {
         id: "toast-id",
       });
       expect(apiListPlugins).not.toHaveBeenCalled();
@@ -548,7 +581,7 @@ describe("appStore — plugins (#1993)", () => {
       useAppStore.setState({ plugins: [makePlugin("toggle", "disabled")] });
       vi.mocked(apiEnablePlugin).mockRejectedValueOnce(new Error("boot failed"));
       await expect(useAppStore.getState().enablePlugin("toggle")).rejects.toThrow("boot failed");
-      expect(toastError).toHaveBeenCalledWith("Failed to enable Plugin toggle: boot failed", {
+      expect(toastError).toHaveBeenCalledWith("Couldn't enable Plugin toggle — boot failed", {
         id: "toast-id",
       });
       expect(apiListPlugins).not.toHaveBeenCalled();
@@ -573,7 +606,7 @@ describe("appStore — plugins (#1993)", () => {
       await expect(useAppStore.getState().updatePluginSettings("k8s", { a: 1 })).rejects.toBe(
         "quota exceeded"
       );
-      expect(toastError).toHaveBeenCalledWith("Failed to save k8s settings: quota exceeded");
+      expect(toastError).toHaveBeenCalledWith("Couldn't save k8s settings — quota exceeded");
     });
   });
 

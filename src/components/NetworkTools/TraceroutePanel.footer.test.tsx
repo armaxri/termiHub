@@ -1,8 +1,11 @@
 /**
- * Regression tests for the Traceroute footer (#1359):
- *  - the completed footer never renders "NaN"/a misleading "avg 0ms" when the
- *    last hop had no valid RTT, and
- *  - a "canceled" footer appears after Stop (previously the table just froze).
+ * Regression tests for the Traceroute footer and hop rows:
+ *  - the completed footer never renders "NaN" or a misleading "0 ms" when the
+ *    last hop had no valid RTT (#1359),
+ *  - a "canceled" footer appears after Stop (previously the table just froze),
+ *  - the footer says whether the target was reached and gives the target's
+ *    round trip, not a route-wide average (#6835), and
+ *  - the Router cell shows "name (ip)" and an explained "No reply" (#6835).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -10,6 +13,7 @@ import { createRoot, Root } from "react-dom/client";
 import { networkTraceroute, onTracerouteHop, onTracerouteComplete } from "@/services/networkApi";
 import { TraceroutePanel } from "./TraceroutePanel";
 import type { TracerouteHop } from "@/types/network";
+import { withTooltip } from "@/test/tooltip";
 
 vi.mock("@/services/networkApi", () => ({
   networkTraceroute: vi.fn(() => Promise.resolve("task-1")),
@@ -70,34 +74,53 @@ describe("TraceroutePanel — footer", () => {
     vi.clearAllMocks();
   });
 
-  it("omits the average (no NaN, no misleading 0ms) when the last hop has no valid RTT", async () => {
+  it("omits the round trip (no NaN, no misleading 0 ms) when the last hop has no valid RTT", async () => {
     await act(async () => {
-      root.render(<TraceroutePanel prefillHost="example.com" />);
+      root.render(withTooltip(<TraceroutePanel prefillHost="example.com" />));
     });
     await start();
     await emitHop({ hop: 1, ip: undefined, rttMs: [null, null, null] });
     await emitComplete();
 
     const text = footerText();
-    expect(text).toContain("Trace complete");
+    expect(text).toBe("Did not reach example.com after 1 hop");
     expect(text).not.toContain("NaN");
-    expect(text).not.toContain("avg");
+    expect(text).not.toContain("ms");
   });
 
-  it("shows the average when the last hop has valid RTTs", async () => {
+  it("says the target was reached, in how many hops, and its round trip", async () => {
     await act(async () => {
-      root.render(<TraceroutePanel prefillHost="example.com" />);
+      root.render(withTooltip(<TraceroutePanel prefillHost="example.com" />));
     });
     await start();
-    await emitHop({ hop: 1, ip: "1.1.1.1", rttMs: [10, 20, 30] });
+    await emitHop({ hop: 1, ip: "192.168.1.1", rttMs: [1, 1, 1] });
+    await emitHop({ hop: 2, ip: "1.1.1.1", rttMs: [10, 20, 30] });
     await emitComplete();
 
-    expect(footerText()).toContain("avg 20ms");
+    expect(footerText()).toBe("Reached example.com in 2 hops · 20 ms round trip");
+    expect(footerText()).not.toContain("avg");
+  });
+
+  it("keeps the finished run's target in the footer when the form is edited", async () => {
+    await act(async () => {
+      root.render(withTooltip(<TraceroutePanel prefillHost="example.com" />));
+    });
+    await start();
+    await emitHop({ hop: 1, ip: "1.1.1.1", rttMs: [5, 5, 5] });
+    await emitComplete();
+    const input = container.querySelector<HTMLInputElement>('[data-testid="traceroute-host"]')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, "other.example");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    expect(footerText()).toContain("Reached example.com");
   });
 
   it("never renders NaN when the trace completes with zero hops", async () => {
     await act(async () => {
-      root.render(<TraceroutePanel prefillHost="example.com" />);
+      root.render(withTooltip(<TraceroutePanel prefillHost="example.com" />));
     });
     await start();
     await emitComplete();
@@ -107,7 +130,7 @@ describe("TraceroutePanel — footer", () => {
 
   it("appends a canceled footer after Stop", async () => {
     await act(async () => {
-      root.render(<TraceroutePanel prefillHost="example.com" />);
+      root.render(withTooltip(<TraceroutePanel prefillHost="example.com" />));
     });
     await start();
     await emitHop({ hop: 1, ip: "1.1.1.1", rttMs: [10, 20, 30] });
@@ -124,7 +147,7 @@ describe("TraceroutePanel — footer", () => {
 
   it("tags each hop row and cell so the live suite can read them (#4964)", async () => {
     await act(async () => {
-      root.render(<TraceroutePanel prefillHost="example.com" />);
+      root.render(withTooltip(<TraceroutePanel prefillHost="example.com" />));
     });
     await start();
     await emitHop({ hop: 1, ip: "10.0.0.1", rttMs: [1.25, null, 3] });
@@ -137,5 +160,43 @@ describe("TraceroutePanel — footer", () => {
     expect(cell("rtt1")).toBe("1.3ms");
     expect(cell("rtt2")).toBe("—");
     expect(cell("rtt3")).toBe("3.0ms");
+  });
+
+  it("labels the address column Router and shows a resolved name with its address", async () => {
+    await act(async () => {
+      root.render(withTooltip(<TraceroutePanel prefillHost="example.com" />));
+    });
+    await start();
+    await emitHop({ hop: 1, ip: "192.168.1.1", host: "fritz.box", rttMs: [1, 1, 1] });
+    // An agent from before #6835 echoes the address as `host`: shown once.
+    await emitHop({ hop: 2, ip: "10.20.0.1", host: "10.20.0.1", rttMs: [7, 7, 7] });
+
+    const headers = Array.from(container.querySelectorAll("th")).map((th) => th.textContent);
+    expect(headers).toContain("Router");
+    expect(headers).not.toContain("Host");
+    const cell = (row: number) =>
+      container.querySelector(`[data-testid="traceroute-hop-${row}-ip"]`)?.textContent;
+    expect(cell(0)).toBe("fritz.box (192.168.1.1)");
+    expect(cell(1)).toBe("10.20.0.1");
+  });
+
+  it("shows a silent hop as an explained No reply, not * * *", async () => {
+    await act(async () => {
+      root.render(withTooltip(<TraceroutePanel prefillHost="example.com" />));
+    });
+    await start();
+    await emitHop({ hop: 1, rttMs: [null, null, null] });
+
+    const cell = container.querySelector('[data-testid="traceroute-hop-0-ip"]')!;
+    expect(cell.textContent).toBe("No reply");
+    expect(cell.textContent).not.toContain("*");
+    const label = cell.querySelector<HTMLElement>(".network-panel__no-reply")!;
+    // Focusable, so keyboard users reach the explanation too.
+    expect(label.tabIndex).toBe(0);
+    await act(async () => {
+      label.focus();
+    });
+    await flush();
+    expect(document.body.textContent).toContain("does not mean the route breaks here");
   });
 });

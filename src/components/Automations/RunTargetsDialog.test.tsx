@@ -325,6 +325,41 @@ describe("RunTargetsDialog (#5818 slice 5)", () => {
     expect(onRun).not.toHaveBeenCalled();
   });
 
+  it("says before the run that a tolerated deleted automation will be skipped (#6937)", () => {
+    seedTabs([term("a", "s-a"), term("b", "s-b")]);
+    useAppStore.setState(
+      automationLibraryState([
+        stored([
+          { kind: "send-command", command: "make deploy" },
+          { kind: "run-automation", automationId: "gone", continueOnError: true },
+        ]),
+      ])
+    );
+    const onRun = render();
+    expect(q("run-targets-notice").textContent).toBe(
+      "Step 2 runs a deleted automation and will be skipped. The other steps run."
+    );
+    expect(runButton().disabled).toBe(false);
+    // The multi-terminal confirmation says it too, before anything is typed.
+    click("run-targets-target-all");
+    click("run-targets-run");
+    expect(q("run-targets-confirm-step").textContent).toContain(
+      "Step 2 runs a deleted automation and will be skipped."
+    );
+    click("run-targets-run");
+    expect(onRun).toHaveBeenCalledWith("m1", ["a", "b"], { parallel: true });
+  });
+
+  it("shows no skip notice when the run is refused for the deleted automation (#6925)", () => {
+    seedTabs([term("a", "s-a")]);
+    useAppStore.setState(
+      automationLibraryState([stored([{ kind: "run-automation", automationId: "gone" }])])
+    );
+    render();
+    expect(q("run-targets-notice")).toBeNull();
+    expect(q("run-targets-hint").textContent).toContain("Cannot run: ");
+  });
+
   it("a double click on Run does not pass the confirmation", () => {
     seedTabs([term("a", "s-a"), term("b", "s-b")]);
     const onRun = render();

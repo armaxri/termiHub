@@ -5,7 +5,6 @@ import { getComposedLayout } from "@/store/layoutHelpers";
 import { useAgentSetupStatus, type AgentSetupTab } from "@/store/agentSetupStatus";
 import { findLeafByTab } from "@/utils/panelTree";
 import { toast } from "@/components/ui";
-import { errorMessage } from "@/utils/errorMessage";
 
 /** Props for {@link AgentSetupStallLine}. */
 export interface AgentSetupStallLineProps {
@@ -62,7 +61,7 @@ export function AgentSetupStallLine({ agentId, host, quietFor }: AgentSetupStall
       sessionId ? closeTerminal(sessionId, true) : Promise.resolve(),
     ]);
     const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
-    if (failed) toast.error(`Could not stop the agent setup: ${errorMessage(failed.reason)}`);
+    if (failed) toast.failure({ title: `Couldn't stop the agent setup`, reason: failed.reason });
   }, [agentId, sessionId, stopSetup]);
 
   return (

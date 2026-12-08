@@ -9,7 +9,6 @@ import {
 } from "@/services/workflowScriptSources";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { errorMessage } from "@/utils/errorMessage";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface ScriptSourceFieldProps {
@@ -72,7 +71,7 @@ export function ScriptSourceField({
       await trustPath(selected);
       onPick(selected, contents);
     } catch (err) {
-      toast.error("Could not load the script file", { description: errorMessage(err) });
+      toast.failure({ title: "Couldn't load the script file", reason: err });
     } finally {
       setBusy(false);
     }
@@ -84,7 +83,7 @@ export function ScriptSourceField({
     try {
       await trustPath(sourcePath);
     } catch (err) {
-      toast.error("Could not confirm the script file", { description: errorMessage(err) });
+      toast.failure({ title: "Couldn't confirm the script file", reason: err });
     } finally {
       setBusy(false);
     }

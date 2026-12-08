@@ -14,6 +14,8 @@
  */
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -37,6 +39,9 @@ vi.mock("@/components/ui", async () => {
     toast: {
       success: vi.fn(),
       error: vi.fn(),
+      failure(f: ToastFailure) {
+        return failureTo(this.error, f);
+      },
       info: vi.fn(),
       loading: vi.fn(),
       dismiss: vi.fn(),

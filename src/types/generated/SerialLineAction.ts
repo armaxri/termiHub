@@ -19,4 +19,8 @@ on: boolean, } | { "kind": "pulseDtr",
 /**
  * How long DTR stays flipped, 1 to [`MAX_LINE_PULSE_MS`].
  */
-durationMs: number, };
+durationMs: number, } | { "kind": "setBaudRate", 
+/**
+ * The new rate, at least 1.
+ */
+baudRate: number, };

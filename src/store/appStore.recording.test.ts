@@ -324,7 +324,8 @@ describe("saving", () => {
     expect(store()).toMatchObject({ recordingSaveOpen: true });
     expect(store().recordedTake?.chunks).toHaveLength(1);
     expect(toast.error).toHaveBeenCalledWith(
-      expect.stringContaining("Failed to save the recording")
+      "Couldn't save the recording",
+      expect.objectContaining({ description: expect.any(String) })
     );
   });
 

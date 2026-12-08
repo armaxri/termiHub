@@ -23,6 +23,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout, type LayoutIssue } from "./layoutAudit";
+import { sizeSidebarToMin } from "./sidebarSize";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 
@@ -212,16 +213,7 @@ async function boot(page: Page, theme: string, view: string): Promise<void> {
     [theme, view] as const
   );
   await page.locator("[data-testid=sidebar]").waitFor();
-  const min = Number(
-    await page.locator("[role=separator][aria-valuemin]").first().getAttribute("aria-valuemin")
-  );
-  await page.evaluate(
-    (w) =>
-      (
-        window.__visual.store.getState() as unknown as { setSidebarWidth(w: number): void }
-      ).setSidebarWidth(w),
-    min
-  );
+  await sizeSidebarToMin(page);
   await settle(page);
 }
 

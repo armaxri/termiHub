@@ -154,6 +154,12 @@ const en = {
   "credentialReentry.open": "Update credentials",
   "credentialReentry.target": "New credentials for {target}",
   "credentialReentry.password.label": "Password",
+  // RDP only (#6933): a rejected sign-in may be a wrong user name or domain.
+  "credentialReentry.username.label": "User name",
+  "credentialReentry.domain.label": "Domain",
+  "credentialReentry.domain.hint": "Leave empty for a local account or a user@domain name.",
+  "credentialReentry.domain.hintSaved":
+    "Leave empty for a local account or a user@domain name. A changed user name or domain is saved to the connection once sign-in succeeds.",
   "credentialReentry.passphrase.label": "Key passphrase",
   "credentialReentry.passphrase.hint": "Leave empty if the key has no passphrase.",
   "credentialReentry.keyPath.label": "Private key file",
@@ -717,7 +723,22 @@ const en = {
   "serialLine.marker.rtsOn": "— RTS on {time} —",
   "serialLine.marker.rtsOff": "— RTS off {time} —",
   "serialLine.marker.pulseDtr": "— DTR pulsed {time} —",
-  "serialLine.failed": "Serial line control failed: {error}",
+  "serialLine.failed": "Couldn't change the serial line",
+  // ── Serial baud rate (#6931): picker, live switch and save ─────────────
+  "baudRate.custom": "Custom…",
+  "baudRate.customLabel": "Custom baud rate",
+  "baudRate.customPlaceholder": "e.g. 1843200",
+  "baudRate.invalid": "Enter a positive whole number",
+  "serialLine.baudRate": "Baud rate",
+  "statusBar.serial.ariaLabel": "Serial {label} — change baud rate",
+  "serialLine.baudRate.current": "Baud rate: {rate}",
+  "serialLine.baudRate.custom": "Custom rate…",
+  "serialLine.baudRate.save": "Save {rate} baud to the connection",
+  "serialLine.baudRate.saved": "Saved {rate} baud to the connection",
+  "serialLine.baudRate.saveFailed": "Couldn't save {rate} baud to the connection",
+  "serialLine.baudRate.dialogTitle": "Custom baud rate",
+  "serialLine.baudRate.dialogConfirm": "Switch",
+  "serialLine.marker.baudRate": "— baud rate {rate} {time} —",
   "drop.overlay.scrollbackKept": "Scrollback is kept.",
   // ── Why a session ended: one cause line everywhere (#5831) ──────────────
   "drop.cause.user": "You disconnected this session.",
@@ -793,6 +814,13 @@ const en = {
   "automation.missingCalleeChoose": "Choose one",
   "automation.importedNote": "Imported in part, without {parts}. Check what it does, then save it.",
   "automation.blockedShort.unknown": "needs a newer termiHub",
+  "automation.blockedShort.missingCallee": "runs a deleted automation",
+  "automation.notice.missingSkipped":
+    "Step {step} runs a deleted automation and will be skipped. The other steps run.",
+  "automation.notice.missingMayStop":
+    "Step {step} runs a deleted automation. The run stops there if it reaches that step.",
+  "automation.noticeShort.missingSkipped": "step {step} will be skipped",
+  "automation.noticeShort.missingMayStop": "step {step} may stop the run",
   "automation.blockedShort.local": "needs experimental features",
   "automation.blockedShort.localPrograms": "local programs are off in Security",
   "automation.replace.title": "Run “{name}”?",
@@ -832,6 +860,10 @@ const en = {
     "Step {step} ({kind}) is from a newer termiHub. Update termiHub or delete the step.",
   "automation.blocked.unknownStepIn":
     "Step {step} runs “{name}”, which has a step ({kind}) from a newer termiHub. Update termiHub or delete the step.",
+  "automation.blocked.missingCallee":
+    "Step {step} runs an automation that was deleted, so the run would stop there. Choose another one in the step.",
+  "automation.blocked.missingCalleeIn":
+    "Step {step} runs “{name}”, which runs an automation that was deleted, so the run would stop there. Choose another one in that step.",
   "automation.blocked.localProcess":
     "It starts a program on this computer, which is experimental. Turn on {path}.",
   "automation.blocked.localPrograms": "It starts a program on this computer, and {path} is off.",

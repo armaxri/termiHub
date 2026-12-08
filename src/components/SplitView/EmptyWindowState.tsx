@@ -10,6 +10,7 @@ import { ConnectionIcon } from "@/utils/connectionIcons";
 import { connectSavedConnection } from "@/utils/connectSavedConnection";
 import { pickRecentConnections } from "@/utils/recentConnections";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { PRODUCT_SENTENCE } from "@/utils/productCopy";
 import { FirstRunImportActions } from "./FirstRunImportActions";
 import "./EmptyWindowState.css";
 
@@ -20,8 +21,7 @@ const COMPACT_RECENT = 3;
 export const WELCOME_TITLE = "Start with a connection";
 
 /** What termiHub is for, on the welcome (#6578). */
-export const WELCOME_PURPOSE =
-  "termiHub keeps your SSH, serial, Telnet and local shell sessions in one place. Save one as a connection to open it again in one click.";
+export const WELCOME_PURPOSE = `${PRODUCT_SENTENCE} Save one as a connection to open it again in one click.`;
 
 /** Props of {@link EmptyWindowState}. */
 export interface EmptyWindowStateProps {

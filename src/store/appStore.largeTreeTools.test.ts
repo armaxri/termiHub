@@ -6,6 +6,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 
 import { ConnectionsBackendDouble } from "@/test/connectionsBackendDouble";
 
@@ -15,6 +17,7 @@ const { toastMock } = vi.hoisted(() => ({
   toastMock: {
     success: vi.fn(),
     error: vi.fn(),
+    failure: vi.fn((f: ToastFailure) => failureTo(toastMock.error, f)),
     info: vi.fn(),
     loading: vi.fn(() => "toast-id"),
     promise: vi.fn(),
@@ -254,7 +257,7 @@ describe("appStore — sortFolderByName (#6842)", () => {
     transport.failNext("reorderConnections", new Error("disk full"));
     useAppStore.getState().sortFolderByName(null);
     await settle();
-    expect(toastMock.error).toHaveBeenCalledWith("Failed to sort the top level by name: disk full");
+    expect(toastMock.error).toHaveBeenCalledWith("Couldn't sort the top level by name — disk full");
     expect(namesIn(null)).toEqual(["web10", "web2", "Api"]);
   });
 });

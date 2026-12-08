@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Copy, RefreshCw } from "lucide-react";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { setUpdateAutoCheck } from "@/services/api";
 import { useAppInfo } from "@/hooks/useAppInfo";
+import { copyBuildInfo } from "@/services/helpActions";
 import { frontendLog } from "@/utils/frontendLog";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
 import { resolveUiLocale } from "@/utils/locale";
@@ -88,8 +88,9 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
       const reason = errorMessage(err);
       frontendLog("update", `Failed to save auto-check preference: ${reason}`);
       // The toggle stays where it was; say why (#6898).
-      toast.error("Could not save the automatic update check setting", {
-        description: reason,
+      toast.failure({
+        title: "Couldn't save the automatic update check setting",
+        reason: err,
         testId: "update-auto-check-error-toast",
       });
     } finally {
@@ -106,29 +107,6 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
       }
     } catch (err) {
       frontendLog("update", `Failed to open release URL: ${errorMessage(err)}`);
-      throw err;
-    }
-  };
-
-  // The single home for build info now that the per-page footer is gone (#5561):
-  // one click copies version and commit for a bug report.
-  const handleCopyBuildInfo = async () => {
-    if (!appInfo) return;
-    // The copied text keeps the raw UTC commit time: unambiguous in a bug report
-    // whatever the reader's locale or time zone (#5652).
-    const commitTime = buildDate && appInfo.buildCommitTime;
-    const build = commitTime ? `${appInfo.gitHash}, commit time ${commitTime}` : appInfo.gitHash;
-    const text = `termiHub v${appInfo.version}${appInfo.isDev ? " [DEV]" : ""} (${build})`;
-    try {
-      // Tauri clipboard plugin: navigator.clipboard rejects on macOS/WKWebView
-      // when the window is not focused (#4327).
-      await writeText(text);
-      // toast-policy: no-in-place-surface — the build info is on the clipboard
-      toast.success("Build info copied to clipboard");
-    } catch (err) {
-      const message = errorMessage(err);
-      frontendLog("update", `Failed to copy build info: ${message}`);
-      toast.error(`Failed to copy build info: ${message}`);
       throw err;
     }
   };
@@ -168,7 +146,8 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
                     size="sm"
                     iconOnly
                     icon={<Copy size={ICON_SIZE.xs} />}
-                    onClick={handleCopyBuildInfo}
+                    onClick={() => copyBuildInfo(appInfo)}
+                    errorToast={false}
                     aria-label="Copy version and build"
                     data-testid="update-copy-build-info"
                   />

@@ -1,7 +1,6 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, MoreHorizontal } from "lucide-react";
 import { useElementWidth } from "@/hooks/useElementWidth";
-import { errorMessage } from "@/utils/errorMessage";
 import { Button } from "./Button";
 import {
   DropdownMenuContent,
@@ -170,7 +169,12 @@ function isPromise(value: unknown): value is Promise<unknown> {
 function runFromMenu(action: ToolbarAction): void {
   const result = action.onClick?.();
   if (isPromise(result)) {
-    result.catch((err: unknown) => toast.error(errorMessage(err)));
+    result.catch((err: unknown) =>
+      toast.failure({
+        title: `Couldn't ${action.label.charAt(0).toLowerCase()}${action.label.slice(1)}`,
+        reason: err,
+      })
+    );
   }
 }
 

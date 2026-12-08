@@ -13,7 +13,6 @@ import { useElementWidth } from "@/hooks/useElementWidth";
 import { useDeleteConfirm } from "@/hooks/useDeleteConfirm";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import type { ScheduleView } from "@/types/schedule";
-import { errorMessage } from "@/utils/errorMessage";
 import { t } from "@/i18n/catalog";
 import { ScheduleRow } from "./ScheduleRow";
 import { ScheduleSwitchOn } from "./ScheduleSwitchOn";
@@ -71,7 +70,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
     try {
       await deleteSchedule(id);
     } catch (err) {
-      toast.error(`Failed to delete schedule: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't delete schedule`, reason: err });
     }
   });
 
@@ -80,7 +79,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
       try {
         await setScheduleEnabled(s.id, enabled, false);
       } catch (err) {
-        toast.error(`Failed to update schedule: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't update schedule`, reason: err });
       }
     },
     [setScheduleEnabled]
@@ -100,7 +99,11 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
       try {
         await setSchedulesPaused(next);
       } catch (err) {
-        toast.error(`Failed to ${next ? "pause" : "resume"} schedules: ${errorMessage(err)}`);
+        toast.failure({
+          title: `Couldn't ${next ? "pause" : "resume"} schedules`,
+          reason: err,
+          retry: () => void handlePause(next),
+        });
       }
     },
     [setSchedulesPaused]
