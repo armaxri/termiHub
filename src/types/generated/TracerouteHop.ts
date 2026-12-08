@@ -9,7 +9,11 @@ export type TracerouteHop = {
  */
 hop: number, 
 /**
- * Reverse-DNS hostname of the router, if resolved.
+ * Reverse-DNS name of the router, when one resolved in time (#6835).
+ *
+ * `None` for a router without a name and for a silent hop. Producers from
+ * before #6835 (older agents) put the bare address here instead, so a
+ * reader treats a value equal to `ip` as "no name".
  */
 host?: string | null, 
 /**
