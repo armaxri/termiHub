@@ -42,7 +42,9 @@ from termihub_harness import (
     SystemTest,
     TabsUi,
     TerminalUi,
+    TransferPaneUi,
     ssh_server_control,
+    transfer_pane_row_testid,
     unique_name,
 )
 from termihub_harness.native_ssh import NativeSshExecError
@@ -61,11 +63,6 @@ COPY_TO_REMOTE = "transfer-view-copy-to-remote"
 CANCEL = "transfer-cancel"
 
 
-def pane_row(side: str, name: str) -> str:
-    """The testid of ``name``'s row in the ``local`` / ``remote`` pane."""
-    return f"transfer-pane-{side}-row-{name}"
-
-
 @pytest.mark.usefixtures("ssh_password_fixtures")
 @pytest.mark.native_sshd
 class TestTransferViewLive(
@@ -77,6 +74,7 @@ class TestTransferViewLive(
     SshUi,
     SftpUi,
     FilesUi,
+    TransferPaneUi,
     ProjectionHarness,
     SystemTest,
 ):
@@ -171,18 +169,6 @@ class TestTransferViewLive(
             what="the local pane to enter the temp dir",
         )
 
-    def _refresh(self, side: str) -> None:
-        self.driver.click(f"transfer-pane-{side}-refresh")
-
-    def _wait_for_row(self, side: str, name: str) -> None:
-        def listed() -> bool:
-            if self.driver.exists(pane_row(side, name)):
-                return True
-            self._refresh(side)
-            return False
-
-        self.wait(listed, what=f"{name!r} in the {side} pane")
-
     def _transfer_to(self, remote_path: str) -> dict | None:
         """The queue entry whose remote path is ``remote_path``, if registered.
 
@@ -204,8 +190,8 @@ class TestTransferViewLive(
         remote_path = self._remote(name)
 
         self._open_view()
-        self._wait_for_row("local", name)
-        self.driver.click(pane_row("local", name))
+        self.wait_for_transfer_pane_row("local", name)
+        self.driver.click(transfer_pane_row_testid("local", name))
         self.wait(
             lambda: self.driver.get_attribute(COPY_TO_REMOTE, "disabled") is None,
             what="the → button to enable for the selection",
@@ -217,7 +203,7 @@ class TestTransferViewLive(
             and self._host.read_file(remote_path) == content,
             what="the file to land on the host byte for byte",
         )
-        self._wait_for_row("remote", name)
+        self.wait_for_transfer_pane_row("remote", name)
 
     @pytest.mark.skipif(
         sys.platform == "win32",
@@ -230,8 +216,8 @@ class TestTransferViewLive(
         self._host.write_file(f"{remote_dir}/sub/nested.txt", "nested\n", user=SSH_USERNAME)
 
         self._open_view()
-        self._wait_for_row("remote", name)
-        self.driver.drag_to(pane_row("remote", name), "transfer-pane-local")
+        self.wait_for_transfer_pane_row("remote", name)
+        self.driver.drag_to(transfer_pane_row_testid("remote", name), "transfer-pane-local")
 
         top = self._local / name / "top.txt"
         nested = self._local / name / "sub" / "nested.txt"
@@ -242,7 +228,7 @@ class TestTransferViewLive(
             and nested.read_bytes() == b"nested\n",
             what="the dragged folder's tree to land locally",
         )
-        self._wait_for_row("local", name)
+        self.wait_for_transfer_pane_row("local", name)
 
     def test_cancelling_a_large_upload_stops_it_short_of_the_host(self):
         name = f"{unique_name('tv-big')}.bin"
@@ -251,8 +237,8 @@ class TestTransferViewLive(
         remote_path = self._remote(name)
 
         self._open_view()
-        self._wait_for_row("local", name)
-        self.driver.click(pane_row("local", name))
+        self.wait_for_transfer_pane_row("local", name)
+        self.driver.click(transfer_pane_row_testid("local", name))
         self.driver.click(COPY_TO_REMOTE)
 
         # Earlier rows are settled (no Cancel), so the only Cancel is this upload's.
@@ -292,4 +278,4 @@ class TestTransferViewLive(
         self.wait(lambda: self.driver.exists(VIEW), what="the transfer view")
         self.driver.select(REMOTE_PICKER, second)
         self.wait(lambda: not self.driver.exists(NO_REMOTE), what="the picked remote to attach")
-        self._wait_for_row("remote", name)
+        self.wait_for_transfer_pane_row("remote", name)
