@@ -180,12 +180,15 @@ pub(crate) async fn gated_resize(
     session_id: &str,
     width: u16,
     height: u16,
+    scale_percent: Option<u32>,
     sink: impl GraphicalEventSink,
 ) -> Result<bool, TerminalError> {
     if !window_controls(window_manager, session_id, window_label, GatedOp::Resize) {
         return Ok(false);
     }
-    manager.resize(session_id, width, height, sink).await?;
+    manager
+        .resize(session_id, width, height, scale_percent, sink)
+        .await?;
     Ok(true)
 }
 
@@ -528,11 +531,15 @@ pub(crate) fn unavailable_message(
 /// Request a new session resolution in pixels (Match Window / dynamic resize).
 #[tauri::command]
 ///
+/// `scale_percent` is the client's display scale (200 on a Retina screen); an
+/// RDP server scales its UI by it (#6928).
+///
 /// Ownership-gated (#3388): dropped unless the calling window controls the session.
 pub async fn remote_desktop_resize(
     session_id: String,
     width: u16,
     height: u16,
+    scale_percent: Option<u32>,
     app_handle: tauri::AppHandle,
     window: tauri::WebviewWindow,
     manager: State<'_, GraphicalSessionManager>,
@@ -545,6 +552,7 @@ pub async fn remote_desktop_resize(
         &session_id,
         width,
         height,
+        scale_percent,
         app_handle,
     )
     .await
@@ -1029,7 +1037,7 @@ mod tests {
         // Resize: a dropped resize never reaches the backend (no Resizing state).
         let before = *sink.states.lock().expect("states");
         assert!(
-            !gated_resize(&mgr, &wm, "win-1", &sid, 800, 600, sink.clone())
+            !gated_resize(&mgr, &wm, "win-1", &sid, 800, 600, None, sink.clone())
                 .await
                 .expect("non-owner resize"),
             "a non-owning window's resize is dropped"
@@ -1040,7 +1048,7 @@ mod tests {
             "a dropped resize emits no lifecycle state"
         );
         assert!(
-            gated_resize(&mgr, &wm, "main", &sid, 800, 600, sink.clone())
+            gated_resize(&mgr, &wm, "main", &sid, 800, 600, None, sink.clone())
                 .await
                 .expect("owner resize")
         );
@@ -1117,9 +1125,11 @@ mod tests {
             assert!(gated_send_input(&mgr, &wm, label, &sid, key())
                 .await
                 .expect("input"));
-            assert!(gated_resize(&mgr, &wm, label, &sid, 640, 480, sink.clone())
-                .await
-                .expect("resize"));
+            assert!(
+                gated_resize(&mgr, &wm, label, &sid, 640, 480, None, sink.clone())
+                    .await
+                    .expect("resize")
+            );
         }
         assert_eq!(wm.output_target(&sid), OutputEmitTarget::Broadcast);
         mgr.disconnect(&sid, sink).await.expect("disconnect");
