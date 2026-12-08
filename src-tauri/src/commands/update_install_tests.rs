@@ -337,3 +337,125 @@ fn bundle_types_map_to_install_kinds() {
         InstallKind::Deb
     );
 }
+
+// ── error kinds (#6898) ─────────────────────────────────────────────────────
+
+/// A throwaway key pair and the signature of the payload `test` (signed for
+/// version 2.0.0), the updater plugin's own offline test vector.
+const PUBLIC_KEY: &str = "untrusted comment: minisign public key: A49EF4746FA6E6D7\nRWTX5qZvdPSepDGWg2bz8n6ArQnBMwgQK1geVosorcbLzcunD+KJ+cYe";
+const SIGNATURE: &str = "untrusted comment: signature from tauri secret key\nRUTX5qZvdPSepPF2zsjvP/L/TQtBLRnWRvaq+4omK1UEugtQp/USrGiI1v762sDy3id3aor7bRC9ETyeot6lMHHrWoZ5hjUM1Qc=\ntrusted comment: timestamp:1791649051\tfile:payload\tversion:2.0.0\nDDq2CLOEl5cQmC2eJRHlnZPVViOZsu1CjpPKQoei4A/XBfkDqGO0B+QMrcrHgEQ5qV3mne75tdFWhJpqUXh9AA==";
+
+/// The updater error a real minisign check returns for `payload`.
+fn verify(payload: &[u8]) -> Result<(), tauri_plugin_updater::Error> {
+    let key = minisign_verify::PublicKey::decode(PUBLIC_KEY).expect("test key decodes");
+    let sig = minisign_verify::Signature::decode(SIGNATURE).expect("test signature decodes");
+    key.verify(payload, &sig, true)
+        .map_err(tauri_plugin_updater::Error::from)
+}
+
+#[test]
+fn a_bad_signature_classifies_as_signature_at_every_stage() {
+    verify(b"test").expect("the untampered payload verifies");
+    let err = verify(b"tampered").expect_err("a tampered payload is rejected");
+    for stage in [
+        UpdateStage::Manifest,
+        UpdateStage::Download,
+        UpdateStage::Install,
+    ] {
+        assert_eq!(
+            classify_updater_error(&err, stage),
+            AppUpdateErrorKind::Signature,
+            "{stage:?}"
+        );
+    }
+    let wire = updater_error(&err, UpdateStage::Download, "The update download failed");
+    assert_eq!(wire.kind, AppUpdateErrorKind::Signature);
+    assert!(
+        wire.message.starts_with("The update download failed: "),
+        "{}",
+        wire.message
+    );
+}
+
+#[test]
+fn signed_version_failures_classify_as_signature() {
+    use tauri_plugin_updater::Error as E;
+    let mismatch = E::SignedVersionMismatch {
+        signed: "0.1.0".into(),
+        announced: "0.2.0".into(),
+    };
+    for err in [
+        mismatch,
+        E::MissingSignedVersion,
+        E::SignatureUtf8("x".into()),
+    ] {
+        assert_eq!(
+            classify_updater_error(&err, UpdateStage::Download),
+            AppUpdateErrorKind::Signature,
+            "{err}"
+        );
+    }
+}
+
+#[test]
+fn transport_errors_classify_as_network() {
+    use tauri_plugin_updater::Error as E;
+    let dropped = E::Network("Download request failed with status: 503".into());
+    assert_eq!(
+        classify_updater_error(&dropped, UpdateStage::Download),
+        AppUpdateErrorKind::Network
+    );
+    assert_eq!(
+        classify_updater_error(&dropped, UpdateStage::Manifest),
+        AppUpdateErrorKind::Network
+    );
+    let io = E::Io(std::io::Error::new(
+        std::io::ErrorKind::ConnectionReset,
+        "reset",
+    ));
+    assert_eq!(
+        classify_updater_error(&io, UpdateStage::Download),
+        AppUpdateErrorKind::Network
+    );
+}
+
+#[test]
+fn a_bad_manifest_classifies_as_manifest() {
+    use tauri_plugin_updater::Error as E;
+    for err in [
+        E::ReleaseNotFound,
+        E::TargetNotFound("darwin-aarch64-app".into()),
+        E::InsecureTransportProtocol,
+    ] {
+        assert_eq!(
+            classify_updater_error(&err, UpdateStage::Manifest),
+            AppUpdateErrorKind::Manifest,
+            "{err}"
+        );
+    }
+}
+
+#[test]
+fn non_signature_install_failures_classify_as_install() {
+    use tauri_plugin_updater::Error as E;
+    for err in [
+        E::InvalidUpdaterFormat,
+        E::TempDirNotFound,
+        E::Network("x".into()),
+    ] {
+        assert_eq!(
+            classify_updater_error(&err, UpdateStage::Install),
+            AppUpdateErrorKind::Install,
+            "{err}"
+        );
+    }
+}
+
+#[test]
+fn the_error_serializes_as_kind_and_message() {
+    let err = AppUpdateError::new(AppUpdateErrorKind::VersionMismatch, "Update refused: x");
+    assert_eq!(
+        serde_json::to_value(&err).unwrap(),
+        serde_json::json!({ "kind": "versionMismatch", "message": "Update refused: x" })
+    );
+}
