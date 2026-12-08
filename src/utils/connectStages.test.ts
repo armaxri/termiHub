@@ -97,4 +97,15 @@ describe("connectOverlayIdentity", () => {
       connectOverlayIdentity({ type: "ssh", config: { shell: "zsh" } }).shellProgram
     ).toBeUndefined();
   });
+
+  it("names a WSL connection's distribution (#6991)", () => {
+    const wsl = (config: Record<string, unknown>) =>
+      connectOverlayIdentity({ type: "wsl", config }).distribution;
+    expect(wsl({ distribution: " Ubuntu-22.04 " })).toBe("Ubuntu-22.04");
+    expect(wsl({ distribution: "" })).toBeUndefined();
+    expect(wsl({})).toBeUndefined();
+    expect(
+      connectOverlayIdentity({ type: "ssh", config: { distribution: "x" } }).distribution
+    ).toBeUndefined();
+  });
 });

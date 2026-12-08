@@ -162,6 +162,11 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
    * in its hint (#6749). Absent: the default shell.
    */
   shellProgram?: string;
+  /**
+   * The distribution a WSL connection starts, so a missing one is named in
+   * its hint (#6991).
+   */
+  distribution?: string;
 }
 
 /** The shell a local connection's settings name, if any (#6749). */
@@ -198,6 +203,12 @@ export function connectOverlayIdentity(config: {
       ? inner.existingContainer.trim()
       : undefined;
   const shellProgram = sessionType === "local" ? localShellProgram(inner) : undefined;
+  const distribution =
+    sessionType === "wsl" &&
+    typeof inner.distribution === "string" &&
+    inner.distribution.trim() !== ""
+      ? inner.distribution.trim()
+      : undefined;
   return {
     sessionType,
     viaAgent,
@@ -205,5 +216,6 @@ export function connectOverlayIdentity(config: {
     ...(keyPath ? { keyPath } : {}),
     ...(containerName ? { containerName } : {}),
     ...(shellProgram ? { shellProgram } : {}),
+    ...(distribution ? { distribution } : {}),
   };
 }

@@ -73,6 +73,8 @@ interface TerminalConnectionOverlayProps {
   containerName?: string;
   /** The shell a local connection starts, named in its start-failure hint (#6749). */
   shellProgram?: string;
+  /** The WSL distribution, named in a missing distribution's hint (#6991). */
+  distribution?: string;
 }
 
 /** The connection types whose target is a network host (#6833). */
@@ -119,6 +121,7 @@ export function TerminalConnectionOverlay({
   keyPath,
   containerName,
   shellProgram,
+  distribution,
 }: TerminalConnectionOverlayProps) {
   const closeTab = useAppStore((s) => s.closeTab);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
@@ -226,6 +229,7 @@ export function TerminalConnectionOverlay({
     keyPath,
     containerName,
     shellProgram,
+    distribution,
     savedConnection: connectionId !== undefined,
   };
   const hint = connectionErrorHint(backendFamily, errorKind, platform, hintContext);
@@ -238,7 +242,9 @@ export function TerminalConnectionOverlay({
       ? "terminal-connection-agent-copy-btn"
       : errorKind === "key-unusable"
         ? "terminal-connection-key-copy-btn"
-        : "terminal-connection-serial-copy-btn";
+        : backendFamily === "wsl"
+          ? "terminal-connection-wsl-copy-btn"
+          : "terminal-connection-serial-copy-btn";
 
   const cls = `terminal-connection-overlay${isVisible ? "" : " terminal-connection-overlay--hidden"}`;
   const steps = stepsFor(sessionType, viaAgent);
