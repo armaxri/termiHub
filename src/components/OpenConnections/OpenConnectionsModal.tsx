@@ -373,7 +373,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       });
     } else {
       setAgentSessionErrors((prev) => ({ ...prev, [agentId]: result.error }));
-      toast.error(`Could not list sessions: ${result.error}`);
+      toast.failure({
+        title: "Couldn't list sessions",
+        reason: result.error,
+        retry: () => void retryAgentSessions(agentId),
+      });
     }
   };
 
@@ -442,7 +446,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         "open_connections",
         `Failed to cancel connecting tab ${tabId}: ${errorMessage(err)}`
       );
-      toast.error(`Failed to cancel connection: ${errorMessage(err)}`);
+      toast.failure({ title: "Couldn't cancel connection", reason: err });
     }
     closeTab(tabId, panelId);
   };
@@ -459,7 +463,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
           );
         }
       });
-      toast.error(`Failed to cancel ${failed} connection${failed === 1 ? "" : "s"}`);
+      toast.failure({ title: `Couldn't cancel ${failed} connection${failed === 1 ? "" : "s"}` });
     }
     connectingTabs.forEach((t) => closeTab(t.id, t.panelId));
   };
@@ -480,7 +484,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       }
     } catch (err) {
       frontendLog("open_connections", `Failed to cancel agent connect: ${errorMessage(err)}`);
-      toast.error(`Failed to cancel: ${errorMessage(err)}`);
+      toast.failure({ title: "Couldn't cancel connecting", reason: err });
     }
   };
 
@@ -500,7 +504,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
           );
         }
       });
-      toast.error(`Failed to cancel ${failed} agent${failed === 1 ? "" : "s"}`);
+      toast.failure({ title: `Couldn't cancel ${failed} agent${failed === 1 ? "" : "s"}` });
     }
   };
 
@@ -522,7 +526,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       await focusWindow(label);
     } catch (err) {
       frontendLog("open_connections", `Failed to focus window ${label}: ${errorMessage(err)}`);
-      toast.error(`Failed to focus window: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't focus window",
+        reason: err,
+        retry: () => void handleFocusWindow(label),
+      });
     }
   };
 
@@ -540,7 +548,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       // user kill (FES2-003).
       consumeSessionKilled(id);
       frontendError("open_connections", `Failed to kill local session ${id}: ${errorMessage(err)}`);
-      toast.error(`Failed to kill session: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't stop session",
+        reason: err,
+        retry: () => void handleKillLocal(id),
+      });
     }
   };
 
@@ -565,7 +577,10 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     const removed = new Set(sessions.filter((s) => !failedIds.has(s.id)).map((s) => s.id));
     setLocalSessions((prev) => prev.filter((s) => !removed.has(s.id)));
     if (failedIds.size > 0) {
-      toast.error(`Failed to kill ${failedIds.size} session${failedIds.size === 1 ? "" : "s"}`);
+      toast.failure({
+        title: `Couldn't stop ${failedIds.size} session${failedIds.size === 1 ? "" : "s"}`,
+        retry: () => void killSessions(sessions.filter((s) => failedIds.has(s.id))),
+      });
     }
   };
 
@@ -599,7 +614,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         "open_connections",
         `Failed to disconnect agent ${agentId}: ${errorMessage(err)}`
       );
-      toast.error(`Failed to disconnect agent: ${errorMessage(err)}`);
+      toast.failure({ title: "Couldn't disconnect agent", reason: err });
       throw err;
     }
     clearAgentSessionCache(agentId);
@@ -635,7 +650,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       }
     });
     if (failed > 0) {
-      toast.error(`Failed to disconnect ${failed} agent${failed === 1 ? "" : "s"}`);
+      toast.failure({ title: `Couldn't disconnect ${failed} agent${failed === 1 ? "" : "s"}` });
     }
   };
 
@@ -653,7 +668,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       if (pruned.length === 0) toast.info("No dead agents to prune");
     } catch (err) {
       frontendLog("open_connections", `Failed to prune dead agents: ${errorMessage(err)}`);
-      toast.error(`Failed to prune dead agents: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't prune dead agents",
+        reason: err,
+        retry: () => void handlePruneDeadAgents(),
+      });
     }
   };
 
@@ -672,7 +691,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         "open_connections",
         `Failed to kill session ${id} via agent ${agentId}: ${errorMessage(err)}`
       );
-      toast.error(`Failed to kill session: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't stop session",
+        reason: err,
+        retry: () => void handleKillProxy(agentId, id),
+      });
     }
   };
 
@@ -698,7 +721,9 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       [agentId]: (prev[agentId] ?? []).filter((s) => failedIds.has(s.id)),
     }));
     if (failedIds.size > 0) {
-      toast.error(`Failed to kill ${failedIds.size} session${failedIds.size === 1 ? "" : "s"}`);
+      toast.failure({
+        title: `Couldn't stop ${failedIds.size} session${failedIds.size === 1 ? "" : "s"}`,
+      });
     }
   };
 
@@ -714,7 +739,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         "open_connections",
         `Failed to kill session ${sessionId} on agent ${agentId}: ${errorMessage(err)}`
       );
-      toast.error(`Failed to kill session: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't stop session",
+        reason: err,
+        retry: () => void handleKillAgentSession(agentId, sessionId),
+      });
     }
   };
 
@@ -739,7 +768,9 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       [agentId]: (prev[agentId] ?? []).filter((s) => failedIds.has(s.sessionId)),
     }));
     if (failedIds.size > 0) {
-      toast.error(`Failed to kill ${failedIds.size} session${failedIds.size === 1 ? "" : "s"}`);
+      toast.failure({
+        title: `Couldn't stop ${failedIds.size} session${failedIds.size === 1 ? "" : "s"}`,
+      });
     }
   };
 
@@ -762,7 +793,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       await cancelTransfer(transferId);
     } catch (err) {
       frontendLog("open_connections", `Failed to cancel transfer: ${errorMessage(err)}`);
-      toast.error(`Failed to cancel transfer: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't cancel transfer",
+        reason: err,
+        retry: () => void handleCancelTransfer(transferId),
+      });
     }
   };
 
@@ -771,7 +806,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       await Promise.all(transferList.map((t) => cancelTransfer(t.transferId)));
     } catch (err) {
       frontendLog("open_connections", `Failed to cancel transfers: ${errorMessage(err)}`);
-      toast.error(`Failed to cancel transfers: ${errorMessage(err)}`);
+      toast.failure({ title: "Couldn't cancel transfers", reason: err });
     }
   };
 
@@ -782,7 +817,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     } catch (err) {
       // Keep the X server row: a failed stop means it is still running (UX-033).
       frontendError("open_connections", `Failed to stop X server: ${errorMessage(err)}`);
-      toast.error(`Failed to stop X server: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't stop X server",
+        reason: err,
+        retry: () => void handleStopXServer(),
+      });
     }
   };
 
@@ -802,7 +841,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       await refreshHttpMonitors();
     } catch (err) {
       frontendLog("open_connections", `Failed to stop HTTP monitor: ${errorMessage(err)}`);
-      toast.error(`Failed to stop monitor: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't stop monitor",
+        reason: err,
+        retry: () => void handleStopHttpMonitor(monitorId),
+      });
     }
   };
 
@@ -812,7 +855,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       await refreshHttpMonitors();
     } catch (err) {
       frontendLog("open_connections", `Failed to stop all HTTP monitors: ${errorMessage(err)}`);
-      toast.error(`Failed to stop monitors: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't stop monitors",
+        reason: err,
+        retry: () => void handleStopAllHttpMonitors(),
+      });
     }
   };
 
@@ -827,7 +874,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         "open_connections",
         `Failed to stop embedded server ${serverId}: ${errorMessage(err)}`
       );
-      toast.error(`Failed to stop server: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't stop server",
+        reason: err,
+        retry: () => void handleStopEmbeddedServer(serverId),
+      });
     }
   };
 
@@ -845,7 +896,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
           );
         }
       });
-      toast.error(`Failed to stop ${failed} server${failed === 1 ? "" : "s"}`);
+      toast.failure({ title: `Couldn't stop ${failed} server${failed === 1 ? "" : "s"}` });
     }
   };
 
@@ -856,7 +907,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       await setMonitoringPaused(key, paused);
     } catch (err) {
       frontendLog("open_connections", `Failed to toggle monitoring pause: ${errorMessage(err)}`);
-      toast.error(`Failed to ${paused ? "pause" : "resume"} monitoring: ${errorMessage(err)}`);
+      toast.failure({
+        title: `Couldn't ${paused ? "pause" : "resume"} monitoring`,
+        reason: err,
+        retry: () => void handleToggleMonitorPaused(key, paused),
+      });
     }
   };
 
@@ -865,7 +920,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       await setMonitoringInterval(key, intervalMs);
     } catch (err) {
       frontendLog("open_connections", `Failed to set monitoring interval: ${errorMessage(err)}`);
-      toast.error(`Failed to set interval: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't set interval",
+        reason: err,
+        retry: () => void handleSetMonitorInterval(key, intervalMs),
+      });
     }
   };
 
@@ -877,7 +936,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       await disconnectMonitoring(key, { throwOnFailure: true });
     } catch (err) {
       frontendError("open_connections", `Failed to stop monitoring ${key}: ${errorMessage(err)}`);
-      toast.error(`Failed to stop monitoring: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't stop monitoring",
+        reason: err,
+        retry: () => void handleKillMonitor(key),
+      });
     }
   };
 
@@ -891,7 +954,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       await connectMonitoring(key, host);
     } catch (err) {
       frontendLog("open_connections", `Failed to retry monitoring: ${errorMessage(err)}`);
-      toast.error(`Failed to retry monitoring: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't reconnect monitoring",
+        reason: err,
+        retry: () => void handleRetryMonitor(key),
+      });
     }
   };
 

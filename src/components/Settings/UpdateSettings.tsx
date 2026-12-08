@@ -88,8 +88,9 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
       const reason = errorMessage(err);
       frontendLog("update", `Failed to save auto-check preference: ${reason}`);
       // The toggle stays where it was; say why (#6898).
-      toast.error("Could not save the automatic update check setting", {
-        description: reason,
+      toast.failure({
+        title: "Couldn't save the automatic update check setting",
+        reason: err,
         testId: "update-auto-check-error-toast",
       });
     } finally {
@@ -128,7 +129,7 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
     } catch (err) {
       const message = errorMessage(err);
       frontendLog("update", `Failed to copy build info: ${message}`);
-      toast.error(`Failed to copy build info: ${message}`);
+      toast.failure({ title: "Couldn't copy build info", reason: err });
       throw err;
     }
   };

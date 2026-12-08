@@ -16,7 +16,6 @@ import {
 } from "@/components/ui";
 import { bookmarksForScope, useFileBookmarksStore } from "@/store/fileBookmarksStore";
 import type { FileBookmark } from "@/types/fileBookmark";
-import { errorMessage } from "@/utils/errorMessage";
 import { FileBookmarksDialog } from "./FileBookmarksDialog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -55,7 +54,7 @@ function useScopedBookmarks(scope: string | null, currentPath: string) {
     try {
       await add(scope, currentPath);
     } catch (err) {
-      toast.error(`Could not add bookmark: ${errorMessage(err)}`);
+      toast.failure({ title: "Couldn't add bookmark", reason: err, retry: () => void handleAdd() });
     }
   }, [add, scope, currentPath]);
 
@@ -64,7 +63,11 @@ function useScopedBookmarks(scope: string | null, currentPath: string) {
     try {
       await remove(current.id);
     } catch (err) {
-      toast.error(`Could not remove bookmark: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't remove bookmark",
+        reason: err,
+        retry: () => void handleRemoveCurrent(),
+      });
     }
   }, [remove, current]);
 
