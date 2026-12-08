@@ -135,6 +135,8 @@ import {
   treeRowPaddingLeft,
 } from "./TreeRow";
 import { TwoLineName } from "@/components/ui/TwoLineName";
+import { findMatchRange } from "@/utils/connectionSearch";
+import type { MatchRange } from "@/utils/textHighlight";
 import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { errorMessage } from "@/utils/errorMessage";
 import { toastConnectCanceled } from "@/utils/connectCanceledToast";
@@ -304,6 +306,12 @@ function nextAgentRowFailureState(
 interface AgentTreeNavProps {
   /** Active search filter, or `null` when no query is entered. */
   filter: AgentTreeFilter | null;
+  /**
+   * The normalized query whose match each row highlights (#6848); empty for
+   * none. Set even when `filter` is not (a name-matched agent shows its whole
+   * tree), so matching rows inside it still show why they match.
+   */
+  highlightQuery: string;
   /** Roving-tabindex active index into the flattened visible node list. */
   activeIndex: number;
   /** Flattened-list index of a node by id (`-1` when not currently visible). */
@@ -389,12 +397,43 @@ function agentListScope(header: HTMLElement): Element | undefined {
 
 // ── Agent connection item ────────────────────────────────────────────
 
+/**
+ * `text` with its `match` wrapped in a `<mark>` (#6848), the way a saved row's
+ * description shows its match (#6840); the plain text without one.
+ */
+function MarkedText({ text, match }: { text: string; match: MatchRange | null }) {
+  if (!match) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, match.start)}
+      <mark className="connection-tree__match">{text.slice(match.start, match.end)}</mark>
+      {text.slice(match.end)}
+    </>
+  );
+}
+
+/**
+ * What a filter matched in an agent definition's row (#6848): its name, or
+ * else its description, like a saved row (#6840). Empty query: nothing.
+ */
+export function agentDefinitionHighlight(
+  definition: AgentDefinitionInfo,
+  query: string
+): { name: MatchRange | null; description: MatchRange | null } {
+  const name = query ? findMatchRange(definition.name, query) : null;
+  const description =
+    !name && query && definition.description ? findMatchRange(definition.description, query) : null;
+  return { name, description };
+}
+
 interface AgentConnectionItemProps extends AgentItemNavProps {
   agentId: string;
   definition: AgentDefinitionInfo;
   depth: number;
   /** The names shown at this row's level, for its name's cut (#6461). */
   siblingNames?: readonly string[];
+  /** The filter's normalized query: highlights why the row matched (#6848). */
+  highlightQuery?: string;
   isSelected: boolean;
   /**
    * The definitions a drag of this row carries: the whole selection when the
@@ -425,6 +464,7 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
   definition,
   depth,
   siblingNames,
+  highlightQuery = "",
   isSelected,
   dragSelection,
   onOpen,
@@ -443,6 +483,11 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
   onRowFocus,
 }: AgentConnectionItemProps) {
   const deleteAgentDef = useAppStore((s) => s.deleteAgentDef);
+  // Why the row matched the filter (#6848).
+  const hit = useMemo(
+    () => agentDefinitionHighlight(definition, highlightQuery),
+    [definition, highlightQuery]
+  );
   // Every agent-side delete confirms first (#5158).
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // Where focus goes once a keyboard-started delete removes this row (#5181).
@@ -556,16 +601,20 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
               two-line row a local saved connection uses (#5757). */}
           {definition.description ? (
             <span className="connection-tree__text">
-              <TreeLabel siblings={siblingNames}>{definition.name}</TreeLabel>
+              <TreeLabel siblings={siblingNames} highlight={hit.name}>
+                {definition.name}
+              </TreeLabel>
               <span
                 className="connection-tree__description"
                 data-testid={`agent-definition-description-${definition.id}`}
               >
-                {definition.description}
+                <MarkedText text={definition.description} match={hit.description} />
               </span>
             </span>
           ) : (
-            <TreeLabel siblings={siblingNames}>{definition.name}</TreeLabel>
+            <TreeLabel siblings={siblingNames} highlight={hit.name}>
+              {definition.name}
+            </TreeLabel>
           )}
           {/* Agent-backed persistence (#2086): the ∞ is reserved for sessions
               that live on the remote agent and survive closing termiHub AND
@@ -816,6 +865,7 @@ const AgentFolderNode = memo(function AgentFolderNode({
   folderTargets,
   onMoveDefinitionToFolder,
   filter,
+  highlightQuery,
   activeIndex,
   getNodeIndex,
   getRowRef,
@@ -845,6 +895,11 @@ const AgentFolderNode = memo(function AgentFolderNode({
   // Under an active filter, matched folders are force-expanded regardless of
   // their stored state (auto-expand matches).
   const expanded = filter ? filter.visibleFolderIds.has(folder.id) : folder.isExpanded;
+  // The part of the folder's name the filter matched (#6848).
+  const folderHighlight = useMemo(
+    () => (highlightQuery ? findMatchRange(folder.name, highlightQuery) : null),
+    [folder.name, highlightQuery]
+  );
 
   const childFolders = buckets.foldersByParent.get(folder.id) ?? NO_AGENT_FOLDERS;
   const childDefinitions = buckets.definitionsByFolder.get(folder.id) ?? NO_AGENT_DEFINITIONS;
@@ -941,6 +996,7 @@ const AgentFolderNode = memo(function AgentFolderNode({
               buttonRef={setRowNode}
               label={folder.name}
               labelSiblings={siblingNames}
+              labelHighlight={folderHighlight}
               testId={`agent-folder-toggle-${folder.id}`}
               expanded={expanded}
               indentPx={treeRowPaddingLeft(depth)}
@@ -1050,6 +1106,7 @@ const AgentFolderNode = memo(function AgentFolderNode({
               folderTargets={folderTargets}
               onMoveDefinitionToFolder={onMoveDefinitionToFolder}
               filter={filter}
+              highlightQuery={highlightQuery}
               activeIndex={activeIndex}
               getNodeIndex={getNodeIndex}
               getRowRef={getRowRef}
@@ -1067,6 +1124,7 @@ const AgentFolderNode = memo(function AgentFolderNode({
                 definition={def}
                 depth={depth + 1}
                 siblingNames={childNames}
+                highlightQuery={highlightQuery}
                 isSelected={selectedDefIds.has(def.id)}
                 dragSelection={dragSelection}
                 onOpen={onOpenDefinition}
@@ -1145,6 +1203,12 @@ interface AgentNodeProps {
   /** Active search query for the Remote Agents section (empty = no filter). */
   filterQuery?: string;
   /**
+   * The normalized query whose match the agent's name and rows highlight
+   * (#6848). Unlike `filterQuery`, it stays set for a name-matched agent,
+   * whose whole tree shows. Defaults to `filterQuery`.
+   */
+  highlightQuery?: string;
+  /**
    * Whether this agent can move one place up (`-1`) or down (`1`) in the list —
    * the keyboard / menu alternative to dragging it (#4641). Omitted = no reorder.
    */
@@ -1158,9 +1222,11 @@ export function AgentNode({
   style,
   sectionRef,
   filterQuery = "",
+  highlightQuery: highlightQueryProp,
   canMoveBy,
   onMoveBy,
 }: AgentNodeProps) {
+  const highlightQuery = (highlightQueryProp ?? filterQuery).trim().toLowerCase();
   const {
     attributes,
     listeners,
@@ -1278,6 +1344,19 @@ export function AgentNode({
     setupPhase
   );
   const Chevron = agent.isExpanded ? ChevronDown : ChevronRight;
+  // The part of the agent's name, or else its description, the filter
+  // matched (#6848), the way a saved row shows it (#6840).
+  const agentNameHighlight = useMemo(
+    () => (highlightQuery ? findMatchRange(agent.name, highlightQuery) : null),
+    [agent.name, highlightQuery]
+  );
+  const agentDescriptionHighlight = useMemo(
+    () =>
+      highlightQuery && !agentNameHighlight && agent.description
+        ? findMatchRange(agent.description, highlightQuery)
+        : null,
+    [agent.description, highlightQuery, agentNameHighlight]
+  );
 
   // Agent version + derived update state (#1347). An outdated or incompatible
   // agent offers "Update Agent..." in its context menu (#4038).
@@ -1990,6 +2069,7 @@ export function AgentNode({
 
   const treeNav: AgentTreeNavProps = {
     filter,
+    highlightQuery,
     activeIndex,
     getNodeIndex,
     getRowRef,
@@ -2075,13 +2155,14 @@ export function AgentNode({
                       className="connection-list__group-title"
                       data-testid={`agent-name-${agent.id}`}
                       text={agent.name}
+                      highlight={agentNameHighlight}
                     />
                     {agent.description && (
                       <span
                         className="connection-list__group-description"
                         data-testid={`agent-description-${agent.id}`}
                       >
-                        {agent.description}
+                        <MarkedText text={agent.description} match={agentDescriptionHighlight} />
                       </span>
                     )}
                   </span>
@@ -2580,6 +2661,7 @@ export function AgentNode({
                     definition={def}
                     depth={1}
                     siblingNames={rootNames}
+                    highlightQuery={highlightQuery}
                     isSelected={selectedDefIds.has(def.id)}
                     dragSelection={dragSelection}
                     onOpen={stableOpenDefinition}

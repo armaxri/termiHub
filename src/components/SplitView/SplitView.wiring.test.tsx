@@ -44,6 +44,8 @@ let dnd: DndHandlers = {};
 /** The `onLayoutChanged` of the most recently rendered split Group. */
 let onLayoutChanged: ((layout: Record<string, number>) => void) | undefined;
 
+// The latest-output pill (#6752) reads the live xterm, which these mocks lack.
+vi.mock("@/components/Terminal/LatestOutputPill", () => ({ LatestOutputPill: () => null }));
 vi.mock("@dnd-kit/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@dnd-kit/core")>();
   return {

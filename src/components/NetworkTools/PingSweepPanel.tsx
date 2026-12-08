@@ -110,13 +110,13 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
     register(
       await onSweepError((p) =>
         forTask(p.taskId, () => {
-          finish("error", p.error);
+          finish("error", p.error, p.code);
         })
       )
     );
   }, []);
 
-  const { status, error, run, stop } = useNetworkTask({
+  const { status, error, errorCode, run, stop } = useNetworkTask({
     logScope: "ping_sweep",
     start: useCallback(() => {
       reportRun(host);
@@ -274,6 +274,7 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
               icon={<Play size={ICON_SIZE.sm} />}
               pendingLabel="Starting…"
               errorToast={false}
+              successFlash={false}
               type="submit"
               disabled={!canRun}
               onClick={handleRun}
@@ -285,7 +286,7 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
         </div>
       </div>
 
-      {error && <NetworkToolError error={error} tool="ping-sweep" />}
+      {error && <NetworkToolError error={error} code={errorCode} tool="ping-sweep" />}
 
       <DiagnosticResultsTable
         columns={columns}

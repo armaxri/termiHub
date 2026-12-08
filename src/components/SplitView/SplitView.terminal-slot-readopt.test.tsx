@@ -24,6 +24,8 @@ import {
 } from "@/components/Terminal/TerminalRegistry";
 
 // Keep the slot in its plain state: no overlay of any kind renders.
+// The latest-output pill (#6752) reads the live xterm, which these mocks lack.
+vi.mock("@/components/Terminal/LatestOutputPill", () => ({ LatestOutputPill: () => null }));
 vi.mock("@/store/useSessionLifecycle", () => ({
   useProjectedSessionLifecycle: () => ({ reconnecting: false, exited: false, evicted: false }),
   useProjectedSessionLifecycleMaps: () => ({ terminalConnecting: {} }),

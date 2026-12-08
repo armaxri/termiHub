@@ -176,9 +176,7 @@ describe("PasswordPrompt first-use storage chooser (#5187, #5867)", () => {
         saved = v;
       });
     });
-    expect(query("credential-storage-chooser-cancel")?.textContent).toBe(
-      "Don't save this password"
-    );
+    expect(query("credential-storage-chooser-cancel")?.textContent).toBe("Not for this connection");
     await click("credential-storage-chooser-cancel");
     expect(saved).toBe(false);
     expect(save).not.toHaveBeenCalled();

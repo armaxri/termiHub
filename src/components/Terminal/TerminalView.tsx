@@ -13,6 +13,7 @@ import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import { TerminalTab } from "@/types/terminal";
 import { getAllLeaves } from "@/utils/panelTree";
 import { closePanelGuarded } from "@/utils/tabGroupCloseGuard";
+import { mergePanel } from "@/utils/panelMove";
 import { Button, Tooltip, toast } from "@/components/ui";
 import { TerminalPortalProvider } from "./TerminalRegistry";
 import { TerminalCommandBridge } from "./TerminalCommandBridge";
@@ -20,6 +21,7 @@ import { Terminal } from "./Terminal";
 import { handleAgentStateChange, type AgentStateChangePayload } from "./agentStateHandlers";
 import { TabGroupChips } from "./TabGroupChips";
 import { TerminalToolbarMore } from "./TerminalToolbarMore";
+import { isSerialTerminalTab, useSerialLineStore } from "@/services/serialLine";
 import { RecordingBar } from "@/components/Recording";
 import { useRecordingLabel } from "@/components/Recording/useRecordingLabel";
 import { EditorAsideBar } from "@/components/AutomationEditor/EditorAsideBar";
@@ -118,6 +120,14 @@ export function TerminalView() {
     const tab = getActiveTab(s);
     return tab && tab.contentType === "terminal" ? (tab.sessionId ?? null) : null;
   });
+  // The active tab's serial session, for the "…" menu's serial section (#6753);
+  // an agent-hosted one once its agent reported the line levels (#6761).
+  const serialLineStates = useSerialLineStore((s) => s.states);
+  const activeSerialSessionId = useAppStore((s) => {
+    const tab = getActiveTab(s);
+    return isSerialTerminalTab(tab, serialLineStates) ? tab.sessionId : null;
+  });
+  const activeSerialTabId = useAppStore((s) => getActiveTab(s)?.id ?? null);
   // From the keybinding service so the hint shows the platform default and any
   // user override (#4374) — never a hand-built, platform-sniffed string.
   const sidebarToggleTitle = withActionAccelerator(
@@ -351,6 +361,9 @@ export function TerminalView() {
               aria-orientation="vertical"
             />
             <TerminalToolbarMore
+              onMergePanel={
+                activePanelId && allLeaves.length > 1 ? () => mergePanel(activePanelId) : undefined
+              }
               broadcastActive={broadcastActive}
               onToggleBroadcast={handleToggleBroadcast}
               loggingActive={isActiveSessionLogging}
@@ -361,6 +374,11 @@ export function TerminalView() {
               playback={macroPlayback}
               onRunAutomation={() => setRunDialog({})}
               onStopPlayback={cancelMacroPlayback}
+              serialTab={
+                activeSerialSessionId && activeSerialTabId
+                  ? { id: activeSerialTabId, sessionId: activeSerialSessionId }
+                  : null
+              }
             />
           </div>
         </div>

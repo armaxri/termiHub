@@ -138,7 +138,7 @@ export function portScanRowActions(host: string, port: number, state: string): R
       kind: "new-connection",
       id: `new-${connection.typeId}`,
       label: `New ${connection.label} connection to this host`,
-      prefill: { typeId: connection.typeId, settings: { host, port } },
+      prefill: { type: connection.typeId, config: { host, port } },
     });
   }
   return actions;
@@ -158,6 +158,6 @@ const TYPE_TITLE: Record<string, string> = { ssh: "SSH", telnet: "Telnet" };
 
 /** The title of a prefilled new connection's editor tab: `New SSH connection`. */
 export function newConnectionTitle(prefill: ConnectionEditorPrefill): string {
-  const type = TYPE_TITLE[prefill.typeId];
+  const type = TYPE_TITLE[prefill.type];
   return type ? `New ${type} connection` : "New connection";
 }

@@ -135,6 +135,16 @@ pub const LISTEN_AUTH_REJECTED: i64 = -32029;
 /// path. Nothing was written: the existing entry is untouched.
 pub const FILE_ALREADY_EXISTS: i64 = -32030;
 
+/// A serial line action (`connection.serialLine`, protocol 0.49.0, #6761)
+/// reached the session's port and the port refused it (unplugged, driver
+/// without the ioctl), or the port is being reopened. The message says which.
+pub const SERIAL_LINE_FAILED: i64 = -32031;
+
+/// `connection.serialLine` (protocol 0.49.0, #6761) named a session without a
+/// serial line to control: not a serial session, or one whose session daemon
+/// was started by an agent that predates serial line control.
+pub const SERIAL_LINE_NOT_SUPPORTED: i64 = -32032;
+
 /// Optional structured `data` of a [`SESSION_CREATION_FAILED`] error from
 /// `connection.create` (protocol 0.18.0, #3751).
 ///
@@ -203,9 +213,42 @@ impl FileErrorData {
     }
 }
 
+/// Optional structured `data` of a failed `tool.run` (protocol 0.50.0,
+/// #6846): the failure's [`ToolError::code`](crate::tool::ToolError::code)
+/// slug under `tool_failure` — `dns`, `timeout`, `unreachable`,
+/// `permission_denied`, `refused`, `invalid_params` or `cancelled`.
+///
+/// Purely additive: the error code and message are unchanged, so an older
+/// desktop sees what it did before; an older agent sends no `data`, and the
+/// desktop types the failure by its text.
+pub struct ToolErrorData;
+
+impl ToolErrorData {
+    /// The `data` member for a failure with slug `code`.
+    pub fn for_code(code: &str) -> serde_json::Value {
+        serde_json::json!({ "tool_failure": code })
+    }
+
+    /// Read the tool-failure slug from a JSON-RPC error `data` value. Absent
+    /// data or a different shape yield `None`.
+    pub fn tool_failure_from(data: Option<&serde_json::Value>) -> Option<&str> {
+        data?.get("tool_failure")?.as_str()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tool_error_data_round_trips_its_slug() {
+        let data = ToolErrorData::for_code("dns");
+        assert_eq!(data, serde_json::json!({ "tool_failure": "dns" }));
+        assert_eq!(ToolErrorData::tool_failure_from(Some(&data)), Some("dns"));
+        assert_eq!(ToolErrorData::tool_failure_from(None), None);
+        let other = serde_json::json!({ "file_failure": "disk_full" });
+        assert_eq!(ToolErrorData::tool_failure_from(Some(&other)), None);
+    }
 
     #[test]
     fn error_codes_are_negative() {
@@ -245,6 +288,8 @@ mod tests {
             FORWARD_CONNECT_FAILED,
             LISTEN_AUTH_REJECTED,
             FILE_ALREADY_EXISTS,
+            SERIAL_LINE_FAILED,
+            SERIAL_LINE_NOT_SUPPORTED,
         ];
         for code in codes {
             assert!(code < 0, "Error code {code} should be negative");
@@ -286,6 +331,8 @@ mod tests {
             FORWARD_CONNECT_FAILED,
             LISTEN_AUTH_REJECTED,
             FILE_ALREADY_EXISTS,
+            SERIAL_LINE_FAILED,
+            SERIAL_LINE_NOT_SUPPORTED,
         ];
         let n = codes.len();
         codes.sort_unstable();
@@ -342,6 +389,8 @@ mod tests {
             FORWARD_CONNECT_FAILED,
             LISTEN_AUTH_REJECTED,
             FILE_ALREADY_EXISTS,
+            SERIAL_LINE_FAILED,
+            SERIAL_LINE_NOT_SUPPORTED,
         ];
         for code in app_codes {
             assert!(

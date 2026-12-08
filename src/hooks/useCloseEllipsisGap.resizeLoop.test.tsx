@@ -19,7 +19,7 @@ const closed = vi.hoisted(() => [] as HTMLElement[]);
 vi.mock("@/utils/ellipsisGap", () => ({
   closeEllipsisGaps: (tails: HTMLElement[]) => closed.push(...tails),
   // The hook registers each tail's sibling-room listener; nothing here measures it.
-  onSiblingTailRoom: () => {},
+  onTailRoom: () => {},
 }));
 
 const LONG_NAME = "termihub-system-test-upload-payload-0123456789.bin";

@@ -121,7 +121,7 @@ describe("network tools opened with a host (#6833)", () => {
   it("opens a prefilled new connection in an editor of its own", () => {
     const s = useAppStore.getState();
     s.openConnectionEditorTab("new");
-    const prefill = { typeId: "ssh", settings: { host: "10.0.0.5", port: 22 } };
+    const prefill = { type: "ssh", config: { host: "10.0.0.5", port: 22 } };
     s.openConnectionEditorTab("new", null, undefined, prefill);
     const tabs = editorTabs();
     expect(tabs).toHaveLength(2);

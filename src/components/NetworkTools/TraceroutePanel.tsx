@@ -57,13 +57,13 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
     register(
       await onTracerouteError((p) =>
         forTask(p.taskId, () => {
-          finish("error", p.error);
+          finish("error", p.error, p.code);
         })
       )
     );
   }, []);
 
-  const { status, error, run, stop } = useNetworkTask({
+  const { status, error, errorCode, run, stop } = useNetworkTask({
     logScope: "traceroute",
     start: useCallback(() => {
       reportRun(host);
@@ -188,6 +188,7 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
               icon={<Play size={ICON_SIZE.sm} />}
               pendingLabel="Starting…"
               errorToast={false}
+              successFlash={false}
               type="submit"
               disabled={!canRun}
               onClick={run}
@@ -199,7 +200,7 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
         </div>
       </div>
 
-      {error && <NetworkToolError error={error} tool="traceroute" host={host} />}
+      {error && <NetworkToolError error={error} code={errorCode} tool="traceroute" host={host} />}
 
       <DiagnosticResultsTable
         columns={columns}

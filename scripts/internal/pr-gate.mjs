@@ -45,6 +45,8 @@ export const GATE_EXCLUDED = {
   "bundle-size": "post-merge alarm (#3757); push-only, never runs on a PR",
   "rust-quality-windows": "post-merge only (#5465); never runs on a PR",
   "agent-live-windows": "post-merge only (#5465); never runs on a PR",
+  "terminal-glyph-checks": "post-merge only (CI strategy 2026-12-08); never runs on a PR",
+  "frontend-coverage": "post-merge only (CI strategy 2026-12-08); never runs on a PR",
 };
 
 /** Job results that count as a pass. */
@@ -53,14 +55,13 @@ const PASSING = new Set(["success", "skipped"]);
 /**
  * Gated jobs whose legs may be excused when GitHub never scheduled them (#6449),
  * keyed by job id, with the prefix their leg (check run) names start with. Keep
- * this list short: every entry is a grade a PR can merge without.
+ * this list short: every entry is a grade a PR can merge without. Empty since
+ * its only entry, Terminal Glyph Checks (macOS arm64 capacity), became
+ * post-merge only (CI strategy 2026-12-08); pr-gate.test.mjs requires every
+ * entry to be a gated job.
+ * @type {Record<string, {legPrefix: string, reason: string}>}
  */
-export const RUNNER_STARVATION_TOLERANT = {
-  "terminal-glyph-checks": {
-    legPrefix: "Terminal Glyph Checks (",
-    reason: "hosted macOS arm64 capacity; develop's post-merge run grades it (#6449)",
-  },
-};
+export const RUNNER_STARVATION_TOLERANT = {};
 
 /** GitHub's annotation on a job no hosted runner ever acquired. */
 export const NOT_ACQUIRED_RE = /was not acquired by Runner/i;
@@ -259,7 +260,12 @@ async function githubGet(env, pathAndQuery) {
  * Read this run attempt's jobs and the annotations of the candidates' failed
  * legs, then call findUnscheduled. Throws on any API error (caller fails closed).
  */
-export async function resolveUnscheduled(candidates, env, get = githubGet) {
+export async function resolveUnscheduled(
+  candidates,
+  env,
+  get = githubGet,
+  tolerant = RUNNER_STARVATION_TOLERANT
+) {
   const { GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: runId } = env;
   const attempt = env.GITHUB_RUN_ATTEMPT || "1";
   if (!env.GITHUB_TOKEN || !repo || !runId) {
@@ -277,7 +283,7 @@ export async function resolveUnscheduled(candidates, env, get = githubGet) {
   }
   const annotationsByLegId = new Map();
   for (const job of candidates) {
-    const { legPrefix } = RUNNER_STARVATION_TOLERANT[job];
+    const { legPrefix } = tolerant[job];
     for (const leg of runJobs) {
       if (!String(leg.name ?? "").startsWith(legPrefix) || PASSING.has(leg.conclusion)) continue;
       annotationsByLegId.set(
@@ -286,10 +292,15 @@ export async function resolveUnscheduled(candidates, env, get = githubGet) {
       );
     }
   }
-  return findUnscheduled(candidates, runJobs, annotationsByLegId);
+  return findUnscheduled(candidates, runJobs, annotationsByLegId, tolerant);
 }
 
-export async function main(env = process.env, log = console.log, get = githubGet) {
+export async function main(
+  env = process.env,
+  log = console.log,
+  get = githubGet,
+  tolerant = RUNNER_STARVATION_TOLERANT
+) {
   let needs;
   try {
     needs = JSON.parse(env.NEEDS_JSON ?? "");
@@ -298,10 +309,10 @@ export async function main(env = process.env, log = console.log, get = githubGet
     return 2;
   }
   let unscheduled = new Map();
-  const candidates = starvationCandidates(needs);
+  const candidates = starvationCandidates(needs, tolerant);
   if (candidates.length > 0) {
     try {
-      unscheduled = await resolveUnscheduled(candidates, env, get);
+      unscheduled = await resolveUnscheduled(candidates, env, get, tolerant);
     } catch (e) {
       // Fail closed: without proof the leg never ran, `cancelled` blocks.
       log(`::warning::${GATE_JOB_NAME}: could not check for unscheduled legs (${e.message})`);
@@ -318,7 +329,7 @@ export async function main(env = process.env, log = console.log, get = githubGet
   log(report);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${report}\n`);
   for (const r of evaluation.rows.filter((row) => row.notGraded)) {
-    const why = RUNNER_STARVATION_TOLERANT[r.job]?.reason ?? "";
+    const why = tolerant[r.job]?.reason ?? "";
     log(
       `::warning::${GATE_JOB_NAME}: '${r.job}' not graded on this PR: GitHub never scheduled ` +
         `${r.notGraded.join(", ")} (${why}). Re-run the failed jobs to grade it.`

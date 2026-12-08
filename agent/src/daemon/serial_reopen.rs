@@ -51,7 +51,7 @@ use tracing::{info, warn};
 use termihub_core::config::SerialConfig;
 use termihub_core::connection::{
     auto_reconnect_enabled_for, Capabilities, ConnectionType, EndCauseSlot, OutputReceiver,
-    OutputSender, SessionEndCause, SettingsSchema,
+    OutputSender, SerialLineControl, SessionEndCause, SettingsSchema,
 };
 use termihub_core::errors::SessionError;
 use termihub_core::files::FileBrowser;
@@ -320,6 +320,15 @@ impl ConnectionType for SerialReopen {
 
     fn file_browser(&self) -> Option<&dyn FileBrowser> {
         None
+    }
+
+    /// The line control of the port that is open now (#6761); `None` while
+    /// the port is down and being reopened. A reopened port starts with DTR
+    /// and RTS raised, as the OS opens it.
+    fn serial_line_control(&self) -> Option<Arc<SerialLineControl>> {
+        self.lock_inner()
+            .as_ref()
+            .and_then(|conn| conn.serial_line_control())
     }
 
     /// [`SessionEndCause::DeviceGone`] once the port dropped for good (#5783):

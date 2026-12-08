@@ -71,6 +71,16 @@ describe("NetworkToolError", () => {
     expect(byTestId("open-ports-error-details")).toBeNull();
   });
 
+  it("types the failure by its code when the backend sent one (#6846)", () => {
+    act(() => {
+      root.render(
+        <NetworkToolError error="Zeitüberschreitung" code="timeout" tool="ping" host="h" />
+      );
+    });
+    expect(byTestId("ping-error")?.getAttribute("data-kind")).toBe("timeout");
+    expect(byTestId("ping-error-step")?.textContent).toContain("Run traceroute");
+  });
+
   it("offers no step without a host", () => {
     act(() => {
       root.render(<NetworkToolError error="Could not resolve host x" tool="ping-sweep" />);

@@ -201,24 +201,24 @@ whole suite.
 ([`scripts/internal/ci-changes.mjs`](../scripts/internal/ci-changes.mjs)) and
 each job runs only if the PR can affect it:
 
-| Check                                                      | Runs on a PR when…                                                     |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Rust Code Quality (fmt, clippy, feature iso)               | Rust or `rdp-sidecar/` changed                                         |
-| Frontend Code Quality (lint, tsc, prettier, IPC contract)  | frontend, Rust, or docs/Markdown changed                               |
-| Rendered Visual Checks (headless Chromium, screenshots)    | frontend changed (incl. `tests/visual/`)                               |
-| Run Tests (ubuntu-latest, 1/2) and (ubuntu-latest, 2/2)    | Rust changed — each shard runs half of the Rust tests (#5465)          |
-| Frontend Tests (1/3, 2/3, 3/3) + Frontend Tests (coverage) | frontend changed — vitest in 3 shards, merged coverage floors          |
-| Build on ubuntu-latest (release compile)                   | Rust or frontend changed                                               |
-| RDP Sidecar Quality                                        | `rdp-sidecar/` changed                                                 |
-| Shell Script Quality                                       | a shell/cmd script changed                                             |
-| Workflow Lint (actionlint)                                 | a `.github/` file changed                                              |
-| Rustdoc (-D warnings) + `cargo fmt`                        | Rust changed, including comment-only Rust changes                      |
-| Plugin IPC Fuzz Crate (stable check)                       | `plugin-runner/`, `plugin-api/`, `win-security/` or Cargo.toml changed |
-| System-Test Harness / Test-ID Drift Guard                  | `tests/system/` or files it reads (drift guard: also frontend)         |
-| Security Audit                                             | a dependency manifest/lockfile changed                                 |
-| Vendored Forks Consistency                                 | `vendor/**`, a lockfile or `docs/supply-chain.md` changed              |
-| Plugin Packaging (ubuntu + windows, merge)                 | the plugin surface changed (API, host, packer, examples)               |
-| Lint Commit Messages                                       | always                                                                 |
+| Check                                                     | Runs on a PR when…                                                     |
+| --------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Rust Code Quality (fmt, clippy, feature iso)              | Rust or `rdp-sidecar/` changed                                         |
+| Frontend Code Quality (lint, tsc, prettier, IPC contract) | frontend, Rust, or docs/Markdown changed                               |
+| Rendered Visual Checks (1/4 … 4/4, headless Chromium)     | frontend changed (incl. `tests/visual/`) — 4 shards on a PR            |
+| Run Tests (ubuntu-latest, 1/2) and (ubuntu-latest, 2/2)   | Rust changed — each shard runs half of the Rust tests (#5465)          |
+| Frontend Tests (1/3, 2/3, 3/3)                            | frontend changed — vitest in 3 shards, no coverage on a PR             |
+| Build on ubuntu-latest (release compile)                  | Rust or frontend changed                                               |
+| RDP Sidecar Quality                                       | `rdp-sidecar/` changed                                                 |
+| Shell Script Quality                                      | a shell/cmd script changed                                             |
+| Workflow Lint (actionlint)                                | a `.github/` file changed                                              |
+| Rustdoc (-D warnings) + `cargo fmt`                       | Rust changed, including comment-only Rust changes                      |
+| Plugin IPC Fuzz Crate (stable check)                      | `plugin-runner/`, `plugin-api/`, `win-security/` or Cargo.toml changed |
+| System-Test Harness / Test-ID Drift Guard                 | `tests/system/` or files it reads (drift guard: also frontend)         |
+| Security Audit                                            | a dependency manifest/lockfile changed                                 |
+| Vendored Forks Consistency                                | `vendor/**`, a lockfile or `docs/supply-chain.md` changed              |
+| Plugin Packaging (ubuntu + windows, merge)                | the plugin surface changed (API, host, packer, examples)               |
+| Lint Commit Messages                                      | always                                                                 |
 
 The test and build rows (Run Tests, Frontend Tests, Build, Plugin Packaging,
 System-Test Harness) also skip when the PR head commit carries `[skip-tests]`;
@@ -231,8 +231,11 @@ hash partition of the bulk phase (`CI_RUST_TESTS_SHARD=k/2` in
 the once-only steps: the doc-tests, the heavy (capped-thread) phase, the
 real-keychain tests and a check that the partitions are disjoint and list every
 bulk test. The vitest suite runs as three `Frontend Tests (k/3)` legs, each a
-`--shard` with blob reports. **Frontend Tests (coverage)** merges them and checks
-the coverage floors once, over the whole suite. The shard counts live in
+`--shard` with blob reports. Post-merge only, the legs collect coverage and
+**Frontend Tests (coverage)** merges them and checks the coverage floors once,
+over the whole suite; on a PR the legs run without coverage (CI strategy
+2026-12-08). The rendered visual checks run as four `Rendered Visual Checks (k/4)`
+legs on a PR (Playwright `--shard`) and as one unsharded job post-merge. The shard counts live in
 [`ci-changes.mjs`](../scripts/internal/ci-changes.mjs) (`LINUX_TEST_SHARDS`) and
 in the Frontend Tests matrix; `ci-changes.test.mjs` fails if the workflow copies
 drift.
@@ -302,16 +305,18 @@ a PR branch before merging, dispatch it by hand
 on **every** platform — Code Quality with the full three-OS test matrix (plus the
 Windows clippy and serial live-agent jobs), Security
 Audit (also daily), Bundle Size, Rustdoc, the full Agent matrix
-and Dev Build. A push to `develop` also runs Integration (Docker fixtures), WSL
+and Dev Build. **Terminal Glyph Checks** (Windows + macOS) and **Frontend Tests
+(coverage)** run only here, never on a PR (CI strategy 2026-12-08). A push to `develop` also runs Integration (Docker fixtures), WSL
 Live (Windows) and Windows SSH Host when it touches their path filters (the lists
 that were their PR filters before #5461). **Coverage** (the blocking unit-coverage ratchet) runs nightly on
 `develop` (dispatched, see
 [Scheduled lanes](#scheduled-lanes-stay-dark-until-they-reach-main)), on every
 push to `main` and on demand — not per merge (#4119; see
-[Coverage Goals](testing.md#coverage-goals)). On `develop` a newer push cancels the
-in-progress run of an older one (see the concurrency rule below), so **a develop
-run grades a batch of merges**: the newest commit's run is the one to read (it
-covers all earlier merges), and when it fails, the culprit is any PR merged since
+[Coverage Goals](testing.md#coverage-goals)). On `develop` a run is never cancelled;
+pushes that arrive while it runs collapse into one pending run on the newest
+commit (see the concurrency rule below), so **a develop run grades a batch of
+merges**: the newest completed run is the one to read (it covers all earlier
+merges), and when it fails, the culprit is any PR merged since
 the last green run on `develop` — read the commit range, not just the head PR.
 **Watch `develop`'s own runs after merging**: a failure there is a real
 regression (or a new advisory) and needs a follow-up fix, since the PR that
@@ -326,27 +331,31 @@ is for:
 
 - **Correctness gates** — Code Quality, Security Audit, Agent, Plugin Packaging
   and Vendored Forks — use the group `<name>-${{ github.event_name }}-${{ github.ref }}`
-  with `cancel-in-progress` true only for a `pull_request` or a `push` to
-  `develop` (Agent has no `pull_request` trigger since #5461). A superseded PR run, or the run of an older `develop` commit, is
-  cancelled, so a merge burst fully tests only its newest commit (which contains
-  every earlier merge) instead of running each superseded commit to completion.
-  Pushes to `main`, tag/release pushes, schedules and `workflow_dispatch` are
-  **never** cancelled, and because the event name is part of the group a push
-  can never cancel a scheduled or dispatched run. Trade-off: a develop failure
-  may point at a batch of merges, and under a non-stop merge stream a develop
-  run finishes only once merges pause (#3588 had made every push run complete
-  for that reason; it cost ~440 develop push runs a week).
+  with `cancel-in-progress` true only for a `pull_request` (Agent has no
+  `pull_request` trigger since #5461). A superseded PR run is cancelled. A
+  `develop` push run is **never** cancelled (CI strategy 2026-12-08): GitHub keeps
+  at most one running and one pending run per group and a newer push replaces
+  the pending one, so develop is **debounced** — the running run finishes, then
+  one run grades the newest tip, which contains every earlier merge. (#4119 had
+  cancelled the older develop run instead; under a non-stop merge stream that
+  threw away ~55% of develop's minutes and develop Code Quality completed 1 of
+  185 push runs in three days.) Pushes to `main`, tag/release pushes, schedules
+  and `workflow_dispatch` are never cancelled either, and because the event name
+  is part of the group a push can never cancel a scheduled or dispatched run.
+  Trade-off: a develop failure may point at a batch of merges.
 - **Coverage** (a blocking ratchet since #3740) runs only on `main` pushes, the
   nightly develop dispatch and manual dispatch, so it never cancels in progress.
 - **Advisory, heavy or publish-only workflows** — Dev Build,
   Build (PR-only), and the scheduled/manual lanes — keep
   `cancel-in-progress: true`. Only the newest commit's result matters for them.
-  The post-merge live lanes (Integration, WSL Live, Windows SSH Host) put the
-  event name in their group too, so a `develop` push cancels only an older push
-  run, never the nightly dispatch on `develop`.
+  The post-merge live lanes (Integration, WSL Live, Windows SSH Host) and the
+  Scheduled Lanes catch-up check follow the debounced rule for `develop` pushes
+  (never cancelled, newest push waits as the one pending run) and put the event
+  name in their group, so a push never touches the nightly dispatch on `develop`.
 
 A new workflow that gates correctness post-merge must use the correctness-gate
-form above (never cancel on `main`, tags, schedules or dispatch).
+form above (never cancel a push, a schedule or a dispatch; cancel only superseded
+PR runs).
 
 ### Scheduled lanes stay dark until they reach main
 
@@ -2676,7 +2685,7 @@ remote hosts, where no keychain item depends on them.
   password again, see below); from then on the new certificate is stable again.
 - **The fallback for users stays:** if macOS asks for keychain access, **Always Allow** trusts the
   build that asked. People who never want OS keychain prompts can use the master-password
-  credential store instead (Settings ▸ Security), which no code signature affects.
+  credential store instead (Settings ▸ Passwords), which no code signature affects.
 
 ### Hotfix Process
 

@@ -18,7 +18,7 @@ export const CREDENTIAL_STORAGE_ICONS: Record<CredentialStorageMode, LucideIcon>
 /**
  * The credential-storage radio cards, built from the one shared option list
  * ({@link CREDENTIAL_STORAGE_CHOICES}). The first-use chooser and Settings ▸
- * Security ▸ Credential storage both render these, so the two surfaces show
+ * Passwords ▸ Credential storage both render these, so the two surfaces show
  * the same order, names, descriptions and Recommended badge (#5553). Only the
  * test ids differ per surface.
  */

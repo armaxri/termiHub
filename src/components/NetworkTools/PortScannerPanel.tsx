@@ -172,13 +172,13 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
     register(
       await onScanError((p) =>
         forTask(p.taskId, () => {
-          finish("error", p.error);
+          finish("error", p.error, p.code);
         })
       )
     );
   }, []);
 
-  const { status, error, run, stop } = useNetworkTask({
+  const { status, error, errorCode, run, stop } = useNetworkTask({
     logScope: "port_scanner",
     start: useCallback(() => {
       reportRun(host);
@@ -418,6 +418,7 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
               icon={<Play size={ICON_SIZE.sm} />}
               pendingLabel="Starting…"
               errorToast={false}
+              successFlash={false}
               type="submit"
               disabled={!canRun}
               onClick={handleRun}
@@ -429,7 +430,7 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
         </div>
       </div>
 
-      {error && <NetworkToolError error={error} tool="port-scanner" host={host} />}
+      {error && <NetworkToolError error={error} code={errorCode} tool="port-scanner" host={host} />}
 
       {(hiddenCount > 0 || showsFiltered) && (
         <div className="port-scan__note" data-testid="port-scanner-note">

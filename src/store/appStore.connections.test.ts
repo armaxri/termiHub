@@ -6,6 +6,7 @@ vi.mock("@/services/storage", () => ({
     Promise.resolve({ connections: [], folders: [], agents: [], externalErrors: [] })
   ),
   persistConnection: vi.fn(() => Promise.resolve()),
+  persistDuplicate: vi.fn((c: { id: string }) => Promise.resolve({ id: c.id, secrets: "none" })),
   removeConnection: vi.fn(() => Promise.resolve()),
   persistFolder: vi.fn(() => Promise.resolve()),
   removeFolder: vi.fn(() => Promise.resolve()),
@@ -481,6 +482,23 @@ describe("appStore — connections, folders, and special tabs", () => {
         l.tabs.filter((t) => t.contentType === "connection-editor")
       );
       expect(editorTabs).toHaveLength(1);
+    });
+
+    it("keeps a prefilled new connection apart from a blank one (#6685)", () => {
+      const prefill = { type: "ssh" as const, config: { host: "db01.example.com" } };
+      useAppStore.getState().openConnectionEditorTab("new");
+      useAppStore.getState().openConnectionEditorTab("new", null, undefined, prefill);
+      useAppStore.getState().openConnectionEditorTab("new", null, undefined, prefill);
+
+      const state = layoutState();
+      const editorTabs = getAllLeaves(state.rootPanel).flatMap((l) =>
+        l.tabs.filter((t) => t.contentType === "connection-editor")
+      );
+      expect(editorTabs.map((t) => t.connectionEditorMeta?.prefill ?? null)).toEqual([
+        null,
+        prefill,
+      ]);
+      expect(editorTabs[1].isActive).toBe(true);
     });
 
     it("creates separate tabs for different connections", () => {

@@ -314,6 +314,19 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
     scope: "terminal",
   },
+  // Jump back to the newest output after scrolling up (#6752); the same as the
+  // "Latest output" pill. Cmd+End matches macOS terminals; on Windows/Linux
+  // Ctrl+Shift+End is Windows Terminal's scroll-to-bottom, and leaves the
+  // unmodified and Shift+End keys to editors in the terminal.
+  {
+    action: "scroll-to-latest-output",
+    label: "Scroll to latest output",
+    category: "terminal",
+    macDefault: { key: "End", meta: true },
+    winLinuxDefault: { key: "End", ctrl: true, shift: true },
+    configurable: true,
+    scope: "terminal",
+  },
   {
     action: "select-last-command-output",
     label: "Select last command output",
@@ -383,6 +396,45 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     macDefault: null,
     winLinuxDefault: null,
     configurable: true,
+  },
+  // ── Serial line control (#6753) ─────────────────────────────────────────
+  // Ship unbound: the terminal menus and the palette have them, and every key
+  // a serial console might send must reach the device.
+  {
+    action: "serial-send-break",
+    label: "Serial: send break",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
+  {
+    action: "serial-toggle-dtr",
+    label: "Serial: toggle DTR",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
+  {
+    action: "serial-toggle-rts",
+    label: "Serial: toggle RTS",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
+  {
+    action: "serial-pulse-dtr",
+    label: "Serial: pulse DTR (reset board)",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
   },
   {
     action: "toggle-broadcast",
@@ -490,6 +542,53 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     category: "navigation",
     macDefault: { key: "ArrowRight", meta: true, alt: true },
     winLinuxDefault: { key: "ArrowRight", alt: true, shift: true },
+    configurable: true,
+  },
+  // Move tab to panel (#6750): the keyboard path into an existing panel,
+  // mirroring Focus panel. macOS adds Shift to the Focus panel chord; on
+  // Windows/Linux Ctrl+Alt+Shift+Arrow moves the window to another workspace
+  // (GNOME, KDE), so they ship unbound there.
+  {
+    action: "move-tab-to-panel-left",
+    label: "Move tab to panel left",
+    category: "navigation",
+    macDefault: { key: "ArrowLeft", meta: true, alt: true, shift: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "move-tab-to-panel-right",
+    label: "Move tab to panel right",
+    category: "navigation",
+    macDefault: { key: "ArrowRight", meta: true, alt: true, shift: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "move-tab-to-panel-up",
+    label: "Move tab to panel above",
+    category: "navigation",
+    macDefault: { key: "ArrowUp", meta: true, alt: true, shift: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "move-tab-to-panel-down",
+    label: "Move tab to panel below",
+    category: "navigation",
+    macDefault: { key: "ArrowDown", meta: true, alt: true, shift: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "merge-panel",
+    label: "Merge panel into its neighbour",
+    category: "navigation",
+    // Moves every tab of the active split into the neighbour that takes its
+    // space and drops the split, ending no session (#6750). Ships unbound;
+    // the panel toolbar and the panel-close dialog offer it too.
+    macDefault: null,
+    winLinuxDefault: null,
     configurable: true,
   },
   {

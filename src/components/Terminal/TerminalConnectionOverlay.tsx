@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { RefreshCw, Zap, Ban, X, Pencil, KeyRound } from "lucide-react";
+import { RefreshCw, Zap, Ban, X, Pencil, KeyRound, Settings } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
   ConnectProgress,
@@ -26,6 +26,8 @@ import {
   connectionErrorHint,
   isHintLedErrorKind,
   isSelfExplainingErrorKind,
+  shellFixInSettings,
+  startsAShell,
 } from "@/utils/connectionErrorHints";
 import { t } from "@/i18n/catalog";
 import { formatElapsed } from "@/utils/formatters";
@@ -33,6 +35,7 @@ import { CredentialReentry, useCredentialReentryTarget } from "./CredentialReent
 import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
 import { NetworkStepButton } from "./NetworkStepButton";
 import { markTerminalRefocusPending } from "./terminalRefocus";
+import { DEFAULT_SHELL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { MAX_AGENT_SPAWN_ATTEMPTS } from "./terminalConnectionPlan";
 import { reconnectAttemptLabel } from "@/utils/reconnectStatus";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -119,6 +122,7 @@ export function TerminalConnectionOverlay({
 }: TerminalConnectionOverlayProps) {
   const closeTab = useAppStore((s) => s.closeTab);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
+  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const retryTerminalSpawn = useAppStore((s) => s.retryTerminalSpawn);
   const reconnectTerminal = useAppStore((s) => s.reconnectTerminal);
   const abortTerminalConnect = useAppStore((s) => s.abortTerminalConnect);
@@ -218,12 +222,15 @@ export function TerminalConnectionOverlay({
   // function of (backend family, failure kind) (#2088, I18N-009).
   const platform = getPlatform();
   const backendFamily = backendFamilyFromSessionType(sessionType);
-  const hint = connectionErrorHint(backendFamily, errorKind, platform, {
+  const hintContext = {
     keyPath,
     containerName,
     shellProgram,
     savedConnection: connectionId !== undefined,
-  });
+  };
+  const hint = connectionErrorHint(backendFamily, errorKind, platform, hintContext);
+  // The default shell cannot start: its fix is in Settings (#6757).
+  const showOpenSettings = !viaAgent && shellFixInSettings(backendFamily, errorKind, hintContext);
   // Whether "Update credentials" shows after a rejected sign-in (#6485).
   const canReenter = useCredentialReentryTarget(tabId) !== null;
   const hintCopyTestId =
@@ -402,7 +409,12 @@ export function TerminalConnectionOverlay({
   const headings: Record<ConnectProgressPhase, string> = {
     // A refused / unreachable / unresolvable host names itself (#5183), as
     // does a missing container or serial port (#6631).
-    failed: connectionErrorHeading(errorKind, backendFamily) ?? connectionStateHeading("failed"),
+    failed:
+      connectionErrorHeading(
+        errorKind,
+        backendFamily,
+        startsAShell(sessionType, containerName !== undefined)
+      ) ?? connectionStateHeading("failed"),
     timeout: "Timed out",
     aborted: "Connection aborted",
     connecting: "",
@@ -468,6 +480,19 @@ export function TerminalConnectionOverlay({
                 connectionId={connectionId}
                 testId="terminal-connection-network-step-btn"
               />
+            )}
+            {showOpenSettings && phase !== "aborted" && (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<Settings size={ICON_SIZE.sm} />}
+                onClick={() =>
+                  openSettingsTab({ category: "general", section: DEFAULT_SHELL_ANCHOR })
+                }
+                data-testid="terminal-connection-open-settings-btn"
+              >
+                {t("connection.action.openSettings")}
+              </Button>
             )}
             {connectionId && !viaAgent && phase !== "aborted" && (
               <Button

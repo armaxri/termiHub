@@ -648,12 +648,81 @@ def lsof_peer_ports(lsof_output: str, server_port: int) -> dict[str, int]:
     return found
 
 
+# Allowed lead of a connection's creation time over its socket's: the two
+# clocks are the same, but their stamps are rounded independently.
+CREATION_SLACK_MS = 50
+
+
+def pair_by_creation(
+    connections: Iterable[tuple[str, Optional[int]]],
+    sockets: Iterable[tuple[int, Optional[int]]],
+    known: Optional[Mapping[str, int]] = None,
+) -> dict[str, int]:
+    """PID -> client port by pairing connections with sockets in creation order.
+
+    Win32-OpenSSH's master accepts one socket, spawns that connection's sshd,
+    then accepts the next, and the accepted socket stays owned by the master
+    in the TCP table (#6882). So the k-th socket the master accepted serves
+    the k-th connection it spawned: each connection, oldest first, takes the
+    oldest socket not yet taken that was created no later than it (within
+    :data:`CREATION_SLACK_MS`). ``known`` (exact PID -> port matches) are
+    kept and removed from both sides first. Entries without a creation time
+    are left out; a connection with no fitting socket stays unpaired.
+    """
+    exact = dict(known or {})
+    taken_ports = set(exact.values())
+    conns = sorted(
+        ((created, pid) for pid, created in connections if created is not None and pid not in exact),
+        key=lambda item: item[0],
+    )
+    free = sorted(
+        (created, port) for port, created in sockets if created is not None and port not in taken_ports
+    )
+    paired: dict[str, int] = {}
+    for created, pid in conns:
+        for index, (socket_created, port) in enumerate(free):
+            if socket_created > created + CREATION_SLACK_MS:
+                break
+            paired[pid] = port
+            del free[index]
+            break
+    return {**paired, **exact}
+
+
+def _epoch_ms(value: object) -> Optional[int]:
+    """A fixture timestamp (Unix ms), ``None`` when missing or not positive."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return int(value) if value > 0 else None
+
+
 def windows_peer_ports(peers_json: str) -> dict[str, int]:
-    """PID -> peer port from the Windows fixture's ``client-ports`` JSON."""
+    """PID -> peer port from the Windows fixture's ``client-ports`` JSON.
+
+    The fixture reports the ports it knows exactly (``ports``) and every
+    connection and server-side socket with its creation time; the rest are
+    paired in creation order (:func:`pair_by_creation`, #6882). A flat
+    ``{"<pid>": <port>}`` object (the fixture before #6882) is read as is.
+    """
     import json
 
     data = json.loads(peers_json or "{}") or {}
-    return {str(pid): int(port) for pid, port in data.items() if str(pid).isdigit()}
+    if "ports" not in data:
+        return {str(pid): int(port) for pid, port in data.items() if str(pid).isdigit()}
+    exact = {
+        str(pid): int(port) for pid, port in (data.get("ports") or {}).items() if str(pid).isdigit()
+    }
+    connections = [
+        (str(conn["pid"]), _epoch_ms(conn.get("created")))
+        for conn in data.get("connections") or []
+        if isinstance(conn, dict) and str(conn.get("pid", "")).isdigit()
+    ]
+    sockets = [
+        (int(sock["port"]), _epoch_ms(sock.get("created")))
+        for sock in data.get("sockets") or []
+        if isinstance(sock, dict) and str(sock.get("port", "")).isdigit()
+    ]
+    return pair_by_creation(connections, sockets, exact)
 
 
 def own_connections(
@@ -698,6 +767,9 @@ class NativeSshServerControl:
         self._platform = platform
         self._home: Optional[str] = None
         self._agent_path: Optional[str] = None
+        # What the last new_sessions() poll saw (attribution_note, #6882).
+        self.last_attribution = ""
+        self._last_fixture_note = ""
 
     @property
     def available(self) -> bool:
@@ -937,19 +1009,33 @@ class NativeSshServerControl:
         poll it.
         """
         ports = app_client_ports(app_pid, self._target.port) - before.client_ports
+        self.last_attribution = f"app's new client ports {sorted(ports)}"
         if not ports:
             return set()
         candidates = self.session_pids() - before.pids
+        self.last_attribution += f", new connections {sorted(candidates)}"
         if not candidates:
             return set()
-        return own_connections(candidates, self.peer_ports(candidates), ports)
+        peers = self.peer_ports(candidates)
+        self.last_attribution += f", peer ports {dict(sorted(peers.items()))}"
+        if self._last_fixture_note:
+            self.last_attribution += f", fixture: {self._last_fixture_note}"
+        return own_connections(candidates, peers, ports)
+
+    def attribution_note(self) -> str:
+        """What the last :meth:`new_sessions` saw, for a wait that timed out:
+        the app's ports against the connections and the ports mapped to them,
+        so a red names the gap (#6882)."""
+        return self.last_attribution or "new_sessions was never polled"
 
     def peer_ports(self, pids: Iterable[str]) -> dict[str, int]:
         """PID -> client port of each of the fixture's connections in ``pids``.
 
         POSIX: ``lsof`` as the login user, which owns the processes that serve
         its connections. Windows: the elevated fixture (``client-ports``),
-        which reads the SYSTEM-run sshd's sockets and log.
+        which reads the SYSTEM-run sshd's sockets and log; connections whose
+        port it cannot read exactly are paired with sockets in creation order
+        (:func:`windows_peer_ports`, #6882).
         """
         targets = sorted(pid for pid in pids if pid)
         if not targets:
@@ -957,9 +1043,9 @@ class NativeSshServerControl:
         if not all(pid.isdigit() for pid in targets):
             raise ValueError(f"not PIDs: {targets!r}")
         if self._windows:
-            return windows_peer_ports(
-                self._windows_fixture("client-ports", "-Pids", " ".join(targets))
-            )
+            output = self._windows_fixture("client-ports", "-Pids", " ".join(targets))
+            self._last_fixture_note = " ".join(output.split())[:600]
+            return windows_peer_ports(output)
         # lsof exits 1 when a PID has no matching socket (it just ended).
         output = self._run(
             'lsof -nP -a -iTCP -sTCP:ESTABLISHED -p "$1" -F pn 2>/dev/null || true',

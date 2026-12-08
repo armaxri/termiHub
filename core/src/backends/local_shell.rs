@@ -14,8 +14,9 @@ use tracing::{debug, info, warn};
 
 use crate::config::{home_directory, ShellConfig};
 use crate::connection::{
-    Capabilities, Condition, ConnectionType, FieldType, FilePathKind, GatedSetup, OutputReceiver,
-    OutputSender, PromptProbe, SelectOption, SettingsField, SettingsGroup, SettingsSchema,
+    Capabilities, Condition, ConnectionType, DirectoryFallback, FieldType, FilePathKind,
+    GatedSetup, OutputReceiver, OutputSender, PromptProbe, SelectOption, SettingsField,
+    SettingsGroup, SettingsSchema,
 };
 use crate::errors::SessionError;
 use crate::files::{FileBrowser, LocalFileBrowser};
@@ -218,12 +219,22 @@ impl NativeLocalShellSpawner {
         // ConPTY has no echo flag to ask (#6014): the frontend reads the prompt.
         #[cfg(not(unix))]
         let hidden_input: Option<Box<dyn Fn() -> bool + Send + Sync>> = None;
+        // What runs in the PTY's foreground (#6804): the shell at its prompt
+        // or the job it runs. ConPTY has no foreground process group.
+        #[cfg(not(unix))]
+        let foreground_program: Option<
+            Box<dyn Fn() -> Option<crate::connection::ForegroundProgram> + Send + Sync>,
+        > = None;
         // The shell's directory, read from the OS (#5009): the PTY's
         // foreground process on Unix, else the shell process itself (on
         // Windows its innermost same-program descendant, #5014).
         let shell_pid = child.process_id();
         #[cfg(unix)]
         let foreground: Option<Arc<std::os::fd::OwnedFd>>;
+        #[cfg(unix)]
+        let foreground_program: Option<
+            Box<dyn Fn() -> Option<crate::connection::ForegroundProgram> + Send + Sync>,
+        >;
         // Set once the session ends, so a waiting resize catch-up gives up.
         #[cfg(unix)]
         let pty_closed = Arc::new(AtomicBool::new(false));
@@ -248,6 +259,15 @@ impl NativeLocalShellSpawner {
                 super::pty_unix_io::hidden_input_reading(&hidden_fd)
             }));
             foreground = Some(poll_fd.clone());
+            let program_fd = poll_fd.clone();
+            foreground_program = Some(Box::new(move || {
+                crate::connection::foreground_program::classify_foreground(
+                    super::pty_unix_io::foreground_pgid(&program_fd),
+                    // The shell leads its own session and process group.
+                    shell_pid,
+                    super::local_shell_cwd::process_name,
+                )
+            }));
             resize_catch_up = shell_pid.map(|pid| {
                 let catch_up = super::pty_unix_winch::ResizeCatchUp::new(
                     poll_fd.clone(),
@@ -348,6 +368,7 @@ impl NativeLocalShellSpawner {
             }),
             line_editor_reading,
             hidden_input,
+            foreground_program,
             resize_catch_up,
             cwd_probe: Some(Box::new(move || {
                 #[cfg(unix)]
@@ -394,6 +415,11 @@ struct ConnectedState {
     resize_catch_up: Option<Box<dyn Fn() + Send + Sync>>,
     /// Whether a program reads a line with its echo off (#6014).
     hidden_input: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+    /// The starting directory this shell could not use (#6757).
+    directory_fallback: Option<DirectoryFallback>,
+    /// What runs in the PTY's foreground (#6804).
+    foreground_program:
+        Option<Box<dyn Fn() -> Option<crate::connection::ForegroundProgram> + Send + Sync>>,
 }
 
 impl Drop for ConnectedState {
@@ -505,6 +531,47 @@ impl<S: LocalShellSpawner> LocalShell<S> {
             let _ = sender.try_send(missing_directory_notice(missing, started_in));
         }
     }
+}
+
+/// The structured [`DirectoryFallback`] for a shell started in `started_in`
+/// because `missing` was not a directory (#6757).
+fn directory_fallback_of(
+    missing: &std::path::Path,
+    started_in: Option<&std::path::Path>,
+) -> DirectoryFallback {
+    DirectoryFallback {
+        missing: missing.display().to_string(),
+        started_in: started_in.map(|dir| dir.display().to_string()),
+    }
+}
+
+/// The directory fallback a local shell with `settings` gets on this host
+/// (#6757), worked out the same way [`LocalShell::connect`] does.
+///
+/// For an agent: the shell itself runs in a session daemon, so the agent
+/// reports the fallback in its `connection.create` result by checking the
+/// same settings on the same host right after the shell started.
+pub fn local_shell_directory_fallback(settings: &serde_json::Value) -> Option<DirectoryFallback> {
+    let starting_directory = settings
+        .get("startingDirectory")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(String::from)?;
+    let config = ShellConfig {
+        starting_directory: Some(starting_directory),
+        ..ShellConfig::default()
+    }
+    .expand();
+    let mut cwd_only = ShellCommand {
+        program: String::new(),
+        args: Vec::new(),
+        env: Default::default(),
+        cwd: config.starting_directory.map(std::path::PathBuf::from),
+        cols: config.cols,
+        rows: config.rows,
+    };
+    let missing = fall_back_from_missing_directory(&mut cwd_only, home_directory(), path_kind)?;
+    Some(directory_fallback_of(&missing, cwd_only.cwd.as_deref()))
 }
 
 /// The local shell settings schema for a given shell list (#6663).
@@ -820,9 +887,10 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
         // Set up the output channel. Its receiver is kept for the first subscriber, so output produced
         // before anyone subscribes waits there instead of being dropped (#4719).
         self.early_output.open(&self.output_tx);
-        if let Some(missing) = &missing_dir {
+        let directory_fallback = missing_dir.as_deref().map(|missing| {
             self.announce_missing_directory(missing, final_cmd.cwd.as_deref());
-        }
+            directory_fallback_of(missing, final_cmd.cwd.as_deref())
+        });
 
         let writer: Arc<Mutex<Box<dyn Write + Send>>> = Arc::new(Mutex::new(spawned.writer));
         // The shell-integration line typed into bash / zsh, hidden where the
@@ -1024,12 +1092,14 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
             resize: spawned.resize,
             resize_catch_up,
             hidden_input: spawned.hidden_input,
+            foreground_program: spawned.foreground_program,
             kill: spawned.kill,
             alive,
             disconnected: false,
             setup,
             prompt_probe,
             prompt_gate,
+            directory_fallback,
         });
 
         Ok(())
@@ -1069,6 +1139,11 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
         self.state
             .as_ref()
             .is_some_and(|s| s.alive.load(Ordering::SeqCst))
+    }
+
+    /// The starting directory the running shell could not use (#6757).
+    fn directory_fallback(&self) -> Option<DirectoryFallback> {
+        self.state.as_ref()?.directory_fallback.clone()
     }
 
     /// The shell's exit status once it ended on its own (#5742); `None`
@@ -1177,6 +1252,14 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
             .hidden_input
             .as_ref()
             .map(|probe| probe())
+    }
+
+    fn foreground_program(&self) -> Option<crate::connection::ForegroundProgram> {
+        self.state
+            .as_ref()?
+            .foreground_program
+            .as_ref()
+            .and_then(|probe| probe())
     }
 
     fn prompt_probe(&self) -> Option<PromptProbe> {
@@ -1488,6 +1571,8 @@ mod tests {
         child_exit: Arc<Mutex<Option<std::sync::mpsc::Sender<i32>>>>,
         /// What the PTY says about hidden input (#6014); `None`: it cannot tell.
         hidden: Option<Arc<AtomicBool>>,
+        /// What the PTY's foreground is (#6804); `None`: it cannot tell.
+        foreground: Option<Arc<Mutex<Option<crate::connection::ForegroundProgram>>>>,
     }
 
     impl MockLocalShellSpawner {
@@ -1504,6 +1589,7 @@ mod tests {
                 captured_size: Arc::new(Mutex::new(None)),
                 child_exit: Arc::new(Mutex::new(None)),
                 hidden: None,
+                foreground: None,
             }
         }
 
@@ -1573,6 +1659,12 @@ mod tests {
                 hidden_input: self.hidden.clone().map(|hidden| {
                     Box::new(move || hidden.load(Ordering::SeqCst))
                         as Box<dyn Fn() -> bool + Send + Sync>
+                }),
+                foreground_program: self.foreground.clone().map(|foreground| {
+                    Box::new(move || foreground.lock().unwrap().clone())
+                        as Box<
+                            dyn Fn() -> Option<crate::connection::ForegroundProgram> + Send + Sync,
+                        >
                 }),
                 cwd_probe: None,
                 resize_catch_up: None,
@@ -1873,7 +1965,44 @@ mod tests {
             text.contains("not found") && text.contains(&*gone.to_string_lossy()),
             "notice names the missing directory: {text:?}"
         );
+        // #6757: the same fact, structured, for the desktop's strip.
+        let fallback = shell.directory_fallback().expect("reported");
+        assert_eq!(fallback.missing, gone.display().to_string());
+        assert_eq!(
+            fallback.started_in,
+            home.map(|home| home.display().to_string())
+        );
         shell.disconnect().await.ok();
+        assert_eq!(shell.directory_fallback(), None, "cleared on disconnect");
+    }
+
+    /// #6757: the agent's settings-only check agrees with the shell's own.
+    #[test]
+    fn settings_only_directory_fallback_matches_connect() {
+        let gone = tempfile::tempdir().unwrap().path().join("build");
+        let fallback = local_shell_directory_fallback(&serde_json::json!({
+            "startingDirectory": gone.to_string_lossy(),
+        }))
+        .expect("a missing directory falls back");
+        assert_eq!(fallback.missing, gone.display().to_string());
+        let home = home_directory().filter(|home| home.is_dir());
+        assert_eq!(
+            fallback.started_in,
+            home.map(|home| home.display().to_string())
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            local_shell_directory_fallback(&serde_json::json!({
+                "startingDirectory": dir.path().to_string_lossy(),
+            })),
+            None
+        );
+        assert_eq!(local_shell_directory_fallback(&serde_json::json!({})), None);
+        assert_eq!(
+            local_shell_directory_fallback(&serde_json::json!({ "startingDirectory": "" })),
+            None
+        );
     }
 
     /// #6749: an existing starting directory is used without a notice.
@@ -1886,6 +2015,7 @@ mod tests {
         shell.connect(settings).await.expect("connect");
         let mut rx = shell.subscribe_output();
         assert!(rx.try_recv().is_err(), "nothing written before the shell");
+        assert_eq!(shell.directory_fallback(), None);
         shell.disconnect().await.ok();
     }
 
@@ -1995,6 +2125,38 @@ mod tests {
         let mut blind = LocalShell::with_spawner(MockLocalShellSpawner::new());
         blind.connect(valid_settings()).await.expect("connect");
         assert_eq!(blind.hidden_input(), None);
+    }
+
+    /// The foreground program is asked of the PTY (#6804): what it says now,
+    /// nothing before the shell runs, and "cannot tell" where the PTY has no
+    /// foreground process group to ask.
+    #[tokio::test]
+    async fn foreground_program_is_what_the_pty_says_now() {
+        use crate::connection::ForegroundProgram;
+        let idle = ForegroundProgram {
+            is_shell: true,
+            name: Some("bash".into()),
+        };
+        let make = ForegroundProgram {
+            is_shell: false,
+            name: Some("make".into()),
+        };
+        let foreground = Arc::new(Mutex::new(Some(idle.clone())));
+        let mut shell = LocalShell::with_spawner(MockLocalShellSpawner {
+            foreground: Some(foreground.clone()),
+            ..MockLocalShellSpawner::new()
+        });
+        assert_eq!(shell.foreground_program(), None);
+        shell.connect(valid_settings()).await.expect("connect");
+        assert_eq!(shell.foreground_program(), Some(idle));
+        *foreground.lock().unwrap() = Some(make.clone());
+        assert_eq!(shell.foreground_program(), Some(make));
+        *foreground.lock().unwrap() = None;
+        assert_eq!(shell.foreground_program(), None);
+
+        let mut blind = LocalShell::with_spawner(MockLocalShellSpawner::new());
+        blind.connect(valid_settings()).await.expect("connect");
+        assert_eq!(blind.foreground_program(), None);
     }
 
     /// A pre-cancelled token short-circuits before the shell is spawned and

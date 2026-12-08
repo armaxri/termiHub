@@ -11,6 +11,7 @@ import {
   resolveImportFolderId,
   ROOT_FOLDER_VALUE,
 } from "@/services/sshConfigImport";
+import { PRESENT_SKIPPED_LABEL } from "@/services/importPresence";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./BulkSshImportDialog.css";
 
@@ -268,7 +269,7 @@ export function BulkSshImportDialog({
                           className="bulk-ssh-import__present"
                           data-testid={`bulk-ssh-import-present-${conn.name}`}
                         >
-                          Already in this folder, skipped
+                          {PRESENT_SKIPPED_LABEL}
                         </span>
                       )}
                     </span>

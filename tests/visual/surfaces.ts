@@ -234,17 +234,86 @@ export const STORE_DIALOGS: ReadonlyArray<{
       },
     ],
   },
+  {
+    // #6889: the running/idle/detach mix with unsaved editors, as Close shows
+    // it: which session ends ("Ends — running "make""), which keeps going in the
+    // background, which editors are discarded, and a red button naming them all.
+    name: "close-window-mix",
+    focus: "close-window-decision-end",
+    action: "setPendingWindowClose",
+    args: [closeMix("close")],
+  },
+  {
+    // #6889: the same mix when the app quits.
+    name: "quit-mix",
+    action: "setPendingWindowClose",
+    args: [closeMix("quit")],
+  },
 ];
+
+/**
+ * A window close with one running program, one idle prompt, one session that
+ * detaches and two unsaved editors (#6889).
+ */
+function closeMix(mode: "close" | "quit"): unknown {
+  return {
+    mode,
+    sessions: [
+      {
+        tabId: "t1",
+        sessionId: "s1",
+        title: "build",
+        connectionType: "local",
+        contentType: "terminal",
+        outcome: "terminate",
+        activity: { state: "running", program: "make" },
+      },
+      {
+        tabId: "t2",
+        sessionId: "s2",
+        title: "zsh",
+        connectionType: "local",
+        contentType: "terminal",
+        outcome: "terminate",
+        activity: { state: "idle" },
+      },
+      {
+        tabId: "t3",
+        sessionId: "s3",
+        title: "prod.example.com",
+        connectionType: "ssh",
+        contentType: "terminal",
+        outcome: "detach",
+      },
+    ],
+    otherWindows: mode === "close" ? [{ label: "main" }] : [],
+    dirtyEditors: [
+      { tabId: "e1", title: "deploy.yaml", movable: true },
+      { tabId: "e2", title: "nginx.conf", movable: true },
+    ],
+  };
+}
+
+/**
+ * The first-use empty states (#6582) are captured at the default and the
+ * minimum window, in both themes, like the galleries.
+ */
+export const EMPTY_STATE_WINDOWS = [WINDOWS[0], WINDOWS[2]] as const;
+export const THEMES = ["dark", "light"] as const;
 
 /**
  * Tests per window: settings, imported confirmations, sidebars, sidebar rows,
  * unlock, shortcuts, the connection editor with stored secrets, its key and
  * credential pickers, the plugin detail tab, the first-run empty connections
- * list, the plugin update dialog with an access diff, the MobaXterm import
- * from Settings, the Settings create-file prompt, and STORE_DIALOGS; plus the
- * one narrow Settings tab test and one overflow-menu parity test per sidebar.
+ * list, the first-use empty sidebar areas, the plugin update dialog with an
+ * access diff, the empty plugins view, the MobaXterm and PuTTY imports from
+ * Settings, the Settings create-file prompt, and STORE_DIALOGS; plus the one
+ * narrow Settings tab test, and the sidebar empty states and the first launch
+ * per empty-state window and theme. Only these record allowlist usage; the
+ * overflow-menu parity tests do not.
  */
-export const EXPECTED_TESTS = WINDOWS.length * (13 + STORE_DIALOGS.length) + 1 + SIDEBARS.length;
+export const EXPECTED_TESTS =
+  WINDOWS.length * (16 + STORE_DIALOGS.length) + 1 + EMPTY_STATE_WINDOWS.length * THEMES.length * 2;
 
 const RESULTS = join(import.meta.dirname, "test-results");
 /** Where every surface's screenshot goes (uploaded as a CI artifact). */

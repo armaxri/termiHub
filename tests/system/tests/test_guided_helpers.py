@@ -22,6 +22,9 @@ from termihub_harness.guided import (
     podman_machine_smoke_problem,
     running_other_termihub_pids,
     running_podman_machines,
+    SERIAL_LOOPBACK_LINES_ENV,
+    serial_input_lines_problem,
+    serial_loopback_lines,
     serial_ports_with_usb_identity,
     serial_usb_identity_command,
     serial_usb_identity_problem,
@@ -217,3 +220,36 @@ class TestSerialUsbIdentity:
     def test_zero_tests_run_is_not_a_pass(self):
         out = "/dev/ttyUSB0: USB 0403:6001\ntest result: ok. 0 passed; 0 failed\n"
         assert "1 passed" in serial_usb_identity_problem(out)
+
+
+class TestSerialLoopbackLines:
+    """The opt-in and the check of a looped adapter's DSR / CTS (#6770)."""
+
+    @pytest.mark.parametrize("value", ["1", "true", "YES", " on "])
+    def test_truthy_values_opt_in(self, value):
+        assert serial_loopback_lines(environ={SERIAL_LOOPBACK_LINES_ENV: value})
+
+    @pytest.mark.parametrize("value", ["", "0", "false", "no"])
+    def test_other_values_do_not(self, value):
+        assert not serial_loopback_lines(environ={SERIAL_LOOPBACK_LINES_ENV: value})
+
+    def test_unset_does_not(self):
+        assert not serial_loopback_lines(environ={})
+
+    def test_matching_lines_have_no_problem(self):
+        inputs = {"dsr": False, "cts": True, "cd": False, "ri": False}
+        assert serial_input_lines_problem(inputs, dtr=False, rts=True) is None
+
+    def test_a_wrong_line_is_named(self):
+        inputs = {"dsr": True, "cts": True, "cd": False, "ri": False}
+        problem = serial_input_lines_problem(inputs, dtr=False, rts=True)
+        assert problem == "DSR is on, expected off (it follows DTR)"
+
+    def test_both_wrong_lines_are_named(self):
+        inputs = {"dsr": True, "cts": False, "cd": False, "ri": False}
+        problem = serial_input_lines_problem(inputs, dtr=False, rts=True)
+        assert "DSR is on, expected off" in problem
+        assert "CTS is off, expected on" in problem
+
+    def test_no_reading_is_a_problem(self):
+        assert "no input lines" in serial_input_lines_problem(None, dtr=True, rts=True)

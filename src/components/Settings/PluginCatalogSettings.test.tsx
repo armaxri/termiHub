@@ -1,9 +1,10 @@
 /**
- * PluginCatalogSettings (PROD-048): Settings → Plugins → Browse plugins. Pins
- * that the index is fetched only on request, entries show their compatibility
- * (ABI / platform / toolchain / native) and install state, search filters, and
- * Install / Install-from-URL download a verified package and hand it to the
- * normal install dialog (never installing directly).
+ * PluginCatalogSettings (PROD-048, #6678): Settings → Plugins → Add a plugin.
+ * Pins that all three routes (Browse, From file, From URL) sit side by side,
+ * the index is fetched only on request, the index URL override starts folded,
+ * entries show their compatibility (ABI / platform / toolchain / native) and
+ * install state, search filters, and every route hands a verified package to
+ * the normal install dialog (never installing directly).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -25,6 +26,7 @@ const fetchIndexMock = vi.fn();
 const downloadIndexMock = vi.fn();
 const downloadUrlMock = vi.fn();
 const previewMock = vi.fn();
+const openDialogMock = vi.fn();
 const assessTrustMock = vi.fn();
 const updateSettings = vi.fn(() => Promise.resolve());
 let mockSettings: AppSettings;
@@ -36,6 +38,9 @@ vi.mock("@/services/api", () => ({
   downloadPluginFromUrl: (...a: unknown[]) => downloadUrlMock(...a),
   previewPlugin: (...a: unknown[]) => previewMock(...a),
   assessPluginTrust: (...a: unknown[]) => assessTrustMock(...a),
+}));
+vi.mock("@/services/nativeDialog", () => ({
+  open: (...a: unknown[]) => openDialogMock(...a),
 }));
 vi.mock("@/store/useProjectedSettings", () => ({
   useProjectedSettings: (): AppSettings => mockSettings,
@@ -62,7 +67,11 @@ vi.mock("@/components/Plugins/PluginInstallDialog", () => ({
     ),
 }));
 
-import { PluginCatalogSettings, entryMatches } from "./PluginCatalogSettings";
+import {
+  PluginCatalogSettings,
+  entryMatches,
+  type PluginCatalogSettingsProps,
+} from "./PluginCatalogSettings";
 import { usePluginUpdateStore } from "@/plugins/pluginUpdateStore";
 import { shaFieldError, urlFieldError } from "./PluginUrlInstall";
 
@@ -107,8 +116,8 @@ function q(testId: string): HTMLElement | null {
   return container.querySelector(`[data-testid="${testId}"]`);
 }
 
-function render() {
-  act(() => root.render(withTooltip(<PluginCatalogSettings />)));
+function render(props: PluginCatalogSettingsProps = {}) {
+  act(() => root.render(withTooltip(<PluginCatalogSettings {...props} />)));
 }
 
 async function flush() {
@@ -162,6 +171,76 @@ describe("PluginCatalogSettings", () => {
     expect(fetchIndexMock).not.toHaveBeenCalled();
     expect(q("plugin-catalog-list")).toBeNull();
     expect(container.textContent).toContain("only fetched when you");
+  });
+
+  it("offers Browse, From file and From URL side by side (#6678)", () => {
+    render();
+    const routes = q("plugin-add-routes")!;
+    expect(Array.from(routes.querySelectorAll("button")).map((b) => b.textContent)).toEqual([
+      "Browse…",
+      "From file…",
+      "From URL…",
+    ]);
+    expect(container.textContent).toContain("Add a plugin");
+  });
+
+  it("installs from a file through the same review and install dialog (#6678)", async () => {
+    openDialogMock.mockResolvedValue("/Users/ana/Downloads/alpha.termihub-plugin");
+    render();
+    await click("plugin-settings-install-from-file");
+    expect(openDialogMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filters: [{ name: "termiHub plugin", extensions: ["termihub-plugin"] }],
+      })
+    );
+    expect(previewMock).toHaveBeenCalledWith("/Users/ana/Downloads/alpha.termihub-plugin");
+    expect(assessTrustMock).toHaveBeenCalled();
+    expect(q("install-dialog")!.textContent).toBe(
+      "/Users/ana/Downloads/alpha.termihub-plugin|alpha"
+    );
+  });
+
+  it("does nothing when the file picker is cancelled (#6678)", async () => {
+    openDialogMock.mockResolvedValue(null);
+    render();
+    await click("plugin-settings-install-from-file");
+    expect(previewMock).not.toHaveBeenCalled();
+    expect(q("install-dialog")).toBeNull();
+  });
+
+  it("folds the index URL override until asked for (#6678)", async () => {
+    render();
+    const disclosure = q("plugin-catalog-url-disclosure")!;
+    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+    expect(q("plugin-catalog-url")).toBeNull();
+    await click("plugin-catalog-url-disclosure");
+    expect(q("plugin-catalog-url-disclosure")!.getAttribute("aria-expanded")).toBe("true");
+    expect(q("plugin-catalog-url")).not.toBeNull();
+  });
+
+  it("shows a custom index URL unfolded, so a non-default source is visible (#6678)", () => {
+    mockSettings = { ...mockSettings, pluginIndexUrl: "https://corp.example/index.json" };
+    render();
+    expect((q("plugin-catalog-url") as HTMLInputElement).value).toBe(
+      "https://corp.example/index.json"
+    );
+  });
+
+  it("opens folded controls that Settings search matched (#6678)", () => {
+    render({ revealIndexUrl: true, revealUrlInstall: true });
+    expect(q("plugin-catalog-url")).not.toBeNull();
+    expect(q("plugin-url-install")).not.toBeNull();
+  });
+
+  it("opens the install-from-URL form from From URL… (#6678)", async () => {
+    render();
+    expect(q("plugin-url-install")).toBeNull();
+    expect(q("plugin-url-install-toggle")!.getAttribute("aria-expanded")).toBe("false");
+    await click("plugin-url-install-toggle");
+    expect(q("plugin-url-install")).not.toBeNull();
+    expect(q("plugin-url-install-toggle")!.getAttribute("aria-controls")).toBe(
+      q("plugin-url-install")!.id
+    );
   });
 
   it("lists entries with compatibility badges and filters by search", async () => {
@@ -316,8 +395,9 @@ describe("PluginCatalogSettings", () => {
     expect(q("install-dialog")).toBeNull();
   });
 
-  it("persists a custom https index URL and refuses plain http", () => {
+  it("persists a custom https index URL and refuses plain http", async () => {
     render();
+    await click("plugin-catalog-url-disclosure");
     type("plugin-catalog-url", "http://evil.example/index.json");
     act(() =>
       q("plugin-catalog-url")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))
@@ -347,6 +427,7 @@ describe("PluginCatalogSettings", () => {
   it("installs from a pasted URL only with an https URL and a valid checksum", async () => {
     downloadUrlMock.mockResolvedValue("/cache/plugin-downloads/url-x.termihub-plugin");
     render();
+    await click("plugin-url-install-toggle");
     const button = () => q("plugin-url-install-download") as HTMLButtonElement;
     expect(button().disabled).toBe(true);
     type("plugin-url-install-url", "https://e.com/p.termihub-plugin");

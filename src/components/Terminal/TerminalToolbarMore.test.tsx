@@ -10,6 +10,17 @@ import { TooltipProvider } from "@/components/ui";
 import { clearOverrides, setOverride } from "@/services/keybindings";
 import { TerminalToolbarMore, type TerminalToolbarMoreProps } from "./TerminalToolbarMore";
 
+const serialApi = vi.hoisted(() => ({
+  getSerialLineState: vi.fn(() =>
+    Promise.resolve({ dtr: false, rts: true, rtsFlowControlled: false })
+  ),
+  serialLineControl: vi.fn(),
+}));
+vi.mock("@/services/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/api")>()),
+  ...serialApi,
+}));
+
 const MENU = '[data-testid="terminal-view-more-menu"]';
 
 let container: HTMLDivElement;
@@ -213,5 +224,27 @@ describe("TerminalToolbarMore (#5756)", () => {
     render(p);
     act(() => q("terminal-view-active-broadcast")!.click());
     expect(p.onToggleBroadcast).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("serial section (#6753)", () => {
+  it("is absent on a tab that is not serial", async () => {
+    render(props());
+    await openMenu();
+    expect(q("terminal-view-serial-break")).toBeNull();
+  });
+
+  it("shows Send break, ticked DTR / RTS rows and Pulse DTR on a serial tab", async () => {
+    render(props({ serialTab: { id: "t1", sessionId: "s1" } }));
+    await openMenu();
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(serialApi.getSerialLineState).toHaveBeenCalledWith("s1");
+    expect(q("terminal-view-serial-break")!.textContent).toContain("Send break");
+    expect(q("terminal-view-serial-pulse-dtr")!.textContent).toContain("Pulse DTR");
+    expect(q("terminal-view-serial-dtr")!.getAttribute("aria-checked")).toBe("false");
+    expect(q("terminal-view-serial-rts")!.getAttribute("aria-checked")).toBe("true");
   });
 });

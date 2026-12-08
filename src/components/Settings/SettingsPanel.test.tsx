@@ -7,7 +7,7 @@ import { currentSettingsView } from "@/store/settingsBridge";
 import { AppSettings } from "@/types/connection";
 import { TooltipProvider } from "@/components/ui";
 import { SettingsPanel } from "./SettingsPanel";
-import { IMPORT_FROM_TOOL_ANCHOR } from "./settingsAnchors";
+import { DEFAULT_SHELL_ANCHOR, IMPORT_FROM_TOOL_ANCHOR } from "./settingsAnchors";
 
 // Partial mock: Terminal ▸ syntax highlighting reads the real theme colours.
 vi.mock("@/themes", async (importOriginal) => ({
@@ -319,6 +319,20 @@ describe("SettingsPanel — dirty state on revert to default", () => {
     }
   });
 
+  // #6675: the command palette's "Search settings for …" fills the search box.
+  it("fills the search box from a pending search, once", async () => {
+    seedSettings(SPARSE_SETTINGS);
+    useAppStore.setState({ pendingSettingsSearch: "scrollback" });
+    render();
+    await act(async () => {});
+
+    const search = container.querySelector<HTMLInputElement>(
+      "[data-testid='settings-search-bar'] input"
+    );
+    expect(search?.value).toBe("scrollback");
+    expect(useAppStore.getState().pendingSettingsSearch).toBeNull();
+  });
+
   // #6581: the Connections sidebar's import link lands on, and focuses, the
   // "From another tool" group of Import & migration.
   it("scrolls to and focuses a deep-linked Import & migration group", async () => {
@@ -346,6 +360,34 @@ describe("SettingsPanel — dirty state on revert to default", () => {
       expect(group).not.toBeNull();
       expect(scrolled).toContain(group);
       expect(document.activeElement).toBe(group);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  // #6757: a local shell whose default shell cannot start opens Settings on
+  // General ▸ Default shell, with its picker focused.
+  it("scrolls to and focuses the deep-linked default shell picker", async () => {
+    seedSettings(SPARSE_SETTINGS);
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      useAppStore.setState({
+        pendingSettingsCategory: "general",
+        pendingSettingsSection: DEFAULT_SHELL_ANCHOR,
+      });
+      render();
+      await act(async () => {});
+
+      const field = container.querySelector(`[data-settings-anchor='${DEFAULT_SHELL_ANCHOR}']`);
+      expect(field).not.toBeNull();
+      expect(scrolled).toContain(field);
+      expect(document.activeElement).toBe(
+        container.querySelector("[data-testid='settings-default-shell']")
+      );
     } finally {
       Element.prototype.scrollIntoView = original;
     }

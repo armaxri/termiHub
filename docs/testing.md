@@ -759,11 +759,20 @@ and 1280x800 in dark and light. Its screenshots land in
     cut by an ellipsis shows its full text in a `title` or in the tooltip that
     hovering the start of the name opens, and hovering the row or giving it
     keyboard focus shows every row action painted, unclipped and on top;
-  - Settings → Security with confirmed imported workspace commands (#4445),
+  - Settings → Trusted hosts with confirmed imported workspace commands (#4445),
     and its revoke-all dialog;
   - the unlock, password-prompt, shortcuts, command-palette, customize-layout
     and export dialogs (the unlock dialog also with a wrong-password error);
   - Settings → External files with the create-file prompt open;
+  - Settings → Import & migration with a found MobaXterm configuration,
+    scrolled so its hint is in view;
+  - the first-use empty states on an empty profile (#6582), at 1280x800 and
+    800x600 in the dark and light themes (screens in
+    `screens/empty-states/<window>--<theme>/`): Workspaces, Recent sessions,
+    Files with no tab open, Network tools with no monitors, Remote agents and
+    Schedules expanded and empty, and the first launch (empty window with its
+    first step and empty Connections list; the file-manager offer, though due,
+    waits for a saved connection, #6578);
   - General and Sessions at a ~420px Settings tab (1024x700 only);
   - per sidebar at 1280x800 (#4954, MT-UI-53): every action a toolbar shows at
     a wide sidebar is still reachable at the minimum width, and each item of
@@ -858,7 +867,11 @@ shows that its fix passes before it deletes them.
 
 The `Rendered Visual Checks` job in `code-quality.yml` runs on every PR that
 touches the `frontend` area (`tests/visual/` is part of it) and on every push to
-`develop` and `main`. It is part of the `PR Gate`. The suite itself takes a few
+`develop` and `main`. It is part of the `PR Gate`. On a PR it runs as four
+Playwright shards, `Rendered Visual Checks (1/4)` to `(4/4)`, each uploading
+`visual-check-screenshots-shard-<k>`; a push or dispatch runs one unsharded job
+that uploads the complete `visual-check-screenshots` artifact and is the only
+run that reports stale allowlist entries. The suite itself takes a few
 minutes on the two CI workers; the sidebar row and overflow checks (#4954) are
 the slowest part, because they hover every row and boot a fresh app per
 overflow action.
@@ -868,7 +881,9 @@ overflow action.
 The `Terminal Glyph Checks` job runs only the glyph specs on `windows-latest`
 and `macos-latest` (DirectWrite and CoreText rasterise the terminal font
 differently from Linux) and uploads the graded rows as
-`terminal-glyph-rows-<os>`. It is part of the `PR Gate` too.
+`terminal-glyph-rows-<os>`. It runs post-merge only (every push to `develop`
+and `main`, and on dispatch), not on a PR and not in the `PR Gate` (CI strategy
+2026-12-08); the Linux glyph rows still gate a PR inside the visual checks.
 
 ## Test Data Attributes
 
@@ -1622,8 +1637,14 @@ the connections other workers opened meanwhile (#6600). Instead
 connection whose peer is this test's own app. The client ports come from the
 app's sockets (`psutil`), and the server side names each connection's peer:
 `lsof` as the login user on macOS, and the fixture's `client-ports` action on
-Windows (the TCP table, else the PID-prefixed sshd log line that logged the
-connection's client port).
+Windows. That action names a connection's port exactly when it can (the TCP
+table, else the PID-prefixed sshd log line that logged the client port), and
+also lists every connection and established server-side socket with its
+creation time. On the runner the master owns every accepted socket and sshd
+keeps its log locked, so the harness pairs the master's connections with its
+sockets in creation order, the order the master accepts and spawns them
+(#6882). A wait for the session that times out names the app's ports, the
+connections seen and the ports mapped to them.
 
 **Deployed agent (#5424 macOS, #5511 Windows).** `remote_agent_fixtures` builds the
 `--features test-hooks` agent for the host
@@ -4066,7 +4087,7 @@ Every item is a guided-manual pytest (`@pytest.mark.manual`): the harness does a
 - [ ] `test_guided_look_and_feel.py` — MT-UI-40, 46 (legibility and font choice, judged with a native Dark | Light / WebGL | DOM contact sheet attached; the theme, layout and scrollbar items are automated since #4930, the repaint, inline images and startup flash since #4937). MT-UI-53 (sidebar rows: tooltips, hover/focus actions and overflow actions, #4954) and MT-UI-54/55 (Settings layout) are graded by the rendered visual checks and MT-UI-56 (imported workspace confirmations) by unit tests plus a visual surface (#4928)
 - [ ] `test_guided_shells_and_tools.py` — MT-LOCAL-03/31 (WSL flash, Git install; MT-LOCAL-08 key repeat is graded with real HID events, #4980), MT-SSH-51/52 (X11 install on the real desktop per OS; MT-SSH-50 is automated, #4965), MT-NET-21 (latency charts)
 - [ ] `test_guided_rust_live_smokes.py` — MT-RUST-01 (macOS: Podman machine routing; start a Podman machine when asked) and MT-RUST-02 (every OS: USB identity of a plugged-in serial adapter; only lists ports, never opens one). The harness runs each ignored core test and grades its output
-- [ ] `test_real_hardware.py` — physical serial adapter (MT-SER-09 physical variant), the same adapter on an agent host (the agent reopens it in place, #5396; a second, different adapter is needed), agent deploy and sessions on a real Windows / arm64 host, MT-AGENT-28 Docker session from a Windows agent. Name the device / hosts with `TERMIHUB_SERIAL_DEVICE`, `TERMIHUB_AGENT_SERIAL_DEVICE` (the adapter's path on the `TERMIHUB_REAL_AGENT_HOST` host), `TERMIHUB_REAL_AGENT_HOST`, `TERMIHUB_WINDOWS_AGENT_HOST` and `TERMIHUB_RDP_HOST` (the RDP suite); a test whose variable is unset skips and says what to set.
+- [ ] `test_real_hardware.py` — physical serial adapter (MT-SER-09 physical variant), serial line control on that adapter (Send break, DTR, RTS, Pulse DTR, and the RTS lock under hardware flow control, #6762; watch the lines with LEDs, a meter or a board that resets on DTR, or wire the adapter DTR→DSR and RTS→CTS and set `TERMIHUB_SERIAL_LOOPBACK_LINES=1` so the harness reads DSR / CTS back and asserts the levels, #6770), the same adapter on an agent host (the agent reopens it in place, #5396; a second, different adapter is needed), agent deploy and sessions on a real Windows / arm64 host, MT-AGENT-28 Docker session from a Windows agent. Name the device / hosts with `TERMIHUB_SERIAL_DEVICE`, `TERMIHUB_AGENT_SERIAL_DEVICE` (the adapter's path on the `TERMIHUB_REAL_AGENT_HOST` host), `TERMIHUB_REAL_AGENT_HOST`, `TERMIHUB_WINDOWS_AGENT_HOST` and `TERMIHUB_RDP_HOST` (the RDP suite); a test whose variable is unset skips and says what to set.
 
   The real-host agent walk asserts what the Raspberry Pi checklists (#470/#473) asked a person to check (#6270). These are: the deployed binary matches the host's `uname -m` (its ELF machine) and is statically linked (`ldd` / `file`); its `--version` is the checkout's agent version; the file browser lists the home and a scratch folder through the agent, with a create, check and delete round trip; and the status bar shows plausible CPU, memory and disk numbers. Point it at any SSH host with one command, from the repo root. You answer only the password prompt and one look at a full-screen program after a resize:
 
@@ -4109,16 +4130,16 @@ At the end of a `--manual` session a `manual-<ts>-<platform>-<arch>.{json,md}` r
 
 Guided-manual suites:
 
-| Suite                                                                                      | Covers (manual IDs)                                                             | The human step                                                                                                                                      |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`test_guided_native_input.py`](../tests/system/tests/test_guided_native_input.py)         | MT-NIN-03..04/10..14/16/21..24                                                  | the native OS drag across displays or under Wayland, IME composition, emoji picker or the focus step (harness asserts the saved name and the focus) |
-| [`test_guided_credentials.py`](../tests/system/tests/test_guided_credentials.py)           | MT-CRED-11..16                                                                  | answer the Touch ID / Windows Hello / polkit sheet                                                                                                  |
-| [`test_guided_app_os.py`](../tests/system/tests/test_guided_app_os.py)                     | MT-SHI-04..06                                                                   | the Dock / app-menu quit, an OS context menu (harness runs `termiHub spawn` through the instance's private rendezvous)                              |
-| [`test_guided_remote_desktop.py`](../tests/system/tests/test_guided_remote_desktop.py)     | MT-RD-01..09/13                                                                 | connect a real Windows RDP host (`TERMIHUB_RDP_HOST`), judge the session, paste into the OS file manager                                            |
-| [`test_guided_look_and_feel.py`](../tests/system/tests/test_guided_look_and_feel.py)       | MT-UI-40/46/53                                                                  | judge legibility and fonts from the saved native contact sheet                                                                                      |
-| [`test_guided_shells_and_tools.py`](../tests/system/tests/test_guided_shells_and_tools.py) | MT-LOCAL-03/31, MT-SSH-51/52, MT-NET-21                                         | watch the WSL tab open, the X window, the chart                                                                                                     |
-| [`test_guided_rust_live_smokes.py`](../tests/system/tests/test_guided_rust_live_smokes.py) | MT-RUST-01/02                                                                   | start a Podman machine if none is running, plug in a USB serial adapter (harness runs and grades the ignored Rust tests)                            |
-| [`test_real_hardware.py`](../tests/system/tests/test_real_hardware.py)                     | MT-SER-09 (physical), MT-AGENT-26 (Docker half)/28, #470/#473/#474/#477 residue | provide the serial adapter or real host and unplug / look (harness asserts echo, shells, agent binary, files, monitoring, reattach)                 |
+| Suite                                                                                      | Covers (manual IDs)                                                                                          | The human step                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`test_guided_native_input.py`](../tests/system/tests/test_guided_native_input.py)         | MT-NIN-03..04/10..14/16/21..24                                                                               | the native OS drag across displays or under Wayland, IME composition, emoji picker or the focus step (harness asserts the saved name and the focus)                |
+| [`test_guided_credentials.py`](../tests/system/tests/test_guided_credentials.py)           | MT-CRED-11..16                                                                                               | answer the Touch ID / Windows Hello / polkit sheet                                                                                                                 |
+| [`test_guided_app_os.py`](../tests/system/tests/test_guided_app_os.py)                     | MT-SHI-04..06                                                                                                | the Dock / app-menu quit, an OS context menu (harness runs `termiHub spawn` through the instance's private rendezvous)                                             |
+| [`test_guided_remote_desktop.py`](../tests/system/tests/test_guided_remote_desktop.py)     | MT-RD-01..09/13                                                                                              | connect a real Windows RDP host (`TERMIHUB_RDP_HOST`), judge the session, paste into the OS file manager                                                           |
+| [`test_guided_look_and_feel.py`](../tests/system/tests/test_guided_look_and_feel.py)       | MT-UI-40/46/53                                                                                               | judge legibility and fonts from the saved native contact sheet                                                                                                     |
+| [`test_guided_shells_and_tools.py`](../tests/system/tests/test_guided_shells_and_tools.py) | MT-LOCAL-03/31, MT-SSH-51/52, MT-NET-21                                                                      | watch the WSL tab open, the X window, the chart                                                                                                                    |
+| [`test_guided_rust_live_smokes.py`](../tests/system/tests/test_guided_rust_live_smokes.py) | MT-RUST-01/02                                                                                                | start a Podman machine if none is running, plug in a USB serial adapter (harness runs and grades the ignored Rust tests)                                           |
+| [`test_real_hardware.py`](../tests/system/tests/test_real_hardware.py)                     | MT-SER-09 (physical), serial line control (#6762), MT-AGENT-26 (Docker half)/28, #470/#473/#474/#477 residue | provide the serial adapter or real host and unplug / look (harness asserts echo, serial line markers and ticks, shells, agent binary, files, monitoring, reattach) |
 
 ### Output-stream flash and flood grades (#4931)
 

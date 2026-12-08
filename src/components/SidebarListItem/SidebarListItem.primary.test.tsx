@@ -58,4 +58,35 @@ describe("SidebarListItem — primaryAction (#5852)", () => {
     expect(row.querySelector(".sidebar-list-item__more")).toBeNull();
     expect(row.querySelector(".sidebar-list-item__primary")).toBeNull();
   });
+  it("moreOverlaysName keeps the group an overlay on the name (#6723)", () => {
+    act(() => {
+      root.render(
+        <SidebarListItem
+          name="Row"
+          testId="row"
+          moreOverlaysName
+          primaryAction={<button aria-label="Run">R</button>}
+          actions={<button aria-label="Edit">E</button>}
+        />
+      );
+    });
+    const row = container.querySelector('[data-testid="row"]')!;
+    expect(row.classList.contains("sidebar-list-item--more-overlay")).toBe(true);
+    expect(row.classList.contains("sidebar-list-item--stacked-actions")).toBe(false);
+  });
+
+  it("without a run control ignores moreOverlaysName", () => {
+    act(() => {
+      root.render(
+        <SidebarListItem
+          name="Row"
+          testId="row"
+          moreOverlaysName
+          actions={<button aria-label="Edit">E</button>}
+        />
+      );
+    });
+    const row = container.querySelector('[data-testid="row"]')!;
+    expect(row.classList.contains("sidebar-list-item--more-overlay")).toBe(false);
+  });
 });

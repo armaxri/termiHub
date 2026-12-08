@@ -13,6 +13,8 @@ import {
   isSelfExplainingErrorKind,
   type BackendFamily,
   type ConnectionErrorKind,
+  shellFixInSettings,
+  startsAShell,
 } from "./connectionErrorHints";
 import { parseBackendError } from "./backendErrorCode";
 
@@ -582,5 +584,53 @@ describe("local shell start failures (#6749)", () => {
     expect(
       connectionErrorKindFromCode(parseBackendError({ code: "not_found", message: "x" }).code)
     ).toBe("not-found");
+  });
+});
+
+describe("shell start wording for WSL and Docker exec (#6757)", () => {
+  it("says which sessions start a shell", () => {
+    expect(startsAShell("local")).toBe(true);
+    expect(startsAShell("wsl")).toBe(true);
+    expect(startsAShell("docker", true)).toBe(true);
+    expect(startsAShell("docker")).toBe(false);
+    expect(startsAShell("ssh")).toBe(false);
+  });
+
+  it("heads their start failures with shell wording", () => {
+    for (const kind of ["permission", "other"] as const) {
+      expect(connectionErrorHeading(kind, "unknown", startsAShell("wsl"))).toBe(
+        "Couldn't start the shell"
+      );
+      expect(connectionErrorHeading(kind, "docker", startsAShell("docker", true))).toBe(
+        "Couldn't start the shell"
+      );
+    }
+    expect(connectionErrorHeading("not-found", "unknown", startsAShell("wsl"))).toBe(
+      "Couldn't start the shell"
+    );
+  });
+
+  it("keeps a missing container, a timeout and a new container's failure as they were", () => {
+    expect(connectionErrorHeading("not-found", "docker", true)).toBe(
+      connectionErrorHeading("not-found", "docker")
+    );
+    expect(connectionErrorHeading("timeout", "unknown", true)).toBeNull();
+    expect(connectionErrorHeading("other", "docker", startsAShell("docker"))).toBeNull();
+  });
+});
+
+describe("shellFixInSettings (#6757)", () => {
+  it("is the default shell, or an unsaved terminal's shell", () => {
+    expect(shellFixInSettings("local", "not-found")).toBe(true);
+    expect(shellFixInSettings("local", "permission", { savedConnection: true })).toBe(true);
+    expect(shellFixInSettings("local", "not-found", { shellProgram: "fish" })).toBe(true);
+  });
+
+  it("is not a saved connection's own shell, another kind or another family", () => {
+    expect(
+      shellFixInSettings("local", "not-found", { shellProgram: "/opt/x", savedConnection: true })
+    ).toBe(false);
+    expect(shellFixInSettings("local", "other")).toBe(false);
+    expect(shellFixInSettings("serial", "not-found")).toBe(false);
   });
 });

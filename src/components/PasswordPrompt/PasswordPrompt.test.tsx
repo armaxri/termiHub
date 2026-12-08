@@ -146,7 +146,7 @@ describe("PasswordPrompt", () => {
     expect(document.body.textContent).not.toMatch(/master password/i);
   });
 
-  it("opens Settings ▸ Security and cancels the prompt from the enable action (#5186)", async () => {
+  it("opens Settings ▸ Passwords and cancels the prompt from the enable action (#5186)", async () => {
     useAppStore.setState({
       credentialStoreStatus: { mode: "none", status: "unlocked" },
     });

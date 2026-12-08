@@ -30,8 +30,10 @@ vi.mock("@/services/events", () => ({
   onAgentSetupProgress: vi.fn(async () => vi.fn()),
 }));
 
-vi.mock("@tauri-apps/plugin-dialog", () => ({
-  open: vi.fn(),
+const openFileDialog = vi.fn(async (..._args: unknown[]): Promise<string | null> => null);
+
+vi.mock("@/services/nativeDialog", () => ({
+  open: (...args: unknown[]) => openFileDialog(...args),
 }));
 
 vi.mock("@/store/appStore", () => ({
@@ -141,6 +143,11 @@ async function useLocalFile(path: string): Promise<void> {
   });
 }
 
+/** Pick a binary source by its radio. */
+async function pickSource(source: "github" | "branch" | "local"): Promise<void> {
+  await act(async () => byTestId(`agent-setup-source-${source}`)!.click());
+}
+
 async function toggleOverride(): Promise<void> {
   await act(async () => byTestId("agent-setup-allow-mismatch")!.click());
 }
@@ -198,10 +205,79 @@ describe("AgentSetupDialog on a host no agent is built for (#6659)", () => {
     expect(byTestId("agent-setup-allow-mismatch")).toBeNull();
   });
 
+  it("opens on the local file with the path field focused (#6793)", async () => {
+    await renderDialog(makeArchInfo(RISCV));
+
+    const local = byTestId("agent-setup-source-local")!;
+    expect(local.getAttribute("aria-checked")).toBe("true");
+    expect(byTestId("agent-setup-source-github")!.getAttribute("aria-checked")).toBe("false");
+    const path = byTestId<HTMLInputElement>("agent-setup-binary-path")!;
+    expect(document.activeElement).toBe(path);
+    // It leads the list, right under the warning.
+    const order = [
+      ...document.querySelectorAll('[data-testid^="agent-setup-source-"][role="radio"]'),
+    ].map((r) => r.getAttribute("data-testid"));
+    expect(order).toEqual([
+      "agent-setup-source-local",
+      "agent-setup-source-github",
+      "agent-setup-source-branch",
+    ]);
+    // Start setup still waits for a file.
+    expect(submit().disabled).toBe(true);
+  });
+
+  it("disables the network sources and says why (#6793)", async () => {
+    await renderDialog(makeArchInfo(RISCV));
+
+    for (const source of ["github", "branch"] as const) {
+      const radio = byTestId<HTMLButtonElement>(`agent-setup-source-${source}`)!;
+      expect(radio.disabled).toBe(true);
+      const reason = byTestId(`agent-setup-source-${source}-disabled-reason`)!;
+      expect(reason.textContent).toBe("No riscv64 build is released.");
+      expect(radio.getAttribute("aria-describedby")).toBe(reason.id);
+    }
+
+    // A click on a disabled source changes nothing.
+    await pickSource("github");
+    expect(byTestId("agent-setup-source-local")!.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("re-enables the network sources once a build is picked by hand (#6793)", async () => {
+    await renderDialog(makeArchInfo(RISCV));
+
+    await pickBuild("linux-x64");
+    const github = byTestId<HTMLButtonElement>("agent-setup-source-github")!;
+    expect(github.disabled).toBe(false);
+    expect(byTestId<HTMLButtonElement>("agent-setup-source-branch")!.disabled).toBe(false);
+    expect(byTestId("agent-setup-source-github-disabled-reason")).toBeNull();
+  });
+
+  it("offers Choose local file… in the warning, which opens the picker (#6793)", async () => {
+    await renderDialog(makeArchInfo(RISCV));
+    // Even from another source, the warning's action lands on the local file.
+    await pickBuild("linux-x64");
+    await pickSource("github");
+    openFileDialog.mockResolvedValueOnce("/home/me/termihub-agent-riscv64");
+
+    const choose = byTestId<HTMLButtonElement>("agent-setup-arch-choose-local")!;
+    expect(choose.textContent).toBe("Choose local file…");
+    expect(byTestId("agent-setup-arch-warning")!.contains(choose)).toBe(true);
+    await act(async () => choose.click());
+    await flush();
+
+    expect(openFileDialog).toHaveBeenCalledTimes(1);
+    expect(byTestId("agent-setup-source-local")!.getAttribute("aria-checked")).toBe("true");
+    expect(byTestId<HTMLInputElement>("agent-setup-binary-path")!.value).toBe(
+      "/home/me/termihub-agent-riscv64"
+    );
+    expect(submit().disabled).toBe(false);
+  });
+
   it("needs an explicit confirmation before installing a picked build", async () => {
     await renderDialog(makeArchInfo(RISCV));
 
     await pickBuild("linux-x64");
+    await pickSource("github");
     expect(submit().disabled).toBe(true);
     expect(byTestId("agent-setup-arch-warning")!.textContent).toContain("Install linux-x64 anyway");
 
@@ -223,6 +299,7 @@ describe("AgentSetupDialog on a host no agent is built for (#6659)", () => {
     await renderDialog(makeArchInfo(RISCV));
 
     await pickBuild("linux-x64");
+    await pickSource("github");
     await toggleOverride();
     expect(submit().disabled).toBe(false);
 
@@ -269,6 +346,14 @@ describe("AgentSetupDialog on a supported host (#6659)", () => {
 
     expect(byTestId("agent-setup-arch-select")!.getAttribute("data-value")).toBe("linux-arm64");
     expect(byTestId("agent-setup-arch-warning")).toBeNull();
+    expect(byTestId("agent-setup-source-github")!.getAttribute("aria-checked")).toBe("true");
+    expect(byTestId<HTMLButtonElement>("agent-setup-source-github")!.disabled).toBe(false);
+    // The usual order: the download first, the local file last.
+    const order = [
+      ...document.querySelectorAll('[data-testid^="agent-setup-source-"][role="radio"]'),
+    ].map((r) => r.getAttribute("data-testid"));
+    expect(order[0]).toBe("agent-setup-source-github");
+    expect(order[2]).toBe("agent-setup-source-local");
     expect(submit().disabled).toBe(false);
 
     await clickStart();

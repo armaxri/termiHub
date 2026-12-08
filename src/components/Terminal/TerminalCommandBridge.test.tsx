@@ -11,6 +11,7 @@ import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { TerminalCommandBridge } from "./TerminalCommandBridge";
+import { TERMINAL_NOTE_EVENT } from "@/services/serialLine";
 
 const registry = {
   clearTerminal: vi.fn(),
@@ -18,6 +19,7 @@ const registry = {
   copySelectionToClipboard: vi.fn(() => Promise.resolve()),
   pasteToTerminal: vi.fn(() => Promise.resolve()),
   selectAllInTerminal: vi.fn(),
+  getTerminalHandles: vi.fn(),
 };
 
 vi.mock("./TerminalRegistry", () => ({
@@ -78,6 +80,26 @@ describe("TerminalCommandBridge", () => {
 
     dispatch("termihub:focus-terminal", "tab-5");
     expect(registry.focusTerminal).toHaveBeenCalledWith("tab-5");
+  });
+
+  it("writes a note line, dimmed like the drop markers, into the tab (#6753)", () => {
+    const xterm = { writeln: vi.fn() };
+    registry.getTerminalHandles.mockImplementation((tabId: string) =>
+      tabId === "tab-serial" ? { xterm } : undefined
+    );
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(TERMINAL_NOTE_EVENT, {
+          detail: { tabId: "tab-serial", text: "— break sent 12:04:31 —" },
+        })
+      );
+      // A tab that is gone gets nothing, and nothing throws.
+      window.dispatchEvent(
+        new CustomEvent(TERMINAL_NOTE_EVENT, { detail: { tabId: "gone", text: "x" } })
+      );
+    });
+    expect(xterm.writeln).toHaveBeenCalledTimes(1);
+    expect(xterm.writeln).toHaveBeenCalledWith("\r\n\x1b[90m— break sent 12:04:31 —\x1b[0m");
   });
 
   it("ignores events with no tabId", () => {

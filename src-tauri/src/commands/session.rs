@@ -1565,6 +1565,18 @@ pub async fn session_input_hidden(
     Ok(manager.session_hidden_input(&session_id).await)
 }
 
+/// What runs in the foreground of a local shell's terminal (#6804): the shell
+/// itself at its prompt (`isShell`) or the program it runs, by name. `null`
+/// when the backend cannot tell (remote sessions, Windows); the close confirm
+/// then still asks.
+#[tauri::command]
+pub async fn session_foreground_program(
+    session_id: String,
+    manager: State<'_, SessionManager>,
+) -> Result<Option<termihub_core::connection::ForegroundProgram>, TerminalError> {
+    Ok(manager.session_foreground_program(&session_id).await)
+}
+
 /// Return the capabilities of an active session.
 #[tauri::command]
 pub async fn session_get_capabilities(
@@ -1608,6 +1620,79 @@ pub async fn get_ssh_algorithms(
     manager: State<'_, SessionManager>,
 ) -> Result<Option<termihub_core::connection::SshNegotiatedAlgorithms>, TerminalError> {
     Ok(manager.ssh_algorithms(&session_id).await)
+}
+
+/// The starting directory a local shell could not use and where it started
+/// instead (#6757), for the strip above the terminal that offers to edit the
+/// connection. `null` when the shell started where it was asked to, for other
+/// session types and for an agent-hosted shell on an agent that predates it.
+#[tauri::command]
+pub async fn get_directory_fallback(
+    session_id: String,
+    manager: State<'_, SessionManager>,
+) -> Result<Option<termihub_core::connection::DirectoryFallback>, TerminalError> {
+    Ok(manager.directory_fallback(&session_id).await)
+}
+
+/// The DTR / RTS levels of a serial session (#6753), direct or on an agent
+/// (#6761), for the serial rows of the terminal menus. `null` for an unknown
+/// session, any other connection type, and an agent that cannot tell (older
+/// than protocol 0.49.0, or the port is being reopened), which hides the rows.
+#[tauri::command]
+pub async fn get_serial_line_state(
+    session_id: String,
+    manager: State<'_, SessionManager>,
+) -> Result<Option<termihub_core::connection::SerialLineState>, TerminalError> {
+    let Some(line) = manager.serial_line(&session_id).await else {
+        return Ok(None);
+    };
+    Ok(line.line_state().await.ok())
+}
+
+/// Read the DSR / CTS / CD / RI input lines of a direct serial session from
+/// the device (#6770). Unlike [`get_serial_line_state`] this is a measurement:
+/// on an adapter wired DTR→DSR and RTS→CTS the system tests assert the output
+/// levels through it. `null` for an unknown session, any other connection type
+/// and an agent-hosted serial session. Waits out a running BREAK or DTR pulse.
+#[tauri::command]
+pub async fn get_serial_input_lines(
+    session_id: String,
+    manager: State<'_, SessionManager>,
+) -> Result<Option<termihub_core::connection::SerialInputLines>, TerminalError> {
+    let Some(control) = manager.serial_line_control(&session_id).await else {
+        return Ok(None);
+    };
+    control
+        .read_inputs()
+        .await
+        .map(Some)
+        .map_err(serial_line_error)
+}
+
+/// Send a BREAK, set DTR or RTS, or pulse DTR on a serial session (#6753),
+/// direct or on an agent (#6761), returning the line levels afterwards. A
+/// BREAK or pulse resolves once the line is restored.
+#[tauri::command]
+pub async fn serial_line_control(
+    session_id: String,
+    action: termihub_core::connection::SerialLineAction,
+    manager: State<'_, SessionManager>,
+) -> Result<termihub_core::connection::SerialLineState, TerminalError> {
+    let line = manager
+        .serial_line(&session_id)
+        .await
+        .ok_or_else(|| TerminalError::SessionNotFound(session_id.clone()))?;
+    line.apply_action(action).await.map_err(serial_line_error)
+}
+
+/// A refused line action is the caller's mistake; a port failure is I/O.
+fn serial_line_error(err: termihub_core::connection::SerialLineError) -> TerminalError {
+    use termihub_core::connection::SerialLineError;
+    match err {
+        SerialLineError::Io(e) => TerminalError::Io(e),
+        SerialLineError::Remote(message) => TerminalError::RemoteError(message),
+        other => TerminalError::InvalidParams(other.to_string()),
+    }
 }
 
 /// Terminate a process in a session (PROD-0028).

@@ -64,6 +64,13 @@ export interface SidebarListItemProps extends React.HTMLAttributes<HTMLDivElemen
   moreActionsTestId?: string;
   /** Test hook for the always-visible run control's wrapper. */
   primaryActionTestId?: string;
+  /**
+   * With a `primaryAction`: keep the hover-revealed group an overlay on the
+   * name's tail, never in the flow or on a second line, so the name's room
+   * never changes as the group shows (the automation row, #6723). Off by
+   * default: the group takes its room before the run control (#6853).
+   */
+  moreOverlaysName?: boolean;
   /** Optional leading status indicator (typically a {@link SidebarStatusDot}). */
   status?: React.ReactNode;
   /** Optional badge content shown next to the name (e.g. a protocol/type tag). */
@@ -143,11 +150,26 @@ function nameContentWidth(name: HTMLElement): number {
   return head.scrollWidth + tail.getBoundingClientRect().width;
 }
 
+/** The room a run control keeps after the name: its width and the gap before it. */
+function primaryRoom(header: HTMLElement): number {
+  const primary = header.querySelector<HTMLElement>(".sidebar-list-item__primary");
+  if (!primary) return 0;
+  const gap = parseFloat(getComputedStyle(header).columnGap) || 0;
+  return primary.getBoundingClientRect().width + gap;
+}
+
+/** The width of the kept tail of a name cut in its middle; 0 for any other name. */
+function nameTailWidth(name: HTMLElement): number {
+  return name.querySelector<HTMLElement>(".ui-truncate__tail")?.getBoundingClientRect().width ?? 0;
+}
+
 /**
  * Whether the hover overlay would cover the name down to less than a readable
  * stub (#4972): the name starts at `nameLeft` inside the header, and the
  * overlay takes `actions` px off the header's trailing edge. The stub is the
- * smaller of {@link NAME_STUB_EM} and the whole (short) name.
+ * smaller of {@link NAME_STUB_EM} and the whole (short) name; a name cut in
+ * its middle keeps its tail besides, so its head is never cut to nothing
+ * (#6853).
  */
 export function overlayCoversName(m: {
   header: number;
@@ -155,10 +177,31 @@ export function overlayCoversName(m: {
   nameContent: number;
   fontSize: number;
   actions: number;
+  /** The kept tail of a name cut in its middle: the stub is read before it. */
+  tail?: number;
 }): boolean {
   if (m.header <= 0 || m.actions <= 0) return false;
-  const stub = Math.min(m.nameContent, NAME_STUB_EM * m.fontSize);
+  const stub = Math.min(m.nameContent, (m.tail ?? 0) + NAME_STUB_EM * m.fontSize);
   return m.nameLeft + stub + m.actions > m.header;
+}
+
+/** The custom property that carries the overlay's width to the stylesheet. */
+export const OVERLAY_WIDTH_VAR = "--sidebar-list-item-overlay-width";
+
+/**
+ * Record on `header` how wide its hover-revealed actions overlay is (#6853).
+ * On hover/focus the stylesheet keeps that width clear at the header's end,
+ * so the name (and the kept tail of a middle-cut name) ends before the
+ * actions instead of running on under them. The overlay keeps its layout
+ * while hidden (opacity only), so the width is the same whether or not the
+ * row is hovered.
+ */
+export function reserveOverlayWidth(header: HTMLElement): void {
+  const overlay = header.querySelector<HTMLElement>(".sidebar-list-item__actions");
+  const value = `${Math.ceil(overlay ? overlay.getBoundingClientRect().width : 0)}px`;
+  if (header.style.getPropertyValue(OVERLAY_WIDTH_VAR) !== value) {
+    header.style.setProperty(OVERLAY_WIDTH_VAR, value);
+  }
 }
 
 /** Between a row and its tooltip, in px. */
@@ -193,6 +236,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
       moreActionsLabel,
       moreActionsTestId,
       primaryActionTestId,
+      moreOverlaysName = false,
       status,
       badge,
       badgeTestId,
@@ -225,22 +269,32 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
     // actions never flips the decision (no flicker under the pointer).
     const measure = useCallback(() => {
       const header = headerRef.current;
-      const actionsEl = header?.querySelector<HTMLElement>(".sidebar-list-item__actions");
+      // The name's room gives way to the revealed overlay (#6853):
+      // SidebarListItem.css reserves this width on hover/focus. (A run
+      // control's group is revealed in the flow instead.)
+      if (header && !hasPrimary) reserveOverlayWidth(header);
+      // With a run control, the revealed group is what must fit beside the
+      // name, after the run control's own room (#6853).
+      const overlay = header?.querySelector<HTMLElement>(
+        hasPrimary ? ".sidebar-list-item__more" : ".sidebar-list-item__actions"
+      );
       const nameEl = header?.querySelector<HTMLElement>(".sidebar-list-item__name");
-      if (!header || !actionsEl || !nameEl || error || inFlow) {
+      const keepsRoom = (actionsVisible && !hasPrimary) || (hasPrimary && moreOverlaysName);
+      if (!header || !overlay || !nameEl || error || keepsRoom) {
         setStacked(false);
         return;
       }
       setStacked(
         overlayCoversName({
-          header: header.clientWidth,
+          header: header.clientWidth - (hasPrimary ? primaryRoom(header) : 0),
           nameLeft: nameEl.offsetLeft,
           nameContent: nameContentWidth(nameEl),
+          tail: nameTailWidth(nameEl),
           fontSize: parseFloat(getComputedStyle(nameEl).fontSize) || 0,
-          actions: actionsWidth(actionsEl),
+          actions: actionsWidth(overlay),
         })
       );
-    }, [error, inFlow]);
+    }, [error, actionsVisible, hasPrimary, moreOverlaysName]);
 
     // Re-measure after every render: the action set changes with the row's
     // state (a running tunnel has more actions than a stopped one).
@@ -256,6 +310,8 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
       observer.observe(header);
       const actionsEl = header.querySelector(".sidebar-list-item__actions");
       if (actionsEl) observer.observe(actionsEl);
+      const moreEl = header.querySelector(".sidebar-list-item__more");
+      if (moreEl) observer.observe(moreEl);
       return () => observer.disconnect();
     }, [hasActions, measure]);
 
@@ -264,6 +320,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
       error ? "sidebar-list-item--error" : "",
       inFlow ? "sidebar-list-item--actions-visible" : "",
       hasPrimary ? "sidebar-list-item--primary-action" : "",
+      hasPrimary && moreOverlaysName ? "sidebar-list-item--more-overlay" : "",
       stacked ? "sidebar-list-item--stacked-actions" : "",
       status != null && status !== false ? "sidebar-list-item--with-status" : "",
       className ?? "",

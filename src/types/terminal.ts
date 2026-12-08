@@ -153,20 +153,18 @@ export interface ConnectionEditorMeta {
    */
   focusRequest?: ConnectionEditorFocusRequest;
   /**
-   * A new connection's type and settings to start from (#6833), e.g. an SSH
-   * connection to a host a port scan found with port 22 open. Only read when
-   * `connectionId` is `"new"`; the type's defaults fill the other fields.
+   * The type and settings a new connection starts from instead of the default
+   * local shell — e.g. the host a palette search named (#6685). Unsaved: the
+   * editor opens dirty, as if the user had typed them.
    */
-  prefill?: ConnectionEditorPrefill;
+  prefill?: ConnectionConfig;
 }
 
-/** The starting type and settings of a new connection's editor (#6833). */
-export interface ConnectionEditorPrefill {
-  /** The connection type id, e.g. `ssh` or `telnet`. */
-  typeId: string;
-  /** Settings laid over the type's defaults, e.g. `{ host, port }`. */
-  settings: Record<string, unknown>;
-}
+/**
+ * The starting type and settings of a new connection's editor (#6833, #6685):
+ * a connection config laid over the type's defaults, e.g. `{ host, port }`.
+ */
+export type ConnectionEditorPrefill = ConnectionConfig;
 
 /** A request to focus one field of the connection editor (#5183). */
 export interface ConnectionEditorFocusRequest {
@@ -207,6 +205,19 @@ export interface ServerEditorMeta {
 
 export interface WorkspaceEditorMeta {
   workspaceId: string | null;
+  /**
+   * Focus this settings field once the editor shows it — set by a local
+   * shell's "starting directory not found" strip (#6757).
+   */
+  focusRequest?: WorkspaceEditorFocusRequest;
+}
+
+/** A request to focus one field of the workspace editor (#6757). */
+export interface WorkspaceEditorFocusRequest {
+  /** The workspace setting, e.g. `defaultWorkingDirectory`. */
+  field: "defaultWorkingDirectory";
+  /** Distinguishes repeat requests for the same field. */
+  nonce: number;
 }
 
 /** Which network diagnostic tool to show in a network-diagnostic tab. */
@@ -520,6 +531,12 @@ export type SessionCloseConfirmRequest =
       /** Of `liveCount`, the sessions with a program running (#6751). */
       runningCount?: number;
       tabCount: number;
+      /**
+       * The neighbour the panel can merge into instead (#6750): the dialog's
+       * primary action moves the tabs there and keeps their sessions. `place`
+       * names it ("Left", "Pane 2"). Absent when the panel has no neighbour.
+       */
+      mergeInto?: { panelId: string; place: string };
       /** Editor tabs in the panel with unsaved changes that would be discarded. */
       dirtyCount: number;
     }

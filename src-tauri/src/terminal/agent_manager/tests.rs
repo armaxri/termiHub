@@ -220,6 +220,7 @@ fn agent_session_info_serializes_to_camel_case_for_frontend() {
         status: "running".to_string(),
         attached: false,
         definition_id: Some("def-1".to_string()),
+        directory_fallback: None,
     };
     let v = serde_json::to_value(&info).unwrap();
     assert_eq!(v["sessionId"], "abc");
@@ -2340,6 +2341,27 @@ fn old_agent_auth_rejection_without_data_stays_remote_error() {
     .into_terminal_error();
     assert!(matches!(err, TerminalError::RemoteError(_)), "{err:?}");
     assert_eq!(err.code(), IpcErrorCode::RemoteError);
+}
+
+/// A failed `tool.run` of a 0.50.0+ agent names its category in
+/// `data.tool_failure` (#6846): it reaches the envelope `code`. An older agent
+/// sends no data, and a non-network slug has no code: both stay remote errors.
+#[test]
+fn agent_tool_failure_slug_reaches_the_envelope_code() {
+    use crate::utils::errors::IpcErrorCode;
+    let internal = Some(termihub_core::protocol::errors::INTERNAL_ERROR);
+    let typed = AgentRpcFailure::from_error_response(
+        internal,
+        "DNS resolution failed for 'x': no such host".into(),
+        Some(&json!({ "tool_failure": "dns" })),
+    )
+    .into_terminal_error();
+    assert_eq!(typed.code(), IpcErrorCode::Dns);
+    for data in [None, Some(json!({ "tool_failure": "invalid_params" }))] {
+        let err = AgentRpcFailure::from_error_response(internal, "boom".into(), data.as_ref())
+            .into_terminal_error();
+        assert_eq!(err.code(), IpcErrorCode::RemoteError);
+    }
 }
 
 /// An older agent sends no `data` (and a newer one may send a kind this build

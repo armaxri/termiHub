@@ -41,6 +41,7 @@ vi.mock("@/services/storage", () => ({
     Promise.resolve({ connections: [], folders: [], agents: [], externalErrors: [] })
   ),
   persistConnection: vi.fn(() => Promise.resolve()),
+  persistDuplicate: vi.fn((c: { id: string }) => Promise.resolve({ id: c.id, secrets: "none" })),
   removeConnection: vi.fn(() => Promise.resolve()),
   persistFolder: vi.fn(() => Promise.resolve()),
   removeFolder: vi.fn(() => Promise.resolve()),
@@ -72,6 +73,7 @@ vi.mock("@/services/api", () => ({
 import { useAppStore } from "./appStore";
 import {
   persistConnection,
+  persistDuplicate,
   removeConnection,
   persistFolder,
   removeFolder,
@@ -252,7 +254,10 @@ describe("connectionTree — bulkAddConnections guard + toasts", () => {
   it("uses the singular noun when importing exactly one connection", async () => {
     useAppStore.getState().bulkAddConnections([makeConnection()]);
     await flush();
-    expect(toastMock.success).toHaveBeenCalledWith("Imported 1 connection");
+    expect(toastMock.success).toHaveBeenCalledWith(
+      "Imported 1 connection into Connections",
+      expect.objectContaining({ testId: "connection-import-result-toast" })
+    );
   });
 
   it("toasts an import error (Error.message) when a persist rejects", async () => {
@@ -388,7 +393,7 @@ describe("connectionTree — deleteFolder error branch", () => {
 describe("connectionTree — duplicateConnection error branch", () => {
   it("stringifies a non-Error rejection (String(err) branch)", async () => {
     seedConnectionsRegion({ connections: [makeConnection()] });
-    vi.mocked(persistConnection).mockRejectedValueOnce("no room");
+    vi.mocked(persistDuplicate).mockRejectedValueOnce("no room");
 
     useAppStore.getState().duplicateConnection("conn-1");
     await flush();

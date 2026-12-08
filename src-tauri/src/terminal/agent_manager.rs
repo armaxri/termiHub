@@ -305,8 +305,15 @@ impl AgentRpcFailure {
         Self {
             code,
             message,
+            // A failed `tool.run` (0.50.0, #6846) names its category in
+            // `data.tool_failure`; the network ones share the connect-failure
+            // slugs, so they ride the same typed field to the envelope `code`.
             connect_failure:
-                termihub_core::protocol::errors::SessionCreateErrorData::connect_failure_from(data),
+                termihub_core::protocol::errors::SessionCreateErrorData::connect_failure_from(data)
+                    .or_else(|| {
+                        termihub_core::protocol::errors::ToolErrorData::tool_failure_from(data)
+                            .and_then(termihub_core::errors::ConnectFailureKind::from_code)
+                    }),
             file_failure: termihub_core::protocol::errors::FileErrorData::file_failure_from(data),
             transport_closed: false,
         }

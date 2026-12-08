@@ -23,7 +23,7 @@ export function passwordBackupText(mode: CredentialStorageMode): string | null {
 }
 
 /**
- * Settings ▸ Security ▸ Back up saved passwords: one backup flow (#5860, R-052).
+ * Settings ▸ Passwords ▸ Back up saved passwords: one backup flow (#5860, R-052).
  * Backup & restore backs the passwords up with everything else; this section says
  * so and goes there, instead of a second, passwords-only export.
  */

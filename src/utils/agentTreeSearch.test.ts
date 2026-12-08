@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  agentTreeHasMatch,
   filterAgentTree,
   agentDefinitionMatchesQuery,
   agentNameMatchesQuery,
@@ -85,5 +86,55 @@ describe("filterAgentTree", () => {
     const result = filterAgentTree("web", folders, definitions);
     expect([...result!.matchingDefinitionIds]).toEqual(["d1"]);
     expect(result!.visibleFolderIds.size).toBe(0);
+  });
+
+  it("a matching folder name shows its whole subtree, nested folders included (#6848)", () => {
+    const folders = [
+      folder("f1", "Production"),
+      folder("f2", "Databases", "f1"),
+      folder("f3", "Replicas", "f2"),
+      folder("f4", "Staging"),
+    ];
+    const definitions = [
+      def("d1", "web-01", "f2"),
+      def("d2", "db-01", "f3"),
+      def("d3", "root-shell", null),
+      def("d4", "stage-web", "f4"),
+    ];
+    const result = filterAgentTree("databases", folders, definitions)!;
+    expect([...result.matchedFolderIds]).toEqual(["f2"]);
+    // The match itself, its ancestor and everything under it.
+    expect([...result.visibleFolderIds].sort()).toEqual(["f1", "f2", "f3"]);
+    expect([...result.matchingDefinitionIds].sort()).toEqual(["d1", "d2"]);
+    // Only the folder matched on its own; its contents are revealed, not counted.
+    expect(result.matchCount).toBe(1);
+    expect(agentTreeHasMatch(result)).toBe(true);
+  });
+
+  it("counts nested matching folders and own-matching definitions (#6848)", () => {
+    const folders = [folder("f1", "Lab"), folder("f2", "Lab bench", "f1"), folder("f3", "Other")];
+    const definitions = [def("d1", "lab console", "f2"), def("d2", "shell", "f3")];
+    const result = filterAgentTree("lab", folders, definitions)!;
+    expect([...result.matchedFolderIds].sort()).toEqual(["f1", "f2"]);
+    expect([...result.visibleFolderIds].sort()).toEqual(["f1", "f2"]);
+    expect([...result.matchingDefinitionIds]).toEqual(["d1"]);
+    // Two folders plus the definition whose own name matches.
+    expect(result.matchCount).toBe(3);
+  });
+
+  it("matches a folder name case- and diacritic-insensitively (#6848)", () => {
+    const result = filterAgentTree("zurich", [folder("f1", "Zürich racks")], [])!;
+    expect([...result.matchedFolderIds]).toEqual(["f1"]);
+    expect([...result.visibleFolderIds]).toEqual(["f1"]);
+    expect(result.matchCount).toBe(1);
+    // An empty matching folder still counts as a match.
+    expect(agentTreeHasMatch(result)).toBe(true);
+  });
+
+  it("reports no match when neither folders nor definitions match", () => {
+    const result = filterAgentTree("zzz", [folder("f1", "Prod")], [def("d1", "web", "f1")]);
+    expect(result!.matchCount).toBe(0);
+    expect(agentTreeHasMatch(result)).toBe(false);
+    expect(agentTreeHasMatch(null)).toBe(false);
   });
 });

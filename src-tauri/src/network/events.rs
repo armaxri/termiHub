@@ -108,10 +108,15 @@ pub fn traceroute_complete_payload(task_id: &str) -> Value {
     json!({ "taskId": task_id })
 }
 
-/// The shared `{ taskId, error }` payload used by every network-tool `*-error`
-/// event.
-pub fn error_payload(task_id: &str, error: &str) -> Value {
-    json!({ "taskId": task_id, "error": error })
+/// The shared `{ taskId, error, code? }` payload used by every network-tool
+/// `*-error` event. `code` is the failure's machine slug (#6846) — `dns`,
+/// `timeout`, `unreachable`, `permission_denied`, … — and is left out when the
+/// failure has none (an uncategorised one, or one from an older agent).
+pub fn error_payload(task_id: &str, error: &str, code: Option<&str>) -> Value {
+    match code {
+        Some(code) => json!({ "taskId": task_id, "error": error, "code": code }),
+        None => json!({ "taskId": task_id, "error": error }),
+    }
 }
 
 #[cfg(test)]
@@ -202,9 +207,17 @@ mod tests {
 
     #[test]
     fn error_shape_is_stable() {
-        let p = error_payload("t", "boom");
+        let p = error_payload("t", "boom", None);
+        assert!(p.get("code").is_none());
         assert_eq!(p["taskId"], "t");
         assert_eq!(p["error"], "boom");
         assert_eq!(p.as_object().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn error_payload_carries_the_failure_code() {
+        let p = error_payload("t", "no such host", Some("dns"));
+        assert_eq!(p["code"], "dns");
+        assert_eq!(p["error"], "no such host");
     }
 }

@@ -14,6 +14,8 @@
  * be optimistically removed.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 
 import type { IntentAck } from "@/services/transport";
 
@@ -71,6 +73,7 @@ vi.mock("@/components/ui", async () => {
       success: vi.fn(),
       info: vi.fn(),
       error: vi.fn(),
+      failure: (f: ToastFailure) => failureTo(toast.error, f),
       dismiss: vi.fn(),
     },
   };
@@ -194,7 +197,7 @@ describe("appStore — undoable tunnel delete (#5158)", () => {
     });
     undoAction()();
     await vi.waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("Failed to restore"))
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("Couldn't restore"))
     );
   });
 

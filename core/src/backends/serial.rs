@@ -13,7 +13,8 @@ use tracing::{debug, info, warn};
 use crate::config::SerialConfig;
 use crate::connection::{
     Capabilities, ConnectionType, EndCauseSlot, FieldType, OutputReceiver, OutputSender,
-    SelectOption, SessionEndCause, SettingsField, SettingsGroup, SettingsSchema,
+    SelectOption, SerialLineControl, SerialLinePort, SessionEndCause, SettingsField, SettingsGroup,
+    SettingsSchema,
 };
 use crate::errors::SessionError;
 use crate::files::FileBrowser;
@@ -59,6 +60,8 @@ struct ConnectedState {
     /// Why the port ended on its own (#5783): the reader or writer records
     /// [`SessionEndCause::DeviceGone`] when the port is lost.
     end_cause: EndCauseSlot,
+    /// BREAK / DTR / RTS control of the open port (#6753).
+    line_control: Arc<SerialLineControl>,
     /// Set to `true` by a graceful [`disconnect()`](ConnectionType::disconnect)
     /// before the state is dropped, so the [`Drop`] guard below becomes a no-op.
     /// The graceful path and the guard must never both abort the tasks.
@@ -179,6 +182,32 @@ fn flow_control_options() -> Vec<SelectOption> {
             description: None,
         },
     ]
+}
+
+/// The real port's line operations (#6753), behind the seam
+/// [`SerialLineControl`] is tested through.
+impl SerialLinePort for serial2_tokio::SerialPort {
+    fn set_break(&self, on: bool) -> std::io::Result<()> {
+        serial2_tokio::SerialPort::set_break(self, on)
+    }
+    fn set_dtr(&self, on: bool) -> std::io::Result<()> {
+        serial2_tokio::SerialPort::set_dtr(self, on)
+    }
+    fn set_rts(&self, on: bool) -> std::io::Result<()> {
+        serial2_tokio::SerialPort::set_rts(self, on)
+    }
+    fn read_dsr(&self) -> std::io::Result<bool> {
+        serial2_tokio::SerialPort::read_dsr(self)
+    }
+    fn read_cts(&self) -> std::io::Result<bool> {
+        serial2_tokio::SerialPort::read_cts(self)
+    }
+    fn read_cd(&self) -> std::io::Result<bool> {
+        serial2_tokio::SerialPort::read_cd(self)
+    }
+    fn read_ri(&self) -> std::io::Result<bool> {
+        serial2_tokio::SerialPort::read_ri(self)
+    }
 }
 
 /// Minimal async byte-source abstraction for the serial reader loop.
@@ -525,6 +554,10 @@ impl ConnectionType for Serial {
         let port_handle = open_serial_port(&parsed)?;
         connect_progress::report(ConnectStage::Session, None);
         let port = Arc::new(port_handle);
+        let line_control = Arc::new(SerialLineControl::new(
+            port.clone(),
+            parsed.flow_control == serial2::FlowControl::RtsCts,
+        ));
 
         let alive = Arc::new(AtomicBool::new(true));
         let end_cause = EndCauseSlot::new();
@@ -563,6 +596,7 @@ impl ConnectionType for Serial {
             writer_task,
             alive,
             end_cause,
+            line_control,
             disconnected: false,
         });
 
@@ -636,6 +670,12 @@ impl ConnectionType for Serial {
 
     fn file_browser(&self) -> Option<&dyn FileBrowser> {
         None
+    }
+
+    /// The open port's BREAK / DTR / RTS control (#6753); `None` while
+    /// disconnected.
+    fn serial_line_control(&self) -> Option<Arc<SerialLineControl>> {
+        self.state.as_ref().map(|s| s.line_control.clone())
     }
 }
 
@@ -999,6 +1039,67 @@ mod tests {
         .is_ok()
     }
 
+    /// A port whose line operations always succeed and do nothing (#6753).
+    struct NullLinePort;
+
+    impl SerialLinePort for NullLinePort {
+        fn set_break(&self, _on: bool) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn set_dtr(&self, _on: bool) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn set_rts(&self, _on: bool) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn read_dsr(&self) -> std::io::Result<bool> {
+            Ok(false)
+        }
+        fn read_cts(&self) -> std::io::Result<bool> {
+            Ok(false)
+        }
+        fn read_cd(&self) -> std::io::Result<bool> {
+            Ok(false)
+        }
+        fn read_ri(&self) -> std::io::Result<bool> {
+            Ok(false)
+        }
+    }
+
+    fn null_line_control() -> Arc<SerialLineControl> {
+        Arc::new(SerialLineControl::new(Arc::new(NullLinePort), false))
+    }
+
+    #[test]
+    fn serial_line_control_is_none_while_disconnected() {
+        assert!(Serial::new().serial_line_control().is_none());
+    }
+
+    /// A connected serial session hands out its port's line control (#6753),
+    /// the same instance every time, so every caller sees one line state.
+    #[tokio::test]
+    async fn serial_line_control_is_the_connected_ports() {
+        let (write_tx, _write_rx) = mpsc::channel::<Vec<u8>>(8);
+        let line_control = null_line_control();
+        let mut serial = Serial::new();
+        serial.state = Some(ConnectedState {
+            write_tx,
+            reader_task: tokio::spawn(async {}),
+            writer_task: tokio::spawn(async {}),
+            alive: Arc::new(AtomicBool::new(true)),
+            end_cause: EndCauseSlot::new(),
+            line_control: line_control.clone(),
+            disconnected: false,
+        });
+        let handed_out = serial.serial_line_control().expect("connected");
+        assert!(Arc::ptr_eq(&handed_out, &line_control));
+        // The location-independent seam (#6761) defaults to the same port.
+        assert!(serial.serial_line().is_some());
+        serial.disconnect().await.unwrap();
+        assert!(serial.serial_line_control().is_none());
+        assert!(serial.serial_line().is_none());
+    }
+
     /// Regression for CORE-020. Dropping a connected serial state WITHOUT a
     /// graceful `disconnect()` must still abort the detached reader/writer tasks
     /// (releasing the serial port they hold) via the `Drop` guard, so the tasks
@@ -1020,6 +1121,7 @@ mod tests {
             writer_task,
             alive: alive.clone(),
             end_cause: EndCauseSlot::new(),
+            line_control: null_line_control(),
             disconnected: false,
         };
 
@@ -1061,6 +1163,7 @@ mod tests {
             writer_task,
             alive: alive.clone(),
             end_cause: EndCauseSlot::new(),
+            line_control: null_line_control(),
             disconnected: true,
         };
 

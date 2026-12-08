@@ -38,10 +38,12 @@ GROUP_OF = {
     "monitoring": "connections",
     "external-files": "connections",
     "schedules": "automation",
+    "local-programs": "automation",
     "plugins": "general",
     "shell-integration": "general",
     "backup": "security",
     "import": "security",
+    "trusted-hosts": "security",
     "x-server": "advanced",
     "portable": "advanced",
 }
@@ -128,7 +130,8 @@ class TestProductRunSettingsGrouping(
             "The Settings nav groups settings by object; Advanced folds only two pages (#5860)",
             expect="Settings: General (… Open in termiHub, Plugins, Updates), Terminal, "
             "Connections (Connection defaults, Serial, Monitoring, External files), Automation "
-            "(Schedules), Security and data (… Backup & restore, Import & migration), and a "
+            "(Schedules, Local programs), Security and data (Passwords, Trusted hosts, … Backup & "
+            "restore, Import & migration), and a "
             "folded Advanced with X server and Portable mode",
         ):
             self.close_all_tabs()

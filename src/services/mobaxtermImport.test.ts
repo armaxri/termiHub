@@ -5,6 +5,7 @@ import {
   folderLabel,
   folderPathId,
   isImportable,
+  presentImportSessions,
 } from "./mobaxtermImport";
 
 function session(overrides: Partial<MobaxtermSession>): MobaxtermSession {
@@ -154,5 +155,56 @@ describe("buildMobaxtermImportPlan", () => {
     const s = session({});
     const plan = buildMobaxtermImportPlan([s], null, [], []);
     expect(plan.connections[0].config.config).not.toBe(s.settings);
+  });
+});
+
+describe("presentImportSessions (#6812)", () => {
+  const existing = (folderId: string | null, name = "Lab router"): SavedConnection => ({
+    id: `${folderId ?? ""}/${name}`,
+    name,
+    folderId,
+    config: { type: "ssh", config: { host: "10.0.0.1", port: 22, username: "netops" } },
+  });
+  const LAB: ConnectionFolder = { id: "Lab", name: "Lab", parentId: null, isExpanded: true };
+
+  it("marks a session already in the folder it would land in", () => {
+    const present = presentImportSessions([session({})], null, [], [existing(null)]);
+    expect([...present]).toEqual(["moba-0"]);
+  });
+
+  it("resolves MobaXterm's folder path under the target folder", () => {
+    const inLab = session({ folderPath: ["Lab"] });
+    expect([...presentImportSessions([inLab], null, [LAB], [existing("Lab")])]).toEqual(["moba-0"]);
+    // The same session at the root is not the one in Lab.
+    expect(presentImportSessions([session({})], null, [LAB], [existing("Lab")]).size).toBe(0);
+  });
+
+  it("never marks a session whose folder the import would create", () => {
+    const inNew = session({ folderPath: ["New"] });
+    expect(presentImportSessions([inNew], null, [], [existing(null)]).size).toBe(0);
+  });
+
+  it("ignores skipped sessions", () => {
+    expect(presentImportSessions([SKIPPED], null, [], [existing(null, "Docs")]).size).toBe(0);
+  });
+
+  it("skips present sessions by default, and copies them when ticked", () => {
+    const sessions = [
+      session({}),
+      session({ key: "moba-1", name: "New box", settings: { host: "10.9.9.9" } }),
+    ];
+    const existingConns = [existing(null)];
+    const present = presentImportSessions(sessions, null, [], existingConns);
+    // Default: the present one is left out, so nothing is duplicated.
+    const skip = buildMobaxtermImportPlan(
+      sessions.filter((s) => !present.has(s.key)),
+      null,
+      [],
+      existingConns
+    );
+    expect(skip.connections.map((c) => c.name)).toEqual(["New box"]);
+    // Import again as a copy: the present one gets the ` (2)` name.
+    const copy = buildMobaxtermImportPlan(sessions, null, [], existingConns);
+    expect(copy.connections.map((c) => c.name)).toEqual(["Lab router (2)", "New box"]);
   });
 });

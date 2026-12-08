@@ -4,7 +4,9 @@
  * upload ("Step 3 of 5 · Uploading the agent" with a determinate bar and sizes)
  * and after a failure (a plain kind, one next step, the raw text behind
  * Details). Also a host no agent is built for (#6659): no build preselected,
- * Start setup disabled, and a warning naming the processor.
+ * Start setup disabled, and a warning naming the processor. It opens on "Use
+ * local file" with the network sources disabled and a "Choose local file…"
+ * action in the warning, all above the fold at 800x600 (#6793).
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts agentSetupProgress`.
  * The shots land in `test-results/screens/agent-setup-progress/`, named
@@ -218,6 +220,25 @@ for (const viewport of WINDOWS) {
                 ""
               );
               await expect(page.locator(id("agent-setup-submit"))).toBeDisabled();
+              // The one source that can work is chosen, and the way forward is
+              // in view without scrolling (#6793).
+              const local = page.locator(id("agent-setup-source-local"));
+              await expect(local).toHaveAttribute("aria-checked", "true");
+              await expect(page.locator(id("agent-setup-binary-path"))).toBeFocused();
+              for (const source of ["github", "branch"]) {
+                await expect(page.locator(id(`agent-setup-source-${source}`))).toBeDisabled();
+                await expect(
+                  page.locator(id(`agent-setup-source-${source}-disabled-reason`))
+                ).toHaveText("No riscv64 build is released.");
+              }
+              const choose = warning.locator(id("agent-setup-arch-choose-local"));
+              await expect(choose).toHaveText("Choose local file…");
+              await expect(warning).toBeInViewport({ ratio: 1 });
+              await expect(choose).toBeInViewport({ ratio: 1 });
+              await expect(local).toBeInViewport({ ratio: 1 });
+              await expect(page.locator(id("agent-setup-binary-path"))).toBeInViewport({
+                ratio: 1,
+              });
               break;
             }
           }
