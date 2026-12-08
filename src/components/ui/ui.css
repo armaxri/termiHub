@@ -1187,6 +1187,55 @@
   animation: ui-fade-out var(--transition-fast);
 }
 
+/* ── Help tip: the one "?" (Radix Popover skin, #6902) ────────────────── */
+.ui-help-tip.ui-btn {
+  color: var(--text-secondary);
+}
+
+.ui-help-tip.ui-btn[aria-expanded="true"] {
+  color: var(--text-primary);
+}
+
+.ui-help-tip__content {
+  /* Never wider than the room left inside the window. */
+  max-width: min(
+    var(--help-tip-max-width),
+    var(--radix-popover-content-available-width, var(--help-tip-max-width))
+  );
+  overflow-wrap: break-word;
+  white-space: normal;
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--bg-dropdown);
+  color: var(--text-primary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-dropdown);
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  line-height: 1.4;
+  letter-spacing: var(--letter-spacing-ui);
+  z-index: var(--z-tooltip);
+  /* Unlike a tooltip, the help can be read at leisure and its text copied. */
+  user-select: text;
+}
+
+.ui-help-tip__content p {
+  margin: 0;
+}
+
+.ui-help-tip__content p + p {
+  margin-top: var(--spacing-xs);
+}
+
+.ui-help-tip__arrow {
+  fill: var(--bg-dropdown);
+}
+
+.ui-help-tip__content[data-state="open"] {
+  animation: ui-fade-in var(--transition-fast);
+}
+
 /* ── Modal (Radix Dialog skin) ──────────────────────────────────────── */
 .ui-modal__overlay {
   position: fixed;
@@ -1448,7 +1497,8 @@
 @media (prefers-reduced-motion: reduce) {
   .ui-modal__overlay[data-state],
   .ui-modal[data-state],
-  .ui-tooltip__content[data-state] {
+  .ui-tooltip__content[data-state],
+  .ui-help-tip__content[data-state] {
     animation: none;
   }
   .ui-btn,
