@@ -85,7 +85,9 @@ export function UpdateNotification() {
     showUndoToast(isDevelop ? "Skipped this build" : `Skipped v${updateInfo.latestVersion}`, {
       testId: "update-skip-toast",
       onUndo: () => {
-        undoSkipUpdate().catch((err: unknown) => toast.error(errorMessage(err)));
+        undoSkipUpdate().catch((err: unknown) =>
+          toast.failure({ title: "Couldn't undo the skip", reason: err })
+        );
       },
     });
   };
