@@ -16,6 +16,11 @@ export interface FolderMoveActions {
   moveTo: (folderId: string, parentId: string | null) => void;
   /** The folder and its subfolders: where a drag of it cannot drop. */
   subtreeIds: (folderId: string) => ReadonlySet<string>;
+  /**
+   * Why the folder cannot be dropped on the folder `overId` (#6895), or `null`
+   * when it can: into itself, a subfolder, or beside a same-named sibling.
+   */
+  dropRefusal: (folderId: string, overId: string) => string | null;
 }
 
 /** Props for {@link FolderMoveMenuItems}. */
