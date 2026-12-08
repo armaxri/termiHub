@@ -124,8 +124,9 @@ const SCROLL_TO: Record<TypeState, string> = {
   rdp: "host",
 };
 type TestState = "test-reached" | "test-refused" | "test-canceled";
+type WslState = "wsl-no-distributions" | "wsl-distribution-missing";
 
-const STATES: Record<TypeState | TestState, string> = {
+const STATES: Record<TypeState | TestState | WslState, string> = {
   serial: "Edit a serial connection: port, speed and framing.",
   telnet: "Edit a Telnet connection that signs in with a password.",
   "docker-new": "Edit a Docker connection that starts a new container from an image.",
@@ -138,6 +139,10 @@ const STATES: Record<TypeState | TestState, string> = {
   "test-reached": "Test a Telnet connection that answers: did it work, and was anything saved?",
   "test-refused": "Test a Telnet connection whose port is closed: what went wrong?",
   "test-canceled": "Cancel a Telnet test that hangs: is it clear the test stopped?",
+  "wsl-no-distributions":
+    "Create a WSL connection on a computer with no distribution installed: what to do?",
+  "wsl-distribution-missing":
+    "Edit a WSL connection whose distribution was removed: is the saved one still visible?",
 };
 
 const CAPTURES = new CaptureSet("editor-types", STATES);
@@ -169,6 +174,22 @@ const SCENARIO: VisualScenario = {
     ],
   },
 };
+
+/** The built-in types as `get_connection_types` sends them, WSL offering `distros` (#6991). */
+function typesWithWslDistros(distros: string[]): unknown[] {
+  const types = JSON.parse(
+    readFileSync(join(import.meta.dirname, "harness", "builtinConnectionTypes.json"), "utf8")
+  ) as TypeInfo[];
+  for (const field of types.find((t) => t.typeId === "wsl")!.schema.groups[0].fields) {
+    if (field.key !== "distribution") continue;
+    const options = distros.map((d) => ({ value: d, label: d }));
+    Object.assign(field, { fieldType: { type: "select", options }, default: distros[0] });
+  }
+  return types;
+}
+
+/** A WSL connection whose distribution is no longer installed (#6991). */
+const STALE_WSL_ROW = row("Old Ubuntu", "wsl", { distribution: "Ubuntu-22.04" });
 
 test.beforeAll(() => CAPTURES.writeIndex());
 
@@ -204,6 +225,54 @@ for (const win of CAPTURE_WINDOWS) {
           await restPointer(page);
           await CAPTURES.shoot(page, state, win, theme, EDITOR);
         }
+      });
+
+      // #6991: no distribution installed shows how to install one, not an
+      // empty locked select; a removed one stays visible as "(not found)".
+      test("WSL: no distributions", async ({ page }) => {
+        await boot(
+          page,
+          {
+            ...SCENARIO,
+            answers: { ...SCENARIO.answers, get_connection_types: typesWithWslDistros([]) },
+          },
+          theme
+        );
+        await openEditor(page, ROWS.wsl.id);
+        const notice = page.locator(`${EDITOR} ${id("wsl-no-distributions-notice")}`);
+        await expect(notice).toContainText("No WSL distributions are installed");
+        await expect(notice).toContainText("wsl --install");
+        await expect(page.locator(`${EDITOR} ${id("connection-editor-env-var-hint")}`)).toHaveCount(
+          0
+        );
+        await notice.evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await restPointer(page);
+        await CAPTURES.shoot(page, "wsl-no-distributions", win, theme, EDITOR);
+      });
+
+      test("WSL: a removed distribution stays visible", async ({ page }) => {
+        await boot(
+          page,
+          {
+            ...SCENARIO,
+            extraConnections: [...SCENARIO.extraConnections!, STALE_WSL_ROW],
+            answers: {
+              ...SCENARIO.answers,
+              get_connection_types: typesWithWslDistros(["Ubuntu-24.04"]),
+            },
+          },
+          theme
+        );
+        await openEditor(page, STALE_WSL_ROW.id);
+        const select = page.locator(`${EDITOR} ${id("field-distribution")}`);
+        await expect(select).toContainText("Ubuntu-22.04 (not found)");
+        await expect(select).toBeEnabled();
+        await expect(page.locator(`${EDITOR} ${id("field-distribution-stale")}`)).toBeVisible();
+        await page
+          .locator(`${EDITOR} ${id("dynamic-field-distribution")}`)
+          .evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await restPointer(page);
+        await CAPTURES.shoot(page, "wsl-distribution-missing", win, theme, EDITOR);
       });
 
       // Each on a fresh page, so no result of an earlier test shows (#6648).
