@@ -276,7 +276,12 @@ use termihub_core::monitoring::{
 /// failure's machine slug (`dns`, `timeout`, `unreachable`,
 /// `permission_denied`, …). An older desktop ignores both; from an older
 /// agent the desktop types the failure by its text.
-const AGENT_PROTOCOL_VERSION: &str = "0.50.0";
+/// Bumped to 0.51.0 for the additive `setBaudRate` action of
+/// `connection.serialLine` and the optional `state.baudRate` of
+/// `connection.serialLineState` (#6931): the desktop switches an
+/// agent-hosted serial port's rate while it stays open. An older desktop
+/// ignores the key; an older agent never sends it, so no switch is offered.
+const AGENT_PROTOCOL_VERSION: &str = "0.51.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -4223,10 +4228,11 @@ mod tests {
     /// `data.file_failure` of a file error (#6611), and 0.48.0 the optional
     /// `directory_fallback` of a `connection.create` result (#6757), and 0.49.0
     /// `connection.serialLineState` / `connection.serialLine` (#6761), and 0.50.0 the optional
-    /// `errorCode` of `tool.done` and `data.tool_failure` of `tool.run` (#6846).
+    /// `errorCode` of `tool.done` and `data.tool_failure` of `tool.run` (#6846),
+    /// and 0.51.0 the serial `setBaudRate` action and `state.baudRate` (#6931).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.50.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.51.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and

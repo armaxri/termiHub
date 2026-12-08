@@ -15,6 +15,7 @@ import {
 } from "@/services/networkApi";
 import type { NetworkToolRun, TracerouteHop } from "@/types/network";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
+import { hopRowActions } from "@/utils/networkToolActions";
 import { useReportNetworkRun } from "./networkToolTab";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
@@ -206,6 +207,8 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
         rows={formattedRows}
         rowTestIdPrefix="traceroute-hop"
         cellTestIds
+        rowActions={(i) => hopRowActions(hops[i]?.ip)}
+        rowLabel={(i) => `hop ${hops[i]?.hop ?? i + 1}`}
         footerTestId="traceroute-footer"
         footer={
           status === "completed"

@@ -172,6 +172,7 @@ async fn line_actions_reach_the_daemons_port() {
             dtr: true,
             rts: true,
             rts_flow_controlled: true,
+            baud_rate: None,
         }
     );
     line.apply_action(SerialLineAction::SendBreak { duration_ms: 5 })

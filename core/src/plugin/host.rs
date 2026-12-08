@@ -240,7 +240,8 @@ pub enum HostError {
     /// loaded regardless of any per-plugin acknowledgment (SEC-002 / PLG-006 /
     /// ARCH-008). The default state; the user must explicitly enable native
     /// plugins first. Fail-closed: this is checked before the library is even
-    /// located.
+    /// located. The Plugins view recognises this text and shows the plugin as
+    /// waiting for the switch (#6922); keep it in step with `pluginGateWait`.
     #[error("native plugins are disabled; enable native plugins and trust this plugin to load it")]
     NativePluginsDisabled,
 
@@ -249,7 +250,8 @@ pub enum HostError {
     /// requests — it was never acknowledged, its library changed since it was,
     /// its manifest now requests different access (#4294), or the
     /// acknowledgment predates access binding. Refused rather than loaded
-    /// (SEC-002 / PLG-006 / ARCH-008).
+    /// (SEC-002 / PLG-006 / ARCH-008). The Plugins view recognises this text and
+    /// shows the plugin as waiting for trust (#6922).
     #[error(
         "native plugin `{id}` is not trusted for its current library and access; review and \
          trust it to load"
@@ -1564,6 +1566,23 @@ mod tests {
             other => panic!("expected NativePluginNotTrusted, got {other:?}"),
         }
         assert!(!host.is_loaded("host-sec"));
+    }
+
+    /// The Plugins view tells these two refusals apart from a real load error
+    /// by their text and shows them as "Not running" with a link to the switch
+    /// or trust row (#6922, `pluginGateWait` in
+    /// `src/components/Plugins/pluginPresentation.ts`). Rewording either one
+    /// must update that helper too.
+    #[test]
+    fn native_gate_refusal_texts_match_what_the_ui_recognises() {
+        assert!(HostError::NativePluginsDisabled
+            .to_string()
+            .starts_with("native plugins are disabled"));
+        assert!(HostError::NativePluginNotTrusted {
+            id: "kube-exec".into()
+        }
+        .to_string()
+        .starts_with("native plugin `kube-exec` is not trusted "));
     }
 
     #[test]

@@ -19,6 +19,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
+import { sizeSidebarToMin } from "./sidebarSize";
 import { SCREENS } from "./surfaces";
 
 declare global {
@@ -61,16 +62,7 @@ async function boot(page: Page): Promise<void> {
     if (state.sidebarView !== "connections" || state.sidebarCollapsed)
       state.setSidebarView("connections");
   });
-  const width = Number(
-    await page.locator("[role=separator][aria-valuemin]").first().getAttribute("aria-valuemin")
-  );
-  await page.evaluate(
-    (w) =>
-      (
-        window.__visual.store.getState() as unknown as { setSidebarWidth(w: number): void }
-      ).setSidebarWidth(w),
-    width
-  );
+  await sizeSidebarToMin(page);
   await settle(page);
 }
 

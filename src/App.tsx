@@ -39,6 +39,7 @@ import { ShortcutsOverlay } from "@/components/KeyboardShortcuts/ShortcutsOverla
 import { CommandPalette } from "@/components/CommandPalette/CommandPalette";
 import { OverlayViewPanel } from "@/components/Settings/OverlayViewPanel";
 import { LargePasteDialog } from "@/components/Terminal/LargePasteDialog";
+import { SerialBaudRateDialog } from "@/components/Terminal/SerialBaudRateDialog";
 import { OpenSavedFileDialog } from "@/components/Terminal/OpenSavedFileDialog";
 import { ConfirmCloseTabDialog } from "@/components/Terminal/ConfirmCloseTabDialog";
 import { ConfirmSessionCloseDialog } from "@/components/Terminal/ConfirmSessionCloseDialog";
@@ -50,6 +51,7 @@ import { UpdateNotification } from "@/components/UpdateNotification/UpdateNotifi
 import { XServerConnectConsent } from "@/components/OpenConnections/XServerConnectConsent";
 import { PluginDenialToasts } from "@/components/Plugins/PluginDenialToasts";
 import { Announcer, ErrorBoundary, ToastProvider, TooltipProvider } from "@/components/ui";
+import { NotificationHistory } from "@/components/ui/Toast/NotificationHistory";
 import { installSessionAnnouncements } from "@/store/statusAnnouncements";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { useFocusRecovery } from "@/hooks/useFocusRecovery";
@@ -418,6 +420,7 @@ function App() {
           <SshKeyboardInteractivePrompt />
           <LocalProcessAuthDialog />
           <RunReplaceDialog />
+          <SerialBaudRateDialog />
           <WorkflowParamPromptDialog />
           <AutomationEditorHost />
           <RecordingHost />
@@ -505,6 +508,7 @@ function App() {
           <SessionRestoreDialog />
           <XServerConnectConsent />
           <ToastProvider />
+          <NotificationHistory />
           <Announcer />
         </div>
       </TooltipProvider>

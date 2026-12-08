@@ -359,4 +359,54 @@ describe("ConnectionErrorDialog", () => {
       expect(q("connection-error-edit")).toBeNull();
     });
   });
+
+  // A host that is not there is pinged or looked up next (#6833).
+  describe("network tool next step (#6833)", () => {
+    const q = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+
+    it.each([
+      ["unreachable", "ping", "Ping host"],
+      ["timeout", "ping", "Ping host"],
+      ["dns", "dns-lookup", "Look up host"],
+    ] as const)("offers %s a %s step", (category, tool, label) => {
+      const onNetworkStep = vi.fn();
+      const onOpenChange = vi.fn();
+      render(
+        <ConnectionErrorDialog
+          open={true}
+          onOpenChange={onOpenChange}
+          error={makeError(category)}
+          onEditConnection={vi.fn()}
+          onNetworkStep={onNetworkStep}
+        />
+      );
+      const step = q(`connection-error-${tool}`);
+      expect(step?.textContent).toBe(label);
+      // Edit connection stays the primary action.
+      expect(q("connection-error-edit")?.className).toContain("primary");
+      act(() => step?.click());
+      expect(onNetworkStep).toHaveBeenCalledWith(tool);
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it("offers no network step for a refused connect or without a handler", () => {
+      render(
+        <ConnectionErrorDialog
+          open={true}
+          onOpenChange={vi.fn()}
+          error={makeError("refused")}
+          onNetworkStep={vi.fn()}
+        />
+      );
+      expect(q("connection-error-ping")).toBeNull();
+      render(
+        <ConnectionErrorDialog
+          open={true}
+          onOpenChange={vi.fn()}
+          error={makeError("unreachable")}
+        />
+      );
+      expect(q("connection-error-ping")).toBeNull();
+    });
+  });
 });

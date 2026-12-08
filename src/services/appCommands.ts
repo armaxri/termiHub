@@ -8,6 +8,7 @@
  */
 import {
   Activity,
+  Bell,
   FileArchive,
   FileText,
   Info,
@@ -17,6 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
+import { openNotificationHistory } from "@/components/ui/Toast/toastHistory";
 import { useServicesView } from "@/components/ServicesSidebar/servicesView";
 import {
   OPTIONAL_ITEMS,
@@ -105,5 +107,12 @@ export function buildAppCommands(): AppCommand[] {
     },
     ...viewCommands(),
     ...gearCommands(),
+    // The status bar bell's panel (#6904), for keyboard users.
+    {
+      id: "recent-notifications",
+      label: "Recent notifications",
+      icon: Bell,
+      run: openNotificationHistory,
+    },
   ];
 }

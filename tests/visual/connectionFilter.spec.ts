@@ -26,6 +26,7 @@ import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { MIN_HEAD_READ_CHARS } from "../../src/utils/middleTruncation";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
+import { setSidebarWidth, sidebarMinWidth } from "./sidebarSize";
 import { SCREENS } from "./surfaces";
 
 declare global {
@@ -72,23 +73,9 @@ const SCENARIO: VisualScenario = {
   ],
 };
 
-/**
- * The sidebar's resize handle. Not just any `separator` with a minimum: a
- * panel split's handle (minimum 0, in per cent) would set the sidebar to its
- * clamp and leave `extra` without effect.
- */
-const SIDEBAR_HANDLE = '[role=separator][aria-label="Resize sidebar"]';
-
-/** Set the sidebar `extra` pixels wider than its minimum width. */
+/** Set the sidebar `extra` pixels wider than its minimum width (#6908 helper). */
 async function sidebarAtMinimum(page: Page, extra = 0): Promise<void> {
-  const width = Number(await page.locator(SIDEBAR_HANDLE).getAttribute("aria-valuemin"));
-  await page.evaluate(
-    (w) =>
-      (
-        window.__visual.store.getState() as unknown as { setSidebarWidth(w: number): void }
-      ).setSidebarWidth(w),
-    width + extra
-  );
+  await setSidebarWidth(page, (await sidebarMinWidth(page)) + extra);
   await settle(page);
 }
 

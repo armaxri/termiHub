@@ -15,7 +15,9 @@ const toastError = vi.hoisted(() => vi.fn());
 vi.mock("@/components/ui", () => ({ toast: { error: toastError } }));
 
 import {
+  COMMON_BAUD_RATES,
   TERMINAL_NOTE_EVENT,
+  parseBaudRate,
   isSerialTerminalTab,
   probeAgentSerialLine,
   refreshSerialLineState,
@@ -51,6 +53,23 @@ describe("serialLineMarker", () => {
     expect(serialLineMarker({ kind: "pulseDtr", durationMs: 100 }, at)).toBe(
       "— DTR pulsed 12:04:31 —"
     );
+    expect(serialLineMarker({ kind: "setBaudRate", baudRate: 921600 }, at)).toBe(
+      "— baud rate 921600 12:04:31 —"
+    );
+  });
+});
+
+describe("parseBaudRate (#6931)", () => {
+  it("accepts a positive whole number and nothing else", () => {
+    expect(parseBaudRate(" 1843200 ")).toBe(1843200);
+    for (const bad of ["", "0", "-9600", "9600.5", "fast", "1e6", "99999999999"]) {
+      expect(parseBaudRate(bad)).toBeNull();
+    }
+  });
+
+  it("lists the common rates ascending, ESP32 and Rockchip rates included", () => {
+    expect([...COMMON_BAUD_RATES].sort((a, b) => a - b)).toEqual([...COMMON_BAUD_RATES]);
+    for (const rate of [74880, 921600, 1500000]) expect(COMMON_BAUD_RATES).toContain(rate);
   });
 });
 
