@@ -26,6 +26,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
+import { sizeSidebarToMin } from "./sidebarSize";
 import { SCREENS } from "./surfaces";
 
 declare global {
@@ -83,10 +84,7 @@ async function showSidebar(page: Page, view: string, min = true): Promise<void> 
   }, view);
   await page.locator("[data-testid=sidebar]").waitFor();
   if (min) {
-    const width = Number(
-      await page.locator("[role=separator][aria-valuemin]").first().getAttribute("aria-valuemin")
-    );
-    await store(page, "setSidebarWidth", width);
+    await sizeSidebarToMin(page);
   }
   await settle(page);
 }
