@@ -133,7 +133,7 @@ struct StoredNotice {
 pub struct RestoreSafetyNotice {
     pub kind: SafetyNoticeKind,
     pub record: SafetyCopyRecord,
-    /// The folder that holds the safety copy ("Show file").
+    /// The folder that holds the safety copy ("Show safety copy").
     pub folder: String,
     /// The safety copy's full path; it is gone once a restore was undone.
     pub path: String,

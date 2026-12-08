@@ -22,6 +22,35 @@ describe("classifyNetworkError", () => {
   });
 });
 
+describe("classifyNetworkError with a backend code (#6846)", () => {
+  it.each([
+    ["dns", "dns"],
+    ["timeout", "timeout"],
+    ["agent_timeout", "timeout"],
+    ["unreachable", "unreachable"],
+    ["refused", "unreachable"],
+    ["permission_denied", "permission"],
+    ["invalid_params", "invalid"],
+  ])("reads code %s as %s", (code, kind) => {
+    // The code decides even when the text says nothing (a localised OS error).
+    expect(classifyNetworkError("Fehler", code)).toBe(kind);
+  });
+
+  it("prefers the code over the text", () => {
+    expect(classifyNetworkError("Could not resolve host x", "timeout")).toBe("timeout");
+  });
+
+  it("falls back to the text without a code (an older agent)", () => {
+    expect(classifyNetworkError("Could not resolve host x", undefined)).toBe("dns");
+    expect(classifyNetworkError("Could not resolve host x", null)).toBe("dns");
+  });
+
+  it("falls back to the text for a generic code", () => {
+    expect(classifyNetworkError("Host unreachable: x", "remote_error")).toBe("unreachable");
+    expect(classifyNetworkError("boom", "network_error")).toBe("other");
+  });
+});
+
 describe("networkErrorCopy", () => {
   it("offers a DNS lookup when a host name does not resolve", () => {
     for (const tool of ["ping", "traceroute", "port-scanner"] as const) {

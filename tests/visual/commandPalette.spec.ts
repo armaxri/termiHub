@@ -7,6 +7,10 @@
  *   long command and service lists last (#6676);
  * - a command that can do nothing here says why on its row, in readable text,
  *   not italic, and the row's reason stays inside the dialog;
+ * - a search finds settings, listed last under their own label, and a search
+ *   that finds nothing names what was typed and offers to search Settings
+ *   for it (#6675); a miss that reads as a host offers a new connection to it
+ *   first, and that opens the connection editor with the host filled in (#6685);
  * - the shortcuts overlay lists "Show keyboard shortcuts" once, with both keys,
  *   and a key that is not set reads "Not set" as plain text, not as a key cap.
  *
@@ -125,6 +129,51 @@ for (const viewport of [
         expect.soft(clipped, "the reason is cut").toBe(false);
         await audit(page, PALETTE, "disabled");
         await shoot(page, "disabled-reason");
+      });
+
+      test("a search lists settings last and a miss offers a settings search", async ({ page }) => {
+        await boot(page, theme);
+        await openWith(page, "setCommandPaletteOpen");
+        const input = page.locator(id("command-palette-input"));
+        await input.fill("scrollback");
+        await expect(page.locator(id("command-palette-section-settings"))).toHaveText("Settings");
+        await expect(
+          page.locator(id("command-palette-item-setting:scrollbackBuffer"))
+        ).toBeVisible();
+        await audit(page, PALETTE, "settings");
+        await shoot(page, "settings");
+
+        await input.fill("zzzz-nothing");
+        const empty = page.locator(id("command-palette-empty"));
+        await expect(empty).toContainText("Nothing matches “zzzz-nothing”.");
+        await expect(empty).not.toContainText("Open this list any time");
+        await expect(page.locator(id("command-palette-search-settings"))).toHaveText(
+          "Search settings for “zzzz-nothing”"
+        );
+        await expect(page.locator(id("command-palette-new-connection"))).toHaveCount(0);
+        await audit(page, PALETTE, "no-match");
+        await shoot(page, "no-match");
+      });
+
+      test("a miss that reads as a host offers a new connection to it", async ({ page }) => {
+        await boot(page, theme);
+        await openWith(page, "setCommandPaletteOpen");
+        await page.locator(id("command-palette-input")).fill("db01.example.com");
+        const offer = page.locator(id("command-palette-new-connection"));
+        await expect(offer).toHaveText("New connection to db01.example.com…");
+        await expect(page.locator(id("command-palette-search-settings"))).toBeVisible();
+        await audit(page, PALETTE, "no-match-host");
+        await shoot(page, "no-match-host");
+
+        await offer.click();
+        await expect(page.locator(PALETTE)).toHaveCount(0);
+        // The seeded SSH type draws no host field here; the editor names the new
+        // connection after its target, so the prefilled host shows there.
+        await expect(
+          page.locator(
+            `.connection-editor:not([style*="display: none"]) ${id("connection-editor-name-input")}`
+          )
+        ).toHaveAttribute("placeholder", "db01.example.com");
       });
 
       test("the shortcuts overlay lists an action once and keys not set as text", async ({

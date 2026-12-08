@@ -377,7 +377,7 @@ describe("TerminalSettings", () => {
       '[data-testid="settings-scrollback-buffer-help"]'
     );
     expect(help).not.toBeNull();
-    act(() => help?.focus());
+    act(() => help?.click());
     expect(document.body.textContent?.toLowerCase()).toContain("memory");
   });
 

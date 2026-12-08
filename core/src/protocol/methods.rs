@@ -13,7 +13,9 @@
 
 use crate::config::{DockerConfig, EnvVar, SerialConfig, SshConfig, VolumeMount};
 pub use crate::connection::ConnectionTypeInfo;
-use crate::connection::{SessionEndCause, SshNegotiatedAlgorithms};
+use crate::connection::{
+    SerialLineAction, SerialLineState, SessionEndCause, SshNegotiatedAlgorithms,
+};
 use crate::monitoring::{KillSignal, MonitorStatus, MonitorStatusReason, ProcessInfo, SystemStats};
 use crate::service::ServiceStatus;
 #[cfg(feature = "ssh")]
@@ -102,6 +104,14 @@ pub const CONNECTION_PROCESSES_KILL: &str = "connection.processes.kill";
 /// The algorithms a held SSH session's transport negotiated (protocol 0.44.0,
 /// #5896), for the desktop's "Connection security" popover.
 pub const CONNECTION_SSH_ALGORITHMS: &str = "connection.sshAlgorithms";
+
+/// The DTR / RTS levels of a held serial session (protocol 0.49.0, #6761),
+/// for the serial rows of the desktop's terminal menus.
+pub const CONNECTION_SERIAL_LINE_STATE: &str = "connection.serialLineState";
+
+/// Send a BREAK, set DTR / RTS or pulse DTR on a held serial session
+/// (protocol 0.49.0, #6761).
+pub const CONNECTION_SERIAL_LINE: &str = "connection.serialLine";
 
 // Saved connection & folder CRUD (agent-hosted connection store).
 pub const CONNECTIONS_LIST: &str = "connections.list";
@@ -831,6 +841,12 @@ pub struct SessionCreateResult {
     pub created_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub definition_id: Option<String>,
+    /// A local shell whose starting directory was missing and which started
+    /// in home instead (#6757), so the desktop can offer to edit the
+    /// connection. Additive: omitted when the shell started where asked, and
+    /// absent from an older agent's result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory_fallback: Option<crate::connection::DirectoryFallback>,
 }
 
 // ── session.list ────────────────────────────────────────────────────
@@ -1652,6 +1668,35 @@ pub struct SshAlgorithmsResult {
     pub algorithms: Option<SshNegotiatedAlgorithms>,
 }
 
+// ── connection.serialLineState / connection.serialLine (#6761) ───────
+
+/// Params for `connection.serialLineState`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SerialLineStateParams {
+    /// The session to ask about; it must be held by the calling client.
+    pub session_id: String,
+}
+
+/// Result of `connection.serialLineState` and `connection.serialLine`:
+/// `state` is `null` (only from `serialLineState`) for a session without a
+/// serial line to control — not a serial session, a port being reopened, or
+/// a session daemon started by an older agent.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SerialLineStateResult {
+    #[serde(default)]
+    pub state: Option<SerialLineState>,
+}
+
+/// Params for `connection.serialLine`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SerialLineParams {
+    /// The serial session to act on; it must be held by the calling client.
+    pub session_id: String,
+    /// The line action, in the desktop's IPC shape
+    /// (`{"kind": "sendBreak", "durationMs": 300}`, …).
+    pub action: SerialLineAction,
+}
+
 // ── agent.shutdown ──────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2169,6 +2214,12 @@ pub struct ToolDoneNotification {
     /// returned its partial aggregate).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The failure's stable machine slug (protocol 0.50.0, #6846) — e.g.
+    /// `dns`, `timeout`, `unreachable`, `permission_denied`,
+    /// `invalid_params`. Absent on success, for an uncategorised failure, and
+    /// from an older agent; the desktop then types the failure by its text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
     /// `true` when the run stopped early — `tool.cancel`, or the agent's
     /// per-run lifetime cap.
     #[serde(default)]
@@ -3306,6 +3357,7 @@ mod tests {
             status: "running".to_string(),
             created_at: "2026-02-14T10:30:00Z".to_string(),
             definition_id: None,
+            directory_fallback: None,
         };
         let v = serde_json::to_value(&result).unwrap();
         assert_eq!(v["session_id"], "abc-123");
@@ -3420,9 +3472,40 @@ mod tests {
             status: "running".to_string(),
             created_at: "2026-02-14T10:30:00Z".to_string(),
             definition_id: Some("def-42".to_string()),
+            directory_fallback: None,
         };
         let v = serde_json::to_value(&result).unwrap();
         assert_eq!(v["definition_id"], "def-42");
+    }
+
+    /// #6757: a local shell's directory fallback rides along, camelCase
+    /// inside, and an older agent's result without it still parses.
+    #[test]
+    fn session_create_result_carries_the_directory_fallback() {
+        let result = SessionCreateResult {
+            session_id: "s-1".to_string(),
+            title: "Local".to_string(),
+            session_type: "local".to_string(),
+            status: "running".to_string(),
+            created_at: "2026-02-14T10:30:00Z".to_string(),
+            definition_id: None,
+            directory_fallback: Some(crate::connection::DirectoryFallback {
+                missing: "/srv/gone".to_string(),
+                started_in: Some("/home/u".to_string()),
+            }),
+        };
+        let v = serde_json::to_value(&result).unwrap();
+        assert_eq!(v["directory_fallback"]["missing"], "/srv/gone");
+        assert_eq!(v["directory_fallback"]["startedIn"], "/home/u");
+        let back: SessionCreateResult = serde_json::from_value(v).unwrap();
+        assert_eq!(back.directory_fallback, result.directory_fallback);
+
+        let old: SessionCreateResult = serde_json::from_value(json!({
+            "session_id": "s-1", "title": "T", "type": "local",
+            "status": "running", "created_at": "2026-02-14T10:30:00Z"
+        }))
+        .unwrap();
+        assert_eq!(old.directory_fallback, None);
     }
 
     #[test]
@@ -4736,6 +4819,8 @@ mod tests {
         assert_eq!(CONNECTION_EVICTED, "connection.evicted");
         assert_eq!(CONNECTION_FILES_ONLY, "connection.filesOnly");
         assert_eq!(CONNECTION_SSH_ALGORITHMS, "connection.sshAlgorithms");
+        assert_eq!(CONNECTION_SERIAL_LINE_STATE, "connection.serialLineState");
+        assert_eq!(CONNECTION_SERIAL_LINE, "connection.serialLine");
         assert_eq!(CONNECTION_RECONNECT, "connection.reconnect");
         assert_eq!(CONNECTION_MONITORING_DATA, "connection.monitoring.data");
         assert_eq!(CONNECTION_MONITORING_STATUS, "connection.monitoring.status");
@@ -4771,6 +4856,7 @@ mod tests {
             status: "running".to_string(),
             created_at: "2026-02-14T10:30:00Z".to_string(),
             definition_id: None,
+            directory_fallback: None,
         };
         let v = serde_json::to_value(&result).unwrap();
         assert_eq!(

@@ -143,6 +143,7 @@ export function HttpMonitorEditor({
           icon={running ? <RotateCw size={ICON_SIZE.sm} /> : <Play size={ICON_SIZE.sm} />}
           pendingLabel={running ? "Restarting…" : "Starting…"}
           errorToast={false}
+          successFlash={false}
           type="submit"
           disabled={!errors.valid}
           onClick={onSaveAndRun}

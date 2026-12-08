@@ -102,14 +102,32 @@ describe("CutName among siblings in a narrow label (#6471)", () => {
     const label = await renderMeasured(<CutName text={PROD} siblings={[PROD, STAGING]} />);
     const tail = label.querySelector<HTMLElement>(".ui-truncate__tail");
     expect(tail?.textContent).toBe("cluster");
-    expect(tail?.dataset.siblingTail).toBe("production cluster");
     expect(label.textContent).toBe(PROD);
   });
 
-  it("keeps the sibling tail while the head still has room for `K…`", async () => {
-    layout(20);
+  it("cuts the name alone when its sibling tail would leave the head a stub (#6861)", async () => {
+    // Room for `Ku…production cluster`: two characters do not read as the name.
+    layout(21);
+    const label = await renderMeasured(<CutName text={PROD} siblings={[PROD, STAGING]} />);
+    expect(label.querySelector(".ui-truncate__tail")?.textContent).toBe("cluster");
+  });
+
+  it("keeps the sibling tail while the head still has room for `Kube…`", async () => {
+    layout(23);
     const label = await renderMeasured(<CutName text={PROD} siblings={[PROD, STAGING]} />);
     expect(label.querySelector(".ui-truncate__tail")?.textContent).toBe("production cluster");
+  });
+
+  it("keeps whole words of no more than its tail's length before the head is a stub (#6861)", async () => {
+    const NIGHTLY = "Nightly backup of the Frankfurt database replica";
+    // Room for `Nigh…database replica`, but the selected row gives it less.
+    layout(20);
+    const narrow = await renderMeasured(<CutName text={NIGHTLY} />);
+    expect(narrow.querySelector(".ui-truncate__tail")?.textContent).toBe("replica");
+    expect(narrow.textContent).toBe(NIGHTLY);
+    layout(21);
+    const wider = await renderMeasured(<CutName text={NIGHTLY} />);
+    expect(wider.querySelector(".ui-truncate__tail")?.textContent).toBe("database replica");
   });
 
   it("keeps the sibling tail where nothing can be measured", async () => {

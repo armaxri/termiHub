@@ -52,7 +52,8 @@ class TestProductRunCredentialNoneState(
             "security-none.default",
             "With no storage, Security names the options as their cards do and offers no "
             "vault action (#5685)",
-            expect="#5685: Settings ▸ Security with 'Don't save passwords' selected; Shared "
+            expect="#5685/#6695: Settings ▸ Security with no card selected and a 'Not chosen "
+            "yet' line under the cards (a fresh profile has made no choice); Shared "
             "credentials and Back up saved passwords each show one line 'choose OS Keychain "
             "or Master password above …' and no New shared credential / Open backup button",
         ):

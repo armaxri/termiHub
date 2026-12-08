@@ -222,3 +222,29 @@ describe("WorkspaceSettingsSection (PROD-052)", () => {
     });
   });
 });
+
+describe("default working directory focus request (#6757)", () => {
+  function renderFocused(nonce: number | undefined) {
+    act(() => {
+      root.render(
+        withTooltip(
+          <WorkspaceSettingsSection
+            value={{ defaultWorkingDirectory: "~/gone" }}
+            onChange={vi.fn()}
+            focusDefaultDirectory={nonce}
+          />
+        )
+      );
+    });
+  }
+
+  it("focuses the field when asked, and again for a repeat request", () => {
+    renderFocused(undefined);
+    expect(document.activeElement).not.toBe(q("workspace-settings-default-dir"));
+    renderFocused(1);
+    expect(document.activeElement).toBe(q("workspace-settings-default-dir"));
+    (document.activeElement as HTMLElement).blur();
+    renderFocused(2);
+    expect(document.activeElement).toBe(q("workspace-settings-default-dir"));
+  });
+});

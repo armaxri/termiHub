@@ -34,7 +34,10 @@ const STAMP = "2026-12-07T12:00:00Z";
 const NOTICE = id("restore-safety-notice");
 
 const STATES = {
-  restored: "After the restart: the restore is done; can I go back, and where is my old setup?",
+  restored:
+    "After the restart: the restore is done; can I go back, what does Keep safety copy keep, and where is the safety copy?",
+  "delete-confirm":
+    "Delete safety copy was chosen: does it say that Undo restore is no longer possible?",
   "undo-confirm": "Undo restore was chosen: what exactly happens now?",
   undone: "After undoing: is my previous setup back?",
   "preview-replace": "Before restoring with Replace: is my current setup safe?",
@@ -129,11 +132,26 @@ for (const viewport of WINDOWS) {
         expect.soft(box.y + box.height, state).toBeLessThanOrEqual(viewport.height);
       }
 
+      test("restored, then delete the safety copy", async ({ page }) => {
+        await boot(page, theme, {
+          answers: { get_restore_safety_notice: restoreNotice("restored") },
+        });
+        await page.locator(NOTICE).waitFor();
+        await page.locator(id("restore-safety-delete")).click();
+        const dialog = page.locator(id("restore-safety-delete-dialog"));
+        await expect(dialog).toContainText("You can no longer undo this restore");
+        await shot(page, "delete-confirm", id("restore-safety-delete-dialog"));
+        await page.locator(id("restore-safety-delete-cancel")).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(page.locator(NOTICE)).toBeVisible();
+      });
+
       test("restored, then undo", async ({ page }) => {
         await boot(page, theme, {
           answers: { get_restore_safety_notice: restoreNotice("restored") },
         });
         await page.locator(NOTICE).waitFor();
+        await expect(page.locator(id("restore-safety-keep-hint"))).toContainText("30 days");
         await shot(page, "restored", NOTICE);
         await page.locator(id("restore-safety-undo")).click();
         await expect(page.locator(id("restore-safety-message"))).toContainText("restarts termiHub");

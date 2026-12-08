@@ -132,8 +132,8 @@ describe("DiagnosticResultsTable — row actions (#6833)", () => {
     rightClick(q("port-scanner-result-0")!);
     select("row-action-port-scanner-result-new-ssh");
     expect(openConnectionEditorTab).toHaveBeenCalledWith("new", null, undefined, {
-      typeId: "ssh",
-      settings: { host: "10.0.0.5", port: 22 },
+      type: "ssh",
+      config: { host: "10.0.0.5", port: 22 },
     });
   });
 

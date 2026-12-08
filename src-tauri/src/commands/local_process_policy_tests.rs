@@ -386,7 +386,7 @@ fn a_refusal_names_the_program_the_file_and_where_to_allow_it() {
         "\"true\"",
         "/usr/bin/true",
         "Always allow",
-        "Settings ▸ Security",
+        "Settings ▸ Local programs",
     ] {
         assert!(reason.contains(part), "{part}: {reason}");
     }

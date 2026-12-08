@@ -301,6 +301,11 @@ pub struct ServerState {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub restart_pending: bool,
+    /// While it waits: until when, in epoch milliseconds, so the row formats the
+    /// time itself; after that, it is not started (#6892). Older builds send none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(type = "number", optional))]
+    pub waits_until_ms: Option<i64>,
 }
 
 /// Top-level schema for the embedded_servers.json file.

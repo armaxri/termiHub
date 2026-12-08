@@ -95,7 +95,7 @@ describe("result row actions (#6833)", () => {
       kind: "new-connection",
       id: "new-ssh",
       label: "New SSH connection to this host",
-      prefill: { typeId: "ssh", settings: { host: "db1", port: 22 } },
+      prefill: { type: "ssh", config: { host: "db1", port: 22 } },
     });
     const telnet = portScanRowActions("sw1", 23, "open").find((a) => a.kind === "new-connection");
     expect(telnet?.label).toBe("New Telnet connection to this host");
@@ -113,8 +113,8 @@ describe("result row actions (#6833)", () => {
   });
 
   it("titles a prefilled new connection by its type", () => {
-    expect(newConnectionTitle({ typeId: "ssh", settings: {} })).toBe("New SSH connection");
-    expect(newConnectionTitle({ typeId: "vnc", settings: {} })).toBe("New connection");
+    expect(newConnectionTitle({ type: "ssh", config: {} })).toBe("New SSH connection");
+    expect(newConnectionTitle({ type: "vnc", config: {} })).toBe("New connection");
   });
 });
 

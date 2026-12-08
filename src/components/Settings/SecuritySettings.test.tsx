@@ -1,4 +1,4 @@
-import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
+import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -7,7 +7,6 @@ import { fakeBackend, type FakeBackend } from "@/test/fakeBackend";
 import type { SwitchCredentialStoreResult } from "@/types/credential";
 import { OS_AUTH_UNAVAILABLE } from "@/test/osAuthFixtures";
 import { useAppStore } from "@/store/appStore";
-import { currentSettingsView } from "@/store/settingsBridge";
 import { SecuritySettings } from "./SecuritySettings";
 import { checkA11y } from "@/test/axe";
 import { pressRadioArrow } from "@/test/radioKeyboard";
@@ -576,56 +575,16 @@ describe("SecuritySettings", () => {
     expect(query("change-password-dialog")).not.toBeNull();
   });
 
-  describe("workflow local process execution (#1857)", () => {
-    it("shows the opt-in toggle, off by default, with no allowlist section", async () => {
-      useAppStore.setState({
-        credentialStoreStatus: { mode: "none", status: "unlocked" },
-      });
-      await render();
-
-      expect(query("workflow-local-process-toggle")).not.toBeNull();
-      // The allowlist section only appears once the opt-in is on.
-      expect(query("workflow-allowlist")).toBeNull();
-      expect(query("workflow-allowlist-empty")).toBeNull();
+  it("no longer shows the local-programs switch or the trust lists (#6677)", async () => {
+    useAppStore.setState({
+      credentialStoreStatus: { mode: "none", status: "unlocked" },
     });
+    await render();
 
-    it("enabling the opt-in persists the setting", async () => {
-      useAppStore.setState({
-        credentialStoreStatus: { mode: "none", status: "unlocked" },
-      });
-      // It only works with experimental features on (#6701).
-      seedSettings({ experimentalFeaturesEnabled: true });
-      await render();
-
-      const toggle = query("workflow-local-process-toggle") as HTMLElement;
-      await act(async () => {
-        toggle.click();
-      });
-
-      expect(currentSettingsView().workflowLocalProcessEnabled).toBe(true);
-    });
-
-    it("lists allowed programs and removes one on click", async () => {
-      useAppStore.setState({
-        credentialStoreStatus: { mode: "none", status: "unlocked" },
-      });
-      seedSettings({
-        workflowLocalProcessEnabled: true,
-        workflowLocalProcessAllowlist: ["notify-send", "echo"],
-      });
-      await render();
-
-      const list = query("workflow-allowlist");
-      expect(list).not.toBeNull();
-      expect(list?.querySelectorAll("li")).toHaveLength(2);
-
-      const remove = query("workflow-allowlist-remove-echo") as HTMLElement;
-      await act(async () => {
-        remove.click();
-      });
-
-      expect(currentSettingsView().workflowLocalProcessAllowlist).toEqual(["notify-send"]);
-    });
+    expect(query("security-credential-storage-title")).not.toBeNull();
+    expect(query("workflow-local-process-toggle")).toBeNull();
+    expect(query("confirmed-commands")).toBeNull();
+    expect(query("imported-confirmations")).toBeNull();
   });
 
   // #5629: each switch confirmation names its action and says what happens to
@@ -929,6 +888,50 @@ describe("SecuritySettings", () => {
     it("has no a11y violations", async () => {
       await render({ visibleFields: new Set(["credentialStorageMode"]) });
       expect(await checkA11y(container)).toHaveNoViolations();
+    });
+  });
+  describe("before any storage choice (#6695)", () => {
+    const NOT_CHOSEN = { mode: "none", status: "unlocked", storageChosen: false } as const;
+
+    it("selects no card, so 'Don't save passwords' is not shown as the choice", async () => {
+      useAppStore.setState({ credentialStoreStatus: NOT_CHOSEN });
+      await render();
+      for (const id of [
+        "storage-mode-os-keychain",
+        "storage-mode-master-password",
+        "storage-mode-none",
+      ]) {
+        expect(query(id)?.getAttribute("aria-checked")).toBe("false");
+      }
+      expect(query("storage-mode-not-chosen")?.textContent).toContain("Not chosen yet.");
+    });
+
+    it("records 'Don't save passwords' as the choice when picked, keeping storage off", async () => {
+      useAppStore.setState({ credentialStoreStatus: NOT_CHOSEN });
+      backend.handle({
+        mark_credential_storage_chosen: () => ({
+          mode: "none",
+          status: "unlocked",
+          storageChosen: true,
+        }),
+      });
+      await render();
+      await act(async () => {
+        (query("storage-mode-none") as HTMLElement).click();
+      });
+      expect(backend.callsTo("mark_credential_storage_chosen")).toHaveLength(1);
+      expect(backend.callsTo("switch_credential_store")).toHaveLength(0);
+      expect(query("storage-mode-none")?.getAttribute("aria-checked")).toBe("true");
+      expect(query("storage-mode-not-chosen")).toBeNull();
+    });
+
+    it("shows the deliberate choice once it was made", async () => {
+      useAppStore.setState({
+        credentialStoreStatus: { mode: "none", status: "unlocked", storageChosen: true },
+      });
+      await render();
+      expect(query("storage-mode-none")?.getAttribute("aria-checked")).toBe("true");
+      expect(query("storage-mode-not-chosen")).toBeNull();
     });
   });
 });

@@ -395,9 +395,8 @@ class TestSshServerDisconnect(TerminalUi, TabsUi, ConnectionsUi, PasswordPromptU
         # a moment before the SSH handshake registers the session on the server. A
         # single-shot read therefore raced and saw an empty diff (#2447); poll until
         # the new session PID appears instead.
-        new_pids = self.wait(
-            lambda: control.new_sessions(before, self.app.pid) or False,
-            what="a new sshd session for the SSH connection",
+        new_pids = self.wait_for_own_sessions(
+            control, before, what="a new sshd session for the SSH connection"
         )
         control.kill_sessions(new_pids)
 

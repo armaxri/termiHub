@@ -25,6 +25,7 @@ use crate::daemon::monitoring_rpc::{
 };
 use crate::daemon::process_rpc::{self, ProcessRequest, ProcessResponse};
 use crate::daemon::protocol::{self, *};
+use crate::daemon::serial_line_rpc::{self, SerialLineRequest, SerialLineResponse};
 use crate::daemon::serial_reopen::{wants_reopen, ReopenStatus, ReopenStatusRx, SerialReopen};
 use crate::daemon::transport::{self, BoxedReader, BoxedWriter, DaemonListener};
 use crate::daemon::worker_sink::{self, SinkEvent, WorkerSink};
@@ -35,6 +36,11 @@ use termihub_core::session::serial_reconnect::SystemSerialPortProbe;
 /// Process requests the daemon runs at once (#3210). The desktop refreshes one
 /// table every few seconds, so this is a safety bound, never a working limit.
 const MAX_PROCESS_REQUESTS_IN_FLIGHT: usize = 4;
+
+/// Serial line requests the daemon holds at once (#6761). Actions on one port
+/// run one after another inside its line control; this only bounds the queue
+/// a worker could build up behind a long BREAK.
+const MAX_SERIAL_LINE_REQUESTS_IN_FLIGHT: usize = 8;
 
 /// Default ring buffer size (1 MiB); derived from the shared core default so the
 /// daemon and core agree on a single value (DUP-006).
@@ -363,6 +369,8 @@ enum AgentCommand {
     Process(ProcessRequest),
     /// Agent sent a monitoring request for this session's backend (#3871).
     Monitoring(MonitoringRequest),
+    /// Agent sent a serial line state / action request for the port (#6761).
+    SerialLine(SerialLineRequest),
     /// Agent sent a file request for this session's backend (#3242).
     File(FileRequest),
     /// Agent sent a slice of a file write's contents (#3242): the raw
@@ -467,6 +475,14 @@ async fn daemon_loop_with_reopen(
     let (process_tx, mut process_rx) = mpsc::channel::<(u64, ProcessResponse)>(16);
     let mut processes_in_flight: usize = 0;
 
+    // Serial line control of the session's port (#6761). Asked of the backend
+    // afresh for each request, so a port reopened in place (#5396) is the one
+    // acted on; served on spawned tasks so a BREAK never stalls output, and
+    // answered only to the connection generation that asked.
+    let serial_line_supported = connection.serial_line().is_some();
+    let (serial_line_tx, mut serial_line_rx) = mpsc::channel::<(u64, SerialLineResponse)>(16);
+    let mut serial_lines_in_flight: usize = 0;
+
     // The session backend's monitoring provider (#3871), captured once like the
     // process manager. One monitor worker serves its requests in order and
     // streams its samples back, each tagged with the connection generation that
@@ -515,7 +531,8 @@ async fn daemon_loop_with_reopen(
         file_job_tx.is_some(),
         file_ranges,
     );
-    let capability_flags2 = capability_flags2(file_job_tx.is_some(), file_ranges);
+    let capability_flags2 =
+        capability_flags2(file_job_tx.is_some(), file_ranges, serial_line_supported);
 
     // When the current unattached stretch began (`None` while a worker is
     // attached). Recomputed from `agent_writer` at the top of every iteration,
@@ -726,6 +743,23 @@ async fn daemon_loop_with_reopen(
                 }
             }
 
+            // A finished serial line request (#6761): reply to the connection
+            // that asked, if it still holds the session.
+            Some((gen, response)) = serial_line_rx.recv(), if forwarding => {
+                serial_lines_in_flight = serial_lines_in_flight.saturating_sub(1);
+                if gen != connection_gen {
+                    debug!("Dropping serial line reply for a replaced connection");
+                    continue;
+                }
+                let Some(ref sink) = agent_writer else {
+                    continue;
+                };
+                match serde_json::to_vec(&response) {
+                    Ok(payload) => sink.send(MSG_SERIAL_LINE_RESPONSE, &payload),
+                    Err(e) => warn!("Failed to encode serial line reply: {e}"),
+                }
+            }
+
             // A monitoring reply or streamed sample (#3871): only the connection
             // that asked — and still holds the session — receives it.
             Some((gen, event)) = monitor_event_rx.recv(), if forwarding => {
@@ -828,6 +862,31 @@ async fn daemon_loop_with_reopen(
                                 let _ = tx.send((gen, response)).await;
                             });
                         }
+                    }
+                    Some(AgentCommand::SerialLine(request)) => {
+                        let gen = connection_gen;
+                        let line = if serial_lines_in_flight >= MAX_SERIAL_LINE_REQUESTS_IN_FLIGHT {
+                            Err("too many serial line requests in flight")
+                        } else {
+                            Ok(connection.serial_line())
+                        };
+                        serial_lines_in_flight += 1;
+                        let tx = serial_line_tx.clone();
+                        tokio::spawn(async move {
+                            let outcome = match line {
+                                Ok(line) => serial_line_rpc::serve(line, request.op).await,
+                                Err(busy) => serial_line_rpc::SerialLineOutcome::Failed {
+                                    error: serial_line_rpc::WireSerialLineError::Unavailable {
+                                        message: busy.to_string(),
+                                    },
+                                },
+                            };
+                            let response = SerialLineResponse {
+                                id: request.id,
+                                outcome,
+                            };
+                            let _ = tx.send((gen, response)).await;
+                        });
                     }
                     Some(AgentCommand::Monitoring(request)) => {
                         monitor_owner = route_monitoring_request(
@@ -1082,13 +1141,17 @@ fn capability_flags(processes: bool, monitoring: bool, files: bool, file_ranges:
 
 /// The second [`MSG_CAPABILITIES`] flag byte (#5736): a file browser with
 /// ranged access also shortens files ([`CAP2_FILE_TRUNCATE`]), answering
-/// `NotSupported` when its backend cannot.
-fn capability_flags2(files: bool, file_ranges: bool) -> u8 {
+/// `NotSupported` when its backend cannot; a serial port serves line control
+/// ([`CAP2_SERIAL_LINE`], #6761).
+fn capability_flags2(files: bool, file_ranges: bool, serial_line: bool) -> u8 {
+    let mut flags = 0;
     if files && file_ranges {
-        CAP2_FILE_TRUNCATE
-    } else {
-        0
+        flags |= CAP2_FILE_TRUNCATE;
     }
+    if serial_line {
+        flags |= CAP2_SERIAL_LINE;
+    }
+    flags
 }
 
 /// Whether the daemon may read (and forward) more output (#4439): always, unless
@@ -1323,6 +1386,13 @@ async fn agent_reader_loop(mut reader: BoxedReader, tx: mpsc::Sender<AgentComman
                         Err(e) => {
                             // Without a parsable id there is nobody to answer.
                             debug!("Malformed process request from agent: {e}");
+                            continue;
+                        }
+                    },
+                    MSG_SERIAL_LINE_REQUEST => match serde_json::from_slice(&frame.payload) {
+                        Ok(request) => AgentCommand::SerialLine(request),
+                        Err(e) => {
+                            debug!("Malformed serial line request from agent: {e}");
                             continue;
                         }
                     },
@@ -1570,9 +1640,15 @@ pub(crate) mod tests {
     /// #5736: only a daemon whose browser serves slices advertises truncate.
     #[test]
     fn truncate_is_advertised_in_the_second_byte_with_ranged_files() {
-        assert_eq!(capability_flags2(true, true), CAP2_FILE_TRUNCATE);
-        assert_eq!(capability_flags2(true, false), 0);
-        assert_eq!(capability_flags2(false, false), 0);
+        assert_eq!(capability_flags2(true, true, false), CAP2_FILE_TRUNCATE);
+        assert_eq!(capability_flags2(true, false, false), 0);
+        assert_eq!(capability_flags2(false, false, false), 0);
+        // A serial port advertises line control alongside (#6761).
+        assert_eq!(capability_flags2(false, false, true), CAP2_SERIAL_LINE);
+        assert_eq!(
+            capability_flags2(true, true, true),
+            CAP2_FILE_TRUNCATE | CAP2_SERIAL_LINE
+        );
     }
 
     #[test]
@@ -1947,6 +2023,9 @@ pub(crate) mod tests {
 
     /// An SSH session's negotiated algorithms reach the worker, end to end (#5896).
     mod ssh_algorithms_e2e;
+
+    /// Serial line control of a daemon-hosted port (#6761).
+    mod serial_line_e2e;
 
     /// A reopening backend's reconnect steps reach the desktop, end to end (#5396).
     mod reconnect_e2e;

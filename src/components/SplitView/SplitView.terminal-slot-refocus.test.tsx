@@ -14,6 +14,8 @@ import {
 
 const focusTerminal = vi.fn();
 
+// The latest-output pill (#6752) reads the live xterm, which these mocks lack.
+vi.mock("@/components/Terminal/LatestOutputPill", () => ({ LatestOutputPill: () => null }));
 vi.mock("@/components/Terminal/TerminalRegistry", () => ({
   useTerminalRegistry: () => ({
     getElement: () => null,

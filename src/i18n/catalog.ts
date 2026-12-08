@@ -80,6 +80,7 @@ const en = {
   "connection.hint.dns":
     "The host name could not be resolved. Check its spelling, and your DNS or VPN settings.",
   "connection.action.edit": "Edit connection",
+  "connection.action.openSettings": "Open Settings",
   // The user rejected the server's host key in the trust prompt (#5185).
   "connection.heading.hostKeyRejected": "You rejected the host key",
   "connection.hint.hostKeyRejected":
@@ -136,6 +137,15 @@ const en = {
   "connection.hint.shellFix.connection": "Check the Shell setting of this connection.",
   "connection.hint.shellFix.default": "Check the default shell in Settings ▸ General.",
   "connection.hint.shellFix.named": "Check the path, or choose another shell.",
+  // A local shell that started in home because its starting directory is
+  // missing (#6757): the strip above the terminal.
+  "terminal.directoryFallback.heading": "Starting directory not found",
+  "terminal.directoryFallback.detail":
+    "{missing} does not exist, so the shell started in {startedIn}.",
+  "terminal.directoryFallback.defaultDirectory": "the default directory",
+  "terminal.directoryFallback.editConnection": "Edit connection",
+  "terminal.directoryFallback.editWorkspace": "Edit workspace",
+  "terminal.directoryFallback.dismiss": "Dismiss starting directory notice",
   "connection.details.show": "Details",
   "connection.details.copy": "Copy error",
   "connection.details.copied": "Error copied to clipboard",
@@ -342,7 +352,7 @@ const en = {
   "localProcess.alwaysAnyway": "Always allow anyway",
   "localProcess.back": "Back",
   "localProcess.note.program":
-    "“Always allow” remembers this file, with any arguments, for every automation you made here; manage or revoke it later under Settings → Security.",
+    "“Always allow” remembers this file, with any arguments, for every automation you made here; manage or revoke it later under Settings ▸ Local programs.",
   "localProcess.note.command":
     "“Allow this command” remembers exactly this command for this automation. It asks again when the program, its file or an argument changes.",
   "localProcess.note.nothing":
@@ -419,7 +429,7 @@ const en = {
   "unlockDialog.waiting.many.other":
     "Unlock to connect to {target} and {count} more connections with their saved credentials.",
 
-  // ── Biometric unlock protection note (Settings ▸ Security, #5752) ──────
+  // ── Biometric unlock protection note (Settings ▸ Passwords, #5752) ──────
   // Shown only while unlock with Touch ID / Windows Hello is on. {method} is
   // the OS method label ("Touch ID").
   "biometricUnlock.note.appProtected":
@@ -517,7 +527,7 @@ const en = {
   "tunnel.type.dynamic.example.agent":
     "Example: programs on {machine} reach an internal network through the SSH server.",
 
-  // ── Credential store switch (Settings ▸ Security, #2839 / #3323 / #5629 / #5837) ──
+  // ── Credential store switch (Settings ▸ Passwords, #2839 / #3323 / #5629 / #5837) ──
   // Plain words and the option cards' names, never the internal mode names:
   // "saved passwords", "the OS Keychain", "your master-password vault".
   "credentialSwitch.passwords.one": "{count} saved password",
@@ -695,6 +705,19 @@ const en = {
   "drop.separator.restarted": "— restarted {time} —",
   "drop.separator.reconnectedTelnet":
     "— reconnected {time} — new telnet session; the remote state was not restored",
+  // ── Serial line control (#6753): menu rows and scrollback markers ──────
+  "serialLine.sendBreak": "Send break",
+  "serialLine.dtr": "DTR",
+  "serialLine.rts": "RTS",
+  "serialLine.pulseDtr": "Pulse DTR (reset board)",
+  "serialLine.rtsFlowControlled": "Hardware flow control drives RTS",
+  "serialLine.marker.break": "— break sent {time} —",
+  "serialLine.marker.dtrOn": "— DTR on {time} —",
+  "serialLine.marker.dtrOff": "— DTR off {time} —",
+  "serialLine.marker.rtsOn": "— RTS on {time} —",
+  "serialLine.marker.rtsOff": "— RTS off {time} —",
+  "serialLine.marker.pulseDtr": "— DTR pulsed {time} —",
+  "serialLine.failed": "Serial line control failed: {error}",
   "drop.overlay.scrollbackKept": "Scrollback is kept.",
   // ── Why a session ended: one cause line everywhere (#5831) ──────────────
   "drop.cause.user": "You disconnected this session.",
@@ -813,7 +836,7 @@ const en = {
     "It starts a program on this computer, which is experimental. Turn on {path}.",
   "automation.blocked.localPrograms": "It starts a program on this computer, and {path} is off.",
   "automation.blocked.turnOn": "Turn it on.",
-  "automation.blocked.turnOnLabel": "Turn on {setting} in Settings ▸ Security",
+  "automation.blocked.turnOnLabel": "Turn on {setting} in Settings ▸ Local programs",
   "automation.blocked.label": "Cannot run. Edit {name}",
   "automation.marker.blocked": "Cannot run",
   "automation.marker.waiting": "Waiting for you",
@@ -861,7 +884,7 @@ const en = {
   "automationHistory.next.pattern":
     "Check in the terminal what was printed, then correct the pattern or give it more time.",
   "automationHistory.next.allow":
-    "Allow the program under Settings ▸ Security, or run the automation yourself and allow it when asked.",
+    "Allow the program under Settings ▸ Local programs, or run the automation yourself and allow it when asked.",
   "automationHistory.next.program": "The program itself failed. Run it by hand to see why",
   "automationHistory.via.palette": "From the command palette",
   "automationHistory.via.onConnect": "When the connection opened",
@@ -936,6 +959,9 @@ const en = {
   "service.state.error": "Error",
   "service.state.needsConnection": "Needs a connection",
   "service.state.notReachable": "Not reachable",
+  // A waiting row under its offline agent's line (#6888): "Waiting for agent · until 14:32".
+  "service.state.waitingForAgent": "Waiting for agent",
+  "service.reason.waitingUntil": "until {time}",
   // What a file server is for (#6028, #6036), in the same words everywhere.
   "share.type.label": "What it is for",
   "share.type.http.label": "Web server",
@@ -1100,6 +1126,8 @@ const en = {
   "service.reason.needsConnection": "Its SSH connection was deleted.",
   "service.action.start": "Start",
   "service.action.stop": "Stop",
+  // Stop on a row whose agent is offline queues the stop (#6888).
+  "service.action.stop.whenAgentBack": "Stops it when the agent connects",
   "service.action.cancelStart": "Cancel start",
   "service.action.cancel": "Cancel",
   "service.action.stopWaiting": "Don't start",
@@ -1164,17 +1192,22 @@ const en = {
     'No service matches "{query}". Search finds names, types, machines, folders and ports.',
   "service.group.tunnels": "SSH tunnels",
   "service.group.fileServers": "File servers",
+  // The line of an offline agent: a group header like the others, its name, its
+  // state and how many services it has, and one short line under it (#6888).
+  "service.agent.offline": "Offline",
+  "service.agent.count.one": "1 service",
+  "service.agent.count": "{count} services",
+  "service.agent.note.unknown":
+    "Services on this agent may still be running; termiHub cannot check until it connects.",
+  "service.agent.note.waiting": "Its services start when it connects.",
   // In one reading (#6117, F-007).
-  "service.agent.stopping": "Not connected. {services} will stop when the agent is back.",
+  "service.agent.note.stopping": "Its services stop when it connects.",
+  // The tooltip of the line: which ones, by kind (#6888).
+  "service.agent.tip.waiting": "Start when it connects: {services}",
+  "service.agent.tip.unknown": "May still run there: {services}",
+  "service.agent.tip.stopping": "Stop when it connects: {services}",
   "service.agent.keepAll": "Keep all running",
-  "service.agent.keepFailed": "Failed to keep them running",
-  "service.agent.offline":
-    "Not connected. {services} may still run there; termiHub will know when the agent is back.",
-  // Matches the rows' "Waiting · Starts when its agent connects" (#6327, svc-r2).
-  "service.agent.waiting":
-    "Not connected. Waiting for it: {services}; each starts when it connects.",
-  "service.agent.waitingAndOffline":
-    "Not connected. Waiting for it: {waiting}; each starts when it connects. {services} may still run there.",
+  "service.agent.keepFailed": "Couldn't keep them running",
   "service.agent.tunnel": "1 tunnel",
   "service.agent.tunnels": "{count} tunnels",
   "service.agent.server": "1 file server",
@@ -1396,6 +1429,14 @@ const en = {
   "plugin.tooltip.author": "By {author}",
   "plugin.tooltip.id": "ID {id}",
 
+  // ── Latest-output pill (#6752) ──────────────────────────────────────────
+  // Shown while the user is scrolled up and new output arrived below.
+  "terminal.latestOutput.label": "Latest output",
+  "terminal.latestOutput.oneNewLine": "1 new line",
+  "terminal.latestOutput.newLines": "{count} new lines",
+  "terminal.latestOutput.ariaLabel": "Scroll to latest output, {lines} below",
+  "terminal.latestOutput.announce": "New output below",
+
   // ── Terminal toolbar (#5756) ────────────────────────────────────────────
   // Layout icons stay visible; session and automation actions live in the "…"
   // menu, and an active one shows as a chip beside the icons.
@@ -1403,6 +1444,7 @@ const en = {
   "terminalToolbar.splitRight": "Split terminal right",
   "terminalToolbar.splitDown": "Split terminal down",
   "terminalToolbar.closePanel": "Close panel",
+  "terminalToolbar.mergePanel": "Merge panels",
   "terminalToolbar.toggleSidebar": "Toggle sidebar",
   "terminalToolbar.more": "More terminal actions",
   "terminalToolbar.broadcast.start": "Broadcast input…",

@@ -93,15 +93,44 @@ describe("in-app update install (#5758)", () => {
     expect(mockedInvoke).not.toHaveBeenCalled();
   });
 
-  it("returns to idle and rethrows when the download or its signature check fails", async () => {
+  it("returns to idle and keeps the typed failure when the signature check fails (#6898)", async () => {
     const progress = captureProgress();
-    mockedInvoke.mockRejectedValue("The update download failed: signature mismatch");
+    mockedInvoke.mockRejectedValue({
+      kind: "signature",
+      message: "The update download failed: Invalid signature",
+    });
     useAppStore.setState({ updateCheckState: "available", updateInfo: IN_APP_UPDATE });
-    await expect(useAppStore.getState().downloadAppUpdate()).rejects.toBe(
-      "The update download failed: signature mismatch"
-    );
+    const failure = {
+      kind: "signature",
+      message: "The update download failed: Invalid signature",
+      version: "0.2.0",
+    };
+    await expect(useAppStore.getState().downloadAppUpdate()).rejects.toEqual(failure);
     expect(useAppStore.getState().appUpdateInstall.phase).toBe("idle");
+    expect(useAppStore.getState().appUpdateFailure).toEqual(failure);
     expect(progress.unlistened).toBe(1);
+  });
+
+  it("reads an untyped download rejection as a network failure", async () => {
+    captureProgress();
+    mockedInvoke.mockRejectedValue("connection reset");
+    useAppStore.setState({ updateCheckState: "available", updateInfo: IN_APP_UPDATE });
+    await expect(useAppStore.getState().downloadAppUpdate()).rejects.toMatchObject({
+      kind: "network",
+      message: "connection reset",
+    });
+  });
+
+  it("clears the last failure when a new download starts", async () => {
+    captureProgress();
+    mockedInvoke.mockResolvedValue(undefined);
+    useAppStore.setState({
+      updateCheckState: "available",
+      updateInfo: IN_APP_UPDATE,
+      appUpdateFailure: { kind: "network", message: "reset", version: "0.2.0" },
+    });
+    await useAppStore.getState().downloadAppUpdate();
+    expect(useAppStore.getState().appUpdateFailure).toBeNull();
   });
 
   it("installs and restarts only from the ready phase", async () => {
@@ -122,7 +151,12 @@ describe("in-app update install (#5758)", () => {
     useAppStore.setState({
       appUpdateInstall: { phase: "ready", version: "0.2.0", downloaded: 10, total: 10 },
     });
-    await expect(useAppStore.getState().restartToInstallUpdate()).rejects.toMatch(/read-only/);
+    await expect(useAppStore.getState().restartToInstallUpdate()).rejects.toMatchObject({
+      kind: "install",
+      message: "The update could not be installed: read-only volume",
+      version: "0.2.0",
+    });
     expect(useAppStore.getState().appUpdateInstall.phase).toBe("idle");
+    expect(useAppStore.getState().appUpdateFailure?.kind).toBe("install");
   });
 });

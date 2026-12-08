@@ -339,6 +339,82 @@ test("ssh key and algorithm failures name themselves", async ({ page }, testInfo
   await shoot(page, "ssh-no-common-algorithm", testInfo);
 });
 
+// #6749: a local shell whose program is missing says it could not start the
+// shell, names the program and points at the connection's Shell setting.
+test("a local shell that cannot start says so in shell wording", async ({ page }, testInfo) => {
+  await boot(page);
+  await page.evaluate(() => {
+    window.__VISUAL_HOLD_CONNECT__ = false;
+  });
+  await openTab(
+    page,
+    "My shell",
+    { type: "local", config: { shell: "custom", customShellPath: "/opt/missing/mysh" } },
+    "saved-missing-shell"
+  );
+  await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
+    "Couldn't start the shell"
+  );
+  await expect(page.locator(OVERLAY)).toContainText(
+    "termiHub could not find /opt/missing/mysh. Check the Shell setting of this connection."
+  );
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
+  ).toContainText("The shell program /opt/missing/mysh was not found");
+  await shoot(page, "local-shell-not-found", testInfo);
+});
+
+// #6757: a local shell whose starting directory is missing started in home;
+// the strip above the live terminal says so and offers Edit connection.
+test("a local shell that started outside its directory shows the fallback strip", async ({
+  page,
+}, testInfo) => {
+  const scenario: VisualScenario = {
+    terminal: true,
+    answers: {
+      get_directory_fallback: { missing: "/srv/build/app", startedIn: "/Users/alice" },
+    },
+  };
+  await page.addInitScript((s) => {
+    window.__VISUAL_SCENARIO__ = s;
+  }, scenario);
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  await page.evaluate(() =>
+    window.__visual.store
+      .getState()
+      .addTab(
+        "app",
+        "local",
+        { type: "local", config: { startingDirectory: "/srv/build/app" } },
+        { contentType: "terminal", connectionId: "saved-app" }
+      )
+  );
+  const strip = page.locator("[data-testid=directory-fallback-strip]");
+  await strip.waitFor();
+  await expect(strip).toContainText("Starting directory not found");
+  await expect(strip).toContainText(
+    "/srv/build/app does not exist, so the shell started in /Users/alice."
+  );
+  await expect(strip.locator("[data-testid=directory-fallback-edit-btn]")).toHaveText(
+    "Edit connection"
+  );
+  const pane = page.locator(".terminal-container:has([data-testid=directory-fallback-strip])");
+  for (const theme of THEMES) {
+    await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+    await settle(page);
+    const file = join(SCREENS, "connect-overlay", `directory-fallback-strip-${theme}.png`);
+    await pane.screenshot({ path: file });
+    await testInfo.attach(`connect overlay directory-fallback-strip (${theme})`, {
+      path: file,
+      contentType: "image/png",
+    });
+  }
+  await strip.locator("[data-testid=directory-fallback-dismiss-btn]").click();
+  await expect(strip).toHaveCount(0);
+});
+
 test("the connect ring's animations run without any JS timer (full motion)", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await boot(page);

@@ -1,0 +1,136 @@
+/**
+ * #6711: Escape closes a menu even while a tooltip opened before it is still
+ * mounted.
+ *
+ * Focus return (#6593) can focus an activity-bar item, whose tooltip opens on
+ * focus. Opening a tree row's menu from the keyboard right after moves focus
+ * away, so the tooltip starts its exit, but it is still mounted when Escape
+ * comes. Radix Tooltip and Radix Menu each brought their own copy of
+ * `@radix-ui/react-dismissable-layer`, so each kept its own layer stack: the
+ * tooltip, alone in its stack, counted as the top layer, took the Escape and
+ * marked it handled, and the menu, top of the other stack, then ignored it.
+ * With one shared stack the menu, opened last, is the top layer and closes.
+ */
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { act } from "react";
+import { createRoot, Root } from "react-dom/client";
+import {
+  ContextMenuContent,
+  ContextMenuRoot,
+  ContextMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuRoot,
+  DropdownMenuTrigger,
+  MenuItem,
+} from "./Menu";
+import { Tooltip, TooltipProvider } from "./Tooltip";
+
+let container: HTMLDivElement;
+let root: Root;
+
+const q = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+
+function pressEscape(target: EventTarget): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", {
+    key: "Escape",
+    code: "Escape",
+    bubbles: true,
+    cancelable: true,
+  });
+  act(() => {
+    target.dispatchEvent(event);
+  });
+  return event;
+}
+
+/** A button whose tooltip is held open, and a row with a context menu. */
+function Shell() {
+  return (
+    <TooltipProvider>
+      <Tooltip content="Connections" open data-testid="tip">
+        <button type="button">Connections</button>
+      </Tooltip>
+      <ContextMenuRoot>
+        <ContextMenuTrigger asChild>
+          <button type="button" data-testid="row">
+            Row
+          </button>
+        </ContextMenuTrigger>
+        <ContextMenuContent data-testid="menu">
+          <MenuItem data-testid="item">Rename</MenuItem>
+        </ContextMenuContent>
+      </ContextMenuRoot>
+    </TooltipProvider>
+  );
+}
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
+
+describe("ui/Menu: Escape over a tooltip (#6711)", () => {
+  it("closes a menu opened after a tooltip, not only the tooltip", () => {
+    act(() => root.render(<Shell />));
+    expect(q("tip")).not.toBeNull();
+
+    act(() => {
+      q("row")!.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })
+      );
+    });
+    expect(q("menu")).not.toBeNull();
+
+    // The bridge aims a bare Escape at the focused element, as a key does.
+    pressEscape(document.activeElement ?? document);
+
+    expect(q("menu")).toBeNull();
+  });
+
+  it("drops a trigger's own tooltip while its menu is open, so Escape closes the menu", () => {
+    // A "…" toolbar button wraps its menu trigger in a tooltip. Its tooltip,
+    // shown on hover or focus, stayed open over the menu the button opened,
+    // as the top layer, and took the first Escape.
+    act(() =>
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <DropdownMenuRoot modal={false}>
+            <Tooltip content="More" data-testid="tip">
+              <DropdownMenuTrigger asChild>
+                <button type="button" data-testid="trigger">
+                  …
+                </button>
+              </DropdownMenuTrigger>
+            </Tooltip>
+            <DropdownMenuContent data-testid="menu">
+              <MenuItem>Rename</MenuItem>
+            </DropdownMenuContent>
+          </DropdownMenuRoot>
+        </TooltipProvider>
+      )
+    );
+    act(() => q("trigger")!.focus());
+    expect(q("tip")).not.toBeNull();
+
+    act(() => {
+      q("trigger")!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+      );
+    });
+    expect(q("menu")).not.toBeNull();
+    expect(q("tip")).toBeNull();
+
+    // Focus coming back to the trigger does not reopen it over the menu.
+    act(() => q("trigger")!.focus());
+    expect(q("tip")).toBeNull();
+
+    pressEscape(document.activeElement ?? document);
+    expect(q("menu")).toBeNull();
+  });
+});

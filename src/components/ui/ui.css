@@ -160,17 +160,21 @@
 
 /*
  * A disabled primary still reads as the dialog's main action (#6719): the
- * grey box above made it look like the Cancel beside it. It keeps a dimmed
- * accent fill (the accent mixed 60% into the raised surface) and a softened
- * label, so it is clearly the primary, just not available yet. Disabled
- * controls are exempt from SC 1.4.3; the fill and label stay recognisable in
- * every built-in theme (pinned in Button.disabledPrimary.test.tsx).
+ * grey box above made it look like the Cancel beside it. Natively disabled
+ * and aria-disabled primaries share one look (#6798): an opaque fill of the
+ * accent mixed 50% into the raised surface, labelled in the theme's body text.
+ * The label stays >=3:1 on the fill in every built-in theme, high contrast
+ * included, and the fill stands apart from both a secondary's surface and the
+ * live accent (pinned in Button.disabledPrimary.test.tsx).
+ *
+ * The aria-disabled half (#5286, #6695) keeps its focus ring: no opacity here.
  */
-.ui-btn--primary[disabled] {
-  --ui-btn-primary-disabled-fill: color-mix(in srgb, var(--accent-color) 60%, var(--bg-tertiary));
+.ui-btn--primary[disabled],
+.ui-btn--primary[aria-disabled="true"]:not([disabled]) {
+  --ui-btn-primary-disabled-fill: color-mix(in srgb, var(--accent-color) 50%, var(--bg-tertiary));
   background: var(--ui-btn-primary-disabled-fill);
   border-color: var(--ui-btn-primary-disabled-fill);
-  color: color-mix(in srgb, var(--text-on-accent) 70%, var(--ui-btn-primary-disabled-fill));
+  color: var(--text-primary);
 }
 
 /*
@@ -205,10 +209,11 @@
 .ui-btn[aria-disabled="true"]:not([disabled]) {
   cursor: not-allowed;
 }
-.ui-btn--primary[aria-disabled="true"]:not([disabled]) {
-  background: color-mix(in srgb, var(--accent-color) 50%, transparent);
-  color: color-mix(in srgb, var(--text-on-accent) 50%, transparent);
-}
+/*
+ * The primary is the exception (#6695): white at half strength on a
+ * half-strength accent nearly vanished on the light themes, so it shares the
+ * opaque disabled-primary look above (#6798). The other variants dim to half.
+ */
 .ui-btn--secondary[aria-disabled="true"]:not([disabled]) {
   background: color-mix(in srgb, var(--bg-tertiary) 50%, transparent);
   color: color-mix(in srgb, var(--text-primary) 50%, transparent);
@@ -237,8 +242,14 @@
   cursor: progress;
 }
 
-.ui-btn--success {
-  background: var(--bg-tertiary);
+/* The success flash overrides every variant's fill, its hover included (#6886):
+   the pointer is still over the button when the flash shows, and a variant's
+   `:hover` rule used to win, leaving green text on the blue primary fill. The
+   success token on the page background reaches 4.5:1 in every built-in theme
+   (`--bg-tertiary` does not in light and solarized). */
+.ui-btn.ui-btn--success,
+.ui-btn.ui-btn--success:hover:not([aria-disabled="true"]) {
+  background: var(--bg-primary);
   color: var(--color-success);
   border-color: var(--color-success);
 }
@@ -1142,6 +1153,12 @@
   letter-spacing: var(--letter-spacing-ui);
   z-index: var(--z-tooltip);
   user-select: none;
+  /* A tooltip never takes a click meant for what lies under it. Tooltips
+     share Radix's layer stack with menus and dialogs (#6711), so one that
+     opens over an open menu is the top layer and Radix styles it
+     `pointer-events: auto`; without this it covered and swallowed clicks on
+     the menu's items. */
+  pointer-events: none !important;
 }
 
 /* Multi-line help (#6027): a lead line, then the details. */
@@ -1174,6 +1191,55 @@
 }
 .ui-tooltip__content[data-state="closed"] {
   animation: ui-fade-out var(--transition-fast);
+}
+
+/* ── Help tip: the one "?" (Radix Popover skin, #6902) ────────────────── */
+.ui-help-tip.ui-btn {
+  color: var(--text-secondary);
+}
+
+.ui-help-tip.ui-btn[aria-expanded="true"] {
+  color: var(--text-primary);
+}
+
+.ui-help-tip__content {
+  /* Never wider than the room left inside the window. */
+  max-width: min(
+    var(--help-tip-max-width),
+    var(--radix-popover-content-available-width, var(--help-tip-max-width))
+  );
+  overflow-wrap: break-word;
+  white-space: normal;
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--bg-dropdown);
+  color: var(--text-primary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-dropdown);
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  line-height: 1.4;
+  letter-spacing: var(--letter-spacing-ui);
+  z-index: var(--z-tooltip);
+  /* Unlike a tooltip, the help can be read at leisure and its text copied. */
+  user-select: text;
+}
+
+.ui-help-tip__content p {
+  margin: 0;
+}
+
+.ui-help-tip__content p + p {
+  margin-top: var(--spacing-xs);
+}
+
+.ui-help-tip__arrow {
+  fill: var(--bg-dropdown);
+}
+
+.ui-help-tip__content[data-state="open"] {
+  animation: ui-fade-in var(--transition-fast);
 }
 
 /* ── Modal (Radix Dialog skin) ──────────────────────────────────────── */
@@ -1437,7 +1503,8 @@
 @media (prefers-reduced-motion: reduce) {
   .ui-modal__overlay[data-state],
   .ui-modal[data-state],
-  .ui-tooltip__content[data-state] {
+  .ui-tooltip__content[data-state],
+  .ui-help-tip__content[data-state] {
     animation: none;
   }
   .ui-btn,

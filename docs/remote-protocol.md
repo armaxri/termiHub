@@ -219,7 +219,7 @@ Persistent (reconnectable) sessions run in a detached session-daemon process. Th
 | Access control | `0o700` on the socket dir + socket       | Per-user DACL (`GENERIC_ALL` to the user SID + `LocalSystem`)      |
 | Daemon spawn   | Orphaned child (agent never waits on it) | `DETACHED_PROCESS \| CREATE_NEW_PROCESS_GROUP \| CREATE_NO_WINDOW` |
 
-Both restrict the endpoint to the current user, and neither exposes a TCP port. The frame protocol is append-only: since 0.20.0 (#3210) a daemon whose backend can manage processes sends a capabilities frame before its ready frame, and then answers process list / kill request frames from the worker that holds the session — replies go only to that connection. A worker ignores unknown frames and a daemon started by an older agent sends no capabilities frame, so mixed versions keep working (process management of such a session reports "not supported"). Since 0.21.0 (#3871) the capabilities frame also says whether the daemon's backend has a monitoring provider; the worker that holds the session then sends monitoring request frames (subscribe, unsubscribe, set interval, pause), and the daemon answers each one and streams the provider's samples and status transitions back in monitoring event frames — to that connection only. The daemon stops the provider as soon as that connection no longer holds the session (detach, drop, takeover) or the session ends. Since 0.22.0 (#3242) the capabilities frame also says whether the daemon's backend has a file browser; the worker that holds the session then sends file request frames (list, stat, read, write, delete, rename, mkdir, chmod, chown, symlink, copy) and the daemon answers each one — to that connection only — through the backend's own browser, one request after another and each under a timeout. File contents never ride in the JSON: a write's bytes follow its request, and a read's bytes precede its reply, in separate data frames of at most 64 KiB each, so terminal output and input interleave between the chunks of a large transfer instead of waiting behind it. The worker and its daemon also watch each other for a **fully silent wedge** (#3140): each side advertises heartbeat support (the daemon in its capabilities frame, the worker in a capabilities frame of its own right after its attach intent), and when both did, a side that has received nothing for 15 s sends a ping, which the other answers with an empty pong and nothing else. Any received byte counts as liveness — output, a pong, or part of a large frame still arriving — so an idle but healthy session is never torn down; a peer that stays silent through four pings (75 s in all) is dropped, and the worker then reports the session as lost exactly as for any other broken daemon connection. A daemon or worker from before the heartbeat advertises nothing and is never pinged or dropped. The heartbeat is internal to the agent host and does not change the desktop protocol version. Since 0.26.0 (#3587) the capabilities frame also says whether that file browser serves ranged slices; only then does the worker send it the `read_range` / `write_range` file requests, whose bytes travel in the same data frames, so a daemon from an older agent is never asked. A `read_range` of length 0 is the per-session probe: the daemon answers it from its live browser (an empty read, or the browser's not-supported error), without reading any file (#4146). Since 0.41.0 (#5736) the capabilities frame carries a **second flag byte** (the first ran out of bits); a daemon whose browser serves slices sets its truncate flag there, and only then does the worker send it the `truncate` file request. A worker from before it reads the first byte alone, and a daemon from before it sends one byte, which the worker reads as "no truncate" — it answers `-32013` without asking. Since 0.25.0 (#4081) a daemon whose SSH backend kept the session up **files-only** (the host refused the shell but SFTP works) tells the worker that holds the session with a files-only frame, and repeats it right after the ready frame to every worker that attaches later; the worker relays it as [`connection.filesOnly`](#connectionfilesonly). Since 0.44.0 (#5896) a daemon whose backend is an SSH session sends an SSH-algorithms frame (JSON: the negotiated cipher, MAC, key exchange and host-key algorithm) right after the ready frame to every worker that attaches; the worker keeps it for [`connection.sshAlgorithms`](#connectionsshalgorithms). The daemon also never lets a worker that has stopped **reading** stall it (#3890): its frames to the worker are queued and written by a separate task, a worker that accepts no byte for 30 s is dropped (the session keeps running and its output is replayed on the next attach), and while more than 1 MiB is queued the daemon pauses forwarding output rather than dropping any, so a slow worker that keeps reading is never dropped. Since 0.27.0 (#4416) the capabilities frame also says whether the daemon honors **output flow control**; only then does the worker relay [`connection.output_flow`](#connectionoutput_flow) to it as a one-byte output-flow frame (`1` pause, `0` resume). While the attached worker is paused the daemon stops reading its backend's output, so the program is backpressured through its PTY; input and every other frame keep flowing. The pause belongs to that worker: a newly attached worker starts flowing, and an unattached daemon always reads into its ring buffer. Since #4439 both sides may also advertise **output credit** (the daemon in its capabilities frame, the worker in its own): when both did, the worker returns the output bytes it has written to its transport (or discarded) in output-ack frames (`u32` BE byte count), and the daemon keeps at most 512 KiB of output sent but unacknowledged, stopping reading its backend's output while that window is used up. Replies and every other frame are not counted. Credit starts afresh on each connection (the buffer replay counts against it), and the window holds from the moment a worker attaches: until its capabilities frame arrives the daemon treats it as taking credit (#4768), and only a worker that declares none within 5 s is let flow unlimited. Either side from before it simply never limits or acks; this is internal to the agent host and does not change the desktop protocol version. The daemon's binary frame protocol (`[type: 1B][length: 4B BE][payload]`) and the 1 MiB output ring buffer are identical on both platforms, so reconnect-with-scrollback-replay behaves the same. The `daemon_socket` field persisted in the agent's `state.json` therefore holds a named-pipe name on Windows and a socket path on unix.
+Both restrict the endpoint to the current user, and neither exposes a TCP port. The frame protocol is append-only: since 0.20.0 (#3210) a daemon whose backend can manage processes sends a capabilities frame before its ready frame, and then answers process list / kill request frames from the worker that holds the session — replies go only to that connection. A worker ignores unknown frames and a daemon started by an older agent sends no capabilities frame, so mixed versions keep working (process management of such a session reports "not supported"). Since 0.21.0 (#3871) the capabilities frame also says whether the daemon's backend has a monitoring provider; the worker that holds the session then sends monitoring request frames (subscribe, unsubscribe, set interval, pause), and the daemon answers each one and streams the provider's samples and status transitions back in monitoring event frames — to that connection only. The daemon stops the provider as soon as that connection no longer holds the session (detach, drop, takeover) or the session ends. Since 0.22.0 (#3242) the capabilities frame also says whether the daemon's backend has a file browser; the worker that holds the session then sends file request frames (list, stat, read, write, delete, rename, mkdir, chmod, chown, symlink, copy) and the daemon answers each one — to that connection only — through the backend's own browser, one request after another and each under a timeout. File contents never ride in the JSON: a write's bytes follow its request, and a read's bytes precede its reply, in separate data frames of at most 64 KiB each, so terminal output and input interleave between the chunks of a large transfer instead of waiting behind it. The worker and its daemon also watch each other for a **fully silent wedge** (#3140): each side advertises heartbeat support (the daemon in its capabilities frame, the worker in a capabilities frame of its own right after its attach intent), and when both did, a side that has received nothing for 15 s sends a ping, which the other answers with an empty pong and nothing else. Any received byte counts as liveness — output, a pong, or part of a large frame still arriving — so an idle but healthy session is never torn down; a peer that stays silent through four pings (75 s in all) is dropped, and the worker then reports the session as lost exactly as for any other broken daemon connection. A daemon or worker from before the heartbeat advertises nothing and is never pinged or dropped. The heartbeat is internal to the agent host and does not change the desktop protocol version. Since 0.26.0 (#3587) the capabilities frame also says whether that file browser serves ranged slices; only then does the worker send it the `read_range` / `write_range` file requests, whose bytes travel in the same data frames, so a daemon from an older agent is never asked. A `read_range` of length 0 is the per-session probe: the daemon answers it from its live browser (an empty read, or the browser's not-supported error), without reading any file (#4146). Since 0.41.0 (#5736) the capabilities frame carries a **second flag byte** (the first ran out of bits); a daemon whose browser serves slices sets its truncate flag there, and only then does the worker send it the `truncate` file request. A worker from before it reads the first byte alone, and a daemon from before it sends one byte, which the worker reads as "no truncate" — it answers `-32013` without asking. Since 0.25.0 (#4081) a daemon whose SSH backend kept the session up **files-only** (the host refused the shell but SFTP works) tells the worker that holds the session with a files-only frame, and repeats it right after the ready frame to every worker that attaches later; the worker relays it as [`connection.filesOnly`](#connectionfilesonly). Since 0.44.0 (#5896) a daemon whose backend is an SSH session sends an SSH-algorithms frame (JSON: the negotiated cipher, MAC, key exchange and host-key algorithm) right after the ready frame to every worker that attaches; the worker keeps it for [`connection.sshAlgorithms`](#connectionsshalgorithms). Since 0.49.0 (#6761) a daemon whose backend is a serial port sets a serial-line flag in the second capability byte; the worker that holds the session then sends serial line request frames (read the levels, or run a BREAK / DTR / RTS / DTR-pulse action) and the daemon answers each one — to that connection only — on the port it owns, asked afresh for each request so a port reopened in place is the one acted on. A daemon from before it sets no flag, so the worker never asks it and reports no serial line. The daemon also never lets a worker that has stopped **reading** stall it (#3890): its frames to the worker are queued and written by a separate task, a worker that accepts no byte for 30 s is dropped (the session keeps running and its output is replayed on the next attach), and while more than 1 MiB is queued the daemon pauses forwarding output rather than dropping any, so a slow worker that keeps reading is never dropped. Since 0.27.0 (#4416) the capabilities frame also says whether the daemon honors **output flow control**; only then does the worker relay [`connection.output_flow`](#connectionoutput_flow) to it as a one-byte output-flow frame (`1` pause, `0` resume). While the attached worker is paused the daemon stops reading its backend's output, so the program is backpressured through its PTY; input and every other frame keep flowing. The pause belongs to that worker: a newly attached worker starts flowing, and an unattached daemon always reads into its ring buffer. Since #4439 both sides may also advertise **output credit** (the daemon in its capabilities frame, the worker in its own): when both did, the worker returns the output bytes it has written to its transport (or discarded) in output-ack frames (`u32` BE byte count), and the daemon keeps at most 512 KiB of output sent but unacknowledged, stopping reading its backend's output while that window is used up. Replies and every other frame are not counted. Credit starts afresh on each connection (the buffer replay counts against it), and the window holds from the moment a worker attaches: until its capabilities frame arrives the daemon treats it as taking credit (#4768), and only a worker that declares none within 5 s is let flow unlimited. Either side from before it simply never limits or acks; this is internal to the agent host and does not change the desktop protocol version. The daemon's binary frame protocol (`[type: 1B][length: 4B BE][payload]`) and the 1 MiB output ring buffer are identical on both platforms, so reconnect-with-scrollback-replay behaves the same. The `daemon_socket` field persisted in the agent's `state.json` therefore holds a named-pipe name on Windows and a socket path on unix.
 
 ### Default Shell and Local Shell Spawning
 
@@ -339,6 +339,9 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 
 | Desktop Version | Agent Version | Compatible?                                                                                                                           |
 | --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.24.0          | 0.50.0        | Yes (the desktop requests 0.24.0; `errorCode` / `data.tool_failure` type a network tool's failure, e.g. `dns`)                        |
+| 0.24.0          | 0.49.0        | Yes (the desktop requests 0.24.0; `connection.serialLine` sends BREAK / DTR / RTS to an agent-hosted serial port)                     |
+| 0.24.0          | 0.48.0        | Yes (the desktop requests 0.24.0; `directory_fallback` says a local shell started in home)                                            |
 | 0.24.0          | 0.47.0        | Yes (the desktop requests 0.24.0; `data.file_failure` names a file error's cause, e.g. a full disk)                                   |
 | 0.24.0          | 0.46.0        | Yes (the desktop requests 0.24.0; `hostAddresses` offers the agent host's addresses for a file server)                                |
 | 0.24.0          | 0.45.0        | Yes (the desktop requests 0.24.0; `replay_id` marks where a re-sent session buffer starts)                                            |
@@ -430,6 +433,12 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                            |
 | 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                  |
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                   |
+
+**0.50.0 (additive, minor)** — follows 0.48.0 (`directory_fallback`, #6779) and 0.49.0 (serial line control, #6780). A failed network tool run carries the failure's machine slug (#6846): [`tool.done`](#tooldone) gains an optional `errorCode`, and the error of a failed [`tool.run`](#toolrun) an optional `error.data.tool_failure` (see [Tool failure data](#tool-failure-data)). The slugs are `dns`, `timeout`, `unreachable`, `refused`, `permission_denied`, `invalid_params` and `cancelled`; a failure without a category carries none. The desktop uses the slug to explain the failure and offer its next step (look up a name that does not resolve, trace a host that does not answer). The `error` text, the error `code` and `message` are unchanged, so an older desktop ignores the members. An older agent omits them and the desktop types the failure by its text. A desktop must ignore a slug it does not recognize. There is no capability flag; the desktop still requests `0.24.0`.
+
+**0.49.0 (additive, minor)** — adds [`connection.serialLineState`](#connectionseriallinestate) and [`connection.serialLine`](#connectionserialline) (#6761): the DTR / RTS levels of an agent-hosted serial session, and a BREAK, a DTR / RTS change or a DTR pulse on its port, so the desktop's terminal menus offer the same serial section as for a direct serial tab. The session daemon, which owns the port, sets a new flag in the second byte of its capabilities frame and answers serial line request frames from the worker that holds the session — to that connection only; a daemon started by an older agent sets no flag, and its session reports no serial line. Negotiation is by **method-not-found fallback**: the desktop asks for the levels when an agent-hosted serial tab is shown, and an older agent's `-32601` — like `{"state": null}` for a session without a serial line — keeps the menus without the serial section. An older desktop never asks. This follows 0.48.0 (#6757); the desktop still requests `0.24.0`.
+
+**0.48.0 (additive, minor)** — a successful [`connection.create`](#connectioncreate) of a local shell may carry the optional **`directory_fallback`** (#6757): `{ "missing": "<dir>", "startedIn": "<home>" }` when the configured `startingDirectory` does not exist and the shell started in home instead (`startedIn` is omitted when home is not a directory either). The agent checks the settings on its own host right after the shell started. The desktop shows a dismissible strip above the terminal with an **Edit connection** action. No request changes and no capability: an older desktop ignores the unknown member, and an older agent never sends it, so the desktop shows no strip.
 
 **0.47.0 (additive, minor)** — every `connection.files.*` error may carry the optional `error.data.file_failure` (#6611): the failure's cause as a core `FileErrorKind` slug — `not_found`, `permission_denied`, `already_exists`, `is_directory`, `too_large`, `disk_full`, `connection_lost`, `timeout`, `not_supported` or `failed` (see [File failure data](#file-failure-data)). It matters most for the causes that share `-32012` File operation failed: a full disk, a folder where a file was expected, a read over the size limit and an operation that timed out on the agent host now read as such in the file browser, as they do for a direct session. The error `code` and `message` are unchanged, so an older desktop ignores the member. An older agent omits it and the desktop types the failure by its code. A desktop must ignore a slug it does not recognize and type the failure by its code. The session daemon keeps the cause across its socket too: an I/O failure's reply frame carries an optional `io_kind` (the same slug), which a worker from before it ignores and a daemon from before it omits (the worker then reports `failed`). There is no capability flag; the desktop still requests `0.24.0`.
 
@@ -699,6 +708,8 @@ For serial sessions:
   "id": 2
 }
 ```
+
+A local shell whose `startingDirectory` is missing starts in home, and its result adds `"directory_fallback": { "missing": "/srv/build", "startedIn": "/home/alice" }` (0.48.0, #6757). `startedIn` is omitted when home is not a directory either.
 
 | Param            | Type      | Description                                                                                                                                                                                                                                                                                                 |
 | ---------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -3353,6 +3364,82 @@ set of processes.
 signal the host cannot deliver are `-32019` with a message saying which (for example
 `signal SIGSTOP is not supported here: …`).
 
+### `connection.serialLineState`
+
+Report the DTR / RTS levels of a serial session's port (0.49.0+, #6761), as termiHub last set
+them — no platform reads an output line back. The desktop asks when an agent-hosted serial tab is
+shown and each time its serial menu rows open. The session must exist, be running and be held by
+the calling client.
+
+**Request:**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "connection.serialLineState",
+  "params": { "session_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890" },
+  "id": 35
+}
+```
+
+**Response:**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "result": { "state": { "dtr": true, "rts": true, "rtsFlowControlled": false } },
+  "id": 35
+}
+```
+
+| Field                     | Type      | Description                                                                                                       |
+| ------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------- |
+| `state`                   | `object?` | `null` for a non-serial session, a port being reopened, or one whose session daemon was started by an older agent |
+| `state.dtr`               | `boolean` | The DTR level                                                                                                     |
+| `state.rts`               | `boolean` | The RTS level                                                                                                     |
+| `state.rtsFlowControlled` | `boolean` | Hardware (RTS/CTS) flow control drives RTS, so it cannot be set by hand                                           |
+
+**Errors:** `-32001` for an unknown session, `-32006` for one that is not running, `-32023` for a
+session another client holds or this one detached from.
+
+---
+
+### `connection.serialLine`
+
+Run one line action on a serial session's port on the agent host (0.49.0+, #6761) and report the
+levels afterwards. A BREAK or a DTR pulse answers once the line is restored; actions on one port
+run one after another. The session must exist, be running and be held by the calling client.
+
+**Request:**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "connection.serialLine",
+  "params": {
+    "session_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "action": { "kind": "pulseDtr", "durationMs": 100 }
+  },
+  "id": 36
+}
+```
+
+| `action.kind` | Other fields          | Effect                                                                          |
+| ------------- | --------------------- | ------------------------------------------------------------------------------- |
+| `sendBreak`   | `durationMs` (1–5000) | Holds TX in the BREAK condition for the duration, then releases it              |
+| `setDtr`      | `on` (`boolean`)      | Raises or drops DTR                                                             |
+| `setRts`      | `on` (`boolean`)      | Raises or drops RTS; refused while hardware flow control drives it              |
+| `pulseDtr`    | `durationMs` (1–5000) | Flips DTR for the duration, then puts it back (resets an Arduino / ESP32 board) |
+
+**Response:** the [`connection.serialLineState`](#connectionseriallinestate) result, with the levels
+after the action.
+
+**Errors:** `-32602` for RTS under hardware flow control or a duration out of range, `-32031` when
+the port refused the change or is being reopened, `-32032` for a session without a serial line,
+and `-32001` / `-32006` / `-32023` as for [`connection.serialLineState`](#connectionseriallinestate).
+
+---
+
 ### `connection.sshAlgorithms`
 
 Report the algorithms a session's SSH transport negotiated (0.44.0+, #5896), by their SSH wire
@@ -3684,7 +3771,33 @@ The desktop uses it for the one-shot tools (DNS lookup, Wake-on-LAN, open ports)
 
 - `-32007` Not initialized
 - `-32602` Invalid params (`toolId` missing or not a string)
-- `-32603` Internal error (unknown `toolId`, or the tool failed; the message says which)
+- `-32603` Internal error (unknown `toolId`, or the tool failed; the message says which). From 0.50.0 a categorised failure carries its slug in `data.tool_failure` (#6846):
+
+#### Tool failure data
+
+```json
+{
+  "jsonrpc": "2.0",
+  "error": {
+    "code": -32603,
+    "message": "DNS resolution failed for 'nowhere.invalid': no such host",
+    "data": { "tool_failure": "dns" }
+  },
+  "id": 41
+}
+```
+
+| `tool_failure`      | Meaning                                                        |
+| ------------------- | -------------------------------------------------------------- |
+| `dns`               | A host name did not resolve                                    |
+| `timeout`           | The target did not answer in time                              |
+| `unreachable`       | No route to the target host                                    |
+| `refused`           | The target refused the connection                              |
+| `permission_denied` | The agent host lacks the rights the tool needs (e.g. raw ICMP) |
+| `invalid_params`    | A parameter was not valid                                      |
+| `cancelled`         | The run was cancelled                                          |
+
+The same slugs are the `errorCode` of [`tool.done`](#tooldone).
 
 ### Streaming tool runs (`tool.start`, `tool.cancel`)
 
@@ -4714,6 +4827,7 @@ A streaming run finished. Sent exactly once per accepted run, after its last `to
 | `runId`         | `string`  | The run that finished                                                                           |
 | `result`        | `any`     | The run's aggregate (what `tool.run` returns as `result`); absent when the run failed           |
 | `error`         | `string`  | Why the run failed; absent on success, including a cancelled run that returned a partial result |
+| `errorCode`     | `string`  | The failure's slug (0.50.0, #6846; see [Tool failure data](#tool-failure-data)); optional       |
 | `cancelled`     | `boolean` | The run stopped early (`tool.cancel` or the lifetime cap)                                       |
 | `droppedEvents` | `integer` | Events dropped because the per-run buffer was full (`0` normally)                               |
 
@@ -4931,6 +5045,8 @@ For serial sessions:
 | `-32028` | Forward connect failed      | `agent.forward.connect` could not reach its target from the agent host (refused, unresolvable, timed out)                    |
 | `-32029` | Listen auth rejected        | The `--listen` pre-RPC `auth` handshake was refused (missing, malformed, or wrong token); the agent closes the connection    |
 | `-32030` | File already exists         | A `write_range` exclusive create (`create_new`) was refused because the path exists; nothing was written (0.30.0+)           |
+| `-32031` | Serial line failed          | A `connection.serialLine` action reached the port and it refused it, or the port is being reopened (0.49.0+)                 |
+| `-32032` | Serial line not supported   | `connection.serialLine` named a session without a serial line: not serial, or started by a pre-0.49.0 session daemon         |
 
 #### File failure data
 

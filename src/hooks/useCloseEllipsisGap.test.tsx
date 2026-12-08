@@ -12,7 +12,7 @@ import { TruncatedText } from "@/components/ui/TruncatedText";
 const closed = vi.hoisted(() => [] as HTMLElement[]);
 vi.mock("@/utils/ellipsisGap", () => ({
   closeEllipsisGaps: (tails: HTMLElement[]) => closed.push(...tails),
-  onSiblingTailRoom: () => {},
+  onTailRoom: () => {},
 }));
 
 let container: HTMLDivElement;

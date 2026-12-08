@@ -95,12 +95,17 @@ describe("main", () => {
 
 // #6449: a tolerant leg GitHub never scheduled must not block; anything else must.
 describe("unscheduled legs (#6449)", () => {
+  // The live allowlist is empty (its glyph job left the PR lane), so the
+  // mechanism is exercised against a test allowlist with the same shape.
+  const GLYPH = "terminal-glyph-checks";
+  const TOLERANT = {
+    [GLYPH]: { legPrefix: "Terminal Glyph Checks (", reason: "test capacity reason" },
+  };
   const run = async (env, get) => {
     const logs = [];
-    const code = await main(env, (l) => logs.push(l), get);
+    const code = await main(env, (l) => logs.push(l), get, TOLERANT);
     return { code, out: logs.join("\n") };
   };
-  const GLYPH = "terminal-glyph-checks";
   const NOT_ACQUIRED = {
     annotation_level: "failure",
     message: "The job was not acquired by Runner of type hosted even after multiple attempts",
@@ -133,13 +138,17 @@ describe("unscheduled legs (#6449)", () => {
     steps: [],
   };
 
-  it("tolerates only the allowlisted glyph job", () => {
-    expect(Object.keys(RUNNER_STARVATION_TOLERANT)).toEqual([GLYPH]);
+  it("tolerates only allowlisted jobs", () => {
+    expect(RUNNER_STARVATION_TOLERANT).toEqual({});
+    expect(starvationCandidates({ [GLYPH]: { result: "cancelled" } })).toEqual([]);
     expect(
-      starvationCandidates({ [GLYPH]: { result: "cancelled" }, tests: { result: "cancelled" } })
+      starvationCandidates(
+        { [GLYPH]: { result: "cancelled" }, tests: { result: "cancelled" } },
+        TOLERANT
+      )
     ).toEqual([GLYPH]);
-    expect(starvationCandidates({ [GLYPH]: { result: "failure" } })).toEqual([]);
-    expect(starvationCandidates(null)).toEqual([]);
+    expect(starvationCandidates({ [GLYPH]: { result: "failure" } }, TOLERANT)).toEqual([]);
+    expect(starvationCandidates(null, TOLERANT)).toEqual([]);
   });
 
   it("recognises a never-scheduled leg only with all the evidence", () => {
@@ -153,11 +162,13 @@ describe("unscheduled legs (#6449)", () => {
 
   it("excuses the job only when every non-passing leg is unscheduled", () => {
     const ann = new Map([[2, [NOT_ACQUIRED]]]);
-    expect(findUnscheduled([GLYPH], [win, macNever, other], ann)).toEqual(
+    expect(findUnscheduled([GLYPH], [win, macNever, other], ann, TOLERANT)).toEqual(
       new Map([[GLYPH, ["Terminal Glyph Checks (macos-latest)"]]])
     );
-    expect(findUnscheduled([GLYPH], [win, macRan], ann).size).toBe(0);
-    expect(findUnscheduled([GLYPH], [win, macNever], new Map([[2, [SUPERSEDED]]])).size).toBe(0);
+    expect(findUnscheduled([GLYPH], [win, macRan], ann, TOLERANT).size).toBe(0);
+    expect(
+      findUnscheduled([GLYPH], [win, macNever], new Map([[2, [SUPERSEDED]]]), TOLERANT).size
+    ).toBe(0);
     const winNever = { ...macNever, id: 4, name: "Terminal Glyph Checks (windows-latest)" };
     expect(
       findUnscheduled(
@@ -166,10 +177,11 @@ describe("unscheduled legs (#6449)", () => {
         new Map([
           [4, [NOT_ACQUIRED]],
           [2, [NOT_ACQUIRED]],
-        ])
+        ]),
+        TOLERANT
       ).size
     ).toBe(0);
-    expect(findUnscheduled([GLYPH], [win], ann).size).toBe(0);
+    expect(findUnscheduled([GLYPH], [win], ann, TOLERANT).size).toBe(0);
   });
 
   it("evaluateNeeds passes an excused cancel and reports it as not graded", () => {
@@ -298,6 +310,10 @@ describe("code-quality.yml PR Gate", () => {
       const prOnlyOff = /github\.event_name != 'pull_request'/.test(job.if ?? "");
       expect(job.continueOnError || prOnlyOff, `'${id}' is a correctness job`).toBe(true);
     }
+  });
+
+  it("tolerates runner starvation only for gated jobs", () => {
+    for (const id of Object.keys(RUNNER_STARVATION_TOLERANT)) expect(gate.needs).toContain(id);
   });
 
   it("no gated job is advisory", () => {

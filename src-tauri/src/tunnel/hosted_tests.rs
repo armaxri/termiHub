@@ -102,6 +102,7 @@ fn the_other_states_say_what_they_wait_for() {
     assert_eq!(state.status, TunnelStatus::Waiting);
     assert_eq!(state.error.as_deref(), Some("waiting CredentialStore 1700"));
     assert_eq!(state.cause, Some(ServiceCause::StoreLocked));
+    assert_eq!(state.waits_until_ms, Some(1_700_000));
     let state = row(View::Stopping {
         agent_id: "edge".into(),
     });
@@ -111,6 +112,30 @@ fn the_other_states_say_what_they_wait_for() {
     let state = row(View::Starting);
     assert_eq!(state.status, TunnelStatus::Connecting);
     assert_eq!(state.error, None);
+    assert_eq!(state.waits_until_ms, None);
+}
+
+/// Until when it waits, as data the row formats itself (#6892); a row that does
+/// not wait sends none, so an older reader sees nothing new.
+#[test]
+fn a_waiting_tunnel_sends_its_deadline_in_epoch_milliseconds() {
+    let state = row(View::Waiting {
+        on: WaitFor::Agent("edge".into()),
+        until: DateTime::from_timestamp(1_765_200_720, 0).unwrap().into(),
+    });
+    let wire = serde_json::to_value(&state).unwrap();
+    assert_eq!(wire["waitsUntilMs"], json!(1_765_200_720_000_i64));
+    let running = serde_json::to_value(row(View::Running {
+        agent_id: "edge".into(),
+        state: busy(),
+    }))
+    .unwrap();
+    assert!(running.get("waitsUntilMs").is_none());
+    // An older desktop or agent sends none: it reads as none.
+    let mut older = wire.clone();
+    older.as_object_mut().unwrap().remove("waitsUntilMs");
+    let back: TunnelState = serde_json::from_value(older).unwrap();
+    assert_eq!(back.waits_until_ms, None);
 }
 
 /// The wire form the frontend reads, for every status.

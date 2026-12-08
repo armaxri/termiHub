@@ -22,6 +22,7 @@ import { LatencyChart } from "./LatencyChart";
 import { deriveLivePingStats } from "./pingStats";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { errorMessage } from "@/utils/errorMessage";
+import { parseBackendError } from "@/utils/backendErrorCode";
 import { frontendLog } from "@/utils/frontendLog";
 import { formatLatencyMs } from "@/utils/formatters";
 
@@ -52,6 +53,8 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   const [stats, setStats] = useState<PingStats | null>(null);
   const [tcpFallback, setTcpFallback] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The failure's machine slug (#6846), read with `error`.
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   const hostRef = useAutofocusSelect<HTMLInputElement>();
   const reportRun = useReportNetworkRun();
@@ -152,6 +155,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
           gate.deliver(payload.taskId, () => {
             frontendLog("ping_panel", `ping ${payload.taskId} failed: ${payload.error}`);
             setError(payload.error);
+            setErrorCode(payload.code ?? null);
             setStatus("error");
             endSession();
           })
@@ -179,7 +183,9 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
       gate.bind(taskId);
     } catch (err) {
       if (isStale()) return;
-      setError(errorMessage(err));
+      const failure = parseBackendError(err);
+      setError(failure.message);
+      setErrorCode(failure.code ?? null);
       setStatus("error");
       endSession();
       frontendLog("ping_panel", `Ping failed: ${errorMessage(err)}`);
@@ -328,6 +334,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
               icon={<Play size={ICON_SIZE.sm} />}
               pendingLabel="Starting…"
               errorToast={false}
+              successFlash={false}
               type="submit"
               disabled={!canStart}
               onClick={handleStart}
@@ -344,7 +351,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
           Using TCP ping — ICMP requires elevated privileges. TTL is not available over TCP.
         </div>
       )}
-      {error && <NetworkToolError error={error} tool="ping" host={host} />}
+      {error && <NetworkToolError error={error} code={errorCode} tool="ping" host={host} />}
 
       {results.length > 0 && (
         <div className="network-panel__chart-section" data-testid="ping-chart">

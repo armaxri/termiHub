@@ -11,6 +11,8 @@ import { SettingsField } from "./SettingsField";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Props for {@link PluginUrlInstall}. */
 export interface PluginUrlInstallProps {
+  /** Element id, so the "From URL…" toggle can point at the form (`aria-controls`). */
+  id?: string;
   /** Called with the verified package, to open the install dialog. */
   onReady: (review: DownloadedPackageReview) => void;
 }
@@ -32,12 +34,13 @@ export function shaFieldError(sha: string): string | null {
 }
 
 /**
- * "Install from URL" (PROD-048): paste an HTTPS package URL and the SHA-256 the
+ * "Install from URL" (PROD-048), opened by Settings ▸ Plugins ▸ Add a plugin ▸
+ * "From URL…" (#6678): paste an HTTPS package URL and the SHA-256 the
  * publisher states. The backend downloads it, refuses it unless the checksum
  * matches, validates the package, and then the ordinary install dialog opens —
  * trust banner, permissions and confirmations all apply.
  */
-export function PluginUrlInstall({ onReady }: PluginUrlInstallProps) {
+export function PluginUrlInstall({ id, onReady }: PluginUrlInstallProps) {
   const [url, setUrl] = useState("");
   const [sha, setSha] = useState("");
 
@@ -62,7 +65,7 @@ export function PluginUrlInstall({ onReady }: PluginUrlInstallProps) {
   };
 
   return (
-    <div className="plugin-catalog__url" data-testid="plugin-url-install">
+    <div id={id} className="plugin-catalog__url" data-testid="plugin-url-install">
       <h4 className="plugin-catalog__subtitle">
         <Link size={ICON_SIZE.sm} aria-hidden="true" /> Install from URL
       </h4>

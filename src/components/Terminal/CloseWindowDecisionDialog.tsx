@@ -33,6 +33,13 @@ import type {
 } from "@/types/window";
 import "./CloseWindowDecisionDialog.css";
 import { joinWords } from "@/utils/joinWords";
+import {
+  windowCloseActivityLabel,
+  windowCloseActivitySentence,
+  windowCloseEndLabel,
+  windowCloseOutcomeSentence,
+  windowCloseRowOutcome,
+} from "@/utils/windowClose";
 import { servicesAtQuitSentence } from "@/utils/servicesAtQuit";
 import { CutName } from "@/components/ui/TruncatedText";
 
@@ -42,7 +49,7 @@ import { CutName } from "@/components/ui/TruncatedText";
  * When the OS requests a window's close and that window still owns a
  * non-persistent live session, {@link AppState.prepareWindowClose} raises this
  * dialog instead of silently killing sessions. It lists each owned session with
- * its outcome — persistent/agent sessions **detach** (keep running),
+ * its outcome — persistent/agent sessions **detach** (keep going in the background),
  * non-persistent ones **would be terminated** — and offers three choices:
  *
  * - **Move tabs to another window** (safe primary) — re-parents every owned live
@@ -135,6 +142,8 @@ export function CloseWindowDecisionDialog() {
   // Connections still starting (#5112) are listed apart from the live sessions.
   const startingCount = request.sessions.filter((session) => session.starting).length;
   const liveCount = count - startingCount;
+  // Running programs apart from idle prompts, as a tab or group close counts them (#6805).
+  const activitySentence = windowCloseActivitySentence(request.sessions);
   const dirtyEditors = request.dirtyEditors ?? [];
   const dirtyCount = dirtyEditors.length;
   const { recording } = request;
@@ -236,7 +245,9 @@ export function CloseWindowDecisionDialog() {
   const endedCount = request.sessions.filter(
     (session) => session.starting || session.outcome !== "detach"
   ).length;
-  const closeVerb = isQuit ? "Quit" : "Close";
+  // The destructive button names everything it destroys (#6889): the sessions
+  // it ends and the unsaved editors it discards.
+  const endLabel = windowCloseEndLabel(isQuit, endedCount, dirtyCount);
 
   return (
     <Modal
@@ -284,19 +295,24 @@ export function CloseWindowDecisionDialog() {
                 <Power className="li close-window-decision__button-icon" aria-hidden="true" />{" "}
                 {isQuit ? "Quit" : "Close"} &amp; stop services
               </>
-            ) : count > 0 ? (
+            ) : endedCount > 0 ? (
               <>
                 <Power className="li close-window-decision__button-icon" aria-hidden="true" />{" "}
-                {endedCount > 0
-                  ? `${closeVerb} and end ${endedCount} session${endedCount === 1 ? "" : "s"}`
-                  : isQuit
-                    ? "Quit"
-                    : "Close window"}
+                {endLabel}
               </>
             ) : (
               <>
-                <Trash2 className="li close-window-decision__button-icon" aria-hidden="true" />{" "}
-                Discard &amp; {isQuit ? "quit" : "close"}
+                {dirtyCount > 0 ? (
+                  <Trash2 className="li close-window-decision__button-icon" aria-hidden="true" />
+                ) : (
+                  <Power className="li close-window-decision__button-icon" aria-hidden="true" />
+                )}{" "}
+                {endLabel ??
+                  (runs.length > 0
+                    ? `${isQuit ? "Quit" : "Close"} and stop ${automationCount(runs.length)}`
+                    : isQuit
+                      ? "Quit"
+                      : "Close window")}
               </>
             )}
           </Button>
@@ -325,6 +341,9 @@ export function CloseWindowDecisionDialog() {
               This window owns {sessionCountPhrase(liveCount, startingCount)}.
             </p>
           )}
+          {activitySentence && (
+            <p data-testid="close-window-decision-lead-activity">{activitySentence}</p>
+          )}
           {count > 0 && showMove && (
             <p data-testid="close-window-decision-lead-move">
               {moveSentence(liveCount, startingCount)}
@@ -332,7 +351,7 @@ export function CloseWindowDecisionDialog() {
           )}
           {count > 0 && (
             <p data-testid="close-window-decision-lead-close">
-              {outcomeSentence(request.sessions, showMove ? 0 : runs.length, isQuit)}
+              {windowCloseOutcomeSentence(request.sessions, showMove ? 0 : runs.length, isQuit)}
             </p>
           )}
           {dirtyCount > 0 && (
@@ -549,26 +568,6 @@ function automationCount(count: number): string {
   return `${count} automation${count === 1 ? "" : "s"}`;
 }
 
-/** What closing does, when there is nothing to choose: "Quitting ends 2 sessions …" (B-008). */
-function outcomeSentence(
-  sessions: ReadonlyArray<WindowCloseSessionRow>,
-  runs: number,
-  isQuit: boolean
-): string {
-  const kept = sessions.filter((s) => !s.starting && s.outcome === "detach").length;
-  const ended = sessions.length - kept;
-  const does = [
-    ...(ended > 0
-      ? [`ends ${ended === sessions.length ? (ended === 1 ? "it" : "them") : ended}`]
-      : []),
-    ...(kept > 0
-      ? [`leaves ${kept === sessions.length ? (kept === 1 ? "it" : "them") : kept} running`]
-      : []),
-    ...(runs > 0 ? [`stops ${automationCount(runs)}`] : []),
-  ];
-  return `${isQuit ? "Quitting" : "Closing"} ${joinWords(does)}.`;
-}
-
 /**
  * `2 open sessions`, `1 connection that is still starting`, or both joined:
  * what the window owns, for the lead sentence (#5112).
@@ -685,13 +684,28 @@ function SessionRow({
   destination: string;
 }) {
   const Icon = session.connectionType === "ssh" ? Network : Terminal;
+  // Under Close, the pill says what ends (`Ends — running "make"`), so the
+  // activity is not repeated beside the type (#6889).
+  const closing = action === "close" && !session.starting;
+  const activity = closing ? null : windowCloseActivityLabel(session);
   return (
     <div className="close-window-decision__row" data-testid="close-window-decision-row">
       <Icon className="li close-window-decision__row-icon" aria-hidden="true" />
       <span className="close-window-decision__row-name">
         <CutName text={session.title} tooltip />
       </span>
-      <span className="close-window-decision__row-type">{session.connectionType}</span>
+      <span className="close-window-decision__row-type">
+        {session.connectionType}
+        {activity && (
+          <span
+            className={`close-window-decision__row-activity close-window-decision__row-activity--${session.activity?.state}`}
+            data-testid="close-window-decision-row-activity"
+          >
+            {" · "}
+            {activity}
+          </span>
+        )}
+      </span>
       {session.starting ? (
         <span
           className="close-window-decision__pill close-window-decision__pill--terminate"
@@ -711,14 +725,14 @@ function SessionRow({
           className="close-window-decision__pill close-window-decision__pill--detach"
           data-testid="close-window-decision-outcome-detach"
         >
-          <Plug className="li" aria-hidden="true" /> Detaches — keeps running
+          <Plug className="li" aria-hidden="true" /> {windowCloseRowOutcome(session)}
         </span>
       ) : (
         <span
           className="close-window-decision__pill close-window-decision__pill--terminate"
           data-testid="close-window-decision-outcome-terminate"
         >
-          <Power className="li" aria-hidden="true" /> Will be ended
+          <Power className="li" aria-hidden="true" /> {windowCloseRowOutcome(session)}
         </span>
       )}
     </div>

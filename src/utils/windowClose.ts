@@ -19,8 +19,10 @@
  * tabs".
  */
 
+import type { CommandActivity } from "@/services/commandMarks";
+import { joinWords } from "@/utils/joinWords";
 import type { TerminalTab } from "@/types/terminal";
-import type { WindowCloseSessionRow } from "@/types/window";
+import type { WindowCloseSessionActivity, WindowCloseSessionRow } from "@/types/window";
 
 /**
  * Classify the live (session-bearing) tabs of a window into per-session close
@@ -30,6 +32,9 @@ import type { WindowCloseSessionRow } from "@/types/window";
  * `persistentConnectionId` detaches (keeps running); every other live tab would
  * be terminated.
  *
+ * With `activityOf`, each session that would be terminated also says what runs
+ * in it (#6805): `tabCommandActivity` with the foreground probe's answers.
+ *
  * A tab whose `create_connection` is still in flight has no `sessionId` yet but
  * holds a connection the user asked for (#5112). When its id is in
  * `startingTabIds` it is listed as `starting` with the `terminate` outcome: the
@@ -38,7 +43,8 @@ import type { WindowCloseSessionRow } from "@/types/window";
  */
 export function classifyWindowCloseSessions(
   tabs: TerminalTab[],
-  startingTabIds: ReadonlySet<string> = new Set()
+  startingTabIds: ReadonlySet<string> = new Set(),
+  activityOf?: (tabId: string) => CommandActivity
 ): WindowCloseSessionRow[] {
   return tabs.flatMap((tab): WindowCloseSessionRow[] => {
     const display = {
@@ -48,11 +54,15 @@ export function classifyWindowCloseSessions(
       contentType: tab.contentType,
     };
     if (tab.sessionId) {
+      if (tab.persistentConnectionId) {
+        return [{ ...display, sessionId: tab.sessionId, outcome: "detach" }];
+      }
       return [
         {
           ...display,
           sessionId: tab.sessionId,
-          outcome: tab.persistentConnectionId ? "detach" : "terminate",
+          outcome: "terminate",
+          ...(activityOf ? { activity: sessionActivity(activityOf(tab.id)) } : {}),
         },
       ];
     }
@@ -63,6 +73,23 @@ export function classifyWindowCloseSessions(
   });
 }
 
+function sessionActivity(activity: CommandActivity): WindowCloseSessionActivity {
+  if (activity.state === "running") return { state: "running", program: activity.command };
+  return { state: activity.state };
+}
+
+/**
+ * Whether every session these rows would end is known to sit idle at its
+ * prompt (#6805): then, under the "Only when a program is running" choice, the
+ * window closes without the dialog, as a tab, panel or tab group of idle
+ * prompts does (#6751). A session whose activity is unknown, a connection still
+ * starting and a window that ends nothing all answer `false`.
+ */
+export function windowCloseEndsOnlyIdleSessions(sessions: WindowCloseSessionRow[]): boolean {
+  const ended = sessions.filter((s) => s.starting || s.outcome === "terminate");
+  return ended.length > 0 && ended.every((s) => !s.starting && s.activity?.state === "idle");
+}
+
 /**
  * Whether closing a window with these classified sessions would lose data —
  * true when at least one session would be terminated. Drives the "raise the
@@ -71,4 +98,97 @@ export function classifyWindowCloseSessions(
  */
 export function windowCloseWouldLoseData(sessions: WindowCloseSessionRow[]): boolean {
   return sessions.some((session) => session.outcome === "terminate");
+}
+
+/**
+ * What runs in the sessions a window close would end, for the decision dialog
+ * (#6805): `1 program is still running ("make") and 2 sessions sit idle at the
+ * prompt.` Sessions whose activity is unknown are left out; `null` when no
+ * ended session's activity is known.
+ */
+export function windowCloseActivitySentence(sessions: WindowCloseSessionRow[]): string | null {
+  const ended = sessions.filter((s) => !s.starting && s.outcome === "terminate");
+  const programs = ended.flatMap((s) => (s.activity?.state === "running" ? [s.activity] : []));
+  const idle = ended.filter((s) => s.activity?.state === "idle").length;
+  if (programs.length === 0 && idle === 0) return null;
+  const parts: string[] = [];
+  if (programs.length > 0) {
+    const names = [...new Set(programs.flatMap((p) => (p.program ? [`"${p.program}"`] : [])))];
+    parts.push(
+      `${programs.length} ${programs.length === 1 ? "program is" : "programs are"} still running` +
+        (names.length > 0 ? ` (${joinWords(names)})` : "")
+    );
+  }
+  if (idle > 0)
+    parts.push(`${idle} ${idle === 1 ? "session sits" : "sessions sit"} idle at the prompt`);
+  return `${joinWords(parts)}.`;
+}
+
+/** A row's activity as a short label (`running "make"`, `idle`), or `null` when unknown. */
+export function windowCloseActivityLabel(session: WindowCloseSessionRow): string | null {
+  const activity = session.activity;
+  if (activity?.state === "running") {
+    return activity.program ? `running "${activity.program}"` : "running a program";
+  }
+  return activity?.state === "idle" ? "idle" : null;
+}
+
+/** `1 session` / `2 sessions`, `1 editor` / `2 editors`. */
+function counted(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/**
+ * What closing (or quitting) does to the window's sessions, in one sentence
+ * (#6889): `Closing ends 1 and keeps 1 in the background, and stops 1
+ * automation.` A persistent session detaches and goes on in the background;
+ * "running" is kept for programs only, so the two are never confused.
+ */
+export function windowCloseOutcomeSentence(
+  sessions: ReadonlyArray<WindowCloseSessionRow>,
+  runs: number,
+  isQuit: boolean
+): string {
+  const kept = sessions.filter((s) => !s.starting && s.outcome === "detach").length;
+  const ended = sessions.length - kept;
+  const all = (n: number) => n === sessions.length;
+  const does = [
+    ...(ended > 0 ? [`ends ${all(ended) ? (ended === 1 ? "it" : "them") : ended}`] : []),
+    ...(kept > 0
+      ? [`keeps ${all(kept) ? (kept === 1 ? "it" : "them") : kept} in the background`]
+      : []),
+    ...(runs > 0 ? [`stops ${counted(runs, "automation")}`] : []),
+  ];
+  return `${isQuit ? "Quitting" : "Closing"} ${joinWords(does)}.`;
+}
+
+/**
+ * The destructive button's label, naming everything it destroys (#6889):
+ * `Close, end 1 session and discard 2 editors`, `Quit and end 2 sessions`,
+ * `Close and discard 1 editor`. `null` when it ends and discards nothing.
+ */
+export function windowCloseEndLabel(
+  isQuit: boolean,
+  endedSessions: number,
+  discardedEditors: number
+): string | null {
+  const verb = isQuit ? "Quit" : "Close";
+  const end = endedSessions > 0 ? `end ${counted(endedSessions, "session")}` : null;
+  const discard = discardedEditors > 0 ? `discard ${counted(discardedEditors, "editor")}` : null;
+  if (end && discard) return `${verb}, ${end} and ${discard}`;
+  if (end ?? discard) return `${verb} and ${end ?? discard}`;
+  return null;
+}
+
+/**
+ * A session row's outcome when the user closes (#6889): `Ends — running
+ * "make"`, `Ends — idle prompt`, `Ends`, or `Keeps in background` for a
+ * persistent session that detaches. A connection still starting has its own
+ * label in the dialog.
+ */
+export function windowCloseRowOutcome(session: WindowCloseSessionRow): string {
+  if (session.outcome === "detach") return "Keeps in background";
+  if (session.activity?.state === "idle") return "Ends — idle prompt";
+  const activity = windowCloseActivityLabel(session);
+  return activity ? `Ends — ${activity}` : "Ends";
 }

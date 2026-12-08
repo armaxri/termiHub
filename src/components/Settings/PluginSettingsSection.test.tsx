@@ -176,7 +176,22 @@ describe("PluginSettingsSection (#2000)", () => {
     expect(empty?.textContent).not.toContain("settings");
   });
 
-  describe("Show the plugin list (#6476)", () => {
+  it("points the empty state at every install route on this page (#6678)", async () => {
+    useAppStore.setState({ plugins: [] });
+    await render();
+    const empty = query("plugin-settings-empty");
+    expect(empty?.textContent).toContain("browse the plugin index");
+    expect(empty?.textContent).toContain("from a file or a URL");
+    expect(empty?.textContent).not.toContain("in the Plugins view");
+  });
+
+  describe("Show plugins in the sidebar (#6476, #6678)", () => {
+    it("says where the button goes", async () => {
+      useAppStore.setState({ plugins: [] });
+      await render();
+      expect(query("plugin-settings-open-view")?.textContent).toBe("Show plugins in the sidebar");
+    });
+
     function clickOpenView() {
       act(() => {
         query("plugin-settings-open-view")!.dispatchEvent(

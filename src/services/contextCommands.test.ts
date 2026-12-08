@@ -84,10 +84,23 @@ describe("CONTEXT_COMMANDS registry", () => {
         "jump-next-prompt",
         "select-last-command-output",
         "copy-last-command-output",
+        // #6752
+        "scroll-to-latest-output",
         "show-services",
         "stop-all-services",
+        // #6753
+        "serial-send-break",
+        "serial-toggle-dtr",
+        "serial-toggle-rts",
+        "serial-pulse-dtr",
         // #6161
         "reopen-closed-tab",
+        // #6750
+        "move-tab-to-panel-left",
+        "move-tab-to-panel-right",
+        "move-tab-to-panel-up",
+        "move-tab-to-panel-down",
+        "merge-panel",
         "increase-terminal-text",
         "decrease-terminal-text",
         "reset-terminal-text",
@@ -105,6 +118,50 @@ describe("the services (#6028, slice 6)", () => {
     expect(useServicesView.getState().stopAllRequested).toBe(true);
     expect(CONTEXT_COMMANDS["stop-all-services"].isAvailable()).toBe(true);
     useServicesView.getState().takeStopAll();
+  });
+});
+
+describe("move tab to panel / merge panel (#6750)", () => {
+  /** Left panel with `l`, right (active) panel with `r1`, `r2`. */
+  function seedSplit() {
+    const l = addActiveTab();
+    const leftId = activeLeaf()!.id;
+    useAppStore.getState().splitPanel("horizontal");
+    const rightId = activeLeaf()!.id;
+    const r1 = useAppStore.getState().addTab("r1", "local", undefined, { panelId: rightId });
+    const r2 = useAppStore.getState().addTab("r2", "local", undefined, { panelId: rightId });
+    useAppStore.getState().setActiveTab(r2, rightId);
+    return { l, leftId, rightId, r1, r2 };
+  }
+  const tabsOf = (id: string) =>
+    getAllLeaves(layoutState().rootPanel)
+      .find((p) => p.id === id)
+      ?.tabs.map((t) => t.id);
+
+  it("is unavailable without a panel on that side", () => {
+    addActiveTab();
+    for (const dir of ["left", "right", "up", "down"]) {
+      expect(CONTEXT_COMMANDS[`move-tab-to-panel-${dir}`].isAvailable()).toBe(false);
+    }
+    expect(CONTEXT_COMMANDS["merge-panel"].isAvailable()).toBe(false);
+  });
+
+  it("moves the active tab into the panel on that side", () => {
+    const { leftId, rightId, l, r1, r2 } = seedSplit();
+    expect(CONTEXT_COMMANDS["move-tab-to-panel-left"].isAvailable()).toBe(true);
+    expect(CONTEXT_COMMANDS["move-tab-to-panel-right"].isAvailable()).toBe(false);
+    CONTEXT_COMMANDS["move-tab-to-panel-left"].run();
+    expect(tabsOf(leftId)).toEqual([l, r2]);
+    expect(tabsOf(rightId)).toEqual([r1]);
+    expect(layoutState().activePanelId).toBe(leftId);
+  });
+
+  it("merges the active panel into its neighbour", () => {
+    const { leftId, l, r1, r2 } = seedSplit();
+    expect(CONTEXT_COMMANDS["merge-panel"].isAvailable()).toBe(true);
+    CONTEXT_COMMANDS["merge-panel"].run();
+    expect(getAllLeaves(layoutState().rootPanel).map((p) => p.id)).toEqual([leftId]);
+    expect(tabsOf(leftId)).toEqual([l, r1, r2]);
   });
 });
 
