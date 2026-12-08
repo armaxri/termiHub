@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Braces, Cpu, MonitorX, Package, ShieldAlert } from "lucide-react";
+import {
+  Braces,
+  Cpu,
+  MonitorX,
+  Package,
+  PowerOff,
+  ShieldAlert,
+  SquareTerminal,
+} from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type {
@@ -30,6 +38,7 @@ import { PluginFilesystemPaths } from "./PluginFilesystemPaths";
 import { PluginPlatformList } from "./PluginPlatformList";
 import { PluginSignerChangeDialog } from "./PluginSignerChangeDialog";
 import { PluginVersionChangeDialog } from "./PluginVersionChangeDialog";
+import { openSessionsText, usePluginOpenSessions } from "./pluginSessionImpact";
 import { getBasename } from "@/utils/paths";
 import "./Plugins.css";
 
@@ -174,6 +183,13 @@ export function installButtonLabel(
  * A JavaScript plugin gets its own warning call-out (#6923): its code runs
  * inside termiHub with only weak isolation, so the permission list is what it
  * says it uses, not a limit on what it can reach.
+ *
+ * Replacing an installed copy says what it does to it (#6924): an update ends
+ * the plugin's open sessions (the new version is loaded in place of the
+ * running one), and a disabled plugin stays disabled — the backend keeps its
+ * enabled flag, and the dialog does not enable it afterwards. If enabling
+ * fails after a successful install, the dialog closes and selects the plugin,
+ * whose detail tab shows the error, instead of offering to install again.
  */
 export function PluginInstallDialog({
   filePath,
@@ -190,6 +206,13 @@ export function PluginInstallDialog({
   const enablePlugin = useAppStore((s) => s.enablePlugin);
   const selectPlugin = useAppStore((s) => s.selectPlugin);
   const frontendPluginsEnabled = useProjectedSettings().frontendPluginsEnabled ?? false;
+  // The installed copy this package replaces, if any (#6924).
+  const replaced = useAppStore((s) =>
+    installedVersion === undefined
+      ? undefined
+      : s.plugins.find((p) => p.manifest.id === manifest.id)
+  );
+  const openSessions = usePluginOpenSessions(replaced);
 
   const [trustPublisher, setTrustPublisher] = useState(false);
   const [pending, setPending] = useState<PluginInstallPendingConfirmation | null>(null);
@@ -208,11 +231,13 @@ export function PluginInstallDialog({
     installedVersion !== undefined && installedVersion !== manifest.version
       ? `${installedVersion} → ${manifest.version}`
       : manifest.version;
+  // A disabled plugin stays disabled through an update (#6924).
+  const staysDisabled = replaced?.state === "disabled";
 
   const runInstall = async (confirmations: PluginInstallConfirmations) => {
     // installPlugin / enablePlugin own their own pending → success/error toasts
     // and re-throw on failure, so the async Button keeps the dialog open (and
-    // shows the error) when either step fails. `acceptUntrusted` acknowledges an
+    // shows the error) when the install fails. `acceptUntrusted` acknowledges an
     // unsigned package's risk; `trustPublisher` pins a signed key on first use.
     const acceptUntrusted = trust.level === "untrusted";
     const doTrust = trust.level === "signed" && trustPublisher;
@@ -223,7 +248,15 @@ export function PluginInstallDialog({
       setPending(next);
       return;
     }
-    await enablePlugin(manifest.id);
+    if (!staysDisabled) {
+      try {
+        await enablePlugin(manifest.id);
+      } catch {
+        // Installed, but it did not start: enablePlugin has toasted why. Close
+        // and show the plugin, whose detail tab carries the error and Retry —
+        // the Install button here would only install it again (#6924).
+      }
+    }
     selectPlugin(manifest.id);
     onClose();
   };
@@ -386,6 +419,23 @@ export function PluginInstallDialog({
           </div>
         )}
 
+        {!blocked && openSessions > 0 && (
+          <div
+            className="plugin-install__banner plugin-install__banner--warning"
+            data-testid="plugin-install-ends-sessions"
+          >
+            <SquareTerminal className="plugin-install__banner-icon" aria-hidden="true" />
+            <div>
+              <span className="plugin-install__banner-title">
+                {capitalize(gerund)} ends its {openSessionsText(openSessions)}
+              </span>{" "}
+              <span className="plugin-install__banner-desc">
+                — the new version replaces the running one, so its terminals close.
+              </span>
+            </div>
+          </div>
+        )}
+
         {!blocked && isNative && (
           <div className="plugin-install__native" data-testid="plugin-install-native-warning">
             <Cpu className="plugin-install__native-icon" aria-hidden="true" />
@@ -402,6 +452,18 @@ export function PluginInstallDialog({
                   {gateNote}
                 </div>
               )}
+            </div>
+          </div>
+        )}
+        {!blocked && staysDisabled && (
+          <div className="plugin-install__native" data-testid="plugin-install-stays-disabled">
+            <PowerOff className="plugin-install__native-icon" aria-hidden="true" />
+            <div>
+              <span className="plugin-install__native-title">It stays disabled</span>{" "}
+              <span className="plugin-install__native-desc">
+                — {manifest.name} is disabled now and is not turned on by {gerund}. Enable it from
+                its detail tab when you want it to run.
+              </span>
             </div>
           </div>
         )}
