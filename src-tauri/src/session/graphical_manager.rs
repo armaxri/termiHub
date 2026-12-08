@@ -2363,17 +2363,19 @@ mod tests {
         assert!(sink.clipboard.lock().unwrap().is_empty());
         // Sync off never touches the host OS clipboard (#6927).
         assert!(sink.local_clipboard.lock().unwrap().is_empty());
-        // A panel send is not a remote copy either.
-        mgr.send_clipboard(&sid, "typed".to_string(), sink.clone())
-            .await
-            .expect("send");
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        assert!(sink.local_clipboard.lock().unwrap().is_empty());
         // An explicit pull still works.
         assert_eq!(
             mgr.get_clipboard(&sid).await.expect("get"),
             Some("from server".to_string())
         );
+        // A panel send is not a remote copy either. It runs after the pull,
+        // because it replaces the remote clipboard the pull reads. Only the
+        // pump writes the local clipboard, and sync off spawns none, so no
+        // wait is needed once the send returned.
+        mgr.send_clipboard(&sid, "typed".to_string(), sink.clone())
+            .await
+            .expect("send");
+        assert!(sink.local_clipboard.lock().unwrap().is_empty());
         mgr.disconnect(&sid, sink).await.expect("disconnect");
     }
 
