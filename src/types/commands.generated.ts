@@ -755,7 +755,10 @@ export interface Commands {
     args: { sessionId: string; width: number; height: number };
     result: unknown;
   };
-  remote_desktop_send_clipboard: { args: { sessionId: string; text: string }; result: unknown };
+  remote_desktop_send_clipboard: {
+    args: { sessionId: string; text: string };
+    result: null | boolean;
+  };
   remote_desktop_send_clipboard_image: {
     args: { sessionId: string };
     result: null | ClipboardImageInfo;
