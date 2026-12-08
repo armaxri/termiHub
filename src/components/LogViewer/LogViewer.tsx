@@ -187,7 +187,8 @@ export function LogViewer({ isVisible }: LogViewerProps) {
       toast.success("Logs saved", { description: filePath });
     } catch (err) {
       // A cancelled dialog resolves to null above; reaching here is a real failure.
-      reportFailure("Could not save logs", "save logs", err);
+      logFailure("save logs", err);
+      toast.failure({ title: "Couldn't save logs", reason: err });
     }
   }, []);
 
@@ -200,7 +201,8 @@ export function LogViewer({ isVisible }: LogViewerProps) {
       // toast-policy: no-in-place-surface — the entry is on the clipboard
       toast.success("Log entry copied");
     } catch (err) {
-      reportFailure("Could not copy log entry", "copy log entry", err);
+      logFailure("copy log entry", err);
+      toast.failure({ title: "Couldn't copy log entry", reason: err });
     }
   }, []);
 
@@ -215,7 +217,8 @@ export function LogViewer({ isVisible }: LogViewerProps) {
         description: `${count} ${count === 1 ? "entry" : "entries"}`,
       });
     } catch (err) {
-      reportFailure("Could not copy logs", "copy logs", err);
+      logFailure("copy logs", err);
+      toast.failure({ title: "Couldn't copy logs", reason: err });
     }
   }, []);
 
@@ -320,11 +323,12 @@ export function LogViewer({ isVisible }: LogViewerProps) {
   );
 }
 
-/** Surface a failed export action as a toast and an ERROR entry in this log (OBS2-006). */
-function reportFailure(title: string, action: string, err: unknown): void {
-  const message = errorMessage(err);
-  frontendError("log_viewer", `${action} failed: ${message}`);
-  toast.error(title, { description: message });
+/**
+ * Record a failed export action as an ERROR entry in this log (OBS2-006). The
+ * caller raises the "Couldn't …" toast with its literal title (#7012).
+ */
+function logFailure(action: string, err: unknown): void {
+  frontendError("log_viewer", `${action} failed: ${errorMessage(err)}`);
 }
 
 /**

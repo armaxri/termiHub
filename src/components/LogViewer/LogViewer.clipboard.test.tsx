@@ -104,14 +104,16 @@ describe("LogViewer copy via the Tauri clipboard (#4327)", () => {
     vi.mocked(writeText).mockRejectedValue(new Error("clipboard denied"));
 
     await copyVia("Copy entry");
-    expect(errorSpy).toHaveBeenCalledWith("Could not copy log entry", {
-      description: "clipboard denied",
-    });
+    expect(errorSpy).toHaveBeenCalledWith(
+      "Couldn't copy log entry",
+      expect.objectContaining({ description: "clipboard denied" })
+    );
 
     await copyVia("Copy all logs");
-    expect(errorSpy).toHaveBeenCalledWith("Could not copy logs", {
-      description: "clipboard denied",
-    });
+    expect(errorSpy).toHaveBeenCalledWith(
+      "Couldn't copy logs",
+      expect.objectContaining({ description: "clipboard denied" })
+    );
   });
 
   it("records a failed copy as an ERROR entry in the log (OBS2-006)", async () => {
