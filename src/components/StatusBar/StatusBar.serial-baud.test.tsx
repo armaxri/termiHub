@@ -4,7 +4,7 @@
  * to connection"; a port that cannot stays a plain chip.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import type { SavedConnection } from "@/types/connection";
 
