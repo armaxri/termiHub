@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { ConnectionFolder } from "@/types/connection";
 import {
   currentFolderPlacement,
+  folderDropRefusal,
   folderMoveRefusal,
   folderMoveTargetsFor,
   folderNeighbourPlacement,
@@ -131,5 +132,34 @@ describe("folderMove (#6839)", () => {
       parentId: "Prod/Db",
       index: null,
     });
+  });
+});
+
+describe("folderDropRefusal (#6895)", () => {
+  const SELF = "A folder cannot be moved into itself or one of its subfolders";
+
+  it("gives the reason a dragged folder cannot drop on itself or a subfolder", () => {
+    expect(folderDropRefusal(TREE, "Prod", { id: "Prod", type: "folder" })).toBe(SELF);
+    expect(folderDropRefusal(TREE, "Prod", { id: "Prod/Db", type: "folder" })).toBe(SELF);
+  });
+
+  it("gives the reason a same-named sibling blocks the drop", () => {
+    const tree = [...TREE, f("Staging/Db", "Db", "Staging")];
+    expect(folderDropRefusal(tree, "Prod/Db", { id: "Staging", type: "folder" })).toBe(
+      "A folder named “Db” already exists in “Staging”"
+    );
+    const clash = [...TREE, f("Customers/Prod", "Prod", "Customers")];
+    expect(folderDropRefusal(clash, "Customers/Prod", { id: "root" })).toBe(
+      "A folder named “Prod” already exists at the top level"
+    );
+  });
+
+  it("gives no reason where the folder can go, or the drop does nothing", () => {
+    expect(folderDropRefusal(TREE, "Prod", { id: "Staging", type: "folder" })).toBeNull();
+    expect(folderDropRefusal(TREE, "Prod/Db", { id: "root" })).toBeNull();
+    // Its own parent and a connection row: nothing happens, nothing to explain.
+    expect(folderDropRefusal(TREE, "Prod/Db", { id: "Prod", type: "folder" })).toBeNull();
+    expect(folderDropRefusal(TREE, "Prod", { id: "conn-1", type: "connection" })).toBeNull();
+    expect(folderDropRefusal(TREE, "Prod", null)).toBeNull();
   });
 });
