@@ -1622,6 +1622,18 @@ pub async fn get_ssh_algorithms(
     Ok(manager.ssh_algorithms(&session_id).await)
 }
 
+/// The starting directory a local shell could not use and where it started
+/// instead (#6757), for the strip above the terminal that offers to edit the
+/// connection. `null` when the shell started where it was asked to, for other
+/// session types and for an agent-hosted shell on an agent that predates it.
+#[tauri::command]
+pub async fn get_directory_fallback(
+    session_id: String,
+    manager: State<'_, SessionManager>,
+) -> Result<Option<termihub_core::connection::DirectoryFallback>, TerminalError> {
+    Ok(manager.directory_fallback(&session_id).await)
+}
+
 /// The DTR / RTS levels of a serial session (#6753), direct or on an agent
 /// (#6761), for the serial rows of the terminal menus. `null` for an unknown
 /// session, any other connection type, and an agent that cannot tell (older

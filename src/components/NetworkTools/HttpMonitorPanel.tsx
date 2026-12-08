@@ -114,7 +114,11 @@ export function HttpMonitorPanel() {
       setHttpMonitors(list);
     } catch (err) {
       frontendLog("http_monitor", `Failed to list monitors: ${errorMessage(err)}`);
-      toast.error(`Failed to refresh monitors: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't refresh monitors",
+        reason: err,
+        retry: () => void loadMonitors(),
+      });
     }
   }, [setHttpMonitors]);
 
@@ -383,7 +387,11 @@ export function HttpMonitorPanel() {
       await loadMonitors();
     } catch (err) {
       setError(errorMessage(err));
-      toast.error(`Failed to stop monitor: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't stop monitor",
+        reason: err,
+        retry: () => void handleStop(),
+      });
     }
   }, [loadMonitors]);
 
@@ -394,7 +402,11 @@ export function HttpMonitorPanel() {
         await loadMonitors();
       } catch (err) {
         setError(errorMessage(err));
-        toast.error(`Failed to stop monitor: ${errorMessage(err)}`);
+        toast.failure({
+          title: "Couldn't stop monitor",
+          reason: err,
+          retry: () => void handleStopMonitor(id),
+        });
       }
     },
     [loadMonitors]
@@ -407,7 +419,11 @@ export function HttpMonitorPanel() {
         await loadMonitors();
       } catch (err) {
         setError(errorMessage(err));
-        toast.error(`Failed to pause monitor: ${errorMessage(err)}`);
+        toast.failure({
+          title: "Couldn't pause monitor",
+          reason: err,
+          retry: () => void handlePauseMonitor(id),
+        });
       }
     },
     [loadMonitors]
@@ -422,7 +438,11 @@ export function HttpMonitorPanel() {
         if (id !== activeMonitorIdRef.current) await showMonitor(id);
       } catch (err) {
         setError(errorMessage(err));
-        toast.error(`Failed to resume monitor: ${errorMessage(err)}`);
+        toast.failure({
+          title: "Couldn't resume monitor",
+          reason: err,
+          retry: () => void handleResumeMonitor(id),
+        });
       }
     },
     [loadMonitors, showMonitor]

@@ -6,7 +6,7 @@ import type { ServiceKind } from "@/utils/serviceModel";
 import { getComposedLayout, type LayoutViewState } from "./layoutHelpers";
 
 /**
- * The red "Failed to start …" toasts of the services (#6248), one per service.
+ * The red "Couldn't start …" toasts of the services (#6248), one per service.
  *
  * A failure toast belongs to its service: a new start of it takes the toast
  * over (the "Starting …" toast replaces it in place), and the service reaching
@@ -61,16 +61,18 @@ export function failureShownInPlace(screen: ServiceScreen, kind: ServiceKind, id
 }
 
 /**
- * Tell that service `kind`/`id` failed to start. `toastId` is the attempt's
- * pending toast, resolved in place into the failure (or dismissed when the
- * failure is on screen already).
+ * Tell that service `kind`/`id` failed to start. `title` says what did not
+ * happen ("Couldn't start “docs”"), `reason` why, and `retry` tries again
+ * (the error toast form, #6903). `toastId` is the attempt's pending toast,
+ * resolved in place into the failure (or dismissed when the failure is on
+ * screen already).
  */
 export function showServiceFailure(
   screen: ServiceScreen,
   kind: ServiceKind,
   id: string,
-  message: string,
-  options: { toastId?: string | number; description?: string } = {}
+  title: string,
+  options: { toastId?: string | number; reason?: unknown; retry?: () => void } = {}
 ): void {
   const key = keyOf(kind, id);
   const toastId = options.toastId ?? _failures.get(key);
@@ -79,9 +81,11 @@ export function showServiceFailure(
     _failures.delete(key);
     return;
   }
-  const shown = toast.error(message, {
+  const shown = toast.failure({
+    title,
+    reason: options.reason,
+    retry: options.retry,
     ...(toastId !== undefined ? { id: toastId } : {}),
-    ...(options.description !== undefined ? { description: options.description } : {}),
   });
   _failures.set(key, shown);
 }

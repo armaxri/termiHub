@@ -64,7 +64,7 @@ function openHelp(): string {
   act(() => {
     query("field-savePassword-help")!.click();
   });
-  return query("field-savePassword-help-dialog")?.textContent ?? "";
+  return query("field-savePassword-help-content")?.textContent ?? "";
 }
 
 describe("ConnectionSettingsForm credential storage modes (#5186)", () => {

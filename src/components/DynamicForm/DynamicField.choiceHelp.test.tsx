@@ -69,10 +69,12 @@ describe("a schema choice with plain words", () => {
     expect(said).toContain("such as 7O1.");
   });
 
-  it("shows the three lines in place under the line from its help button", async () => {
+  it("shows the three lines in place under the line from its text disclosure", async () => {
     render(PARITY, "odd");
     const button = byTestId("field-parity-choice-about")!;
-    expect(button.getAttribute("aria-label")).toBe("About Odd");
+    // A text link, not the "?" glyph that opens a help tip (#6902).
+    expect(button.textContent).toBe("More about Odd");
+    expect(button.getAttribute("aria-label")).toBeNull();
     expect(byTestId("field-parity-choice-help")).toBeNull();
     expect(button.getAttribute("aria-expanded")).toBe("false");
     act(() => button.click());

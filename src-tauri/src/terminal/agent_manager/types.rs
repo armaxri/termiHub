@@ -209,6 +209,13 @@ pub struct AgentSessionInfo {
     #[serde(default)]
     #[cfg_attr(test, ts(optional = nullable))]
     pub definition_id: Option<String>,
+    /// A local shell's missing starting directory, from `connection.create`
+    /// (#6757). Desktop-internal: the proxy reports it as the session's
+    /// [`directory_fallback`](termihub_core::connection::ConnectionType::directory_fallback),
+    /// so it is never sent over IPC with the session list.
+    #[serde(default, skip_serializing)]
+    #[cfg_attr(test, ts(skip))]
+    pub directory_fallback: Option<termihub_core::connection::DirectoryFallback>,
 }
 
 /// Info about a saved connection definition on the agent.
@@ -328,6 +335,7 @@ impl From<SessionCreateResult> for AgentSessionInfo {
             status: r.status,
             attached: false,
             definition_id: r.definition_id,
+            directory_fallback: r.directory_fallback,
         }
     }
 }
@@ -345,6 +353,7 @@ impl From<SessionListEntry> for AgentSessionInfo {
             status: e.status,
             attached: e.attached,
             definition_id: e.definition_id,
+            directory_fallback: None,
         }
     }
 }

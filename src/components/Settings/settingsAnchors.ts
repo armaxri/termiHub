@@ -5,6 +5,12 @@
  * into view.
  */
 
+/**
+ * Settings ▸ General ▸ Default shell (#6757): a local shell whose default
+ * shell cannot start links here. A field anchor: its control takes focus.
+ */
+export const DEFAULT_SHELL_ANCHOR = "default-shell";
+
 /** Settings ▸ Plugins ▸ Add a plugin: browse the index, or install from a file or URL. */
 export const PLUGIN_BROWSE_ANCHOR = "plugin-browse";
 

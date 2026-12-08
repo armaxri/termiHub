@@ -9,6 +9,8 @@
  * and a successful action keeps its success feedback.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureLine } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
@@ -58,6 +60,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
     toast: {
       ...actual.toast,
       error: (m: string) => toastError(m),
+      failure: (f: ToastFailure) => toastError(failureLine(f)),
       success: (m: string) => toastSuccess(m),
     },
   };
@@ -161,7 +164,7 @@ describe("OpenConnectionsModal — failed agent disconnect through the real stor
 
     expect(disconnectAgent).toHaveBeenCalledWith("a2");
     expect(toastError).toHaveBeenCalledTimes(1);
-    expect(toastError).toHaveBeenCalledWith("Failed to cancel: agent hung");
+    expect(toastError).toHaveBeenCalledWith("Couldn't cancel connecting — agent hung");
     expect(toastSuccess).not.toHaveBeenCalled();
     // The reconnect was not stopped, so the row stays.
     expect(connectionStateOf("a2")).toBe("reconnecting");
@@ -186,7 +189,7 @@ describe("OpenConnectionsModal — failed agent disconnect through the real stor
     expect(cancelConnectAgent).toHaveBeenCalledWith("a1");
     expect(disconnectAgent).toHaveBeenCalledWith("a2");
     expect(toastError).toHaveBeenCalledTimes(1);
-    expect(toastError).toHaveBeenCalledWith("Failed to cancel 1 agent");
+    expect(toastError).toHaveBeenCalledWith("Couldn't cancel 1 agent");
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(frontendErrorMock).toHaveBeenCalledWith(
       "open_connections",
@@ -202,7 +205,7 @@ describe("OpenConnectionsModal — failed agent disconnect through the real stor
     await bulkAndConfirm("Cancel All Establishing / recovering");
 
     expect(toastError).toHaveBeenCalledTimes(1);
-    expect(toastError).toHaveBeenCalledWith("Failed to cancel 2 agents");
+    expect(toastError).toHaveBeenCalledWith("Couldn't cancel 2 agents");
   });
 
   // ── Agent Connections ───────────────────────────────────────────────────
@@ -215,7 +218,7 @@ describe("OpenConnectionsModal — failed agent disconnect through the real stor
 
     expect(disconnectAgent).toHaveBeenCalledWith("a1");
     expect(toastError).toHaveBeenCalledTimes(1);
-    expect(toastError).toHaveBeenCalledWith("Failed to disconnect agent: socket stuck");
+    expect(toastError).toHaveBeenCalledWith("Couldn't disconnect agent — socket stuck");
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(connectionStateOf("a1")).toBe("connected");
     expect(rowsMatching("build-box")).toHaveLength(1);
@@ -232,7 +235,7 @@ describe("OpenConnectionsModal — failed agent disconnect through the real stor
     expect(disconnectAgent).toHaveBeenCalledWith("a1");
     expect(disconnectAgent).toHaveBeenCalledWith("a2");
     expect(toastError).toHaveBeenCalledTimes(1);
-    expect(toastError).toHaveBeenCalledWith("Failed to disconnect 1 agent");
+    expect(toastError).toHaveBeenCalledWith("Couldn't disconnect 1 agent");
     // Only the failed agent is still connected.
     expect(connectionStateOf("a1")).toBe("disconnected");
     expect(connectionStateOf("a2")).toBe("connected");

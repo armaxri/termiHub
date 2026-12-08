@@ -80,7 +80,7 @@ describe("ConnectionDefaultsSettings — X11 forwarding default (#5555)", () => 
     const help = container.querySelector<HTMLElement>(
       "[data-testid='settings-default-x11-forwarding-help']"
     )!;
-    act(() => help.focus());
+    act(() => help.click());
     expect(document.body.textContent).toContain("Off by default");
     expect(document.body.textContent).toContain("local X server");
   });

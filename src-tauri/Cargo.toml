@@ -389,3 +389,7 @@ ts-rs = "12"
 # synchronous Tauri command may reach `WebviewWindowBuilder` (WebView2 deadlock
 # on Windows). syn 2 is already in the tree via the proc-macro stack.
 syn = { version = "2", features = ["full", "visit"] }
+# A real minisign verification failure for the in-app update error test
+# (#6898): a tampered payload must classify as a signature error. The same
+# version the updater plugin already builds, so nothing new is downloaded.
+minisign-verify = "0.3"
