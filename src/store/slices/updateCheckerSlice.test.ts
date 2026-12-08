@@ -229,6 +229,23 @@ describe("updateCheckerSlice", () => {
     expect(store.getState().updateNotificationDismissed).toBe(false);
   });
 
+  it("undoSkipUpdate clears the skipped version and shows the popup again (#6899)", async () => {
+    store.setState({ updateInfo: info(), updateNotificationDismissed: true });
+    await store.getState().undoSkipUpdate();
+    expect(mockedClear).toHaveBeenCalled();
+    expect(mockedMirror).toHaveBeenCalledWith("settings.replace", expect.anything());
+    expect(store.getState().updateNotificationDismissed).toBe(false);
+  });
+
+  it("undoSkipUpdate rethrows and keeps the popup hidden when the setting cannot be saved", async () => {
+    store.setState({ updateInfo: info(), updateNotificationDismissed: true });
+    mockedClear.mockRejectedValueOnce(new Error("disk full"));
+    await expect(store.getState().undoSkipUpdate()).rejects.toThrow(
+      "Could not undo the skip: disk full"
+    );
+    expect(store.getState().updateNotificationDismissed).toBe(true);
+  });
+
   it("clearSkippedUpdateVersion clears and mirrors the refreshed settings", async () => {
     await store.getState().clearSkippedUpdateVersion();
     expect(mockedClear).toHaveBeenCalled();

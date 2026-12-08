@@ -335,3 +335,36 @@ describe("UpdateNotification failures (#6898)", () => {
     expect(byTestId("update-notification-install-download")).not.toBeNull();
   });
 });
+
+describe("UpdateNotification skip undo (#6899)", () => {
+  it("offers Undo after skipping, which restores the version", async () => {
+    const info = vi.spyOn(toast, "info");
+    const undoSkipUpdate = vi.fn(() => Promise.resolve());
+    useAppStore.setState({ undoSkipUpdate });
+    await render();
+    await act(async () => {
+      byTestId("update-notification-skip")!.click();
+    });
+    await flush();
+    expect(info).toHaveBeenCalledWith(
+      "Skipped v2.0.0",
+      expect.objectContaining({
+        testId: "update-skip-toast",
+        action: expect.objectContaining({ label: "Undo" }),
+      })
+    );
+    info.mock.calls[0][1]?.action?.onClick();
+    expect(undoSkipUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no Undo when the skip failed", async () => {
+    const info = vi.spyOn(toast, "info");
+    useAppStore.setState({ skipUpdate: vi.fn(() => Promise.reject(new Error("disk full"))) });
+    await render();
+    await act(async () => {
+      byTestId("update-notification-skip")!.click();
+    });
+    await flush();
+    expect(info).not.toHaveBeenCalled();
+  });
+});
