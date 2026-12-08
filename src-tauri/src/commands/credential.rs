@@ -467,7 +467,7 @@ pub(crate) fn sync_connection_credential_scopes(app_handle: &AppHandle) {
         connections.migrate_credential_scopes();
         // Connections holding a saved secret without the Save flag get it
         // (#6963); the fold shows the flag before the next connect reads it.
-        let _ = commit(app_handle, &[Fold::Connections], || {
+        let _ = commit(app_handle, &[Fold::Connections, Fold::Agents], || {
             Ok::<bool, ()>(connections.migrate_save_password_flags())
         });
     }
@@ -892,8 +892,9 @@ fn parse_credential_type(s: &str) -> Result<CredentialType, String> {
 /// Used to persist a password or passphrase that was entered via the
 /// password prompt, so it can be retrieved automatically on the next
 /// connection attempt. A saved connection's password or key passphrase also
-/// turns its "Save credentials" flag on (#6963): the flag decides whether a
-/// stored secret is used, so a secret saved without it would never be read.
+/// turns its "Save credentials" flag on (#6963), and so does a remote agent's
+/// (#6977): the flag decides whether a stored secret is used, so a secret
+/// saved without it would never be read.
 ///
 /// `source_file` is the external connection file the connection is stored in
 /// (`None` for the main store): secrets are scoped by file (#3591).
@@ -924,7 +925,8 @@ pub fn store_credential<R: Runtime>(
     );
     manager.set(&key, &value).map_err(|e| e.to_string())?;
     if prompted {
-        let marked = commit(&app, &[Fold::Connections], || {
+        // A remote agent's prompt-save turns the agent's flag on (#6977).
+        let marked = commit(&app, &[Fold::Connections, Fold::Agents], || {
             connection_manager.mark_secret_saved(&connection_id, source_file.as_deref())
         });
         if let Err(e) = marked {

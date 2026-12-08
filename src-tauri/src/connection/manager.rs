@@ -589,11 +589,16 @@ impl ConnectionManager {
     /// The agent's unknown on-disk fields are kept (#3947); whatever unknown
     /// keys the IPC copy carries are dropped — they are frontend state, not
     /// fields a newer build wrote.
+    ///
+    /// Turning "Save credentials" off removes the agent's stored password and
+    /// passphrase first (#6977); a failed removal fails the save.
     pub fn save_agent(&self, agent: SavedRemoteAgent) -> Result<()> {
-        let mut agent = prepare_agent_for_storage(agent, &*self.credential_store)?;
-        agent.extra.clear();
         let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
         self.sync_from_disk(&mut store);
+        let previous = store.agents.iter().find(|a| a.id == agent.id);
+        forget_unticked_agent_secret(previous, &agent, &*self.credential_store)?;
+        let mut agent = prepare_agent_for_storage(agent, &*self.credential_store)?;
+        agent.extra.clear();
 
         if let Some(existing) = store.agents.iter_mut().find(|a| a.id == agent.id) {
             agent.extra = std::mem::take(&mut existing.extra);
@@ -3592,9 +3597,17 @@ mod duplicate;
 mod save_flag;
 use save_flag::forget_unticked_secret;
 
+#[path = "manager_agent_save_flag.rs"]
+mod agent_save_flag;
+use agent_save_flag::forget_unticked_agent_secret;
+
 #[cfg(test)]
 #[path = "manager_save_flag_tests.rs"]
 mod save_flag_tests;
+
+#[cfg(test)]
+#[path = "manager_agent_save_flag_tests.rs"]
+mod agent_save_flag_tests;
 pub use duplicate::DuplicatedConnection;
 
 #[cfg(test)]
