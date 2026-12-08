@@ -4,6 +4,8 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { TooltipProvider } from "@/components/ui";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 import { UpdateSettings } from "./UpdateSettings";
 
 const toastSuccess = vi.hoisted(() => vi.fn());
@@ -25,7 +27,15 @@ vi.mock("@/hooks/useAppInfo", () => ({
 
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
-  return { ...actual, toast: { ...actual.toast, success: toastSuccess, error: toastError } };
+  return {
+    ...actual,
+    toast: {
+      ...actual.toast,
+      success: toastSuccess,
+      error: toastError,
+      failure: (f: ToastFailure) => failureTo(toastError, f),
+    },
+  };
 });
 
 vi.mock("@/themes", () => ({
@@ -97,7 +107,7 @@ describe("UpdateSettings build info (#5561)", () => {
     await act(async () => {
       byId("update-copy-build-info")!.click();
     });
-    expect(toastError).toHaveBeenCalledWith("Failed to copy build info: denied");
+    expect(toastError).toHaveBeenCalledWith("Couldn't copy build info — denied");
   });
 
   describe("build date (#5652)", () => {

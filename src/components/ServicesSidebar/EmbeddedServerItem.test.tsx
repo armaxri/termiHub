@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 
@@ -10,6 +12,7 @@ vi.mock("@/components/ui", async () => {
     ...actual,
     toast: {
       error: (...args: unknown[]) => toastError(...args),
+      failure: (f: ToastFailure) => failureTo(toastError, f),
       success: vi.fn(),
       info: vi.fn(),
       loading: vi.fn(),
@@ -152,12 +155,8 @@ describe("EmbeddedServerItem", () => {
 
     expect(onStart).toHaveBeenCalledWith("srv-1");
     expect(toastError).toHaveBeenCalledTimes(1);
-    const [title, opts] = toastError.mock.calls[0] as [
-      string,
-      { description?: string } | undefined,
-    ];
-    expect(title).toContain("My HTTP");
-    expect(opts?.description).toContain("Port 8080 already in use");
+    const [line] = toastError.mock.calls[0] as [string, unknown];
+    expect(line).toBe("Couldn't start My HTTP — Port 8080 already in use");
   });
 
   it("disables the start button while the action is in flight", async () => {
@@ -246,7 +245,7 @@ describe("EmbeddedServerItem", () => {
     expect(onRestart).toHaveBeenCalledWith("srv-1");
     expect(onStart).not.toHaveBeenCalled();
     const [title] = toastError.mock.calls[0] as [string, unknown];
-    expect(title).toBe("Failed to restart My HTTP");
+    expect(title).toBe("Couldn't restart My HTTP — no");
   });
 
   it("opens its Activity in the editor, not in the row (#6028, slice 9)", () => {
