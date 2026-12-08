@@ -60,12 +60,24 @@ describe("updateChipState (#6899)", () => {
     expect(updateChipState(UPDATE, phase("downloading"), undefined).label).toBe("Downloading…");
   });
 
-  it("says only a restart is left once downloaded, and restarts on click", () => {
+  it("says only a restart is left once downloaded, and opens the popup on click", () => {
     const chip = updateChipState(UPDATE, phase("ready", 100, 100), undefined);
     expect(chip.kind).toBe("ready");
     expect(chip.label).toBe("Restart to update");
-    expect(chip.action).toBe("restart");
-    expect(chip.title).toMatch(/open sessions are closed/);
+    // Never a direct restart: that closes sessions on a single click.
+    expect(chip.action).toBe("showPopup");
+    expect(chip.title).toBe(
+      "termiHub v1.2.0 is downloaded and verified — click to review and restart"
+    );
     expect(updateChipState(UPDATE, phase("restarting"), undefined).label).toBe("Restarting…");
+  });
+
+  it("opens Settings ▸ Updates for a skipped version's download or restart", () => {
+    // The popup stays hidden for a skipped version.
+    expect(updateChipState(UPDATE, phase("ready", 1, 1), "1.2.0")).toMatchObject({
+      kind: "ready",
+      action: "openSettings",
+    });
+    expect(updateChipState(UPDATE, phase("downloading"), "1.2.0").action).toBe("openSettings");
   });
 });

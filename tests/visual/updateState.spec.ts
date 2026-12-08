@@ -5,7 +5,8 @@
  * - available: "Update v0.2.0" with an amber dot (red for a security update);
  * - skipped: a neutral "Skipped v0.2.0"; a click opens Settings ▸ Updates;
  * - downloading: "Downloading 42%";
- * - ready: "Restart to update" in the accent colour.
+ * - ready: "Restart to update" in the accent colour; a click re-opens the
+ *   popup with its explicit Restart button, never restarts by itself.
  *
  * Popup states: normal, security, in-app downloading and ready to restart, plus
  * the "Skipped v0.2.0 · Undo" toast. Dark and Light, to
@@ -139,9 +140,19 @@ test("the chip and popup follow an in-app update to Restart to update", async ({
   await shoot(page, chipArea(page), "chip-ready", testInfo);
   await shoot(page, page.locator(POPUP), "popup-ready", testInfo);
 
-  // With the popup dismissed, the chip still says only a restart is left.
+  // With the popup dismissed, the chip still says only a restart is left, and
+  // a click brings the popup back with its explicit Restart button: the chip
+  // itself never restarts (that would close the user's sessions).
   await page.locator("[data-testid=update-notification-close]").click();
   await expect(page.locator(POPUP)).toHaveCount(0);
+  await expect(chip).toHaveText("Restart to update");
+  await expect(chip).toHaveAttribute(
+    "title",
+    "termiHub v0.2.0 is downloaded and verified — click to review and restart"
+  );
+  await chip.click();
+  await expect(page.locator(POPUP)).toBeVisible();
+  await expect(page.locator("[data-testid=update-notification-install-restart]")).toBeVisible();
   await expect(chip).toHaveText("Restart to update");
 });
 

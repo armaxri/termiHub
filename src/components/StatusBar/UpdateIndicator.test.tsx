@@ -151,19 +151,25 @@ describe("UpdateIndicator — follows the update (#6899)", () => {
     expect(chip()?.getAttribute("data-state")).toBe("downloading");
   });
 
-  it("says Restart to update once downloaded, and restarts on click", async () => {
+  it("says Restart to update once downloaded, and opens the popup instead of restarting", async () => {
     const restartToInstallUpdate = vi.fn(() => Promise.resolve());
     useAppStore.setState({
       updateCheckState: "available",
       updateInfo: UPDATE,
+      updateNotificationDismissed: true,
       appUpdateInstall: { phase: "ready", version: "0.2.0", downloaded: 50, total: 50 },
       restartToInstallUpdate,
     });
     await render(RELEASE);
     expect(chip()?.textContent).toBe("Restart to update");
     expect(chip()?.className).toContain("update-indicator--ready");
+    expect(chip()?.getAttribute("title")).toBe(
+      "termiHub v0.2.0 is downloaded and verified — click to review and restart"
+    );
     await act(async () => chip()!.click());
-    expect(restartToInstallUpdate).toHaveBeenCalledTimes(1);
+    // A single click never closes the user's sessions.
+    expect(restartToInstallUpdate).not.toHaveBeenCalled();
+    expect(useAppStore.getState().updateNotificationDismissed).toBe(false);
   });
 
   it("cannot be clicked again while restarting", async () => {

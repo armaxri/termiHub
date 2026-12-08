@@ -26,8 +26,8 @@ export function reportAppUpdateFailure(
 
 /**
  * Install the downloaded update and restart (#5758). The one path behind every
- * "Restart to update": the popup, Settings ▸ Updates, the downloaded toast and
- * the status-bar chip (#6899). A failure toasts.
+ * "Restart to update": the popup, Settings ▸ Updates and the downloaded toast
+ * (#6899). A failure toasts.
  */
 export async function restartToUpdate(testIdPrefix: string): Promise<void> {
   try {

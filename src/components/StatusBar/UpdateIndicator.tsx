@@ -2,7 +2,6 @@ import { useAppStore } from "@/store/appStore";
 import { useAppInfo } from "@/hooks/useAppInfo";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { StatusDot } from "@/components/ui";
-import { restartToUpdate } from "@/components/UpdateNotification/appUpdateActions";
 import { updateChipState } from "./updateChipState";
 
 /**
@@ -11,9 +10,9 @@ import { updateChipState } from "./updateChipState";
  * nothing on an up-to-date release build. With an update available it follows
  * the update (#6899, {@link updateChipState}): "Update v<latest>" with an amber
  * or red dot, "Downloading 42%", "Restart to update", or a neutral "Skipped
- * v<latest>". A click always does something: it re-shows the update popup,
- * restarts into a downloaded update, or opens Settings ▸ Updates for a skipped
- * version. A develop-branch build always shows its "develop" badge.
+ * v<latest>". A click always opens something: the update popup (which holds
+ * the explicit "Restart to update" button; a chip click never closes
+ * sessions), or Settings ▸ Updates for a skipped version. A develop-branch build always shows its "develop" badge.
  */
 export function UpdateIndicator() {
   const appInfo = useAppInfo();
@@ -28,19 +27,12 @@ export function UpdateIndicator() {
 
   if (!chip && !isDevelop) return null;
 
-  const handleClick = async () => {
-    const store = useAppStore.getState();
-    switch (chip?.action) {
-      case "restart":
-        // The same path as the popup's and the toast's "Restart to update".
-        await restartToUpdate("update-indicator");
-        return;
-      case "openSettings":
-        store.openSettingsTab({ category: "updates" });
-        return;
-      default:
-        // Un-dismiss so the popup reappears.
-        useAppStore.setState({ updateNotificationDismissed: false });
+  const handleClick = () => {
+    if (chip?.action === "openSettings") {
+      useAppStore.getState().openSettingsTab({ category: "updates" });
+    } else {
+      // Un-dismiss so the popup reappears.
+      useAppStore.setState({ updateNotificationDismissed: false });
     }
   };
 
@@ -84,7 +76,7 @@ export function UpdateIndicator() {
     <button
       type="button"
       className={`status-bar__item status-bar__item--interactive update-indicator--${chip.kind}`}
-      onClick={() => void handleClick()}
+      onClick={handleClick}
       disabled={install.phase === "restarting"}
       title={title}
       data-testid="update-indicator"

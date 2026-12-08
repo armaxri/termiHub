@@ -9,8 +9,11 @@ import { downloadLabel } from "@/components/UpdateNotification/installRoute";
 /** What the status-bar update chip shows for an available update (#6899). */
 export type UpdateChipKind = "available" | "skipped" | "downloading" | "ready";
 
-/** What clicking the chip does: every state opens or finishes something. */
-export type UpdateChipAction = "showPopup" | "openSettings" | "restart";
+/**
+ * What clicking the chip does: every state opens something. A click never
+ * restarts: that closes open sessions, so it stays an explicit button.
+ */
+export type UpdateChipAction = "showPopup" | "openSettings";
 
 /** The chip for an available update. */
 export interface UpdateChip {
@@ -29,9 +32,11 @@ export interface UpdateChip {
  * and the skipped version (#6899):
  *
  * - downloading: "Downloading 42%", a click shows the popup;
- * - ready: "Restart to update", a click installs and restarts;
+ * - ready: "Restart to update", a click shows the popup with its explicit
+ *   "Restart to update" button (a chip click never closes sessions);
  * - skipped (not a security update): "Skipped v1.2", no dot, a click opens
- *   Settings ▸ Updates (the popup stays hidden for a skipped version);
+ *   Settings ▸ Updates (the popup stays hidden for a skipped version, so a
+ *   skipped version's download or restart also opens Settings ▸ Updates);
  * - otherwise "Update v1.2" with an amber (or red, security) dot, a click
  *   shows the popup.
  */
@@ -42,6 +47,10 @@ export function updateChipState(
 ): UpdateChip {
   const develop = isDevelopUpdate(info);
   const version = develop ? "" : ` v${info.latestVersion}`;
+  const skipped = !info.isSecurity && skippedVersion === info.latestVersion;
+  // The popup stays hidden for a skipped version; Settings ▸ Updates has the
+  // same actions.
+  const open: UpdateChipAction = skipped ? "openSettings" : "showPopup";
   if (install.phase === "downloading") {
     return {
       kind: "downloading",
@@ -49,19 +58,19 @@ export function updateChipState(
       label: downloadLabel(install.downloaded, install.total).replace("… ", " "),
       title: `Downloading termiHub${version} — click to view`,
       dot: "notice",
-      action: "showPopup",
+      action: open,
     };
   }
   if (install.phase === "ready" || install.phase === "restarting") {
     return {
       kind: "ready",
       label: install.phase === "restarting" ? "Restarting…" : "Restart to update",
-      title: `termiHub${version} is downloaded and verified — click to restart; open sessions are closed`,
+      title: `termiHub${version} is downloaded and verified — click to review and restart`,
       dot: "notice",
-      action: "restart",
+      action: open,
     };
   }
-  if (!info.isSecurity && skippedVersion === info.latestVersion) {
+  if (skipped) {
     const name = develop ? "This develop build" : `v${info.latestVersion}`;
     return {
       kind: "skipped",
