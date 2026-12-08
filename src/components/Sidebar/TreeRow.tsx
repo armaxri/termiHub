@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Folder } from "lucide-react";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { TruncatedText } from "@/components/ui/TruncatedText";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
+import { connectionCountLabel } from "@/utils/connectionTreeTools";
 import type { MatchRange } from "@/utils/textHighlight";
 /**
  * Shared row primitives for the connection + agent sidebar trees.
@@ -117,6 +118,18 @@ export interface TreeFolderRowProps extends Omit<
   tabIndex: number;
   /** Highlight the row as an active drop target (`--drop-over` modifier). */
   dropOver?: boolean;
+  /**
+   * The dragged folder cannot go here — it is the folder itself or one of its
+   * subfolders (#6839): `--drop-refused` shows a no-drop cursor instead of the
+   * drop highlight.
+   */
+  dropRefused?: boolean;
+  /** The folder is being dragged (`--dragging` modifier, #6839). */
+  dragging?: boolean;
+  /** dnd-kit draggable attributes to spread onto the button (#6839). */
+  dragAttributes?: DragAttributes;
+  /** dnd-kit draggable listeners to spread onto the button (#6839). */
+  dragListeners?: DragListeners;
   /** Optional `data-testid` for the button. */
   testId?: string;
   /** Icon drawn before the label; defaults to the plain folder glyph. */
@@ -134,6 +147,12 @@ export interface TreeFolderRowProps extends Omit<
    * label sharing their start keeps the word where it parts from them (#6461).
    */
   labelSiblings?: readonly string[];
+  /**
+   * The number of items inside the folder, counting its subfolders too (#6842).
+   * Shown muted at the row's end and joined to the accessible name as
+   * "Dev, 12 connections"; omit it to show none (an expanded folder).
+   */
+  count?: number;
   /** Part of the label a filter matched, highlighted (#6840). */
   labelHighlight?: MatchRange | null;
 }
@@ -154,10 +173,15 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
       ariaLevel,
       tabIndex,
       dropOver = false,
+      dropRefused = false,
+      dragging = false,
+      dragAttributes,
+      dragListeners,
       testId,
       icon,
       containsActiveLabel,
       labelSiblings,
+      count,
       labelHighlight,
       ...rest
     },
@@ -167,6 +191,14 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
     const Chevron = expanded ? ChevronDown : ChevronRight;
     let className = "connection-tree__folder";
     if (dropOver) className += " connection-tree__folder--drop-over";
+    if (dropRefused) className += " connection-tree__folder--drop-refused";
+    if (dragging) className += " connection-tree__folder--dragging";
+    // Same merge as TreeItemRow: dnd-kit's handlers compose with Radix's.
+    const mergedProps = mergeButtonProps(
+      dragAttributes as unknown as Record<string, unknown> | undefined,
+      dragListeners as unknown as Record<string, unknown> | undefined,
+      rest as unknown as Record<string, unknown>
+    );
     if (containsActiveLabel) className += " connection-tree__folder--contains-active";
     // A marked folder's tooltip names it in full and explains the dot (#5855,
     // #6393). Otherwise the label itself tooltips its full name when cut; a row
@@ -177,10 +209,17 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
         : containsActiveLabel;
     const titled = (rest.title ?? rowTitle) !== undefined;
     const labelTestId = testId ? `${testId}-label` : undefined;
+    // The count joins the name as "Dev, 12 connections" (#6842). An explicit
+    // name, because the browser would put a space before the comma between
+    // the row's flex children.
+    const countedName =
+      count !== undefined && typeof label === "string"
+        ? [label, connectionCountLabel(count), containsActiveLabel].filter(Boolean).join(", ")
+        : undefined;
     return (
       <button
         ref={composedRef}
-        {...rest}
+        {...mergedProps}
         className={className}
         style={{ paddingLeft: indentPx }}
         data-testid={testId}
@@ -189,6 +228,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
         aria-selected={false}
         aria-expanded={expanded}
         aria-level={ariaLevel}
+        aria-label={rest["aria-label"] ?? countedName}
         tabIndex={tabIndex}
         title={rest.title ?? rowTitle}
       >
@@ -217,6 +257,15 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
             aria-label={containsActiveLabel}
             data-testid={testId ? `${testId}-active-marker` : undefined}
           />
+        )}
+        {count !== undefined && (
+          <span
+            className="connection-tree__count"
+            aria-hidden="true"
+            data-testid={testId ? `${testId}-count` : undefined}
+          >
+            {count}
+          </span>
         )}
       </button>
     );

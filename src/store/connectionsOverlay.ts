@@ -19,6 +19,8 @@
  */
 
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
+import { placeFolder, type FolderPlacement } from "@/utils/folderMove";
+import { orderSiblingFolders } from "@/utils/connectionTreeTools";
 
 /**
  * The projected connections view model: the flat folder tree plus the flat
@@ -43,6 +45,27 @@ export function upsertConnection(connection: SavedConnection): ConnectionsFold {
         ? view.connections.map((c) => (c.id === connection.id ? connection : c))
         : [...view.connections, connection],
     };
+  };
+}
+
+/**
+ * Add the connection directly after the connection `afterId` (#6841), or at
+ * the end when `afterId` is `null` or not in the view; replace the entry with
+ * the same id (in place) when there is one.
+ */
+export function insertConnectionAfter(
+  connection: SavedConnection,
+  afterId: string | null
+): ConnectionsFold {
+  return (view) => {
+    if (view.connections.some((c) => c.id === connection.id)) {
+      return upsertConnection(connection)(view);
+    }
+    const anchor = afterId === null ? -1 : view.connections.findIndex((c) => c.id === afterId);
+    if (anchor === -1) return upsertConnection(connection)(view);
+    const connections = [...view.connections];
+    connections.splice(anchor + 1, 0, connection);
+    return { folders: view.folders, connections };
   };
 }
 
@@ -125,10 +148,51 @@ export function removeFolder(folderId: string): ConnectionsFold {
   };
 }
 
+/**
+ * Move a folder to `placement` (#6839), keeping ids: the backend recomputes
+ * the path ids, and once its fold lands the old id is gone, so this fold
+ * becomes a no-op (set-shaped). A same-parent reorder keeps the id and
+ * re-states the order the base already has.
+ */
+export function moveFolder(folderId: string, placement: FolderPlacement): ConnectionsFold {
+  return (view) => ({
+    folders: placeFolder(view.folders, folderId, placement),
+    connections: view.connections,
+  });
+}
+
 /** Set a folder's persisted `isExpanded`. */
 export function setFolderExpanded(folderId: string, isExpanded: boolean): ConnectionsFold {
   return (view) => ({
     folders: view.folders.map((f) => (f.id === folderId ? { ...f, isExpanded } : f)),
     connections: view.connections,
+  });
+}
+
+/** Set `isExpanded` on every listed folder at once (#6842: collapse / expand all). */
+export function setFoldersExpanded(
+  folderIds: readonly string[],
+  isExpanded: boolean
+): ConnectionsFold {
+  const ids = new Set(folderIds);
+  return (view) => ({
+    folders: view.folders.map((f) => (ids.has(f.id) ? { ...f, isExpanded } : f)),
+    connections: view.connections,
+  });
+}
+
+/**
+ * Put the subfolders of `parentId` (`null` = top level) in the order of
+ * `folderIds` and the connections in the order of `connectionIds` (#6842: one
+ * level's "Sort by name" and its Undo). Set-shaped, like every fold here.
+ */
+export function orderTreeLevel(
+  parentId: string | null,
+  folderIds: readonly string[],
+  connectionIds: readonly string[]
+): ConnectionsFold {
+  return (view) => ({
+    folders: orderSiblingFolders(view.folders, parentId, folderIds),
+    connections: orderConnections(connectionIds)(view).connections,
   });
 }

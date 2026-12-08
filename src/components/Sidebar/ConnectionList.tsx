@@ -1,7 +1,14 @@
 import { memo, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useStableCallback } from "@/hooks/useStableCallback";
-import { TreeDragSourceProvider, useTreeDragSource } from "./treeDragSource";
+import { FOLDER_DRAG_TYPE, TreeDragSourceProvider, useTreeDragSource } from "./treeDragSource";
+import { FolderMoveMenuItems, type FolderMoveActions } from "./FolderMoveMenuItems";
+import {
+  folderMoveTargetsFor,
+  folderNeighbourPlacement,
+  folderSubtreeIds,
+  resolveFolderDrop,
+} from "@/utils/folderMove";
 import {
   DndContext,
   DragOverlay,
@@ -22,6 +29,8 @@ import {
   Pencil,
   Trash2,
   Copy,
+  CopyPlus,
+  ClipboardPaste,
   Activity,
   Server,
   Route,
@@ -33,7 +42,10 @@ import {
   FolderInput,
   Folder,
   Palette,
+  ArrowDownAZ,
 } from "lucide-react";
+import { connectionCountsByFolder } from "@/utils/connectionTreeTools";
+import { EmptyFolderHint } from "./EmptyFolderHint";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -70,11 +82,13 @@ import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useSectionResize } from "@/hooks/useSectionResize";
 import { useTreeSelection } from "@/hooks/useTreeSelection";
 import { SelectionCountLine } from "./SelectionCountLine";
+import { useConnectionClipboard, type ConnectionClipboardActions } from "./useConnectionClipboard";
 import {
   bulkCountFor,
   bulkNamesList,
   extendSelectionDelta,
   isToggleSelectKey,
+  modKeyHint,
 } from "./connectionSelection";
 import {
   useSidebarFollowsActiveTab,
@@ -133,6 +147,7 @@ import {
 } from "./TreeRow";
 import { SidebarGroupHeader } from "./SidebarGroupHeader";
 import { ConnectionsNewMenu } from "./ConnectionsNewMenu";
+import { ConnectionsTreeMenu } from "./ConnectionsTreeMenu";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import "./ConnectionList.css";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -165,6 +180,10 @@ interface ConnectionMoveActions {
   moveBy: (connectionId: string, delta: -1 | 1) => void;
   /** Move the connection (or the multi-selection holding it) into a folder; `null` = top level. */
   moveToFolder: (connectionId: string, folderId: string | null) => void;
+  /** Drag, menu and keyboard moves for folder rows (#6839). */
+  folders: FolderMoveActions;
+  /** Copy and Paste of connections between folders (#6841). */
+  clipboard: ConnectionClipboardActions;
 }
 
 /** Whether the saved connections hold a match for `filter` (a folder name counts, #6840). */
@@ -212,6 +231,8 @@ interface TreeNavProps {
 interface TreeBuckets {
   connectionsByFolder: ReadonlyMap<string | null, SavedConnection[]>;
   foldersByParent: ReadonlyMap<string | null, ConnectionFolder[]>;
+  /** Connections in each folder, its subfolders included (#6842). */
+  countsByFolder: ReadonlyMap<string, number>;
 }
 
 const NO_CONNECTIONS: SavedConnection[] = [];
@@ -237,13 +258,15 @@ function bucketTree(folders: ConnectionFolder[], connections: SavedConnection[])
     if (bucket) bucket.push(folder);
     else foldersByParent.set(folder.parentId, [folder]);
   }
-  return { connectionsByFolder, foldersByParent };
+  const countsByFolder = connectionCountsByFolder(folders, connections);
+  return { connectionsByFolder, foldersByParent, countsByFolder };
 }
 
 interface TreeNodeProps extends TreeNavProps {
   folder: ConnectionFolder;
   buckets: TreeBuckets;
-  onToggle: (folderId: string) => void;
+  /** Toggle a folder; `subtree` (Alt+click) sets its whole subtree the same way (#6842). */
+  onToggle: (folderId: string, subtree?: boolean) => void;
   onConnect: (connection: SavedConnection) => void;
   onEdit: (connectionId: string) => void;
   onDelete: (connectionId: string) => void;
@@ -289,6 +312,7 @@ const TreeNode = memo(function TreeNode({
   siblingNames,
 }: TreeNodeProps) {
   const [creatingSubfolder, setCreatingSubfolder] = useState(false);
+  const sortFolderByName = useAppStore((s) => s.sortFolderByName);
   // Under an active filter, matched folders are force-expanded regardless of
   // their stored state (auto-expand matches).
   const expanded = filter ? filter.visibleFolderIds.has(folder.id) : folder.isExpanded;
@@ -318,19 +342,40 @@ const TreeNode = memo(function TreeNode({
     id: folder.id,
     data: { type: "folder" },
   });
+  // A folder row is also draggable (#6839): dropped on another folder it nests
+  // there, dropped on the tree's empty space it moves to the top level. The
+  // subtree it cannot go into is worked out only when a drag starts.
+  const subtreeIds = moveActions.folders.subtreeIds;
+  const {
+    attributes: dragAttributes,
+    listeners: dragListeners,
+    setNodeRef: setDragRef,
+    isDragging,
+  } = useDraggable({
+    id: `folder-drag:${folder.id}`,
+    data: {
+      type: FOLDER_DRAG_TYPE,
+      folder,
+      blockedFolderIds: () => subtreeIds(folder.id),
+    },
+  });
   const rowIndex = getNodeIndex(folder.id);
   const rowRef = getRowRef(rowIndex);
-  // Merge the droppable ref with the roving-nav row ref so the folder button is
-  // both a drop target and a focusable roving-tabindex row.
+  // Merge the droppable, draggable and roving-nav refs so the folder button is
+  // a drop target, a drag handle and a focusable roving-tabindex row.
   const setRowNode = useCallback(
     (el: HTMLButtonElement | null) => {
       setNodeRef(el);
+      setDragRef(el);
       rowRef(el);
     },
-    [setNodeRef, rowRef]
+    [setNodeRef, setDragRef, rowRef]
   );
   const drag = useTreeDragSource();
-  const isConnectionOver = isOver && drag.type !== "agent" && drag.type !== "agent-connection";
+  const folderDragRefused =
+    isOver && drag.type === FOLDER_DRAG_TYPE && !!drag.blockedFolderIds?.has(folder.id);
+  const isConnectionOver =
+    isOver && drag.type !== "agent" && drag.type !== "agent-connection" && !folderDragRefused;
 
   return (
     <div className="connection-tree__node" role="none">
@@ -361,19 +406,29 @@ const TreeNode = memo(function TreeNode({
               ariaLevel={depth + 1}
               tabIndex={rowIndex === activeIndex ? 0 : -1}
               dropOver={isConnectionOver}
+              dropRefused={folderDragRefused}
+              dragging={isDragging}
+              dragAttributes={dragAttributes}
+              dragListeners={dragListeners}
               testId={`folder-toggle-${folder.id}`}
               containsActiveLabel={
                 !expanded && activeConnectionFolderIds.has(folder.id)
                   ? "Contains the active connection"
                   : undefined
               }
-              onClick={() => onToggle(folder.id)}
+              count={expanded ? undefined : (buckets.countsByFolder.get(folder.id) ?? 0)}
+              onClick={(e) => onToggle(folder.id, e.altKey)}
               onKeyDown={(e) => onTreeKeyDown(e, folder.id)}
               onFocus={() => onRowFocus(rowIndex)}
               aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
             />
           </ContextMenuTrigger>
-          <ContextMenuContent onCloseAutoFocus={subfolderMenu.onCloseAutoFocus}>
+          <ContextMenuContent
+            onCloseAutoFocus={(event) => {
+              moveActions.clipboard.onMenuCloseAutoFocus(event);
+              subfolderMenu.onCloseAutoFocus(event);
+            }}
+          >
             <MenuItem
               onSelect={() => onNewConnectionInFolder(folder.id)}
               data-testid="context-folder-new-connection"
@@ -402,6 +457,19 @@ const TreeNode = memo(function TreeNode({
             >
               <Pencil size={ICON_SIZE.sm} /> Rename
             </MenuItem>
+            <MenuItem
+              onSelect={() => sortFolderByName(folder.id)}
+              data-testid="context-folder-sort-by-name"
+            >
+              <ArrowDownAZ size={ICON_SIZE.sm} /> Sort by name
+            </MenuItem>
+            <PasteMenuItem
+              clipboard={moveActions.clipboard}
+              folderId={folder.id}
+              testId="context-folder-paste"
+            />
+            <MenuSeparator />
+            <FolderMoveMenuItems folder={folder} actions={moveActions.folders} />
             <MenuSeparator />
             <MenuItem
               danger
@@ -456,6 +524,16 @@ const TreeNode = memo(function TreeNode({
               siblingNames={childNames}
             />
           ))}
+          {!filter &&
+            !creatingSubfolder &&
+            childFolders.length === 0 &&
+            connections.length === 0 && (
+              <EmptyFolderHint
+                depth={depth + 1}
+                folderId={folder.id}
+                onNewConnection={() => onNewConnectionInFolder(folder.id)}
+              />
+            )}
           {visibleConnections.map((conn) => {
             const connIndex = getNodeIndex(conn.id);
             return (
@@ -858,7 +936,7 @@ const ConnectionItem = memo(function ConnectionItem({
             )}
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent>
+        <ContextMenuContent onCloseAutoFocus={moveActions.clipboard.onMenuCloseAutoFocus}>
           {persistentCapable && isPersistentStopped && (
             <MenuItem
               onSelect={handleStartPersistent}
@@ -935,19 +1013,26 @@ const ConnectionItem = memo(function ConnectionItem({
               <MenuSeparator />
             </>
           )}
-          {/* Duplicate copies one row, so a multi-selection hides it rather
-              than copy only the clicked row; bulk duplicate is #6841. */}
-          {bulkCount === 0 && (
-            <>
-              <MenuItem
-                onSelect={() => onDuplicate(connection.id)}
-                data-testid="context-connection-duplicate"
-              >
-                <Copy size={ICON_SIZE.sm} /> Duplicate
-              </MenuItem>
-              <MenuSeparator />
-            </>
-          )}
+          {/* Duplicate and Copy act on the whole selection (#6841). */}
+          <MenuItem
+            onSelect={() => {
+              moveActions.clipboard.claimMenuFocus();
+              onDuplicate(connection.id);
+            }}
+            data-testid="context-connection-duplicate"
+          >
+            <CopyPlus size={ICON_SIZE.sm} />{" "}
+            {bulkCount > 0 ? `Duplicate ${bulkCount} connections` : "Duplicate"}
+            <span className="ui-menu__hint">{modKeyHint("D")}</span>
+          </MenuItem>
+          <MenuItem
+            onSelect={() => moveActions.clipboard.copy(connection.id)}
+            data-testid="context-connection-copy"
+          >
+            <Copy size={ICON_SIZE.sm} /> {bulkCount > 0 ? `Copy ${bulkCount} connections` : "Copy"}
+            <span className="ui-menu__hint">{modKeyHint("C")}</span>
+          </MenuItem>
+          <MenuSeparator />
           <ConnectionMoveItems
             connection={connection}
             moveActions={moveActions}
@@ -967,6 +1052,31 @@ const ConnectionItem = memo(function ConnectionItem({
     </>
   );
 });
+
+/** "Paste" into a folder or the top level (#6841); disabled until something is copied. */
+function PasteMenuItem({
+  clipboard,
+  folderId,
+  testId,
+}: {
+  clipboard: ConnectionClipboardActions;
+  folderId: string | null;
+  testId: string;
+}) {
+  return (
+    <MenuItem
+      disabled={!clipboard.canPaste}
+      onSelect={() => {
+        clipboard.claimMenuFocus();
+        clipboard.paste(folderId);
+      }}
+      data-testid={testId}
+    >
+      <ClipboardPaste size={ICON_SIZE.sm} /> Paste
+      <span className="ui-menu__hint">{modKeyHint("V")}</span>
+    </MenuItem>
+  );
+}
 
 /** Context-menu items that move a connection without dragging it (#4528). */
 function ConnectionMoveItems({
@@ -1071,6 +1181,7 @@ export function ConnectionList() {
   const [appearanceFolderId, setAppearanceFolderId] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState("");
   const [draggingConnection, setDraggingConnection] = useState<SavedConnection | null>(null);
+  const [draggingFolder, setDraggingFolder] = useState<ConnectionFolder | null>(null);
   const [draggingAgentName, setDraggingAgentName] = useState<string | null>(null);
   const [draggingAgentDef, setDraggingAgentDef] = useState<AgentDefinitionInfo | null>(null);
   const [draggingSelectionCount, setDraggingSelectionCount] = useState(0);
@@ -1101,6 +1212,7 @@ export function ConnectionList() {
     return allConnections.filter((c) => !gated.has(c.config.type));
   }, [experimental, allConnections, connectionTypes]);
   const toggleFolder = useAppStore((s) => s.toggleFolder);
+  const setFoldersExpanded = useAppStore((s) => s.setFoldersExpanded);
   const updateConnection = useAppStore((s) => s.updateConnection);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
@@ -1110,7 +1222,6 @@ export function ConnectionList() {
   const deleteFolderWithUndo = useAppStore((s) => s.deleteFolderWithUndo);
   const addFolder = useAppStore((s) => s.addFolder);
   const updateFolder = useAppStore((s) => s.updateFolder);
-  const duplicateConnection = useAppStore((s) => s.duplicateConnection);
   const moveConnectionToFolder = useAppStore((s) => s.moveConnectionToFolder);
   const bulkMoveConnectionsToFolder = useAppStore((s) => s.bulkMoveConnectionsToFolder);
   const reorderConnections = useAppStore((s) => s.reorderConnections);
@@ -1155,6 +1266,7 @@ export function ConnectionList() {
     toggleItem: toggleConnectionSelected,
     extendTo: extendConnectionSelection,
     selectAll: selectAllConnections,
+    selectMany: selectConnections,
   } = useTreeSelection(flatVisibleConnectionIds);
   // The rows a menu action on `connectionId` acts on: the visible part of the
   // selection when the row is in a multi-selection, else the row alone. A bulk
@@ -1275,11 +1387,31 @@ export function ConnectionList() {
   // inside a still-collapsed subfolder, that subfolder's marked row) (#5706).
   // The folder click also reaches the tree's click-on-empty deselect, so a
   // selection that was on the hidden connection is restored with the reveal.
+  const sortFolderByName = useAppStore((s) => s.sortFolderByName);
+  // Collapse / Expand all (#6842). A search shows its matches expanded whatever
+  // is stored, so the filter is cleared first: the result is the overview the
+  // user asked for, not a stored change hidden behind the filter.
+  const handleSetAllFoldersExpanded = useCallback(
+    (expanded: boolean) => {
+      setFilterQuery("");
+      setLocalCollapsed(false);
+      setFoldersExpanded(
+        folders.map((f) => f.id),
+        expanded
+      );
+    },
+    [folders, setFoldersExpanded]
+  );
   const pendingReveal = useRef<{ folderId: string; reselect: boolean } | null>(null);
   const handleToggleFolder = useCallback(
-    (folderId: string) => {
+    (folderId: string, subtree = false) => {
       if (filter) return;
       const expanding = folders.find((f) => f.id === folderId)?.isExpanded === false;
+      if (subtree) {
+        // Alt+click (#6842): the folder and every folder below it follow suit.
+        setFoldersExpanded([...folderSubtreeIds(folders, folderId)], expanding);
+        return;
+      }
       if (expanding && activeConnectionId && activeConnectionFolderIds.has(folderId)) {
         pendingReveal.current = {
           folderId,
@@ -1292,6 +1424,7 @@ export function ConnectionList() {
       filter,
       folders,
       toggleFolder,
+      setFoldersExpanded,
       activeConnectionId,
       activeConnectionFolderIds,
       selectedConnectionIds,
@@ -1396,14 +1529,53 @@ export function ConnectionList() {
   // `canMoveBy` runs while the menu renders, so it stays a plain callback.
   const stableMoveBy = useStableCallback(moveConnectionBy);
   const stableMoveToFolder = useStableCallback(moveConnectionToFolderFromMenu);
+  // Folder moves (#6839): drag, the folder menu and Ctrl/Cmd+Shift+Up/Down
+  // all end in the store's `moveFolder`, which refuses a cycle with a reason
+  // and offers Undo. A moved folder keeps focus (by its id) like a moved row.
+  const moveFolder = useAppStore((s) => s.moveFolder);
+  const folderMoveActions = useMemo<FolderMoveActions>(
+    () => ({
+      targetsFor: (folderId) => folderMoveTargetsFor(folders, folderId),
+      canMoveBy: (folderId, delta) => folderNeighbourPlacement(folders, folderId, delta) !== null,
+      moveBy: (folderId, delta) => {
+        const placement = folderNeighbourPlacement(folders, folderId, delta);
+        if (!placement) return;
+        refocusNodeIdRef.current = folderId;
+        moveFolder(folderId, placement.parentId, placement.index);
+      },
+      moveTo: (folderId, parentId) => moveFolder(folderId, parentId, null),
+      subtreeIds: (folderId) => folderSubtreeIds(folders, folderId),
+    }),
+    [folders, moveFolder]
+  );
+  // Duplicate, Copy and Paste (#6841): menu items and Ctrl/Cmd+D / C / V.
+  const connectionClipboard = useConnectionClipboard({
+    connections,
+    folders,
+    bulkTargetsFor,
+    nodeIndexById,
+    selectMany: selectConnections,
+    focusRow,
+    filterActive: filter !== null,
+  });
+  const { clipboard, handleKey: handleClipboardKey } = connectionClipboard;
   const moveActions = useMemo<ConnectionMoveActions>(
     () => ({
       folderTargets,
       canMoveBy: canMoveConnectionBy,
       moveBy: stableMoveBy,
       moveToFolder: stableMoveToFolder,
+      folders: folderMoveActions,
+      clipboard,
     }),
-    [folderTargets, canMoveConnectionBy, stableMoveBy, stableMoveToFolder]
+    [
+      folderTargets,
+      canMoveConnectionBy,
+      stableMoveBy,
+      stableMoveToFolder,
+      folderMoveActions,
+      clipboard,
+    ]
   );
 
   // Per-row keydown: tree-specific keys (expand/collapse, move to parent/child,
@@ -1415,11 +1587,13 @@ export function ConnectionList() {
       const index = getNodeIndex(nodeId);
       const node = treeNodes[index];
       if (!node) return;
+      if (handleClipboardKey(event, node)) return;
       const moveDelta = moveShortcutDelta(event);
       if (moveDelta !== null) {
         event.preventDefault();
         event.stopPropagation();
         if (node.kind === "connection") moveConnectionBy(node.id, moveDelta);
+        else folderMoveActions.moveBy(node.id, moveDelta);
         return;
       }
       // Keyboard multi-select (#6838, APG tree): Shift+Up/Down extends the
@@ -1480,8 +1654,10 @@ export function ConnectionList() {
       rovingKeyDown,
       handleToggleFolder,
       moveConnectionBy,
+      folderMoveActions,
       extendConnectionSelection,
       toggleConnectionSelected,
+      handleClipboardKey,
     ]
   );
 
@@ -1586,12 +1762,7 @@ export function ConnectionList() {
     ]
   );
 
-  const handleDuplicate = useCallback(
-    (connectionId: string) => {
-      duplicateConnection(connectionId);
-    },
-    [duplicateConnection]
-  );
+  const handleDuplicate = connectionClipboard.duplicate;
 
   const handleDeleteFolder = useCallback(
     (folderId: string, focusAfter?: FocusTarget) => {
@@ -1719,7 +1890,15 @@ export function ConnectionList() {
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
       const data = event.active.data.current;
-      if (data?.type === "agent") {
+      setDraggingFolder(
+        data?.type === FOLDER_DRAG_TYPE ? ((data.folder as ConnectionFolder) ?? null) : null
+      );
+      if (data?.type === FOLDER_DRAG_TYPE) {
+        setDraggingConnection(null);
+        setDraggingAgentName(null);
+        setDraggingAgentDef(null);
+        setDraggingSelectionCount(0);
+      } else if (data?.type === "agent") {
         setDraggingConnection(null);
         setDraggingAgentDef(null);
         setDraggingSelectionCount(0);
@@ -1760,11 +1939,23 @@ export function ConnectionList() {
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       setDraggingConnection(null);
+      setDraggingFolder(null);
       setDraggingAgentName(null);
       setDraggingAgentDef(null);
       setDraggingSelectionCount(0);
       const { active, over } = event;
       if (!over) return;
+
+      // A folder dropped on a folder or the tree's empty space (#6839).
+      if (active.data.current?.type === FOLDER_DRAG_TYPE) {
+        const dragged = active.data.current.folder as ConnectionFolder;
+        const placement = resolveFolderDrop(folders, dragged.id, {
+          id: over.id as string,
+          type: over.data.current?.type as string | undefined,
+        });
+        if (placement) moveFolder(dragged.id, placement.parentId, placement.index);
+        return;
+      }
 
       // Handle agent-connection drag to an agent folder or agent root
       if (active.data.current?.type === "agent-connection") {
@@ -1859,6 +2050,8 @@ export function ConnectionList() {
       connections,
       allConnections,
       clearConnectionSelection,
+      folders,
+      moveFolder,
     ]
   );
 
@@ -2054,14 +2247,22 @@ export function ConnectionList() {
               headerTestId="sidebar-group-header-connections"
               toggleTestId="connection-list-group-toggle"
               actions={
-                <ConnectionsNewMenu
-                  onNewConnection={handleNewConnection}
-                  onNewFolder={() => {
-                    setLocalCollapsed(false);
-                    setCreatingFolder(true);
-                  }}
-                  onImport={handleOpenImportSettings}
-                />
+                <>
+                  <ConnectionsTreeMenu
+                    hasFolders={folders.length > 0}
+                    onCollapseAll={() => handleSetAllFoldersExpanded(false)}
+                    onExpandAll={() => handleSetAllFoldersExpanded(true)}
+                    onSortByName={() => sortFolderByName(null)}
+                  />
+                  <ConnectionsNewMenu
+                    onNewConnection={handleNewConnection}
+                    onNewFolder={() => {
+                      setLocalCollapsed(false);
+                      setCreatingFolder(true);
+                    }}
+                    onImport={handleOpenImportSettings}
+                  />
+                </>
               }
             />
             {!localCollapsed && selectedConnectionIds.size > 1 && (
@@ -2211,7 +2412,18 @@ export function ConnectionList() {
             </>
           )}
           <DragOverlay>
-            {draggingSelectionCount > 1 ? (
+            {draggingFolder ? (
+              <div
+                className="connection-tree__drag-overlay"
+                data-testid="connection-tree-folder-drag-overlay"
+              >
+                <FolderIcon
+                  iconColor={draggingFolder.iconColor}
+                  iconEmoji={draggingFolder.iconEmoji}
+                />
+                <span>{draggingFolder.name}</span>
+              </div>
+            ) : draggingSelectionCount > 1 ? (
               <div className="connection-tree__drag-overlay">
                 <span>{draggingSelectionCount} connections</span>
               </div>
@@ -2310,7 +2522,8 @@ interface RootDropZoneProps extends TreeNavProps {
   rootConnections: SavedConnection[];
   folders: ConnectionFolder[];
   connections: SavedConnection[];
-  onToggle: (folderId: string) => void;
+  /** Toggle a folder; `subtree` (Alt+click) sets its whole subtree the same way (#6842). */
+  onToggle: (folderId: string, subtree?: boolean) => void;
   onConnect: (connection: SavedConnection) => void;
   onEdit: (connectionId: string) => void;
   onDelete: (connectionId: string) => void;
@@ -2361,6 +2574,7 @@ function RootDropZone({
   moveActions,
   folderRename,
 }: RootDropZoneProps) {
+  const sortFolderByName = useAppStore((s) => s.sortFolderByName);
   const { setNodeRef, isOver } = useDroppable({
     id: "root",
     data: { type: "root" },
@@ -2475,12 +2689,26 @@ function RootDropZone({
           })}
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent onCloseAutoFocus={newFolderMenu.onCloseAutoFocus}>
+      <ContextMenuContent
+        onCloseAutoFocus={(event) => {
+          moveActions.clipboard.onMenuCloseAutoFocus(event);
+          newFolderMenu.onCloseAutoFocus(event);
+        }}
+      >
         <MenuItem onSelect={onNewConnection} data-testid="context-root-new-connection">
           <Plus size={ICON_SIZE.sm} /> New connection
         </MenuItem>
         <MenuItem onSelect={newFolderMenu.request} data-testid="context-root-new-folder">
           <FolderPlus size={ICON_SIZE.sm} /> New folder
+        </MenuItem>
+        <PasteMenuItem
+          clipboard={moveActions.clipboard}
+          folderId={null}
+          testId="context-root-paste"
+        />
+        <MenuSeparator />
+        <MenuItem onSelect={() => sortFolderByName(null)} data-testid="context-root-sort-by-name">
+          <ArrowDownAZ size={ICON_SIZE.sm} /> Sort by name
         </MenuItem>
       </ContextMenuContent>
     </ContextMenuRoot>
