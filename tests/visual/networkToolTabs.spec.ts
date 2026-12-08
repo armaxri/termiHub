@@ -31,7 +31,13 @@ const WINDOWS = [
 const THEMES = ["dark", "light"];
 const NAME = "two-ping-tabs";
 const SITUATION = "Two finished pings, each tab named after its host, with the second tab active.";
+const KEPT = "ping-results-kept";
+const KEPT_SITUATION =
+  "A finished ping after switching to a DNS lookup tab and back: host, graph and stats are kept.";
 const id = (testId: string) => `[data-testid="${testId}"]`;
+/** `testId` inside the shown tool tab; hidden tool tabs stay mounted (#6871). */
+const shown = (testId: string) =>
+  `.network-diagnostic:not(.network-diagnostic--hidden) ${id(testId)}`;
 const TABS = '[data-testid=tab-bar] [role="tab"]';
 
 async function settle(page: Page): Promise<void> {
@@ -64,8 +70,8 @@ async function boot(page: Page, theme: string): Promise<void> {
 /** Press the sidebar's Ping quick action, ping `host` and let the run finish. */
 async function pingFromQuickAction(page: Page, host: string): Promise<void> {
   await page.locator(id("network-quick-action-ping")).click();
-  await page.locator(id("ping-host")).fill(host);
-  await page.locator(id("ping-start")).click();
+  await page.locator(shown("ping-host")).fill(host);
+  await page.locator(shown("ping-start")).click();
   await page.evaluate(() =>
     window.__visual.emit("network-ping-complete", {
       taskId: "task-1",
@@ -81,7 +87,7 @@ async function pingFromQuickAction(page: Page, host: string): Promise<void> {
       },
     })
   );
-  await page.locator(id("ping-start")).waitFor();
+  await page.locator(shown("ping-start")).waitFor();
 }
 
 async function tabTitles(page: Page): Promise<string[]> {
@@ -96,14 +102,15 @@ test.beforeAll(() => {
     join(DIR, "index.json"),
     `${JSON.stringify(
       [
-        {
-          name: NAME,
-          situation: SITUATION,
-          screenshots: WINDOWS.flatMap((w) =>
-            THEMES.map((theme) => `${NAME}--${w.width}x${w.height}--${theme}.png`)
-          ),
-        },
-      ],
+        [NAME, SITUATION],
+        [KEPT, KEPT_SITUATION],
+      ].map(([name, situation]) => ({
+        name,
+        situation,
+        screenshots: WINDOWS.flatMap((w) =>
+          THEMES.map((theme) => `${name}--${w.width}x${w.height}--${theme}.png`)
+        ),
+      })),
       null,
       2
     )}\n`
@@ -119,12 +126,12 @@ for (const viewport of WINDOWS) {
 
       // An idle Ping tab is focused again, not doubled.
       await page.locator(id("network-quick-action-ping")).click();
-      await page.locator(id("ping-host")).waitFor();
+      await page.locator(shown("ping-host")).waitFor();
       await page.locator(id("network-quick-action-ping")).click();
       await expect(page.locator(TABS)).toHaveCount(1);
 
-      await page.locator(id("ping-host")).fill("db1.example.com");
-      await page.locator(id("ping-start")).click();
+      await page.locator(shown("ping-host")).fill("db1.example.com");
+      await page.locator(shown("ping-start")).click();
       await expect(page.locator(TABS).first()).toContainText("db1");
 
       // That tab holds a run now, so the quick action opens a second one.
@@ -135,6 +142,47 @@ for (const viewport of WINDOWS) {
 
       await settle(page);
       await page.screenshot({ path: join(DIR, `${NAME}--${size}--${theme}.png`) });
+    });
+
+    test(`a ping's results survive a tab switch at ${size}, ${theme} (#6871)`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await boot(page, theme);
+
+      await page.locator(id("network-quick-action-ping")).click();
+      await page.locator(shown("ping-host")).fill("db1.example.com");
+      await page.locator(shown("ping-start")).click();
+      await page.locator(shown("ping-stop")).waitFor();
+      for (const seq of [1, 2, 3]) {
+        await page.evaluate(
+          (n) =>
+            window.__visual.emit("network-ping-result", {
+              taskId: "task-1",
+              result: { seq: n, latencyMs: 11 + n, ttl: 56, timedOut: false, tcpFallback: false },
+            }),
+          seq
+        );
+      }
+      await expect(page.locator(shown("ping-stats"))).toContainText("Received: 3");
+
+      // Another tool's tab takes the panel; the ping tab is hidden, not unmounted.
+      await page.locator(id("network-quick-action-dns-lookup")).click();
+      await page.locator(shown("dns-hostname")).waitFor();
+      // A reply that arrives while the tab is hidden still lands.
+      await page.evaluate(() =>
+        window.__visual.emit("network-ping-result", {
+          taskId: "task-1",
+          result: { seq: 4, latencyMs: 13, ttl: 56, timedOut: false, tcpFallback: false },
+        })
+      );
+
+      await page.locator(TABS).filter({ hasText: "db1" }).click();
+      await expect(page.locator(shown("ping-host"))).toHaveValue("db1.example.com");
+      await expect(page.locator(shown("ping-chart"))).toBeVisible();
+      await expect(page.locator(shown("ping-stats"))).toContainText("Received: 4");
+      await expect(page.locator(shown("ping-stop"))).toBeVisible();
+
+      await settle(page);
+      await page.screenshot({ path: join(DIR, `${KEPT}--${size}--${theme}.png`) });
     });
   }
 }
