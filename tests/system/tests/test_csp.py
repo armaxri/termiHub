@@ -67,6 +67,7 @@ from termihub_harness import (
     TerminalUi,
     unique_name,
 )
+from termihub_harness.shell import ShellCommands
 
 pytestmark = pytest.mark.integration
 
@@ -198,8 +199,9 @@ class TestContentSecurityPolicy(
         # scripts executed and IPC worked under the enforced CSP — i.e. the
         # policy did not block the app's own bundle, xterm, or the IPC transport.
         self.ensure_terminal()
-        self.run_command("echo csp-render-marker")
-        assert "csp-render-marker" in self.wait_for_output("csp-render-marker")
+        # The marker is split in the typed line, so only real output matches (#6912).
+        self.run_command(ShellCommands.for_host().echo_marker("csp-render-marker"))
+        self.wait_for_output("csp-render-marker")
 
     def test_no_csp_violations_were_reported(self):
         # The reporter installs its sink before React mounts, so its presence

@@ -21,8 +21,13 @@ from termihub_harness import (
     TerminalUi,
     unique_name,
 )
+from termihub_harness.shell import ShellCommands
 
 pytestmark = pytest.mark.integration
+
+#: The SSH fixtures run a POSIX shell. Its echo markers are split in the typed
+#: line, so only the remote output satisfies a wait (#6912).
+_REMOTE = ShellCommands(windows=False)
 
 HOST = "127.0.0.1"
 
@@ -60,15 +65,15 @@ class TestSshBaseline(TerminalUi, TabsUi, ConnectionsUi, PasswordPromptUi, SshUi
     def test_command_output_renders(self):
         name = unique_name("ssh-cmd-output")
         self.connect_ssh_password(name)
-        self.run_command("echo TERMIHUB_TEST_MARKER")
-        assert "TERMIHUB_TEST_MARKER" in self.wait_for_output("TERMIHUB_TEST_MARKER")
+        self.run_command(_REMOTE.echo_marker("TERMIHUB_TEST_MARKER"))
+        self.wait_for_output("TERMIHUB_TEST_MARKER")
 
     def test_input_works_immediately_after_connect(self):
         name = unique_name("ssh-input")
         self.connect_ssh_password(name)
         # No explicit focus/click first — run_command drives the session directly.
-        self.run_command("echo INPUT_WORKS")
-        assert "INPUT_WORKS" in self.wait_for_output("INPUT_WORKS")
+        self.run_command(_REMOTE.echo_marker("INPUT_WORKS"))
+        self.wait_for_output("INPUT_WORKS")
 
     def test_unreachable_port_is_handled_gracefully(self):
         name = unique_name("ssh-fail-baseline")

@@ -70,10 +70,10 @@ class TestTerminalOutputIpc(TerminalUi, ConnectionsUi, SidebarUi, SystemTest):
         self.run_command(
             r"printf 'IPCCLR:\x1b[31mR\x1b[32mG\x1b[34mB\x1b[0m:END\n'"
         )
-        out = self.wait_for_output("IPCCLR:")
         # xterm strips the color escapes from the buffer text; the visible letters
-        # must survive verbatim and in order.
-        assert "IPCCLR:RGB:END" in out, out
+        # must survive verbatim and in order. The typed line carries the raw
+        # escapes, so only the rendered output matches (#6912).
+        self.wait_for_output("IPCCLR:RGB:END")
 
     def test_high_throughput_burst_is_not_dropped(self):
         """A large single burst must arrive whole — start, middle, and end."""
