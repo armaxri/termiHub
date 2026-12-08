@@ -25,6 +25,8 @@
  * region harnesses, and the mocked restore boundary.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import type { ConnectionCreateParams } from "@/types/generated/ConnectionCreateParams";
 
 const {
@@ -139,6 +141,9 @@ vi.mock("@/components/ui", () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
+    failure(f: ToastFailure) {
+      return failureTo(this.error, f);
+    },
     info: vi.fn(),
     loading: vi.fn(),
     promise: vi.fn(),
@@ -257,7 +262,7 @@ describe("appStore — agent CRUD error/guard branches (#2983)", () => {
       await useAppStore.getState().saveAgentDef(AGENT_ID, MINIMAL_CREATE);
 
       expect(mockToast.error).toHaveBeenCalledTimes(1);
-      expect(mockToast.error.mock.calls[0][0]).toMatch(/Failed to save connection: save boom/);
+      expect(mockToast.error.mock.calls[0][0]).toMatch(/Couldn't save connection — save boom/);
     });
 
     it("stringifies a non-Error rejection via String(err)", async () => {
@@ -303,7 +308,7 @@ describe("appStore — agent CRUD error/guard branches (#2983)", () => {
 
       await useAppStore.getState().deleteAgentDef(AGENT_ID, "d1");
 
-      expect(mockToast.error.mock.calls[0][0]).toMatch(/Failed to delete connection: del boom/);
+      expect(mockToast.error.mock.calls[0][0]).toMatch(/Couldn't delete connection — del boom/);
     });
   });
 
@@ -314,7 +319,7 @@ describe("appStore — agent CRUD error/guard branches (#2983)", () => {
 
       await useAppStore.getState().updateAgentDef(AGENT_ID, { id: "u1", name: "New" });
 
-      expect(mockToast.error.mock.calls[0][0]).toMatch(/Failed to update connection: upd boom/);
+      expect(mockToast.error.mock.calls[0][0]).toMatch(/Couldn't update connection — upd boom/);
     });
   });
 
@@ -325,7 +330,7 @@ describe("appStore — agent CRUD error/guard branches (#2983)", () => {
 
       await useAppStore.getState().moveAgentDefToFolder(AGENT_ID, "m1", "folder-x");
 
-      expect(mockToast.error.mock.calls[0][0]).toMatch(/Failed to update connection: move boom/);
+      expect(mockToast.error.mock.calls[0][0]).toMatch(/Couldn't update connection — move boom/);
     });
   });
 
@@ -337,7 +342,7 @@ describe("appStore — agent CRUD error/guard branches (#2983)", () => {
       await useAppStore.getState().createAgentFolder(AGENT_ID, "New", null);
 
       expect(mockToast.success).not.toHaveBeenCalled();
-      expect(mockToast.error.mock.calls[0][0]).toMatch(/Failed to create folder: mkdir boom/);
+      expect(mockToast.error.mock.calls[0][0]).toMatch(/Couldn't create folder — mkdir boom/);
     });
   });
 
@@ -348,7 +353,7 @@ describe("appStore — agent CRUD error/guard branches (#2983)", () => {
 
       await useAppStore.getState().updateAgentFolder(AGENT_ID, { id: "f1", name: "Renamed" });
 
-      expect(mockToast.error.mock.calls[0][0]).toMatch(/Failed to rename folder: rename boom/);
+      expect(mockToast.error.mock.calls[0][0]).toMatch(/Couldn't rename folder — rename boom/);
     });
 
     it("stays silent on a non-rename (bookkeeping) rejection", async () => {
@@ -378,7 +383,7 @@ describe("appStore — agent CRUD error/guard branches (#2983)", () => {
 
       await useAppStore.getState().deleteAgentFolder(AGENT_ID, "f1");
 
-      expect(mockToast.error.mock.calls[0][0]).toMatch(/Failed to delete folder: rmdir boom/);
+      expect(mockToast.error.mock.calls[0][0]).toMatch(/Couldn't delete folder — rmdir boom/);
     });
   });
 });

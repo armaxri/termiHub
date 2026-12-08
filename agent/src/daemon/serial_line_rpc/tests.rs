@@ -58,6 +58,7 @@ fn raised() -> SerialLineState {
         dtr: true,
         rts: true,
         rts_flow_controlled: false,
+        baud_rate: None,
     }
 }
 
@@ -99,6 +100,14 @@ fn every_serial_line_error_survives_the_wire() {
     let cases = [
         (SerialLineError::RtsFlowControlled, "RTS is driven"),
         (SerialLineError::InvalidDuration(0), "got 0"),
+        (
+            SerialLineError::InvalidBaudRate(0),
+            "positive number, got 0",
+        ),
+        (
+            SerialLineError::BaudRateUnsupported,
+            "cannot change its baud rate",
+        ),
         (
             SerialLineError::Io(std::io::Error::other("device gone")),
             "serial line control failed: device gone",
@@ -175,6 +184,82 @@ async fn serve_reports_a_refused_or_failed_action() {
             error: WireSerialLineError::Io {
                 message: "device gone".into()
             }
+        }
+    );
+}
+
+/// A port that can switch its rate in place (#6931).
+struct BaudPort(FakePort);
+
+impl SerialLinePort for BaudPort {
+    fn set_break(&self, on: bool) -> std::io::Result<()> {
+        self.0.set_break(on)
+    }
+    fn set_dtr(&self, on: bool) -> std::io::Result<()> {
+        self.0.set_dtr(on)
+    }
+    fn set_rts(&self, on: bool) -> std::io::Result<()> {
+        self.0.set_rts(on)
+    }
+    fn read_dsr(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
+    fn read_cts(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
+    fn read_cd(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
+    fn read_ri(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
+    fn can_set_baud_rate(&self) -> bool {
+        true
+    }
+    fn set_baud_rate(&self, baud_rate: u32) -> std::io::Result<()> {
+        self.0.record(format!("baud={baud_rate}"))
+    }
+}
+
+/// #6931: the daemon switches its port's rate and reports the new one; a port
+/// that cannot switch refuses with a typed error that survives the socket.
+#[tokio::test]
+async fn serve_switches_the_baud_rate_of_a_capable_port() {
+    let port = Arc::new(BaudPort(FakePort::default()));
+    let capable: Arc<dyn SerialLine> =
+        Arc::new(SerialLineControl::new(port.clone(), false).with_baud_rate(115_200));
+    let outcome = serve(
+        Some(capable),
+        SerialLineOp::Apply {
+            action: SerialLineAction::SetBaudRate {
+                baud_rate: 1_500_000,
+            },
+        },
+    )
+    .await;
+    assert_eq!(
+        outcome,
+        SerialLineOutcome::State {
+            state: SerialLineState {
+                baud_rate: Some(1_500_000),
+                ..raised()
+            }
+        }
+    );
+    assert_eq!(*port.0.calls.lock().unwrap(), vec!["baud=1500000"]);
+
+    let (_, fixed) = line(false);
+    let refused = serve(
+        Some(fixed),
+        SerialLineOp::Apply {
+            action: SerialLineAction::SetBaudRate { baud_rate: 9600 },
+        },
+    )
+    .await;
+    assert_eq!(
+        refused,
+        SerialLineOutcome::Failed {
+            error: WireSerialLineError::BaudRateUnsupported
         }
     );
 }

@@ -4,7 +4,6 @@ import { Button, Field, Input, toast } from "@/components/ui";
 import { saveBroadcastGroup } from "@/store/broadcastGroups";
 import type { BroadcastGroup } from "@/types/terminal";
 import { validateBroadcastGroupName } from "@/utils/broadcastGroups";
-import { errorMessage } from "@/utils/errorMessage";
 import { isImeComposing } from "@/utils/imeComposition";
 
 export interface BroadcastGroupSaveRowProps {
@@ -49,7 +48,7 @@ export function BroadcastGroupSaveRow({
       setError(null);
       onSaved(group);
     } catch (err) {
-      toast.error(`Failed to save broadcast group: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't save broadcast group`, reason: err });
     }
   };
 

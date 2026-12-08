@@ -2,7 +2,6 @@ import { useCallback } from "react";
 import { save, open } from "@/services/nativeDialog";
 import { writeTextFile, readTextFile } from "@tauri-apps/plugin-fs";
 import { toast } from "@/components/ui";
-import { errorMessage } from "@/utils/errorMessage";
 
 /** The single `*.json` filter every flat-sidebar file dialog uses. */
 const JSON_FILTERS = [{ name: "JSON", extensions: ["json"] }];
@@ -57,7 +56,7 @@ export function useJsonFileExport(
         toast.success(successMessage);
         onWritten?.();
       } catch (err) {
-        toast.error(`Failed to export ${entityLabel}: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't export ${entityLabel}`, reason: err });
       }
     },
     [entityLabel]
@@ -90,7 +89,7 @@ export function useJsonFileImport(
         const json = await readTextFile(filePath);
         await onParsed(json);
       } catch (err) {
-        toast.error(`Failed to import ${entityLabel}: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't import ${entityLabel}`, reason: err });
       }
     },
     [entityLabel]

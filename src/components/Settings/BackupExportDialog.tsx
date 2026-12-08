@@ -87,7 +87,7 @@ function revealAction(filePath: string): NonNullable<ToastOptions["action"]> {
     label: fileManagerActionLabel(),
     onClick: () => {
       localOpenFolder(parentDir(filePath)).catch((err: unknown) => {
-        toast.error(`Could not open the folder: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't open the folder`, reason: err });
       });
     },
   };

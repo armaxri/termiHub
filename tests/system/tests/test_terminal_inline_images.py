@@ -8,7 +8,8 @@ through the ``inspect_terminal`` bridge verb and assert:
   noise reaches the terminal text — the text around the images is intact;
 - with the Inline Images setting off, the addon is unloaded, nothing is stored
   and still no escape noise reaches the text;
-- after the shell exits and the tab reconnects, the text around the images is
+- after the shell exits with a non-zero code (a clean exit closes the tab,
+  #6751) and the tab restarts, the text around the images is
   still in the scrollback while the image data is not (images are not kept
   across reconnects, by design).
 
@@ -201,9 +202,11 @@ class TestTerminalInlineImages(
         self._cat(tab_id, SIXEL_FILE, "TH_SIXEL_AFTER")
         self.wait(lambda: self._images(tab_id)["storageUsage"] > 0, what="the image to be stored")
 
+        # A non-zero exit: a clean `exit` closes the tab (#6751), a failing one
+        # keeps it on its strip with Reconnect, which is what this grade needs.
         self.wait(
-            lambda: self.driver.terminal_input("exit", tab_id) is None,
-            what="the shell to accept `exit`",
+            lambda: self.driver.terminal_input("exit 3", tab_id) is None,
+            what="the shell to accept `exit 3`",
         )
         self.wait(lambda: self.driver.exists(RECONNECT), what="the Reconnect button")
         self.driver.click(RECONNECT)

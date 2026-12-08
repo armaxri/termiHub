@@ -12,6 +12,7 @@ import {
   CrashReportViewer,
   DiagnosticsExportDialog,
 } from "@/components/Diagnostics";
+import { ReportProblemDialog } from "@/components/Help";
 import { TerminalView } from "@/components/Terminal";
 import { PasswordPrompt } from "@/components/PasswordPrompt";
 import { CredentialStorageChooser } from "@/components/CredentialStorage";
@@ -39,6 +40,7 @@ import { ShortcutsOverlay } from "@/components/KeyboardShortcuts/ShortcutsOverla
 import { CommandPalette } from "@/components/CommandPalette/CommandPalette";
 import { OverlayViewPanel } from "@/components/Settings/OverlayViewPanel";
 import { LargePasteDialog } from "@/components/Terminal/LargePasteDialog";
+import { SerialBaudRateDialog } from "@/components/Terminal/SerialBaudRateDialog";
 import { OpenSavedFileDialog } from "@/components/Terminal/OpenSavedFileDialog";
 import { ConfirmCloseTabDialog } from "@/components/Terminal/ConfirmCloseTabDialog";
 import { ConfirmSessionCloseDialog } from "@/components/Terminal/ConfirmSessionCloseDialog";
@@ -419,6 +421,7 @@ function App() {
           <SshKeyboardInteractivePrompt />
           <LocalProcessAuthDialog />
           <RunReplaceDialog />
+          <SerialBaudRateDialog />
           <WorkflowParamPromptDialog />
           <AutomationEditorHost />
           <RecordingHost />
@@ -429,6 +432,7 @@ function App() {
           <MobaxtermImportHost />
           <PuttyImportHost />
           <DiagnosticsExportDialog />
+          <ReportProblemDialog />
           <CrashReportViewer />
           <UnlockDialog
             open={unlockDialogOpen}

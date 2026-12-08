@@ -111,8 +111,17 @@ impl Default for Serial {
     }
 }
 
+/// The baud rates the picker offers (#6931): the classic modem rates, the
+/// standard termios ladder, and the fast rates of ESP32/ESP8266 boot logs
+/// (74880) and flashing, and of Rockchip/Allwinner consoles (1500000). Any
+/// other positive rate can still be typed as a custom value.
+pub const COMMON_BAUD_RATES: &[u32] = &[
+    300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 74880, 115200, 230400, 250000, 460800,
+    500000, 921600, 1000000, 1500000, 2000000, 3000000,
+];
+
 fn baud_rate_options() -> Vec<SelectOption> {
-    ["9600", "19200", "38400", "57600", "115200"]
+    COMMON_BAUD_RATES
         .iter()
         .map(|&v| SelectOption {
             value: v.to_string(),
@@ -208,6 +217,51 @@ impl SerialLinePort for serial2_tokio::SerialPort {
     fn read_ri(&self) -> std::io::Result<bool> {
         serial2_tokio::SerialPort::read_ri(self)
     }
+    /// Unix reconfigures the open port through a duplicated descriptor
+    /// (#6931). On Windows the async handle is bound to one I/O completion
+    /// port and cannot be duplicated into a second one, so the rate is fixed
+    /// for the session there.
+    fn can_set_baud_rate(&self) -> bool {
+        cfg!(unix)
+    }
+    fn set_baud_rate(&self, baud_rate: u32) -> std::io::Result<()> {
+        set_open_port_baud_rate(self, baud_rate)
+    }
+}
+
+/// Switch an open port to `baud_rate`, keeping its other settings (#6931).
+///
+/// `set_configuration` needs `&mut`, while the reader and writer tasks share
+/// the port, so it runs on a duplicated descriptor: `tcsetattr` (and macOS's
+/// `IOSSIOSPEED`) act on the terminal device, not on the descriptor. If the
+/// device refuses the rate, the previous settings are written back — macOS
+/// applies a placeholder speed before the custom-speed ioctl, so a refusal
+/// would otherwise leave the port at 9600.
+#[cfg(unix)]
+fn set_open_port_baud_rate(
+    port: &serial2_tokio::SerialPort,
+    baud_rate: u32,
+) -> std::io::Result<()> {
+    let mut handle = port.try_clone()?;
+    let previous = handle.get_configuration()?;
+    let mut settings = previous.clone();
+    settings.set_baud_rate(baud_rate)?;
+    if let Err(e) = handle.set_configuration(&settings) {
+        let _ = handle.set_configuration(&previous);
+        return Err(e);
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn set_open_port_baud_rate(
+    _port: &serial2_tokio::SerialPort,
+    _baud_rate: u32,
+) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "baud rate change not supported on this platform",
+    ))
 }
 
 /// Minimal async byte-source abstraction for the serial reader loop.
@@ -432,7 +486,7 @@ impl ConnectionType for Serial {
                         label: "Baud rate".to_string(),
                         description: None,
                         help_text: None,
-                        field_type: FieldType::Select {
+                        field_type: FieldType::BaudRate {
                             options: baud_rate_options(),
                         },
                         required: true,
@@ -554,10 +608,13 @@ impl ConnectionType for Serial {
         let port_handle = open_serial_port(&parsed)?;
         connect_progress::report(ConnectStage::Session, None);
         let port = Arc::new(port_handle);
-        let line_control = Arc::new(SerialLineControl::new(
-            port.clone(),
-            parsed.flow_control == serial2::FlowControl::RtsCts,
-        ));
+        let line_control = Arc::new(
+            SerialLineControl::new(
+                port.clone(),
+                parsed.flow_control == serial2::FlowControl::RtsCts,
+            )
+            .with_baud_rate(parsed.baud_rate),
+        );
 
         let alive = Arc::new(AtomicBool::new(true));
         let end_cause = EndCauseSlot::new();
@@ -766,11 +823,19 @@ mod tests {
             .iter()
             .find(|f| f.key == "baudRate")
             .unwrap();
-        if let FieldType::Select { options } = &baud_field.field_type {
-            assert!(options.iter().any(|o| o.value == "9600"));
-            assert!(options.iter().any(|o| o.value == "115200"));
+        if let FieldType::BaudRate { options } = &baud_field.field_type {
+            let values: Vec<&str> = options.iter().map(|o| o.value.as_str()).collect();
+            // The full common list (#6931), ascending, including the ESP32
+            // boot-log rate and the Rockchip console rate.
+            for rate in [
+                "300", "9600", "74880", "115200", "921600", "1500000", "3000000",
+            ] {
+                assert!(values.contains(&rate), "missing {rate}");
+            }
+            assert_eq!(values.len(), COMMON_BAUD_RATES.len());
+            assert!(COMMON_BAUD_RATES.windows(2).all(|w| w[0] < w[1]));
         } else {
-            panic!("expected Select field type for baudRate");
+            panic!("expected BaudRate field type for baudRate");
         }
         assert_eq!(baud_field.default, Some(serde_json::json!("115200")));
     }
@@ -909,6 +974,29 @@ mod tests {
         });
         let result = serial.connect(settings).await;
         assert!(result.is_err());
+    }
+
+    /// The settings an agent receives for an ad-hoc serial tab (#6970). The
+    /// serial backend reads the port as `port` only: the `serialPort` key the
+    /// desktop used to send opened no port at all ("must not be empty"), so the
+    /// desktop sends `port`. A real port path gets past that check and fails
+    /// only at open, as it does here with no such device.
+    #[tokio::test]
+    async fn connect_reads_the_port_only_from_port() {
+        let empty = "serial port name must not be empty";
+
+        let mut serial = Serial::new();
+        let legacy = serde_json::json!({ "serialPort": "/dev/ttyUSB0", "persistent": false });
+        let err = serial.connect(legacy).await.unwrap_err().to_string();
+        assert!(err.contains(empty), "got: {err}");
+
+        let mut serial = Serial::new();
+        let sent = serde_json::json!({
+            "port": "/dev/__nonexistent_serial_port__",
+            "persistent": false,
+        });
+        let err = serial.connect(sent).await.unwrap_err().to_string();
+        assert!(!err.contains(empty), "got: {err}");
     }
 
     /// A pre-cancelled token short-circuits before the port is opened (so no
@@ -1610,6 +1698,62 @@ mod tests {
         #[tokio::test]
         async fn pty_opens_and_echoes_at_115200() {
             round_trip_at(115_200).await;
+        }
+
+        /// #6931: switching the rate of an open port reconfigures it in place:
+        /// the termios speed changes, the session stays open and data still
+        /// flows both ways, with no reconnect.
+        #[tokio::test]
+        async fn pty_switches_baud_rate_while_open() {
+            let mut pty = open_raw_pty();
+            let mut serial = Serial::new();
+            serial
+                .connect(serde_json::json!({ "port": pty.path, "baudRate": 9600 }))
+                .await
+                .expect("open pty at 9600");
+            let line = serial.serial_line_control().expect("line control");
+            assert_eq!(line.state().baud_rate, Some(9600));
+
+            let state = line
+                .apply(crate::connection::SerialLineAction::SetBaudRate { baud_rate: 115_200 })
+                .await
+                .expect("switch to 115200");
+            assert_eq!(state.baud_rate, Some(115_200));
+            assert_eq!(configured_speed(&pty.slave), 115_200);
+            assert!(serial.is_connected());
+
+            let mut rx = serial.subscribe_output();
+            pty.master
+                .write_all(b"after-switch\n")
+                .expect("write master");
+            recv_output_until(&mut rx, b"after-switch\n").await;
+            serial.write(b"still-open\n").expect("backend write");
+            read_master_until(&pty.master, b"still-open\n").await;
+
+            serial.disconnect().await.expect("disconnect");
+        }
+
+        /// #6931: a rate the device refuses (a pty takes no IOSSIOSPEED rate)
+        /// fails, and the port is left at its previous rate rather than at
+        /// the placeholder speed applied before the ioctl.
+        #[tokio::test]
+        async fn pty_refused_baud_switch_keeps_the_previous_rate() {
+            let pty = open_raw_pty();
+            let mut serial = Serial::new();
+            serial
+                .connect(serde_json::json!({ "port": pty.path, "baudRate": 57_600 }))
+                .await
+                .expect("open pty at 57600");
+            let line = serial.serial_line_control().expect("line control");
+            let err = line
+                .apply(crate::connection::SerialLineAction::SetBaudRate { baud_rate: 250_000 })
+                .await
+                .expect_err("a pty cannot take a custom rate");
+            assert!(matches!(err, crate::connection::SerialLineError::Io(_)));
+            assert_eq!(configured_speed(&pty.slave), 57_600);
+            assert_eq!(line.state().baud_rate, Some(57_600));
+            assert!(serial.is_connected());
+            serial.disconnect().await.expect("disconnect");
         }
 
         #[tokio::test]

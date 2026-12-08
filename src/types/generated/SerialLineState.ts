@@ -19,4 +19,11 @@ rts: boolean,
 /**
  * Hardware (RTS/CTS) flow control drives RTS, so it cannot be set by hand.
  */
-rtsFlowControlled: boolean, };
+rtsFlowControlled: boolean, 
+/**
+ * The port's current baud rate, when it can be switched in place with
+ * [`SerialLineAction::SetBaudRate`] (#6931). `None` when the platform
+ * cannot reconfigure an open port, or the port is on an agent from
+ * before protocol 0.51.0 (which never sends the key).
+ */
+baudRate?: number, };

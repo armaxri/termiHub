@@ -5,6 +5,8 @@
  * user sees who else is attached before the update runs (#1349).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
@@ -73,6 +75,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
     toast: {
       success: vi.fn(),
       error: (...args: unknown[]) => toastError(...args),
+      failure: (f: ToastFailure) => failureTo(toastError, f),
       info: vi.fn(),
       loading: vi.fn(),
       dismiss: vi.fn(),

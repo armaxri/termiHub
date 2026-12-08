@@ -169,6 +169,7 @@ fn install(root: &Path, lib: &Path, id: &str, api: &str) -> InstalledPlugin {
         resolved_filesystem_paths: Vec::new(),
         trust_snapshot: None,
         installed_at: 0,
+        reset_settings: Vec::new(),
     }
 }
 

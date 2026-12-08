@@ -75,6 +75,12 @@ describe("sshStatusChip (#5628)", () => {
 });
 
 describe("serialStatusChip (#5628)", () => {
+  it("shows the live rate after a switch on the open port (#6931)", () => {
+    const chip = serialStatusChip(serial({ port: "/dev/ttyUSB0", baudRate: "115200" }), 1500000);
+    expect(chip?.label).toBe("ttyUSB0 · 1500000 8N1");
+    expect(chip?.tooltip).toBe("Serial: /dev/ttyUSB0 · 1500000 8N1");
+  });
+
   it("shows port, baud and line settings", () => {
     const chip = serialStatusChip(
       serial({ port: "/dev/ttyPR0", baudRate: 9600, dataBits: 8, parity: "none", stopBits: 1 })
@@ -91,6 +97,21 @@ describe("serialStatusChip (#5628)", () => {
         serial({ port: "COM3", baudRate: "57600", dataBits: "7", parity: "even", stopBits: "2" })
       )?.label
     ).toBe("COM3 · 57600 7E2");
+  });
+
+  it("shows the chip for an agent-hosted serial session (#6945)", () => {
+    const agent = (config: Record<string, unknown>) =>
+      ({ type: "remote-session", config: { agentId: "a1", ...config } }) as ConnectionConfig;
+    // Opened from a definition: the port is `port`.
+    expect(
+      serialStatusChip(agent({ sessionType: "serial", port: "/dev/ttyUSB0", baudRate: "9600" }))
+        ?.label
+    ).toBe("ttyUSB0 · 9600 8N1");
+    // Opened ad hoc from the agent's port list: the port is `serialPort`.
+    expect(
+      serialStatusChip(agent({ sessionType: "serial", serialPort: "/dev/ttyACM0" }), 57600)?.label
+    ).toBe("ttyACM0 · 57600 8N1");
+    expect(serialStatusChip(agent({ sessionType: "shell", port: "/dev/ttyUSB0" }))).toBeNull();
   });
 
   it("returns null without a port or for other types", () => {

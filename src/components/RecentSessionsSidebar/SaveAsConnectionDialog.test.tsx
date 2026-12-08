@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { SaveAsConnectionDialog } from "./SaveAsConnectionDialog";
@@ -11,7 +13,14 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
-  return { ...actual, toast: { ...actual.toast, error: toastError } };
+  return {
+    ...actual,
+    toast: {
+      ...actual.toast,
+      error: toastError,
+      failure: (f: ToastFailure) => failureTo(toastError, f),
+    },
+  };
 });
 
 const { storeCredentialMock } = vi.hoisted(() => ({ storeCredentialMock: vi.fn() }));

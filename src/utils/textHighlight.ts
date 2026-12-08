@@ -1,3 +1,5 @@
+import { ellipsisWidthIn } from "@/utils/ellipsisGap";
+
 /** A half-open `[start, end)` range of UTF-16 offsets into a string. */
 export interface MatchRange {
   start: number;
@@ -71,4 +73,32 @@ export function paintMatch(owner: object, root: Node | null, match: MatchRange |
     rangesByOwner.set(owner, ranges);
   }
   if (registry) publish(registry);
+}
+
+/**
+ * Whether part of `match` lies in the hidden middle of a name cut there
+ * (#6847): `head` is the cut's ellipsized head (its text starts at offset 0),
+ * and a match character drawn past the room its "…" leaves is not on screen.
+ * `false` when the head is not ellipsized, the match is all in the tail, or
+ * the layout cannot be measured (jsdom).
+ */
+export function matchHiddenInHead(head: HTMLElement, match: MatchRange): boolean {
+  if (head.scrollWidth <= head.clientWidth) return false;
+  const ranges = textRangesIn(head, match);
+  if (ranges.length === 0 || typeof ranges[0].getBoundingClientRect !== "function") return false;
+  const room = head.getBoundingClientRect().right - ellipsisWidthIn(head);
+  return ranges.some((range) => range.getBoundingClientRect().right > room + 0.5);
+}
+
+/**
+ * Where a cut name's tail starts so that `match` shows in it (#6847): at the
+ * start of the word the match begins in, so `Production database replica in
+ * the Frankfurt datacenter` filtered by "furt" reads `Production…Frankfurt
+ * datacenter`. `null` when the match is in the first word, which the head
+ * always keeps.
+ */
+export function tailStartForMatch(text: string, match: MatchRange): number | null {
+  let start = Math.min(match.start, text.length);
+  while (start > 0 && !/\s/u.test(text[start - 1])) start--;
+  return start > 0 ? start : null;
 }

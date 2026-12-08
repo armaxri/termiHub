@@ -467,7 +467,10 @@ runtime exactly as the app does.
 > Plugins → Frontend plugins (experimental)**, which is off by default. With the
 > gate off, `protocolParser` and `statusBarWidget` entries are installed but never
 > loaded, and turning it off tears down running frontend plugins immediately.
-> Theme-only and native-backend plugins are unaffected by this setting.
+> Theme-only and native-backend plugins are unaffected by this setting. The
+> install and update dialog says so too: a plugin with either entry point gets a
+> "JavaScript — weakly isolated" warning, and its permission list is headed
+> "What it says it uses", because the list does not limit its code.
 
 ## Native backends and the ABI
 
@@ -1136,6 +1139,13 @@ listed below. The comparison uses the same canonical access a native plugin's
 trust is bound to, so a folder written differently but resolving to the same
 place is not a change. Ask only for what a release needs: every addition is
 shown to the user on update.
+
+An update keeps the installed copy's on/off state: a plugin the user disabled
+stays disabled, and the dialog says so. An enabled terminal backend is reloaded
+in place, which ends its open sessions — the dialog says how many first. Stored
+settings that no longer fit the new version's `settings` schema are reset to
+their defaults, and termiHub names them after the update, so keep a setting's
+key and type stable across releases where you can.
 
 A plugin can additionally publish an **update check** by setting `updateUrl` in
 its manifest to an HTTPS URL serving this JSON document:

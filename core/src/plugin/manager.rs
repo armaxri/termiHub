@@ -143,6 +143,13 @@ pub struct InstalledPlugin {
     /// When the plugin was installed, as milliseconds since the Unix epoch.
     #[cfg_attr(test, ts(type = "number"))]
     pub installed_at: u64,
+    /// The setting keys an update just reset to their defaults, because the
+    /// stored values no longer fit the new version's schema (#6924). Set only
+    /// on the plugin an install returns, so the UI can name them; never
+    /// persisted and empty in every listing. Omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
+    pub reset_settings: Vec<String>,
 }
 
 /// The seam through which a later plugin-*host* issue actually loads and unloads
@@ -708,12 +715,16 @@ impl PluginManager {
         // manifest's declared schema — values that still fit carry over, the rest
         // are dropped so the new defaults apply. A fresh install has nothing
         // stored and a byte-identical reinstall changes no schema.
-        if !matches!(
+        // The dropped keys are returned on the plugin so the UI can name the
+        // settings that went back to their defaults (#6924).
+        let reset_settings = if matches!(
             change.kind,
             VersionChangeKind::Fresh | VersionChangeKind::Reinstall
         ) {
-            self.migrate_stored_settings(&manifest)?;
-        }
+            Vec::new()
+        } else {
+            self.migrate_stored_settings(&manifest)?
+        };
 
         // Bind the installed backend library out of band (#2796): its digest, and
         // whether its signing key is trusted as of this install, are recorded in
@@ -724,28 +735,47 @@ impl PluginManager {
         });
         let verified_backend = installed_backend_binding(&dest, &manifest, signer_trusted)?;
 
-        // Record enabled state with the install timestamp.
-        let ((), state) = plugin_state::update(&self.root, |state| {
+        // Record the enabled state with the install timestamp. A fresh install
+        // starts enabled; replacing an installed copy keeps its enabled flag, so
+        // an update never turns a disabled plugin back on (#6924). A plugin the
+        // host turned off keeps its reason while it stays off.
+        let replaces_installed = !matches!(change.kind, VersionChangeKind::Fresh);
+        let (enabled, state) = plugin_state::update(&self.root, |state| {
+            let prior = state
+                .plugins
+                .get(&id)
+                .filter(|_| replaces_installed)
+                .map(|r| (r.enabled, r.auto_disabled_reason.clone()));
+            let (enabled, auto_disabled_reason) = match prior {
+                Some((false, reason)) => (false, reason),
+                _ => (true, None),
+            };
             state.plugins.insert(
                 id.clone(),
                 PluginStateRecord {
-                    enabled: true,
+                    enabled,
                     installed_at: now_millis(),
                     package_sha256: Some(package_sha256),
                     signer: Some(incoming_signer),
                     verified_backend,
-                    auto_disabled_reason: None,
+                    auto_disabled_reason,
                     extra: Map::new(),
                 },
             );
+            enabled
         })?;
 
         let mut plugin = self.installed_plugin_from(manifest, &state, &dest);
-        match self.hook.on_enable(&plugin) {
-            Ok(()) => self.reflect_activation(&mut plugin),
-            Err(msg) => {
-                plugin.state = PluginState::Error;
-                plugin.error_message = Some(msg);
+        plugin.reset_settings = reset_settings;
+        // A plugin that stays disabled is not loaded; an enabled one is
+        // (re)loaded, which replaces a running previous version.
+        if enabled {
+            match self.hook.on_enable(&plugin) {
+                Ok(()) => self.reflect_activation(&mut plugin),
+                Err(msg) => {
+                    plugin.state = PluginState::Error;
+                    plugin.error_message = Some(msg);
+                }
             }
         }
         Ok(plugin)
@@ -962,14 +992,18 @@ impl PluginManager {
 
     /// Reconcile `manifest.id`'s stored settings against `manifest`'s declared
     /// schema ([`migrate_settings`]), persisting only when something was dropped.
-    fn migrate_stored_settings(&self, manifest: &PluginManifest) -> Result<(), PluginManagerError> {
+    /// Returns the dropped keys (sorted), empty when nothing changed.
+    fn migrate_stored_settings(
+        &self,
+        manifest: &PluginManifest,
+    ) -> Result<Vec<String>, PluginManagerError> {
         let mut store = self.read_settings_store()?;
         let Some(stored) = store.plugins.remove(&manifest.id) else {
-            return Ok(());
+            return Ok(Vec::new());
         };
         let migration = migrate_settings(stored, manifest.settings.as_ref());
         if migration.dropped.is_empty() {
-            return Ok(());
+            return Ok(Vec::new());
         }
         tracing::info!(
             plugin_id = %manifest.id,
@@ -980,7 +1014,8 @@ impl PluginManager {
         if !migration.kept.is_empty() {
             store.plugins.insert(manifest.id.clone(), migration.kept);
         }
-        self.write_settings_store(&store)
+        self.write_settings_store(&store)?;
+        Ok(migration.dropped)
     }
 
     /// Return a plugin's stored settings (the raw persisted object, empty if the
@@ -1188,6 +1223,7 @@ impl PluginManager {
             resolved_filesystem_paths,
             trust_snapshot,
             installed_at,
+            reset_settings: Vec::new(),
         }
     }
 
@@ -1478,6 +1514,7 @@ fn invalid_plugin_from(
         resolved_filesystem_paths: Vec::new(),
         trust_snapshot: None,
         installed_at,
+        reset_settings: Vec::new(),
     }
 }
 
@@ -2132,14 +2169,122 @@ mod tests {
             &manifest_with_settings("mig").replace("\"1.0.0\"", "\"1.1.0\""),
             &[],
         );
-        mgr.install(&v2, true, false).unwrap();
+        let updated = mgr.install(&v2, true, false).unwrap();
         let settings = mgr.get_settings("mig").unwrap();
         assert_eq!(settings.len(), 1);
         assert_eq!(settings["defaultNamespace"], Value::String("prod".into()));
+        // The install names what it reset (#6924), and a listing does not.
+        assert_eq!(updated.reset_settings, vec!["legacy".to_string()]);
+        assert!(mgr.get("mig").unwrap().reset_settings.is_empty());
 
         // An upgrade whose schema no longer declares it drops it too.
-        install_version(&mgr, "mig", "2.0.0", UNCONFIRMED).unwrap();
+        let updated = install_version(&mgr, "mig", "2.0.0", UNCONFIRMED).unwrap();
         assert!(mgr.get_settings("mig").unwrap().is_empty());
+        assert_eq!(updated.reset_settings, vec!["defaultNamespace".to_string()]);
+    }
+
+    #[test]
+    fn update_that_keeps_every_setting_resets_nothing() {
+        let (mgr, tmp) = manager();
+        let v1 = make_package(tmp.path(), &manifest_with_settings("same"), &[]);
+        mgr.install(&v1, true, false).unwrap();
+        let mut stored = Map::new();
+        stored.insert("defaultNamespace".into(), Value::String("prod".into()));
+        mgr.update_settings("same", stored).unwrap();
+
+        let tmp2 = TempDir::new().unwrap();
+        let v2 = make_package(
+            tmp2.path(),
+            &manifest_with_settings("same").replace("\"1.0.0\"", "\"1.1.0\""),
+            &[],
+        );
+        let updated = mgr.install(&v2, true, false).unwrap();
+        assert!(updated.reset_settings.is_empty());
+    }
+
+    #[test]
+    fn update_keeps_a_disabled_plugin_disabled() {
+        let (mgr, _tmp) = manager();
+        install_version(&mgr, "off", "1.0.0", UNCONFIRMED).unwrap();
+        mgr.disable("off").unwrap();
+
+        // #6924: updating must not turn a disabled plugin back on.
+        let updated = install_version(&mgr, "off", "1.1.0", UNCONFIRMED).unwrap();
+        assert_eq!(updated.state, PluginState::Disabled);
+        assert_eq!(updated.manifest.version, "1.1.0");
+        assert_eq!(mgr.get("off").unwrap().state, PluginState::Disabled);
+    }
+
+    #[test]
+    fn update_keeps_an_enabled_plugin_enabled() {
+        let (mgr, _tmp) = manager();
+        install_version(&mgr, "on", "1.0.0", UNCONFIRMED).unwrap();
+        let updated = install_version(&mgr, "on", "1.1.0", UNCONFIRMED).unwrap();
+        assert_eq!(updated.state, PluginState::Installed);
+    }
+
+    #[test]
+    fn update_of_an_auto_disabled_plugin_keeps_it_off_with_its_reason() {
+        let (mgr, _tmp) = manager();
+        install_version(&mgr, "crashy", "1.0.0", UNCONFIRMED).unwrap();
+        plugin_state::update(mgr.root(), |state| {
+            let record = state.plugins.get_mut("crashy").unwrap();
+            record.enabled = false;
+            record.auto_disabled_reason = Some("Disabled after 3 crashes".into());
+        })
+        .unwrap();
+
+        let updated = install_version(&mgr, "crashy", "1.1.0", UNCONFIRMED).unwrap();
+        assert_eq!(updated.state, PluginState::Disabled);
+        assert_eq!(
+            updated.error_message.as_deref(),
+            Some("Disabled after 3 crashes")
+        );
+    }
+
+    #[test]
+    fn fresh_install_over_a_stale_disabled_record_is_enabled() {
+        let (mgr, _tmp) = manager();
+        install_version(&mgr, "gone", "1.0.0", UNCONFIRMED).unwrap();
+        mgr.disable("gone").unwrap();
+        mgr.uninstall("gone").unwrap();
+        // A leftover record from an uninstall that could not drop it.
+        plugin_state::update(mgr.root(), |state| {
+            state.plugins.insert(
+                "gone".into(),
+                PluginStateRecord {
+                    enabled: false,
+                    ..PluginStateRecord::default()
+                },
+            );
+        })
+        .unwrap();
+
+        let fresh = install_version(&mgr, "gone", "1.0.0", UNCONFIRMED).unwrap();
+        assert_eq!(fresh.state, PluginState::Installed);
+    }
+
+    #[test]
+    fn update_of_a_disabled_plugin_does_not_run_the_enable_hook() {
+        #[derive(Default)]
+        struct CountingHook {
+            enables: Mutex<u32>,
+        }
+        impl PluginLifecycleHook for CountingHook {
+            fn on_enable(&self, _plugin: &InstalledPlugin) -> Result<(), String> {
+                *self.enables.lock().unwrap() += 1;
+                Ok(())
+            }
+        }
+        let tmp = TempDir::new().unwrap();
+        let hook = Arc::new(CountingHook::default());
+        let mgr = PluginManager::with_hook(tmp.path().join("plugins"), hook.clone());
+        install_version(&mgr, "quiet", "1.0.0", UNCONFIRMED).unwrap();
+        mgr.disable("quiet").unwrap();
+        let before = *hook.enables.lock().unwrap();
+
+        install_version(&mgr, "quiet", "1.1.0", UNCONFIRMED).unwrap();
+        assert_eq!(*hook.enables.lock().unwrap(), before);
     }
 
     #[test]

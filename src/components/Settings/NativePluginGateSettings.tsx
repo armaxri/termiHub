@@ -17,6 +17,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { SettingsField } from "./SettingsField";
 import { NativePluginRow, openSessionsLabel } from "./NativePluginRow";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { NATIVE_PLUGIN_GATE_ANCHOR } from "./settingsAnchors";
 
 /**
  * Settings → Plugins → the native plugin trust gate (SEC-002 / PLG-006 /
@@ -51,7 +52,7 @@ export function NativePluginGateSettings() {
     } catch (err) {
       const message = errorMessage(err);
       frontendLog("native_plugin_gate", `failed to load native-plugin trust: ${message}`);
-      toast.error(`Failed to load native-plugin trust: ${message}`);
+      toast.failure({ title: `Couldn't load native-plugin trust`, reason: message });
     }
   }, []);
 
@@ -90,7 +91,7 @@ export function NativePluginGateSettings() {
         await setNativePluginsEnabled(checked);
         await load();
       } catch (err) {
-        toast.error(`Failed to update native plugins: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't update native plugins`, reason: err });
         throw err;
       }
     },
@@ -139,7 +140,7 @@ export function NativePluginGateSettings() {
           await Promise.all([loadPlugins(), load()]);
           return;
         }
-        toast.error(`${failure}: ${errorMessage(err)}`);
+        toast.failure({ title: failure, reason: err });
         throw err;
       }
     },
@@ -149,7 +150,7 @@ export function NativePluginGateSettings() {
   const handleTrust = useCallback(
     (plugin: InstalledPlugin, acceptUnverifiedToolchain: boolean) => {
       const name = plugin.manifest.name;
-      return acknowledge(plugin, { acceptUnverifiedToolchain }, `Failed to trust ${name}`);
+      return acknowledge(plugin, { acceptUnverifiedToolchain }, `Couldn't trust ${name}`);
     },
     [acknowledge]
   );
@@ -160,7 +161,7 @@ export function NativePluginGateSettings() {
       return acknowledge(
         plugin,
         { acceptUnverifiedToolchain, acceptReducedIsolation: true },
-        `Failed to load ${name}`
+        `Couldn't load ${name}`
       );
     },
     [acknowledge]
@@ -177,9 +178,10 @@ export function NativePluginGateSettings() {
         // toast-policy: no-in-place-surface — a restart leaves the plugin's row unchanged
         toast.success(reenable ? `Re-enabled ${name}` : `Restarted ${name}`);
       } catch (err) {
-        toast.error(
-          `Failed to ${reenable ? "re-enable" : "restart"} ${name}: ${errorMessage(err)}`
-        );
+        toast.failure({
+          title: `Couldn't ${reenable ? "re-enable" : "restart"} ${name}`,
+          reason: err,
+        });
         throw err;
       }
     },
@@ -193,7 +195,7 @@ export function NativePluginGateSettings() {
         await revokeNativePluginTrust(plugin.manifest.id);
         await load();
       } catch (err) {
-        toast.error(`Failed to revoke ${name}: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't revoke ${name}`, reason: err });
         throw err;
       }
     },
@@ -217,6 +219,7 @@ export function NativePluginGateSettings() {
           hintTestId="settings-native-plugins-enabled-hint"
           helpTestId="settings-native-plugins-enabled-help"
           hintVariant="warning"
+          anchor={NATIVE_PLUGIN_GATE_ANCHOR}
         >
           <Toggle
             checked={enabled}

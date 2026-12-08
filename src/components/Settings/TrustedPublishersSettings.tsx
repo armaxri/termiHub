@@ -28,7 +28,7 @@ export function TrustedPublishersSettings() {
     } catch (err) {
       const message = errorMessage(err);
       frontendLog("trusted_publishers", `failed to load trust store: ${message}`);
-      toast.error(`Failed to load trusted publishers: ${message}`);
+      toast.failure({ title: `Couldn't load trusted publishers`, reason: message });
     } finally {
       setLoading(false);
     }
@@ -48,7 +48,7 @@ export function TrustedPublishersSettings() {
       setPublishers((prev) => prev.filter((p) => p.keyId !== publisher.keyId));
     } catch (err) {
       const message = errorMessage(err);
-      toast.error(`Failed to revoke publisher: ${message}`);
+      toast.failure({ title: `Couldn't revoke publisher`, reason: message });
       throw err; // keep the async Button in its error path (no success flash)
     }
   }, []);

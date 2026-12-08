@@ -168,9 +168,12 @@ describe("AgentNode — New Serial Session port list (#5075)", () => {
       "Serial: /dev/ttyUSB0",
       "remote-session",
       expect.objectContaining({
-        config: expect.objectContaining({ agentId: AGENT_ID, serialPort: "/dev/ttyUSB0" }),
+        config: expect.objectContaining({ agentId: AGENT_ID, port: "/dev/ttyUSB0" }),
       })
     );
+    // The agent's serial backend reads `port` only (#6970).
+    const { config } = addTab.mock.calls[0][2] as { config: Record<string, unknown> };
+    expect("serialPort" in config).toBe(false);
   });
 
   it("does not scan the agent while the menu is closed", async () => {
@@ -191,7 +194,7 @@ describe("AgentNode — New Serial Session port list (#5075)", () => {
       "Serial: /dev/ttyUSB2",
       "remote-session",
       expect.objectContaining({
-        config: expect.objectContaining({ serialPort: "/dev/ttyUSB2" }),
+        config: expect.objectContaining({ port: "/dev/ttyUSB2" }),
       })
     );
   });
@@ -228,7 +231,7 @@ describe("AgentNode — New Serial Session port list (#5075)", () => {
     expect(addTab).toHaveBeenCalledWith(
       "Serial: /dev/ttyACM0",
       "remote-session",
-      expect.objectContaining({ config: expect.objectContaining({ serialPort: "/dev/ttyACM0" }) })
+      expect.objectContaining({ config: expect.objectContaining({ port: "/dev/ttyACM0" }) })
     );
   });
 
@@ -240,7 +243,7 @@ describe("AgentNode — New Serial Session port list (#5075)", () => {
     expect(addTab).toHaveBeenCalledWith(
       "Serial: /dev/ttyACM0",
       "remote-session",
-      expect.objectContaining({ config: expect.objectContaining({ serialPort: "/dev/ttyACM0" }) })
+      expect.objectContaining({ config: expect.objectContaining({ port: "/dev/ttyACM0" }) })
     );
   });
 
@@ -253,7 +256,7 @@ describe("AgentNode — New Serial Session port list (#5075)", () => {
       expect(addTab).toHaveBeenCalledWith(
         "Serial: /dev/ttyS1",
         "remote-session",
-        expect.objectContaining({ config: expect.objectContaining({ serialPort: "/dev/ttyS1" }) })
+        expect.objectContaining({ config: expect.objectContaining({ port: "/dev/ttyS1" }) })
       );
     });
 

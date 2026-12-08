@@ -21,6 +21,14 @@ import type { Viewport } from "./monitorLayout";
 import { errorMessage } from "@/utils/errorMessage";
 import { LiveRegion } from "@/components/ui/LiveRegion";
 import { isReleaseChord, useReleaseChordLabel } from "./releaseChord";
+import {
+  canvasLayout,
+  currentDevicePixelRatio,
+  matchWindowSize,
+  toFramebufferPoint,
+  watchDevicePixelRatio,
+  type Geometry,
+} from "./canvasGeometry";
 
 /** The part of a `width x height` framebuffer to show: `viewport`, clamped. */
 function sourceRegion(viewport: Viewport | null | undefined, width: number, height: number) {
@@ -44,8 +52,11 @@ interface RemoteDesktopCanvasProps {
   viewOnly: boolean;
   /** Send a protocol-agnostic input event (already view-only-gated upstream). */
   onInput: (event: RemoteDesktopInput) => void;
-  /** Request a new pixel resolution (used by Match Window mode). */
-  onResize: (width: number, height: number) => void;
+  /**
+   * Request a new resolution in device pixels, with the display scale in
+   * percent (used by Match Window mode, #6928).
+   */
+  onResize: (width: number, height: number, scalePercent: number) => void;
   /** Notified when the remote framebuffer resolution changes. */
   onDimensions?: (width: number, height: number) => void;
   /**
@@ -74,21 +85,6 @@ interface RemoteDesktopCanvasProps {
    * toolbar can say where keystrokes go.
    */
   onCaptureChange?: (captured: boolean) => void;
-}
-
-/**
- * Draw geometry mapping framebuffer pixels ↔ on-screen pixels. `srcX`/`srcY`
- * are the shown region's origin in the framebuffer; `fbW`/`fbH` its size.
- */
-interface Geometry {
-  srcX: number;
-  srcY: number;
-  fbW: number;
-  fbH: number;
-  drawX: number;
-  drawY: number;
-  scaleX: number;
-  scaleY: number;
 }
 
 /** Debounce interval for Match Window resize requests. */
@@ -130,6 +126,10 @@ export function RemoteDesktopCanvas({
     scaleX: 1,
     scaleY: 1,
   });
+  // Whether the blit smooths (a downscale), and the device pixel ratio the
+  // layout was computed for (#6928).
+  const smoothingRef = useRef(false);
+  const dprRef = useRef(1);
   // `shape` is the last *validated* cursor bitmap (#3333). The renderer still
   // draws a synthetic marker; the shape is kept only once it passed the shared
   // bound so a future bitmap renderer never sizes an image from untrusted dims.
@@ -144,7 +144,14 @@ export function RemoteDesktopCanvas({
   // latest `onResize`; the pending request is dropped on unmount / mode change.
   const debouncedResize = useDebouncedCallback(() => {
     const container = containerRef.current;
-    if (container) onResize(container.clientWidth, container.clientHeight);
+    if (!container) return;
+    // Device pixels, so a Retina tab asks for its full resolution (#6928).
+    const size = matchWindowSize(
+      container.clientWidth,
+      container.clientHeight,
+      currentDevicePixelRatio()
+    );
+    onResize(size.width, size.height, size.scalePercent);
   }, RESIZE_DEBOUNCE_MS);
   // Whether this canvas has painted a frame yet (per session), so the first
   // repaint can clear the cross-window "reconnecting view…" placeholder (#1904).
@@ -187,61 +194,31 @@ export function RemoteDesktopCanvas({
   }, []);
 
   /**
-   * Recompute the draw geometry for the current container size, scale mode and
-   * viewport, and size the visible canvas to it. Assigning `canvas.width` /
-   * `height` resets the 2D context and clears (possibly reallocates) its
-   * backing store, so it only happens when the target size really changed — and
-   * this only runs when the layout is dirty, never on a plain repaint
-   * (PERF2-005).
+   * Recompute the draw geometry for the current container size, scale mode,
+   * viewport and device pixel ratio, and size the visible canvas's bitmap in
+   * device pixels (#6928). Assigning `canvas.width` / `height` resets the 2D
+   * context and clears (possibly reallocates) its backing store, so it only
+   * happens when the target size really changed — and this only runs when the
+   * layout is dirty, never on a plain repaint (PERF2-005).
    */
   const applyLayout = useCallback(
     (canvas: HTMLCanvasElement, container: HTMLDivElement, fb: HTMLCanvasElement) => {
-      const cw = container.clientWidth;
-      const ch = container.clientHeight;
-      // The shown region: the whole framebuffer, or one monitor of it (#3696).
-      const {
-        x: srcX,
-        y: srcY,
-        width: fbW,
-        height: fbH,
-      } = sourceRegion(viewport, fb.width, fb.height);
-      let width = cw;
-      let height = ch;
-      let geom: Geometry;
-      if (scaleMode === "pixel") {
-        // Native 1:1; the canvas is the region size and the container scrolls.
-        width = fbW;
-        height = fbH;
-        geom = { srcX, srcY, fbW, fbH, drawX: 0, drawY: 0, scaleX: 1, scaleY: 1 };
-      } else if (scaleMode === "match") {
-        // Stretch to fill; a debounced resize request keeps the remote in step.
-        geom = {
-          srcX,
-          srcY,
-          fbW,
-          fbH,
-          drawX: 0,
-          drawY: 0,
-          scaleX: cw / fbW,
-          scaleY: ch / fbH,
-        };
-      } else {
-        // Fit to Tab: uniform scale, letterboxed and centered.
-        const s = Math.min(cw / fbW, ch / fbH);
-        geom = {
-          srcX,
-          srcY,
-          fbW,
-          fbH,
-          drawX: (cw - fbW * s) / 2,
-          drawY: (ch - fbH * s) / 2,
-          scaleX: s,
-          scaleY: s,
-        };
-      }
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
-      geometryRef.current = geom;
+      const layout = canvasLayout({
+        scaleMode,
+        containerWidth: container.clientWidth,
+        containerHeight: container.clientHeight,
+        devicePixelRatio: currentDevicePixelRatio(),
+        // The shown region: the whole framebuffer, or one monitor of it (#3696).
+        region: sourceRegion(viewport, fb.width, fb.height),
+      });
+      if (canvas.width !== layout.bitmapWidth) canvas.width = layout.bitmapWidth;
+      if (canvas.height !== layout.bitmapHeight) canvas.height = layout.bitmapHeight;
+      // 1:1 is not stretched by the stylesheet: one remote pixel per device pixel.
+      canvas.style.width = layout.cssSize ? `${layout.cssSize.width}px` : "";
+      canvas.style.height = layout.cssSize ? `${layout.cssSize.height}px` : "";
+      geometryRef.current = layout.geometry;
+      smoothingRef.current = layout.smoothing;
+      dprRef.current = currentDevicePixelRatio();
     },
     [scaleMode, viewport]
   );
@@ -261,7 +238,8 @@ export function RemoteDesktopCanvas({
     const geom = geometryRef.current;
     const { srcX, srcY, fbW, fbH } = geom;
 
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = smoothingRef.current;
+    if (smoothingRef.current) ctx.imageSmoothingQuality = "high";
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(
       fb,
@@ -280,10 +258,12 @@ export function RemoteDesktopCanvas({
     if (cur.visible) {
       const sx = geom.drawX + (cur.x - srcX) * geom.scaleX;
       const sy = geom.drawY + (cur.y - srcY) * geom.scaleY;
+      // Sized in CSS pixels, drawn on a device-pixel bitmap.
+      const dpr = dprRef.current;
       ctx.strokeStyle = "rgba(255,255,255,0.9)";
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.5 * dpr;
       ctx.beginPath();
-      ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 4 * dpr, 0, Math.PI * 2);
       ctx.stroke();
     }
   }, [applyLayout]);
@@ -434,24 +414,28 @@ export function RemoteDesktopCanvas({
   }, [sessionId, ensureFramebuffer, scheduleRepaint]);
 
   // Re-lay out + repaint now when the scale mode or viewport changes (a new
-  // `repaint`), and on every container resize; for Match Window also request a
-  // resolution change. Only these (and a new framebuffer size) resize the
-  // visible canvas (PERF2-005).
+  // `repaint`), on every container resize and when the device pixel ratio
+  // changes (the window moved to another display, #6928); for Match Window also
+  // request a resolution change. Only these (and a new framebuffer size) resize
+  // the visible canvas (PERF2-005).
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     layoutDirtyRef.current = true;
     repaint();
-    const observer = new ResizeObserver(() => {
+    const relayout = () => {
       layoutDirtyRef.current = true;
       repaint();
       if (scaleMode === "match") {
         debouncedResize();
       }
-    });
+    };
+    const observer = new ResizeObserver(relayout);
     observer.observe(container);
+    const unwatchDpr = watchDevicePixelRatio(relayout);
     return () => {
       observer.disconnect();
+      unwatchDpr();
       debouncedResize.cancel();
     };
   }, [scaleMode, repaint, debouncedResize]);
@@ -459,14 +443,19 @@ export function RemoteDesktopCanvas({
   /** Reverse-scale a client pointer position to framebuffer pixels. */
   const toFramebuffer = useCallback((clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
-    const geom = geometryRef.current;
-    if (!canvas || geom.scaleX === 0 || geom.scaleY === 0) return null;
+    if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const x = (clientX - rect.left - geom.drawX) / geom.scaleX;
-    const y = (clientY - rect.top - geom.drawY) / geom.scaleY;
-    if (x < 0 || y < 0 || x >= geom.fbW || y >= geom.fbH) return null;
-    // Back to full-framebuffer coordinates (a monitor viewport is offset, #3696).
-    return { x: Math.floor(x) + geom.srcX, y: Math.floor(y) + geom.srcY };
+    // Bitmap (device) pixels per CSS pixel, read off the laid-out canvas; the
+    // device pixel ratio where it has no box yet (#6928).
+    const perCssX = rect.width > 0 ? canvas.width / rect.width : dprRef.current;
+    const perCssY = rect.height > 0 ? canvas.height / rect.height : dprRef.current;
+    return toFramebufferPoint(
+      geometryRef.current,
+      clientX - rect.left,
+      clientY - rect.top,
+      perCssX,
+      perCssY
+    );
   }, []);
 
   const handlePointer = useCallback(

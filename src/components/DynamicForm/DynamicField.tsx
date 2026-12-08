@@ -24,6 +24,7 @@ import { choiceHelp, schemaChoiceTopic } from "@/utils/choiceHelp";
 import { fieldPlatformLimitation } from "@/utils/platformFieldSupport";
 import { SavedConnectionField, type SavedConnectionContext } from "./SavedConnectionField";
 import { SerialPortField } from "./SerialPortField";
+import { BaudRateField } from "./BaudRateField";
 import { EnableCredentialStorageButton } from "@/components/CredentialStorage";
 import {
   CREDENTIAL_STORAGE_OFF_TEXT,
@@ -475,6 +476,17 @@ function renderFieldInput(
           value={value}
           onChange={onChange}
           fieldType={fieldType}
+          a11y={a11y}
+          testIdBase={testIdBase}
+        />
+      );
+    case "baudRate":
+      return (
+        <BaudRateField
+          field={field}
+          value={value}
+          onChange={onChange}
+          options={fieldType.options}
           a11y={a11y}
           testIdBase={testIdBase}
         />

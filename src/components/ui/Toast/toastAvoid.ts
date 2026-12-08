@@ -3,6 +3,7 @@ import { setTransientDeferred } from "./toast";
 import {
   computeDockedSpan,
   measureDockChrome,
+  TOAST_DOCKED_GAP_CLASS,
   TOAST_DOCKED_WIDTH_VAR,
   type DockedSpan,
 } from "./toastDock";
@@ -352,6 +353,7 @@ export function useToastAvoidInset(width: number, edge: number, dockedTop = 0): 
       setPlacement({ docked: layout.docked, pinnedTop: layout.pinnedTop, dockedSpan });
       if (dockedSpan) root.style.setProperty(TOAST_DOCKED_WIDTH_VAR, `${dockedSpan.width}px`);
       else root.style.removeProperty(TOAST_DOCKED_WIDTH_VAR);
+      root.classList.toggle(TOAST_DOCKED_GAP_CLASS, dockedSpan !== null);
       if (layout.width < width) {
         root.style.setProperty(TOAST_WIDTH_VAR, `${layout.width}px`);
         root.classList.add(TOAST_NARROW_CLASS);
@@ -381,6 +383,7 @@ export function useToastAvoidInset(width: number, edge: number, dockedTop = 0): 
       root.style.removeProperty(TOAST_DOCKED_WIDTH_VAR);
       root.classList.remove(TOAST_NARROW_CLASS);
       root.classList.remove(TOAST_DOCKED_CLASS);
+      root.classList.remove(TOAST_DOCKED_GAP_CLASS);
       root.classList.remove(TOAST_PINNED_CLASS);
       setTransientDeferred(false);
     };

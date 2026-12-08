@@ -82,9 +82,10 @@ export function SavedConnectionSecretsSettings() {
     try {
       await forgetSavedSecrets(owner.ownerId);
     } catch (err) {
-      toast.error(
-        `Could not forget the saved secrets of ${ownerName(owner)}: ${errorMessage(err)}`
-      );
+      toast.failure({
+        title: `Couldn't forget the saved secrets of ${ownerName(owner)}`,
+        reason: err,
+      });
     }
     // The row leaves the list: that is the feedback (#5859).
     setReload((n) => n + 1);

@@ -65,7 +65,8 @@ interface CredentialReentryFormProps {
 
 /**
  * The expanded re-entry form: the secret the tab's auth method needs (password,
- * or key file + passphrase), the connect-time prompt's "Save" box, and
+ * or key file + passphrase) — for RDP also the user name and domain (#6933) —
+ * the connect-time prompt's "Save" box, and
  * Reconnect / Cancel. Submitting reconnects the tab with the new credential.
  */
 function CredentialReentryForm({
@@ -78,6 +79,10 @@ function CredentialReentryForm({
 }: CredentialReentryFormProps) {
   const [secret, setSecret] = useState("");
   const [keyPath, setKeyPath] = useState(target.keyPath);
+  // RDP (#6933): the user name and domain, prefilled with the current values.
+  const [username, setUsername] = useState(target.username);
+  const [domain, setDomain] = useState(target.identity?.domain ?? "");
+  const hasIdentity = target.identity !== undefined;
   const canSave = (storeActive || needsStorageChoice) && target.credentialId !== null;
   const [save, setSave] = useState(target.saveDefault);
   // The store the chooser just set up from the save box (#5825), named under
@@ -89,18 +94,32 @@ function CredentialReentryForm({
   // Driven by the submit Button's async lifecycle (click or Enter), so the
   // button shows a pending state while the store is unlocked for a save.
   const handleSubmit = useCallback(async () => {
-    const input = {
+    const input: CredentialReentryInput = {
       secret,
       keyPath: isKey ? keyPath : undefined,
       // Only ever into a store the user chose (#5187).
       save: storeActive && canSave && save,
+      ...(hasIdentity ? { username, domain } : {}),
     };
     const saved = onSubmit
       ? await onSubmit(target, input)
       : await reconnectWithReenteredCredentials(tabId, target, input);
     // The store stayed locked, so the credential was not saved (#6964).
     if (!saved) toastReentrySaveFailed(t("credentialReentry.saveFailed.locked"));
-  }, [tabId, target, secret, isKey, keyPath, storeActive, canSave, save, onSubmit]);
+  }, [
+    tabId,
+    target,
+    secret,
+    isKey,
+    keyPath,
+    storeActive,
+    canSave,
+    save,
+    hasIdentity,
+    username,
+    domain,
+    onSubmit,
+  ]);
 
   const handleSaveChange = useCallback(
     (checked: boolean) => {
@@ -131,9 +150,42 @@ function CredentialReentryForm({
       {target.host && (
         <p className="credential-reentry__target">
           {tf("credentialReentry.target", {
-            target: target.username ? `${target.username}@${target.host}` : target.host,
+            // With the user name in its own field (RDP), name the host only.
+            target:
+              target.username && !hasIdentity ? `${target.username}@${target.host}` : target.host,
           })}
         </p>
+      )}
+      {hasIdentity && (
+        <>
+          <Field label={t("credentialReentry.username.label")} htmlFor={`${baseId}-username`}>
+            <Input
+              id={`${baseId}-username`}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              spellCheck={false}
+              data-testid="terminal-credential-reentry-username"
+            />
+          </Field>
+          <Field
+            label={t("credentialReentry.domain.label")}
+            htmlFor={`${baseId}-domain`}
+            hint={
+              target.credentialId !== null
+                ? t("credentialReentry.domain.hintSaved")
+                : t("credentialReentry.domain.hint")
+            }
+          >
+            <Input
+              id={`${baseId}-domain`}
+              value={domain}
+              onChange={(e) => setDomain(e.target.value)}
+              spellCheck={false}
+              data-testid="terminal-credential-reentry-domain"
+            />
+          </Field>
+        </>
       )}
       {isKey && (
         <Field

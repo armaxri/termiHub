@@ -236,8 +236,9 @@ export function MobaxtermImportDialog({
         const result = await importMobaxtermHostKeys(sourcePath, selections);
         afterClose(() => reportHostKeys(result));
       } catch (err) {
-        toast.error("Could not import the MobaXterm host keys.", {
-          description: describeError(err),
+        toast.failure({
+          title: "Couldn't import the MobaXterm host keys",
+          reason: describeError(err),
         });
       }
     }
@@ -249,9 +250,7 @@ export function MobaxtermImportDialog({
     try {
       await onApplySettings(next);
     } catch (err) {
-      toast.error("Could not apply MobaXterm's appearance.", {
-        description: describeError(err),
-      });
+      toast.failure({ title: "Couldn't apply MobaXterm's appearance", reason: describeError(err) });
     }
   };
 

@@ -17,6 +17,9 @@ import connectionsWire from "../../../src/test/fixtures/wire/connections.json";
 import type { ConnectionFolder } from "../../../src/types/connection";
 import { placeFolder } from "../../../src/utils/folderMove";
 import {
+  PLUGIN_JS_PACKAGE,
+  PLUGIN_JS_PREVIEW,
+  PLUGIN_JS_TRUST,
   PLUGIN_UPDATE_PACKAGE,
   PLUGIN_UPDATE_PREVIEW,
   PLUGIN_UPDATE_TRUST,
@@ -40,6 +43,7 @@ import {
   SSH_KEY_VALID,
 } from "./editorPickers";
 import { BUILTIN_CONNECTION_TYPES, TEST_HOSTS } from "./builtinConnectionTypes";
+import { type MockDesktop, sendDesktopFrame, subscribeDesktopFrames } from "./remoteDesktopFrames";
 
 /** Per-test knobs the spec sets before the app boots. */
 export interface VisualScenario {
@@ -72,6 +76,8 @@ export interface VisualScenario {
    * on agent folders and its highlight (#6848).
    */
   agentFilterTree?: boolean;
+  /** Saved definitions on each agent, by agent id (#6945). */
+  agentDefinitions?: Record<string, unknown[]>;
   /** The lab agent is connected and too old to read the access log of (#3453). */
   oldAgent?: boolean;
   /** Each listed agent's last connect error, by agent id (#6591). */
@@ -94,6 +100,11 @@ export interface VisualScenario {
    * with an update whose preview carries an access diff (#4418).
    */
   pluginUpdate?: boolean;
+  /**
+   * Answer the plugin file picker, `preview_plugin` and `assess_plugin_trust`
+   * with a fresh install of an unsigned JavaScript protocol parser (#6923).
+   */
+  pluginJsInstall?: boolean;
   /** `list_plugins` answers with one plugin of each detail-tab shape (#6513). */
   installedPlugins?: boolean;
   /**
@@ -155,6 +166,12 @@ export interface VisualScenario {
    * tab gets a live session the spec feeds output to through `emit` (#4949).
    */
   terminal?: boolean;
+  /**
+   * A remote-desktop canvas gets this desktop as its first frame (#6934): the
+   * frame channel answers `remote_desktop_request_full_frame` with it. Without
+   * it no frame arrives, so a session stays on its first-frame wait.
+   */
+  remoteDesktop?: MockDesktop;
   /**
    * `create_connection` never resolves, so a tab stays on its connect overlay
    * (#5068) — except host `fail.example` (rejects: auth refused),
@@ -1258,6 +1275,8 @@ function regionView(region: string, populated: boolean): unknown {
       };
     }
     if (window.__VISUAL_SCENARIO__?.agentFilterTree) return AGENT_FILTER_TREE_VIEW;
+    const agentDefinitions = window.__VISUAL_SCENARIO__?.agentDefinitions;
+    if (agentDefinitions) return { ...AGENTS_VIEW, definitions: agentDefinitions };
     return window.__VISUAL_SCENARIO__?.iconStyles ? ICON_STYLE_AGENTS_VIEW : AGENTS_VIEW;
   }
   const { serviceData } = window.__VISUAL_SCENARIO__ ?? {};
@@ -1487,14 +1506,14 @@ export function handleCommand(cmd: string, args: Args): unknown {
         portable: false,
         detectedFileManagers: [],
       };
+    // get_restore_safety_notice: no restore to undo unless a scenario answers one (#6811).
+    case "get_restore_safety_notice":
     case "get_crash_report_notice":
     case "take_pending_spawn":
     case "get_active_workspace":
     case "get_cli_workspace":
     case "load_last_session":
     case "get_default_shell":
-    // No restore to undo unless a scenario answers one (#6811).
-    case "get_restore_safety_notice":
       return null;
     case "get_session_history":
     case "get_agent_crash_notices":
@@ -1808,6 +1827,11 @@ export function handleCommand(cmd: string, args: Args): unknown {
         ? VISUAL_SESSION_ID
         : `${VISUAL_SESSION_ID}-${terminalSessions}`;
     }
+    case "remote_desktop_subscribe_frames":
+      return subscribeDesktopFrames(args?.channel);
+    case "remote_desktop_request_full_frame":
+      sendDesktopFrame(scenario.remoteDesktop);
+      return null;
     case "resize_terminal":
       (window.__VISUAL_RESIZES__ ??= []).push({
         sessionId: String(args?.sessionId ?? ""),
@@ -1816,14 +1840,17 @@ export function handleCommand(cmd: string, args: Args): unknown {
       });
       return null;
     case "plugin:dialog|open":
+      if (scenario.pluginJsInstall) return PLUGIN_JS_PACKAGE;
       return scenario.pluginUpdate ? PLUGIN_UPDATE_PACKAGE : (scenario.openFile?.path ?? null);
     case "plugin:fs|read_text_file":
       return Array.from(new TextEncoder().encode(scenario.openFile?.text ?? ""));
     case "preview_plugin":
       // Answered at once, like every other mock: a loading toast dismissed
       // before it mounted is still removed (#4812).
+      if (scenario.pluginJsInstall) return PLUGIN_JS_PREVIEW;
       return scenario.pluginUpdate ? PLUGIN_UPDATE_PREVIEW : null;
     case "assess_plugin_trust":
+      if (scenario.pluginJsInstall) return PLUGIN_JS_TRUST;
       return scenario.pluginUpdate ? PLUGIN_UPDATE_TRUST : null;
     case "discover_mobaxterm_configs":
       return scenario.mobaxtermImport ? MOBAXTERM_CANDIDATES : [];
