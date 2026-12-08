@@ -293,8 +293,9 @@ class TestProductRunRestoreUndo(
             "backup.undo.notice",
             "After the restart a notice names the backup and the parts and offers Undo restore",
             expect="the 'Backup restored' notice: 'Restored connections from "
-            "termihub-backup.json. Your previous setup was saved, so you can undo this "
-            "restore.' with Delete copy, Show file, Keep and Undo restore; the connection made "
+            "termihub-backup.json. A safety copy of your previous setup was saved, so you can "
+            "undo this restore.' with Show safety copy, Keep safety copy, Undo restore and "
+            "Delete safety copy…; the connection made "
             "after the backup is gone",
         ):
             self.require("backup.undo.restore")
