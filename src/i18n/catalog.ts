@@ -146,6 +146,13 @@ const en = {
   "terminal.directoryFallback.editConnection": "Edit connection",
   "terminal.directoryFallback.editWorkspace": "Edit workspace",
   "terminal.directoryFallback.dismiss": "Dismiss starting directory notice",
+  // SSH agent forwarding on, but no local agent runs (#6966): the strip above
+  // the terminal.
+  "terminal.agentForwarding.heading": "Agent forwarding is on, but no SSH agent is running",
+  "terminal.agentForwarding.detail":
+    "Your keys were not forwarded, so onward SSH from this host cannot use them.",
+  "terminal.agentForwarding.setUp": "Set up SSH agent",
+  "terminal.agentForwarding.dismiss": "Dismiss agent forwarding notice",
   "connection.details.show": "Details",
   "connection.details.copy": "Copy error",
   "connection.details.copied": "Error copied to clipboard",
@@ -422,6 +429,7 @@ const en = {
   "statusBar.ssh.trust.pending": "host key not checked yet",
   "statusBar.ssh.ariaLabel": "SSH: {label}, encrypted, {trust}. Show connection security",
   "statusBar.ssh.encrypted": "Encrypted (SSH)",
+  "statusBar.ssh.agentForwarded": "Agent forwarded",
   "statusBar.ssh.down": "Not connected",
   "statusBar.ssh.hostKey.pending": "Not checked yet (still connecting)",
   "statusBar.ssh.row.endpoint": "Host",

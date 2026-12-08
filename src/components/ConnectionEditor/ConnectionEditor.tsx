@@ -16,6 +16,7 @@ import {
   KeyRound,
   FileDown,
   Puzzle,
+  TriangleAlert,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
@@ -31,7 +32,6 @@ import {
   ConnectionEditorMeta,
 } from "@/types/terminal";
 import {
-  listAvailableShells,
   storeCredential,
   testTerminal,
   testConnectionCertDecision,
@@ -40,7 +40,8 @@ import {
 import { onConnectionTestCertPrompt } from "@/services/events";
 import { RemoteDesktopCertPrompt } from "@/components/RemoteDesktop/RemoteDesktopCertPrompt";
 import type { RemoteDesktopCertPromptPayload } from "@/types/remoteDesktop";
-import { frontendLog } from "@/utils/frontendLog";
+import { fireAndForget, frontendLog } from "@/utils/frontendLog";
+import { openSshAgentSetupTab } from "@/utils/sshAgentSetup";
 import { persistSecretOnceConnected } from "@/utils/persistSecretOnceConnected";
 import { resolveConnectSecret } from "@/utils/resolveConnectSecret";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
@@ -1414,32 +1415,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     updateRemoteAgent,
   ]);
 
-  const handleSetupSshAgent = useCallback(async () => {
-    const shells = await listAvailableShells();
-    if (shells.length === 0) return;
-    if (isWindows()) {
-      // Windows' ssh-agent is a service that is disabled by default; enable and
-      // start it (elevated), then add the user's keys.
-      addTab("Set up SSH agent", "local", {
-        type: "local",
-        config: {
-          shell: "powershell" as ShellType,
-          initialCommand:
-            "Start-Process powershell -Verb RunAs -ArgumentList 'Set-Service ssh-agent -StartupType Manual; Start-Service ssh-agent; ssh-add; pause'",
-        },
-      });
-      return;
-    }
-    // macOS / Linux: start an agent for this shell (if none is running) and add
-    // the default keys. `ssh-add` alone errors when no agent is reachable.
-    addTab("Set up SSH agent", "local", {
-      type: "local",
-      config: {
-        shell: (shells[0] as ShellType) ?? "bash",
-        initialCommand: 'eval "$(ssh-agent -s)" && ssh-add',
-      },
-    });
-  }, [addTab]);
+  const handleSetupSshAgent = useCallback(
+    () => fireAndForget(openSshAgentSetupTab(addTab), "open the SSH agent setup tab"),
+    [addTab]
+  );
 
   /**
    * Save without closing. Returns true on success. On failure the underlying
@@ -2333,6 +2312,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                 Make your local <code>ssh-agent</code> keys available on the target — and through
                 the jump-host chain — so onward SSH from the host works without copying private
                 keys.
+                <span
+                  className="settings-form__hint settings-form__hint--warning connection-editor__forward-agent-risk"
+                  data-testid="connection-editor-forward-agent-risk"
+                >
+                  <TriangleAlert size={ICON_SIZE.xs} aria-hidden /> Anyone with admin rights on this
+                  host can use your keys while you're connected. Only turn this on for hosts you
+                  trust.
+                </span>
               </>
             }
           >

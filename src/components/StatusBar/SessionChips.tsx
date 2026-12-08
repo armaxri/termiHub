@@ -1,5 +1,6 @@
 import { Cable, Route, Shield, ShieldAlert, ShieldCheck, TerminalSquare } from "lucide-react";
 import { useAppStore, getActiveTab } from "@/store/appStore";
+import { useEffect } from "react";
 import { serialStatusChip, telnetStatusChip } from "@/utils/sessionStatusChips";
 import { sshSecurityChip, type SshTrustLevel } from "@/utils/sshSecurityChip";
 import { localShellChip } from "@/utils/localShellChip";
@@ -16,6 +17,11 @@ import { t } from "@/i18n/catalog";
 import { UnencryptedBadge } from "@/components/UnencryptedBadge";
 import { useTabSshHostKeyTrust } from "@/store/sshHostKeyTrustBridge";
 import { useSshAlgorithms } from "@/hooks/useSshAlgorithms";
+import {
+  forwardsSshAgent,
+  requestSshAgentForwarding,
+  useSshAgentForwarding,
+} from "@/store/sshAgentForwardingStore";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { agentSetupTabOutcome } from "@/components/Terminal/AgentSetupTabStrip";
 import { useProjectedSessionLifecycle } from "@/store/useSessionLifecycle";
@@ -53,7 +59,13 @@ export function SshStatus() {
   // a transport that is gone (#5896).
   const lifecycle = useProjectedSessionLifecycle(tabId ?? "");
   const down = !!tabId && (lifecycle.exited || lifecycle.reconnecting);
-  const chip = sshSecurityChip(config, hostKeys, down, down ? null : algorithms);
+  // Agent forwarding (#6966): asked once per session, for the tooltip line.
+  const forwards = forwardsSshAgent(config);
+  const agentForwarding = useSshAgentForwarding(forwards ? sessionId : null);
+  useEffect(() => {
+    if (forwards && sessionId) requestSshAgentForwarding(sessionId);
+  }, [forwards, sessionId]);
+  const chip = sshSecurityChip(config, hostKeys, down, down ? null : algorithms, agentForwarding);
   const setupOver = lifecycle.exited && agentSetupTabOutcome(setupTab, lifecycle.exitInfo) !== null;
   if (!chip || setupOver) return null;
   const TrustIcon = TRUST_ICON[chip.trust];
