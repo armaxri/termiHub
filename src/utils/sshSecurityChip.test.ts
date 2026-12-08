@@ -195,3 +195,30 @@ describe("negotiated algorithms in the popover (#5896)", () => {
     expect(known.tooltip).toBe(plain.tooltip);
   });
 });
+
+// #6966: forwarding hands the host the use of the local keys; the tooltip says
+// so while it is requested on a live session.
+describe("sshSecurityChip agent forwarding (#6966)", () => {
+  const FORWARDING: ConnectionConfig = {
+    type: "ssh",
+    config: { ...(SSH.config as object), forwardAgent: true },
+  };
+
+  it("adds 'Agent forwarded' to the tooltip while forwarding is requested", () => {
+    const chip = sshSecurityChip(FORWARDING, [key("remembered")], false, null, "requested")!;
+    expect(chip.tooltip.split("\n")).toContain("Agent forwarded");
+  });
+
+  it.each(["noLocalAgent", "requestFailed", null, undefined] as const)(
+    "says nothing about forwarding when the outcome is %s",
+    (outcome) => {
+      const chip = sshSecurityChip(FORWARDING, [key("remembered")], false, null, outcome)!;
+      expect(chip.tooltip).not.toContain("Agent forwarded");
+    }
+  );
+
+  it("says nothing about forwarding once the session is down", () => {
+    const chip = sshSecurityChip(FORWARDING, [key("remembered")], true, null, "requested")!;
+    expect(chip.tooltip).not.toContain("Agent forwarded");
+  });
+});

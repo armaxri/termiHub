@@ -1405,6 +1405,16 @@ describe("ConnectionEditor — SSH Jump Host section", () => {
     expect(query("connection-editor-forward-agent")?.getAttribute("aria-checked")).toBe("false");
   });
 
+  it("states the risk of agent forwarding under the toggle (#6966)", async () => {
+    await renderFor(SSH_CONN_PASSWORD.id);
+    const risk = query("connection-editor-forward-agent-risk");
+    expect(risk?.textContent).toContain(
+      "Anyone with admin rights on this host can use your keys while you're connected."
+    );
+    expect(risk?.textContent).toContain("Only turn this on for hosts you trust.");
+    expect(risk?.classList.contains("settings-form__hint--warning")).toBe(true);
+  });
+
   it("persists forwardAgent through save, surviving a later schema-field edit (#1699)", async () => {
     await renderFor(SSH_CONN_PASSWORD.id);
     await flush();
