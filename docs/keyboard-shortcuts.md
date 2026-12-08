@@ -465,9 +465,14 @@ session** closes such a panel without asking.
 
 **Ending a shell closes its tab.** When you end a local, WSL or Docker shell on
 purpose (`exit`, <kbd>Ctrl</kbd>+<kbd>D</kbd>), its tab closes, with the usual
-**Reopen** toast. A shell that exits with an error, a dropped connection, an
-SSH logout and a serial or telnet session keep their tab and its "Session
-ended" strip, so you can see what happened. To keep every tab open, set
+**Reopen** toast. That holds after a failed or interrupted command too: bash,
+zsh and fish then end with that command's status (1 after a `grep` without a
+match, 130 after <kbd>Ctrl</kbd>+<kbd>C</kbd>), and termiHub reads from the
+shell's command marks (OSC 133) that the shell ended at its prompt. A shell
+that exits with an error of its own, `exit 3` typed on purpose, a dropped
+connection, an SSH logout and a serial or telnet session keep their tab and its
+"Session ended" strip, so you can see what happened. Without shell integration,
+only exit code 0 closes the tab. To keep every tab open, set
 **Settings ▸ Safety prompts ▸ When a shell exits normally** to **Keep the tab
 open**.
 

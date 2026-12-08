@@ -22,7 +22,9 @@ const {
   mockUpdateAgentFolder,
   mockVscodeAvailable,
   mockGetConnectionTypes,
+  mockForgetSerialDevicesOfHost,
 } = vi.hoisted(() => ({
+  mockForgetSerialDevicesOfHost: vi.fn(),
   mockConnectAgent: vi.fn(() => Promise.resolve({ capabilities: {} })),
   mockDisconnectAgent: vi.fn(() => Promise.resolve()),
   mockUpdateAgentFolder: vi.fn(() => Promise.resolve({})),
@@ -91,6 +93,11 @@ vi.mock("@/services/api", () => ({
   localListDir: vi.fn(),
   vscodeAvailable: mockVscodeAvailable,
   getConnectionTypes: mockGetConnectionTypes,
+}));
+
+vi.mock("@/utils/serialPorts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/serialPorts")>()),
+  forgetSerialDevicesOfHost: mockForgetSerialDevicesOfHost,
 }));
 
 import { useAppStore } from "./appStore";
@@ -184,6 +191,15 @@ describe("TFE-005 — deleteRemoteAgent tears down a live transport best-effort"
 
     expect(mockDisconnectAgent).not.toHaveBeenCalled();
     expect(currentAgentsView().remoteAgents.find((a) => a.id === "agent-idle")).toBeUndefined();
+  });
+
+  it("forgets the deleted agent's remembered serial devices (#6969)", async () => {
+    seedAgentsRegion({ remoteAgents: [makeAgent({ id: "agent-serial" })] });
+
+    useAppStore.getState().deleteRemoteAgent("agent-serial");
+    await flush();
+
+    expect(mockForgetSerialDevicesOfHost).toHaveBeenCalledWith("agent-serial");
   });
 });
 

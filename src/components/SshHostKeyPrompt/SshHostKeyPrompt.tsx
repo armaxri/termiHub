@@ -7,6 +7,7 @@ import { useAppStore } from "@/store/appStore";
 import { collectLiveTabs } from "@/store/layoutHelpers";
 import { promptConnectionName } from "@/utils/promptOwner";
 import { hostKeyChanges } from "@/utils/hostKeyChanges";
+import { hostKeyRoleText } from "@/utils/hostKeyRole";
 
 /**
  * Global interactive SSH host-key trust dialog (#1959) — the terminal analogue
@@ -42,6 +43,10 @@ import { hostKeyChanges } from "@/utils/hostKeyChanges";
  * four-character pieces, each with a block glyph drawn from it, and the dialog
  * says in words what changed (#5862, R-109). First contact shows the glyph
  * too (#6699). Every fingerprint is shown in full, wrapped, never cut.
+ *
+ * On a jump-host connect the backend says where the host sits on the path
+ * (`role`, #6968); a "Via" row then reads "Jump host 1 of 2", so a bastion that
+ * is not the connection's own host is explained rather than alarming.
  */
 export function SshHostKeyPrompt() {
   const [queue, setQueue] = useState<SshHostKeyPromptPayload[]>([]);
@@ -96,12 +101,14 @@ export function SshHostKeyPrompt() {
   const priorKeys = current?.previous_keys ?? [];
   const hasPrior = priorKeys.length > 0;
   const hostPort = current ? `${current.host}:${current.port}` : "";
+  const via = hostKeyRoleText(current?.role);
 
   const facts: TrustFact[] = current
     ? [
         ...(connectionName
           ? [{ label: "Connection", value: connectionName, testId: "ssh-hostkey-connection" }]
           : []),
+        ...(via ? [{ label: "Via", value: via, testId: "ssh-hostkey-role" }] : []),
         { label: "Host", value: hostPort, testId: "ssh-hostkey-host" },
         // With a prior to compare against, each fingerprint carries its own key
         // type: the previously trusted key(s) first, then the presented one.
