@@ -388,6 +388,19 @@ describe("api pass-through wrappers (#2975)", () => {
       });
     });
 
+    it("remoteDesktopResize forwards the display scale when given (#6928)", async () => {
+      mockedInvoke.mockResolvedValue(undefined);
+
+      await remoteDesktopResize("rd-1", 2400, 1600, 200);
+
+      expect(mockedInvoke).toHaveBeenCalledWith("remote_desktop_resize", {
+        sessionId: "rd-1",
+        width: 2400,
+        height: 1600,
+        scalePercent: 200,
+      });
+    });
+
     it("remoteDesktopRequestFullFrame forwards the session id", async () => {
       mockedInvoke.mockResolvedValue(undefined);
 

@@ -339,6 +339,7 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 
 | Desktop Version | Agent Version | Compatible?                                                                                                                           |
 | --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.24.0          | 0.51.0        | Yes (the desktop requests 0.24.0; `setBaudRate` switches an agent-hosted serial port's baud rate while it stays open)                 |
 | 0.24.0          | 0.50.0        | Yes (the desktop requests 0.24.0; `errorCode` / `data.tool_failure` type a network tool's failure, e.g. `dns`)                        |
 | 0.24.0          | 0.49.0        | Yes (the desktop requests 0.24.0; `connection.serialLine` sends BREAK / DTR / RTS to an agent-hosted serial port)                     |
 | 0.24.0          | 0.48.0        | Yes (the desktop requests 0.24.0; `directory_fallback` says a local shell started in home)                                            |
@@ -433,6 +434,8 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                            |
 | 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                  |
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                   |
+
+**0.51.0 (additive, minor)** — adds the `setBaudRate` action of [`connection.serialLine`](#connectionserialline) and the optional `state.baudRate` of [`connection.serialLineState`](#connectionseriallinestate) (#6931): the desktop switches an agent-hosted serial port to another baud rate while the session stays open, from the status-bar chip or the tab's serial menu, as for a direct serial tab. The session daemon reports `baudRate` only when its platform can reconfigure the open port (a Unix host; a Windows host reports none), and the desktop offers the switch only when the key is present. A daemon started by an older agent never sends the key, so its session keeps its rate; an older agent never sends it either. An older desktop ignores the key and never sends the action. The rate holds until the port is reopened (an in-place reconnect reopens it at the configured rate). There is no capability flag; the desktop still requests `0.24.0`.
 
 **0.50.0 (additive, minor)** — follows 0.48.0 (`directory_fallback`, #6779) and 0.49.0 (serial line control, #6780). A failed network tool run carries the failure's machine slug (#6846): [`tool.done`](#tooldone) gains an optional `errorCode`, and the error of a failed [`tool.run`](#toolrun) an optional `error.data.tool_failure` (see [Tool failure data](#tool-failure-data)). The slugs are `dns`, `timeout`, `unreachable`, `refused`, `permission_denied`, `invalid_params` and `cancelled`; a failure without a category carries none. The desktop uses the slug to explain the failure and offer its next step (look up a name that does not resolve, trace a host that does not answer). The `error` text, the error `code` and `message` are unchanged, so an older desktop ignores the members. An older agent omits them and the desktop types the failure by its text. A desktop must ignore a slug it does not recognize. There is no capability flag; the desktop still requests `0.24.0`.
 
@@ -3387,7 +3390,9 @@ the calling client.
 ```json
 {
   "jsonrpc": "2.0",
-  "result": { "state": { "dtr": true, "rts": true, "rtsFlowControlled": false } },
+  "result": {
+    "state": { "dtr": true, "rts": true, "rtsFlowControlled": false, "baudRate": 115200 }
+  },
   "id": 35
 }
 ```
@@ -3398,6 +3403,7 @@ the calling client.
 | `state.dtr`               | `boolean` | The DTR level                                                                                                     |
 | `state.rts`               | `boolean` | The RTS level                                                                                                     |
 | `state.rtsFlowControlled` | `boolean` | Hardware (RTS/CTS) flow control drives RTS, so it cannot be set by hand                                           |
+| `state.baudRate`          | `number?` | The port's current baud rate (0.51.0+, #6931); absent when the port cannot switch its rate while open             |
 
 **Errors:** `-32001` for an unknown session, `-32006` for one that is not running, `-32023` for a
 session another client holds or this one detached from.
@@ -3424,18 +3430,20 @@ run one after another. The session must exist, be running and be held by the cal
 }
 ```
 
-| `action.kind` | Other fields          | Effect                                                                          |
-| ------------- | --------------------- | ------------------------------------------------------------------------------- |
-| `sendBreak`   | `durationMs` (1–5000) | Holds TX in the BREAK condition for the duration, then releases it              |
-| `setDtr`      | `on` (`boolean`)      | Raises or drops DTR                                                             |
-| `setRts`      | `on` (`boolean`)      | Raises or drops RTS; refused while hardware flow control drives it              |
-| `pulseDtr`    | `durationMs` (1–5000) | Flips DTR for the duration, then puts it back (resets an Arduino / ESP32 board) |
+| `action.kind` | Other fields          | Effect                                                                                    |
+| ------------- | --------------------- | ----------------------------------------------------------------------------------------- |
+| `sendBreak`   | `durationMs` (1–5000) | Holds TX in the BREAK condition for the duration, then releases it                        |
+| `setDtr`      | `on` (`boolean`)      | Raises or drops DTR                                                                       |
+| `setRts`      | `on` (`boolean`)      | Raises or drops RTS; refused while hardware flow control drives it                        |
+| `pulseDtr`    | `durationMs` (1–5000) | Flips DTR for the duration, then puts it back (resets an Arduino / ESP32 board)           |
+| `setBaudRate` | `baudRate` (≥ 1)      | Reconfigures the open port to the rate (0.51.0+, #6931); only when `baudRate` is reported |
 
 **Response:** the [`connection.serialLineState`](#connectionseriallinestate) result, with the levels
 after the action.
 
-**Errors:** `-32602` for RTS under hardware flow control or a duration out of range, `-32031` when
-the port refused the change or is being reopened, `-32032` for a session without a serial line,
+**Errors:** `-32602` for RTS under hardware flow control, a duration out of range, a baud rate of 0
+or a baud change on a port that cannot switch its rate, `-32031` when the port refused the change
+(for example a rate the device does not support) or is being reopened, `-32032` for a session without a serial line,
 and `-32001` / `-32006` / `-32023` as for [`connection.serialLineState`](#connectionseriallinestate).
 
 ---

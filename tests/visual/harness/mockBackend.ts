@@ -17,6 +17,9 @@ import connectionsWire from "../../../src/test/fixtures/wire/connections.json";
 import type { ConnectionFolder } from "../../../src/types/connection";
 import { placeFolder } from "../../../src/utils/folderMove";
 import {
+  PLUGIN_JS_PACKAGE,
+  PLUGIN_JS_PREVIEW,
+  PLUGIN_JS_TRUST,
   PLUGIN_UPDATE_PACKAGE,
   PLUGIN_UPDATE_PREVIEW,
   PLUGIN_UPDATE_TRUST,
@@ -40,6 +43,7 @@ import {
   SSH_KEY_VALID,
 } from "./editorPickers";
 import { BUILTIN_CONNECTION_TYPES, TEST_HOSTS } from "./builtinConnectionTypes";
+import { type MockDesktop, sendDesktopFrame, subscribeDesktopFrames } from "./remoteDesktopFrames";
 
 /** Per-test knobs the spec sets before the app boots. */
 export interface VisualScenario {
@@ -94,6 +98,11 @@ export interface VisualScenario {
    * with an update whose preview carries an access diff (#4418).
    */
   pluginUpdate?: boolean;
+  /**
+   * Answer the plugin file picker, `preview_plugin` and `assess_plugin_trust`
+   * with a fresh install of an unsigned JavaScript protocol parser (#6923).
+   */
+  pluginJsInstall?: boolean;
   /** `list_plugins` answers with one plugin of each detail-tab shape (#6513). */
   installedPlugins?: boolean;
   /**
@@ -155,6 +164,12 @@ export interface VisualScenario {
    * tab gets a live session the spec feeds output to through `emit` (#4949).
    */
   terminal?: boolean;
+  /**
+   * A remote-desktop canvas gets this desktop as its first frame (#6934): the
+   * frame channel answers `remote_desktop_request_full_frame` with it. Without
+   * it no frame arrives, so a session stays on its first-frame wait.
+   */
+  remoteDesktop?: MockDesktop;
   /**
    * `create_connection` never resolves, so a tab stays on its connect overlay
    * (#5068) — except host `fail.example` (rejects: auth refused),
@@ -1771,6 +1786,11 @@ export function handleCommand(cmd: string, args: Args): unknown {
         ? VISUAL_SESSION_ID
         : `${VISUAL_SESSION_ID}-${terminalSessions}`;
     }
+    case "remote_desktop_subscribe_frames":
+      return subscribeDesktopFrames(args?.channel);
+    case "remote_desktop_request_full_frame":
+      sendDesktopFrame(scenario.remoteDesktop);
+      return null;
     case "resize_terminal":
       (window.__VISUAL_RESIZES__ ??= []).push({
         sessionId: String(args?.sessionId ?? ""),
@@ -1779,14 +1799,17 @@ export function handleCommand(cmd: string, args: Args): unknown {
       });
       return null;
     case "plugin:dialog|open":
+      if (scenario.pluginJsInstall) return PLUGIN_JS_PACKAGE;
       return scenario.pluginUpdate ? PLUGIN_UPDATE_PACKAGE : (scenario.openFile?.path ?? null);
     case "plugin:fs|read_text_file":
       return Array.from(new TextEncoder().encode(scenario.openFile?.text ?? ""));
     case "preview_plugin":
       // Answered at once, like every other mock: a loading toast dismissed
       // before it mounted is still removed (#4812).
+      if (scenario.pluginJsInstall) return PLUGIN_JS_PREVIEW;
       return scenario.pluginUpdate ? PLUGIN_UPDATE_PREVIEW : null;
     case "assess_plugin_trust":
+      if (scenario.pluginJsInstall) return PLUGIN_JS_TRUST;
       return scenario.pluginUpdate ? PLUGIN_UPDATE_TRUST : null;
     case "discover_mobaxterm_configs":
       return scenario.mobaxtermImport ? MOBAXTERM_CANDIDATES : [];

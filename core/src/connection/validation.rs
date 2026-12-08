@@ -150,6 +150,21 @@ fn validate_field_type(
                 });
             }
         }
+        FieldType::BaudRate { .. } => {
+            // Any positive integer, as a number or a numeric string: the
+            // options are suggestions, a custom rate is valid too (#6931).
+            let rate = match value {
+                serde_json::Value::String(s) => s.trim().parse::<u32>().ok(),
+                serde_json::Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
+                _ => None,
+            };
+            if !rate.is_some_and(|r| r > 0) {
+                errors.push(ValidationError {
+                    field: key.to_string(),
+                    message: format!("{label} must be a positive whole number"),
+                });
+            }
+        }
         FieldType::Port => {
             if let Some(n) = value.as_f64() {
                 let n = n as i64;
@@ -974,6 +989,63 @@ mod tests {
         });
         let errors = validate_settings(&schema, &settings);
         assert!(errors.is_empty());
+    }
+
+    fn baud_rate_field() -> SettingsField {
+        SettingsField {
+            key: "baudRate".to_string(),
+            label: "Baud rate".to_string(),
+            description: None,
+            help_text: None,
+            field_type: FieldType::BaudRate {
+                options: vec![SelectOption {
+                    value: "115200".to_string(),
+                    label: "115200".to_string(),
+                    description: None,
+                }],
+            },
+            required: true,
+            default: None,
+            placeholder: None,
+            supports_env_expansion: false,
+            supports_tilde_expansion: false,
+            visible_when: None,
+        }
+    }
+
+    /// #6931: a listed rate, a custom rate and a JSON number are all valid.
+    #[test]
+    fn baud_rate_accepts_listed_custom_and_numeric_rates() {
+        let schema = schema_with_fields(vec![baud_rate_field()]);
+        for value in [
+            serde_json::json!("115200"),
+            serde_json::json!("1843200"),
+            serde_json::json!(74880),
+        ] {
+            let errors = validate_settings(&schema, &serde_json::json!({ "baudRate": value }));
+            assert!(errors.is_empty(), "{value} must be valid: {errors:?}");
+        }
+    }
+
+    /// #6931: zero, negative, fractional and non-numeric rates are refused.
+    #[test]
+    fn baud_rate_rejects_non_positive_and_non_numeric_rates() {
+        let schema = schema_with_fields(vec![baud_rate_field()]);
+        for value in [
+            serde_json::json!("0"),
+            serde_json::json!(0),
+            serde_json::json!(-9600),
+            serde_json::json!(9600.5),
+            serde_json::json!("fast"),
+            serde_json::json!(true),
+        ] {
+            let errors = validate_settings(&schema, &serde_json::json!({ "baudRate": value }));
+            assert_eq!(errors.len(), 1, "{value} must be refused");
+            assert_eq!(
+                errors[0].message,
+                "Baud rate must be a positive whole number"
+            );
+        }
     }
 
     #[test]

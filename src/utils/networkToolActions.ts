@@ -1,0 +1,163 @@
+/**
+ * Ways into a network tool with a host the app already knows (#6833): a saved
+ * connection's "Network tools" submenu, the next step a failed connect offers,
+ * and the actions on a tool's result rows. Pure helpers, so the wiring is unit
+ * tested without rendering a menu.
+ */
+
+import type { ConnectionErrorKind } from "@/utils/connectionErrorHints";
+import type { ConnectionEditorPrefill, NetworkTool } from "@/types/terminal";
+
+/** Where a saved connection connects to, read from its settings. */
+export interface ConnectionNetworkTarget {
+  host: string;
+  /** The connection's port, when its settings name one. */
+  port?: number;
+}
+
+/** A connection type's default port, used when its settings name none. */
+const DEFAULT_PORT: Record<string, number> = { ssh: 22, telnet: 23, vnc: 5900, rdp: 3389 };
+
+/**
+ * The host (and port) a connection of `type` with `config` reaches, or `null`
+ * when it reaches no network host (a local shell, a serial port).
+ */
+export function connectionNetworkTarget(
+  type: string,
+  config: Record<string, unknown> | undefined
+): ConnectionNetworkTarget | null {
+  const host = typeof config?.host === "string" ? config.host.trim() : "";
+  if (!host) return null;
+  const raw = config?.port;
+  const parsed = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : NaN;
+  const port =
+    Number.isInteger(parsed) && parsed > 0 && parsed <= 65535 ? parsed : DEFAULT_PORT[type];
+  return port ? { host, port } : { host };
+}
+
+/** One entry of a connection's "Network tools" submenu. */
+export interface ConnectionNetworkTool {
+  tool: NetworkTool;
+  label: string;
+  /** The `data-testid` suffix: `context-connection-${testId}`. */
+  testId: string;
+}
+
+/**
+ * The "Network tools" submenu of a saved connection, in order. Ping keeps the
+ * `ping` test id the old "Ping host" item had.
+ */
+export const CONNECTION_NETWORK_TOOLS: readonly ConnectionNetworkTool[] = [
+  { tool: "ping", label: "Ping", testId: "ping" },
+  { tool: "traceroute", label: "Traceroute", testId: "traceroute" },
+  { tool: "port-scanner", label: "Port check", testId: "port-check" },
+];
+
+/**
+ * The arguments that open `tool` on a connection's target: the host, and for
+ * a port check the connection's own port.
+ */
+export function connectionToolPrefill(
+  tool: NetworkTool,
+  target: ConnectionNetworkTarget
+): { host: string; ports?: string } {
+  return tool === "port-scanner" && target.port
+    ? { host: target.host, ports: String(target.port) }
+    : { host: target.host };
+}
+
+/** The network tool a failed connect offers as its next step. */
+export interface NetworkToolStep {
+  tool: NetworkTool;
+  label: string;
+}
+
+/** The labels of the two next-step tools, shared by every failure screen. */
+export const PING_HOST_LABEL = "Ping host";
+export const LOOK_UP_HOST_LABEL = "Look up host";
+
+/**
+ * The tool that helps after a connect failed with `kind` (#6833), or `null`:
+ * an unreachable host or a timeout is pinged, an unresolvable name is looked
+ * up. A refused connect reached the host, so neither helps there.
+ */
+export function networkToolStepFor(kind: ConnectionErrorKind): NetworkToolStep | null {
+  switch (kind) {
+    case "unreachable":
+    case "timeout":
+      return { tool: "ping", label: PING_HOST_LABEL };
+    case "dns":
+      return { tool: "dns-lookup", label: LOOK_UP_HOST_LABEL };
+    default:
+      return null;
+  }
+}
+
+/** An action on one result row of a network tool. */
+export type ResultRowAction =
+  | { kind: "tool"; id: string; label: string; tool: NetworkTool; host: string; ports?: string }
+  | { kind: "new-connection"; id: string; label: string; prefill: ConnectionEditorPrefill };
+
+/** Ping, traceroute and a port scan of `host`: what a found host leads to. */
+export function hostRowActions(host: string): ResultRowAction[] {
+  if (!host) return [];
+  return [
+    { kind: "tool", id: "ping", label: "Ping this host", tool: "ping", host },
+    { kind: "tool", id: "traceroute", label: "Traceroute to this host", tool: "traceroute", host },
+    { kind: "tool", id: "scan-ports", label: "Scan ports", tool: "port-scanner", host },
+  ];
+}
+
+/** The connection types an open port leads to, by port. */
+const CONNECTION_FOR_PORT: Record<number, { typeId: string; label: string }> = {
+  22: { typeId: "ssh", label: "SSH" },
+  23: { typeId: "telnet", label: "Telnet" },
+};
+
+/**
+ * The actions on a port scan's row for `port` on `host` in `state`: check the
+ * port again, ping the host, and for an open SSH or Telnet port a new
+ * connection to it.
+ */
+export function portScanRowActions(host: string, port: number, state: string): ResultRowAction[] {
+  if (!host) return [];
+  const actions: ResultRowAction[] = [
+    {
+      kind: "tool",
+      id: "scan-again",
+      label: "Scan this port again",
+      tool: "port-scanner",
+      host,
+      ports: String(port),
+    },
+    { kind: "tool", id: "ping", label: "Ping this host", tool: "ping", host },
+  ];
+  const connection = CONNECTION_FOR_PORT[port];
+  if (state === "open" && connection) {
+    actions.push({
+      kind: "new-connection",
+      id: `new-${connection.typeId}`,
+      label: `New ${connection.label} connection to this host`,
+      prefill: { type: connection.typeId, config: { host, port } },
+    });
+  }
+  return actions;
+}
+
+/** The actions on a traceroute hop: ping the router that answered. */
+export function hopRowActions(ip: string | null | undefined): ResultRowAction[] {
+  if (!ip) return [];
+  return [
+    { kind: "tool", id: "ping", label: "Ping this hop", tool: "ping", host: ip },
+    { kind: "tool", id: "scan-ports", label: "Scan ports", tool: "port-scanner", host: ip },
+  ];
+}
+
+/** The type names a prefilled new connection's tab title uses. */
+const TYPE_TITLE: Record<string, string> = { ssh: "SSH", telnet: "Telnet" };
+
+/** The title of a prefilled new connection's editor tab: `New SSH connection`. */
+export function newConnectionTitle(prefill: ConnectionEditorPrefill): string {
+  const type = TYPE_TITLE[prefill.type];
+  return type ? `New ${type} connection` : "New connection";
+}
