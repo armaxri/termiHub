@@ -10,6 +10,8 @@
  * and (c) does NOT drop the row (the resource is still live).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureLine } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
@@ -55,7 +57,12 @@ vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {
     ...actual,
-    toast: { ...actual.toast, error: (m: string) => toastError(m), success: vi.fn() },
+    toast: {
+      ...actual.toast,
+      error: (m: string) => toastError(m),
+      failure: (f: ToastFailure) => toastError(failureLine(f)),
+      success: vi.fn(),
+    },
   };
 });
 

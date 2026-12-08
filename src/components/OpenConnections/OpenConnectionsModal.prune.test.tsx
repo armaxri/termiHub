@@ -5,6 +5,8 @@
  * manager map. Routing is already safe, so this is pure resource hygiene.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureLine } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
@@ -46,6 +48,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
       success: (m: string) => toastSuccess(m),
       info: (m: string) => toastInfo(m),
       error: (m: string) => toastError(m),
+      failure: (f: ToastFailure) => toastError(failureLine(f)),
     },
   };
 });

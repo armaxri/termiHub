@@ -6,6 +6,8 @@
  * sees, on success and on failure.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureLine } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
@@ -75,6 +77,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
     toast: {
       ...actual.toast,
       error: (m: string) => toastError(m),
+      failure: (f: ToastFailure) => toastError(failureLine(f)),
       success: (m: string) => toastSuccess(m),
     },
   };
@@ -183,7 +186,7 @@ describe("OpenConnectionsModal — monitoring row actions reach the backend (COV
     await pickInterval(KEY, 10000);
 
     expect(sessionMonitoringSetInterval).toHaveBeenCalledWith(`mon-${KEY}`, 10000);
-    expect(toastError).toHaveBeenCalledWith("Failed to set interval: loop gone");
+    expect(toastError).toHaveBeenCalledWith("Couldn't set interval — loop gone");
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 
@@ -198,7 +201,7 @@ describe("OpenConnectionsModal — monitoring row actions reach the backend (COV
     sessionMonitoringSetPaused.mockRejectedValueOnce(new Error("busy"));
     await click(`monitor-resume-${OTHER}`);
     expect(sessionMonitoringSetPaused).toHaveBeenCalledWith(`mon-${OTHER}`, false);
-    expect(toastError).toHaveBeenCalledWith("Failed to resume monitoring: busy");
+    expect(toastError).toHaveBeenCalledWith("Couldn't resume monitoring — busy");
   });
 
   it("Retry closes the stale subscription and reopens it", async () => {
@@ -219,7 +222,7 @@ describe("OpenConnectionsModal — monitoring row actions reach the backend (COV
 
     await click(`monitor-retry-${KEY}`);
 
-    expect(toastError).toHaveBeenCalledWith("Failed to retry monitoring: host unreachable");
+    expect(toastError).toHaveBeenCalledWith("Couldn't reconnect monitoring — host unreachable");
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 
@@ -262,7 +265,7 @@ describe("OpenConnectionsModal — monitoring row actions reach the backend (COV
 
     expect(sessionMonitoringClose).toHaveBeenCalledTimes(1);
     expect(sessionMonitoringClose).toHaveBeenCalledWith(`mon-${KEY}`);
-    expect(toastError).toHaveBeenCalledWith("Failed to stop monitoring: provider gone");
+    expect(toastError).toHaveBeenCalledWith("Couldn't stop monitoring — provider gone");
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(document.querySelector(`[data-testid="monitor-kill-${OTHER}"]`)).not.toBeNull();
   });

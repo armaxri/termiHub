@@ -15,7 +15,6 @@
   "components/NetworkTools/monitorDelete.ts": 1,
   "components/NetworkTools/NetworkToolsSidebar.tsx": 3,
   "components/NetworkTools/WolPanel.tsx": 4,
-  "components/OpenConnections/OpenConnectionsModal.tsx": 26,
   "components/Plugins/PluginManagerView.tsx": 1,
   "components/Plugins/PluginUpdateSection.tsx": 2,
   "components/Plugins/usePluginFileInstall.ts": 2,
