@@ -7,7 +7,6 @@ import { setNetworkToolRunLocation } from "@/services/networkApi";
 import { THIS_COMPUTER, type RunLocation } from "@/utils/runLocation";
 import type { NetworkTool } from "@/types/terminal";
 import { NETWORK_TOOL_LOCATION } from "./networkToolLocation";
-import { errorMessage } from "@/utils/errorMessage";
 
 interface NetworkToolRunLocationProps {
   tool: NetworkTool;
@@ -41,9 +40,7 @@ export function NetworkToolRunLocation({ tool }: NetworkToolRunLocationProps) {
       setLocation(tool, location); // optimistic
       setNetworkToolRunLocation(key, location).catch((err: unknown) => {
         setLocation(tool, previous); // roll back on failure
-        toast.error("Couldn't change run location", {
-          description: errorMessage(err),
-        });
+        toast.failure({ title: "Couldn't change run location", reason: err });
       });
     },
     [info?.backendKey, tool, value, setLocation]

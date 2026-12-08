@@ -18,7 +18,7 @@ vi.mock("@/utils/ellipsisGap", () => ({
     batches.push(tails);
     for (const tail of tails) options.measured?.(tail);
   },
-  onSiblingTailRoom: () => {},
+  onTailRoom: () => {},
 }));
 
 import { DEFER_MS } from "./useCloseEllipsisGap";

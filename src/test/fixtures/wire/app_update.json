@@ -1,0 +1,30 @@
+{
+  "downloadNetwork": {
+    "kind": "network",
+    "message": "The update download failed: `Download request failed with status: 503 Service Unavailable`"
+  },
+  "downloadSignature": {
+    "kind": "signature",
+    "message": "The update download failed: Invalid signature"
+  },
+  "install": {
+    "kind": "install",
+    "message": "The update could not be installed: invalid updater binary format"
+  },
+  "manifest": {
+    "kind": "manifest",
+    "message": "Could not read the update manifest: Could not fetch a valid release JSON from the remote"
+  },
+  "restart": {
+    "kind": "restart",
+    "message": "The update was installed, but termiHub could not restart itself (denied). Quit and start termiHub again."
+  },
+  "unavailable": {
+    "kind": "unavailable",
+    "message": "In-app update unavailable: this build has no update signing key"
+  },
+  "versionMismatch": {
+    "kind": "versionMismatch",
+    "message": "Update refused: the update manifest offers v0.3.0, not the v0.2.0 you chose to install"
+  }
+}

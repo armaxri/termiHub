@@ -9,7 +9,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
 import { resolveUiLocale } from "@/utils/locale";
 import { formatBuildDate } from "@/utils/formatters";
-import { Button, Spinner, StatusDot, Toggle, Tooltip } from "@/components/ui";
+import { Button, Spinner, StatusDot, Toggle, Tooltip, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import {
   capitalize,
@@ -18,6 +18,9 @@ import {
 } from "@/components/UpdateNotification/developUpdate";
 import { AppUpdateInstallActions } from "@/components/UpdateNotification/AppUpdateInstallActions";
 import { isInAppUpdate, releasePageHint } from "@/components/UpdateNotification/installRoute";
+import { AppUpdateFailureLine } from "@/components/UpdateNotification/AppUpdateFailureLine";
+import { UpdateFailureNotice } from "@/components/UpdateNotification/UpdateFailureNotice";
+import { CHECK_FAILED_COPY } from "@/components/UpdateNotification/appUpdateError";
 import "./UpdateSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { SettingsField } from "./SettingsField";
@@ -43,6 +46,7 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
   const failureReason = useAppStore((s) => s.updateCheckFailureReason);
   const checkForUpdates = useAppStore((s) => s.checkForUpdates);
   const clearSkippedUpdateVersion = useAppStore((s) => s.clearSkippedUpdateVersion);
+  const installFailure = useAppStore((s) => s.appUpdateFailure);
   const settings = useProjectedSettings();
   const updateSettings = useAppStore((s) => s.updateSettings);
 
@@ -65,6 +69,9 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
   // the downloads page, with a hint when the reason is worth knowing.
   const inApp = showUpdateActions && isInAppUpdate(updateInfo);
   const installHint = showUpdateActions ? releasePageHint(updateInfo?.releasePageReason) : null;
+  // A refused signature leaves the downloads page as the only way on (#6898).
+  const rejected =
+    installFailure?.kind === "signature" && installFailure.version === updateInfo?.latestVersion;
 
   const show = (field: string) => !visibleFields || visibleFields.has(field);
 
@@ -78,7 +85,14 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
       };
       await updateSettings(newSettings);
     } catch (err) {
-      frontendLog("update", `Failed to save auto-check preference: ${errorMessage(err)}`);
+      const reason = errorMessage(err);
+      frontendLog("update", `Failed to save auto-check preference: ${reason}`);
+      // The toggle stays where it was; say why (#6898).
+      toast.failure({
+        title: "Couldn't save the automatic update check setting",
+        reason: err,
+        testId: "update-auto-check-error-toast",
+      });
     } finally {
       setSavingAutoCheck(false);
     }
@@ -178,11 +192,7 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
                     Up to date
                   </span>
                 ) : updateCheckState === "error" ? (
-                  <span
-                    className="update-settings__error"
-                    data-testid="update-latest-version"
-                    title={failureReason ?? undefined}
-                  >
+                  <span className="update-settings__error" data-testid="update-latest-version">
                     Check failed
                   </span>
                 ) : isChecking ? (
@@ -203,6 +213,18 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
             </div>
           </div>
 
+          {updateCheckState === "error" && (
+            // The reason in place, never only in a tooltip (#6898).
+            <div className="update-settings__failure">
+              <UpdateFailureNotice
+                summary={CHECK_FAILED_COPY.summary}
+                nextStep={CHECK_FAILED_COPY.nextStep}
+                details={failureReason}
+                testId="update-check-error"
+              />
+            </div>
+          )}
+
           <div className="update-settings__actions">
             <Button
               variant="secondary"
@@ -219,7 +241,7 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
             {inApp && <AppUpdateInstallActions testIdPrefix="update-install" />}
             {showUpdateActions && (
               <Button
-                variant={inApp ? "secondary" : "primary"}
+                variant={inApp && !rejected ? "secondary" : "primary"}
                 size="sm"
                 onClick={handleOpenDownloads}
                 data-testid="update-open-downloads"
@@ -228,6 +250,14 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
               </Button>
             )}
           </div>
+          {inApp && updateInfo && (
+            <div className="update-settings__failure">
+              <AppUpdateFailureLine
+                version={updateInfo.latestVersion}
+                testId="update-install-error"
+              />
+            </div>
+          )}
           {installHint && (
             <p className="update-settings__install-hint" data-testid="update-install-hint">
               {installHint}

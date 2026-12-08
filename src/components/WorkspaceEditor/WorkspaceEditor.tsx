@@ -600,7 +600,11 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
 
         <ImportedItemsSection tabGroupDefs={tabGroupDefs} />
 
-        <WorkspaceSettingsSection value={settings} onChange={setSettings} />
+        <WorkspaceSettingsSection
+          value={settings}
+          onChange={setSettings}
+          focusDefaultDirectory={meta.focusRequest?.nonce}
+        />
       </div>
 
       <div className="workspace-editor__actions" {...TOAST_AVOID_PROPS}>

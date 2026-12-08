@@ -1,8 +1,8 @@
 import { Download, RotateCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Button, Progress, toast } from "@/components/ui";
-import { errorMessage } from "@/utils/errorMessage";
+import { Button, Progress } from "@/components/ui";
 import { downloadLabel } from "./installRoute";
+import { downloadUpdate, restartToUpdate } from "./appUpdateActions";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./AppUpdateInstallActions.css";
 
@@ -17,29 +17,20 @@ export interface AppUpdateInstallActionsProps {
  * progress, then "Restart to update". Each step needs its own click; nothing
  * installs on its own. Render only for an update whose `installMethod` is
  * `inApp` — the caller keeps "Open downloads page" next to it as the fallback.
+ *
+ * A failure toasts one plain sentence and the next step per kind (#6898); only
+ * a dropped download offers "Retry". After a rejected signature the download
+ * button is gone for that version: the file was refused, and the downloads page
+ * is the way on. The caller shows the failure inline with
+ * `AppUpdateFailureLine`.
  */
 export function AppUpdateInstallActions({ testIdPrefix }: AppUpdateInstallActionsProps) {
   const install = useAppStore((s) => s.appUpdateInstall);
-  const downloadAppUpdate = useAppStore((s) => s.downloadAppUpdate);
-  const restartToInstallUpdate = useAppStore((s) => s.restartToInstallUpdate);
+  const failure = useAppStore((s) => s.appUpdateFailure);
+  const offeredVersion = useAppStore((s) => s.updateInfo?.latestVersion ?? null);
 
-  const handleDownload = async () => {
-    try {
-      await downloadAppUpdate();
-      // toast-policy: background — the download finished in the background
-      toast.success("Update downloaded and verified. Restart to finish.");
-    } catch (err) {
-      toast.error(`Could not download the update: ${errorMessage(err)}`);
-    }
-  };
-
-  const handleRestart = async () => {
-    try {
-      await restartToInstallUpdate();
-    } catch (err) {
-      toast.error(`Could not install the update: ${errorMessage(err)}`);
-    }
-  };
+  const handleDownload = () => downloadUpdate(testIdPrefix);
+  const handleRestart = () => restartToUpdate(testIdPrefix);
 
   if (install.phase === "downloading") {
     const label = downloadLabel(install.downloaded, install.total);
@@ -70,6 +61,9 @@ export function AppUpdateInstallActions({ testIdPrefix }: AppUpdateInstallAction
       </Button>
     );
   }
+
+  // A refused signature is never retried from here (#6898).
+  if (failure?.kind === "signature" && failure.version === offeredVersion) return null;
 
   return (
     <Button

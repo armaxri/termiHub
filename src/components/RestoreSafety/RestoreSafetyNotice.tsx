@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { History } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button, ConfirmDialog } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { RestoreSafetyNotice as Notice } from "@/types/backup";
 import "./RestoreSafetyNotice.css";
@@ -29,8 +29,18 @@ export function noticeText(notice: Notice): string {
   if (notice.kind === "undone") {
     return `The restore of ${record.source} was undone. Your previous ${parts} are back.`;
   }
-  return `Restored ${parts} from ${record.source}. Your previous setup was saved, so you can undo this restore.`;
+  return `Restored ${parts} from ${record.source}. A ${SAFETY_COPY} was saved, so you can undo this restore. Undo is only offered here.`;
 }
+
+/** The one name for the file a restore saves first (#6887). */
+export const SAFETY_COPY = "safety copy of your previous setup";
+
+/** What Keep safety copy does: close the notice, keep the file for a while. */
+export const KEEP_HINT =
+  "Keep safety copy closes this notice and keeps the safety copy until the next restore or for 30 days.";
+
+/** The consequence of deleting the safety copy, shown before it runs. */
+export const DELETE_CONFIRM_TEXT = `This deletes the ${SAFETY_COPY}. You can no longer undo this restore.`;
 
 /** What Undo restore does, shown before it runs. */
 export function undoConfirmText(notice: Notice): string {
@@ -51,6 +61,7 @@ export function RestoreSafetyNotice({
   onClose,
 }: RestoreSafetyNoticeProps) {
   const [confirming, setConfirming] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const restored = notice.kind === "restored";
 
   return (
@@ -64,6 +75,11 @@ export function RestoreSafetyNotice({
       <p className="restore-safety__message" data-testid="restore-safety-message">
         {confirming ? undoConfirmText(notice) : noticeText(notice)}
       </p>
+      {restored && !confirming && (
+        <p className="restore-safety__hint" data-testid="restore-safety-keep-hint">
+          {KEEP_HINT}
+        </p>
+      )}
       {error && (
         <p className="restore-safety__error" role="alert" data-testid="restore-safety-error">
           {error}
@@ -90,22 +106,13 @@ export function RestoreSafetyNotice({
         {restored && !confirming && (
           <>
             <Button
-              variant="ghost"
-              size="sm"
-              onClick={onDelete}
-              errorToast={false}
-              data-testid="restore-safety-delete"
-            >
-              Delete copy
-            </Button>
-            <Button
               variant="secondary"
               size="sm"
               onClick={onShowFile}
               errorToast={false}
               data-testid="restore-safety-show-file"
             >
-              Show file
+              Show safety copy
             </Button>
             <Button
               variant="secondary"
@@ -113,7 +120,7 @@ export function RestoreSafetyNotice({
               onClick={onClose}
               data-testid="restore-safety-keep"
             >
-              Keep
+              Keep safety copy
             </Button>
             <Button
               variant="secondary"
@@ -122,6 +129,14 @@ export function RestoreSafetyNotice({
               data-testid="restore-safety-undo"
             >
               Undo restore
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => setConfirmingDelete(true)}
+              data-testid="restore-safety-delete"
+            >
+              Delete safety copy…
             </Button>
           </>
         )}
@@ -136,6 +151,23 @@ export function RestoreSafetyNotice({
           </Button>
         )}
       </div>
+      <ConfirmDialog
+        open={restored && confirmingDelete}
+        title="Delete the safety copy?"
+        variant="danger"
+        message={DELETE_CONFIRM_TEXT}
+        confirmLabel="Delete safety copy"
+        confirmVariant="danger"
+        confirmErrorToast={false}
+        confirmOnEnter={false}
+        testIdBase="restore-safety-delete"
+        data-testid="restore-safety-delete-dialog"
+        onConfirm={async () => {
+          await onDelete();
+          setConfirmingDelete(false);
+        }}
+        onCancel={() => setConfirmingDelete(false)}
+      />
     </div>
   );
 }

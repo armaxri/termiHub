@@ -7738,6 +7738,7 @@ dependencies = [
  "json-patch 3.0.1",
  "keyring",
  "libc",
+ "minisign-verify",
  "notify-debouncer-full",
  "num-bigint 0.4.8",
  "objc2",

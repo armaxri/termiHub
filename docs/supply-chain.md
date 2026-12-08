@@ -38,6 +38,9 @@ reviewed. Every overridden package below is dev/build-time only, except
 `monaco-editor>dompurify` and `@radix-ui/react-tooltip>@radix-ui/react-dismissable-layer`, which
 ship in the app bundle. The Radix row is not a security pin: it keeps every Radix layer on one
 copy of the package, so tooltips, menus and dialogs share one Escape/outside-click stack (#6711).
+`@radix-ui/react-popover` (the "?" help tips, #6902) is pinned exactly to `1.1.15` in
+`package.json` for the same reason: it is the release that depends on dismissable-layer `1.1.11`.
+Bump it only together with the other Radix layers.
 
 | Override                                                    | Pin              | Parent (declared range)                                                                             | Advisory                                                                                                                                 | Removal condition                                                            |
 | ----------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |

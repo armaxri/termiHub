@@ -148,6 +148,7 @@ export function OpenPortsPanel() {
             icon={<RefreshCw size={ICON_SIZE.sm} />}
             pendingLabel="Refreshing…"
             errorToast={false}
+            successFlash={false}
             onClick={handleRefresh}
             disabled={loading}
             aria-busy={loading || undefined}

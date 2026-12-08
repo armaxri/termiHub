@@ -331,6 +331,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
               icon={<Play size={ICON_SIZE.sm} />}
               pendingLabel="Starting…"
               errorToast={false}
+              successFlash={false}
               type="submit"
               disabled={!canStart}
               onClick={handleStart}

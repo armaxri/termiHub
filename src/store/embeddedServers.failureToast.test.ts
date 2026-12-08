@@ -5,12 +5,19 @@
  * sidebar already shows on the row is not toasted.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 
 import type { ProjectionCacheState } from "@/services/transport";
 import type { EmbeddedServerConfig, ServerState } from "@/types/embeddedServer";
 
 const { regions, startMock, toastMock } = vi.hoisted(() => ({
-  toastMock: { error: vi.fn(), dismiss: vi.fn(), loading: vi.fn(), success: vi.fn() },
+  toastMock: {
+    error: vi.fn(),
+    dismiss: vi.fn(),
+    loading: vi.fn(),
+    success: vi.fn(),
+  },
   /** One entry per live region client, newest last. */
   regions: [] as { region: string; push: (state: ProjectionCacheState) => void }[],
   startMock: vi.fn(() => Promise.resolve()),
@@ -80,7 +87,10 @@ vi.mock("@/services/embeddedServerApi", () => ({
 
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
-  return { ...actual, toast: toastMock };
+  return {
+    ...actual,
+    toast: { ...toastMock, failure: (f: ToastFailure) => failureTo(toastMock.error, f) },
+  };
 });
 
 import { useAppStore } from "./appStore";
@@ -148,9 +158,7 @@ afterEach(() => {
 describe("file servers — the start-failure toast belongs to its server (#6248)", () => {
   it("ends the failure toast once the server runs", async () => {
     await failStart("s1");
-    expect(toastMock.error).toHaveBeenCalledWith("Failed to start docs", {
-      description: "port in use",
-    });
+    expect(toastMock.error).toHaveBeenCalledWith(`Couldn't start docs — port in use`);
     push(state("s1", "error"), state("s2", "stopped"));
     expect(toastMock.dismiss).not.toHaveBeenCalled();
     push(state("s1", "starting"), state("s2", "stopped"));
@@ -181,6 +189,6 @@ describe("file servers — the start-failure toast belongs to its server (#6248)
   it("toasts a failure that is not a start of a service as before", async () => {
     useAppStore.setState({ sidebarView: "services", sidebarCollapsed: false });
     await told("stop", "docs", Promise.reject(new Error("busy"))).catch(() => {});
-    expect(toastMock.error).toHaveBeenCalledWith("Failed to stop docs", { description: "busy" });
+    expect(toastMock.error).toHaveBeenCalledWith(`Couldn't stop docs — busy`);
   });
 });

@@ -80,6 +80,7 @@ const en = {
   "connection.hint.dns":
     "The host name could not be resolved. Check its spelling, and your DNS or VPN settings.",
   "connection.action.edit": "Edit connection",
+  "connection.action.openSettings": "Open Settings",
   // The user rejected the server's host key in the trust prompt (#5185).
   "connection.heading.hostKeyRejected": "You rejected the host key",
   "connection.hint.hostKeyRejected":
@@ -136,6 +137,15 @@ const en = {
   "connection.hint.shellFix.connection": "Check the Shell setting of this connection.",
   "connection.hint.shellFix.default": "Check the default shell in Settings ▸ General.",
   "connection.hint.shellFix.named": "Check the path, or choose another shell.",
+  // A local shell that started in home because its starting directory is
+  // missing (#6757): the strip above the terminal.
+  "terminal.directoryFallback.heading": "Starting directory not found",
+  "terminal.directoryFallback.detail":
+    "{missing} does not exist, so the shell started in {startedIn}.",
+  "terminal.directoryFallback.defaultDirectory": "the default directory",
+  "terminal.directoryFallback.editConnection": "Edit connection",
+  "terminal.directoryFallback.editWorkspace": "Edit workspace",
+  "terminal.directoryFallback.dismiss": "Dismiss starting directory notice",
   "connection.details.show": "Details",
   "connection.details.copy": "Copy error",
   "connection.details.copied": "Error copied to clipboard",
@@ -949,6 +959,9 @@ const en = {
   "service.state.error": "Error",
   "service.state.needsConnection": "Needs a connection",
   "service.state.notReachable": "Not reachable",
+  // A waiting row under its offline agent's line (#6888): "Waiting for agent · until 14:32".
+  "service.state.waitingForAgent": "Waiting for agent",
+  "service.reason.waitingUntil": "until {time}",
   // What a file server is for (#6028, #6036), in the same words everywhere.
   "share.type.label": "What it is for",
   "share.type.http.label": "Web server",
@@ -1113,6 +1126,8 @@ const en = {
   "service.reason.needsConnection": "Its SSH connection was deleted.",
   "service.action.start": "Start",
   "service.action.stop": "Stop",
+  // Stop on a row whose agent is offline queues the stop (#6888).
+  "service.action.stop.whenAgentBack": "Stops it when the agent connects",
   "service.action.cancelStart": "Cancel start",
   "service.action.cancel": "Cancel",
   "service.action.stopWaiting": "Don't start",
@@ -1177,17 +1192,22 @@ const en = {
     'No service matches "{query}". Search finds names, types, machines, folders and ports.',
   "service.group.tunnels": "SSH tunnels",
   "service.group.fileServers": "File servers",
+  // The line of an offline agent: a group header like the others, its name, its
+  // state and how many services it has, and one short line under it (#6888).
+  "service.agent.offline": "Offline",
+  "service.agent.count.one": "1 service",
+  "service.agent.count": "{count} services",
+  "service.agent.note.unknown":
+    "Services on this agent may still be running; termiHub cannot check until it connects.",
+  "service.agent.note.waiting": "Its services start when it connects.",
   // In one reading (#6117, F-007).
-  "service.agent.stopping": "Not connected. {services} will stop when the agent is back.",
+  "service.agent.note.stopping": "Its services stop when it connects.",
+  // The tooltip of the line: which ones, by kind (#6888).
+  "service.agent.tip.waiting": "Start when it connects: {services}",
+  "service.agent.tip.unknown": "May still run there: {services}",
+  "service.agent.tip.stopping": "Stop when it connects: {services}",
   "service.agent.keepAll": "Keep all running",
-  "service.agent.keepFailed": "Failed to keep them running",
-  "service.agent.offline":
-    "Not connected. {services} may still run there; termiHub will know when the agent is back.",
-  // Matches the rows' "Waiting · Starts when its agent connects" (#6327, svc-r2).
-  "service.agent.waiting":
-    "Not connected. Waiting for it: {services}; each starts when it connects.",
-  "service.agent.waitingAndOffline":
-    "Not connected. Waiting for it: {waiting}; each starts when it connects. {services} may still run there.",
+  "service.agent.keepFailed": "Couldn't keep them running",
   "service.agent.tunnel": "1 tunnel",
   "service.agent.tunnels": "{count} tunnels",
   "service.agent.server": "1 file server",

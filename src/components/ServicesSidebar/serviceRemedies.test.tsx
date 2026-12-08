@@ -3,6 +3,8 @@
  * (#6063, S-005).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 
@@ -17,7 +19,15 @@ const { connectAgent, toastError, checkEmbeddedServers, keepEmbeddedServerRunnin
 vi.mock("@/utils/connectAgent", () => ({ connectAgentWithCredentials: connectAgent }));
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
-  return { ...actual, toast: { ...actual.toast, error: toastError, success: vi.fn() } };
+  return {
+    ...actual,
+    toast: {
+      ...actual.toast,
+      error: toastError,
+      failure: (f: ToastFailure) => failureTo(toastError, f),
+      success: vi.fn(),
+    },
+  };
 });
 vi.mock("@/services/embeddedServerApi", () => ({
   listNetworkInterfaces: vi.fn(() => Promise.resolve([])),
@@ -140,9 +150,9 @@ describe("Use another port", () => {
     await tunnel({}, { cause: "portInUse" });
     await press("tunnel-use-port-t");
     expect(actions.startTunnel).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalledWith('Failed to change the port of "Shop database"', {
-      description: "disk full",
-    });
+    expect(toastError).toHaveBeenCalledWith(
+      `Couldn't change the port of "Shop database" — disk full`
+    );
   });
 
   it("saves the server with it, without moving it, then starts it", async () => {
@@ -159,7 +169,7 @@ describe("Use another port", () => {
     await server({}, { cause: "portInUse" });
     await press("server-use-port-s");
     expect(actions.startEmbeddedServer).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalledWith("Failed to start Docs", { description: "disk full" });
+    expect(toastError).toHaveBeenCalledWith(`Couldn't start Docs — disk full`);
   });
 
   it("or the editor", async () => {
@@ -212,7 +222,7 @@ describe("the others", () => {
     expect(keepEmbeddedServerRunning).toHaveBeenCalledWith("s");
     keepEmbeddedServerRunning.mockRejectedValueOnce(new Error("no"));
     await press("server-keep-running-s");
-    expect(toastError).toHaveBeenCalledWith("Failed to keep running Docs", { description: "no" });
+    expect(toastError).toHaveBeenCalledWith(`Couldn't keep running Docs — no`);
   });
 
   it("Let devices reach it opens the settings of a server no device reaches (#6076)", async () => {

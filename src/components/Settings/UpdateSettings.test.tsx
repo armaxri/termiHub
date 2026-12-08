@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
 import { UpdateSettings } from "./UpdateSettings";
 import { checkA11y } from "@/test/axe";
+import { toast } from "@/components/ui";
 
 vi.mock("@/themes", () => ({
   applyTheme: vi.fn(),
@@ -166,8 +167,31 @@ describe("UpdateSettings", () => {
     await render();
     const latest = query("update-latest-version");
     expect(latest?.textContent).toBe("Check failed");
-    expect(latest?.getAttribute("title")).toBe("GitHub API returned HTTP 503");
     expect(query("update-last-checked")?.textContent).not.toBe("Never");
+  });
+
+  it("shows why a check failed in place, not in a tooltip (#6898)", async () => {
+    useAppStore.setState({
+      updateCheckState: "error",
+      updateCheckFailureReason: "GitHub API returned HTTP 503",
+      updateInfo: null,
+    });
+    await render();
+    expect(query("update-latest-version")?.getAttribute("title")).toBeNull();
+    const notice = query("update-check-error");
+    expect(notice?.getAttribute("role")).toBe("alert");
+    expect(query("update-check-error-summary")?.textContent).toBe(
+      "Couldn't check for updates. Check your connection and try again."
+    );
+    expect(query("update-check-error-details")?.textContent).toBe("GitHub API returned HTTP 503");
+    expect(query("update-check-now")).not.toBeNull();
+    expect(await checkA11y(container)).toHaveNoViolations();
+  });
+
+  it("shows no failure line after a successful check (#6898)", async () => {
+    useAppStore.setState({ updateCheckState: "up-to-date", updateInfo: null });
+    await render();
+    expect(query("update-check-error")).toBeNull();
   });
 
   it("does not say 'Not checked for this build' for a feed-backed result without a URL (#5651)", async () => {
@@ -366,6 +390,94 @@ describe("UpdateSettings", () => {
       expect(query("update-open-downloads")).not.toBeNull();
     });
 
+    it("keeps a refused signature in place and leaves only the downloads page (#6898)", async () => {
+      useAppStore.setState({
+        updateCheckState: "available",
+        updateInfo: { ...update, installMethod: "inApp" },
+        appUpdateFailure: {
+          kind: "signature",
+          message: "The update download failed: Invalid signature",
+          version: "0.2.0",
+        },
+      });
+      await render();
+      expect(query("update-install-error-summary")?.textContent).toBe(
+        "The downloaded update failed its signature check and was discarded. Nothing was installed. Use “Open downloads page”, and report this if it happens again."
+      );
+      expect(query("update-install-error-details")?.textContent).toBe(
+        "The update download failed: Invalid signature"
+      );
+      // Never an offer to download (or install) the refused file again.
+      expect(query("update-install-download")).toBeNull();
+      expect(query("update-open-downloads")?.className).toContain("ui-btn--primary");
+    });
+
+    it("ignores a failure of another version (#6898)", async () => {
+      useAppStore.setState({
+        updateCheckState: "available",
+        updateInfo: { ...update, installMethod: "inApp" },
+        appUpdateFailure: { kind: "signature", message: "x", version: "0.1.9" },
+      });
+      await render();
+      expect(query("update-install-error")).toBeNull();
+      expect(query("update-install-download")).not.toBeNull();
+    });
+
+    it("toasts a dropped download with a Retry that downloads again (#6898)", async () => {
+      const error = vi.spyOn(toast, "error");
+      const downloadAppUpdate = vi
+        .fn()
+        .mockRejectedValueOnce({ kind: "network", message: "reset", version: "0.2.0" })
+        .mockResolvedValue(undefined);
+      useAppStore.setState({
+        updateCheckState: "available",
+        updateInfo: { ...update, installMethod: "inApp" },
+        downloadAppUpdate,
+      });
+      await render();
+      await act(async () => {
+        (query("update-install-download") as HTMLElement).click();
+      });
+      expect(error).toHaveBeenCalledWith(
+        "Update download stopped",
+        expect.objectContaining({
+          description:
+            "The download stopped before it finished. Nothing was installed. Check your connection and retry.",
+          action: expect.objectContaining({ label: "Retry" }),
+        })
+      );
+      const retry = error.mock.calls[0][1]?.action;
+      await act(async () => {
+        retry?.onClick();
+      });
+      expect(downloadAppUpdate).toHaveBeenCalledTimes(2);
+    });
+
+    it("toasts a refused signature without a Retry and without the raw error twice (#6898)", async () => {
+      const error = vi.spyOn(toast, "error");
+      const downloadAppUpdate = vi.fn().mockRejectedValue({
+        kind: "signature",
+        message: "The update download failed: Invalid signature",
+        version: "0.2.0",
+      });
+      useAppStore.setState({
+        updateCheckState: "available",
+        updateInfo: { ...update, installMethod: "inApp" },
+        downloadAppUpdate,
+      });
+      await render();
+      await act(async () => {
+        (query("update-install-download") as HTMLElement).click();
+      });
+      expect(error).toHaveBeenCalledTimes(1);
+      const [title, opts] = error.mock.calls[0];
+      expect(title).toBe("Update rejected");
+      expect(opts?.description).toMatch(/failed its signature check and was discarded/);
+      expect(opts?.description).toMatch(/Nothing was installed/);
+      expect(opts?.description).not.toMatch(/download failed/i);
+      expect(opts?.action).toBeUndefined();
+    });
+
     it("has no a11y violations while downloading", async () => {
       useAppStore.setState({
         updateCheckState: "available",
@@ -406,6 +518,24 @@ describe("UpdateSettings", () => {
         (query("update-auto-check") as HTMLElement).click();
       });
       expect(mockedInvoke).toHaveBeenCalledWith("set_update_auto_check", { enabled: false });
+    });
+
+    it("says so when the setting cannot be saved (#6898)", async () => {
+      const error = vi.spyOn(toast, "error");
+      mockedInvoke.mockImplementation((cmd) =>
+        cmd === "set_update_auto_check"
+          ? Promise.reject(new Error("disk full"))
+          : Promise.resolve(undefined)
+      );
+      await render();
+      await act(async () => {
+        (query("update-auto-check") as HTMLElement).click();
+      });
+      expect(error).toHaveBeenCalledWith(
+        "Couldn't save the automatic update check setting",
+        expect.objectContaining({ description: "disk full" })
+      );
+      expect(query("update-auto-check")?.getAttribute("aria-checked")).toBe("true");
     });
 
     it("has no a11y violations", async () => {

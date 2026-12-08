@@ -10,7 +10,7 @@ import {
   type Transport,
 } from "@/services/transport";
 import { TunnelConfig, TunnelState, TunnelStatus } from "@/types/tunnel";
-import { frontendLog } from "@/utils/frontendLog";
+import { fireAndForget, frontendLog } from "@/utils/frontendLog";
 
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
@@ -208,7 +208,10 @@ function resolveFirstConnectToasts(
     if (nextStatus === "error") {
       const detail = nextStates[id]?.error ?? "connection failed";
       unwatch(id);
-      showServiceFailure(screen, "tunnel", id, `Failed to ${verb} ${name}: ${detail}`, { toastId });
+      showServiceFailure(screen, "tunnel", id, `Couldn't ${verb} ${name}`, {
+        toastId,
+        reason: detail,
+      });
     } else if (nextStatus && SETTLED_STATUSES.has(nextStatus)) {
       toast.dismiss(toastId);
       unwatch(id);
@@ -275,7 +278,11 @@ async function restoreTunnels(
   try {
     for (const config of configs) await get().saveTunnel(config);
   } catch (err) {
-    toast.error(`Failed to restore ${name}: ${errorMessage(err)}`);
+    toast.failure({
+      title: `Couldn't restore ${name}`,
+      reason: err,
+      retry: () => void restoreTunnels(get, configs, name),
+    });
   }
 }
 
@@ -347,7 +354,13 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
       }
       toast.dismiss(toastId);
     } catch (err) {
-      toast.error(`Failed to delete ${name}: ${errorMessage(err)}`, { id: toastId });
+      toast.failure({
+        title: `Couldn't delete ${name}`,
+        reason: err,
+        id: toastId,
+        retry: () =>
+          fireAndForget(get().deleteTunnel(tunnelId, options), "retry deleting a tunnel"),
+      });
       throw err;
     }
   },
@@ -375,8 +388,11 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     } catch (err) {
       unwatch(tunnelId);
       frontendLog("app_store", `Failed to start tunnel: ${errorMessage(err)}`);
-      const message = `Failed to start ${name}: ${errorMessage(err)}`;
-      showServiceFailure(get(), "tunnel", tunnelId, message, { toastId });
+      showServiceFailure(get(), "tunnel", tunnelId, `Couldn't start ${name}`, {
+        toastId,
+        reason: err,
+        retry: () => fireAndForget(get().startTunnel(tunnelId), "retry starting a tunnel"),
+      });
       throw err;
     } finally {
       _tunnelStartInFlight.delete(tunnelId);
@@ -396,7 +412,12 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
       toast.dismiss(toastId);
     } catch (err) {
       frontendLog("app_store", `Failed to stop tunnel: ${errorMessage(err)}`);
-      toast.error(`Failed to stop ${name}: ${errorMessage(err)}`, { id: toastId });
+      toast.failure({
+        title: `Couldn't stop ${name}`,
+        reason: err,
+        id: toastId,
+        retry: () => fireAndForget(get().stopTunnel(tunnelId), "retry stopping a tunnel"),
+      });
       throw err;
     } finally {
       _tunnelStopInFlight.delete(tunnelId);
@@ -424,8 +445,11 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
     } catch (err) {
       unwatch(tunnelId);
       frontendLog("app_store", `Failed to reconnect tunnel: ${errorMessage(err)}`);
-      const message = `Failed to reconnect ${name}: ${errorMessage(err)}`;
-      showServiceFailure(get(), "tunnel", tunnelId, message, { toastId });
+      showServiceFailure(get(), "tunnel", tunnelId, `Couldn't reconnect ${name}`, {
+        toastId,
+        reason: err,
+        retry: () => fireAndForget(get().reconnectTunnel(tunnelId), "retry reconnecting a tunnel"),
+      });
       throw err;
     } finally {
       _tunnelStopInFlight.delete(tunnelId);
@@ -441,7 +465,11 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
       throwIfRejected(ack, "retry tunnel");
     } catch (err) {
       frontendLog("app_store", `Failed to retry tunnel: ${errorMessage(err)}`);
-      toast.error(`Failed to retry ${name}: ${errorMessage(err)}`);
+      toast.failure({
+        title: `Couldn't reconnect ${name}`,
+        reason: err,
+        retry: () => fireAndForget(get().retryTunnelNow(tunnelId), "retry reconnecting a tunnel"),
+      });
       throw err;
     }
   },
@@ -451,7 +479,11 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
       throwIfRejected(await dispatchTunnelIntent("tunnel.checkAgain", {}), "check tunnels");
     } catch (err) {
       frontendLog("app_store", `Failed to check tunnels: ${errorMessage(err)}`);
-      toast.error(`Failed to check again: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't check tunnels again",
+        reason: err,
+        retry: () => fireAndForget(get().checkTunnelsAgain(), "retry checking tunnels"),
+      });
       throw err;
     }
   },
@@ -462,7 +494,12 @@ export const createTunnelSlice: StateCreator<AppState, [], [], TunnelSlice> = (s
       throwIfRejected(ack, "keep the tunnel running");
     } catch (err) {
       frontendLog("app_store", `Failed to keep a tunnel running: ${errorMessage(err)}`);
-      toast.error(`Failed to keep it running: ${errorMessage(err)}`);
+      toast.failure({
+        title: "Couldn't keep the tunnel running",
+        reason: err,
+        retry: () =>
+          fireAndForget(get().keepTunnelRunning(tunnelId), "retry keeping a tunnel running"),
+      });
       throw err;
     }
   },

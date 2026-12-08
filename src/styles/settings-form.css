@@ -275,11 +275,14 @@
 /* Help icon Button next to boolean field labels: skin comes from the ghost
    Button primitive; only the inline spacing/alignment is bespoke here. */
 /* What the chosen option of a bare-word select means (#6036): its summary,
-   then a help button whose tooltip says more. */
+   then "More about <choice>", which opens more lines in place. A summary too
+   long for the row takes the row, and the link wraps under it (#6902). */
 .settings-form__choice {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-xs);
+  column-gap: var(--spacing-sm);
+  row-gap: 0;
   margin-top: var(--spacing-xs);
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
@@ -292,8 +295,25 @@
   color: var(--text-secondary);
 }
 
-.settings-form__choice .settings-form__help {
-  margin-left: 0;
+/* "More about <choice>": a text disclosure, so it never reads as the "?" help
+   tip (#6902). The chevron turns when the lines are open. */
+.ui-btn.settings-form__choice-toggle {
+  flex-shrink: 0;
+  gap: var(--spacing-xxs);
+}
+
+.settings-form__choice-chevron {
+  transition: transform var(--transition-fast);
+}
+
+.settings-form__choice-toggle[aria-expanded="true"] .settings-form__choice-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-form__choice-chevron {
+    transition: none;
+  }
 }
 
 .settings-form__help,
