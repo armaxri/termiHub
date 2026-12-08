@@ -217,7 +217,7 @@ class TestProductRunCredentialChooser(ProductRunUi, ConnectionsUi, SidebarUi, Sy
     def test_10_dismiss_names_its_outcome(self):
         with self.step(
             "chooser.dismiss",
-            "Dismissing the chooser says 'Don't save this password' and leaves the tick off",
+            "Dismissing the chooser says 'Not for this connection' and leaves the tick off",
             expect="#5825: the SSH editor with Save credentials off, no chooser and no toast",
         ):
             status = self.wait(lambda: self.driver.get_state("credentialStoreStatus"), what="status")
@@ -240,7 +240,7 @@ class TestProductRunCredentialChooser(ProductRunUi, ConnectionsUi, SidebarUi, Sy
             "chooser.vault-step",
             "The vault step: Back at the left edge, a live checklist under the fields",
             expect="#5825: 'Set a master password' with both checklist items met, Back alone "
-            "on the left, 'Don't save this password' and Create vault on the right",
+            "on the left, 'Not for this connection' and Create vault on the right",
         ):
             self.require("chooser.dismiss")
             self._open_editor_and_tick()

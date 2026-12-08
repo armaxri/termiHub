@@ -44,6 +44,9 @@ import {
   ZoomOut,
   RotateCcw,
   Zap,
+  OctagonPause,
+  Plug,
+  ToggleRight,
   type LucideIcon,
 } from "lucide-react";
 
@@ -72,6 +75,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "find-in-terminal": Search,
   "jump-prev-prompt": ArrowUpFromLine,
   "jump-next-prompt": ArrowDownToLine,
+  "scroll-to-latest-output": ArrowDown,
   "select-last-command-output": TextSelect,
   "copy-last-command-output": ClipboardCopy,
   "move-tab-to-new-window": ExternalLink,
@@ -98,6 +102,11 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "close-tab-group": X,
   "next-tab-group": SquareStack,
   "prev-tab-group": SquareStack,
+  // Serial line control (#6753).
+  "serial-send-break": OctagonPause,
+  "serial-toggle-dtr": Plug,
+  "serial-toggle-rts": ToggleRight,
+  "serial-pulse-dtr": RotateCcw,
 };
 
 /** The palette icon of keybinding `action`. */

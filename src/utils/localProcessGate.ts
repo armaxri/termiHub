@@ -8,7 +8,7 @@ import { reachesLocalProcess } from "@/services/automationRunner";
 import type { Automation } from "@/types/generated/Automation";
 import { EXPERIMENTAL_SETTING_PATH } from "@/utils/experimentalSetting";
 
-/** The Settings ▸ Security switch that lets automations run local programs. */
+/** The Settings ▸ Local programs switch that lets automations run local programs (#6677). */
 export const LOCAL_PROGRAMS_SETTING_LABEL = "Allow automations to run local programs";
 
 /** Why such a run does not start. */
@@ -16,18 +16,18 @@ export const LOCAL_PROCESS_REASON =
   `Will not run: it runs a local process, which is experimental. ` +
   `Turn on ${EXPERIMENTAL_SETTING_PATH} to run it.`;
 
-/** Where the Security switch for local programs lives (#6178). */
+/** Where the switch for local programs lives: Automation ▸ Local programs (#6178, #6677). */
 export const LOCAL_PROGRAMS_SETTING_PATH =
-  "Settings ▸ Security ▸ Allow automations to run local programs";
+  "Settings ▸ Local programs ▸ Allow automations to run local programs";
 
-/** Why such a run does not start while the Security switch is off (#6178). */
+/** Why such a run does not start while the local-programs switch is off (#6178). */
 export const LOCAL_PROGRAMS_OFF_REASON =
   `Will not run: it runs a local program, and ${LOCAL_PROGRAMS_SETTING_PATH} is off. ` +
   "Turn it on to run it.";
 
 /**
- * The two switches a local program needs: experimental features, then the Security
- * switch for local programs (#6178). `true` alone stands for the first with the
+ * The two switches a local program needs: experimental features, then the switch
+ * for local programs (#6178). `true` alone stands for the first with the
  * second on.
  */
 export interface LocalProcessSwitches {

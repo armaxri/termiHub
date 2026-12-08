@@ -1,5 +1,5 @@
 import { AlertTriangle } from "lucide-react";
-import { Checkbox } from "@/components/ui";
+import { Button, Checkbox } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
 /** Props for {@link AgentSetupArchNotice}. */
@@ -18,6 +18,11 @@ export interface AgentSetupArchNoticeProps {
   /** The user confirmed installing {@link mismatchedBuild} anyway. */
   allowMismatch: boolean;
   onAllowMismatchChange: (allow: boolean) => void;
+  /**
+   * Switch to the local-file source and open its picker: the unsupported-host
+   * warning offers it where the problem is explained (#6793).
+   */
+  onChooseLocalFile: () => void;
 }
 
 /**
@@ -33,6 +38,7 @@ export function AgentSetupArchNotice({
   mismatchedBuild,
   allowMismatch,
   onAllowMismatchChange,
+  onChooseLocalFile,
 }: AgentSetupArchNoticeProps) {
   if (!hostUnsupported && mismatchedBuild === null) return null;
   const host = `${hostOs} / ${hostArch}`;
@@ -53,6 +59,16 @@ export function AgentSetupArchNotice({
               Use a local binary built for {hostArch}. A build for another processor will not run on
               this host.
             </p>
+            <div className="agent-setup-dialog__warning-action">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onChooseLocalFile}
+                data-testid="agent-setup-arch-choose-local"
+              >
+                Choose local file…
+              </Button>
+            </div>
           </>
         ) : (
           <p className="agent-setup-dialog__warning-title">

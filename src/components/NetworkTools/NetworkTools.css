@@ -135,6 +135,11 @@
   flex-direction: column;
 }
 
+/* The folded New monitor form (#6830): a button, not a full-width bar. */
+.network-panel__new-monitor {
+  align-self: flex-start;
+}
+
 .network-panel__editor .network-panel__form {
   border-top: none;
 }

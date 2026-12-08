@@ -33,6 +33,7 @@ import {
 import { isWindows } from "@/utils/platform";
 import { errorMessage } from "@/utils/errorMessage";
 import { useTerminalRightClickRouting } from "./terminalRightClick";
+import { SerialLineMenuItems } from "@/components/Terminal/SerialLineMenuItems";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
@@ -88,6 +89,11 @@ export interface TerminalContextMenuProps {
    * omits it: splitting the layout behind a zoomed terminal is not visible.
    */
   panelId?: string;
+  /**
+   * The session of a connected, direct serial tab (#6753): the menu then has
+   * the serial section (Send break, DTR, RTS, Pulse DTR).
+   */
+  serialSessionId?: string | null;
   /** The terminal (search bar + slot). */
   children: React.ReactNode;
 }
@@ -112,6 +118,7 @@ export function TerminalContextMenu({
   onRename,
   onSetColor,
   panelId,
+  serialSessionId,
   children,
 }: TerminalContextMenuProps) {
   const {
@@ -299,6 +306,12 @@ export function TerminalContextMenu({
         >
           Clear terminal
         </MenuItem>
+        {serialSessionId && (
+          <SerialLineMenuItems
+            tab={{ id: tabId, sessionId: serialSessionId }}
+            testIdPrefix="terminal-context"
+          />
+        )}
         {panelId && (
           <>
             <MenuSeparator />

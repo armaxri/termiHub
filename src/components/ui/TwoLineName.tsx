@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 
 import { breakAtJoints } from "@/utils/breakAtJoints";
+import { paintMatch, type MatchRange } from "@/utils/textHighlight";
 import { textMeasurer } from "@/utils/textMeasure";
 import { CutName } from "./TruncatedText";
 import "./ui.css";
@@ -19,6 +20,11 @@ export interface TwoLineNameProps {
    * lines at its hyphens instead of being cut on one (#6469).
    */
   joints?: boolean;
+  /**
+   * Part of the name to highlight, e.g. a filter's match (#6848). Painted with
+   * the CSS Custom Highlight API over both lines, so the DOM stays as it is.
+   */
+  highlight?: MatchRange | null;
 }
 
 /**
@@ -106,6 +112,7 @@ export function TwoLineName({
   className,
   "data-testid": testId,
   joints = false,
+  highlight = null,
 }: TwoLineNameProps): React.ReactElement {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [split, setSplit] = useState(-1);
@@ -130,6 +137,17 @@ export function TwoLineName({
     void document.fonts?.ready?.then(measure);
     return () => observer.disconnect();
   }, [text, joints]);
+
+  // Re-painted whenever the lines or their cut change: the ranges point into
+  // their text nodes, which together hold the whole name (#6848).
+  const highlightStart = highlight?.start;
+  const highlightEnd = highlight?.end;
+  useLayoutEffect(() => {
+    if (highlightStart === undefined || highlightEnd === undefined) return undefined;
+    const owner = {};
+    paintMatch(owner, ref.current, { start: highlightStart, end: highlightEnd });
+    return () => paintMatch(owner, null, null);
+  }, [highlightStart, highlightEnd, text, split, tailStart]);
 
   const classes = ["ui-two-lines", className ?? ""].filter(Boolean).join(" ");
   return (

@@ -1,5 +1,11 @@
 import { useLayoutEffect, useState } from "react";
 import { setTransientDeferred } from "./toast";
+import {
+  computeDockedSpan,
+  measureDockChrome,
+  TOAST_DOCKED_WIDTH_VAR,
+  type DockedSpan,
+} from "./toastDock";
 
 /**
  * Attribute marking an element the toast stack must never cover (#5618): an
@@ -256,6 +262,11 @@ export interface ToastPlacement {
   docked: boolean;
   /** Pinned top-right above an editor form, at this top offset (#5830). */
   pinnedTop: number | null;
+  /**
+   * While docked, where the toast moves to keep a dialog's chrome readable
+   * (#6797); `null` when its top-centre spot hides nothing.
+   */
+  dockedSpan: DockedSpan | null;
 }
 
 /** Read a `px` custom property off `<html>`, 0 when unset. */
@@ -277,8 +288,12 @@ function readPxVar(name: string): number {
  * deferred ({@link setTransientDeferred}). Also returns where the stack is
  * pinned above an editor form (#5830, {@link TOAST_PINNED_CLASS}).
  */
-export function useToastAvoidInset(width: number, edge: number): ToastPlacement {
-  const [placement, setPlacement] = useState<ToastPlacement>({ docked: false, pinnedTop: null });
+export function useToastAvoidInset(width: number, edge: number, dockedTop = 0): ToastPlacement {
+  const [placement, setPlacement] = useState<ToastPlacement>({
+    docked: false,
+    pinnedTop: null,
+    dockedSpan: null,
+  });
   useLayoutEffect(() => {
     const root = document.documentElement;
     let frame = 0;
@@ -317,14 +332,26 @@ export function useToastAvoidInset(width: number, edge: number): ToastPlacement 
       );
       isDocked = layout.docked;
       isPinned = layout.pinnedTop !== null;
-      const value = `${layout.inset}px|${layout.width}|${layout.docked}|${layout.pinnedTop}`;
+      const dockedSpan = layout.docked
+        ? computeDockedSpan(measureDockChrome(), {
+            viewportWidth: window.innerWidth,
+            top: dockedTop,
+            height: measureToastHeight(),
+            width: Math.min(width, window.innerWidth - 2 * edge),
+            edge,
+          })
+        : null;
+      const span = dockedSpan ? `${dockedSpan.left},${dockedSpan.top},${dockedSpan.width}` : "none";
+      const value = `${layout.inset}px|${layout.width}|${layout.docked}|${layout.pinnedTop}|${span}`;
       if (value === last) return;
       last = value;
       root.style.setProperty(TOAST_AVOID_INSET_VAR, `${layout.inset}px`);
       root.classList.toggle(TOAST_DOCKED_CLASS, layout.docked);
       root.classList.toggle(TOAST_PINNED_CLASS, isPinned);
       setTransientDeferred(layout.docked);
-      setPlacement({ docked: layout.docked, pinnedTop: layout.pinnedTop });
+      setPlacement({ docked: layout.docked, pinnedTop: layout.pinnedTop, dockedSpan });
+      if (dockedSpan) root.style.setProperty(TOAST_DOCKED_WIDTH_VAR, `${dockedSpan.width}px`);
+      else root.style.removeProperty(TOAST_DOCKED_WIDTH_VAR);
       if (layout.width < width) {
         root.style.setProperty(TOAST_WIDTH_VAR, `${layout.width}px`);
         root.classList.add(TOAST_NARROW_CLASS);
@@ -351,11 +378,12 @@ export function useToastAvoidInset(width: number, edge: number): ToastPlacement 
       window.removeEventListener("resize", schedule);
       root.style.removeProperty(TOAST_AVOID_INSET_VAR);
       root.style.removeProperty(TOAST_WIDTH_VAR);
+      root.style.removeProperty(TOAST_DOCKED_WIDTH_VAR);
       root.classList.remove(TOAST_NARROW_CLASS);
       root.classList.remove(TOAST_DOCKED_CLASS);
       root.classList.remove(TOAST_PINNED_CLASS);
       setTransientDeferred(false);
     };
-  }, [width, edge]);
+  }, [width, edge, dockedTop]);
   return placement;
 }

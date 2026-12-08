@@ -30,6 +30,22 @@ pub(crate) fn process_cwd(pid: u32) -> Option<String> {
     Some(cwd.to_string_lossy().into_owned()).filter(|c| !c.is_empty())
 }
 
+/// The program name of process `pid` (`make`), from the operating system
+/// (#6804).
+#[cfg_attr(not(unix), allow(dead_code))]
+pub(crate) fn process_name(pid: u32) -> Option<String> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    let pid = Pid::from_u32(pid);
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[pid]),
+        false,
+        ProcessRefreshKind::nothing(),
+    );
+    let name = system.process(pid)?.name().to_string_lossy().into_owned();
+    Some(name).filter(|n| !n.is_empty())
+}
+
 /// One process, as [`innermost_same_program`] sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ProcessEntry {
@@ -207,5 +223,14 @@ mod tests {
             std::path::Path::new(&cwd).canonicalize().ok(),
             expected.canonicalize().ok()
         );
+    }
+
+    /// A real process is named by the operating system (#6804); a pid that
+    /// does not exist is not.
+    #[test]
+    fn process_name_reads_a_real_process() {
+        let name = process_name(std::process::id()).expect("own name");
+        assert!(!name.is_empty());
+        assert_eq!(process_name(u32::MAX - 1), None);
     }
 }

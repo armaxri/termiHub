@@ -157,6 +157,10 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   const [submitError, setSubmitError] = useState<SetupFailureView | null>(null);
 
   const configRef = useRef<RemoteAgentConfig | null>(null);
+  // The local-file path field, focused when an unsupported host opens the
+  // dialog on that source (#6793).
+  const localPathRef = useRef<HTMLInputElement>(null);
+  const [focusLocalPath, setFocusLocalPath] = useState(false);
   // The progress listener is registered from the Start Setup click; the group
   // unlistens it on unmount, including one still registering (#4576).
   const progressListener = useListenerGroup();
@@ -173,6 +177,13 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   const hostSuffix =
     detectedInfo && isKnownSuffix(detectedInfo.archSuffix) ? detectedInfo.archSuffix : null;
   const hostUnsupported = detectedInfo !== null && hostSuffix === null;
+  // No build is released for an unsupported host: the network sources have
+  // nothing to fetch until the user picks a build for another processor by
+  // hand (#6793). Why, said in place on each.
+  const networkSourcesReason =
+    hostUnsupported && selectedArch === null && detectedInfo
+      ? `No ${detectedInfo.arch} build is released.`
+      : null;
   // A download of a build that is not the host's own needs the user's
   // explicit confirmation; the backend refuses it otherwise (#6659).
   const mismatchedBuild =
@@ -225,8 +236,13 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       setPhase({ kind: "ready", archInfo });
       setSelectedArch(isKnownSuffix(archInfo.archSuffix) ? archInfo.archSuffix : null);
       setAllowMismatch(false);
-      if (archInfo.buildBranch) {
-        setBranchName(archInfo.buildBranch);
+      if (archInfo.buildBranch) setBranchName(archInfo.buildBranch);
+      if (!isKnownSuffix(archInfo.archSuffix)) {
+        // No agent is built for this processor: a local binary is the one
+        // source that can work, so the dialog opens on it (#6793).
+        setBinarySource("local");
+        setFocusLocalPath(true);
+      } else if (archInfo.buildBranch) {
         setBinarySource("branch");
       }
     } catch (err) {
@@ -242,6 +258,13 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   useEffect(() => {
     setRemotePath(isWindows ? WINDOWS_INSTALL_PATH : posixInstallPath);
   }, [isWindows, posixInstallPath]);
+
+  // Put the cursor in the local path once the form shows it (#6793).
+  useEffect(() => {
+    if (!focusLocalPath || phase.kind !== "ready" || binarySource !== "local") return;
+    localPathRef.current?.focus();
+    setFocusLocalPath(false);
+  }, [focusLocalPath, phase.kind, binarySource]);
 
   // Only a Linux target can keep a systemd service ticked (#6692).
   useEffect(() => {
@@ -282,6 +305,12 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       setLocalBinaryPath(selected as string);
     }
   }, []);
+
+  /** The unsupported-host warning's way forward: the local file source, then its picker (#6793). */
+  const handleChooseLocalFile = useCallback(() => {
+    setBinarySource("local");
+    void handleBrowse();
+  }, [handleBrowse]);
 
   const handleSetup = useCallback(async () => {
     if (!configRef.current || phase.kind !== "ready") return;
@@ -486,6 +515,27 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       ? `https://github.com/armaxri/termiHub/releases/download/agent-branch-${sanitizeBranch(branchName.trim())}/termihub-agent-${assetFileTail(selectedArch)}`
       : null;
 
+  // The local file is the one source that can work on an unsupported host:
+  // it leads the list there, so it sits right under the warning (#6793).
+  const localOption = (
+    <SourceOption value="local" selected={binarySource === "local"} label="Use local file">
+      {binarySource === "local" && (
+        <div className="agent-setup-dialog__file-row">
+          <Input
+            ref={localPathRef}
+            value={localBinaryPath}
+            onChange={(e) => setLocalBinaryPath(e.target.value)}
+            placeholder="Path to termihub-agent binary"
+            data-testid="agent-setup-binary-path"
+          />
+          <Button variant="secondary" onClick={handleBrowse} data-testid="agent-setup-browse">
+            Browse
+          </Button>
+        </div>
+      )}
+    </SourceOption>
+  );
+
   const isSubmitDisabled =
     loading ||
     phase.kind !== "ready" ||
@@ -620,6 +670,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
                 mismatchedBuild={mismatchedBuild}
                 allowMismatch={allowMismatch}
                 onAllowMismatchChange={setAllowMismatch}
+                onChooseLocalFile={handleChooseLocalFile}
               />
             </div>
 
@@ -633,10 +684,12 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
                 onValueChange={(v) => setBinarySource(v as "github" | "branch" | "local")}
                 aria-labelledby="agent-setup-binary-source-label"
               >
+                {hostUnsupported && localOption}
                 <SourceOption
                   value="github"
                   selected={binarySource === "github"}
                   label="Download from GitHub"
+                  disabledReason={networkSourcesReason}
                 >
                   {effectiveDownloadUrl && <AgentSetupUrl url={effectiveDownloadUrl} />}
                 </SourceOption>
@@ -645,6 +698,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
                   value="branch"
                   selected={binarySource === "branch"}
                   label="Branch build"
+                  disabledReason={networkSourcesReason}
                 >
                   {binarySource === "branch" && (
                     <>
@@ -659,29 +713,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
                   )}
                 </SourceOption>
 
-                <SourceOption
-                  value="local"
-                  selected={binarySource === "local"}
-                  label="Use local file"
-                >
-                  {binarySource === "local" && (
-                    <div className="agent-setup-dialog__file-row">
-                      <Input
-                        value={localBinaryPath}
-                        onChange={(e) => setLocalBinaryPath(e.target.value)}
-                        placeholder="Path to termihub-agent binary"
-                        data-testid="agent-setup-binary-path"
-                      />
-                      <Button
-                        variant="secondary"
-                        onClick={handleBrowse}
-                        data-testid="agent-setup-browse"
-                      >
-                        Browse
-                      </Button>
-                    </div>
-                  )}
-                </SourceOption>
+                {!hostUnsupported && localOption}
               </RadioGroup>
             </div>
 
@@ -757,6 +789,11 @@ interface SourceOptionProps {
   value: ChoiceValue<"agentBinarySource">;
   label: string;
   selected: boolean;
+  /**
+   * Why this source cannot be used here, said in place of its summary; the
+   * option is disabled while set (#6793).
+   */
+  disabledReason?: string | null;
   /** What only the chosen option shows: the URL, the branch or the file. */
   children?: React.ReactNode;
 }
@@ -768,10 +805,35 @@ interface SourceOptionProps {
  * carry it as their description. The help's lead sentence only restates the
  * summary line, so it is said once (#6721).
  */
-function SourceOption({ value, label, selected, children }: SourceOptionProps) {
+function SourceOption({ value, label, selected, disabledReason, children }: SourceOptionProps) {
   const id = useId();
   const help = choiceHelp("agentBinarySource", value)!;
   const more = help.lines.slice(1).join(" ");
+  if (disabledReason) {
+    // Only the name and why it is off: a source that cannot be picked needs no
+    // explanation of how it works, and the one that can stays in view (#6793).
+    return (
+      <label className="agent-setup-dialog__source-option agent-setup-dialog__source-option--disabled">
+        <div className="agent-setup-dialog__source-option-header">
+          <RadioGroupItem
+            value={value}
+            disabled
+            aria-label={label}
+            aria-describedby={`${id}-reason`}
+            data-testid={`agent-setup-source-${value}`}
+          />
+          <span>{label}</span>
+        </div>
+        <div
+          className="agent-setup-dialog__source-summary"
+          id={`${id}-reason`}
+          data-testid={`agent-setup-source-${value}-disabled-reason`}
+        >
+          {disabledReason}
+        </div>
+      </label>
+    );
+  }
   return (
     <label
       className={`agent-setup-dialog__source-option${selected ? " agent-setup-dialog__source-option--selected" : ""}`}

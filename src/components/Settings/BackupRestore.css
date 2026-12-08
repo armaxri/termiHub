@@ -77,9 +77,12 @@
   color: var(--text-primary);
 }
 
-/* Restore footer: "Credentials will not be restored." on the left, beside the
-   actions (#5631). */
-.backup-restore__skipped {
+/* Restore footer notes on the left, beside the actions: why Restore is greyed
+   (#6695) and "Credentials will not be restored." (#5631). */
+.backup-restore__footer-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
   align-self: center;
   margin-right: auto;
   font-size: var(--font-size-sm);

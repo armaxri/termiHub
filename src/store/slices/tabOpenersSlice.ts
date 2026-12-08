@@ -70,8 +70,15 @@ export interface TabOpenersSlice {
    * pendingSettingsPluginId}; passing none leaves the current category alone.
    * An optional `section` scrolls to that part of the category (the element
    * marked `data-settings-anchor="<section>"`), e.g. Plugins ▸ Browse (#6476).
+   * An optional `search` fills in the Settings search, e.g. from the command
+   * palette's "Search settings for …" (#6675).
    */
-  openSettingsTab: (target?: { category?: string; pluginId?: string; section?: string }) => void;
+  openSettingsTab: (target?: {
+    category?: string;
+    pluginId?: string;
+    section?: string;
+    search?: string;
+  }) => void;
 
   /**
    * Category the Settings panel should switch to when it next reads this, or
@@ -94,8 +101,16 @@ export interface TabOpenersSlice {
    */
   pendingSettingsSection: string | null;
 
+  /**
+   * Text the Settings search should be filled with when the panel next reads
+   * this, or `null`. Set by {@link openSettingsTab} and cleared by the panel
+   * after it applies (#6675).
+   */
+  pendingSettingsSearch: string | null;
+
   openLogViewerTab: () => void;
 
+  /** Open a network tool's tab; the HTTP monitor's single tab is focused if open (#6830). */
   openNetworkDiagnosticTab: (
     tool: NetworkTool,
     prefillHost?: string,
@@ -228,6 +243,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
 
     pendingSettingsSection: null,
 
+    pendingSettingsSearch: null,
+
     openSettingsTab: (target) =>
       setAndReseed((state) => {
         // Deep-link target (#2000): a null category leaves the panel's current
@@ -236,6 +253,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           pendingSettingsCategory: target?.category ?? null,
           pendingSettingsPluginId: target?.pluginId ?? null,
           pendingSettingsSection: target?.section ?? null,
+          pendingSettingsSearch: target?.search ?? null,
         };
         const allLeaves = getAllLeaves(state.rootPanel);
 
@@ -312,6 +330,20 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
     openNetworkDiagnosticTab: (tool, prefillHost, connectionId) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
+        // The HTTP monitor page is one tab (#6830): focus it if it is open.
+        if (tool === "http-monitor") {
+          for (const leaf of allLeaves) {
+            const existing = leaf.tabs.find((t) => t.networkDiagnosticMeta?.tool === tool);
+            if (existing) {
+              const rootPanel = updateLeaf(state.rootPanel, leaf.id, (l) => ({
+                ...l,
+                tabs: l.tabs.map((t) => ({ ...t, isActive: t.id === existing.id })),
+                activeTabId: existing.id,
+              }));
+              return { rootPanel, activePanelId: leaf.id };
+            }
+          }
+        }
         const targetPanelId = state.activePanelId ?? allLeaves[0]?.id;
         if (!targetPanelId) return state;
 

@@ -6,6 +6,7 @@ import { Button } from "./Button";
 import { closeOpenTooltips } from "./Tooltip";
 import { registerInlineStatusSink, toast, type InlineStatus } from "./Toast/toast";
 import { TOAST_AVOID_PROPS } from "./Toast/toastAvoid";
+import { TOAST_DOCK_CHROME_PROPS } from "./Toast/toastDock";
 import "./ui.css";
 
 /**
@@ -398,7 +399,7 @@ export function Modal({
           {/* The provider spans the head too, so a menu in the title (e.g. the
               zoom overlay's tab menu) can portal inside the dialog (#1868). */}
           <ModalPortalContainerContext.Provider value={contentEl}>
-            <div className="ui-modal__head">
+            <div className="ui-modal__head" {...TOAST_DOCK_CHROME_PROPS}>
               <Dialog.Title className="ui-modal__title">{title}</Dialog.Title>
               {headExtra}
               {!hideClose ? (

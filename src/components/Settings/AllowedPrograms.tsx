@@ -12,7 +12,7 @@ interface AllowedProgramsProps {
 }
 
 /**
- * Settings → Security: the programs the user's own automations start without asking,
+ * Settings ▸ Local programs: the programs the user's own automations start without asking,
  * with a warning at those that run whatever they are told to (#6057).
  */
 export function AllowedPrograms({ programs, onRemove }: AllowedProgramsProps) {

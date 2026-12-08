@@ -24,6 +24,16 @@
   font-size: var(--font-size-xs);
 }
 
+/* "3 selected · Clear" while the tree holds a multi-selection (#6838). */
+.connection-list__selection {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xxs) var(--spacing-md);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
 /* Wrapper for the entire Remote Agents section (header + agents) */
 .connection-list__remote-agents {
   display: flex;
@@ -495,6 +505,42 @@
   background-color: var(--text-accent);
 }
 
+/* #6842: a collapsed folder's size, muted at the row's end. */
+.connection-tree__count {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0 var(--spacing-xs);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* #6842: an expanded folder with nothing in it says so and how to fill it. */
+.connection-tree__empty-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-height: 22px;
+  padding-right: var(--spacing-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.connection-tree__empty-hint-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.connection-tree__empty-hint .connection-tree__empty-hint-action {
+  flex-shrink: 0;
+  font-size: inherit;
+  font-style: normal;
+}
+
 /* #5855: keeps a folder being named in line with the folder rows, whose
    chevron leads. */
 .connection-tree__chevron-spacer {
@@ -508,6 +554,17 @@
   background-color: var(--bg-hover);
   outline: 1px dashed var(--accent-color);
   outline-offset: -1px;
+}
+
+/* A dragged folder over itself or a subfolder (#6839): it cannot go there. */
+.connection-tree__folder--drop-refused {
+  cursor: not-allowed;
+  outline: 1px dashed var(--color-error);
+  outline-offset: -1px;
+}
+
+.connection-tree__folder--dragging {
+  opacity: 0.4;
 }
 
 .connection-tree__root-drop--over {

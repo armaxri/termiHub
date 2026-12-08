@@ -5,7 +5,7 @@ import { useAppStore } from "@/store/appStore";
 import { PasswordBackupLink } from "./PasswordBackupLink";
 
 /**
- * Settings ▸ Security ▸ Back up saved passwords (#5860, R-052): one backup flow.
+ * Settings ▸ Passwords ▸ Back up saved passwords (#5860, R-052): one backup flow.
  * The section points to Backup & restore in the words of the chosen store.
  */
 

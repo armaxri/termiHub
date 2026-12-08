@@ -13,6 +13,7 @@ export type SettingsCategory =
   | "safety-prompts"
   | "x-server"
   | "security"
+  | "trusted-hosts"
   | "external-files"
   | "monitoring"
   | "editor"
@@ -20,6 +21,7 @@ export type SettingsCategory =
   | "backup"
   | "import"
   | "schedules"
+  | "local-programs"
   | "portable"
   | "updates";
 
@@ -62,6 +64,10 @@ export interface CategoryGroupDefinition {
  * Automation, data that leaves the app under Security and data; only the X
  * server and portable mode are Advanced. Category ids never change, so every
  * deep link (`openSettingsTab({ category })`) still lands.
+ *
+ * Security is split by what the user is doing (#6677): Passwords keeps the
+ * `security` id, the trust lists have their own page, and the switch that lets
+ * automations run local programs sits under Automation beside Schedules.
  */
 export const CATEGORY_GROUPS: CategoryGroupDefinition[] = [
   {
@@ -83,11 +89,11 @@ export const CATEGORY_GROUPS: CategoryGroupDefinition[] = [
     label: "Connections",
     categories: ["connection-defaults", "serial", "monitoring", "external-files"],
   },
-  { id: "automation", label: "Automation", categories: ["schedules"] },
+  { id: "automation", label: "Automation", categories: ["schedules", "local-programs"] },
   {
     id: "security",
     label: "Security and data",
-    categories: ["security", "safety-prompts", "backup", "import"],
+    categories: ["security", "trusted-hosts", "safety-prompts", "backup", "import"],
   },
   {
     id: "advanced",
@@ -119,7 +125,10 @@ export const CATEGORIES: CategoryDefinition[] = [
   { id: "monitoring", label: "Monitoring" },
   { id: "external-files", label: "External files" },
   { id: "schedules", label: "Schedules" },
-  { id: "security", label: "Security" },
+  { id: "local-programs", label: "Local programs" },
+  // Keeps the `security` id so every existing deep link still lands (#6677).
+  { id: "security", label: "Passwords" },
+  { id: "trusted-hosts", label: "Trusted hosts" },
   { id: "safety-prompts", label: "Safety prompts" },
   { id: "backup", label: "Backup & restore" },
   { id: "import", label: "Import & migration" },
@@ -671,9 +680,12 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     id: "rdpTrustedCertificates",
     label: "Remembered RDP certificates",
     description: "Review and revoke RDP server certificates you chose to trust",
-    category: "security",
+    category: "trusted-hosts",
     experimental: true,
     keywords: [
+      // Under Security until #6677.
+      "security",
+      "trusted hosts",
       "rdp",
       "certificate",
       "cert",
@@ -690,8 +702,11 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     id: "sshTrustedHostKeys",
     label: "Remembered SSH host keys",
     description: "Review and revoke SSH host keys you chose to trust",
-    category: "security",
+    category: "trusted-hosts",
     keywords: [
+      // Under Security until #6677.
+      "security",
+      "trusted hosts",
       "ssh",
       "host key",
       "hostkey",
@@ -710,8 +725,9 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     label: "Local programs run by automations",
     description:
       "Allow automations to run local programs on this computer, and manage which programs and commands are allowed",
-    category: "security",
+    category: "local-programs",
     keywords: [
+      "local programs",
       "automation",
       "workflow",
       "workflow local process execution",
@@ -725,6 +741,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "program",
       "allowlist",
       "authorize",
+      // Under Security until #6677.
       "security",
       "spawn",
     ],
@@ -734,7 +751,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     label: "Imported workspace confirmations",
     description:
       "See and revoke the imported workspace commands and connections confirmed on this machine",
-    category: "security",
+    category: "trusted-hosts",
     keywords: [
       "workspace",
       "imported",
@@ -746,6 +763,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "trust",
       "command",
       "connection",
+      // Under Security until #6677.
       "security",
     ],
   },
@@ -1053,13 +1071,15 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     ],
   },
   {
-    id: "pluginIndexUrl",
-    label: "Plugin index URL",
+    id: "pluginBrowse",
+    label: "Browse plugins",
     description:
-      "Browse plugins: the curated plugin index to list (termiHub-maintained by default). Fetched only when you click Load; installs are checksum-verified and always need your confirmation.",
+      "Add a plugin: list the curated plugin index and install from it. Fetched only when you click Browse; installs are checksum-verified and always need your confirmation.",
     category: "plugins",
     keywords: [
       "plugin",
+      "add",
+      "add a plugin",
       "browse",
       "discover",
       "catalog",
@@ -1067,8 +1087,65 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "marketplace",
       "index",
       "install",
-      "url",
       "download",
+    ],
+  },
+  {
+    id: "pluginInstallFromFile",
+    label: "Install a plugin from a file",
+    description:
+      "Add a plugin: pick a .termihub-plugin package on this computer and review it before it is installed.",
+    category: "plugins",
+    keywords: [
+      "plugin",
+      "add",
+      "add a plugin",
+      "install",
+      "install from file",
+      "from file",
+      "file",
+      "package",
+      "termihub-plugin",
+      "local",
+    ],
+  },
+  {
+    id: "pluginInstallFromUrl",
+    label: "Install a plugin from a URL",
+    description:
+      "Add a plugin: download an https:// package, checked against the SHA-256 its author publishes, and review it before it is installed.",
+    category: "plugins",
+    keywords: [
+      "plugin",
+      "add",
+      "add a plugin",
+      "install",
+      "install from url",
+      "from url",
+      "url",
+      "link",
+      "download",
+      "sha-256",
+      "sha256",
+      "checksum",
+    ],
+  },
+  {
+    id: "pluginIndexUrl",
+    label: "Plugin index URL",
+    description:
+      "Use a different plugin index: the index Browse lists (termiHub-maintained by default). Only use indexes you trust.",
+    category: "plugins",
+    keywords: [
+      "plugin",
+      "index",
+      "plugin index",
+      "different index",
+      "custom index",
+      "catalog",
+      "url",
+      "source",
+      "mirror",
     ],
   },
   {

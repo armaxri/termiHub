@@ -187,4 +187,12 @@ mod hidden_input_tests {
         let fd = OwnedFd::from(file);
         assert!(!hidden_input_reading(&fd));
     }
+
+    /// What is no terminal has no foreground process group (#6804).
+    #[test]
+    fn a_file_that_is_no_terminal_has_no_foreground() {
+        let file = std::fs::File::open("/dev/null").expect("open /dev/null");
+        let fd = OwnedFd::from(file);
+        assert_eq!(foreground_pgid(&fd), None);
+    }
 }

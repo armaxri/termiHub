@@ -85,7 +85,7 @@ export async function connectAgentWithCredentials(
       ? await requestPassword(
           config.host,
           config.username,
-          "The shared credential was rejected — enter it for this connect, or rotate it in Settings → Security.",
+          "The shared credential was rejected — enter it for this connect, or rotate it in Settings ▸ Passwords.",
           "password",
           { allowSave: false, ...promptLabel }
         )

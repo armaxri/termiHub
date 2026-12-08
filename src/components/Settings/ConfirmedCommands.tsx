@@ -28,7 +28,7 @@ export function automationLabel(group: ConfirmedLocalCommands): string {
 type Pending = { group: ConfirmedLocalCommands | null };
 
 /**
- * Settings → Security: the commands confirmed for imported automations (#6057), with
+ * Settings ▸ Local programs: the commands confirmed for imported automations (#6057), with
  * revoke one, all of an automation, and all. Revoking asks again at the next run.
  */
 export function ConfirmedCommands() {

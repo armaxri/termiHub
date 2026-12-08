@@ -128,13 +128,13 @@ describe("the Run local process step", () => {
     expect(query("automation-editor-step-summary-1")?.textContent).toContain("Will not run");
     click("automation-editor-step-toggle-1");
     expect(query("automation-editor-step-blocked-1")?.textContent).toContain(
-      "Settings ▸ Security ▸ Allow automations to run local programs"
+      "Settings ▸ Local programs ▸ Allow automations to run local programs"
     );
     expect(query("automation-editor-footer-note")?.textContent).toBe(
       "Cannot run: local programs are switched off."
     );
     click("automation-editor-step-open-settings-1");
-    expect(openSettingsTab).toHaveBeenCalledWith({ category: "security" });
+    expect(openSettingsTab).toHaveBeenCalledWith({ category: "local-programs" });
     act(() => useAutomationEditor.getState().close());
   });
 

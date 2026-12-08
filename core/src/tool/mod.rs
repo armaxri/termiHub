@@ -158,6 +158,22 @@ pub enum ToolError {
     Execution(String),
 }
 
+impl ToolError {
+    /// The stable machine slug of this failure (#6846), carried as `code` on
+    /// the desktop's `network-*-error` events and as `errorCode` in
+    /// `tool.done`: the wrapped [`NetworkError::code`], `invalid_params` for
+    /// params the tool rejected, `cancelled` for a cancelled run, and `None`
+    /// for an unknown tool or an uncategorised execution failure.
+    pub fn code(&self) -> Option<&'static str> {
+        match self {
+            Self::InvalidParams { .. } => Some(crate::network::error::INVALID_PARAMS_CODE),
+            Self::Cancelled(_) => Some(crate::network::error::CANCELLED_CODE),
+            Self::Network(e) => e.code(),
+            Self::UnknownTool(_) | Self::Execution(_) => None,
+        }
+    }
+}
+
 /// A stateless, one-shot or streaming diagnostic invocation.
 ///
 /// Concrete tools are stateless singletons; a [`ToolRegistry`] holds one shared
@@ -187,6 +203,26 @@ pub trait Tool: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tool_error_codes_follow_their_cause() {
+        let invalid = ToolError::InvalidParams {
+            tool: "ping".into(),
+            reason: "bad".into(),
+        };
+        assert_eq!(invalid.code(), Some("invalid_params"));
+        assert_eq!(
+            ToolError::Cancelled("ping".into()).code(),
+            Some("cancelled")
+        );
+        let dns = ToolError::Network(NetworkError::DnsResolution {
+            host: "x".into(),
+            reason: "no such host".into(),
+        });
+        assert_eq!(dns.code(), Some("dns"));
+        assert_eq!(ToolError::UnknownTool("x".into()).code(), None);
+        assert_eq!(ToolError::Execution("x".into()).code(), None);
+    }
 
     // Object-safety / Send+Sync guards mirroring the connection module.
     fn _assert_object_safe(_: &dyn Tool) {}

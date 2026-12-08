@@ -1,6 +1,5 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { CircleArrowUp, FileUp, Puzzle, RefreshCw, Store } from "lucide-react";
-import { open } from "@/services/nativeDialog";
 import { useAppStore } from "@/store/appStore";
 import type { InstalledPlugin } from "@/types/plugin";
 import {
@@ -15,7 +14,6 @@ import {
 } from "@/components/ui";
 import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
-import { frontendLog } from "@/utils/frontendLog";
 import {
   pluginDotLabel,
   pluginDotState,
@@ -26,10 +24,9 @@ import {
   pluginTypeName,
 } from "./pluginPresentation";
 import { PluginInstallDialog } from "./PluginInstallDialog";
-import { reviewDownloadedPackage, type DownloadedPackageReview } from "./pluginDownloadReview";
+import { usePluginFileInstall } from "./usePluginFileInstall";
 import "./Plugins.css";
 import { PLUGIN_BROWSE_ANCHOR } from "@/components/Settings/settingsAnchors";
-import { errorMessage } from "@/utils/errorMessage";
 import {
   hasAvailableUpdate,
   hasUpdateSource,
@@ -50,7 +47,7 @@ const pluginNameFields: ListFilterFields<InstalledPlugin> = (plugin) => [
 /**
  * The Plugins sidebar view (#1997): a search box, the installed-plugin list, and
  * a footer with both install routes, "Browse plugins…" (Settings ▸ Plugins ▸
- * Browse plugins) and "Install from file…" (#6476). With nothing installed the
+ * Add a plugin, which also offers both other routes, #6678) and "Install from file…" (#6476). With nothing installed the
  * search box and footer give way to an empty state that says what plugins are
  * and offers the same two actions. Each plugin is a row with a state dot
  * (green enabled / grey disabled / red error), a type icon, its name, and
@@ -72,7 +69,7 @@ export function PluginManagerView() {
   const checkingAll = usePluginUpdateStore((s) => s.checkingAll);
   const checkForUpdates = usePluginUpdateStore((s) => s.checkForUpdates);
 
-  const [pending, setPending] = useState<DownloadedPackageReview | null>(null);
+  const { pickFile: handlePickFile, pending, setPending } = usePluginFileInstall();
 
   // Every installed plugin can be checked: its own `updateUrl` and/or the
   // plugin index.
@@ -105,33 +102,6 @@ export function PluginManagerView() {
     () => openSettingsTab({ category: "plugins", section: PLUGIN_BROWSE_ANCHOR }),
     [openSettingsTab]
   );
-
-  const handlePickFile = useCallback(async () => {
-    let filePath: string | null;
-    try {
-      filePath = (await open({
-        multiple: false,
-        directory: false,
-        filters: [{ name: "termiHub plugin", extensions: ["termihub-plugin"] }],
-      })) as string | null;
-    } catch (err) {
-      frontendLog("plugin_manager", `File picker failed: ${errorMessage(err)}`);
-      toast.error(`Could not open file picker: ${errorMessage(err)}`);
-      return;
-    }
-    if (!filePath) return;
-
-    const toastId = toast.loading("Validating plugin…");
-    try {
-      const review = await reviewDownloadedPackage(filePath);
-      toast.dismiss(toastId);
-      setPending(review);
-    } catch (err) {
-      toast.error(`Invalid plugin package: ${errorMessage(err)}`, {
-        id: toastId,
-      });
-    }
-  }, []);
 
   const browseButton = (
     <Button

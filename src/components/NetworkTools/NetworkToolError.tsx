@@ -9,6 +9,8 @@ import { classifyNetworkError, networkErrorCopy, type NetworkErrorStep } from ".
 export interface NetworkToolErrorProps {
   /** The raw backend error text. */
   error: string;
+  /** The failure's machine slug, when the backend sent one (#6846). */
+  code?: string | null;
   /** The tool that failed, which picks the wording and the next step. */
   tool: NetworkTool;
   /** The host the tool ran against, handed to the next-step tool. */
@@ -25,9 +27,9 @@ const STEP_LABEL: Record<NetworkErrorStep, string> = {
  * step (a sibling tool opened on the same host) and the raw text behind
  * "Details". An unrecognised failure shows its raw text in place instead.
  */
-export function NetworkToolError({ error, tool, host }: NetworkToolErrorProps) {
+export function NetworkToolError({ error, code, tool, host }: NetworkToolErrorProps) {
   const openTool = useAppStore((s) => s.openNetworkDiagnosticTab);
-  const kind = classifyNetworkError(error);
+  const kind = classifyNetworkError(error, code);
   const copy = networkErrorCopy(kind, tool);
   // An unrecognised failure shows the backend's own words in place.
   const other = kind === "other";

@@ -26,7 +26,7 @@ export function runBlockedReason(
   const unknown = findUnknownStep(automation, resolve);
   if (unknown) return unknownStepReason(automation, unknown);
   if (localProcessBlockedReason(automation, resolve, switches) === null) return null;
-  // Which switch it waits for (#6178): experimental features, then Security.
+  // Which switch it waits for (#6178): experimental features, then local programs.
   return localProcessSwitchOff(switches) === "experimental"
     ? tf("automation.blocked.localProcess", { path: EXPERIMENTAL_SETTING_PATH })
     : `${tf("automation.blocked.localPrograms", { path: LOCAL_PROGRAMS_SETTING_PATH })} ${t("automation.blocked.turnOn")}`;
@@ -42,7 +42,7 @@ export interface BlockedReasonParts {
 
 /**
  * Splits off the "Turn it on." that ends a local-programs reason (#6492), so a
- * row can show it as a link to Settings ▸ Security like its other actions. Any
+ * row can show it as a link to Settings ▸ Local programs like its other actions. Any
  * other reason comes back whole, without an action.
  */
 export function blockedReasonParts(reason: string): BlockedReasonParts {
