@@ -9,6 +9,7 @@ import { paramString, recordToolRun, useRerunAfterUpdate } from "./runHistory";
 import { networkDnsLookup } from "@/services/networkApi";
 import type { DnsRecord, DnsRecordType, DnsResult, NetworkToolRun } from "@/types/network";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
+import { useReportNetworkRun } from "./networkToolTab";
 import { validateHost } from "@/utils/fieldValidation";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { errorMessage } from "@/utils/errorMessage";
@@ -43,6 +44,7 @@ interface DnsLookupPanelProps {
 /** DNS Lookup diagnostic tab content. */
 export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
   const [hostname, setHostname] = useState(prefillHost ?? "");
+  const reportRun = useReportNetworkRun();
   const [recordType, setRecordType] = useState<DnsRecordType>("A");
   const [server, setServer] = useState("");
   const [records, setRecords] = useState<DnsRecord[]>([]);
@@ -61,6 +63,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
 
   const handleRun = useCallback(async () => {
     if (!hostname.trim()) return;
+    reportRun(hostname, recordType);
     setRecords([]);
     setQueryMs(null);
     setError(null);
@@ -122,7 +125,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
     } finally {
       setRunning(false);
     }
-  }, [hostname, recordType, server]);
+  }, [hostname, recordType, server, reportRun]);
 
   const requestRerun = useRerunAfterUpdate(handleRun);
   const handleRerun = useCallback(

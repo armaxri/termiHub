@@ -11,6 +11,11 @@
   min-height: 0;
 }
 
+/* A hidden tab's panel stays mounted so its state survives (#6871). */
+.network-diagnostic--hidden {
+  display: none;
+}
+
 .network-diagnostic > .network-panel {
   /* Override the standalone panel's `height: 100%` so it flexes below the
      run-location bar instead of overflowing it. */

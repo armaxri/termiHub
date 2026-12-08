@@ -15,6 +15,7 @@ import {
 } from "@/services/networkApi";
 import type { NetworkToolRun, TracerouteHop } from "@/types/network";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
+import { useReportNetworkRun } from "./networkToolTab";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useNetworkTask, type NetworkTaskContext } from "@/hooks/useNetworkTask";
@@ -27,6 +28,7 @@ interface TraceroutePanelProps {
 /** Traceroute diagnostic tab content. */
 export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
   const [host, setHost] = useState(prefillHost ?? "");
+  const reportRun = useReportNetworkRun();
   const [maxHops, setMaxHops] = useState<number | "">(30);
   const [hops, setHops] = useState<TracerouteHop[]>([]);
 
@@ -62,7 +64,10 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
 
   const { status, error, errorCode, run, stop } = useNetworkTask({
     logScope: "traceroute",
-    start: useCallback(() => networkTraceroute(host, Number(maxHops)), [host, maxHops]),
+    start: useCallback(() => {
+      reportRun(host);
+      return networkTraceroute(host, Number(maxHops));
+    }, [host, maxHops, reportRun]),
     cancel: networkTracerouteCancel,
     onReset: useCallback(() => setHops([]), []),
     subscribe,
