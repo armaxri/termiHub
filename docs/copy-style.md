@@ -156,6 +156,16 @@ before the rule are counted per file in `src/components/ui/Toast/errorToastBasel
 counts must match exactly, so the list only shrinks. After fixing toasts, lower the file's count
 (or remove the entry) in the same commit.
 
+The guard also has to read the title ([#6972](https://github.com/armaxri/termiHub/issues/6972)). It
+reads string and template literals, ternaries of them, a `const` in the same file holding one, and
+i18n keys (`t("id")`, `tf("id", …)`). Any other title (a variable, a property, a call) fails as
+`non-literal`. A title taken from a copy table is fine when a unit test checks every entry of the
+table against the rule: list the call in `CHECKED_TITLES` in the guard and name that test. The
+in-app update failures work this way: `appUpdateError.test.ts` checks that every kind's title reads
+"Couldn't …". The one exception there is a failed restart, "Restart termiHub to finish": the update
+did install, so the title is the step that finishes it. A refused signature reads "Couldn't verify
+the update", not "install", so the security failure stays distinct from an ordinary failed install.
+
 ## Discarding unsaved changes
 
 The button that throws away unsaved edits says **Discard changes**, everywhere.

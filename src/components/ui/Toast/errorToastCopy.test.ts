@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "fs";
 import { join, dirname, relative, sep } from "path";
 import { fileURLToPath } from "url";
+import { t, type MessageId } from "@/i18n/catalog";
 
 /**
  * Error toast copy guard (#6903).
@@ -13,7 +14,13 @@ import { fileURLToPath } from "url";
  *
  * - starts "Failed to …" or "Could not …" (`phrasing`), or
  * - carries the raw error, as `${errorMessage(e)}`, `${err}` or the error
- *   itself (`raw-error`).
+ *   itself (`raw-error`), or
+ * - cannot be read here (`non-literal`, #6972): the title is a variable or a
+ *   call whose text this test cannot see. A string or template literal, a
+ *   ternary of them, a same-file `const` holding one and an i18n key
+ *   (`t("id")`, `tf("id", …)`) are read; anything else is not. A title
+ *   computed from a copy table is fine when a unit test checks every entry of
+ *   that table against the rule: list it in {@link CHECKED_TITLES}.
  *
  * The toast calls written before the rule are counted in
  * {@link BASELINE_FILE}, per file. The count must match exactly, so the list
@@ -81,12 +88,92 @@ const RAW_ERROR =
 /** The phrasings the rule replaces with "Couldn't …". */
 const OLD_PHRASING = /^["'`](Failed to|Could not)\b/;
 
+/**
+ * Non-literal titles whose text a unit test checks against the rule (#6972),
+ * by file, then by the title expression as written. Each entry names its test.
+ * An entry no longer found in its file fails, so the list cannot go stale.
+ */
+export const CHECKED_TITLES: Record<string, Record<string, string>> = {
+  "components/UpdateNotification/appUpdateActions.ts": {
+    "copy.title": "appUpdateError.test.ts checks every describeAppUpdateError title",
+  },
+  "components/Settings/ImportMigrationSettings.tsx": {
+    "readFailureTitle(selected)": "importFileMessages.test.ts checks readFailureTitle",
+    "readFailureTitle(filePath)": "importFileMessages.test.ts checks readFailureTitle",
+  },
+  "components/ui/Toast/toast.ts": {
+    // `toast.failure` hands its own title on; the guard reads it at each call.
+    title: "toast.failure's title, read at every toast.failure call",
+  },
+};
+
+/** Index of the top-level `?` of a ternary in `expr`, or -1. */
+function ternaryAt(expr: string, from: number): { q: number; colon: number } | null {
+  let depth = 0;
+  let q = -1;
+  let nested = 0;
+  for (let j = from; j < expr.length; j++) {
+    const c = expr[j];
+    if (c === '"' || c === "'" || c === "`") {
+      j = skipLiteral(expr, j) - 1;
+      continue;
+    }
+    if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") depth--;
+    else if (depth === 0 && c === "?") {
+      // `?.` and `??` are not a ternary.
+      if (expr[j + 1] === "." || expr[j + 1] === "?" || expr[j - 1] === "?") {
+        if (expr[j + 1] === "?") j++;
+        continue;
+      }
+      if (q < 0) q = j;
+      else nested++;
+    } else if (depth === 0 && c === ":" && q >= 0) {
+      if (nested === 0) return { q, colon: j };
+      nested--;
+    }
+  }
+  return null;
+}
+
+/**
+ * The literal texts `expr` can take, quoted as written (`"…"`, `` `…` ``), or
+ * `null` when it is not something this test can read: see `non-literal` above.
+ */
+export function titleTexts(expr: string, source: string): string[] | null {
+  let e = expr.trim();
+  while (e.startsWith("(") && skipExpression(e, 1, ")") === e.length - 1) e = e.slice(1, -1).trim();
+  if (e === "") return null;
+  if (e[0] === '"' || e[0] === "'" || e[0] === "`") return [e];
+  const ternary = ternaryAt(e, 0);
+  if (ternary) {
+    const yes = titleTexts(e.slice(ternary.q + 1, ternary.colon), source);
+    const no = titleTexts(e.slice(ternary.colon + 1), source);
+    return yes && no ? [...yes, ...no] : null;
+  }
+  const key = /^tf?\(\s*["']([\w.-]+)["']\s*[,)]/.exec(e);
+  if (key) {
+    const text = t(key[1] as MessageId) as string | undefined;
+    return text === undefined ? null : [JSON.stringify(text)];
+  }
+  if (/^[A-Za-z_$][\w$]*$/.test(e)) {
+    const name = e.replace(/\$/g, "\\$");
+    const decl = new RegExp(`\\bconst\\s+${name}\\s*(?::[^=]+)?=\\s*`).exec(source);
+    if (!decl) return null;
+    const start = decl.index + decl[0].length;
+    const c = source[start];
+    if (c !== '"' && c !== "'" && c !== "`") return null;
+    return [source.slice(start, skipLiteral(source, start))];
+  }
+  return null;
+}
+
 /** One error toast title that breaks the rule. */
 export interface Violation {
   file: string;
   line: number;
-  /** What is wrong with it: the old phrasing, a raw error, or both. */
-  checks: ("phrasing" | "raw-error")[];
+  /** What is wrong with it: the old phrasing, a raw error, an unreadable title. */
+  checks: ("phrasing" | "raw-error" | "non-literal")[];
   title: string;
 }
 
@@ -99,7 +186,11 @@ function failureTitle(arg: string): string | null {
 }
 
 /** The error toast titles of `text` that break the rule. */
-export function errorToastViolations(file: string, text: string): Violation[] {
+export function errorToastViolations(
+  file: string,
+  text: string,
+  checked: Record<string, Record<string, string>> = CHECKED_TITLES
+): Violation[] {
   const out: Violation[] = [];
   const call = /\btoast\.(error|failure)\(/g;
   for (let m = call.exec(text); m; m = call.exec(text)) {
@@ -113,8 +204,11 @@ export function errorToastViolations(file: string, text: string): Violation[] {
     if (title === null) continue;
     const line = text.slice(0, m.index).split("\n").length;
     const checks: Violation["checks"] = [];
-    if (OLD_PHRASING.test(title)) checks.push("phrasing");
+    const texts = titleTexts(title, text);
+    if (texts?.some((literal) => OLD_PHRASING.test(literal))) checks.push("phrasing");
     if (RAW_ERROR.test(title)) checks.push("raw-error");
+    if (texts === null && !RAW_ERROR.test(title) && !checked[file]?.[title])
+      checks.push("non-literal");
     if (checks.length > 0) out.push({ file, line, checks, title });
   }
   return out;
@@ -180,6 +274,56 @@ describe("error toast copy (#6903)", () => {
       { file: "x.ts", line: 1, checks: ["phrasing"], title: "`Failed to load ${f}`" },
     ]);
   });
+});
+
+describe("non-literal error toast titles (#6972)", () => {
+  it("reads literals, ternaries of them, same-file constants and i18n keys", () => {
+    const text = [
+      'const SAVE_FAILED = "Could not save";',
+      "const OK_TITLE = `Couldn't save`;",
+      "toast.error(SAVE_FAILED);",
+      "toast.error(OK_TITLE);",
+      'toast.error(multi ? "Failed to stop all" : `Couldn\'t stop ${n}`);',
+      'toast.error(t("server.editor.saveFailed"));',
+      'toast.error(t("credentialReentry.saveFailed"));',
+      "toast.error(copy.title, { description: d });",
+      "toast.failure({ title: failure.title, reason: err });",
+      "toast.error(msg);",
+      "toast.error(errorMessage(e));",
+      'toast.error(a?.b ?? "x");',
+    ].join("\n");
+    expect(
+      errorToastViolations("x.ts", text).map((v) => `${v.line} ${v.checks.join("+")}`)
+    ).toEqual([
+      "3 phrasing",
+      "5 phrasing",
+      "6 phrasing",
+      "8 non-literal",
+      "9 non-literal",
+      "10 non-literal",
+      "11 raw-error",
+      "12 non-literal",
+    ]);
+  });
+
+  it("accepts a title a unit test checks, by file and expression", () => {
+    const text = "toast.failure({ title: copy.title, reason: r });";
+    const checked = { "a.ts": { "copy.title": "a.test.ts" } };
+    expect(errorToastViolations("a.ts", text, checked)).toEqual([]);
+    expect(errorToastViolations("b.ts", text, checked).map((v) => v.checks)).toEqual([
+      ["non-literal"],
+    ]);
+  });
+
+  it.each(Object.entries(CHECKED_TITLES))(
+    "still finds each checked title in %s (no stale entries)",
+    (file, titles) => {
+      const found = errorToastViolations(file, readFileSync(join(SRC_DIR, file), "utf8"), {})
+        .filter((v) => v.checks.includes("non-literal"))
+        .map((v) => v.title);
+      for (const title of Object.keys(titles)) expect(found).toContain(title);
+    }
+  );
 });
 
 /** With `PRINT_ERROR_TOAST_BASELINE=1`, print the current counts (to lower the baseline). */
