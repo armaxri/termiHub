@@ -741,6 +741,7 @@ const en = {
   "serialPort.pick.sameDevice": "Same device",
   "serialPort.pick.save": "Save the chosen port to the connection",
   "serialPort.pick.saved": "Saved {port} to the connection",
+  "serialPort.pick.saveFailed": "Couldn't save {port} to the connection",
   "drop.overlay.scrollbackKept": "Scrollback is kept.",
   // ── Why a session ended: one cause line everywhere (#5831) ──────────────
   "drop.cause.user": "You disconnected this session.",

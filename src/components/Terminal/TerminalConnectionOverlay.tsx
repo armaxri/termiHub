@@ -73,8 +73,10 @@ interface TerminalConnectionOverlayProps {
   containerName?: string;
   /** The shell a local connection starts, named in its start-failure hint (#6749). */
   shellProgram?: string;
-  /** The port a direct serial connection opens; a missing one gets quick picks (#6932). */
+  /** The port a serial connection opens; a missing one gets quick picks (#6932). */
   serialPort?: string;
+  /** The agent hosting a serial session: its host's ports are the picks (#6956). */
+  serialAgentId?: string;
 }
 
 /** Seconds after which a still-pending connect is flagged as unusually slow. */
@@ -119,6 +121,7 @@ export function TerminalConnectionOverlay({
   containerName,
   shellProgram,
   serialPort,
+  serialAgentId,
 }: TerminalConnectionOverlayProps) {
   const closeTab = useAppStore((s) => s.closeTab);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
@@ -405,13 +408,14 @@ export function TerminalConnectionOverlay({
   const hostKeyRejected = phase === "failed" && errorKind === "host-key-rejected";
   const selfExplaining = phase === "failed" && isSelfExplainingErrorKind(errorKind);
   const showSteps = failedAt !== undefined || steps.length === 1;
-  // A missing serial port offers the ports that are there now (#6932).
+  // A missing serial port offers the ports that are there now (#6932), on
+  // the agent's host for an agent-hosted session (#6956).
   const serialPortMissing =
     phase === "failed" &&
     errorKind === "not-found" &&
     backendFamily === "serial" &&
-    !viaAgent &&
-    serialPort !== undefined;
+    serialPort !== undefined &&
+    (!viaAgent || serialAgentId !== undefined);
   // Same words as the ConnectProgress defaults; spelled out for the announcement.
   const headings: Record<ConnectProgressPhase, string> = {
     // A refused / unreachable / unresolvable host names itself (#5183), as
@@ -524,6 +528,7 @@ export function TerminalConnectionOverlay({
             tabId={tabId}
             configuredPort={serialPort}
             connectionId={connectionId}
+            agentId={viaAgent ? serialAgentId : undefined}
           />
         )}
         {detailsOnly && <ConnectErrorDetails error={error} />}

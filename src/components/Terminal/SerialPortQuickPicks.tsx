@@ -9,7 +9,13 @@ import {
   serialDeviceName,
   type SerialPortDevice,
 } from "@/utils/serialPorts";
-import { connectTabOnSerialPort, saveSerialPortToConnection } from "@/services/serialPortPick";
+import {
+  agentSerialPortLister,
+  connectTabOnSerialPort,
+  saveSerialPortToAgentDefinition,
+  saveSerialPortToConnection,
+  serialAgentDefinitionOfTab,
+} from "@/services/serialPortPick";
 import { t, tf } from "@/i18n/catalog";
 import "./SerialPortQuickPicks.css";
 
@@ -21,6 +27,12 @@ export interface SerialPortQuickPicksProps {
   configuredPort: string;
   /** The tab's saved connection, when it has one: enables "Save to connection". */
   connectionId?: string;
+  /**
+   * The agent hosting the serial session (#6956): its host's ports are
+   * listed, and "Save to connection" writes the agent definition the tab was
+   * opened from. Omitted for a direct serial tab.
+   */
+  agentId?: string;
 }
 
 /**
@@ -34,19 +46,38 @@ export function SerialPortQuickPicks({
   tabId,
   configuredPort,
   connectionId,
+  agentId,
 }: SerialPortQuickPicksProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const [save, setSave] = useState(false);
-  const detected = useSerialPortRescan({ enabled: true, targetRef: listRef });
+  const lister = useMemo(
+    () => (agentId === undefined ? undefined : agentSerialPortLister(agentId)),
+    [agentId]
+  );
+  const detected = useSerialPortRescan({
+    enabled: true,
+    lister,
+    targetRef: listRef,
+    host: agentId,
+  });
+  // An agent-hosted tab saves to the agent definition it was opened from.
+  const agentDefinition = useMemo(
+    () => (agentId === undefined ? undefined : serialAgentDefinitionOfTab(tabId)),
+    [agentId, tabId]
+  );
+  const canSave = agentId === undefined ? connectionId !== undefined : !!agentDefinition;
   const ranked = useMemo(() => {
     const ports: SerialPortDevice[] = detected.ports
       .filter((p) => p !== configuredPort)
       .map((p) => detected.devices.get(p) ?? { path: p });
-    return rankSerialPortsFor(ports, lastSeenSerialDevice(configuredPort));
-  }, [detected.ports, detected.devices, configuredPort]);
+    return rankSerialPortsFor(ports, lastSeenSerialDevice(configuredPort, agentId));
+  }, [detected.ports, detected.devices, configuredPort, agentId]);
 
   const handleUse = (port: string) => {
-    if (save && connectionId) void saveSerialPortToConnection(connectionId, port);
+    if (save && agentDefinition) void saveSerialPortToAgentDefinition(agentDefinition, port);
+    else if (save && connectionId && agentId === undefined) {
+      void saveSerialPortToConnection(connectionId, port);
+    }
     connectTabOnSerialPort(tabId, port);
   };
 
@@ -86,7 +117,7 @@ export function SerialPortQuickPicks({
           })}
         </ul>
       )}
-      {connectionId && ranked.length > 0 && (
+      {canSave && ranked.length > 0 && (
         <label className="serial-port-picks__save">
           <Checkbox checked={save} onCheckedChange={setSave} data-testid="serial-port-picks-save" />
           {t("serialPort.pick.save")}

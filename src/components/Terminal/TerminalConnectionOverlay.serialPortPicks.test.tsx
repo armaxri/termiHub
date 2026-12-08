@@ -1,7 +1,7 @@
 /**
  * "Serial port not found" offers the ports detected now (#6932): the quick
- * picks show for a direct serial tab whose port is missing, and for nothing
- * else (another failure, another type, an agent-hosted serial session).
+ * picks show for a serial tab whose port is missing, direct or agent-hosted
+ * (#6956), and for nothing else (another failure, another type).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -14,9 +14,13 @@ import { flushAsync } from "@/test/flushAsync";
 
 vi.mock("./ConnectTypeIcon", () => ({ ConnectTypeIcon: () => null }));
 vi.mock("./SerialPortQuickPicks", () => ({
-  SerialPortQuickPicks: (props: { configuredPort: string; connectionId?: string }) => (
+  SerialPortQuickPicks: (props: {
+    configuredPort: string;
+    connectionId?: string;
+    agentId?: string;
+  }) => (
     <div data-testid="picks-probe">
-      {props.configuredPort}|{props.connectionId ?? "-"}
+      {props.configuredPort}|{props.connectionId ?? "-"}|{props.agentId ?? "-"}
     </div>
   ),
 }));
@@ -42,7 +46,12 @@ describe("TerminalConnectionOverlay — serial port quick picks (#6932)", () => 
 
   async function renderFailure(
     kind: ConnectionErrorKind,
-    props: { sessionType?: string; viaAgent?: boolean; serialPort?: string } = {}
+    props: {
+      sessionType?: string;
+      viaAgent?: boolean;
+      serialPort?: string;
+      serialAgentId?: string;
+    } = {}
   ): Promise<HTMLElement | null> {
     act(() => {
       useAppStore.setState({
@@ -58,6 +67,7 @@ describe("TerminalConnectionOverlay — serial port quick picks (#6932)", () => 
           sessionType={props.sessionType ?? "serial"}
           viaAgent={props.viaAgent}
           serialPort={"serialPort" in props ? props.serialPort : "/dev/ttyUSB0"}
+          serialAgentId={props.serialAgentId}
           connectionId="conn-1"
         />
       );
@@ -68,7 +78,7 @@ describe("TerminalConnectionOverlay — serial port quick picks (#6932)", () => 
 
   it("offers the detected ports when the configured port is missing", async () => {
     const probe = await renderFailure("not-found");
-    expect(probe?.textContent).toBe("/dev/ttyUSB0|conn-1");
+    expect(probe?.textContent).toBe("/dev/ttyUSB0|conn-1|-");
     expect(container.textContent).toContain("Serial port not found");
     // Edit connection and Retry stay available.
     expect(container.querySelector('[data-testid="terminal-connection-retry-btn"]')).not.toBeNull();
@@ -79,7 +89,12 @@ describe("TerminalConnectionOverlay — serial port quick picks (#6932)", () => 
     expect(await renderFailure("permission")).toBeNull();
   });
 
-  it("does not offer them for an agent-hosted serial session", async () => {
+  it("offers the agent host's ports for an agent-hosted serial session (#6956)", async () => {
+    const probe = await renderFailure("not-found", { viaAgent: true, serialAgentId: "agent-1" });
+    expect(probe?.textContent).toBe("/dev/ttyUSB0|conn-1|agent-1");
+  });
+
+  it("does not offer them for an agent-hosted session without its agent", async () => {
     expect(await renderFailure("not-found", { viaAgent: true })).toBeNull();
   });
 

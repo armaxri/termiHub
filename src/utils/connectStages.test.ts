@@ -76,19 +76,34 @@ describe("connectOverlayIdentity", () => {
     });
   });
 
-  it("carries a direct serial connection's port, not an agent-hosted one's (#6932)", () => {
+  it("carries a serial connection's port, direct or agent-hosted (#6932, #6956)", () => {
     expect(
       connectOverlayIdentity({ type: "serial", config: { port: "/dev/ttyUSB0" } }).serialPort
     ).toBe("/dev/ttyUSB0");
     expect(connectOverlayIdentity({ type: "serial", config: { port: " " } }).serialPort).toBe(
       undefined
     );
+    const direct = connectOverlayIdentity({ type: "serial", config: { port: "COM3" } });
+    expect(direct.serialAgentId).toBeUndefined();
+    const fromDefinition = connectOverlayIdentity({
+      type: "remote-session",
+      config: { agentId: "a", sessionType: "serial", port: "/dev/ttyUSB0" },
+    });
+    expect(fromDefinition.serialPort).toBe("/dev/ttyUSB0");
+    expect(fromDefinition.serialAgentId).toBe("a");
+    // An ad-hoc agent session names its port `serialPort`.
     expect(
       connectOverlayIdentity({
         type: "remote-session",
-        config: { agentId: "a", sessionType: "serial", port: "/dev/ttyUSB0" },
+        config: { agentId: "a", sessionType: "serial", serialPort: "/dev/ttyACM0" },
       }).serialPort
-    ).toBeUndefined();
+    ).toBe("/dev/ttyACM0");
+    const shell = connectOverlayIdentity({
+      type: "remote-session",
+      config: { agentId: "a", sessionType: "shell", port: "/dev/ttyUSB0" },
+    });
+    expect(shell.serialPort).toBeUndefined();
+    expect(shell.serialAgentId).toBeUndefined();
   });
 
   it("names an attached Docker container, but not a Compose service or image (#6631)", () => {
