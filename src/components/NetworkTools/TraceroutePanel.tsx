@@ -54,13 +54,13 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
     register(
       await onTracerouteError((p) =>
         forTask(p.taskId, () => {
-          finish("error", p.error);
+          finish("error", p.error, p.code);
         })
       )
     );
   }, []);
 
-  const { status, error, run, stop } = useNetworkTask({
+  const { status, error, errorCode, run, stop } = useNetworkTask({
     logScope: "traceroute",
     start: useCallback(() => networkTraceroute(host, Number(maxHops)), [host, maxHops]),
     cancel: networkTracerouteCancel,
@@ -193,7 +193,7 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
         </div>
       </div>
 
-      {error && <NetworkToolError error={error} tool="traceroute" host={host} />}
+      {error && <NetworkToolError error={error} code={errorCode} tool="traceroute" host={host} />}
 
       <DiagnosticResultsTable
         columns={columns}
