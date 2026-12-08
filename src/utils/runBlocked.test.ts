@@ -4,6 +4,9 @@ import type { AutomationStep } from "@/types/generated/AutomationStep";
 import {
   blockedByMissingCallee,
   blockedReasonParts,
+  missingCalleeNotice,
+  missingCalleeNoticeShort,
+  missingCalleeNoticeText,
   missingCalleeStep,
   runBlockedReason,
   runBlockedShort,
@@ -137,5 +140,53 @@ describe("runBlockedShort and blockedByMissingCallee (#6925)", () => {
     expect(blockedByMissingCallee(automation("a", [future, calls("gone")]), resolve([]))).toBe(
       false
     );
+  });
+});
+
+describe("missingCalleeNotice (#6937)", () => {
+  const notice = (steps: AutomationStep[], others: Automation[] = []) =>
+    missingCalleeNotice(automation("a", steps), (id) => others.find((other) => other.id === id));
+  const wait: AutomationStep = { kind: "wait", delayMs: 1 };
+
+  it("says a tolerated deleted automation will be skipped", () => {
+    const found = notice([wait, { ...calls("gone"), continueOnError: true }]);
+    expect(found).toEqual({ step: 2, skipped: true });
+    expect(missingCalleeNoticeText(found!)).toBe(
+      "Step 2 runs a deleted automation and will be skipped. The other steps run."
+    );
+    expect(missingCalleeNoticeShort(found!)).toBe("step 2 will be skipped");
+  });
+
+  it("counts continue on error on a step around it", () => {
+    const branch: AutomationStep = {
+      kind: "conditional",
+      condition: { left: "a", op: "eq", right: "b" },
+      then: [calls("gone")],
+      continueOnError: true,
+    };
+    expect(notice([branch])).toEqual({ step: 1, skipped: true });
+  });
+
+  it("says a deleted automation in a branch may stop the run", () => {
+    const branch: AutomationStep = {
+      kind: "conditional",
+      condition: { left: "a", op: "eq", right: "b" },
+      then: [wait],
+      else: [calls("gone")],
+    };
+    const found = notice([branch]);
+    expect(found).toEqual({ step: 1, skipped: false });
+    expect(missingCalleeNoticeText(found!)).toBe(
+      "Step 1 runs a deleted automation. The run stops there if it reaches that step."
+    );
+    expect(missingCalleeNoticeShort(found!)).toBe("step 1 may stop the run");
+  });
+
+  it("is null when nothing is missing or the run is refused for it", () => {
+    expect(notice([wait, calls("b")], [automation("b", [wait])])).toBeNull();
+    // Refused before step 1 (#6925): the reason says so, not a notice.
+    expect(notice([calls("gone")])).toBeNull();
+    expect(notice([{ ...calls("gone"), continueOnError: true }, calls("gone")])).toBeNull();
+    expect(notice([future, { ...calls("gone"), continueOnError: true }])).toBeNull();
   });
 });

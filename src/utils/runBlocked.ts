@@ -10,6 +10,7 @@ import {
   unknownStepReason,
   visitSteps,
 } from "@/services/automationRunner";
+import type { RunnableStep } from "@/services/workflowRunner";
 import { t, tf } from "@/i18n/catalog";
 import type { Automation } from "@/types/generated/Automation";
 import { EXPERIMENTAL_SETTING_PATH } from "@/utils/experimentalSetting";
@@ -111,4 +112,68 @@ export function blockedByMissingCallee(
   const missing = findStoppingMissingCallee(automation, resolve);
   // The row names the first such step; it stands in only when that is this one.
   return missing !== null && missingCalleeStep(automation, resolve) === missing.stepIndex + 1;
+}
+
+/**
+ * What a run that is not refused should say before it starts about a deleted
+ * automation one of its steps runs (#6937): the 1-based top-level step, and
+ * whether the run goes on past it (`skipped`: every such "Run automation" in it
+ * has continue on error, itself or on a step around it) or might stop there (it
+ * sits in a conditional branch or a `while` loop the run may reach).
+ */
+export interface MissingCalleeNotice {
+  step: number;
+  skipped: boolean;
+}
+
+/** Whether every missing "Run automation" in `step` is tolerated (continue on error). */
+function missingTolerated(
+  step: RunnableStep,
+  resolve: ResolveAutomation,
+  tolerated: boolean
+): boolean {
+  const here = tolerated || step.continueOnError === true;
+  if (step.kind === "run-automation") return resolve(step.automationId) !== undefined || here;
+  const inner =
+    step.kind === "conditional"
+      ? [...step.then, ...(step.else ?? [])]
+      : step.kind === "loop"
+        ? step.body
+        : [];
+  return inner.every((child) => missingTolerated(child, resolve, here));
+}
+
+/**
+ * The notice for {@link MissingCalleeNotice}, or `null` when there is nothing
+ * to say: no step runs a deleted automation ({@link missingCalleeStep}), or the
+ * run is refused for it anyway ({@link runBlockedReason}, #6925). A **pure** helper.
+ */
+export function missingCalleeNotice(
+  automation: Automation,
+  resolve: ResolveAutomation
+): MissingCalleeNotice | null {
+  if (findUnknownStep(automation, resolve) !== null) return null;
+  if (findStoppingMissingCallee(automation, resolve) !== null) return null;
+  const step = missingCalleeStep(automation, resolve);
+  if (step === null) return null;
+  const top = automation.steps[step - 1];
+  return { step, skipped: top !== undefined && missingTolerated(top, resolve, false) };
+}
+
+/** The notice as a sentence, for the run dialog (#6937). */
+export function missingCalleeNoticeText(notice: MissingCalleeNotice): string {
+  return tf(
+    notice.skipped ? "automation.notice.missingSkipped" : "automation.notice.missingMayStop",
+    { step: notice.step }
+  );
+}
+
+/** The same in a few words, for the palette's target line (#6937). */
+export function missingCalleeNoticeShort(notice: MissingCalleeNotice): string {
+  return tf(
+    notice.skipped
+      ? "automation.noticeShort.missingSkipped"
+      : "automation.noticeShort.missingMayStop",
+    { step: notice.step }
+  );
 }
