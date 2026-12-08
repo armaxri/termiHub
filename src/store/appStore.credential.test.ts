@@ -437,6 +437,57 @@ describe("launchWorkspace — agentRef credential store pre-unlock", () => {
     expect(useAppStore.getState().activeWorkspaceName).toBe("Agent Workspace");
   });
 
+  it.each([
+    { authMethod: "password" as const, savePassword: undefined },
+    { authMethod: "password" as const, savePassword: false },
+    { authMethod: "key" as const, savePassword: false },
+  ])(
+    "neither unlocks nor reads a stored secret for a $authMethod agent with Save $savePassword (#6977)",
+    async ({ authMethod, savePassword }) => {
+      mockedInvoke.mockResolvedValueOnce(workspaceWithAgentRef);
+      const mockRequestUnlock = vi.fn().mockResolvedValue(true);
+      const mockConnectAgent = vi.fn();
+      useAppStore.setState({
+        credentialStoreStatus: { mode: "master_password", status: "locked" },
+        requestUnlock: mockRequestUnlock,
+        connectRemoteAgent: mockConnectAgent,
+      });
+      seedAgentsRegion({
+        remoteAgents: [
+          {
+            ...disconnectedAgent,
+            config: { ...disconnectedAgent.config, authMethod, savePassword },
+          },
+        ],
+      });
+
+      await useAppStore.getState().launchWorkspace("ws-agent-1");
+
+      expect(mockRequestUnlock).not.toHaveBeenCalled();
+      expect(mockConnectAgent).not.toHaveBeenCalled();
+      expect(mockedInvoke).not.toHaveBeenCalledWith("resolve_credential", expect.anything());
+    }
+  );
+
+  it("unlocks for a key agent whose Save credentials is on (#6977)", async () => {
+    mockedInvoke.mockResolvedValueOnce(workspaceWithAgentRef);
+    const mockRequestUnlock = vi.fn().mockResolvedValue(false);
+    useAppStore.setState({
+      credentialStoreStatus: { mode: "master_password", status: "locked" },
+      requestUnlock: mockRequestUnlock,
+      connectRemoteAgent: vi.fn(),
+    });
+    seedAgentsRegion({
+      remoteAgents: [
+        { ...disconnectedAgent, config: { ...disconnectedAgent.config, authMethod: "key" } },
+      ],
+    });
+
+    await useAppStore.getState().launchWorkspace("ws-agent-1");
+
+    expect(mockRequestUnlock).toHaveBeenCalledTimes(1);
+  });
+
   it("skips unlock and connect for already-connected agents", async () => {
     const connectedAgent: RemoteAgentDefinition = {
       ...disconnectedAgent,
