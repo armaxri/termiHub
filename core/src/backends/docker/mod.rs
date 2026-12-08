@@ -4,6 +4,7 @@
 //! browsing via `docker exec`. Uses the [`bollard`] crate for async
 //! Docker API access instead of shelling out to the Docker CLI.
 
+mod existing;
 mod exit;
 mod file_browser;
 mod image;
@@ -1197,19 +1198,18 @@ impl ConnectionType for Docker {
 
                 // Verify the container exists and is running. Never create one as
                 // a fallback (PROD-016): a missing or stopped target is a typed
-                // error, not a silent new-container spawn.
-                let info = client
-                    .inspect_container(&name, None)
-                    .await
-                    .map_err(|e| existing_container_inspect_error(&name, &e))?;
-
-                let running = info.state.as_ref().and_then(|s| s.running).unwrap_or(false);
-                if !running {
-                    return Err(existing_container_not_running(&name));
-                }
-
-                // Prefer the resolved full ID; fall back to the user-given name.
-                let container_id = info.id.unwrap_or(name);
+                // error, not a silent new-container spawn. A stopped target is
+                // started only when the user asked for it on the failure screen
+                // (#6993); it stays the user's container either way.
+                let container_id = super::race_connect(
+                    cancel.clone(),
+                    existing::resolve_existing_container(
+                        &client,
+                        &name,
+                        existing::start_stopped_requested(&settings),
+                    ),
+                )
+                .await?;
                 debug!(container_id = %container_id, "Existing container ready");
 
                 (container_id, false)
