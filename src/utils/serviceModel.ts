@@ -58,6 +58,8 @@ export interface ServiceAction {
   label: string;
   /** The key on the focused row, as `aria-keyshortcuts` writes it. */
   shortcut?: string;
+  /** What it does here, when the label alone does not say it: its tooltip (#6888). */
+  help?: string;
 }
 
 /** What helps when a service cannot simply be started. */
@@ -298,7 +300,14 @@ function serviceActions(
   return SERVICE_ACTION_ORDER.filter((id) => offered.has(id)).map((id) => {
     const cancels = id === "stop" && state === "starting";
     const label = t(cancels ? "service.action.cancelStart" : ACTION_LABELS[id]);
-    return { id, label, shortcut: SERVICE_ROW_SHORTCUTS[id] };
+    // Its agent cannot be reached: the stop waits for it (#6888).
+    const queues = id === "stop" && state === "notReachable";
+    return {
+      id,
+      label,
+      shortcut: SERVICE_ROW_SHORTCUTS[id],
+      ...(queues ? { help: t("service.action.stop.whenAgentBack") } : {}),
+    };
   });
 }
 
@@ -477,12 +486,16 @@ export function offlineAgentOf(model: ServiceModel): string | undefined {
     : undefined;
 }
 
+/** "14:32" from the backend's "… Waits until 14:32; after that, …". */
+const WAITS_UNTIL = /\bWaits until (\d{1,2}:\d{2})\b/;
+
 /**
  * `model` for a row under the line of its offline agent (#6028): the line names
- * the agent, says that it is offline, and connects it.
+ * the agent, says that it is offline, and connects it. A waiting row says only
+ * "Waiting for agent · until 14:32"; the rest is the tooltip of Don't start (#6888).
  */
 export function withoutAgent(model: ServiceModel): ServiceModel {
-  return {
+  const base: ServiceModel = {
     ...model,
     machine: undefined,
     reason:
@@ -493,6 +506,19 @@ export function withoutAgent(model: ServiceModel): ServiceModel {
           ? undefined
           : model.reason,
     nextSteps: model.nextSteps.filter((step) => step.id !== "connectAgent"),
+  };
+  const until = model.state === "waiting" ? model.reason?.match(WAITS_UNTIL)?.[1] : undefined;
+  if (until === undefined || model.reason === undefined) return base;
+  const stateLabel = t("service.state.waitingForAgent");
+  const detail = model.reason;
+  return {
+    ...base,
+    stateLabel,
+    dot: { ...base.dot, label: stateLabel, title: stateLabel },
+    reason: tf("service.reason.waitingUntil", { time: until }),
+    actions: base.actions.map((action) =>
+      action.id === "stopWaiting" ? { ...action, help: detail } : action
+    ),
   };
 }
 

@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { clock, type TimerHandle } from "@/utils/clock";
-import { closeEllipsisGaps, onSiblingTailRoom } from "@/utils/ellipsisGap";
+import { closeEllipsisGaps, onTailRoom } from "@/utils/ellipsisGap";
 
 /**
  * Every mounted middle-truncation tail, keyed by its head: one shared
@@ -66,7 +66,7 @@ function measure(tails: Iterable<HTMLElement>, beforePaint = false): void {
   if (live.length === 0) return;
   closeEllipsisGaps(live, {
     measured: recordSizes,
-    // A label that gives way to its plain tail (#6471) re-renders before paint.
+    // A label that gives way to a shorter tail (#6471) re-renders before paint.
     notify: beforePaint ? (run) => flushSync(run) : undefined,
   });
 }
@@ -257,8 +257,9 @@ function watched(tail: HTMLElement): Element[] {
  * re-measured when the head resizes or when `text` (the label) changes. A
  * tail marked `data-cut="word"` has its head cut at a word's end instead
  * (#6413), re-measured when the label or its container resizes.
- * `onSiblingRoom` hears, on each measure, whether a tail marked
- * `data-sibling-tail` leaves its head room for its "…" (#6471).
+ * With `tailRoom`, a name that may keep any of several tails (longest first)
+ * hears, on each measure, the longest that leaves its head a readable start
+ * and "…" (#6471, #6861).
  *
  * Every tail is measured in batches (#6584): those mounted or relabelled
  * together before the next paint, those whose boxes resized on the next
@@ -266,14 +267,14 @@ function watched(tail: HTMLElement): Element[] {
  */
 export function useCloseEllipsisGap(
   text: string,
-  onSiblingRoom?: (fits: boolean) => void
+  tailRoom?: { tails: readonly string[]; onFit: (index: number) => void }
 ): (tail: HTMLElement | null) => void {
   const tailRef = useRef<HTMLElement | null>(null);
   const labelRef = useRef<Element | null>(null);
-  const onSiblingRoomRef = useRef(onSiblingRoom);
+  const tailRoomRef = useRef(tailRoom);
   useLayoutEffect(() => {
-    onSiblingRoomRef.current = onSiblingRoom;
-  }, [onSiblingRoom]);
+    tailRoomRef.current = tailRoom;
+  }, [tailRoom]);
 
   const ref = useCallback((tail: HTMLElement | null) => {
     const previous = tailRef.current;
@@ -282,12 +283,15 @@ export function useCloseEllipsisGap(
       if (labelRef.current) unwatchLabel(labelRef.current, previous);
       watchedByTail.delete(previous);
       measuredSizes.delete(previous);
-      onSiblingTailRoom(previous, null);
+      onTailRoom(previous, null);
     }
     tailRef.current = tail;
     labelRef.current = tail?.parentElement ?? null;
     if (!tail) return;
-    onSiblingTailRoom(tail, (fits) => onSiblingRoomRef.current?.(fits));
+    onTailRoom(tail, {
+      tails: () => tailRoomRef.current?.tails ?? [],
+      listener: (index) => tailRoomRef.current?.onFit(index),
+    });
     const boxes = watched(tail);
     watchedByTail.set(tail, boxes);
     for (const el of boxes) watch(el, tail);

@@ -128,13 +128,14 @@ def auto_start_problems(
 def waiting_header_problems(header: str) -> list[str]:
     """Whether the agent's line says what its waiting rows say (#6327, svc-r2).
 
-    The rows read "Waiting · Starts when its agent connects"; the line above
-    them must not say they "may still run there".
+    The rows read "Waiting for agent · until 14:32"; the line above them, a
+    group header since #6888, says "Its services start when it connects." and
+    must not say they "may still be running".
     """
     problems: list[str] = []
-    if "Waiting for it:" not in header or "starts when it connects" not in header:
+    if "Offline" not in header or "start when it connects" not in header:
         problems.append(f"the agent's line does not say its services wait for it: {header!r}")
-    if "may still run there" in header:
+    if "may still be running" in header:
         problems.append(f"the agent's line says waiting services may still run there: {header!r}")
     return problems
 
@@ -187,9 +188,7 @@ def test_grade_tunnel_stuck_after_reconnect_fails():
     assert any("does not say why" in p for p in problems)
 
 
-WAITING_HEADER = (
-    "Not connected. Waiting for it: 1 tunnel and 1 file server; each starts when it connects."
-)
+WAITING_HEADER = "Offline · 2 servicesIts services start when it connects."
 
 
 def test_grade_waiting_header_matches_the_rows_passes():
@@ -198,8 +197,8 @@ def test_grade_waiting_header_matches_the_rows_passes():
 
 def test_grade_waiting_header_that_says_they_may_run_fails():
     old = (
-        "Not connected. 1 tunnel and 1 file server may still run there; "
-        "termiHub will know when the agent is back."
+        "pr-agentOffline · 2 servicesServices on this agent may still be running; "
+        "termiHub cannot check until it connects."
     )
     assert len(waiting_header_problems(old)) == 2
 
@@ -501,10 +500,10 @@ class TestProductRunServicesFollowAgent(
             "A file server and a tunnel on an agent that start with the app read 'Waiting' "
             "while the agent is not connected and 'Running' once it is; what listens on "
             "their ports is the agent, not this computer's app (#6053)",
-            expect="after the app restarts with the agent gone: both rows 'Waiting' with "
-            "'Starts when its agent connects…' and a 'Don't start' button at the end of that "
-            "line, and the agent's line above them says 'Waiting for it: 1 tunnel and 1 file "
-            "server; each starts when it connects.'; after connecting the agent: both "
+            expect="after the app restarts with the agent gone: both rows 'Waiting for agent · "
+            "until <time>' and a 'Don't start' button at the end of that line, and the "
+            "agent's line above them says 'Offline · 2 services' and 'Its services start "
+            "when it connects.' (#6888); after connecting the agent: both "
             "'Running', the agent on its own line and the address with its port in full on "
             "the next, Copy beside it (#6326, #6327)",
         ):

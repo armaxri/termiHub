@@ -355,6 +355,8 @@ export function AutomationRow({
             actions.onEdit(id);
           }}
           primaryActionTestId={`automation-primary-${id}`}
+          // Edit and "…" lie on the name's tail, so its room never changes (#6723).
+          moreOverlaysName
           primaryAction={
             <>
               {editButton}

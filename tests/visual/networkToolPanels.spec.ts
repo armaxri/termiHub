@@ -380,6 +380,8 @@ for (const viewport of WINDOWS) {
         });
         await expect(page.locator(".network-panel__error")).toContainText("Could not resolve");
         await expectErrorStep(page, "port-scanner", "Host name not found", "Look up the name");
+        // Start began the run; it never claims the failed run worked (#6886).
+        await expect(page.locator(id("port-scanner-run"))).not.toHaveClass(/ui-btn--success/);
         await shot(page, "port-scan--error");
       });
 
@@ -403,6 +405,7 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(".network-panel__error")).toContainText("NXDOMAIN");
         await expect(page.locator(".network-error__heading")).toHaveText("Name not found");
         await expect(page.locator(id("dns-lookup-error-step"))).toHaveCount(0);
+        await expect(page.locator(id("dns-run"))).not.toHaveClass(/ui-btn--success/);
         await shot(page, "dns--error");
       });
 

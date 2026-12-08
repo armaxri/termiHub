@@ -54,6 +54,12 @@
   white-space: nowrap;
 }
 
+/* Revealed in the flow before the run control (#6853), the group keeps the
+   same distance from it. */
+.service-row .sidebar-list-item__actions {
+  gap: var(--spacing-xs);
+}
+
 .service-row .sidebar-list-item__more {
   gap: var(--spacing-xs);
   right: calc(var(--service-row-line) + var(--spacing-xs));

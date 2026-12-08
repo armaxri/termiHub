@@ -242,8 +242,14 @@
   cursor: progress;
 }
 
-.ui-btn--success {
-  background: var(--bg-tertiary);
+/* The success flash overrides every variant's fill, its hover included (#6886):
+   the pointer is still over the button when the flash shows, and a variant's
+   `:hover` rule used to win, leaving green text on the blue primary fill. The
+   success token on the page background reaches 4.5:1 in every built-in theme
+   (`--bg-tertiary` does not in light and solarized). */
+.ui-btn.ui-btn--success,
+.ui-btn.ui-btn--success:hover:not([aria-disabled="true"]) {
+  background: var(--bg-primary);
   color: var(--color-success);
   border-color: var(--color-success);
 }

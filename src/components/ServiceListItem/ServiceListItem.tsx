@@ -192,7 +192,8 @@ export function ServiceListItem({
       copies && address?.on
         ? tf("service.action.copyAddress.onlyOn", { machine: address.on })
         : action.label;
-    const help = copies ? `${label}: ${address?.copy ?? ""}` : label;
+    // What it does here, when its label alone does not say it (#6888).
+    const help = copies ? `${label}: ${address?.copy ?? ""}` : (action.help ?? label);
     const gives = givesUp(action, model.state);
     const worded = inWords(action, model.state);
     return (
