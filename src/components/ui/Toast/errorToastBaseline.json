@@ -1,12 +1,5 @@
 {
-  "components/Settings/NativePluginGateSettings.tsx": 1,
   "components/Sidebar/FileBrowser.tsx": 1,
-  "components/SplitView/TerminalContextMenu.tsx": 1,
-  "components/Terminal/Terminal.tsx": 1,
-  "components/WorkspaceSidebar/WorkspaceSidebar.tsx": 2,
   "hooks/useFileMoveTransfer.ts": 2,
-  "hooks/useInterruptedFolderPastes.ts": 2,
-  "hooks/useTransferControls.ts": 1,
-  "store/slices/macrosSlice.ts": 1,
-  "utils/connectSavedConnection.ts": 1
+  "store/slices/macrosSlice.ts": 1
 }

@@ -35,7 +35,14 @@ vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
   return {
     ...actual,
-    toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
+    toast: {
+      success: vi.fn(),
+      error: vi.fn(),
+      failure: vi.fn(),
+      info: vi.fn(),
+      loading: vi.fn(),
+      dismiss: vi.fn(),
+    },
   };
 });
 
@@ -488,7 +495,10 @@ describe("TransferQueue panel", () => {
     await act(async () => {
       query("transfer-pause")?.click();
     });
-    expect(toast.error).toHaveBeenCalledWith("Failed to pause transfer");
+    expect(toast.failure).toHaveBeenCalledWith({
+      title: "Couldn't pause transfer",
+      reason: expect.any(Error),
+    });
     expect(toast.success).not.toHaveBeenCalled();
   });
 
@@ -518,7 +528,10 @@ describe("TransferQueue panel", () => {
     await act(async () => {
       query("transfer-retry")?.click();
     });
-    expect(toast.error).toHaveBeenCalledWith("Failed to retry transfer");
+    expect(toast.failure).toHaveBeenCalledWith({
+      title: "Couldn't retry transfer",
+      reason: expect.any(Error),
+    });
     expect(toast.success).not.toHaveBeenCalled();
   });
 

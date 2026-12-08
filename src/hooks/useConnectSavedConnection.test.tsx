@@ -475,7 +475,9 @@ describe("useConnectSavedConnection", () => {
     // The saved password was accepted — never discarded, never re-prompted.
     expect(mockedStoreCredential).not.toHaveBeenCalled();
     expect(useAppStore.getState().passwordPromptOpen).toBe(false);
-    expect(errorToastSpy).toHaveBeenCalledWith("Verification code rejected — try again.");
+    expect(errorToastSpy).toHaveBeenCalledWith("Verification code rejected", {
+      description: "Try again with a new code.",
+    });
     // The tab retries WITH the saved password, so only a fresh code is asked.
     expect(addTabSpy).toHaveBeenCalledWith(
       "SSH pw-otp",

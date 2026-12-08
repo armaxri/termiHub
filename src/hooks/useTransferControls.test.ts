@@ -11,7 +11,14 @@ vi.mock("@/services/api", () => ({
 }));
 
 vi.mock("@/components/ui", () => ({
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    failure: vi.fn(),
+    info: vi.fn(),
+    loading: vi.fn(),
+    dismiss: vi.fn(),
+  },
 }));
 
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
@@ -79,7 +86,10 @@ describe("useTransferControls", () => {
     await act(async () => {
       await handleCancel("t1");
     });
-    expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Failed to cancel transfer");
+    expect(vi.mocked(toast.failure)).toHaveBeenCalledWith({
+      title: "Couldn't cancel transfer",
+      reason: expect.any(Error),
+    });
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
   });
 
