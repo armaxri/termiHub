@@ -75,6 +75,52 @@ function hasFrontendEntryPoint(extensions: PluginExtensions): boolean {
 }
 
 /**
+ * True when the plugin ships **JavaScript** that runs inside termiHub — a
+ * protocol parser or status-bar widget entry point (#6923). Such code runs in
+ * the main WebView with only weak isolation: the manifest's permissions do not
+ * limit it, so the install dialog warns about it like Settings ▸ Plugins does.
+ */
+export function pluginRunsJavaScript(extensions: PluginExtensions): boolean {
+  return hasFrontendEntryPoint(extensions);
+}
+
+/**
+ * What a frontend (JavaScript) plugin can reach (#6923). One phrase shared by
+ * Settings ▸ Plugins ▸ Frontend plugins and the install dialog's JavaScript
+ * call-out, so the two cannot drift apart.
+ */
+export const FRONTEND_PLUGIN_ACCESS =
+  "full access to the app and your connections, and only weak isolation";
+
+/** The install dialog's JavaScript call-out title (#6923). */
+export const FRONTEND_PLUGIN_RISK_TITLE = "JavaScript — weakly isolated";
+
+/** The install dialog's JavaScript call-out text (#6923). */
+export const FRONTEND_PLUGIN_RISK_DESCRIPTION =
+  `this plugin runs JavaScript inside termiHub with ${FRONTEND_PLUGIN_ACCESS}, ` +
+  "whatever it lists below. Frontend plugins are experimental, so only install them from " +
+  "sources you trust.";
+
+/**
+ * The permission-list heading in the install dialog (#6923). For a JavaScript
+ * plugin the list is what the manifest says it uses, not a limit on it.
+ */
+export function pluginPermissionsHeading(extensions: PluginExtensions): string {
+  return pluginRunsJavaScript(extensions) ? "What it says it uses" : "Requested permissions";
+}
+
+/**
+ * The install dialog's text when the manifest lists no permissions (#6923).
+ * A JavaScript plugin must not read as harmless: listing nothing does not
+ * limit what its code can reach.
+ */
+export function pluginNoPermissionsText(extensions: PluginExtensions): string {
+  return pluginRunsJavaScript(extensions)
+    ? "It lists no permissions. That does not limit its JavaScript, which can still reach the app and your connections."
+    : "This plugin requests no special permissions.";
+}
+
+/**
  * What a switched-on plugin still waits for before it runs (#6922), or `null`
  * when nothing holds it back. A native plugin the host refused because native
  * plugins are off or it is not trusted is waiting, not broken; an active

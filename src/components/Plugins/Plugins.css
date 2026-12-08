@@ -496,7 +496,8 @@
   overflow-wrap: anywhere;
 }
 
-.plugin-install__native-desc + .plugin-install__gate-note {
+.plugin-install__native-desc + .plugin-install__gate-note,
+.plugin-install__banner-desc + .plugin-install__gate-note {
   margin-top: var(--spacing-xs-sm);
 }
 

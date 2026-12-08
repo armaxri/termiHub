@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { Toggle } from "@/components/ui";
+import { FRONTEND_PLUGIN_ACCESS } from "@/components/Plugins/pluginPresentation";
 import { SettingsField } from "./SettingsField";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { FRONTEND_PLUGIN_GATE_ANCHOR } from "./settingsAnchors";
@@ -37,10 +38,9 @@ export function FrontendPluginGateSettings() {
       <div className="settings-panel__section" data-testid="settings-frontend-plugin-gate">
         <SettingsSectionHeading>Frontend plugins (experimental)</SettingsSectionHeading>
         <p className="settings-panel__description">
-          Frontend plugins run untrusted JavaScript inside termiHub with full access to the app and
-          your connections, and only weak isolation. Enable this only for plugins you trust. It is
-          off by default and can be turned off at any time to stop all frontend-plugin code
-          immediately.
+          Frontend plugins run untrusted JavaScript inside termiHub with {FRONTEND_PLUGIN_ACCESS}.
+          Enable this only for plugins you trust. It is off by default and can be turned off at any
+          time to stop all frontend-plugin code immediately.
         </p>
 
         <SettingsField
