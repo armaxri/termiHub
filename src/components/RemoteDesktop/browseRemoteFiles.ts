@@ -47,7 +47,9 @@ export async function openRemoteDesktopBrowser(
     return true;
   } catch (err) {
     frontendLog("remote_desktop_files", `open file browser failed: ${errorMessage(err)}`);
-    toast.error(`Cannot browse remote files: ${errorMessage(err)}`, {
+    toast.failure({
+      title: "Couldn't browse the remote files",
+      reason: err,
       testId: "remote-desktop-browse-error",
     });
     return false;

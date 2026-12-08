@@ -2135,7 +2135,7 @@
             },
             {
               "default": true,
-              "description": "Sync text clipboard both ways",
+              "description": "Share text copied here or on the remote desktop",
               "fieldType": {
                 "type": "boolean"
               },
@@ -3134,7 +3134,7 @@
             },
             {
               "default": true,
-              "description": "Sync text clipboard both ways",
+              "description": "Share text copied here or on the remote desktop",
               "fieldType": {
                 "type": "boolean"
               },

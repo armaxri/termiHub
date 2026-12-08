@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
@@ -55,6 +57,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
       success: (...args: unknown[]) => toastSuccess(...args),
       info: (...args: unknown[]) => toastInfo(...args),
       error: (...args: unknown[]) => toastError(...args),
+      failure: (f: ToastFailure) => failureTo(toastError, f),
     },
   };
 });

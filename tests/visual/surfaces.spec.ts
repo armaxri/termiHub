@@ -27,7 +27,7 @@ import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { STORED_SECRET_CONNECTIONS } from "./harness/storedSecretIds";
 import { EDITOR_PICKER_CONNECTIONS } from "./harness/editorPickers";
-import { INSTALLED_PLUGIN_IDS } from "./harness/installedPlugins";
+import { INSTALLED_PLUGIN_IDS, INSTALLED_PLUGINS } from "./harness/installedPlugins";
 import {
   cutNames,
   oneRowHeaderIssues,
@@ -757,6 +757,91 @@ for (const win of WINDOWS) {
       const removed = page.locator("[data-testid=plugin-install-access-removed]");
       await removed.scrollIntoViewIfNeeded();
       await report.check("dialog/plugin-update-access-diff-removed", "[role=dialog]");
+      await report.finish();
+    });
+
+    test("plugin detail confirmations that end sessions", async ({ page }, testInfo) => {
+      // #6924: Disable asks first when it ends open sessions, and the Uninstall
+      // confirmation also names the saved connections that stop working.
+      const report = new SurfaceReport(page, testInfo, win.name);
+      const kubeType = `plugin:${INSTALLED_PLUGIN_IDS.active}:kube-exec`;
+      await boot(page, {
+        installedPlugins: true,
+        extraConnections: ["prod-api", "staging-api"].map((name) => ({
+          id: `kube-${name}`,
+          name,
+          folderId: null,
+          config: { type: kubeType, config: {} },
+        })),
+      });
+      await showSidebar(page, "plugins");
+      for (const pod of ["web-7f9c", "worker-2b1d"]) {
+        await store(page, "addTab", pod, kubeType, { type: kubeType, config: {} });
+      }
+      await store(page, "selectPlugin", INSTALLED_PLUGIN_IDS.active);
+      const detail = page.locator("[data-testid=plugin-detail]");
+      await expect(detail).toContainText("Kubernetes Exec");
+
+      await detail.locator("[data-testid=plugin-action-disable]").click();
+      // A session-ending confirmation is an alertdialog.
+      const dialog = page.locator("[role=alertdialog]");
+      await expect(dialog).toContainText("Disable Kubernetes Exec?");
+      await expect(dialog).toContainText("This ends its 2 open sessions.");
+      await report.check("dialog/plugin-disable-ends-sessions", "[role=alertdialog]");
+      await page.locator("[data-testid=plugin-disable-cancel]").click();
+      await expect(dialog).toHaveCount(0);
+
+      await detail.locator("[data-testid=plugin-action-uninstall]").click();
+      await expect(dialog).toContainText("This ends its 2 open sessions.");
+      await expect(dialog).toContainText(
+        "2 saved connections use it and will stop working until it is reinstalled."
+      );
+      await report.check("dialog/plugin-uninstall-impact", "[role=alertdialog]");
+      await report.finish();
+    });
+
+    test("plugin update dialog over open sessions and a disabled copy", async ({
+      page,
+    }, testInfo) => {
+      // #6924: an update says it ends the open sessions; a disabled plugin is
+      // told to stay disabled.
+      const report = new SurfaceReport(page, testInfo, win.name);
+      const kubeType = `plugin:${INSTALLED_PLUGIN_IDS.active}:kube-exec`;
+      await boot(page, { pluginUpdate: true, installedPlugins: true });
+      await showSidebar(page, "plugins");
+      for (const pod of ["web-7f9c", "worker-2b1d"]) {
+        await store(page, "addTab", pod, kubeType, { type: kubeType, config: {} });
+      }
+      await page.locator("[data-testid=plugin-install-from-file]").click();
+      const ends = page.locator("[data-testid=plugin-install-ends-sessions]");
+      await ends.waitFor();
+      await page.getByText("Validating plugin…").waitFor({ state: "hidden" });
+      await expect(ends).toContainText("Updating ends its 2 open sessions");
+      await expect(page.locator("[data-testid=plugin-install-stays-disabled]")).toHaveCount(0);
+      await ends.scrollIntoViewIfNeeded();
+      await report.check("dialog/plugin-update-ends-sessions", "[role=dialog]");
+      await report.finish();
+    });
+
+    test("plugin update dialog for a disabled plugin", async ({ page }, testInfo) => {
+      const report = new SurfaceReport(page, testInfo, win.name);
+      await boot(page, {
+        pluginUpdate: true,
+        answers: {
+          list_plugins: INSTALLED_PLUGINS.map((p) =>
+            p.manifest.id === INSTALLED_PLUGIN_IDS.active ? { ...p, state: "disabled" } : p
+          ),
+        },
+      });
+      await showSidebar(page, "plugins");
+      await page.locator("[data-testid=plugin-install-from-file]").click();
+      const note = page.locator("[data-testid=plugin-install-stays-disabled]");
+      await note.waitFor();
+      await page.getByText("Validating plugin…").waitFor({ state: "hidden" });
+      await expect(note).toContainText("It stays disabled");
+      await expect(page.locator("[data-testid=plugin-install-ends-sessions]")).toHaveCount(0);
+      await note.scrollIntoViewIfNeeded();
+      await report.check("dialog/plugin-update-stays-disabled", "[role=dialog]");
       await report.finish();
     });
 

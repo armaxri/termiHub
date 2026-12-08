@@ -197,7 +197,9 @@ def _needs_serial_device(purpose: str) -> pytest.MarkDecorator:
 
     A marker, not a ``pytest.skip`` in the body, so the skip happens before the
     class fixture launches the app: a ``--manual`` run without an adapter
-    reports what to set without starting termiHub.
+    reports what to set without starting termiHub. A default (non-``--manual``)
+    run still reports the guided-manual gate: ``conftest`` prepends it ahead of
+    this marker (#6985).
     """
     return pytest.mark.skipif(
         not _serial_device(),

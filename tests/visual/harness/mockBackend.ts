@@ -76,6 +76,8 @@ export interface VisualScenario {
    * on agent folders and its highlight (#6848).
    */
   agentFilterTree?: boolean;
+  /** Saved definitions on each agent, by agent id (#6945). */
+  agentDefinitions?: Record<string, unknown[]>;
   /** The lab agent is connected and too old to read the access log of (#3453). */
   oldAgent?: boolean;
   /** Each listed agent's last connect error, by agent id (#6591). */
@@ -1243,6 +1245,8 @@ function regionView(region: string, populated: boolean): unknown {
       };
     }
     if (window.__VISUAL_SCENARIO__?.agentFilterTree) return AGENT_FILTER_TREE_VIEW;
+    const agentDefinitions = window.__VISUAL_SCENARIO__?.agentDefinitions;
+    if (agentDefinitions) return { ...AGENTS_VIEW, definitions: agentDefinitions };
     return window.__VISUAL_SCENARIO__?.iconStyles ? ICON_STYLE_AGENTS_VIEW : AGENTS_VIEW;
   }
   const { serviceData } = window.__VISUAL_SCENARIO__ ?? {};
@@ -1472,14 +1476,14 @@ export function handleCommand(cmd: string, args: Args): unknown {
         portable: false,
         detectedFileManagers: [],
       };
+    // get_restore_safety_notice: no restore to undo unless a scenario answers one (#6811).
+    case "get_restore_safety_notice":
     case "get_crash_report_notice":
     case "take_pending_spawn":
     case "get_active_workspace":
     case "get_cli_workspace":
     case "load_last_session":
     case "get_default_shell":
-    // No restore to undo unless a scenario answers one (#6811).
-    case "get_restore_safety_notice":
       return null;
     case "get_session_history":
     case "get_agent_crash_notices":

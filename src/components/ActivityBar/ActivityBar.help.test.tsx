@@ -1,0 +1,111 @@
+/**
+ * The gear menu groups help under a "Help" label (#6900): Keyboard shortcuts,
+ * Documentation, the installed version's release notes, Report a problem and
+ * About, in that order.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { act } from "react";
+import { createRoot, Root } from "react-dom/client";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { useAppStore } from "@/store/appStore";
+import { useReportProblemStore } from "@/components/Help/reportProblemStore";
+import { withTooltip } from "@/test/tooltip";
+import { ActivityBar } from "./ActivityBar";
+
+vi.mock("@/components/OpenConnections/OpenConnectionsModal", () => ({
+  OpenConnectionsModal: () => null,
+}));
+vi.mock("@/hooks/useAppInfo", () => ({
+  useAppInfo: () => ({
+    version: "0.3.0",
+    gitHash: "abc1234",
+    isDev: false,
+    buildBranch: "main",
+    buildCommitTime: null,
+  }),
+  loadAppInfo: vi.fn(),
+}));
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  useAppStore.setState(useAppStore.getInitialState());
+  useReportProblemStore.setState({ open: false });
+  vi.mocked(openUrl).mockReset();
+  vi.mocked(openUrl).mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
+
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+const item = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+async function openSettingsMenu(): Promise<void> {
+  act(() => {
+    root.render(withTooltip(<ActivityBar />));
+  });
+  const trigger = item("activity-bar-settings")!;
+  await act(async () => {
+    trigger.focus();
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
+    );
+  });
+  for (let i = 0; i < 20 && !item("settings-menu-help-label"); i++) {
+    await act(async () => {
+      await nextFrame();
+    });
+  }
+}
+
+describe("gear menu Help group (#6900)", () => {
+  it("lists the help entries under a Help label, in order", async () => {
+    await openSettingsMenu();
+    const ids = [...document.querySelectorAll<HTMLElement>("[data-testid^='settings-menu-']")].map(
+      (el) => el.dataset.testid
+    );
+    const help = ids.slice(ids.indexOf("settings-menu-help-label"));
+    expect(help).toEqual([
+      "settings-menu-help-label",
+      "settings-menu-shortcuts",
+      "settings-menu-docs",
+      "settings-menu-release-notes",
+      "settings-menu-report-problem",
+      "settings-menu-about",
+    ]);
+    expect(item("settings-menu-help-label")?.textContent).toBe("Help");
+    expect(item("settings-menu-release-notes")?.textContent).toContain("Release notes for v0.3.0");
+  });
+
+  it("opens the documentation in the browser", async () => {
+    await openSettingsMenu();
+    await act(async () => {
+      item("settings-menu-docs")!.click();
+    });
+    expect(openUrl).toHaveBeenCalledWith("https://github.com/armaxri/termiHub#usage-guide");
+  });
+
+  it("opens the installed version's release page", async () => {
+    await openSettingsMenu();
+    await act(async () => {
+      item("settings-menu-release-notes")!.click();
+    });
+    expect(openUrl).toHaveBeenCalledWith("https://github.com/armaxri/termiHub/releases/tag/v0.3.0");
+  });
+
+  it("opens the Report a problem dialog and sends nothing", async () => {
+    await openSettingsMenu();
+    await act(async () => {
+      item("settings-menu-report-problem")!.click();
+    });
+    expect(useReportProblemStore.getState().open).toBe(true);
+    expect(openUrl).not.toHaveBeenCalled();
+  });
+});

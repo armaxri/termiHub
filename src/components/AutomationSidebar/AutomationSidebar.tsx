@@ -159,7 +159,7 @@ export function AutomationSidebar() {
     try {
       await deleteAutomationFromBackend(id);
     } catch (err) {
-      toast.error(`Failed to delete automation: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't delete automation`, reason: err });
     }
   });
   const requestDelete = deletion.request;
@@ -219,7 +219,7 @@ export function AutomationSidebar() {
       onDuplicate: (id) => {
         const name = automations.find((a) => a.id === id)?.name ?? "automation";
         duplicateAutomation(id).catch((err: unknown) =>
-          toast.error(`Failed to duplicate “${name}”`, { description: errorMessage(err) })
+          toast.failure({ title: `Couldn't duplicate “${name}”`, reason: err })
         );
       },
       onUseInNew: newFromAutomation,
