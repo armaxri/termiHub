@@ -2208,6 +2208,12 @@ pub struct ToolDoneNotification {
     /// returned its partial aggregate).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The failure's stable machine slug (protocol 0.50.0, #6846) — e.g.
+    /// `dns`, `timeout`, `unreachable`, `permission_denied`,
+    /// `invalid_params`. Absent on success, for an uncategorised failure, and
+    /// from an older agent; the desktop then types the failure by its text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
     /// `true` when the run stopped early — `tool.cancel`, or the agent's
     /// per-run lifetime cap.
     #[serde(default)]

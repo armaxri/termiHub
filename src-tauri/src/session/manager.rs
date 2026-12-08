@@ -2302,6 +2302,21 @@ impl SessionManager {
         connection.hidden_input()
     }
 
+    /// What runs in the foreground of the session's terminal (#6804): the
+    /// shell at its prompt or the job it runs. `None` when the session is
+    /// gone or its backend cannot tell (remote sessions, Windows ConPTY).
+    /// Asked on demand by a close, never polled.
+    pub async fn session_foreground_program(
+        &self,
+        session_id: &str,
+    ) -> Option<termihub_core::connection::ForegroundProgram> {
+        let connection = {
+            let sessions = self.sessions.lock().await;
+            sessions.get(session_id)?.connection.clone()
+        };
+        connection.foreground_program()
+    }
+
     pub async fn session_capabilities(&self, session_id: &str) -> Option<Capabilities> {
         let sessions = self.sessions.lock().await;
         sessions

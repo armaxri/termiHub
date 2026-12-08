@@ -6,7 +6,7 @@ editor, so the grades run without an app in the per-PR lane
 that file's product-run phase.
 
 - :func:`dismiss_problems` — dismissing a chooser that ticking "Save
-  credentials" opened says what it does ("Don't save this password"), leaves
+  credentials" opened says what it does ("Not for this connection"), leaves
   the tick visibly off and shows no toast.
 - :func:`chosen_in_place_problems` — a settled choice is named in place, on a
   line under the toggle, not in a toast over the Password and Save credentials
@@ -26,7 +26,7 @@ from typing import Any, Optional
 from .hostkey_emphasis import button_variant
 
 #: The chooser's dismiss label when ticking a save control opened it.
-DISMISS_SAVE_LABEL = "Don't save this password"
+DISMISS_SAVE_LABEL = "Not for this connection"
 
 #: The in-place line per chosen store.
 CHOSEN_TEXT = {

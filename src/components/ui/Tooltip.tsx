@@ -39,7 +39,7 @@ export function closeOpenTooltips(): void {
  * Cleared when it opens again (on its own or by its controlled `open`), so a
  * plain close keeps its exit animation.
  */
-function useCloseAtOnce(open: boolean | undefined): [boolean, (open: boolean) => void] {
+function useCloseAtOnce(open: boolean | undefined): [boolean, (open: boolean) => void, () => void] {
   const [atOnce, setAtOnce] = React.useState(false);
   React.useEffect(() => {
     const handle = () => setAtOnce(true);
@@ -52,7 +52,43 @@ function useCloseAtOnce(open: boolean | undefined): [boolean, (open: boolean) =>
   const onOpenChange = React.useCallback((next: boolean) => {
     if (next) setAtOnce(false);
   }, []);
-  return [atOnce, onOpenChange];
+  const closeNow = React.useCallback(() => setAtOnce(true), []);
+  return [atOnce, onOpenChange, closeNow];
+}
+
+/** Whether `trigger` has its own menu open, as a Radix menu trigger marks it. */
+function ownMenuOpen(trigger: HTMLElement | null): boolean {
+  return trigger?.getAttribute("aria-expanded") === "true";
+}
+
+/**
+ * Closes a showing tooltip at once when its own trigger opens a menu.
+ *
+ * A tooltip never shows over the menu its own trigger has open. Tooltips share
+ * Radix's layer stack with menus (#6711), so a "…" button's tooltip left open
+ * over its menu was the top layer and took the Escape meant to close the menu.
+ * `close` runs only when a showing tooltip has to go, so a closed one never
+ * re-renders for a menu opening.
+ */
+function useCloseOverOwnMenu(
+  triggerRef: React.RefObject<HTMLElement | null>,
+  attached: boolean,
+  shown: () => boolean,
+  close: () => void
+): void {
+  const latest = React.useRef({ shown, close });
+  React.useLayoutEffect(() => {
+    latest.current = { shown, close };
+  });
+  React.useEffect(() => {
+    const trigger = triggerRef.current;
+    if (!attached || !trigger) return;
+    const observer = new MutationObserver(() => {
+      if (ownMenuOpen(trigger) && latest.current.shown()) latest.current.close();
+    });
+    observer.observe(trigger, { attributes: true, attributeFilter: ["aria-expanded"] });
+    return () => observer.disconnect();
+  }, [triggerRef, attached]);
 }
 
 /**
@@ -141,22 +177,42 @@ export function Tooltip({
   onOpenChange,
   ...rest
 }: TooltipProps): React.ReactElement {
-  const [closeAtOnce, trackOpen] = useCloseAtOnce(open);
+  const [closeAtOnce, trackOpen, closeNow] = useCloseAtOnce(open);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  // Held here rather than in Radix so an open over the trigger's own menu can
+  // be vetoed.
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false);
+  // Set the moment Radix asks, ahead of the render that shows the tooltip: a
+  // click can open the menu before a hover's open has rendered.
+  const askedOpen = React.useRef(false);
   const handleOpenChange = React.useCallback(
     (next: boolean) => {
+      if (next && ownMenuOpen(triggerRef.current)) return;
+      askedOpen.current = next;
       trackOpen(next);
+      setUncontrolledOpen(next);
       onOpenChange?.(next);
     },
     [trackOpen, onOpenChange]
   );
+  const shown = React.useCallback(() => open ?? askedOpen.current, [open]);
+  const closeOverMenu = React.useCallback(() => {
+    // Drop the content outright, so it leaves the layer stack now and not
+    // after its exit animation (#6422).
+    closeNow();
+    handleOpenChange(false);
+  }, [closeNow, handleOpenChange]);
+  useCloseOverOwnMenu(triggerRef, !disabled, shown, closeOverMenu);
 
   if (disabled) {
     return children;
   }
 
   return (
-    <RadixTooltip.Root open={open} onOpenChange={handleOpenChange}>
-      <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
+    <RadixTooltip.Root open={open ?? uncontrolledOpen} onOpenChange={handleOpenChange}>
+      <RadixTooltip.Trigger asChild ref={triggerRef}>
+        {children}
+      </RadixTooltip.Trigger>
       {/* Told to close at once: drop the content outright, whatever phase it is
           in, instead of waiting on Radix Presence for an exit to end (#6422). */}
       {!closeAtOnce && (

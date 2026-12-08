@@ -218,12 +218,22 @@ impl NativeLocalShellSpawner {
         // ConPTY has no echo flag to ask (#6014): the frontend reads the prompt.
         #[cfg(not(unix))]
         let hidden_input: Option<Box<dyn Fn() -> bool + Send + Sync>> = None;
+        // What runs in the PTY's foreground (#6804): the shell at its prompt
+        // or the job it runs. ConPTY has no foreground process group.
+        #[cfg(not(unix))]
+        let foreground_program: Option<
+            Box<dyn Fn() -> Option<crate::connection::ForegroundProgram> + Send + Sync>,
+        > = None;
         // The shell's directory, read from the OS (#5009): the PTY's
         // foreground process on Unix, else the shell process itself (on
         // Windows its innermost same-program descendant, #5014).
         let shell_pid = child.process_id();
         #[cfg(unix)]
         let foreground: Option<Arc<std::os::fd::OwnedFd>>;
+        #[cfg(unix)]
+        let foreground_program: Option<
+            Box<dyn Fn() -> Option<crate::connection::ForegroundProgram> + Send + Sync>,
+        >;
         // Set once the session ends, so a waiting resize catch-up gives up.
         #[cfg(unix)]
         let pty_closed = Arc::new(AtomicBool::new(false));
@@ -248,6 +258,15 @@ impl NativeLocalShellSpawner {
                 super::pty_unix_io::hidden_input_reading(&hidden_fd)
             }));
             foreground = Some(poll_fd.clone());
+            let program_fd = poll_fd.clone();
+            foreground_program = Some(Box::new(move || {
+                crate::connection::foreground_program::classify_foreground(
+                    super::pty_unix_io::foreground_pgid(&program_fd),
+                    // The shell leads its own session and process group.
+                    shell_pid,
+                    super::local_shell_cwd::process_name,
+                )
+            }));
             resize_catch_up = shell_pid.map(|pid| {
                 let catch_up = super::pty_unix_winch::ResizeCatchUp::new(
                     poll_fd.clone(),
@@ -348,6 +367,7 @@ impl NativeLocalShellSpawner {
             }),
             line_editor_reading,
             hidden_input,
+            foreground_program,
             resize_catch_up,
             cwd_probe: Some(Box::new(move || {
                 #[cfg(unix)]
@@ -394,6 +414,9 @@ struct ConnectedState {
     resize_catch_up: Option<Box<dyn Fn() + Send + Sync>>,
     /// Whether a program reads a line with its echo off (#6014).
     hidden_input: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+    /// What runs in the PTY's foreground (#6804).
+    foreground_program:
+        Option<Box<dyn Fn() -> Option<crate::connection::ForegroundProgram> + Send + Sync>>,
 }
 
 impl Drop for ConnectedState {
@@ -1024,6 +1047,7 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
             resize: spawned.resize,
             resize_catch_up,
             hidden_input: spawned.hidden_input,
+            foreground_program: spawned.foreground_program,
             kill: spawned.kill,
             alive,
             disconnected: false,
@@ -1177,6 +1201,14 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
             .hidden_input
             .as_ref()
             .map(|probe| probe())
+    }
+
+    fn foreground_program(&self) -> Option<crate::connection::ForegroundProgram> {
+        self.state
+            .as_ref()?
+            .foreground_program
+            .as_ref()
+            .and_then(|probe| probe())
     }
 
     fn prompt_probe(&self) -> Option<PromptProbe> {
@@ -1488,6 +1520,8 @@ mod tests {
         child_exit: Arc<Mutex<Option<std::sync::mpsc::Sender<i32>>>>,
         /// What the PTY says about hidden input (#6014); `None`: it cannot tell.
         hidden: Option<Arc<AtomicBool>>,
+        /// What the PTY's foreground is (#6804); `None`: it cannot tell.
+        foreground: Option<Arc<Mutex<Option<crate::connection::ForegroundProgram>>>>,
     }
 
     impl MockLocalShellSpawner {
@@ -1504,6 +1538,7 @@ mod tests {
                 captured_size: Arc::new(Mutex::new(None)),
                 child_exit: Arc::new(Mutex::new(None)),
                 hidden: None,
+                foreground: None,
             }
         }
 
@@ -1573,6 +1608,12 @@ mod tests {
                 hidden_input: self.hidden.clone().map(|hidden| {
                     Box::new(move || hidden.load(Ordering::SeqCst))
                         as Box<dyn Fn() -> bool + Send + Sync>
+                }),
+                foreground_program: self.foreground.clone().map(|foreground| {
+                    Box::new(move || foreground.lock().unwrap().clone())
+                        as Box<
+                            dyn Fn() -> Option<crate::connection::ForegroundProgram> + Send + Sync,
+                        >
                 }),
                 cwd_probe: None,
                 resize_catch_up: None,
@@ -1995,6 +2036,38 @@ mod tests {
         let mut blind = LocalShell::with_spawner(MockLocalShellSpawner::new());
         blind.connect(valid_settings()).await.expect("connect");
         assert_eq!(blind.hidden_input(), None);
+    }
+
+    /// The foreground program is asked of the PTY (#6804): what it says now,
+    /// nothing before the shell runs, and "cannot tell" where the PTY has no
+    /// foreground process group to ask.
+    #[tokio::test]
+    async fn foreground_program_is_what_the_pty_says_now() {
+        use crate::connection::ForegroundProgram;
+        let idle = ForegroundProgram {
+            is_shell: true,
+            name: Some("bash".into()),
+        };
+        let make = ForegroundProgram {
+            is_shell: false,
+            name: Some("make".into()),
+        };
+        let foreground = Arc::new(Mutex::new(Some(idle.clone())));
+        let mut shell = LocalShell::with_spawner(MockLocalShellSpawner {
+            foreground: Some(foreground.clone()),
+            ..MockLocalShellSpawner::new()
+        });
+        assert_eq!(shell.foreground_program(), None);
+        shell.connect(valid_settings()).await.expect("connect");
+        assert_eq!(shell.foreground_program(), Some(idle));
+        *foreground.lock().unwrap() = Some(make.clone());
+        assert_eq!(shell.foreground_program(), Some(make));
+        *foreground.lock().unwrap() = None;
+        assert_eq!(shell.foreground_program(), None);
+
+        let mut blind = LocalShell::with_spawner(MockLocalShellSpawner::new());
+        blind.connect(valid_settings()).await.expect("connect");
+        assert_eq!(blind.foreground_program(), None);
     }
 
     /// A pre-cancelled token short-circuits before the shell is spawned and

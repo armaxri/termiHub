@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import type { DiagnosticStatus } from "@/types/network";
 import { errorMessage } from "@/utils/errorMessage";
+import { parseBackendError } from "@/utils/backendErrorCode";
 import { frontendLog } from "@/utils/frontendLog";
 import { createTaskEventGate } from "./taskEventGate";
 
@@ -18,8 +19,11 @@ export interface NetworkTaskContext {
   forTask: (taskId: string, handler: () => void) => void;
   /** Register an unlisten fn so it is torn down when the run ends. */
   register: (unlisten: UnlistenFn) => void;
-  /** End the run with a terminal status (and optional error message). */
-  finish: (status: "completed" | "error", message?: string) => void;
+  /**
+   * End the run with a terminal status, and for an error its message and the
+   * failure's machine slug when the backend sent one (#6846).
+   */
+  finish: (status: "completed" | "error", message?: string, code?: string) => void;
 }
 
 /** Options for {@link useNetworkTask}. */
@@ -44,6 +48,8 @@ export interface UseNetworkTaskOptions {
 export interface UseNetworkTask {
   status: DiagnosticStatus;
   error: string | null;
+  /** The machine slug of {@link error} (`dns`, `timeout`, …), when known (#6846). */
+  errorCode: string | null;
   /** Start a new run. */
   run: () => Promise<void>;
   /** Cancel the active run (reported as "canceled"). */
@@ -74,6 +80,7 @@ export function useNetworkTask({
 }: UseNetworkTaskOptions): UseNetworkTask {
   const [status, setStatus] = useState<DiagnosticStatus>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   const taskIdRef = useRef<string | null>(null);
   const unlistenersRef = useRef<UnlistenFn[]>([]);
@@ -112,11 +119,14 @@ export function useNetworkTask({
         }
         unlistenersRef.current.push(un);
       },
-      finish: (next, message) => {
+      finish: (next, message, code) => {
         if (!isCurrent()) return;
         finished = true;
         gate.close();
-        if (message != null) setError(message);
+        if (message != null) {
+          setError(message);
+          setErrorCode(code ?? null);
+        }
         setStatus(next);
         teardown();
       },
@@ -149,7 +159,10 @@ export function useNetworkTask({
     } catch (err) {
       gate.close();
       if (!isCurrent()) return;
-      setError(errorMessage(err));
+      // A command rejection carries its code on the IPC envelope (#6846).
+      const parsed = parseBackendError(err);
+      setError(parsed.message);
+      setErrorCode(parsed.code ?? null);
       setStatus("error");
       teardown();
       frontendLog(logScope, `Task failed: ${errorMessage(err)}`);
@@ -189,5 +202,5 @@ export function useNetworkTask({
     };
   }, [teardown]);
 
-  return { status, error, run, stop };
+  return { status, error, errorCode, run, stop };
 }

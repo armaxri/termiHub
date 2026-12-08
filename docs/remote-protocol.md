@@ -339,6 +339,7 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 
 | Desktop Version | Agent Version | Compatible?                                                                                                                           |
 | --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.24.0          | 0.50.0        | Yes (the desktop requests 0.24.0; `errorCode` / `data.tool_failure` type a network tool's failure, e.g. `dns`)                        |
 | 0.24.0          | 0.49.0        | Yes (the desktop requests 0.24.0; `connection.serialLine` sends BREAK / DTR / RTS to an agent-hosted serial port)                     |
 | 0.24.0          | 0.47.0        | Yes (the desktop requests 0.24.0; `data.file_failure` names a file error's cause, e.g. a full disk)                                   |
 | 0.24.0          | 0.46.0        | Yes (the desktop requests 0.24.0; `hostAddresses` offers the agent host's addresses for a file server)                                |
@@ -431,6 +432,8 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                            |
 | 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                  |
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                   |
+
+**0.50.0 (additive, minor)** — follows 0.48.0 (`directory_fallback`, #6779) and 0.49.0 (serial line control, #6780). A failed network tool run carries the failure's machine slug (#6846): [`tool.done`](#tooldone) gains an optional `errorCode`, and the error of a failed [`tool.run`](#toolrun) an optional `error.data.tool_failure` (see [Tool failure data](#tool-failure-data)). The slugs are `dns`, `timeout`, `unreachable`, `refused`, `permission_denied`, `invalid_params` and `cancelled`; a failure without a category carries none. The desktop uses the slug to explain the failure and offer its next step (look up a name that does not resolve, trace a host that does not answer). The `error` text, the error `code` and `message` are unchanged, so an older desktop ignores the members. An older agent omits them and the desktop types the failure by its text. A desktop must ignore a slug it does not recognize. There is no capability flag; the desktop still requests `0.24.0`.
 
 **0.49.0 (additive, minor)** — adds [`connection.serialLineState`](#connectionseriallinestate) and [`connection.serialLine`](#connectionserialline) (#6761): the DTR / RTS levels of an agent-hosted serial session, and a BREAK, a DTR / RTS change or a DTR pulse on its port, so the desktop's terminal menus offer the same serial section as for a direct serial tab. The session daemon, which owns the port, sets a new flag in the second byte of its capabilities frame and answers serial line request frames from the worker that holds the session — to that connection only; a daemon started by an older agent sets no flag, and its session reports no serial line. Negotiation is by **method-not-found fallback**: the desktop asks for the levels when an agent-hosted serial tab is shown, and an older agent's `-32601` — like `{"state": null}` for a session without a serial line — keeps the menus without the serial section. An older desktop never asks. This follows 0.48.0 (#6757); the desktop still requests `0.24.0`.
 
@@ -3763,7 +3766,33 @@ The desktop uses it for the one-shot tools (DNS lookup, Wake-on-LAN, open ports)
 
 - `-32007` Not initialized
 - `-32602` Invalid params (`toolId` missing or not a string)
-- `-32603` Internal error (unknown `toolId`, or the tool failed; the message says which)
+- `-32603` Internal error (unknown `toolId`, or the tool failed; the message says which). From 0.50.0 a categorised failure carries its slug in `data.tool_failure` (#6846):
+
+#### Tool failure data
+
+```json
+{
+  "jsonrpc": "2.0",
+  "error": {
+    "code": -32603,
+    "message": "DNS resolution failed for 'nowhere.invalid': no such host",
+    "data": { "tool_failure": "dns" }
+  },
+  "id": 41
+}
+```
+
+| `tool_failure`      | Meaning                                                        |
+| ------------------- | -------------------------------------------------------------- |
+| `dns`               | A host name did not resolve                                    |
+| `timeout`           | The target did not answer in time                              |
+| `unreachable`       | No route to the target host                                    |
+| `refused`           | The target refused the connection                              |
+| `permission_denied` | The agent host lacks the rights the tool needs (e.g. raw ICMP) |
+| `invalid_params`    | A parameter was not valid                                      |
+| `cancelled`         | The run was cancelled                                          |
+
+The same slugs are the `errorCode` of [`tool.done`](#tooldone).
 
 ### Streaming tool runs (`tool.start`, `tool.cancel`)
 
@@ -4793,6 +4822,7 @@ A streaming run finished. Sent exactly once per accepted run, after its last `to
 | `runId`         | `string`  | The run that finished                                                                           |
 | `result`        | `any`     | The run's aggregate (what `tool.run` returns as `result`); absent when the run failed           |
 | `error`         | `string`  | Why the run failed; absent on success, including a cancelled run that returned a partial result |
+| `errorCode`     | `string`  | The failure's slug (0.50.0, #6846; see [Tool failure data](#tool-failure-data)); optional       |
 | `cancelled`     | `boolean` | The run stopped early (`tool.cancel` or the lifetime cap)                                       |
 | `droppedEvents` | `integer` | Events dropped because the per-run buffer was full (`0` normally)                               |
 

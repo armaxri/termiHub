@@ -48,6 +48,8 @@ const STATES = {
   "sidebar--empty": "First visit: understand what an automation is and make one.",
   "sidebar--filled": "Find an automation among several and see which ones start by themselves.",
   "sidebar--selected": "The selected automation: change it.",
+  "sidebar--selected-room":
+    "A selected automation with a 20-character name and a long trigger: read both whole (#6723).",
   "sidebar--just-saved": "An automation was just saved: which row changed?",
   "sidebar--narrow": "The narrowest sidebar: tell the automations apart, see which failed.",
   "sidebar--running": "Something runs in another tab: see where and which step, get there.",
@@ -739,6 +741,85 @@ function historyRowProblems(): string[] {
   if (starts.size > 1) problems.push(`the rows' text starts at ${[...starts].join(", ")}`);
   return problems;
 }
+/**
+ * #6723: a selected row with a 20-character name (its "…", Edit and Run shown)
+ * and a trigger line long enough to wrap beside its switch.
+ */
+const ROOMY = automation({
+  id: "roomy",
+  name: "Release check 6723ab",
+  triggers: [
+    {
+      kind: "on-output-match",
+      connectionIds: ["Work/Production database replica in the Frankfurt datacenter"],
+      pattern: "Continue?",
+    },
+  ],
+});
+
+/**
+ * #6723: what is wrong with the `roomy` row: its name is cut, or covered by a
+ * button; its trigger line runs under its switch or out of its row. Runs in the page.
+ */
+function roomyRowProblems(): string[] {
+  const problems: string[] = [];
+  const row = document.querySelector<HTMLElement>('[data-testid="automation-item-roomy"]')!;
+  const name = row.querySelector<HTMLElement>(".sidebar-list-item__name")!;
+  const parts = [name, ...Array.from(name.querySelectorAll<HTMLElement>(".ui-truncate__head"))];
+  if (parts.some((el) => el.scrollWidth > el.clientWidth + 1))
+    problems.push(`the name "${name.textContent}" is cut`);
+  // The text itself, not its box: a button may lie over the box's empty end.
+  const range = document.createRange();
+  range.selectNodeContents(name);
+  const text = range.getBoundingClientRect();
+  for (const button of Array.from(
+    row.querySelectorAll<HTMLElement>(".sidebar-list-item__header button")
+  )) {
+    const box = button.getBoundingClientRect();
+    if (box.width < 1 || getComputedStyle(button).visibility === "hidden") continue;
+    const shown = Number(
+      getComputedStyle(button.closest(".sidebar-list-item__more") ?? button).opacity
+    );
+    if (shown > 0 && box.left < text.right - 0.5 && box.right > text.left + 0.5)
+      problems.push(`"${button.getAttribute("aria-label")}" lies on the name`);
+  }
+  const line = row.querySelector<HTMLElement>('[data-testid="automation-armed-roomy"]')!;
+  const toggle = row.querySelector<HTMLElement>('[data-testid="automation-arm-toggle-roomy"]')!;
+  const lineBox = line.getBoundingClientRect();
+  const toggleBox = toggle.getBoundingClientRect();
+  const rowBox = row.getBoundingClientRect();
+  if (line.scrollWidth > line.clientWidth + 1 || line.scrollHeight > line.clientHeight + 1)
+    problems.push("the trigger line overflows its box");
+  const words = document.createRange();
+  words.selectNodeContents(line);
+  for (const rect of Array.from(words.getClientRects())) {
+    if (rect.width < 1) continue;
+    if (
+      rect.right > toggleBox.left + 0.5 &&
+      rect.bottom > toggleBox.top + 0.5 &&
+      rect.top < toggleBox.bottom - 0.5
+    )
+      problems.push("the trigger line runs under its switch");
+    if (rect.right > rowBox.right + 0.5 || rect.bottom > rowBox.bottom + 0.5)
+      problems.push("the trigger line leaves its row");
+  }
+  if (lineBox.right > toggleBox.left + 0.5)
+    problems.push("the trigger line's box reaches the switch");
+  if (lines(line) < 2) problems.push("the trigger line does not wrap: the check proves nothing");
+  return problems;
+
+  /** How many lines `el`'s text takes. */
+  function lines(el: HTMLElement): number {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    return new Set(
+      Array.from(r.getClientRects())
+        .filter((rect) => rect.width >= 1)
+        .map((rect) => Math.round(rect.top))
+    ).size;
+  }
+}
+
 const SAVE = id("recording-save-dialog");
 
 test.beforeAll(() => {
@@ -876,6 +957,71 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-name-full")).click();
         await expect(page.locator(id("automation-edit-full"))).toBeVisible();
         await shot(page, "sidebar--selected", SIDEBAR);
+      });
+
+      test("sidebar, selected: the name and the trigger keep their room (#6723)", async ({
+        page,
+      }) => {
+        await boot(page, theme, {
+          automationData: {
+            automations: [ROOMY, ...LIBRARY.filter((a) => (a as { id?: string }).id !== "keys")],
+            runs: RUNS,
+            schedules: SCHEDULES,
+          },
+        });
+        const row = page.locator(id("automation-item-roomy"));
+        const name = page.locator(id("automation-name-roomy"));
+        const away = () => page.mouse.move(viewport.width - 2, viewport.height / 2);
+        await away();
+        const atRest = (await name.boundingBox())!.width;
+        // Pointed at, the row's actions show: the name keeps its room.
+        await row.hover();
+        await expect(page.locator(id("automation-more-group-roomy"))).toHaveCSS("opacity", "1");
+        expect.soft((await name.boundingBox())!.width, "hovered").toBeCloseTo(atRest, 0);
+        // Selected (and so focused): Edit, "…" and Run show at once.
+        await name.click();
+        await expect(page.locator(id("automation-edit-roomy"))).toBeVisible();
+        await expect(page.locator(id("automation-more-roomy"))).toBeVisible();
+        const selected = (await name.boundingBox())!.width;
+        await away();
+        await expect(page.locator(id("automation-more-group-roomy"))).toHaveCSS("opacity", "1");
+        expect
+          .soft((await name.boundingBox())!.width, "selected, pointer away")
+          .toBeCloseTo(selected, 0);
+        expect.soft(await page.evaluate(roomyRowProblems), "selected").toEqual([]);
+        await shot(page, "sidebar--selected-room", SIDEBAR);
+        await row.hover();
+        expect
+          .soft((await name.boundingBox())!.width, "selected, hovered")
+          .toBeCloseTo(selected, 0);
+        expect.soft(await page.evaluate(roomyRowProblems), "selected, hovered").toEqual([]);
+        // Still selected while the keys are elsewhere: "…" hides, its room stays.
+        await away();
+        await page.locator(id("automation-search")).focus();
+        await expect(page.locator(id("automation-more-group-roomy"))).toHaveCSS("opacity", "0");
+        expect
+          .soft((await name.boundingBox())!.width, "selected, focus elsewhere")
+          .toBeCloseTo(selected, 0);
+        // Pressing Edit on another row selects that row: Edit and "…" stay
+        // where they were, or the press would not end in a click.
+        const other = page.locator(id("automation-item-off-hotkey"));
+        await other.hover();
+        const edit = page.locator(id("automation-edit-off-hotkey"));
+        const more = page.locator(id("automation-more-off-hotkey"));
+        const before = [(await edit.boundingBox())!, (await more.boundingBox())!];
+        await page.mouse.move(
+          before[0].x + before[0].width / 2,
+          before[0].y + before[0].height / 2
+        );
+        await page.mouse.down();
+        await expect(other).toHaveClass(/automation-item--selected/);
+        const after = [(await edit.boundingBox())!, (await more.boundingBox())!];
+        await page.mouse.up();
+        for (const [i, label] of ["Edit", "…"].entries()) {
+          expect.soft(after[i].x, `${label} moved on the press`).toBeCloseTo(before[i].x, 0);
+          expect.soft(after[i].y, `${label} moved on the press`).toBeCloseTo(before[i].y, 0);
+        }
+        await expect(page.locator(EDITOR)).toBeVisible();
       });
 
       test("sidebar, empty", async ({ page }) => {

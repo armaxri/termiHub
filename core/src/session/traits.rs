@@ -136,6 +136,13 @@ pub struct SpawnedShell {
     /// (Windows ConPTY has no echo flag to ask, test doubles). Read on demand
     /// only: nothing polls it.
     pub hidden_input: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+    /// What runs in the foreground of the shell's terminal now (#6804): the
+    /// shell itself at its prompt, or the job it runs. `None` where that
+    /// cannot be read (Windows ConPTY has no foreground process group, test
+    /// doubles); the probe itself returns `None` when the ids are unknown.
+    /// Read on demand only: nothing polls it.
+    pub foreground_program:
+        Option<Box<dyn Fn() -> Option<crate::connection::ForegroundProgram> + Send + Sync>>,
     /// Reads the shell's current working directory from the operating
     /// system (#5009), or `None` where that is not possible (test doubles).
     /// The local backend reports it as OSC 7, so the file browser follows the

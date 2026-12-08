@@ -126,6 +126,7 @@ import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/cont
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
+import { FileRowSymlinkTarget } from "./FileRowSymlinkTarget";
 /**
  * Fixed row height in px, matching `.file-browser__row` in FileBrowser.css. Rows
  * are a single line: the filename (ellipsized when it does not fit, full name in
@@ -632,7 +633,13 @@ function FileRow({
             <FileEntryIcon entry={entry} />
             <span className="file-browser__body">
               <span className="file-browser__name-line">
-                <span className="file-browser__name">
+                <span
+                  className={
+                    entry.isSymlink && entry.symlinkTarget
+                      ? "file-browser__name file-browser__name--link"
+                      : "file-browser__name"
+                  }
+                >
                   <CutName
                     text={entry.name}
                     tooltip={
@@ -645,12 +652,7 @@ function FileRow({
                   />
                 </span>
                 {entry.isSymlink && entry.symlinkTarget && (
-                  <span
-                    className="file-browser__symlink-target"
-                    title={`Symbolic link → ${entry.symlinkTarget}`}
-                  >
-                    → {entry.symlinkTarget}
-                  </span>
+                  <FileRowSymlinkTarget name={entry.name} target={entry.symlinkTarget} />
                 )}
               </span>
             </span>

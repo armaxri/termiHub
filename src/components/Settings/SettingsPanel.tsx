@@ -25,7 +25,9 @@ import {
   History,
   MessageCircleWarning,
   Monitor,
-  Shield,
+  ShieldCheck,
+  KeyRound,
+  Cpu,
   FileJson,
   FileCode2,
   HardDrive,
@@ -79,8 +81,8 @@ import { ExternalFilesSettings } from "./ExternalFilesSettings";
 import { MonitoringSettings } from "./MonitoringSettings";
 import { KeyboardSettings } from "./KeyboardSettings";
 import { SecuritySettings } from "./SecuritySettings";
-import { RdpTrustSettings } from "./RdpTrustSettings";
-import { SshTrustSettings } from "./SshTrustSettings";
+import { TrustedHostsSettings } from "./TrustedHostsSettings";
+import { LocalProgramsSettings } from "./LocalProgramsSettings";
 import { SerialPortSettings } from "./SerialPortSettings";
 import { ShellIntegrationSettings } from "./ShellIntegrationSettings";
 import { PortableModeSettings } from "./PortableModeSettings";
@@ -123,7 +125,8 @@ const SETTINGS_ICONS: Record<SettingsCategory, LucideIcon> = {
   sessions: History,
   "safety-prompts": MessageCircleWarning,
   "x-server": Monitor,
-  security: Shield,
+  security: KeyRound,
+  "trusted-hosts": ShieldCheck,
   "external-files": FileJson,
   monitoring: Activity,
   editor: FileCode2,
@@ -131,6 +134,7 @@ const SETTINGS_ICONS: Record<SettingsCategory, LucideIcon> = {
   backup: DatabaseBackup,
   import: FileInput,
   schedules: CalendarClock,
+  "local-programs": Cpu,
   portable: HardDrive,
   updates: RefreshCw,
 };
@@ -161,6 +165,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const pendingSettingsCategory = useAppStore((s) => s.pendingSettingsCategory);
   const pendingSettingsPluginId = useAppStore((s) => s.pendingSettingsPluginId);
   const pendingSettingsSection = useAppStore((s) => s.pendingSettingsSection);
+  const pendingSettingsSearch = useAppStore((s) => s.pendingSettingsSearch);
 
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>("general");
   const [focusPluginId, setFocusPluginId] = useState<string | null>(null);
@@ -310,7 +315,14 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   // the requested category and, for Plugins, remember which plugin to focus.
   // Clearing the store fields prevents re-applying on the next unrelated open.
   useEffect(() => {
-    if (!pendingSettingsCategory && !pendingSettingsPluginId && !pendingSettingsSection) return;
+    if (
+      !pendingSettingsCategory &&
+      !pendingSettingsPluginId &&
+      !pendingSettingsSection &&
+      pendingSettingsSearch === null
+    ) {
+      return;
+    }
     if (pendingSettingsCategory) {
       setActiveCategory(pendingSettingsCategory as SettingsCategory);
     }
@@ -322,12 +334,20 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       setSearchQuery("");
       setFocusSection(pendingSettingsSection);
     }
+    // A search from elsewhere (the command palette, #6675) fills the box.
+    if (pendingSettingsSearch !== null) setSearchQuery(pendingSettingsSearch);
     useAppStore.setState({
       pendingSettingsCategory: null,
       pendingSettingsPluginId: null,
       pendingSettingsSection: null,
+      pendingSettingsSearch: null,
     });
-  }, [pendingSettingsCategory, pendingSettingsPluginId, pendingSettingsSection]);
+  }, [
+    pendingSettingsCategory,
+    pendingSettingsPluginId,
+    pendingSettingsSection,
+    pendingSettingsSearch,
+  ]);
 
   // Scroll a deep-linked section into view once its category has rendered
   // (#6476: the Plugins view's "Browse plugins…" lands on Browse plugins).
@@ -544,13 +564,10 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     "x-server": (fields) => (
       <XServerSettings settings={settings} onChange={handleSettingsChange} visibleFields={fields} />
     ),
-    security: (fields) => (
-      <>
-        <SecuritySettings visibleFields={fields} />
-        {/* RDP is gated off with the other graphical types (#5365). */}
-        {experimental && <RdpTrustSettings visibleFields={fields} />}
-        <SshTrustSettings visibleFields={fields} />
-      </>
+    // Security is split by task (#6677): passwords, trust lists, local programs.
+    security: (fields) => <SecuritySettings visibleFields={fields} />,
+    "trusted-hosts": (fields) => (
+      <TrustedHostsSettings visibleFields={fields} experimental={experimental} />
     ),
     "external-files": () => <ExternalFilesSettings />,
     monitoring: () => <MonitoringSettings />,
@@ -567,10 +584,14 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       </>
     ),
     // What is installed and what can be installed first, then the gates (#5860, G-008).
-    plugins: () => (
+    plugins: (fields) => (
       <>
         <PluginSettingsSection focusPluginId={focusPluginId} />
-        <PluginCatalogSettings />
+        {/* A search hit on a folded control opens it (#6678). */}
+        <PluginCatalogSettings
+          revealIndexUrl={fields?.has("pluginIndexUrl") ?? false}
+          revealUrlInstall={fields?.has("pluginInstallFromUrl") ?? false}
+        />
         <FrontendPluginGateSettings />
         <NativePluginGateSettings />
         <PluginUpdateCheckSettings />
@@ -591,6 +612,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     ),
     import: () => <ImportMigrationSettings />,
     schedules: () => <SchedulesSettings />,
+    "local-programs": (fields) => <LocalProgramsSettings visibleFields={fields} />,
     portable: () => <PortableModeSettings />,
     updates: (fields) => <UpdateSettings visibleFields={fields} />,
   };

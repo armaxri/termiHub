@@ -213,9 +213,42 @@ impl FileErrorData {
     }
 }
 
+/// Optional structured `data` of a failed `tool.run` (protocol 0.50.0,
+/// #6846): the failure's [`ToolError::code`](crate::tool::ToolError::code)
+/// slug under `tool_failure` — `dns`, `timeout`, `unreachable`,
+/// `permission_denied`, `refused`, `invalid_params` or `cancelled`.
+///
+/// Purely additive: the error code and message are unchanged, so an older
+/// desktop sees what it did before; an older agent sends no `data`, and the
+/// desktop types the failure by its text.
+pub struct ToolErrorData;
+
+impl ToolErrorData {
+    /// The `data` member for a failure with slug `code`.
+    pub fn for_code(code: &str) -> serde_json::Value {
+        serde_json::json!({ "tool_failure": code })
+    }
+
+    /// Read the tool-failure slug from a JSON-RPC error `data` value. Absent
+    /// data or a different shape yield `None`.
+    pub fn tool_failure_from(data: Option<&serde_json::Value>) -> Option<&str> {
+        data?.get("tool_failure")?.as_str()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tool_error_data_round_trips_its_slug() {
+        let data = ToolErrorData::for_code("dns");
+        assert_eq!(data, serde_json::json!({ "tool_failure": "dns" }));
+        assert_eq!(ToolErrorData::tool_failure_from(Some(&data)), Some("dns"));
+        assert_eq!(ToolErrorData::tool_failure_from(None), None);
+        let other = serde_json::json!({ "file_failure": "disk_full" });
+        assert_eq!(ToolErrorData::tool_failure_from(Some(&other)), None);
+    }
 
     #[test]
     fn error_codes_are_negative() {

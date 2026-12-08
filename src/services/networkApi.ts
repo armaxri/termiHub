@@ -302,6 +302,18 @@ export async function networkHttpMonitorList(): Promise<HttpMonitorState[]> {
 
 // ── Event listeners ───────────────────────────────────────────────────────────
 
+/**
+ * The payload of every network tool `*-error` event: the failure's text and,
+ * from a current backend, its machine slug (#6846) — `dns`, `timeout`,
+ * `unreachable`, `permission_denied`, `invalid_params`, … Absent for an
+ * uncategorised failure and for one an older agent reported.
+ */
+export interface NetworkToolErrorPayload {
+  taskId: string;
+  error: string;
+  code?: string;
+}
+
 /** Listen for port scan result events. */
 export function onScanResult(
   cb: (payload: { taskId: string } & PortScanResult) => void
@@ -319,10 +331,8 @@ export function onScanComplete(
 }
 
 /** Listen for fatal port scan errors (e.g. invalid target / DNS resolution failure). */
-export function onScanError(
-  cb: (payload: { taskId: string; error: string }) => void
-): Promise<UnlistenFn> {
-  return listen<{ taskId: string; error: string }>("network-scan-error", (e) => cb(e.payload));
+export function onScanError(cb: (payload: NetworkToolErrorPayload) => void): Promise<UnlistenFn> {
+  return listen<NetworkToolErrorPayload>("network-scan-error", (e) => cb(e.payload));
 }
 
 /** Listen for ping result events. */
@@ -345,10 +355,8 @@ export function onPingComplete(
 }
 
 /** Listen for fatal ping session errors (e.g. DNS resolution failure). */
-export function onPingError(
-  cb: (payload: { taskId: string; error: string }) => void
-): Promise<UnlistenFn> {
-  return listen<{ taskId: string; error: string }>("network-ping-error", (e) => cb(e.payload));
+export function onPingError(cb: (payload: NetworkToolErrorPayload) => void): Promise<UnlistenFn> {
+  return listen<NetworkToolErrorPayload>("network-ping-error", (e) => cb(e.payload));
 }
 
 /** Listen for ping sweep result events (one per responding host). */
@@ -369,10 +377,8 @@ export function onSweepComplete(
 }
 
 /** Listen for fatal ping sweep errors (e.g. invalid CIDR / range). */
-export function onSweepError(
-  cb: (payload: { taskId: string; error: string }) => void
-): Promise<UnlistenFn> {
-  return listen<{ taskId: string; error: string }>("network-sweep-error", (e) => cb(e.payload));
+export function onSweepError(cb: (payload: NetworkToolErrorPayload) => void): Promise<UnlistenFn> {
+  return listen<NetworkToolErrorPayload>("network-sweep-error", (e) => cb(e.payload));
 }
 
 /** Listen for traceroute hop events. */
@@ -393,11 +399,9 @@ export function onTracerouteComplete(
 
 /** Listen for fatal traceroute errors (e.g. DNS resolution failure). */
 export function onTracerouteError(
-  cb: (payload: { taskId: string; error: string }) => void
+  cb: (payload: NetworkToolErrorPayload) => void
 ): Promise<UnlistenFn> {
-  return listen<{ taskId: string; error: string }>("network-traceroute-error", (e) =>
-    cb(e.payload)
-  );
+  return listen<NetworkToolErrorPayload>("network-traceroute-error", (e) => cb(e.payload));
 }
 
 /** Listen for HTTP monitor check events. */

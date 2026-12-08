@@ -177,6 +177,20 @@ also works in a focused terminal, and every yielding row says that a focused
 terminal keeps its key. The recorder enforces the rule for every
 other action: it refuses a plain function key and asks for a modifier.
 
+## Latest output
+
+When you scroll up to read earlier output, the terminal stops following new
+output. While output keeps arriving below, a **Latest output** pill at the
+bottom-right of the terminal says how many new lines arrived. Click it, or use
+the shortcut below or the palette's **Scroll to latest output**, to jump back
+to the bottom. The pill hides once you are at the bottom, and clicking it
+leaves the keyboard focus in the terminal. With screen reader mode on, "New
+output below" is announced once each time you scroll up.
+
+| Action                  | macOS     | Windows / Linux  |
+| ----------------------- | --------- | ---------------- |
+| Scroll to latest output | `Cmd+End` | `Ctrl+Shift+End` |
+
 ## Prompt navigation and command output (OSC 133)
 
 When the shell emits **OSC 133** semantic-prompt marks, termiHub knows where
@@ -415,13 +429,17 @@ open**.
 live session** on **Only when a program is running** (the default), closing a
 shell that sits at its prompt closes at once. Closing one that runs a program
 asks, and names the program: "“make” is still running in “build”. Closing the
-tab ends it." Closing a panel or tab group counts the running programs apart
-from the other sessions.
+tab ends it." Closing a panel, tab group or window counts the running programs
+apart from the other sessions, and a window whose shells all sit at their
+prompt closes without asking.
 
 termiHub knows a program runs from the shell's command marks (OSC 133), which
-the connection's **Shell integration** setting turns on. A shell that does not
-send them (integration off, cmd, an SSH host shell without it) still asks every
-time: termiHub never assumes a session is idle when it cannot tell. A program
+the connection's **Shell integration** setting turns on. A local shell on macOS
+or Linux that does not send them is asked of the operating system instead:
+whether the shell itself or another program (and which) holds the terminal.
+Any other shell that does not send them (cmd and local shells on Windows, an
+SSH host shell without integration) still asks every time: termiHub never
+assumes a session is idle when it cannot tell. A program
 started in the background (`sleep 100 &`) does not count as running. The other
 choices (**Always**, **Only for keyboard shortcuts**, **Only for mouse closes**,
 **Never**) ask whatever the session is doing.
@@ -444,12 +462,12 @@ same step as the row's run button, whichever it shows now: **Start**, **Stop** o
 The command palette (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>P</kbd>) keeps focus in its
 search field. While it is open:
 
-| Key                                                            | Action                                                       |
-| -------------------------------------------------------------- | ------------------------------------------------------------ |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another result                                       |
-| <kbd>Enter</kbd>                                               | Run the highlighted command or open the connection           |
-| <kbd>Backspace</kbd>                                           | With an empty search in a sub-list, go back to the main list |
-| <kbd>Esc</kbd>                                                 | Close the palette                                            |
+| Key                                                            | Action                                                             |
+| -------------------------------------------------------------- | ------------------------------------------------------------------ |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another result                                             |
+| <kbd>Enter</kbd>                                               | Run or open the highlighted result; with no match, search Settings |
+| <kbd>Backspace</kbd>                                           | With an empty search in a sub-list, go back to the main list       |
+| <kbd>Esc</kbd>                                                 | Close the palette                                                  |
 
 ## File transfer list keys
 
@@ -504,11 +522,20 @@ keys are bound to the row itself, so they never fire while a terminal has focus.
 | <kbd>F2</kbd>                                                               | Rename: open the connection's or agent's editor, or rename a folder in place |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the row, after the same confirmation (and Undo) as the menu's Delete  |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the connection or agent up / down                                       |
+| <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd>                                | Connections: extend the selection to the row above / below                   |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Space</kbd>                             | Connections: add the row to the selection, or take it out                    |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                                 | Connections: select every connection the tree shows                          |
+| <kbd>Esc</kbd>                                                              | Clear the selection                                                          |
 
 On an agent, the keys work on its header row. <kbd>Shift</kbd>+<kbd>F10</kbd> works on
 every platform, including macOS keyboards without a Menu key. After a delete, focus
 moves to the next row (or the last one); closing a menu or cancelling a delete puts
 focus back on the row.
+
+With more than one connection selected, a "3 selected · Clear" line shows under the
+**Saved** header, and the menu's **Delete** and **Move to folder** name the count and act
+on the whole selection. A selection only ever holds rows the tree shows: rows hidden by
+the filter or a collapsed folder drop out of it.
 
 Renaming a folder (with <kbd>F2</kbd> or the menu's **Rename** item) turns its row into
 a text field. <kbd>Enter</kbd> saves the new name and <kbd>Escape</kbd> cancels; either
