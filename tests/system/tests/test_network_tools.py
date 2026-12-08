@@ -110,8 +110,8 @@ class TestNetworkTools(NetworkToolsUi, SidebarUi, SettingsUi, TabsUi, SystemTest
     # ── NT-09: multiple diagnostic tabs coexist ─────────────────────────────────
     def test_multiple_panels_open_simultaneously(self):
         """NT-09: each tool opens its own tab — opening a second tool doesn't
-        close the first. (Only the active tab's panel is mounted, so coexistence
-        is asserted on the tabs, not on both panels being in the DOM.)"""
+        close the first. (A hidden tab's panel stays mounted but hidden, #6871,
+        so coexistence is asserted on the tabs.)"""
         self.open_tool_panel("ping", "ping-panel")
         self.open_network_tools_sidebar()
         self.driver.click("network-quick-action-dns-lookup")

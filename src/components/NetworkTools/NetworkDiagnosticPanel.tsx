@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect } from "react";
+import { Fragment, useCallback } from "react";
 
 import { useAppStore } from "@/store/appStore";
 import type { NetworkDiagnosticMeta } from "@/types/terminal";
@@ -19,6 +19,7 @@ interface NetworkDiagnosticPanelProps {
   /** The tab the panel renders in; a run retitles it (#6832). */
   tabId?: string;
   meta: NetworkDiagnosticMeta;
+  /** Whether the tab is shown; a hidden panel stays mounted (#6871). */
   isVisible: boolean;
 }
 
@@ -52,17 +53,11 @@ function renderTool(meta: NetworkDiagnosticMeta) {
 
 /**
  * Router component: renders the correct diagnostic panel based on `meta.tool`,
- * topped by the per-tool "Run on" selector (#2191).
+ * topped by the per-tool "Run on" selector (#2191). While its tab is not shown
+ * the panel is hidden, not unmounted (#6871).
  */
 export function NetworkDiagnosticPanel({ tabId, meta, isVisible }: NetworkDiagnosticPanelProps) {
   const setEdited = useAppStore((s) => s.setNetworkToolEdited);
-
-  // A hidden tab's form unmounts and loses its input (#6832), so it is no
-  // longer edited once it is hidden or closed.
-  useEffect(() => {
-    if (!tabId || !isVisible) return;
-    return () => setEdited(tabId, false);
-  }, [tabId, isVisible, setEdited]);
 
   // Any typing in the form marks the tab edited: a quick action then opens a
   // new tab rather than taking this one over (#6832).
@@ -70,12 +65,12 @@ export function NetworkDiagnosticPanel({ tabId, meta, isVisible }: NetworkDiagno
     if (tabId) setEdited(tabId, true);
   }, [tabId, setEdited]);
 
-  if (!isVisible) return null;
-
+  // A hidden tab stays mounted (#6871): its form, its results and a running
+  // tool's event stream survive while another tab is shown.
   return (
     <NetworkToolTabContext.Provider value={tabId ?? null}>
       <div
-        className="network-diagnostic"
+        className={`network-diagnostic${isVisible ? "" : " network-diagnostic--hidden"}`}
         data-testid={`network-diagnostic-${meta.tool}`}
         onInput={handleInput}
         onChange={handleInput}
