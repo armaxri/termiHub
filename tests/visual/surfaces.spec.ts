@@ -626,6 +626,8 @@ for (const win of WINDOWS) {
     test("plugin detail tab", async ({ page }, testInfo) => {
       // #6513: an active plugin with folders and a connection policy, one the
       // host disabled after crashes, and one whose manifest no longer validates.
+      // #6922: a just-installed native plugin waiting for the native switch,
+      // and a JavaScript plugin while frontend plugins are off.
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page, { installedPlugins: true });
       await showSidebar(page, "plugins");
@@ -634,6 +636,8 @@ for (const win of WINDOWS) {
         { kind: "active", action: "plugin-action-disable", name: "Kubernetes Exec" },
         { kind: "disabled", action: "plugin-action-enable", name: "Syslog Highlighter" },
         { kind: "invalid", action: "plugin-action-uninstall", name: "Old Serial Tools" },
+        { kind: "nativeWaiting", action: "plugin-action-open-gate", name: "Docker Exec" },
+        { kind: "frontendWaiting", action: "plugin-action-open-gate", name: "Hex Inspector" },
       ] as const;
       for (const { kind, action, name } of cases) {
         await store(page, "selectPlugin", INSTALLED_PLUGIN_IDS[kind]);
@@ -660,6 +664,18 @@ for (const win of WINDOWS) {
         if (kind === "invalid") {
           await expect(detail.locator("[data-testid=plugin-detail-invalid-hint]")).toBeVisible();
           await expect(detail.locator("[data-testid=plugin-action-retry]")).toHaveCount(0);
+        }
+        if (kind === "nativeWaiting" || kind === "frontendWaiting") {
+          // #6922: "Not running" with the next step, not Error with a dead Retry.
+          await expect(detail.locator("[data-testid=plugin-detail-status]")).toHaveText(
+            "Not running"
+          );
+          await expect(detail.locator("[data-testid=plugin-detail-gate-wait]")).toBeVisible();
+          await expect(detail.locator("[data-testid=plugin-action-retry]")).toHaveCount(0);
+          await expect(detail.locator("[data-testid=plugin-detail-error]")).toHaveCount(0);
+          await expect(
+            page.locator(`[data-testid=plugin-marker-${INSTALLED_PLUGIN_IDS[kind]}]`)
+          ).toHaveText("Not running");
         }
         await report.check(`plugin/detail-${kind}`, "[data-testid=plugin-detail]");
       }

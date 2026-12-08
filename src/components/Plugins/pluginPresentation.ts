@@ -20,6 +20,7 @@ import {
   ShieldX,
 } from "lucide-react";
 import type {
+  InstalledPlugin,
   PluginExtensions,
   PluginManifest,
   PluginPermission,
@@ -30,8 +31,130 @@ import type {
 import type { StatusTone } from "@/components/ui";
 import { tf } from "@/i18n/catalog";
 
-/** Coarse visual state of a plugin's status dot. */
-export type PluginDotState = "enabled" | "disabled" | "error";
+/**
+ * Coarse visual state of a plugin's status dot. `waiting` is a plugin that is
+ * switched on but held back by a Settings ▸ Plugins switch or trust step
+ * (#6922): it is neither running nor broken.
+ */
+export type PluginDotState = "enabled" | "disabled" | "error" | "waiting";
+
+/**
+ * What a plugin the user switched on still waits for before it runs (#6922):
+ *
+ * - `nativeOff` — the global "Enable native plugins" switch is off;
+ * - `nativeUntrusted` — native plugins are on, but this plugin is not trusted
+ *   for its current library and access;
+ * - `frontendOff` — a JavaScript plugin while "Enable frontend (JavaScript)
+ *   plugins" is off, so nothing of it is loaded.
+ */
+export type PluginGateWait = "nativeOff" | "nativeUntrusted" | "frontendOff";
+
+/**
+ * A plugin's state as the Plugins view shows it: the backend
+ * {@link PluginState}, or `waiting` when a switch or trust step holds a
+ * switched-on plugin back (#6922, see {@link pluginGateWait}).
+ */
+export type PluginDisplayState = PluginState | "waiting";
+
+/**
+ * The start of the host's refusal while native plugins are switched off
+ * (`HostError::NativePluginsDisabled` in `core/src/plugin/host.rs`). A Rust
+ * test pins the backend text to this prefix.
+ */
+export const NATIVE_PLUGINS_DISABLED_ERROR = "native plugins are disabled";
+
+/**
+ * Matches the host's refusal of a native plugin that is not trusted for its
+ * current library and access (`HostError::NativePluginNotTrusted`).
+ */
+const NATIVE_PLUGIN_NOT_TRUSTED_ERROR = /^native plugin `[^`]*` is not trusted\b/;
+
+/** True when a plugin declares a JavaScript entry point (parser or status-bar widget). */
+function hasFrontendEntryPoint(extensions: PluginExtensions): boolean {
+  return Boolean(extensions.protocolParser?.entryPoint || extensions.statusBarWidget?.entryPoint);
+}
+
+/**
+ * What a switched-on plugin still waits for before it runs (#6922), or `null`
+ * when nothing holds it back. A native plugin the host refused because native
+ * plugins are off or it is not trusted is waiting, not broken; an active
+ * JavaScript plugin is waiting while the frontend-plugin switch is off,
+ * because nothing of it is loaded then. Only reads state: the host's trust
+ * gate decides what loads.
+ */
+export function pluginGateWait(
+  plugin: Pick<InstalledPlugin, "manifest" | "state" | "errorMessage">,
+  frontendPluginsEnabled: boolean
+): PluginGateWait | null {
+  const { extensions } = plugin.manifest;
+  if (plugin.state === "error" && pluginHasNativeCode(extensions)) {
+    const message = plugin.errorMessage ?? "";
+    if (message.startsWith(NATIVE_PLUGINS_DISABLED_ERROR)) return "nativeOff";
+    if (NATIVE_PLUGIN_NOT_TRUSTED_ERROR.test(message)) return "nativeUntrusted";
+    return null;
+  }
+  if (plugin.state === "active" && !frontendPluginsEnabled && hasFrontendEntryPoint(extensions)) {
+    return "frontendOff";
+  }
+  return null;
+}
+
+/** The state the Plugins view shows for a plugin (#6922): `waiting` when a gate holds it back. */
+export function pluginDisplayState(
+  plugin: Pick<InstalledPlugin, "manifest" | "state" | "errorMessage">,
+  frontendPluginsEnabled: boolean
+): PluginDisplayState {
+  return pluginGateWait(plugin, frontendPluginsEnabled) ? "waiting" : plugin.state;
+}
+
+/**
+ * The install dialog's line on what else a plugin needs before it runs
+ * (#6922), or `null` when it runs once installed. A native plugin always waits
+ * for the native switch and its own trust step; a JavaScript plugin waits for
+ * the frontend switch while that is off.
+ */
+export function pluginInstallGateNote(
+  extensions: PluginExtensions,
+  frontendPluginsEnabled: boolean
+): string | null {
+  if (pluginHasNativeCode(extensions)) {
+    return "After installing, turn on native plugins and trust this plugin in Settings ▸ Plugins before it runs.";
+  }
+  if (!frontendPluginsEnabled && hasFrontendEntryPoint(extensions)) {
+    return "After installing, turn on frontend (JavaScript) plugins in Settings ▸ Plugins before it runs.";
+  }
+  return null;
+}
+
+/** The detail panel's copy for a plugin that waits for a switch or trust (#6922). */
+export interface PluginGateWaitCopy {
+  /** Why it does not run, naming the next step. */
+  reason: string;
+  /** The button that opens the switch or trust step in Settings ▸ Plugins. */
+  action: string;
+}
+
+/** The reason and the button for a plugin that waits for `wait` (#6922). */
+export function pluginGateWaitCopy(wait: PluginGateWait, name: string): PluginGateWaitCopy {
+  switch (wait) {
+    case "nativeOff":
+      return {
+        reason: `Not running: native plugins are switched off. Turn them on and trust ${name} in Settings ▸ Plugins.`,
+        action: "Open native plugin settings",
+      };
+    case "nativeUntrusted":
+      return {
+        reason: `Not running: ${name} is not trusted yet. Review its access and trust it in Settings ▸ Plugins.`,
+        action: `Review and trust ${name}`,
+      };
+    case "frontendOff":
+      return {
+        reason:
+          "Not running: frontend (JavaScript) plugins are switched off. Turn them on in Settings ▸ Plugins.",
+        action: "Open frontend plugin settings",
+      };
+  }
+}
 
 /**
  * Map a plugin dot-state to a shared {@link StatusDot} tone, preserving the
@@ -44,20 +167,25 @@ export function pluginDotTone(dot: PluginDotState): StatusTone {
       return "connected";
     case "error":
       return "disconnected";
+    case "waiting":
+      return "neutral";
     default:
       return "disabled";
   }
 }
 
 /**
- * Collapse the five install/runtime {@link PluginState}s into the three visual
- * dot states shown in the list and detail panel: green (enabled), grey
- * (disabled/installed), red (error/incompatible).
+ * Collapse the five install/runtime {@link PluginState}s into the visual dot
+ * states shown in the list and detail panel: green (enabled), grey
+ * (disabled/installed), red (error/incompatible), and a hollow ring for a
+ * plugin that waits for a switch or trust (#6922).
  */
-export function pluginDotState(state: PluginState): PluginDotState {
+export function pluginDotState(state: PluginDisplayState): PluginDotState {
   switch (state) {
     case "active":
       return "enabled";
+    case "waiting":
+      return "waiting";
     case "error":
     case "incompatible":
       return "error";
@@ -67,10 +195,12 @@ export function pluginDotState(state: PluginState): PluginDotState {
 }
 
 /** Human-readable status word for a plugin state (detail-panel status pill). */
-export function pluginStatusLabel(state: PluginState): string {
+export function pluginStatusLabel(state: PluginDisplayState): string {
   switch (state) {
     case "active":
       return "Enabled";
+    case "waiting":
+      return "Not running";
     case "disabled":
     case "installed":
       return "Disabled";
@@ -107,13 +237,15 @@ export function pluginTypeName(extensions: PluginExtensions): string {
 
 /**
  * The label of a plugin row's status dot (#5931), shown as its tooltip and
- * accessible name: "Enabled", "Disabled" or "Error", matching the dot's three
- * colours. The words of {@link pluginStatusLabel} collapsed like the dot.
+ * accessible name: "Enabled", "Disabled", "Error" or "Not running", matching
+ * the dot. The words of {@link pluginStatusLabel} collapsed like the dot.
  */
-export function pluginDotLabel(state: PluginState): string {
+export function pluginDotLabel(state: PluginDisplayState): string {
   switch (pluginDotState(state)) {
     case "enabled":
       return "Enabled";
+    case "waiting":
+      return "Not running";
     case "error":
       return "Error";
     default:
@@ -334,10 +466,10 @@ export function describeFilesystemPath(
 
 /**
  * The state marker a plugin row in the Plugins sidebar shows (#5789), only
- * when the state needs attention: error, incompatible or disabled. An enabled
- * plugin has none; its green dot says so.
+ * when the state needs attention: error, incompatible, disabled or not running
+ * (#6922). An enabled plugin has none; its green dot says so.
  */
-export function pluginRowMarker(state: PluginState): string | null {
+export function pluginRowMarker(state: PluginDisplayState): string | null {
   return state === "active" ? null : pluginStatusLabel(state);
 }
 

@@ -4,6 +4,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { Toggle } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { FRONTEND_PLUGIN_GATE_ANCHOR } from "./settingsAnchors";
 
 /**
  * Settings → Plugins → the experimental frontend-plugin gate (#2048).
@@ -49,6 +50,7 @@ export function FrontendPluginGateSettings() {
           hintTestId="settings-frontend-plugins-enabled-hint"
           helpTestId="settings-frontend-plugins-enabled-help"
           hintVariant="warning"
+          anchor={FRONTEND_PLUGIN_GATE_ANCHOR}
         >
           <Toggle
             checked={enabled}

@@ -2,8 +2,10 @@
  * The `installedPlugins` scenario of the rendered visual checks (#6513):
  * `list_plugins` answers with one plugin of each shape the plugin detail tab
  * renders differently — an active native terminal backend with folders and a
- * connection policy, one the host disabled after crashes, and one whose
- * manifest no longer validates.
+ * connection policy, one the host disabled after crashes, one whose
+ * manifest no longer validates, a just-installed native plugin that waits for
+ * the native switch, and a JavaScript plugin while frontend plugins are off
+ * (#6922).
  */
 
 /** The plugin ids, so the spec can open each one's detail tab. */
@@ -11,6 +13,8 @@ export const INSTALLED_PLUGIN_IDS = {
   active: "kube-exec",
   disabled: "syslog-highlighter",
   invalid: "old-serial-tools",
+  nativeWaiting: "docker-exec",
+  frontendWaiting: "hex-inspector",
 } as const;
 
 const INSTALLED_AT = Date.parse("2026-10-01T12:00:00Z");
@@ -92,6 +96,58 @@ export const INSTALLED_PLUGINS = [
     state: "error",
     errorMessage: 'manifest.json: unknown permission "serial-raw"',
     invalidManifest: true,
+    installedAt: INSTALLED_AT,
+  },
+  {
+    // Just installed, with "Enable native plugins" still off (the default):
+    // the host refuses the load with this text (#6922).
+    manifest: {
+      id: INSTALLED_PLUGIN_IDS.nativeWaiting,
+      name: "Docker Exec",
+      version: "0.2.0",
+      author: "container-tools",
+      description: "Open shells in running Docker containers.",
+      license: "MIT",
+      apiVersion: "1.1",
+      platforms: ["linux"],
+      permissions: ["terminal"],
+      extensions: {
+        terminalBackend: {
+          connectionType: "docker-exec",
+          displayName: "Docker Exec",
+          configSchema: {},
+          libraries: {
+            "x86_64-unknown-linux-gnu": "backend/x86_64-unknown-linux-gnu/libdocker_exec.so",
+          },
+        },
+      },
+    },
+    state: "error",
+    errorMessage:
+      "native plugins are disabled; enable native plugins and trust this plugin to load it",
+    installedAt: INSTALLED_AT,
+  },
+  {
+    // Switched on, while "Enable frontend (JavaScript) plugins" is off (#6922).
+    manifest: {
+      id: INSTALLED_PLUGIN_IDS.frontendWaiting,
+      name: "Hex Inspector",
+      version: "1.0.0",
+      author: "byte-tools",
+      description: "Shows terminal output as hex for binary protocols.",
+      license: "MIT",
+      apiVersion: "1.0",
+      platforms: ["linux", "macos", "windows"],
+      permissions: ["terminal"],
+      extensions: {
+        protocolParser: {
+          name: "hex",
+          description: "Hex dump of terminal output",
+          entryPoint: "parser.js",
+        },
+      },
+    },
+    state: "active",
     installedAt: INSTALLED_AT,
   },
 ];

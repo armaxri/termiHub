@@ -156,6 +156,43 @@ describe("PluginInstallDialog (#1997/#2036)", () => {
     expect(text).not.toContain("unsandboxed");
   });
 
+  it("says a native plugin needs the native switch and trust before it runs (#6922)", () => {
+    render(manifest());
+    const note = document.querySelector(
+      '[data-testid="plugin-install-native-warning"] [data-testid="plugin-install-gate-note"]'
+    );
+    expect(note?.textContent).toBe(
+      "After installing, turn on native plugins and trust this plugin in Settings ▸ Plugins before it runs."
+    );
+  });
+
+  it("says a JavaScript plugin needs the frontend switch while it is off (#6922)", () => {
+    render(
+      manifest({
+        permissions: [],
+        extensions: {
+          protocolParser: { name: "hex", description: "Hex", entryPoint: "parser.js" },
+        },
+      })
+    );
+    expect(document.querySelector('[data-testid="plugin-install-native-warning"]')).toBeNull();
+    expect(
+      document.querySelector('[data-testid="plugin-install-frontend-gate"]')?.textContent
+    ).toBe(
+      "After installing, turn on frontend (JavaScript) plugins in Settings ▸ Plugins before it runs."
+    );
+  });
+
+  it("has no switch note for a theme-only plugin (#6922)", () => {
+    render(
+      manifest({
+        permissions: [],
+        extensions: { theme: { themes: [{ id: "t", name: "T", file: "t.json" }] } },
+      })
+    );
+    expect(document.querySelector('[data-testid="plugin-install-gate-note"]')).toBeNull();
+  });
+
   it("omits the native-code warning for a non-native (theme-only) plugin", () => {
     render(
       manifest({

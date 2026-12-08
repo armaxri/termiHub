@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Cpu, MonitorX, Package, ShieldAlert } from "lucide-react";
+import { Cpu, Info, MonitorX, Package, ShieldAlert } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type {
   PluginAccessDiff,
   PluginInstallConfirmations,
@@ -14,6 +15,7 @@ import {
   PERMISSION_DESCRIPTIONS,
   PERMISSION_LABELS,
   pluginHasNativeCode,
+  pluginInstallGateNote,
   pluginTypeLabel,
   trustBanner,
 } from "./pluginPresentation";
@@ -159,6 +161,10 @@ export function installButtonLabel(
  * plugin the trust decision is about. The call-outs follow as one block in
  * priority order: added access (the strongest), provenance with the trust
  * checkbox, then the neutral sandbox note.
+ *
+ * A plugin that will not run straight after install says so (#6922): a native
+ * plugin waits for the native switch and its trust step, a JavaScript plugin
+ * for the frontend switch while that is off.
  */
 export function PluginInstallDialog({
   filePath,
@@ -174,6 +180,7 @@ export function PluginInstallDialog({
   const installPlugin = useAppStore((s) => s.installPlugin);
   const enablePlugin = useAppStore((s) => s.enablePlugin);
   const selectPlugin = useAppStore((s) => s.selectPlugin);
+  const frontendPluginsEnabled = useProjectedSettings().frontendPluginsEnabled ?? false;
 
   const [trustPublisher, setTrustPublisher] = useState(false);
   const [pending, setPending] = useState<PluginInstallPendingConfirmation | null>(null);
@@ -183,6 +190,7 @@ export function PluginInstallDialog({
   const unavailable = !platformSupported;
   const blocked = trust.isBlocked || unavailable;
   const isNative = pluginHasNativeCode(manifest.extensions);
+  const gateNote = pluginInstallGateNote(manifest.extensions, frontendPluginsEnabled);
   const platforms = pluginPlatformSupport(manifest, hostPlatform);
   const kind = pluginInstallKind(installedVersion, manifest.version);
   const { verb, gerund } = KIND_VERB[kind];
@@ -359,6 +367,20 @@ export function PluginInstallDialog({
                 checks every network or file request it makes. It still controls what appears in its
                 terminal, so only install native plugins from sources you trust.
               </span>
+              {gateNote && (
+                <div className="plugin-install__gate-note" data-testid="plugin-install-gate-note">
+                  {gateNote}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {!blocked && !isNative && gateNote && (
+          <div className="plugin-install__native" data-testid="plugin-install-frontend-gate">
+            <Info className="plugin-install__native-icon" aria-hidden="true" />
+            <div className="plugin-install__gate-note" data-testid="plugin-install-gate-note">
+              {gateNote}
             </div>
           </div>
         )}
