@@ -60,14 +60,14 @@ impl SerialPortInfo {
 /// after the `cu.` / `tty.` prefix).
 const MACOS_NOISE_PORTS: &[&str] = &["bluetooth-incoming-port", "debug-console", "wlan-debug"];
 
-/// The `cu.` / `tty.` split of a macOS device path: `(is_dialin, name)`, or
-/// `None` for a path that is neither.
-fn macos_port_name(path: &str) -> Option<(bool, &str)> {
-    let file = path.rsplit('/').next().unwrap_or(path);
+/// The `cu.` / `tty.` split of a macOS device path: `(directory, is_dialin,
+/// name)`, or `None` for a path that is neither.
+fn macos_port_name(path: &str) -> Option<(&str, bool, &str)> {
+    let (dir, file) = path.rsplit_once('/').unwrap_or(("", path));
     if let Some(name) = file.strip_prefix("cu.") {
-        Some((false, name))
+        Some((dir, false, name))
     } else {
-        file.strip_prefix("tty.").map(|name| (true, name))
+        file.strip_prefix("tty.").map(|name| (dir, true, name))
     }
 }
 
@@ -75,7 +75,7 @@ fn macos_port_name(path: &str) -> Option<(bool, &str)> {
 /// (Bluetooth-Incoming-Port, debug consoles), in either its `cu.` or `tty.`
 /// form.
 pub fn is_macos_noise_port(path: &str) -> bool {
-    macos_port_name(path).is_some_and(|(_, name)| {
+    macos_port_name(path).is_some_and(|(_, _, name)| {
         MACOS_NOISE_PORTS
             .iter()
             .any(|noise| name.eq_ignore_ascii_case(noise))
@@ -94,24 +94,25 @@ pub fn is_macos_noise_port(path: &str) -> bool {
 ///
 /// This only shapes what is offered: a typed `tty.*` path still opens.
 pub fn hide_macos_duplicate_ports(ports: Vec<String>) -> Vec<String> {
-    let callouts: Vec<(String, String)> = ports
+    let has_callout = |dir: &str, name: &str| {
+        ports
+            .iter()
+            .any(|p| macos_port_name(p) == Some((dir, false, name)))
+    };
+    let keep: Vec<bool> = ports
         .iter()
-        .filter_map(|p| {
-            let (dialin, name) = macos_port_name(p)?;
-            let dir = &p[..p.len() - p.rsplit('/').next().unwrap_or(p).len()];
-            (!dialin).then(|| (dir.to_string(), name.to_string()))
+        .map(|p| {
+            !is_macos_noise_port(p)
+                && match macos_port_name(p) {
+                    Some((dir, true, name)) => !has_callout(dir, name),
+                    _ => true,
+                }
         })
         .collect();
     ports
         .into_iter()
-        .filter(|p| !is_macos_noise_port(p))
-        .filter(|p| match macos_port_name(p) {
-            Some((true, name)) => {
-                let dir = &p[..p.len() - p.rsplit('/').next().unwrap_or(p).len()];
-                !callouts.iter().any(|(d, n)| d == dir && n == name)
-            }
-            _ => true,
-        })
+        .zip(keep)
+        .filter_map(|(p, keep)| keep.then_some(p))
         .collect()
 }
 

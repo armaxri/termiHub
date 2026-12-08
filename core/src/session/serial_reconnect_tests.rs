@@ -292,7 +292,12 @@ fn sysfs_details_name_the_usb_device() {
     let add = |tty: &str, usb: &str, files: &[(&str, &str)]| {
         let usb = root.path().join("devices").join(usb);
         // The tty sits under the device's first interface (`1-1:1.0`).
-        let iface = usb.join(format!("{}:1.0", usb.file_name().unwrap().to_string_lossy())).join(tty);
+        let iface = usb
+            .join(format!(
+                "{}:1.0",
+                usb.file_name().unwrap().to_string_lossy()
+            ))
+            .join(tty);
         std::fs::create_dir_all(&iface).unwrap();
         for (name, value) in files {
             std::fs::write(usb.join(name), value).unwrap();
@@ -352,7 +357,10 @@ fn sysfs_details_name_the_usb_device() {
 /// given, and has nothing to say about a port that does not exist.
 #[test]
 fn platform_details_follow_the_given_ports() {
-    let ports = vec!["/dev/termihub-no-such-port-6932".to_string(), "COM255".to_string()];
+    let ports = vec![
+        "/dev/termihub-no-such-port-6932".to_string(),
+        "COM255".to_string(),
+    ];
     assert_eq!(
         platform_port_details(&ports),
         vec![SerialDeviceDetails::default(); 2]
