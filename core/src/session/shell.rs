@@ -520,20 +520,47 @@ pub fn parse_wsl_output(raw: &[u8]) -> Vec<String> {
         .collect()
 }
 
+/// The code `wsl.exe --list` reports when no distribution is installed. Not
+/// localized, unlike the sentence around it.
+#[cfg(any(windows, test))]
+const NO_DISTROS_CODE: &str = "WSL_E_DEFAULT_DISTRO_NOT_FOUND";
+
+/// Read the result of `wsl.exe --list --quiet` (#6991): the installed
+/// distributions, an empty list when `wsl.exe` says none is installed (it
+/// then exits non-zero), and `None` when the list could not be read at all.
+#[cfg(any(windows, test))]
+pub fn classify_wsl_list(success: bool, stdout: &[u8], stderr: &[u8]) -> Option<Vec<String>> {
+    if success {
+        return Some(parse_wsl_output(stdout));
+    }
+    let says_none = [stdout, stderr].iter().any(|raw| {
+        parse_wsl_output(raw)
+            .iter()
+            .any(|l| l.contains(NO_DISTROS_CODE))
+            || String::from_utf8_lossy(raw).contains(NO_DISTROS_CODE)
+    });
+    says_none.then(Vec::new)
+}
+
+/// List the installed WSL distributions by running `wsl.exe --list --quiet`
+/// (#6991). `None` when the list could not be read (WSL missing or broken);
+/// an empty list when WSL works but no distribution is installed.
+#[cfg(windows)]
+pub fn list_wsl_distros() -> Option<Vec<String>> {
+    // No console window from the GUI-subsystem app (#3814).
+    let out = crate::util::no_window::no_window_command("wsl.exe")
+        .args(["--list", "--quiet"])
+        .output()
+        .ok()?;
+    classify_wsl_list(out.status.success(), &out.stdout, &out.stderr)
+}
+
 /// Detect installed WSL distributions by running `wsl.exe --list --quiet`.
 ///
 /// Returns an empty list if the command fails or WSL is not installed.
 #[cfg(windows)]
 pub fn detect_wsl_distros() -> Vec<String> {
-    // No console window from the GUI-subsystem app (#3814).
-    let output = crate::util::no_window::no_window_command("wsl.exe")
-        .args(["--list", "--quiet"])
-        .output();
-
-    match output {
-        Ok(out) if out.status.success() => parse_wsl_output(&out.stdout),
-        _ => Vec::new(),
-    }
+    list_wsl_distros().unwrap_or_default()
 }
 
 /// Detect available shells on the current platform.
@@ -2714,6 +2741,39 @@ mod tests {
     }
 
     // -----------------------------------------------------------------------
+    // classify_wsl_list (#6991)
+
+    fn utf16(text: &str) -> Vec<u8> {
+        text.encode_utf16().flat_map(|u| u.to_le_bytes()).collect()
+    }
+
+    #[test]
+    fn classify_wsl_list_reads_a_successful_listing() {
+        let out = utf16("Ubuntu\r\nDebian\r\n");
+        assert_eq!(
+            classify_wsl_list(true, &out, &[]),
+            Some(vec!["Ubuntu".to_string(), "Debian".to_string()])
+        );
+    }
+
+    #[test]
+    fn classify_wsl_list_reads_no_distributions_as_empty() {
+        let out = utf16(
+            "Windows Subsystem for Linux has no installed distributions.\r\n\
+             Error code: Wsl/WSL_E_DEFAULT_DISTRO_NOT_FOUND\r\n",
+        );
+        assert_eq!(classify_wsl_list(false, &out, &[]), Some(Vec::new()));
+        // The same code in plain bytes, e.g. on stderr.
+        let err = b"Error code: Wsl/WSL_E_DEFAULT_DISTRO_NOT_FOUND\r\n";
+        assert_eq!(classify_wsl_list(false, &[], err), Some(Vec::new()));
+    }
+
+    #[test]
+    fn classify_wsl_list_reads_another_failure_as_unknown() {
+        let out = utf16("Something else went wrong.\r\n");
+        assert_eq!(classify_wsl_list(false, &out, b"boom"), None);
+    }
+
     // parse_wsl_output
     // -----------------------------------------------------------------------
 

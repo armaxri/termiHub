@@ -15,6 +15,7 @@ use tracing::{debug, info, warn};
 
 use super::cwd_follow_thread::{CwdFollowThread, CwdProbe};
 use super::wsl_cwd::{probe_args, WslShellTracker};
+use super::wsl_distro::{check_distribution, not_found_notice, NotFoundScan};
 use super::wsl_exec::{
     distro_sh_args, parse_readlink_targets, readlink_targets_args, CREATE_NO_WINDOW, READLINK_BATCH,
 };
@@ -34,7 +35,9 @@ use crate::monitoring::{
     ExecMonitoringProvider, ExecProcessManager, MonitoringProvider, ProcStatsSource,
     ProcessCommandOutput, ProcessExecSource, ProcessManager, MONITORING_COMMAND,
 };
-use crate::session::shell::{detect_wsl_distros, osc7_setup_command, shell_to_command};
+use crate::session::shell::{
+    detect_wsl_distros, list_wsl_distros, osc7_setup_command, shell_to_command,
+};
 
 use crate::output::early::EarlyOutput;
 use tokio_util::sync::CancellationToken;
@@ -1039,6 +1042,14 @@ impl ConnectionType for Wsl {
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
 
+        // A distribution that was unregistered or renamed fails here with a
+        // typed not-found, before `wsl.exe` prints its own error into the
+        // terminal (#6991). An unreadable list never blocks the spawn.
+        let installed = tokio::task::spawn_blocking(list_wsl_distros)
+            .await
+            .unwrap_or(None);
+        check_distribution(&config.distribution, installed.as_deref())?;
+
         // Resolve the WSL command via the shared shell helper.
         let shell_key = format!("wsl:{}", config.distribution);
         let (program, mut args) = shell_to_command(&shell_key);
@@ -1171,8 +1182,12 @@ impl ConnectionType for Wsl {
         let alive_clone = alive.clone();
         let output_tx_clone = self.output_tx.clone();
         let reader_exit = exit.clone();
+        // The race fallback (#6991): `wsl.exe` itself reports the distribution
+        // missing, so a dim line under its error says what to fix.
+        let missing_notice = not_found_notice(&distribution);
         std::thread::spawn(move || {
             let mut buf = [0u8; 4096];
+            let mut not_found_scan = NotFoundScan::default();
             // Whether the PTY itself ended (EOF / read error), as opposed to the
             // session dropping its output sender.
             let mut pty_ended = false;
@@ -1211,9 +1226,13 @@ impl ConnectionType for Wsl {
                         };
                         // Lock released above; the blocking send below can no
                         // longer stall other holders of `output_tx`.
+                        let missing = not_found_scan.feed(&data);
                         cwd_follow.send(data, &sender, |d| {
                             let _ = sender.blocking_send(d);
                         });
+                        if missing {
+                            let _ = sender.blocking_send(missing_notice.clone());
+                        }
                     }
                     Err(_) => {
                         pty_ended = true;

@@ -86,6 +86,12 @@ pub(crate) mod wsl_shell_ready;
 #[cfg(any(all(feature = "wsl", windows), test))]
 pub(crate) mod wsl_cwd;
 
+// Whether a WSL connection's distribution is installed, checked before the
+// spawn, and the race fallback on `wsl.exe`'s own error code (#6991).
+// Compiled on every platform under `test`.
+#[cfg(any(all(feature = "wsl", windows), test))]
+pub(crate) mod wsl_distro;
+
 // The exit status of a WSL shell that ended on its own (#5796). Compiled on
 // every platform under `test`.
 #[cfg(any(all(feature = "wsl", windows), test))]
