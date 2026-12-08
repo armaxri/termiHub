@@ -7731,6 +7731,7 @@ dependencies = [
  "drag",
  "dunce",
  "encoding_rs",
+ "gethostname",
  "gtk",
  "hex",
  "hkdf 0.12.4",

@@ -690,6 +690,9 @@ pub fn run() -> anyhow::Result<()> {
             commands::session::check_podman_available,
             commands::session::validate_ssh_key,
             commands::session::is_ssh_key_encrypted,
+            commands::ssh_keygen::ssh_keygen_defaults,
+            commands::ssh_keygen::generate_ssh_key,
+            commands::ssh_keygen::read_ssh_public_key,
             // Session-based file browsing
             commands::session::session_list_files,
             commands::session::session_read_file,
