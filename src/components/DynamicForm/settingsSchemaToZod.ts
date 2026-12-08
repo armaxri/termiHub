@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { SettingsField, SettingsSchema } from "@/types/schema";
 import { t } from "@/i18n/catalog";
+import { isStaleSelectValue, staleSelectMessage } from "@/utils/staleSelectValue";
 
 /**
  * Convert a SettingsSchema into a zod object schema for client-side validation.
@@ -56,11 +57,22 @@ function fieldToZod(field: SettingsField): z.ZodTypeAny {
     case "boolean":
       return z.boolean().nullish();
 
-    case "select":
+    case "select": {
       // An optional select may be absent from a stored config (e.g. a remote
       // agent saved before `updateStrategy` existed) or `null`-cleared on a
       // type switch; neither may block Save (#3298). Required stays strict.
-      return field.required ? z.string(required) : z.string().nullish();
+      // A saved value that is no longer offered (an unregistered WSL
+      // distribution, an uninstalled shell) is flagged, so it never saves
+      // silently (#6991).
+      const options = ft.options;
+      const offered = (v: string | null | undefined) => !isStaleSelectValue(v, options);
+      const flag = (v: string | null | undefined, ctx: z.RefinementCtx) => {
+        if (!offered(v)) ctx.addIssue({ code: "custom", message: staleSelectMessage(v as string) });
+      };
+      return field.required
+        ? z.string(required).superRefine(flag)
+        : z.string().nullish().superRefine(flag);
+    }
 
     case "baudRate": {
       // Any positive whole number (#6931): a listed rate or a custom one,
