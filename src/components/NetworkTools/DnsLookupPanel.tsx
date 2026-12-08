@@ -239,6 +239,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
             icon={<Play size={ICON_SIZE.sm} />}
             pendingLabel="Looking up…"
             errorToast={false}
+            successFlash={false}
             type="submit"
             disabled={!!hostnameError}
             onClick={handleRun}

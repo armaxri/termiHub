@@ -273,6 +273,7 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
               icon={<Play size={ICON_SIZE.sm} />}
               pendingLabel="Starting…"
               errorToast={false}
+              successFlash={false}
               type="submit"
               disabled={!canRun}
               onClick={handleRun}
