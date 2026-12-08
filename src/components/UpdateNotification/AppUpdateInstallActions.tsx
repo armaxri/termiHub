@@ -1,8 +1,8 @@
 import { Download, RotateCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Button, Progress, toast } from "@/components/ui";
+import { Button, Progress } from "@/components/ui";
 import { downloadLabel } from "./installRoute";
-import { describeAppUpdateError, toAppUpdateError } from "./appUpdateError";
+import { downloadUpdate, restartToUpdate } from "./appUpdateActions";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./AppUpdateInstallActions.css";
 
@@ -26,40 +26,11 @@ export interface AppUpdateInstallActionsProps {
  */
 export function AppUpdateInstallActions({ testIdPrefix }: AppUpdateInstallActionsProps) {
   const install = useAppStore((s) => s.appUpdateInstall);
-  const downloadAppUpdate = useAppStore((s) => s.downloadAppUpdate);
-  const restartToInstallUpdate = useAppStore((s) => s.restartToInstallUpdate);
   const failure = useAppStore((s) => s.appUpdateFailure);
   const offeredVersion = useAppStore((s) => s.updateInfo?.latestVersion ?? null);
 
-  const reportFailure = (err: unknown, fallback: "network" | "install") => {
-    const { kind } = toAppUpdateError(err, fallback);
-    const copy = describeAppUpdateError(kind);
-    toast.error(copy.title, {
-      description: `${copy.summary} ${copy.nextStep}`,
-      testId: `${testIdPrefix}-error-toast`,
-      action: copy.retryable
-        ? { label: "Retry", onClick: () => void handleDownload(), testId: `${testIdPrefix}-retry` }
-        : undefined,
-    });
-  };
-
-  async function handleDownload() {
-    try {
-      await downloadAppUpdate();
-      // toast-policy: background — the download finished in the background
-      toast.success("Update downloaded and verified. Restart to finish.");
-    } catch (err) {
-      reportFailure(err, "network");
-    }
-  }
-
-  const handleRestart = async () => {
-    try {
-      await restartToInstallUpdate();
-    } catch (err) {
-      reportFailure(err, "install");
-    }
-  };
+  const handleDownload = () => downloadUpdate(testIdPrefix);
+  const handleRestart = () => restartToUpdate(testIdPrefix);
 
   if (install.phase === "downloading") {
     const label = downloadLabel(install.downloaded, install.total);
