@@ -84,6 +84,7 @@ pub async fn network_port_scan(
     ports: String,
     timeout_ms: Option<u64>,
     concurrency: Option<usize>,
+    run_location: Option<RunLocation>,
     manager: State<'_, Arc<NetworkManager>>,
     app: AppHandle,
 ) -> Result<String, TerminalError> {
@@ -93,7 +94,12 @@ pub async fn network_port_scan(
     let targets = port_scan::parse_target_spec(&host)
         .map_err(|e| TerminalError::NetworkError(e.to_string()))?;
 
-    let target = tool_runner::resolve_target(&manager, agent_tools::tool::PORT_SCAN)?;
+    // The tab's own run location (#6878), else the tool's "Run on" choice.
+    let target = tool_runner::resolve_target_for(
+        &manager,
+        agent_tools::tool::PORT_SCAN,
+        run_location.as_ref(),
+    )?;
     let params =
         agent_tools::port_scan_tool_params(&host, &targets, &ports, timeout_ms, concurrency);
     Ok(spawn_streaming_task(
@@ -153,10 +159,13 @@ pub async fn network_ping_start(
     host: String,
     interval_ms: Option<u64>,
     count: Option<u32>,
+    run_location: Option<RunLocation>,
     manager: State<'_, Arc<NetworkManager>>,
     app: AppHandle,
 ) -> Result<String, TerminalError> {
-    let target = tool_runner::resolve_target(&manager, agent_tools::tool::PING)?;
+    // The tab's own run location (#6878), else the tool's "Run on" choice.
+    let target =
+        tool_runner::resolve_target_for(&manager, agent_tools::tool::PING, run_location.as_ref())?;
     let params = agent_tools::ping_tool_params(&host, interval_ms, count);
     Ok(spawn_streaming_task(
         manager.inner(),
@@ -230,6 +239,7 @@ pub async fn network_dns_lookup(
     hostname: String,
     record_type: String,
     server: Option<String>,
+    run_location: Option<RunLocation>,
     manager: State<'_, Arc<NetworkManager>>,
 ) -> Result<Value, TerminalError> {
     // Validate the record type up front so the error is identical regardless of
@@ -238,7 +248,9 @@ pub async fn network_dns_lookup(
         .parse::<DnsRecordType>()
         .map_err(|e: ParseDnsRecordTypeError| TerminalError::NetworkError(e.to_string()))?;
 
-    let target = tool_runner::resolve_target(&manager, agent_tools::tool::DNS)?;
+    // The tab's own run location (#6878), else the tool's "Run on" choice.
+    let target =
+        tool_runner::resolve_target_for(&manager, agent_tools::tool::DNS, run_location.as_ref())?;
     let params = agent_tools::dns_tool_params(&hostname, &record_type, server.as_deref());
     tool_runner::run_one_shot(&target, agent_tools::tool::DNS, params).await
 }
@@ -275,10 +287,16 @@ pub async fn network_open_ports(
 pub async fn network_traceroute(
     host: String,
     max_hops: Option<u8>,
+    run_location: Option<RunLocation>,
     manager: State<'_, Arc<NetworkManager>>,
     app: AppHandle,
 ) -> Result<String, TerminalError> {
-    let target = tool_runner::resolve_target(&manager, agent_tools::tool::TRACEROUTE)?;
+    // The tab's own run location (#6878), else the tool's "Run on" choice.
+    let target = tool_runner::resolve_target_for(
+        &manager,
+        agent_tools::tool::TRACEROUTE,
+        run_location.as_ref(),
+    )?;
     let params = agent_tools::traceroute_tool_params(&host, max_hops);
     Ok(spawn_streaming_task(
         manager.inner(),
