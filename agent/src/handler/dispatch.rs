@@ -1208,8 +1208,10 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
         }
 
         let title = p.title.unwrap_or_else(|| default_session_title(type_id));
-        // A local shell's settings, checked for a directory fallback (#6757).
-        let local_settings = (type_id == "local").then(|| p.config.clone());
+        // A local or WSL shell's settings, checked for a directory fallback
+        // (#6757, #7008).
+        let fallback_check =
+            DirectoryFallbackCheck::for_type(type_id).map(|c| (c, p.config.clone()));
 
         // Scope this session's agent-side logs under the desktop's correlation
         // id (#3085, OBS-004) so they join the desktop's `termihub.log` lines.
@@ -1257,11 +1259,13 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
             stamp_definition_used(&ctx, definition_id).await;
         }
 
-        // A local shell whose directory is missing started in home (#6757):
-        // checked here on the same host, as the shell runs in its daemon.
-        let directory_fallback = local_settings
-            .as_ref()
-            .and_then(termihub_core::backends::local_shell::local_shell_directory_fallback);
+        // A local or WSL shell whose directory is missing started in home
+        // (#6757, #7008): checked here on the same host, as the shell runs in
+        // its daemon.
+        let directory_fallback = match fallback_check {
+            Some((check, settings)) => check.run(&settings).await,
+            None => None,
+        };
 
         to_result_value(&SessionCreateResult {
             session_id: snapshot.id,
@@ -1274,6 +1278,55 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
         })
     })?;
     Ok(())
+}
+
+/// Which check reports the starting-directory fallback of a session type in
+/// its `connection.create` result: the local shell (#6757) and, on a Windows
+/// agent, WSL (#7008).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DirectoryFallbackCheck {
+    LocalShell,
+    Wsl,
+}
+
+impl DirectoryFallbackCheck {
+    /// The check for the (normalized) session type `type_id`, if any.
+    fn for_type(type_id: &str) -> Option<Self> {
+        match type_id {
+            "local" => Some(Self::LocalShell),
+            "wsl" => Some(Self::Wsl),
+            _ => None,
+        }
+    }
+
+    /// Work out the fallback the shell with `settings` got on this host.
+    async fn run(
+        self,
+        settings: &serde_json::Value,
+    ) -> Option<termihub_core::connection::DirectoryFallback> {
+        match self {
+            Self::LocalShell => {
+                termihub_core::backends::local_shell::local_shell_directory_fallback(settings)
+            }
+            Self::Wsl => wsl_directory_fallback(settings).await,
+        }
+    }
+}
+
+/// A WSL shell's directory fallback (#7008). WSL runs only on Windows.
+#[cfg(windows)]
+async fn wsl_directory_fallback(
+    settings: &serde_json::Value,
+) -> Option<termihub_core::connection::DirectoryFallback> {
+    termihub_core::backends::wsl::wsl_directory_fallback(settings).await
+}
+
+/// A WSL shell's directory fallback (#7008). WSL runs only on Windows.
+#[cfg(not(windows))]
+async fn wsl_directory_fallback(
+    _settings: &serde_json::Value,
+) -> Option<termihub_core::connection::DirectoryFallback> {
+    None
 }
 
 /// Stamp now as the last use of the saved definition `definition_id` (#5940).

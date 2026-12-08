@@ -580,6 +580,21 @@ async fn plan_wsl_start_dir(distribution: &str, dir: Option<&str>) -> StartPlan 
     }
 }
 
+/// The directory fallback a WSL shell with `settings` gets on this host
+/// (#7008), worked out the same way [`Wsl`]'s `connect` does (#7000).
+///
+/// For an agent: the shell itself runs in a session daemon, so the agent
+/// reports the fallback in its `connection.create` result by checking the
+/// same settings on the same host right after the shell started, as it does
+/// for a local shell. `None` for settings without a distribution, without a
+/// directory, or when the check could not tell.
+pub async fn wsl_directory_fallback(settings: &serde_json::Value) -> Option<DirectoryFallback> {
+    let config = parse_wsl_config(settings).ok()?;
+    plan_wsl_start_dir(&config.distribution, config.starting_directory.as_deref())
+        .await
+        .fallback
+}
+
 /// Parse the connection settings into a [`WslConfig`].
 ///
 /// `distribution` is required. The PTY size is read from the `cols`/`rows` the
@@ -2021,6 +2036,34 @@ mod tests {
 
         wsl.disconnect().await.expect("disconnect");
         assert_eq!(wsl.directory_fallback(), None, "cleared on disconnect");
+    }
+
+    /// #7008: the settings-only check an agent reports. A missing Windows-side
+    /// directory is checked without `wsl.exe`, so this runs on any Windows
+    /// host; no distribution, no directory or plain `~` reports nothing.
+    #[tokio::test]
+    async fn settings_only_directory_fallback_reports_a_missing_windows_dir() {
+        let gone = tempfile::tempdir().unwrap().path().join("build");
+        let gone = gone.to_string_lossy().to_string();
+        let fallback = wsl_directory_fallback(&serde_json::json!({
+            "distribution": "Ubuntu",
+            "startingDirectory": gone,
+        }))
+        .await
+        .expect("reported");
+        assert_eq!(fallback.missing, gone);
+        assert_eq!(fallback.started_in.as_deref(), Some("~"));
+
+        let here = tempfile::tempdir().unwrap();
+        for settings in [
+            serde_json::json!({ "distribution": "Ubuntu",
+                "startingDirectory": here.path().to_string_lossy() }),
+            serde_json::json!({ "distribution": "Ubuntu" }),
+            serde_json::json!({ "distribution": "Ubuntu", "startingDirectory": "~" }),
+            serde_json::json!({ "startingDirectory": gone }),
+        ] {
+            assert_eq!(wsl_directory_fallback(&settings).await, None, "{settings}");
+        }
     }
 
     /// #5796: the status of a child termiHub killed (tab close) is not the
