@@ -216,12 +216,17 @@ describe("updateCheckerSlice", () => {
     expect(mockedMirror).toHaveBeenCalledWith("settings.replace", expect.anything());
   });
 
-  it("skipUpdate swallows and logs a rejection", async () => {
+  it("skipUpdate logs and rethrows a rejection so the user is told (#6898)", async () => {
     store.setState({ updateInfo: info() });
     mockedSkip.mockRejectedValueOnce(new Error("save failed"));
-    const logs = await captureLogs(() => store.getState().skipUpdate());
+    const logs = await captureLogs(() =>
+      expect(store.getState().skipUpdate()).rejects.toThrow(
+        "Could not skip this version: save failed"
+      )
+    );
     expect(logs.some((m) => m.includes("save failed"))).toBe(true);
     expect(mockedMirror).not.toHaveBeenCalled();
+    expect(store.getState().updateNotificationDismissed).toBe(false);
   });
 
   it("clearSkippedUpdateVersion clears and mirrors the refreshed settings", async () => {

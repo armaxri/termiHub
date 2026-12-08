@@ -67,3 +67,15 @@
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
 }
+
+.update-settings__failure {
+  margin-bottom: var(--spacing-md);
+}
+
+.update-settings__failure:empty {
+  display: none;
+}
+
+.update-settings__actions + .update-settings__failure {
+  margin: var(--spacing-sm) 0 0;
+}

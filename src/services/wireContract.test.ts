@@ -26,6 +26,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
 import agentFixture from "@/test/fixtures/wire/agent.json";
+import appUpdateFixture from "@/test/fixtures/wire/app_update.json";
 import connectionsFixture from "@/test/fixtures/wire/connections.json";
 import openPortsFixture from "@/test/fixtures/wire/open_ports.json";
 import projectionFixture from "@/test/fixtures/wire/projection.json";
@@ -49,6 +50,8 @@ vi.mock("@tauri-apps/api/core", () => ({
 import {
   connectAgent,
   createTerminal,
+  downloadAppUpdate,
+  installAppUpdateAndRestart,
   getSettings,
   getSshAlgorithms,
   getDirectoryFallback,
@@ -68,6 +71,10 @@ import type { PanelNode } from "@/types/terminal";
 import { parseBackendError } from "@/utils/backendErrorCode";
 import { connectionErrorKindFromCode } from "@/utils/connectionErrorHints";
 import { sshSecurityChip } from "@/utils/sshSecurityChip";
+import {
+  describeAppUpdateError,
+  toAppUpdateError,
+} from "@/components/UpdateNotification/appUpdateError";
 
 const mockedInvoke = vi.mocked(invoke);
 
@@ -499,6 +506,41 @@ describe("wire contract: open ports", () => {
     expect(udp.protocol).toBe("UDP");
     expect(udp.pid).toBeNull();
     expect(udp.process).toBeNull();
+  });
+});
+
+describe("wire contract: in-app update errors (#6898)", () => {
+  it("reads every serialized AppUpdateError as its kind and message", () => {
+    const expected: Record<keyof typeof appUpdateFixture, string> = {
+      downloadSignature: "signature",
+      downloadNetwork: "network",
+      manifest: "manifest",
+      versionMismatch: "versionMismatch",
+      unavailable: "unavailable",
+      install: "install",
+      restart: "restart",
+    };
+    for (const [name, wire] of Object.entries(appUpdateFixture)) {
+      expect(keys(wire), name).toEqual(["kind", "message"]);
+      const read = toAppUpdateError(wire, "install");
+      expect(read.kind, name).toBe(expected[name as keyof typeof appUpdateFixture]);
+      expect(read.message, name).toBe(wire.message);
+    }
+  });
+
+  it("passes the download rejection through the wrapper with its kind intact", async () => {
+    mockedInvoke.mockRejectedValueOnce(appUpdateFixture.downloadSignature);
+    const err = await downloadAppUpdate("0.2.0").catch((e: unknown) => e);
+    expect(mockedInvoke).toHaveBeenCalledWith("download_app_update", { expectedVersion: "0.2.0" });
+    const read = toAppUpdateError(err, "network");
+    expect(read.kind).toBe("signature");
+    expect(describeAppUpdateError(read.kind).retryable).toBe(false);
+  });
+
+  it("passes the install rejection through the wrapper with its kind intact", async () => {
+    mockedInvoke.mockRejectedValueOnce(appUpdateFixture.restart);
+    const err = await installAppUpdateAndRestart().catch((e: unknown) => e);
+    expect(toAppUpdateError(err, "install").kind).toBe("restart");
   });
 });
 
