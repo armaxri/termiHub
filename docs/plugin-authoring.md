@@ -467,7 +467,10 @@ runtime exactly as the app does.
 > Plugins → Frontend plugins (experimental)**, which is off by default. With the
 > gate off, `protocolParser` and `statusBarWidget` entries are installed but never
 > loaded, and turning it off tears down running frontend plugins immediately.
-> Theme-only and native-backend plugins are unaffected by this setting.
+> Theme-only and native-backend plugins are unaffected by this setting. The
+> install and update dialog says so too: a plugin with either entry point gets a
+> "JavaScript — weakly isolated" warning, and its permission list is headed
+> "What it says it uses", because the list does not limit its code.
 
 ## Native backends and the ABI
 

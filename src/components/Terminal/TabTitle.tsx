@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Tooltip } from "@/components/ui";
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
+import { hasDottedNumber } from "@/utils/networkToolTabTitle";
 import { textMeasurer } from "@/utils/textMeasure";
 import {
   TAB_STRIP_MIN_TABS,
@@ -124,7 +125,10 @@ export function TabTitle({
   }, [title, counter, otherTitles]);
 
   return (
-    <span className="tab__title" ref={titleRef}>
+    <span
+      className={hasDottedNumber(title) ? "tab__title tab__title--figures" : "tab__title"}
+      ref={titleRef}
+    >
       {isDirty && (
         <Tooltip content="Unsaved changes" side="bottom">
           <span

@@ -1,4 +1,5 @@
 import { toast } from "@/components/ui";
+import type { WorkflowRunResult } from "@/services/workflowRunner";
 
 /**
  * One visible "Ran automation …" outcome at a time (#5675).
@@ -42,4 +43,31 @@ export function keepWorkflowRunFailure(toastId: string): void {
 /** Forget the tracked outcome (tests). */
 export function resetWorkflowRunToasts(): void {
   lastCleanOutcome = null;
+}
+
+/** A target's result, with what a stop left on the command line (#6926). */
+export interface TargetRunResult extends WorkflowRunResult {
+  /**
+   * It was stopped with keys it typed still on the terminal's input line, no
+   * Enter after them: the 0-based top-level step that typed them. Nothing is
+   * sent to clear them: the terminal may not be at a shell prompt.
+   */
+  lineLeftAt?: number;
+}
+
+/** The step whose typed keys a stop left on the command line, if any (#6926). */
+export function lineLeftAt(result: WorkflowRunResult): number | undefined {
+  return (result as TargetRunResult).lineLeftAt;
+}
+
+/**
+ * "Keys from step 2 may still be on the command line in bash. Clear the line
+ * before typing there." (#6926): what is typed after them runs with them on Enter.
+ */
+export function lineLeftNote(where: string, stepIndex?: number): string {
+  const from = stepIndex === undefined ? "a step" : `step ${stepIndex + 1}`;
+  return (
+    `Keys from ${from} may still be on the command line in ${where}. ` +
+    "Clear the line before typing there."
+  );
 }

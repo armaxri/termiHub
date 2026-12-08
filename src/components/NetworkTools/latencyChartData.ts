@@ -157,3 +157,27 @@ export function buildLatencyChartData(
 
   return { data: [xs, ys], yMin: 0, yMax, peak, drops };
 }
+
+/** The labels and read-outs of a latency chart's legend (#6895). */
+export interface LatencyLegend {
+  /** The x series: `Elapsed` (in seconds) on a time axis, else `Sample`. */
+  x: { label: string; value: (v: number | null) => string };
+  /** The latency series, named by what it measures (`Latency`, `Response time`). */
+  y: { label: string };
+}
+
+/**
+ * The legend of a latency chart (#6895). It read `t: 150` and `latency: 12ms`:
+ * a bare letter and a bare number. Each series is named in words, and the x
+ * read-out carries its unit: `Elapsed: 150 s` · `Response time: 12ms`.
+ *
+ * @param timeAxis Whether x is elapsed seconds (a sampling interval is known).
+ * @param valueLabel What the y series measures.
+ */
+export function latencyLegend(timeAxis: boolean, valueLabel = "Latency"): LatencyLegend {
+  const value = (v: number | null) => {
+    if (v == null || !Number.isFinite(v)) return "—";
+    return timeAxis ? `${Number(v.toFixed(3))} s` : `${v + 1}`;
+  };
+  return { x: { label: timeAxis ? "Elapsed" : "Sample", value }, y: { label: valueLabel } };
+}

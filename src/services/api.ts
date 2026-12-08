@@ -963,13 +963,23 @@ export async function remoteDesktopCancelConnect(connectId: string): Promise<boo
   return await invoke<boolean>("remote_desktop_cancel_connect", { connectId });
 }
 
-/** Request a new session resolution in pixels (Match Window / dynamic resize). */
+/**
+ * Request a new session resolution in pixels (Match Window / dynamic resize).
+ * `scalePercent` is the client's display scale (200 on a Retina screen); an
+ * RDP server scales its UI by it, other protocols ignore it (#6928).
+ */
 export async function remoteDesktopResize(
   sessionId: SessionId,
   width: number,
-  height: number
+  height: number,
+  scalePercent?: number
 ): Promise<void> {
-  await invoke("remote_desktop_resize", { sessionId, width, height });
+  await invoke("remote_desktop_resize", {
+    sessionId,
+    width,
+    height,
+    ...(scalePercent !== undefined ? { scalePercent } : {}),
+  });
 }
 
 /**

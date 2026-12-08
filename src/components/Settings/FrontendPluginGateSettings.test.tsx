@@ -25,6 +25,7 @@ vi.mock("@/store/appStore", () => ({
   useAppStore: <T,>(selector: (s: FakeStoreState) => T): T => selector({ updateSettings }),
 }));
 
+import { FRONTEND_PLUGIN_ACCESS } from "@/components/Plugins/pluginPresentation";
 import { FrontendPluginGateSettings } from "./FrontendPluginGateSettings";
 
 let container: HTMLDivElement;
@@ -67,6 +68,16 @@ describe("FrontendPluginGateSettings", () => {
     expect(query("settings-frontend-plugins-enabled")).not.toBeNull();
     expect(container.textContent).toContain("Frontend plugins (experimental)");
     expect(container.textContent).toContain("untrusted JavaScript");
+  });
+
+  it("states the same access as the plugin install dialog (#6923)", () => {
+    render();
+    expect(container.textContent).toContain(
+      "Frontend plugins run untrusted JavaScript inside termiHub with full access to the app and your connections, and only weak isolation."
+    );
+    expect(FRONTEND_PLUGIN_ACCESS).toBe(
+      "full access to the app and your connections, and only weak isolation"
+    );
   });
 
   it("keeps the warning hint to one short line with the details behind the help tip (#5900)", () => {

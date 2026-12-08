@@ -259,24 +259,28 @@ class TestConnectionCrud(TabsUi, SidebarUi, SettingsUi, ConnectionsUi, SystemTes
         self.driver.click(self.EDITOR_SAVE)
         self.wait(lambda: not self.editor_open(), what="the editor to close")
 
-    # ── CONN-PING: ping host context menu (PR #37) ─────────────────────────────
+    # ── CONN-PING: "Network tools" context submenu (PR #37, #6833) ─────────────
     def test_ping_menu_shown_for_ssh(self):
         name = unique_name("ping-ssh")
         self.create_ssh_connection(name, host="127.0.0.1", port=22, username="tester")
         self.open_connection_menu(name)
-        assert self.driver.exists(self.CTX_PING)
+        assert self.driver.exists(self.CTX_NETWORK_TOOLS)
 
     def test_ping_menu_hidden_for_local(self):
         name = unique_name("ping-local")
         self.create_local_connection(name)
         self.open_connection_menu(name)
-        assert not self.driver.exists(self.CTX_PING)
+        assert not self.driver.exists(self.CTX_NETWORK_TOOLS)
 
     def test_ping_opens_tab(self):
         name = unique_name("ping-tab")
         self.create_ssh_connection(name, host="127.0.0.1", port=22, username="tester")
-        self.connection_context_action(name, self.CTX_PING)
-        self.wait(lambda: self.find_tab("Ping") is not None, what="a Ping tab")
+        # Opening the submenu keeps the menu open; Ping sits inside it.
+        self.connection_context_action(name, self.CTX_NETWORK_TOOLS)
+        self.wait(lambda: self.driver.exists(self.CTX_PING), what="the Network tools submenu")
+        self.driver.click(self.CTX_PING)
+        # The Ping tool opens prefilled and titled after the host (#6833).
+        self.wait(lambda: self.find_tab("Ping: 127.0.0.1") is not None, what="a Ping tab")
 
     # ── MT-CONN-04: create SSH connection ──────────────────────────────────────
     def test_create_ssh_connection(self):

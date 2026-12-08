@@ -1174,6 +1174,27 @@ impl GraphicalBackend for SidecarRdp {
         .await
     }
 
+    async fn resize_scaled(
+        &self,
+        width_px: u16,
+        height_px: u16,
+        scale_percent: Option<u32>,
+    ) -> Result<(), SessionError> {
+        let Some(scale_percent) = scale_percent else {
+            return GraphicalBackend::resize(self, width_px, height_px).await;
+        };
+        let Some(rt) = &self.runtime else {
+            return Err(SessionError::NotRunning("rdp not connected".to_string()));
+        };
+        // The server also scales its UI to the client's HiDPI display (#6928).
+        rt.update(HostMessage::ResizeScaled {
+            width: width_px,
+            height: height_px,
+            scale_percent,
+        })
+        .await
+    }
+
     fn monitor_layout(&self) -> Vec<MonitorRect> {
         self.runtime
             .as_ref()
@@ -2456,6 +2477,30 @@ mod tests {
     }
 
     // ── multi-monitor (#3696) ─────────────────────────────────────────────────
+
+    #[tokio::test]
+    async fn resize_scaled_sends_the_display_scale_only_when_given() {
+        // #6928: a HiDPI tab's scale rides the resize; without one the plain
+        // resize message is sent, as before.
+        let (rdp, mut rx) = rdp_with_channel(false);
+        rdp.resize_scaled(2400, 1600, Some(200)).await.unwrap();
+        assert_eq!(
+            rx.recv().await,
+            Some(HostMessage::ResizeScaled {
+                width: 2400,
+                height: 1600,
+                scale_percent: 200,
+            })
+        );
+        rdp.resize_scaled(1280, 800, None).await.unwrap();
+        assert_eq!(
+            rx.recv().await,
+            Some(HostMessage::Resize {
+                width: 1280,
+                height: 800,
+            })
+        );
+    }
 
     #[tokio::test]
     async fn monitor_layout_is_empty_for_single_monitor_and_disconnected() {
