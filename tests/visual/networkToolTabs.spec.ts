@@ -167,6 +167,11 @@ for (const viewport of WINDOWS) {
         );
       }
       await expect(page.locator(shown("ping-stats"))).toContainText("Received: 3");
+      // The chart's legend names its series in words (#6895), never a bare `t:`.
+      const legend = page.locator(`${shown("ping-chart")} .u-legend`);
+      await expect(legend).toContainText(/Elapsed|Sample/u);
+      await expect(legend).toContainText("Latency");
+      await expect(legend).not.toContainText(/(^|\s)t\s*:?\s*\d/u);
 
       // Another tool's tab takes the panel; the ping tab is hidden, not unmounted.
       await page.locator(id("network-quick-action-dns-lookup")).click();
