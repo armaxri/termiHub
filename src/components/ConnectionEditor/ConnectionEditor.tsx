@@ -1279,6 +1279,20 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
     if (isAgentTransportMode) {
       const agentConfig = toRemoteAgentConfig(connSettings);
+      // Unticking "Save credentials" removes the agent's saved secret on save
+      // (#6977), which needs a usable store.
+      const unticksSave =
+        existingAgent?.config.savePassword === true &&
+        agentConfig.savePassword === false &&
+        !agentConfig.credentialRef;
+      if (
+        unticksSave &&
+        !(await ensureCredentialStoreUnlocked({ authMethod: "", fieldSecrets: true }))
+      ) {
+        // toast-policy: explains-outcome — nothing is saved, and this says why
+        toast.info("Save canceled — unlock the credential store to remove the saved password.");
+        return null;
+      }
       if (existingAgent) {
         const updated: RemoteAgentDefinition = {
           ...existingAgent,
