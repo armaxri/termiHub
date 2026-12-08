@@ -31,3 +31,26 @@ export const IMPORT_BETWEEN_INSTALLS_ANCHOR = "import-between-installs";
  * Automations sidebar's "Import or export…" entry lands here.
  */
 export const IMPORT_AUTOMATIONS_ANCHOR = "import-automations";
+
+/**
+ * Settings ▸ Plugins ▸ Native plugins ▸ "Enable native plugins" (#6922). A
+ * field anchor: the switch takes focus. A native plugin that waits for it
+ * links here from its detail tab.
+ */
+export const NATIVE_PLUGIN_GATE_ANCHOR = "plugin-native-gate";
+
+/**
+ * Settings ▸ Plugins ▸ Frontend plugins ▸ "Enable frontend (JavaScript)
+ * plugins" (#6922). A field anchor: the switch takes focus. A JavaScript
+ * plugin that waits for it links here from its detail tab.
+ */
+export const FRONTEND_PLUGIN_GATE_ANCHOR = "plugin-frontend-gate";
+
+/**
+ * One native plugin's trust row in Settings ▸ Plugins ▸ Native plugins
+ * (#6922). A native plugin that is not trusted yet links here from its
+ * detail tab.
+ */
+export function nativePluginTrustAnchor(pluginId: string): string {
+  return `native-plugin-trust-${pluginId}`;
+}

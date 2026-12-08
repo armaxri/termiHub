@@ -3,6 +3,7 @@ import { CheckCircle2, XCircle, Info, Loader2, X } from "lucide-react";
 import { toastHotkey } from "./toastHotkey";
 import { TOAST_AVOID_INSET_VAR, useToastAvoidInset } from "./toastAvoid";
 import { useDismissOnModalOpen } from "./toastModal";
+import { useToastFocusPause } from "./toastFocusPause";
 import "./toast.css";
 
 /**
@@ -57,6 +58,9 @@ import "./toast.css";
  *
  * `hotkey` replaces sonner's default Alt+T, which stole focus from a terminal
  * running readline's transpose-words (#5316); see {@link toastHotkey}.
+ *
+ * Timers pause while the pointer is over the stack and while keyboard focus is
+ * in it (#6904, `useToastFocusPause`).
  */
 /** Gap between the toast stack and the window edge (or the banner above it). */
 const TOAST_EDGE = 16;
@@ -88,6 +92,7 @@ const DOCKED_OFFSET = { ...TOAST_OFFSET, top: DOCKED_TOP };
 export function ToastProvider() {
   const { docked, pinnedTop, dockedSpan } = useToastAvoidInset(TOAST_WIDTH, TOAST_EDGE, DOCKED_TOP);
   useDismissOnModalOpen();
+  const focusPause = useToastFocusPause();
   const pinned = pinnedTop !== null;
   // Docked, the toast moves off a dialog's head text and buttons (#6797):
   // anchored top-left at the gap `dockedSpan` found, its width from
@@ -110,7 +115,7 @@ export function ToastProvider() {
           : "bottom-right";
   return (
     // `toast-region` lets the product run measure the stack (#5618).
-    <div data-testid="toast-region">
+    <div data-testid="toast-region" {...focusPause}>
       <Toaster
         position={position}
         expand

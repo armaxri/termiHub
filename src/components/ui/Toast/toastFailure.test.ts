@@ -64,7 +64,11 @@ describe("toast.failure (#6903)", () => {
   it("passes another recovery action through when there is no retry", () => {
     const onClick = vi.fn();
     toast.failure({ title: "Couldn't open file", action: { label: "Show", onClick } });
-    expect(lastOpts().action).toEqual({ label: "Show", onClick });
+    // The button is the caller's, tracked by the notification history (#6904).
+    const action = lastOpts().action as { label: string; onClick: () => void };
+    expect(action.label).toBe("Show");
+    action.onClick();
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 
   it("prefers Retry over another action", () => {

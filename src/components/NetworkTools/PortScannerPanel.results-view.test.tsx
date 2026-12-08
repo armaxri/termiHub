@@ -162,7 +162,8 @@ describe("PortScannerPanel — results view (#6834)", () => {
     const services = rows().map((r) => r.querySelectorAll("td")[1].textContent);
     expect(services).toEqual(["ssh", "postgres", "https-alt"]);
     const headers = Array.from(container.querySelectorAll("th")).map((th) => th.textContent);
-    expect(headers).toEqual(["Port", "Service", "State", "Latency"]);
+    // The last, visually hidden header names the row actions column (#6833).
+    expect(headers).toEqual(["Port", "Service", "State", "Latency", "Actions"]);
   });
 
   it("explains filtered next to the results", async () => {

@@ -117,6 +117,28 @@ class ShellCommands:
         # Quote $HOME but leave the glob unquoted so the shell expands it.
         return f'rm -f "$HOME"/{pattern}'
 
+    # ── output markers (#6912) ──────────────────────────────────────────────────
+    def _split_marker(self, marker: str) -> str:
+        """An expression that prints ``marker`` without spelling it out whole.
+
+        A test waits for its marker in the terminal, and the echoed command line
+        is in the terminal too: if the command holds the marker verbatim, the wait
+        passes before (or without) the shell printing anything. POSIX joins two
+        adjacent single-quoted halves; PowerShell adds two string halves.
+        """
+        if len(marker) < 2 or any(c in marker for c in "'\"`$"):
+            raise ValueError(f"marker must be 2+ plain characters: {marker!r}")
+        head, tail = marker[: len(marker) // 2], marker[len(marker) // 2 :]
+        if self._windows:
+            return f'("{head}" + "{tail}")'
+        return f"'{head}''{tail}'"
+
+    def echo_marker(self, marker: str) -> str:
+        """Print ``marker`` on its own line; the typed command never contains it."""
+        if self._windows:
+            return self._split_marker(marker)
+        return f"echo {self._split_marker(marker)}"
+
     # ── directory / cwd checks (#902) ───────────────────────────────────────────
     def home_pwd_marker(self, marker: str) -> str:
         """Echo ``marker`` only when the shell's cwd is the home directory.
@@ -125,8 +147,8 @@ class ShellCommands:
         (its string ``-eq`` is case-insensitive, matching Windows path semantics).
         """
         if self._windows:
-            return f'if ((Get-Location).Path -eq $HOME) {{ "{marker}" }}'
-        return f'[ "$(pwd)" = "$HOME" ] && echo {marker}'
+            return f"if ((Get-Location).Path -eq $HOME) {{ {self.echo_marker(marker)} }}"
+        return f'[ "$(pwd)" = "$HOME" ] && {self.echo_marker(marker)}'
 
     def starting_dir(self) -> str:
         """An absolute directory the backend can use as a connection start dir."""
@@ -135,11 +157,13 @@ class ShellCommands:
     def starting_dir_pwd_marker(self, marker: str) -> str:
         """Echo ``marker`` only when the shell's cwd is :meth:`starting_dir`."""
         if self._windows:
-            return f'if ((Get-Location).Path -eq "C:\\Windows") {{ "{marker}" }}'
+            marker_expr = self.echo_marker(marker)
+            return f'if ((Get-Location).Path -eq "C:\\Windows") {{ {marker_expr} }}'
         # /tmp is a symlink to /private/tmp on macOS, so accept either. The braces
         # group the alternation so the precedence reads explicitly as
         # ``(A || B) && echo`` rather than relying on shell left-associativity.
-        return f'{{ [ "$(pwd)" = /tmp ] || [ "$(pwd)" = /private/tmp ]; }} && echo {marker}'
+        cwd_is_tmp = '{ [ "$(pwd)" = /tmp ] || [ "$(pwd)" = /private/tmp ]; }'
+        return f"{cwd_is_tmp} && {self.echo_marker(marker)}"
 
     def home_start_values(self) -> list[str]:
         """Connection start-dir values the backend resolves to the home directory."""

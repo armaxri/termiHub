@@ -148,7 +148,6 @@ const STATES = {
 } as const;
 type State = keyof typeof STATES;
 
-const EDGE = "Edge gateway in the Frankfurt datacenter rack";
 const ON_EDGE = { kind: "agent", agentId: "agent-edge" };
 /**
  * The agent that is online: what runs on an agent runs here, what cannot tell

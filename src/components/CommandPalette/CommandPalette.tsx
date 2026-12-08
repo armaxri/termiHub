@@ -21,10 +21,14 @@ import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntrie
 import type { ServiceModel } from "@/utils/serviceModel";
 import { toast } from "@/components/ui";
 import { tf } from "@/i18n/catalog";
-import { errorMessage } from "@/utils/errorMessage";
 import { buildCommands } from "@/services/commands";
 import { useExperimentalFeatures, useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
-import { runBlockedReason, runBlockedShort } from "@/utils/runBlocked";
+import {
+  missingCalleeNotice,
+  missingCalleeNoticeShort,
+  runBlockedReason,
+  runBlockedShort,
+} from "@/utils/runBlocked";
 import { openRunPicker } from "@/services/contextCommands";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { ConnectionIcon } from "@/utils/connectionIcons";
@@ -102,6 +106,8 @@ type PaletteEntry =
       blocked: string | null;
       /** The same in a few words, on the row (B-039). */
       blockedShort: string | null;
+      /** A step it runs past or may stop at, as a deleted automation (#6937). */
+      notice: string | null;
     }
   | {
       kind: "broadcast";
@@ -352,8 +358,7 @@ function startService({ kind, id, name }: ServiceModel): Promise<void> {
   const store = useAppStore.getState();
   const start = kind === "tunnel" ? store.startTunnel(id) : store.startEmbeddedServer(id);
   return start.catch(
-    (err: unknown) =>
-      void toast.error(`Failed to start ${name}`, { description: errorMessage(err) })
+    (err: unknown) => void toast.failure({ title: `Couldn't start ${name}`, reason: err })
   );
 }
 
@@ -362,7 +367,7 @@ function stopService({ kind, id, name }: ServiceModel): Promise<void> {
   const store = useAppStore.getState();
   const stop = kind === "tunnel" ? store.stopTunnel(id) : store.stopEmbeddedServer(id);
   return stop.catch(
-    (err: unknown) => void toast.error(`Failed to stop ${name}`, { description: errorMessage(err) })
+    (err: unknown) => void toast.failure({ title: `Couldn't stop ${name}`, reason: err })
   );
 }
 
@@ -494,17 +499,22 @@ export function CommandPalette(): React.ReactElement {
       host: readConfigString(conn.config, "host") ?? "",
       connection: conn,
     }));
-    const automationEntries: PaletteEntry[] = automations.map((a) => ({
-      kind: "automation",
-      key: `automation:${a.id}`,
-      label: a.name,
-      aliases: automationAliases(a),
-      automationId: a.id,
-      automation: a,
-      triggersOff: a.triggers.length > 0 && a.triggersEnabled === false,
-      blocked: runBlockedReason(a, (id) => automations.find((x) => x.id === id), localSwitches),
-      blockedShort: runBlockedShort(a, (id) => automations.find((x) => x.id === id), localSwitches),
-    }));
+    const resolveAutomation = (id: string) => automations.find((x) => x.id === id);
+    const automationEntries: PaletteEntry[] = automations.map((a) => {
+      const notice = missingCalleeNotice(a, resolveAutomation);
+      return {
+        kind: "automation",
+        key: `automation:${a.id}`,
+        label: a.name,
+        aliases: automationAliases(a),
+        automationId: a.id,
+        automation: a,
+        triggersOff: a.triggers.length > 0 && a.triggersEnabled === false,
+        blocked: runBlockedReason(a, resolveAutomation, localSwitches),
+        blockedShort: runBlockedShort(a, resolveAutomation, localSwitches),
+        notice: notice ? missingCalleeNoticeShort(notice) : null,
+      };
+    });
     // Only offered while broadcasting (#3430); disabled when the group has no
     // connected terminal or there is no automation to pick.
     const broadcastEntries: PaletteEntry[] = [];
@@ -780,7 +790,9 @@ export function CommandPalette(): React.ReactElement {
                       ? "Run: asks where"
                       : "open a terminal first"
                     : automationDoes(entry.automation, runTarget)
-              }${entry.triggersOff ? " · triggers off" : ""}`}
+              }${entry.blocked === null && entry.notice ? ` · ${entry.notice}` : ""}${
+                entry.triggersOff ? " · triggers off" : ""
+              }`}
             />
             <span className="command-palette__type">Automation</span>
           </>

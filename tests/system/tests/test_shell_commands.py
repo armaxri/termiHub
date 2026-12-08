@@ -9,6 +9,8 @@ output is asserted for shape and is exercised for real on Windows CI (#804).
 
 from __future__ import annotations
 
+import pytest
+
 from termihub_harness.shell import ShellCommands, is_absolute_path
 
 POSIX = ShellCommands(windows=False)
@@ -96,23 +98,43 @@ def test_for_host_selects_branch_by_platform(monkeypatch):
 
 # ── directory / cwd builders (#902) ─────────────────────────────────────────────
 def test_posix_pwd_and_dir_helpers():
-    assert POSIX.home_pwd_marker("OK") == '[ "$(pwd)" = "$HOME" ] && echo OK'
+    assert POSIX.home_pwd_marker("OK") == '[ "$(pwd)" = "$HOME" ] && echo \'O\'\'K\''
     assert POSIX.starting_dir() == "/tmp"
     assert POSIX.starting_dir_pwd_marker("OK") == (
-        '{ [ "$(pwd)" = /tmp ] || [ "$(pwd)" = /private/tmp ]; } && echo OK'
+        '{ [ "$(pwd)" = /tmp ] || [ "$(pwd)" = /private/tmp ]; } && echo \'O\'\'K\''
     )
     assert POSIX.home_start_values() == ["~", "${env:HOME}"]
     assert POSIX.scratch_dirs() == [("/tmp", "tmp"), ("/etc", "etc")]
 
 
 def test_windows_pwd_and_dir_helpers():
-    assert WINDOWS.home_pwd_marker("OK") == 'if ((Get-Location).Path -eq $HOME) { "OK" }'
+    assert WINDOWS.home_pwd_marker("OK") == (
+        'if ((Get-Location).Path -eq $HOME) { ("O" + "K") }'
+    )
     assert WINDOWS.starting_dir() == "C:\\Windows"
     assert WINDOWS.starting_dir_pwd_marker("OK") == (
-        'if ((Get-Location).Path -eq "C:\\Windows") { "OK" }'
+        'if ((Get-Location).Path -eq "C:\\Windows") { ("O" + "K") }'
     )
     assert WINDOWS.home_start_values() == ["~", "${env:USERPROFILE}"]
     assert WINDOWS.scratch_dirs() == [("$env:TEMP", "Temp"), ("$env:WINDIR", "Windows")]
+
+
+# ── output markers (#6912) ──────────────────────────────────────────────────────
+def test_echo_marker_never_spells_the_marker_in_the_command():
+    assert POSIX.echo_marker("EDIT_DIR_OK") == "echo 'EDIT_''DIR_OK'"
+    assert WINDOWS.echo_marker("EDIT_DIR_OK") == '("EDIT_" + "DIR_OK")'
+    for builder in (POSIX, WINDOWS):
+        for marker in ("OK", "NEW_TAB_HOME_OK", "basics-echo-marker"):
+            assert marker not in builder.echo_marker(marker)
+            assert marker not in builder.home_pwd_marker(marker)
+            assert marker not in builder.starting_dir_pwd_marker(marker)
+
+
+def test_echo_marker_rejects_markers_it_cannot_split_safely():
+    for bad in ("", "X", "it's", 'a"b', "a$b", "a`b"):
+        for builder in (POSIX, WINDOWS):
+            with pytest.raises(ValueError):
+                builder.echo_marker(bad)
 
 
 def test_scratch_dirs_are_two_distinct_directories():

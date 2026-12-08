@@ -12,7 +12,10 @@
  *   for it (#6675); a miss that reads as a host offers a new connection to it
  *   first, and that opens the connection editor with the host filled in (#6685);
  * - the shortcuts overlay lists "Show keyboard shortcuts" once, with both keys,
- *   and a key that is not set reads "Not set" as plain text, not as a key cap.
+ *   and a key that is not set reads "Not set" as plain text, not as a key cap;
+ * - it finds a shortcut by its key as typed, names a search that finds nothing
+ *   and offers to clear it, and says nothing under actions that work
+ *   everywhere (#6905).
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -190,8 +193,39 @@ for (const viewport of [
         const unset = page.locator(id("shortcut-row-show-services"));
         await expect(unset.locator("kbd")).toHaveCount(0);
         await expect(unset.locator(".shortcuts-overlay__unset")).toHaveText("Not set");
+        // A row that works everywhere carries no scope hint (#6905).
+        await expect(
+          page.locator(id("shortcut-row-show-shortcuts")).locator(".shortcuts-overlay__scope")
+        ).toHaveCount(0);
+        await expect(page.locator(OVERLAY)).not.toContainText("Everywhere");
         await audit(page, OVERLAY, "shortcuts");
         await shoot(page, "shortcuts");
+      });
+
+      test("the shortcuts overlay finds a key and says when nothing matches", async ({ page }) => {
+        await boot(page, theme);
+        await openWith(page, "setShortcutsOverlayOpen");
+        await page.locator(OVERLAY).waitFor();
+        const input = page.locator(`${OVERLAY} input${id("shortcuts-overlay-search")}`);
+        // The key as typed, not as the overlay writes it (#6905).
+        await input.fill("ctrl shift w");
+        await expect(page.locator(id("shortcuts-overlay-empty"))).toHaveCount(0);
+        // Desktop Chrome reports Windows, where Close tab is Ctrl+Shift+W.
+        await expect(page.locator(id("shortcut-row-close-tab"))).toBeVisible();
+        await audit(page, OVERLAY, "shortcuts-key-search");
+        await shoot(page, "shortcuts-key-search");
+
+        await input.fill("zzzz-nothing");
+        const empty = page.locator(id("shortcuts-overlay-empty"));
+        await expect(empty).toContainText("No shortcut matches “zzzz-nothing”.");
+        await expect(page.locator(id("shortcuts-overlay-clear-search"))).toHaveText("Clear search");
+        await audit(page, OVERLAY, "shortcuts-no-match");
+        await shoot(page, "shortcuts-no-match");
+
+        await page.locator(id("shortcuts-overlay-clear-search")).click();
+        await expect(empty).toHaveCount(0);
+        await expect(input).toHaveValue("");
+        await expect(input).toBeFocused();
       });
     });
   }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { SettingsField, SettingsSchema } from "@/types/schema";
+import { t } from "@/i18n/catalog";
 
 /**
  * Convert a SettingsSchema into a zod object schema for client-side validation.
@@ -60,6 +61,22 @@ function fieldToZod(field: SettingsField): z.ZodTypeAny {
       // agent saved before `updateStrategy` existed) or `null`-cleared on a
       // type switch; neither may block Save (#3298). Required stays strict.
       return field.required ? z.string(required) : z.string().nullish();
+
+    case "baudRate": {
+      // Any positive whole number (#6931): a listed rate or a custom one,
+      // as the numeric string the picker stores or a stored JSON number.
+      const rate = z
+        .union([z.string(), z.number()], field.required ? required : undefined)
+        .superRefine((v, ctx) => {
+          const text = String(v).trim();
+          if (/^[1-9]\d*$/.test(text)) return;
+          ctx.addIssue({
+            code: "custom",
+            message: text === "" ? required.error : t("baudRate.invalid"),
+          });
+        });
+      return field.required ? rate : rate.nullish();
+    }
 
     case "text":
     case "password":

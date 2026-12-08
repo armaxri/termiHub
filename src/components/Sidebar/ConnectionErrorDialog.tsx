@@ -8,7 +8,8 @@
  * An SSH connect failure (unreachable, refused, host not found, timed out,
  * rejected sign-in, ssh-agent not ready, rejected host key) offers the next
  * steps its row offers (#6591): Edit connection and Review key, and shows the
- * ssh-agent start command with a copy button, in a terminal tab's words.
+ * ssh-agent start command with a copy button, in a terminal tab's words. A
+ * host that is unreachable or not found offers Ping host / Look up host (#6833).
  *
  * A host without the agent yet is an expected first-run step, not a failure
  * (R-094/R-095, #5851): that dialog names the host, shows a neutral info icon
@@ -36,6 +37,8 @@ interface ConnectionErrorDialogProps {
   onReviewKey?: () => void;
   /** The agent's host, named in the "not installed" dialog (#5851). */
   host?: string;
+  /** Ping or look up the host that is not there (#6833); omitted hides it. */
+  onNetworkStep?: (tool: "ping" | "dns-lookup") => void;
 }
 
 /** Title and message of the "agent not installed" dialog for `host` (#5851). */
@@ -57,6 +60,7 @@ export function ConnectionErrorDialog({
   onEditConnection,
   onReviewKey,
   host,
+  onNetworkStep,
 }: ConnectionErrorDialogProps) {
   const setupRef = useRef<HTMLButtonElement>(null);
   const editRef = useRef<HTMLButtonElement>(null);
@@ -74,6 +78,10 @@ export function ConnectionErrorDialog({
   const steps = agentFailureSteps(error);
   const showReviewKey = steps.includes("review-key") && Boolean(onReviewKey);
   const showEdit = steps.includes("edit") && Boolean(onEditConnection);
+  // A host that is not there is pinged or looked up next (#6833).
+  const networkStep = onNetworkStep
+    ? steps.find((id): id is "ping" | "dns-lookup" => id === "ping" || id === "dns-lookup")
+    : undefined;
   // Edit connection is the primary action unless another one is.
   const editPrimary = showEdit && !showSetupAgent && !showForceReconnect && !showReviewKey;
   // A hint's command (the ssh-agent start command) shows to copy, as on a tab.
@@ -117,6 +125,18 @@ export function ConnectionErrorDialog({
               data-testid="connection-error-edit"
             >
               {agentFailureStepLabel("edit")}
+            </Button>
+          )}
+          {networkStep && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                onOpenChange(false);
+                onNetworkStep?.(networkStep);
+              }}
+              data-testid={`connection-error-${networkStep}`}
+            >
+              {agentFailureStepLabel(networkStep)}
             </Button>
           )}
           {/* At most one primary action: the categories never coincide. */}

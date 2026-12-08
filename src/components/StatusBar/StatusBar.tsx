@@ -75,6 +75,7 @@ import { formatStatusPercent, statusStatSeveritySafe } from "./monitoringSeverit
 import { PortableBadge } from "./PortableBadge";
 import { InterfaceSizeStatus } from "./InterfaceSizeStatus";
 import { UpdateIndicator } from "./UpdateIndicator";
+import { NotificationBell } from "./NotificationBell";
 import { BroadcastStatus } from "./BroadcastStatus";
 import { ScheduleStatus } from "./ScheduleStatus";
 import { WorkspaceStatus } from "./WorkspaceStatus";
@@ -287,6 +288,10 @@ export function StatusBar() {
           </StatusBarSlot>
           <StatusBarSlot id="update" priority={60} side="right" label="Update">
             <UpdateIndicator />
+          </StatusBarSlot>
+          {/* Recent notifications (#6904): where a toast that went can be read again. */}
+          <StatusBarSlot id="notifications" priority={45} side="right" label="Notifications">
+            <NotificationBell />
           </StatusBarSlot>
           {editorStatus && <EditorStatusItems editorStatus={editorStatus} />}
         </div>
@@ -821,7 +826,11 @@ function MonitoringStatus() {
           "monitoring",
           `Failed to ${paused ? "pause" : "resume"} monitoring: ${errorMessage(err)}`
         );
-        toast.error(`Failed to ${paused ? "pause" : "resume"} monitoring: ${errorMessage(err)}`);
+        toast.failure({
+          title: `Couldn't ${paused ? "pause" : "resume"} monitoring`,
+          reason: err,
+          retry: () => void handleSetPaused(paused),
+        });
       }
     },
     [activeMonitorKey, setMonitoringPaused]
@@ -835,7 +844,7 @@ function MonitoringStatus() {
         await setMonitoringInterval(activeMonitorKey, intervalMs);
       } catch (err) {
         frontendLog("monitoring", `Failed to set monitoring interval: ${errorMessage(err)}`);
-        toast.error(`Failed to set interval: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't set interval`, reason: err });
       }
     },
     [activeMonitorKey, setMonitoringInterval]
@@ -848,7 +857,7 @@ function MonitoringStatus() {
       await cancelMonitoring(activeMonitorKey);
     } catch (err) {
       frontendLog("monitoring", `Failed to cancel monitoring: ${errorMessage(err)}`);
-      toast.error(`Failed to cancel: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't cancel`, reason: err });
     }
   }, [activeMonitorKey, cancelMonitoring]);
 

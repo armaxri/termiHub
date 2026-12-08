@@ -96,6 +96,7 @@ import type { Macro } from "@/types/macro";
 import type { Workflow, WorkflowStep } from "@/types/workflow";
 import { LOCAL_PROCESS_REASON } from "@/utils/localProcessGate";
 import type { Automation } from "@/types/generated/Automation";
+import type { WorkflowRunResult } from "@/services/workflowRunner";
 import { EDIT_AUTOMATION_EVENT, SHOW_AUTOMATION_RUNS_EVENT } from "./slices/automationRunActions";
 import {
   activeWorkflowRunCount,
@@ -623,5 +624,119 @@ describe("runWorkflowOnTarget — a step that waits for the user (#6025)", () =>
       })
     );
     expect(mocks.toast.error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("A stop while it types (#6926)", () => {
+  const typing = () =>
+    workflow([
+      { kind: "send-command", command: "cd /srv" },
+      {
+        kind: "type-keys",
+        chunks: ["g", "i", "t", "\r"].map((data) => ({ data, delayMs: 0 })),
+        timing: "instant",
+      } as unknown as WorkflowStep,
+    ]);
+
+  it("says the keys typed so far are on the command line, and sends nothing to clear them", async () => {
+    let calls = 0;
+    mocks.injector.mockImplementation(() => {
+      // Stopped while the second key of the type-keys step is being typed.
+      if (++calls === 3) cancelWorkflowRunById(startedRunId());
+      return true;
+    });
+    const result = await run(typing());
+
+    expect(result).toMatchObject({ status: "cancelled", stepsCompleted: 1, lineLeftAt: 1 });
+    // No Enter, no Ctrl+U, no Ctrl+C: only what the steps typed.
+    expect(mocks.injector.mock.calls.map((c) => c[1])).toEqual(["cd /srv\n", "g", "i"]);
+    const [title, options] = mocks.toast.info.mock.calls[0];
+    expect(title).toBe("“wf” stopped");
+    expect(options.description).toContain(
+      "Keys from step 2 may still be on the command line in Terminal. " +
+        "Clear the line before typing there."
+    );
+    // The tab is not in the layout: nothing to show, so History stays the action.
+    expect(options.action.testId).toBe("automation-failed-history");
+  });
+
+  it("says nothing of the command line when stopped during a wait", async () => {
+    const done = run(
+      workflow([
+        { kind: "send-command", command: "make" },
+        { kind: "wait", delayMs: 60_000 },
+      ])
+    );
+    await vi.waitFor(() => expect(mocks.injector).toHaveBeenCalled());
+    cancelWorkflowRunById(startedRunId());
+    const result = await done;
+
+    expect(result.status).toBe("cancelled");
+    expect(result).not.toHaveProperty("lineLeftAt");
+    expect(mocks.toast.info.mock.calls[0][1].description).not.toContain("command line");
+  });
+
+  it("says nothing of the command line when the typing ended in Enter", async () => {
+    mocks.injector.mockImplementation((_tab, data) => {
+      if (data === "\r") cancelWorkflowRunById(startedRunId());
+      return true;
+    });
+    const result = await run(
+      workflow([
+        {
+          kind: "type-keys",
+          chunks: ["l", "s", "\r", "x"].map((data) => ({ data, delayMs: 0 })),
+          timing: "instant",
+        } as unknown as WorkflowStep,
+      ])
+    );
+    expect(result.status).toBe("cancelled");
+    expect(result).not.toHaveProperty("lineLeftAt");
+  });
+});
+
+describe("toastRunOutcome — keys left on the command line (#6926)", () => {
+  const automation = workflow([
+    { kind: "send-command", command: "cd /srv" },
+    { kind: "send-command", command: "git pull" },
+  ]) as unknown as Automation;
+
+  it("offers to show the terminal, with History beside it", () => {
+    const show = vi.fn();
+    toastRunOutcome(
+      "wf",
+      { status: "cancelled", stepsCompleted: 1, lineLeftAt: 1 } as WorkflowRunResult,
+      2,
+      "t",
+      automation,
+      "bash",
+      show
+    );
+    const [, options] = mocks.toast.info.mock.calls[0];
+    expect(options.description).toBe(
+      "Stopped in bash at step 2 of 2 (Run command: git pull). Step 1 was run. " +
+        "Keys from step 2 may still be on the command line in bash. " +
+        "Clear the line before typing there."
+    );
+    expect(options.action).toMatchObject({ label: "Show bash" });
+    options.action.onClick();
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(options.cancel.testId).toBe("automation-failed-history");
+  });
+
+  it("keeps the plain stop toast when nothing is left", () => {
+    toastRunOutcome(
+      "wf",
+      { status: "cancelled", stepsCompleted: 1 },
+      2,
+      "t",
+      automation,
+      "bash",
+      vi.fn()
+    );
+    const [, options] = mocks.toast.info.mock.calls[0];
+    expect(options.description).not.toContain("command line");
+    expect(options.action.testId).toBe("automation-failed-history");
+    expect(options.cancel).toBeUndefined();
   });
 });

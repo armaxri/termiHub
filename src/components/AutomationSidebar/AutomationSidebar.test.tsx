@@ -3,6 +3,8 @@
  * workflows, with every action the two old sidebars had.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
@@ -40,6 +42,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
       success: (...args: unknown[]) => toastSuccess(...args),
       info: (...args: unknown[]) => toastInfo(...args),
       error: (...args: unknown[]) => toastError(...args),
+      failure: (f: ToastFailure) => failureTo(toastError, f),
     },
   };
 });
@@ -570,10 +573,28 @@ describe("markers", () => {
     await render([{ ...steps, steps: [{ kind: "run-automation", automationId: "gone" }] }]);
     const line = query("automation-missing-callee-workflow-1")!;
     expect(line.textContent).toContain("Step 1 runs an automation that is not in your library");
-    // It can still run (the step may be skipped); the mark leads to the step.
-    expect(query("automation-start-workflow-1")).not.toBeNull();
+    // The run would stop there, so it cannot run (#6925): "Cannot run", no Run, and the
+    // mark with its "Choose one" stands in for the reason.
+    expect(query("automation-start-workflow-1")).toBeNull();
+    expect(query("automation-blocked-workflow-1")).not.toBeNull();
+    expect(query("automation-blocked-reason-workflow-1")).toBeNull();
+    const item = query("automation-item-workflow-1")!;
+    key(item, "Enter", { ctrlKey: true });
+    expect(storeFns.runAutomation).not.toHaveBeenCalled();
     click("automation-missing-callee-edit-workflow-1");
     expect(useAutomationEditor.getState().editing).not.toBeNull();
+  });
+
+  it("still runs one whose deleted automation is tolerated, and marks it (#6925)", async () => {
+    await render([
+      {
+        ...steps,
+        steps: [{ kind: "run-automation", automationId: "gone", continueOnError: true }],
+      },
+    ]);
+    expect(query("automation-missing-callee-workflow-1")).not.toBeNull();
+    expect(query("automation-start-workflow-1")).not.toBeNull();
+    expect(query("automation-blocked-workflow-1")).toBeNull();
   });
 
   it("says which step cannot run instead of offering Run (A-016)", async () => {
@@ -763,9 +784,7 @@ describe("row actions", () => {
     await render();
     choose("macro-1", "duplicate");
     await flushAsync();
-    expect(toastError).toHaveBeenCalledWith("Failed to duplicate “Sudo login”", {
-      description: "disk full",
-    });
+    expect(toastError).toHaveBeenCalledWith("Couldn't duplicate “Sudo login” — disk full");
   });
 
   it("starts a new automation from typed keystrokes (was: promote a macro)", async () => {
@@ -798,7 +817,7 @@ describe("row actions", () => {
     choose("macro-1", "delete");
     click("confirm-delete-confirm");
     await flushAsync();
-    expect(toastError).toHaveBeenCalledWith("Failed to delete automation: disk full");
+    expect(toastError).toHaveBeenCalledWith("Couldn't delete automation — disk full");
   });
 
   it("opens the same menu on right-click", async () => {
@@ -842,7 +861,7 @@ describe("the editor", () => {
     set("automation-editor-name", "Sudo prompt");
     click("automation-editor-save");
     await flushAsync();
-    expect(toastError).toHaveBeenCalledWith("Failed to save automation: disk full");
+    expect(toastError).toHaveBeenCalledWith("Couldn't save automation — disk full");
     expect(query("automation-editor-dialog")).not.toBeNull();
     click("automation-editor-save");
     await flushAsync();

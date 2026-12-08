@@ -150,7 +150,8 @@ export interface TreeFolderRowProps extends Omit<
   /**
    * The number of items inside the folder, counting its subfolders too (#6842).
    * Shown muted at the row's end and joined to the accessible name as
-   * "Dev, 12 connections"; omit it to show none (an expanded folder).
+   * "Dev, 12 connections"; omit it to show none (an expanded folder). A count
+   * of 0 is only in the name: an empty folder shows no number (#6895).
    */
   count?: number;
   /** Part of the label a filter matched, highlighted (#6840). */
@@ -258,7 +259,9 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
             data-testid={testId ? `${testId}-active-marker` : undefined}
           />
         )}
-        {count !== undefined && (
+        {/* An empty folder shows no "0" (#6895): its name still says
+            "0 connections", and opened it shows the empty-folder hint. */}
+        {count !== undefined && count > 0 && (
           <span
             className="connection-tree__count"
             aria-hidden="true"

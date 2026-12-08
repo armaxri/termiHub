@@ -83,9 +83,10 @@ describe("LogViewer failure feedback", () => {
 
     await click("Clear logs");
 
-    expect(errorSpy).toHaveBeenCalledWith("Could not clear logs", {
-      description: "backend gone",
-    });
+    expect(errorSpy).toHaveBeenCalledWith(
+      "Couldn't clear logs",
+      expect.objectContaining({ description: "backend gone" })
+    );
   });
 
   it("shows an error toast when writing the saved log file fails", async () => {

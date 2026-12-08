@@ -134,7 +134,7 @@ export function PortableModeSettings() {
         .catch((err: unknown) => {
           // Without this the file list just stays empty, which reads as "no config files".
           frontendWarn("portable_mode", `listing config files failed: ${errorMessage(err)}`);
-          toast.error("Could not list portable config files", { description: errorMessage(err) });
+          toast.failure({ title: "Couldn't list portable config files", reason: err });
         });
     }
   }, [isPortableMode, portableDataDir]);

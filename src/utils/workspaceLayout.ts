@@ -528,8 +528,9 @@ function resolveTabConfig(
           config: {
             agentId,
             sessionType: def.sessionType,
-            shell: def.config["shell"] as string | undefined,
-            serialPort: def.config["port"] as string | undefined,
+            // The whole definition config, as the sidebar opens it: the agent
+            // reads a serial port as `port`, with its baud rate and framing (#6970).
+            ...def.config,
             persistent: def.persistent,
             title: def.name,
           },

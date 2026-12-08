@@ -63,7 +63,7 @@ export function HttpMonitorChecks({
       <div className="network-panel__chart-section" data-testid="http-monitor-chart">
         <span className="network-panel__chart-title">Response time</span>
         {withLatency.length > 0 ? (
-          <LatencyChart points={latencyPoints} intervalMs={intervalMs} />
+          <LatencyChart points={latencyPoints} intervalMs={intervalMs} valueLabel="Response time" />
         ) : (
           <EmptyState
             variant="panel"

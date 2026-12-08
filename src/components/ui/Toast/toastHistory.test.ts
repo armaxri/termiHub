@@ -1,0 +1,188 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+// Mock sonner so tests exercise the wrapper's behavior, not real DOM toasts.
+const sonner = vi.hoisted(() => ({
+  success: vi.fn((_m: unknown, _o?: unknown) => "s"),
+  info: vi.fn((_m: unknown, _o?: unknown) => "i"),
+  error: vi.fn((_m: unknown, _o?: unknown) => "e"),
+  loading: vi.fn((_m: unknown, _o?: unknown) => "sonner-loading"),
+  dismiss: vi.fn(),
+}));
+vi.mock("sonner", () => ({ toast: sonner }));
+vi.mock("@/utils/frontendLog", () => ({ frontendError: vi.fn() }));
+
+import { MIN_ACTION_TOAST_MS, registerInlineStatusSink, toast } from "./toast";
+import {
+  MAX_HISTORY,
+  clearToastHistory,
+  closeNotificationHistory,
+  getToastHistory,
+  openNotificationHistory,
+  resetToastHistory,
+  runHistoryAction,
+} from "./toastHistory";
+
+/** The options sonner got for the last call of `fn`. */
+function lastOpts(fn: { mock: { calls: unknown[][] } }): Record<string, unknown> {
+  return fn.mock.calls[fn.mock.calls.length - 1][1] as Record<string, unknown>;
+}
+
+const entries = () => getToastHistory().entries;
+
+describe("action toast minimum (#6904)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    toast.dismiss();
+    resetToastHistory();
+  });
+
+  it("gives an info toast with a button at least the undo window", () => {
+    toast.info("Connect canceled", { action: { label: "Retry", onClick: vi.fn() } });
+    expect(lastOpts(sonner.info).duration).toBe(MIN_ACTION_TOAST_MS);
+  });
+
+  it("raises a shorter duration on a toast with a button to the minimum", () => {
+    toast.success("Closed “zsh”", {
+      duration: 6000,
+      action: { label: "Reopen", onClick: vi.fn() },
+    });
+    expect(lastOpts(sonner.success).duration).toBe(MIN_ACTION_TOAST_MS);
+  });
+
+  it("keeps a longer or persistent duration", () => {
+    toast.info("Offer", { duration: 30_000, action: { label: "Do", onClick: vi.fn() } });
+    expect(lastOpts(sonner.info).duration).toBe(30_000);
+    toast.info("Offer", { duration: Infinity, action: { label: "Do", onClick: vi.fn() } });
+    expect(lastOpts(sonner.info).duration).toBe(Infinity);
+  });
+
+  it("leaves a toast without a button on its own lifetime", () => {
+    toast.info("Download finished", { duration: 3000 });
+    expect(lastOpts(sonner.info).duration).toBe(3000);
+    toast.success("Done");
+    expect(lastOpts(sonner.success).duration).toBeUndefined();
+  });
+
+  it("does not shorten an error that persists, nor let one with a button go early", () => {
+    toast.error("Couldn't stop", { action: { label: "Retry", onClick: vi.fn() } });
+    expect(lastOpts(sonner.error).duration).toBe(Infinity);
+    toast.error("Couldn't stop", { duration: 2000, action: { label: "Retry", onClick: vi.fn() } });
+    expect(lastOpts(sonner.error).duration).toBe(MIN_ACTION_TOAST_MS);
+  });
+});
+
+describe("notification history (#6904)", () => {
+  let restoreFocus: () => void;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    toast.dismiss();
+    resetToastHistory();
+    const spy = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    restoreFocus = () => spy.mockRestore();
+  });
+
+  afterEach(() => restoreFocus());
+
+  it("records errors, failures, background events and undo offers, newest first", () => {
+    toast.error("Couldn't connect", { description: "refused" });
+    toast.failure({ title: "Couldn't stop tunnel “db”", reason: "port in use" });
+    toast.success("Download finished");
+    toast.info("Deleted “prod”", { action: { label: "Undo", onClick: vi.fn() } });
+    expect(entries().map((e) => [e.kind, e.message, e.description])).toEqual([
+      ["info", "Deleted “prod”", undefined],
+      ["success", "Download finished", undefined],
+      ["error", "Couldn't stop tunnel “db”", "port in use"],
+      ["error", "Couldn't connect", "refused"],
+    ]);
+  });
+
+  it("does not record loading toasts, but records what they resolve into", () => {
+    const id = toast.loading("Deploying agent…");
+    expect(entries()).toHaveLength(0);
+    toast.error("Couldn't deploy agent", { id });
+    expect(entries().map((e) => e.message)).toEqual(["Couldn't deploy agent"]);
+  });
+
+  it("records the error a toast.promise rejects into", async () => {
+    await toast
+      .promise(Promise.reject(new Error("x")), {
+        loading: "Saving…",
+        success: "Saved",
+        error: "Couldn't save",
+      })
+      .catch(() => undefined);
+    await Promise.resolve();
+    expect(entries().map((e) => [e.kind, e.message])).toEqual([["error", "Couldn't save"]]);
+  });
+
+  it("keeps one entry per toast id: a re-raised toast replaces its older entry", () => {
+    toast.info("Closed “a”", { id: "reopen", action: { label: "Reopen", onClick: vi.fn() } });
+    toast.error("Couldn't save");
+    toast.info("Closed 2 tabs", {
+      id: "reopen",
+      action: { label: "Reopen all", onClick: vi.fn() },
+    });
+    expect(entries().map((e) => e.message)).toEqual(["Closed 2 tabs", "Couldn't save"]);
+  });
+
+  it("does not record what an open dialog shows in its own status line", () => {
+    const unregister = registerInlineStatusSink(vi.fn());
+    toast.success("Saved");
+    expect(entries()).toHaveLength(0);
+    // An undo offer still goes to the stack, so it is recorded.
+    toast.info("Deleted “a”", { action: { label: "Undo", onClick: vi.fn() } });
+    expect(entries()).toHaveLength(1);
+    unregister();
+  });
+
+  it("honours a toast's opt-out", () => {
+    toast.error("Couldn't copy", { history: false });
+    expect(entries()).toHaveLength(0);
+  });
+
+  it(`keeps at most ${MAX_HISTORY} entries, dropping the oldest`, () => {
+    for (let i = 0; i < MAX_HISTORY + 5; i++) toast.error(`Error ${i}`);
+    expect(entries()).toHaveLength(MAX_HISTORY);
+    expect(entries()[0].message).toBe(`Error ${MAX_HISTORY + 4}`);
+    expect(entries()[MAX_HISTORY - 1].message).toBe("Error 5");
+  });
+
+  it("runs an action from the history once and drops it", () => {
+    const onClick = vi.fn();
+    toast.failure({ title: "Couldn't pause monitor", retry: onClick });
+    const [entry] = entries();
+    expect(entry.action?.label).toBe("Retry");
+    runHistoryAction(entry.key);
+    runHistoryAction(entry.key);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(entries()[0].action).toBeUndefined();
+  });
+
+  it("drops the action from the history once it was pressed on the toast", () => {
+    const onClick = vi.fn();
+    toast.info("Deleted “a”", { action: { label: "Undo", onClick } });
+    (lastOpts(sonner.info).action as { onClick: () => void }).onClick();
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(entries()[0].action).toBeUndefined();
+  });
+
+  it("counts toasts that came while the window was in the background as missed", () => {
+    toast.error("Seen");
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    toast.error("Missed 1");
+    toast.success("Missed 2");
+    expect(getToastHistory().missed).toBe(2);
+    openNotificationHistory();
+    expect(getToastHistory().missed).toBe(0);
+    expect(getToastHistory().open).toBe(true);
+    closeNotificationHistory();
+    expect(getToastHistory().open).toBe(false);
+  });
+
+  it("clears on request", () => {
+    toast.error("Couldn't save");
+    clearToastHistory();
+    expect(entries()).toHaveLength(0);
+  });
+});

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from "react";
 import { FileDown, X } from "lucide-react";
 import { Button, Spinner, ContentOverlay, Textarea, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
@@ -6,6 +6,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { isMac } from "@/utils/platform";
 import { activeTreeTabs } from "@/store/layoutSelectors";
 import { useRemoteDesktopSession } from "@/hooks/useRemoteDesktopSession";
+import { useLocalClipboardSync } from "@/hooks/useLocalClipboardSync";
 import { useWindowEviction } from "@/hooks/useWindowEviction";
 import { useOsFileDrop } from "@/hooks/useOsFileDrop";
 import { useRemoteDesktopBrowse } from "@/hooks/useRemoteDesktopBrowse";
@@ -17,7 +18,7 @@ import { TerminalWindowEvictedOverlay } from "@/components/Terminal/TerminalEvic
 import { remoteDesktopGetClipboard, remoteDesktopMonitorLayout } from "@/services/api";
 import { fireAndForget, frontendWarn } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
-import { readConfigString } from "@/utils/connectionConfigFields";
+import { readConfigBoolean, readConfigString } from "@/utils/connectionConfigFields";
 import type { MonitorRect, RemoteClipboardFile, ScaleMode } from "@/types/remoteDesktop";
 import { effectiveScaleMode, scaleModesFor } from "@/types/remoteDesktop";
 import { RemoteDesktopCanvas } from "./RemoteDesktopCanvas";
@@ -356,6 +357,29 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     session.sendInput({ kind: "key", code: "MetaLeft", pressed: false });
   }, [session]);
 
+  // "Clipboard sync" (#4836, default on): the backend writes remote copies to
+  // the local clipboard; the local clipboard goes to the remote when the
+  // canvas takes focus (#6927). Never read while this window cannot send.
+  const clipboardSync = useAppStore(
+    (s) =>
+      readConfigBoolean(activeTreeTabs(s).find((t) => t.id === tabId)?.config, "clipboardSync") !==
+      false
+  );
+  const pushLocalClipboard = useLocalClipboardSync({
+    sessionId: session.sessionId,
+    enabled: clipboardSync && sessionLive && !session.viewOnly && !evicted,
+    remoteClipboard: session.remoteClipboard,
+    send: session.sendClipboard,
+  });
+  const handleSurfaceFocus = useCallback(
+    (e: FocusEvent<HTMLDivElement>) => {
+      if (e.target instanceof Element && e.target.matches(".rd-canvas__surface")) {
+        pushLocalClipboard();
+      }
+    },
+    [pushLocalClipboard]
+  );
+
   const handleCtrlAltDel = useCallback(() => {
     // Press then release Ctrl, Alt, Delete.
     const codes = ["ControlLeft", "AltLeft", "Delete"];
@@ -408,7 +432,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           .catch((err: unknown) => {
             // The panel still opens with the last draft; tell the user it is stale.
             frontendWarn("remote_desktop", `get remote clipboard failed: ${errorMessage(err)}`);
-            toast.error("Could not read the remote clipboard", { description: errorMessage(err) });
+            toast.failure({ title: "Couldn't read the remote clipboard", reason: err });
           });
         void session.remoteClipboardFiles().then(setClipboardFiles);
       }
@@ -457,11 +481,15 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     setPendingRemoteClipboard(null);
   }, [pendingRemoteClipboard]);
 
-  const handleSendClipboard = useCallback(() => {
+  const handleSendClipboard = useCallback(async () => {
+    const outcome = await session.sendClipboard(clipboardDraft);
+    if (!outcome.sent) {
+      toast.failure({ title: "Couldn't send clipboard to remote", reason: outcome.reason });
+      return;
+    }
     // The remote now holds the draft, so it is in sync again.
     draftEditedRef.current = false;
     setPendingRemoteClipboard(null);
-    session.sendClipboard(clipboardDraft);
     // toast-policy: no-in-place-surface — the text is on the remote clipboard
     toast.success("Clipboard sent to remote");
   }, [session, clipboardDraft]);
@@ -472,6 +500,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
       className={`rd-surface${isVisible ? "" : " rd-surface--hidden"}`}
       data-testid="remote-desktop-tab"
       data-window-evicted={evicted ? "true" : undefined}
+      onFocus={handleSurfaceFocus}
     >
       {session.sessionId && (
         <RemoteDesktopCanvas
@@ -647,14 +676,17 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
               </Button>
             </div>
           )}
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleSendClipboard}
-            data-testid="remote-desktop-clipboard-send"
-          >
-            Send to remote
-          </Button>
+          {!session.viewOnly && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleSendClipboard}
+              pendingLabel="Sending…"
+              data-testid="remote-desktop-clipboard-send"
+            >
+              Send to remote
+            </Button>
+          )}
           {session.sessionId && (
             <RemoteDesktopClipboardImage
               sessionId={session.sessionId}
