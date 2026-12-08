@@ -11,6 +11,8 @@ struct FakePort {
     fail: StdMutex<bool>,
     dtr: StdMutex<bool>,
     rts: StdMutex<bool>,
+    /// Whether the port can switch its baud rate while open (#6931).
+    baud_capable: bool,
 }
 
 impl Default for FakePort {
@@ -21,6 +23,7 @@ impl Default for FakePort {
             // The OS raises both output lines when it opens a port.
             dtr: StdMutex::new(true),
             rts: StdMutex::new(true),
+            baud_capable: false,
         }
     }
 }
@@ -65,6 +68,12 @@ impl SerialLinePort for FakePort {
     fn read_ri(&self) -> io::Result<bool> {
         self.read(&StdMutex::new(false))
     }
+    fn can_set_baud_rate(&self) -> bool {
+        self.baud_capable
+    }
+    fn set_baud_rate(&self, baud_rate: u32) -> io::Result<()> {
+        self.record(format!("baud={baud_rate}"))
+    }
 }
 
 impl FakePort {
@@ -90,7 +99,8 @@ fn a_fresh_port_has_dtr_and_rts_raised() {
         SerialLineState {
             dtr: true,
             rts: true,
-            rts_flow_controlled: false
+            rts_flow_controlled: false,
+            baud_rate: None,
         }
     );
 }
@@ -224,6 +234,7 @@ fn actions_use_the_camel_case_wire_shape() {
         dtr: true,
         rts: false,
         rts_flow_controlled: true,
+        baud_rate: None,
     })
     .unwrap();
     assert_eq!(
@@ -340,4 +351,90 @@ fn input_lines_use_the_camel_case_wire_shape() {
         json,
         serde_json::json!({ "dsr": true, "cts": false, "cd": false, "ri": true })
     );
+}
+
+/// A port that can switch its rate in place (#6931), opened at 115200.
+fn baud_control() -> (Arc<FakePort>, SerialLineControl) {
+    let port = Arc::new(FakePort {
+        baud_capable: true,
+        ..FakePort::default()
+    });
+    let control = SerialLineControl::new(port.clone(), false).with_baud_rate(115_200);
+    (port, control)
+}
+
+#[tokio::test]
+async fn set_baud_rate_reconfigures_the_open_port_and_reports_the_new_rate() {
+    let (port, control) = baud_control();
+    assert_eq!(control.state().baud_rate, Some(115_200));
+    let state = control
+        .apply(SerialLineAction::SetBaudRate {
+            baud_rate: 1_500_000,
+        })
+        .await
+        .unwrap();
+    assert_eq!(state.baud_rate, Some(1_500_000));
+    // The other lines are untouched: the session stays open, nothing reopens.
+    assert!(state.dtr && state.rts);
+    assert_eq!(port.calls(), vec!["baud=1500000"]);
+    assert_eq!(control.state(), state);
+}
+
+#[tokio::test]
+async fn a_zero_baud_rate_is_refused_before_the_port() {
+    let (port, control) = baud_control();
+    let err = control
+        .apply(SerialLineAction::SetBaudRate { baud_rate: 0 })
+        .await
+        .unwrap_err();
+    assert!(matches!(err, SerialLineError::InvalidBaudRate(0)));
+    assert!(port.calls().is_empty());
+}
+
+#[tokio::test]
+async fn a_port_that_cannot_switch_reports_no_rate_and_refuses_the_action() {
+    let port = Arc::new(FakePort::default());
+    let control = SerialLineControl::new(port.clone(), false).with_baud_rate(9600);
+    assert_eq!(control.state().baud_rate, None);
+    let err = control
+        .apply(SerialLineAction::SetBaudRate { baud_rate: 57_600 })
+        .await
+        .unwrap_err();
+    assert!(matches!(err, SerialLineError::BaudRateUnsupported));
+    assert!(port.calls().is_empty());
+}
+
+#[tokio::test]
+async fn a_failed_baud_change_keeps_the_old_rate() {
+    let (port, control) = baud_control();
+    *port.fail.lock().unwrap() = true;
+    let err = control
+        .apply(SerialLineAction::SetBaudRate { baud_rate: 921_600 })
+        .await
+        .unwrap_err();
+    assert!(matches!(err, SerialLineError::Io(_)));
+    assert_eq!(control.state().baud_rate, Some(115_200));
+}
+
+#[test]
+fn baud_rate_uses_the_camel_case_wire_shape() {
+    let json = serde_json::to_value(SerialLineAction::SetBaudRate { baud_rate: 74_880 }).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({ "kind": "setBaudRate", "baudRate": 74880 })
+    );
+    let state = serde_json::to_value(SerialLineState {
+        dtr: true,
+        rts: true,
+        rts_flow_controlled: false,
+        baud_rate: Some(74_880),
+    })
+    .unwrap();
+    assert_eq!(state["baudRate"], 74880);
+    // An agent from before 0.51.0 sends no `baudRate`: it reads as `None`.
+    let old: SerialLineState = serde_json::from_value(
+        serde_json::json!({ "dtr": true, "rts": true, "rtsFlowControlled": false }),
+    )
+    .unwrap();
+    assert_eq!(old.baud_rate, None);
 }

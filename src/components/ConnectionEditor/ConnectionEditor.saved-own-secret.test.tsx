@@ -18,9 +18,11 @@ import { ConnectionEditor } from "./ConnectionEditor";
 import { TooltipProvider } from "@/components/ui";
 import type { ConnectionTypeInfo, SavedConnection } from "@/types/connection";
 import type { StoredConnectionSecrets } from "@/types/generated/StoredConnectionSecrets";
+import { errorMessage } from "@/utils/errorMessage";
 
 const toastError = vi.fn();
 const toastInfo = vi.fn();
+const toastFailure = vi.fn();
 
 vi.mock("@/components/ui/Toast", async () => {
   const actual =
@@ -31,6 +33,7 @@ vi.mock("@/components/ui/Toast", async () => {
       success: vi.fn(),
       error: (...args: unknown[]) => toastError(...args),
       info: (...args: unknown[]) => toastInfo(...args),
+      failure: (...args: unknown[]) => toastFailure(...args),
       loading: vi.fn(),
       dismiss: vi.fn(),
     },
@@ -290,9 +293,10 @@ describe("ConnectionEditor — the connection's own saved secrets (#6965)", () =
     await flush();
 
     expect(commandCalls("save_connection")).toHaveLength(0);
-    expect(toastError).toHaveBeenCalledWith(
-      expect.stringContaining("unlock the credential store and save again")
-    );
+    expect(toastFailure).toHaveBeenCalledTimes(1);
+    const shown = toastFailure.mock.calls[0][0] as { title: string; reason: unknown };
+    expect(shown.title).toBe("Couldn't remove the saved password");
+    expect(errorMessage(shown.reason)).toContain("unlock the credential store and save again");
   });
 
   it("unticking Save credentials marks the saved password as removed on save (#6978)", async () => {

@@ -118,12 +118,12 @@ pub(super) fn run_trace(
             }
         }
 
-        let host_str = router_ip.map(|ip| ip.to_string());
         let reached_dest = router_ip == Some(dest_ip);
+        // `host` is named afterwards by the reverse-lookup stage (#6835).
         on_hop(TracerouteHop {
             hop: ttl,
-            host: host_str.clone(),
-            ip: host_str,
+            host: None,
+            ip: router_ip.map(|ip| ip.to_string()),
             rtt_ms: rtts,
         });
         if reached_dest {

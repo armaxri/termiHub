@@ -7,7 +7,6 @@ import { deleteNamedCredential, isNamedCredentialError } from "@/services/namedC
 import type { NamedCredential } from "@/types/generated/NamedCredential";
 import type { NamedCredentialEntry } from "@/types/generated/NamedCredentialEntry";
 import type { NamedCredentialUsage } from "@/types/generated/NamedCredentialUsage";
-import { errorMessage } from "@/utils/errorMessage";
 import { credentialStorageOffText } from "@/utils/credentialStorageCopy";
 import {
   kindLabel,
@@ -90,7 +89,7 @@ export function SharedCredentialsSettings() {
         setRefusal({ message: err.message, usages: err.usages });
         return;
       }
-      toast.error(isNamedCredentialError(err) ? err.message : errorMessage(err));
+      toast.failure({ title: "Couldn't delete the credential", reason: err });
     }
   }, [pendingDelete]);
 

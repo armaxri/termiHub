@@ -9,6 +9,8 @@
  *    disconnects, surfacing the returned `detached_sessions` count as a toast.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
@@ -71,6 +73,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
     toast: {
       success: (...args: unknown[]) => toastSuccess(...args),
       error: (...args: unknown[]) => toastError(...args),
+      failure: (f: ToastFailure) => failureTo(toastError, f),
       loading: vi.fn(),
       dismiss: vi.fn(),
       promise: vi.fn(),
@@ -193,7 +196,7 @@ describe("AgentNode — disconnect (detach) vs shutdown (stop remote) (#1237, G9
     // Driven through the real store action: exactly one toast, from the caller.
     expect(disconnectAgentMock).toHaveBeenCalledWith(AGENT_ID);
     expect(toastError).toHaveBeenCalledTimes(1);
-    expect(toastError).toHaveBeenCalledWith("Failed to disconnect agent: agent hung");
+    expect(toastError).toHaveBeenCalledWith("Couldn't disconnect agent — agent hung");
     expect(toastSuccess).not.toHaveBeenCalled();
     // The agent was not disconnected, so the region must not claim it was.
     const agent = currentAgentsView().remoteAgents.find((a) => a.id === AGENT_ID);

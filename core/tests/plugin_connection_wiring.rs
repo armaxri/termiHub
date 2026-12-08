@@ -129,6 +129,7 @@ fn install(
         resolved_filesystem_paths: Vec::new(),
         trust_snapshot: None,
         installed_at: 0,
+        reset_settings: Vec::new(),
     }
 }
 
@@ -189,6 +190,7 @@ fn install_with_manifest(root: &Path, lib: &Path, id: &str, manifest_src: &str) 
         resolved_filesystem_paths: Vec::new(),
         trust_snapshot: None,
         installed_at: 0,
+        reset_settings: Vec::new(),
     }
 }
 

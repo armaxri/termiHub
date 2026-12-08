@@ -1,11 +1,11 @@
 import { Fragment } from "react";
-import { itemMatchesQuery, type ListFilterFields } from "@/hooks/useListFilter";
 import {
   LOCAL_KEY_CONTEXTS,
   formatLocalKeys,
   type LocalKey,
   type LocalKeyContext,
 } from "@/services/localKeys";
+import { shortcutMatchesQuery } from "./shortcutSearch";
 
 /** One key of one widget, as the overlay lists it. */
 interface LocalKeyRow {
@@ -15,17 +15,26 @@ interface LocalKeyRow {
   caps: string[];
 }
 
-/** Searchable text of a row: what it does, where, and its keys. */
-const localKeyFields: ListFilterFields<LocalKeyRow> = (row) => [
-  row.key.action,
-  row.context.label,
-  ...row.caps,
-  ...row.key.keys,
-];
+/**
+ * The fixed keys that match the overlay's search: by what they do and where,
+ * or by their keys however they are written (#6905). Each combo is matched on
+ * its own, so `Ctrl+Shift+← / →` is found by `ctrl shift right`.
+ */
+export function matchingLocalKeyRows(query: string): LocalKeyRow[] {
+  return LOCAL_KEY_CONTEXTS.flatMap((context) =>
+    context.keys.map((key) => ({ context, key, caps: formatLocalKeys(key.keys) }))
+  ).filter((row) =>
+    shortcutMatchesQuery(
+      [row.key.action, row.context.label],
+      row.key.keys.flatMap((combo) => formatLocalKeys([combo])),
+      query
+    )
+  );
+}
 
 interface LocalKeysRowsProps {
-  /** The overlay's search text; rows that do not match are left out. */
-  query: string;
+  /** The rows that match the overlay's search ({@link matchingLocalKeyRows}). */
+  rows: LocalKeyRow[];
 }
 
 /**
@@ -35,11 +44,7 @@ interface LocalKeysRowsProps {
  * changed. Renders `<tr>`s for the overlay's table, or nothing when no row
  * matches the search.
  */
-export function LocalKeysRows({ query }: LocalKeysRowsProps) {
-  const normalized = query.trim();
-  const rows = LOCAL_KEY_CONTEXTS.flatMap((context) =>
-    context.keys.map((key) => ({ context, key, caps: formatLocalKeys(key.keys) }))
-  ).filter((row) => itemMatchesQuery(row, localKeyFields, normalized));
+export function LocalKeysRows({ rows }: LocalKeysRowsProps) {
   if (rows.length === 0) return null;
 
   return (

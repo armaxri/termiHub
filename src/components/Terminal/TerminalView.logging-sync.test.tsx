@@ -282,7 +282,7 @@ describe("TerminalView — stopping logging across tabs (#5172)", () => {
     // A stop shows as the released toggle; no success toast (#5859).
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledTimes(1);
-    expect(toast.error).toHaveBeenCalledWith("Failed to stop logging: disk full");
+    expect(toast.error).toHaveBeenCalledWith("Couldn't stop logging — disk full");
 
     // t3 (still focused) stopped; the indicator now follows each tab's real state.
     expect(pressed()).toBe("false");
@@ -313,7 +313,7 @@ describe("TerminalView — stopping logging across tabs (#5172)", () => {
 
     await clickToggle();
 
-    expect(toast.error).toHaveBeenCalledWith("Failed to start logging: no permission");
+    expect(toast.error).toHaveBeenCalledWith("Couldn't start logging — no permission");
     expect(pressed()).toBe("false");
   });
 });

@@ -49,8 +49,12 @@ class TestTracerouteLive(NetworkToolsUi, SidebarUi, SettingsUi, TabsUi, SystemTe
         return (self.driver.get_text(f"traceroute-hop-{row}-{column}") or "").strip()
 
     def test_traceroute_hops_stream_in_and_complete(self, traceroute_fixtures: TracerouteHops):
-        """MT-NET-16: hop rows stream in with hop number, address and three RTT
-        cells, and the trace completes at the target."""
+        """MT-NET-16: hop rows stream in with hop number, router and three RTT
+        cells, and the trace completes at the target.
+
+        The Router cell is the address, or "name (address)" when the router has
+        a reverse-DNS name (#6835); Docker's resolver names fixture containers.
+        """
         hops = traceroute_fixtures.expected
         self.open_tool_panel("traceroute", "traceroute-panel")
         self.driver.type("traceroute-host", traceroute_fixtures.target)
@@ -58,7 +62,7 @@ class TestTracerouteLive(NetworkToolsUi, SidebarUi, SettingsUi, TabsUi, SystemTe
 
         self.wait(lambda: self.driver.exists("traceroute-hop-0"), what="the first hop row")
         self.wait(
-            lambda: "Trace complete" in (self.driver.get_text("traceroute-footer") or ""),
+            lambda: (self.driver.get_text("traceroute-footer") or "").startswith("Reached"),
             timeout=_TRACE_TIMEOUT,
             what="the traceroute to complete",
         )
@@ -69,9 +73,9 @@ class TestTracerouteLive(NetworkToolsUi, SidebarUi, SettingsUi, TabsUi, SystemTe
         ]
         for i, (row, address) in enumerate(zip(rows, hops)):
             assert row["hop"] == str(i + 1), rows
-            assert row["ip"] == address, rows
+            assert row["ip"] == address or row["ip"].endswith(f" ({address})"), rows
             for key in ("rtt1", "rtt2", "rtt3"):
                 assert _RTT.fullmatch(row[key]), (key, rows)
         # It stopped at the target: no fourth row, and the footer counts three.
         assert not self.driver.exists(f"traceroute-hop-{len(hops)}"), rows
-        assert f"{len(hops)} hops" in self.driver.get_text("traceroute-footer")
+        assert f"in {len(hops)} hops" in self.driver.get_text("traceroute-footer")

@@ -51,7 +51,7 @@ use crate::session::graphical_file_channel::{
 };
 use crate::session::graphical_held_input::{deliver_releases, lock_held, SharedHeldInput};
 use crate::session::graphical_supervisor::{
-    Generation, LastSize, PumpEnd, Supervisor, RECONNECT_DIAL_TIMEOUT,
+    Generation, LastSize, PumpEnd, RequestedSize, Supervisor, RECONNECT_DIAL_TIMEOUT,
 };
 use crate::session::rdp_trust_store::{RdpTrustStore, TrustLookup};
 use crate::session::remote_desktop_frames::{encode_cursor, RemoteDesktopFrameChannels};
@@ -245,6 +245,13 @@ pub trait GraphicalEventSink: Clone + Send + Sync + 'static {
     fn emit_state(&self, event: &RemoteDesktopStateEvent);
     /// Emit an interactive server-certificate trust prompt (#1767).
     fn emit_cert_prompt(&self, event: &RemoteDesktopCertPromptEvent);
+    /// Put a remote copy on the host OS clipboard (#6927).
+    ///
+    /// Called only by the clipboard pump, which runs only while the
+    /// connection's Clipboard Sync is on, so sync off never touches the local
+    /// clipboard. Sinks without an OS clipboard (tests, adapters) keep the
+    /// default no-op.
+    fn write_local_clipboard(&self, _text: &str) {}
 }
 
 /// Emit a graphical event only to the window that controls `session_id`
@@ -325,6 +332,12 @@ impl<R: tauri::Runtime> GraphicalEventSink for tauri::AppHandle<R> {
     }
     fn emit_cert_prompt(&self, event: &RemoteDesktopCertPromptEvent) {
         emit_owner_scoped(self, "remote-desktop-cert-prompt", &event.session_id, event);
+    }
+    fn write_local_clipboard(&self, text: &str) {
+        use tauri_plugin_clipboard_manager::ClipboardExt;
+        if let Err(e) = self.clipboard().write_text(text.to_string()) {
+            warn!("remote clipboard text not written to the local clipboard: {e}");
+        }
     }
 }
 
@@ -1202,13 +1215,15 @@ impl GraphicalSessionManager {
             .ok_or_else(|| TerminalError::SessionNotFound(session_id.to_string()))
     }
 
-    /// Request a new session resolution in pixels. A fixed-resolution session
+    /// Request a new session resolution in pixels, with the client's display
+    /// scale in percent (#6928; only RDP uses it). A fixed-resolution session
     /// (PROD-026) ignores the request.
     pub async fn resize(
         &self,
         session_id: &str,
         width_px: u16,
         height_px: u16,
+        scale_percent: Option<u32>,
         sink: impl GraphicalEventSink,
     ) -> Result<(), TerminalError> {
         if self.is_fixed_resolution(session_id).await? {
@@ -1223,7 +1238,11 @@ impl GraphicalSessionManager {
         }
         let (conn, state, last_size) = self.session_handles(session_id).await?;
         if let Ok(mut size) = last_size.lock() {
-            *size = Some((width_px, height_px));
+            *size = Some(RequestedSize {
+                width: width_px,
+                height: height_px,
+                scale_percent,
+            });
         }
         {
             let mut sm = state.lock().await;
@@ -1243,7 +1262,7 @@ impl GraphicalSessionManager {
                 .graphical()
                 .ok_or_else(|| TerminalError::SessionNotFound(session_id.to_string()))?;
             backend
-                .resize(width_px, height_px)
+                .resize_scaled(width_px, height_px, scale_percent)
                 .await
                 .map_err(|e| TerminalError::InternalError(e.to_string()))
         };
@@ -1712,7 +1731,8 @@ fn record_clipboard(last: &LastClipboard, text: &str) {
     }
 }
 
-/// Push server-originated clipboard text to the frontend (#4836).
+/// Push server-originated clipboard text to the frontend (#4836) and the host
+/// OS clipboard (#6927).
 ///
 /// Emits `remote-desktop-clipboard` (owner-scoped, like the local-send echo)
 /// for each remote copy, starting with any copy that arrived before the pump
@@ -1736,7 +1756,8 @@ pub(crate) async fn clipboard_pump<S: GraphicalEventSink>(
     }
 }
 
-/// Emit one remote copy unless it is empty, oversize, or already known.
+/// Emit one remote copy — and write it to the local clipboard — unless it is
+/// empty, oversize, or already known.
 fn push_remote_clipboard<S: GraphicalEventSink>(
     session_id: &str,
     text: String,
@@ -1763,6 +1784,7 @@ fn push_remote_clipboard<S: GraphicalEventSink>(
         }
         *known = Some(text.clone());
     }
+    sink.write_local_clipboard(&text);
     sink.emit_clipboard(&RemoteDesktopClipboardEvent {
         session_id: session_id.to_string(),
         text,
@@ -2089,6 +2111,8 @@ mod tests {
         cert_prompts: Arc<StdMutex<Vec<RemoteDesktopCertPromptEvent>>>,
         /// `remote-desktop-clipboard` texts, in emission order (#4836).
         clipboard: Arc<StdMutex<Vec<String>>>,
+        /// Texts written to the host OS clipboard, in order (#6927).
+        local_clipboard: Arc<StdMutex<Vec<String>>>,
     }
 
     impl GraphicalEventSink for RecordingSink {
@@ -2107,6 +2131,9 @@ mod tests {
         }
         fn emit_clipboard(&self, event: &RemoteDesktopClipboardEvent) {
             self.clipboard.lock().unwrap().push(event.text.clone());
+        }
+        fn write_local_clipboard(&self, text: &str) {
+            self.local_clipboard.lock().unwrap().push(text.to_string());
         }
         fn emit_state(&self, event: &RemoteDesktopStateEvent) {
             self.states.lock().unwrap().push(event.state);
@@ -2172,7 +2199,7 @@ mod tests {
             .await
             .expect("connect");
 
-        mgr.resize(&sid, 640, 480, sink.clone())
+        mgr.resize(&sid, 640, 480, None, sink.clone())
             .await
             .expect("resize");
         mgr.send_input(
@@ -2287,6 +2314,7 @@ mod tests {
         ));
         tx.send_replace("x".repeat(MAX_PUSHED_CLIPBOARD_TEXT_BYTES + 1));
         assert!(clipboard_events(&sink, 1).await.is_empty());
+        assert!(sink.local_clipboard.lock().unwrap().is_empty());
         let at_cap = "y".repeat(MAX_PUSHED_CLIPBOARD_TEXT_BYTES);
         tx.send_replace(at_cap.clone());
         assert_eq!(clipboard_events(&sink, 1).await, vec![at_cap]);
@@ -2316,6 +2344,12 @@ mod tests {
             clipboard_events(&sink, 2).await,
             vec!["from server", "hello"]
         );
+        // Only the server copy reached the host OS clipboard (#6927): the
+        // local send came from here and its echo is suppressed.
+        assert_eq!(
+            sink.local_clipboard.lock().unwrap().clone(),
+            vec!["from server"]
+        );
         mgr.disconnect(&sid, sink).await.expect("disconnect");
     }
 
@@ -2333,16 +2367,26 @@ mod tests {
             .expect("connect");
         tokio::time::sleep(Duration::from_millis(200)).await;
         assert!(sink.clipboard.lock().unwrap().is_empty());
+        // Sync off never touches the host OS clipboard (#6927).
+        assert!(sink.local_clipboard.lock().unwrap().is_empty());
         // An explicit pull still works.
         assert_eq!(
             mgr.get_clipboard(&sid).await.expect("get"),
             Some("from server".to_string())
         );
+        // A panel send is not a remote copy either. It runs after the pull,
+        // because it replaces the remote clipboard the pull reads. Only the
+        // pump writes the local clipboard, and sync off spawns none, so no
+        // wait is needed once the send returned.
+        mgr.send_clipboard(&sid, "typed".to_string(), sink.clone())
+            .await
+            .expect("send");
+        assert!(sink.local_clipboard.lock().unwrap().is_empty());
         mgr.disconnect(&sid, sink).await.expect("disconnect");
     }
 
     /// The size recorded for replay after an auto-reconnect.
-    async fn recorded_size(mgr: &GraphicalSessionManager, sid: &str) -> Option<(u16, u16)> {
+    async fn recorded_size(mgr: &GraphicalSessionManager, sid: &str) -> Option<RequestedSize> {
         let (_, _, last_size) = mgr.session_handles(sid).await.expect("session");
         let size = *last_size.lock().unwrap();
         size
@@ -2364,7 +2408,7 @@ mod tests {
             .await
             .expect("connect");
 
-        mgr.resize(&sid, 640, 480, sink.clone())
+        mgr.resize(&sid, 640, 480, None, sink.clone())
             .await
             .expect("a refused resize is not an error");
         assert_eq!(recorded_size(&mgr, &sid).await, None);
@@ -2392,10 +2436,18 @@ mod tests {
             .await
             .expect("connect");
 
-        mgr.resize(&sid, 640, 480, sink.clone())
+        mgr.resize(&sid, 1280, 960, Some(200), sink.clone())
             .await
             .expect("resize");
-        assert_eq!(recorded_size(&mgr, &sid).await, Some((640, 480)));
+        // The display scale is replayed with the size (#6928).
+        assert_eq!(
+            recorded_size(&mgr, &sid).await,
+            Some(RequestedSize {
+                width: 1280,
+                height: 960,
+                scale_percent: Some(200),
+            })
+        );
         assert!(sink
             .states
             .lock()
@@ -2452,7 +2504,7 @@ mod tests {
     async fn resize_of_unknown_session_is_not_found() {
         let mgr = manager();
         let err = mgr
-            .resize("nope", 640, 480, RecordingSink::default())
+            .resize("nope", 640, 480, None, RecordingSink::default())
             .await
             .unwrap_err();
         assert!(matches!(err, TerminalError::SessionNotFound(_)));

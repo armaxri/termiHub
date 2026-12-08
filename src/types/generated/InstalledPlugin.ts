@@ -50,4 +50,11 @@ trustSnapshot?: NativeTrustSnapshot,
 /**
  * When the plugin was installed, as milliseconds since the Unix epoch.
  */
-installedAt: number, };
+installedAt: number, 
+/**
+ * The setting keys an update just reset to their defaults, because the
+ * stored values no longer fit the new version's schema (#6924). Set only
+ * on the plugin an install returns, so the UI can name them; never
+ * persisted and empty in every listing. Omitted when empty.
+ */
+resetSettings?: Array<string>, };

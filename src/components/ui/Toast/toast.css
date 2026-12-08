@@ -78,8 +78,10 @@
 :root.th-toast-pinned [data-sonner-toaster] {
   --width: min(340px, calc(100vw - var(--spacing-xl) * 2)) !important;
 }
-/* Moved off a dialog head's text and buttons (#6797): the gap's width. */
-:root.th-toast-docked[style*="--app-toast-docked-width"] [data-sonner-toaster] {
+/* Moved off a dialog head's text and buttons (#6797): the gap's width. Keyed
+   on a class, never on [style*=…]: a style-attribute selector makes WebKit
+   re-serialize inline styles on every write and slowed screenshots ~16x (#6984). */
+:root.th-toast-docked.th-toast-docked-gap [data-sonner-toaster] {
   --width: var(--app-toast-docked-width) !important;
 }
 :root.th-toast-pinned.th-toast-narrow [data-sonner-toaster] {

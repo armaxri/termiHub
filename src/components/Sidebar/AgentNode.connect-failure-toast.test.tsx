@@ -76,6 +76,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
     Tooltip: ({ children }: { children: React.ReactNode }) => children,
     toast: Object.assign(vi.fn(), {
       error: vi.fn(),
+      failure: vi.fn(),
       success: vi.fn(),
       info: vi.fn(),
       loading: vi.fn(),
@@ -118,7 +119,7 @@ function renderAgent(agent: RemoteAgentDefinition) {
 
 const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const dialog = () => document.querySelector('[data-testid="connection-error-dialog"]');
-const toastError = async () => vi.mocked((await import("@/components/ui")).toast.error);
+const toastError = async () => vi.mocked((await import("@/components/ui")).toast.failure);
 
 /** Click Connect and let the failed attempt settle. */
 async function failConnect(error: string) {
@@ -156,9 +157,9 @@ describe("AgentNode — a failed connect shows the row and a toast, no dialog (#
     await failConnect("[thub-code:auth_failed] permission denied");
     const error = await toastError();
     expect(error).toHaveBeenCalledOnce();
-    const [title, options] = error.mock.calls[0];
-    expect(title).toBe("Could not connect to Edge gateway");
-    expect(options?.description).toBe("edge.example rejected the sign-in.");
+    const [options] = error.mock.calls[0];
+    expect(options.title).toBe("Couldn't connect to Edge gateway");
+    expect(options.reason).toBe("edge.example rejected the sign-in.");
     expect(options?.action?.label).toBe("Show error");
     // The toast's Show error opens the full error.
     await act(async () => {

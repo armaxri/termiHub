@@ -197,7 +197,7 @@ describe("Connect agent", () => {
     connectAgent.mockRejectedValueOnce(new Error("no route"));
     await tunnel({ host: EDGE }, { status: "waiting", cause: "agentOffline" });
     await press("tunnel-connect-agent-t");
-    expect(toastError.mock.calls[0][0]).toBe("Failed to connect Edge box");
+    expect(toastError).toHaveBeenCalledWith("Couldn't connect to Edge box — no route");
   });
 });
 

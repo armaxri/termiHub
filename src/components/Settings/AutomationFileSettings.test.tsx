@@ -244,7 +244,11 @@ describe("import", () => {
     expect(importAutomation).not.toHaveBeenCalled();
     expect(query("automation-import-dialog")).toBeNull();
     expect(toast.error).toHaveBeenCalledWith(
-      "Failed to import automations: The file was exported by a newer version of termiHub. Update termiHub to import it."
+      "Couldn't import automations",
+      expect.objectContaining({
+        description:
+          "The file was exported by a newer version of termiHub. Update termiHub to import it.",
+      })
     );
   });
 

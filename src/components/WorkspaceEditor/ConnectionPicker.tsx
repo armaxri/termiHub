@@ -123,6 +123,7 @@ export function ConnectionPicker({ onSelect, onCancel }: ConnectionPickerProps) 
       open
       onOpenChange={(isOpen) => !isOpen && onCancel()}
       title="Add connection"
+      anchor="top"
       description="Search, then pick a connection to add as a tab to this panel"
       initialFocusRef={searchRef}
       data-testid="connection-picker"

@@ -35,7 +35,7 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function openRdpTab(page: Page): Promise<void> {
+async function openRdpTab(page: Page, extra: Record<string, unknown> = {}): Promise<void> {
   const scenario: VisualScenario = {
     answers: {
       remote_desktop_connect: SESSION,
@@ -49,12 +49,15 @@ async function openRdpTab(page: Page): Promise<void> {
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator("[data-testid=sidebar]").waitFor();
-  await page.evaluate(() => {
-    const config = { type: "rdp", config: { host: "desk.example", port: 3389, username: "ana" } };
+  await page.evaluate((more) => {
+    const config = {
+      type: "rdp",
+      config: { host: "desk.example", port: 3389, username: "ana", ...more },
+    };
     window.__visual.store
       .getState()
       .addTab("desk.example", "rdp", config, { contentType: "remote-desktop" });
-  });
+  }, extra);
   await page.waitForFunction(() =>
     (window.__VISUAL_INVOKED__ ?? []).includes("remote_desktop_connect")
   );
@@ -134,6 +137,30 @@ test("an RDP tab says what the helper is doing until the server accepted the log
   );
   await expect(page.locator("[data-testid=terminal-credential-reentry-open-btn]")).toBeFocused();
   await shoot(page, "logon-rejected", "remote-desktop-overlay-error");
+});
+
+// #6933: the hint names the user name, domain and password, so re-entry offers
+// all three, prefilled with the current values.
+test("a rejected RDP sign-in re-asks the user name, domain and password", async ({ page }) => {
+  await openRdpTab(page, { domain: "CORP" });
+  await state(page, { state: "connecting" });
+  await state(page, {
+    state: "authFailed",
+    code: "auth_failed",
+    message: "The server rejected the user name or password.",
+  });
+  await page.locator("[data-testid=terminal-credential-reentry-open-btn]").click();
+  const form = page.locator("[data-testid=terminal-credential-reentry-form]");
+  await expect(form).toBeVisible();
+  await expect(page.locator("[data-testid=terminal-credential-reentry-username]")).toHaveValue(
+    "ana"
+  );
+  await expect(page.locator("[data-testid=terminal-credential-reentry-domain]")).toHaveValue(
+    "CORP"
+  );
+  await expect(page.locator("[data-testid=terminal-credential-reentry-secret]")).toBeFocused();
+  await expect(form).toContainText("Leave empty for a local account or a user@domain name.");
+  await shoot(page, "logon-rejected-reentry", "remote-desktop-overlay-error");
 });
 
 test("a helper that never gets there fails as timed out, with what to check", async ({ page }) => {

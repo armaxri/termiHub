@@ -167,7 +167,7 @@ export function CloseWindowDecisionDialog() {
       // Nothing was handed off for good: keep the window and the dialog open so
       // the user can retry or choose another outcome.
       frontendError("multi_window", `Moving this window's tabs failed: ${errorMessage(err)}`);
-      toast.error(`Could not move the tabs: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't move the tabs`, reason: err });
       return;
     }
     // A connection still starting does not move: end it before the window goes

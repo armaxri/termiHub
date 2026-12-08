@@ -4,6 +4,8 @@
  */
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -24,6 +26,9 @@ vi.mock("@/components/ui", async () => {
     toast: {
       success: vi.fn(),
       error: vi.fn(),
+      failure(f: ToastFailure) {
+        return failureTo(this.error, f);
+      },
       info: vi.fn(),
       loading: vi.fn(),
       dismiss: vi.fn(),
@@ -266,8 +271,7 @@ describe("ConnectionEditor — Save and connect never does nothing (#6079)", () 
     );
     await saveAndConnect();
     expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
-      expect.stringContaining("Lab switch"),
-      expect.objectContaining({ description: expect.stringContaining("no room for another tab") })
+      expect.stringMatching(/^Couldn't connect “Lab switch” — .*no room for another tab/)
     );
   });
 });

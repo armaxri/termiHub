@@ -733,6 +733,14 @@ agent with a long name, plus the sidebar row's tooltip and the connection editor
 and 1280x800 in dark and light. Its screenshots land in
 `tests/visual/test-results/screens/tunnel-type-help/`.
 
+For the in-session remote desktop and serial surfaces (#6934), `remoteDesktopSession.spec.ts` captures the
+hover toolbar (keyboard released and captured, view-only, two monitors, Files in its warning and disabled
+states), Reconnecting and the two Session ended states, the clipboard panel (empty, a pending remote
+change, remote files and an image), the Files popover and drop overlay, the first-frame wait and its
+timeout, and a serial tab with its status chip and line menu, at 800x600 and 1280x800 in dark and light.
+The mock backend paints a stand-in desktop as the first frame (`harness/remoteDesktopFrames.ts`). Its
+screenshots and `index.json` land in `tests/visual/test-results/screens/remote-desktop-session/`.
+
 ### How it works
 
 - **Harness.** `tests/visual/harness/index.html` boots the unmodified

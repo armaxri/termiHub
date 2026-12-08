@@ -59,7 +59,7 @@ export function PluginUrlInstall({ id, onReady }: PluginUrlInstallProps) {
       onReady(review);
     } catch (err) {
       frontendLog("plugin_catalog", `Install from URL failed: ${errorMessage(err)}`);
-      toast.error(`Could not download the plugin: ${errorMessage(err)}`, { id: toastId });
+      toast.failure({ title: `Couldn't download the plugin`, reason: err, id: toastId });
       throw err;
     }
   };

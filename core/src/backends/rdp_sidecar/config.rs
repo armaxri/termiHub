@@ -171,6 +171,25 @@ pub struct RdpConfig {
     /// tunnel (#4865), so `host` is `127.0.0.1` but NLA still names the real
     /// server. `None` means `host` itself; see [`server_name`](Self::server_name).
     pub tls_server_name: Option<String>,
+    /// The client display's scale in percent (`desktopScalePercent`; 200 on a
+    /// Retina screen), sent as the RDP desktop scale factor so the server
+    /// scales its UI to the HiDPI resolution (#6928). Not an editor field: the
+    /// tab sets it at connect when it matches the remote to the window. `None`
+    /// sends no scale; see [`desktop_scale_factor`](Self::desktop_scale_factor).
+    pub desktop_scale_percent: Option<u32>,
+}
+
+/// The lowest desktop scale factor RDP honours, in percent (MS-RDPBCGR 2.2.1.3.2).
+pub const MIN_DESKTOP_SCALE_PERCENT: u32 = 100;
+
+/// The highest desktop scale factor RDP honours, in percent (MS-RDPBCGR 2.2.1.3.2).
+pub const MAX_DESKTOP_SCALE_PERCENT: u32 = 500;
+
+/// A desktop scale factor within RDP's range (#6928): `None` below
+/// [`MIN_DESKTOP_SCALE_PERCENT`] (the server would ignore it), at most
+/// [`MAX_DESKTOP_SCALE_PERCENT`].
+pub fn clamp_desktop_scale_percent(percent: u32) -> Option<u32> {
+    (percent >= MIN_DESKTOP_SCALE_PERCENT).then(|| percent.min(MAX_DESKTOP_SCALE_PERCENT))
 }
 
 /// Default bound on the sidecar's TCP connect and RDP negotiation when the
@@ -231,6 +250,7 @@ impl Default for RdpConfig {
             monitor_layout: Vec::new(),
             connect_timeout_secs: None,
             tls_server_name: None,
+            desktop_scale_percent: None,
         }
     }
 }
@@ -299,6 +319,19 @@ impl RdpConfig {
     /// The negotiated [`SecurityMode`].
     pub fn security(&self) -> SecurityMode {
         SecurityMode::from_value(&self.security_mode)
+    }
+
+    /// The desktop scale factor to request at connect (#6928): the client's
+    /// display scale within RDP's 100..=500 % range, or `None` (no scaling)
+    /// when none was given, or when the session's size is not driven by the
+    /// tab — a fixed resolution or a multi-monitor layout keeps the server's
+    /// own scale.
+    pub fn desktop_scale_factor(&self) -> Option<u32> {
+        if self.is_fixed_resolution() || self.multi_monitor_layout().is_some() {
+            return None;
+        }
+        self.desktop_scale_percent
+            .and_then(clamp_desktop_scale_percent)
     }
 
     /// Whether the user pinned the remote to a fixed resolution (PROD-026).
@@ -508,11 +541,35 @@ fn color_depth_field() -> SettingsField {
     }
 }
 
-/// The RDP connection editor schema: the shared field base plus the RDP-specific
-/// **RDP Options** group (domain, security mode, certificate handling) and the
-/// shared **SSH Tunnel** group (#4865).
+/// The RDP **Domain** field. It sits in the Authentication group right under
+/// Username (#6933), where a rejected sign-in's "check the user name, domain and
+/// password" hint sends the user.
+fn domain_field() -> SettingsField {
+    SettingsField {
+        supports_env_expansion: true,
+        description: Some(
+            "Windows domain for authentication. Leave empty for a local account or a \
+             user@domain UPN."
+                .to_string(),
+        ),
+        placeholder: Some("WORKGROUP".to_string()),
+        ..field("domain", "Domain", FieldType::Text)
+    }
+}
+
+/// The RDP connection editor schema: the shared field base with **Domain**
+/// under Username, plus the RDP-specific **RDP Options** group (security mode,
+/// certificate handling) and the shared **SSH Tunnel** group (#4865).
 pub fn rdp_settings_schema() -> SettingsSchema {
     let mut groups = shared_field_base(RDP_DEFAULT_PORT);
+    if let Some(auth) = groups.iter_mut().find(|g| g.key == "authentication") {
+        let at = auth
+            .fields
+            .iter()
+            .position(|f| f.key == "username")
+            .map_or(0, |i| i + 1);
+        auth.fields.insert(at, domain_field());
+    }
     if let Some(display) = groups.iter_mut().find(|g| g.key == "display") {
         display.fields.extend(fixed_resolution_fields());
         display.fields.push(color_depth_field());
@@ -524,16 +581,6 @@ pub fn rdp_settings_schema() -> SettingsSchema {
         key: "rdp".to_string(),
         label: "RDP options".to_string(),
         fields: vec![
-            SettingsField {
-                supports_env_expansion: true,
-                description: Some(
-                    "Windows domain for authentication. Leave empty for a local account or a \
-                     user@domain UPN."
-                        .to_string(),
-                ),
-                placeholder: Some("WORKGROUP".to_string()),
-                ..field("domain", "Domain", FieldType::Text)
-            },
             SettingsField {
                 default: Some(serde_json::json!("auto")),
                 description: Some("Will not connect? Try Auto, then TLS.".to_string()),
@@ -958,6 +1005,7 @@ mod tests {
             ],
             connect_timeout_secs: Some(12),
             tls_server_name: Some("desk.corp".to_string()),
+            desktop_scale_percent: Some(200),
         };
         // The sidecar IPC is MessagePack with named fields (#3696 layout included).
         let packed = rmp_serde::to_vec_named(&cfg).unwrap();
@@ -1263,6 +1311,29 @@ mod tests {
     }
 
     #[test]
+    fn schema_puts_domain_right_under_username() {
+        // #6933: the rejected-sign-in hint names the user name and domain, so
+        // Domain sits next to Username in Authentication, not in RDP options.
+        let schema = rdp_settings_schema();
+        let auth = schema
+            .groups
+            .iter()
+            .find(|g| g.key == "authentication")
+            .unwrap();
+        let keys: Vec<&str> = auth.fields.iter().map(|f| f.key.as_str()).collect();
+        assert_eq!(keys, vec!["username", "domain", "password", "savePassword"]);
+        let domain = &auth.fields[1];
+        assert!(domain.supports_env_expansion);
+        assert!(domain
+            .description
+            .as_deref()
+            .unwrap()
+            .contains("user@domain"));
+        let rdp = schema.groups.iter().find(|g| g.key == "rdp").unwrap();
+        assert!(rdp.fields.iter().all(|f| f.key != "domain"));
+    }
+
+    #[test]
     fn schema_has_security_mode_and_cert_toggle() {
         let schema = rdp_settings_schema();
         let group = schema.groups.iter().find(|g| g.key == "rdp").unwrap();
@@ -1492,5 +1563,42 @@ mod tests {
             visible(serde_json::json!({"useSshTunnel": true, "proxyType": "http"})),
             0
         );
+    }
+
+    #[test]
+    fn desktop_scale_factor_follows_the_client_display_in_dynamic_mode() {
+        // #6928: a Retina tab asks the server to scale its UI to 200 %.
+        let cfg: RdpConfig =
+            serde_json::from_value(serde_json::json!({ "desktopScalePercent": 200 })).unwrap();
+        assert_eq!(cfg.desktop_scale_factor(), Some(200));
+        assert_eq!(RdpConfig::default().desktop_scale_factor(), None);
+    }
+
+    #[test]
+    fn desktop_scale_factor_is_clamped_to_the_rdp_range() {
+        let with = |percent| RdpConfig {
+            desktop_scale_percent: Some(percent),
+            ..RdpConfig::default()
+        };
+        assert_eq!(with(99).desktop_scale_factor(), None);
+        assert_eq!(with(100).desktop_scale_factor(), Some(100));
+        assert_eq!(with(900).desktop_scale_factor(), Some(500));
+    }
+
+    #[test]
+    fn desktop_scale_factor_is_not_sent_when_the_tab_does_not_drive_the_size() {
+        let fixed = RdpConfig {
+            resolution_mode: "fixed".to_string(),
+            desktop_scale_percent: Some(200),
+            ..RdpConfig::default()
+        };
+        assert_eq!(fixed.desktop_scale_factor(), None);
+        let multi = RdpConfig {
+            monitors: "custom".to_string(),
+            monitor_count: Some(2),
+            desktop_scale_percent: Some(200),
+            ..RdpConfig::default()
+        };
+        assert_eq!(multi.desktop_scale_factor(), None);
     }
 }

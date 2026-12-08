@@ -13,7 +13,11 @@ import {
   MenuLabel,
   MenuSeparator,
 } from "@/components/ui";
-import { t } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
+import { useEffect } from "react";
+import { refreshSerialLineState } from "@/services/serialLine";
+import { useLiveBaudRate } from "@/services/serialBaudRate";
+import { SerialBaudRateRows } from "@/components/Terminal/SerialBaudRateRows";
 import { UnencryptedBadge } from "@/components/UnencryptedBadge";
 import { useTabSshHostKeyTrust } from "@/store/sshHostKeyTrustBridge";
 import { useSshAlgorithms } from "@/hooks/useSshAlgorithms";
@@ -154,17 +158,62 @@ export function LocalShellStatus() {
 
 /**
  * The serial chip for the active tab (#5628): `<port> · 9600 8N1`, the key
- * facts for serial work. Hidden for non-serial tabs.
+ * facts for serial work. Hidden for non-serial tabs. While the port can switch
+ * its rate in place (#6931) the chip is a button: its menu lists the rates,
+ * a custom one, and saving a switched rate to the connection.
  */
 export function SerialStatus() {
   const config = useAppStore((s) => getActiveTab(s)?.config ?? undefined);
-  const chip = serialStatusChip(config);
+  const tabId = useAppStore((s) => getActiveTab(s)?.id);
+  const sessionId = useAppStore((s) => getActiveTab(s)?.sessionId ?? undefined);
+  const liveRate = useLiveBaudRate(sessionId);
+  // A direct or an agent-hosted serial session (#6945).
+  const isSerial = serialStatusChip(config) !== null;
+  useEffect(() => {
+    if (isSerial && sessionId) void refreshSerialLineState(sessionId);
+  }, [isSerial, sessionId]);
+  const chip = serialStatusChip(config, liveRate);
   if (!chip) return null;
-  return (
-    <span className="status-bar__item" data-testid="status-bar-serial" title={chip.tooltip}>
-      <Cable size={ICON_SIZE.xs} />
+  const body = (
+    <>
+      <Cable size={ICON_SIZE.xs} aria-hidden />
       <StatusBarName text={chip.label} />
-    </span>
+    </>
+  );
+  if (liveRate === undefined || !tabId || !sessionId) {
+    return (
+      <span className="status-bar__item" data-testid="status-bar-serial" title={chip.tooltip}>
+        {body}
+      </span>
+    );
+  }
+  return (
+    <DropdownMenuRoot onOpenChange={(open) => open && void refreshSerialLineState(sessionId)}>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
+          data-testid="status-bar-serial"
+          aria-label={tf("statusBar.serial.ariaLabel", { label: chip.label })}
+          title={chip.tooltip}
+        >
+          {body}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        side="top"
+        align="start"
+        sideOffset={4}
+        data-testid="status-bar-serial-menu"
+      >
+        <MenuLabel>{t("serialLine.baudRate")}</MenuLabel>
+        <SerialBaudRateRows
+          tab={{ id: tabId, sessionId }}
+          liveRate={liveRate}
+          testIdPrefix="status-bar-serial"
+        />
+      </DropdownMenuContent>
+    </DropdownMenuRoot>
   );
 }
 

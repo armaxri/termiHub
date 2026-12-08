@@ -57,7 +57,9 @@ const STATES = {
     "A ping sweep that failed: the range is not valid, the raw text behind Details.",
   "traceroute--idle": "A traceroute before a run: the host and max hops, then Start.",
   "traceroute--running": "A traceroute in progress: the hops so far, and Stop.",
-  "traceroute--results": "A finished traceroute: every hop, a silent one, and the footer.",
+  "traceroute--results":
+    "A finished traceroute: named and unnamed routers, a silent hop as No reply, and whether it reached the target.",
+  "traceroute--no-reply": "A silent hop's No reply, focused: the note that silence is normal.",
   "traceroute--error":
     "A traceroute that failed: host name not found, with a DNS lookup as the next step.",
   "open-ports--running": "Open ports while the first listing loads, right after the tab opens.",
@@ -213,15 +215,16 @@ const SWEEP = [
 ];
 
 type Rtt = number | null;
-const hop = (n: number, ip: string | null, rttMs: [Rtt, Rtt, Rtt]) => ({
+const hop = (n: number, ip: string | null, rttMs: [Rtt, Rtt, Rtt], host: string | null = null) => ({
   taskId: TASK,
-  hop: { hop: n, ip, host: null, rttMs },
+  hop: { hop: n, ip, host, rttMs },
 });
+// Named and unnamed routers and a silent hop (#6835).
 const HOPS = [
-  hop(1, "192.168.1.1", [0.9, 0.8, 1.0]),
+  hop(1, "192.168.1.1", [0.9, 0.8, 1.0], "fritz.box"),
   hop(2, "10.20.0.1", [7.4, 7.9, 7.2]),
   hop(3, null, [null, null, null]),
-  hop(4, "72.14.215.85", [14.1, 13.8, 14.6]),
+  hop(4, "72.14.215.85", [14.1, 13.8, 14.6], "ae-12.core1.fra.isp.example.net"),
   hop(5, "93.184.215.14", [21.3, 20.9, 21.8]),
 ];
 
@@ -476,8 +479,15 @@ for (const viewport of WINDOWS) {
         await shot(page, "traceroute--running");
         for (const result of HOPS.slice(3)) await emit(page, "network-traceroute-hop", result);
         await emit(page, "network-traceroute-complete", { taskId: TASK });
-        await expect(page.locator(id("traceroute-footer"))).toContainText("Trace complete: 5 hops");
+        await expect(page.locator(id("traceroute-footer"))).toHaveText(
+          "Reached example.com in 5 hops · 21 ms round trip"
+        );
+        await expect(page.locator(id("traceroute-hop-0-ip"))).toHaveText("fritz.box (192.168.1.1)");
+        await expect(page.locator(id("traceroute-hop-2-ip"))).toHaveText("No reply");
         await shot(page, "traceroute--results");
+        await page.locator(`${id("traceroute-hop-2-ip")} .network-panel__no-reply`).focus();
+        await expect(page.getByRole("tooltip")).toContainText("does not mean the route breaks");
+        await shot(page, "traceroute--no-reply");
       });
 
       test("traceroute failed", async ({ page }) => {

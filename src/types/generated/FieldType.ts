@@ -21,6 +21,10 @@ max?: number, } | { "type": "boolean" } | { "type": "select",
 /**
  * Available choices.
  */
+options: Array<SelectOption>, } | { "type": "baudRate", 
+/**
+ * The rates the dropdown lists.
+ */
 options: Array<SelectOption>, } | { "type": "port" } | { "type": "serialPort" } | { "type": "dockerContainer" } | { "type": "filePath", 
 /**
  * Whether to accept files, directories, or both.

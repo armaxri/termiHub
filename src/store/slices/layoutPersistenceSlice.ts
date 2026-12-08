@@ -451,7 +451,11 @@ export const createLayoutPersistenceSlice: StateCreator<
         // GAP G3 (#1146): a failed load used to be a silent console.error, so a
         // launch that could not open anything looked like nothing happened.
         frontendLog("workspace", `Failed to launch workspace ${workspaceId}: ${errorMessage(err)}`);
-        toast.error("Could not launch workspace");
+        toast.failure({
+          title: "Couldn't launch workspace",
+          reason: err,
+          retry: () => void get().launchWorkspace(workspaceId),
+        });
       } finally {
         set({ launchingWorkspaceId: null });
       }
@@ -567,7 +571,9 @@ export const createLayoutPersistenceSlice: StateCreator<
         frontendLog("app_store", `Failed to save last session: ${errorMessage(err)}`);
         // Auto-save fires on every layout change (debounced); use a stable id so
         // repeated failures collapse into a single, replaceable toast.
-        toast.error(`Failed to save session: ${errorMessage(err)}`, {
+        toast.failure({
+          title: `Couldn't save session`,
+          reason: err,
           id: "last-session-save-error",
         });
       }
@@ -686,7 +692,7 @@ export const createLayoutPersistenceSlice: StateCreator<
         // console.error, so a user who had a populated session opened to a blank
         // window with no explanation. Surface a recoverable error toast.
         frontendLog("workspace", `Failed to restore last session: ${errorMessage(err)}`);
-        toast.error("Could not restore last session");
+        toast.failure({ title: "Couldn't restore the last session", reason: err });
         return false;
       }
     },
@@ -697,7 +703,7 @@ export const createLayoutPersistenceSlice: StateCreator<
         await apiClearLastSession();
       } catch (err) {
         frontendLog("app_store", `Failed to clear last session: ${errorMessage(err)}`);
-        toast.error(`Failed to clear saved session: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't clear saved session`, reason: err });
       }
     },
 
@@ -723,7 +729,7 @@ export const createLayoutPersistenceSlice: StateCreator<
         // A corrupt/failed load must not wedge startup — surface it like a
         // failed restore and start fresh.
         frontendLog("workspace", `Failed to load last session for prompt: ${errorMessage(err)}`);
-        toast.error("Could not load previous session");
+        toast.failure({ title: "Couldn't load the previous session", reason: err });
       }
     },
 

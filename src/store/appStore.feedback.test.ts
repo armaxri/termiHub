@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 
 // Mock the toast hub so we can assert feedback without real DOM toasts.
 const toastSuccess = vi.fn((_message: unknown, _opts?: unknown) => undefined);
@@ -8,6 +10,7 @@ vi.mock("@/components/ui", () => ({
   toast: {
     success: (message: unknown, opts?: unknown) =>
       opts === undefined ? toastSuccess(message) : toastSuccess(message, opts),
+    failure: (f: ToastFailure) => failureTo(toastError, f),
     error: (message: unknown, opts?: unknown) =>
       opts === undefined ? toastError(message) : toastError(message, opts),
     loading: (message: unknown, opts?: unknown) =>
