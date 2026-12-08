@@ -717,7 +717,7 @@ const en = {
   "serialLine.marker.rtsOn": "— RTS on {time} —",
   "serialLine.marker.rtsOff": "— RTS off {time} —",
   "serialLine.marker.pulseDtr": "— DTR pulsed {time} —",
-  "serialLine.failed": "Serial line control failed: {error}",
+  "serialLine.failed": "Couldn't change the serial line",
   // ── Serial baud rate (#6931): picker, live switch and save ─────────────
   "baudRate.custom": "Custom…",
   "baudRate.customLabel": "Custom baud rate",

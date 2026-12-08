@@ -6,7 +6,6 @@ import { toast } from "@/components/ui";
 import type { ScheduleInput, ScheduleRule } from "@/types/schedule";
 import { t, tf } from "@/i18n/catalog";
 import { previewScheduleNextRun } from "@/services/scheduleApi";
-import { errorMessage } from "@/utils/errorMessage";
 import { ScheduleEditorDialog } from "./ScheduleEditorDialog";
 import { ScheduleSwitchOn } from "./ScheduleSwitchOn";
 import { useScheduleLabels } from "./useScheduleLabels";
@@ -105,7 +104,7 @@ export function ScheduleEditorHost() {
           }, 0);
         }
       } catch (err) {
-        toast.error(`Failed to save schedule: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't save schedule`, reason: err });
         throw err;
       }
     },

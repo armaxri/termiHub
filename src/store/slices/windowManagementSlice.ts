@@ -429,7 +429,7 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
       await claimSession(sessionId);
     } catch (err) {
       frontendLog("multi_window", `Failed to reclaim session ${sessionId}: ${errorMessage(err)}`);
-      toast.error(`Could not reclaim the session: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't reclaim the session`, reason: err });
       return false;
     }
     // Leave the evicted state at once rather than waiting for the
@@ -504,7 +504,11 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
       await openWindow();
     } catch (err) {
       frontendLog("multi_window", `openNewWindow failed: ${errorMessage(err)}`);
-      toast.error("Could not open a new window");
+      toast.failure({
+        title: "Couldn't open a new window",
+        reason: err,
+        retry: () => void get().openNewWindow(),
+      });
     }
   },
 

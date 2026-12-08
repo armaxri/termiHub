@@ -76,7 +76,7 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
       setPending(review);
     } catch (err) {
       frontendLog("plugin_update", `Downloading update for ${id} failed: ${errorMessage(err)}`);
-      toast.error(`Could not download the update: ${errorMessage(err)}`, { id: toastId });
+      toast.failure({ title: `Couldn't download the update`, reason: err, id: toastId });
     }
   }, [fromIndex, id, name]);
 
@@ -84,7 +84,7 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
     try {
       await openUrl(url);
     } catch (err) {
-      toast.error(`Could not open the changelog: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't open the changelog`, reason: err });
     }
   }, []);
 

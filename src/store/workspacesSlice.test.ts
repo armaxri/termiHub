@@ -10,6 +10,8 @@
  * (rethrow + no local mutation for save/delete, swallow+toast for load/duplicate).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 
 import type { WorkspaceDefinition, WorkspaceSummary } from "@/types/workspace";
 
@@ -22,6 +24,7 @@ vi.mock("@/components/ui", () => ({
   toast: {
     success: toastSuccess,
     error: toastError,
+    failure: (f: ToastFailure) => failureTo(toastError, f),
     loading: vi.fn(() => "toast-id"),
     info: vi.fn(),
     dismiss: vi.fn(),
@@ -178,7 +181,7 @@ describe("workspaces slice (TFE-006)", () => {
         useAppStore.getState().duplicateWorkspaceInBackend("ws-1")
       ).resolves.toBeUndefined();
 
-      expect(toastError).toHaveBeenCalledWith("Failed to duplicate workspace: dup failed");
+      expect(toastError).toHaveBeenCalledWith("Couldn't duplicate workspace — dup failed");
       expect(apiGetWorkspaces).not.toHaveBeenCalled();
     });
   });
@@ -209,7 +212,7 @@ describe("workspaces slice (TFE-006)", () => {
       await expect(
         useAppStore.getState().duplicateWorkspaceInBackend("ws-1")
       ).resolves.toBeUndefined();
-      expect(toastError).toHaveBeenCalledWith("Failed to duplicate workspace: raw string failure");
+      expect(toastError).toHaveBeenCalledWith("Couldn't duplicate workspace — raw string failure");
     });
   });
 });

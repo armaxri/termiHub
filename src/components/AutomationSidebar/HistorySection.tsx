@@ -13,7 +13,6 @@ import {
   toast,
 } from "@/components/ui";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
-import { errorMessage } from "@/utils/errorMessage";
 import { t, tf } from "@/i18n/catalog";
 import { HistoryGapRow } from "./HistoryGapRow";
 import { HistoryRunRow } from "./HistoryRunRow";
@@ -175,7 +174,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
           .map((s) => s.id);
         if (ids.length > 0) await clearScheduleHistory(ids);
       } catch (err) {
-        toast.error(`Failed to clear history: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't clear history`, reason: err });
       }
     },
     [clearAutomationRuns, clearScheduleHistory, schedules]

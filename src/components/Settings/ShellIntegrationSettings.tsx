@@ -108,9 +108,7 @@ export function ShellIntegrationSettings() {
         setStatus(await updateShellIntegration(nextSi));
       } catch (e) {
         frontendLog("shell_integration", `save failed: ${errorMessage(e)}`);
-        toast.error("Could not save the “Open in termiHub” settings", {
-          description: errorMessage(e),
-        });
+        toast.failure({ title: "Couldn't save the “Open in termiHub” settings", reason: e });
       }
     },
     [updateShellIntegration]

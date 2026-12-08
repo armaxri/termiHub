@@ -193,7 +193,7 @@ export function TerminalView() {
           return next;
         });
       } catch (e) {
-        toast.error(`Failed to stop logging: ${errorMessage(e)}`);
+        toast.failure({ title: `Couldn't stop logging`, reason: e });
       }
       return;
     }
@@ -203,7 +203,7 @@ export function TerminalView() {
       // toast-policy: no-in-place-surface — names the log file on disk
       toast.success(`Logging session output to ${path}`);
     } catch (e) {
-      toast.error(`Failed to start logging: ${errorMessage(e)}`);
+      toast.failure({ title: `Couldn't start logging`, reason: e });
     }
   };
 
