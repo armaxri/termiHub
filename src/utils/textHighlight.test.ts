@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FILTER_MATCH_HIGHLIGHT, paintMatch, textRangesIn } from "./textHighlight";
+import {
+  FILTER_MATCH_HIGHLIGHT,
+  matchHiddenInHead,
+  paintMatch,
+  tailStartForMatch,
+  textRangesIn,
+} from "./textHighlight";
 
 /** A middle-cut label: head and tail as two text nodes (#6413). */
 function cutLabel(head: string, tail: string): HTMLElement {
@@ -60,5 +66,58 @@ describe("paintMatch (#6840)", () => {
     vi.unstubAllGlobals();
     vi.stubGlobal("CSS", {});
     expect(() => paintMatch({}, cutLabel("a", "b"), { start: 0, end: 1 })).not.toThrow();
+  });
+});
+
+describe("tailStartForMatch (#6847)", () => {
+  const name = "Production database replica in the Frankfurt datacenter";
+
+  it("starts at the word the match begins in", () => {
+    expect(tailStartForMatch(name, { start: 35, end: 44 })).toBe(35);
+    expect(tailStartForMatch(name, { start: 40, end: 44 })).toBe(35);
+  });
+
+  it("is null for a match in the first word", () => {
+    expect(tailStartForMatch(name, { start: 3, end: 6 })).toBeNull();
+  });
+});
+
+describe("matchHiddenInHead (#6847)", () => {
+  /** A head of `text` ellipsized to `right` px, its glyphs 10px wide each. */
+  function head(text: string, right: number): HTMLElement {
+    const el = document.createElement("span");
+    el.textContent = text;
+    document.body.append(el);
+    Object.defineProperty(el, "scrollWidth", { configurable: true, value: text.length * 10 });
+    Object.defineProperty(el, "clientWidth", { configurable: true, value: right });
+    el.getBoundingClientRect = () => ({ right }) as DOMRect;
+    return el;
+  }
+
+  // jsdom lays nothing out: a range's right edge is 10px per character.
+  beforeEach(() => {
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value(this: Range) {
+        return { right: this.endOffset * 10 } as DOMRect;
+      },
+    });
+  });
+
+  afterEach(() => {
+    delete (Range.prototype as Partial<Range>).getBoundingClientRect;
+    document.body.replaceChildren();
+  });
+
+  it("is true when the match is drawn past the room the ellipsis leaves", () => {
+    expect(matchHiddenInHead(head("Production database ", 100), { start: 11, end: 19 })).toBe(true);
+  });
+
+  it("is false when the match fits before the ellipsis", () => {
+    expect(matchHiddenInHead(head("Production database ", 100), { start: 0, end: 4 })).toBe(false);
+  });
+
+  it("is false when the head is not ellipsized", () => {
+    expect(matchHiddenInHead(head("Prod ", 100), { start: 0, end: 4 })).toBe(false);
   });
 });
