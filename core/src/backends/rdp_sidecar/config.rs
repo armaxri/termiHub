@@ -508,11 +508,35 @@ fn color_depth_field() -> SettingsField {
     }
 }
 
-/// The RDP connection editor schema: the shared field base plus the RDP-specific
-/// **RDP Options** group (domain, security mode, certificate handling) and the
-/// shared **SSH Tunnel** group (#4865).
+/// The RDP **Domain** field. It sits in the Authentication group right under
+/// Username (#6933), where a rejected sign-in's "check the user name, domain and
+/// password" hint sends the user.
+fn domain_field() -> SettingsField {
+    SettingsField {
+        supports_env_expansion: true,
+        description: Some(
+            "Windows domain for authentication. Leave empty for a local account or a \
+             user@domain UPN."
+                .to_string(),
+        ),
+        placeholder: Some("WORKGROUP".to_string()),
+        ..field("domain", "Domain", FieldType::Text)
+    }
+}
+
+/// The RDP connection editor schema: the shared field base with **Domain**
+/// under Username, plus the RDP-specific **RDP Options** group (security mode,
+/// certificate handling) and the shared **SSH Tunnel** group (#4865).
 pub fn rdp_settings_schema() -> SettingsSchema {
     let mut groups = shared_field_base(RDP_DEFAULT_PORT);
+    if let Some(auth) = groups.iter_mut().find(|g| g.key == "authentication") {
+        let at = auth
+            .fields
+            .iter()
+            .position(|f| f.key == "username")
+            .map_or(0, |i| i + 1);
+        auth.fields.insert(at, domain_field());
+    }
     if let Some(display) = groups.iter_mut().find(|g| g.key == "display") {
         display.fields.extend(fixed_resolution_fields());
         display.fields.push(color_depth_field());
@@ -524,16 +548,6 @@ pub fn rdp_settings_schema() -> SettingsSchema {
         key: "rdp".to_string(),
         label: "RDP options".to_string(),
         fields: vec![
-            SettingsField {
-                supports_env_expansion: true,
-                description: Some(
-                    "Windows domain for authentication. Leave empty for a local account or a \
-                     user@domain UPN."
-                        .to_string(),
-                ),
-                placeholder: Some("WORKGROUP".to_string()),
-                ..field("domain", "Domain", FieldType::Text)
-            },
             SettingsField {
                 default: Some(serde_json::json!("auto")),
                 description: Some("Will not connect? Try Auto, then TLS.".to_string()),
@@ -1260,6 +1274,29 @@ mod tests {
             .flat_map(|g| &g.fields)
             .any(|f| f.key == "domain");
         assert!(has_domain, "RDP must expose a domain field");
+    }
+
+    #[test]
+    fn schema_puts_domain_right_under_username() {
+        // #6933: the rejected-sign-in hint names the user name and domain, so
+        // Domain sits next to Username in Authentication, not in RDP options.
+        let schema = rdp_settings_schema();
+        let auth = schema
+            .groups
+            .iter()
+            .find(|g| g.key == "authentication")
+            .unwrap();
+        let keys: Vec<&str> = auth.fields.iter().map(|f| f.key.as_str()).collect();
+        assert_eq!(keys, vec!["username", "domain", "password", "savePassword"]);
+        let domain = &auth.fields[1];
+        assert!(domain.supports_env_expansion);
+        assert!(domain
+            .description
+            .as_deref()
+            .unwrap()
+            .contains("user@domain"));
+        let rdp = schema.groups.iter().find(|g| g.key == "rdp").unwrap();
+        assert!(rdp.fields.iter().all(|f| f.key != "domain"));
     }
 
     #[test]

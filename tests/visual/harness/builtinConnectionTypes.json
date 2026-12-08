@@ -2874,6 +2874,18 @@
               "supportsTildeExpansion": false
             },
             {
+              "description": "Windows domain for authentication. Leave empty for a local account or a user@domain UPN.",
+              "fieldType": {
+                "type": "text"
+              },
+              "key": "domain",
+              "label": "Domain",
+              "placeholder": "WORKGROUP",
+              "required": false,
+              "supportsEnvExpansion": true,
+              "supportsTildeExpansion": false
+            },
+            {
               "fieldType": {
                 "type": "password"
               },
@@ -3122,18 +3134,6 @@
         },
         {
           "fields": [
-            {
-              "description": "Windows domain for authentication. Leave empty for a local account or a user@domain UPN.",
-              "fieldType": {
-                "type": "text"
-              },
-              "key": "domain",
-              "label": "Domain",
-              "placeholder": "WORKGROUP",
-              "required": false,
-              "supportsEnvExpansion": true,
-              "supportsTildeExpansion": false
-            },
             {
               "default": "auto",
               "description": "Will not connect? Try Auto, then TLS.",
