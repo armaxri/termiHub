@@ -516,7 +516,9 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           scaleMode={scaleMode}
           nextScaleMode={nextScaleMode}
           captured={captured}
-          revealed={revealedFor !== null && revealedFor === session.sessionId}
+          // While the clipboard panel is open the toolbar stays shown above it,
+          // so its toggle and Disconnect stay in reach (#6936).
+          revealed={clipboardOpen || (revealedFor !== null && revealedFor === session.sessionId)}
           onSendCtrlAltDel={handleCtrlAltDel}
           commandKey={commandKey}
           onSendWindowsKey={handleSendWindowsKey}
