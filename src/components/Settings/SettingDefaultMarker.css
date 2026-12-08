@@ -18,19 +18,12 @@
    text; its tooltip carries the setting's longer explanation. */
 .settings-help-tip.ui-btn {
   margin-left: var(--spacing-xs);
-  color: var(--text-secondary);
 }
 
 /* Keeps the "?" on the same line as the word before it, so a narrow window
    never wraps the icon onto a line of its own (#6561). */
 .settings-help-tip__nowrap {
   white-space: nowrap;
-}
-
-.settings-help-tip__content {
-  display: block;
-  max-width: var(--settings-help-tip-max-width);
-  white-space: normal;
 }
 
 /* An unset text setting's placeholder names the default; italic keeps it from

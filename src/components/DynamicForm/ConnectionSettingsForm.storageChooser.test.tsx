@@ -140,7 +140,7 @@ describe("ConnectionSettingsForm first-use storage chooser (#5187)", () => {
     act(() => {
       query("field-savePassword-help")!.click();
     });
-    const help = query("field-savePassword-help-dialog")?.textContent ?? "";
+    const help = query("field-savePassword-help-content")?.textContent ?? "";
     expect(help).toContain("asks once where termiHub should keep passwords");
     expect(help).not.toContain("Credential storage is off");
   });
