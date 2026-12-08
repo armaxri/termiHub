@@ -507,15 +507,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // A new connection opened on a type and settings, e.g. the host a palette
   // search named (#6685). Like a carried draft it seeds the form while the
   // baseline stays the default, so the editor is dirty: nothing is saved yet.
-  const prefilled = useMemo(() => {
+  // Captured once at mount (a lazy state initializer), like the baseline above.
+  const [prefilled] = useState(() => {
     const prefill = meta.prefill;
     if (!prefill || editingConnectionId !== "new" || carriedDraft) return null;
     const typeInfo = findSchema(connectionTypes, prefill.type);
     const defaults = typeInfo ? buildTypeDefaults(typeInfo, settings) : {};
     return { typeId: prefill.type, settings: { ...defaults, ...prefill.config } };
-    // Captured once at mount, like the baseline above.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
   const [selectedType, setSelectedType] = useState(
     carriedDraft?.selectedType ?? prefilled?.typeId ?? initialTypeAndSettings.typeId
   );
