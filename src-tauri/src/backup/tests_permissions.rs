@@ -20,6 +20,7 @@ fn section(id: &str, data: Value) -> BackupSection {
         id: id.into(),
         schema_version: sections::spec(id).unwrap().current_version,
         data,
+        details: None,
     }
 }
 
