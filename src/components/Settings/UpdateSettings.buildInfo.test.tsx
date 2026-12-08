@@ -45,6 +45,18 @@ vi.mock("@/themes", () => ({
 
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 
+// Copy goes through the shared export redaction (#7017); build info has
+// nothing it masks, so the stand-in passes the text through.
+const redactForExport = vi.hoisted(() => vi.fn(async (text: string) => text));
+vi.mock("@/utils/exportRedaction", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/exportRedaction")>()),
+  redactForExport,
+}));
+vi.mock("@/utils/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/platform")>()),
+  getPlatform: () => "linux",
+}));
+
 const mockedWriteText = vi.mocked(writeText);
 
 let container: HTMLDivElement;
@@ -81,23 +93,26 @@ describe("UpdateSettings build info (#5561)", () => {
 
   const byId = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-  it("shows version and build in one place, with a copy button", async () => {
+  it("shows the one build-info block, with one copy button (#7020)", async () => {
     await render();
     expect(byId("update-current-version")?.textContent).toBe("v0.1.0");
     expect(byId("update-build-hash")?.textContent).toBe("1cdb14920");
-    expect(byId("update-copy-build-info")?.getAttribute("aria-label")).toBe(
-      "Copy version and build"
-    );
+    expect(byId("update-build-info-branch")?.textContent).toBe("develop");
+    expect(byId("update-build-info-os")?.textContent).toBe("Linux");
+    expect(byId("update-copy-build-info")?.textContent).toBe("Copy build info");
+    expect(container.querySelectorAll("[data-testid$='copy-build-info']")).toHaveLength(1);
   });
 
-  it("copies version and commit and confirms with a toast", async () => {
+  it("copies the block, redacted, and confirms with a toast", async () => {
     await render();
     await act(async () => {
       byId("update-copy-build-info")!.click();
     });
-    expect(mockedWriteText).toHaveBeenCalledWith(
-      "termiHub v0.1.0 [DEV] (1cdb14920, commit time 2026-11-13T09:42:07Z)"
-    );
+    const block =
+      "Version: v0.1.0\nBuild: 1cdb14920\nBuild date: 2026-11-13T09:42:07Z\n" +
+      "Branch: develop\nOS: Linux";
+    expect(redactForExport).toHaveBeenCalledWith(block);
+    expect(mockedWriteText).toHaveBeenCalledWith(block);
     expect(toastSuccess).toHaveBeenCalledWith("Build info copied to clipboard");
   });
 
@@ -110,12 +125,22 @@ describe("UpdateSettings build info (#5561)", () => {
     expect(toastError).toHaveBeenCalledWith("Couldn't copy build info — denied");
   });
 
+  it("copies nothing when redaction fails (#7017)", async () => {
+    redactForExport.mockRejectedValueOnce(new Error("redactor unavailable"));
+    await render();
+    await act(async () => {
+      byId("update-copy-build-info")!.click();
+    });
+    expect(mockedWriteText).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalled();
+  });
+
   describe("build date (#5652)", () => {
     it("shows the commit time as a localized date with time zone", async () => {
       await render();
       const date = byId("update-build-date");
       expect(date).not.toBeNull();
-      expect(date!.getAttribute("title")).toBe("Commit time of this build");
+      expect(date!.getAttribute("title")).toBe("2026-11-13T09:42:07Z (commit time)");
       const text = date!.textContent ?? "";
       expect(text).toContain("2026");
       expect(text).toMatch(/Nov/);
@@ -128,15 +153,15 @@ describe("UpdateSettings build info (#5561)", () => {
       ["missing", null],
       ["empty", ""],
       ["unparseable", "not-a-date"],
-    ])("hides the row and keeps the copy text plain when the time is %s", async (_, value) => {
+    ])("says unknown and copies unknown when the time is %s", async (_, value) => {
       appInfo.current = { ...appInfo.current, buildCommitTime: value };
       await render();
-      expect(byId("update-build-date")).toBeNull();
+      expect(byId("update-build-date")?.textContent).toBe("unknown");
       expect(container.textContent).not.toContain("Invalid Date");
       await act(async () => {
         byId("update-copy-build-info")!.click();
       });
-      expect(mockedWriteText).toHaveBeenCalledWith("termiHub v0.1.0 [DEV] (1cdb14920)");
+      expect(mockedWriteText.mock.calls[0][0]).toContain("Build date: unknown");
     });
   });
 });
