@@ -75,6 +75,7 @@ import { formatStatusPercent, statusStatSeveritySafe } from "./monitoringSeverit
 import { PortableBadge } from "./PortableBadge";
 import { InterfaceSizeStatus } from "./InterfaceSizeStatus";
 import { UpdateIndicator } from "./UpdateIndicator";
+import { NotificationBell } from "./NotificationBell";
 import { BroadcastStatus } from "./BroadcastStatus";
 import { ScheduleStatus } from "./ScheduleStatus";
 import { WorkspaceStatus } from "./WorkspaceStatus";
@@ -287,6 +288,10 @@ export function StatusBar() {
           </StatusBarSlot>
           <StatusBarSlot id="update" priority={60} side="right" label="Update">
             <UpdateIndicator />
+          </StatusBarSlot>
+          {/* Recent notifications (#6904): where a toast that went can be read again. */}
+          <StatusBarSlot id="notifications" priority={45} side="right" label="Notifications">
+            <NotificationBell />
           </StatusBarSlot>
           {editorStatus && <EditorStatusItems editorStatus={editorStatus} />}
         </div>
