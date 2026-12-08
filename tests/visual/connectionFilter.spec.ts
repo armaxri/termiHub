@@ -36,11 +36,10 @@ declare global {
 const DIR = join(SCREENS, "connection-filter");
 
 /**
- * How much wider than its minimum the sidebar is when a match moves a cut
- * (#6847): `P…Frankfurt datacenter` needs about the minimum row's room, to a
- * fraction of a pixel that depends on the platform's text metrics.
+ * Spare pixels over the room a match tail needs (#6847): enough to absorb
+ * rounding, never enough to make the name fit uncut.
  */
-const MATCH_TAIL_ROOM = 24;
+const MATCH_TAIL_MARGIN = 6;
 
 test.use({ viewport: { width: 800, height: 600 } });
 
@@ -72,11 +71,16 @@ const SCENARIO: VisualScenario = {
   ],
 };
 
+/**
+ * The sidebar's resize handle. Not just any `separator` with a minimum: a
+ * panel split's handle (minimum 0, in per cent) would set the sidebar to its
+ * clamp and leave `extra` without effect.
+ */
+const SIDEBAR_HANDLE = '[role=separator][aria-label="Resize sidebar"]';
+
 /** Set the sidebar `extra` pixels wider than its minimum width. */
 async function sidebarAtMinimum(page: Page, extra = 0): Promise<void> {
-  const width = Number(
-    await page.locator("[role=separator][aria-valuemin]").first().getAttribute("aria-valuemin")
-  );
+  const width = Number(await page.locator(SIDEBAR_HANDLE).getAttribute("aria-valuemin"));
   await page.evaluate(
     (w) =>
       (
@@ -140,6 +144,25 @@ function visibleMatchText(testId: string): string {
   return shown;
 }
 
+/**
+ * How many pixels the label of `testId`'s row lacks to draw `tail` after its
+ * head's first character and "…" (#6471), measured in the label's own font:
+ * the room a match tail needs depends on the platform's text metrics, so it
+ * is read from the page rather than guessed. Negative when it already fits.
+ */
+function matchTailShortfall([testId, tail]: [string, string]): number {
+  const row = document.querySelector(`[data-testid="${CSS.escape(testId)}"]`);
+  const head = row?.querySelector<HTMLElement>(".ui-truncate__head");
+  const label = head?.parentElement;
+  if (!head || !label) return Number.NaN;
+  const context = document.createElement("canvas").getContext("2d");
+  if (!context) return Number.NaN;
+  context.font = getComputedStyle(head).font;
+  const first = Array.from(label.textContent ?? "")[0] ?? "";
+  const needed = context.measureText(`${first}…`).width + context.measureText(tail).width;
+  return needed - label.clientWidth;
+}
+
 /** The text of every range in the filter's match highlight. */
 function highlightedText(): string[] {
   const registry = (CSS as unknown as { highlights?: Map<string, Iterable<Range>> }).highlights;
@@ -163,11 +186,16 @@ test("a folder name match shows the folder with all its contents", async ({ page
 });
 
 test("a match inside a cut name is highlighted and the cut keeps its end", async ({ page }) => {
+  const longId = "connection-item-Work/Production database replica in the Frankfurt datacenter";
   // A little over the minimum width: the long name is still cut, and its
-  // match tail leaves the head room for its first character and "…" (#6471)
-  // whatever the platform's text metrics.
-  await boot(page, MATCH_TAIL_ROOM);
+  // match tail leaves the head room for its first character and "…" (#6471).
+  // The room is measured in the page, so it holds whatever the platform's
+  // text metrics.
+  await boot(page);
   await filter(page, "frankfurt");
+  const shortfall = await page.evaluate(matchTailShortfall, [longId, "Frankfurt datacenter"]);
+  expect(shortfall).not.toBeNaN();
+  await sidebarAtMinimum(page, Math.max(0, Math.ceil(shortfall)) + MATCH_TAIL_MARGIN);
 
   // Two saved connections and the harness's "Edge gateway in the Frankfurt
   // datacenter rack" agent: one count for the one filter (R-035).
@@ -176,18 +204,13 @@ test("a match inside a cut name is highlighted and the cut keeps its end", async
   expect(painted.join("|").toLowerCase()).toContain("frankfurt");
   // The highlight leaves the label's DOM alone: the cut is graded as usual.
   expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
-  const longName = page.getByTestId(
-    "connection-item-Work/Production database replica in the Frankfurt datacenter"
-  );
+  const longName = page.getByTestId(longId);
   await expect(longName.locator(".ui-truncate__tail")).toBeVisible();
   await expect(longName.locator("mark")).toHaveCount(0);
   // #6847: the usual cut, `Production…datacenter`, hid the match; the cut
   // moves to the matched word, so every row shows why it matched.
   await expect(longName.locator(".ui-truncate__tail")).toHaveText("Frankfurt datacenter");
-  for (const id of [
-    "connection-item-Work/Production database replica in the Frankfurt datacenter",
-    "connection-item-Frankfurt jump host",
-  ]) {
+  for (const id of [longId, "connection-item-Frankfurt jump host"]) {
     expect((await page.evaluate(visibleMatchText, id)).toLowerCase()).toBe("frankfurt");
   }
   await page.getByTestId("sidebar").screenshot({ path: join(DIR, "name-match.png") });
