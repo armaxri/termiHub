@@ -536,7 +536,7 @@ describe("appStore — launchWorkspace credential-resolution branches (#2983)", 
         {
           id: "conn-1",
           name: "SSH box",
-          config: { type: "ssh", config: { authMethod: "password" } },
+          config: { type: "ssh", config: { authMethod: "password", savePassword: true } },
           folderId: null,
         },
       ],
