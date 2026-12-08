@@ -22,7 +22,7 @@ const local = (name: string, envVars: { key: string; value: string }[]) => ({
   id: `Work/${name}`,
   name,
   folderId: "Work",
-  config: { type: "local", config: { envVars } },
+  config: { type: "local", config: { shell: "zsh", envVars } },
 });
 
 const VALID = local("Project shell", [

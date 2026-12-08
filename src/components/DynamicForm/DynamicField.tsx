@@ -1400,17 +1400,18 @@ function BrowseButton({ label, onClick, testId }: BrowseButtonProps) {
 
 /**
  * A connection's environment variable list (local shell, WSL, Docker): the
- * workspace editor's rows, validation and secret-name warning (#6995), plus
+ * workspace editor's rows, validation and secret-name warning (#6995), under
  * the plain-text note.
  */
 function KeyValueListField({ value, onChange, testIdBase }: FieldProps & { testIdBase: string }) {
   const rows = (value as EnvVarRow[] | null | undefined) ?? [];
   return (
     <>
-      <EnvVarList rows={rows} onChange={onChange} testIdBase={testIdBase} />
+      {/* Above the rows, as in the workspace editor: read before typing a value. */}
       <p className="settings-form__hint" data-testid={`${testIdBase}-plain-text-note`}>
         {ENV_PLAIN_TEXT_NOTE}
       </p>
+      <EnvVarList rows={rows} onChange={onChange} testIdBase={testIdBase} />
     </>
   );
 }
