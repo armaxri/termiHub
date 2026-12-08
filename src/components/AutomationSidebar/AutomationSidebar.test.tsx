@@ -3,6 +3,8 @@
  * workflows, with every action the two old sidebars had.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
@@ -40,6 +42,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
       success: (...args: unknown[]) => toastSuccess(...args),
       info: (...args: unknown[]) => toastInfo(...args),
       error: (...args: unknown[]) => toastError(...args),
+      failure: (f: ToastFailure) => failureTo(toastError, f),
     },
   };
 });
@@ -763,9 +766,7 @@ describe("row actions", () => {
     await render();
     choose("macro-1", "duplicate");
     await flushAsync();
-    expect(toastError).toHaveBeenCalledWith("Failed to duplicate “Sudo login”", {
-      description: "disk full",
-    });
+    expect(toastError).toHaveBeenCalledWith("Couldn't duplicate “Sudo login” — disk full");
   });
 
   it("starts a new automation from typed keystrokes (was: promote a macro)", async () => {
@@ -798,7 +799,7 @@ describe("row actions", () => {
     choose("macro-1", "delete");
     click("confirm-delete-confirm");
     await flushAsync();
-    expect(toastError).toHaveBeenCalledWith("Failed to delete automation: disk full");
+    expect(toastError).toHaveBeenCalledWith("Couldn't delete automation — disk full");
   });
 
   it("opens the same menu on right-click", async () => {
@@ -842,7 +843,7 @@ describe("the editor", () => {
     set("automation-editor-name", "Sudo prompt");
     click("automation-editor-save");
     await flushAsync();
-    expect(toastError).toHaveBeenCalledWith("Failed to save automation: disk full");
+    expect(toastError).toHaveBeenCalledWith("Couldn't save automation — disk full");
     expect(query("automation-editor-dialog")).not.toBeNull();
     click("automation-editor-save");
     await flushAsync();

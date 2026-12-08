@@ -1,8 +1,4 @@
 {
-  "components/AutomationEditor/AutomationEditorHost.tsx": 1,
-  "components/AutomationEditor/ScriptSourceField.tsx": 2,
-  "components/AutomationSidebar/AutomationSidebar.tsx": 2,
-  "components/AutomationSidebar/HistorySection.tsx": 1,
   "components/CommandPalette/CommandPalette.tsx": 2,
   "components/ConnectionEditor/ConnectionEditor.tsx": 3,
   "components/ConnectionEditor/ConnectionPortForwardingSection.tsx": 1,
@@ -18,9 +14,6 @@
   "components/RemoteDesktop/browseRemoteFiles.ts": 1,
   "components/RemoteDesktop/fileTransfer.ts": 1,
   "components/RemoteDesktop/RemoteDesktopTab.tsx": 1,
-  "components/Schedules/ScheduleEditorHost.tsx": 1,
-  "components/Schedules/SchedulesSection.tsx": 3,
-  "components/Schedules/ScheduleSwitchOn.tsx": 1,
   "components/ServiceActivity/ServerAccessLog.tsx": 2,
   "components/ServiceListItem/ServiceListItem.tsx": 1,
   "components/StatusBar/ProcessTablePanel.tsx": 1,
