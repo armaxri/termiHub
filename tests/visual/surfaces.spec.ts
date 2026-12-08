@@ -760,6 +760,31 @@ for (const win of WINDOWS) {
       await report.finish();
     });
 
+    test("plugin install dialog for a JavaScript plugin", async ({ page }, testInfo) => {
+      // #6923: a protocol parser gets the weak-isolation warning in the same
+      // words as Settings ▸ Plugins, and its permission list never reads as
+      // "requests no special permissions".
+      const report = new SurfaceReport(page, testInfo, win.name);
+      await boot(page, { pluginJsInstall: true });
+      await showSidebar(page, "plugins");
+      await page.locator("[data-testid=plugin-install-from-file]").click();
+      const warning = page.locator("[data-testid=plugin-install-frontend-warning]");
+      await warning.waitFor();
+      await page.getByText("Validating plugin…").waitFor({ state: "hidden" });
+      await expect(warning).toContainText(
+        "full access to the app and your connections, and only weak isolation"
+      );
+      await expect(page.locator("[data-testid=plugin-install-native-warning]")).toHaveCount(0);
+      await expect(page.locator("[data-testid=plugin-install-perm-title]")).toHaveText(
+        "What it says it uses"
+      );
+      await expect(page.locator("[data-testid=plugin-install-no-perms]")).not.toContainText(
+        "no special permissions"
+      );
+      await report.check("dialog/plugin-install-javascript", "[role=dialog]");
+      await report.finish();
+    });
+
     test("empty plugins view leads to the plugin index and back", async ({ page }, testInfo) => {
       // #6476: with nothing installed the Plugins view says what plugins are,
       // shows no search box, and "Browse plugins…" reaches Settings ▸ Plugins ▸
