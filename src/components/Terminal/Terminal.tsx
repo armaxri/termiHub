@@ -152,6 +152,7 @@ import {
   terminalFontFamily,
 } from "./terminalDefaults";
 import { clock } from "@/utils/clock";
+import { readConfigString } from "@/utils/connectionConfigFields";
 import { terminalInputLabel } from "@/components/SplitView/paneA11y";
 
 /** Encodes the scrollback lines termiHub writes itself (the exit line, #5955). */
@@ -935,6 +936,7 @@ export function Terminal({
                   attempt,
                   maxAttempts: MAX_AGENT_SPAWN_ATTEMPTS,
                   setClassifiedSpawnError,
+                  sessionType: readConfigString(config, "sessionType"),
                 });
                 if (action.kind !== "retryAfterDelay") return;
 
